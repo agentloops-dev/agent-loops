@@ -263,10 +263,10 @@ when you are one of its reviewers. The row says the tag or branch, and what it w
 ### On any GitHub plan
 
 GitHub Free has required reviewers on public repositories only. So a private repository on
-GitHub Free can't hold a deploy for its reviewers (#5564). The starters (`make_app_repository`)
-hold a deploy in another way, which works on every plan:
+GitHub Free can't hold a deploy for its reviewers (#5564). A repository can use
+a GitHub Deployment to hold a deploy on every plan:
 
-1. On a version tag, the starter's `release.yml` makes a GitHub Deployment of the task
+1. On a version tag, your release workflow makes a GitHub Deployment of the task
    `deploy:approval`, with the status `pending`. Its payload names the workflow that deploys,
    for example `{"workflow": "deploy.yml"}`.
 2. The Deployment shows in **Needs You** as a **Deploy** row, as above: *deploy.yml to
@@ -278,9 +278,7 @@ hold a deploy in another way, which works on every plan:
    `success` or `failure`. **Reject** sets the status to `inactive`, and nothing deploys.
 
 Here the gate is Dragon Rider': only a window or a device answers it, never an agent. The
-GitHub App needs the **Deployments** and **Actions** permissions, read and write. A
-repository of your own can use the same steps: copy `release.yml` and the check at the start
-of the starter's deploy workflow.
+GitHub App needs the **Deployments** and **Actions** permissions, read and write.
 
 A release to the App Store is one of these (#3657): the **app-store** workflow waits at its
 `app-store` environment, and Approve sends the version to App Review
@@ -291,33 +289,6 @@ To approve here, the GitHub App `agent-loops-dev` must have the **Deployments** 
 (read and write), and the installation must accept it (github.com/settings/installations).
 Without it, the row still shows, but GitHub refuses Approve and the app shows an error (#3932
 makes the error say why).
-
-## Make a new app's repository
-
-Ask an agent for a new app, and it can make the app's repository for you (#3708): a
-private repository in your GitHub account, or in an organisation you name, with a starter
-(an iPhone app or a web service) as its first commit. The agent's machine clones it beside
-your other clones and adds it as a folder, so it shows in the session list on every client.
-When a step fails, ask again: each step that is done already is skipped.
-
-The first open of Dragon Rider does this for a newcomer: see
-[Build your first app](build-your-first-app.md). Later, the agent follows the ready-made
-skill `start-a-new-app` (#3712), in voice mode or typed,
-from the first question to the first deploy. It asks the kind of app (an iPhone app, a web
-service, or both) and its name, makes the repository and the deploy gates with you as their
-reviewer, then does Apple, Google Cloud and Sentry as the app needs them. Each step that
-needs your hands is a card, and each secret is a form for this session only, which goes
-into the repository's CI. Then it tags `v0.1.0`, and you approve the deploy in **Needs
-You**. When you answer **Can't do it**, it stops and says what is left; ask again later,
-and it goes on from there.
-
-The GitHub App `agent-loops-dev` cannot make a repository: it has no **Administration**
-permission (#5563). So you make it: the agent opens `github.com/new` from the starter's
-template, private, with the name filled in, and gives you a card. Choose **Create
-repository**, then install the App on the new repository (**Only select repositories**),
-and answer the card. The agent then fills in the starter's values, clones it and adds it as
-a folder. With a personal access token that has the `repo` scope, the agent makes the
-repository itself.
 
 ## Open a pull request
 

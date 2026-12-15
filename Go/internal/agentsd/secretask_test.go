@@ -50,7 +50,7 @@ func TestAskingForASecret(t *testing.T) {
 	if s == nil || s.Name != "OPENAI_API_KEY" || s.IsSet || s.URL == nil || *s.URL != "https://platform.openai.com/api-keys" {
 		t.Fatalf("%+v", pending[0])
 	}
-	if got := formAnswers(pending[0]); got != nil {
+	if got := formAnswers(&pending[0]); got != nil {
 		t.Fatalf("a notification would take the secret in clear: %+v", got)
 	}
 	// Nothing typed: the card stays, and says so.

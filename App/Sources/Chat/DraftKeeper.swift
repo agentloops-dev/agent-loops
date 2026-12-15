@@ -232,6 +232,7 @@ struct KeepsDrafts: ViewModifier {
     /// Set when a draft comes back without something it held by value.
     @Binding var lostSomething: Bool
     let key: DraftKey
+    @Environment(\.startsInBackground) private var startsInBackground
 
     private var keeper: DraftKeeper { .shared }
 
@@ -245,6 +246,12 @@ struct KeepsDrafts: ViewModifier {
             // Another conversation: what was typed here is kept against this one, and that
             // one's own comes back. Words meant for one agent never reach the next.
             .onChange(of: key) { left, arrived in
+                // New Session in Background (#9437): the words go with the window to another
+                // project, and the project it left keeps none of them.
+                if startsInBackground {
+                    carry(from: left, to: arrived)
+                    return
+                }
                 keeper.note(text, attachments, for: left)
                 keeper.flush()
                 take(arrived)
@@ -266,6 +273,16 @@ struct KeepsDrafts: ViewModifier {
             .onChange(of: model.draftOptionsFailure) {
                 if model.draftOptionsFailure != nil { keeper.giveUpOnChoices() }
             }
+    }
+
+    /// The bar's words and attachments, moved from `left` to `arrived`, with any kept there after them.
+    private func carry(from left: DraftKey, to arrived: DraftKey) {
+        let kept = keeper.draft(for: arrived)
+        keeper.clear(left)
+        text = BackgroundStart.carriedWords(text, kept: kept?.text)
+        attachments += (kept?.attachments ?? []).filter { !attachments.contains($0) }
+        keeper.note(text, attachments, for: arrived)
+        keeper.flush()
     }
 
     private func take(_ key: DraftKey) {

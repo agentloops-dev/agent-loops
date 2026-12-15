@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Observation
 
 /// What the work looks like to anything watching it: the Mac's window, and a phone on
@@ -36,12 +37,20 @@ public final class AgentsModel {
     /// How many sessions work and wait on each machine (P20261117-1), kept as agents are
     /// filed and set only when a count moves: what the sidebar's Machines group and its rows
     /// read, through `sessionCounts(on:)`, rather than `agents` (#165). One entry per machine
-    /// with a session working or waiting; a machine with none is absent.
+    /// with a session working, waiting or queued; a machine with none is absent.
     public private(set) var sessionsByMachine: [MachineRef: MachineSessionCounts] = [:]
     /// Moves each time an agent held here becomes archived: what lets the window let go
     /// of that agent's draft without looking at everything (#176).
     public private(set) var archivals = 0
-    public private(set) var folders: [DaemonAPI.FolderSummary] = []
+    public private(set) var folders: [DaemonAPI.FolderSummary] = [] {
+        didSet {
+            let hosts = Set(folders.lazy.filter { $0.project?.isEmpty == false }.map(\.host))
+            if hosts != projectHosts { projectHosts = hosts }
+        }
+    }
+    /// The machines with a folder in a project, set only when one comes or goes: what a
+    /// machine's page reads, rather than `folders`, which moves on any session line (#9463).
+    public private(set) var projectHosts: Set<MachineRef> = []
     public private(set) var permissions: [PermissionRequest] = []
     public private(set) var elicitations: [ElicitationRequest] = []
     /// What wants a person and where each is showing, as the daemon last said (021).
@@ -103,6 +112,9 @@ public final class AgentsModel {
     /// prompt whatever is trimmed, as on the web page (#3249, #3948).
     private var leadAsk: TranscriptEntry?
     public var hasMoreTurns: Bool { firstTurn > 0 }
+    /// How many of the person's prompts come before what is in hand: what the chat's "#n"
+    /// counts from (#9202). Nil when there is more before and the host did not say how much.
+    public var promptsBefore: Int? { firstPrompt ?? (hasMoreTurns || hasMoreBefore ? nil : 0) }
     /// The line drawn above the first turn kept, once nothing is before it in hand: the trim
     /// took the chat's start (#7405).
     public var removedStartLine: String? { hasMoreBefore || hasMoreTurns ? nil : startRemoved }
@@ -124,27 +136,38 @@ public final class AgentsModel {
     /// the page, so folding per redraw was the page's whole length of work, again,
     /// for every word.
     public private(set) var transcriptItems: [TranscriptItem] = []
-    /// While the sidebar searches: the sessions whose prompts or replies hold the words, and
-    /// the line, as their hosts found them (`agents/said`, #1585). Empty otherwise.
-    public var saidLines: [UUID: String] = [:]
-    /// While the sidebar searches for `#<n>`: the sessions on that issue, its sub-issues and their
-    /// PRs, and the issue each is on, as their hosts found them (`lineage/sessions`, #3899).
-    public var issueSessions: [UUID: DaemonAPI.LineageNode] = [:]
-    /// While the sidebar searches for `#<n>`: the issue, then its sub-issues in the epic's
-    /// order, from each host that said them, each once (#3900). More than one is an epic, whose
-    /// sessions the sidebar groups under them (`SidebarIssueGroups`).
-    public var issueHeadings: [DaemonAPI.LineageSessionIssue] = []
+    /// What the hosts found for each search on show, by its words (#9213): two windows that
+    /// search for different words each keep their own. A search opens its entry before it
+    /// asks, and lets it go when it ends; an answer for words no search holds is dropped.
+    public var searchFinds: [String: SessionSearchFinds] = [:]
 
-    /// Takes in a host's answer to `lineage/sessions` (#3899, #3900).
-    public func noteIssueSessions(_ answer: DaemonAPI.LineageSessions) {
-        for match in answer.matches { issueSessions[match.agentID] = match.on }
-        for issue in answer.issues ?? [] {
-            if let at = issueHeadings.firstIndex(where: { $0.node == issue.node }) {
-                if issueHeadings[at].title == nil { issueHeadings[at].title = issue.title }
-            } else {
-                issueHeadings.append(issue)
-            }
-        }
+    /// What the hosts found for `query`, or nothing while no search for it is on show.
+    public func finds(for query: String) -> SessionSearchFinds {
+        searchFinds[query.trimmingCharacters(in: .whitespacesAndNewlines)] ?? SessionSearchFinds()
+    }
+
+    /// The matcher for a search's words, with what the hosts found for them; nil for no words.
+    public func searchMatcher(for words: String) -> SessionLabelQuery? {
+        guard !words.isEmpty else { return nil }
+        let found = finds(for: words)
+        return SessionLabelQuery(words, said: found.saidLines, found: found.found, onIssue: found.issueSessions)
+    }
+
+    /// Takes in a host's answer to `lineage/sessions` for `words` (#3899, #3900).
+    public func noteIssueSessions(_ answer: DaemonAPI.LineageSessions, for words: String) {
+        searchFinds[words]?.noteIssueSessions(answer)
+    }
+
+    /// Takes in the sessions a host's `agents/list{query}` page sent for `words` (#9212).
+    public func noteFound(_ ids: [UUID], for words: String) {
+        guard searchFinds[words] != nil else { return }
+        searchFinds[words]?.found.formUnion(ids)
+    }
+
+    /// Takes in a host's answer to `agents/said` for `words` (#1585).
+    public func noteSaid(_ matches: [DaemonAPI.SaidMatch], for words: String) {
+        guard searchFinds[words] != nil else { return }
+        for match in matches { searchFinds[words]?.saidLines[match.agentID] = match.line }
     }
 
     /// Whether the transcript entry at `index` is in hand: in the page of entries, or in one
@@ -226,7 +249,8 @@ public final class AgentsModel {
     /// How many entries the open chat's host had when it last gave a page of it (#4794):
     /// every entry from here on was written after, so a reconnect asks `from` here. Nil
     /// when no page of the open chat is held.
-    @ObservationIgnored public private(set) var transcriptEnd: Int?
+    public private(set) var transcriptEnd: Int?
+    public private(set) var transcriptReadAt: Date?
     /// Whether the open chat is this device's copy, until its host's page lands (#4791).
     public private(set) var transcriptFromCopy = false
     /// A host listed a machine's agents or folders (#4791): the local copy writes them.
@@ -277,7 +301,7 @@ public final class AgentsModel {
     @ObservationIgnored private var nextTrimAt = entriesTrimmedAt
     /// Each agent by id, and where it was filed: its folder and group as they were.
     @ObservationIgnored private var byID: [UUID: Agent] = [:]
-    @ObservationIgnored private var filedAs: [UUID: (folder: URL, host: MachineRef, group: AgentGroup)] = [:]
+    @ObservationIgnored private var filedAs: [UUID: (folder: URL, host: MachineRef, group: AgentGroup, queued: Bool)] = [:]
     /// The held sessions each session started (#835), by the starter's id.
     @ObservationIgnored private var started: [UUID: Set<UUID>] = [:]
     /// Each folder's agents, by folder and host, and again by folder alone (#165).
@@ -321,19 +345,21 @@ public final class AgentsModel {
     /// terminal's agentID against before it decodes the rest (#203).
     public nonisolated let shown = Shown()
 
-    public final class Shown: @unchecked Sendable {
-        private let lock = NSLock()
-        private var held: UUID?
-        private var others: Set<UUID> = []
+    public final class Shown: Sendable {
+        private struct State: Sendable {
+            var held: UUID?
+            var others: Set<UUID> = []
+        }
+        private let state = Mutex(State())
         public init() {}
         public var id: UUID? {
-            get { lock.withLock { held } }
-            set { lock.withLock { held = newValue } }
+            get { state.withLock { $0.held } }
+            set { state.withLock { $0.held = newValue } }
         }
         /// The chats open in windows of their own (#826), whose entries are read too.
         public var also: Set<UUID> {
-            get { lock.withLock { others } }
-            set { lock.withLock { others = newValue } }
+            get { state.withLock { $0.others } }
+            set { state.withLock { $0.others = newValue } }
         }
     }
 
@@ -416,50 +442,58 @@ public final class AgentsModel {
     /// Each worktree's size as `worktrees/sized` last said, by host and root, newer than
     /// any list: a chooser or a page already drawn fills in from here.
     public private(set) var worktreeSizes: [MachineRef: [URL: DaemonAPI.WorktreeSize]] = [:]
-    /// The newest events (042), newest first, as far back as has been paged in. A new
-    /// or changed event from `events/changed` is put in by its position. Empty until a
-    /// page has been asked for, and on a daemon too old to have events.
-    public private(set) var recentEvents: [Event] = [] {
-        didSet { eventsRevision &+= 1 }
+    /// The events of a page that keeps none of its own: the Remote's Events list, and the
+    /// page a connect reads. Each Mac window's Events page has its own (#9462).
+    public let eventsFeed = EventsFeed()
+    /// The feeds the windows made (#9462), held weakly: each live event goes into every one.
+    @ObservationIgnored private var windowFeeds: [ObjectIdentifier: WeakEventsFeed] = [:]
+    /// A feed of its own for one window's Events page (#9462). Live events go into it while
+    /// the window keeps it.
+    public func makeEventsFeed(filter: EventFilter = EventFilter()) -> EventsFeed {
+        let feed = EventsFeed(filter: filter)
+        register(feed)
+        return feed
     }
-    /// The last `shownEvents` worked out, and for what (#137).
-    @ObservationIgnored private var eventsRevision = 0
-    @ObservationIgnored private var shownMemo: (revision: Int, filter: EventFilter, calendar: Calendar,
-                                                shown: ShownEvents)?
-    /// Whether the daemon has older events than `recentEvents` reaches.
-    public private(set) var moreEvents = false
-    /// The bus log's events (#4732), every machine's, newest first, as far back as has been
-    /// paged in, each with a position below zero; the Events page shows the ones this
-    /// machine's log does not have.
-    public private(set) var busEvents: [Event] = [] {
-        didSet { eventsRevision &+= 1 }
+    /// Live events go into `feed` too, while its window keeps it (#9462). Again is no change.
+    public func register(_ feed: EventsFeed) {
+        guard feed !== eventsFeed, windowFeeds[ObjectIdentifier(feed)]?.feed == nil else { return }
+        windowFeeds = windowFeeds.filter { $0.value.feed != nil }
+        windowFeeds[ObjectIdentifier(feed)] = WeakEventsFeed(feed: feed)
     }
-    /// Where the bus log's next page back starts; nil when there is none.
-    public private(set) var busNext: String?
-    /// When the bus log's newest page was last read (#5146): it is read every 30 s, so the
-    /// Events page says how old other machines' events are.
-    public private(set) var busReadAt: Date?
+    /// The default feed and every window's still kept.
+    public var eventsFeeds: [EventsFeed] { [eventsFeed] + windowFeeds.values.compactMap(\.feed) }
+    /// The default feed's events; see `EventsFeed.recentEvents`.
+    public var recentEvents: [Event] { eventsFeed.recentEvents }
+    /// The default feed's; see `EventsFeed.moreEvents`.
+    public var moreEvents: Bool { eventsFeed.moreEvents }
+    /// The default feed's; see `EventsFeed.busEvents`.
+    public var busEvents: [Event] { eventsFeed.busEvents }
+    /// The default feed's; see `EventsFeed.busNext`.
+    public var busNext: String? { eventsFeed.busNext }
+    /// The default feed's; see `EventsFeed.busReadAt`.
+    public var busReadAt: Date? { eventsFeed.busReadAt }
     /// This machine's producer ref, as `events/list` last said it (#4732).
     public private(set) var eventsProducer: String?
-    /// What `recentEvents` is narrowed to. Set by whoever asks for a page, before it
-    /// asks, so a page that comes back for a filter since left is dropped.
-    public var eventsFilter = EventFilter()
+    /// The default feed's filter; see `EventsFeed.filter`.
+    public var eventsFilter: EventFilter {
+        get { eventsFeed.filter }
+        set { eventsFeed.filter = newValue }
+    }
     /// The time of the newest event heard of, whatever the filter, for the sidebar's
     /// "Last 07:40".
     public private(set) var lastEventAt: Date?
+    /// Goes up on each new event that can move Work ▸ Next or Autopilot activity (#9468): an issue,
+    /// a pull request or Autopilot changed. Those pages read again on it, not on a short tick.
+    public private(set) var workChanges = 0
+    /// The newest event that moved `workChanges`: a repeat or a consequence added to it does not.
+    @ObservationIgnored private var workChangeAt: EventPosition?
     /// Every agent waiting on something, for the Waiting now strip.
     public private(set) var waitingAgents: [DaemonAPI.WaitingAgent] = []
-    /// Whether a page of events has arrived at all, so an empty list can say "nothing
-    /// yet" rather than "loading".
-    public private(set) var eventsLoaded = false
+    /// Whether the default feed has had a page; see `EventsFeed.loaded`.
+    public var eventsLoaded: Bool { eventsFeed.loaded }
     public func clearEvents() {
-        recentEvents = []
-        moreEvents = false
-        busEvents = []
-        busNext = nil
-        busReadAt = nil
+        eventsFeed.clear()
         lastEventAt = nil
-        eventsLoaded = false
     }
     /// The mode last chosen for each runtime, as the Mac holds it (029). A copy, kept
     /// current by `modes/changed`, so a start form can open on it without a round trip.
@@ -480,6 +514,9 @@ public final class AgentsModel {
     public private(set) var multiplier: DaemonAPI.Multiplier?
     /// When `multiplier` was last read or heard (#5144), for the Multiplier page's "Last update".
     public private(set) var multiplierReadAt: Date?
+    /// The merges heard on `multiplier/changed` (#9493): a project's report pages read again
+    /// when their project's count moves.
+    public private(set) var merges = MergeCount()
 
     /// What each command the agent on screen ran has printed (033, #203).
     ///
@@ -554,10 +591,11 @@ public final class AgentsModel {
     public struct SendingPrompt: Identifiable, Equatable, Sendable {
         public let id: UUID
         public let text: String
+        public var attachments: [Attachment] = []
         /// The host took it. The next entry it sends is the prompt, whatever its words.
         var answered = false
         /// Why it did not go, when the chat keeps it as **Not sent** with Try Again and Edit
-        /// (#8742, `chat-sharpened`). Nil while it is on its way.
+        /// (#8742). Nil while it is on its way.
         public internal(set) var failure: String?
     }
     /// The prompts on their way, by agent, oldest first.
@@ -906,7 +944,10 @@ public final class AgentsModel {
 
         case .eventsChanged(let change):
             waitingAgents = change.waiting
-            if let event = change.event { takeEvent(event) }
+            if let event = change.event {
+                takeEvent(event)
+                noteWorkChange(event)
+            }
 
         case .modesChanged(let modes):
             rememberedModes = modes
@@ -922,6 +963,7 @@ public final class AgentsModel {
 
         case .multiplierChanged(let multiplier):
             replaceMultiplier(multiplier)
+            merges.heard(multiplier)
 
         case .showFile(let notification):
             filesToShow[notification.agentID] = notification.file
@@ -1086,7 +1128,7 @@ public final class AgentsModel {
         if requests != open { requests = open }
     }
 
-    /// One folder's open requests whose asker this client holds and has not archived, oldest
+    /// One folder's open requests, oldest
     /// first: Needs You's rows (#3864). Not the deferred ones, which are Later's (#4234).
     public func requests(in folder: URL) -> [NeedRequest] {
         openRequests(in: folder).filter { !$0.isDeferred }
@@ -1097,13 +1139,12 @@ public final class AgentsModel {
         openRequests(in: folder).filter(\.isDeferred)
     }
 
-    /// One folder's open requests, deferred or not, whose asker this client holds and has
-    /// not archived: each stands for its asker, in Needs You or in Later.
+    /// One folder's open requests in Needs You or Later, including help from archived workflows.
     public func openRequests(in folder: URL) -> [NeedRequest] {
         let key = Folder.standardize(folder)
         return requests.filter { request in
             Folder.standardize(request.folder) == key
-                && request.askedBy.flatMap { byID[$0] }.map { $0.state != .archived } ?? false
+                && (request.askedBy.flatMap { byID[$0] }.map { $0.state != .archived || request.keepsOnArchive } ?? false)
         }
     }
 
@@ -1142,6 +1183,13 @@ public final class AgentsModel {
     public func requestBadgeShift(in folder: URL) -> Int {
         let askers = Set(openRequests(in: folder).compactMap(\.askedBy))
         return requests(in: folder).count - askers.count { id in byID[id].map(wantsALook) ?? false }
+    }
+
+    /// The badge adjustment for one folder on its own machine.
+    public func requestBadgeShift(in key: FolderKey) -> Int {
+        let requests = requests(in: key)
+        let askers = Set(openRequests(in: key).compactMap(\.askedBy))
+        return requests.count - askers.count { id in byID[id].map(wantsALook) ?? false }
     }
 
     public func replacePins(_ listed: [FolderPins]) {
@@ -1406,12 +1454,20 @@ public final class AgentsModel {
     }
 
     /// A host's worktrees as `worktrees/all` answered (#790). The sizes heard since are
-    /// kept apart, and win: `size(of:on:)`.
-    public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac) {
-        worktrees[host] = listed
+    /// kept apart, and win: `size(of:on:)`. A read for one project (#9171) answers only for
+    /// its folders: the folders `kept` says it did not read stay as they were, with their sizes.
+    public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac,
+                                 keeping kept: (URL) -> Bool = { _ in false }) {
+        let read = Set(listed.map(\.folder.standardizedFileURL))
+        let stays = (worktrees[host] ?? []).filter {
+            let folder = $0.folder.standardizedFileURL
+            return kept(folder) && !read.contains(folder)
+        }
+        worktrees[host] = listed + stays
         worktreesReadAt[host] = Date()
         // What the list now says is as new as anything heard before it.
-        worktreeSizes[host] = nil
+        let staying = Set(stays.flatMap { $0.worktrees.map(\.root) })
+        worktreeSizes[host] = worktreeSizes[host]?.filter { staying.contains($0.key) }
     }
 
     /// A worktree's size, the newest heard: from `worktrees/sized`, else its list's.
@@ -1429,10 +1485,11 @@ public final class AgentsModel {
                 return worktree
             }.sorted(by: DaemonAPI.WorktreeSummary.cleanupOrder))
         }
-        return sized.enumerated().sorted { a, b in
-            let (x, y) = (WorktreeTally(a.element.worktrees).idleBytes, WorktreeTally(b.element.worktrees).idleBytes)
-            return x != y ? x > y : a.offset < b.offset
-        }.map(\.element)
+        // Each folder's tally is made once, not in the comparator (finding 23 of #8750).
+        let idle = sized.map { WorktreeTally($0.worktrees).idleBytes }
+        return sized.indices.sorted { a, b in
+            idle[a] != idle[b] ? idle[a] > idle[b] : a < b
+        }.map { sized[$0] }
     }
 
     /// One folder's MCP servers (#753), from its host's snapshot.
@@ -1471,98 +1528,44 @@ public final class AgentsModel {
     /// The level a machine said as it connected (#4748).
     public func replaceCapacity(_ state: DaemonAPI.CapacityState, from host: MachineRef) { capacity[host] = state }
 
-    /// A page of events from `events/list`, asked for with `filter`. The first page
-    /// replaces what was there; a page from further back (`appending`) goes on the end.
-    /// A page for a filter other than the current one is too late, and dropped.
+    /// A page of events from `events/list`, asked for with `filter`, for `feed` (the default
+    /// feed when nil). The first page replaces what was there; a page from further back
+    /// (`appending`) goes on the end. A page for a filter other than the feed's is too late,
+    /// and dropped. The waiting list and the producer are the machine's, whatever the feed.
     public func takeEvents(_ page: DaemonAPI.EventsPage, for filter: EventFilter = EventFilter(),
-                           appending: Bool = false) {
-        guard filter == eventsFilter else { return }
+                           appending: Bool = false, into feed: EventsFeed? = nil) {
         noteEventAt(page.events.first?.latest)
-        if appending {
-            let known = Set(recentEvents.map(\.position))
-            recentEvents += page.events.filter { !known.contains($0.position) }
-        } else {
-            recentEvents = page.events
-        }
-        moreEvents = page.hasMore
-        // Paging back stops at eventsPagedMost (#3650): what is further back is still the
-        // daemon's, but this list does not take it.
-        if recentEvents.count >= Self.eventsPagedMost {
-            recentEvents.removeLast(recentEvents.count - Self.eventsPagedMost)
-            moreEvents = false
-        }
         waitingAgents = page.waiting
         if let producer = page.producer { eventsProducer = producer }
-        eventsLoaded = true
+        (feed ?? eventsFeed).take(page, for: filter, appending: appending)
     }
 
-    /// A page of the bus log (#4732), asked for with `filter`. The first page replaces what
-    /// was there; one from further back (`appending`) goes on the end. A page for a filter
-    /// other than the current one is too late, and dropped.
+    /// A page of the bus log (#4732), asked for with `filter`, for `feed` (the default feed
+    /// when nil); see `EventsFeed.takeBusLog`.
     public func takeBusLog(_ page: DaemonAPI.BusLogPage, for filter: EventFilter = EventFilter(),
-                           appending: Bool = false) {
-        guard filter == eventsFilter else { return }
-        let kept = appending ? busEvents : []
-        let known = Set(kept.compactMap(\.ref))
-        var next = (kept.map(\.position).min() ?? 0) - 1
-        var events = kept
-        for bus in page.events where !known.contains(bus.id) {
-            events.append(Event(bus: bus, position: next))
-            next -= 1
-        }
-        if events.count > Self.eventsPagedMost { events.removeLast(events.count - Self.eventsPagedMost) }
-        busEvents = events
-        busNext = page.hasMore && events.count < Self.eventsPagedMost ? page.next : nil
-        if !appending { busReadAt = Date() }
+                           appending: Bool = false, into feed: EventsFeed? = nil) {
+        (feed ?? eventsFeed).takeBusLog(page, for: filter, appending: appending)
     }
 
-    /// Whether the Events page has older events to page in, from this machine's log or the bus's.
-    public var moreEventsAnywhere: Bool { moreEvents || busNext != nil }
+    /// Whether the default feed has older events to page in; see `EventsFeed.moreAnywhere`.
+    public var moreEventsAnywhere: Bool { eventsFeed.moreAnywhere }
 
-    /// `recentEvents` narrowed to `filter` and cut into days, as an Events page draws
-    /// them. Worked out again only when the events, the filter or the calendar change,
-    /// not on every redraw of the page (#137). Reads `recentEvents` either way, so a page
-    /// asking is redrawn when they change.
+    /// The default feed's events narrowed to `filter` and cut into days; see `EventsFeed.shown`.
     public func shownEvents(_ filter: EventFilter, calendar: Calendar = .current) -> ShownEvents {
-        let events = recentEvents
-        let bus = busEvents
-        if let memo = shownMemo, memo.revision == eventsRevision, memo.filter == filter, memo.calendar == calendar {
-            return memo.shown
-        }
-        var shownEvents = events.filter(filter.matches)
-        // The bus's events this machine's log does not have (#4732): another machine's. They
-        // have no folder here, so a folder's page leaves them out.
-        if filter.scope == nil, !bus.isEmpty {
-            let here = Set(events.compactMap(\.ref))
-            let others = bus.filter { !($0.ref.map(here.contains) ?? false) && filter.matches($0) }
-            if !others.isEmpty {
-                // By when each happened, as the days cut them; stable, so this machine's keep their order.
-                shownEvents = (shownEvents + others).enumerated()
-                    .sorted { $0.element.at != $1.element.at ? $0.element.at > $1.element.at : $0.offset < $1.offset }
-                    .map(\.element)
-            }
-        }
-        let shown = ShownEvents(shownEvents, calendar: calendar)
-        shownMemo = (eventsRevision, filter, calendar, shown)
-        return shown
+        eventsFeed.shown(filter, calendar: calendar)
     }
 
-    /// One event, new or changed, put in by its position so the list stays newest first.
+    /// One event, new or changed, put into every feed whose filter it matches (#9462): one
+    /// window's filter never drops it from another's.
     func takeEvent(_ event: Event) {
         noteEventAt(event.latest)
-        guard eventsFilter.matches(event) else { return }
-        if let index = recentEvents.firstIndex(where: { $0.position == event.position }) {
-            recentEvents[index] = event
-        } else if let index = recentEvents.firstIndex(where: { $0.position < event.position }) {
-            recentEvents.insert(event, at: index)
-        } else if !moreEvents || recentEvents.isEmpty {
-            recentEvents.append(event)
-        }
-        if recentEvents.count > Self.eventsKept {
-            recentEvents.removeLast(recentEvents.count - Self.eventsKept)
-            // What went is still the daemon's, and paging back brings it in.
-            moreEvents = true
-        }
+        for feed in eventsFeeds { feed.take(event) }
+    }
+
+    private func noteWorkChange(_ event: Event) {
+        guard WorkNext.movesWork(event.name), workChangeAt.map({ event.position > $0 }) ?? true else { return }
+        workChangeAt = event.position
+        workChanges &+= 1
     }
 
     private func noteEventAt(_ date: Date?) {
@@ -1916,11 +1919,12 @@ public final class AgentsModel {
     /// Draw a prompt in the chat now, as the person's bubble, before its host has it. Only
     /// for an agent between turns: one that will queue it shows it in its queue, from the
     /// host's record. Nil when nothing was drawn.
-    public func beginSending(_ text: String, to agentID: UUID) -> UUID? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let agent = byID[agentID], !Self.willQueue(agent) else { return nil }
+    public func beginSending(_ text: String, to agentID: UUID, attachments: [Attachment] = [],
+                             keepIfQueued: Bool = false) -> UUID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let agent = byID[agentID], keepIfQueued || !Self.willQueue(agent) else { return nil }
         let id = UUID()
-        sendingPrompts[agentID, default: []].append(SendingPrompt(id: id, text: text))
+        sendingPrompts[agentID, default: []].append(SendingPrompt(id: id, text: keepIfQueued ? text : trimmed, attachments: attachments))
         return id
     }
 
@@ -1942,6 +1946,14 @@ public final class AgentsModel {
     /// The prompts on their way to an agent, for its chat to draw.
     public func sending(to agentID: UUID) -> [SendingPrompt] { sendingPrompts[agentID] ?? [] }
 
+    /// Claim a failed row before retrying it, so a second tap cannot send it again.
+    public func beginRetrying(_ id: UUID, to agentID: UUID) -> Bool {
+        guard let at = sendingPrompts[agentID]?.firstIndex(where: { $0.id == id && $0.failure != nil })
+        else { return false }
+        sendingPrompts[agentID]?[at].failure = nil
+        return true
+    }
+
     /// A prompt that was not sent, taken out of the chat: by Try Again, which sends its words
     /// again, or by Edit, which puts them in the prompt bar (#8742).
     public func dropSending(_ id: UUID, from agentID: UUID) {
@@ -1954,7 +1966,7 @@ public final class AgentsModel {
     /// does not take them back as well.
     public func holdsNotSent(_ text: String, to agentID: UUID) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return sending(to: agentID).contains { $0.failure != nil && $0.text == text }
+        return sending(to: agentID).contains { $0.failure != nil && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == text }
     }
 
     /// Whether what is sent now waits for the turn to end rather than go: the prompt bar's rule.
@@ -1985,7 +1997,7 @@ public final class AgentsModel {
     private func landed(_ entry: TranscriptEntry, on agentID: UUID) {
         guard var sending = sendingPrompts[agentID], !sending.isEmpty else { return }
         if case .userMessage(let text, _, .person) = entry.kind,
-           let at = sending.firstIndex(where: { $0.failure == nil && $0.text == text.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+           let at = sending.firstIndex(where: { $0.failure == nil && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines) }) {
             sending.remove(at: at)
         } else if let at = sending.firstIndex(where: \.answered) {
             sending.remove(at: at)
@@ -2076,6 +2088,7 @@ public final class AgentsModel {
         replaceTranscript(with: copy.page, ask: copy.ask)
         heardSincePage = heard
         transcriptFromCopy = true
+        transcriptReadAt = nil
         return true
     }
 
@@ -2111,6 +2124,7 @@ public final class AgentsModel {
         heardSincePage = nil
         transcriptFromCopy = false
         transcriptEnd = page.total
+        transcriptReadAt = Date()
         firstEntryIndex = page.firstIndex
         hasMoreBefore = page.firstIndex > openTurnStart
         leadAsk = page.firstIndex > openTurnStart ? ask.flatMap { TranscriptItem.entry($0).isPersonsAsk ? $0 : nil } : nil
@@ -2145,6 +2159,7 @@ public final class AgentsModel {
         heardSincePage = nil
         transcriptFromCopy = false
         transcriptEnd = page.total
+        transcriptReadAt = Date()
         transcriptLoadFailure = nil
         refold()
         return true
@@ -2180,6 +2195,7 @@ public final class AgentsModel {
         entries = []
         transcriptFromCopy = false
         transcriptEnd = nil
+        transcriptReadAt = nil
         // A chat chosen is a page on its way.
         heardSincePage = []
         transcriptLoadFailure = nil
@@ -2460,6 +2476,10 @@ public final class AgentsModel {
         return cell(for: id).agent
     }
 
+    /// The agent held with this id, by its index (#9327): makes no cell and subscribes to
+    /// nothing, for a search or a page that asks about every id it looked at (#285).
+    public func held(_ id: UUID) -> Agent? { byID[id] }
+
     /// The cell a row is tied to. One that is not held, and has no act and no lease,
     /// is not stored: a lookup of an agent that has gone must not leave a cell (#285).
     /// It reads the mirrors, never the observed dictionaries, so a row asking is not
@@ -2627,8 +2647,8 @@ public final class AgentsModel {
             shelf(FolderKey(host: agent.host, folder: folder)).insert(agent, in: group)
             shelf(folder).insert(agent, in: group)
         }
-        filedAs[agent.id] = (folder, agent.host, group)
-        countSession(from: was.map { ($0.host, $0.group) }, to: (agent.host, group))
+        filedAs[agent.id] = (folder, agent.host, group, agent.state == .queued)
+        countSession(from: was.map { ($0.host, $0.group, $0.queued) }, to: (agent.host, group, agent.state == .queued))
         cells[agent.id]?.agent = agent
         if titles[agent.id] != agent.title {
             titles[agent.id] = agent.title
@@ -2663,27 +2683,42 @@ public final class AgentsModel {
         sessionsByMachine[host] ?? MachineSessionCounts()
     }
 
-    /// An agent out of one machine's count and into another's, as it is filed. Nothing is
-    /// set when it stays in the same count, so its readers draw only when one moves.
-    private func countSession(from was: (host: MachineRef, group: AgentGroup)?,
-                              to now: (host: MachineRef, group: AgentGroup)?) {
-        if let was, let now, was.host == now.host,
-           MachineSessions.Group(was.group) == MachineSessions.Group(now.group) { return }
-        if let was { countSession(was.host, was.group, by: -1) }
-        if let now { countSession(now.host, now.group, by: 1) }
+    /// The same for one project's folders only (#9461): what a project's window counts. Each of
+    /// `folders` on `host` adds its shelf's counts, so a reader redraws with those folders alone.
+    public func sessionCounts(on host: MachineRef, in folders: [FolderKey]) -> MachineSessionCounts {
+        var counts = MachineSessionCounts()
+        for key in Set(folders) where key.host == host {
+            for (group, count) in shelf(key).counts { counts.add(group, by: count) }
+        }
+        return counts
     }
 
-    private func countSession(_ host: MachineRef, _ group: AgentGroup, by: Int) {
+    /// An agent out of one machine's count and into another's, as it is filed. Nothing is
+    /// set when it stays in the same count, so its readers draw only when one moves.
+    private func countSession(from was: (host: MachineRef, group: AgentGroup, queued: Bool)?,
+                              to now: (host: MachineRef, group: AgentGroup, queued: Bool)?) {
+        if let was, let now, was.host == now.host, was.queued == now.queued,
+           MachineSessions.Group(was.group) == MachineSessions.Group(now.group) { return }
+        if let was { countSession(was.host, was.group, queued: was.queued, by: -1) }
+        if let now { countSession(now.host, now.group, queued: now.queued, by: 1) }
+    }
+
+    private func countSession(_ host: MachineRef, _ group: AgentGroup, queued: Bool, by: Int) {
         var counts = sessionsByMachine[host] ?? MachineSessionCounts()
-        guard counts.add(group, by: by) else { return }
-        sessionsByMachine[host] = counts.busy ? counts : nil
+        let grouped = counts.add(group, by: by)
+        if queued { counts.queued += by }
+        guard grouped || queued else { return }
+        sessionsByMachine[host] = counts.isEmpty ? nil : counts
     }
 
     /// Every machine's counts again, from the whole list: a refile's one pass.
     private func countSessions() {
         var counts: [MachineRef: MachineSessionCounts] = [:]
-        for (_, filed) in filedAs { counts[filed.host, default: MachineSessionCounts()].add(filed.group) }
-        let busy = counts.filter { $0.value.busy }
+        for (_, filed) in filedAs {
+            counts[filed.host, default: MachineSessionCounts()].add(filed.group)
+            if filed.queued { counts[filed.host, default: MachineSessionCounts()].queued += 1 }
+        }
+        let busy = counts.filter { !$0.value.isEmpty }
         if busy != sessionsByMachine { sessionsByMachine = busy }
     }
 
@@ -2749,7 +2784,7 @@ public final class AgentsModel {
             if started[starter]?.isEmpty == true { started[starter] = nil }
         }
         if let was = filedAs.removeValue(forKey: old.id) {
-            countSession(from: (was.host, was.group), to: nil)
+            countSession(from: (was.host, was.group, was.queued), to: nil)
             shelves[ShelfKey(folder: was.folder, host: was.host)]?.remove(old, from: was.group)
             folderShelves[was.folder]?.remove(old, from: was.group)
         }
@@ -2794,7 +2829,7 @@ public final class AgentsModel {
         for agent in agents {
             let folder = agent.folderPath
             let group = group(of: agent)
-            filedAs[agent.id] = (folder, agent.host, group)
+            filedAs[agent.id] = (folder, agent.host, group, agent.state == .queued)
             byKey[ShelfKey(folder: folder, host: agent.host), default: [:]][group, default: []].append(agent)
             byFolder[folder, default: [:]][group, default: []].append(agent)
         }
@@ -2935,6 +2970,11 @@ private extension Dictionary where Key == AgentGroup, Value == [Agent] {
         }
         return sorted
     }
+}
+
+/// A window's feed, held weakly so a closed window's goes (#9462).
+private struct WeakEventsFeed {
+    weak var feed: EventsFeed?
 }
 
 /// The events an Events page shows, and the same cut into days (#137).

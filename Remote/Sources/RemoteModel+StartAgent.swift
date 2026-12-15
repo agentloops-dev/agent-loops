@@ -23,13 +23,17 @@ extension RemoteModel {
         if next == nil { startPageLetGo += 1 }
     }
 
-    /// The folders whose New session is asked for now (#2090): the sidebar's pick, and each
-    /// folder scene's. What SwiftUI says came and went is not trusted beyond these (#2089).
+    /// The folders that can show New Session, from the main sidebar and each folder scene.
+    /// These also cover a composer that SwiftUI says disappeared while it is still visible (#2089).
     var startPagesWanted: [FolderKey] {
         var wanted: [FolderKey] = []
         if case .folder(let key) = sidebarItem { wanted.append(key) }
+        if let key = defaultNewSessionFolder { wanted.append(key) }
         for state in folderScenes.values {
-            if case .folder(let key) = state.pick { wanted.append(key) }
+            switch state.pick {
+            case .folder, nil: wanted.append(state.key)
+            default: break
+            }
         }
         return wanted
     }
@@ -77,7 +81,7 @@ extension RemoteModel {
     /// Open the New session page in a view's folder, filled in (#834), as New Session
     /// opens it. Why it did not open, or nil.
     func offerStart(_ start: AppViewStart, in key: FolderKey) -> String? {
-        guard let summary = work.folder(key) else { return "This folder isn’t one the phone knows." }
+        guard let summary = work.folder(key) else { return "This folder is not one the phone knows." }
         guard !isStarting else { return "An agent is starting. Try again once it has." }
         offeredStart = OfferedStart(folder: summary.key, start: start)
         offeredWorktree = start.worktreeChoice.map { (folder: summary.key, choice: $0) }

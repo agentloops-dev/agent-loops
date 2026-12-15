@@ -145,7 +145,7 @@ func briefOutOfPrompt(runtimeID string) bool {
 func (d *Daemon) brief(a *wire.Agent) string {
 	parts := []string{d.namingBrief(a), leasesWithDeclared(d.declaredResources()), eventsBriefFor(a.RuntimeID),
 		endingBrief(a.RuntimeID), liveDocumentBrief, escalationBrief(a.RuntimeID),
-		workflowsBrief(a.RuntimeID), helpersBrief, sessionsBrief, memoryBrief,
+		workflowsBrief(a.RuntimeID), helpersBrief, sessionsBrief, memoryBriefFor(a),
 		toolsBrief(d.offersBrowser(), d.offersDriveScreen(), d.isBot(), d.hasGitHub()), issuePlanningBrief}
 	if appToolServed("move_worktree") && runtimeCanMove(a.RuntimeID) {
 		parts = append(parts, worktreesBrief)
@@ -326,11 +326,18 @@ const memoryBrief = "Keep what you must remember after this session as one fact 
 	"other agents never read them. Read both MEMORY.md files before the first step of a task. Update " +
 	"or delete a file that is wrong rather than add a second one."
 
+func memoryBriefFor(a *wire.Agent) string {
+	if a.StartedByWorkflow != nil && (*a.StartedByWorkflow == recoveryWorkflow || *a.StartedByWorkflow == setupWorkflow) {
+		return "Use the app's machine and session tools for recovery. Leave personal memory files alone."
+	}
+	return memoryBrief
+}
+
 // toolsBrief names the rest of the app's tools, each with when to use it (#3608). Claude
 // defers MCP tools, so a tool no paragraph names is one it does not know it has; and a
 // folder's AGENTS.md and skills reach only that folder. The browser and drive_screen are
 // named only where this host lists them, as tools/list does; hand_to_person not on a bot's
-// machine, where nobody answers it. The CI tools (#3706), make_app_repository (#3708), make_public_repository (#4921) and the start-a-new-app skill (#3712) only where GitHub is connected.
+// machine, where nobody answers it. The CI tools (#3706) and make_public_repository (#4921) apply only where GitHub is connected.
 func toolsBrief(browser, screen, bot, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",
@@ -346,7 +353,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 		"- agents-secret NAME, a command on your PATH: the value of one of my secrets that does not ask before use, for your own command, " +
 			"as in NAME=\"$(agents-secret NAME)\" your-command; never print it. agentsd records each read. " +
 			"A secret with Ask before use is refused: use the tool that puts it where it goes for you.",
-		"- list_machines, then start_session with machine (or machine auto, to let the control plane pick as New Session's Auto does, and os darwin, linux or windows when the work needs that OS): work on another of my machines. bring_back " +
+		"- For an issue with os:macos, os:linux or os:windows, pass its OS to start_session. It picks a machine with that OS. For a named machine, use list_machines and pass machine. Use machine auto to let the control plane pick any OS. bring_back " +
 			"brings its branch back here. move_session moves a session there with its unpushed work. " +
 			"start_machine, stop_machine, make_machine and delete_machine control the machines; retry_machine_setup runs a failed set-up step again. " +
 			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
@@ -355,13 +362,8 @@ func toolsBrief(browser, screen, bot, github bool) string {
 		lines = append(lines, "- set_ci_secret, set_ci_variable and set_environment_gate: set up a GitHub repository's CI. "+
 			"set_ci_secret puts a secret I gave you with ask_secret into it, without you seeing the value; never put a secret's value in a variable. "+
 			"For a secret with Ask before use it waits on my approval; when it names a request, wait for it with wait_for_event, then call it again.",
-			"- make_app_repository: make a new app's private GitHub repository from a starter, cloned here and added as a folder. "+
-				"The starters are template repositories: iphone-app (agentloops-dev/iphone-app-starter), web-service (agentloops-dev/web-service-starter), "+
-				"or one I name as owner/name. Call it again after a step fails: it skips what is there.",
 			"- make_public_repository: make a public GitHub repository from a folder's files. It is the only way to make one: "+
-				"it asks me on a card and makes nothing until I say yes. Never make a repository public with gh or git.",
-			"- When I ask for a new app (an iPhone app or a web service), by voice or typed, follow the start-a-new-app skill: "+
-				"it goes from the first question to my approval of the first deploy.")
+				"it asks me on a card and makes nothing until I say yes. Never make a repository public with gh or git.")
 	}
 	if browser {
 		lines = append(lines,

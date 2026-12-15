@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The wait between tries to reach something that went away, which a wake or a network
 /// change cuts short (#82).
@@ -18,7 +19,7 @@ import Foundation
 /// is only trusted to reset the wait once it has lasted `healthyAfter`: one the far end
 /// takes and drops at once (a host that is still starting, a control plane that admits
 /// and then refuses) used to start every round from a second again.
-public final class Backoff: @unchecked Sendable {
+public final class Backoff: Sendable {
     public typealias Sleep = @Sendable (Duration) async throws -> Void
 
     /// What a nudge did.
@@ -38,11 +39,13 @@ public final class Backoff: @unchecked Sendable {
     private let sleep: Sleep
     private let jitter: @Sendable () -> Double
     private let now: @Sendable () -> ContinuousClock.Instant
-    private let lock = NSLock()
-    private var next: Duration
-    private var state = State.idle
-    private var nudgedDuringTry = false
-    private var connectedAt: ContinuousClock.Instant?
+    private struct LockedState {
+        var next: Duration
+        var phase = State.idle
+        var nudgedDuringTry = false
+        var connectedAt: ContinuousClock.Instant?
+    }
+    private let locked: Mutex<LockedState>
 
     private enum State {
         case idle
@@ -58,7 +61,7 @@ public final class Backoff: @unchecked Sendable {
         self.first = first
         self.longest = longest
         self.healthyAfter = healthyAfter
-        self.next = first
+        self.locked = Mutex(LockedState(next: first))
         self.jitter = jitter
         self.now = now
         self.sleep = sleep
@@ -67,49 +70,49 @@ public final class Backoff: @unchecked Sendable {
     public var schedule: ReconnectSchedule { ReconnectSchedule(first: first, longest: longest) }
 
     /// How long the next wait will be, before jitter: it is slept between half and all of it.
-    public var nextWait: Duration { lock.withLock { next } }
+    public var nextWait: Duration { locked.withLock { $0.next } }
 
     /// A try is starting. After a connection that lasted `healthyAfter`, from `first`.
     public func trying() {
-        lock.withLock {
-            endConnection()
-            state = .trying
+        locked.withLock { state in
+            endConnection(&state)
+            state.phase = .trying
         }
     }
 
     /// Under the lock: the connection `connected()` noted is over, and if it lasted, the
     /// waits start again from the first.
-    private func endConnection() {
-        guard let connectedAt else { return }
-        if now() - connectedAt >= healthyAfter { next = first }
-        self.connectedAt = nil
+    private func endConnection(_ state: inout LockedState) {
+        guard let connectedAt = state.connectedAt else { return }
+        if now() - connectedAt >= healthyAfter { state.next = first }
+        state.connectedAt = nil
     }
 
     /// Wait before the next try: the current wait, then double it for the one after.
     /// Ends early on a nudge, or when the calling task is cancelled.
     public func wait() async {
-        let nap: Task<Void, Never>? = lock.withLock {
-            if nudgedDuringTry {
-                nudgedDuringTry = false
-                state = .trying
+        let nap: Task<Void, Never>? = locked.withLock { state in
+            if state.nudgedDuringTry {
+                state.nudgedDuringTry = false
+                state.phase = .trying
                 return nil
             }
-            endConnection()
+            endConnection(&state)
             let sleep = self.sleep
-            let duration = ReconnectSchedule.jittered(next, jitter())
+            let duration = ReconnectSchedule.jittered(state.next, jitter())
             let nap = Task<Void, Never> { try? await sleep(duration) }
-            state = .waiting(nap, cutShort: false)
+            state.phase = .waiting(nap, cutShort: false)
             return nap
         }
         guard let nap else { return }
         await withTaskCancellationHandler { await nap.value } onCancel: { nap.cancel() }
-        lock.withLock {
-            if case .waiting(_, true) = state {
-                next = first
+        locked.withLock { state in
+            if case .waiting(_, true) = state.phase {
+                state.next = first
             } else {
-                next = schedule.doubled(next)
+                state.next = schedule.doubled(state.next)
             }
-            state = .trying
+            state.phase = .trying
         }
     }
 
@@ -117,48 +120,48 @@ public final class Backoff: @unchecked Sendable {
     /// again soon would only be refused again, so the next wait jumps straight to the
     /// longest rather than climbing to it.
     public func holdOff() {
-        lock.withLock { next = longest }
+        locked.withLock { $0.next = longest }
     }
 
     /// A refusal that says not to come back soon at all (a deleted hosted account, `gone`,
     /// #7626): the next wait is `wait`, longer than `longest`. A nudge still cuts it short.
     public func holdOff(for wait: Duration) {
-        lock.withLock { next = max(wait, longest) }
+        locked.withLock { $0.next = max(wait, longest) }
     }
 
     /// No longer going back: the next loss starts from the first wait.
     public func settle() {
-        lock.withLock {
-            next = first
-            nudgedDuringTry = false
-            connectedAt = nil
-            state = .idle
+        locked.withLock { state in
+            state.next = first
+            state.nudgedDuringTry = false
+            state.connectedAt = nil
+            state.phase = .idle
         }
     }
 
     /// Connected. The next loss starts from the first wait if this connection lasted
     /// `healthyAfter`, and from where the waits had got to if it did not.
     public func connected() {
-        lock.withLock {
-            nudgedDuringTry = false
-            connectedAt = now()
-            state = .idle
+        locked.withLock { state in
+            state.nudgedDuringTry = false
+            state.connectedAt = now()
+            state.phase = .idle
         }
     }
 
     /// The device woke, or the network changed: try now.
     @discardableResult
     public func nudge() -> Nudged {
-        let (nudged, nap): (Nudged, Task<Void, Never>?) = lock.withLock {
-            next = first
-            switch state {
+        let (nudged, nap): (Nudged, Task<Void, Never>?) = locked.withLock { state in
+            state.next = first
+            switch state.phase {
             case .idle:
                 return (.idle, nil)
             case .trying:
-                nudgedDuringTry = true
+                state.nudgedDuringTry = true
                 return (.afterThisTry, nil)
             case .waiting(let nap, _):
-                state = .waiting(nap, cutShort: true)
+                state.phase = .waiting(nap, cutShort: true)
                 return (.cutShort, nap)
             }
         }

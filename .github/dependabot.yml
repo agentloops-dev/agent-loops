@@ -43,7 +43,7 @@ updates:
       prefix: "workspace:"
 
   # The OpenCost plugin uses the upstream SDK in the Go module. go2lean is the Go module's
-  # tool (#8913): its bump must also set `rev` in Go/lean/lakefile.toml to the same tag, or
+  # tool (#8913): its bump must also set `rev` in Go/lakefile.toml to the same tag, or
   # the go2lean workflow fails.
   - package-ecosystem: gomod
     directory: /Go

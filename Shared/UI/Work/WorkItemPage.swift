@@ -24,6 +24,9 @@ struct WorkItemPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
     /// Opens a place on the web page; the Mac window sets it while it can open the page (#5180).
     @Environment(\.openWebPlace) private var openWebPlace
+    /// The person's "Lane and issue leads" flag (#7949): the issue lead link to the web page.
+    @AppStorage(FeatureFlag.laneLeads.key, store: WindowDefaults.store) private var leadsOn = false
+    @State private var leadProblem: String?
     let place: WorkPlace
 
     /// The page's images: what was shown once stays until the page closes (#7139).
@@ -291,8 +294,25 @@ struct WorkItemPage: View {
                 }
                 stateLine
             }
+            issueLeadLink
         }
         .redacted(reason: title == nil ? .placeholder : [])
+    }
+
+    /// **Manage issue lead in Browser ↗** (#7949): this issue on the web page, which owns the issue lead
+    /// controls. A Web + Mac link (#4937), so the Remote, which sets no `openWebPlace`, has none.
+    @ViewBuilder
+    private var issueLeadLink: some View {
+        if isIssue, leadsOn, let openWebPlace, let target = LeadControlsLink.place(.issue, ref: node.ref) {
+            Button("\(LeadControlsLink.title(.issue)) ↗") {
+                Task { leadProblem = await openWebPlace.run(target) }
+            }
+            .linkStyle()
+            .appText(.supporting)
+            .help(LeadControlsLink.help(.issue))
+            .fixedSize()
+            .heldProblem(LeadControlsLink.cannotOpen, problem: { leadProblem }, dismiss: { leadProblem = nil })
+        }
     }
 
     /// The title in the title style, semibold, its number after it in the regular weight and the

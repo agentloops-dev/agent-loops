@@ -46,11 +46,8 @@ that is not archived is the issue lead.
   must change, ask Alex.
 - **Follow AGENTS.md** for "Questions that already have an answer" and "Decide and
   tell". The order of work is `forge/next` ("The order", below). The lead does not
-  count as a lane; its lanes count towards the folder's lane and open-PR limits.
-- **Places:** the folder's limits give places, not another agent. Start no new lane
-  while more than the folder's open-PR limit of pull requests are open: land first. A PR
-  with a review requested from Alex (`gh pr view <n> --json reviewRequests`) does not
-  count: it waits for Alex, and its lane holds no running place.
+  count as a lane. Its lanes count towards the project session limit.
+- **Places:** the project session limit and machine capacity govern starts.
 - **Wait with `wait_for_event`, never by polling.** To wait on lanes themselves, wait on
   `agent.ended` alone, with `agent` their ids and `wake_on: any`.
 - **Name people in questions:** "Claude (the epic's lead) will…", "Alex, do you want…?".
@@ -111,11 +108,11 @@ on hold: it sorts below every other row, and waits for Alex.
    without running the tests again (#5712); lease `ci` only before the PR's first push, not
    before a push that fixes a red check or settles a conflict (Alex, 2026-11-26, #7243).
    A lead runs on any machine; it writes no code and holds no build lease (#5877).
-   **A `linux-ok` child** (AGENTS.md, "Plans", #5810) goes to a Linux machine when one is
-   free: call `list_machines`, and when a Linux machine is online, pass it as `machine` to
-   `start_session`. This keeps the Mac's build lease free for the Swift lanes. When no
-   Linux machine is online, or its start fails, start the lane on the Mac, as before. A
-   child without `linux-ok` always runs on the Mac.
+   **For a child with an OS requirement**, pass the value of its OS label as `os`
+   to `start_session`. If no matching machine can start the lane, leave the child
+   ready. Wait for another dispatch event before retrying.
+   For a `linux-ok` child with no OS requirement, try `os: linux` first. If no
+   Linux machine is available, use the usual placement.
 3. If `start_session` refuses (the folder's limits are full), unassign the child and
    start no more until a lane ends.
 4. After the epic's first lane starts, ask `estimate_issue` for the epic once. This keeps
@@ -148,7 +145,7 @@ only the keys it has. A wait that names nothing is refused. When you start again
 - **`pr.blocked`** on a child's PR (#5321: a conflict, a failed required check, changes
   requested, auto-merge off; its `reasons` say which): its lane fixes it. If the lane
   has ended or stopped, message it about its own PR (`message_session`), never to widen
-  its work. Leave a PR with a review requested from Alex alone: it waits for Alex. A failed
+  its work. A failed
   check that main also fails, with the same test, is not the lane's to fix: the lane
   waits for main to go green, then runs its checks again (`fix-failed-checks`, step 2a,
   #5589). Do not message the lane, and do not start a lane to fix main: the Fix main
@@ -191,7 +188,7 @@ only the keys it has. A wait that names nothing is refused. When you start again
   MVP epic. Do not start a port epic's lanes before the MVP epic is closed.
 - **A child that is no longer needed:** close it as not planned, with one line that says
   why, and remove the "blocked by" links that point to it.
-- **A child that is stuck** (its lane asks Alex, or its PR waits for approval): it is not
+- **A child that is stuck** (its lane asks Alex): it is not
   yours to answer. Say it in your report and go on with the other children.
 
 ## 5. Close the epic

@@ -55,7 +55,7 @@
     },
     {
       "name": "autopilot/log",
-      "x-capability": "autopilot/1",
+      "x-capability": "autopilot/2",
       "tags": [
         {
           "name": "web"
@@ -81,7 +81,7 @@
     },
     {
       "name": "autopilot/resume",
-      "x-capability": "autopilot/1",
+      "x-capability": "autopilot/2",
       "tags": [
         {
           "name": "web"
@@ -107,7 +107,7 @@
     },
     {
       "name": "autopilot/set",
-      "x-capability": "autopilot/1",
+      "x-capability": "autopilot/2",
       "tags": [
         {
           "name": "web"
@@ -129,11 +129,11 @@
           "$ref": "schema/files.schema.json#/definitions/AutopilotStatus"
         }
       },
-      "description": "Choose what Autopilot starts in a folder (#5898). Turning it on, or to high, for one folder of a project turns it off for the project's other folders on this machine; the control plane does the same across machines."
+      "description": "Choose what Autopilot starts in a folder (#5898). Setting a minimum priority for one folder of a project turns it off for the project's other folders on this machine; the control plane does the same across machines."
     },
     {
       "name": "autopilot/status",
-      "x-capability": "autopilot/1",
+      "x-capability": "autopilot/2",
       "tags": [
         {
           "name": "web"

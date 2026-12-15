@@ -256,10 +256,11 @@ func (j *RealJira) OpenIssues(ctx context.Context, project, category, label stri
 	}
 	site := j.Auth().Site
 	out := make([]ListedIssue, 0, len(list))
-	for _, r := range list {
+	for index := range list {
+		r := &list[index]
 		l := ListedIssue{Issue: r.issue(site), UpdatedAt: r.Fields.Updated}
 		if r.Fields.Priority != nil {
-			l.Priority = r.Fields.Priority.Name
+			l.Priority = jiraPriorityNameFromJSON(r.Fields.Priority)
 		}
 		out = append(out, l)
 	}

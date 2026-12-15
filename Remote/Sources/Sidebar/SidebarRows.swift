@@ -1,28 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// One row of a sidebar tree (#8922), as the Mac's `TreeSessionRow`: it reads its own
-/// session by id, so a change to that session draws this row and not the list above it.
-struct TreeSidebarSessionRow: View {
-    @Environment(RemoteModel.self) private var model
-    let tree: SidebarTree.Row
-    /// The project's folders are on more than one machine: the row says which its session
-    /// is on, when not the Mac (#3278).
-    var marksMachine = false
-    var folds: SidebarFolds? = nil
-    var isNested = false
-
-    var body: some View {
-        if let agent = model.work.agent(tree.id) {
-            SidebarSessionRow(agent: agent, place: marksMachine && agent.host != .mac ? model.hostLabel(agent.host) : nil,
-                              tree: tree, folds: folds, isNested: isNested)
-        }
-    }
-}
-
 /// One session under its folder: the Mac's compact `AgentRow`, tagged into the sidebar's
-/// one selection (#226). A swipe from the leading edge pins it, from the trailing edge
-/// archives it or brings it back, and a long press is the Mac's row menu.
+/// one selection (#226). Swipes expose common actions and a long press opens its menu.
 struct SidebarSessionRow: View {
     @Environment(RemoteModel.self) private var model
     /// The agent as the list had it when it drew this row. Only its id is trusted.
@@ -38,12 +18,16 @@ struct SidebarSessionRow: View {
     private let isNested: Bool
     /// On the Archived Sessions page (#4448): the time is when it was archived.
     private let showsArchivedTime: Bool
+    private let paper: Bool
+    @State private var showsActions = false
+    @State private var afterActions: (() -> Void)?
     /// The mark's well and the gap after it, as the Workflows fold's rows have them (#750).
     @ScaledMetric private var scale: CGFloat = 1
 
     init(agent: Agent, place: String? = nil, tree: SidebarTree.Row? = nil, folds: SidebarFolds? = nil,
-         isNested: Bool = false, showsArchivedTime: Bool = false) {
+         isNested: Bool = false, showsArchivedTime: Bool = false, paper: Bool = false) {
         given = agent
+        self.paper = paper
         self.showsArchivedTime = showsArchivedTime
         self.place = place
         self.tree = tree
@@ -73,29 +57,161 @@ struct SidebarSessionRow: View {
             .first { $0.workflow.workflowID == id }?.workflow.name ?? id
     }
 
+    /// The machine's name while it does not answer, so the row says it in words and
+    /// `cloud-off` (#9236), never faded or red: what it shows is the last the phone heard.
+    private var offlineMachine: String? {
+        model.isStale(agent) ? model.recipient(on: agent.host) : nil
+    }
+
     var body: some View {
+        Group {
+            if paper { paperRow } else { legacyRow }
+        }
+        .modifier(FoldAction(tree: tree, toggle: toggleFold))
+        .paperTag(SidebarItem.session(agent.id))
+        // Its chat fetched while an iPad's pointer rests on it, so a tap draws it at once (#4795).
+        .prefetchesOnHover { [model, id = agent.id] in model.prefetch(id) }
+        .contextMenu {
+            AgentMenuItems(agent: agent)
+            if agent.state != .archived { moreButton }
+        }
+        // Out of the sidebar into a scene of its own, on an iPad (#888).
+        .draggableToNewWindow(agent)
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if agent.state == .archived {
+                UnarchiveAgentButton(agent: agent).tint(Paper.accent)
+            } else {
+                PinAgentButton(agent: agent).tint(Paper.accent)
+                if agent.state == .finished {
+                    MarkReadButton(agent: agent).tint(Paper.edge)
+                }
+            }
+        }
+        // Archive is first so a full swipe archives. Delete still asks first.
+        .swipeActions(edge: .trailing, allowsFullSwipe: agent.state != .archived) {
+            if agent.state == .archived {
+                Button("Delete", icon: "trash") { model.askingToDelete = agent }
+                    .tint(StateTint.failure.color)
+                    .disabled(model.isStale(agent))
+            } else {
+                ArchiveAgentButton(agent: agent).tint(Paper.edge)
+                moreButton.tint(Paper.edge)
+            }
+        }
+        .sheet(isPresented: $showsActions, onDismiss: runAfterActions) {
+            NavigationStack {
+                Form {
+                    AgentMenuItems(agent: agent, present: closeActions)
+                }
+                .paperForm()
+                .navigationTitle(agent.title ?? "Untitled")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showsActions = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var moreButton: some View {
+        Button("More", icon: "ellipsis") { showsActions = true }
+    }
+
+    private func closeActions(then action: @escaping () -> Void) {
+        afterActions = action
+        showsActions = false
+    }
+
+    private func runAfterActions() {
+        let action = afterActions
+        afterActions = nil
+        action?()
+    }
+
+    private var paperRow: some View {
+        let acting = model.acting(agent.id)
+        let detail = acting?.doing ?? model.queuedLine(agent) ?? needsYouLine
+            ?? model.work.finds(for: model.sidebarSearch).saidLines[agent.id]
+            ?? SessionRowLine(FileToSeeWords.reportLine(agent)).text
+        return HStack(spacing: 0) {
+            PaperRow(agent.title ?? "Untitled", place: place, detail: detail, marks: marks,
+                     isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: availability,
+                     state: agent.state == .archived ? "Archived" : nil,
+                     trailingWords: ActivityWords.short(since: ActivityWords.lastActivity(of: agent)),
+                     placeOnDetail: true) {
+                statusMark
+            } trailing: {
+                ActivityTime(date: ActivityWords.lastActivity(of: agent))
+            }
+            foldButton
+        }
+    }
+
+    private var availability: PaperRowAvailability {
+        if let offlineMachine { return .offline(machine: offlineMachine) }
+        return agent.missingFolder != nil && agent.state != .archived ? .folderMissing : .available
+    }
+
+    private var marks: [PaperRowMark] {
+        var marks: [PaperRowMark] = []
+        if model.isPinned(agent) { marks.append(.init(icon: "pin", name: "Pinned")) }
+        if agent.isMuted { marks.append(.init(icon: MuteWords.symbol, name: MuteWords.muted)) }
+        if let name = startedByWorkflowName { marks.append(.init(icon: "flowchart", name: "Started by the workflow \(name)")) }
+        if let starter = model.startedByAgentLabel(agent) { marks.append(.init(icon: AgentsModel.startedByAgentSymbol, name: starter)) }
+        if let file = FileToSeeWords.line(agent) { marks.append(.init(icon: FileToSeeWords.symbol, name: file)) }
+        return marks
+    }
+
+    @ViewBuilder private var statusMark: some View {
+        if agent.state == .archived {
+            Image(icon: "archivebox")
+                .glyph(size: 13)
+                .foregroundStyle(Paper.secondary)
+                .frame(width: 20, height: 20)
+                .accessibilityLabel("Archived")
+        } else if let mark = SessionMark(agent: markAgent, group: model.work.group(of: markAgent)) {
+            mark
+        } else {
+            StatusIcon(state: agent.state, isComingBack: model.isComingBack(agent),
+                       outcome: agent.report?.outcome,
+                       isWaiting: agent.isWaiting,
+                       endedReason: agent.endedReason,
+                       outcomeUnknown: agent.endingIsUnaccountedFor,
+                       isWaitingForPerson: agent.isWaitingForPerson,
+                       isWaitingForPlace: agent.isWaitingForPlace,
+                       tool: RunningToolWords.tool(agent),
+                       waitKind: WaitKind.of(agent))
+        }
+    }
+
+    @ViewBuilder private var foldButton: some View {
+        if let tree, tree.children > 0 {
+            Button(action: toggleFold) {
+                HStack(spacing: 3) {
+                    Text("\(tree.children)")
+                    Image(icon: "chevron.right")
+                        .rotationEffect(.degrees(tree.isUnfolded ? 90 : 0))
+                }
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+                .padding(.horizontal, Paper.Space.s)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            // Only the count folds; the rest of the row opens the chat.
+            .rowButtons()
+        }
+    }
+
+    private var legacyRow: some View {
         HStack(alignment: .top, spacing: 10) {
             // What it wants, as the window's sidebar says it (#495): the state is the
             // row's mark; unread is the bold title (#1323). Archived keeps its icon.
-            if agent.state == .archived {
-                Image(icon: "archivebox")
-                    .glyph(size: 13)
-                    .foregroundStyle(Paper.secondary)
-                    .frame(width: 20, height: 20)
-                    .accessibilityLabel("Archived")
-            } else if let mark = SessionMark(agent: markAgent, group: model.work.group(of: markAgent)) {
-                mark
-            } else {
-                StatusIcon(state: agent.state, isComingBack: model.isComingBack(agent),
-                           outcome: agent.report?.outcome,
-                           isWaiting: agent.isWaiting,
-                           endedReason: agent.endedReason,
-                           outcomeUnknown: agent.endingIsUnaccountedFor,
-                           isWaitingForPerson: agent.isWaitingForPerson,
-                           isWaitingForPlace: agent.isWaitingForPlace,
-                           tool: RunningToolWords.tool(agent),
-                           waitKind: WaitKind.of(agent))
-            }
+            if offlineMachine == nil { statusMark } else { PaperRowIcon(icon: OfflineRowWords.icon) }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     // The folder's name whole up to 40% of the line, then cut (#936), as on the Mac.
@@ -103,6 +219,7 @@ struct SidebarSessionRow: View {
                         Text(agent.title ?? "Untitled")
                             .appText(.supporting)
                             .fontWeight(agent.drawsUnread ? .semibold : .regular)
+                            .foregroundStyle(offlineMachine == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
                             .lineLimit(1)
                         if let place {
                             Text(place)
@@ -166,7 +283,7 @@ struct SidebarSessionRow: View {
                     Text(MissingFolderWords.label)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
-                } else if let said = model.work.saidLines[agent.id] {
+                } else if let said = model.work.finds(for: model.sidebarSearch).saidLines[agent.id] {
                     // While the sidebar searches: the line it said that matches, in the
                     // report's place, so a row found by what it said says why (#1663).
                     Text(said)
@@ -189,23 +306,11 @@ struct SidebarSessionRow: View {
             }
             Spacer(minLength: 0)
             // How many it started, and their fold (#835), as on the Mac.
-            if let tree, tree.children > 0 {
-                Button(action: toggleFold) {
-                    HStack(spacing: 3) {
-                        Text("\(tree.children)")
-                        Image(icon: "chevron.right")
-                            .rotationEffect(.degrees(tree.isUnfolded ? 90 : 0))
-                    }
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-                    .padding(.horizontal, 6)
-                    .frame(minHeight: 28)
-                    .contentShape(Rectangle())
-                }
-                // Only the count folds; the rest of the row opens the chat.
-                .buttonStyle(.borderless)
-            }
-            if showsArchivedTime {
+            foldButton
+            if let offlineMachine {
+                // In the time's place, as the Mac's `PaperRow` says it.
+                PaperRowTime(text: OfflineRowWords.time(machine: offlineMachine))
+            } else if showsArchivedTime {
                 ArchivedTime(date: agent.archivedOrder)
             } else {
                 // When it last did anything, as the page's row has it (#341).
@@ -215,40 +320,8 @@ struct SidebarSessionRow: View {
         // A child one indent a level in, under its parent's mark (#835, #3553); in a
         // Sessions fold, one more (#2312).
         .padding(.leading, CGFloat(tree?.indent ?? 0) * 26 + (isNested ? 20 * scale + 10 : 0))
-        // Last known, not current: its host is not answering.
-        .opacity(model.isStale(agent) ? 0.55 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityValue(agent.drawsUnread ? "unread" : "")
-        .modifier(FoldAction(tree: tree, toggle: toggleFold))
-        .paperTag(SidebarItem.session(agent.id))
-        // Its chat fetched while an iPad's pointer rests on it, so a tap draws it at once (#4795).
-        .prefetchesOnHover { [model, id = agent.id] in model.prefetch(id) }
-        .contextMenu { AgentMenuItems(agent: agent) }
-        // Out of the sidebar into a scene of its own, on an iPad (#888).
-        .draggableToNewWindow(agent)
-        // Pin or Unpin (#180), from the leading edge, as on the Mac; an archived one's
-        // Unarchive (#4448).
-        .swipeActions(edge: .leading, allowsFullSwipe: agent.state != .archived) {
-            if agent.state == .archived {
-                UnarchiveAgentButton(agent: agent).tint(Paper.accent)
-            } else {
-                PinAgentButton(agent: agent).tint(Paper.accent)
-            }
-        }
-        // Archive, and Mark as Read or Unread, from the trailing edge. A long swipe
-        // archives, as in Mail. An archived one's Delete, which asks first (#4448).
-        .swipeActions(edge: .trailing, allowsFullSwipe: agent.state != .archived) {
-            if agent.state == .archived {
-                Button("Delete", icon: "trash") { model.askingToDelete = agent }
-                    .tint(StateTint.failure.color)
-                    .disabled(model.isStale(agent))
-            } else {
-                ArchiveAgentButton(agent: agent).tint(.gray)
-                if agent.state == .finished {
-                    MarkReadButton(agent: agent).tint(Paper.accent)
-                }
-            }
-        }
     }
 
     /// What the session asked, or why it stopped, while this row needs a person.
@@ -415,7 +488,7 @@ struct SidebarWorkflowRow: View {
                 Button("Archive", icon: "archivebox") {
                     Task { await model.setWorkflowArchived(summary, true) }
                 }
-                .tint(.gray)
+                .tint(Paper.edge)
             }
         }
         .contextMenu {

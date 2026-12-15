@@ -1,7 +1,8 @@
 // Part of the Store (#5384): sessionSearch.
 import { batch } from "@preact/signals";
 import type { Agent, ListCursor, ListRequest, LineageSessionIssue } from "../../protocol/generated";
-import { parseQuery } from "../labels";
+import { parseQuery, type LabelQuery } from "../labels";
+import { wireProject } from "../projectPick";
 import { folderKey, folderPath as agentFolderPath } from "../groups";
 import { Capability } from "../../protocol/capabilities.generated";
 import { isLead, leadEpic, leadProgressWords } from "../leadProgress";
@@ -128,6 +129,7 @@ export const sessionSearchMethods = {
     const turn = ++this.searchTurn;
     this.searchWords = words;
     this.searchNext.value = {};
+    this.searchFound.value = new Set();
     this.forgetSearched();
     this.saidLines.value = {};
     this.issueSessions.value = {};
@@ -156,12 +158,22 @@ export const sessionSearchMethods = {
     // What was said (#1585): the sessions whose prompts or replies hold the words. Not asked of a
     // host too old to say (#1748).
     if (this.has(host, Capability.agentsSaid1)) {
-      asks.push(this.link.call("agents/said", { text: words }, host).catch(() => null).then((said) => {
+      const project = wireProject(this.shownProject.peek());
+      asks.push(this.link.call("agents/said", { text: words, ...(project === undefined ? {} : { project }) }, host).catch(() => null).then((said) => {
         if (!Array.isArray(said?.matches) || turn !== this.searchTurn) return;
         this.saidLines.value = { ...this.saidLines.value, ...Object.fromEntries(said.matches.map((m) => [m.agentID, m.line])) };
       }));
     }
     await Promise.all(asks);
+  },
+  sidebarQuery(this: Store, words: string): LabelQuery {
+    return {
+      ...parseQuery(words),
+      found: words === this.searchWords ? this.searchFound.value : undefined,
+      said: this.saidLines.value,
+      onIssue: this.issueSessions.value,
+      issueHeadings: this.issueHeadings.value,
+    };
   },
   noteIssueHeadings(this: Store, issues: readonly LineageSessionIssue[]): void {
     const held = [...this.issueHeadings.value];
@@ -207,6 +219,10 @@ export const sessionSearchMethods = {
     const found = await this.link.call("agents/list", request, host).catch(() => null);
     // The search ended or changed while this was on its way: not what is asked now.
     if (!found || turn !== this.searchTurn) return;
+    const query = parseQuery(request.query ?? "");
+    if (query.label === null && query.issue === null && query.text && found.length) {
+      this.searchFound.value = new Set([...this.searchFound.value, ...found.map((agent) => agent.id)]);
+    }
     const archived = found.filter((a) => a.state === "archived");
     const held = new Set((this.agents.value[host] ?? []).map((a) => a.id));
     const brought = this.searched.get(host) ?? new Set<string>();

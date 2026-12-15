@@ -74,7 +74,7 @@ public enum MachineSetupWords {
     /// once, on the first boot, so a fixed one needs a new machine.
     public static func rootFailedAdvice(_ machine: String) -> String {
         "Fix root.sh, then make a new machine: \(machine) can’t run it again by itself. "
-            + "Or copy a command that you run as root there, then press Retry. You can start sessions here."
+            + "Or copy a command that you run as root there, then press Re-run. You can start sessions here."
     }
 
     /// The root command sheet (#7159, gate 2's *own server*): why the person runs it, for a machine
@@ -134,7 +134,7 @@ public enum MachineSetupWords {
     }
 
     /// The step that said nothing for 30 minutes (#9034), if one is stuck: it still runs, so it is not
-    /// an end, and Retry runs it again.
+    /// an end, and Re-run runs it again.
     public static func stuckStep(_ setup: DaemonAPI.MachineSetup) -> DaemonAPI.MachineSetupStep? {
         setup.steps.first { $0.state == .running && $0.stuckSince != nil }
     }
@@ -143,7 +143,7 @@ public enum MachineSetupWords {
     /// or *Set-up stuck · 5 of 8*.
     public static func chip(_ setup: DaemonAPI.MachineSetup, now: Date = Date()) -> String {
         let total = setup.steps.count
-        // A failed step first: Run Again of your set-up can fail on a machine that was ready (#7155).
+        // A failed step first: Re-run of your set-up can fail on a machine that was ready (#7155).
         if let failed = failedStep(setup) {
             let at = (setup.steps.firstIndex { $0.id == failed.id } ?? 0) + 1
             return "Set-up failed · step \(at) of \(total)"
@@ -176,7 +176,7 @@ public enum MachineSetupWords {
         step.id == "signIn" ? "Sign in" : name(step)
     }
 
-    /// A waiting step can show Retry after it starts or schedules another attempt.
+    /// A waiting step can show Re-run after it starts or schedules another attempt.
     public static func showsRetry(_ step: DaemonAPI.MachineSetupStep) -> Bool {
         step.state != .waiting || step.startedAt != nil || step.nextAttemptAt != nil
     }
@@ -190,7 +190,7 @@ public enum MachineSetupWords {
             return step.error ?? step.detail ?? "Failed"
         case .waiting:
             if step.retryQueued == true, let machineOnline {
-                return machineOnline ? "Retry queued." : "Retry queued until the machine reconnects."
+                return machineOnline ? "Re-run queued." : "Re-run queued until the machine reconnects."
             }
             if let due = step.nextAttemptAt {
                 let seconds = max(0, ceil(due.timeIntervalSince(now)))
@@ -222,11 +222,11 @@ public enum MachineSetupWords {
         }
     }
 
-    /// A stuck step's line (#9034): *Stuck: no word from the machine since 14:05. Retry runs it again.*
+    /// A stuck step's line (#9034): *Stuck: no word from the machine since 14:05. Re-run runs it again.*
     public static func stuckLine(_ since: Date, now: Date = Date()) -> String {
         let at = since.formatted(date: Calendar.current.isDate(since, inSameDayAs: now) ? .omitted : .abbreviated,
                                  time: .shortened)
-        return "Stuck: no word from the machine since \(at). Retry runs it again."
+        return "Stuck: no word from the machine since \(at). Re-run runs it again."
     }
 
     /// The time a step took (or has taken); nil before it began; *pool* for one done in a warm

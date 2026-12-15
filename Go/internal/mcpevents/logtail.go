@@ -3,6 +3,7 @@ package mcpevents
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 )
@@ -28,7 +29,7 @@ func LogTail(r io.Reader, n int, partial bool, plain func(string) string) (strin
 		if len(line) < maxLogLine {
 			line = append(line, chunk[:min(len(chunk), maxLogLine-len(line))]...)
 		}
-		if err == bufio.ErrBufferFull {
+		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
 		if len(chunk) > 0 && chunk[len(chunk)-1] == '\n' || (err == io.EOF && len(line) > 0) {

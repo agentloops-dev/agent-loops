@@ -214,7 +214,7 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   const f = await load("test/nav-entry.ts");
   const titles = () => f.pagesShown("work", true).map((p) => p.title);
   f.preferencesSaid({});
-  assert.deepEqual(titles(), ["Goals", "Docs", "Messages", "Issues", "Lanes", "Timeline", "Next", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(titles(), ["Goals", "Docs", "Messages", "Issues", "Lanes", "Timeline", "Autopilot", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr", item: "github:a/b#1" }), "work");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");

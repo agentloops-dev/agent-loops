@@ -91,7 +91,7 @@ func TestAutopilotSeesALeadOnAnotherMachine(t *testing.T) {
 	down, listed = false, []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: lead}}
 	mu.Unlock()
 	run()
-	if row := autopilotRowOf(t, d, folder, "#800"); row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotModeHigh {
+	if row := autopilotRowOf(t, d, folder, "#800"); row.State != wire.AutopilotRowStateWaiting || row.Reason != "mode high" {
 		t.Fatalf("row with no lead: %+v", row)
 	}
 }
@@ -101,8 +101,8 @@ func TestAutopilotSeesALeadOnAnotherMachine(t *testing.T) {
 func TestLeadElsewhereOf(t *testing.T) {
 	t.Parallel()
 
-	epic := forgeItemOf(planIssue(800, "open", "epic"), "")
-	other := forgeItemOf(planIssue(801, "open", "epic"), "")
+	epic := forgeItemOf(new(planIssue(800, "open", "epic")), "")
+	other := forgeItemOf(new(planIssue(801, "open", "epic")), "")
 	refs := forgeWorkRefs(epic)
 	if len(refs) == 0 {
 		t.Fatal("the epic has no work ref")

@@ -1284,7 +1284,7 @@
     },
     {
       "name": "agents/setPriority",
-      "x-capability": "agents/1",
+      "x-capability": "agents/2",
       "tags": [
         {
           "name": "web"
@@ -1381,7 +1381,7 @@
     },
     {
       "name": "agents/start",
-      "x-capability": "agents/1",
+      "x-capability": "agents/2",
       "tags": [
         {
           "name": "web"
@@ -1401,6 +1401,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/UUID"
+        }
+      }
+    },
+    {
+      "name": "agents/startAutopilotLead",
+      "x-capability": "autopilot.lead-placement/1",
+      "description": "Start an Autopilot lead after checking this machine’s capacity and reserving its issue target.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineAutopilotLeadStart"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkStartLead"
         }
       }
     },
@@ -2058,7 +2079,7 @@
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
           }
         }
       ],
@@ -2350,7 +2371,7 @@
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
           }
         }
       ],
@@ -2793,6 +2814,27 @@
       }
     },
     {
+      "name": "usage/project",
+      "x-capability": "usage-project/1",
+      "description": "What one project's folders on this machine used (#8772): by UTC hour or day, by folder, runtime, feature and epic, today and in every kept day. A project window's Cost report sends its project (#8952) and never sees another's.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/ProjectUsageRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/ProjectUsage"
+        }
+      }
+    },
+    {
       "name": "usage/spend",
       "x-capability": "usage-spend/1",
       "description": "Spend by project, epic and feature on this machine. Day uses UTC hours. Longer ranges use UTC days.",
@@ -2821,14 +2863,14 @@
           "name": "web"
         }
       ],
-      "description": "The PRs the agents worked on that landed, by the hour and the day and by repository (#4596), counted from this machine's lineage store on each ask: the same PRs the Multiplier counts.",
+      "description": "The PRs the agents worked on that landed, by the hour and the day and by repository (#4596), counted from this machine's lineage store on each ask: the same PRs the Multiplier counts. With a project (#8773), only the PRs in the repos of that project's folders on this machine.",
       "paramStructure": "by-name",
       "params": [
         {
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
           }
         }
       ],

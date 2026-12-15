@@ -119,6 +119,7 @@ marks() {
 	copy_dragon web-maskable-512.png Web/assets/icon-maskable-512.png
 	copy_dragon apple-touch-icon-180.png Web/assets/apple-touch-icon.png
 	copy_dragon site-docs-logo.svg Web/assets/dragon-rider.svg
+	copy_dragon site-docs-logo-256.png Shared/UI/BrandAssets.xcassets/DragonRiderMark.imageset/dragon-rider.png
 	copy_dragon site-docs-logo.svg www/assets/icon.svg
 	copy_dragon favicon-active.ico www/assets/favicon.ico
 	copy_dragon favicon-active-32.png www/assets/favicon.png

@@ -10,6 +10,7 @@ struct WorkFilterBar<Menus: View, More: View, Trailing: View>: View {
     let kind: WorkList.Kind
     @Binding var text: String
     var compact = false
+    var showCompactMore = false
     /// The menus in the bar; `folded` leaves out those with no value set, which `more` has.
     @ViewBuilder var menus: (_ folded: Bool) -> Menus
     /// The menus with no value set, as the items of More.
@@ -22,6 +23,7 @@ struct WorkFilterBar<Menus: View, More: View, Trailing: View>: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     menus(false)
+                    if showCompactMore { moreMenu }
                     trailing()
                 }
                 .padding(.vertical, 2)
@@ -43,15 +45,21 @@ struct WorkFilterBar<Menus: View, More: View, Trailing: View>: View {
         }
     }
 
+    private var moreMenu: some View {
+        Menu { more() } label: {
+            WorkMenuLabel(title: "More", isSet: false, compact: compact).paperHitArea()
+        }
+            .modifier(WorkMenuStyle())
+            .accessibilityLabel("More filters")
+    }
+
     private func line(search: Double, folded: Bool) -> some View {
         HStack(spacing: 14) {
             WorkSearchField(prompt: WorkLook.searchPrompt(kind), text: $text)
                 .frame(width: search)
             menus(folded)
             if folded {
-                Menu { more() } label: { WorkMenuLabel(title: "More", isSet: false) }
-                    .modifier(WorkMenuStyle())
-                    .accessibilityLabel("More filters")
+                moreMenu
             }
             Spacer(minLength: 14)
             trailing()

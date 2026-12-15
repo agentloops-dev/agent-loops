@@ -317,6 +317,8 @@ public extension DaemonAPI {
         public var hint: String? = nil
         /// Its newest operation on any machine (#4158).
         public var lastOp: SecretLastOp? = nil
+        /// The ids of the projects whose sessions read it (#9290), from every machine; nil for none.
+        public var usedIn: [String]? = nil
         /// False when one copy only opens (#4158).
         public var backedUp: Bool? = nil
         /// Where it came from (#5308): an agent saved it on a machine.
@@ -492,6 +494,8 @@ public enum UserScopeWords {
     }
 
     public static let nameHint = "Capital letters, digits and _, such as GITHUB_TOKEN."
+    /// What Add or Replace says while the secret is sealed (#9180).
+    public static let saving = "Saving…"
 
     // A secret's description (#4167): not secret, and kept beside the name.
     public static let descriptionLabel = "Description"

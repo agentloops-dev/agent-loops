@@ -10,6 +10,7 @@ struct RemoteChangesPane: View {
 
     @State private var list: ChangesList?
     @State private var problem: String?
+    @State private var isRefreshing = false
     @State private var selectedPath: String?
     @State private var collapsed: Set<String> = []
     @State private var revision = 0
@@ -36,10 +37,31 @@ struct RemoteChangesPane: View {
                     files(list)
                 }
             } else if let problem {
-                ContentUnavailableView("Changes could not be read", icon: "exclamationmark.triangle",
-                                       description: Text(problem))
+                ContentUnavailableView {
+                    Label("Changes could not be read", icon: "exclamationmark.triangle")
+                } description: {
+                    Text(problem)
+                } actions: {
+                    Button("Try Again") { revision += 1 }
+                        .buttonStyle(.paper)
+                }
             } else {
                 ProgressView()
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if list != nil, let problem {
+                PaneBanner(tone: .failure, "Changes could not be updated", detail: problem) {
+                    Button("Try Again") { revision += 1 }
+                }
+                .paneBannerInset()
+            } else if list != nil, isRefreshing {
+                PaneBanner(tone: .neutral, busy: true, announcement: "Updating changes") {
+                    Text("Updating changes…")
+                } actions: {
+                    EmptyView()
+                }
+                .paneBannerInset()
             }
         }
         .task(id: revision) {
@@ -101,13 +123,18 @@ struct RemoteChangesPane: View {
     }
 
     private func fetch() async {
+        isRefreshing = list != nil
+        problem = nil
         do {
             let answer = try await model.changes(for: agent.id)
+            guard !Task.isCancelled else { return }
             list = answer
-            problem = nil
+            paneState.changeCount = answer.files.count + (answer.more ?? 0)
         } catch {
-            if list == nil { problem = "What this agent changed could not be read." }
+            guard !Task.isCancelled else { return }
+            problem = "What this agent changed could not be read."
         }
+        isRefreshing = false
     }
 
     private static func source(_ git: GitView) -> String? {

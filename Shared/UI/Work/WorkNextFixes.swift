@@ -166,9 +166,8 @@ extension WorkNext {
         let key = folder.map { FolderKey(host: $0.host, folder: $0.url) }
         switch fix {
         case let .goTo(ref): model.showWork(WorkPlace(kind: .issue, ref: ref))
-        case .showPullRequests: model.showWork(WorkPlace(kind: .pr))
         case .limits: if let key { _ = model.openOutside(.limits(key)) }
-        case .turnOn: if let key { _ = model.openOutside(.autopilot(key)) }
+        case .turnOn: model.showWork(WorkPlace(kind: .next))
         case .machineUse: _ = model.openOutside(.machine(folder?.host ?? .mac))
         case let .openFixMain(id), let .lastLead(id), let .openLead(id): model.openWorkSession(id)
         case let .openRun(url): openURL(url)

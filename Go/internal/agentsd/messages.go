@@ -164,6 +164,11 @@ func (d *Daemon) messagesConversations(ctx context.Context, r wire.MessagesConve
 			return wire.MessagesConversations{}, Invalid("%s: %s is not a folder on this machine", method, f)
 		}
 		folders = []string{f}
+	} else if p := projectAsked(r.Project); p != "" {
+		// A project's window (#8766): only its folders' messaging connectors.
+		if folders = d.foldersInProject(p); len(folders) == 0 {
+			return wire.MessagesConversations{Conversations: []wire.MessagesConversation{}, Errors: []wire.MessagesError{}}, nil
+		}
 	}
 	secrets := d.secrets()
 	var connectors []messagesConnector
@@ -351,8 +356,8 @@ func (d *Daemon) messagesRead(ctx context.Context, r wire.MessagesReadRequest) (
 // markReadTool is the contract's tool that marks a conversation, or every one, read (#5137).
 const markReadTool = "mark_conversation_read"
 
-// messagesMarkAllRead marks every conversation of r.folder's connectors read, or of every
-// folder's, by each connector's mark_conversation_read with all.
+// messagesMarkAllRead marks every conversation of r.folder's connectors read, of r.project's
+// folders', or of every folder's with r.all, by each connector's mark_conversation_read with all.
 func (d *Daemon) messagesMarkAllRead(ctx context.Context, r wire.MessagesMarkAllReadRequest) (wire.MessagesMarkedAllRead, error) {
 	const method = "messages/markAllRead"
 	folders := d.folderPaths()
@@ -361,6 +366,15 @@ func (d *Daemon) messagesMarkAllRead(ctx context.Context, r wire.MessagesMarkAll
 			return wire.MessagesMarkedAllRead{}, Invalid("%s: %s is not a folder on this machine", method, f)
 		}
 		folders = []string{f}
+	} else if p := projectAsked(r.Project); p != "" {
+		// A project's window (#8766): only its folders' messaging connectors.
+		if folders = d.foldersInProject(p); len(folders) == 0 {
+			return wire.MessagesMarkedAllRead{Marked: []wire.MessagesMarked{}}, nil
+		}
+	} else if r.All == nil || !*r.All {
+		// No scope is not every folder (#9434): marking read cannot be undone, so the whole
+		// machine is asked for by name.
+		return wire.MessagesMarkedAllRead{}, Invalid("%s: name a folder, a project, or all", method)
 	}
 	secrets := d.secrets()
 	connectors := d.messagesConnectors(folders)
@@ -475,43 +489,17 @@ func callMessagingTools(ctx context.Context, s sdk.McpServer, cwd string, first 
 	tool, args := first.tool, first.args
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var c mcpConn
-	switch {
-	case s.Stdio != nil:
-		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
-		if err != nil {
-			return nil, nil, nil, docsSearchError(mcpFailureOf(err).sentence(timeout))
-		}
-		c = sc
-	case s.Http != nil:
-		c = &httpMCP{url: s.Http.Url, headers: s.Http.Headers}
-	default:
-		return nil, nil, nil, docsSearchError("What came back was not MCP.")
+	c, err := connectToolSession(ctx, s, cwd)
+	if err != nil {
+		return nil, nil, nil, toolSessionError(err, timeout)
 	}
-	defer c.end()
-	failed := func(err error) error {
-		if ctx.Err() != nil {
-			err = &mcpCheckFailure{kind: "timedOut"}
-		}
-		return docsSearchError(mcpFailureOf(err).sentence(timeout))
-	}
-	if _, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}}); err != nil {
-		return nil, nil, nil, failed(err)
-	}
-	if err := c.notify(ctx, "notifications/initialized"); err != nil {
-		return nil, nil, nil, failed(err)
-	}
+	defer c.Close()
 	contract := map[string]bool{}
 	id := 2
 	for cursor := ""; ; id++ {
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		raw, err := c.call(ctx, id, "tools/list", params)
+		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, nil, nil, failed(err)
+			return nil, nil, nil, toolSessionError(err, timeout)
 		}
 		var page struct {
 			Tools []struct {
@@ -538,13 +526,13 @@ func callMessagingTools(ctx context.Context, s sdk.McpServer, cwd string, first 
 	if !contract["list_conversations"] || !contract["read_messages"] || !contract[tool] {
 		return nil, nil, nil, errNotContract
 	}
-	raw, err := c.call(ctx, id+1, "tools/call", map[string]any{"name": tool, "arguments": args})
+	raw, err := c.callTool(ctx, tool, args)
 	if err != nil {
-		return nil, nil, nil, failed(err)
+		return nil, nil, nil, toolSessionError(err, timeout)
 	}
 	var thenRaw json.RawMessage
 	if then != nil && contract[then.tool] {
-		thenRaw, _ = c.call(ctx, id+2, "tools/call", map[string]any{"name": then.tool, "arguments": then.args})
+		thenRaw, _ = c.callTool(ctx, then.tool, then.args)
 	}
 	return raw, thenRaw, contract, nil
 }

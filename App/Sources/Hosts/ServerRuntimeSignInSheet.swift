@@ -20,6 +20,8 @@ struct ServerRuntimeSignInSheet: View {
     @State private var byKey = false
     @State private var key = ""
     @State private var busy = false
+    @State private var starting = false
+    @State private var closed = false
     @State private var problem: String?
     @State private var copied = false
 
@@ -40,13 +42,18 @@ struct ServerRuntimeSignInSheet: View {
             HStack {
                 if RuntimeSignInWords.offersKey(runtime.id) {
                     Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
-                        .disabled(busy)
+                        .disabled(busy || starting)
                         .buttonStyle(.paper)
                 }
                 Spacer()
                 Button("Cancel") { leave() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.paper)
+                if !byKey, step?.canRequestNewCode == true {
+                    Button(RuntimeSignInWords.newCode) { Task { await start() } }
+                        .buttonStyle(.paper)
+                        .disabled(busy)
+                }
                 Button(busy ? RuntimeSignInWords.signingIn
                        : byKey || step?.wantsCode == true ? RuntimeSignInWords.signIn : RuntimeSignInWords.done) {
                     Task { await finish() }
@@ -62,7 +69,10 @@ struct ServerRuntimeSignInSheet: View {
         .navigationTitle(RuntimeSignInWords.title(runtime.name, machine: model.hosts.label(host)))
         .task { await start() }
         // Closed by its close button, Cancel or ⌘W: a sign-in left waiting is stopped.
-        .onDisappear { cancelStep() }
+        .onDisappear {
+            closed = true
+            cancelStep()
+        }
     }
 
     @ViewBuilder
@@ -76,15 +86,16 @@ struct ServerRuntimeSignInSheet: View {
                 Text(RuntimeSignInWords.keyNote(runtime.id)).appText(.fine).foregroundStyle(.secondary)
             }
         } else if let step {
-            Section(RuntimeSignInWords.openLink) {
-                SignInLinkRow(url: step.url)
+            Section {
+                SignInLinkRow(step: step)
+                    .id(step.signInID)
             }
-            if let userCode = step.userCode {
+            if let userCode = step.separateUserCode {
                 Section {
                     LabeledContent(RuntimeSignInWords.codeLabel) {
                         HStack {
                             Text(userCode).monospaced().textSelection(.enabled)
-                            Button(copied ? RuntimeSignInWords.copied : "Copy") { copy(userCode) }
+                            Button(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyCode) { copy(userCode) }
                                 .controlSize(.small)
                         }
                     }
@@ -121,19 +132,36 @@ struct ServerRuntimeSignInSheet: View {
     }
 
     private func start() async {
+        guard !starting, !closed, !byKey else { return }
+        starting = true
+        let previous = step
         step = nil
+        busy = false
+        copied = false
         problem = nil
+        defer { starting = false }
+        if let previous { await cancel(previous) }
+        guard !closed else { return }
         do {
-            step = try await model.runtimeSignInStart(runtime.id, on: host)
+            let next = try await model.runtimeSignInStart(runtime.id, on: host)
+            if closed || Task.isCancelled {
+                await cancel(next)
+                return
+            }
+            step = next
         } catch {
-            problem = Self.words(error)
+            if !closed { problem = Self.words(error) }
         }
     }
 
     /// A sign-in left waiting is stopped on the machine.
     private func cancelStep() {
         guard let step else { return }
-        Task { try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host) }
+        Task { await cancel(step) }
+    }
+
+    private func cancel(_ step: DaemonAPI.RuntimeSignInStep) async {
+        try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host)
     }
 
     private func leave() {
@@ -149,7 +177,7 @@ struct ServerRuntimeSignInSheet: View {
     }
 
     private func finish(code: String? = nil, signInID: String? = nil) async {
-        guard !busy else { return }
+        guard !busy, !starting, !closed else { return }
         if let signInID {
             guard !byKey, step?.signInID == signInID, step?.wantsCode == true else { return }
         } else {
@@ -157,7 +185,10 @@ struct ServerRuntimeSignInSheet: View {
         }
         busy = true
         problem = nil
-        defer { busy = false }
+        let finishing = step
+        defer {
+            if !starting, step?.signInID == finishing?.signInID { busy = false }
+        }
         do {
             if byKey {
                 try await model.runtimeSignInKey(runtime.id, key: key.trimmed, on: host)
@@ -165,10 +196,14 @@ struct ServerRuntimeSignInSheet: View {
                 try await model.runtimeSignInFinish(.init(signInID: step.signInID, code: code),
                                                     on: host)
             }
+            guard !closed, !starting, step?.signInID == finishing?.signInID else { return }
             step = nil
+            busy = false
             dismiss()
         } catch {
+            guard !closed, !starting, step?.signInID == finishing?.signInID else { return }
             if code != nil {
+                busy = false
                 problem = RuntimeSignInWords.codeFailed
                 cancelStep()
                 step = nil

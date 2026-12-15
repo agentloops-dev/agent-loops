@@ -98,44 +98,56 @@ extension RemoteModel {
         work.replaceMultiplier(multiplier)
     }
 
-    /// The PRs that landed (#4758), for the Velocity page: the Mac's host's lineage alone, as
-    /// the window asks it (#4597). Nil when the host does not know the method, and the page
-    /// keeps its progress wheel.
-    func velocityHistory() async -> VelocityHistory? {
-        guard let history = try? await client.call(DaemonAPI.Method.velocityHistory, Optional<String>.none,
-                                                   returning: VelocityHistory.self) else { return nil }
+    func velocityHistory(project: String) async -> VelocityHistory? {
+        guard let history = await readProjectReport(DaemonAPI.Method.velocityHistory, project: project,
+                                                     returning: VelocityHistory.self) else { return nil }
         return .merged([history])
     }
 
-    func usageHistory() async -> UsageHistory? {
-        var histories: [UsageHistory] = []
-        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
-            if let connection = try? client(for: DaemonAPI.Empty(), on: host),
-               let history = try? await connection.call(DaemonAPI.Method.usageHistory, DaemonAPI.Empty(),
-                                                        returning: UsageHistory.self) {
-                histories.append(history)
+    /// Read the project ledger on each reachable machine, including spend charged to the
+    /// project from another folder. A failed read keeps the page's previous figures.
+    func projectCost(_ project: ProjectWindowKey, range: DaemonAPI.ReportRange) async -> ProjectCost? {
+        let hosts = Set(otherHosts.keys).intersection(reachableHosts).union([.mac])
+        let calls = hosts.sorted { $0.rawValue < $1.rawValue }.compactMap { host in
+            ProjectCost.request(project: project, on: host, range: range).map {
+                (host: host, name: hostLabel(host), request: $0)
             }
         }
-        return histories.isEmpty ? nil : .merged(histories)
-    }
-
-    func usageSpend(_ range: DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown] {
-        let request = DaemonAPI.SpendRequest(range: range)
-        var reports: [DaemonAPI.SpendBreakdown] = []
-        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
-            if let connection = try? client(for: request, on: host),
-               let report = try? await connection.call(DaemonAPI.Method.usageSpend, request,
-                                                       returning: DaemonAPI.SpendBreakdown.self) {
-                reports.append(report)
+        guard !calls.isEmpty else { return nil }
+        return await withTaskGroup(of: (String, DaemonAPI.ProjectUsage)?.self) { group in
+            for call in calls {
+                guard let connection = try? client(for: call.request, on: call.host) else { return nil }
+                group.addTask {
+                    let usage = try? await DaemonClient.$patience.withValue(.seconds(12)) {
+                        try await connection.call(DaemonAPI.Method.usageProject, call.request,
+                                                  returning: DaemonAPI.ProjectUsage.self)
+                    }
+                    return usage.map { (call.name, $0) }
+                }
             }
+            var answers: [(name: String, usage: DaemonAPI.ProjectUsage)] = []
+            for await answer in group {
+                guard let answer else {
+                    group.cancelAll()
+                    return nil
+                }
+                answers.append(answer)
+            }
+            return ProjectCost(range: range, machines: answers)
         }
-        return reports
     }
 
-    func cycleTimeHistory() async -> CycleTimeHistory? {
-        guard let history = try? await client.call(DaemonAPI.Method.cycletimeHistory, Optional<String>.none,
-                                                   returning: CycleTimeHistory.self) else { return nil }
+    func cycleTimeHistory(project: String) async -> CycleTimeHistory? {
+        guard let history = await readProjectReport(DaemonAPI.Method.cycletimeHistory, project: project,
+                                                     returning: CycleTimeHistory.self) else { return nil }
         return .merged([history])
+    }
+
+    func readProjectReport<Report: Decodable & Sendable>(_ method: String, project: String,
+                                                          returning: Report.Type) async -> Report? {
+        try? await DaemonClient.$patience.withValue(.seconds(12)) {
+            try await client.call(method, DaemonAPI.ProjectScope(project: project), returning: Report.self)
+        }
     }
 
     /// The achievements (#984), for the Multiplier page's badges (#4116), from the Mac's host;
@@ -376,7 +388,7 @@ extension RemoteModel {
             await loadLabelVocabulary(in: agent.folderPath)
             return true
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That label change did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That label change did not reach \(macName)."
             return false
         }
     }
@@ -399,7 +411,12 @@ extension RemoteModel {
         defer { isStarting = false }
         startRefusal = nil
         // Its Live Activity begins once the Mac says which session it made (#1657).
-        if let requestID = request.requestID { liveActivities.askedToStart(requestID) }
+        syncLiveActivityProject()
+        if let requestID = request.requestID,
+           let folder = work.folder(FolderKey(host: host, folder: request.cwd)),
+           featuredProject?.holds(folder) == true {
+            liveActivities.askedToStart(requestID)
+        }
         // A stopped workspace that starts when used: kept, and shown on this page until the
         // agent it makes opens (#691 US3, layouts.md L6a).
         if host != .mac, isStale(on: host), startsWhenUsed(host) {
@@ -435,7 +452,7 @@ extension RemoteModel {
         } catch {
             // Out of patience too (#208): the page is let go, and the start is settled
             // when the host is back, by its `requestID`.
-            startRefusal = "\((error as? HostAway).map { hostName($0.host) } ?? "Your Mac") stopped answering before it said whether the agent "
+            startRefusal = "\((error as? HostAway).map { hostName($0.host) } ?? macNameAtStart) stopped answering before it said whether the agent "
                 + "started. This will be checked when it is back."
             return false
         }
@@ -494,6 +511,6 @@ extension RemoteModel {
     }
 
     func sentence(for error: any Error) -> String {
-        (error as? JSONRPCError).map(OlderPeer.controlRefusal) ?? "Your Mac did not answer."
+        (error as? JSONRPCError).map(OlderPeer.controlRefusal) ?? "\(macNameAtStart) did not answer."
     }
 }

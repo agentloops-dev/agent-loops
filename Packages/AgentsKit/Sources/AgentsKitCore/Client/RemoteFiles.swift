@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Observation
 
 /// A client's end of `files/*` (034): an agent's folder as its daemon reads it. The
@@ -160,7 +161,7 @@ public final class RemoteFiles {
     /// The call left behind ends when its connection does.
     private static func answered<T: Sendable>(within patience: Duration,
                                               _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let settled = ManagedAtomicFlag()
+        let settled = AtomicFlag()
         return try await withCheckedThrowingContinuation { continuation in
             let timer = Task {
                 try? await Task.sleep(for: patience)

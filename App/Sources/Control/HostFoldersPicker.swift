@@ -23,7 +23,9 @@ struct HostFoldersPicker: View {
     @State private var adding = false
 
     var body: some View {
-        PaperSheet(title: "Choose folders") {
+        // The shared foot (#9180): a failure is the sheet's note; while the folders are added
+        // the body is off, Add says Adding… and the button that leaves is off.
+        PaperSheet(title: "Choose folders", note: .failure(ifAny: problem), busy: adding) {
             Text(paths.isEmpty
                  ? "Add folders on \(hostName) as folders."
                  : "Folders found on \(hostName). Tick the ones to add.")
@@ -39,14 +41,15 @@ struct HostFoldersPicker: View {
                     .buttonStyle(.paper)
                     .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty || adding)
             }
-            SheetNote(text: problem)
         } actions: {
             Button(leaveTitle) { done() }.buttonStyle(.paper).keyboardShortcut(.cancelAction).disabled(adding)
             Button(addTitle) { addTicked() }
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(ticked.isEmpty || adding)
+                .paperBusy(adding, verb: "Adding…")
         }
+        .interactiveDismissDisabled(adding)
         .task { await look() }
     }
 

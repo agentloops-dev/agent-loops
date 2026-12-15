@@ -14,7 +14,7 @@ func TestSetEpicEstimateResumesAutopilotWhenUnderBudget(t *testing.T) {
 	d, c, gh, _ := forgeDaemon(t)
 	folder := agentsFolder(t, d)
 	epic := planIssue(800, "open", "epic")
-	node := forgeItemOf(epic, "").Node
+	node := forgeItemOf(&epic, "").Node
 	gh.mu.Lock()
 	gh.epics = []githubmcp.Item{epic}
 	gh.plan = githubmcp.Plan{Epic: epic}
@@ -57,7 +57,7 @@ func TestSetEpicEstimateResumesAutopilotWhenUnderBudget(t *testing.T) {
 	if estimate.Kept == nil || estimate.Kept.Cost["USD"] != 120 {
 		t.Fatalf("estimate read after override: %+v", estimate.Kept)
 	}
-	if row := run(); row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotModeHigh {
+	if row := run(); row.State != wire.AutopilotRowStateWaiting || row.Reason != "mode high" {
 		t.Fatalf("row after raising estimate: %+v", row)
 	}
 

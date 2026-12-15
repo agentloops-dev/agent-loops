@@ -11,7 +11,7 @@ extension DaemonAPI.MCPSignInTarget: @retroactive Identifiable {
 struct AddMCPByHandPane: View {
     @Environment(AppModel.self) private var model
 
-    /// Where Add puts it; with `settings-sharpened` on, Add to changes it (#8759).
+    /// Where Add puts it; Add to changes it (#8759).
     @Binding var destination: DaemonAPI.SkillDestination
     /// The folder "this project" writes to (#8759).
     var project: CatalogProject?
@@ -46,17 +46,13 @@ struct AddMCPByHandPane: View {
 
     private var refusedBy: DaemonAPI.PolicySetBy? { OrgPolicyWords.customServersMark(model.policyState?.policy) }
 
-    /// One project's Catalog (#8759).
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
-
+    /// One project's Catalog (#8759, the #8589 wireframes, section 11): the form, Add to, a
+    /// failed Verify as the sheet note, and one primary: Verify, Verify Again after a failure,
+    /// then Add.
     var body: some View {
-        if sharpened { sharpenedBody } else { todayBody }
-    }
-
-    /// The flag on (#8759, the #8589 wireframes, section 11): the form, Add to, a failed Verify
-    /// as the sheet note, and one primary: Verify, Verify Again after a failure, then Add.
-    private var sharpenedBody: some View {
-        PaperSheet(title: "Add a connector by hand", note: sharpenedNote, busy: verifying || adding) {
+        PaperSheet(title: "Add a connector by hand", note: sheetNote, busy: verifying || adding) {
+            // Refused by the organisation's policy (#998): the form stays, Add does not, and the
+            // person can ask an admin for it by the name typed (#2355).
             if let mark = refusedBy {
                 HStack(alignment: .firstTextBaseline) {
                     OrgPolicyLine(mark: mark)
@@ -98,7 +94,7 @@ struct AddMCPByHandPane: View {
     }
 
     /// Verify did not get an answer, or Add failed: the sheet's note (#8755).
-    private var sharpenedNote: PaperSheetNote? {
+    private var sheetNote: PaperSheetNote? {
         if let addError { return .failure(addError) }
         if case .failed(let why)? = answer?.outcome { return .failure("It did not answer: \(why) Nothing was written.") }
         if let error = answer?.error { return .failure(MCPCatalogWords.sentence(error)) }
@@ -110,42 +106,6 @@ struct AddMCPByHandPane: View {
         if answer.error != nil { return true }
         if case .failed? = answer.outcome { return true }
         return false
-    }
-
-    private var todayBody: some View {
-        PaperSheet(title: "Add a connector by hand") {
-            Button("‹ Registry") { onBack() }.buttonStyle(.paper)
-            // Refused by the organisation's policy (#998): the form stays, Add does not, and the
-            // person can ask an admin for it by the name typed (#2355).
-            if let mark = refusedBy {
-                HStack(alignment: .firstTextBaseline) {
-                    OrgPolicyLine(mark: mark)
-                    Spacer()
-                    AskAdminButton(kind: .mcp, name: name)
-                }
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    form
-                    outcome
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Text(footnote).appText(.fine).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } actions: {
-            Button("Cancel") { onCancel() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            Button(verifying ? "Verifying…" : "Verify") { Task { await verify() } }
-                .buttonStyle(.paper)
-                .disabled(verifying || !canVerify)
-            Button(addLabel) { Task { await add() } }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.paperProminent)
-                .disabled(adding || addableID == nil || refusedBy != nil)
-        }
-        .sheet(item: $signingIn) { target in
-            MCPSignInSheet(target: target, onSignedIn: { Task { await verify() } })
-        }
     }
 
     // MARK: The form
@@ -230,11 +190,8 @@ struct AddMCPByHandPane: View {
     // MARK: What Verify found
 
     @ViewBuilder private var outcome: some View {
-        if let answer, !(sharpened && failedVerify && answer.entry == nil) {
+        if let answer, !(failedVerify && answer.entry == nil) {
             VStack(alignment: .leading, spacing: 6) {
-                if let error = answer.error, !sharpened {
-                    SheetNote(text: MCPCatalogWords.sentence(error), reservesSpace: false)
-                }
                 switch answer.outcome {
                 case .answered(let serverName, let version, let tools):
                     Label(answeredLine(serverName, version, tools.count), icon: "checkmark.circle")
@@ -251,11 +208,7 @@ struct AddMCPByHandPane: View {
                     FieldNote(tone: .attention, text: "This connector asks you to sign in before it answers. Once you have, it is verified again. Nothing was written.")
                     Button("Sign in…") { signingIn = .url(name: current.name, url: current.url) }
                         .buttonStyle(.paper).appText(.fine)
-                case .failed(let why):
-                    if !sharpened {
-                        SheetNote(text: "It did not answer: \(why) Nothing was written.", reservesSpace: false)
-                    }
-                case nil:
+                case .failed, nil:
                     EmptyView()
                 }
                 if let entry = answer.entry, let text = Self.pretty(entry, name: current.name) {
@@ -270,8 +223,6 @@ struct AddMCPByHandPane: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        // The sheet's note (#4737): its two lines are kept, so nothing moves when Add fails.
-        if !sharpened { SheetNote(text: addError) }
     }
 
     private func answeredLine(_ serverName: String?, _ version: String?, _ count: Int) -> String {
@@ -288,17 +239,6 @@ struct AddMCPByHandPane: View {
     }
 
     // MARK: Actions
-
-    private var footnote: String {
-        "Verify connects before anything is written. Secrets are sealed in your own store, which only agentsd opens."
-    }
-
-    private var addLabel: String {
-        switch destination {
-        case .personal: "Add to ~/.agents"
-        case .folder: "Add to folder"
-        }
-    }
 
     private var current: DaemonAPI.MCPHandServer {
         func values(_ rows: [Row], header: Bool) -> [DaemonAPI.MCPHandValue] {

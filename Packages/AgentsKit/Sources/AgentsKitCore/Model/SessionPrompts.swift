@@ -143,6 +143,18 @@ public enum SessionPrompts {
         }
     }
 
+    /// Each turn's "#n" in the chat (#8742): the person's asks, numbered after the `earlier`
+    /// ones the host counted before the first turn in hand, as the Prompts list numbers them
+    /// (#9202). On a long chat paged from its end, numbering from 1 was wrong.
+    public static func numbers(of turns: [ChatTurn], earlier: Int) -> [UUID: Int] {
+        var numbers: [UUID: Int] = [:]
+        for turn in turns {
+            guard case .entry(let ask)? = turn.ask, case .userMessage(_, _, .person) = ask.kind else { continue }
+            numbers[turn.id] = earlier + numbers.count + 1
+        }
+        return numbers
+    }
+
     static func isAsk(_ entry: TranscriptEntry) -> Bool {
         if case .userMessage(_, _, let from) = entry.kind { return from != .app }
         return false

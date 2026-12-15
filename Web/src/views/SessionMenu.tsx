@@ -26,6 +26,7 @@ import { ask } from "./MessageKinds";
 import { MenuKey, type MenuItem } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { priorityChecked, priorityChoices, priorityMenu, priorityTitle } from "../model/sessionPriority";
+import { sessionRef, sessionIdOf } from "../protocol/ref";
 import { listKeyGlyph } from "../model/listKeys";
 import { canStartNow, startNowHelp, startNowLabel } from "../model/status";
 
@@ -175,17 +176,17 @@ async function stopAll(store: Store, host: string, agent: Agent) {
 }
 
 /**
- * Priority ▸ High, Medium, Low, From issue (or None) (#5849): a heading and its four items, with a tick on the one set
+ * Priority ▸ Urgent through Lowest, then From issue (or None) (#5849): a heading and its items, with a tick on the one set
  * (else From issue), as the window's and the Remote's Priority submenu (SessionPriorityMenu.swift). None on an
  * archived session.
  */
-export function priorityItems(store: Store, host: string, agent: Agent, disabled = false): MenuItem[] {
+export function priorityItems(store: Store, host: string, agent: Agent, disabled = false, issuePriorityName?: string): MenuItem[] {
   if (agent.state === "archived") return [];
   const checked = priorityChecked(agent);
   return [
     { label: priorityMenu, heading: true, run: () => {} },
     ...priorityChoices.map((choice) => ({
-      label: priorityTitle(choice, agent), checked: choice === checked, disabled,
+      label: priorityTitle(choice, agent, issuePriorityName), checked: choice === checked, disabled,
       help: choice === "follow" ? "Go by its issue's priority, or none" : `Set this session's priority to ${priorityTitle(choice, agent).toLowerCase()}`,
       run: () => { if (choice !== checked) void store.setPriority(host, agent.id, choice === "follow" ? null : choice); },
     })),
@@ -210,6 +211,7 @@ export function findInChatItem(hostFinds: boolean): { disabled: boolean; title: 
 export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = true, prompts, openFile, inChat, narrow = [] }:
   { store: Store; host: string; agent: Agent | undefined; disabled: boolean; find?: (() => void) | undefined; findsOnHost?: boolean; prompts?: () => void; openFile?: () => void; inChat?: boolean; narrow?: NarrowItem[] }) {
   const charging = useSignal(false);
+  const issuePriorityName = useSignal<string | undefined>(undefined);
   const open = useSignal(false);
   const anchor = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -220,6 +222,26 @@ export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = 
     addEventListener("keydown", onEscape);
     return () => { removeEventListener("pointerdown", close); removeEventListener("keydown", onEscape); };
   }, [open.value]);
+  const show = open.value;
+  const id = agent?.id;
+  const inherited = agent?.prioritySource === "issue" ? agent.priority : undefined;
+  useEffect(() => {
+    issuePriorityName.value = undefined;
+    if (!show || !id || !inherited) return;
+    let current = true;
+    // Resolve the linked issue on demand. With several issues, the normalized level is unambiguous.
+    void store.link.call("lineage/walk", { node: { kind: "session", ref: sessionRef(id) }, depth: 1 }, host).then(async (graph) => {
+      if (!current || graph.limited) return;
+      const issues = new Map(graph.links.filter((link) => !link.endedAt && link.rel === "works-on"
+        && link.from.kind === "session" && sessionIdOf(link.from.ref) === id && link.to.kind === "issue")
+        .map(({ to }) => [to.ref, to]));
+      const [node] = issues.values();
+      if (!node || issues.size !== 1) return;
+      const { item } = await store.link.call("forge/issue", { node }, host);
+      if (current && item.priority === inherited) issuePriorityName.value = item.priorityName;
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [store, host, show, id, inherited]);
   return (
     <span class="menu-anchor session-menu" ref={anchor}>
       {inChat && agent && showsUnassignedCharge(agent) && <span class="quiet small">Unassigned</span>}
@@ -279,7 +301,7 @@ export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = 
                 else runSessionAction(store, host, agent, action, inChat);
               }}>{label}{shortcut && <MenuKey keys={shortcut} />}</button>
           ))}
-          {priorityItems(store, host, agent).map((item) => item.heading
+          {priorityItems(store, host, agent, false, issuePriorityName.value).map((item) => item.heading
             ? [<hr key="priority-rule" />, <p key={item.label} class="context-menu-heading small" role="presentation">{item.label}</p>]
             : (
               <button key={item.label} role="menuitemcheckbox" aria-checked={item.checked} title={item.help}

@@ -80,7 +80,7 @@ func TestPlanLabelEdits(t *testing.T) {
 		{nil, "high", []string{"priority:high"}, nil},
 		{[]string{"bug", "Priority:LOW", "priority:medium"}, "high", []string{"priority:high"}, []string{"Priority:LOW", "priority:medium"}},
 		{[]string{"Priority:High", "priority:low"}, "high", nil, []string{"priority:low"}},
-		{[]string{"priority:high", "priority:urgent"}, "", nil, []string{"priority:high"}},
+		{[]string{"priority:high", "priority:urgent"}, "", nil, []string{"priority:high", "priority:urgent"}},
 		{[]string{"bug"}, "", nil, nil},
 	} {
 		add, remove := priorityLabelEdit(c.have, c.p)
@@ -107,14 +107,14 @@ func TestForgePriorityAndHoldOnGitHub(t *testing.T) {
 	t.Parallel()
 
 	_, c, gh, _ := forgeDaemon(t)
-	c.call(t, 1, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue, Priority: setTo("high")})
+	c.call(t, 1, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue, Priority: setTo("urgent")})
 	gh.mu.Lock()
 	gh.priorityField = true
 	gh.mu.Unlock()
-	c.call(t, 2, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue, Priority: setTo("low")})
+	c.call(t, 2, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue, Priority: setTo("lowest")})
 	c.call(t, 3, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue})
 	c.call(t, 4, "forge/hold", wire.ForgeHoldRequest{Node: ghIssue, On: true})
-	want := []string{"add-labels alexec/agents#7 +priority:high", "labels alexec/agents#7 + -Priority:LOW", `priority-field alexec/agents#7 "low"`, `priority-field alexec/agents#7 ""`,
+	want := []string{"add-labels alexec/agents#7 +priority:urgent", "labels alexec/agents#7 + -Priority:LOW", `priority-field alexec/agents#7 "lowest"`, `priority-field alexec/agents#7 ""`,
 		"labels alexec/agents#7 +on hold -"}
 	if got := gh.writes(); !slices.Equal(got, want) {
 		t.Fatalf("writes:\n%q\nwant\n%q", got, want)
@@ -123,8 +123,8 @@ func TestForgePriorityAndHoldOnGitHub(t *testing.T) {
 	if e := c.callError(t, 5, "forge/hold", wire.ForgeHoldRequest{Node: pr, On: true}); e == nil || !strings.Contains(e.Message, "not an issue") {
 		t.Fatalf("a pull request on hold: %+v", e)
 	}
-	if e := c.callError(t, 6, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue, Priority: setTo("urgent")}); e == nil {
-		t.Fatal("urgent was taken")
+	if e := c.callError(t, 6, "forge/priority", wire.ForgePriorityRequest{Node: ghIssue, Priority: setTo("critical")}); e == nil {
+		t.Fatal("an unknown priority was accepted")
 	}
 	if got := (githubForge{}).Caps().wire("github"); got.Priority == nil || !*got.Priority || got.Hold == nil || !*got.Hold {
 		t.Fatalf("GitHub's capabilities: %+v", got)
@@ -179,7 +179,9 @@ func TestForgePriorityAndHoldOnJira(t *testing.T) {
 			jiramcp.Transition{ID: "11", Name: "Back", Category: "new", To: "To Do"}),
 		"PROJ-3": page("PROJ-3", "To Do", false, []string{"Priority:Low"}),
 	}
-	node := func(key string) wire.LineageNode { return wire.LineageNode{Kind: "issue", Ref: "jira:issue:proj#" + key} }
+	node := func(key string) wire.LineageNode {
+		return wire.LineageNode{Kind: "issue", Ref: "jira:issue:proj#" + key}
+	}
 	c.call(t, 1, "forge/priority", wire.ForgePriorityRequest{Node: node("PROJ-1"), Priority: setTo("high")})
 	c.call(t, 2, "forge/priority", wire.ForgePriorityRequest{Node: node("PROJ-3"), Priority: setTo("high")})
 	c.call(t, 3, "forge/hold", wire.ForgeHoldRequest{Node: node("PROJ-1"), On: true})

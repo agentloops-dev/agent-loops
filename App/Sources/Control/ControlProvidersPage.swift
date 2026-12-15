@@ -8,17 +8,12 @@ import SwiftUI
 /// (#3398, #3496).
 struct ControlProvidersPage: View {
     let control: ControlSettingsModel
-    /// Each provider's warm pools under its card. Off with the `settings-sharpened` flag on,
-    /// where Settings ▸ Machines ▸ Warm pools has them (#8752).
-    var showsPools = true
     @State private var adding = false
     @State private var removing: DaemonAPI.ProviderSummary?
     /// New Machine… (US5, L9; was New Machine…).
     @State private var making: DaemonAPI.ProviderSummary?
     /// Edit… (#1932): a preset's name, and its token or keys again.
     @State private var editing: DaemonAPI.ProviderSummary?
-    /// The machines New Droplet made from this page, until each is ready (#6577, W5).
-    @State private var madeByDroplet: Set<String> = []
     /// Reconnect… on an OAuth provider's card (#6074, W6).
     @State private var reconnecting: DaemonAPI.ProviderSummary?
     /// A machine group's page, open in place of the providers (#7972).
@@ -37,10 +32,6 @@ struct ControlProvidersPage: View {
             } else {
                 ForEach(control.providers) { provider in
                     providerCard(provider)
-                    // A provider that makes machines can keep some ready (#5366).
-                    if showsPools, control.poolsHere, provider.capabilities.contains("create") {
-                        WarmPoolsSection(control: control, provider: provider)
-                    }
                 }
                 // Only an admin adds one (#1761).
                 if control.isAdmin {
@@ -55,21 +46,13 @@ struct ControlProvidersPage: View {
         .task { await control.listMachinesAgain() }
         // The machine groups from the control plane's records (#7972), never a live call.
         .task(id: showsGroups) { if showsGroups { await control.machineGroups.load() } }
-        // The warm pools, read again every 30 s while the page is open: their machines set
-        // themselves up and are claimed (#5366). The section says when it last read them.
-        .task {
-            while !Task.isCancelled {
-                await control.loadPools()
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
         .sheet(isPresented: $adding) { AddProviderSheet(control: control).paperSheet() }
         .sheet(item: $editing) { provider in EditProviderSheet(control: control, provider: provider).paperSheet() }
         .sheet(item: $reconnecting) { provider in
             DigitalOceanConnect(control: control, reconnecting: provider, cancel: { reconnecting = nil }) { _ in reconnecting = nil }
                 .paperSheet()
         }
-        // The same sheet as Settings ▸ Machines' Add a Machine…, at this provider (#2131).
+        // The same form as Machines ▸ New Machine…, at this provider.
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
         }
@@ -88,9 +71,8 @@ struct ControlProvidersPage: View {
         ControlCard {
             ControlRow(dot: .none, title: provider.name, chip: kindChip(provider), detail: providerLine(provider)) {
                 HStack(spacing: 8) {
-                // A DigitalOcean card has New Droplet and Change… below in its place (#6577).
-                if provider.capabilities.contains("create"), !OneClickMake.offers(provider) {
-                    Button("New machine…") { making = provider }.buttonStyle(.paper)
+                if provider.capabilities.contains("create") {
+                    Button("New Machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
                         .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
                 }
@@ -130,26 +112,9 @@ struct ControlProvidersPage: View {
                 }
                 .fixedSize()
             }
-            if OneClickMake.offers(provider) {
-                Divider()
-                NewDropletRow(control: control, provider: provider, change: { making = provider }, made: $madeByDroplet)
-            }
             // A provider with the groups tools lists its autoscale pools (#7972).
             if showsGroups, provider.capabilities.contains("groups") {
                 MachineGroupRows(control: control, provider: provider) { openGroup = $0 }
-            }
-            // The steps of a make New Droplet started here, until it joins (#6577, W4); the
-            // sidebar's Machines has its row, and its page once it joins (#7785).
-            ForEach(provider.workspaces.filter { $0.host == nil && madeByDroplet.contains($0.name) }) { workspace in
-                if let setup = workspace.setup {
-                    Divider()
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(workspace.name).appText(.reading)
-                        ProviderSetupSteps(setup: setup)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                }
             }
         }
     }
@@ -526,7 +491,7 @@ struct AddProviderSheet: View {
                         TextField("Containers", text: $containers, prompt: Text("agents-devbox, other"))
                     }
                     TextField("ssh", text: $ssh, prompt: Text("alex@127.0.0.1 -p 2222"))
-                    field("Image", help: "For New machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
+                    field("Image", help: "For New Machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
                         TextField("Image", text: $image, prompt: Text("agents-devbox:latest"))
                             .disabled(!trimmed(containers).isEmpty)
                     }
@@ -571,7 +536,7 @@ struct AddProviderSheet: View {
                 }
             case .compute:
                 Section("Access") {
-                    field("Service account key", help: "A role with compute.instances list, start and stop; New machine… needs more (How to set up).") {
+                    field("Service account key", help: "A role with compute.instances list, start and stop; New Machine… needs more (How to set up).") {
                         HStack {
                             Text(serviceAccount.isEmpty ? "None" : serviceAccount).foregroundStyle(.secondary)
                             Button("Choose Key File…") { choosingKey = true }

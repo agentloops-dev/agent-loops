@@ -1,7 +1,6 @@
 import BackgroundTasks
 import SwiftUI
 import UIKit
-import WidgetKit
 import AgentsKitCore
 import Foundation
 import Observation
@@ -49,8 +48,14 @@ final class RemoteModel {
     /// while live, when it is true now (#1163, #5141).
     var needsYouUpdatedAt: Date? { isConnected ? nil : lastReadAt }
     var lastHeardFrom: Date?
+    enum SessionsSnapshot { case waiting, loading, ready, failed }
+    var sessionsSnapshot = SessionsSnapshot.waiting
+    var sessionsLastRead: Date?
+    @ObservationIgnored var changingSessionPins: Set<UUID> = []
+    @ObservationIgnored var changingSessionUnread: Set<UUID> = []
     var problem: String?
     var reportedProblem: RemoteToast?
+    var workProjectReturn: RemoteToast?
     /// Words for one chat's prompt bar, from elsewhere in the chat: an edit to a queued
     /// prompt that came too late (#1552). That agent's bar (#1679) takes them and sets this
     /// back to nil, so another iPad scene's bar leaves them.
@@ -76,7 +81,6 @@ final class RemoteModel {
             selection = nil
             openWorkflow = nil
             openPin = nil
-            openArchive = nil
             if selectedKey != nil { openActivity = nil }
             letGoOfFolders(keeping: selectedFolder)
         }
@@ -236,7 +240,7 @@ final class RemoteModel {
         let key = ShellKey(agentID: agentID, shell: shell)
         if let existing = shells[key] { return existing }
         let fresh = ShellClient(agentID: agentID, shell: shell, client: client, describe: { error in
-            (error as? JSONRPCError)?.message ?? "Your Mac is not answering."
+            (error as? JSONRPCError)?.message ?? "\(Self.keptMacNameAtStart) is not answering."
         })
         shells[key] = fresh
         return fresh
@@ -250,7 +254,7 @@ final class RemoteModel {
         if let existing = shells[key] { return existing }
         let fresh = ShellClient(agentID: id, shell: shell, folderContext: folder, client: folderHostClient(for: folder),
                                 describe: { error in
-            (error as? JSONRPCError)?.message ?? "Your Mac is not answering."
+            (error as? JSONRPCError)?.message ?? "\(Self.keptMacNameAtStart) is not answering."
         })
         shells[key] = fresh
         return fresh
@@ -330,15 +334,18 @@ final class RemoteModel {
     /// as a Mac window does. Kept on this device; `shownProject` is the one drawn.
     var pickedProject: ProjectWindowKey? = WindowDefaults.store.string(forKey: RemoteModel.pickedProjectKey)
         .flatMap(ProjectWindowKey.init(stored:))
+    /// All Projects was pressed (#9241): the view with no project shows until a project is picked.
+    var allProjectsAsked = false
     /// The project ID the clients send now, and `presence/report` names: nil until the folders
     /// say which project is shown, and for a folder in no project.
     @ObservationIgnored var sentProject: String?
     @ObservationIgnored var hostWatch: Task<Void, Never>?
     /// The watch's own client of the control plane while it is connected, for the control
     /// plane's own requests (`machines/start`, #691). Nil against a bridge with no control plane.
-    @ObservationIgnored var controlPlane: DaemonClient?
+    var controlPlane: DaemonClient?
     /// True after the watch lists the machines on this connection.
     var machineRowsLive = false
+    var failedMachinesProject: ProjectWindowKey?
     /// The organisation's cost centres, for Charge to (#8970): nil before they are read,
     /// with no control plane, or for a person who is not an admin.
     var costCentres: DaemonAPI.CostCentres?
@@ -364,7 +371,8 @@ final class RemoteModel {
     /// The main scene, for a scene of its own that opens something there (#5475).
     @ObservationIgnored weak var mainScene: UISceneSession?
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
-    let workLists = WorkLists()
+    var workLists = WorkLists()
+    var workTeamAnswers: [WorkSectionList.Row: WorkTeamAnswer] = [:]
     /// The person's settings and the names of their secrets (#1760), for Status ▸ Secrets
     /// (#4032), fed from the control plane's watch.
     let userScope = UserScopeState()
@@ -377,13 +385,27 @@ final class RemoteModel {
         return [controlStatus.maturity] + controlHosts.map(\.maturity)
     }
     /// Where the control plane runs, for the words said when it can't be reached (#4916):
-    /// "your Mac" when it is in Agents on the home Mac, the control plane and its address
+    /// the Mac's name when it is in Agents on the home Mac, the control plane and its address
     /// when it is not. Kept across launches, so a phone opened while nothing answers still
     /// names the right one.
     var controlPlaneReach = ControlPlaneReach(
         onHomeMac: WindowDefaults.store.object(forKey: RemoteModel.planeOnMacKey) as? Bool ?? true,
-        address: ControlPlaneReach.address(of: RemoteControl.membership?.url))
+        address: ControlPlaneReach.address(of: RemoteControl.membership?.url),
+        homeName: WindowDefaults.store.string(forKey: RemoteModel.homeNameKey))
     static let planeOnMacKey = "controlPlaneOnHomeMac"
+    /// The home Mac's name, kept across launches so the words name it while nothing answers (#9237).
+    nonisolated static let homeNameKey = "controlPlaneHomeName"
+
+    /// The home Mac in a sentence, by its name (#9237): never "your Mac".
+    var macName: String { controlPlaneReach.macName }
+    /// The home Mac at the start of a sentence, by its name (#9237).
+    var macNameAtStart: String { controlPlaneReach.macNameAtStart }
+    /// The home Mac's name as last kept, for the words made off the model (#9237).
+    nonisolated static var keptHomeName: String? { WindowDefaults.store.string(forKey: homeNameKey) }
+    /// The kept name in a sentence, or "the Mac".
+    nonisolated static var keptMacName: String { ControlPlaneReach(homeName: keptHomeName).macName }
+    /// The kept name at the start of a sentence, or "The Mac".
+    nonisolated static var keptMacNameAtStart: String { ControlPlaneReach(homeName: keptHomeName).macNameAtStart }
 
     init(link: any DaemonLink) {
         baseLink = link
@@ -434,9 +456,9 @@ final class RemoteModel {
         work.onOversized = { [weak self] agentID, entryID, index in
             Task { await self?.loadOversized(entryID, of: agentID, at: index) }
         }
-        liveActivities.tokenChanged = { [weak self] agentID, token, startedAt in
+        liveActivities.tokenChanged = { [weak self] agentID, token, startedAt, project in
             guard let self, isConnected else { return }
-            Task { await self.sendActivityToken(agentID, token, startedAt) }
+            Task { await self.sendActivityToken(agentID, token, startedAt, project: project) }
         }
     }
 
@@ -482,7 +504,7 @@ final class RemoteModel {
             }
             return
         }
-        pairing = .failed("That isn't a pairing code from your control plane. Show a new one in Settings ▸ Control plane and scan it again.")
+        pairing = .failed("That is not a pairing code from your control plane. Show a new one in Settings ▸ Control plane and scan it again.")
     }
 
     func forgetPairingOutcome() {
@@ -501,7 +523,7 @@ final class RemoteModel {
         } catch let error as JSONRPCError {
             return error.message
         } catch {
-            return "Your Mac is not answering. This \(UIDevice.current.model) is still paired."
+            return "\(macNameAtStart) is not answering. This \(UIDevice.current.model) is still paired."
         }
         note("pairing: forgot itself")
         RemoteControl.forget()
@@ -533,12 +555,12 @@ final class RemoteModel {
         liveActivities.endAll()
         notifier.forgetAll()
         AttentionSnapshotStore.clear()
+        clearProjectAttention()
         // What was shared for New session is not for the next pairing (#4915).
         SharedInbox.clear()
         sharedFor = nil
         lastPublished = nil
         notifier.setBadgeCount(0)
-        WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
     }
 
     /// The workflow whose page is open, if one is. Its id rather than a copy, for the
@@ -548,10 +570,6 @@ final class RemoteModel {
 
     /// The folder's pinned page (#159) pushed over the folder page, by its path in it.
     var openPin: String?
-
-    /// Which of the folder's archive pages is open (#495, #4448), Archived Sessions or
-    /// Archived Workflows, each from its own row in the sidebar; nil when neither is.
-    var openArchive: ArchiveKind?
 
     /// A change waiting for an OK, on its Review page (#1472), by its `Approval.id`: from
     /// Needs You, the detail's own page; from Review… on a chat's card, pushed over the chat.
@@ -575,6 +593,14 @@ final class RemoteModel {
             if openActivity != nil, selectedKey != nil { selectedKey = nil }
         }
     }
+
+    /// The iPhone's tabs are drawn (#9239): a pick of a page another tab holds (Work, a
+    /// machine, a Status or Reports page, a workflow) goes to that tab's stack through
+    /// `phoneOpen`, and the Sessions tab keeps what it has open.
+    var phoneTabs = false
+
+    /// A pick for another tab while the tabs are drawn: the tabs show it, then clear it.
+    var phoneOpen: SidebarItem?
 
     /// The sidebar's search field (#3898): the model's, so a label's chip in a card or the
     /// chat can ask it for that label.
@@ -957,13 +983,6 @@ final class RemoteModel {
         DaemonAPI.Notification.requestsChanged,
     ]
 
-    /// The newest `limit` archived agents in a folder, for its Archived section when
-    /// it is opened. Without their slash commands: an archived chat has no prompt bar
-    /// here to use them.
-    /// The folders whose Archived fold is open in the sidebar (#226): each holds a page
-    /// of its archived sessions while it is, as on the Mac (#165).
-    var openArchivedFolds: Set<URL> = []
-
     /// The most a search brings back from each host, a page at a time: the sidebar holds
     /// the live sessions and filters those itself (#165, #176).
     static let searchShown = 200
@@ -1045,9 +1064,3 @@ extension RemoteModel: WorkModel {}
 
 /// Status ▸ Secrets ▸ For One Session (#4032), through the Mac's host.
 extension RemoteModel: LocalSecretsSource {}
-
-/// Which of a folder's two archive pages (#4448): its archived sessions or its archived workflows.
-enum ArchiveKind: Hashable {
-    case sessions
-    case workflows
-}

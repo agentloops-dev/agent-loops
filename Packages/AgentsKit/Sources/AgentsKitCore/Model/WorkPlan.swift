@@ -202,16 +202,18 @@ public enum WorkPlan {
         count > standingShown ? "\(count - standingShown) more" : nil
     }
 
-    /// An item's priority chip in words, from `ForgeItem.priority` (#5690), not a label's name:
-    /// *High*, *Medium* or *Low*; nil for none, which has no chip.
-    public static func priorityWords(_ item: DaemonAPI.ForgeItem) -> String? { priorityWords(item.priority) }
+    /// The forge's priority name, or the normalized level when the forge gives no name.
+    public static func priorityWords(_ item: DaemonAPI.ForgeItem) -> String? { priorityWords(item.priority, name: item.priorityName) }
 
-    /// *High*, *Medium* or *Low* for a `ForgeItem.priority`; nil for none.
-    public static func priorityWords(_ priority: String?) -> String? {
-        switch priority?.lowercased() {
+    /// Nil when neither a name nor a priority level is available.
+    public static func priorityWords(_ priority: String?, name: String? = nil) -> String? {
+        if let name, !name.isEmpty { return name }
+        return switch priority?.lowercased() {
+        case "urgent": "Urgent"
         case "high": "High"
         case "medium": "Medium"
         case "low": "Low"
+        case "lowest": "Lowest"
         default: nil
         }
     }
@@ -223,9 +225,16 @@ public enum WorkPlan {
     /// Whether an item is on hold (#5747): `ForgeItem.onHold`, which the label `on hold` also sets.
     public static func onHold(_ item: DaemonAPI.ForgeItem) -> Bool { item.onHold == true }
 
-    /// The label chips of a row that has the On hold chip: the `on hold` label is not drawn again (#6090).
-    public static func labels(_ labels: [DaemonAPI.ForgeLabel], onHold: Bool) -> [DaemonAPI.ForgeLabel] {
-        onHold ? labels.filter { !isHoldLabel($0.name) } : labels
+    /// The label chips of a row: with the On hold chip the `on hold` label is not drawn again (#6090);
+    /// with a priority chip (`priority`, the Mac's) its `priority:<p>` label is not either (#9473).
+    public static func labels(_ labels: [DaemonAPI.ForgeLabel], onHold: Bool,
+                              priority: String? = nil) -> [DaemonAPI.ForgeLabel] {
+        let chip = priorityWords(priority).map { "priority:" + $0.lowercased() }
+        return labels.filter { label in
+            if onHold, isHoldLabel(label.name) { return false }
+            if let chip, label.name.trimmingCharacters(in: .whitespaces).lowercased() == chip { return false }
+            return true
+        }
     }
 
     /// The label `on hold`, as the forges spell it.

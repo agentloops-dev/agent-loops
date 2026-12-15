@@ -53,13 +53,9 @@ type fakeForgeGitHub struct {
 	waiting map[string][]githubmcp.WaitingDeploy
 	// deployErr is what ReviewDeployments gives (#3932).
 	deployErr error
-	// bare is the repository MakeRepository gives as the clone address, and made the ones it made (#3708).
+	// bare is the clone address and made lists the repositories it made (#4921).
 	bare string
 	made []string
-	// cannotMake, when set, is GitHub refusing to make a repository as the person: the GitHub
-	// App has no Administration permission (#5563). byPerson are the ones the person made.
-	cannotMake bool
-	byPerson   []string
 	// public are the repositories MakePublicRepository was asked for, and private the ones
 	// there already that are private (#4921).
 	public  []string
@@ -739,5 +735,40 @@ func TestForgeListFreshReadsAgainAndKeepsItsReadTime(t *testing.T) {
 	}
 	if fresh.ReadAt == nil || fresh.ReadAt.Time().Before(first.ReadAt.Time()) || len(fresh.Items) != 1 {
 		t.Fatalf("fresh: %+v", fresh)
+	}
+}
+
+// #9433: a list asked for a project searches only the repos of its folders, so a project's
+// window gets its own items and total; a project with no folder here lists nothing and asks
+// GitHub nothing.
+func TestForgeListOfAProjectSearchesOnlyItsRepos(t *testing.T) {
+	t.Parallel()
+
+	d, c, gh, _ := forgeDaemon(t)
+	shop, other := wire.NewProjectID(), wire.NewProjectID()
+	for _, f := range d.folderPaths() {
+		project := other
+		if d.folderRepo(f) == (forgeRepo{"github", "alexec/agents"}) {
+			project = shop
+		}
+		must(t, setFolderConfig(f, "project", project))
+	}
+	for i, tc := range []struct{ project, repos string }{
+		{shop, "alexec/agents is:issue"},
+		{other, "alexec/web is:issue"},
+	} {
+		before, _ := gh.asked()
+		var list wire.ForgeList
+		mustUnmarshal(t, c.call(t, 1+i, "forge/issues", wire.ForgeListRequest{Project: new(tc.project)}), &list)
+		searches, _ := gh.asked()
+		if len(searches) != len(before)+1 || !strings.HasPrefix(searches[len(searches)-1], tc.repos) {
+			t.Fatalf("project %s searched %q, want one search of %q", tc.project, searches[len(before):], tc.repos)
+		}
+	}
+	before, _ := gh.asked()
+	var none wire.ForgeList
+	mustUnmarshal(t, c.call(t, 9, "forge/issues", wire.ForgeListRequest{Project: new(wire.NewProjectID())}), &none)
+	if searches, _ := gh.asked(); len(none.Items) != 0 || len(searches) != len(before) {
+		t.Fatalf("a project with no folder here listed %+v after %q", none, searches[len(before):])
 	}
 }

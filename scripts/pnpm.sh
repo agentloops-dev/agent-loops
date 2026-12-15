@@ -15,6 +15,39 @@
 # Never install without --frozen-lockfile, and never let a package's install script run
 # (pnpm-workspace.yaml's allowBuilds; epic #5627, "Pin and wait"). Lease "build" first.
 set -eu
+
+# The registry downloads in this launcher can fail before pnpm applies its fetch retry
+# settings. In CI, retry the full install on a network error, including on a cold cache.
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${1:-}" = install ] && [ -z "${AGENTS_PNPM_INSTALL_ATTEMPT:-}" ]; then
+	report=$(mktemp)
+	trap 'rm -f "$report"' EXIT
+	trap 'exit 1' HUP INT TERM
+	network_code='UND_ERR_(CONNECT|HEADERS|BODY)_TIMEOUT|UND_ERR_SOCKET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH'
+	attempt=1
+	while :; do
+		if AGENTS_PNPM_INSTALL_ATTEMPT=1 "$0" "$@" >"$report" 2>&1; then
+			cat "$report"
+			exit 0
+		else
+			status=$?
+		fi
+		cat "$report"
+		# Match fatal errors, not warnings from a fetch that pnpm retried successfully.
+		if ! grep -Eq -e "^[[:space:]]*code: '($network_code)'" \
+			-e "^[[:space:]]*ERR_PNPM_(META_)?FETCH_.*($network_code)" "$report"; then
+			exit "$status"
+		fi
+		if [ "$attempt" -eq 3 ]; then
+			echo "::error title=runner network failure::The runner could not complete the pnpm install after three attempts."
+			exit "$status"
+		fi
+		delay=$((attempt * 5))
+		echo "Registry request failed. Retrying the pnpm install in ${delay}s." >&2
+		sleep "$delay"
+		attempt=$((attempt + 1))
+	done
+fi
+
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/scripts/node.sh"
 use_pinned_node install

@@ -79,6 +79,8 @@ test("an empty range has bars but no figures", () => {
   assert.equal(chart.bars.length, 30);
   assert.equal(chart.count, 0);
   assert.equal(chart.median, 0);
+  assert.equal(cycletime.headlineWords(chart, null), "—");
+  assert.equal(cycletime.headlineWords(chart, { value: 1200 }), "20m");
   assert.equal(cycletime.splitWords(chart), "Coding and PR time unavailable.");
   assert.equal(cycletime.noStartWords(chart.noStart), "No PRs without a recorded start.");
 });

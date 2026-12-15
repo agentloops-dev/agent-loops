@@ -20,6 +20,9 @@ public extension DaemonAPI {
         public var baseline: MultiplierBaseline
         /// On `multiplier/changed`: the PR whose merge or revert changed it.
         public var changedBy: LineageNode?
+        /// On `multiplier/changed` with `changedBy` (#9493): the projects whose folders on the
+        /// host have its repo. Nil from a host that predates it, or on a read.
+        public var projects: [String]?
         /// The highest Multiplier of a calendar week, Monday to Sunday, this week too (#3988).
         /// Nil until the first counted merge is 7 days old: the page shows no bests.
         public var bestWeek: Double?
@@ -31,7 +34,8 @@ public extension DaemonAPI {
 
         public init(prsMerged: Int = 0, reverts: Int = 0, multiplier: Double? = nil, engineerHours: Double? = nil,
                     agentsWorking: Int = 0, since: Date, baseline: MultiplierBaseline, changedBy: LineageNode? = nil,
-                    bestWeek: Double? = nil, mostAtOnce: Int? = nil, firstMergeAt: Date? = nil) {
+                    bestWeek: Double? = nil, mostAtOnce: Int? = nil, firstMergeAt: Date? = nil,
+                    projects: [String]? = nil) {
             self.prsMerged = prsMerged
             self.reverts = reverts
             self.multiplier = multiplier
@@ -43,6 +47,7 @@ public extension DaemonAPI {
             self.bestWeek = bestWeek
             self.mostAtOnce = mostAtOnce
             self.firstMergeAt = firstMergeAt
+            self.projects = projects
         }
 
         /// The words under `— ×` when nothing is counted (#4250): for a person whose agents have
@@ -92,5 +97,36 @@ public extension DaemonAPI.LineageNode {
     var shortName: String {
         guard let hash = ref.lastIndex(of: "#") else { return ref }
         return String(ref[hash...])
+    }
+}
+
+/// The merges heard on `multiplier/changed` since the app connected (#9493), so a project's
+/// window reads its reports again only for its own merges, not for every merge on the host.
+public struct MergeCount: Sendable, Equatable {
+    /// Every merge heard.
+    public private(set) var all = 0
+    /// The merges each project's repos had.
+    public private(set) var byProject: [String: Int] = [:]
+    /// The merges from a host that does not say the projects: each project counts them.
+    public private(set) var unscoped = 0
+
+    public init() {}
+
+    /// The count that moves a window's reports: its project's, or every merge for a window
+    /// with no project (the host answers it for every repo).
+    public func of(project: String?) -> Int {
+        guard let project else { return all }
+        return byProject[project, default: 0] + unscoped
+    }
+
+    /// Counts a `multiplier/changed`; one with no `changedBy` (a baseline change) moves no count.
+    public mutating func heard(_ multiplier: DaemonAPI.Multiplier) {
+        guard multiplier.changedBy != nil else { return }
+        all += 1
+        guard let projects = multiplier.projects else {
+            unscoped += 1
+            return
+        }
+        for project in Set(projects) { byProject[project, default: 0] += 1 }
     }
 }

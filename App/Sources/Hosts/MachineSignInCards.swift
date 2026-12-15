@@ -9,8 +9,29 @@ struct MachineSignInCards: View {
     let host: MachineRef
 
     var body: some View {
-        ForEach(model.machineSignIn.cards[host] ?? []) { card in
-            MachineSignInCard(host: host, card: card)
+        let step = model.hosts.controlRows[host]?.setup?.steps.first { $0.id == "signIn" }
+        if step?.state == .running || step?.state == .needsYou {
+            let driver = model.machineSignIn
+            let cards = driver.cards[host] ?? []
+            ForEach(cards) { card in
+                MachineSignInCard(host: host, card: card)
+            }
+            if let problem = driver.listProblems[host] {
+                recovery("Could not load runtimes. \(problem)")
+            } else if step?.state == .needsYou && cards.isEmpty {
+                recovery("The machine has no runtime ready to sign in.")
+            }
+        }
+    }
+
+    private func recovery(_ problem: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(problem).appText(.fine).foregroundStyle(.secondary)
+            Button("Refresh Runtimes") {
+                Task { await model.machineSignIn.refresh(host, model: model) }
+            }
+            .buttonStyle(.paper)
+            .disabled(model.machineSignIn.refreshing.contains(host))
         }
     }
 }
@@ -27,13 +48,15 @@ private struct MachineSignInCard: View {
                 Text(note).appText(.fine).foregroundStyle(.secondary)
             }
             if let step = card.step {
-                if let userCode = step.userCode {
+                SignInLinkRow(step: step).id(step.signInID)
+                if let userCode = step.separateUserCode {
                     Text(RuntimeSignInWords.typeCode).appText(.fine)
-                    Text(userCode)
-                        .appText(.code)
-                        .textSelection(.enabled)
+                    HStack {
+                        Text(userCode).appText(.code).textSelection(.enabled)
+                        Button(RuntimeSignInWords.copyCode) { Clipboard.copy(userCode) }
+                            .buttonStyle(.paper)
+                    }
                 }
-                SignInLinkRow(url: step.url)
                 if step.wantsCode {
                     Text(RuntimeSignInWords.pasteCode)
                     PastedCodeField(busy: card.busy) { code in
@@ -45,13 +68,27 @@ private struct MachineSignInCard: View {
                 }
                 HStack(spacing: 8) {
                     Button("Done") {
-                        Task { await model.machineSignIn.finish(card.runtimeID, on: host, code: nil, model: model) }
+                        Task {
+                            await model.machineSignIn.finish(card.runtimeID, on: host, code: nil,
+                                                             signInID: step.signInID, model: model)
+                        }
                     }
+                    .buttonStyle(.paperProminent)
                     .disabled(card.busy || step.wantsCode)
+                    if step.canRequestNewCode {
+                        Button(RuntimeSignInWords.newCode) {
+                            Task { await model.machineSignIn.restart(card.runtimeID, on: host, model: model) }
+                        }
+                        .buttonStyle(.paper)
+                        .disabled(card.busy)
+                    }
                     if card.busy { ProgressView().controlSize(.small) }
                 }
-            } else if card.problem != nil, MachineSignInDriver.clientSignIn.contains(card.runtimeID) {
+            } else if card.busy {
+                ProgressView().controlSize(.small)
+            } else if MachineSignInDriver.clientSignIn.contains(card.runtimeID) {
                 Button("Retry") { Task { await model.machineSignIn.restart(card.runtimeID, on: host, model: model) } }
+                    .buttonStyle(.paper)
             }
             if let problem = card.problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))

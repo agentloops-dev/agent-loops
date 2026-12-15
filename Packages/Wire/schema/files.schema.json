@@ -392,7 +392,7 @@
       "properties": {
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When this decision was recorded."
+          "description": "When this decision was recorded, or the latest run time for a repeated skip."
         },
         "kind": {
           "$ref": "#/definitions/AutopilotLogKind"
@@ -404,6 +404,10 @@
         "run": {
           "$ref": "core.schema.json#/definitions/WireDate",
           "description": "The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together."
+        },
+        "count": {
+          "type": "integer",
+          "description": "Consecutive skips with this reason, including the newest run. An older skip with no count represents one occurrence. Absent for other decisions."
         },
         "ref": {
           "type": "string",
@@ -449,10 +453,14 @@
       "type": "string",
       "enum": [
         "off",
+        "urgent",
         "high",
-        "on"
+        "medium",
+        "none",
+        "low",
+        "lowest"
       ],
-      "description": "What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work whose priority is high; on starts any ready work. Absent is off."
+      "description": "What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest."
     },
     "AutopilotRequest": {
       "type": "object",
@@ -501,7 +509,15 @@
         },
         "mostWorking": {
           "type": "integer",
-          "description": "The folder's limit on running sessions started by sessions."
+          "description": "Legacy working limit for older clients."
+        },
+        "total": {
+          "type": "integer",
+          "description": "Project session places in use; absent when the count could not be read."
+        },
+        "mostTotal": {
+          "type": "integer",
+          "description": "Project limit on sessions not archived; absent when the count could not be read."
         },
         "places": {
           "type": "array",
@@ -547,7 +563,7 @@
         },
         "reason": {
           "type": "string",
-          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`. Empty when it started."
+          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started."
         },
         "session": {
           "$ref": "core.schema.json#/definitions/UUID",

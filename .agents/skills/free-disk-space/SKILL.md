@@ -1,6 +1,6 @@
 ---
 name: free-disk-space
-description: Free disk space on this Mac (#199, #1796) until 20% of the disk is free. Bound the shared build cache (Swift, Go and the Go temp folders that killed runs leave) and Go's default build cache, delete the build output in worktrees nobody builds in, remove the worktrees nobody has changed for hours, end leaked headless Chromes and their clones, remove old Xcode device support, unavailable simulators, CoreDevice's install deltas and the Xcode DerivedData of removed worktrees, erase the walk simulators, and, when the disk is critical, remove Colima data disks no instance has and prune uv's and npm's caches. Nothing else. It needs no app tools. Use when the Free disk space workflow runs on machine.disk_low, or when Alex asks to free disk space.
+description: Free disk space on this Mac (#199, #1796) until 20% of the disk is free. Bound the shared build cache (Swift, Go and the Go temp folders that killed runs leave) and Go's default build cache, delete the build output in worktrees nobody builds in, remove the worktrees nobody has changed for hours, end leaked headless Chromes and their clones, remove old Xcode device support, unavailable simulators, CoreDevice's install deltas and the Xcode DerivedData of removed worktrees, erase the walk simulators, and, when the disk is critical, remove Colima data disks no instance has, prune Docker images no container uses and uv's and npm's caches. Worktrees that runtimes make outside .agents/worktrees count too. Nothing else. It needs no app tools. Use when the Free disk space workflow runs on machine.disk_low, or when Alex asks to free disk space.
 ---
 
 # Free disk space
@@ -39,7 +39,8 @@ run out. Stopping at the threshold brings the next low event a few hours later.
   `git branch -d` or `-D` yourself.
 - **The scripts keep every worktree that is in use:** one that a process has as its
   working folder, a locked one, a detached HEAD with commits on no branch, and anything
-  that is not a linked worktree of this checkout. Uncommitted work goes only with a
+  that is not a linked worktree of this checkout (or, for a runtime's worktree, of the repo
+  its `.git` names). Uncommitted work goes only with a
   worktree that step 4 removes, after 8 hours with no change.
 - **End a process only with `scripts/free-disk.sh chromes`.** It ends only headless
   Chromes with a profile under `/tmp` that started more than 6 hours ago. Never `kill`,
@@ -101,12 +102,21 @@ scripts/free-disk.sh buildoutput --dry-run
 scripts/free-disk.sh buildoutput
 ```
 
-It looks at each worktree under `$P/.agents/worktrees`, and at the Runtime check's tree
+It looks at each worktree under `$P/.agents/worktrees`, at each worktree a runtime made
+outside it (OpenCode's are under
+`~/Library/Application Support/Agents/runtimes/<runtime>/data/<runtime>/worktree/<hash>/<name>`,
+15.5 GB for one lane on 2026-12-10; #9185), and at the Runtime check's tree
 (`~/Library/Caches/Agents Nightly Runtimes/tree`, or `$AGENTS_NIGHTLY_HOME/tree`; #6461),
 that no process works in and that is not locked, and in which no file, build output too, changed in the last hour. In it, it
 deletes each `build`, `.build`, `DerivedData` and `node_modules` folder that git ignores
 and tracks nothing in: by the worktree's own `.gitignore`, it is build output, and a build
-makes it again. Put each `freed` line in the report.
+makes it again. A runtime worktree must be a linked worktree of the repo its `.git` names.
+Put each `freed` line in the report.
+
+It first makes `.metadata_never_index` in `$P/.agents/worktrees` and in the build cache
+(`~/Library/Caches/Agents-build`) when one is missing, so Spotlight does not index build
+output (#9185); `scripts/build-cache.sh` makes them too. `scripts/free-disk.sh spotlight`
+does only that.
 
 ## 4. Remove worktrees nobody has changed for hours
 
@@ -117,8 +127,9 @@ scripts/free-disk.sh worktrees --dry-run   # what it would remove, and why it ke
 scripts/free-disk.sh worktrees
 ```
 
-It looks at every worktree under `$P/.agents/worktrees`, by the newest file in it (leaving
-out `.git` and build output). It removes one with `git worktree remove --force` when all
+It looks at every worktree under `$P/.agents/worktrees`, and at every worktree a runtime
+made outside it (step 3), by the newest file in it (leaving out `.git` and build output).
+It removes one with `git worktree remove --force`, run in the main checkout of its repo, when all
 its work is committed and nothing changed for 4 hours, or when it has uncommitted work and
 nothing changed for 8 hours; that work is lost. It keeps the worktrees in use (the rules
 above). The branch stays, with every commit. Put each line it prints in the report.
@@ -156,20 +167,28 @@ with each walk (23.5 GB on 2026-11-15, much of it shared with the runtime). `sim
 erases each one that is shut down and uses 1 GB or more, when no walk script runs. It
 keeps the simulator's name and id; the next walk installs the Remote again.
 
-## 6. Critical only: Colima and package caches
+## 6. Critical only: Colima, Docker images and package caches
 
 Only at `level: critical`:
 
 ```sh
 scripts/free-disk.sh colima --dry-run
 scripts/free-disk.sh colima
+scripts/free-disk.sh docker --dry-run
+scripts/free-disk.sh docker
 scripts/free-disk.sh caches
 ```
 
 `colima delete` keeps the instance's data disk for the next `colima start` (15.5 GB on
 2026-11-15, #5722). `colima` removes a disk only when `colima list` names no instance, no
 `limactl` or `colima` process runs, and nothing changed in the disk for a day; the next
-`colima start` makes a new one and pulls or builds its images again. `caches` runs
+`colima start` makes a new one and pulls or builds its images again.
+
+`docker` runs `docker image prune -a -f` (every image no container uses) and
+`docker builder prune -f` (the build cache), only when `docker info` answers and no
+`docker build`, `docker buildx`, `docker compose` or `docker-compose` runs (12.6 GB could
+be reclaimed on 2026-12-10, #9185). It prints what Docker reclaimed: put both lines in
+the report. The next build or run pulls or builds the images again. `caches` runs
 `uv cache prune` and `npm cache clean --force`; the next install fills them again.
 
 ## 7. Report
@@ -183,7 +202,7 @@ If the target is not reached, say how far short it is, and name the five largest
 worktrees left:
 
 ```sh
-du -sk "$P"/.agents/worktrees/* 2>/dev/null | sort -rn | head -5
+du -sk "$P"/.agents/worktrees/* ~/Library/Application\ Support/Agents/runtimes/*/data/*/worktree/*/* 2>/dev/null | sort -rn | head -5
 ```
 
 Then report what `du` cannot see (#5725):
@@ -204,7 +223,7 @@ End with one line per worktree touched (`freed <GB> from <name>` or `removed <na
 branch <branch> kept`), then the build cache before and after (with the Go temp folders
 removed), the Chromes ended and clones removed, the Xcode folders, DerivedData folders,
 walk simulators and CoreDevice deltas removed, the Colima disks and caches at the critical
-level, then the free space before and after and how far from the target, then what was
+level, the Docker space reclaimed at the critical level, then the free space before and after and how far from the target, then what was
 kept and why (a process works in it, locked, changed too recently, detached with commits
 on no branch, not a linked worktree).
 

@@ -44,9 +44,41 @@ struct ChatLinesTests {
     @Test func aDiffFoldsAfterFortyLines() {
         #expect(ChatLines.diffMore(40) == nil)
         #expect(ChatLines.diffMore(62) == "Show 22 more lines")
+        #expect(ChatLines.diffShown(62, open: false) == 40)
+        #expect(ChatLines.diffShown(62, open: true) == 62)
+        #expect(ChatLines.diffRest(62, inChanges: true) == nil)
         let counts = ChatLines.diffCounts(added: 12, removed: 3)
         #expect(counts.added == "+12")
         #expect(counts.removed == "\u{2212}3")
+    }
+
+    /// #9164: Show all on a 3,000-line edit made one transcript row of every line, and the
+    /// window did not answer for minutes. An open diff stops at 400 lines; the rest is in Changes.
+    @Test func anOpenDiffStopsAtFourHundredLines() {
+        #expect(ChatLines.diffMore(4000) == "Show 360 more lines")
+        #expect(ChatLines.diffShown(4000, open: true) == 400)
+        #expect(ChatLines.diffShown(400, open: true) == 400)
+        #expect(ChatLines.diffRest(400, inChanges: true) == nil)
+        #expect(ChatLines.diffRest(4000, inChanges: true) == "3600 more lines are in Changes")
+        #expect(ChatLines.diffRest(4000, inChanges: false) == "3600 more lines are not shown")
+        #expect(ChatLines.diffRest(401, inChanges: true) == "1 more line is in Changes")
+    }
+
+    /// #9201: a well laid out its whole output, 5,000 lines in a 260 pt box. It is given 200
+    /// lines folded and 400 open; the lines are counted in the same pass.
+    @Test func aWellIsGivenOnlyTheLinesItShows() {
+        let output = (1...5000).map { "line \($0)" }.joined(separator: "\n")
+        let folded = ChatLines.head(output, lines: ChatLines.wellFoldedLines)
+        #expect(folded.lines == 5000)
+        #expect(folded.head.split(separator: "\n").count == 200)
+        #expect(folded.head.hasSuffix("line 200"))
+        #expect(ChatLines.head("a\nb", lines: 400) == ("a\nb", 2))
+        #expect(ChatLines.head("", lines: 400).lines == 0)
+        #expect(ChatLines.head("a\n", lines: 1) == ("a", 2))
+        #expect(ChatLines.showAll(lines: 5000) == "Show all 5000 lines")
+        #expect(ChatLines.wellRest(lines: 400) == nil)
+        #expect(ChatLines.wellRest(lines: 401) == "1 more line is not shown")
+        #expect(ChatLines.wellRest(lines: 5000) == "4600 more lines are not shown")
     }
 
     @Test func aPlanSaysHowManyStepsAreDone() {

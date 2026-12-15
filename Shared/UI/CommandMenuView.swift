@@ -192,9 +192,10 @@ struct CommandMenuAction {
 /// client that draws it: the Mac window and the Remote (#4792).
 @MainActor
 enum CommandMenuWork {
-    /// The rows the Work list of a kind has read, as items; none before it is read.
-    static func items(_ lists: WorkLists, _ kind: WorkList.Kind) -> [CommandFinder.Item] {
-        lists[kind].all.map { row in
+    /// The rows the Work list of a kind has read, as items; none before it is read. With
+    /// `projectOnly`, only the rows of the list's project (#9243).
+    static func items(_ lists: WorkLists, _ kind: WorkList.Kind, projectOnly: Bool = false) -> [CommandFinder.Item] {
+        (projectOnly ? lists[kind].projectRows : lists[kind].all).map { row in
             CommandFinder.Item(id: "\(kind == .pr ? "pr" : "issue"):\(row.node.ref)", kind: kind == .pr ? .pr : .issue,
                                title: row.title, detail: ReportValueWords.name(.init(kind: "", ref: WorkList.repo(of: row.node.ref))),
                                ref: WorkList.shortRef(row.node.ref))

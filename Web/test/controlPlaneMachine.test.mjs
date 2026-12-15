@@ -83,6 +83,25 @@ test("no reading: one comes, the read failed, or the control plane gives none", 
   assert.deepEqual(m.noReadingWords(false, 15_000), { line: "No capacity reading", detail: m.emptyDetail });
 });
 
+test("an empty capacity board keeps the Control Plane row and page online until the link drops", () => {
+  const control = machine("cp", ["control"]);
+  const agents = machine("box", ["agents"]);
+  const rows = [control, agents];
+  m.takeBoard([]);
+  assert.equal(m.showsCopy(control, rows), true);
+  assert.equal(m.showsCopy(agents, rows), false);
+  const reading = m.lookOn(control.id, rows);
+  assert.equal(reading, null);
+  assert.equal(m.rowTone(reading, true), "accent");
+  assert.equal(m.statusLine(reading, true, m.noReading), m.noReading);
+  assert.equal(m.rowTone(reading, false), "failure");
+  assert.equal(m.statusLine(reading, false, m.noReading), `Offline · ${m.noReading}`);
+
+  const other = machine("cp-2", ["control"]);
+  m.takeBoard([look("ok", { machine: other.id })]);
+  assert.equal(m.showsCopy(control, [control, other]), false);
+});
+
 test("a board keeps the newest look of each copy, and a notice moves one", () => {
   const now = Date.now();
   m.takeBoard([look("ok", { at: wire(now - 60_000) }), look("near", { at: wire(now) })], now);
@@ -92,7 +111,7 @@ test("a board keeps the newest look of each copy, and a notice moves one", () =>
   m.takeLook(look("full"));
   assert.equal(m.looks()[0].level, "full");
   const rows = [machine("cp", ["control"])];
-  assert.equal(m.runsCopy(rows[0], rows), true);
+  assert.equal(m.showsCopy(rows[0], rows), true);
   assert.equal(m.lookOn("cp", rows).level, "full");
 });
 

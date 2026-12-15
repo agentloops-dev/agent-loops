@@ -204,10 +204,6 @@
         "code": -32033,
         "message": "fileNotReadable"
       },
-      "firstBuildRunning": {
-        "code": -32106,
-        "message": "firstBuildRunning"
-      },
       "folderGone": {
         "code": -32004,
         "message": "folderGone"
@@ -215,6 +211,10 @@
       "folderInTheWay": {
         "code": -32025,
         "message": "folderInTheWay"
+      },
+      "capacity": {
+        "code": -32119,
+        "message": "capacity"
       },
       "hostOffline": {
         "code": -32090,

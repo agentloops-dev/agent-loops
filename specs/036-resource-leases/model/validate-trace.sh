@@ -56,6 +56,7 @@ check() {
 # write, so a daemon that stops between them loses no resume prompt (#8161).
 check Faithful LeaseHandoff 0 'Model checking completed. No error has been found.'
 check Broken LeaseHandoff 12 'Invariant NoSilentExpiry is violated'
+check Progress LeaseHandoff 0 'Model checking completed. No error has been found.'
 check Trace LeaseTrace 0 'Model checking completed. No error has been found.'
 check Invalid LeaseTrace 11 'Deadlock reached'
 grep -Fxq '/\ step = 6' Invalid.log

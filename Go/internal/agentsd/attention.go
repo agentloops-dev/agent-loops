@@ -392,7 +392,7 @@ func secretUseAnswers(u wire.RequestSecretUse) []wire.QuickAnswer {
 // formAnswers is QuickAnswer.answers(for:) for a form of one page whose question is a
 // string: its two to four choices, or one free reply. A secret has none (#2885): a
 // notification's reply is typed in clear, so it is answered on its masked card.
-func formAnswers(r wire.ElicitationRequest) []wire.QuickAnswer {
+func formAnswers(r *wire.ElicitationRequest) []wire.QuickAnswer {
 	if r.Mode.Form == nil || r.Secret != nil {
 		return nil
 	}
@@ -507,7 +507,7 @@ func (c *needsCollector) addAgentNeedsLocked() {
 		}
 		if a := d.Store.Agent(e.AgentID); a != nil && !c.archived[folderPath(a)] {
 			id := e.ID
-			c.addLocked(wire.NeedID{Elicitation: &id}, a, wire.NeedKindElicitation, "Asks: "+elicitationTitle(e), formAnswers(e))
+			c.addLocked(wire.NeedID{Elicitation: &id}, a, wire.NeedKindElicitation, "Asks: "+elicitationTitle(&e), formAnswers(&e))
 		}
 	}
 	for _, a := range d.Store.LiveAgents() {

@@ -36,6 +36,9 @@ final class ControlSettingsModel {
     private(set) var poolProjectNames: [String: String] = [:]
     /// False on a control plane before warm pools: the section is not drawn.
     private(set) var poolsHere = true
+    /// True while the last `pool/list` failed (#9172): Warm pools says it cannot reach the
+    /// control plane, above what it last listed.
+    private(set) var poolsUnreachable = false
     /// Each provider's price an hour by size, from its New Machine form, for a pool's cost.
     private(set) var poolPrices: [ProviderID: [String: Double]] = [:]
     /// Said when an action was refused, in the words the control plane used.
@@ -116,9 +119,11 @@ final class ControlSettingsModel {
                        let change = try? note.params?.decode(DaemonAPI.MachineTunnelChanged.self) {
                         self.tunnels[change.name] = change.tunnel
                     }
-                    // What this page does not show asks for nothing (#2055).
-                    if Self.notShown.contains(note.method) { continue }
-                    await self.refresh()
+                    // Only the part the notice names is read again (finding 24 of #8750); what
+                    // this page does not show asks for nothing (#2055).
+                    let parts = SettingsReads.controlParts(for: note.method)
+                    if parts.isEmpty { continue }
+                    await self.refresh(parts)
                 }
                 // The control plane went; come back when it does.
                 self.isReachable = false
@@ -128,42 +133,38 @@ final class ControlSettingsModel {
         }
     }
 
-    /// Control notifications about what this page does not show: approvals, links,
-    /// sign-ins, caps, user settings and kept work. Each would otherwise run `refresh()`'s
-    /// seven calls, on every Mac with Settings open (#2055).
-    static let notShown: Set<String> = [
-        DaemonAPI.Notification.controlJoinRequested, DaemonAPI.Notification.controlJoinDecided,
-        DaemonAPI.Notification.controlLinkRequested, DaemonAPI.Notification.controlLinkDecided,
-        DaemonAPI.Notification.controlLinksChanged,
-        DaemonAPI.Notification.controlSignInRequested, DaemonAPI.Notification.controlSignInDecided,
-        DaemonAPI.Notification.controlSignInWaiting,
-        DaemonAPI.Notification.controlCapReached,
-        DaemonAPI.Notification.controlUserSettingsChanged, DaemonAPI.Notification.controlSecretsLeft,
-        DaemonAPI.Notification.controlKeptChanged, DaemonAPI.Notification.controlKeptDelivered,
-    ]
-
     func stop() {
         listening?.cancel()
         listening = nil
         Task { await client.disconnect() }
     }
 
-    func refresh() async {
+    /// Reads `parts` again, every one by default. A notice reads only the part it names
+    /// (finding 24 of #8750); a connection that was lost reads them all.
+    func refresh(_ parts: Set<SettingsReads.ControlPart> = Set(SettingsReads.ControlPart.allCases)) async {
         do {
             try await client.connect(startIfNeeded: false, timeout: .seconds(2))
-            status = try await client.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
-            OlderPeer.controlVersion = status?.version
-            machineGroups.capability(status?.capabilities)
-            hosts = try await client.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
-            clients = try await client.call(DaemonAPI.Method.clientsList, returning: [ClientRecord].self)
-                .sorted { ($0.id == status?.you ? 0 : 1, $0.paired) < ($1.id == status?.you ? 0 : 1, $1.paired) }
-            let links = (try? await client.call(DaemonAPI.Method.clientsConnections,
-                                                returning: [DaemonAPI.ClientConnection].self)) ?? []
-            connections = Dictionary(links.map { ($0.client, $0) }, uniquingKeysWith: { $1 })
-            await refreshProviderList()
-            groups = (try? await client.call(DaemonAPI.Method.groupsList, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.GroupList.self))?.groups ?? []
-            await linkJoined()
+            if parts.contains(.status) || status == nil {
+                status = try await client.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+                OlderPeer.controlVersion = status?.version
+                machineGroups.capability(status?.capabilities)
+            }
+            if parts.contains(.hosts) {
+                hosts = try await client.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
+            }
+            if parts.contains(.clients) {
+                clients = try await client.call(DaemonAPI.Method.clientsList, returning: [ClientRecord].self)
+                    .sorted { ($0.id == status?.you ? 0 : 1, $0.paired) < ($1.id == status?.you ? 0 : 1, $1.paired) }
+                let links = (try? await client.call(DaemonAPI.Method.clientsConnections,
+                                                    returning: [DaemonAPI.ClientConnection].self)) ?? []
+                connections = Dictionary(links.map { ($0.client, $0) }, uniquingKeysWith: { $1 })
+            }
+            if parts.contains(.providers) { await refreshProviderList() }
+            if parts.contains(.groups) {
+                groups = (try? await client.call(DaemonAPI.Method.groupsList, DaemonAPI.Empty(),
+                                                 returning: DaemonAPI.GroupList.self))?.groups ?? []
+            }
+            if parts.contains(.hosts) { await linkJoined() }
             isReachable = true
         } catch {
             isReachable = false
@@ -191,9 +192,17 @@ final class ControlSettingsModel {
         await perform(DaemonAPI.Method.providersMakeDefault, DaemonAPI.ProviderRequest(id: provider))
     }
 
-    /// Ask every provider for its workspaces now (FR-004: when a page that shows them opens).
+    /// When every provider was last asked for its workspaces (#9172).
+    private var listedAllAgainAt: Date?
+
+    /// Ask every provider for its workspaces now (FR-004: when a page that shows them opens),
+    /// or one provider (List Again). Asking every provider is skipped while the last such ask
+    /// is newer than 30 s (#9172), so switching panes does not ask each provider again.
     func listMachinesAgain(_ provider: ProviderID? = nil) async {
-        _ = try? await client.call(DaemonAPI.Method.providersRefresh, DaemonAPI.ProviderRequest(id: provider))
+        if provider == nil, !SettingsReads.providersRefreshDue(last: listedAllAgainAt, now: Date()) { return }
+        guard (try? await client.call(DaemonAPI.Method.providersRefresh, DaemonAPI.ProviderRequest(id: provider))) != nil,
+              provider == nil else { return }
+        listedAllAgainAt = Date()
     }
 
     /// Adds a provider; nil once it is added, or why not, in the control plane's words.
@@ -284,23 +293,6 @@ final class ControlSettingsModel {
             let options = try await client.call(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
                                                 returning: DaemonAPI.ProviderOptions.self)
             return .success(options)
-        } catch let error as JSONRPCError {
-            return .failure(WorkspaceRefusal(error.message))
-        } catch {
-            return .failure(WorkspaceRefusal("The control plane cannot be reached."))
-        }
-    }
-
-    /// Makes a workspace: what was made, or why not in the provider's words.
-    func makeMachine(_ provider: ProviderID, name: String, options: JSONValue,
-                       clones: [String] = []) async -> Result<DaemonAPI.ProviderCreated, WorkspaceRefusal> {
-        do {
-            let made = try await client.call(DaemonAPI.Method.providersCreate,
-                                             DaemonAPI.ProviderCreate(id: provider, name: name, options: options,
-                                                                      clones: clones.isEmpty ? nil : clones),
-                                             returning: DaemonAPI.ProviderCreated.self)
-            await refresh()
-            return .success(made)
         } catch let error as JSONRPCError {
             return .failure(WorkspaceRefusal(error.message))
         } catch {
@@ -567,13 +559,15 @@ final class ControlSettingsModel {
             let listed = try await client.call(DaemonAPI.Method.poolList, DaemonAPI.Empty(),
                                                returning: DaemonAPI.WarmPools.self).pools
             let readAt = Date()
-            if listed.contains(where: { $0.projects?.isEmpty == false }),
+            // projects/list is costly (#9172): read it again only for a project not named yet.
+            if SettingsReads.poolProjectNamesNeeded(listed, known: poolProjectNames),
                let projects = try? await client.call(DaemonAPI.Method.projectsList, returning: DaemonAPI.ProjectList.self) {
-                poolProjectNames = Dictionary(uniqueKeysWithValues: projects.projects.map { ($0.id, $0.name) })
+                poolProjectNames.merge(projects.projects.map { ($0.id, $0.name) }) { $1 }
             }
             pools = listed
             poolsReadAt = readAt
             poolsHere = true
+            poolsUnreachable = false
             for provider in Set(pools.map(\.provider)) where poolPrices[provider] == nil {
                 guard case .success(let options) = await providerOptions(provider) else { continue }
                 var prices: [String: Double] = [:]
@@ -584,7 +578,16 @@ final class ControlSettingsModel {
             }
         } catch let error as JSONRPCError where error.isMethodNotFound {
             poolsHere = false
-        } catch {}
+            poolsUnreachable = false
+        } catch {
+            poolsUnreachable = true
+        }
+    }
+
+    /// Retry on Warm pools: connect again, then list the providers and the pools.
+    func retryPools() async {
+        await refresh()
+        await loadPools()
     }
 
     /// Save on a warm pool's form: nil once it is kept, or why not, in the control plane's words.

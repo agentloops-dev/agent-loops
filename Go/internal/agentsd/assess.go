@@ -120,7 +120,6 @@ var appToolMethods = map[string]string{
 	"set_ci_secret":          "secrets/setCI",
 	"set_ci_variable":        "variables/setCI",
 	"set_environment_gate":   "environments/setGate",
-	"make_app_repository":    "repositories/makeApp",
 	"make_public_repository": "repositories/makePublic",
 	"meeting_notes":          "meetings/notes",
 }

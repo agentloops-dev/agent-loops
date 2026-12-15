@@ -83,7 +83,7 @@ func prepareDrive(t *testing.T) {
 			return
 		}
 		out := filepath.Join(dir, "agents-drive")
-		if b, err := exec.Command(goBin, "build", "-o", out, src).CombinedOutput(); err != nil {
+		if b, err := exec.CommandContext(t.Context(), goBin, "build", "-o", out, src).CombinedOutput(); err != nil {
 			builtDriveErr = &exec.Error{Name: "go build " + string(b), Err: err}
 			return
 		}
@@ -212,7 +212,7 @@ func buildFakeDrive(t *testing.T, source string) string {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "agents-drive")
-	if b, err := exec.Command(goBin, "build", "-o", out, src).CombinedOutput(); err != nil {
+	if b, err := exec.CommandContext(t.Context(), goBin, "build", "-o", out, src).CombinedOutput(); err != nil {
 		t.Skipf("no agents-drive to drive with: %v %s", err, b)
 	}
 	return out

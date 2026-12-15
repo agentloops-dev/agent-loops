@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -132,7 +133,7 @@ func (d *Daemon) pushPublicFiles(repo githubmcp.Repository, token string, got pu
 	}
 	auth := gitTokenEnv(token)
 	staged := filepath.Join(staging, "repo")
-	if _, err := newAppGit(staging, auth, "clone", "--", repo.CloneURL, staged); err != nil {
+	if _, err := repositoryGit(staging, auth, "clone", "--", repo.CloneURL, staged); err != nil {
 		return false, fmt.Errorf("could not clone it: %v", err)
 	}
 	write := func(dir string, files map[string][]byte) error { return writePublicFiles(dir, files, got.exec) }
@@ -274,4 +275,52 @@ func publicRepoQuestion(owner, name string, template bool, dir string, got publi
 	}
 	return fmt.Sprintf("Make %s, %s, with the %d %s in %s (%s%s) as its first commit? Anyone can see it.",
 		kind, where, len(got.files), files, shortPath(dir), strings.Join(top, ", "), more)
+}
+
+// gitTokenEnv is the environment that gives git the GitHub token for github.com: in a header,
+// so it is in neither git's arguments nor the clone's config.
+func gitTokenEnv(token string) []string {
+	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader",
+		"GIT_CONFIG_VALUE_0=AUTHORIZATION: basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))}
+}
+
+// firstCommit pushes files as the first commit on main, with message, of staged, a clone, when the repository
+// has no branch yet: write puts them in the clone. It says whether it pushed; a repository with
+// commits keeps them.
+func firstCommit(staged string, auth []string, login string, userID int64, message string, files map[string][]byte, write func(string, map[string][]byte) error) (bool, error) {
+	if branches, err := repositoryGit(staged, nil, "for-each-ref", "--count=1", "refs/remotes/origin"); err != nil || branches != "" {
+		return false, nil //nolint:nilerr // Preserve the existing repository when Git cannot list its refs.
+	}
+	if err := write(staged, files); err != nil {
+		return false, fmt.Errorf("could not write the files: %w", err)
+	}
+	email := fmt.Sprintf("%d+%s@users.noreply.github.com", userID, login)
+	who := []string{"GIT_AUTHOR_NAME=" + login, "GIT_AUTHOR_EMAIL=" + email, "GIT_COMMITTER_NAME=" + login, "GIT_COMMITTER_EMAIL=" + email}
+	for _, step := range [][]string{
+		{"symbolic-ref", "HEAD", "refs/heads/main"},
+		{"add", "-A"},
+		{"-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", message},
+	} {
+		if _, err := repositoryGit(staged, who, step...); err != nil {
+			return false, fmt.Errorf("could not commit the files: %w", err)
+		}
+	}
+	if _, err := repositoryGit(staged, auth, "push", "-u", "origin", "main"); err != nil {
+		return false, fmt.Errorf("could not push the first commit: %w", err)
+	}
+	return true, nil
+}
+
+func capitalise(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func ownerOr(owner string) string {
+	if owner == "" {
+		return "your account"
+	}
+	return owner
 }

@@ -12,6 +12,65 @@ extension RemoteModel {
         sidebarItem = .work(place.kind)
     }
 
+    var shownWorkProject: WorkList.Project? {
+        guard let key = featuredProject, let group = key.group(in: projectGroups) else { return nil }
+        return workProject(group)
+    }
+
+    var workLinkProjects: [WorkList.Project] { projectGroups.map(workProject) }
+
+    private func workProject(_ group: SidebarProjects.Group) -> WorkList.Project {
+        let key = ProjectWindowKey(group.main)
+        return WorkList.Project(id: ProjectPick.wireProject(key) ?? key.stored, name: projectName(of: group),
+                                folders: Set(group.folders.map {
+                                    WorkList.folderKey(host: $0.key.host, path: $0.key.folder.path(percentEncoded: false))
+                                }))
+    }
+
+    func openOutside(_ place: WorkOutside) -> Bool {
+        guard case let .projectWindow(folder, item) = place,
+              let previous = featuredProject, let name = shownProjectName else { return false }
+        let path = folder.folder.path(percentEncoded: false)
+        guard let group = projectGroups.first(where: { workProject($0).has(folder: path, on: folder.host) }) else {
+            return false
+        }
+        let destination = ProjectWindowKey(group.main)
+        guard destination != previous else { return false }
+        let origin = workPlace
+        openProjectWork(destination, at: item)
+        workProjectReturn = .workProject(name, previous, origin, UUID())
+        return true
+    }
+
+    func openProjectWork(_ project: ProjectWindowKey, at place: WorkPlace) {
+        pickProject(project)
+        syncWorkProject()
+        showWork(place)
+    }
+
+    var hasWorkProject: Bool {
+        guard let project = shownWorkProject else { return false }
+        return workLists.project == project
+    }
+
+    func syncWorkProject() {
+        let project = shownWorkProject
+        guard project != workLists.project else { return }
+        workTeamAnswers.removeAll()
+        if project?.id == workLists.project?.id {
+            workLists.project = project
+        } else {
+            if workLists.project != nil { workHistory = LineageHistory<WorkPlace>() }
+            workLists = project.map { WorkLists(project: $0, sharing: workLists) } ?? WorkLists()
+        }
+    }
+
+    var isProjectWindow: Bool { true }
+
+    var deploysMachines: [(id: MachineRef, name: String)] {
+        workMachines(includingAway: true) { $0.has(Capability.deploysTargets1) }
+    }
+
     /// Work's part of this device's copy (#4930).
     var workCopy: LocalCopy? { localCopy?.copy }
 
@@ -22,7 +81,7 @@ extension RemoteModel {
     var workSaves: WorkSaves? { workCacheStore == nil ? nil : workSavesStore }
 
     /// Every machine's live folders this phone knows (#6152): Work's lists read again when one is added or goes.
-    var workFolders: [FolderKey] { folders.map(\.key) }
+    var workFolders: [FolderKey] { shownFolders.map(\.key) }
 
     var forgeMachines: [(id: MachineRef, name: String)] {
         workMachines { $0.has(Capability.forge1) && $0.state != "offline" }
@@ -69,12 +128,12 @@ extension RemoteModel {
     /// The control plane's machines that run agents, can do `can` and answer this phone: the
     /// home host first, as `.mac`, then the rest by name. Empty without a control plane, as on
     /// the Mac.
-    private func workMachines(_ can: (DaemonAPI.ControlMachine) -> Bool) -> [(id: MachineRef, name: String)] {
+    private func workMachines(includingAway: Bool = false, _ can: (DaemonAPI.ControlMachine) -> Bool) -> [(id: MachineRef, name: String)] {
         controlHosts
             .filter { can($0) }
             .compactMap { row -> (id: MachineRef, name: String)? in
                 let id: MachineRef = row.id == controlHome ? .mac : row.id
-                return hostClient(id) == nil ? nil : (id: id, name: row.name)
+                return includingAway || hostClient(id) != nil ? (id: id, name: row.name) : nil
             }
             .sorted { ($0.id == .mac ? 0 : 1, $0.name) < ($1.id == .mac ? 0 : 1, $1.name) }
     }
@@ -111,9 +170,11 @@ extension RemoteModel {
 
     func forgeItem(_ node: DaemonAPI.LineageNode, cursor: String?,
                    on host: MachineRef) async throws -> DaemonAPI.ForgeItemDetail {
-        try await workClient(host).call(node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue,
-                                        DaemonAPI.ForgeItemRequest(node: node, cursor: cursor),
-                                        returning: DaemonAPI.ForgeItemDetail.self)
+        let method = node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue
+        let request = try JSONValue.encoding(DaemonAPI.ForgeItemRequest(node: node, cursor: cursor))
+        // The page can start reading before projectChanged updates the client.
+        let scoped = ProjectPick.withProject(method, request, project: ProjectPick.wireProject(featuredProject))
+        return try await workClient(host).call(method, scoped, returning: DaemonAPI.ForgeItemDetail.self)
     }
 
     func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,

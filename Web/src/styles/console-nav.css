@@ -8,8 +8,7 @@
 .nav-menu-button { border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); font: inherit; color: inherit;
   padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; }
 .nav-menu-list { position: absolute; right: 8px; top: 100%; z-index: 20; display: flex; flex-direction: column; min-width: 200px;
-  padding: 4px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
-  box-shadow: var(--shadow-floating); }
+  padding: 4px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card); }
 /* Only the bar's: the sidebar's rows have a .nav-item of their own (Pins, approvals). */
 :is(.nav-bar, .nav-menu-list) .nav-item { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: var(--radius-control); background: none;
   font: inherit; color: inherit; padding: 4px 10px; cursor: pointer; }
@@ -190,7 +189,6 @@ dialog.sheet {
   background: var(--paper-raised);
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-sheet);
 }
 /* The Machines page's list (#5285). */
 .machines-list { display: flex; flex-direction: column; gap: 10px; }

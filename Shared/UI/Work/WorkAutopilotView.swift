@@ -72,17 +72,14 @@ struct WorkAutopilotPage: View {
     @State private var fixProblem: String?
     @Environment(\.openURL) private var openURL
 
+    /// The window's project (#8764, epic #8761): in a project's window, only its Autopilot, with no Project menu.
+    private var projects: [WorkList.Project] { model.workLists.project.map { [$0] } ?? model.workProjects }
+
     var body: some View {
-        let projects = model.workProjects
+        let projects = self.projects
         let entries = held?.log?.entries ?? []
         let shown = WorkNext.filtered(entries, kind: kind, epic: epic)
         VStack(spacing: 0) {
-            Text(WorkNext.activityPageLine)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
             bar(projects, epics: WorkNext.activityEpics(entries))
             if let fixProblem {
                 PaneBanner(tone: .failure, fixProblem) {
@@ -93,14 +90,23 @@ struct WorkAutopilotPage: View {
             }
             Divider()
             middle(projects: projects, shown: shown)
-            WorkPageBar(state: footer(projects), count: held?.log != nil ? WorkLook.pageCount(shown.count, "run") : nil,
+            WorkPageBar(state: footer(projects), count: held?.log != nil ? WorkLook.pageCount(shown.count, "row") : nil,
                         read: held?.logRead) { asked += 1 }
         }
         .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
         .task(id: "\(asked) \(project) \(model.forgeMachines.map(\.id.rawValue).joined(separator: ","))") { await load() }
+        // An Autopilot run, or an issue or pull request it acts on, reads again (#9468). The log is the
+        // machine's own file, so only a moment's wait, which makes a burst one read.
+        .task(id: model.workChanges) {
+            guard model.workChanges > 0 else { return }
+            try? await Task.sleep(for: WorkNext.afterChange(readAt: nil))
+            guard !Task.isCancelled else { return }
+            asked += 1
+        }
+        // A fallback for what no event says, such as another machine's Autopilot.
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: WorkNext.refreshEvery)
                 guard !Task.isCancelled else { return }
                 asked += 1
             }
@@ -132,6 +138,12 @@ struct WorkAutopilotPage: View {
                                words: { WorkNext.number($0) }, any: "")
             }
             Spacer(minLength: 0)
+            // Which runs, newest first (#8764): the approved bar's trailing words.
+            Text(WorkNext.activityBarWords)
+                .appText(.fine)
+                .foregroundStyle(Paper.tertiary)
+                .lineLimit(1)
+                .help(WorkNext.activityPageLine)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -165,8 +177,16 @@ struct WorkAutopilotPage: View {
                 }
                 .width(min: 70, ideal: 90, max: 120)
                 TableColumn("What") { item in
-                    Text(WorkNext.activityWhat(item.entry))
-                        .fontWeight(item.entry.kind == .skipped ? .regular : .semibold)
+                    if item.entry.kind == .skipped {
+                        let count = item.entry.count ?? 1
+                        if count == 1 {
+                            Text("Skipped · 1 run")
+                        } else {
+                            Text("Skipped · \(count) runs")
+                        }
+                    } else {
+                        Text(WorkNext.activityWhat(item.entry)).fontWeight(.semibold)
+                    }
                 }
                 .width(min: 120, ideal: 130, max: 170)
                 TableColumn("Epic") { item in
@@ -174,6 +194,10 @@ struct WorkAutopilotPage: View {
                     if let ref = item.entry.ref, words != "main", !words.isEmpty {
                         Button(words) { model.showWork(WorkPlace(kind: .issue, ref: ref)) }
                             .paperLink()
+                    } else if words.isEmpty {
+                        // A run that names no epic (#8764): a dash, as the approved rows draw it.
+                        Text(WorkNext.activityNoEpic).foregroundStyle(Paper.tertiary)
+                            .accessibilityLabel(WorkNext.activityNoEpicSpoken)
                     } else {
                         Text(words)
                     }
@@ -232,7 +256,7 @@ struct WorkAutopilotPage: View {
     }
 
     private func load() async {
-        let projects = model.workProjects
+        let projects = self.projects
         guard let picked = projects.first(where: { $0.id == project }) ?? projects.first else { return }
         if project != picked.id { project = picked.id }
         reading = true

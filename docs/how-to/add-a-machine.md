@@ -35,11 +35,10 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
 
 ### Run a command on the server
 
-1. In the window's sidebar, open the **Machines** header's menu and choose
-   **Register a Machine…** (on the web page, **Add a Machine…**). With **Run a command** chosen, the sheet shows one command,
-   which works once.
-3. Click **Copy**.
-4. On the server, as the user your agents should run as, paste the command into a shell
+1. Open **Machines ▸ + ▸ Connect a server…**. On the web, open **Machines ▸ Add a Machine…**
+   and select **Run a command**.
+2. Click **Copy**.
+3. On the server, as the user your agents should run as, paste the command into a shell
    and run it.
 
    It downloads the host into `~/.agents-server`, checks it, starts it, and says
@@ -56,8 +55,11 @@ an account for on one of your online machines, into `~/.agents-server/tools`,
 from the pins the control plane gives with the host (#1312). A runtime that is
 out of allowance, or that still needs a sign-in, is included. One install serves
 each runtime, however many accounts it has. Setup then asks you to sign in on the
-new machine. When no online Mac answers, the default is Claude and Codex, and the
-host adds each other runtime you have an account for. This takes about a minute and 500 MB
+new machine. When you have no online Mac, the default is Claude and Codex, and the
+host adds each other runtime you have an account for. When a Mac is online but does
+not answer with its runtimes, **Install runtimes** fails and says why, and does not
+install the default: click **Try Again** to ask the Macs again. This takes about a
+minute and 500 MB
 for Claude. Until it is done, **Runtimes** says each one is installing. You can
 still install another runtime later with **Install** under **Runtimes**. The
 server needs glibc 2.28 or later. Alpine (musl) can't run them.
@@ -80,7 +82,7 @@ and OpenCode sessions do not require a ChatGPT sign-in.
 
 1. **Install Agents:** puts this host in `~/.agents-server`, starts it (a systemd user service where there is systemd, else in the background) and waits until it has joined.
 2. **Compare digits:** the host joined with a code the control plane made for it.
-3. **Install runtimes** (each runtime that is working on this Mac or that you have an account for, or each `--runtime <id>`) and **send projects**, at the same time. A remote machine installs only those runtimes, and every one of them, including one that is out of allowance or still needs a sign-in. One install serves each runtime, however many accounts it has. Setup then asks you to sign in on the new machine. A named `--runtime` list is installed as given. When no online Mac answers, the default is Claude and Codex, and the remote machine adds each other runtime you have an account for. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
+3. **Install runtimes** (each runtime that is working on this Mac or that you have an account for, or each `--runtime <id>`) and **send projects**, at the same time. A remote machine installs only those runtimes, and every one of them, including one that is out of allowance or still needs a sign-in. One install serves each runtime, however many accounts it has. Setup then asks you to sign in on the new machine. A named `--runtime` list is installed as given. When you have no online Mac, the default is Claude and Codex, and the remote machine adds each other runtime you have an account for. When a Mac is online but does not answer with its runtimes, this step fails and says why, and installs no default; **Try Again** asks the Macs again. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
 4. **Smoke session** (step 8): Auto selects an eligible runtime on this machine at the Fast model level. If the runtime runs out of allowance, Auto starts the same check on another eligible runtime. The step passes when a runtime answers and finishes its turn. It shows the time to the first word and reports the cause of a failure within two minutes. It runs in the first project or, if there is no project, in a scratch project that setup removes at the end. Setup archives each session. `--no-smoke` omits this step.
 
 `--no-runtimes` is for a machine whose environment runs no sessions, such as a machine group's staging or production member (#8086). The machine joins and starts its host, and installs no runtime, toolset or MCP server; it has no sign-in or smoke step. `install.sh` takes it too (`sh -s -- --no-runtimes '<host code>'`). The control plane adds it by itself when it installs on a group member whose environment the organisation's **Session environments** leaves out.
@@ -230,7 +232,7 @@ or ssh agent forwarding. The server does not use this Mac's git access.
 
 ### Add another Mac
 
-A second Mac joins with a Mac code from Pair a Client…. Its window pairs and its host joins in one step.
+A second Mac joins with a Mac code from Pair a Client… in Settings ▸ Clients. Its window pairs and its host joins in one step.
 
 1. In the window on the first Mac, open **Settings ▸ Clients**, click **Pair a Client…**, choose **Mac**, and
    copy the code.
@@ -256,9 +258,20 @@ droplet, a Codespace), find it under **Machines** in the sidebar, grey and **Not
 and click it. Dragon Rider installs over the ssh address the provider gives. Once the server
 joins, it is linked to its workspace, so it can be started and stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
-**New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
-Once the new workspace joins, it clones each one, and they appear under its heading. A
-private repository needs git access on the workspace itself.
+To make a machine, select **Machines ▸ + ▸ New Machine…** or **New Machine…** on a
+provider's card. Under **Projects to pull**, select at least one project with a Git
+address. The form selects the current project if it can be pulled. The machine pulls
+only the selected projects. If there are no projects to pull, add a project and set
+its Git address before you make the machine.
+
+If you select a warm pool, the form shows its saved projects. The pool needs at least
+one project it can pull.
+
+A machine that runs agents needs a project. This includes a machine that also runs
+the control plane. A machine that runs only the control plane can have no projects.
+After a server or Mac joins, its page shows **Project setup pending** until it has a
+project. Add an existing folder to a project, or open the project's settings and
+select **General ▸ Add on Another Machine…** to pull the project there.
 
 ## When the server is offline
 

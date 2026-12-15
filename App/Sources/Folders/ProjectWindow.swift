@@ -78,14 +78,15 @@ struct ProjectWindow: View {
         }
         .paperGround()
         // Its content cannot make it taller than the screen (#5739).
-        // With the rail, high enough for its eight items (#8909).
-        .windowFloor(width: 640, height: model.flags.isOn(.sectionRail) ? SectionRailView.leastWindowHeight : 420)
+        // High enough for the rail's eight items (#8909).
+        .windowFloor(width: 640, height: SectionRailView.leastWindowHeight)
         .navigationTitle(AppCheckout.windowTitle(group.map(title) ?? snapshot?.title))
         .navigationSubtitle(group == nil && snapshot == nil ? "" : subtitle)
         .focusedSceneValue(\.folderWindow, window)
         // Window ▸ "project — section · page" (#8734).
         .projectWindowsMenuItem()
         .tint(Paper.accent)
+        .hostLooking(HostScenes.recoveryModel)
     }
 
     /// Its state once its folders are known, and its project's name.
@@ -103,10 +104,10 @@ struct ProjectWindow: View {
                 // The "project-window-open" signpost (#8960): from its state until its folders
                 // are drawn, with the control plane's `projects/list` reads so far (#8886).
                 let interval = Perf.begin("project-window-open")
-                let opened = model.openProjectWindowState(key, main: main)
+                let opened = model.openProjectWindowState(key, main: main,
+                                                          section: SectionRail.section(stored: storedSection))
                 // Restored at start-up: at the section and page it was left at (#8730).
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
-                opened.section = SectionRail.section(stored: storedSection)
                 window = opened
                 Perf.endWhenDrawn(interval, "\(key.stored) projects/list reads \(model.projectNames.reads)"
                                     + " watching \(model.watchedProjects?.count ?? 0)")

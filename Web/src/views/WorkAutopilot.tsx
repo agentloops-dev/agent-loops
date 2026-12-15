@@ -6,6 +6,7 @@ import { useEffect } from "preact/hooks";
 import type { AutopilotLogEntry } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
+import { watchWorkRefresh } from "../model/workRefresh";
 import { sessionHost } from "../model/lineage";
 import { lastUpdateAge } from "../model/lastUpdate";
 import { forgeHosts } from "../model/workLists";
@@ -15,8 +16,7 @@ import {
   type ActivityKind, type Fix,
 } from "../model/workNext";
 import { describe } from "../model/errors";
-import type { ProjectPane } from "../model/projectSettings";
-import { FixButtons, RaiseEstimateModal, SettingsAt, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
+import { FixButtons, RaiseEstimateModal, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
 import { MessageBanner } from "./MessageKinds";
 import { pageCount, pageFooterState } from "../model/workFooter";
 import { routeHash } from "../route";
@@ -31,7 +31,6 @@ const epic = signal("");
 const held = signal<Held | null>(null);
 /** The epic Raise estimate… is open for (#8278), the Project Settings pane a fix opened, and why the last raise failed. */
 const raising = signal<RaiseAsk | null>(null);
-const settingsPane = signal<ProjectPane | null>(null);
 const fixProblem = signal<string | null>(null);
 
 /** A line's fix: Raise estimate… opens its sheet; the rest open a place. */
@@ -41,7 +40,7 @@ function act(store: Store, f: Fix) {
     if (budget) raising.value = { ref: f.ref, title: "", budget };
     return;
   }
-  openFix(store, f, held.value, (pane) => { settingsPane.value = pane; });
+  openFix(store, f, held.value);
 }
 
 async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number) {
@@ -84,10 +83,7 @@ export function WorkAutopilot({ store }: { store: Store }) {
   const hostKey = hosts.map((h) => h.id).join(",");
   const projectKey = projects.map((p) => p.id).join(",");
   useEffect(() => { void load(store); }, [asked.value, project.value, hostKey, projectKey]);
-  useEffect(() => {
-    const t = setInterval(() => { asked.value++; }, 60_000);
-    return () => clearInterval(t);
-  }, []);
+  useEffect(() => watchWorkRefresh(store.workChanges, () => { asked.value++; }), [store]);
   const refresh = () => { asked.value++; };
   const log = held.value?.log ?? null;
   const entries = log?.entries ?? [];
@@ -100,7 +96,11 @@ export function WorkAutopilot({ store }: { store: Store }) {
     : pageFooterState(log !== null, reading.value, false, problem ? [problem] : failed && !held.value ? [activityNotRead] : []);
   const columns: Column<AutopilotLogEntry>[] = [
     { id: "when", title: "When", cell: (e) => <span title={activityClock(fromWireDate(e.at).getTime(), Date.now())}>{lastUpdateAge(fromWireDate(e.at).getTime())}</span> },
-    { id: "what", title: "What", cell: (e) => e.kind === "skipped" ? activityWhat(e) : <strong>{activityWhat(e)}</strong> },
+    { id: "what", title: "What", cell: (e) => {
+      if (e.kind !== "skipped") return <strong>{activityWhat(e)}</strong>;
+      const count = e.count ?? 1;
+      return `${activityWhat(e)} · ${count.toLocaleString()} ${count === 1 ? "run" : "runs"}`;
+    } },
     {
       id: "epic", title: "Epic", cell: (e) => {
         const words = activityItem(e);
@@ -149,7 +149,6 @@ export function WorkAutopilot({ store }: { store: Store }) {
       )}
       {raising.value && <RaiseEstimateModal ask={raising.value} close={() => { raising.value = null; }}
         raise={(d, h) => { const ask = raising.value; if (ask) void raise(store, ask, d, h); }} />}
-      {settingsPane.value && held.value && <SettingsAt store={store} held={held.value} pane={settingsPane.value} close={() => { settingsPane.value = null; }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
         : !log ? !failed ? <PlaceholderRows />
@@ -161,7 +160,7 @@ export function WorkAutopilot({ store }: { store: Store }) {
             rowKey={(e) => `${e.run}-${e.at}-${e.kind}-${e.ref ?? ""}`} order={{ column: "", dir: "desc" }} empty={activityEmpty} />
         )}
       <WorkFooter state={footer} retry={refresh} at={log ? held.value?.logRead : undefined}
-        count={log ? pageCount(shown.length, "run") : undefined} />
+        count={log ? pageCount(shown.length, "row") : undefined} />
     </div>
   );
 }

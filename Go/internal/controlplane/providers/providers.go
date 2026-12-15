@@ -132,7 +132,8 @@ type Hooks struct {
 	// none.
 	MadeFor func(host, provider, workspace string)
 	// KeepPulls keeps the project ids and clone addresses before the provider starts the machine.
-	KeepPulls func(host, person string, projects, clones []string) error
+	KeepPulls        func(host, person string, projects, clones []string) error
+	ValidateProjects func(person string, projects []string) error
 	// KeepJoin saves the wait's original deadline with the machine's set-up.
 	KeepJoin func(JoinWait)
 	// JoinWaits reads the waits that were active when the control plane stopped.
@@ -584,6 +585,8 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 	switch method {
 	case MethodSessionOnMachine:
 		return p.startSessionOn(hostName, agent, rawOf(given), caller, deliver)
+	case wire.CallMachinesStartAutopilotLead.Name:
+		return p.startAutopilotLeadOn(host, rawOf(given), caller, deliver)
 	case MethodSessionCall:
 		return p.sessionCall(host, hostName, agent, rawOf(given), caller, deliver)
 	case MethodSessionEnded:
@@ -745,7 +748,8 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 			workspaces = append(workspaces, aw)
 		}
 		out.Providers = append(out.Providers, AgentProvider{ID: summary.ID, Name: summary.Name, CanMake: canMake,
-			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces})
+			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces,
+			InventoryConfirmed: new(summary.ListedAt != nil && summary.Current)})
 	}
 	// Every machine of the person's, made by a provider or not, for start_session (#2887).
 	out.Hosts = []AgentHost{}
@@ -897,6 +901,11 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		var request ProviderCreate
 		if err := requireParams(params, &request, "ProviderCreate"); err != nil {
 			return nil, err
+		}
+		if p.hooks.ValidateProjects != nil {
+			if err := p.hooks.ValidateProjects(caller.Person, request.Projects); err != nil {
+				return nil, invalid("%s", errorWords(err))
+			}
 		}
 		return p.create(request, who, &caller)
 	case MethodProvidersDeleteWorkspace:
@@ -1884,9 +1893,13 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 		var change int64
 		switch kind {
 		case starting:
-			change = p.callPower(link.Provider, link.Workspace, 1)
+			change = p.callPower(link.Provider, link.Workspace, 1, nil)
 		case stopping:
-			change = p.callPower(link.Provider, link.Workspace, -1)
+			var by *string
+			if strings.HasPrefix(who, "client ") {
+				by = optional("person")
+			}
+			change = p.callPower(link.Provider, link.Workspace, -1, by)
 		}
 		row = withPowerChange(row, change)
 		go p.run(kind, host, *link, who, change)
@@ -2390,13 +2403,11 @@ func (p *Providers) linkWhenJoined(name string) {
 		delete(p.joining, name)
 	}
 	providerName := ""
-	if last != nil {
-		if held, ok := p.providers[last.provider]; ok {
-			providerName = held.record.Name
-		}
+	if held, ok := p.providers[last.provider]; ok {
+		providerName = held.record.Name
 	}
 	p.mu.Unlock()
-	if still && last != nil {
+	if still {
 		p.log(fmt.Sprintf("workspace: %s was made but didn't join before its code expired", name))
 		// Said to every client (#4610): the row says so, with Delete, not only the log.
 		reason := fmt.Sprintf("Made at %s, but the join code expired before the machine joined.",

@@ -3,11 +3,23 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// The chat on the approved design (#8742, epic #8741; the chat spec #8582): the Mac sets
-    /// it from the `chat-sharpened` flag. The Remote draws the chat as before until its port.
-    @Entry var chatSharpened = false
+    /// it in its chat and inspector. The Remote draws it everywhere (#9232, "iPhone and iPad
+    /// (Approved, #9120)"), so every scene and sheet of the Remote has it without a modifier.
+    @Entry var chatSharpened = ChatLook.sharpenedByDefault
     /// The meta line under the person's message that heads a turn: "#3 · 10:58" (#8742). Nil
     /// for a message that heads no turn.
     @Entry var turnHeadMeta: String? = nil
+}
+
+/// Where the chat draws the approved design without being told (#9232).
+enum ChatLook {
+    /// On for the Remote, whose every view is on the approved design. Off on the Mac, which
+    /// sets `chatSharpened` where it draws the chat, so its gallery keeps both looks.
+    #if os(iOS)
+    static let sharpenedByDefault = true
+    #else
+    static let sharpenedByDefault = false
+    #endif
 }
 
 /// Your message's state on the approved design (#8742).
@@ -78,6 +90,8 @@ struct ChatMessage<Words: View>: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     @ViewBuilder private var metaLine: some View {
         switch state {
         case .sent:
@@ -96,7 +110,10 @@ struct ChatMessage<Words: View>: View {
                 Text("Sending…").appText(.fine).foregroundStyle(Paper.tertiary)
             }
         case .notSent(let why):
-            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Paper.Space.s))
+            layout {
                 Label {
                     Text("Not sent: \(why)")
                 } icon: {
@@ -131,11 +148,14 @@ struct ChatMessageButton: View {
     }
 
     var body: some View {
-        Button(title, action: action)
-            .paperLink()
-            .appText(.fine)
-            .disabled(disabled)
-            .help(help ?? "")
-            .fixedSize()
+        Button(action: action) {
+            Text(title)
+                .appText(.fine)
+                .paperHitArea()
+        }
+        .paperLink()
+        .disabled(disabled)
+        .help(help ?? "")
+        .fixedSize()
     }
 }

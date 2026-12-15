@@ -33,6 +33,7 @@ export const enum Failure {
   autoNoRuntime = -32083,
   botMachine = -32073,
   busy = -32040,
+  capacity = -32119,
   catalogRefused = -32080,
   changedElsewhere = -32093,
   cloneFailed = -32026,
@@ -43,7 +44,6 @@ export const enum Failure {
   fileChanged = -32081,
   fileGone = -32032,
   fileNotReadable = -32033,
-  firstBuildRunning = -32106,
   folderGone = -32004,
   folderHasLiveAgents = -32013,
   folderInTheWay = -32025,
@@ -239,15 +239,17 @@ export interface Achievements {
 
 /**
  * clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one
- * session it speaks for (#2991: one activity for every turn sent from the device, so one token for
- * several sessions), for the control plane to update it by APNs while the Remote is not running.
- * startedAt is when the session's turn began. No token takes the session out of it.
+ * session it speaks for (#2991: one activity for turns sent from the device in the project in view,
+ * so one token for several sessions), for the control plane to update it by APNs while the Remote
+ * is not running. startedAt is when the session's turn began. No token takes the session out of it.
  */
 export interface ActivityToken {
   agentID: UUID;
   token?: string;
   environment: PushEnvironment;
   startedAt: WireDate;
+  /** The project ID of the activity, when the folder belongs to a project. */
+  project?: string;
 }
 
 export interface AddAccountRequest {
@@ -654,6 +656,11 @@ export interface AgentMachinesProvider {
   canMake: boolean;
   canDelete: boolean;
   options?: JSONValue;
+  /**
+   * True after a successful, current provider inventory list. False during startup or after a list
+   * failure. Absent from older control planes.
+   */
+  inventoryConfirmed?: boolean;
   workspaces: AgentMachinesMachine[];
 }
 
@@ -1711,6 +1718,8 @@ export interface AutoMachineRequest {
    * matches.
    */
   os?: string;
+  /** Machine IDs already tried for this start. */
+  excludeMachines?: MachineRef[];
 }
 
 /**
@@ -1861,7 +1870,7 @@ export interface AutopilotLog {
 }
 
 export interface AutopilotLogEntry {
-  /** When this decision was recorded. */
+  /** When this decision was recorded, or the latest run time for a repeated skip. */
   at: WireDate;
   kind: AutopilotLogKind;
   /**
@@ -1874,6 +1883,11 @@ export interface AutopilotLogEntry {
    * together.
    */
   run: WireDate;
+  /**
+   * Consecutive skips with this reason, including the newest run. An older skip with no count
+   * represents one occurrence. Absent for other decisions.
+   */
+  count?: number;
   /**
    * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
    * when a skip names no item.
@@ -1898,13 +1912,18 @@ export type AutopilotLogKind =
   | "startedLead";
 
 /**
- * What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work
- * whose priority is high; on starts any ready work. Absent is off.
+ * What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at
+ * that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads
+ * legacy on as lowest.
  */
 export type AutopilotMode =
   | "off"
+  | "urgent"
   | "high"
-  | "on";
+  | "medium"
+  | "none"
+  | "low"
+  | "lowest";
 
 export interface AutopilotRequest {
   /**
@@ -1932,8 +1951,12 @@ export interface AutopilotResumeRequest {
 export interface AutopilotRoom {
   /** Sessions started by sessions or by Autopilot that run now, with the ones still starting. */
   working: number;
-  /** The folder's limit on running sessions started by sessions. */
+  /** Legacy working limit for older clients. */
   mostWorking: number;
+  /** Project session places in use; absent when the count could not be read. */
+  total?: number;
+  /** Project limit on sessions not archived; absent when the count could not be read. */
+  mostTotal?: number;
   /** The running sessions that use the places, the oldest first. */
   places: UUID[];
   /** The repo's open pull requests that are not drafts; absent when the forge could not be read. */
@@ -1950,8 +1973,8 @@ export interface AutopilotRow {
   state: AutopilotRowState;
   /**
    * Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity
-   * full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`.
-   * Empty when it started.
+   * full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum
+   * priority>`. Empty when it started.
    */
   reason: string;
   /**
@@ -3291,6 +3314,7 @@ export type CapacityReason =
 export interface CapacityReport {
   level: CapacityLevel;
   loadPerCore5?: number;
+  reasons?: CapacityReason[];
 }
 
 /**
@@ -5516,6 +5540,15 @@ export type DeployOutcome =
   | "cancelled";
 
 /**
+ * deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as
+ * deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its
+ * system can (GitHub Actions: the run's failed jobs).
+ */
+export interface DeployRerunRequest {
+  ref: string;
+}
+
+/**
  * A deploy's or a check's state (#5262). Every system's states map to these five, and its own word
  * is kept beside it as rawState: GitHub's queued and in_progress are running, success is succeeded,
  * failure and error are failed. A deploy that a newer one replaced, or a rollback, is computed, not
@@ -5553,6 +5586,12 @@ export interface DeployTargetNow {
   target: DeployTarget;
   live: DeployOnTarget[];
   next: DeployOnTarget[];
+  /**
+   * The target's newest deploy when it failed and began after the newest live one began (#8766):
+   * the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy
+   * is newer than what is live.
+   */
+  failed?: DeployOnTarget;
 }
 
 /**
@@ -5564,8 +5603,23 @@ export interface DeployTargets {
   at: WireDate;
 }
 
-/** deploys/targets (#5270): no parameters. */
-export interface DeployTargetsRequest {}
+/**
+ * deploys/targets (#5270): with project (#8766), only the targets of the components of that
+ * project's repos; with folder (#9434), only those of that folder's repo; with neither, every
+ * target, as before.
+ */
+export interface DeployTargetsRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
+  /**
+   * A folder on this machine (#9434): a folder in no project names its window's scope by its path.
+   * Only the targets of the components of its repo.
+   */
+  folder?: string;
+}
 
 /**
  * The set of artifacts that go out together (#5262); one artifact is the simple case. name is set
@@ -6219,6 +6273,7 @@ export interface ElicitationRequest {
   askedAt: WireDate;
   secret?: ElicitationSecret;
   handOff?: ElicitationHandOff;
+  keepOnArchive?: boolean;
 }
 
 export type ElicitationRequestMode =
@@ -6694,6 +6749,12 @@ export interface EventsListRequest {
   limit: number;
   scope?: EventScope;
   groups?: EventGroup[];
+  /**
+   * Only these folders' events (#9462): a project's window asks for its own, so a quiet project
+   * still gets a full page. This machine's own events have no folder and are left out. Not said:
+   * every place.
+   */
+  folders?: URLString[];
 }
 
 export interface EventsPage {
@@ -6950,36 +7011,6 @@ export interface FindResult {
   matches: FindMatch[];
   more: boolean;
 }
-
-/**
- * firstBuild/start (#5056, spec 5048 section 7): the newcomer's idea, as typed, the starter the
- * plan page shows, and the runtime its first task set up. The host makes the folder
- * ~/.agents/first-build when it is not there, writes the first prompt itself, so every client sends
- * the same, and labels the session first-build. It answers with the session's id. While a
- * first-build session that is not archived is there, it refuses with firstBuildRunning, with that
- * session's id as the data, unless another is true (New App…, #5132).
- */
-export interface FirstBuildStartRequest {
-  /** The person's words, as typed. Not empty. */
-  idea: string;
-  starter: FirstBuildStarter;
-  /** The runtime that the plan page's first task set up, as agents/start takes it. */
-  runtimeID: string;
-  /**
-   * New App… (#5132): start one more first build, also while a first-build session is there. Absent
-   * or false keeps the newcomer's rule: refuse with firstBuildRunning.
-   */
-  another?: boolean;
-}
-
-/**
- * The starter that a first build begins from (#5048): iphone-app is
- * agentloops-dev/iphone-app-starter, web-service is agentloops-dev/web-service-starter, as
- * make_app_repository names them.
- */
-export type FirstBuildStarter =
-  | "iphone-app"
-  | "web-service";
 
 /** console/fleet's answer (#1804): every machine on the control plane, for an admin. */
 export interface FleetBoard {
@@ -7655,16 +7686,12 @@ export interface ForgeImageRequest {
  * the forge says them (ForgeCapabilities.branches); on its own read at least, and on a list's row
  * where the list says them. A merged pull request's mergedBy is who merged it and mergeCommit the
  * commit it made on baseRef (ForgeCapabilities.mergedBy and mergeCommit); each is absent while it
- * is open or closed unmerged. priority is high, medium or low, absent for none (#5688, #5747): from
- * the forge's own priority field where it has one, and then its labels are not read for it:
- * Linear's (Urgent and High → high; Low → low), Jira's (Highest and High → high; Low and Lowest →
- * low), GitHub's Priority issue field when the repo has it (Urgent and High → high), Bitbucket's
- * (blocker and critical → high; major, the default, → none; minor and trivial → low) and Azure
- * DevOps' Priority (1 → high; 2, the default, → none; 3 and 4 → low); elsewhere from the labels
- * priority:high, priority:medium and priority:low (any case; the higher of two). milestoneDue is
- * the due date of the item's milestone, where the forge says it; absent with no milestone or no due
- * date. onHold says the item is on hold (#5747): Bitbucket's state on hold; elsewhere the label on
- * hold (any case; on-hold too), and on Jira a status named On hold too; absent is false.
+ * is open or closed unmerged. priority is urgent, high, medium, low or lowest, absent for none
+ * (#8973). priorityName is the forge's own name for a native priority field value. Label priorities
+ * use priority:<level> and omit priorityName. milestoneDue is the due date of the item's milestone,
+ * where the forge says it; absent with no milestone or no due date. onHold says the item is on hold
+ * (#5747): Bitbucket's state on hold; elsewhere the label on hold (any case; on-hold too), and on
+ * Jira a status named On hold too; absent is false.
  */
 export interface ForgeItem {
   node: LineageNode;
@@ -7680,7 +7707,9 @@ export interface ForgeItem {
   assignees: string[];
   milestone?: string;
   milestoneDue?: WireDate;
-  priority?: "high" | "medium" | "low";
+  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
+  /** The forge's own priority name (#8972). */
+  priorityName?: string;
   onHold?: boolean;
   createdAt?: WireDate;
   closedAt?: WireDate;
@@ -7741,6 +7770,11 @@ export interface ForgeItemDetail {
   start?: ForgeStart;
   transitions?: ForgeTransition[];
   actions?: ForgeAction[];
+  /**
+   * Choices for the priority action, in priority order. An empty level clears the priority or
+   * restores the forge default.
+   */
+  priorityOptions?: { level: "urgent" | "high" | "medium" | "" | "low" | "lowest"; name: string }[];
   children?: ForgeLinked[];
   linkedPulls?: ForgeLinked[];
   events?: ForgeEvent[];
@@ -8104,10 +8138,10 @@ export interface ForgePlanStep {
 }
 
 /**
- * forge/priority (#6091): set an issue's priority to high, medium or low, or to none when priority
- * is absent. The daemon writes the forge's own field where it has one (#5747: Linear, Jira,
- * GitHub's Priority issue field, Bitbucket, Azure Boards), else the label priority:<priority>, and
- * takes off the other two.
+ * forge/priority (#6091): set an issue's priority to urgent, high, medium, low or lowest, or to
+ * none when priority is absent. The daemon writes the forge's own field where it has one (#5747:
+ * Linear, Jira, GitHub's Priority issue field, Bitbucket, Azure Boards), else the label
+ * priority:<priority>, and takes off the other priority labels.
  */
 export interface ForgePriorityRequest {
   /**
@@ -8116,7 +8150,9 @@ export interface ForgePriorityRequest {
    */
   project?: string;
   node: LineageNode;
-  priority?: "high" | "medium" | "low";
+  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
+  /** The forge's priority choices (#8972). */
+  options?: { level: "urgent" | "high" | "medium" | "low" | "lowest"; name: string }[];
 }
 
 /** A parent issue's children (#3267): done are closed, of total. */
@@ -9889,6 +9925,11 @@ export type LiveSource =
 export interface LocalSecret {
   name: string;
   setAt: WireDate;
+  /**
+   * The projects whose sessions read it on this machine (#9290), the first first: at most 20, by
+   * project id: a client names each. Left out when no session in a project read it.
+   */
+  usedIn?: string[];
   lastOp?: SecretLastOp;
   /** Always false: a secret this machine keeps for itself is on this machine only. */
   backedUp?: boolean;
@@ -10760,6 +10801,13 @@ export type MachineArch =
   | "arm64"
   | "amd64";
 
+/** Start an Autopilot lead in a folder of the project on the destination machine. */
+export interface MachineAutopilotLeadStart {
+  host: string;
+  project: string;
+  start: StartRequest;
+}
+
 /**
  * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
  * key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
@@ -11415,9 +11463,11 @@ export interface MachineList {
  * darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195).
  * `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider;
  * unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's
- * `next`.
+ * `next`. `project` (#9461) keeps the machines with a folder in that project, as each machine
+ * joined it: a project's window lists only its own.
  */
 export interface MachineListQuery {
+  project?: string;
   group?: string;
   environment?: MachineEnvironment;
   query?: string;
@@ -11430,6 +11480,106 @@ export interface MachineListQuery {
   sort?: "name" | "state" | "lastSeen" | "version" | "os" | "arch" | "provider";
   limit?: number;
   cursor?: string;
+}
+
+export interface MachineMapAccepted {
+  accepted: boolean;
+}
+
+export interface MachineMapActivity {
+  observedAt: WireDate;
+  working?: number;
+  waiting?: number;
+  activeTools?: number;
+  buildLeases?: number;
+}
+
+export interface MachineMapControl {
+  id: string;
+  name: string;
+  state: string;
+}
+
+export type MachineMapCoverage =
+  | "complete"
+  | "partial"
+  | "unavailable";
+
+export interface MachineMapDestination {
+  kind: "hostname" | "ip";
+  address: string;
+  calls?: number;
+  sentBytes?: number;
+  receivedBytes?: number;
+  socketObserved?: boolean;
+}
+
+export interface MachineMapOther {
+  calls?: number;
+  sentBytes?: number;
+  receivedBytes?: number;
+  socketObserved?: boolean;
+}
+
+export interface MachineMapPage {
+  asOf: WireDate;
+  revision: string;
+  unchanged?: boolean;
+  control?: MachineMapControl;
+  machines?: MachineMapRow[];
+  clients?: ClientRecord[];
+  nextMachineCursor?: string;
+  nextClientCursor?: string;
+}
+
+export interface MachineMapQuery {
+  filters?: MachineListQuery;
+  machineCursor?: string;
+  clientCursor?: string;
+  limit?: number;
+  ifRevision?: string;
+}
+
+export interface MachineMapReport {
+  seq: number;
+  intervalStart: WireDate;
+  intervalEnd: WireDate;
+  elapsedMs: number;
+  activity?: MachineMapActivity;
+  traffic?: MachineMapTraffic;
+}
+
+export type MachineMapReportState =
+  | "current"
+  | "stale"
+  | "expired"
+  | "waiting"
+  | "unsupported"
+  | "offline"
+  | "cacheLimit"
+  | "unavailable";
+
+export interface MachineMapRow {
+  id: MachineRef;
+  name: string;
+  state: string;
+  lastSeen?: WireDate;
+  capacity?: CapacityLevel;
+  capacityAt?: WireDate;
+  loadPerCore5?: number;
+  capacityReasons?: CapacityReason[];
+  receivedAt?: WireDate;
+  report?: MachineMapReport;
+  reportState: MachineMapReportState;
+}
+
+export interface MachineMapTraffic {
+  calls: MachineMapCoverage;
+  bytes: MachineMapCoverage;
+  sockets: MachineMapCoverage;
+  destinations: MachineMapDestination[];
+  other?: MachineMapOther;
+  truncated: boolean;
 }
 
 /**
@@ -11475,6 +11625,8 @@ export interface MachinePolicy {
  * are neither.
  */
 export interface MachinePowerChange {
+  /** Person when a stop came from a client. Omitted for other power changes. */
+  by?: "person";
   /** The change's key. It only grows, also across a restart of the control plane. */
   key: number;
   type: "started" | "stopped";
@@ -11530,6 +11682,11 @@ export interface MachineSecretHeld {
    * plane passes it to the person's own clients and never writes it to its store.
    */
   hint?: string;
+  /**
+   * The projects whose sessions read it on this machine (#9290), the first first: at most 20, by
+   * project id: a client names each. Left out when no session in a project read it.
+   */
+  usedIn?: string[];
   lastOp?: SecretLastOp;
 }
 
@@ -11747,6 +11904,12 @@ export interface MachineSetupWork {
    * installer uses Claude and Codex.
    */
   runtimes?: string[];
+  /**
+   * Why a machine must not install the default runtimes: a Mac of the person is online but did not
+   * answer with its runtime set. The host fails the runtimes step with these words, and Try Again
+   * asks the Mac again.
+   */
+  runtimesProblem?: string;
 }
 
 /**
@@ -12492,8 +12655,9 @@ export interface MessagesError {
 }
 
 /**
- * messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or
- * of every folder's when folder is absent.
+ * messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of
+ * project's folders' (#8766), or of every folder's when all is true. With none of the three the
+ * call is refused (#9434): a missing scope never marks the whole machine read.
  */
 export interface MessagesMarkAllReadRequest {
   /**
@@ -12502,6 +12666,8 @@ export interface MessagesMarkAllReadRequest {
    */
   project?: string;
   folder?: string;
+  /** Every folder's connectors (#9434): asked for by name, as a page with no project does. */
+  all?: boolean;
 }
 
 /**
@@ -12873,6 +13039,12 @@ export interface Multiplier {
   baseline: MultiplierBaseline;
   /** On multiplier/changed: the PR whose merge or revert changed it. */
   changedBy?: LineageNode;
+  /**
+   * On multiplier/changed with changedBy (#9493): the projects whose folders on this host have
+   * changedBy's repo, so a project's window reads its reports again only for its own merges. Absent
+   * on a read and on a baseline change.
+   */
+  projects?: string[];
   /**
    * The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in
    * the host's time zone, this week too, counted as multiplier is. Absent until the first counted
@@ -14236,9 +14408,11 @@ export interface PlanEntry {
 }
 
 export type PlanEntryPriority =
+  | "urgent"
   | "high"
   | "medium"
-  | "low";
+  | "low"
+  | "lowest";
 
 export type PlanEntryStatus =
   | "pending"
@@ -15114,6 +15288,12 @@ export interface ProjectScope {
    * only that project's records. Optional for now; a server without it ignores the field.
    */
   project?: string;
+  /**
+   * With no project, the folders (paths on the server) whose repos velocity/history and
+   * cycletime/history count (#9501): a window of folders in no project. Other methods ignore it;
+   * with neither, every repo counts.
+   */
+  folders?: string[];
 }
 
 /**
@@ -15179,6 +15359,70 @@ export interface ProjectTools {
   slots: ProjectSlot[];
   /** The boards in the project's Tasks slot (#3282), in their order. Absent with none. */
   boards?: ProjectBoard[];
+}
+
+/**
+ * usage/project's answer (#8772): what one project's folders on this machine used, for the Cost
+ * report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing
+ * of another project is in it.
+ */
+export interface ProjectUsage {
+  range: ReportRange;
+  /**
+   * Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period
+   * with nothing used is absent.
+   */
+  periods: ProjectUsagePeriod[];
+  /** The range's spend by folder name. */
+  byFolder: SpendTotal[];
+  byRuntime: SpendTotal[];
+  byFeature: SpendTotal[];
+  byEpic: SpendTotal[];
+  /** Since this machine's local midnight, whatever the range and the filters but the project. */
+  today: ProjectUsagePeriod;
+  /** Every kept day's spend by currency, whatever the range. */
+  allTime: Record<string, number>;
+  /** The oldest kept UTC day with any use (yyyy-MM-dd); absent with none. */
+  since?: string;
+  /** The folder names counted, for the Folder filter. */
+  folders: string[];
+  /** The runtimes in the range, for the Runtime filter. */
+  runtimes: string[];
+  csv?: string;
+}
+
+/** One UTC hour or day of a project's use on one machine (#8772). */
+export interface ProjectUsagePeriod {
+  /** The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today. */
+  at: string;
+  /** By currency, never added across. */
+  cost: Record<string, number>;
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+  turns: number;
+  unpricedTurns: number;
+  /** The agents' time: their own, their tools' and waiting on others. */
+  workingSeconds: number;
+}
+
+/** usage/project (#8772, #8952): the window's project, and what its Cost report filters by. */
+export interface ProjectUsageRequest {
+  /** The project's id. This machine counts its folders that are in it. */
+  project: string;
+  /**
+   * Folder names the client counts in the project as well: a window of a folder in no project names
+   * its folder here.
+   */
+  folders?: string[];
+  range: ReportRange;
+  /** Only this folder name; absent for every folder of the project. */
+  folder?: string;
+  /** Only this runtime; absent for every runtime. */
+  runtime?: string;
+  exportCSV?: boolean;
 }
 
 /**
@@ -17895,13 +18139,15 @@ export type SessionPlacement =
   | "starter";
 
 /**
- * A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the
- * order high, medium, none, low.
+ * A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order
+ * urgent, high, medium, none, low, lowest.
  */
 export type SessionPriority =
+  | "urgent"
   | "high"
   | "medium"
-  | "low";
+  | "low"
+  | "lowest";
 
 /**
  * Where a session's priority comes from (#5846): set on it, its issue's, its starter's, or none.
@@ -20001,6 +20247,12 @@ export interface UsageRollupRow {
   route?: string;
   /** The folder name, so the same repository on two machines adds up. */
   folder: string;
+  /**
+   * The project id of the row's folder when the machine added the row (#9460), so two folders with
+   * one name in two projects stay apart. Absent for a folder in no project and on rows from before
+   * #9460.
+   */
+  project?: string;
 }
 
 /**
@@ -20163,6 +20415,12 @@ export interface UserSecretRow {
    * plane passes it to the person's own clients and never writes it to its store.
    */
   hint?: string;
+  /**
+   * The projects whose sessions read it (#9290), from what each of the person's machines sent with
+   * held: at most 20, by project id: a client names each. Left out when no session in a project
+   * read it.
+   */
+  usedIn?: string[];
   lastOp?: SecretLastOp;
   /** False when one copy only opens (#4158): machines has one and waiting is empty. */
   backedUp?: boolean;
@@ -20614,10 +20872,12 @@ export interface WarmPool {
 /**
  * pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a
  * pool of this provider and size, bound to the person with their Stop when idle; with none ready, a
- * new machine.
+ * new machine with the selected pool’s projects.
  */
 export interface WarmPoolClaim {
   provider: string;
+  /** The pool whose saved projects the person saw. */
+  pool?: string;
   size?: string;
   region?: string;
   /** Minutes; 0 is never. Absent keeps the machine's. */
@@ -20928,7 +21188,7 @@ export interface WorkLaneIssue {
   title: string;
   blockers: WorkLaneBlocker[];
   /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
-  priority?: "high" | "medium" | "low";
+  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
   /** The issue is on hold (#8027). Absent when it is not. */
   onHold?: boolean;
   /** An issue it is blocked by is still open (#8027). Absent when none is. */
@@ -22059,10 +22319,11 @@ export interface Methods {
   "control/setWeb": { params: WebServe; result: WebRemoteStatus };
   "control/status": { params: Empty; result: ControlStatus };
   "cost/state": { params: Empty; result: CostState };
-  "cycletime/history": { params: Empty; result: CycleTimeHistory };
+  "cycletime/history": { params: ProjectScope; result: CycleTimeHistory };
   "daemon/policyState": { params: Empty; result: PolicyState };
   "deploys/delivery": { params: DeploysDeliveryRequest; result: DeploysDelivery };
   "deploys/deliveryAll": { params: DeploysDeliveryRequest; result: DeploysDelivery };
+  "deploys/rerun": { params: DeployRerunRequest; result: ForgeDone };
   "deploys/targets": { params: DeployTargetsRequest; result: DeployTargets };
   "desktopControl/resume": { params: AgentRequest; result: Empty };
   "desktopControl/set": { params: DesktopControlSettings; result: DesktopControlSettings };
@@ -22091,7 +22352,6 @@ export interface Methods {
   "files/read": { params: FilesReadRequest; result: FileReading };
   "files/unwatch": { params: FilesWatchRequest; result: Empty };
   "files/watch": { params: FilesWatchRequest; result: Empty };
-  "firstBuild/start": { params: FirstBuildStartRequest; result: UUID };
   "folders/add": { params: AddFolderRequest; result: FolderSummary };
   "folders/archive": { params: FolderRequest; result: FolderSummary };
   "folders/clone": { params: CloneRequest; result: FolderSummary };
@@ -22234,7 +22494,7 @@ export interface Methods {
   "messages/read": { params: MessagesReadRequest; result: MessagesRead };
   "messages/reply": { params: MessagesReplyRequest; result: MessagesReplied };
   "modes/remembered": { params: Empty; result: Record<string, JSONValue> };
-  "multiplier/state": { params: Empty; result: Multiplier };
+  "multiplier/state": { params: ProjectScope; result: Multiplier };
   "options/remembered": { params: RememberedOptionsRequest; result: ConfigOption[] };
   "orgRoutes/check": { params: OrgRouteRequest; result: OrgRouteCheck };
   "orgRoutes/list": { params: Empty; result: OrgRouteList };
@@ -22419,7 +22679,7 @@ export interface Methods {
   "user/setSecret": { params: UserSecretSet; result: Empty };
   "user/setSettings": { params: UserSettingsPart; result: UserSettingsPartSaved };
   "user/settings": { params: Empty; result: UserSettings };
-  "velocity/history": { params: Empty; result: VelocityHistory };
+  "velocity/history": { params: ProjectScope; result: VelocityHistory };
   "views/call": { params: ViewCallRequest; result: JSONValue };
   "views/context": { params: ViewContextRequest; result: Empty };
   "views/log": { params: ViewLogRequest; result: Empty };
@@ -22561,6 +22821,7 @@ export const HostMethods = new Set<keyof Methods>([
   "cycletime/history",
   "daemon/policyState",
   "deploys/delivery",
+  "deploys/rerun",
   "deploys/targets",
   "desktopControl/resume",
   "desktopControl/set",
@@ -22587,7 +22848,6 @@ export const HostMethods = new Set<keyof Methods>([
   "files/read",
   "files/unwatch",
   "files/watch",
-  "firstBuild/start",
   "folders/add",
   "folders/archive",
   "folders/clone",
@@ -22876,7 +23136,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AccountProfile: { required: ["id", "runtimeID", "name", "reach", "addedAt", "signedIn"], optional: ["signedInAs", "signInCommand", "source", "isDefault", "setBy"] },
   AccountRequest: { required: ["runtimeID", "accountID"], optional: [] },
   Achievements: { required: ["earned"], optional: [] },
-  ActivityToken: { required: ["agentID", "environment", "startedAt"], optional: ["token"] },
+  ActivityToken: { required: ["agentID", "environment", "startedAt"], optional: ["token", "project"] },
   AddAccountRequest: { required: ["runtimeID", "name"], optional: [] },
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
@@ -22892,7 +23152,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentMachines: { required: ["providers"], optional: ["hosts"] },
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
   AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough", "power"] },
-  AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
+  AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options", "inventoryConfirmed"] },
   AgentRemovedNotification: { required: ["agentID"], optional: ["project"] },
   AgentRequest: { required: ["agentID"], optional: ["project"] },
   AgentSecretOffer: { required: ["offer", "name", "savedAt", "sealed"], optional: ["needsApproval", "description", "agent"] },
@@ -22966,7 +23226,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AuthStatus: { required: ["kind", "label"], optional: [] },
   AuthenticateRequest: { required: ["runtimeID", "methodID"], optional: ["accountID"] },
   AutoMachinePick: { required: [], optional: ["machine", "machineName", "os", "tier", "reason", "loadPerCore", "commit", "text", "none", "offline", "single"] },
-  AutoMachineRequest: { required: ["project", "runtimeID"], optional: ["os"] },
+  AutoMachineRequest: { required: ["project", "runtimeID"], optional: ["os", "excludeMachines"] },
   AutoMapping: { required: ["runtimeID", "field", "level", "words", "mark"], optional: ["native", "note"] },
   AutoMappings: { required: ["cells", "choices"], optional: [] },
   AutoNativeChoice: { required: ["runtimeID", "field", "native", "words"], optional: [] },
@@ -22978,10 +23238,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
   AutopilotLog: { required: ["entries"], optional: ["updated"] },
-  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
+  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["count", "ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: ["project"] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
-  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["openPRs"] },
+  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["total", "mostTotal", "openPRs"] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
   AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project"] },
   AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },
@@ -23069,7 +23329,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BusWantedPoll: { required: ["poll", "project", "server", "event"], optional: ["arguments"] },
   CancelWaitRequest: { required: ["agentID"], optional: ["project"] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
-  CapacityReport: { required: ["level"], optional: ["loadPerCore5"] },
+  CapacityReport: { required: ["level"], optional: ["loadPerCore5", "reasons"] },
   CapacityState: { required: ["level"], optional: ["words", "reason", "reasons"] },
   CatalogApproval: { required: ["kind", "name", "by", "at"], optional: ["source", "group", "groupName", "user", "userName"] },
   CatalogApprovalList: { required: ["approvals"], optional: [] },
@@ -23217,10 +23477,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeployEnvironment: { required: ["system", "name", "tier"], optional: ["ephemeral", "url"] },
   DeployEvent: { required: ["deploy", "component", "environment", "tier"], optional: ["outcome"] },
   DeployOnTarget: { required: ["deploy"], optional: ["release", "since", "share"] },
+  DeployRerunRequest: { required: ["ref"], optional: [] },
   DeployTarget: { required: ["component", "environment"], optional: ["labels", "system", "id", "ref"] },
-  DeployTargetNow: { required: ["target", "live", "next"], optional: [] },
+  DeployTargetNow: { required: ["target", "live", "next"], optional: ["failed"] },
   DeployTargets: { required: ["targets", "at"], optional: [] },
-  DeployTargetsRequest: { required: [], optional: [] },
+  DeployTargetsRequest: { required: [], optional: ["project", "folder"] },
   DeployVersion: { required: ["artifacts"], optional: ["name", "system", "id", "ref"] },
   DeploysDelivery: { required: ["since", "at", "windowDays", "deploys", "targets"], optional: ["resolving"] },
   DeploysDeliveryRequest: { required: ["range"], optional: ["project", "tier", "scope"] },
@@ -23273,7 +23534,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ElicitationAnswer: { required: ["question", "answer"], optional: [] },
   ElicitationHandOff: { required: ["step"], optional: ["reason", "window"] },
   ElicitationNotification: { required: ["agentID", "requestID"], optional: ["project", "request"] },
-  ElicitationRequest: { required: ["id", "agentID", "mode", "scope", "askedAt"], optional: ["elicitationID", "message", "secret", "handOff"] },
+  ElicitationRequest: { required: ["id", "agentID", "mode", "scope", "askedAt"], optional: ["elicitationID", "message", "secret", "handOff", "keepOnArchive"] },
   ElicitationSchema: { required: ["properties"], optional: ["title", "description"] },
   ElicitationSchemaProperty: { required: ["name", "isRequired", "kind"], optional: ["title", "description", "defaultValue"] },
   ElicitationSchemaPropertyChoice: { required: ["value", "title"], optional: ["description"] },
@@ -23298,7 +23559,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   EventsChange: { required: ["waiting"], optional: ["project", "event"] },
   EventsListAll: { required: ["pages", "unreached", "notAsked"], optional: [] },
   EventsListAllRequest: { required: [], optional: ["project", "limit"] },
-  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups"] },
+  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups", "folders"] },
   EventsPage: { required: ["events", "waiting", "hasMore"], optional: ["producer"] },
   FeatureUsage: { required: ["days", "features"], optional: ["since"] },
   FeatureUsageAll: { required: ["usage", "unreached", "notAsked"], optional: [] },
@@ -23325,7 +23586,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FindMatch: { required: ["index", "entryID", "line"], optional: [] },
   FindRequest: { required: ["agentID", "text"], optional: ["project", "limit"] },
   FindResult: { required: ["matches", "more"], optional: [] },
-  FirstBuildStartRequest: { required: ["idea", "starter", "runtimeID"], optional: ["another"] },
   FleetBoard: { required: ["machines"], optional: [] },
   FleetMachine: { required: ["host", "ownerName", "bot"], optional: ["running", "heardAt"] },
   Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "autopilot", "diskSpace", "pinned", "prCostComment", "workingHours"] },
@@ -23368,8 +23628,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeIdsRequest: { required: ["source", "kinds"], optional: ["project", "states", "pageCursor"] },
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
   ForgeImageRequest: { required: ["url"], optional: ["show"] },
-  ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
-  ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "children", "linkedPulls", "events"] },
+  ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "priorityName", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
+  ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
   ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },
   ForgeLabel: { required: ["name"], optional: ["color"] },
   ForgeLabelRequest: { required: ["node"], optional: ["project", "add", "remove"] },
@@ -23395,7 +23655,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgePlanChild: { required: ["item", "blockedBy", "step"], optional: ["blockedOutside"] },
   ForgePlanRequest: { required: ["node"], optional: ["project"] },
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
-  ForgePriorityRequest: { required: ["node"], optional: ["project", "priority"] },
+  ForgePriorityRequest: { required: ["node"], optional: ["project", "priority", "options"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
@@ -23517,7 +23777,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LiveAgent: { required: ["host", "hostName", "owner", "ownerName", "bot", "agent", "runtime", "state"], optional: ["waitsOnOthers", "workflow", "since", "costToDate", "heardAt"] },
   LiveBoard: { required: ["agents"], optional: [] },
   LiveFrame: { required: ["source", "agentID", "capturedAt"], optional: ["project", "image", "locked", "narration", "title", "width", "height"] },
-  LocalSecret: { required: ["name", "setAt"], optional: ["lastOp", "backedUp", "needsApproval", "description"] },
+  LocalSecret: { required: ["name", "setAt"], optional: ["usedIn", "lastOp", "backedUp", "needsApproval", "description"] },
   LocalSecretRemoveRequest: { required: ["name"], optional: [] },
   LocalSecrets: { required: ["secrets"], optional: ["keyProblem"] },
   Lock: { required: ["person", "entries"], optional: [] },
@@ -23587,6 +23847,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
   MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
+  MachineAutopilotLeadStart: { required: ["host", "project", "start"], optional: [] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCatalog: { required: ["items"], optional: [] },
   MachineClient: { required: ["id", "kind", "publicKey"], optional: ["person"] },
@@ -23643,17 +23904,27 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
-  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
+  MachineListQuery: { required: [], optional: ["project", "group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
+  MachineMapAccepted: { required: ["accepted"], optional: [] },
+  MachineMapActivity: { required: ["observedAt"], optional: ["working", "waiting", "activeTools", "buildLeases"] },
+  MachineMapControl: { required: ["id", "name", "state"], optional: [] },
+  MachineMapDestination: { required: ["kind", "address"], optional: ["calls", "sentBytes", "receivedBytes", "socketObserved"] },
+  MachineMapOther: { required: [], optional: ["calls", "sentBytes", "receivedBytes", "socketObserved"] },
+  MachineMapPage: { required: ["asOf", "revision"], optional: ["unchanged", "control", "machines", "clients", "nextMachineCursor", "nextClientCursor"] },
+  MachineMapQuery: { required: [], optional: ["filters", "machineCursor", "clientCursor", "limit", "ifRevision"] },
+  MachineMapReport: { required: ["seq", "intervalStart", "intervalEnd", "elapsedMs"], optional: ["activity", "traffic"] },
+  MachineMapRow: { required: ["id", "name", "state", "reportState"], optional: ["lastSeen", "capacity", "capacityAt", "loadPerCore5", "capacityReasons", "receivedAt", "report"] },
+  MachineMapTraffic: { required: ["calls", "bytes", "sockets", "destinations", "truncated"], optional: ["other"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
-  MachinePowerChange: { required: ["key", "type"], optional: [] },
+  MachinePowerChange: { required: ["key", "type"], optional: ["by"] },
   MachinePrice: { required: ["amount", "currency", "per", "while"], optional: [] },
   MachineProjects: { required: ["projects"], optional: [] },
   MachineRelease: { required: ["version"], optional: [] },
   MachineRequest: { required: ["host"], optional: ["purge"] },
   MachineSchedule: { required: [], optional: ["at", "workflow"] },
-  MachineSecretHeld: { required: ["name"], optional: ["version", "hint", "lastOp"] },
+  MachineSecretHeld: { required: ["name"], optional: ["version", "hint", "usedIn", "lastOp"] },
   MachineSecretOpsCall: { required: ["ops"], optional: ["held"] },
   MachineSessionCall: { required: ["host", "call"], optional: [] },
   MachineSessionStart: { required: ["host", "start"], optional: [] },
@@ -23666,7 +23937,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "stuckSince", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes", "runtimesProblem"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },
@@ -23718,7 +23989,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MessagesConversationsAllRequest: { required: [], optional: ["project", "unread", "limit", "cursor"] },
   MessagesConversationsRequest: { required: [], optional: ["project", "folder", "cursor", "limit", "unread"] },
   MessagesError: { required: ["server", "folder", "message"], optional: [] },
-  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder"] },
+  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder", "all"] },
   MessagesMarked: { required: ["server", "folder", "marked"], optional: [] },
   MessagesMarkedAllRead: { required: ["marked"], optional: ["errors"] },
   MessagesRead: { required: ["server", "folder", "conversation", "messages", "untrusted"], optional: ["cursor", "markedRead"] },
@@ -23741,7 +24012,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MoveRequest: { required: ["agentID", "removeLeft", "discardChanges"], optional: ["project", "target"] },
   MoveToMachineAnswer: { required: ["folder", "carriesOn"], optional: [] },
   MoveToMachineRequest: { required: ["agentID", "machine"], optional: ["project", "machineName", "folder"] },
-  Multiplier: { required: ["prsMerged", "reverts", "agentsWorking", "since", "baseline"], optional: ["multiplier", "engineerHours", "changedBy", "bestWeek", "mostAtOnce", "firstMergeAt"] },
+  Multiplier: { required: ["prsMerged", "reverts", "agentsWorking", "since", "baseline"], optional: ["multiplier", "engineerHours", "changedBy", "projects", "bestWeek", "mostAtOnce", "firstMergeAt"] },
   MultiplierBaseline: { required: ["prsPerWeek", "hoursPerWeek", "source"], optional: ["line"] },
   MultiplierCountParams: { required: [], optional: ["timeZone", "prsPerWeek"] },
   NativeSetting: { required: [], optional: ["options", "sandbox", "clientPermission"] },
@@ -23915,7 +24186,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectRepository: { required: ["url", "branch"], optional: [] },
   ProjectRepositorySet: { required: ["id"], optional: ["repository"] },
   ProjectRequest: { required: ["id"], optional: [] },
-  ProjectScope: { required: [], optional: ["project"] },
+  ProjectScope: { required: [], optional: ["project", "folders"] },
   ProjectSession: { required: ["machine", "machineName", "session"], optional: [] },
   ProjectSessions: { required: ["sessions", "unreached"], optional: [] },
   ProjectSessionsRequest: { required: ["project"], optional: ["includeArchived"] },
@@ -23923,6 +24194,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectSlot: { required: ["slot"], optional: ["forge", "repository", "site", "skipped"] },
   ProjectSlotSet: { required: ["id", "slot"], optional: ["value"] },
   ProjectTools: { required: ["id", "name", "slots"], optional: ["boards"] },
+  ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
+  ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
+  ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },
@@ -24286,7 +24560,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD", "budgets"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route", "project"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },
@@ -24298,7 +24572,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserSecretAbout: { required: ["name"], optional: ["kind", "description", "needsApproval"] },
   UserSecretNames: { required: ["secrets"], optional: [] },
   UserSecretRequest: { required: ["name"], optional: [] },
-  UserSecretRow: { required: ["name", "updated", "machines"], optional: ["kind", "created", "hint", "lastOp", "backedUp", "leftOn", "version", "waiting", "needsApproval", "description", "savedBy"] },
+  UserSecretRow: { required: ["name", "updated", "machines"], optional: ["kind", "created", "hint", "usedIn", "lastOp", "backedUp", "leftOn", "version", "waiting", "needsApproval", "description", "savedBy"] },
   UserSecretSet: { required: ["name", "version", "values"], optional: ["kind", "needsApproval", "description", "offer"] },
   UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "artifactFeatures", "updated"] },
   UserSettingsChanged: { required: [], optional: ["parts", "agentConfigFiles", "secrets"] },
@@ -24326,7 +24600,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WakeSettings: { required: ["keepsAwake", "graceHours", "warmRuntimes", "awakeOnPower"], optional: ["backgroundHours", "releaseAfterMinutes"] },
   WakeState: { required: ["isHolding", "agentsInFlight", "heldBackByBattery", "onPower"], optional: ["batteryPercent", "since", "graceUntil"] },
   WarmPool: { required: ["id", "name", "scope", "provider", "minReady", "maxSize", "target", "state"], optional: ["size", "region", "runtimes", "projects", "replaceAfter", "hours", "ready", "settingUp", "failedMakes", "stoppedBecause", "review", "waitingBecause", "machines", "claims"] },
-  WarmPoolClaim: { required: ["provider"], optional: ["size", "region", "stopWhenIdle"] },
+  WarmPoolClaim: { required: ["provider"], optional: ["pool", "size", "region", "stopWhenIdle"] },
   WarmPoolClaimed: { required: ["workspace", "name", "fromPool"], optional: ["host", "pool", "note"] },
   WarmPoolClaims: { required: ["count", "empty"], optional: ["medianSeconds"] },
   WarmPoolHours: { required: ["days", "from", "to"], optional: ["timezone"] },

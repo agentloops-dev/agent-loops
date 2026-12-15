@@ -1,5 +1,6 @@
 // An edit as a line diff (LineDiff.rows, Packages/CodeText): the lines of the old text against
 // the new, each unchanged, removed or added; and the words that changed within a line (WordDiff).
+import { diffArrays } from "diff";
 import type { ChangedFile, DiffLine, GitView } from "../protocol/generated";
 
 /** Beyond this many lines either side, the edit is shown as all removed then all added. */
@@ -19,27 +20,22 @@ export function lineDiff(old: string | undefined, next: string): DiffLine[] {
   if (a.length > largest || b.length > largest) {
     return [...a.map((text) => ({ kind: "removed" as const, text })), ...b.map((text) => ({ kind: "added" as const, text }))];
   }
-  // The longest common subsequence, then a walk that puts removals before additions.
-  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-    }
-  }
+  // Compare the split lines so blank lines and trailing newlines keep the same meaning.
   const rows: DiffLine[] = [];
-  let i = 0, j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      rows.push({ kind: "context", text: b[j]! });
-      i++; j++;
-    } else if (i < a.length && (j >= b.length || lcs[i + 1]![j]! >= lcs[i]![j + 1]!)) {
-      rows.push({ kind: "removed", text: a[i]! });
-      i++;
+  const additions: DiffLine[] = [];
+  for (const change of diffArrays(a, b)) {
+    if (change.added) {
+      for (const text of change.value) additions.push({ kind: "added", text });
+    } else if (change.removed) {
+      for (const text of change.value) rows.push({ kind: "removed", text });
     } else {
-      rows.push({ kind: "added", text: b[j]! });
-      j++;
+      // Emit all removals before additions within each change block.
+      rows.push(...additions);
+      additions.length = 0;
+      for (const text of change.value) rows.push({ kind: "context", text });
     }
   }
+  rows.push(...additions);
   return rows;
 }
 

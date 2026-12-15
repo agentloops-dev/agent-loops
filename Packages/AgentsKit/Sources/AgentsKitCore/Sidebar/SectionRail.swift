@@ -1,7 +1,7 @@
 import Foundation
 
 /// The section rail of a project's window (#8564, epic #8559): eight sections at the left, and
-/// the sidebar lists one of them. Behind the `section-rail` flag (#8557). What the rail and
+/// the sidebar lists one of them (#8557). What the rail and
 /// its lists decide, apart from how they are drawn (`docs/reference/design-system.md`, Layout).
 public enum SectionRail {
     public typealias Section = ProjectWindowTitle.Section
@@ -49,7 +49,7 @@ public enum SectionRail {
     /// A rail item's badge (#8565): a number on Sessions and Machines, a dot on Status. Each
     /// counts only the window's project; Work and Reports have none.
     public enum Badge: Hashable, Sendable {
-        /// How many wait on the person: a ring in `tint.attention`.
+        /// How many are in the badge: a ring in `tint.attention`.
         case count(Int)
         /// A dot in the failure or warning tint, with its reason in words.
         case dot(Dot)
@@ -80,27 +80,74 @@ public enum SectionRail {
 
     /// The badge of `section`, or nil for none. `sessions`: the project's Needs you rows and
     /// its Ask cards, with the machine and account cards that every window counts (#8731).
-    /// `machines`: this project's machines that need something. `status`: the Status dot.
+    /// `machines`: this project's machines whose row says "Waiting for you" (#9498). `status`: the Status dot.
     public static func badge(of section: Section, sessions: Int, machines: Int, status: Badge.Dot?) -> Badge? {
         switch section {
         case .sessions: sessions > 0 ? .count(sessions) : nil
         case .machines: machines > 0 ? .count(machines) : nil
         case .status: status.map(Badge.dot)
-        // Reports keeps today's dot on its Cost row until the daily limit moves to Status (#8774).
+        // Reports has no dot: the daily limit is app-wide, so its warning is the Status dot (#8774).
         // Workflows, Artifacts and Connectors (#8909): what waits there shows in Needs you and on its row.
         case .work, .workflows, .artifacts, .connectors, .reports: nil
         }
     }
 
-    /// What VoiceOver says for an item: "Sessions, 2 need you", or its name alone.
-    public static func label(of section: Section, badge: Badge?) -> String {
-        badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue
+    /// What the + at the top of a section's list adds (#9329): that section's own thing. ⌘N
+    /// stays New session in every section (the File menu has it).
+    public enum Add: Hashable, Sendable, CaseIterable {
+        case session, workflow, connector, machine
+
+        /// The + button's help tag and VoiceOver label.
+        public var title: String {
+            switch self {
+            case .session: "New session"
+            case .workflow: "New Workflow\u{2026}"
+            case .connector: "Add Connector\u{2026}"
+            case .machine: "Add a machine"
+            }
+        }
     }
 
-    /// The Status dot (#8565): red when no runtime works, orange when an allowance is low, as
-    /// Status ▸ Runtimes' row says. Nil until the runtimes have been read: not known is not a warning.
-    public static func statusDot(_ tally: RuntimeTally?) -> Badge.Dot? {
-        guard let tally else { return nil }
+    /// Counts from the folders and machines of the project in view. Terminal requests and
+    /// runtime status belong to Welcome. A machine counts once, even if it has several folders.
+    @MainActor
+    public static func projectBadges(work: AgentsModel, folders: [FolderKey], machines: [MachineRef],
+                                     smartRows: Set<SidebarSmartRow>,
+                                     machinesAvailable: Bool = true) -> [Section: Badge] {
+        guard !folders.isEmpty else { return [:] }
+        let sessions = SidebarSmartRow.needsYou.count(in: work, folders: folders, on: smartRows,
+                                                      includesTerminalRequests: false)
+        let count = machinesAvailable ? MachinesSectionList.split(machines, projectHosts: Set(folders.map(\.host))).project.count : 0
+        return [.sessions, .machines].reduce(into: [:]) { badges, section in
+            badges[section] = badge(of: section, sessions: sessions, machines: count, status: nil)
+        }
+    }
+
+    /// The + of `section`, or nil where there is nothing to add: Work, Artifacts, Reports and
+    /// Status (#9329). `canAddConnector` is false when the project's connectors are read on
+    /// another machine: the catalogue writes this Mac's files only (#1336).
+    public static func add(in section: Section, canAddConnector: Bool = true) -> Add? {
+        switch section {
+        case .sessions: .session
+        case .workflows: .workflow
+        case .connectors: canAddConnector ? .connector : nil
+        case .machines: .machine
+        case .work, .artifacts, .reports, .status: nil
+        }
+    }
+
+    /// What VoiceOver says for an item: "Sessions, 2 need you", or its name alone.
+    public static func label(of section: Section, badge: Badge?, countsAllMachines: Bool = false) -> String {
+        if countsAllMachines, section == .machines, case .count(let count) = badge {
+            return count == 1 ? "Machines, 1 machine" : "Machines, \(count) machines"
+        }
+        return badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue
+    }
+
+    /// Red when a runtime list confirms that none can start. A low runtime allowance can still
+    /// show an orange warning. Daily cost limits are shown on the Runtimes detail page.
+    public static func statusDot(_ tally: RuntimeTally?, updateFailed: Bool = false) -> Badge.Dot? {
+        guard !updateFailed, let tally else { return nil }
         if tally.noneWorking { return Badge.Dot(tone: .failure, words: tally.noneWords) }
         return tally.lowWords.map { Badge.Dot(tone: .warning, words: $0) }
     }
@@ -110,6 +157,14 @@ public enum SectionRail {
         [project,
          folders == 1 ? "1 folder" : "\(folders) folders",
          sessions == 1 ? "1 session" : "\(sessions) sessions"].joined(separator: " · ")
+    }
+
+    /// The foot's sessions (#9330): the folders' own counts, archived left out, so a search that
+    /// holds more archived sessions does not change it. O(folders).
+    public static func sessionCount(_ folders: [DaemonAPI.FolderSummary]) -> Int {
+        folders.reduce(0) { total, folder in
+            total + folder.counts.reduce(0) { $0 + ($1.key == .archived ? 0 : $1.value) }
+        }
     }
 }
 
@@ -136,6 +191,14 @@ public enum WorkSectionList {
         }
     }
 
+    /// Counts one copy of each open item. A single forge may also know the total past this page.
+    public static func openCount(_ answers: [DaemonAPI.ForgeList]) -> String {
+        let count = Set(answers.flatMap(\.items).map(\.node.ref)).count
+        let total = answers.count == 1 ? answers.first?.total : nil
+        let more = total == nil && answers.contains { $0.cursor != nil }
+        return "\(total ?? count)\(more ? "+" : "") open"
+    }
+
     /// The rows of each group, in order. The Dashboard is not in Team: it is being removed (#8894).
     public static func rows(_ group: Group) -> [Row] {
         switch group {
@@ -150,8 +213,9 @@ public enum WorkSectionList {
 }
 
 /// Workflows' list in the rail (#8909): the project's live workflows, a group for each
-/// folder's own (by the folder's name when the project has several), then the person's own
-/// once, then a row for each folder's archived workflows.
+/// folder's own (by the folder's name when the project has several), then a row for each
+/// folder's archived workflows. The person's own workflows are not the project's: they are
+/// in Welcome's Workflows section (#9548).
 public enum WorkflowsSectionList {
     /// One group of rows: its heading, the folder its rows open in, and the workflows.
     public struct Group: Equatable, Sendable {
@@ -166,33 +230,37 @@ public enum WorkflowsSectionList {
         }
     }
 
-    /// The heading of the person's own workflows.
-    public static let userTitle = "User workflows"
+    /// The heading of the person's own workflows, in Welcome's Workflows section (#9548).
+    public static let userTitle = "Your workflows"
     /// The heading of a folder's own workflows when the project has one folder.
     public static let folderTitle = "Folder workflows"
 
-    /// The groups of `folders` (each with its name), in order, with `workflows` of each.
-    /// A workflow of the person's, listed by every folder on its machine, is listed once,
-    /// in the first folder that has it. An empty group is left out.
+    /// The groups of `folders` (each with its name), in order, with their own live
+    /// `workflows`. The person's own workflows are left out (#9218), as is an empty group.
     public static func groups(_ folders: [(key: FolderKey, label: String)],
                               workflows: (FolderKey) -> [WorkflowSummary]) -> [Group] {
-        var own: [Group] = []
-        var user: [WorkflowSummary] = []
-        var userFolder: FolderKey?
+        folders.compactMap { folder in
+            let mine = workflows(folder.key).filter { !$0.isArchived && $0.scope != "user" }
+            guard !mine.isEmpty else { return nil }
+            return Group(title: folders.count == 1 ? folderTitle : folder.label, folder: folder.key, rows: mine)
+        }
+    }
+
+    /// The person's own live workflows, for Welcome (#9218): each machine lists them in every
+    /// folder, so each is listed once, in the first of `folders` that has it. Nil with none.
+    public static func user(_ folders: [FolderKey], workflows: (FolderKey) -> [WorkflowSummary]) -> Group? {
+        var rows: [WorkflowSummary] = []
+        var first: FolderKey?
         var seen = Set<String>()
-        for folder in folders {
-            let live = workflows(folder.key).filter { !$0.isArchived }
-            let mine = live.filter { $0.scope != "user" }
-            if !mine.isEmpty {
-                own.append(Group(title: folders.count == 1 ? folderTitle : folder.label, folder: folder.key, rows: mine))
-            }
-            for flow in live where flow.scope == "user" && seen.insert("\(folder.key.host.rawValue)|\(flow.workflowID)").inserted {
-                user.append(flow)
-                userFolder = userFolder ?? folder.key
+        for key in folders {
+            for flow in workflows(key) where !flow.isArchived && flow.scope == "user"
+                && seen.insert("\(key.host.rawValue)|\(flow.workflowID)").inserted {
+                rows.append(flow)
+                first = first ?? key
             }
         }
-        if let userFolder, !user.isEmpty { own.append(Group(title: userTitle, folder: userFolder, rows: user)) }
-        return own
+        guard let first else { return nil }
+        return Group(title: userTitle, folder: first, rows: rows)
     }
 
     /// A folder's Archived Workflows row: the folder, and how many it has.
@@ -211,8 +279,8 @@ public enum WorkflowsSectionList {
     }
 }
 
-/// Machines' list in the rail (#8558): the machines with this project's folders, then the
-/// others, folded.
+/// Machines' list in the rail (#8558): the machines with this project's folders. The others
+/// are on Welcome's Machines (#9218).
 public enum MachinesSectionList {
     /// `machines` split into this project's (those that hold one of `projectHosts`) and the
     /// others, each in the order given.
@@ -228,39 +296,16 @@ public enum MachinesSectionList {
     }
 }
 
-/// Sessions' list in the rail (#8738): the smart groups, then a group for each folder, each
-/// drawn with `PaperGroupHeader` (#8583).
-public enum SessionsSectionList {
-    /// A folder's header names its machine: "web · This Mac".
-    public static func folderTitle(folder: String, machine: String) -> String {
-        "\(folder) · \(machine)"
-    }
-
-    /// A folded group's contents on one line: "1 working · 1 unread", or nil with neither.
-    /// What needs you is the header's hand and number, not these words.
-    public static func foldedLine(working: Int, unread: Int) -> String? {
-        let parts = [working > 0 ? "\(working) working" : nil, unread > 0 ? "\(unread) unread" : nil].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    /// What the defaults keep under `SidebarSmartRow.offDefaultsKey` once a smart group's
-    /// menu hides `row`; the same when the group is one that is always on.
-    public static func hiding(_ row: SidebarSmartRow, off raw: String) -> String {
-        guard row.canTurnOff else { return raw }
-        return SidebarSmartRow.off(on: SidebarSmartRow.on(off: raw).subtracting([row]))
-    }
-}
-
-/// The keys of a chat question's options (#8740). Without the rail they are ⌘1 to ⌘9. With
-/// `section-rail` on, ⌘1 to ⌘8 are the rail's sections, so the options take ⌥1 to ⌥9, as on
-/// the web, and only on a question of 3 or more options: with fewer, ⌥1 types in the prompt.
+/// The keys of a chat question's options (#8740). ⌘1 to ⌘8 are the rail's sections, so the
+/// options take ⌥1 to ⌥9, as on the web, and only on a question of 3 or more options: with
+/// fewer, ⌥1 types in the prompt.
 public enum AskOptionKeys {
-    /// The least options for ⌥1…⌥9 with the rail.
+    /// The least options for ⌥1…⌥9.
     public static let least = 3
 
     /// Whether the option at `index` (from 0) of `count` has a key.
-    public static func hasKey(index: Int, of count: Int, rail: Bool) -> Bool {
+    public static func hasKey(index: Int, of count: Int) -> Bool {
         guard (0..<9).contains(index) else { return false }
-        return !rail || count >= least
+        return count >= least
     }
 }

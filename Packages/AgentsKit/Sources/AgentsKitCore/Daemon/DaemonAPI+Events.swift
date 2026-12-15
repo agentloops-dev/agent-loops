@@ -30,19 +30,23 @@ public extension DaemonAPI {
         public var scope: EventScope?
         /// Some of the page's capsules, or all when nil.
         public var groups: [EventGroup]?
+        /// Only these folders' events (#9462), for a project's window; all places when nil.
+        public var folders: [URL]?
 
         public init(before: EventPosition? = nil, limit: Int = EventLog.pageLimit,
-                    scope: EventScope? = nil, groups: [EventGroup]? = nil) {
+                    scope: EventScope? = nil, groups: [EventGroup]? = nil, folders: [URL]? = nil) {
             self.before = before
             self.limit = limit
             self.scope = scope
             self.groups = groups
+            self.folders = folders
         }
 
         /// A page narrowed as the filter says, before `before` when given.
         public init(before: EventPosition? = nil, _ filter: EventFilter) {
             self.init(before: before, scope: filter.scope,
-                      groups: filter.groups.isEmpty ? nil : EventGroup.allCases.filter(filter.groups.contains))
+                      groups: filter.groups.isEmpty ? nil : EventGroup.allCases.filter(filter.groups.contains),
+                      folders: filter.folders.map { $0.sorted { $0.absoluteString < $1.absoluteString } })
         }
     }
 

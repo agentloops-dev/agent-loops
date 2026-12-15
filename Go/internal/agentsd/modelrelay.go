@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -29,11 +28,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
+	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -377,7 +379,9 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 	// The host is the route's own upstream (upstreamURL); only the path and query are the
 	// session's, as a relay sends them on. gosec's taint check sees the request in the helpers
 	// that #6195 split out of here as more ways in.
-	resp, err := relayUpstreamClient.Do(out) //nolint:gosec // G704: see above
+	client := *relayUpstreamClient
+	client.Transport = mapCallTransport{base: client.Transport, record: d.recordMapCall}
+	resp, err := client.Do(out) //nolint:gosec // G704: see above
 	if err != nil {
 		if req.Context().Err() == nil {
 			relayError(w, http.StatusBadGateway, "api_error", "The organisation's way to the model could not be reached.")
@@ -957,71 +961,21 @@ func setVendorKey(req *http.Request, vendor wire.OrgRouteVendor, key string) {
 
 // signAWS signs a request with AWS Signature Version 4, with a session token.
 func signAWS(req *http.Request, body []byte, accessKey, secretKey, sessionToken, region, service string, now time.Time) {
-	now = now.UTC()
-	amzDate, day := now.Format("20060102T150405Z"), now.Format("20060102")
 	payload := sha256.Sum256(body)
-	req.Header.Set("X-Amz-Date", amzDate)
-	req.Header.Set("X-Amz-Content-Sha256", hex.EncodeToString(payload[:]))
-	if sessionToken != "" {
-		req.Header.Set("X-Amz-Security-Token", sessionToken)
-	}
-	headers := map[string]string{"host": req.URL.Host, "x-amz-date": amzDate, "x-amz-content-sha256": hex.EncodeToString(payload[:])}
-	if ct := req.Header.Get("Content-Type"); ct != "" {
-		headers["content-type"] = ct
-	}
-	if sessionToken != "" {
-		headers["x-amz-security-token"] = sessionToken
-	}
-	names := make([]string, 0, len(headers))
-	for k := range headers {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	var canonHeaders strings.Builder
-	for _, k := range names {
-		canonHeaders.WriteString(k + ":" + strings.TrimSpace(headers[k]) + "\n")
-	}
-	signed := strings.Join(names, ";")
-	// The path goes as AWS encodes it, and is signed encoded twice, as for every service
-	// but S3.
+	hash := hex.EncodeToString(payload[:])
+	req.Header.Set("X-Amz-Content-Sha256", hash)
 	segments := strings.Split(req.URL.Path, "/")
-	once, twice := make([]string, len(segments)), make([]string, len(segments))
-	for i, seg := range segments {
-		once[i] = awsEscape(seg)
-		twice[i] = awsEscape(once[i])
+	for i, segment := range segments {
+		segments[i] = strings.ReplaceAll(url.QueryEscape(segment), "+", "%20")
 	}
-	req.URL.RawPath = strings.Join(once, "/")
-	canonPath := strings.Join(twice, "/")
-	if canonPath == "" {
-		canonPath = "/"
+	req.URL.RawPath = strings.Join(segments, "/")
+	length := req.ContentLength
+	req.ContentLength = 0
+	defer func() { req.ContentLength = length }()
+	creds := aws.Credentials{AccessKeyID: accessKey, SecretAccessKey: secretKey, SessionToken: sessionToken}
+	if err := v4.NewSigner().SignHTTP(req.Context(), creds, req, hash, service, region, now); err != nil {
+		panic(err)
 	}
-	query := req.URL.Query()
-	keys := make([]string, 0, len(query))
-	for k := range query {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var pairs []string
-	for _, k := range keys {
-		values := append([]string(nil), query[k]...)
-		sort.Strings(values)
-		for _, v := range values {
-			pairs = append(pairs, awsEscape(k)+"="+awsEscape(v))
-		}
-	}
-	canonQuery := strings.Join(pairs, "&")
-	canonical := strings.Join([]string{req.Method, canonPath, canonQuery, canonHeaders.String(), signed, hex.EncodeToString(payload[:])}, "\n")
-	scope := day + "/" + region + "/" + service + "/aws4_request"
-	hashed := sha256.Sum256([]byte(canonical))
-	toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + hex.EncodeToString(hashed[:])
-	mac := func(key []byte, s string) []byte {
-		h := hmac.New(sha256.New, key)
-		h.Write([]byte(s))
-		return h.Sum(nil)
-	}
-	k := mac(mac(mac(mac([]byte("AWS4"+secretKey), day), region), service), "aws4_request")
-	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+", SignedHeaders="+signed+
-		", Signature="+hex.EncodeToString(mac(k, toSign)))
 }
 
 // MARK: counting the provider's tokens (research R5)
@@ -1070,16 +1024,25 @@ func (m *usageMeter) write(b []byte) {
 			m.over = true
 		}
 	case "eventstream":
-		for len(m.buf) >= 12 {
-			total := int(binary.BigEndian.Uint32(m.buf[0:4]))
+		decoder := eventstream.NewDecoder()
+		for len(m.buf) >= 4 {
+			// The relay receives arbitrary chunks. Use the length prefix only to
+			// bound buffering and wait for a complete frame before decoding.
+			total := binary.BigEndian.Uint32(m.buf[:4])
 			if total < 16 || total > relayMostLine {
 				m.over = true
-				return
-			}
-			if len(m.buf) < total {
 				break
 			}
-			m.bedrockEvent(m.buf[:total])
+			if len(m.buf) < int(total) {
+				break
+			}
+			frame := bytes.NewReader(m.buf[:total])
+			event, err := decoder.Decode(frame, nil)
+			if err != nil || frame.Len() != 0 {
+				m.over = true
+				break
+			}
+			m.bedrockEvent(event.Payload)
 			m.buf = m.buf[total:]
 		}
 	default:
@@ -1103,16 +1066,11 @@ func (m *usageMeter) line(l []byte) {
 
 // bedrockEvent is one event of Bedrock's stream: its payload is {"bytes": base64 of an
 // Anthropic event}.
-func (m *usageMeter) bedrockEvent(frame []byte) {
-	headers := int(binary.BigEndian.Uint32(frame[4:8]))
-	start, end := 12+headers, len(frame)-4
-	if start > end {
-		return
-	}
+func (m *usageMeter) bedrockEvent(data []byte) {
 	var payload struct {
 		Bytes string `json:"bytes"`
 	}
-	if json.Unmarshal(frame[start:end], &payload) != nil || payload.Bytes == "" {
+	if json.Unmarshal(data, &payload) != nil || payload.Bytes == "" {
 		return
 	}
 	if b, err := base64.StdEncoding.DecodeString(payload.Bytes); err == nil {
@@ -1224,18 +1182,4 @@ func (m *usageMeter) done() *wire.RelayTokens {
 		t.CacheRead, t.Input = u.openAICached, max(0, u.input-u.openAICached)
 	}
 	return &t
-}
-
-// awsEscape is AWS's URI encoding: every byte but the unreserved ones.
-func awsEscape(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~' {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
 }

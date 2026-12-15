@@ -40,6 +40,8 @@ struct FilesPane: View {
     @State private var listed = Listed.reading
     @State private var opened = Opened.reading
     @State private var generation = 0
+    @State private var listRefreshing = false
+    @State private var listUpdateProblem: String?
     /// The file the person just chose from a row, which is in view already.
     @State private var chosenFromRow: URL?
     @State private var changeIndex = ChangeTree.Index()
@@ -64,7 +66,11 @@ struct FilesPane: View {
             // as it was left: scrolled where it was, the file's row marked (#66).
             ZStack {
                 Group {
-                    if isTree { treeView } else { listingView }
+                    if isTree {
+                        treeView
+                    } else {
+                        listingView.safeAreaInset(edge: .top, spacing: 0) { listingBanner }
+                    }
                 }
                     .opacity(state.openFile == nil ? 1 : 0)
                     .allowsHitTesting(state.openFile == nil)
@@ -190,9 +196,9 @@ struct FilesPane: View {
                     .buttonStyle(.paper)
             }
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .paperIconButton()
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
 
     /// An HTML file's two ways of being read (#67), as on the Mac: the page or its
@@ -201,15 +207,17 @@ struct FilesPane: View {
     private func pageControls(_ url: URL) -> some View {
         @Bindable var state = state
         if !state.htmlShowsSource {
-            Toggle(isOn: Binding(get: { state.scriptsAllowed.contains(url.path) },
-                                 set: { allowed in
-                                     if allowed { state.scriptsAllowed.insert(url.path) } else { state.scriptsAllowed.remove(url.path) }
-                                 })) {
+            // An icon toggle (#8585): `selection` and an `accent` icon while scripts may run.
+            let allowed = state.scriptsAllowed.contains(url.path)
+            Button {
+                if allowed { state.scriptsAllowed.remove(url.path) } else { state.scriptsAllowed.insert(url.path) }
+            } label: {
                 Label("Allow scripts", icon: "curlybraces")
                     .labelStyle(.iconOnly)
             }
-            .toggleStyle(.button)
-            .accessibilityHint(state.scriptsAllowed.contains(url.path)
+            .paperIconButton(isOn: allowed)
+            .accessibilityAddTraits(allowed ? .isSelected : [])
+            .accessibilityHint(allowed
                                ? "Scripts run on this page, with no network"
                                : "Scripts are off on this page")
         }
@@ -245,7 +253,16 @@ struct FilesPane: View {
         case .reading:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .problem(let message):
-            Said(message: message, symbol: "questionmark.folder") { Task { await relist() } }
+            ContentUnavailableView {
+                Label("Files could not be read", icon: "questionmark.folder")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Try Again") { Task { await relist() } }
+                    .buttonStyle(.paper)
+            }
+        case .listing(let listing) where listing.entries.isEmpty && !listing.isTruncated:
+            ContentUnavailableView("No files", icon: "folder")
         case .listing(let listing):
             let touched = model.touchedPaths(for: agent.id)
             ScrollViewReader { reader in
@@ -256,7 +273,7 @@ struct FilesPane: View {
                             changed: changeIndex.files[entry.url.path],
                             folderTotals: changeIndex.folders[entry.url.path])
                             // The file last open, so Back shows where it is (#66).
-                            .listRowBackground(Paper.raised.overlay(isMarked ? Paper.accent.opacity(0.15) : .clear))
+                            .listRowBackground(isMarked ? Paper.selection : Paper.raised)
                             .accessibilityAddTraits(isMarked ? .isSelected : [])
                     }
                     if listing.isTruncated {
@@ -309,11 +326,11 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(Paper.secondary)
-                                Button("Retry") {
+                                Button("Try Again") {
                                     reads.read(folder, agentID: agent.id, files: model.files) { readUnread() }
                                 }
                                 .appText(.fine)
-                                .buttonStyle(.borderless)
+                                .paperLink()
                             }
                             .padding(.leading, FileTreeRow.indent(depth))
                             .paperListRow()
@@ -349,7 +366,7 @@ struct FilesPane: View {
             }
         }
         // The file last open, so Back shows where it is (#66).
-        .listRowBackground(Paper.raised.overlay(isMarked ? Paper.accent.opacity(0.15) : .clear))
+        .listRowBackground(isMarked ? Paper.selection : Paper.raised)
         .accessibilityAddTraits(isMarked ? .isSelected : [])
     }
 
@@ -449,7 +466,7 @@ struct FilesPane: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
     }
 
     private struct ChangeAsk: Equatable {
@@ -486,7 +503,7 @@ struct FilesPane: View {
         case .problem(let message):
             Said(message: message, symbol: "doc.questionmark") { Task { await reopen() } }
         case .other(let description):
-            Said(message: "\(description). It can't be shown here.", symbol: "doc")
+            Said(message: "\(description). It cannot be shown here.", symbol: "doc")
         case .image(let box, let describedAs, _):
             Picture(image: box.image, description: describedAs)
         case .text(let text, _, _, _) where canDrawPage(url) && !state.htmlShowsSource:
@@ -523,8 +540,8 @@ struct FilesPane: View {
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, Paper.Space.m)
+                        .padding(.vertical, Paper.Space.s)
                     Divider()
                 }
                 if isTruncated {
@@ -584,6 +601,23 @@ struct FilesPane: View {
         await model.loadTouchedHistory(for: agent.id)
     }
 
+    @ViewBuilder
+    private var listingBanner: some View {
+        if let listUpdateProblem {
+            PaneBanner(tone: .failure, "Files could not be updated", detail: listUpdateProblem) {
+                Button("Try Again") { Task { await relist(inBackground: true) } }
+            }
+            .paneBannerInset()
+        } else if listRefreshing {
+            PaneBanner(tone: .neutral, busy: true, announcement: "Updating files") {
+                Text("Updating files…")
+            } actions: {
+                EmptyView()
+            }
+            .paneBannerInset()
+        }
+    }
+
     /// Read the folder. A change the Mac reported keeps the old listing up until the
     /// new one is in hand; a folder opened by the person shows it is reading.
     private func relist(inBackground: Bool = false) async {
@@ -591,18 +625,23 @@ struct FilesPane: View {
         let mine = generation
         let folder = folder
         if !inBackground { listed = .reading }
+        if case .listing = listed { listRefreshing = true } else { listRefreshing = false }
+        listUpdateProblem = nil
+        defer { if mine == generation { listRefreshing = false } }
         do {
             let listing = try await model.files.list(agentID: agent.id, folder: folder)
             guard mine == generation else { return }
             listed = .listing(listing)
         } catch {
-            guard mine == generation else { return }
-            // Never leave a listing on screen that cannot be vouched for (FR-017),
-            // unless it is only that the Mac has gone quiet, which the banner says.
-            if model.isStale, case .listing = listed { return }
-            listed = .problem(RemoteFiles.isGone(error) && isAtTop
-                              ? "This agent's folder is gone."
-                              : RemoteFiles.describe(error, name: folder.lastPathComponent))
+            guard mine == generation, !Task.isCancelled else { return }
+            let gone = RemoteFiles.isGone(error)
+            let message = gone && isAtTop ? "This agent's folder is gone."
+                : RemoteFiles.describe(error, name: folder.lastPathComponent)
+            if !gone, case .listing = listed {
+                if !model.isStale { listUpdateProblem = message }
+            } else {
+                listed = .problem(message)
+            }
         }
     }
 
@@ -763,11 +802,11 @@ private struct Said: View {
                 .foregroundStyle(Paper.secondary)
                 .multilineTextAlignment(.center)
             if let retry {
-                Button("Retry", action: retry)
-                    .padding(.top, 4)
+                Button("Try Again", action: retry)
+                    .padding(.top, Paper.Space.xs)
             }
         }
-        .padding(20)
+        .padding(Paper.Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

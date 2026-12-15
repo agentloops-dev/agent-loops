@@ -52,6 +52,9 @@ needs). "Landing a change" is for the lanes that build, not for you.
   the issue which standing epic takes it: #4207 for a bug, #4208 for all else. Never make
   it a sub-issue of a standing epic. Use "blocked by" for what it must wait for, also
   between epics. Never add `on hold`: only Alex does (Alex, 2026-11-22).
+- **Add an OS label** (#8597) when the issue requires a specific OS. Use `os:macos`
+  for Xcode or a Mac walk, `os:linux` for Linux-only work, and `os:windows` for
+  Windows-only work. Use one OS label. Leave it out when any OS is permitted.
 - **Add `linux-ok`** (#5810) when a lane can do all of the issue on a Linux machine (Go,
   the web page, docs or tooling), so a lead, or any agent that starts its lane, can start it there (#5877). Add it only when none of
   these is true: it changes `App/`, `Remote/`, `Shared/`, `Host/` or
@@ -67,7 +70,7 @@ needs). "Landing a change" is for the lanes that build, not for you.
   | Input | Points |
   |---|---|
   | Clients it changes: none (daemon, wire, tooling, docs) / one / two / all three (Core) | 0 / 1 / 2 / 3 |
-  | It adds a new screen, control or layout, so its PR waits for Alex (AGENTS.md, #3474) | +2 |
+  | It adds a new screen, control or layout | +2 |
   | It touches a third-party integration, or testing it needs an outside account | +2 |
   | It needs a spec or a decision first (a spike, or open questions in the issue) | +1 |
   | It changes the wire (`Packages/Wire`), so every client and the daemon change with it | +1 |

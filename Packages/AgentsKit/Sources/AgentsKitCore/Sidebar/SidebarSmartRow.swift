@@ -29,7 +29,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .pinned: "Pinned"
         case .needsYou: "Needs you"
-        case .forReview: "For Review"
+        case .forReview: "For review"
         case .working: "Working"
         case .unread: "Unread"
         }
@@ -75,16 +75,18 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     /// How many sessions it gathers across the folders named, and for Needs You the
     /// approvals besides.
     @MainActor
-    public func count(in work: AgentsModel, folders: [FolderKey], on: Set<SidebarSmartRow> = all) -> Int {
+    public func count(in work: AgentsModel, folders: [FolderKey], on: Set<SidebarSmartRow> = all,
+                      includesTerminalRequests: Bool = true) -> Int {
+        let terminalCount = self == .needsYou && includesTerminalRequests ? work.terminalRequests.count : 0
         if on != Self.all, self != .pinned, !Self.needsYouStands(self, on: on) {
             // With a group off, its sessions go to the next one they fit (#846): a pass
             // over the live sessions, not the shelf's sums, which are for all four.
             return agents(in: work, folders: folders, on: on).count
-                + (self == .needsYou ? folders.reduce(work.terminalRequests.count) { $0 + Self.ownApprovals(in: work, $1).count
+                + (self == .needsYou ? folders.reduce(terminalCount) { $0 + Self.ownApprovals(in: work, $1).count
                     + work.requests(in: $1).count } : 0)
                 + pulls(in: work, folders: folders).count
         }
-        return folders.reduce(self == .needsYou ? work.terminalRequests.count : 0) { total, key in
+        return folders.reduce(terminalCount) { total, key in
             let shelf = work.shelf(key)
             if self == .pinned {
                 return total + Self.pinnedSessions(in: work, key).count + Self.pinnedWorkflows(in: work, key).count
@@ -216,7 +218,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     public func agents(in work: AgentsModel, folders: [FolderKey], query: String = "",
                        on: Set<SidebarSmartRow> = all) -> [Agent] {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matcher = words.isEmpty ? nil : SessionLabelQuery(words, said: work.saidLines, onIssue: work.issueSessions)
+        let matcher = work.searchMatcher(for: words)
         guard on.contains(self) else { return [] }
         // A search for an epic lists its sessions under their issues in the folders (#3900).
         if matcher != nil, SidebarIssueGroup.isOn(query: words, in: work) { return [] }
@@ -269,7 +271,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         -> [(folder: FolderKey, workflow: WorkflowSummary)] {
         guard self == .pinned else { return [] }
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matcher = words.isEmpty ? nil : SessionLabelQuery(words, said: work.saidLines, onIssue: work.issueSessions)
+        let matcher = work.searchMatcher(for: words)
         return folders.flatMap { key in
             Self.pinnedWorkflows(in: work, key)
                 .filter { matcher?.matches($0) ?? true }

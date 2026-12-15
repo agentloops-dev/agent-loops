@@ -51,6 +51,40 @@ func TestAutopilotSettingAndStatus(t *testing.T) {
 	}
 }
 
+func TestAutopilotMinimumPriority(t *testing.T) {
+	t.Parallel()
+
+	modes := []wire.AutopilotMode{
+		wire.AutopilotModeUrgent, wire.AutopilotModeHigh, wire.AutopilotModeMedium,
+		wire.AutopilotModeNone, wire.AutopilotModeLow, wire.AutopilotModeLowest,
+	}
+	for minimum, mode := range modes {
+		for rank, priority := range modes {
+			if got := autopilotAllows(mode, rank); got != (rank <= minimum) {
+				t.Errorf("minimum %s, priority %s: allowed = %v", mode, priority, got)
+			}
+		}
+	}
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	url := store.FolderURL(dir)
+	must(t, d.editRecord(dir, func(p *wire.Folder) {
+		p.Autopilot = &wire.FolderAutopilot{Mode: "on"}
+	}))
+	var st wire.AutopilotStatus
+	mustUnmarshal(t, c.call(t, 2, "autopilot/status", map[string]any{"folder": url}), &st)
+	if st.Mode != wire.AutopilotModeLowest {
+		t.Fatalf("legacy on read as %q", st.Mode)
+	}
+	mustUnmarshal(t, c.call(t, 3, "autopilot/set", map[string]any{"folder": url, "mode": "medium"}), &st)
+	p, _, _ := d.folderRecord(dir)
+	if st.Mode != wire.AutopilotModeMedium || p.Autopilot == nil || p.Autopilot.Mode != st.Mode {
+		t.Fatalf("setting medium: status mode = %q, stored = %+v", st.Mode, p.Autopilot)
+	}
+}
+
 func epicRow(ref, priority string, hold bool) wire.ForgeNextRow {
 	i := wire.ForgeItem{Node: wire.LineageNode{Ref: ref}}
 	if priority != "" {
@@ -66,8 +100,8 @@ func TestAutopilotLeadPlan(t *testing.T) {
 		{row: epicRow("#1", "", false), led: true},
 		{row: epicRow("#2", "", true)},
 		{row: epicRow("#3", "", false), led: true},
-		{row: epicRow("#4", "medium", false)},
-		{row: epicRow("#5", "high", false)},
+		{row: epicRow("#4", "medium", false), priorityRank: 2},
+		{row: epicRow("#5", "high", false), priorityRank: 1},
 	}
 	why := func(o []autopilotOutcome) []string {
 		var s []string
@@ -91,23 +125,17 @@ func TestAutopilotLeadPlan(t *testing.T) {
 			}
 		}
 	}
-	ok := autopilotRoom{openPRs: 1, prLimit: 5, capacity: wire.CapacityLevelOk}
-	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeOn, ok)), []string{"#2 on hold", "#4 start", "#5 one lead a run"})
+	ok := autopilotRoom{capacity: wire.CapacityLevelOk}
+	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeLowest, ok)), []string{"#2 on hold", "#4 start", "#5 one lead a run"})
 	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeHigh, ok)), []string{"#2 on hold", "#4 mode high", "#5 start"})
 	full := ok
 	full.limit = true
-	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeOn, full)), []string{"#2 on hold", "#4 limit running", "#5 limit running"})
-	full = ok
-	full.openPRs = 5
-	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeOn, full)), []string{"#4 limit open-prs"})
+	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeLowest, full)), []string{"#2 on hold", "#4 limit running", "#5 limit running"})
 	full = ok
 	full.capacity = wire.CapacityLevelNear
-	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeOn, full)), []string{"#4 capacity near"})
+	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeLowest, full)), []string{"#4 capacity near"})
 	full.capacity = wire.CapacityLevelFull
-	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeOn, full)), []string{"#4 capacity full"})
-	if autopilotCanStart(epics[:3], wire.AutopilotModeOn) {
-		t.Fatal("none can start")
-	}
+	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeLowest, full)), []string{"#4 capacity full"})
 }
 
 // The lead's request is Start lead's: Auto, the lead prompt, the labels, no worktree.
@@ -192,19 +220,16 @@ func TestAutopilotPausePlan(t *testing.T) {
 		{row: epicRow("#1", "", false), led: true, over: "over budget", lead: lead},
 		{row: epicRow("#2", "", false)},
 	}
-	ok := autopilotRoom{prLimit: 5, capacity: wire.CapacityLevelOk}
-	out := autopilotLeadPlan(epics, wire.AutopilotModeOn, ok)
+	ok := autopilotRoom{capacity: wire.CapacityLevelOk}
+	out := autopilotLeadPlan(epics, wire.AutopilotModeLowest, ok)
 	if len(out) != 2 || !out[0].over || out[0].lead != lead || !out[1].start {
 		t.Fatalf("%+v", out)
 	}
 	red := ok
 	red.mainRed = true
-	out = autopilotLeadPlan(epics, wire.AutopilotModeOn, red)
+	out = autopilotLeadPlan(epics, wire.AutopilotModeLowest, red)
 	if len(out) != 2 || !out[0].over || out[1].start || out[1].why != "main red" {
 		t.Fatalf("%+v", out)
-	}
-	if autopilotCanStart(epics[:1], wire.AutopilotModeOn) {
-		t.Fatal("over budget cannot start")
 	}
 }
 
@@ -298,7 +323,6 @@ func TestAutopilotRoomWait(t *testing.T) {
 	}{
 		{autopilotRoom{}, ""},
 		{autopilotRoom{limit: true}, "limit running"},
-		{autopilotRoom{openPRs: 5, prLimit: 5}, "limit open-prs"},
 		{autopilotRoom{capacity: wire.CapacityLevelNear}, "capacity near"},
 		{autopilotRoom{capacity: wire.CapacityLevelFull}, "capacity full"},
 	} {
@@ -333,12 +357,12 @@ func TestAutopilotStalledAndCapped(t *testing.T) {
 		}
 	}
 	e := autopilotEpic{row: epicRow("#9", "", false), prev: "A", capped: true}
-	o := autopilotLeadPlan([]autopilotEpic{e}, wire.AutopilotModeOn, autopilotRoom{capacity: wire.CapacityLevelOk})
+	o := autopilotLeadPlan([]autopilotEpic{e}, wire.AutopilotModeLowest, autopilotRoom{capacity: wire.CapacityLevelOk})
 	if len(o) != 1 || o[0].start || !o[0].paused || o[0].why != autopilotLeadStopping {
 		t.Fatalf("%+v", o)
 	}
 	e.capped = false
-	o = autopilotLeadPlan([]autopilotEpic{e}, wire.AutopilotModeOn, autopilotRoom{capacity: wire.CapacityLevelOk})
+	o = autopilotLeadPlan([]autopilotEpic{e}, wire.AutopilotModeLowest, autopilotRoom{capacity: wire.CapacityLevelOk})
 	if !o[0].start || o[0].prev != "A" {
 		t.Fatalf("%+v", o)
 	}

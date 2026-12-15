@@ -159,7 +159,7 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 		eid := signInElicitation(runtimeID)
 		req := wire.ElicitationRequest{ID: store.NewUUID(), ElicitationID: &eid, AgentID: agent, Message: &msg,
 			Mode: mode, Scope: wire.ElicitationRequestScopeSession, AskedAt: now()}
-		r := d.formRequest(req)
+		r := d.formRequest(&req)
 		if r == nil {
 			d.cancelSignIn(step.SignInID)
 			return

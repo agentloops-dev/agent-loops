@@ -64,11 +64,13 @@ public struct MachineListChoice: Equatable, Sendable {
     /// The same sort, with no search and no filter: Clear.
     public var cleared: MachineListChoice { MachineListChoice(sort: sort) }
 
-    /// The query of one page; `cursor` is the previous page's `next`.
-    public func query(cursor: String? = nil) -> DaemonAPI.MachineListQuery {
+    /// The query of one page; `cursor` is the previous page's `next`. `project` keeps a project's
+    /// window to its own machines (#9461).
+    public func query(cursor: String? = nil, project: String? = nil) -> DaemonAPI.MachineListQuery {
         DaemonAPI.MachineListQuery(query: words.isEmpty ? nil : words, state: state, labels: labels.isEmpty ? nil : labels,
                                    provider: provider, os: os, arch: arch, version: version, sort: sort,
-                                   limit: Self.pageSize, cursor: cursor, group: group, environment: environment)
+                                   limit: Self.pageSize, cursor: cursor, group: group, environment: environment,
+                                   project: project)
     }
 
     public func value(of filter: Filter) -> String? {
@@ -239,6 +241,26 @@ public struct MachineListChoice: Equatable, Sendable {
     }
 
     public static func showMoreWords(shown: Int, total: Int) -> String { "Show More (\(shown) of \(total))" }
+
+    /// The rows with each known machine's state, reach, set-up and workspace taken from `known` (#9494): a state change
+    /// patches the rows it touches, so the pages that Show More loaded stay. Nil when no row changed.
+    public static func patched(_ rows: [DaemonAPI.ControlMachine],
+                               from known: [MachineRef: DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine]? {
+        var changed = false
+        let out = rows.map { row -> DaemonAPI.ControlMachine in
+            guard let now = known[row.id],
+                  now.state != row.state || now.reach != row.reach || now.setup != row.setup || now.workspace != row.workspace
+            else { return row }
+            changed = true
+            var next = row
+            next.state = now.state
+            next.reach = now.reach
+            next.setup = now.setup
+            next.workspace = now.workspace
+            return next
+        }
+        return changed ? out : nil
+    }
 }
 
 /// Which of the selected machines each action reaches (#5567, the web's `bulkActions`).

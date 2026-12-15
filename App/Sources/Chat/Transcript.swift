@@ -21,6 +21,7 @@ struct Transcript: View {
                        items: page.transcriptItems,
                        stored: page.turns,
                        hasMore: page.hasMoreOfTheConversation,
+                       promptsBefore: page.promptsBefore,
                        // Turns count as growth at the front too, so an earlier page of
                        // them holds the reader's place as entries do.
                        entryCount: page.entries.count + page.turns.count,

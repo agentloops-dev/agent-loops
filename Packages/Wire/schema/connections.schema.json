@@ -1541,7 +1541,7 @@
     },
     "MessagesMarkAllReadRequest": {
       "type": "object",
-      "description": "messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or of every folder's when folder is absent.",
+      "description": "messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of project's folders' (#8766), or of every folder's when all is true. With none of the three the call is refused (#9434): a missing scope never marks the whole machine read.",
       "properties": {
         "project": {
           "type": "string",
@@ -1549,6 +1549,10 @@
         },
         "folder": {
           "type": "string"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Every folder's connectors (#9434): asked for by name, as a page with no project does."
         }
       },
       "additionalProperties": false

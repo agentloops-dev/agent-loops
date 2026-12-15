@@ -2,13 +2,13 @@ import AgentsKitCore
 import SwiftUI
 
 // Folder Settings (⌃⌥⌘,) on the approved design (#8754, epic #8750; the #8585 spec, section 7),
-// behind the `settings-sharpened` flag: a wide sheet (640) with the rail's grey selection, the
+// a wide sheet (640) with the rail's grey selection, the
 // title "shop-api · General" with the machine chip, the app Settings sections and rows, and a
 // foot of Show in Finder and Done. Move… opens a narrow sheet with the project picker, the only
 // one in the app. A machine that is offline and a folder that is missing each have a banner.
 
 extension FolderSettingsPane {
-    /// Its name in the rail and the title with the flag on: sentence case, as the approved
+    /// Its name in the rail and the title: sentence case, as the approved
     /// pictures have it.
     var railTitle: String {
         switch self {
@@ -24,7 +24,7 @@ extension FolderSettingsSheet {
     static let sharpenedRail: CGFloat = 200
 }
 
-/// The sheet with the flag on: the rail on the left from top to bottom, then the head, the
+/// The sheet: the rail on the left from top to bottom, then the head, the
 /// banners, the pane and the foot.
 struct FolderSettingsSharpened: View {
     @Environment(AppModel.self) private var model
@@ -32,7 +32,14 @@ struct FolderSettingsSharpened: View {
     let summary: DaemonAPI.FolderSummary?
 
     @State private var moving = false
-    @State private var removing = false
+    /// The Archive question is up (the missing banner's Archive…, General's Archive Folder…).
+    @State private var archiving = false
+    /// The folder is being archived: the row's button says Archiving… (#9180).
+    @State private var archivingNow = false
+    /// Why the last write in a pane failed (#9170), shown above the foot.
+    @State private var writes = SettingsWriteNote()
+    /// Not Committed's reading, kept while the sheet is open (finding 22 of #8750).
+    @State private var notCommitted: FolderNotCommittedRead?
 
     private var chosen: FolderSettingsPane { ask?.pane ?? .general }
 
@@ -47,9 +54,10 @@ struct FolderSettingsSharpened: View {
                         if let summary {
                             banners(summary)
                             switch chosen {
-                            case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving)
-                            case .diskSpace: FolderDiskSpacePane(summary: summary, sharpened: true)
-                            case .notCommitted: FolderNotCommittedPane(summary: summary, sharpened: true)
+                            case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving,
+                                                                        archiving: $archiving, archivingNow: archivingNow)
+                            case .diskSpace: FolderDiskSpacePane(summary: summary)
+                            case .notCommitted: FolderNotCommittedPane(summary: summary, kept: $notCommitted)
                             }
                         } else {
                             Text("This folder is not here any more.").foregroundStyle(Paper.secondary)
@@ -60,10 +68,17 @@ struct FolderSettingsSharpened: View {
                     .padding(.bottom, Paper.Space.l)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.settingsWriteNote, writes)
+                if let note = writes.note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .padding(.horizontal, Paper.Space.xl)
+                        .padding(.vertical, Paper.Space.s)
+                }
                 Divider()
                 foot
             }
         }
+        .onChange(of: chosen) { writes.clear() }
         .sheet(isPresented: $moving) {
             if let summary {
                 FolderMoveSheet(summary: summary) { moved in
@@ -75,17 +90,19 @@ struct FolderSettingsSharpened: View {
                 .paperSheet()
             }
         }
-        .heldAlert(summary.map { FolderSettingsWords.removeQuestion($0.name) } ?? "",
-                   isPresented: $removing, presenting: summary) { folder in
-            Button(FolderSettingsWords.removeButton, role: .destructive) {
+        .heldAlert(summary.map { FolderSettingsWords.archiveQuestion($0.name) } ?? "",
+                   isPresented: $archiving, presenting: summary) { folder in
+            Button(FolderSettingsWords.archiveButton, role: .destructive) {
                 Task {
+                    archivingNow = true
                     await model.archiveFolder(folder.key)
+                    archivingNow = false
                     ask = nil
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text(FolderSettingsWords.removeMessage)
+            Text(FolderSettingsWords.archiveMessage)
         }
     }
 
@@ -129,8 +146,8 @@ struct FolderSettingsSharpened: View {
             PaneBanner(tone: .failure, symbol: "folder.badge.minus", FolderSettingsWords.missingLine,
                        detail: FolderSettingsWords.missingDetail(
                         path: FolderPlace.path(summary.folder.folder, on: summary.host), machine: machine)) {
-                Button(FolderSettingsWords.remove, role: .destructive) { removing = true }
-                    .help(FolderSettingsWords.removeHelp)
+                Button(FolderSettingsWords.archive, role: .destructive) { archiving = true }
+                    .help(FolderSettingsWords.archiveBannerHelp)
             }
         }
     }
@@ -186,12 +203,15 @@ private struct FolderSettingsRail: View {
     }
 }
 
-/// General with the flag on: Name, Place, Project with Move…, Helpers and Cost on one card,
+/// General: Name, Place, Project with Move…, Helpers and Cost on one card,
 /// then Archive.
 private struct FolderGeneralSharpenedPane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
     @Binding var moving: Bool
+    /// Asks the Archive question; the sheet archives on its answer.
+    @Binding var archiving: Bool
+    let archivingNow: Bool
 
     private var offline: Bool { model.hosts.isOffline(summary.host) }
 
@@ -214,7 +234,10 @@ private struct FolderGeneralSharpenedPane: View {
                 }
                 PaperSettingsRow(FolderSettingsWords.project, help: FolderSettingsWords.projectHelp) {
                     HStack(spacing: Paper.Space.s) {
-                        Text(model.projectNames.name(of: summary.project) ?? FolderSettingsWords.noProject)
+                        Text(FolderSettingsWords.projectValue(
+                            project: summary.project, name: model.projectNames.name(of: summary.project),
+                            reachable: model.controlRequests != nil && !model.projectNames.failed,
+                            listed: model.projectNames.ids))
                         Button(FolderSettingsWords.move) { moving = true }
                             .paperLink()
                             .disabled(offline || model.controlRequests == nil)
@@ -232,9 +255,21 @@ private struct FolderGeneralSharpenedPane: View {
             }
             PaperSettingsSection(FolderSettingsWords.archiveSection) {
                 PaperSettingsRow(FolderSettingsWords.archiveRow, help: FolderSettingsWords.archiveHelp) {
-                    Button("Archive Folder") { Task { await model.archiveFolder(summary.key) } }
+                    // It asks first (#9180), as the missing banner's Archive… does.
+                    Button(FolderSettingsWords.archiveRowButton) { archiving = true }
                         .buttonStyle(.paper)
-                        .disabled(offline)
+                        .disabled(offline || archivingNow)
+                        .paperBusy(archivingNow, verb: FolderSettingsWords.archiving)
+                }
+                // Its sessions as a .tar.gz, and an export brought back (#1001); off while one
+                // is on its way (#2437). Here since the rail's list has no folder menu (#9131).
+                PaperSettingsRow(FolderSettingsWords.sessionsRow, help: FolderSettingsWords.sessionsHelp) {
+                    HStack(spacing: Paper.Space.s) {
+                        Button(FolderSettingsWords.exportSessions) { Task { await model.exportFolder(summary) } }
+                        Button(FolderSettingsWords.importSessions) { Task { await model.importAgents(into: summary) } }
+                    }
+                    .buttonStyle(.paper)
+                    .disabled(offline || model.exportImport != nil)
                 }
             }
         }
@@ -255,21 +290,28 @@ private struct FolderGeneralSharpenedPane: View {
 }
 
 /// Move…: a narrow sheet with the project picker, the only one in the app (#8585). A pick moves
-/// the folder at once; the folder and its sessions then show in the other project's window.
+/// the folder at once; the folder and its sessions then show under the other project. While a
+/// pick or New Project… runs, Cancel is off and says Moving… (#9169): the calls cannot be
+/// stopped, so a Cancel that closed the sheet let the folder move behind it.
 struct FolderMoveSheet: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
     /// Closes the sheet: true when the folder moved.
     let close: (Bool) -> Void
 
+    @State private var moving = false
+    /// Why the last pick was refused: the sheet's note (#9180), not words of the picker's own.
+    @State private var failure: String?
+
     var body: some View {
-        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name)) {
+        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name), note: .failure(ifAny: failure), busy: moving) {
             VStack(alignment: .leading, spacing: Paper.Space.s) {
                 Text(FolderSettingsWords.moveNote)
                     .appText(.supporting)
                     .foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ProjectPicker(control: model.controlRequests, summary: summary) { id in
+                ProjectPicker(control: model.controlRequests, summary: summary, busy: $moving,
+                              failure: $failure, names: model.projectNames) { id in
                     let why = await model.setProject(id, for: summary.key)
                     if why == nil { close(true) }
                     return why
@@ -278,7 +320,10 @@ struct FolderMoveSheet: View {
         } actions: {
             Button("Cancel") { close(false) }
                 .keyboardShortcut(.cancelAction)
+                .paperBusy(moving, verb: FolderSettingsWords.moving)
         }
         .frame(width: Paper.SheetWidth.narrow)
+        // Esc closes a sheet with its Cancel off too: not while the move runs.
+        .interactiveDismissDisabled(moving)
     }
 }

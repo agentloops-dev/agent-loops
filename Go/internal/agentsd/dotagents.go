@@ -18,7 +18,7 @@ import (
 // The ready-made workflows and skills (#1342, #1633, #3307) are not in this binary (#5091): they
 // are in a GitHub repository, readyMadeRepo, as workflows/<id>.md and skills/<id>/SKILL.md, the
 // same layout as ~/.agents. A workflow's skill is the skill of its id; a skill with no workflow
-// of its id is a ready-made skill with no workflow, such as start-a-new-app.
+// of its id is a standalone ready-made skill.
 //
 // Each release pins one tag of it, and that tag's commit: the release sets both
 // (scripts/dotagents.sh pin), so a skill names the tools that this release serves, and a push to
@@ -202,10 +202,10 @@ func fetchReadyMadeFromGit(repo, tag, commit string) (*readyMadeSet, error) {
 	defer os.RemoveAll(dir)
 	env := []string{"GIT_TERMINAL_PROMPT=0"}
 	clone := filepath.Join(dir, "dotagents")
-	if _, err := newAppGit(dir, env, "clone", "-q", "--depth=1", "--branch", tag, "--", readyMadeGitBase+"/"+repo+".git", clone); err != nil {
+	if _, err := repositoryGit(dir, env, "clone", "-q", "--depth=1", "--branch", tag, "--", readyMadeGitBase+"/"+repo+".git", clone); err != nil {
 		return nil, fmt.Errorf("could not fetch %s at %s: %v", repo, tag, err)
 	}
-	head, err := newAppGit(clone, env, "rev-parse", "HEAD")
+	head, err := repositoryGit(clone, env, "rev-parse", "HEAD")
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +242,7 @@ func readReadyMadeDir(dir string) (*readyMadeSet, error) {
 	skills, _ := os.ReadDir(filepath.Join(dir, "skills"))
 	for _, e := range skills {
 		id := e.Name()
-		if !e.IsDir() || !validWorkflowID(id) {
+		if id == retiredNewAppSkill || !e.IsDir() || !validWorkflowID(id) {
 			continue
 		}
 		skill, ok, err := read(filepath.Join(dir, "skills", id, "SKILL.md"))

@@ -10,15 +10,15 @@ extension RemoteModel {
 
     /// What this agent changed, from the daemon's bounded change list (#245).
     func changes(for agentID: UUID) async throws -> ChangesList {
-        try await client.call(DaemonAPI.Method.changesList,
-                              DaemonAPI.ChangesListRequest(agentID: agentID),
-                              returning: ChangesList.self)
+        let request = DaemonAPI.ChangesListRequest(agentID: agentID)
+        return try await client(for: request).call(
+            DaemonAPI.Method.changesList, request, returning: ChangesList.self)
     }
 
     func changeDetail(for agentID: UUID, path: String, whole: Bool = false) async throws -> ChangedFileDetail {
-        try await client.call(DaemonAPI.Method.changesFile,
-                              DaemonAPI.ChangesFileRequest(agentID: agentID, path: path, whole: whole),
-                              returning: ChangedFileDetail.self)
+        let request = DaemonAPI.ChangesFileRequest(agentID: agentID, path: path, whole: whole)
+        return try await client(for: request).call(
+            DaemonAPI.Method.changesFile, request, returning: ChangedFileDetail.self)
     }
 
     func pins(in folder: URL?) -> [PinView] { work.pins(in: folder) }
@@ -147,14 +147,28 @@ extension RemoteModel {
 
     /// Pin or Unpin from a card's menu or swipe: shown at once, then the Mac told.
     func setPinned(_ agent: Agent, _ pinned: Bool) async {
+        guard changingSessionPins.insert(agent.id).inserted else { return }
+        defer { changingSessionPins.remove(agent.id) }
         let folder = agent.folderPath
-        let held = pinnedSessions(in: folder).filter { $0 != agent.id }
+        let previous = pinnedSessions(in: folder)
+        let wasPinned = previous.contains(agent.id)
+        guard pinned != wasPinned else { return }
+        let held = previous.filter { $0 != agent.id }
         work.setSessionPins(pinned ? held + [agent.id] : held, in: folder)
         do {
-            try await client.call(pinned ? DaemonAPI.Method.pinsPinSession : DaemonAPI.Method.pinsUnpinSession,
-                                  DaemonAPI.PinSessionRequest(folder: folder, agentID: agent.id))
+            try await sendOnce(pinned ? DaemonAPI.Method.pinsPinSession : DaemonAPI.Method.pinsUnpinSession,
+                               DaemonAPI.PinSessionRequest(folder: folder, agentID: agent.id), on: agent.host)
         } catch {
-            problem = sentence(for: error)
+            var current = pinnedSessions(in: folder)
+            if current.contains(agent.id) == pinned {
+                current.removeAll { $0 == agent.id }
+                if let index = previous.firstIndex(of: agent.id) {
+                    let next = previous.suffix(from: index + 1).first { current.contains($0) }
+                    current.insert(agent.id, at: next.flatMap { current.firstIndex(of: $0) } ?? current.endIndex)
+                }
+                work.setSessionPins(current, in: folder)
+            }
+            reportedProblem = .sessionChange(sentence(for: error), .pin(agent.id, pinned), UUID())
         }
     }
 

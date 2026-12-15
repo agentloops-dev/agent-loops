@@ -227,7 +227,7 @@ func TestAFolderRepoFollowsANewOrigin(t *testing.T) {
 	if got := d.folderRepo(folder).path; !strings.EqualFold(got, "alexec/agents") {
 		t.Fatalf("before: %q", got)
 	}
-	if out, err := exec.Command("git", "-C", folder, "remote", "set-url", "origin", "https://github.com/agentloops-dev/agent-loops.git").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", folder, "remote", "set-url", "origin", "https://github.com/agentloops-dev/agent-loops.git").CombinedOutput(); err != nil {
 		t.Fatalf("set-url: %v %s", err, out)
 	}
 	// A file system with coarse times would show no change in the same second.

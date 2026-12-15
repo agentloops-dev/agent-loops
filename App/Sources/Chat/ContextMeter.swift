@@ -30,6 +30,9 @@ struct ContextMeter: View {
                 .foregroundStyle((isCloseToItsLimit ? StateTint.failure : .none)
                                     .style(or: .secondary))
                 .help(costHelp)
+                // Never cut (#9205): "Not measured" cut to "No" read as an answer. The
+                // prompt bar's row scrolls sideways, so a narrow window moves it out of view.
+                .fixedSize()
         }
     }
 

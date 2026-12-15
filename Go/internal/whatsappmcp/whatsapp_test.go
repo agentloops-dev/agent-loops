@@ -50,7 +50,7 @@ func TestTheWebhookIsCheckedAndEachCallSigned(t *testing.T) {
 	in := NewInbox(f.accountFunc(), nil)
 	check := func(token string) (int, string) {
 		w := httptest.NewRecorder()
-		in.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/webhook?hub.mode=subscribe&hub.challenge=1158201444&hub.verify_token="+token, nil))
+		in.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/webhook?hub.mode=subscribe&hub.challenge=1158201444&hub.verify_token="+token, nil))
 		return w.Code, w.Body.String()
 	}
 	if code, body := check(fakeVerify); code != http.StatusOK || body != "1158201444" {

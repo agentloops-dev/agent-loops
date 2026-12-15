@@ -76,8 +76,12 @@ export function velocityRepositories(history: VelocityHistory): string[] {
   return [...keys].sort((a, b) => repoWords(a).localeCompare(repoWords(b)));
 }
 
-/** A repository as the shares say it: the PR node's repo without its forge (github:alexec/agents → alexec/agents). */
-export const repoWords = (repo: string) => repo.replace(/^[a-z]+:/, "");
+/** A repository as the shares say it: the PR node's repo without its forge, in the lineage ref form
+ * (github:repo:#alexec/agents, #4800) or the old one (github:alexec/agents): alexec/agents (#9496). */
+export const repoWords = (repo: string) => {
+  const hash = repo.indexOf("#");
+  return hash >= 0 ? repo.slice(hash + 1) : repo.replace(/^[a-z][a-z0-9-]*:(repo:)?/, "");
+};
 
 /** 46 PRs, 1 PR, 0.4 PRs: a figure of the chart, whole from 10 up. */
 export function prWords(value: number): string {

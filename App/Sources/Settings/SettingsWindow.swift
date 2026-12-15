@@ -26,11 +26,10 @@ struct SettingsWindow: View {
     /// Settings ▸ Control plane's own view of the control plane, while the window has one
     /// (058). Without one, Devices and Servers are listed as they always were.
     @State private var control: ControlSettingsModel? = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
-    /// The rail's search, with the `settings-sharpened` flag on (#8751).
+    /// The rail's search (#8751).
     @State private var query = ""
     @FocusState private var searchFocused: Bool
     /// Settings ▸ Machines ▸ Add Machine… (#8752): the sheet over this window.
-    @State private var addingMachine = false
 
     /// The size it opens at, and the smallest it will go. A larger window gives the extra
     /// room to the detail on Agent Configuration, and to the empty space beside a form pane, which
@@ -39,21 +38,9 @@ struct SettingsWindow: View {
 
     private var pane: Binding<SettingsPane> {
         Binding(
-            get: {
-                let kept = SettingsPane(rawValue: paneRaw) ?? .appearance
-                // Secrets (#8751), Machines and Warm pools (#8752) are panes only with the flag on.
-                guard kept.sharpenedOnly, !sharpened else { return kept }
-                return switch kept {
-                case .yourMachines: .machines
-                case .warmPools: .providers
-                default: .appearance
-                }
-            },
+            get: { SettingsPane(rawValue: paneRaw) ?? .appearance },
             set: { paneRaw = $0.rawValue })
     }
-
-    /// App Settings on the approved design (#8751, epic #8750).
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     /// The pane the rail chooses: another asks first when edits are not saved (#2745).
     private var choosing: Binding<SettingsPane> {
@@ -64,10 +51,10 @@ struct SettingsWindow: View {
                 })
     }
 
-    /// The rail's groups with the flag on, and in each the panes that show and match the search.
+    /// The rail's groups, and in each the panes that show and match the search.
     private var railGroups: [SettingsRailGroup] {
         SettingsScope.allCases.compactMap { scope in
-            let panes = scope.panes(sharpened: true).filter(shows).filter {
+            let panes = scope.panes.filter(shows).filter {
                 SettingsSearch.shows(title: $0.title, group: scope.title, keywords: $0.searchWords, for: query)
             }
             guard !panes.isEmpty else { return nil }
@@ -78,7 +65,7 @@ struct SettingsWindow: View {
         }
     }
 
-    private var minimum: CGSize { sharpened ? Self.sharpenedSize : Self.size }
+    private var minimum: CGSize { Self.sharpenedSize }
 
     private var sharedPage: Binding<AgentConfigurationPage> {
         Binding(
@@ -97,9 +84,7 @@ struct SettingsWindow: View {
     }
 
     var body: some View {
-        Group {
-            if sharpened { sharpenedBody } else { classicBody }
-        }
+        sharpenedBody
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .discardUnsavedQuestion($leaving)
         .frame(minWidth: minimum.width, idealWidth: Self.size.width,
@@ -114,14 +99,8 @@ struct SettingsWindow: View {
         .background(SettingsGrowBox(floor: minimum))
         .navigationTitle(pane.wrappedValue.title)
         .navigationTitle(title)
-        .task {
-            await model.refreshRuntimes()
-            await refreshShared()
-        }
+        .task { await model.refreshRuntimes() }
         .task { await control?.start() }
-        .sheet(isPresented: $addingMachine) {
-            if let control { AddMachineSheet(control: control).paperSheet() }
-        }
         .onDisappear { control?.stop() }
         // Forget This Mac (#344) leaves no control plane to show; a new pairing brings one.
         .onChange(of: model.needsFirstRun) { _, unpaired in remakeControl(unpaired: unpaired) }
@@ -142,33 +121,17 @@ struct SettingsWindow: View {
                 }
             }
         }
-        .onChange(of: pane.wrappedValue) { _, chosen in
-            if chosen == .agentConfiguration { Task { await refreshShared() } }
-            // Leaving a pane whose edits may change a part that follows the person (#1760).
-            Task { await model.keepFollowingParts() }
+        .onChange(of: pane.wrappedValue) { left, chosen in
+            // Agent Configuration reads its snapshot itself as it opens (#9179): not here too.
+            // Leaving a pane whose edits may change a part that follows the person (#1760):
+            // only those panes, not every rail switch (finding 22 of #8750).
+            if SettingsPane.editsFollowingParts.contains(left) { Task { await model.keepFollowingParts() } }
             if chosen == .runtimes { Task { await model.refreshRuntimes() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task {
                 await refreshShared()
                 if pane.wrappedValue == .runtimes { await model.refreshRuntimes() }
-            }
-        }
-    }
-
-    /// The window as it was before the flag: the accent rail and the scope line.
-    private var classicBody: some View {
-        HStack(spacing: 0) {
-            SettingsRail(pane: choosing, shows: shows, warning: warning)
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                // Each setting states its fixed scope (#2410).
-                if let scope = scopeOnEveryMachine {
-                    ScopeLine(onEveryMachine: scope)
-                    Divider()
-                }
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -186,7 +149,7 @@ struct SettingsWindow: View {
                 if groups.isEmpty {
                     SettingsNoMatch(words: query) { query = "" }
                 } else {
-                    SettingsPaneHead(title: title, onEveryMachine: scopeOnEveryMachine, primary: primary)
+                    SettingsPaneHead(title: title, onEveryMachine: scopeOnEveryMachine)
                     Divider()
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -199,16 +162,6 @@ struct SettingsWindow: View {
                 .keyboardShortcut("f", modifiers: .command)
                 .hidden()
                 .accessibilityHidden(true)
-        }
-    }
-
-    /// The pane head's one primary: Machines' Add Machine… (#8752), which needs a control plane
-    /// to add the machine to.
-    private var primary: SettingsPanePrimary? {
-        guard pane.wrappedValue == .yourMachines else { return nil }
-        return SettingsPanePrimary(title: ProjectMenus.addMachine, enabled: control != nil,
-                                   help: control == nil ? AddMachine.Words.needsControlPlane : nil) {
-            addingMachine = true
         }
     }
 
@@ -257,10 +210,8 @@ struct SettingsWindow: View {
         case .imageHosts: control != nil
         // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
         case .machineScripts: model.showsMachineScriptsSettings
-        // The person's secrets (#8751): from Status ▸ App-wide, a pane of its own with the flag on.
-        case .secrets: sharpened
-        // Your machines, with Add Machine… (#8752): This Mac is one, with no control plane too.
-        case .yourMachines: sharpened
+        // The person's secrets (#8751) and machines (#8752, This Mac is one, with no control
+        // plane too) show with no control plane.
         default: true
         }
     }
@@ -282,7 +233,7 @@ struct SettingsWindow: View {
     }
 
     private var title: String {
-        guard pane.wrappedValue == .runtimes else { return sharpened ? pane.wrappedValue.railTitle : pane.wrappedValue.title }
+        guard pane.wrappedValue == .runtimes else { return pane.wrappedValue.railTitle }
         if runtimeID.wrappedValue == LevelWords.autoID { return LevelWords.auto }
         return model.runtimes.first { $0.id == runtimeID.wrappedValue }?.runtime.name
             ?? SettingsPane.runtimes.title
@@ -295,12 +246,7 @@ struct SettingsWindow: View {
         case .connectors: MCPServersView()
         // Through the window's own connection, which hears when they change (#1760).
         case .secrets: StatusSecretsView(kind: .secrets)
-        case .appearance:
-            if sharpened {
-                PaperPaneColumn { AppearancePaperSettings() }
-            } else {
-                FormColumn { Form { AppearanceSettingsView() }.paperForm() }
-            }
+        case .appearance: PaperPaneColumn { AppearancePaperSettings() }
         // The archive switch is a rule of Agents ▸ Policy now (#2957, FR-023).
         case .sidebar: FormColumn { Form { SidebarSettingsSection() }.paperForm() }
         case .agentsPolicy:
@@ -328,7 +274,7 @@ struct SettingsWindow: View {
             }
         case .machines: FormColumn { MacSettingsView() }
         case .autoDetect:
-            if let control { ControlSettingsView(control: control, page: .autoDetect, sharpened: sharpened) }
+            if let control { ControlSettingsView(control: control, page: .autoDetect) }
         case .machineScripts:
             // A window left on it when this Mac's host cannot read the scripts opens This Mac.
             if model.showsMachineScriptsSettings { FormColumn { MachineScriptsSettingsView() } } else { FormColumn { MacSettingsView() } }
@@ -349,14 +295,14 @@ struct SettingsWindow: View {
         case .browser: FormColumn { BrowserSettingsView() }
         case .imageHosts: FormColumn { ImageHostsSettingsView() }
         case .controlPlane:
-            if let control { ControlSettingsView(control: control, page: .overview, sharpened: sharpened) }
+            if let control { ControlSettingsView(control: control, page: .overview) }
         case .providers:
-            if let control { ControlSettingsView(control: control, page: .providers, sharpened: sharpened) }
-        case .yourMachines: YourMachinesPane()
+            if let control { ControlSettingsView(control: control, page: .providers) }
+        case .autoMachine: AutoMachinePane()
         case .warmPools:
             if let control { WarmPoolsPane(control: control) }
         case .clients:
-            if let control { ControlSettingsView(control: control, page: .clients, sharpened: sharpened) }
+            if let control { ControlSettingsView(control: control, page: .clients) }
         case .people:
             // Through the window's own connection to the control plane, which hears when
             // people change (#994).
@@ -390,7 +336,9 @@ extension SettingsScope {
     var panes: [SettingsPane] {
         switch self {
         // The person's connectors, on every machine of theirs (#3998).
-        case .you: [.connectors]
+        // Account, Sign-ins, Connectors and Secrets, which were in Control plane and Status ▸
+        // App-wide (#8585, #8584).
+        case .you: [.account, .signIns, .connectors, .secrets]
         // How this app draws: Sidebar is kept on the Mac's host so every client draws the
         // same (#1033, #2079), but its subject is the app (#2157).
         // Notifications' limits are rules of Agents ▸ Policy now (#2957, FR-023).
@@ -399,11 +347,11 @@ extension SettingsScope {
         case .thisApp: [.appearance, .sidebar, .voice, .earlyFeatures]
         // What agents may do, what they spend and what they take (#2957, FR-018).
         case .agents: [.agentsPolicy, .spending, .resources]
-        // This Mac, then Auto-detect, each a row of its own (#7271).
-        case .machines: [.machines, .autoDetect, .machineScripts, .runtimes, .browser, .imageHosts, .agentConfiguration]
-        // Overview first (#7267), as on the web page; then the person's account, which is
-        // shown with no control plane too, so it is first when Overview is not (#2157).
-        case .controlPlane: [.controlPlane, .account, .signIns, .people, .bots, .groups, .channels, .signIn, .policy, .providers, .clients]
+        // This Mac, Machines (yours, and Add Machine…), Providers (from Control plane), Warm
+        // pools (from each provider's card) and Runtimes, then the rest under More (#8752).
+        case .machines: [.machines, .autoMachine, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
+        // Overview first (#7267), as on the web page.
+        case .controlPlane: [.controlPlane, .people, .bots, .groups, .channels, .signIn, .policy, .clients]
         }
     }
 }
@@ -457,14 +405,17 @@ enum SettingsPane: String, Hashable, CaseIterable {
     case signIns
     /// Was Shared (#754): the raw value is what a window left open on it kept.
     case agentConfiguration = "shared"
+
+    /// The panes whose edits may change a part that follows the person (#1760): MCP servers,
+    /// agent configuration and runtimes. Leaving one sets them again; leaving another does not.
+    static let editsFollowingParts: Set<SettingsPane> = [.agentConfiguration, .connectors, .runtimes]
     /// The person's connectors (#589, #753): Settings ▸ You (#3998).
     case connectors
-    /// The person's secrets (#8751): Settings ▸ You, with the `settings-sharpened` flag on.
+    /// The person's secrets (#8751): Settings ▸ You.
     case secrets
-    /// The person's machines, with Add Machine… and how Auto picks one (#8752): Settings ▸
-    /// Machines ▸ Machines, with the flag on.
-    case yourMachines
-    /// Every provider's warm pools (#8752): were on each provider's card, a pane with the flag on.
+    /// How Auto picks a machine. Keep the saved pane value from the old machine list.
+    case autoMachine = "yourMachines"
+    /// Every provider's warm pools (#8752): were on each provider's card.
     case warmPools
 
     /// A pane drawn only with a control plane to show: a window left on one moves away when
@@ -503,7 +454,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .signIns: SignInWords.signInsTitle
         case .connectors: "Connectors"
         case .secrets: SecretsPage.title
-        case .yourMachines: "Machines"
+        case .autoMachine: "Auto machine"
         case .warmPools: "Warm pools"
         }
     }
@@ -537,7 +488,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
         case .secrets: StatusSecretsKind.secrets.systemImage
-        case .yourMachines: "display"
+        case .autoMachine: "display"
         case .warmPools: "square.stack.3d.up"
         }
     }
@@ -549,7 +500,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
 /// the end of each turn of the run loop, which is after SwiftUI has set it, and
 /// the content is kept from going below the size the window opens at.
 private struct SettingsGrowBox: NSViewRepresentable {
-    /// The least size of the content: smaller with the `settings-sharpened` flag on (#8751).
+    /// The least size of the content (#8751).
     let floor: CGSize
 
     func makeNSView(context: Context) -> NSView { SettingsGrowView(floor: floor) }
@@ -607,39 +558,20 @@ private final class SettingsGrowView: NSView {
     }
 }
 
-/// The top of a settings pane: its scope is fixed (#2410).
-private struct ScopeLine: View {
-    let onEveryMachine: Bool
-
-    var body: some View {
-        Text(onEveryMachine ? UserScopeWords.yoursOnEveryMachine : UserScopeWords.thisMacOnly)
-            .appText(.supporting).fontWeight(.semibold)
-        .frame(maxWidth: 560, alignment: .leading)
-        .padding(16)
-    }
-}
-
 /// A form pane: one column, left-aligned, never stretched past 560, so a pane with one
 /// picker keeps it beside its label in a window sized for Agent Configuration's list and detail.
 private struct FormColumn<Content: View>: View {
-    @Environment(AppModel.self) private var model
     @ViewBuilder var content: Content
 
     var body: some View {
-        // With the flag on, at most 640 (#8585): it narrows with a window of 860.
-        if model.flags.isOn(.settingsSharpened) {
-            content
-                .frame(maxWidth: SettingsWindow.sharpenedColumn)
-                .frame(maxHeight: .infinity, alignment: .top)
-        } else {
-            content
-                .frame(width: 560)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
+        // At most 640 (#8585): it narrows with a window of 860.
+        content
+            .frame(maxWidth: SettingsWindow.sharpenedColumn)
+            .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
-/// A pane of `PaperSettingsSection`s with the flag on (#8751): one column of at most 640 that
+/// A pane of `PaperSettingsSection`s (#8751): one column of at most 640 that
 /// scrolls, with the pane's edge as a sheet has it.
 struct PaperPaneColumn<Content: View>: View {
     @ViewBuilder var content: Content
@@ -655,62 +587,6 @@ struct PaperPaneColumn<Content: View>: View {
 }
 
 // MARK: - The rail
-
-/// One row for each pane (#1076). A pane with pages of its own lists them inside it, in a
-/// `PageList` beside the page, so the rail stays the same length as runtimes and pages are added.
-private struct SettingsRail: View {
-    @Binding var pane: SettingsPane
-    let shows: (SettingsPane) -> Bool
-    let warning: (SettingsPane) -> String?
-
-    var body: some View {
-        // Scrolls (#1077): the rows are taller than a small window or large text leaves room for.
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(SettingsScope.allCases.enumerated()), id: \.offset) { index, scope in
-                    let panes = scope.panes.filter(shows)
-                    if !panes.isEmpty {
-                        Text(scope.title)
-                            .appText(.fine).fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.top, index > 0 ? 12 : 0)
-                            .padding(.bottom, 2)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(panes, id: \.self) { paneItem($0) }
-                    }
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(width: 236)
-        .frame(maxHeight: .infinity)
-        .background(Paper.sidebar)
-    }
-
-    private func paneItem(_ each: SettingsPane) -> some View {
-        let lit = pane == each
-        let warns = warning(each)
-        return RailButton(lit: lit, label: [each.title, warns].compactMap { $0 }.joined(separator: ", "),
-                          selected: lit, action: { pane = each }) {
-            HStack(spacing: 8) {
-                Image(icon: each.symbol)
-                    .frame(width: 20)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(each.title).lineLimit(1)
-                Spacer()
-                if warns != nil {
-                    Image(icon: "exclamationmark.triangle.fill")
-                        .foregroundStyle(StateTint.failure.style(or: .secondary))
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        .help(warns ?? "")
-    }
-}
 
 /// A pane's own pages, in a column inside the pane beside the chosen page (#1076): Agent
 /// Runtimes' runtimes, Agent Configuration's pages and the control plane's. Each line is a

@@ -104,7 +104,7 @@ func TestTwoSessionsThatWaitOnOneRequestBothWake(t *testing.T) {
 	msg := "Which port?"
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
 	// Its held call went with a restart: only the record is left.
-	d.openFormRequest(req)
+	d.openFormRequest(&req)
 	woke := make(chan string, 2)
 	var waiters []wire.UUID
 	for i := 0; i < 2; i++ {
@@ -307,7 +307,7 @@ func TestADeferralSurvivesARestart(t *testing.T) {
 	asker := seeded(t, d, t.TempDir(), nil)
 	msg := "Which port?"
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
-	d.openFormRequest(req)
+	d.openFormRequest(&req)
 	// An hour, so a slow restart cannot see it come back before it looks (#7680): with a
 	// second, a restart of more than a second on a loaded runner found its time come already.
 	until := wire.DateOf(time.Now().Add(time.Hour))
@@ -383,7 +383,7 @@ func TestAFormAnsweredAsItIsShownLeavesNoOpenRequest(t *testing.T) {
 	for i := range 100 {
 		done := make(chan string, 1)
 		go func() {
-			note, _, _ := d.askForm(a.ID, map[string]json.RawMessage{"questions": q}, nil, time.Now().Add(time.Minute))
+			note, _, _ := d.askForm(a.ID, map[string]json.RawMessage{"questions": q}, nil, time.Now().Add(time.Minute), false)
 			done <- note
 		}()
 		// The first look that sees the card answers it, as a window that polls does.
@@ -417,7 +417,7 @@ func TestAFormAnsweredAsItIsShownLeavesNoOpenRequest(t *testing.T) {
 }
 
 // openFormRequest opens the request of a form that no agent holds: a lost form (#4990).
-func (d *Daemon) openFormRequest(req wire.ElicitationRequest) {
+func (d *Daemon) openFormRequest(req *wire.ElicitationRequest) {
 	if r := d.formRequest(req); r != nil {
 		d.requestOpened(d.keepFormRequest(r))
 	}
@@ -433,7 +433,7 @@ func TestAnOpenRequestExpires(t *testing.T) {
 	asker := seeded(t, d, t.TempDir(), nil)
 	msg := "Which port?"
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
-	d.openFormRequest(req) // lost: its held call went with a restart
+	d.openFormRequest(&req) // lost: its held call went with a restart
 	d.sweepRequests(time.Now().Add(89 * 24 * time.Hour))
 	if r := d.request(req.ID); r == nil || r.State != wire.RequestStateOpen {
 		t.Fatalf("expired before 90 days: %+v", r)
@@ -480,7 +480,7 @@ func TestAHeldFormExpires(t *testing.T) {
 	defer d.Shutdown()
 	asker := seeded(t, d, t.TempDir(), nil)
 	l := d.live(asker.ID)
-	pe := l.showForm(wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, AskedAt: now()})
+	pe := l.showForm(&wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, AskedAt: now()})
 	d.expireRequests(time.Now().Add(91 * 24 * time.Hour))
 	select {
 	case r := <-pe.reply:
@@ -504,8 +504,8 @@ func TestANewRequestPastTheBoundsIsRefused(t *testing.T) {
 	defer d.Shutdown()
 	setFor(t, &requestFileLimit, 2)
 	asker := seeded(t, d, t.TempDir(), nil)
-	form := func(msg string) wire.ElicitationRequest {
-		return wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
+	form := func(msg string) *wire.ElicitationRequest {
+		return &wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
 	}
 	if err := d.formRefused(form(strings.Repeat("x", requestMaxNew))); err == nil {
 		t.Fatal("too large, not refused")

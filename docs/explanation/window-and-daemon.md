@@ -45,13 +45,9 @@ the control key, and registers two launch agents with macOS: a control plane on 
 and this Mac's host, `agentsd`. It starts them, and joins this Mac's host to that control
 plane. Then the window pairs itself with the control plane, so you copy and paste nothing.
 
-All of this runs behind the question page, **Let's build your idea.** (#5048): you type an
-idea for an app while Dragon Rider sets itself up, and an agent then takes you from it to the
-first deploy. See [Build your first app](../how-to/build-your-first-app.md). A person who
-is set up already never sees the question page: the window opens on the session list. If a
-step fails, the question page shows one line under its box with **Try Again** and **Show
-Details**, and keeps your words. When macOS asks you to approve the login
-items, the line says so and has **Open Login Items**. See
+When set-up is complete, the window opens on the session list. If a step fails,
+the window shows **Try Again** and **Show Details**. When macOS asks you to
+approve the login items, the window shows **Open Login Items**. See
 [Set up Dragon Rider on this Mac](../how-to/set-up-on-this-mac.md).
 
 Later, you can connect this Mac to another control plane, Hosted at agentloops.dev or one

@@ -100,16 +100,6 @@ test("New Session's last folder: one over the size is not kept", async () => {
   assert.equal(rememberedFolder(s).folder, "file:///a/");
 });
 
-test("the first build's idea: at the limit it is sent and kept, over it it is refused", async () => {
-  const { FirstBuildStore, ideaBytes } = await load("src/model/firstBuild.ts");
-  const s = new Memory();
-  const build = new FirstBuildStore(s);
-  assert.ok(!build.send("x".repeat(ideaBytes + 1)));
-  assert.equal(build.sent.value, null);
-  assert.ok(build.send("x".repeat(ideaBytes)));
-  assert.equal(new FirstBuildStore(s).sent.value.length, ideaBytes);
-});
-
 test("lock pins: a new one over the count or the size is not kept, a kept one still changes", async () => {
   const before = globalThis.localStorage;
   const s = globalThis.localStorage = new Memory();

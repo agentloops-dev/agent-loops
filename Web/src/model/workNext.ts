@@ -57,7 +57,10 @@ export function epicNode(ref: string): LineageNode | undefined {
 }
 
 /** The reasons for a row's place, as one line: priority high · milestone Work, due 20 Nov · oldest. */
-export const reasonsWords = (row: ForgeNextRow) => row.reasons.join(" · ");
+export const reasonsWords = (row: ForgeNextRow) => row.reasons.map((reason) =>
+  row.item.priorityName && reason === (row.item.priority ? `priority ${row.item.priority}` : "no priority")
+    ? `priority ${row.item.priorityName}` : reason,
+).join(" · ");
 
 /** The item's short number: #5691, or a Linear or Jira key as it is. */
 export function itemNumber(ref: string): string {
@@ -99,7 +102,7 @@ export function autopilotStrip(st: AutopilotStatus | null, now: number): { text:
   // only a pause of the whole folder, as main red.
   const paused = st.rows.filter((r) => r.state === "paused" && !epicPause(r.reason)).sort((a, b) => fromWireDate(a.since).getTime() - fromWireDate(b.since).getTime())[0];
   if (paused) return { text: `Paused: ${pausedReason(paused.reason)} for ${ageWords(fromWireDate(paused.since).getTime(), now)}`, paused: true };
-  const mode = st.mode === "high" ? "On, high priority only" : "On";
+  const mode = st.mode === "high" ? "On, high priority and above" : "On";
   return { text: st.lastRunAt ? `Autopilot: ${mode} · last run ${ageWords(fromWireDate(st.lastRunAt).getTime(), now)} ago` : `Autopilot: ${mode} · not run yet`, paused: false };
 }
 
@@ -204,11 +207,7 @@ export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: re
     const b = autopilotRowOf(st, row.item.node.ref)?.budget;
     return b && b.estimate > 0 ? `spent ${times(b.spent / b.estimate)} its estimate` : undefined;
   }
-  if (state?.kind === "waits" && state.why === limitRunning) return st?.room ? `${st.room.working} of ${st.room.mostWorking} places` : undefined;
-  if (state?.kind === "waits" && state.why === limitPRs) {
-    const room = st?.room;
-    return room && room.openPRs !== undefined ? `${room.openPRs} of ${room.mostOpenPRs} open PRs` : undefined;
-  }
+  if (state?.kind === "waits" && state.why === limitRunning) return st?.room ? sessionPlaces(st.room) : undefined;
   if (state?.kind !== "waits" || !state.why.startsWith("blocked by")) return undefined;
   const first = row.waitsFor?.[0];
   if (!first) return undefined;
@@ -231,7 +230,7 @@ export function rowLine(row: ForgeNextRow): string {
  * Work ▸ Autopilot activity. */
 export interface NextSummary {
   head: string; paused: boolean; starts?: string; lastRun?: string;
-  /** "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278); absent from an older machine. */
+  /** The project session totals and machine capacity. */
   room?: string;
   /** Autopilot is off: the summary offers Turn on… (wireframes v2). */
   off?: boolean;
@@ -240,7 +239,7 @@ export interface NextSummary {
 export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | undefined, log: AutopilotLog | null, now = Date.now()): NextSummary | null {
   const strip = autopilotStrip(st, now);
   if (!st || !strip) return null;
-  const head = !strip.paused && st.mode !== "off" ? st.mode === "high" ? "Autopilot: On, high priority only" : "Autopilot: On" : strip.text;
+  const head = !strip.paused && st.mode !== "off" ? st.mode === "high" ? "Autopilot: On, high priority and above" : "Autopilot: On" : strip.text;
   const out: NextSummary = { head, paused: strip.paused };
   if (starts) out.starts = `Starts next: ${itemNumber(starts.item.node.ref)} ${starts.item.title}`;
   const entry = log?.entries[0];
@@ -251,13 +250,14 @@ export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | u
   return out;
 }
 
-/** "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278). The open PRs are left out when the forge could not
- * be read. */
 export function roomWords(room: AutopilotRoom): string {
-  const parts = [`${room.working} of ${room.mostWorking} ${room.mostWorking === 1 ? "place" : "places"} working`];
-  if (room.openPRs !== undefined) parts.push(`${room.openPRs} of ${room.mostOpenPRs} open PRs`);
-  parts.push(capacityWords(room.capacity));
-  return parts.join(" · ");
+  return `${placesHead(room)} · ${capacityWords(room.capacity)}`;
+}
+
+function sessionPlaces({ total, mostTotal }: AutopilotRoom): string | undefined {
+  if (total === undefined || mostTotal === undefined) return undefined;
+  const available = Math.max(0, mostTotal - total);
+  return `${total} of ${mostTotal} sessions · ${available} ${available === 1 ? "place" : "places"} available`;
 }
 
 export const capacityWords = (level: CapacityLevel) => level === "ok" ? "capacity OK" : `capacity ${level}`;
@@ -320,7 +320,7 @@ function activityRank(entry: AutopilotLogEntry): string {
 
 // Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
 
-export const activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs.";
+export const activityPageLine = "What Autopilot started, paused, resumed or skipped, and why. Consecutive skips with the same reason share a row.";
 export const activityEmpty = "Nothing matches these filters.";
 export const activityNotRead = "Could not read what Autopilot did";
 /** Next's summary line when the last read of the activity failed (#8274); the last log read stays. */
@@ -396,7 +396,6 @@ export function activityWhy(e: AutopilotLogEntry): string {
 
 export const overBudget = "over budget";
 export const limitRunning = "limit running";
-export const limitPRs = "limit open-prs";
 export const onHold = "on hold";
 export const modeHigh = "mode high";
 export const mainRed = "main red";
@@ -409,7 +408,6 @@ export type Fix =
   | { kind: "goTo"; ref: string }
   | { kind: "takeOffHold"; ref: string }
   | { kind: "showPlaces" }
-  | { kind: "showPullRequests" }
   | { kind: "limits" }
   | { kind: "machineUse" }
   | { kind: "openFixMain"; session: string }
@@ -425,7 +423,6 @@ export function fixTitle(f: Fix): string {
     case "goTo": return `Go to ${itemNumber(f.ref)}`;
     case "takeOffHold": return "Take off hold";
     case "showPlaces": return "Show places";
-    case "showPullRequests": return "Show PRs";
     case "limits": return "Limits…";
     case "machineUse": return "Show machine use";
     case "openFixMain": return "Open Fix main";
@@ -443,12 +440,11 @@ export function fixHelp(f: Fix): string {
     case "goTo": return "Show the epic it waits for";
     case "takeOffHold": return "Let Autopilot start this epic in its turn";
     case "showPlaces": return "The sessions that use the places now";
-    case "showPullRequests": return "The open pull requests";
     case "limits": return "Project Settings ▸ Policy: how many sessions may run and stay";
     case "machineUse": return "What uses this machine now";
     case "openFixMain": return "The Fix main session, which makes main green again";
     case "openRun": return "Main's newest failed run";
-    case "turnOn": return "Project Settings ▸ Autopilot: start every epic, not only high priority";
+    case "turnOn": return "Set Autopilot to On";
     case "resume": return resumeHelp;
     case "lastLead": return "The last lead Autopilot started for this epic";
     case "openLead": return leadHelp;
@@ -465,10 +461,8 @@ export function reasonFixes(why: string, ref: string | undefined, blocker?: stri
     return [];
   }
   if (why.startsWith("capacity")) return [{ kind: "machineUse" }];
-  // A log line's reason may carry a count: "limit open-prs (7 of 7)".
   if (why.startsWith(onHold)) return ref ? [{ kind: "takeOffHold", ref }] : [];
   if (why.startsWith(limitRunning)) return [{ kind: "showPlaces" }, { kind: "limits" }];
-  if (why.startsWith(limitPRs)) return [{ kind: "showPullRequests" }, { kind: "limits" }];
   if (why.startsWith(modeHigh)) return [{ kind: "turnOn" }];
   if (why.startsWith(leadStopping)) {
     const out: Fix[] = [];
@@ -583,6 +577,6 @@ export function workTime(seconds: number): string {
 
 // Show places (#8278)
 
-export const placesTitle = "Places working";
-export const noPlaces = "No session started by a session runs now.";
-export const placesHead = (room: AutopilotRoom) => `${room.working} of ${room.mostWorking} places working`;
+export const placesTitle = "Project session totals unavailable";
+export const noPlaces = "No sessions are working.";
+export const placesHead = (room: AutopilotRoom) => sessionPlaces(room) ?? placesTitle;

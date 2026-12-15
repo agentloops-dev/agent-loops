@@ -149,7 +149,7 @@ struct TurnView: View, Equatable {
                         // "Try Again" on the approved design (#8643, #8743).
                         RecordLine(detail: sharpened ? "Failed: these steps did not load." : "These steps did not load.",
                                    tone: sharpened ? .failure : .plain,
-                                   action: StripButton(title: sharpened ? "Try Again" : "Retry") { Task { await fetch() } })
+                                   action: StripButton(title: "Try Again") { Task { await fetch() } })
                     } else if waiting {
                         ProgressView().controlSize(.small)
                     } else {
@@ -385,7 +385,7 @@ private struct EntryRow: View {
     let entry: TranscriptEntry
 
     var body: some View {
-        rows.modifier(FindLit(id: entry.id, lights: sharpened && entry.isMessage))
+        rows.findLit(id: entry.id, lights: sharpened && entry.isMessage)
     }
 
     @ViewBuilder

@@ -4,7 +4,6 @@ import Foundation
 import Observation
 import SwiftUI
 import UIKit
-import WidgetKit
 
 /// The remote's state, part of `RemoteModel` (#5383): see `RemoteModel.swift`.
 extension RemoteModel {
@@ -104,6 +103,8 @@ extension RemoteModel {
             await running.value
             return
         }
+        sessionsSnapshot = .loading
+        publishProjectAttention()
         let running = Task { await runCatchUp() }
         catchingUp = running
         await running.value
@@ -112,6 +113,7 @@ extension RemoteModel {
 
     func runCatchUp() async {
         let began = ContinuousClock.now
+        let projectAtStart = shownProject
         let plan = parts.plan(chat: selection)
         // The snapshot carries the parts on screen, the disk and the store notes (#884):
         // one round trip through the relay, not one a part. A host that predates that
@@ -119,7 +121,10 @@ extension RemoteModel {
         var carried: DaemonAPI.CatchUpSnapshot?
         for step in plan.steps {
             switch step {
-            case .snapshot: carried = await refreshSnapshot(with: plan.parts)
+            case .snapshot:
+                carried = await refreshSnapshot(with: plan.parts)
+                if carried != nil { sessionsLastRead = Date() }
+                sessionsSnapshot = carried == nil ? .failed : .ready
             case .chat: await loadTranscript()
             case .part(let part):
                 if carried?.carried.contains(part) != true { await load(part) }
@@ -139,7 +144,8 @@ extension RemoteModel {
         // Once the counts have landed, so the widget's number is this refresh's number.
         // Against the file, not the last write: a push may have laid a guess over it (#1046).
         lastPublished = nil
-        publishAttention()
+        publishAttention(includingProject: projectAtStart == nil || projectAtStart == shownProject)
+        syncLiveActivityProject()
         liveActivities.settle(with: work)
         if let pendingOpen { open(pendingOpen) }
         // The Achievements page (#4116), on the iPad's empty detail as well as its row.
@@ -168,6 +174,7 @@ extension RemoteModel {
             // Only what changed since the point held (#4794): the last catch-up's, or the copy's
             // at launch. A host that cannot say what changed since then sends the first page.
             var asked = DaemonAPI.CatchUpRequest.firstPage
+            asked.project = ProjectPick.wireProject(shownProject)
             asked.changedSince = work.listPoint(of: .mac)
             snapshot = try await client.catchUp(.init(agents: asked, parts: CatchUpPart.allCases.filter(parts.contains)))
         } catch {
@@ -201,7 +208,7 @@ extension RemoteModel {
             work.replaceMCPHealth(leases.health)
         }
         await refreshRequests()
-        if let selectedFolder { await fillFolder(selectedFolder) }
+        for folder in shownFolders where folder.host == .mac { await fillFolder(folder.key.folder) }
         return snapshot
     }
 
@@ -265,6 +272,7 @@ extension RemoteModel {
                 // A silent push is best effort, so a need that moved while the app was
                 // shut may have been missed; the model is now as true as it can be.
                 publishAttention()
+                syncLiveActivityProject()
                 liveActivities.settle(with: work)
             }
         } else {
@@ -300,6 +308,7 @@ extension RemoteModel {
         }
         subscribeOnce()
         await sendPushToken()
+        syncLiveActivityProject()
         liveActivities.sayTokens()
     }
 
@@ -328,11 +337,12 @@ extension RemoteModel {
     /// `clients/setActivityToken` (#1744): a Live Activity's push token, to the control plane
     /// only, so it can update the activity while this app is not running; nil when it ended.
     /// A Mac's own daemon does not know the method; the app's own updates go on.
-    func sendActivityToken(_ agentID: UUID, _ token: Data?, _ startedAt: Date) async {
+    func sendActivityToken(_ agentID: UUID, _ token: Data?, _ startedAt: Date,
+                           project: ProjectWindowKey?) async {
         do {
             try await client.call(DaemonAPI.Method.clientsSetActivityToken,
                                   DaemonAPI.ActivityToken(agentID: agentID, token: token, environment: .ofThisBuild,
-                                                          startedAt: startedAt))
+                                                          startedAt: startedAt, project: ProjectPick.wireProject(project)))
             note("live activity: token for \(agentID) \(token == nil ? "taken back" : "given") to the control plane")
         } catch {
             note("live activity: the token for \(agentID) was not taken: \(error)")
@@ -413,11 +423,10 @@ extension RemoteModel {
         }
     }
 
-    /// A push wrote the file: the widget and the badge show what it wrote.
+    /// A push wrote the device badge file.
     func shownFromAPush(_ written: AttentionSnapshot) {
         lastPublished = nil
         notifier.setBadgeCount(written.total)
-        WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
     }
 
     /// Ask for the next background refresh, a quarter of an hour on at the soonest: the

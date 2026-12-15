@@ -14,6 +14,7 @@ public enum AgentWrite: Sendable, Hashable {
     case rename(String)
     case labels(add: [String], remove: [String])
     case mute(Bool)
+    case unread(Bool)
     /// A queued prompt sent into the running turn, by its id.
     case sendNow(UUID)
     /// A queued session started at once (#5156): drawn as starting.
@@ -34,6 +35,7 @@ public enum AgentWrite: Sendable, Hashable {
         case .rename: return "rename"
         case .labels: return "change the labels"
         case .mute(let muted): return muted ? "mute" : "unmute"
+        case .unread(let unread): return unread ? "mark as unread" : "mark as read"
         case .sendNow: return "send now"
         case .startNow: return "start it now"
         case .move(let target): return target == nil ? "cancel the move" : "move"
@@ -93,6 +95,9 @@ public enum AgentWrite: Sendable, Hashable {
             }
         case .mute(let muted):
             agent.isMuted = muted
+        case .unread(let unread):
+            agent.isUnread = unread
+            if !unread { agent.fileToSee = nil }
         case .sendNow(let promptID):
             agent.queuedPrompts.removeAll { $0.id == promptID }
         case .startNow:
@@ -123,6 +128,7 @@ public enum AgentWrite: Sendable, Hashable {
             return add.allSatisfy { held.contains(SessionLabelPolicy.key($0)) }
                 && remove.allSatisfy { !held.contains(SessionLabelPolicy.key($0)) }
         case .mute(let muted): return agent.isMuted == muted
+        case .unread(let unread): return agent.isUnread == unread && (unread || agent.fileToSee == nil)
         case .sendNow(let promptID): return !agent.queuedPrompts.contains { $0.id == promptID }
         case .startNow: return agent.state != .queued
         case .move(let target):

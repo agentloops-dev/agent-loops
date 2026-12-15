@@ -12,8 +12,6 @@ something particular done.
 
 - [Set up Dragon Rider on this Mac](set-up-on-this-mac.md): install Dragon Rider, which runs your
   agents and the control plane here and pairs its window by itself.
-- [Build your first app](build-your-first-app.md): type an idea the first time you open
-  Dragon Rider, and an agent takes you to the first deploy of an iPhone app or a web service.
 - [Connect a window or phone](connect-a-window-or-phone.md): pair another Mac, an iPhone,
   an iPad or a browser, connect this Mac to another control plane, and forget a client.
 - [Use Dragon Rider in a browser](use-agents-in-a-browser.md): open Dragon Rider in Safari or Chrome on

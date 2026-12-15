@@ -130,7 +130,11 @@ public extension DaemonAPI {
         public var environment: PushToken.Environment
         public var startedAt: Date
 
-        public init(agentID: UUID, token: Data?, environment: PushToken.Environment, startedAt: Date) {
+        public var project: String?
+
+        public init(agentID: UUID, token: Data?, environment: PushToken.Environment, startedAt: Date,
+                    project: String? = nil) {
+            self.project = project
             self.agentID = agentID
             self.token = token.map { $0.map { String(format: "%02x", $0) }.joined() }
             self.environment = environment
@@ -374,6 +378,10 @@ public extension DaemonAPI {
         public var autoLabels: [String]?
         /// What it does (#6609): `agents`, `control` or both; nil from an older control plane, which means agents.
         public var roles: [String]?
+        public var needsProject: Bool {
+            guard let roles, !roles.isEmpty else { return true }
+            return roles.contains("agents")
+        }
         /// The control plane's count of host notes when it read this row (#9035), and the run
         /// that counted it: `HostRowNotes` keeps the newest. Nil from an older control plane.
         public var seq: Int?
@@ -441,11 +449,13 @@ public extension DaemonAPI {
         public var cursor: String?
         public var group: String?
         public var environment: MachineEnvironment?
+        /// Only the machines with a folder in this project (#9461): a project's window.
+        public var project: String?
 
         public init(query: String? = nil, state: String? = nil, labels: [String]? = nil, provider: String? = nil,
                     os: String? = nil, arch: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil,
                     cursor: String? = nil,
-                    group: String? = nil, environment: MachineEnvironment? = nil) {
+                    group: String? = nil, environment: MachineEnvironment? = nil, project: String? = nil) {
             self.query = query
             self.state = state
             self.labels = labels
@@ -458,6 +468,7 @@ public extension DaemonAPI {
             self.cursor = cursor
             self.group = group
             self.environment = environment
+            self.project = project
         }
     }
 

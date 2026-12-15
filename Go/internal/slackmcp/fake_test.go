@@ -1,6 +1,7 @@
 package slackmcp
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -11,8 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gorilla/websocket"
-	"github.com/slack-go/slack"
+	"github.com/coder/chat/adapters/slack/slackapi"
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 )
 
 // fakeSlack is Slack's Web API and its Socket Mode, on this machine: enough for the tools
@@ -44,19 +46,32 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		"users.info":       map[string]any{"ok": true, "user": map[string]any{"id": "U2", "name": "sam", "profile": map[string]any{"display_name": "Sam", "email": "Sam@Example.com"}}},
 		"chat.postMessage": map[string]any{"ok": true, "channel": "C1", "ts": "1762300000.000100"},
 	}}
-	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/socket" {
-			conn, err := upgrader.Upgrade(w, r, nil)
+			conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 			if err != nil {
 				return
 			}
-			defer conn.Close()
+			defer func() { _ = conn.CloseNow() }()
 			f.serveSocket(conn)
 			return
 		}
 		method := strings.TrimPrefix(r.URL.Path, "/api/")
 		_ = r.ParseForm()
+		if r.Header.Get("Content-Type") == "application/json" {
+			var body map[string]json.RawMessage
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			for key, raw := range body {
+				var value string
+				if json.Unmarshal(raw, &value) != nil {
+					value = string(raw)
+				}
+				r.Form.Set(key, value)
+			}
+		}
 		f.mu.Lock()
 		f.calls[method] = append(f.calls[method], r.Form)
 		answer, ok := f.answers[method]
@@ -78,11 +93,16 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 }
 
 func (f *fakeSlack) serveSocket(conn *websocket.Conn) {
-	_ = conn.WriteJSON(map[string]any{"type": "hello", "num_connections": 1,
-		"connection_info": map[string]any{"app_id": "A1"}, "debug_info": map[string]any{"host": "fake"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := wsjson.Write(ctx, conn, map[string]any{"type": "hello", "num_connections": 1,
+		"connection_info": map[string]any{"app_id": "A1"}, "debug_info": map[string]any{"host": "fake"}}); err != nil {
+		return
+	}
 	go func() {
+		defer cancel()
 		for {
-			_, data, err := conn.ReadMessage()
+			_, data, err := conn.Read(ctx)
 			if err != nil {
 				return
 			}
@@ -96,9 +116,14 @@ func (f *fakeSlack) serveSocket(conn *websocket.Conn) {
 			}
 		}
 	}()
-	for e := range f.envelopes {
-		if conn.WriteJSON(e) != nil {
+	for {
+		select {
+		case <-ctx.Done():
 			return
+		case e, ok := <-f.envelopes:
+			if !ok || wsjson.Write(ctx, conn, e) != nil {
+				return
+			}
 		}
 	}
 }
@@ -122,7 +147,7 @@ func (f *fakeSlack) acked() []string {
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func mustClient(t *testing.T, w *Workspace) *slack.Client {
+func mustClient(t *testing.T, w *Workspace) *slackapi.Client {
 	t.Helper()
 	api, err := w.client()
 	if err != nil {

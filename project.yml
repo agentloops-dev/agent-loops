@@ -698,7 +698,7 @@ targets:
   # The Mac's test bundle (#8629): the component gallery's snapshot tests, hosted by the app
   # (Debug only; HostEntry starts a bare app when XCTest hosts it, GalleryTestHost), so the
   # gallery draws with the app's own fonts and icons. The stored pictures are in
-  # App/Tests/Gallery/Snapshots, a design-system path (design/review-paths.txt).
+  # App/Tests/Gallery/Snapshots.
   AgentsHostTests:
     type: bundle.unit-test
     supportedDestinations: [macOS]

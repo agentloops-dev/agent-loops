@@ -103,7 +103,7 @@ struct PinnedViewPage: View {
         } else if let problem {
             VStack(alignment: .leading, spacing: 8) {
                 Text(problem).appText(.supporting).foregroundStyle(.secondary)
-                Button("Retry") { attempt += 1 }.buttonStyle(.paper)
+                Button("Try Again") { attempt += 1 }.buttonStyle(.paper)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(24)

@@ -16,6 +16,7 @@ public enum Capability {
     public static let agentsSaid1 = "agents.said/1"
     public static let agentsStartNow1 = "agents.start-now/1"
     public static let agents1 = "agents/1"
+    public static let agents2 = "agents/2"
     public static let approvals1 = "approvals/1"
     public static let artifact1 = "artifact/1"
     public static let artifactsAgent1 = "artifacts.agent/1"
@@ -32,7 +33,8 @@ public enum Capability {
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
-    public static let autopilot1 = "autopilot/1"
+    public static let autopilotLeadPlacement1 = "autopilot.lead-placement/1"
+    public static let autopilot2 = "autopilot/2"
     public static let backupsStore1 = "backups.store/1"
     public static let backups1 = "backups/1"
     public static let bots1 = "bots/1"
@@ -79,6 +81,7 @@ public enum Capability {
     public static let deploysCopy1 = "deploys.copy/1"
     public static let deploysDelivery1 = "deploys.delivery/1"
     public static let deploysRead1 = "deploys.read/1"
+    public static let deploysRerun1 = "deploys.rerun/1"
     public static let deploysTargets1 = "deploys.targets/1"
     public static let device1 = "device/1"
     public static let devices1 = "devices/1"
@@ -98,7 +101,6 @@ public enum Capability {
     public static let filesComplete1 = "files.complete/1"
     public static let filesDiagnostics1 = "files.diagnostics/1"
     public static let files1 = "files/1"
-    public static let firstBuild1 = "first-build/1"
     public static let folder1 = "folder/1"
     public static let foldersNotCommitted1 = "folders.not-committed/1"
     public static let foldersSeed1 = "folders.seed/1"
@@ -110,6 +112,7 @@ public enum Capability {
     public static let folders1 = "folders/1"
     public static let forgeSync1 = "forge-sync/1"
     public static let forgeWrite1 = "forge-write/1"
+    public static let forgeWrite2 = "forge-write/2"
     public static let forgeAssign1 = "forge.assign/1"
     public static let forgeBoards1 = "forge.boards/1"
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
@@ -187,6 +190,8 @@ public enum Capability {
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
+    public static let machinesMapLocal1 = "machines-map.local/1"
+    public static let machinesMap1 = "machines-map/1"
     public static let machinesAll1 = "machines.all/1"
     public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
@@ -275,7 +280,7 @@ public enum Capability {
     public static let sessionsMoveResolve1 = "sessions.move-resolve/1"
     public static let sessionsMove1 = "sessions.move/1"
     public static let sessionsMoving1 = "sessions.moving/1"
-    public static let sessionsOnMachine1 = "sessions.on-machine/1"
+    public static let sessionsOnMachine2 = "sessions.on-machine/2"
     public static let sessionsProject1 = "sessions.project/1"
     public static let sessions1 = "sessions/1"
     public static let shell1 = "shell/1"
@@ -289,6 +294,7 @@ public enum Capability {
     public static let storesSizes1 = "stores.sizes/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
+    public static let usageProject1 = "usage-project/1"
     public static let usageSpend1 = "usage-spend/1"
     public static let usage1 = "usage/1"
     public static let user1 = "user/1"
@@ -360,11 +366,12 @@ public enum Capability {
         "agents/setMuted": "mute/1",
         "agents/setOption": "agents/1",
         "agents/setParent": "agents.parent/1",
-        "agents/setPriority": "agents/1",
+        "agents/setPriority": "agents/2",
         "agents/setRefs": "agents.refs/1",
         "agents/setSandbox": "agents/1",
         "agents/setUnread": "agents/1",
-        "agents/start": "agents/1",
+        "agents/start": "agents/2",
+        "agents/startAutopilotLead": "autopilot.lead-placement/1",
         "agents/startNow": "agents.start-now/1",
         "agents/stop": "agents/1",
         "agents/stopBackground": "agents/1",
@@ -383,10 +390,10 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
-        "autopilot/log": "autopilot/1",
-        "autopilot/resume": "autopilot/1",
-        "autopilot/set": "autopilot/1",
-        "autopilot/status": "autopilot/1",
+        "autopilot/log": "autopilot/2",
+        "autopilot/resume": "autopilot/2",
+        "autopilot/set": "autopilot/2",
+        "autopilot/status": "autopilot/2",
         "backups/configure": "backups/1",
         "backups/make": "backups/1",
         "backups/restore": "backups/1",
@@ -442,6 +449,7 @@ public enum Capability {
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
         "deploys/delivery": "deploys.delivery/1",
+        "deploys/rerun": "deploys.rerun/1",
         "deploys/targets": "deploys.targets/1",
         "desktopControl/resume": "host.desktop-control/1",
         "desktopControl/set": "host.desktop-control/1",
@@ -476,7 +484,6 @@ public enum Capability {
         "files/unwatch": "files/1",
         "files/watch": "files/1",
         "files/write": "files/1",
-        "firstBuild/start": "first-build/1",
         "folders/add": "folders/1",
         "folders/archive": "folders/1",
         "folders/bringBack": "folders/1",
@@ -531,7 +538,7 @@ public enum Capability {
         "forge/merge": "forge-write/1",
         "forge/next": "forge.next/2",
         "forge/plan": "forge/1",
-        "forge/priority": "forge-write/1",
+        "forge/priority": "forge-write/2",
         "forge/pull": "forge/1",
         "forge/pulls": "forge/1",
         "forge/ready": "forge.ready/1",
@@ -559,6 +566,7 @@ public enum Capability {
         "mac/open": "mac/1",
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
+        "machine/map": "machines-map.local/1",
         "machine/usage": "machine.usage/1",
         "mailbox/carry": "mailbox/1",
         "marketplaces/add": "marketplaces/1",
@@ -738,6 +746,7 @@ public enum Capability {
         "surface/identify": "surface/1",
         "time/history": "time/1",
         "usage/history": "usage/1",
+        "usage/project": "usage-project/1",
         "usage/spend": "usage-spend/1",
         "velocity/history": "velocity/1",
         "views/call": "views/1",
@@ -952,6 +961,7 @@ public enum Capability {
         "machine/lockJoin": "host.lock/2",
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
+        "machine/mapReport": "machines-map/1",
         "machine/offerSecret": "machine.agent-secrets/1",
         "machine/orgRouteCheck": "host.org-routes/2",
         "machine/orgRoutesAgain": "host.org-routes/2",
@@ -1000,6 +1010,7 @@ public enum Capability {
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",
+        "machines/map": "machines-map/1",
         "machines/previewStart": "auto-machine/1",
         "machines/projectFolders": "sessions.project/1",
         "machines/projectSessions": "sessions.project/1",
@@ -1014,8 +1025,9 @@ public enum Capability {
         "machines/setupDeliver": "machines.setup-deliver/1",
         "machines/sshHosts": "machines/1",
         "machines/start": "machines/1",
+        "machines/startAutopilotLead": "autopilot.lead-placement/1",
         "machines/startEnroll": "machines/1",
-        "machines/startSession": "sessions.on-machine/1",
+        "machines/startSession": "sessions.on-machine/2",
         "machines/stop": "machines/1",
         "machines/unlink": "machines/1",
         "machines/update": "machines/1",
@@ -1290,8 +1302,10 @@ public enum Capability {
         "connectors/codespaces",
         "connectors/setup",
         "connectors/setup/skip",
+        "cycletime/history",
         "deploys/delivery",
         "deploys/deliveryAll",
+        "deploys/targets",
         "desktopControl/resume",
         "desktopControl/takeOver",
         "docs/list",
@@ -1411,6 +1425,7 @@ public enum Capability {
         "messages/markAllRead",
         "messages/read",
         "messages/reply",
+        "multiplier/state",
         "options/remembered",
         "permissions/answer",
         "permissions/pending",
@@ -1472,6 +1487,7 @@ public enum Capability {
         "skills/list",
         "skills/remove",
         "skills/update-preview",
+        "velocity/history",
         "views/call",
         "views/context",
         "views/log",

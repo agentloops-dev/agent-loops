@@ -134,7 +134,7 @@
       "need": "A form or a choice over the window.",
       "states": ["open", "busy", "failed", "warning"],
       "tier": "core",
-      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. The Remote uses its platform sheet sizes."},
+      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. On iPhone and iPad (#9234), the platform's sheet: an inline title, Cancel top left and the primary top right (`primary:` with `PaperSheetPrimary`), the note and the link at the foot, and `size:` (`PaperSheetSize`): `question` opens at the medium detent, `form` and `wide` at the large one, a form sheet of 520 or 640 on iPad. A Remote sheet with a bar of its own takes `.paperSheet(_:)` for the same detents and widths."},
       "web": {"symbol": "dialog", "file": "Web/src/styles/sheets.css", "note": "The shared web dialog styles."}
     },
     {
@@ -221,16 +221,16 @@
       "name": "Stored file preview",
       "need": "A file that the project keeps.",
       "states": ["document", "image", "PDF", "text", "other"],
-      "tier": "mac+web",
-      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats."},
-      "web": {"note": "See #5958 for the Mac preview. The web preview is #8790."}
+      "tier": "core",
+      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac and Remote, the document and image views, system PDF view, and selectable text. For other formats, it shows a message that tells the user to save the file."},
+      "web": {"note": "The web preview is #8790."}
     },
     {
       "name": "Settings section",
       "need": "A group of settings with a heading, on a settings page.",
       "states": ["normal"],
       "tier": "mac",
-      "apple": {"symbol": "PaperSettingsSection", "file": "Shared/UI/PaperSettings.swift", "note": "In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. Mac first: the tier goes to Core in the port epic of #8718."},
+      "apple": {"symbol": "PaperSettingsSection", "file": "Shared/UI/PaperSettings.swift", "note": "In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. The Remote draws it too (#9235): inset groups in a large-detent sheet, rows at the touch height. The tier stays Mac until the web has one (the port epic of #8718)."},
       "web": {"note": "Not yet: the port epic of #8718."}
     },
     {
@@ -238,7 +238,7 @@
       "need": "One setting: the label on the left, a help line under it, the control on the right.",
       "states": ["off", "on", "focused", "locked", "saving", "failed", "checkbox", "radio group", "segmented"],
       "tier": "mac",
-      "apple": {"symbol": "PaperSettingsRow", "file": "Shared/UI/PaperSettings.swift", "note": "A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). Mac first: the tier goes to Core in the port epic of #8718."},
+      "apple": {"symbol": "PaperSettingsRow", "file": "Shared/UI/PaperSettings.swift", "note": "A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). `PaperSettingsLink(label, icon:, help:, value:, state:)` for a row that opens a page: the words, a short value and a chevron (#9235). On iPhone and iPad (#9235), the row is 44 high, a checkbox is a ticked `square` and a radio group is a menu. The tier stays Mac until the web has one (the port epic of #8718)."},
       "web": {"note": "Not yet: the port epic of #8718."}
     },
     {
@@ -262,7 +262,7 @@
       "need": "Where a new session in a project's window starts (#8746): the folder pill, and its list of the project's folders and the machines that have them.",
       "states": ["one place", "pill", "narrow", "open"],
       "tier": "mac",
-      "apple": {"symbol": "StartInList", "file": "Shared/UI/Chat/StartInPicker.swift", "note": "Behind `chat-sharpened`: `StartInPillLabel` in the prompt bar's tools, `StartInList` in its popover (⌃⌘P). The App's `StartInPill` gives them the window's project; `StartIn` (AgentsKitCore) groups the folders and says the words."},
+      "apple": {"symbol": "StartInList", "file": "Shared/UI/Chat/StartInPicker.swift", "note": "`StartInPillLabel` in the prompt bar's tools, `StartInList` in its popover (⌃⌘P). The App's `StartInPill` gives them the window's project; `StartIn` (AgentsKitCore) groups the folders and says the words."},
       "web": {"note": "Not yet: the port epic of #8741."}
     },
     {
@@ -270,8 +270,64 @@
       "need": "A tool call, its result, a diff or a plan in the chat, on the approved design (#8582).",
       "states": ["tool run", "failed call", "result well", "diff", "plan"],
       "tier": "mac",
-      "apple": {"symbol": "ResultWell", "file": "Shared/UI/Chat/ChatLineViews.swift", "note": "Behind `chat-sharpened` (#8743): a run's counts by kind and \"Failed:\" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`."},
+      "apple": {"symbol": "ResultWell", "file": "Shared/UI/Chat/ChatLineViews.swift", "note": "On the Mac (#8743): a run's counts by kind and \"Failed:\" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`."},
       "web": {"note": "Not yet: the port epic of #8741."}
+    },
+    {
+      "name": "Stat tile",
+      "need": "One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail.",
+      "states": ["one line", "two across"],
+      "tier": "mac",
+      "apple": {"symbol": "StatTile", "file": "Shared/UI/PageFigures.swift", "note": "`StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. On Remote, Reports use one column at accessibility sizes."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Bar chart",
+      "need": "The one bar chart shape on a page (#8770): one series over days, weeks or items.",
+      "states": ["average", "P85", "tip", "table", "picked"],
+      "tier": "mac",
+      "apple": {"symbol": "BarChart", "file": "Shared/UI/PageFigures.swift", "note": "`BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. With `selection:` a click picks a bar, drawn with an accent outline, so the page's tiles can show it (#8773); a second click puts it down. On Remote, tap a bar to select it and show its tip. Show as Table is a button."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Report project chip",
+      "need": "The window's project, locked, first in a report's filter bar (#8588, #8773): the report counts only that project.",
+      "states": ["locked"],
+      "tier": "mac",
+      "apple": {"symbol": "ReportProjectChip", "file": "Shared/UI/ReportParts.swift", "note": "`ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. On Remote, choose another project from the project menu."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Project achievement card",
+      "need": "One achievement in a project report (#8773, #9264).",
+      "states": ["earned", "unearned"],
+      "tier": "mac",
+      "apple": {"symbol": "ProjectAchievementCard", "file": "Shared/UI/Achievements/ProjectAchievementCard.swift", "note": "Shows the earned date or how to earn the achievement. Remote uses one column on iPhone and at accessibility sizes."},
+      "web": {"note": "Not yet: the web port of #8769."}
+    },
+    {
+      "name": "Stacked bar chart",
+      "need": "A total made of up to 3 parts over days or hours (#8772): the Tokens chart of Reports ▸ Cost (Input, Output, Cache writes).",
+      "states": ["legend", "tip", "table"],
+      "tier": "mac",
+      "apple": {"symbol": "StackedBarChart", "file": "Shared/UI/PageFigures.swift", "note": "`StackedBarChart(StackedBarSeries)`: `chart.1`–`chart.3` stacked, a 2 pt gap, `radius.bar`, a legend above (`chart.3` is under 3:1 on light paper), a tip with each part, ← → between bars, and Show as Table (⌥⌘T while it has focus). No rule. One VoiceOver element with a summary; each part a child."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Allowance meter",
+      "need": "How much of an allowance is used and what is left (#8770): a plan window, a daily limit.",
+      "states": ["normal", "nearly out", "out", "beside"],
+      "tier": "mac",
+      "apple": {"symbol": "AllowanceMeter", "file": "Shared/UI/PageFigures.swift", "note": "`AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. The name is above its meter, or beside it when the window says it is 860 pt or wider (`windowIsNarrow`, #8775)."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Page states",
+      "need": "The states of every page (#8775): Machines, Reports and Status. The first load, a refresh, an offline machine, empty.",
+      "states": ["first load rows", "first load tiles", "first load bars", "updating", "offline machine", "empty"],
+      "tier": "mac",
+      "apple": {"symbol": "PageFirstLoad", "file": "Shared/UI/PageStates.swift", "note": "`PageFirstLoad(.rows | .tiles(n) | .bars, reading:)`: the shape of what comes, with \"Reading 7 of 12 machines…\". `PageUpdating(machines:)`: the rows or bars stay, \"Updating…\". A failed update is `ChartReadFailureBanner` (Try Again, the last values with their age, no rail badge). `MissingMachinesStrip`: a warning strip, \"Without gpu-01: it is offline. The chart has 3 of 4 machines.\" `PageEmpty`: an icon of 28, a title, one line, at most one action. Words in `PageStateWords` (AgentsKitCore). Remote Reports use the first-load shapes, updating, Try Again, empty and offline states."},
+      "web": {"note": "Not yet: the port epic of #8769."}
     }
   ],
   "lint": {

@@ -47,10 +47,10 @@ func unpackRelease(t *testing.T, program, page string) string {
 	put(dist, "MANIFEST", manifest)
 	tarball := filepath.Join(out, "release.tar.gz")
 	script := filepath.Join("..", "..", "..", "scripts", "release-linux-tarball.sh")
-	if b, err := exec.Command("sh", script, servers, dist, releaseArch(), tarball).CombinedOutput(); err != nil {
+	if b, err := exec.CommandContext(t.Context(), "sh", script, servers, dist, releaseArch(), tarball).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
-	if b, err := exec.Command("tar", "-xzf", tarball, "-C", out).CombinedOutput(); err != nil {
+	if b, err := exec.CommandContext(t.Context(), "tar", "-xzf", tarball, "-C", out).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
 	return filepath.Join(out, "agentsd-linux-"+releaseArch())

@@ -23,7 +23,7 @@ export function showsControlPlaneMachine(store: Store): boolean {
 /** The machine runs a copy of the control plane now, and the person sees it as one. */
 export function runsControlPlane(store: Store, host: string): boolean {
   const rows = store.hosts.value;
-  return showsControlPlaneMachine(store) && cp.runsCopy(rows.find((h) => h.id === host), rows);
+  return showsControlPlaneMachine(store) && cp.showsCopy(rows.find((h) => h.id === host), rows);
 }
 
 /** The machine runs only the control plane: its row and page are the control plane's. */

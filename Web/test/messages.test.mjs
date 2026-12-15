@@ -125,3 +125,26 @@ test("a conversation's page keeps its row while the list is read again (#7096)",
   assert.equal(m.shownRow(undefined, a, "slack:C2", true), undefined, "never another conversation's row");
   assert.equal(m.shownRow(undefined, undefined, "slack:C1", true), undefined);
 });
+
+test("Web Messages drops the first loaded page when it loads an eleventh page (#9476)", () => {
+  let pages = [];
+  for (let n = 1; n <= 12; n++) {
+    pages = m.keepConversationPage(pages, {
+      conversations: [
+        { machine: "a", machineName: "Mac", conversation: item("slack", `a${n}`) },
+        ...(n % 2 === 0 ? [{ machine: "b", machineName: "Box", conversation: item("slack", `b${n}`) }] : []),
+      ],
+      errors: n === 1 ? [{ machine: "a", machineName: "Mac", error: { server: "email", folder: "f", message: "down" } }] : [],
+      unreached: [],
+      notAsked: 0,
+      cursor: `after-${n}`,
+    });
+    assert.equal(pages.length, Math.min(n, 10));
+  }
+  const lists = pages.reduce((into, page) => m.hostConversationsOf(page, into), []);
+  assert.deepEqual(lists[0].conversations.map((c) => c.conversation.id),
+    ["a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12"]);
+  assert.deepEqual(lists[1].conversations.map((c) => c.conversation.id), ["b4", "b6", "b8", "b10", "b12"]);
+  assert.deepEqual(lists[0].errors, []);
+  assert.equal(pages.at(-1).cursor, "after-12");
+});

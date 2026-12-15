@@ -36,6 +36,10 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
+    /// At accessibility text sizes the heading and asker can wrap (#9232, #9261).
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Only the title line (#9332): the Mac's Needs you cards during a search.
+    @Environment(\.askCardTitleOnly) private var titleOnly
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -59,7 +63,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
     }
 
-    /// Today's look, on the Remote until the port epic of #8718.
+    /// Today's look, drawn nowhere since #9232; it goes in a later child of epic #9231.
     private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
@@ -143,6 +147,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         Group {
             if case .answeredElsewhere(let line) = answer {
                 AskSettledLine(line: line, onSettled: onSettled)
+            } else if titleOnly {
+                sharpTitleLine
             } else {
                 VStack(alignment: .leading, spacing: compact ? Paper.Space.s : Paper.Space.m) {
                     sharpHead
@@ -209,16 +215,34 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 Text((try? AttributedString(markdown: title)) ?? AttributedString(title))
                     .appText(compact ? .supporting : .reading).fontWeight(.semibold)
                     .foregroundStyle(Paper.ink)
-                    .lineLimit(compact ? 2 : nil)
+                    .lineLimit(compact && !typeSize.isAccessibilitySize ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
                 if let asker {
                     Text(asker)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The card folded to its title line (#9332): the icon and the title, one line, no asker,
+    /// body or foot. The foot's actions stay VoiceOver actions.
+    private var sharpTitleLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            Image(icon: icon)
+                .frame(width: 16, height: 16)
+                .tinted(iconTint)
+                .foregroundStyle(Paper.secondary)
+                .accessibilityHidden(true)
+            Text((try? AttributedString(markdown: title)) ?? AttributedString(title))
+                .appText(.supporting).fontWeight(.semibold)
+                .foregroundStyle(Paper.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -241,8 +265,25 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                     .fixedSize()
                 }
             }
-        // Under 480 pt (the sidebar, a narrow chat, a large text size) the buttons go under
-        // the links.
+        #if os(iOS)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Paper.Space.s) {
+                links.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: Paper.Space.s)
+                if let accessory { accessory }
+                HStack(spacing: Paper.Space.s) { buttons }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .disabled(answering != nil)
+            }
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                links.frame(maxWidth: .infinity, alignment: .leading)
+                if let accessory { accessory }
+                VStack(spacing: Paper.Space.s) { buttons }
+                    .environment(\.askButtonsFillWidth, true)
+                    .disabled(answering != nil)
+            }
+        }
+        #else
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Paper.Space.s) {
                 links
@@ -256,6 +297,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 HStack(spacing: Paper.Space.s) { buttons }.disabled(answering != nil)
             }
         }
+        #endif
     }
 
     private var answering: String? {
@@ -282,6 +324,14 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Ask cards show only their title line (#9332): the Mac's Needs you cards while the
+    /// rail's search is on, so the matches are not under them.
+    @Entry var askCardTitleOnly = false
+    /// The labels in an Ask foot fill their buttons when it stacks on the Remote.
+    @Entry var askButtonsFillWidth = false
+}
+
 extension AskCard {
     /// This card as an Ask or a Notice (#8581).
     func askKind(_ kind: AskCardKind) -> Self {
@@ -304,6 +354,62 @@ extension AskCard {
         var card = self
         card.voiceOverActions = actions
         return card
+    }
+}
+
+/// A card keeps its fields and shows the failed action with “Again”.
+struct AskAnswerAttempt {
+    private(set) var card = AskCardAnswer.loaded
+    private var attempted: String?
+
+    var isSending: Bool {
+        if case .answering = card { return true }
+        return false
+    }
+
+    mutating func begin(_ id: String, verb: String) -> Bool {
+        guard !isSending else { return false }
+        attempted = id
+        card = .answering(verb: verb)
+        return true
+    }
+
+    mutating func finish(_ failure: String?) {
+        if let failure { card = .failed(failure) }
+    }
+
+    func title(_ title: String, id: String) -> String {
+        if case .failed = card, attempted == id { return String(localized: "\(title) Again") }
+        return title
+    }
+}
+
+/// Keeps a brief record of asks that leave without a successful answer from this chat.
+struct AskSettlements {
+    private var local: Set<UUID> = []
+    private(set) var lines: [UUID: String] = [:]
+
+    mutating func update(from before: [UUID: String], to after: [UUID: String]) {
+        for (id, title) in before where after[id] == nil {
+            if local.remove(id) == nil { lines[id] = title }
+        }
+        for id in after.keys { lines[id] = nil }
+    }
+
+    mutating func began(_ id: UUID) {
+        local.insert(id)
+    }
+
+    mutating func failed(_ id: UUID, title: String, pending: Bool) {
+        if pending {
+            local.remove(id)
+        } else {
+            lines[id] = title
+        }
+    }
+
+    mutating func dismiss(_ id: UUID) {
+        lines[id] = nil
     }
 }
 
@@ -392,7 +498,7 @@ struct AskCode: View {
 /// An answer made elsewhere (#8581): a green check and one line, for 4 s, then
 /// `onSettled` takes the card away. The seconds wait while the pointer, the focus or
 /// VoiceOver is on it, so a card does not go from under a click.
-private struct AskSettledLine: View {
+struct AskSettledLine: View {
     let line: String
     let onSettled: (@MainActor () -> Void)?
 
@@ -447,6 +553,22 @@ struct AskDecline: View {
     /// Dismiss (#5295; was No, because…, #4039): the card goes with no answer (the wire's
     /// cancel), and the person replies in the prompt. The same word on every client.
     static let dismiss = "Dismiss"
+    /// No thanks: an answer that says no, which the agent reads (#4039).
+    static let noThanks = "No thanks"
+
+    /// What each way out does, as help (#9206): the foot can offer both, and the words alone
+    /// do not say how they differ.
+    static let noThanksHelp = "Tell the agent no. It gets your answer and goes on without one."
+    static let dismissHelp = "Close this card with no answer. Reply to the agent in the prompt."
+
+    /// The help for one of the foot's words, or nil for a word with none.
+    static func help(for title: String) -> String? {
+        switch title {
+        case noThanks: noThanksHelp
+        case dismiss: dismissHelp
+        default: nil
+        }
+    }
 
     let title: String
     let action: () -> Void
@@ -465,6 +587,7 @@ struct AskDecline: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
+        .help(Self.help(for: title) ?? "")
         .onHover { hovering = $0 }
     }
 }

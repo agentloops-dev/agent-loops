@@ -21,6 +21,13 @@ export function hostConversationsOf(got: MessagesConversationsAll, into: HostCon
   return [...by.values()];
 }
 
+const mostConversationPages = 10;
+
+/** Keep the last ten pages in load order. A first read starts with no previous pages. */
+export function keepConversationPage(pages: MessagesConversationsAll[], page: MessagesConversationsAll): MessagesConversationsAll[] {
+  return [...pages.slice(1 - mostConversationPages), page];
+}
+
 export interface HostConversations {
   host: string;
   name: string;
@@ -172,9 +179,15 @@ export function nextRow(rows: MessagesRow[], key: string): MessagesRow | undefin
 export function markedRead(lists: HostConversations[], key?: string): HostConversations[] {
   return lists.map((l) => ({
     ...l,
-    conversations: l.conversations.map((c) => (key === undefined || conversationKey(c.conversation) === key) && c.conversation.unread !== undefined
-      ? { ...c, conversation: { ...c.conversation, unread: 0 } } : c),
+    conversations: l.conversations.map((c) => conversationMarkedRead(c, key)),
   }));
+}
+
+export function conversationMarkedRead(item: MessagesConversation, key?: string): MessagesConversation {
+  if ((key === undefined || conversationKey(item.conversation) === key) && item.conversation.unread !== undefined) {
+    return { ...item, conversation: { ...item.conversation, unread: 0 } };
+  }
+  return item;
 }
 
 /** Whether Mark All as Read has something to do: a loaded row is unread, or a page is still to come. */

@@ -26,7 +26,7 @@ public enum WorkList {
             case .timeline: "Timeline"
             case .goals: "Goals"
             case .lanes: "Lanes"
-            case .next: "Next"
+            case .next: "Autopilot"
             case .autopilot: "Autopilot activity"
             }
         }
@@ -85,8 +85,9 @@ public enum WorkList {
         /// The tracker's own name for its step (a Jira status, #3260), shown in place of `state`.
         public var status: String?
         public var labels: [DaemonAPI.ForgeLabel]
-        /// high, medium or low, from `ForgeItem.priority` (#5690); nil for none.
+        /// The normalized priority level; nil for none.
         public var priority: String?
+        public var priorityName: String?
         /// On hold, from `ForgeItem.onHold` (#5747): Priority puts it below every other row (#6087),
         /// and the row has the On hold chip (#6090).
         public var onHold = false
@@ -152,6 +153,7 @@ public enum WorkList {
                       status: item.status, comments: item.comments, checks: item.checks, review: item.review,
                       stateReason: item.stateReason, avatar: item.authorAvatar, created: item.createdAt, closed: item.closedAt)
             priority = item.priority
+            priorityName = item.priorityName
             onHold = WorkPlan.onHold(item)
         }
 
@@ -266,10 +268,30 @@ public enum WorkList {
             self.name = name
             self.folders = folders
         }
-    }
 
-    /// The Project filter's first choice (#3283), as Work lists everything.
-    public static let allProjects = "All projects"
+        /// The machines the project has a folder on (#8766): its folder keys' hosts.
+        public var hosts: Set<MachineRef> {
+            Set(folders.compactMap { key in key.split(separator: "|", maxSplits: 1).first.map { MachineRef(rawValue: String($0)) } })
+        }
+
+        /// The id a project-scoped call names (#8952, #8766): the project's own; nil for a folder in no project
+        /// (`folder:…`), which no call can name.
+        public var scope: String? { id.hasPrefix("folder:") ? nil : id }
+
+        /// The folder a call names on `host` when the project has no scope (#9434): a folder window's folder
+        /// there, so its calls never go unscoped and act on the whole machine; nil for a project, or a host
+        /// it has no folder on.
+        public func folder(on host: MachineRef) -> String? {
+            guard scope == nil else { return nil }
+            let prefix = "\(host.rawValue)|"
+            return folders.sorted().first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+        }
+
+        /// Whether a machine's folder is one of the project's.
+        public func has(folder: String, on host: MachineRef) -> Bool {
+            folders.contains(WorkList.folderKey(host: host, path: folder))
+        }
+    }
 
     /// A folder as Work matches it to a forge item's (#3283): `host|path`, with no slash at the end.
     public static func folderKey(host: MachineRef, path: String) -> String {
@@ -458,13 +480,15 @@ public enum WorkList {
     /// The total cost in one figure, for sorting: the sum of its currencies.
     private static func cost(_ r: Row) -> Decimal { r.lineage?.cost.total.cost.values.reduce(0, +) ?? 0 }
 
-    /// A priority's place in Priority's order (#6087), as `forge/next` has it: High, Medium, none, Low.
+    /// A priority's place in Priority's order (#6087), as `forge/next` has it: Urgent, High, Medium, none, Low, Lowest.
     static func priorityRank(_ priority: String?) -> Int {
         switch priority?.lowercased() {
-        case "high": 0
-        case "medium": 1
-        case "low": 3
-        default: 2
+        case "urgent": 0
+        case "high": 1
+        case "medium": 2
+        case "low": 4
+        case "lowest": 5
+        default: 3
         }
     }
 
@@ -601,16 +625,18 @@ public enum WorkList {
         return !(node.kind == "pr" && forgesWithoutPRLabels.contains(forge))
     }
 
-    /// The Labels section's labels (#6092): not `priority:high`, `priority:medium`, `priority:low` or
-    /// `on hold` (Jira's `on-hold`), in any case, which the panel's Priority section shows instead.
+    /// Leave out the labels that the Priority section shows as priority or On hold.
     public static func sideLabels(_ labels: [DaemonAPI.ForgeLabel]) -> [DaemonAPI.ForgeLabel] {
         labels.filter { label in
             let name = label.name.lowercased()
-            return !priorityChoices.contains { $0.map { "priority:" + $0 } == name } && name != "on hold" && name != "on-hold"
+            if name.hasPrefix("priority:"), WorkPlan.priorityWords(String(name.dropFirst("priority:".count))) != nil {
+                return false
+            }
+            return name != "on hold" && name != "on-hold"
         }
     }
 
-    /// The Priority menu's choices, in its order (#6092): `forge/priority`'s values, nil for none.
+    /// The fallback choices when the daemon gives no priority options. Nil clears the priority.
     public static let priorityChoices: [String?] = ["high", "medium", nil, "low"]
 
     /// What the page offers on an item's priority and on hold (#6092): where its `actions` say the

@@ -121,4 +121,27 @@ struct SecretsPageTests {
         #expect(SecretsPage.subtitle(session) == "Fix the shop sign-in · this Mac")
         #expect(SecretsPage.rowHint(session) == "••••")
     }
+
+    /// #9290: a secret says which projects used it, by their names here; one a client cannot name is counted.
+    @Test func aSecretSaysWhichProjectsUsedIt() throws {
+        var used = secret("GITHUB_TOKEN")
+        used.usedIn = ["p-shop", "p-ops", "p-gone"]
+        let names = ["p-shop": "shop", "p-ops": "ops", "p-web": "web", "p-api": "api"]
+        let items = SecretsPage.items(yours: [used, secret("OPENAI_API_KEY")],
+                                      sessions: [SessionSecret(agentID: agent, title: "Fix it", name: "S", setAt: now)],
+                                      local: [LocalSecret(name: "CF_API_TOKEN", setAt: now, usedIn: ["p-web", "p-shop", "p-api", "p-ops"])],
+                                      projectName: { names[$0] }, now: now)
+        let line = { (name: String) in SecretsPage.usedLine(try #require(items.first { $0.name == name })) }
+        #expect(try line("GITHUB_TOKEN") == "Used by shop, ops and 1 more")
+        #expect(try line("OPENAI_API_KEY") == "Not used by a session")
+        #expect(try line("CF_API_TOKEN") == "Used by web, shop, api and 1 more")
+        #expect(try line("S") == nil)
+        #expect(SecretsPage.usedLine(SecretsPage.Item(id: "x", name: "x", place: .yours, usedIn: [], usedInUnnamed: 2))
+                == "Used by 2 projects")
+        #expect(SecretsPage.usedLine(SecretsPage.Item(id: "x", name: "x", place: .yours, usedIn: ["shop"])) == "Used by shop")
+        // The project menu and the search take them too.
+        #expect(SecretsPage.projects(items).contains("ops"))
+        #expect(Set(items.filter { SecretsPage.inProject($0, "ops") }.map(\.name)) == ["GITHUB_TOKEN", "CF_API_TOKEN"])
+        #expect(Set(items.filter { SecretsPage.matches($0, search: "web") }.map(\.name)) == ["CF_API_TOKEN"])
+    }
 }

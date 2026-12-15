@@ -31,6 +31,11 @@ public enum AttentionSnapshotStore {
         #endif
     }
 
+    /// The widget reads this cache. Unscoped pushes can update only the device badge file.
+    public static var projectContainer: URL? {
+        container?.appendingPathComponent("ProjectAttention", isDirectory: true)
+    }
+
     /// The most the file takes (#7252). Rows that do not fit are left out, the oldest first; the count stays.
     static let mostBytes = 64 * 1024
 

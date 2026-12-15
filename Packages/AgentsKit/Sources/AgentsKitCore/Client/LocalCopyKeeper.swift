@@ -94,6 +94,11 @@ public final class LocalCopyKeeper {
         Task { await copy.keep(transcript) }
     }
 
+    /// Waits for the machine update queued by the latest list.
+    func waitForPendingWrite(of host: MachineRef) async {
+        await pending[host]?.value
+    }
+
     private func listed(_ host: MachineRef) {
         pending[host]?.cancel()
         let wait = writeAfter

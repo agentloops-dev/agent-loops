@@ -107,9 +107,19 @@ func chargeReportKey(folder, runtime, workflow, route string, charge *wire.Charg
 	return key
 }
 
+// projectReportKey is key for a row of a project's folder (#9460): two folders with one
+// name in two projects keep two rows. A row of no project, and a row from before, keeps
+// its key.
+func projectReportKey(key, project string) string {
+	if project == "" {
+		return key
+	}
+	return key + "\tproject:" + project
+}
+
 func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow, regular, most int) {
-	charge := add.Charge
-	k := chargeReportKey(folder, runtime, workflow, route, charge)
+	charge, project := add.Charge, deref(add.Project)
+	k := projectReportKey(chargeReportKey(folder, runtime, workflow, route, charge), project)
 	if !boundmap.Fits(rows, k, regular, reportKeyBytes) {
 		if charge != nil || regular == most {
 			overflow := rows[boundmap.Other]
@@ -120,14 +130,17 @@ func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, wo
 			return
 		}
 		folder, workflow = boundmap.Other, ""
-		k = reportKey(folder, runtime, workflow, route)
+		k = projectReportKey(reportKey(folder, runtime, workflow, route), project)
 	}
 	if !boundmap.Fits(rows, k, most, reportKeyBytes) {
-		runtime, route = boundmap.Other, ""
+		runtime, route, project = boundmap.Other, "", ""
 		k = reportKey(folder, runtime, workflow, route)
 	}
 	row := rows[k]
 	row.Folder, row.Runtime, row.Charge = folder, runtime, charge
+	if project != "" {
+		row.Project = &project
+	}
 	if workflow != "" {
 		row.Workflow = &workflow
 	}

@@ -1,6 +1,9 @@
 #if DEBUG
 import AgentsKitCore
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// The component gallery (#8629, epic #8625): each standard component of
 /// `design/components.json` in each of its states, light and dark, drawn from the real views
@@ -18,7 +21,7 @@ enum ComponentGallery {
     /// Every entry, in the order of `design/components.json`. The tests check that each
     /// component and state there has exactly one entry here.
     @MainActor static var entries: [GalleryEntry] {
-        buttons + compactButtons + requestCards + containers + messages + states + controls + macOnly + transcript
+        buttons + compactButtons + requestCards + containers + messages + states + controls + artifactPreviews + macOnly + transcript
     }
 }
 
@@ -36,19 +39,19 @@ struct GalleryEntry: Identifiable {
     /// False for a state the system draws: the gallery shows only why there is no picture.
     var hasView = true
     var view: AnyView
-    /// The entry on the sharpened Paper look (epic #8718), the only look the Mac draws (#8727);
-    /// nil for an entry that look does not change. The Remote draws `view` until the port epic.
-    /// A state the system draws on the Remote can have one: the sharpened look draws hover itself.
+    /// The entry on the sharpened Paper look (epic #8718), the only look the Mac (#8727) and the
+    /// Remote (#9232) draw; nil for an entry that look does not change. A state the system draws
+    /// can have one: the sharpened look draws hover itself.
     var sharpened: GallerySharpened?
 
-    /// The sharpened picture on the Mac; nil on the Remote.
-    var macSharpened: GallerySharpened? { PaperSharpened.isOn ? sharpened : nil }
+    /// The sharpened picture, while that look is on (`PaperSharpened.isOn`).
+    var drawnSharpened: GallerySharpened? { PaperSharpened.isOn ? sharpened : nil }
 
     /// Whether this client draws a picture of the state.
-    var isDrawn: Bool { macSharpened != nil || notDrawn == nil }
+    var isDrawn: Bool { drawnSharpened != nil || notDrawn == nil }
 
     /// The name of the picture this client draws, without the look and the extension.
-    var pictureName: String { macSharpened != nil ? sharpenedFileName : fileName }
+    var pictureName: String { drawnSharpened != nil ? sharpenedFileName : fileName }
 
     var id: String { "\(component)/\(state)" }
 
@@ -484,15 +487,7 @@ extension ComponentGallery {
         return macButtons + paperRows + groupHeaders + popoverAndHelpTag + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
-            preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
-            preview("image", type: "image/png", title: "chart.png", GalleryPictures.png),
-            // PDFKit draws a page after the view is laid out, so a picture of it is blank or not
-            // as it happens: the gallery draws it, the tests do not.
-            preview("PDF", type: "application/pdf", title: "report.pdf", GalleryPictures.pdf,
-                    notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
-            preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
-            preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ] + settings + toolbar + chatLines + startIn
+        ] + settings + toolbar + chatLines + startIn + pageFigures
         #else
         return []
         #endif
@@ -725,6 +720,21 @@ extension ComponentGallery {
         ]
     }
 
+    #endif
+
+    @MainActor private static var artifactPreviews: [GalleryEntry] {
+        [
+            preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
+            preview("image", type: "image/png", title: "chart.png", GalleryPictures.png),
+            // PDFKit draws a page after the view is laid out, so a picture of it is blank or not
+            // as it happens: the gallery draws it, the tests do not.
+            preview("PDF", type: "application/pdf", title: "report.pdf", GalleryPictures.pdf,
+                    notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
+            preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
+            preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
+        ]
+    }
+
     @MainActor private static func preview(_ state: String, type: String, title: String, _ data: Data,
                                            notDrawn: String? = nil) -> GalleryEntry {
         let layer = GalleryPictures.layer(type: type, title: title, data: data)
@@ -732,7 +742,6 @@ extension ComponentGallery {
             if let layer { StoredArtifactPreview(layer: layer) } else { Text("No layer") }
         }
     }
-    #endif
 
     @MainActor private static var transcript: [GalleryEntry] {
         let reply = TranscriptEntry(id: GalleryPictures.id(1), at: galleryNow,
@@ -749,7 +758,7 @@ extension ComponentGallery {
         ]
     }
 
-    /// The chat's Lines on the approved design, behind `chat-sharpened` (#8743): Mac only until
+    /// The chat's Lines on the approved design (#8743): Mac only until
     /// the chat's port epic.
     /// Start in (#8746): the folder pill and its list, for project `shop` with `web` on this Mac
     /// and build-01, `api` on build-01 and `docs` on build-02, offline (#8586).
@@ -778,6 +787,104 @@ extension ComponentGallery {
             GalleryEntry(name, "open", width: StartInList.width + 20, height: 330) {
                 StartInList(folders: folders, current: web, project: "shop", choose: { _ in }, addFolder: nothing)
                     .background(Paper.raised)
+            },
+        ]
+    }
+
+    /// The pages' figures (#8770): the stat tile, the bar chart and the allowance meter; and a
+    /// report's locked project chip (#8773).
+    @MainActor private static var pageFigures: [GalleryEntry] {
+        let tiles = [
+            StatTileWords(key: "This month", value: "$612", detail: "30 days · Nov 6 to Dec 5"),
+            StatTileWords(key: "Sessions", value: "48", detail: "12 more than last month"),
+            StatTileWords(key: "Merged", value: "31", detail: "65 % of sessions"),
+            StatTileWords(key: "Cycle time", value: "3 h 10 min", detail: "P85 · 41 items"),
+        ]
+        func grid() -> some View {
+            StatTileGrid { ForEach(tiles, id: \.key) { StatTile($0) } }.padding(Paper.Space.s)
+        }
+        func dollars(_ value: Double) -> String { value.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
+        func hours(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) + " h" }
+        let spend = BarSeries(title: "Spend by day", barName: "Day", valueName: "Spend", bars: zip(
+            ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [18.4, 26.1, 41.75, 22.3, 30.9, 6.2, 3.8]
+        ).map { BarSeries.Bar($0, value: $1, valueText: dollars($1)) })
+        let cycle = BarSeries(title: "Cycle time by week", barName: "Week", valueName: "Cycle time", bars: zip(
+            ["Oct 27", "Nov 3", "Nov 10", "Nov 17", "Nov 24", "Dec 1"], [2.5, 4.1, 3.2, 7.8, 2.9, 3.6]
+        ).map { BarSeries.Bar($0, value: $1, valueText: hours($1)) }, rule: .p85)
+        func chart(_ series: BarSeries, table: Bool = false, picked: String? = nil,
+                   format: @escaping (Double) -> String) -> some View {
+            BarChart(series, showsTable: table, picked: picked, format: format).padding(Paper.Space.m)
+        }
+        let tokens = StackedBarSeries(title: "Tokens a day", barName: "Day", parts: ["Input", "Output", "Cache writes"],
+                                      bars: zip(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+                                                [[1.2, 0.3, 0.1], [2.0, 0.5, 0.2], [2.9, 0.9, 0.5], [1.6, 0.4, 0.2],
+                                                 [2.2, 0.6, 0.3], [0.4, 0.1, 0.0], [0.2, 0.1, 0.0]]).map { day, values in
+                                          StackedBarSeries.Bar(day, values: values.map { $0 * 1_000_000 },
+                                                               valueTexts: values.map { "\($0)M" })
+                                      },
+                                      format: { ($0 / 1_000_000).formatted(.number.precision(.fractionLength(1))) + "M" })
+        func stacked(table: Bool = false, picked: String? = nil) -> some View {
+            StackedBarChart(tokens, showsTable: table, picked: picked).padding(Paper.Space.m)
+        }
+        func meter(_ used: Double, _ left: String) -> some View {
+            AllowanceMeter(AllowanceMeterWords(title: "Claude Max, 5-hour window", used: used, left: left))
+                .padding(Paper.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        return [
+            GalleryEntry("Stat tile", "one line", width: 900, height: 110) { grid() },
+            GalleryEntry("Stat tile", "two across", width: 480, height: 200) { grid() },
+            GalleryEntry("Bar chart", "average", width: 480, height: 260) { chart(spend, format: dollars) },
+            GalleryEntry("Bar chart", "P85", width: 480, height: 260) { chart(cycle, format: hours) },
+            GalleryEntry("Bar chart", "tip", width: 480, height: 260) { chart(spend, picked: "Wed", format: dollars) },
+            GalleryEntry("Bar chart", "table", width: 480, height: 320) { chart(spend, table: true, format: dollars) },
+            GalleryEntry("Bar chart", "picked", width: 480, height: 260) {
+                BarChart(cycle, selection: .constant("Nov 17"), format: hours).padding(Paper.Space.m)
+            },
+            GalleryEntry("Report project chip", "locked", width: 240, height: 44) {
+                ReportProjectChip(name: "shop").frame(maxWidth: .infinity, maxHeight: .infinity)
+            },
+            GalleryEntry("Project achievement card", "earned", width: 320, height: 92) {
+                ProjectAchievementCard(achievement: .firstAgent, at: galleryNow).padding(Paper.Space.s)
+            },
+            GalleryEntry("Project achievement card", "unearned", width: 320, height: 92) {
+                ProjectAchievementCard(achievement: .firstWorkflow, at: nil).padding(Paper.Space.s)
+            },
+            GalleryEntry("Stacked bar chart", "legend", width: 480, height: 280) { stacked() },
+            GalleryEntry("Stacked bar chart", "tip", width: 480, height: 300) { stacked(picked: "Wed") },
+            GalleryEntry("Stacked bar chart", "table", width: 480, height: 340) { stacked(table: true) },
+            GalleryEntry("Allowance meter", "normal", width: 300, height: 90) { meter(0.62, "$19 left of $50") },
+            GalleryEntry("Allowance meter", "nearly out", width: 300, height: 90) { meter(0.86, "$7 left of $50") },
+            GalleryEntry("Allowance meter", "out", width: 300, height: 90) { meter(1, "None left · resets at 4:00 PM") },
+            GalleryEntry("Allowance meter", "beside", width: 560, height: 70) {
+                meter(0.62, "$19 left of $50").environment(\.windowIsNarrow, false)
+            },
+        ] + pageStates
+    }
+
+    /// The states of every page (#8775): first load, refreshing, an offline machine, empty.
+    @MainActor private static var pageStates: [GalleryEntry] {
+        func padded(_ view: some View) -> some View {
+            view.padding(Paper.Space.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        let name = "Page states"
+        return [
+            GalleryEntry(name, "first load rows", width: 480, height: 300) {
+                padded(PageFirstLoad(.rows, reading: PageStateWords.reading(7, of: 12)))
+            },
+            GalleryEntry(name, "first load tiles", width: 480, height: 230) {
+                padded(PageFirstLoad(.tiles(4), reading: PageStateWords.reading(7, of: 12)).environment(\.windowIsNarrow, true))
+            },
+            GalleryEntry(name, "first load bars", width: 480, height: 220) { padded(PageFirstLoad(.bars)) },
+            GalleryEntry(name, "updating", width: 480, height: 50) { padded(PageUpdating(machines: (7, 12))) },
+            GalleryEntry(name, "offline machine", width: 520, height: 70) {
+                padded(MissingMachinesStrip(offline: ["gpu-01"], total: 4))
+            },
+            GalleryEntry(name, "empty", width: 480, height: 260) {
+                padded(PageEmpty("No machines in shop", icon: "desktopcomputer",
+                                 line: "Add a folder of shop to a machine, and it shows here.") {
+                    Button("Add Machine…") {}
+                })
             },
         ]
     }
@@ -848,7 +955,6 @@ enum GalleryPictures {
         UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", n)) ?? UUID()
     }
 
-    #if os(macOS)
     /// A stored layer from its parts: the type has no public initialiser, as the wire decodes it.
     static func layer(type: String, title: String, data: Data) -> DaemonAPI.StoredArtifactLayer? {
         let json: [String: Any] = ["mediaType": type, "digest": "sha256:0", "title": title, "size": data.count,
@@ -859,6 +965,7 @@ enum GalleryPictures {
 
     /// Three bars, as a chart's picture.
     @MainActor static var png: Data {
+        #if os(macOS)
         let image = NSImage(size: CGSize(width: 120, height: 80), flipped: false) { rect in
             NSColor.paperSelection.setFill()
             rect.fill()
@@ -870,6 +977,17 @@ enum GalleryPictures {
         }
         guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return Data() }
         return bitmap.representation(using: .png, properties: [:]) ?? Data()
+        #else
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 80))
+        return renderer.pngData { context in
+            UIColor(Paper.selection).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+            UIColor(Paper.ink).setFill()
+            for (index, height) in [30.0, 55, 42].enumerated() {
+                context.fill(CGRect(x: 15 + Double(index) * 35, y: 70 - height, width: 20, height: height))
+            }
+        }
+        #endif
     }
 
     /// One page with one line on it.
@@ -879,12 +997,15 @@ enum GalleryPictures {
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
         context.beginPDFPage(nil)
+        #if os(macOS)
         context.setFillColor(NSColor.paperInk.cgColor)
+        #else
+        context.setFillColor(UIColor(Paper.ink).cgColor)
+        #endif
         context.fill(CGRect(x: 20, y: 50, width: 160, height: 20))
         context.endPDFPage()
         context.closePDF()
         return data as Data
     }
-    #endif
 }
 #endif

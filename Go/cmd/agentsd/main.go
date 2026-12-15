@@ -555,6 +555,7 @@ func keepUplink(ctx context.Context, cl commandLine, d *agentsd.Daemon, member *
 	d.SetJoinedControl()
 	// The needs it shows nowhere go to the control plane, offered again on each return (#1367).
 	up.OnChange = func(connected bool, problem string) {
+		d.SetMachineMapLink(up.CurrentAsk())
 		writeJoinStatus(loc.Root, connected, problem)
 		d.ControlAnswered(connected, false)
 		safe.Go("attention uplink", func() { d.ControlUplinkChanged(connected) })

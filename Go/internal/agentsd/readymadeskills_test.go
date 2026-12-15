@@ -24,21 +24,20 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 		}
 	}
 	set := readyMadeFixture()
-	newApp := set.Skills["start-a-new-app"]
+	docsSkill := set.Skills["map-a-docs-server"]
 	_, workSkill := set.text("work-an-issue")
 	_, sentrySkill := set.text("file-a-bug-from-sentry")
 	_, linkedSkill := set.text("fix-failed-checks")
-	if newApp == "" || workSkill == "" || sentrySkill == "" || linkedSkill == "" {
+	if docsSkill == "" || workSkill == "" || sentrySkill == "" || linkedSkill == "" {
 		t.Fatal("the fixture has no such skills")
 	}
 
-	// start-a-new-app as an earlier version left it, with no record of what was made (this Mac's
-	// copy of 2026-11-07): it is updated.
-	earlier := "---\nname: start-a-new-app\n---\nThe first copy.\n"
-	saved := earlierReadyMadeSkills["start-a-new-app"]
-	earlierReadyMadeSkills["start-a-new-app"] = map[string]bool{readyMadeSkillDigest(earlier): true}
-	defer func() { earlierReadyMadeSkills["start-a-new-app"] = saved }()
-	write("start-a-new-app", earlier)
+	// map-a-docs-server as an earlier version left it, with no record of what was made.
+	earlier := "---\nname: map-a-docs-server\n---\nThe first copy.\n"
+	saved := earlierReadyMadeSkills["map-a-docs-server"]
+	earlierReadyMadeSkills["map-a-docs-server"] = map[string]bool{readyMadeSkillDigest(earlier): true}
+	defer func() { earlierReadyMadeSkills["map-a-docs-server"] = saved }()
+	write("map-a-docs-server", earlier)
 	// A workflow's skill as the daemon made an older pin: it is updated.
 	madeOlder := workSkill + "\nAn older line.\n"
 	write("work-an-issue", madeOlder)
@@ -59,7 +58,7 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 	}
 
 	c.call(t, 1, "workflows/list", map[string]any{"scope": "user"})
-	if !fileHas(t, skillPath("start-a-new-app"), newApp) || !fileHas(t, skillPath("work-an-issue"), workSkill) {
+	if !fileHas(t, skillPath("map-a-docs-server"), docsSkill) || !fileHas(t, skillPath("work-an-issue"), workSkill) {
 		t.Fatal("an unedited skill was not updated")
 	}
 	if !fileHas(t, skillPath("file-a-bug-from-sentry"), edited) {
@@ -69,7 +68,7 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 		t.Fatal("the person's link was changed")
 	}
 	made := madeReadyMadeSkills(home)
-	if made["start-a-new-app"] != readyMadeSkillDigest(newApp) || made["work-an-issue"] != readyMadeSkillDigest(workSkill) {
+	if made["map-a-docs-server"] != readyMadeSkillDigest(docsSkill) || made["work-an-issue"] != readyMadeSkillDigest(workSkill) {
 		t.Fatalf("the record of what was made: %v", made)
 	}
 	if _, ok := made["file-a-bug-from-sentry"]; ok {
@@ -77,10 +76,46 @@ func TestReadyMadeSkillsFollowThePin(t *testing.T) {
 	}
 
 	// The next pin writes over a copy this daemon made, with no earlier version needed.
-	earlierReadyMadeSkills["start-a-new-app"] = nil
-	next := newApp + "\nThe next pin.\n"
-	ensureReadyMadeSkill(home, "start-a-new-app", next, madeReadyMadeSkills(home)["start-a-new-app"])
-	if !fileHas(t, skillPath("start-a-new-app"), next) {
+	earlierReadyMadeSkills["map-a-docs-server"] = nil
+	next := docsSkill + "\nThe next pin.\n"
+	ensureReadyMadeSkill(home, "map-a-docs-server", next, madeReadyMadeSkills(home)["map-a-docs-server"])
+	if !fileHas(t, skillPath("map-a-docs-server"), next) {
 		t.Fatal("a copy the daemon made did not follow the next pin")
+	}
+}
+
+// An older cache must never restore a retired skill. The daemon removes a copy
+// it installed only when the file still has a known digest.
+func TestRetiredNewAppSkill(t *testing.T) {
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	d.PersonalHome = t.TempDir()
+	home := d.PersonalHome
+	const oldSkill = "---\nname: start-a-new-app\n---\nOld copy.\n"
+	set := *readyMadeFixture()
+	set.Skills = map[string]string{retiredNewAppSkill: oldSkill}
+	must(t, saveReadyMade(home, &set))
+
+	path := filepath.Join(home, ".agents", "skills", retiredNewAppSkill, "SKILL.md")
+	scan := func() { c.call(t, 1, "workflows/list", map[string]any{"scope": "user"}) }
+	scan()
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("the cached skill was installed: %v", err)
+	}
+
+	must(t, os.MkdirAll(filepath.Dir(path), 0o750))
+	must(t, os.WriteFile(path, []byte(oldSkill), 0o600))
+	markReadyMadeSkillMade(home, retiredNewAppSkill, readyMadeSkillDigest(oldSkill))
+	scan()
+	if _, err := os.Lstat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatalf("the unedited skill folder was not removed: %v", err)
+	}
+
+	const edited = oldSkill + "My own line.\n"
+	must(t, os.MkdirAll(filepath.Dir(path), 0o750))
+	must(t, os.WriteFile(path, []byte(edited), 0o600))
+	scan()
+	if !fileHas(t, path, edited) {
+		t.Fatal("the edited skill was changed")
 	}
 }

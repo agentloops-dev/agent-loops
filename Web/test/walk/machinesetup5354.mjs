@@ -1,7 +1,7 @@
 // The #5354 walk: the web page's machine set-up steps, New Machine's choices and Start from, and Warm Pools, on a scratch
 // control plane. A commands provider whose machines are files in <fleet dir> makes machines (they never join), so a warm
 // pool fills with machines being set up. The scratch host's own set-up is driven by writing the installer's reports to
-// <root>/setup-reports.jsonl, which its agentsd sends to the control plane (#5356): running, failed, Try Again, needs
+// <root>/setup-reports.jsonl, which its agentsd sends to the control plane (#5356): running, failed, Re-run, needs
 // you and ready. Screenshots go to <out dir>.
 //
 //   node Web/test/walk/machinesetup5354.mjs <WEB_URL> <browser code> <root> <fleet dir> <out dir>
@@ -136,13 +136,13 @@ try {
   await page.shot(`${out}/web-setting-up.png`);
 
   report("runtimes", "failed", { error: "The package source did not answer: registry.npmjs.org timed out after 60 s." });
-  await page.waitFor(`${steps}.textContent.includes("Try Again")`, 30_000);
+  await page.waitFor(`${steps}.textContent.includes("Re-run")`, 30_000);
   const stopped = (await page.text("body")).replace(/\s+/g, " ");
   check(stopped.includes("Set-up failed · step 5 of 8") && stopped.includes("Delete Machine…"), `a failed step: ${stopped.slice(0, 300)}`);
   await page.shot(`${out}/web-failed.png`);
-  await page.press("Try Again");
-  await page.waitFor(`!${steps}.textContent.includes("Try Again")`, 30_000);
-  check(true, "Try Again ran the step again");
+  await page.press("Re-run");
+  await page.waitFor(`!${steps}.textContent.includes("Re-run")`, 30_000);
+  check(true, "Re-run ran the step again");
 
   report("runtimes", "done", { detail: "Claude 2.1.9, Codex 0.98" });
   report("projects", "done", { detail: "website, on main" });

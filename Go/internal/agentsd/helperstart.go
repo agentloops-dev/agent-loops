@@ -205,11 +205,11 @@ func errMessage(err error) (int, string) {
 func (d *Daemon) helperLimitRefusal(folder string) string {
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
-	return d.helperLimitRefusalLocked(folder)
+	return d.helperLimitRefusalLocked(folder, "")
 }
 
 // helperLimitRefusalLocked is helperLimitRefusal with queueMu held.
-func (d *Daemon) helperLimitRefusalLocked(folder string) string {
+func (d *Daemon) helperLimitRefusalLocked(folder string, except wire.UUID) string {
 	notArchived := d.helperTotalIn(folder)
 	reserved := d.reservedInLocked(limitScope(folder))
 	quotedList := func(as []wire.Agent) string {
@@ -227,6 +227,9 @@ func (d *Daemon) helperLimitRefusalLocked(folder string) string {
 		starting = fmt.Sprintf(" (%d still starting)", reserved)
 	}
 	kept := d.helpersIn(folder)
+	if except != "" {
+		kept = slices.DeleteFunc(kept, func(a wire.Agent) bool { return a.ID == except })
+	}
 	if int64(len(kept)+reserved) < notArchived {
 		return ""
 	}
@@ -266,6 +269,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	prompt := strings.TrimSpace(argString(args, "prompt"))
 	if prompt == "" {
 		return "", Invalid("Nothing was started: say what the agent is to do.")
+	}
+	if err := d.checkStartOS(args); err != nil {
+		return "", err
 	}
 	runtimeID := helperRuntimeID(me, args)
 	model := strings.TrimSpace(argString(args, "model"))
@@ -308,11 +314,8 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 			return "", Invalid("Nothing was started: %s", why)
 		}
 	}
-	if err := checkAutoOS(args); err != nil {
-		return "", err
-	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
-	if onMachine(args) != "" {
+	if d.helperUsesMachine(args) {
 		r := withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority)
 		r.WorksOn = refs
 		return d.startOnMachine(me, args, r)
@@ -358,17 +361,17 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	return d.helperStartedNote(folder, id), nil
 }
 
-// helperRuntimeID is the runtime a helper starts on: the one named, else the caller's.
+// helperRuntimeID uses the named runtime first. Leads and Auto callers leave the
+// default choice to Auto.
 func helperRuntimeID(me *wire.Agent, args map[string]json.RawMessage) string {
 	runtimeID := strings.TrimSpace(argString(args, "runtime"))
-	if runtimeID == "" {
-		runtimeID = me.RuntimeID
-		// A helper of an Auto agent is on Auto too, and Auto picks again (FR-012).
-		if me.Auto != nil {
-			runtimeID = autoRuntimeID
-		}
+	if runtimeID != "" {
+		return runtimeID
 	}
-	return runtimeID
+	if me.Auto != nil || isLead(me) {
+		return autoRuntimeID
+	}
+	return me.RuntimeID
 }
 
 // helperPermissionMode is the mode a helper starts in: the one named, when it lets the
@@ -432,7 +435,7 @@ func helperRequest(runtimeID, folder, prompt, model string, mode *string, worktr
 		McpServers: []wire.MCPServer{}, Worktree: worktree, Labels: labels, Levels: levels}
 }
 
-// startPriority is start_session's priority (#5847): high, medium or low, set on the new
+// startPriority is start_session's priority (#5847), set on the new
 // session; nil when it names none, and the session follows its issue, then its starter.
 func startPriority(args map[string]json.RawMessage) (*wire.SessionPriority, error) {
 	word := strings.TrimSpace(argString(args, "priority"))
@@ -441,7 +444,7 @@ func startPriority(args map[string]json.RawMessage) (*wire.SessionPriority, erro
 	}
 	p, ok := priorityOf(word)
 	if !ok {
-		return nil, Invalid("Nothing was started: priority is high, medium or low; leave it out and the session follows its issue's priority, else yours.")
+		return nil, Invalid("Nothing was started: priority is urgent, high, medium, low or lowest; leave it out and the session follows its issue's priority, else yours.")
 	}
 	return &p, nil
 }
@@ -762,7 +765,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 			}
 		}
 	}
-	runtimes := d.runtimeChoices(caller.RuntimeID)
+	runtimes := d.runtimeChoices(helperRuntimeID(caller, nil))
 	there := append(d.myPendingStarts(caller), d.listThere(caller.ID)...)
 	if len(mine) == 0 && len(there) == 0 {
 		return "You have not started any sessions that are still here. " + places + "\n" + runtimes
@@ -816,7 +819,7 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 }
 
 // runtimeChoices is which runtimes an agent may name, as this host has them now.
-func (d *Daemon) runtimeChoices(callerRuntime string) string {
+func (d *Daemon) runtimeChoices(defaultRuntime string) string {
 	var available, not []string
 	for i := range catalog {
 		rt := &catalog[i]
@@ -828,7 +831,11 @@ func (d *Daemon) runtimeChoices(callerRuntime string) string {
 	}
 	lines := []string{"No runtime can take a new agent on this machine right now."}
 	if len(available) > 0 {
-		lines = []string{"Runtimes you can start agents on (your own runtime, " + callerRuntime + ", if you name none): " + strings.Join(available, ", ") + "."}
+		choice := "your own runtime, " + defaultRuntime
+		if defaultRuntime == autoRuntimeID {
+			choice = "Auto"
+		}
+		lines = []string{"Runtimes you can start agents on (" + choice + ", if you name none): " + strings.Join(available, ", ") + "."}
 	}
 	if len(not) > 0 {
 		lines = append(lines, "Not available on this machine: "+strings.Join(not, ", ")+".")
@@ -871,10 +878,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 		return "", Invalid("Nothing was started: %s would let it do more without asking than you may (%s). Name no mode and it takes yours.",
 			permissionWord(*levels.Permission), ownWords)
 	}
-	if err := checkAutoOS(args); err != nil {
-		return "", err
-	}
-	if onMachine(args) != "" {
+	if d.helperUsesMachine(args) {
 		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)
 		r.Priority = priority
 		r.Levels = levels
@@ -986,7 +990,7 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
 	// project admission, which would keep the start pending until the machine has room.
 	if why := d.autopilotCapacityRefusal(); why != "" {
-		return "", Invalid("%s", why)
+		return "", &Error{Code: wire.FailureBusy, Message: why}
 	}
 	admitted := d.hasProjectAdmission(folder)
 	if admitted {
@@ -997,7 +1001,7 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 	scope := limitScope(folder)
 	d.queueMu.Lock()
 	if !admitted {
-		if why := d.helperLimitRefusalLocked(folder); why != "" {
+		if why := d.helperLimitRefusalLocked(folder, ""); why != "" {
 			d.queueMu.Unlock()
 			return "", Invalid("%s", why)
 		}

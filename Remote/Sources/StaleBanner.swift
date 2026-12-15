@@ -12,6 +12,8 @@ import SwiftUI
 struct StaleBanner: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.openURL) private var openURL
+    var chatHost: MachineRef? = nil
+    var chatReadAt: Date? = nil
 
     var body: some View {
         // The organisation stopped all agent work, or the Mac follows no policy it can trust
@@ -30,40 +32,99 @@ struct StaleBanner: View {
         if model.needsPairing {
             // Never paired, or forgotten by the Mac: the list below may still be what it
             // last knew, so the one thing to do is said here, on every screen.
-            PaneBanner(tone: .attention, symbol: "qrcode.viewfinder", line: "Scan the code on your Mac to connect")
+            PaneBanner(tone: .attention, symbol: "qrcode.viewfinder", line: "Scan the code on the Mac to connect")
                 .paneBannerInset()
-        } else if let refusal = model.controlPlaneRefusalLine, model.isStale, model.controlPlaneGone {
-            // The hosted account was deleted (`gone`, #7626): no Try Again, because the app
-            // tries once a day by itself, and Connect to Another…, which lets this pairing
-            // go and asks for a new code, as the window's `ControlAwayStrip` offers its sheet.
-            let read = model.lastReadAt
-            LastUpdateTimeline(read: read ?? .distantPast) { now in
-                PaneBanner(tone: .attention, line: LastUpdate.banner(refusal, read: read, now: now),
-                      primary: StripButton(title: ConnectAnother.Words.connect) { model.connectAnother() })
-            }
-            .paneBannerInset()
-        } else if let refusal = model.controlPlaneRefusalLine, model.isStale {
-            // The control plane's address refused (suspended, over a plan's limit): a
-            // fault to act on, not a Mac asleep (#3153). Its account page, when it names
-            // one, and a try now rather than at the end of the long wait. Attention when
-            // the account page is there to open, as the window's `ControlAwayStrip`.
-            let account = ControlRefusal.link(in: refusal)
-            let read = model.lastReadAt
-            LastUpdateTimeline(read: read ?? .distantPast) { now in
-                PaneBanner(tone: account == nil ? .neutral : .attention, line: LastUpdate.banner(refusal, read: read, now: now),
-                      primary: StripButton(title: "Retry") { model.tryAgainNow() },
-                      second: account.map { url in StripButton(title: "Open Account") { openURL(url) } })
-            }
-            .paneBannerInset()
         } else if model.isStale {
-            // The Mac, or the control plane where it runs elsewhere (#4916), and how old what
-            // is shown is (#5141), ticking.
-            let read = model.lastReadAt
+            // One banner, with one "Last update" that ticks (#5141, #9237), whatever the reason.
+            let read = chatReadAt ?? model.lastReadAt
+            let shown = StaleReach(model: model)
             LastUpdateTimeline(read: read ?? .distantPast) { now in
-                PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol,
-                      line: model.controlPlaneReach.banner(read: read, now: now))
+                let line = chatHost.flatMap { host -> String? in
+                    guard model.isStale(on: host) else { return nil }
+                    return shown.chatLine(machine: model.recipient(on: host), read: read, now: now)
+                } ?? shown.line(read: read, now: now)
+                PaneBanner(tone: shown.tone, symbol: shown.symbol, line: line,
+                           primary: shown.primary(model: model),
+                           second: shown.account.map { url in StripButton(title: "Open Account") { openURL(url) } })
             }
             .paneBannerInset()
+        }
+    }
+}
+
+/// What the stale banner says, by why nothing answers (#9237): the words, the tone, and
+/// at most two actions, under one "Last update".
+struct StaleReach {
+    enum Why: Equatable {
+        /// The hosted account was deleted (`gone`, #7626): no Try Again, because the app
+        /// tries once a day by itself, and Connect to Another…, which lets this pairing go
+        /// and asks for a new code, as the window's `ControlAwayStrip` offers its sheet.
+        case gone(String)
+        /// The control plane's address refused (suspended, over a plan's limit): a fault to
+        /// act on, not a Mac asleep (#3153). Its account page, when it names one, and Try
+        /// Again rather than the end of the long wait.
+        case refused(String)
+        /// The Mac, or the control plane where it runs elsewhere (#4916), asleep or away.
+        case away(ControlPlaneReach)
+    }
+
+    let why: Why
+
+    init(why: Why) { self.why = why }
+
+    @MainActor
+    init(model: RemoteModel) {
+        if let refusal = model.controlPlaneRefusalLine {
+            why = model.controlPlaneGone ? .gone(refusal) : .refused(refusal)
+        } else {
+            why = .away(model.controlPlaneReach)
+        }
+    }
+
+    /// The account page a refusal names, to open.
+    var account: URL? {
+        if case .refused(let refusal) = why { return ControlRefusal.link(in: refusal) }
+        return nil
+    }
+
+    /// Attention when there is something to do; neutral for a machine asleep.
+    var tone: MessageTone {
+        switch why {
+        case .gone: .attention
+        case .refused: account == nil ? .neutral : .attention
+        case .away: .neutral
+        }
+    }
+
+    var symbol: String? {
+        if case .away = why { return MessageTone.offlineSymbol }
+        return nil
+    }
+
+    /// The words, then how old what is shown is.
+    func line(read: Date?, now: Date) -> String {
+        switch why {
+        case .gone(let refusal), .refused(let refusal): LastUpdate.banner(refusal, read: read, now: now)
+        case .away(let reach): reach.banner(read: read, now: now)
+        }
+    }
+
+    func chatLine(machine: String, read: Date?, now: Date) -> String {
+        guard case .away = why else { return line(read: read, now: now) }
+        return Self.reconnectingLine(machine: machine, read: read, now: now)
+    }
+
+    static func reconnectingLine(machine: String, read: Date?, now: Date) -> String {
+        LastUpdate.banner("Reconnecting to \(machine)…", read: read, now: now)
+    }
+
+    /// The banner's one primary: Try Again for a refusal, never "Retry".
+    @MainActor
+    func primary(model: RemoteModel) -> StripButton? {
+        switch why {
+        case .gone: StripButton(title: ConnectAnother.Words.connect) { model.connectAnother() }
+        case .refused: StripButton(title: "Try Again") { model.tryAgainNow() }
+        case .away: nil
         }
     }
 }
@@ -82,12 +143,10 @@ extension View {
     }
 }
 
-/// What a screen looks like while it cannot be trusted: still readable, plainly not
-/// current, and not offering anything.
+/// What a screen looks like while it cannot be trusted: still readable and not offering
+/// anything. Its banner says it is not current, in words (#9236): never faded.
 extension View {
     func markedStale(_ isStale: Bool) -> some View {
         disabled(isStale)
-            .opacity(isStale ? 0.55 : 1)
-            .animation(ResponseMotion.response, value: isStale)
     }
 }

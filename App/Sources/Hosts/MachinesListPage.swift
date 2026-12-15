@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// The Machines page (#5567; the web page's is #5285, epic #5281): for a person with many machines.
-/// A search, filter chips with counts (state, provider, OS, version, label), a sort, and a table that
+/// A search, filters with counts (state, provider, OS, version, label), a sort, and a table that
 /// loads 50 at a time from `machines/list` (#5283). Select rows (⌘-click, ⇧-click or ⌘A), then
 /// Start, Stop or Delete… the selected ones; a double-click or Open opens the machine's page.
 /// "Last update" says when this list was read (#5139). A control plane before `machines/2`
@@ -10,8 +10,12 @@ import SwiftUI
 /// the sidebar.
 struct MachinesListPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(WindowRequests.self) private var requests
-    @Environment(\.openSettings) private var openSettings
+    /// The window's folder: a project's window lists and counts only its project (#9461).
+    @Environment(\.windowFolder) private var windowFolder
+    private let openMachine: (MachineRef) -> Void
+
+    @State private var adding: AddMachineSheet.Step?
+    @State private var control: ControlSettingsModel?
 
     @State private var choice = MachineListChoice()
     @State private var rows: [DaemonAPI.ControlMachine] = []
@@ -26,6 +30,8 @@ struct MachinesListPage: View {
     @State private var working = false
     /// The latest read wins: an answer to an older choice is let go.
     @State private var serial = 0
+    /// What the last read asked for: a join or a leave alone waits a moment before it reads (#9494).
+    @State private var lastKey: ReadKey?
     /// Stop, asked first while sessions work on some of them: the machines and who works there.
     @State private var stopping: (hosts: [MachineRef], names: [String])?
     /// Delete…, asked once the machines said what work on them is not pushed.
@@ -35,37 +41,78 @@ struct MachinesListPage: View {
 
     private var showsGroups: Bool { groupNames != nil }
 
+    /// The project of the window this page is in; nil in Welcome, which shows every machine.
+    private var windowProject: ProjectWindowKey? { windowFolder.map(model.projectWindowKey(of:)) }
+    /// The project the list asks for: a project's id; a folder with no project asks for none.
+    private var projectID: String? {
+        if case .project(let id)? = windowProject { id } else { nil }
+    }
+    /// The window's folders, on every machine; nil in Welcome.
+    private var projectFolders: [FolderKey]? { windowProject.map(model.folders(of:)) }
+    init(choice: MachineListChoice = .init(), rows: [DaemonAPI.ControlMachine] = [],
+         picked: Set<MachineRef> = [], groupNames: [String: String]? = nil,
+         openMachine: @escaping (MachineRef) -> Void) {
+        self.openMachine = openMachine
+        _choice = State(initialValue: choice)
+        _rows = State(initialValue: rows)
+        _picked = State(initialValue: picked)
+        _groupNames = State(initialValue: groupNames)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             tools
-            filters
-            let labels = choice.chips(counts).filter { $0.filter == .labels && isOwnLabel($0.value) }
-            if !labels.isEmpty { chipRow(labels) }
             if !selected.isEmpty { bulkBar }
             if let problem {
                 PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
-                    Button("Retry") { Task { await read(choice, cursor: failedCursor) } }
+                    Button(WorkLook.tryAgain) { Task { await read(choice, cursor: failedCursor) } }
                         .disabled(loading)
                 }
             }
             if rows.isEmpty, problem == nil, readAt != nil {
                 emptyState
             } else {
-                table
+                GeometryReader { pane in
+                    // Seven columns need room for their minimum widths and the table's insets.
+                    table(showsIdentityColumns: pane.size.width >= 680)
+                }
+                .frame(minHeight: 160)
             }
             footer
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Typing waits a moment; a chip or a sort reads at once. A machine joining, leaving or
-        // changing state reads again.
-        .task(id: ReadKey(choice: choice, machines: machinesKey)) {
-            if !choice.search.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+        // Typing waits a moment; a chip or a sort reads at once. A machine joining or leaving reads
+        // page 1 again, after a moment, so a burst reads once (#9494).
+        .task(id: ReadKey(choice: choice, machines: machinesKey, project: projectID)) {
+            let key = ReadKey(choice: choice, machines: machinesKey, project: projectID)
+            let joinOrLeave = lastKey.map { $0.choice == key.choice && $0.project == key.project } ?? false
+            lastKey = key
+            if joinOrLeave {
+                try? await Task.sleep(for: .milliseconds(500))
+            } else if !choice.search.isEmpty {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
             guard !Task.isCancelled else { return }
             await read(choice)
         }
-        .task { await readGroups() }
+        // A change of state patches only the rows it touches: the pages Show More loaded stay (#9494).
+        .onChange(of: model.hosts.controlRows) { _, known in
+            if let patched = MachineListChoice.patched(rows, from: known) { rows = patched }
+        }
+        .task {
+            await readGroups()
+            await model.loadMachineProviders()
+        }
+        .sheet(isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil; control = nil } })) {
+            if let adding, let control {
+                AddMachineSheet(control: control, start: adding)
+                    .task { await control.start() }
+                    .onDisappear { control.stop() }
+                    .paperSheet()
+            }
+        }
         // The control plane's level, read again as the page opens (#6591).
         .task(id: model.showsControlPlaneMachine) {
             if model.showsControlPlaneMachine, let control = model.controlRequests { await model.controlCapacity.read(control) }
@@ -96,10 +143,26 @@ struct MachinesListPage: View {
             Text("Machines").appText(.reading)
             Spacer(minLength: 16)
             if model.showsControlPlaneMachine, model.controlCapacity.refreshing {
-                ProgressView().controlSize(.small).accessibilityLabel("Refreshing capacity")
+                PageUpdating()
             }
             if let readAt { LastUpdateText(read: readAt) }
+            if ControlConfig.endpoint != nil {
+                Menu {
+                    Button("New Machine…") { add(.newMachine) }
+                    Button("Connect a server…") { add(.server(nil)) }
+                    Button("Join by code…") { add(.code) }
+                } label: {
+                    Image(icon: "plus")
+                }
+                .accessibilityLabel("Add machine")
+            }
         }
+    }
+
+    private func add(_ step: AddMachineSheet.Step) {
+        guard let endpoint = ControlConfig.endpoint, let control = ControlSettingsModel(endpoint: endpoint) else { return }
+        self.control = control
+        adding = step
     }
 
     private var sorts: [MachineListChoice.Sort] {
@@ -108,19 +171,59 @@ struct MachinesListPage: View {
     }
 
     private var tools: some View {
-        HStack(spacing: 12) {
-            TextField("Search by name, id or label", text: $choice.search)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 320)
-                .accessibilityLabel("Search machines")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                search
+                toolButtons
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                search
+                toolButtons
+            }
+        }
+    }
+
+    private var search: some View {
+        TextField("Search by name, id or label", text: $choice.search)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 320)
+            .accessibilityLabel("Search machines")
+    }
+
+    private var toolButtons: some View {
+        HStack(spacing: 8) {
             Picker("Sort", selection: $choice.sort) {
                 ForEach(sorts, id: \.self) { sort in
                     Text(MachineListChoice.title(sort)).tag(sort)
                 }
             }
             .fixedSize()
-            if showsGroups { groupFilters }
-            Spacer()
+            Menu("Filters") {
+                if showsGroups {
+                    groupFilters
+                    Divider()
+                }
+                let facets = choice.chips(counts)
+                ForEach([MachineListChoice.Filter.os, .arch, .provider, .state, .version], id: \.self) { filter in
+                    facetPicker(filter, facets: facets.filter { $0.filter == filter })
+                }
+                let labels = facets.filter { $0.filter == .labels && isOwnLabel($0.value) }
+                if !labels.isEmpty {
+                    Menu("Labels") {
+                        ForEach(labels) { label in
+                            Toggle(label.words, isOn: Binding(get: { label.on }, set: { _ in
+                                choice = choice.toggled(.labels, label.value)
+                            }))
+                        }
+                    }
+                }
+                if choice.narrowed {
+                    Divider()
+                    Button("Clear Filters") { choice = choice.cleared }
+                }
+            }
+            .fixedSize()
         }
     }
 
@@ -132,14 +235,12 @@ struct MachinesListPage: View {
             Text("All machine groups").tag(String?.none)
             ForEach(names, id: \.key) { Text($0.value).tag(Optional($0.key)) }
         }
-        .fixedSize()
         Picker("Environment", selection: $choice.environment) {
             Text("All environments").tag(DaemonAPI.MachineEnvironment?.none)
             ForEach(DaemonAPI.MachineEnvironment.allCases, id: \.self) {
                 Text(MachineGroupWords.title($0)).tag(Optional($0))
             }
         }
-        .fixedSize()
     }
 
     /// A machine's state, then its environment and group when groups show.
@@ -168,23 +269,6 @@ struct MachinesListPage: View {
         }
     }
 
-    private var filters: some View {
-        HStack(spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    let facets = choice.chips(counts)
-                    ForEach([MachineListChoice.Filter.os, .arch, .provider, .state, .version], id: \.self) { filter in
-                        facetPicker(filter, facets: facets.filter { $0.filter == filter })
-                    }
-                }
-            }
-            if choice.narrowed {
-                Button("Clear Filters") { choice = choice.cleared }
-                    .buttonStyle(.paper)
-            }
-        }
-    }
-
     private func facetPicker(_ filter: MachineListChoice.Filter, facets: [MachineListChoice.Chip]) -> some View {
         Picker(filter.title, selection: Binding(get: { choice.value(of: filter) }, set: { value in
             if let value, !choice.isChosen(filter, value) {
@@ -199,8 +283,6 @@ struct MachinesListPage: View {
             }
         }
         .accessibilityIdentifier("machine-filter-\(filter.rawValue)")
-        // Its own width: a cap cut the chosen value short ("DigitalO…", #8387); the row scrolls sideways.
-        .fixedSize()
     }
 
     /// Older control planes include reserved machine properties in their label counts.
@@ -209,53 +291,18 @@ struct MachinesListPage: View {
         return !["os", "arch", "provider", "group", "environment"].contains(key)
     }
 
-    private func chipRow(_ chips: [MachineListChoice.Chip]) -> some View {
-        // One line that scrolls sideways: a wrapping row asked at no width stood each chip's words a letter a line, and
-        // the window grew to hold them.
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-            ForEach(chips) { chip in
-                PageChip(title: "# \(chip.value)", count: chip.count, warns: false, on: chip.on) {
-                    choice = choice.toggled(chip.filter, chip.value)
-                }
-                .fixedSize()
-                .help(chip.filter.title)
-            }
-            }
-            .padding(.vertical, 2)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filters")
-    }
-
     private var bulkBar: some View {
-        let actions = MachineBulkActions(selected)
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             Text(MachineBulkActions.selectedWords(selected.count)).fontWeight(.semibold)
-            Button(MachineBulkActions.label("Start", reached: actions.start.count, selected: selected.count)) {
-                Task { await start(actions.start.map(\.id)) }
-            }
-            .disabled(working || actions.start.isEmpty)
-            .buttonStyle(.paper)
-            Button(MachineBulkActions.label("Stop", reached: actions.stop.count, selected: selected.count)) {
-                Task { await stop(actions.stop.map(\.id)) }
-            }
-            .disabled(working || actions.stop.isEmpty)
-            .buttonStyle(.paper)
-            Button(MachineBulkActions.label("Delete…", reached: actions.delete.count, selected: selected.count)) {
-                Task { await askDelete(actions.delete) }
-            }
-            .disabled(working || actions.delete.isEmpty)
-            .buttonStyle(.paper)
+            Menu("Actions") { menu(for: picked) }
             Button("Clear Selection") { picked = [] }
                 .buttonStyle(.paper)
-            Spacer()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions on the selected machines")
     }
 
-    private var table: some View {
+    private func table(showsIdentityColumns: Bool) -> some View {
         Table(shown, selection: $picked) {
             TableColumn("Machine") { row in
                 VStack(alignment: .leading, spacing: 2) {
@@ -267,29 +314,32 @@ struct MachinesListPage: View {
                     }
                 }
             }
-            TableColumn("OS") { row in Text(MachineListChoice.osTitle(row.os ?? "unknown")).lineLimit(1) }
-                .width(min: 60, ideal: 80)
-            TableColumn("Arch") { row in Text(row.arch ?? "Unknown").lineLimit(1) }
-                .width(min: 60, ideal: 75)
-            TableColumn("Provider") { row in
-                Text(row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName ?? "—")
-                    .lineLimit(1)
+            .width(min: 100, ideal: showsIdentityColumns ? 140 : 100)
+            if showsIdentityColumns {
+                TableColumn("OS") { row in Text(MachineListChoice.osTitle(row.os ?? "unknown")).lineLimit(1) }
+                    .width(min: 60, ideal: 60)
+                TableColumn("Arch") { row in Text(row.arch ?? "Unknown").lineLimit(1) }
+                    .width(min: 60, ideal: 60)
+                TableColumn("Provider") { row in
+                    Text(row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName ?? "—")
+                        .lineLimit(1)
+                }
+                .width(min: 65, ideal: 65)
+                TableColumn("Labels") { row in Text(row.ownLabels.joined(separator: ", ")).lineLimit(1) }
+                    .width(min: 65, ideal: 65)
             }
-            .width(min: 65, ideal: 95)
-            TableColumn("Labels") { row in Text(row.ownLabels.joined(separator: ", ")).lineLimit(1) }
-                .width(min: 65, ideal: 95)
             TableColumn("Version") { row in Text(MachineListChoice.versionWords(row)).lineLimit(1) }
-                .width(min: 100, ideal: 150)
+                .width(min: 80, ideal: showsIdentityColumns ? 100 : 80)
             TableColumn("Working") { row in
-                let running = model.work.sessionCounts(on: row.id).working
+                let running = workingCounts(on: row.id).working
                 Text(running == 0 ? "—" : "\(running)").monospacedDigit().lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 60, ideal: 70)
+            .width(min: 50, ideal: 50)
         }
         .contextMenu(forSelectionType: MachineRef.self) { ids in
             menu(for: ids)
         } primaryAction: { ids in
-            if let id = ids.first, ids.count == 1 { model.machinePage = id }
+            if let id = ids.first, ids.count == 1 { openMachine(id) }
         }
         .overlay {
             if rows.isEmpty, problem == nil, readAt == nil {
@@ -298,24 +348,18 @@ struct MachinesListPage: View {
             }
         }
         .accessibilityLabel("Machines")
-        .frame(minHeight: 160, maxHeight: .infinity)
     }
 
     /// No rows once read: drawn in the table's place, not over it, so no table stripes cross the words and
     /// VoiceOver reads them and their actions (#8387).
     private var emptyState: some View {
         ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
+            // At most one action (#8775).
             if choice.narrowed {
                 Button("Clear Filters") { choice = choice.cleared }
-            }
-            // With the `settings-sharpened` flag on, Add Machine is in Settings ▸ Machines (#8752).
-            Button(AddMachine.Words.menuItem) {
-                if model.flags.isOn(.settingsSharpened) {
-                    model.settingsPaneAsked = .yourMachines
-                    openSettings()
-                } else {
-                    requests.folderSheet = .addMachine
-                }
+            } else {
+                Button(AddMachine.Words.menuItem) { add(.newMachine) }
+                    .disabled(ControlConfig.endpoint == nil)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
@@ -326,7 +370,7 @@ struct MachinesListPage: View {
         let chosen = rows.filter { ids.contains($0.id) }
         let actions = MachineBulkActions(chosen)
         if chosen.count == 1, let only = chosen.first {
-            Button("Open") { model.machinePage = only.id }
+            Button("Open") { openMachine(only.id) }
             Divider()
         }
         Button(MachineBulkActions.label("Start", reached: actions.start.count, selected: chosen.count)) {
@@ -365,11 +409,12 @@ struct MachinesListPage: View {
     private struct ReadKey: Equatable {
         var choice: MachineListChoice
         var machines: String
+        var project: String?
     }
 
-    /// Each machine and its state, so a join, a leave or a change of state reads the list again.
+    /// Each machine, so a join or a leave reads the list again; a change of state patches its row (#9494).
     private var machinesKey: String {
-        model.hosts.controlRows.values.map { "\($0.id.rawValue):\($0.state)" }.sorted().joined(separator: ",")
+        model.hosts.controlRows.keys.map(\.rawValue).sorted().joined(separator: ",")
     }
 
     private var selected: [DaemonAPI.ControlMachine] { rows.filter { picked.contains($0.id) } }
@@ -417,6 +462,11 @@ struct MachinesListPage: View {
         return row.id == .mac ? "This Mac" : row.name
     }
 
+    /// A machine's sessions that work and wait: in a project's window, the project's alone (#9461).
+    private func workingCounts(on host: MachineRef) -> MachineSessionCounts {
+        if let projectFolders { model.work.sessionCounts(on: host, in: projectFolders) } else { model.work.sessionCounts(on: host) }
+    }
+
     // MARK: Reading
 
     private func read(_ asked: MachineListChoice, cursor: String? = nil) async {
@@ -431,11 +481,16 @@ struct MachinesListPage: View {
         loading = true
         defer { if mine == serial { loading = false } }
         do {
-            let answer = try await control.call(DaemonAPI.Method.hostsList, asked.query(cursor: cursor))
+            let answer = try await control.call(DaemonAPI.Method.hostsList, asked.query(cursor: cursor, project: projectID))
             guard mine == serial, !Task.isCancelled else { return }
             if answer.arrayValue != nil {
                 // A control plane before machines/2: every machine, filtered and cut here.
-                let all = try answer.decode([DaemonAPI.ControlMachine].self)
+                var all = try answer.decode([DaemonAPI.ControlMachine].self)
+                // It knows no project (#9461): the project's machines are its folders' machines.
+                if projectID != nil, let folders = projectFolders {
+                    let hosts = Set(folders.map(\.host))
+                    all.removeAll { !hosts.contains($0.id) }
+                }
                 let shown = asked.filtered(all)
                 let from = cursor.flatMap(Int.init) ?? 0
                 let upTo = min(shown.count, from + MachineListChoice.pageSize)

@@ -196,12 +196,14 @@ public extension DaemonAPI {
     /// when idle (minutes; 0 is never).
     struct WarmPoolClaim: Codable, Sendable, Hashable {
         public var provider: ProviderID
+        public var pool: String?
         public var size: String?
         public var region: String?
         public var stopWhenIdle: Int?
 
-        public init(provider: ProviderID, size: String? = nil, region: String? = nil, stopWhenIdle: Int? = nil) {
+        public init(provider: ProviderID, pool: String? = nil, size: String? = nil, region: String? = nil, stopWhenIdle: Int? = nil) {
             self.provider = provider
+            self.pool = pool
             self.size = size
             self.region = region
             self.stopWhenIdle = stopWhenIdle

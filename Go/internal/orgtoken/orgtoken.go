@@ -8,13 +8,9 @@ package orgtoken
 
 import (
 	"context"
-	"crypto"
-	"crypto/hmac"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -26,6 +22,10 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -203,33 +203,14 @@ func awsSession(ctx context.Context, e *Endpoints, region, route string, values 
 
 // signV4 signs a request with AWS Signature Version 4.
 func signV4(req *http.Request, body []byte, accessKey, secretKey, region, service string, now time.Time) {
-	now = now.UTC()
-	amzDate, day := now.Format("20060102T150405Z"), now.Format("20060102")
-	req.Header.Set("X-Amz-Date", amzDate)
-	payload := sha256.Sum256(body)
-	path := req.URL.EscapedPath()
-	if path == "" {
-		path = "/"
+	hash := sha256.Sum256(body)
+	length := req.ContentLength
+	req.ContentLength = 0
+	defer func() { req.ContentLength = length }()
+	creds := aws.Credentials{AccessKeyID: accessKey, SecretAccessKey: secretKey}
+	if err := v4.NewSigner().SignHTTP(req.Context(), creds, req, hex.EncodeToString(hash[:]), service, region, now); err != nil {
+		panic(err)
 	}
-	signed := "content-type;host;x-amz-date"
-	canonical := strings.Join([]string{req.Method, path, req.URL.RawQuery,
-		"content-type:" + req.Header.Get("Content-Type") + "\nhost:" + req.URL.Host + "\nx-amz-date:" + amzDate + "\n",
-		signed, hex.EncodeToString(payload[:])}, "\n")
-	scope := day + "/" + region + "/" + service + "/aws4_request"
-	hashed := sha256.Sum256([]byte(canonical))
-	toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + hex.EncodeToString(hashed[:])
-	key := []byte("AWS4" + secretKey)
-	for _, part := range []string{day, region, service, "aws4_request"} {
-		key = hmacSHA256(key, part)
-	}
-	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+", SignedHeaders="+signed+
-		", Signature="+hex.EncodeToString(hmacSHA256(key, toSign)))
-}
-
-func hmacSHA256(key []byte, data string) []byte {
-	h := hmac.New(sha256.New, key)
-	h.Write([]byte(data))
-	return h.Sum(nil)
 }
 
 // MARK: Google
@@ -278,22 +259,18 @@ func googleToken(ctx context.Context, e *Endpoints, raw string) (string, time.Ti
 		return "", time.Time{}, err
 	}
 	now := e.Now()
-	header := map[string]string{"alg": "RS256", "typ": "JWT"}
-	if sa.PrivateKeyID != "" {
-		header["kid"] = sa.PrivateKeyID
-	}
-	claims := map[string]any{"iss": sa.ClientEmail, "scope": googleScope, "aud": e.GoogleToken,
+	claims := jwt.MapClaims{"iss": sa.ClientEmail, "scope": googleScope, "aud": e.GoogleToken,
 		"iat": now.Unix(), "exp": now.Add(MostLife).Unix()}
-	h, _ := json.Marshal(header)
-	c, _ := json.Marshal(claims)
-	unsigned := base64.RawURLEncoding.EncodeToString(h) + "." + base64.RawURLEncoding.EncodeToString(c)
-	digest := sha256.Sum256([]byte(unsigned))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, sa.key, crypto.SHA256, digest[:])
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	if sa.PrivateKeyID != "" {
+		token.Header["kid"] = sa.PrivateKeyID
+	}
+	assertion, err := token.SignedString(sa.key)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
-		"assertion": {unsigned + "." + base64.RawURLEncoding.EncodeToString(sig)}}
+		"assertion": {assertion}}
 	return oauthToken(ctx, e, e.GoogleToken, form, "Google")
 }
 

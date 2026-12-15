@@ -97,7 +97,7 @@ struct SecretAskCard: View {
             HStack(spacing: 8) {
                 // No Escape: in the chat, an Escape meant for something else would decline it.
                 HStack(spacing: 4) {
-                    AskDecline("No thanks") { send(nil) }
+                    AskDecline(AskDecline.noThanks) { send(nil) }
                     Text("·").foregroundStyle(.secondary)
                     AskDecline(AskDecline.dismiss, action: dismiss)
                 }

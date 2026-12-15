@@ -35,4 +35,14 @@ public enum SessionRowLine: Equatable, Sendable {
 
     /// True when VoiceOver reads it: the placeholder is hidden.
     public var isSpoken: Bool { self != .placeholder }
+
+    /// The line led by the session's folder (#9131), in the rail's list of a project with more
+    /// than one: "api · Fixed the build", or the folder alone in place of the placeholder.
+    public func led(by folder: String?) -> SessionRowLine {
+        guard let folder, !folder.isEmpty else { return self }
+        switch self {
+        case .said(let line): return .said("\(folder) \u{00B7} \(line)")
+        case .placeholder: return .said(folder)
+        }
+    }
 }

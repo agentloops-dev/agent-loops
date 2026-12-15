@@ -63,13 +63,13 @@ func linuxTarball(t *testing.T, programs map[string]string, bad ...string) strin
 func TestReleaseVersionIsNamed(t *testing.T) {
 	rf, _ := releaseRig(t, "0.12.0", nil, nil)
 	rec := httptest.NewRecorder()
-	rf.serve(rec, httptest.NewRequest(http.MethodGet, "/v1/releases/VERSION", nil))
+	rf.serve(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/releases/VERSION", nil))
 	if rec.Code != 200 || rec.Body.String() != "0.12.0\n" {
 		t.Fatalf("%d %q", rec.Code, rec.Body.String())
 	}
 	dev := newReleaseFiles(Config{Version: "0.12.0-dev"})
 	rec = httptest.NewRecorder()
-	dev.serve(rec, httptest.NewRequest(http.MethodGet, "/v1/releases/VERSION", nil))
+	dev.serve(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/releases/VERSION", nil))
 	if rec.Code != 404 {
 		t.Fatal(rec.Code)
 	}

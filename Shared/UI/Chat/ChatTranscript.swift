@@ -19,12 +19,17 @@ struct ChatTranscript: View {
     var stored: [TurnSummary] = []
     /// Whether there is more of the conversation before the first page in hand.
     let hasMore: Bool
+    /// How many of the person's prompts come before the turns in hand, as the host counts
+    /// them: each turn's "#n" counts on from it (#9202). Nil when not known: no numbers.
+    var promptsBefore: Int? = nil
     /// How many entries are in hand. Growth is what "something new" means.
     let entryCount: Int
     /// Whether the daemon is picking this conversation back up after a restart.
     let isComingBack: Bool
     /// Why the history did not load, or only partly, said at its top with Try Again (#400).
     var loadFailure: TranscriptLoadFailure? = nil
+    var showsInitialState = false
+    var hasLoaded = false
     /// The host's line for a chat whose start the 90-day or size trim took, drawn where the
     /// start was (#7405). Nil while there is more before what is in hand.
     var removedStart: String? = nil
@@ -37,6 +42,8 @@ struct ChatTranscript: View {
     /// events, drawn in the conversation rather than over it (#723), after all of it
     /// (#1995). Each card keeps the chat column itself.
     var cards: [WaitingCard] = []
+    var settledCards: [WaitingCard] = []
+    var showsTaskCount = false
     /// Somebody asked for the end: the prompt was sent, or the menu command was used.
     /// A counter rather than a flag, so two asks in a row both land.
     var scrollToEndToken = 0
@@ -62,7 +69,7 @@ struct ChatTranscript: View {
     /// go only while it is, so nothing leaves from above somebody reading back.
     var onFollowing: (Bool) -> Void = { _ in }
 
-    /// The chat on the approved design (#8742): the Mac's `chat-sharpened`.
+    /// The chat on the approved design (#8742): the Mac's.
     @Environment(\.chatSharpened) private var sharpened
     /// Whether the agent's thoughts are drawn (#1725), from Settings ▸ Appearance.
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
@@ -285,8 +292,8 @@ struct ChatTranscript: View {
         let ids = [Self.head] + turnRows.map(\.id) + [Self.foot]
         let drawn = drawnRows(ids, turns: [Self.head] + turnRows.map(\.turn.id) + [Self.foot])
         let column = paneWidth > 0 ? ChatMetrics.forPane(width: paneWidth, sharpened: sharpened) : nil
-        // Each turn's "#n" (#8742), known only once the start of the conversation is in hand.
-        let numbers = sharpened && !hasMore ? Self.numbers(rows) : [:]
+        // Each turn's "#n" (#8742), counted on from the prompts before the page (#9202).
+        let numbers = sharpened ? promptsBefore.map { SessionPrompts.numbers(of: rows, earlier: $0) } ?? [:] : [:]
         ScrollViewReader { scroller in
             ScrollView {
                 TranscriptStack(ids: ids, geometry: geometry, pass: layoutPass) {
@@ -323,7 +330,7 @@ struct ChatTranscript: View {
                     }
                     .environment(\.backgroundWork, agent.background)
                     .environment(\.chatSurplus, paneWidth > 0 ? ChatMetrics.surplus(pane: paneWidth, sharpened: sharpened) : 0)
-                    foot(column)
+                    foot(column, last: rows.last)
                         .layoutValue(key: TranscriptRowID.self, value: Self.foot)
                 }
                 // Out of the slack: the rows less the empty space above them. Not a negative
@@ -471,6 +478,13 @@ struct ChatTranscript: View {
             if let loadFailure {
                 LoadFailureLine(sentence: loadFailure.sentence, retry: actions.reloadTranscript)
             }
+            if showsInitialState, loadFailure == nil, entryCount == 0, !hasMore, removedStart == nil {
+                if hasLoaded {
+                    WorkEmptyState(symbol: "bubble.left", title: "No messages yet")
+                } else {
+                    PageFirstLoad(.rows, reading: "Loading chat…")
+                }
+            }
             if let removedStart, !hasMore {
                 RecordLine(detail: removedStart)
             }
@@ -487,9 +501,11 @@ struct ChatTranscript: View {
 
     /// After the last turn, always drawn: what waits to be sent, the working line, and what
     /// waits on the person, whose half-filled answers and ⌘1…9 stay with it however far
-    /// away the reader is (#723).
-    private func foot(_ column: ChatMetrics?) -> some View {
-        VStack(spacing: 14) {
+    /// away the reader is (#723). `last` is the last turn, from the rows `body` folded
+    /// once: the Now card and the quiet line read it, not the rows again (#9203).
+    private func foot(_ column: ChatMetrics?, last: ChatTurn?) -> some View {
+        let nowCard = makeNowCard(last: last)
+        return VStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
                 // Sent and on its way (#4814): the person's bubble at once, until its entry lands.
                 ForEach(actions.sending(agent.id)) { sending in
@@ -507,6 +523,7 @@ struct ChatTranscript: View {
                 }
             }
             .inColumn(column)
+            ForEach(settledCards) { $0.view }
             // Last, after everything the agent said and everything waiting to be sent
             // (#1995): what waits on the person is where the reader is. Each card keeps the
             // chat column itself.
@@ -521,7 +538,7 @@ struct ChatTranscript: View {
             // working line, the wait or the live picture, with its leases and background work.
             nowCard.inColumn(column)
             VStack(alignment: .leading, spacing: 0) {
-                if let quietSince {
+                if let quietSince = quietSince(nowCard) {
                     QuietLine(since: quietSince, startedAt: agent.createdAt)
                         .inColumn(column)
                 }
@@ -532,28 +549,21 @@ struct ChatTranscript: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The turns the person asked, numbered from 1 in the order they were asked (#8742).
-    private static func numbers(_ turns: [ChatTurn]) -> [UUID: Int] {
-        var numbers: [UUID: Int] = [:]
-        for turn in turns where turn.ask != nil {
-            numbers[turn.id] = numbers.count + 1
-        }
-        return numbers
-    }
-
     /// The cards that are Asks (#5031); the rest are parts of the Now card (#5033).
     private var askCards: [WaitingCard] { cards.filter(\.asks) }
 
-    private var nowCard: NowCard {
-        guard sharpened, isWorking, let live = rows.last else {
-            return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions)
+    private func makeNowCard(last: ChatTurn?) -> NowCard {
+        guard sharpened, isWorking, let live = last else {
+            return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions,
+                           showsTaskCount: showsTaskCount)
         }
         // The approved design (#8742): "Writing a reply" while the live turn's last words are
         // the reply, and the time since the person asked.
         var since: Date?
         if case .entry(let ask)? = live.ask { since = ask.at }
         return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions,
-                       writesReply: live.items.last?.isAgentMessage == true, since: since)
+                       writesReply: live.items.last?.isAgentMessage == true, since: since,
+                       showsTaskCount: showsTaskCount)
     }
 
     /// The turns among the rows drawn, as indices into the turns: the rows less the head
@@ -654,7 +664,7 @@ struct ChatTranscript: View {
     /// moment its sidebar row says too (#8545). None while the agent is at work or coming
     /// back, where the foot says so already (#1564). The quiet line takes the Now card's
     /// place, never sits under it (#5033).
-    private var quietSince: Date? {
+    private func quietSince(_ nowCard: NowCard) -> Date? {
         ActivityWords.quietSince(agent, footTaken: isComingBack || nowCard.isShown)
     }
 
@@ -1053,7 +1063,7 @@ private struct LoadFailureLine: View {
 
     var body: some View {
         RecordLine(detail: sentence,
-                   action: StripButton(title: "Retry", disabled: retrying) {
+                   action: StripButton(title: "Try Again", disabled: retrying) {
                        retrying = true
                        Task {
                            await retry()

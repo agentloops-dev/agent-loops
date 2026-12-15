@@ -127,8 +127,8 @@ public extension DaemonAPI {
                 Row(Method.agentsResuming, params: Empty.self, result: ResumingResponse.self, kind: .hostRequest),
                 Row(Method.worktreesList, params: WorktreesListRequest.self, result: WorktreesListResponse.self,
                     kind: .hostRequest),
-                // A machine's page ▸ Worktrees (#790, #3627): every folder's, with sizes; Remove build output and Remove….
-                Row(Method.worktreesAll, params: Empty.self, result: [FolderWorktrees].self, kind: .hostRequest),
+                // A machine's page ▸ Worktrees (#790, #3627): every folder's, or one project's (#9171), with sizes.
+                Row(Method.worktreesAll, params: WorktreesAllRequest.self, result: [FolderWorktrees].self, kind: .hostRequest),
                 Row(Method.worktreesRemoveBuildOutput, params: WorktreeRemovalRequest.self, result: BuildOutputRemoved.self,
                     kind: .hostRequest),
                 Row(Method.worktreesCheck, params: WorktreeRemovalRequest.self, result: RemovalCheck.self, kind: .hostRequest),
@@ -351,6 +351,7 @@ public extension DaemonAPI {
                 Row(Method.workTimeline, params: WorkTimelineRequest.self, result: WorkTimeline.self, kind: .hostRequest),
                 // Work ▸ Deploys (#5270).
                 Row(Method.deploysTargets, params: DeployTargetsRequest.self, result: DeployTargets.self, kind: .hostRequest),
+                Row(Method.deploysRerun, params: DeployRerunRequest.self, result: ForgeDone.self, kind: .hostRequest),
                 Row(Method.docsList, params: DocsListRequest.self, result: DocsList.self, kind: .hostRequest),
                 Row(Method.docsSearch, params: DocsSearchRequest.self, result: DocsSearch.self, kind: .hostRequest),
                 Row(Method.docsRead, params: DocsReadRequest.self, result: DocsReading.self, kind: .hostRequest),
@@ -485,8 +486,6 @@ public extension DaemonAPI {
                 // as the window's folders column has them.
                 Row(Method.filesBrowse, params: FilesBrowseRequest.self, result: DirectoryListing.self, kind: .hostRequest),
                 Row(Method.foldersAdd, params: AddFolderRequest.self, result: FolderSummary.self, kind: .hostRequest),
-                // The plan page's Submit (#5056): the first-build agent, in its own folder.
-                Row(Method.firstBuildStart, params: FirstBuildStartRequest.self, result: UUID.self, kind: .hostRequest),
                 // Choose Folders… on a machine's row (#4122): the git repositories under its auto-detect paths.
                 Row(Method.foldersFind, params: FoldersFindRequest.self, result: [FoundFolder].self, kind: .hostRequest),
                 Row(Method.foldersClone, params: CloneRequest.self, result: FolderSummary.self, kind: .hostRequest),

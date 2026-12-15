@@ -58,7 +58,7 @@ import { WorkflowRow } from "./WorkflowRow";
 import { BackToList } from "./BackToList";
 import { PageTitle, PersonMenu, SearchBox } from "./TopBar";
 import { pageCrumbs, type Crumb } from "../model/crumbs";
-import { lowDetail, lowWords, runtimeTally, setupRuntimes } from "../model/runtimes";
+import { availableWords, lowDetail, lowWords, runtimeTally, setupRuntimes } from "../model/runtimes";
 import { eventsWaitingLine } from "../model/eventsWaiting";
 import type { Session } from "../session";
 import { ask } from "./MessageKinds";
@@ -150,11 +150,16 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
 /** Status ▸ Runtimes' grey line (#3956), as the window's Runtimes row: each runtime read on the machine the page reads
  * it on. `detail` is the title's and a screen reader's, with the reset when it is on course to run out (#5000). */
 function runtimesLowWords(store: Store): { words: string; detail: string } | undefined {
-  const all = setupRuntimes(store.hosts.value, store.macHostID.value, store.runtimes.value);
-  const home = new Map(all.map((r) => [r.status.runtime.id, r.home]));
-  const tally = runtimeTally(all.map((r) => r.status), (id) => store.runtimeAllowances.value[home.get(id) ?? ""]);
+  const tally = runtimesTally(store);
   const words = lowWords(tally);
   return words ? { words, detail: lowDetail(tally) ?? words } : undefined;
+}
+
+/** The Runtimes row's tally, each runtime read on its home machine. */
+function runtimesTally(store: Store) {
+  const all = setupRuntimes(store.hosts.value, store.macHostID.value, store.runtimes.value);
+  const home = new Map(all.map((r) => [r.status.runtime.id, r.home]));
+  return runtimeTally(all.map((r) => r.status), (id) => store.runtimeAllowances.value[home.get(id) ?? ""]);
 }
 
 const isRuntimesPage = (page: NavPage) => page.draw.kind === "activity" && page.draw.page === "runtimes";
@@ -201,10 +206,13 @@ function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   );
 }
 
-/** Under Status ▸ Runtimes (#3956), in grey: `Claude: 8% left`, or `Claude: runs out Fri at this pace` (#5000). Nothing when no allowance is low, or none work. */
+/** Under Status ▸ Runtimes (#3956), in grey: `Claude: 8% left`, or `Claude: runs out Fri at this pace` (#5000); with no
+ * low allowance, `3 available` (#8546), as the window's row. Nothing until the runtimes are listed. */
 function RuntimesLowLine({ store }: { store: Store }) {
   const low = runtimesLowWords(store);
-  return low ? <p class="page-need quiet small" role="status" title={low.detail} aria-label={low.detail}>{low.words}</p> : null;
+  if (low) return <p class="page-need quiet small" role="status" title={low.detail} aria-label={low.detail}>{low.words}</p>;
+  const words = availableWords(runtimesTally(store));
+  return words ? <p class="page-need quiet small">{words}</p> : null;
 }
 
 const isEventsPage = (page: NavPage) => page.draw.kind === "activity" && page.draw.page === "events";

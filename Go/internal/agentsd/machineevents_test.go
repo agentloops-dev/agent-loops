@@ -5,10 +5,18 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	sdk "github.com/coder/acp-go-sdk"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -62,6 +70,39 @@ func TestLifecycleChangesMadeStartedStoppedDeleted(t *testing.T) {
 	if again := lifecycleChanges(seen, seen, map[string]int64{}, at); len(again) != 0 {
 		t.Fatalf("no change gave %q", lifecycleNames(again))
 	}
+}
+
+func TestLifecycleChangesDigitalOceanMake(t *testing.T) {
+	t.Parallel()
+	// The recorded DigitalOcean create in #9557 appeared under these two IDs.
+	const name = "lifecycle-8778-opencode"
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+		ID: "p", Name: "DigitalOcean", InventoryConfirmed: new(true),
+	}}}
+	w := machineWatch{last: machineInventory(listed, nil), keys: map[string]int64{}}
+	at := time.Date(2026, 12, 12, 0, 35, 36, 744_000_000, time.UTC)
+
+	listed.Providers[0].Workspaces = []wire.AgentMachinesMachine{{
+		ID: "making-" + name, Name: name, State: "starting",
+	}}
+	making := machineInventory(listed, w.last)
+	sameLifecycle(t, lifecycleChanges(w.last, making, w.keys, at))
+
+	// The next watcher can get the pending row from the previous holder's lease.
+	w.last = making
+	var next machineWatch
+	next.restore(w.keep())
+	at = time.Date(2026, 12, 12, 0, 36, 6, 147_000_000, time.UTC)
+	listed.Providers[0].Workspaces = []wire.AgentMachinesMachine{{
+		ID: "629042297", Name: name, State: "running",
+	}}
+	final := machineInventory(listed, next.last)
+	sameLifecycle(t, lifecycleChanges(next.last, final, next.keys, at), "machine.created "+name+" 629042297")
+	sameLifecycle(t, lifecycleChanges(final, final, next.keys, at))
+
+	listed.Providers[0].Workspaces = nil
+	sameLifecycle(t, lifecycleChanges(final, machineInventory(listed, final), next.keys, at),
+		"machine.deleted "+name+" 629042297")
 }
 
 // A provider state of terminated is deleted, with the machine's id, and nothing follows
@@ -296,8 +337,8 @@ func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
 		if p := patternSchemaProblem(map[string][]string{"by": {"provider"}, "machine": {"box-1"}}, name); p != "" {
 			t.Fatalf("%s refused by: provider: %s", name, p)
 		}
-		if p := patternSchemaProblem(map[string][]string{"by": {"person"}}, name); p == "" {
-			t.Fatalf("%s took by: person", name)
+		if p := patternSchemaProblem(map[string][]string{"by": {"person"}}, name); (p == "") != (name == machineStopped) {
+			t.Fatalf("%s by: person schema result: %q", name, p)
 		}
 	}
 	if p := patternSchemaProblem(map[string][]string{"by": {"provider"}}, machineReady); p == "" {
@@ -312,6 +353,17 @@ func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
 	}
 	if pattern.matches(stopped("agent")) {
 		t.Fatal("by: provider heard an agent's stop")
+	}
+	byPerson := "person"
+	changes := powerChanges(machineSeen{name: "box-1", power: []wire.MachinePowerChange{
+		{Key: 1, Type: "stopped", By: &byPerson},
+		{Key: 2, Type: "started"},
+		{Key: 3, Type: "stopped"},
+	}}, map[string]int64{}, "box", true)
+	if len(changes) != 3 || changes[0].details["by"] != "person" ||
+		pattern.matches(stopped(changes[0].details["by"])) ||
+		!pattern.matches(stopped(changes[2].details["by"])) {
+		t.Fatalf("recovery filter did not distinguish the stops: %+v", changes)
 	}
 }
 
@@ -335,6 +387,303 @@ func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
 	if len(wf.Triggers) != 1 || !strings.Contains(string(triggers), `"machine.stopped"`) || !strings.Contains(string(triggers), `"provider"`) {
 		t.Fatalf("triggers %s", triggers)
 	}
+}
+
+func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.EventDraft, want []string) (*Daemon, *conn, wire.UUID, func()) {
+	t.Helper()
+	fakeRuntimes(t)
+	type turn struct {
+		args   []string
+		prompt sdk.PromptRequest
+	}
+	turns := make(chan turn, 1)
+	finish := make(chan struct{})
+	testHooksOf(t).change(func(h *testHooks) {
+		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
+			return attachObservedFakeRuntime(l, func(p sdk.PromptRequest) {
+				turns <- turn{l.Args, p}
+				<-finish
+			})
+		}
+	})
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	finishTurn := sync.OnceFunc(func() { close(finish) })
+	t.Cleanup(finishTurn)
+	dir := folder(t, c, 1)
+	repoRoot := filepath.Join("..", "..", "..")
+	workflow, err := os.ReadFile(filepath.Join(repoRoot, ".agents", "workflows", workflowID+".md"))
+	must(t, err)
+	skillPath := skillChangePath(workflowID)
+	skill, err := os.ReadFile(filepath.Join(repoRoot, skillPath))
+	must(t, err)
+	scratchRoot, err := os.OpenRoot(dir)
+	must(t, err)
+	t.Cleanup(func() { must(t, scratchRoot.Close()) })
+	must(t, scratchRoot.MkdirAll(filepath.Dir(skillPath), 0o700))
+	must(t, scratchRoot.WriteFile(skillPath, skill, 0o600))
+	// Select Copilot as the recorded scratch run did. Keep the shipped trigger and mode.
+	scratch := strings.Replace(string(workflow), "agent: new\n", "agent: new\nruntime: copilot\n", 1)
+	must(t, scratchRoot.MkdirAll(workflowsRel, 0o700))
+	must(t, scratchRoot.WriteFile(filepath.Join(workflowsRel, workflowID+".md"), []byte(scratch), 0o600))
+	approveAll(t, c, store.FolderURL(dir))
+
+	event := d.raise(*draft)
+	select {
+	case got := <-turns:
+		var allowed []string
+		for _, arg := range got.args {
+			if rule, ok := strings.CutPrefix(arg, "--allow-tool="); ok {
+				allowed = append(allowed, rule)
+			}
+		}
+		if !slices.Equal(allowed, want) || slices.Contains(got.args, "--allow-all-paths") || slices.Contains(got.args, "--allow-all") {
+			t.Fatalf("unexpected Copilot arguments: %q", got.args)
+		}
+		task, before := fakePromptWords(got.prompt.Prompt)
+		if !strings.Contains(task, "scratch-box") || strings.Contains(strings.Join(before, "\n"), "MEMORY.md") {
+			t.Fatal("the recovery turn needs the scratch event and must leave personal memory alone")
+		}
+	case <-afterLimit(t):
+		got, err := d.oneWorkflow(dir, workflowID)
+		t.Fatalf("the machine event did not start Copilot: problem %s, outcome %s, error %v",
+			mustJSON(got.Workflow.Problem), mustJSON(got.LastOutcome), err)
+	}
+	var id wire.UUID
+	waitFor(t, "the recovery run", func() bool {
+		got := d.event(event.Position)
+		if got == nil || len(got.Consequences) == 0 || got.Consequences[0].Fired == nil || got.Consequences[0].Fired.AgentID == nil {
+			return false
+		}
+		id = *got.Consequences[0].Fired.AgentID
+		return true
+	})
+	return d, c, id, finishTurn
+}
+
+func TestCopilotRecoveryOnProviderStop(t *testing.T) {
+	t.Parallel()
+
+	d, _, id, _ := startScratchCopilotWorkflow(t, recoveryWorkflow, &wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
+		Sentence: "The provider stopped scratch-box.",
+		Details:  map[string]string{"machine": "scratch-box", "by": "provider"}}, []string{
+		"agents(list_machines)", "agents(list_sessions)", "agents(read_session)", "agents(start_machine)",
+		"agents(wait_for_event)", "agents(message_session)", "agents(need_user_help)",
+	})
+
+	setRecoveryControl(d)
+	m := appClient(t, d, id)
+	m.post("initialize", map[string]any{}, 1)
+	if out, failed := m.tool(2, "list_sessions", map[string]any{}); failed {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(3, "list_machines", map[string]any{}); failed || !strings.Contains(out, "scratch-box: stopped") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(4, "start_machine", map[string]any{"host": "scratch-box"}); failed || !strings.HasPrefix(out, "Starting scratch-host.") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(5, "list_machines", map[string]any{}); failed || !strings.Contains(out, "scratch-box: running") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(6, "start_machine", map[string]any{"host": "other-host"}); !failed || out != "Outside scratch scope." {
+		t.Fatal(out)
+	}
+
+	assertScratchCopilotProtections(t, d, id)
+}
+
+func assertScratchCopilotProtections(t *testing.T, d *Daemon, id wire.UUID) {
+	t.Helper()
+	file := wire.PermissionRequest{ToolCall: wire.ToolCall{Title: "Read personal MEMORY.md"},
+		Options: []wire.PermissionOption{{OptionID: "allow", Kind: wire.PermissionOptionKindAllowOnce}}}
+	if _, answered := d.live(id).permissionAnswerWithoutCard(file); answered {
+		t.Fatal("personal file permission was answered without a card")
+	}
+	a := d.Store.Agent(id)
+	a.Levels = &wire.Levels{Permission: new(wire.PermissionLevelAsk)}
+	if rules := machineWorkflowToolRules(a); len(rules) != 0 {
+		t.Fatalf("Ask received recovery rules: %q", rules)
+	}
+	a.Levels.Permission = new(wire.PermissionLevelApproveForMe)
+	a.StartedByWorkflow = nil
+	if rules := machineWorkflowToolRules(a); len(rules) != 0 {
+		t.Fatalf("a regular session received recovery rules: %q", rules)
+	}
+}
+
+func TestCopilotRecoveryOnSetupFailure(t *testing.T) {
+	for _, action := range []string{"answer", "dismiss"} {
+		t.Run(action, func(t *testing.T) {
+			checkCopilotRecoveryOnSetupFailure(t, action)
+		})
+	}
+}
+
+func checkCopilotRecoveryOnSetupFailure(t *testing.T, action string) {
+	t.Helper()
+	_, left := formHolds(t)
+	left()
+
+	const machine, host = "scratch-box", "scratch-host"
+	started := now()
+	setup := &wire.MachineSetup{StartedAt: started, Steps: []wire.MachineSetupStep{{
+		ID: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
+		StartedAt: &started, Error: new("temporary failure"),
+	}}}
+	d, c, id, finishTurn := startScratchCopilotWorkflow(t, setupWorkflow, &wire.EventDraft{
+		Name: machineSetupFailed, At: started, Scope: macScope(),
+		Sentence: "Set-up failed on scratch-box.",
+		Details:  map[string]string{"machine": machine, "host": host, "step": "user", "error": "temporary failure"},
+	}, []string{
+		"agents(list_machines)", "agents(list_sessions)", "agents(read_session)", "agents(retry_machine_setup)",
+		"agents(wait_for_event)", "agents(need_user_help)",
+	})
+
+	var retries atomic.Int32
+	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		call, ok := params.(wire.MachineWorkspaceCall)
+		if !ok {
+			return json.RawMessage(`{}`), nil
+		}
+		switch call.Method {
+		case machinesForAgent:
+			current := *setup
+			current.Steps = slices.Clone(setup.Steps)
+			if retries.Load() > 0 {
+				current.Steps[0].StartedAt = new(now())
+				current.Steps[0].Error = new("temporary failure after retry")
+			}
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+				ID: "scratch", Workspaces: []wire.AgentMachinesMachine{{Name: machine, Host: new(host), Setup: &current}},
+			}}})
+		case hostsRetrySetup:
+			args := objectOf(call.Params)
+			if argString(args, "host") == host && argString(args, "step") == "user" {
+				retries.Add(1)
+				return json.RawMessage(`{}`), nil
+			}
+		}
+		return nil, &controllink.AskError{Code: wire.FailureNoSuchHost, Message: "Outside scratch scope."}
+	})
+
+	m := appClient(t, d, id)
+	m.post("initialize", map[string]any{}, 1)
+	if out, failed := m.tool(2, "list_sessions", map[string]any{}); failed {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(3, "list_machines", map[string]any{}); failed || !strings.Contains(out, "set-up failed at user: temporary failure") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(4, "retry_machine_setup", map[string]any{"host": "other-host", "step": "user"}); !failed || out != "Outside scratch scope." {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(5, "retry_machine_setup", map[string]any{"host": machine, "step": "user"}); failed {
+		t.Fatal(out)
+	}
+	out, failed := m.tool(6, "wait_for_event", map[string]any{
+		"events": []string{machineReady, machineSetupFailed}, "where": map[string]string{"machine": machine},
+		"check_machine_setup": true, "until_minutes": 60,
+	})
+	if failed || !strings.Contains(out, machineSetupFailed) || !strings.Contains(out, "temporary failure after retry") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(7, "need_user_help", map[string]any{
+		"blocker": "scratch-box user set-up failed again: temporary failure", "help_needed": "Check the setup script.",
+	}); failed || out != formStillOpen {
+		t.Fatal(out)
+	}
+	assertScratchCopilotProtections(t, d, id)
+	checkArchivedSetupHelp(t, d, c, id, finishTurn, action)
+	if got := retries.Load(); got != 1 {
+		t.Fatalf("got %d scratch retries, want one", got)
+	}
+}
+
+func checkArchivedSetupHelp(t *testing.T, d *Daemon, c *conn, id wire.UUID, finishTurn func(), action string) {
+	t.Helper()
+	requests := listedRequests(t, c, 10, "open")
+	if len(requests) != 1 || requests[0].AskedBy == nil || *requests[0].AskedBy != id {
+		t.Fatalf("expected one help request from the workflow: %+v", requests)
+	}
+	request := requests[0].ID
+	// The fake runtime normally ends with a question. Use a completion report
+	// to exercise the shipped workflow's when-done archive path.
+	d.change(id, func(a *wire.Agent) {
+		a.Report = &wire.WorkReport{Outcome: wire.WorkOutcomeDone, Message: "Asked for help with set-up.", At: now()}
+	})
+	l := d.live(id)
+	l.mu.Lock()
+	l.reported = true
+	l.mu.Unlock()
+	finishTurn()
+	waitFor(t, "workflow archives", func() bool { return lastEvent(d, "agent.archived") != nil })
+	if e := lastEvent(d, "workflow.completed"); e == nil || e.Details["agent"] != string(id) {
+		t.Fatalf("workflow completion: %+v", e)
+	}
+	d.dropGoneAskers()
+	requests = listedRequests(t, c, 11, "open")
+	if len(requests) != 1 || requests[0].ID != request {
+		t.Fatalf("the workflow's help request must stay open: %+v", requests)
+	}
+	var snapshot wire.CatchUpSnapshot
+	mustUnmarshal(t, c.call(t, 12, "client/catchUp", nil), &snapshot)
+	if len(snapshot.Elicitations) != 1 || snapshot.Elicitations[0].ID != request {
+		t.Fatalf("the help card must be available to clients: %+v", snapshot.Elicitations)
+	}
+	if !slices.ContainsFunc(snapshot.Agents, func(a wire.Agent) bool {
+		return a.ID == id && a.State == wire.AgentStateArchived
+	}) {
+		t.Fatal("a reconnecting client must be able to open the archived session's chat")
+	}
+	if action == "answer" {
+		c.call(t, 13, "elicitations/answer", map[string]any{"requestID": request, "action": "accept",
+			"content": map[string]string{"reply": "The set-up script needs a new path."}})
+		if got := d.request(request); got.State != wire.RequestStateAnswered || got.Answer == nil ||
+			!strings.Contains(*got.Answer, "The set-up script needs a new path.") {
+			t.Fatalf("expected the saved answer: %+v", got)
+		}
+	} else {
+		c.call(t, 13, "elicitations/answer", map[string]any{"requestID": request, "action": "cancel"})
+		if got := d.request(request); got.State != wire.RequestStateAnswered {
+			t.Fatalf("expected the dismissal to close the request: %+v", got)
+		}
+	}
+	if open := listedRequests(t, c, 14, "open"); len(open) != 0 {
+		t.Fatalf("help request still open: %+v", open)
+	}
+	if a := d.Store.Agent(id); a.State != wire.AgentStateArchived || len(a.QueuedPrompts) != 0 {
+		t.Fatalf("the session should stay archived with an empty queue: %+v", a)
+	}
+}
+
+func setRecoveryControl(d *Daemon) {
+	// The control plane lists a stopped fixture and permits a start only for its host.
+	var running atomic.Bool
+	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		call, ok := params.(wire.MachineWorkspaceCall)
+		if !ok {
+			return json.RawMessage(`{}`), nil
+		}
+		switch call.Method {
+		case machinesForAgent:
+			state := "stopped"
+			if running.Load() {
+				state = "running"
+			}
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+				ID: "scratch", Name: "Scratch provider", Workspaces: []wire.AgentMachinesMachine{{
+					ID: "box", Name: "scratch-box", State: state, Host: new("scratch-host"),
+				}},
+			}}})
+		case hostsStart:
+			if argString(objectOf(call.Params), "host") == "scratch-host" {
+				running.Store(true)
+				return json.RawMessage(`{"state":"starting"}`), nil
+			}
+		}
+		return nil, &controllink.AskError{Code: wire.FailureNotPermitted, Message: "Outside scratch scope."}
+	})
 }
 
 // #9032 (tla/MachinePower.tla, MachinePowerFixed): the watcher raises one event for each of
@@ -401,14 +750,14 @@ func TestPowerChangesGiveOneEventEachAcrossLooksAndHolders(t *testing.T) {
 	}
 }
 
-func TestMachineDisappearsDuringWatcherHandover(t *testing.T) {
+func TestMachineWatcherWaitsForInventoryAfterControlPlaneRestart(t *testing.T) {
 	first, _ := start(t, t.TempDir())
 	second, _ := start(t, t.TempDir())
 
 	var holder *Daemon
 	var kept string
 	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
-		ID: "p", Name: "Provider",
+		ID: "p", Name: "DigitalOcean", InventoryConfirmed: new(true),
 		Workspaces: []wire.AgentMachinesMachine{
 			{ID: "1", Name: "box-1", State: "running", Power: []wire.MachinePowerChange{{Key: 2, Type: "started"}}},
 			{ID: "2", Name: "box-2", State: "failed"},
@@ -445,7 +794,28 @@ func TestMachineDisappearsDuringWatcherHandover(t *testing.T) {
 	ctx := context.Background()
 	var a, b machineWatch
 	first.lookAtMachines(ctx, &a)
+	stopped := listed.Providers[0].Workspaces
+	stopped[0].State = "stopped"
+	stopped[0].Power = append(stopped[0].Power, wire.MachinePowerChange{Key: 3, Type: "stopped"})
 	first.letGoMachineLease(&a)
+
+	// The control plane serves an empty list before it can reach the provider.
+	listed.Providers[0].InventoryConfirmed = new(false)
+	listed.Providers[0].Workspaces = nil
+	second.lookAtMachines(ctx, &b)
+	if len(second.eventsNamed(machineDeleted)) != 0 || b.last["p/1"].id != "1" || b.keys["p/1"] != 2 {
+		t.Fatalf("unconfirmed inventory dropped the machine or its power history: %+v", b)
+	}
+
+	// The same droplet is still present and off once the provider answers.
+	listed.Providers[0].InventoryConfirmed = new(true)
+	listed.Providers[0].Workspaces = stopped
+	second.lookAtMachines(ctx, &b)
+	if len(second.eventsNamed(machineDeleted)) != 0 || len(second.eventsNamed(machineCreated)) != 0 ||
+		len(second.eventsNamed(machineStopped)) != 1 || b.last["p/1"].state != "stopped" {
+		t.Fatalf("watcher did not keep the same stopped machine: %+v", b)
+	}
+
 	listed.Providers[0].Workspaces = nil
 	second.lookAtMachines(ctx, &b)
 	second.lookAtMachines(ctx, &b)

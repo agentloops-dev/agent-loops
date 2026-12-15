@@ -7,56 +7,18 @@ struct AttachmentStrip: View {
     let attachments: [Attachment]
     let refusal: (Attachment) -> String?
     let remove: (Attachment) -> Void
-    /// The chat on the approved design (#8745, flag `chat-sharpened`): chips in a `well`.
-    var sharpened = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(attachments) { attachment in
-                    if sharpened {
-                        AttachmentChip(attachment: attachment, refusal: refusal(attachment)) { remove(attachment) }
-                    } else {
-                        todayChip(attachment)
-                    }
+                    AttachmentChip(attachment: attachment, refusal: refusal(attachment)) { remove(attachment) }
                 }
             }
             .padding(.horizontal, 2)
-            .padding(.vertical, sharpened ? 1 : 0)
+            .padding(.vertical, 1)
         }
-        .frame(height: sharpened ? 30 : 34)
-    }
-
-    private func todayChip(_ attachment: Attachment) -> some View {
-        HStack(spacing: 6) {
-            Image(icon: AttachmentChip.symbol(for: attachment))
-                // Decorative: a glyph in a badge, not text (FR-015).
-                .glyph(size: 10)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(attachment.displayName)
-                    .lineLimit(1)
-                if let refusal = refusal(attachment) {
-                    // Said before it is sent, not after.
-                    FieldNote(text: refusal)
-                }
-            }
-            Button {
-                remove(attachment)
-            } label: {
-                Image(icon: "xmark")
-                    // Decorative: a glyph in a badge, not text (FR-015).
-                    .glyph(size: 8, weight: .bold)
-            }
-            .paperIconButton(.inField)
-            .foregroundStyle(.secondary)
-            .help("Remove \(attachment.displayName)")
-            .accessibilityLabel("Remove \(attachment.displayName)")
-        }
-        .appText(.supporting)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .paperPill()
-        .help(attachment.displayName)
+        .frame(height: 30)
     }
 }
 

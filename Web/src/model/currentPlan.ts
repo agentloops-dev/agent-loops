@@ -30,3 +30,25 @@ export function planStep(plan: Plan): string {
 export function planDone(plan: Plan): number {
   return plan.entries.filter((entry) => entry.status === "completed").length;
 }
+
+/** "2 of 5 done", the Tasks pane's count (ChatLines.planDone, #9094). */
+export function planDoneWords(plan: Plan): string {
+  return `${planDone(plan)} of ${plan.entries.length} done`;
+}
+
+/** A plan's identity for "seen": the window compares the plans themselves (Plan ==). */
+export function planKey(plan: Plan | null): string | null {
+  return plan ? JSON.stringify(plan) : null;
+}
+
+/**
+ * The badge on the Tasks tab (#9094, Agent.tasksBadge): the steps left of a plan in force that
+ * the person has not seen in the pane yet (`seen`, a planKey), or a check mark when all of its
+ * steps are done. Null when there is nothing new to see.
+ */
+export function tasksBadge(agent: Pick<Agent, "plans">, seen: string | null | undefined): string | null {
+  const plan = planInForce(agent);
+  if (!plan || planKey(plan) === seen) return null;
+  const left = plan.entries.length - planDone(plan);
+  return left > 0 ? `${left}` : "✓";
+}

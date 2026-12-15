@@ -671,6 +671,14 @@ func (d *Daemon) eventsPage(r wire.EventsListRequest) wire.EventsPage {
 	for _, g := range r.Groups {
 		groups[g] = true
 	}
+	// A project's window asks for its folders only (#9462); this machine's own events have none.
+	var folders map[string]bool
+	if r.Folders != nil {
+		folders = make(map[string]bool, len(r.Folders))
+		for _, f := range r.Folders {
+			folders[store.FolderPath(f)] = true
+		}
+	}
 	page := []wire.Event{}
 	more := false
 	d.eventMu.Lock()
@@ -686,6 +694,9 @@ func (d *Daemon) eventsPage(r wire.EventsListRequest) wire.EventsPage {
 			if g, ok := eventGroup(e.Name); !ok || !groups[g] {
 				continue
 			}
+		}
+		if folders != nil && (e.Scope.Folder == nil || !folders[store.FolderPath(e.Scope.Folder.Value)]) {
+			continue
 		}
 		if len(page) == limit {
 			more = true

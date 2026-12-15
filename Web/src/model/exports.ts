@@ -5,7 +5,7 @@
 import type { AgentsExport, AgentsExportRequest, AgentsImportRequest, BackupRestoreResult, ReceiveUploadRequest, SendReadRequest, UUID }
   from "../protocol/generated";
 import type { Method } from "../protocol/methods";
-import { base64 } from "../wire/bytes";
+import { base64, fromBase64 } from "../wire/bytes";
 import { describe } from "./errors";
 import type { Store } from "./store";
 
@@ -48,11 +48,6 @@ export function exportingWords(agents: number | null): string {
 /** AgentsExportTransfer.importing: while the parts are sent, then while the host brings them back. */
 export function importingWords(sent: boolean): string {
   return sent ? "Importing the agents…" : "Sending the export…";
-}
-
-function fromBase64(text: string): Uint8Array {
-  const binary = atob(text);
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
 /** The export made and read, part by part, as the bytes of one file and its name. */

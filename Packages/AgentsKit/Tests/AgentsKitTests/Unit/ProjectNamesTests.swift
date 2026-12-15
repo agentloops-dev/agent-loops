@@ -101,4 +101,31 @@ struct ProjectNamesTests {
         #expect(names.failed)
         #expect(names.ids == nil)
     }
+
+    /// Project Settings and Move… read the projects through this cache (#9179).
+    @Test func itKeepsEveryProjectAndWhyTheLastReadFailed() async {
+        let names = ProjectNames()
+        let list = list
+        // A picker with no project to name still reads the list.
+        await names.load([], every: true) { list }
+        #expect(names.projects.map(\.id) == ["a", "b"])
+        #expect(names.project("b")?.name == "Beta")
+        #expect(names.project(nil) == nil)
+        #expect(names.failure == nil)
+
+        let failing = ProjectNames()
+        await failing.load([], every: true) { throw Refused() }
+        #expect(failing.failed)
+        #expect(failing.failure is Refused)
+        #expect(failing.projects.isEmpty)
+    }
+
+    @Test func noIDsAndNotEveryReadsNothing() async {
+        let names = ProjectNames()
+        var calls = 0
+        let list = list
+        await names.load([]) { calls += 1; return list }
+        #expect(calls == 0)
+    }
 }
+

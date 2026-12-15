@@ -161,7 +161,7 @@ struct AttachmentStrip: View {
                             } label: {
                                 Image(icon: "xmark.circle.fill")
                             }
-                            .buttonStyle(.plain)
+                            .paperIconButton(.inField)
                             .foregroundStyle(Paper.secondary)
                             .accessibilityLabel("Remove \(attachment.displayName)")
                         }
@@ -172,8 +172,8 @@ struct AttachmentStrip: View {
                         }
                     }
                     .frame(maxWidth: 240, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, Paper.Space.m)
+                    .padding(.vertical, Paper.Space.s)
                     .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 }
             }

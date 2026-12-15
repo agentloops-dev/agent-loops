@@ -68,7 +68,7 @@ extension RemoteModel {
     /// Who something sent to `host` goes to, as the in-flight mark (`Telling`) names it:
     /// the Mac as "your Mac", a server by its name, as the window says it (#239).
     func recipient(on host: MachineRef) -> String {
-        host == .mac ? "your Mac" : hostName(host)
+        host == .mac ? macName : hostName(host)
     }
 
     /// Who something sent to this agent goes to (#239).
@@ -124,7 +124,7 @@ extension RemoteModel {
     /// down, sent to the control plane to keep (#691 US3). What was kept, or nil with why not.
     func keepThroughControl(_ host: MachineRef, _ method: String, _ params: some Encodable) async -> DaemonAPI.KeptRequest? {
         guard let control = controlPlane, let params = try? JSONValue.encoding(params) else {
-            problem = "The control plane isn’t answering, so that was not sent."
+            problem = "The control plane is not answering, so that was not sent."
             return nil
         }
         // Signed by this device, so a host that holds the lock takes it when it connects (#3492).
@@ -221,7 +221,7 @@ extension RemoteModel {
 
     func keptCall(_ method: String, _ request: DaemonAPI.KeptRequest) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering."
+            problem = "The control plane is not answering."
             return
         }
         do {
@@ -236,7 +236,7 @@ extension RemoteModel {
     /// in `problem`.
     func startHost(_ host: MachineRef) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so \(hostName(host)) could not be started."
+            problem = "The control plane is not answering, so \(hostName(host)) could not be started."
             return
         }
         hostsBeingStarted.insert(host)

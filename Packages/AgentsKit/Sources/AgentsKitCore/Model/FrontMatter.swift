@@ -60,7 +60,7 @@ public enum FrontMatterEdit {
     /// Pure: a function of text returning text. The atomic write and the rescan that
     /// follows belong with every other workflow write, not here.
     public static func set(_ key: String, to value: String?, in source: String) throws -> String {
-        let newline = source.range(of: "\r\n") != nil ? "\r\n" : "\n"
+        let newline = source.contains("\r\n") ? "\r\n" : "\n"
         var lines = source.components(separatedBy: newline)
 
         guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else {
@@ -114,7 +114,7 @@ public enum FrontMatterEdit {
     /// as `{…}` is refused rather than rewritten into a shape its author did not use.
     public static func set(_ key: String, under block: String, to value: String?,
                            in source: String) throws -> String {
-        let newline = source.range(of: "\r\n") != nil ? "\r\n" : "\n"
+        let newline = source.contains("\r\n") ? "\r\n" : "\n"
         var lines = source.components(separatedBy: newline)
 
         guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else {
@@ -207,7 +207,7 @@ public enum FrontMatterEdit {
     /// as one line. A list running over several lines in brackets, an item with more
     /// under it, or a key whose value is not a list is refused rather than reshaped.
     public static func set(_ key: String, toList values: [String]?, in source: String) throws -> String {
-        let newline = source.range(of: "\r\n") != nil ? "\r\n" : "\n"
+        let newline = source.contains("\r\n") ? "\r\n" : "\n"
         var lines = source.components(separatedBy: newline)
         let values = values ?? []
 

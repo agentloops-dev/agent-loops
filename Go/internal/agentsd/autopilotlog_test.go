@@ -27,21 +27,6 @@ func TestAutopilotTrimLog(t *testing.T) {
 	}
 }
 
-func TestAutopilotSkipWaitCountsOpenPRs(t *testing.T) {
-	t.Parallel()
-	room := autopilotRoom{openPRs: 7, prLimit: 7}
-	if got := room.skipWait(); got != "limit open-prs (7/7)" {
-		t.Fatalf("%q", got)
-	}
-	if got := room.wait(); got != autopilotLimitPRs {
-		t.Fatalf("status row %q", got)
-	}
-	near := autopilotRoom{capacity: wire.CapacityLevelNear}
-	if got := near.skipWait(); got != "capacity near" {
-		t.Fatalf("%q", got)
-	}
-}
-
 func TestAutopilotRankReason(t *testing.T) {
 	t.Parallel()
 	if reason, place := autopilotRankReason(1); reason != "top of forge/next" || place == nil || *place != 1 {
@@ -55,8 +40,8 @@ func TestAutopilotRankReason(t *testing.T) {
 	}
 }
 
-// The log keeps the last runs, records a skip only when its reason changes, keeps a pause from
-// adding a skip in the same run, and stays when Autopilot is turned off (#8185).
+// The log keeps the last runs, groups skips, keeps a pause from adding a skip in the same run,
+// and stays when Autopilot is turned off (#8185).
 func TestAutopilotLogDecisions(t *testing.T) {
 	t.Parallel()
 
@@ -65,10 +50,20 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	dir := folder(t, c, 1)
 	url := store.FolderURL(dir)
 
-	d.autopilotBegin(dir)
+	// The live loop spaces out its passes. Give this test distinct run times even
+	// when several passes finish inside the same millisecond.
+	run := autopilotDiskDate(now() - 5)
+	beginPass := func() {
+		run++
+		d.autopilotRunMu.Lock()
+		d.autopilotPass = map[string]autopilotPassState{dir: {at: run}}
+		d.autopilotRunMu.Unlock()
+	}
+
+	beginPass()
 	d.autopilotSetQuiet(dir, true, "capacity near")
 	d.autopilotFinish(dir)
-	d.autopilotBegin(dir)
+	beginPass()
 	d.autopilotSetQuiet(dir, true, "capacity near")
 	d.autopilotFinish(dir)
 
@@ -78,7 +73,7 @@ func TestAutopilotLogDecisions(t *testing.T) {
 		t.Fatalf("%+v", got.Entries)
 	}
 
-	d.autopilotBegin(dir)
+	beginPass()
 	d.autopilotSetQuiet(dir, false, "on hold")
 	d.autopilotSetQuiet(dir, true, "limit open-prs (7/7)")
 	d.autopilotFinish(dir)
@@ -87,7 +82,7 @@ func TestAutopilotLogDecisions(t *testing.T) {
 		t.Fatalf("%+v", got.Entries)
 	}
 
-	d.autopilotBegin(dir)
+	beginPass()
 	d.autopilotPause(dir, "#9", wire.AutopilotRowKindLead, "over budget", nil)
 	d.autopilotSetQuiet(dir, true, "capacity full")
 	d.autopilotFinish(dir)
@@ -100,7 +95,7 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	start := now()
 	for i := 1; i <= autopilotLogRuns+1; i++ {
 		at := start - wire.Date(autopilotLogRuns+2-i)
-		d.autopilotRecord(dir, wire.AutopilotLogEntry{
+		d.autopilotRecord(dir, &wire.AutopilotLogEntry{
 			At: at, Run: at, Kind: wire.AutopilotLogKindSkipped, Reason: fmt.Sprintf("run %d", i),
 		})
 	}
@@ -129,5 +124,44 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 9, "autopilot/log", map[string]any{"folder": url}), &got)
 	if got.Entries[0].Kind != wire.AutopilotLogKindResumed || got.Entries[0].Reason != "" || got.Entries[0].Ref == nil || *got.Entries[0].Ref != "#4" {
 		t.Fatalf("%+v", got.Entries[0])
+	}
+}
+
+func TestAutopilotRepeatedSkipsSurviveRestart(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	d, c := start(t, root)
+	dir := folder(t, c, 1)
+	url := store.FolderURL(dir)
+	first := autopilotDiskDate(now() - 10)
+	second := first + 1
+	const reason = "mode high"
+
+	// An old row has no count. A repeat updates its time and counts the old run once.
+	d.autopilotRecord(dir, &wire.AutopilotLogEntry{
+		At: first, Run: first, Kind: wire.AutopilotLogKindSkipped, Reason: reason,
+	})
+	d.autopilotSkip(dir, second, reason)
+	d.autopilotSkip(dir, second, reason)
+	d.Shutdown()
+
+	d, c = start(t, root)
+	var got wire.AutopilotLog
+	mustUnmarshal(t, c.call(t, 2, "autopilot/log", map[string]any{"folder": url}), &got)
+	if len(got.Entries) != 1 || got.Entries[0].At != second || got.Entries[0].Run != second ||
+		got.Entries[0].Count == nil || *got.Entries[0].Count != 2 || got.Updated == nil || *got.Updated != second {
+		t.Fatalf("repeat after restart: %+v", got)
+	}
+
+	// A decision between skips starts a new group even when its reason text is identical.
+	d.autopilotRecord(dir, &wire.AutopilotLogEntry{
+		At: first + 2, Run: first + 2, Kind: wire.AutopilotLogKindPaused, Reason: reason,
+	})
+	d.autopilotSkip(dir, first+3, reason)
+	mustUnmarshal(t, c.call(t, 3, "autopilot/log", map[string]any{"folder": url}), &got)
+	if len(got.Entries) != 3 || got.Entries[0].Kind != wire.AutopilotLogKindSkipped ||
+		got.Entries[0].Count == nil || *got.Entries[0].Count != 1 {
+		t.Fatalf("skip after pause: %+v", got.Entries)
 	}
 }

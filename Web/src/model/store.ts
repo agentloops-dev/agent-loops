@@ -385,6 +385,9 @@ export class Store extends Work {
   /** The next page of matches, for each host whose last page was full (#176, #193). */
   readonly searchNext = signal<Record<string, ListRequest>>({});
 
+  /** The sessions that host pages matched for the current plain words (#9216). */
+  readonly searchFound = signal<ReadonlySet<string>>(new Set());
+
   /** While the sidebar searches: the line each session said that matches, by its id (#1585). */
   readonly saidLines = signal<Record<string, string>>({});
 

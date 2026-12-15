@@ -17,7 +17,13 @@ struct SetSecretSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        PaperSheet(title: title) {
+        // The shared foot (#9180): a failure is the sheet's note, the primary says Try Again
+        // and shows Saving… while it runs, and Cancel is off then (the seal cannot be stopped).
+        PaperSheet(title: title, note: .failure(ifAny: failure), busy: saving,
+                   primary: PaperSheetPrimary(title: replacing ? "Replace" : "Save", busyVerb: UserScopeWords.saving,
+                                              isEnabled: !names.contains { (values[$0] ?? "").isEmpty }) {
+                       Task { await save() }
+                   }) {
             Text("\(serverName) needs \(names.count == 1 ? "this" : "these"). The value is sealed in your secrets on this machine, and it is not shown again.")
                 .appText(.fine)
                 .foregroundStyle(.secondary)
@@ -26,16 +32,8 @@ struct SetSecretSheet: View {
                 SecureField(name, text: binding(name))
                     .textFieldStyle(.roundedBorder)
             }
-            if let failure {
-                Text(failure).appText(.fine).foregroundStyle(SharedInk.warning)
-            }
-        } actions: {
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-            Button(replacing ? "Replace" : "Save") { Task { await save() } }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.paperProminent)
-                .disabled(saving || names.contains { (values[$0] ?? "").isEmpty })
         }
+        .interactiveDismissDisabled(saving)
         .frame(width: Paper.SheetWidth.narrow)
         .paperSheet()
     }
@@ -51,6 +49,7 @@ struct SetSecretSheet: View {
 
     private func save() async {
         saving = true
+        failure = nil
         defer { saving = false }
         for name in names {
             if let error = await model.mcpSetSecret(name: name, value: values[name] ?? "") {

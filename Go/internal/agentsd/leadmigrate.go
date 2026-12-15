@@ -385,11 +385,18 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 // holds the target: id is that lead.
 func (d *Daemon) autopilotStartTarget(folder string, epic wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
 	target := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: epic.Node.Ref}
+	return autopilotLeadResult(d.startAutopilotIssueLead(folder, target, autopilotLeadRequest(folder, epic, before)))
+}
+
+func (d *Daemon) startAutopilotIssueLead(folder string, target wire.LeadTarget, r wire.StartRequest) (wire.WorkStartLead, error) {
 	t := leadtargets.Target{Kind: target.Kind, Ref: target.Ref}
-	out, err := d.startLeadThrough(folder, target, t, store.NewUUID(), autopilotLeadRequest(folder, epic, before),
+	return d.startLeadThrough(folder, target, t, store.NewUUID(), r,
 		startedBy{owner: wire.SessionLabelOwnerAgent}, func(r wire.StartRequest, by startedBy) (wire.UUID, error) {
 			return d.startWithinLimitsBy(folder, r, by)
 		})
+}
+
+func autopilotLeadResult(out wire.WorkStartLead, err error) (id wire.UUID, started bool, refused error) {
 	switch {
 	case err != nil:
 		return "", false, err

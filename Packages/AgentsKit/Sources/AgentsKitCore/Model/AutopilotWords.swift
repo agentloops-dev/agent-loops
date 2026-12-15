@@ -5,10 +5,10 @@ import Foundation
 public enum AutopilotWords {
     public static let title = "Autopilot"
     public static let off = "Off"
-    public static let high = "Only high priority"
+    public static let high = "High priority and above"
     public static let on = "On: start a lead for each epic, and a lane for each ready issue"
     public static let askTitle = "Turn on Autopilot?"
-    public static let askDetail = "Autopilot starts paid agent work with no press from you, within these limits."
+    public static let askDetail = "Autopilot starts paid agent work within the project session limit and available machine capacity."
     public static let turnOn = "Turn on"
     public static let changeLimits = "Change limits"
     public static let never = "Autopilot has not run in this folder yet."
@@ -19,11 +19,12 @@ public enum AutopilotWords {
         switch mode {
         case .off: off
         case .high: high
-        case .on: on
+        case .lowest: on
+        default: "Minimum priority: \(mode.rawValue)"
         }
     }
 
-    /// Turning it on, or to high priority only, from off asks once.
+    /// Enabling Autopilot from off asks once.
     public static func needsConfirm(from: DaemonAPI.AutopilotMode, to: DaemonAPI.AutopilotMode) -> Bool {
         from == .off && to != .off
     }

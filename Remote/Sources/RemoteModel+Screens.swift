@@ -58,11 +58,6 @@ extension RemoteModel {
             if case .work = openActivity { return .work(workPlace.kind) }
             if let openActivity { return openActivity }
             guard let key = selectedKey else { return nil }
-            switch openArchive {
-            case .sessions: return .archivedSessions(key)
-            case .workflows: return .archivedWorkflows(key)
-            case nil: break
-            }
             if let openPin { return .pin(openPin, in: key) }
             if let openWorkflow { return .workflow(openWorkflow, in: key) }
             if let selection { return .session(selection) }
@@ -70,6 +65,13 @@ extension RemoteModel {
             return composing ? .folder(key) : nil
         }
         set {
+            // The iPhone's tabs (#9239): another tab's page opens in that tab's own stack, and
+            // what the Sessions tab has open stays as it is.
+            if phoneTabs, let item = newValue, PhoneTabs.open(item) != nil {
+                if case .work(let kind) = item, workPlace.kind != kind { workHistory.go(WorkPlace(kind: kind)) }
+                phoneOpen = item
+                return
+            }
             defer {
                 if case .folder = newValue { composing = true } else { composing = false }
             }
@@ -80,14 +82,12 @@ extension RemoteModel {
                 selection = nil
                 openWorkflow = nil
                 openPin = nil
-                openArchive = nil
                 openReview = nil
             case .folder(let key):
                 selectedKey = key
                 selection = nil
                 openPin = nil
                 openWorkflow = nil
-                openArchive = nil
                 openReview = nil
                 // The next New Session at the sidebar's top starts here too (#495).
                 rememberNewSessionFolder(key)
@@ -95,21 +95,18 @@ extension RemoteModel {
                 if let agent = work.agent(id) { selectedKey = FolderKey(host: agent.host, folder: agent.folderPath) }
                 openPin = nil
                 openWorkflow = nil
-                openArchive = nil
                 openReview = nil
                 selection = id
             case .workflow(let id, let key):
                 selectedKey = key
                 openPin = nil
                 selection = nil
-                openArchive = nil
                 openReview = nil
                 openWorkflow = id
             case .pin(let path, let key):
                 selectedKey = key
                 openWorkflow = nil
                 selection = nil
-                openArchive = nil
                 openReview = nil
                 openPin = path
             case .review(let id, let key):
@@ -118,33 +115,25 @@ extension RemoteModel {
                 selection = nil
                 openPin = nil
                 openWorkflow = nil
-                openArchive = nil
                 openReview = id
-            case .resources, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus:
+            case .resources, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
+                 .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus:
                 openActivity = newValue
             case .work(let kind):
                 // The list's row: its list, or the place in it still open (#4004).
                 if workPlace.kind != kind { workHistory.go(WorkPlace(kind: kind)) }
                 openActivity = newValue
-            case .archivedSessions(let key), .archivedWorkflows(let key):
-                // One of the folder's archive pages (#495, #4448), with what is opened from
-                // it pushed over it.
-                selectedKey = key
-                selection = nil
-                openPin = nil
-                openWorkflow = nil
-                openReview = nil
-                if case .archivedSessions = newValue { openArchive = .sessions } else { openArchive = .workflows }
+            case .docs, .messages, .projectArtifact:
+                openActivity = newValue
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.
                 openActivity = newValue
             case .achievements, .velocity, .cycletime, .spending:
                 // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
-            case .tokens, .time,
-                 .folderMCPServers, .docs, .messages, .allMachines, .projectArtifacts, .card:
-                // Tokens, Time, a folder's connectors and Docs are Mac + web (#2798,
-                // #3321): the Remote opens none of them.
+            case .tokens, .time, .archivedSessions, .archivedWorkflows,
+                 .folderMCPServers, .allMachines, .projectArtifacts, .card:
+                // Tokens, Time and a folder's connectors are Mac + web (#2798).
                 // The Machines page comes to the Remote in #5568. A card (#8951) is the Mac's.
                 break
             }
@@ -165,6 +154,17 @@ extension RemoteModel {
         return chosen?.key
     }
 
+    /// A project's default composer uses the same folders and preferences as New Session.
+    var projectNewSessionFolder: FolderKey? {
+        guard featuredProject != nil else { return nil }
+        return NewSessionFolder.choose(live: shownFolders.map(\.key), remembered: rememberedNewSessionFolder,
+                                       selected: selectedKey)?.key
+    }
+
+    var defaultNewSessionFolder: FolderKey? {
+        sidebarItem == nil ? projectNewSessionFolder : nil
+    }
+
     /// Every way into a folder's New session calls this, and a start in it (#2160).
     func rememberNewSessionFolder(_ key: FolderKey) {
         rememberProjectFolder(key)
@@ -178,14 +178,6 @@ extension RemoteModel {
     var newSessionProjects: [NewSessionProject.Choice] {
         let servers = hostSections.map(\.id).filter { $0 != .mac }
         return NewSessionProject.choices(SidebarOrder.folders(folders, servers: servers))
-    }
-
-    /// A new session in the project, in the folder last used in it (#3279): the Remote is
-    /// no machine of the project's, so "this machine" is the one last used.
-    func showProject(_ choice: NewSessionProject.Choice) {
-        let remembered = rememberedProjectFolders[choice.id].flatMap(FolderKey.init(stored:))
-        guard let key = NewSessionProject.folder(in: choice, isHere: { _ in false }, remembered: remembered) else { return }
-        sidebarItem = .folder(key)
     }
 
     /// A machine listed its folders, or left the control plane (`listed` empty): what the

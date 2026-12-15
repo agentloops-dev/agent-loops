@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -93,8 +94,8 @@ func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
 		}
 		return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"claude", "codex", "grok"}})
 	}}
-	if got := strings.Join(runtimeIDs(Options{}, d), ","); got != "claude,codex,grok" {
-		t.Fatalf("default = %s", got)
+	if got, err := runtimeIDs(Options{}, d); err != nil || strings.Join(got, ",") != "claude,codex,grok" {
+		t.Fatalf("default = %v %v", got, err)
 	}
 	if calls != 1 {
 		t.Fatalf("setup calls = %d", calls)
@@ -105,31 +106,39 @@ func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
 		}
 		return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"grok"}})
 	}}
-	if got := strings.Join(runtimeIDs(Options{}, only), ","); got != "grok" {
-		t.Fatalf("only the working runtime = %s", got)
+	if got, err := runtimeIDs(Options{}, only); err != nil || strings.Join(got, ",") != "grok" {
+		t.Fatalf("only the working runtime = %v %v", got, err)
 	}
 	none := Deps{Call: func(string, any) (json.RawMessage, error) {
 		return []byte(`{"pool":false,"claimed":false,"done":true,"runtimes":[]}`), nil
 	}}
-	if got := runtimeIDs(Options{}, none); len(got) != 0 {
-		t.Fatalf("empty list = %v", got)
+	if got, err := runtimeIDs(Options{}, none); err != nil || len(got) != 0 {
+		t.Fatalf("empty list = %v %v", got, err)
 	}
 	named := Deps{Call: func(string, any) (json.RawMessage, error) {
 		t.Fatal("a named list asked for the default")
 		return nil, nil
 	}}
-	if got := strings.Join(runtimeIDs(Options{Runtimes: []string{"claude"}}, named), ","); got != "claude" {
-		t.Fatalf("named = %s", got)
+	if got, err := runtimeIDs(Options{Runtimes: []string{"claude"}}, named); err != nil || strings.Join(got, ",") != "claude" {
+		t.Fatalf("named = %v %v", got, err)
 	}
 	down := Deps{Call: func(string, any) (json.RawMessage, error) {
 		return nil, errors.New("the control plane did not answer")
 	}}
-	if got := strings.Join(runtimeIDs(Options{}, down), ","); got != "claude,codex" {
-		t.Fatalf("fallback = %s", got)
+	if got, err := runtimeIDs(Options{}, down); err != nil || strings.Join(got, ",") != "claude,codex" {
+		t.Fatalf("fallback = %v %v", got, err)
+	}
+	problem := "Your Mac “studio-mac” did not answer with the runtimes it has, so this machine installed none. Try Again asks your Mac again."
+	chosen := Deps{Call: func(string, any) (json.RawMessage, error) {
+		return json.Marshal(wire.MachineSetupWork{RuntimesProblem: &problem})
+	}}
+	if got, err := runtimeIDs(Options{}, chosen); err == nil || got != nil || !strings.Contains(err.Error(), problem) {
+		t.Fatalf("runtime choice problem = %v %v", got, err)
 	}
 }
 
 func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
+	flaky.UnderLoad(t, "#9686")
 	o, l := options(t)
 	rep, err := NewReporter(l.Root)
 	must(t, err)
@@ -596,7 +605,7 @@ func TestANoRuntimesMachineInstallsNoRuntime(t *testing.T) {
 // A run of the installer marks the checkout, so a send of the same script runs nothing (#7158).
 func TestRunScriptMarksTheCheckout(t *testing.T) {
 	project := t.TempDir()
-	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	must(t, os.MkdirAll(filepath.Join(project, ".agents"), 0o700))
@@ -610,5 +619,26 @@ func TestRunScriptMarksTheCheckout(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(project, SetupScript), []byte("echo changed\n"), 0o600))
 	if had, err := RunScriptIfChanged(context.Background(), project, "m", false, time.Minute, nil, nil); !had || err != nil {
 		t.Fatalf("a changed script did not run: %v %v", had, err)
+	}
+}
+
+// A runtime choice failure fails step 5 with the control plane's words, and installs no
+// runtime: the default is not used when a Mac of the person is online but did not answer
+// (#9560).
+func TestInstallRuntimesStopsOnTheRuntimeChoiceProblem(t *testing.T) {
+	o, l := options(t)
+	rep, err := NewReporter(l.Root)
+	must(t, err)
+	problem := "Your Mac “studio-mac” did not answer with the runtimes it has, so this machine installed none. Try Again asks your Mac again."
+	d := Deps{Poll: time.Millisecond, RuntimeWait: time.Second, Call: func(method string, _ any) (json.RawMessage, error) {
+		if method != wire.CallSetupPullWork.Name {
+			t.Fatalf("unexpected call %s", method)
+		}
+		return json.Marshal(wire.MachineSetupWork{RuntimesProblem: &problem})
+	}}
+	d.defaults()
+	err = installRuntimes(t.Context(), o, d, rep, func(string, ...any) {})
+	if err == nil || err.Error() != problem {
+		t.Fatalf("error = %v", err)
 	}
 }

@@ -95,6 +95,9 @@ struct VelocityChartTests {
         #expect(VelocityChart.words(2.4) == "2.4 PRs")
         #expect(VelocityChart.words(46.4) == "46 PRs")
         #expect(VelocityChart.repoName("alexec/agents") == "alexec/agents")
+        #expect(VelocityChart.repoName("github:alexec/agents") == "alexec/agents")
+        #expect(VelocityChart.repoName("github:repo:#example/shop12") == "example/shop12")
+        #expect(VelocityChart.repoName("linear:repo:#eng") == "eng")
     }
 
     @Test("a host in another zone moves into the viewer's days")

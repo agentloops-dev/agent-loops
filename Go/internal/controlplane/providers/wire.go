@@ -186,7 +186,7 @@ var AgentWorkspaceMethods = map[string]bool{
 	MethodProvidersCreate: true, MethodHostsDelete: true, MethodSessionOnMachine: true, MethodSessionCall: true,
 	MethodSessionEnded: true, MethodSendFolder: true, MethodProjectFolders: true, MethodProjectSessions: true,
 	MethodPreviewStart: true, MethodBotKey: true, MethodProvidersDeleteWorkspace: true, MethodSetupDeliver: true,
-	MethodHostsRetrySetup: true,
+	MethodHostsRetrySetup: true, wire.CallMachinesStartAutopilotLead.Name: true,
 }
 
 // KeptMethods is DaemonAPI.Method.keptMethods: the only requests that are kept.

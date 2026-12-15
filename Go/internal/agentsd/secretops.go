@@ -93,6 +93,10 @@ type secretOpBook struct {
 	// says another was asked for while it ran.
 	retry          *time.Timer
 	sending, again bool
+	// projects is the projects whose sessions read each secret, by its name:
+	// secret-projects.json (#9290).
+	projects       map[string][]string
+	projectsLoaded bool
 }
 
 // secretOpsMost is how many secrets the last operations keep: the oldest go first.
@@ -371,6 +375,7 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 		return
 	}
 	op.At = wire.DateOf(nowFunc())
+	project := d.secretReadProject(op)
 	who := d.secretWho(op.Agent)
 	if op.Agent == nil && op.Place != nil && strings.HasPrefix(*op.Place, setupSecretPlace+" ") {
 		who = setupSecretPlace
@@ -388,6 +393,13 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 	if !had || op.What != wire.SecretOperationWhatRead || nowFunc().Sub(d.secretOps.saved) >= secretOpsSaveEvery {
 		d.saveSecretOpsLocked()
 	}
+	// A project new to the secret goes to the control plane with what is held (#9290).
+	newProject := false
+	if op.What == wire.SecretOperationWhatRemoved {
+		d.forgetSecretProjectsLocked(op.Name)
+	} else {
+		newProject = d.noteSecretProjectLocked(op.Name, project)
+	}
 	// A machine with no control plane keeps only its events and its record.
 	now := false
 	if audit && d.askControl.Load() != nil {
@@ -401,6 +413,9 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 	d.secretOps.mu.Unlock()
 	if now {
 		d.goJob("tellSecretOps", d.sendSecretOps)
+	}
+	if newProject && d.askControl.Load() != nil {
+		d.goJob("tellSecretsHeld", d.tellSecretsHeld)
 	}
 }
 

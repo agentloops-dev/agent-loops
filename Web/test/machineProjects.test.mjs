@@ -24,3 +24,30 @@ test("the line says where, or why not", () => {
   assert.equal(m.repositoryLine(many[0]), "github.com/o/r0 · main");
   assert.equal(m.repositoryLine(many[5]), "proj-5 has no Git URL.");
 });
+
+
+test("only selected projects with a repository can be sent", () => {
+  assert.deepEqual(m.pullableProjectIds(many, new Set(["p3", "p8"])), ["p3", "p8"]);
+  assert.deepEqual(m.pullableProjectIds(many, new Set(["p5", "missing"])), []);
+  assert.deepEqual(m.pullableProjectIds(many, new Set()), []);
+});
+
+test("a refused make restores both selected projects", async () => {
+  const { Store } = await load("test/store-call.ts");
+  const calls = [];
+  const store = new Store({
+    onNotification: () => {},
+    onState: () => {},
+    call: async (method, params) => {
+      calls.push({ method, params });
+      return { workspace: { state: "failed", reason: "Provider refused" } };
+    },
+  });
+  const draft = { provider: "do", name: "machine-1", options: {}, projects: ["p3", "p8"] };
+  await store.makeMachine(draft);
+  assert.deepEqual(calls, [{
+    method: "providers/create",
+    params: { id: "do", name: "machine-1", options: {}, projects: ["p3", "p8"] },
+  }]);
+  assert.deepEqual(store.newMachineAsk.value, { provider: "do", again: draft, problem: "Provider refused" });
+});

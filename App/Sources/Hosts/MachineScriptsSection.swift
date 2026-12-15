@@ -56,7 +56,7 @@ struct MachineScriptsSection: View {
                         .help("Send \(sender)’s setup.sh to \(row.name), and run it there")
                 }
                 if step?.hash != nil, MachineScriptWords.canRunAgain(standing) {
-                    Button("Run Again") { Task { await model.runSetupAgain(host) } }
+                    Button("Re-run") { Task { await model.runSetupAgain(host) } }
                         .help("Run the setup.sh that \(row.name) has again. It must be safe to run again.")
                 }
             }

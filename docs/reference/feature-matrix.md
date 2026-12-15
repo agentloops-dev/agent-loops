@@ -19,8 +19,8 @@ Each table has a **Score** column, and its rows are sorted by it: ● counts 1, 
 and ○ and ?⃝ count 0, as a percentage of the table's features. An unknown counts as
 missing, so an app with thin docs scores low. Two features are shown but not scored:
 **Browser or preview**, since every agent already has a full browser on the computer, and
-**Switch when allowance runs out**, which Dragon Rider left out on purpose in favour of a new
-agent reading another's work.
+**Switch when allowance runs out**, which tracks automatic handoff when a runtime or
+account reaches its allowance.
 
 A feature that comes from an MCP server is counted the same way for every app:
 
@@ -38,8 +38,8 @@ down for a runtime that has none. [Overall score](#overall-score), after the
 tables, adds every feature up.
 
 The matrix was filled in on 2026-10-12 from each app's own docs, changelog, README,
-releases and, where open, source. Dragon Rider's row was last brought up to date on 2026-11-26. Every app is held to the same bar, Dragon Rider included: a ●
-needs the whole feature, documented by the app itself, and a ○ needs evidence, such as an
+releases and, where open, source. Dragon Rider's row was last brought up to date on 2026-12-12.
+For every app, a ● needs the whole feature, documented by the app itself, and a ○ needs evidence, such as an
 app that ships for macOS alone having no Android app. Once per release, after the
 Competitor check, the Feature matrix workflow (`.agents/workflows/feature-matrix.md`)
 brings it up to date from the merged changes since its last update and the Competitor check's report.
@@ -56,14 +56,22 @@ Dragon Rider's ◐ cells, and why:
 
 - **Spending limits:** in money or in tokens (#838), so only for runtimes that report a
   price or tokens. Cursor, Antigravity and Grok report neither, and run past every
-  limit. See [Limit spending](../how-to/limit-spending.md).
+  session limit. Organisation, project and cost centre budgets can also stop new turns
+  based on reported spend (#8655). See [Limit spending](../how-to/limit-spending.md).
 - **Several accounts per runtime:** for Claude and Codex alone (#840). The person picks
-  the account when a session starts. See
+  the account at start or when continuing after its allowance runs out. See
   [More than one account](runtimes.md#more-than-one-account).
 
-Dragon Rider has none of these at all:
+Dragon Rider also has partial support for switching when an allowance runs out.
+An Auto session can switch to an eligible runtime if the person enables continuation
+(#8004). The same-runtime account switch requires a choice. See
+[Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md).
+
+Dragon Rider has none of these features:
 
 - Android app (#810), Windows or Linux desktop (#811).
+- End-to-end encrypted relay. Remote connects directly to the control plane (#3390).
+- A guided path from an idea to a first deploy (#9606).
 - Open source: the source is visible on GitHub, but all rights are reserved (#2110).
 
 ## What each feature means
@@ -327,7 +335,7 @@ Dragon Rider has none of these at all:
 
 | App | Task board | Starts agents from issues | Trackers beyond GitHub | Scheduled or triggered runs | Agents start agents | The app's own tools for agents | Leases on shared resources | Wait for an event without polling | Workflows as files in the repository | From an idea to a first deploy | Score |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|--:|
-| **Dragon Rider** | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | 100% |
+| **Dragon Rider** | ● | ● | ● | ● | ● | ● | ● | ● | ● | ○ | 90% |
 | Codeg | ● | ● | ● | ● | ● | ● | ○ | ◐ | ○ | ◐ | 70% |
 | Cursor | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
 | OpenAI Codex | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
@@ -446,7 +454,7 @@ Each app's score in every table, and overall: its points over the 51 scored feat
 
 | Rank | App | Running | Reach | Following | Reviewing | Tools | Tasks | Extensions | Organising | Overall |
 |--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 1 | **Dragon Rider** | 100% | 50% | 100% | 100% | 100% | 100% | 80% | 83% | **90%** |
+| 1 | **Dragon Rider** | 100% | 50% | 100% | 100% | 100% | 90% | 80% | 83% | **88%** |
 | 2 | GitHub Copilot | 92% | 83% | 100% | 100% | 80% | 60% | 100% | 50% | **81%** |
 | 3 | Paseo | 100% | 100% | 69% | 90% | 60% | 55% | 60% | 100% | **77%** |
 | 4 | Cursor | 83% | 67% | 81% | 100% | 80% | 65% | 80% | 50% | **75%** |
@@ -569,7 +577,7 @@ has the page that did not say.
 This feature was added on 2026-11-12, at Alex's request (#5055), from each app's own docs,
 changelog, releases and README. A ?⃝ has the page that did not say.
 
-- **Dragon Rider:** ● the first open, **Let's build your idea.**, and its plan page, on the Mac and the web page (#5048; [source](../how-to/build-your-first-app.md)).
+- **Dragon Rider:** ○ the guided first deploy was removed (#9100).
 - **Agentastic:** ○ work starts from a prompt, spec or issue in an existing repository ([source](https://www.agentastic.dev/)).
 - **Ace:** ○ no new project, template or deploy in its release notes ([source](https://github.com/flazouh/ace-releases/releases)).
 - **Atelier (was Acepe):** ?⃝; its repository is gone ([source](https://github.com/flazouh/atelier)).
@@ -606,21 +614,30 @@ changelog, releases and README. A ?⃝ has the page that did not say.
 
 ## Agentic software delivery platforms
 
-These platforms take software through more of the lifecycle than the coding step, with
-agents (#6827). They are not scored with the apps above, and each has a row for the
-competitor check to fill; the table is empty until the first run after #6827. The cells
-mean the same as above. A source follows each row in the competitor check's report.
+These platforms cover more of the software delivery process (#6827). The marks use the
+same definitions as the app tables. This table uses evidence from the December 6, 2026
+Competitor check. Tests, review or deployment health can qualify for Verify. The overall
+score uses the app tables above.
 
 | Platform | Specify | Plan | Dispatch | Build | Land (merge) | Deploy | Roll back | Verify |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| **Dragon Rider** | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| 8090 (Software Factory) | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| Factory | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| Devin (Cognition) | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| Harness Software Delivery Agent | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| GitLab Duo Agent Platform | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| Port | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
-| GitHub Agent HQ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ |
+| **Dragon Rider** | ● | ● | ● | ● | ● | ◐ | ◐ | ◐ |
+| 8090 (Software Factory) | ● | ● | ◐ | ● | ◐ | ?⃝ | ?⃝ | ● |
+| Factory | ◐ | ● | ● | ● | ◐ | ?⃝ | ?⃝ | ◐ |
+| Devin (Cognition) | ◐ | ● | ● | ● | ● | ?⃝ | ?⃝ | ◐ |
+| Harness Software Delivery Agent | ◐ | ● | ● | ● | ◐ | ● | ● | ● |
+| GitLab Duo Agent Platform | ◐ | ● | ● | ● | ◐ | ◐ | ?⃝ | ◐ |
+| Port | ◐ | ● | ● | ◐ | ◐ | ◐ | ◐ | ◐ |
+| GitHub Agent HQ | ◐ | ◐ | ● | ● | ◐ | ◐ | ?⃝ | ◐ |
+
+- **Dragon Rider**. Intake, epic plans, leads and Autopilot cover work through merge. External systems deploy and roll back. Dragon Rider shows deploy state and health. [Work plans](../explanation/why-agents.md), [Deploys](../explanation/deploys.md).
+- **8090 (Software Factory)**. Requirements and blueprints lead to work orders. Agents build and run acceptance tests in workspaces. A person merges the pull request. [Workspaces](https://docs.8090.ai/workspaces/overview), [Merge](https://docs.8090.ai/workspaces/setup).
+- **Factory**. Droids use prompts and plans, run work in connected repositories, and support review. [Factory release notes](https://docs.factory.com/changelog/release-notes).
+- **Devin (Cognition)**. Devin plans and dispatches work. Devin Review supports GitHub auto-merge. It also supports review and testing. [Devin updates](https://docs.devin.ai/release-notes/overview).
+- **Harness Software Delivery Agent**. The agent runs pipelines, reviews code, deploys under policy and can use deployment health to select a rollback. [Delivery agent](https://www.harness.io/products/software-delivery-agent), [Deploy verification](https://www.harness.io/products/continuous-delivery/ai-assisted-deployment-verification).
+- **GitLab Duo Agent Platform**. Issues supply requirements. Flows run in CI/CD and can propose merge requests. GitLab CI/CD deploys. [Duo flows](https://docs.gitlab.com/user/duo_agent_platform/flows/).
+- **Port**. Port AI helps plan workflows. Workflows dispatch agents and call external tools for delivery steps. [Port changelog](https://roadmap.port.io/changelog).
+- **GitHub Agent HQ**. Issues and prompts supply work. Mission control assigns it. Agents open pull requests. Repository rules govern merging, and Actions can deploy and run checks. [Mission control](https://github.blog/changelog/2025-10-28-a-mission-control-to-assign-steer-and-track-copilot-coding-agent-tasks/).
 
 ## The apps
 

@@ -15,6 +15,7 @@
       "{workspaceRoot}/App/Sources/Chat/ChatView.swift",
       "{workspaceRoot}/App/Sources/Chat/PromptBar.swift",
       "{workspaceRoot}/App/Sources/Sidebar/AgentBrowserPane.swift",
+      "{workspaceRoot}/App/Sources/Sidebar/InspectorParts.swift",
       "{workspaceRoot}/App/Sources/Sidebar/SidebarState.swift",
       "{workspaceRoot}/Go/internal/agentsd/changes.go",
       "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/BrowserSettings.swift",

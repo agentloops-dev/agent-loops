@@ -82,7 +82,7 @@ public struct ChatMetrics: Hashable, Sendable {
         return ChatMetrics(measure: min(measureCap, available), padding: padding)
     }
 
-    /// The approved chat column (#8742, behind `chat-sharpened`): at most `reading.width`
+    /// The approved chat column (#8742): at most `reading.width`
     /// 760, with `space.xl` 20 at each side, falling to the same floor as the padding above
     /// in a narrow pane, on the same ramp, so the measure still only grows with the pane.
     public static let sharpenedCap: Double = 760

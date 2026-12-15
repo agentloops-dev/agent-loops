@@ -105,6 +105,12 @@ struct HTMLPageScopeTests {
         #expect(answer == .file(bytes, mimeType: "image/png", isText: false))
     }
 
+    @Test func aFileWithoutAKnownTypeUsesItsReadKind() {
+        let path = "/work/folder/asset.unknown-mime-test"
+        #expect(HTMLPageScope.mimeType(for: path, isText: true) == "text/plain")
+        #expect(HTMLPageScope.mimeType(for: path, isText: false) == "application/octet-stream")
+    }
+
     @Test func aRefusedPathIsNeverAskedOfTheHost() async {
         let asked = Asked()
         let answer = await scope.answer(url("agents-page://folder/%2E%2E/secret")) { path in

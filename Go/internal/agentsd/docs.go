@@ -202,6 +202,17 @@ func docsLimit(method string, limit *int64, def, most int) (int, error) {
 }
 
 // docsFolders is the folders a request names: one folder on this machine, or all of them.
+// foldersInProject is this host's folders (folderPaths' order) whose folder.json names project.
+func (d *Daemon) foldersInProject(project string) []string {
+	var out []string
+	for _, f := range d.folderPaths() {
+		if projectOfFolder(f) == project {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func (d *Daemon) docsFoldersOf(method string, folder *string) ([]string, error) {
 	f := deref(folder)
 	if f == "" {
@@ -339,6 +350,12 @@ func (d *Daemon) docsList(ctx context.Context, r wire.DocsListRequest) (wire.Doc
 	folders, err := d.docsFoldersOf(method, r.Folder)
 	if err != nil {
 		return wire.DocsList{}, err
+	}
+	if p := projectAsked(r.Project); p != "" && folders == nil {
+		// A project's window (#8766): only its folders' docs and their connectors'.
+		if folders = d.foldersInProject(p); len(folders) == 0 {
+			return wire.DocsList{Docs: []wire.Doc{}, Sources: []wire.DocsSource{}}, nil
+		}
 	}
 	var only []string
 	if s := deref(r.Source); s != "" {

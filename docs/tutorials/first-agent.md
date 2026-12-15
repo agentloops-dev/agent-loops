@@ -41,7 +41,6 @@ are in it.
 
 3. This tutorial does not build an app, so type a few words, such as *A web page for my
    tests*, and press **Submit**. On the plan page, choose **Open Dragon Rider**, at the top right.
-   To build an app instead, see [Build your first app](../how-to/build-your-first-app.md).
 
 You should see the Dragon Rider window.
 

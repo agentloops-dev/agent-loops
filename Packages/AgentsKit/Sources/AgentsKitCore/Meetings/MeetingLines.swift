@@ -325,13 +325,14 @@ public enum MeetingLines {
     public static let sheetNote = "A rising tone plays when the Mac starts to listen. Audio is never kept."
     public static let microphone = "The microphone"
 
-    /// The sheet's title for one project's window (#8759, behind settings-sharpened): "New meeting in shop".
+    /// The sheet's title for one project's window (#8759): "New meeting in shop".
     public static func sheetTitle(in project: String) -> String { "\(sheetTitle) in \(project)" }
     /// The primary's verb while the meeting starts.
     public static let starting = "Starting…"
     /// The Folder picker's row: "shop-web · This Mac".
-    public static func folderRow(_ folder: String, machine: String) -> String { "\(folder) · \(machine)" }
-    public static let folderHint = "The agent keeps the notes, and files the action items in this folder's forge."
+    /// The Folder picker lists only this Mac's folders, so its rows name no machine (#9177):
+    /// the hint says it once.
+    public static let folderHint = "A folder on this Mac. The agent keeps the notes, and files the action items in this folder's forge."
     public static let noCallApp = "No call app is open. Open Zoom, Teams or FaceTime first to hear the others on the call."
     /// The sheet note when the meeting did not start: the daemon's words, after the sheet's own.
     public static func startFailed(_ why: String) -> String {

@@ -3,7 +3,7 @@
 // where it was.
 import { signal } from "@preact/signals";
 
-export type Tab = "files" | "changes" | "page" | "exchanged" | "simulator";
+export type Tab = "files" | "changes" | "page" | "exchanged" | "simulator" | "tasks";
 
 export interface PaneState {
   tab: Tab;
@@ -24,6 +24,9 @@ export interface PaneState {
   line?: number | undefined;
   /** The changed file open under Changes. */
   changed?: string | undefined;
+  /** The plan as the person last saw it under Tasks (#9094), as a planKey: the tab shows a
+   * badge while the plan in force is another. */
+  seenPlan?: string | null | undefined;
 }
 
 export const panes = signal<Record<string, PaneState>>({});

@@ -11,6 +11,8 @@ struct AgentRow: View {
     @Environment(\.openWindow) private var openWindow
     /// How often this window's rows take their sessions' changes (#8946): live in front.
     @Environment(\.sessionPace) private var pace
+    /// The words this window's sidebar searches for: the line said that matches is its search's (#9213).
+    @Environment(\.sessionSearchWords) private var searchWords
     /// The agent as the list had it when it drew this row. Only its id is trusted.
     private let given: Agent
     /// A row of the Mac's sessions list rather than a card on a page: a list-sized
@@ -265,7 +267,7 @@ struct AgentRow: View {
                         .appText(isCompact ? .fine : .supporting)
                         .foregroundStyle(Paper.secondary)
                         .help(agent.folderGoneMessage)
-                } else if isCompact, let said = model.work.saidLines[agent.id] {
+                } else if isCompact, let said = model.work.finds(for: searchWords).saidLines[agent.id] {
                     // While the sidebar searches: the line it said that matches, in the
                     // report's place, so a row found by what it said says why (#1663).
                     // The page's row has it on a line of its own, below.
@@ -341,7 +343,7 @@ struct AgentRow: View {
                             .help(wait.detail)
                     }
                     // While the sidebar searches: the line it said that matches (#1585).
-                    if let said = model.work.saidLines[agent.id] {
+                    if let said = model.work.finds(for: searchWords).saidLines[agent.id] {
                         Text(said)
                             .appText(.fine)
                             .foregroundStyle(Paper.secondary)
@@ -480,7 +482,9 @@ struct AgentRow: View {
     /// changes height. The second line is what the row waits on, a move, an action on its way, a
     /// search match, or else what the agent said ("–" when it said nothing).
     private var paperRow: some View {
-        PaperRow(agent.title ?? "Untitled", place: place, detail: paperLine.text, marks: paperMarks,
+        // Its folder leads the second line (#9131): the rail gives a place only when the project
+        // has more than one folder; an archived search match says so there too (#9132).
+        PaperRow(agent.title ?? "Untitled", detail: paperLine.led(by: paperPlace).text, marks: paperMarks,
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil) {
             paperLead
@@ -499,6 +503,13 @@ struct AgentRow: View {
         .paperRowSelected(picks.items.contains(.session(agent.id)))
     }
 
+    /// The place that leads the second line (#9131): an archived session, which shows only as a
+    /// search match in the rail (#9132), says "Archived" there, after its folder.
+    private var paperPlace: String? {
+        guard agent.state == .archived else { return place }
+        return [place, ArchivedPage.Sessions.mark].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The second line's words, and whether VoiceOver says them (the "–" it does not).
     private var paperLine: SessionRowLine {
         if let move = model.moves[agent.id] {
@@ -511,7 +522,7 @@ struct AgentRow: View {
         if let line = model.queuedLine(agent) ?? needsYouLine { return SessionRowLine(line) }
         if let meeting { return SessionRowLine(MeetingLines.rowLine(meeting, now: .now)) }
         if agent.missingFolder != nil, agent.state != .archived { return SessionRowLine(MissingFolderWords.label) }
-        if let said = model.work.saidLines[agent.id] { return SessionRowLine(said) }
+        if let said = model.work.finds(for: searchWords).saidLines[agent.id] { return SessionRowLine(said) }
         return SessionRowLine(FileToSeeWords.reportLine(agent))
     }
 
@@ -956,4 +967,10 @@ struct PinSessionButton: View {
         .help(pinned ? "Put this session back among the others"
                      : "Keep this session at the top of its folder, whatever its state")
     }
+}
+
+extension EnvironmentValues {
+    /// The words a window's sessions list searches for, once typing pauses (#9213): a row says
+    /// the line that matches from that window's search, not another window's.
+    @Entry var sessionSearchWords = ""
 }

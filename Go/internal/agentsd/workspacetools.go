@@ -155,6 +155,43 @@ func named(args map[string]json.RawMessage, key, what string) (string, error) {
 	return "", Invalid("Nothing was done: say which %s.", what)
 }
 
+const (
+	recoveryWorkflow = "recover-stopped-machine"
+	setupWorkflow    = "fix-machine-setup"
+)
+
+// machineWorkflowToolRules lets Copilot use the workflow's named app tools without cards.
+// Copilot matches the MCP server and tool. The control plane still checks machine access.
+func machineWorkflowToolRules(a *wire.Agent) []string {
+	if a.RuntimeID != "copilot" || a.StartedByWorkflow == nil ||
+		a.Levels == nil || a.Levels.Permission == nil || *a.Levels.Permission != wire.PermissionLevelApproveForMe {
+		return nil
+	}
+	switch *a.StartedByWorkflow {
+	case recoveryWorkflow:
+		return []string{
+			appServerName + "(list_machines)",
+			appServerName + "(list_sessions)",
+			appServerName + "(read_session)",
+			appServerName + "(start_machine)",
+			appServerName + "(wait_for_event)",
+			appServerName + "(message_session)",
+			appServerName + "(need_user_help)",
+		}
+	case setupWorkflow:
+		return []string{
+			appServerName + "(list_machines)",
+			appServerName + "(list_sessions)",
+			appServerName + "(read_session)",
+			appServerName + "(retry_machine_setup)",
+			appServerName + "(wait_for_event)",
+			appServerName + "(need_user_help)",
+		}
+	default:
+		return nil
+	}
+}
+
 // listMachines is list_machines.
 func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (string, error) {
 	listed, err := d.agentWorkspaces(agent)
@@ -167,6 +204,35 @@ func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (st
 		note += "\nWaiting for the person's yes, on " + card.who + "'s card: " + card.question + " Do not ask again."
 	}
 	return note, nil
+}
+
+// currentMachineSetupResult answers a wait after a retry ended before the wait started.
+func (d *Daemon) currentMachineSetupResult(agent wire.UUID, name string) (string, error) {
+	listed, err := d.agentWorkspacesWithin(agent, cardCheckPatience)
+	if err != nil {
+		return "", err
+	}
+	_, machine, err := findMachine(name, "", listed, "checked")
+	if err != nil {
+		return "", err
+	}
+	if machine == nil || machine.Setup == nil {
+		return "", Invalid("No set-up state is available for %s. Nothing is waiting.", name)
+	}
+	if machine.Setup.ReadyAt != nil {
+		return "The current set-up state of " + machine.Name + " is ready (machine.ready).", nil
+	}
+	for _, step := range machine.Setup.Steps {
+		if step.RetryQueued != nil && *step.RetryQueued {
+			return "", nil
+		}
+	}
+	for _, change := range setupChanges(nil, machineSeen{name: machine.Name, setup: machine.Setup}) {
+		if change.name == machineSetupFailed {
+			return change.sentence + " Current state (machine.setup_failed): " + change.details["error"], nil
+		}
+	}
+	return "", nil
 }
 
 // startMachine is start_machine.
@@ -303,13 +369,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if !yes {
 			return "Nothing was made: the person said no, or didn’t answer.", nil
 		}
-		params := map[string]any{"id": found.ID}
-		if name != "" {
-			params["name"] = name
-		}
-		if len(args["options"]) > 0 && string(args["options"]) != "null" {
-			params["options"] = args["options"]
-		}
+		params := machineCreateParams(found.ID, name, d.projectOfAgent(agent), args["options"])
 		out, err := d.askWorkspaces(agent, providersCreate, params)
 		if err != nil {
 			return "", err
@@ -329,6 +389,20 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		return "Made " + made.Workspace.Name + "." + at + " It can’t install Dragon Rider on its first boot, so the person adds it from " +
 			"Settings ▸ Machine Providers with Add as Machine….", nil
 	})
+}
+
+func machineCreateParams(provider wire.ProviderID, name, project string, options json.RawMessage) map[string]any {
+	params := map[string]any{"id": provider}
+	if project != "" {
+		params["projects"] = []string{project}
+	}
+	if name != "" {
+		params["name"] = name
+	}
+	if len(options) > 0 && string(options) != "null" {
+		params["options"] = options
+	}
+	return params
 }
 
 // deleteMachine is delete_machine.
@@ -550,7 +624,7 @@ func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, que
 			log.Printf("agent %s: card answer: %v", agent, err)
 		}
 	}
-	note, answered, err := d.askForm(agent, map[string]json.RawMessage{"title": t, "questions": q}, late, since.Add(formHoldLimit))
+	note, answered, err := d.askForm(agent, map[string]json.RawMessage{"title": t, "questions": q}, late, since.Add(formHoldLimit), false)
 	if err != nil {
 		return "", err
 	}
@@ -565,7 +639,7 @@ const yesCardField = "go"
 
 // yesCardOf is the title, question and yes label of a personSaysYes card, and false for
 // any other form.
-func yesCardOf(req wire.ElicitationRequest) (title, question, yes string, ok bool) {
+func yesCardOf(req *wire.ElicitationRequest) (title, question, yes string, ok bool) {
 	if req.Message == nil || req.Mode.Form == nil || req.Secret != nil || req.HandOff != nil {
 		return "", "", "", false
 	}
@@ -637,7 +711,7 @@ func (b *lostYesBook) dropOld() {
 
 // lostYesCardWords is the prompt for an answer to a personSaysYes card whose held call a
 // restart took (#7511): nothing was done, and with a yes, the same call made again does it.
-func (d *Daemon) lostYesCardWords(req wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue) (string, bool) {
+func (d *Daemon) lostYesCardWords(req *wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue) (string, bool) {
 	title, question, yes, ok := yesCardOf(req)
 	if !ok {
 		return "", false
@@ -752,8 +826,8 @@ func workspacesNoteAt(listed wire.AgentMachines, now time.Time) string {
 	if len(listed.Providers) == 0 {
 		lines = append(lines, "This control plane has no machine providers. The person adds them in Settings ▸ Machine Providers.")
 	}
-	for _, p := range listed.Providers {
-		lines = append(lines, workspacesNoteProvider(p)...)
+	for i := range listed.Providers {
+		lines = append(lines, workspacesNoteProvider(&listed.Providers[i])...)
 	}
 	if len(listed.Providers) > 0 {
 		lines = append(lines, "Start, stop or delete one by its name at the start of its line, or by its host's name. Making and deleting ask the person first.")
@@ -770,7 +844,7 @@ func workspacesNoteAt(listed wire.AgentMachines, now time.Time) string {
 
 // workspacesNoteProvider is list_machines's lines for one provider: what it can do, its
 // machines, and the options a new machine takes.
-func workspacesNoteProvider(p wire.AgentMachinesProvider) []string {
+func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 	var lines []string
 	var can []string
 	if p.CanMake {

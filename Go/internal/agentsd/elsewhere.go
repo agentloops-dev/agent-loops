@@ -708,6 +708,9 @@ func (d *Daemon) pendingFromStarter(pending pendingAdmissionStart, r wire.Sessio
 // person approves it.
 func (d *Daemon) archiveForStarter(t *wire.Agent, why *string) string {
 	name := quotedTitle(t.Title)
+	if t.State == wire.AgentStateArchived {
+		return name + " is already archived."
+	}
 	may := d.agentsMayArchive(folderPath(t))
 	if may && !helperBusy(t) {
 		d.sayArchiveWhy(t.ID, why)

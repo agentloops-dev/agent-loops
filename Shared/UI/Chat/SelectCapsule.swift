@@ -29,11 +29,12 @@ struct SelectCapsule<Content: View>: View {
             .padding(.horizontal, 10)
             .padding(.vertical, TouchTarget.capsuleVertical)
             .contentShape(Capsule())
+            .paperPill()
+            .paperHitArea()
         }
         .paperRowButton()
         .appText(.fine)
         .fixedSize()
-        .paperPill()
         .help(name)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
@@ -80,11 +81,12 @@ struct BooleanCapsule: View {
             .padding(.horizontal, 10)
             .padding(.vertical, TouchTarget.capsuleVertical)
             .contentShape(Capsule())
+            .paperPill()
+            .paperHitArea()
         }
         .paperRowButton()
         .appText(.fine)
         .fixedSize()
-        .paperPill()
         .help(name)
         .accessibilityValue(isOn ? "on" : "off")
     }
@@ -163,7 +165,8 @@ struct SelectChoice: View {
 /// them (033). The look is the Mac's; only the target grows.
 enum TouchTarget {
     #if os(iOS)
-    static let capsuleVertical: CGFloat = 8
+    /// The pill is `size.pill.touch` (28) high; `paperHitArea()` gives it a 44 tap (#9233).
+    static let capsuleVertical: CGFloat = 6
     static let rowVertical: CGFloat = 10
     #else
     static let capsuleVertical: CGFloat = 4

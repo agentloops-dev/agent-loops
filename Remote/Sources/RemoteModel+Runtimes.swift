@@ -83,17 +83,19 @@ extension RemoteModel {
         host == .mac ? runtimes : serverRuntimes[host] ?? []
     }
 
-    func refreshServerRuntimes(_ host: MachineRef) async {
+    func refreshServerRuntimes(_ host: MachineRef, project: String? = nil) async {
         guard let other = otherHosts[host] else { return }
         let read = runtimeReads.ask(host)
+        let params = project.map { ["project": $0] }
         do {
-            let listed = try await other.call(DaemonAPI.Method.runtimesList, Optional<String>.none,
+            let listed = try await other.call(DaemonAPI.Method.runtimesList, params,
                                               returning: [RuntimeStatus].self)
             // An older read answered after a newer one is dropped (#8012).
             guard runtimeReads.keeps(read, for: host) else { return }
             serverRuntimes[host] = RuntimeCatalog.sortedByName(listed)
             runtimesFailure[host] = nil
         } catch {
+            guard runtimeReads.keeps(read, for: host) else { return }
             runtimesFailure[host] = (error as? JSONRPCError)?.message ?? "\(hostName(host)) did not answer."
         }
     }

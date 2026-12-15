@@ -64,7 +64,7 @@ func (d *Daemon) lineageCIEvent(e wire.Event) {
 	}
 	if e.Name == "run.completed" {
 		repo, ok := repoOfRunURL(p.Run.URL)
-		if !ok || !versionTagPattern.MatchString(p.Run.Branch) {
+		if !ok || !isReleaseTag(p.Run.Branch) {
 			return
 		}
 		at := nowFunc()

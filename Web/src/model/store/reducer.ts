@@ -3,6 +3,7 @@ import { preferencesSaid } from "../preferences";
 import { fromDesktopControl } from "../liveTile";
 import { batch } from "@preact/signals";
 import type { Agent, AgentRemovedNotification, ResumingNotification, BrowserFrame, BrowserPageState, DesktopControlLiveFrame, LiveFrame, ElicitationNotification, ElicitationRequest, EntryNotification, PermissionNotification, PermissionRequest, FolderSummary, TranscriptPage, WorkflowSummary, FilesChangedNotification, ShowFileNotification, WorkflowRemovedNotification, FolderRemovedNotification, DraftOptionsNotification, JSONValue, AccountProfile, WriteFailure, CloneNotification, LeaseSnapshot, HostedMCPSnapshot, MCPHealthSnapshot, DiskState, CapacityState, StoreNotes, EventsChange, PagesChangedNotification, PinsChangedNotification, Approval, Achievements, Multiplier, WorktreesSized, BackupState, PolicyState, MoveNotification, RequestUpdate, AgentChanges, ListRevision } from "../../protocol/generated";
+import { movesWork } from "../workRefresh";
 import { takeEventsChange } from "../eventsWaiting";
 import { folderKey, folderPath as agentFolderPath } from "../groups";
 import { approvalID } from "../approvals";
@@ -62,10 +63,17 @@ export const reducerMethods = {
       case "agents/draftOptions":
         this.draftOptions.value = params as DraftOptionsNotification;
         return true;
-      case "events/changed":
+      case "events/changed": {
+        const change = params as EventsChange;
         // Who waits now, for Status ▸ Events' grey line and Waiting now, and the event that came.
-        this.events.value = { ...this.events.value, [host]: takeEventsChange(this.events.value[host], params as EventsChange) };
+        this.events.value = { ...this.events.value, [host]: takeEventsChange(this.events.value[host], change) };
+        const event = change.event;
+        if (event && movesWork(event.name) && event.position > (this.workChangePositions.get(host) ?? -Infinity)) {
+          this.workChangePositions.set(host, event.position);
+          this.workChanges.value++;
+        }
         return true;
+      }
       case "workflow/changed":
         this.placeWorkflow(params as WorkflowSummary, host);
         return true;

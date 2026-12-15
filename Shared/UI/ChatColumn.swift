@@ -32,7 +32,7 @@ extension View {
 
 private struct ChatColumnModifier: ViewModifier {
     @State private var paneWidth: Double = 0
-    /// The approved column (#8742), where the Mac turns `chat-sharpened` on.
+    /// The approved column (#8742): the Mac's; the Remote's after its redesign (#9120).
     @Environment(\.chatSharpened) private var sharpened
 
     func body(content: Content) -> some View {

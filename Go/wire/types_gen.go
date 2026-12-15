@@ -138,7 +138,7 @@ type Achievements struct {
 	Earned []EarnedAchievement `json:"earned"`
 }
 
-// clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one session it speaks for (#2991: one activity for every turn sent from the device, so one token for several sessions), for the control plane to update it by APNs while the Remote is not running. startedAt is when the session's turn began. No token takes the session out of it.
+// clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one session it speaks for (#2991: one activity for turns sent from the device in the project in view, so one token for several sessions), for the control plane to update it by APNs while the Remote is not running. startedAt is when the session's turn began. No token takes the session out of it.
 type ActivityToken struct {
 	AgentID UUID `json:"agentID"`
 
@@ -147,6 +147,9 @@ type ActivityToken struct {
 	Environment PushEnvironment `json:"environment"`
 
 	StartedAt Date `json:"startedAt"`
+
+	// The project ID of the activity, when the folder belongs to a project.
+	Project *string `json:"project,omitzero"`
 }
 
 type AddAccountRequest struct {
@@ -568,6 +571,9 @@ type AgentMachinesProvider struct {
 	CanDelete bool `json:"canDelete"`
 
 	Options JSONValue `json:"options,omitzero"`
+
+	// True after a successful, current provider inventory list. False during startup or after a list failure. Absent from older control planes.
+	InventoryConfirmed *bool `json:"inventoryConfirmed,omitzero"`
 
 	Workspaces []AgentMachinesMachine `json:"workspaces"`
 }
@@ -1751,6 +1757,9 @@ type AutoMachineRequest struct {
 
 	// Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches.
 	Os *string `json:"os,omitzero"`
+
+	// Machine IDs already tried for this start.
+	ExcludeMachines []MachineRef `json:"excludeMachines,omitzero"`
 }
 
 // One cell of Settings ▸ Agent Runtimes ▸ Auto ▸ Mappings (#2658): what a level is on one runtime. native is absent when the runtime cannot honour the level.
@@ -1927,7 +1936,7 @@ type AutopilotLog struct {
 }
 
 type AutopilotLogEntry struct {
-	// When this decision was recorded.
+	// When this decision was recorded, or the latest run time for a repeated skip.
 	At Date `json:"at"`
 
 	Kind AutopilotLogKind `json:"kind"`
@@ -1937,6 +1946,9 @@ type AutopilotLogEntry struct {
 
 	// The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together.
 	Run Date `json:"run"`
+
+	// Consecutive skips with this reason, including the newest run. An older skip with no count represents one occurrence. Absent for other decisions.
+	Count *int64 `json:"count,omitzero"`
 
 	// The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent when a skip names no item.
 	Ref *string `json:"ref,omitzero"`
@@ -1963,12 +1975,16 @@ const AutopilotLogKindSkipped AutopilotLogKind = "skipped"
 const AutopilotLogKindStartedLane AutopilotLogKind = "startedLane"
 const AutopilotLogKindStartedLead AutopilotLogKind = "startedLead"
 
-// What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work whose priority is high; on starts any ready work. Absent is off.
+// What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest.
 type AutopilotMode string
 
 const AutopilotModeOff AutopilotMode = "off"
+const AutopilotModeUrgent AutopilotMode = "urgent"
 const AutopilotModeHigh AutopilotMode = "high"
-const AutopilotModeOn AutopilotMode = "on"
+const AutopilotModeMedium AutopilotMode = "medium"
+const AutopilotModeNone AutopilotMode = "none"
+const AutopilotModeLow AutopilotMode = "low"
+const AutopilotModeLowest AutopilotMode = "lowest"
 
 type AutopilotRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -1992,8 +2008,14 @@ type AutopilotRoom struct {
 	// Sessions started by sessions or by Autopilot that run now, with the ones still starting.
 	Working int64 `json:"working"`
 
-	// The folder's limit on running sessions started by sessions.
+	// Legacy working limit for older clients.
 	MostWorking int64 `json:"mostWorking"`
+
+	// Project session places in use; absent when the count could not be read.
+	Total *int64 `json:"total,omitzero"`
+
+	// Project limit on sessions not archived; absent when the count could not be read.
+	MostTotal *int64 `json:"mostTotal,omitzero"`
 
 	// The running sessions that use the places, the oldest first.
 	Places []UUID `json:"places"`
@@ -2015,7 +2037,7 @@ type AutopilotRow struct {
 
 	State AutopilotRowState `json:"state"`
 
-	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`. Empty when it started.
+	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started.
 	Reason string `json:"reason"`
 
 	// The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).
@@ -3347,6 +3369,8 @@ type CapacityReport struct {
 	Level CapacityLevel `json:"level"`
 
 	LoadPerCore5 *float64 `json:"loadPerCore5,omitzero"`
+
+	Reasons []CapacityReason `json:"reasons,omitzero"`
 }
 
 // capacity/state and capacity/changed (#4748): the machine's level, pushed when it moves, so a machine's row says it with no page open.
@@ -5644,6 +5668,11 @@ type DeployOutcome string
 const DeployOutcomeFailed DeployOutcome = "failed"
 const DeployOutcomeCancelled DeployOutcome = "cancelled"
 
+// deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its system can (GitHub Actions: the run's failed jobs).
+type DeployRerunRequest struct {
+	Ref string `json:"ref"`
+}
+
 // A deploy's or a check's state (#5262). Every system's states map to these five, and its own word is kept beside it as rawState: GitHub's queued and in_progress are running, success is succeeded, failure and error are failed. A deploy that a newer one replaced, or a rollback, is computed, not a state.
 type DeployState string
 
@@ -5675,6 +5704,9 @@ type DeployTargetNow struct {
 	Live []DeployOnTarget `json:"live"`
 
 	Next []DeployOnTarget `json:"next"`
+
+	// The target's newest deploy when it failed and began after the newest live one began (#8766): the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy is newer than what is live.
+	Failed *DeployOnTarget `json:"failed,omitzero"`
 }
 
 // deploys/targets (#5270, Work ▸ Deploys): every target this host keeps deploys of, with its live and next versions, as lineage computes them (#5246). at is when it was read.
@@ -5684,8 +5716,13 @@ type DeployTargets struct {
 	At Date `json:"at"`
 }
 
-// deploys/targets (#5270): no parameters.
+// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with folder (#9434), only those of that folder's repo; with neither, every target, as before.
 type DeployTargetsRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
+	// A folder on this machine (#9434): a folder in no project names its window's scope by its path. Only the targets of the components of its repo.
+	Folder *string `json:"folder,omitzero"`
 }
 
 // The set of artifacts that go out together (#5262); one artifact is the simple case. name is set for a Release (v0.18.0), a Kargo alias, an Octopus release; system and id are set when the version is a thing of its own there (Kargo's Freight, Octopus's Release). ref is a Release's ref when it has a name, else its one artifact's.
@@ -6337,6 +6374,8 @@ type ElicitationRequest struct {
 	Secret *ElicitationSecret `json:"secret,omitzero"`
 
 	HandOff *ElicitationHandOff `json:"handOff,omitzero"`
+
+	KeepOnArchive *bool `json:"keepOnArchive,omitzero"`
 }
 
 type ElicitationRequestMode struct {
@@ -6908,6 +6947,9 @@ type EventsListRequest struct {
 	Scope *EventScope `json:"scope,omitzero"`
 
 	Groups []EventGroup `json:"groups,omitzero"`
+
+	// Only these folders' events (#9462): a project's window asks for its own, so a quiet project still gets a full page. This machine's own events have no folder and are left out. Not said: every place.
+	Folders []URL `json:"folders,omitzero"`
 }
 
 type EventsPage struct {
@@ -7161,26 +7203,6 @@ type FindResult struct {
 
 	More bool `json:"more"`
 }
-
-// firstBuild/start (#5056, spec 5048 section 7): the newcomer's idea, as typed, the starter the plan page shows, and the runtime its first task set up. The host makes the folder ~/.agents/first-build when it is not there, writes the first prompt itself, so every client sends the same, and labels the session first-build. It answers with the session's id. While a first-build session that is not archived is there, it refuses with firstBuildRunning, with that session's id as the data, unless another is true (New App…, #5132).
-type FirstBuildStartRequest struct {
-	// The person's words, as typed. Not empty.
-	Idea string `json:"idea"`
-
-	Starter FirstBuildStarter `json:"starter"`
-
-	// The runtime that the plan page's first task set up, as agents/start takes it.
-	RuntimeID string `json:"runtimeID"`
-
-	// New App… (#5132): start one more first build, also while a first-build session is there. Absent or false keeps the newcomer's rule: refuse with firstBuildRunning.
-	Another *bool `json:"another,omitzero"`
-}
-
-// The starter that a first build begins from (#5048): iphone-app is agentloops-dev/iphone-app-starter, web-service is agentloops-dev/web-service-starter, as make_app_repository names them.
-type FirstBuildStarter string
-
-const FirstBuildStarterIphoneApp FirstBuildStarter = "iphone-app"
-const FirstBuildStarterWebService FirstBuildStarter = "web-service"
 
 // console/fleet's answer (#1804): every machine on the control plane, for an admin.
 type FleetBoard struct {
@@ -7784,7 +7806,7 @@ type ForgeImageRequest struct {
 	Show []string `json:"show,omitzero"`
 }
 
-// An issue or a pull request (a GitLab merge request) as its forge says it (#3129): one model for GitHub, GitLab, Linear and Jira (#3260), so one page draws each. node is its lineage node (kind issue or pr, ref github:issue:alexec/agents#12). state is open, closed or merged; status is the tracker's own name for its step, where its workflow has steps (a Jira status, as In Progress; one in Jira's Done category is closed). folder is a folder on this machine on its repo, to act from. labels have their #rrggbb colour where the forge gives one (#2956). The pull request's own fields: draft; checks is passing, failing, running or none; review is approved, changes_requested or review_required; mergeable is mergeable, conflicting or unknown; autoMerge says auto-merge is on. The hierarchy (#3267): parent is the issue it is a sub-issue (a Linear or GitLab child) of; level is epic, story, task or spike, from its labels; feature is the name of its feature:<name> label; progress is a parent's closed children of all of them, where the forge says it: in a GitHub list, and on an issue's own read. standing says it has the label standing: a standing epic, whose plan is a query (#3659). authorAvatar is the author's picture, a URL that only forge/image reads (#4363), where the forge gives one (ForgeCapabilities.avatars). stateReason is why a closed issue closed (#4365): completed, not_planned or duplicate, where the forge says it (ForgeCapabilities.stateReason); absent on an open issue and on a pull request. createdAt is when it opened and closedAt when it closed or merged (#4373), where the forge says them (ForgeCapabilities.createdAt and closedAt); closedAt is absent while it is open. A pull request's branches (#4409): headRef is the branch it merges from and baseRef the one it merges into, where the forge says them (ForgeCapabilities.branches); on its own read at least, and on a list's row where the list says them. A merged pull request's mergedBy is who merged it and mergeCommit the commit it made on baseRef (ForgeCapabilities.mergedBy and mergeCommit); each is absent while it is open or closed unmerged. priority is high, medium or low, absent for none (#5688, #5747): from the forge's own priority field where it has one, and then its labels are not read for it: Linear's (Urgent and High → high; Low → low), Jira's (Highest and High → high; Low and Lowest → low), GitHub's Priority issue field when the repo has it (Urgent and High → high), Bitbucket's (blocker and critical → high; major, the default, → none; minor and trivial → low) and Azure DevOps' Priority (1 → high; 2, the default, → none; 3 and 4 → low); elsewhere from the labels priority:high, priority:medium and priority:low (any case; the higher of two). milestoneDue is the due date of the item's milestone, where the forge says it; absent with no milestone or no due date. onHold says the item is on hold (#5747): Bitbucket's state on hold; elsewhere the label on hold (any case; on-hold too), and on Jira a status named On hold too; absent is false.
+// An issue or a pull request (a GitLab merge request) as its forge says it (#3129): one model for GitHub, GitLab, Linear and Jira (#3260), so one page draws each. node is its lineage node (kind issue or pr, ref github:issue:alexec/agents#12). state is open, closed or merged; status is the tracker's own name for its step, where its workflow has steps (a Jira status, as In Progress; one in Jira's Done category is closed). folder is a folder on this machine on its repo, to act from. labels have their #rrggbb colour where the forge gives one (#2956). The pull request's own fields: draft; checks is passing, failing, running or none; review is approved, changes_requested or review_required; mergeable is mergeable, conflicting or unknown; autoMerge says auto-merge is on. The hierarchy (#3267): parent is the issue it is a sub-issue (a Linear or GitLab child) of; level is epic, story, task or spike, from its labels; feature is the name of its feature:<name> label; progress is a parent's closed children of all of them, where the forge says it: in a GitHub list, and on an issue's own read. standing says it has the label standing: a standing epic, whose plan is a query (#3659). authorAvatar is the author's picture, a URL that only forge/image reads (#4363), where the forge gives one (ForgeCapabilities.avatars). stateReason is why a closed issue closed (#4365): completed, not_planned or duplicate, where the forge says it (ForgeCapabilities.stateReason); absent on an open issue and on a pull request. createdAt is when it opened and closedAt when it closed or merged (#4373), where the forge says them (ForgeCapabilities.createdAt and closedAt); closedAt is absent while it is open. A pull request's branches (#4409): headRef is the branch it merges from and baseRef the one it merges into, where the forge says them (ForgeCapabilities.branches); on its own read at least, and on a list's row where the list says them. A merged pull request's mergedBy is who merged it and mergeCommit the commit it made on baseRef (ForgeCapabilities.mergedBy and mergeCommit); each is absent while it is open or closed unmerged. priority is urgent, high, medium, low or lowest, absent for none (#8973). priorityName is the forge's own name for a native priority field value. Label priorities use priority:<level> and omit priorityName. milestoneDue is the due date of the item's milestone, where the forge says it; absent with no milestone or no due date. onHold says the item is on hold (#5747): Bitbucket's state on hold; elsewhere the label on hold (any case; on-hold too), and on Jira a status named On hold too; absent is false.
 type ForgeItem struct {
 	Node LineageNode `json:"node"`
 
@@ -7813,6 +7835,9 @@ type ForgeItem struct {
 	MilestoneDue *Date `json:"milestoneDue,omitzero"`
 
 	Priority *string `json:"priority,omitzero"`
+
+	// The forge's own priority name (#8972).
+	PriorityName *string `json:"priorityName,omitzero"`
 
 	OnHold *bool `json:"onHold,omitzero"`
 
@@ -7891,11 +7916,20 @@ type ForgeItemDetail struct {
 
 	Actions []ForgeAction `json:"actions,omitzero"`
 
+	// Choices for the priority action, in priority order. An empty level clears the priority or restores the forge default.
+	PriorityOptions []ForgeItemDetailPriorityOptionsItem `json:"priorityOptions,omitzero"`
+
 	Children []ForgeLinked `json:"children,omitzero"`
 
 	LinkedPulls []ForgeLinked `json:"linkedPulls,omitzero"`
 
 	Events []ForgeEvent `json:"events,omitzero"`
+}
+
+type ForgeItemDetailPriorityOptionsItem struct {
+	Level string `json:"level"`
+
+	Name string `json:"name"`
 }
 
 // forge/issue and forge/pull (#3129): the item's lineage node, and for an older page of its comments the cursor of the page after it.
@@ -8205,7 +8239,7 @@ type ForgePlanStep struct {
 	Nodes []LineageNode `json:"nodes"`
 }
 
-// forge/priority (#6091): set an issue's priority to high, medium or low, or to none when priority is absent. The daemon writes the forge's own field where it has one (#5747: Linear, Jira, GitHub's Priority issue field, Bitbucket, Azure Boards), else the label priority:<priority>, and takes off the other two.
+// forge/priority (#6091): set an issue's priority to urgent, high, medium, low or lowest, or to none when priority is absent. The daemon writes the forge's own field where it has one (#5747: Linear, Jira, GitHub's Priority issue field, Bitbucket, Azure Boards), else the label priority:<priority>, and takes off the other priority labels.
 type ForgePriorityRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -8213,6 +8247,15 @@ type ForgePriorityRequest struct {
 	Node LineageNode `json:"node"`
 
 	Priority *string `json:"priority,omitzero"`
+
+	// The forge's priority choices (#8972).
+	Options []ForgePriorityRequestOptionsItem `json:"options,omitzero"`
+}
+
+type ForgePriorityRequestOptionsItem struct {
+	Level string `json:"level"`
+
+	Name string `json:"name"`
 }
 
 // A parent issue's children (#3267): done are closed, of total.
@@ -9895,6 +9938,9 @@ type LocalSecret struct {
 
 	SetAt Date `json:"setAt"`
 
+	// The projects whose sessions read it on this machine (#9290), the first first: at most 20, by project id: a client names each. Left out when no session in a project read it.
+	UsedIn []string `json:"usedIn,omitzero"`
+
 	LastOp *SecretLastOp `json:"lastOp,omitzero"`
 
 	// Always false: a secret this machine keeps for itself is on this machine only.
@@ -10928,6 +10974,15 @@ type MachineArch string
 const MachineArchArm64 MachineArch = "arm64"
 const MachineArchAmd64 MachineArch = "amd64"
 
+// Start an Autopilot lead in a folder of the project on the destination machine.
+type MachineAutopilotLeadStart struct {
+	Host string `json:"host"`
+
+	Project string `json:"project"`
+
+	Start StartRequest `json:"start"`
+}
+
 // machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
 type MachineBotKey struct {
 	// The machine's id, as the person's lock names it.
@@ -11631,8 +11686,10 @@ type MachineList struct {
 	Counts MachineCounts `json:"counts"`
 }
 
-// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195). `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider; unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
+// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195). `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider; unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`. `project` (#9461) keeps the machines with a folder in that project, as each machine joined it: a project's window lists only its own.
 type MachineListQuery struct {
+	Project *string `json:"project,omitzero"`
+
 	Group *string `json:"group,omitzero"`
 
 	Environment *MachineEnvironment `json:"environment,omitzero"`
@@ -11656,6 +11713,153 @@ type MachineListQuery struct {
 	Limit *int64 `json:"limit,omitzero"`
 
 	Cursor *string `json:"cursor,omitzero"`
+}
+
+type MachineMapAccepted struct {
+	Accepted bool `json:"accepted"`
+}
+
+type MachineMapActivity struct {
+	ObservedAt Date `json:"observedAt"`
+
+	Working *int64 `json:"working,omitzero"`
+
+	Waiting *int64 `json:"waiting,omitzero"`
+
+	ActiveTools *int64 `json:"activeTools,omitzero"`
+
+	BuildLeases *int64 `json:"buildLeases,omitzero"`
+}
+
+type MachineMapControl struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+}
+
+type MachineMapCoverage string
+
+const MachineMapCoverageComplete MachineMapCoverage = "complete"
+const MachineMapCoveragePartial MachineMapCoverage = "partial"
+const MachineMapCoverageUnavailable MachineMapCoverage = "unavailable"
+
+type MachineMapDestination struct {
+	Kind string `json:"kind"`
+
+	Address string `json:"address"`
+
+	Calls *int64 `json:"calls,omitzero"`
+
+	SentBytes *int64 `json:"sentBytes,omitzero"`
+
+	ReceivedBytes *int64 `json:"receivedBytes,omitzero"`
+
+	SocketObserved *bool `json:"socketObserved,omitzero"`
+}
+
+type MachineMapOther struct {
+	Calls *int64 `json:"calls,omitzero"`
+
+	SentBytes *int64 `json:"sentBytes,omitzero"`
+
+	ReceivedBytes *int64 `json:"receivedBytes,omitzero"`
+
+	SocketObserved *bool `json:"socketObserved,omitzero"`
+}
+
+type MachineMapPage struct {
+	AsOf Date `json:"asOf"`
+
+	Revision string `json:"revision"`
+
+	Unchanged *bool `json:"unchanged,omitzero"`
+
+	Control *MachineMapControl `json:"control,omitzero"`
+
+	Machines []MachineMapRow `json:"machines,omitzero"`
+
+	Clients []ClientRecord `json:"clients,omitzero"`
+
+	NextMachineCursor *string `json:"nextMachineCursor,omitzero"`
+
+	NextClientCursor *string `json:"nextClientCursor,omitzero"`
+}
+
+type MachineMapQuery struct {
+	Filters *MachineListQuery `json:"filters,omitzero"`
+
+	MachineCursor *string `json:"machineCursor,omitzero"`
+
+	ClientCursor *string `json:"clientCursor,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+
+	IfRevision *string `json:"ifRevision,omitzero"`
+}
+
+type MachineMapReport struct {
+	Seq int64 `json:"seq"`
+
+	IntervalStart Date `json:"intervalStart"`
+
+	IntervalEnd Date `json:"intervalEnd"`
+
+	ElapsedMs int64 `json:"elapsedMs"`
+
+	Activity *MachineMapActivity `json:"activity,omitzero"`
+
+	Traffic *MachineMapTraffic `json:"traffic,omitzero"`
+}
+
+type MachineMapReportState string
+
+const MachineMapReportStateCurrent MachineMapReportState = "current"
+const MachineMapReportStateStale MachineMapReportState = "stale"
+const MachineMapReportStateExpired MachineMapReportState = "expired"
+const MachineMapReportStateWaiting MachineMapReportState = "waiting"
+const MachineMapReportStateUnsupported MachineMapReportState = "unsupported"
+const MachineMapReportStateOffline MachineMapReportState = "offline"
+const MachineMapReportStateCacheLimit MachineMapReportState = "cacheLimit"
+const MachineMapReportStateUnavailable MachineMapReportState = "unavailable"
+
+type MachineMapRow struct {
+	ID MachineRef `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	LastSeen *Date `json:"lastSeen,omitzero"`
+
+	Capacity *CapacityLevel `json:"capacity,omitzero"`
+
+	CapacityAt *Date `json:"capacityAt,omitzero"`
+
+	LoadPerCore5 *float64 `json:"loadPerCore5,omitzero"`
+
+	CapacityReasons []CapacityReason `json:"capacityReasons,omitzero"`
+
+	ReceivedAt *Date `json:"receivedAt,omitzero"`
+
+	Report *MachineMapReport `json:"report,omitzero"`
+
+	ReportState MachineMapReportState `json:"reportState"`
+}
+
+type MachineMapTraffic struct {
+	Calls MachineMapCoverage `json:"calls"`
+
+	Bytes MachineMapCoverage `json:"bytes"`
+
+	Sockets MachineMapCoverage `json:"sockets"`
+
+	Destinations []MachineMapDestination `json:"destinations"`
+
+	Other *MachineMapOther `json:"other,omitzero"`
+
+	Truncated bool `json:"truncated"`
 }
 
 // A connector of messages/conversationsAll (#5571) that failed or did not answer in time, with its machine.
@@ -11696,6 +11900,9 @@ type MachinePolicy struct {
 
 // One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). "failed" and words it does not know are neither.
 type MachinePowerChange struct {
+	// Person when a stop came from a client. Omitted for other power changes.
+	By *string `json:"by,omitzero"`
+
 	// The change's key. It only grows, also across a restart of the control plane.
 	Key int64 `json:"key"`
 
@@ -11748,6 +11955,9 @@ type MachineSecretHeld struct {
 
 	// The value's last 4 characters (#4158), from a machine that holds a copy: only for a value of 16 characters or more, and a card's is the last 4 of its number. Left out otherwise. The control plane passes it to the person's own clients and never writes it to its store.
 	Hint *string `json:"hint,omitzero"`
+
+	// The projects whose sessions read it on this machine (#9290), the first first: at most 20, by project id: a client names each. Left out when no session in a project read it.
+	UsedIn []string `json:"usedIn,omitzero"`
 
 	LastOp *SecretLastOp `json:"lastOp,omitzero"`
 }
@@ -11945,6 +12155,9 @@ type MachineSetupWork struct {
 
 	// The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.
 	Runtimes []string `json:"runtimes,omitzero"`
+
+	// Why a machine must not install the default runtimes: a Mac of the person is online but did not answer with its runtime set. The host fails the runtimes step with these words, and Try Again asks the Mac again.
+	RuntimesProblem *string `json:"runtimesProblem,omitzero"`
 }
 
 // machine/status on channel 0 (#691 US4): each agent working or waiting on a person, and the next scheduled workflow.
@@ -12723,12 +12936,15 @@ type MessagesError struct {
 	Message string `json:"message"`
 }
 
-// messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or of every folder's when folder is absent.
+// messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of project's folders' (#8766), or of every folder's when all is true. With none of the three the call is refused (#9434): a missing scope never marks the whole machine read.
 type MessagesMarkAllReadRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
 
 	Folder *string `json:"folder,omitzero"`
+
+	// Every folder's connectors (#9434): asked for by name, as a page with no project does.
+	All *bool `json:"all,omitzero"`
 }
 
 // One connector that messages/markAllRead marked read (#5137): its name in mcp.json, a folder that reaches it, and how many messages it marked.
@@ -13091,6 +13307,9 @@ type Multiplier struct {
 
 	// On multiplier/changed: the PR whose merge or revert changed it.
 	ChangedBy *LineageNode `json:"changedBy,omitzero"`
+
+	// On multiplier/changed with changedBy (#9493): the projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges. Absent on a read and on a baseline change.
+	Projects []string `json:"projects,omitzero"`
 
 	// The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in the host's time zone, this week too, counted as multiplier is. Absent until the first counted merge is 7 days old, or when no week has a figure.
 	BestWeek *float64 `json:"bestWeek,omitzero"`
@@ -14497,9 +14716,11 @@ type PlanEntry struct {
 
 type PlanEntryPriority string
 
+const PlanEntryPriorityUrgent PlanEntryPriority = "urgent"
 const PlanEntryPriorityHigh PlanEntryPriority = "high"
 const PlanEntryPriorityMedium PlanEntryPriority = "medium"
 const PlanEntryPriorityLow PlanEntryPriority = "low"
+const PlanEntryPriorityLowest PlanEntryPriority = "lowest"
 
 type PlanEntryStatus string
 
@@ -15335,6 +15556,9 @@ type ProjectRequest struct {
 type ProjectScope struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
+
+	// With no project, the folders (paths on the server) whose repos velocity/history and cycletime/history count (#9501): a window of folders in no project. Other methods ignore it; with neither, every repo counts.
+	Folders []string `json:"folders,omitzero"`
 }
 
 // One session of projects/sessions (#3276): the machine it runs on, and the session as that machine lists it, lean.
@@ -15401,6 +15625,85 @@ type ProjectTools struct {
 
 	// The boards in the project's Tasks slot (#3282), in their order. Absent with none.
 	Boards []ProjectBoard `json:"boards,omitzero"`
+}
+
+// usage/project's answer (#8772): what one project's folders on this machine used, for the Cost report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing of another project is in it.
+type ProjectUsage struct {
+	Range ReportRange `json:"range"`
+
+	// Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period with nothing used is absent.
+	Periods []ProjectUsagePeriod `json:"periods"`
+
+	// The range's spend by folder name.
+	ByFolder []SpendTotal `json:"byFolder"`
+
+	ByRuntime []SpendTotal `json:"byRuntime"`
+
+	ByFeature []SpendTotal `json:"byFeature"`
+
+	ByEpic []SpendTotal `json:"byEpic"`
+
+	// Since this machine's local midnight, whatever the range and the filters but the project.
+	Today ProjectUsagePeriod `json:"today"`
+
+	// Every kept day's spend by currency, whatever the range.
+	AllTime map[string]float64 `json:"allTime"`
+
+	// The oldest kept UTC day with any use (yyyy-MM-dd); absent with none.
+	Since *string `json:"since,omitzero"`
+
+	// The folder names counted, for the Folder filter.
+	Folders []string `json:"folders"`
+
+	// The runtimes in the range, for the Runtime filter.
+	Runtimes []string `json:"runtimes"`
+
+	Csv *string `json:"csv,omitzero"`
+}
+
+// One UTC hour or day of a project's use on one machine (#8772).
+type ProjectUsagePeriod struct {
+	// The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today.
+	At string `json:"at"`
+
+	// By currency, never added across.
+	Cost map[string]float64 `json:"cost"`
+
+	InputTokens int64 `json:"inputTokens"`
+
+	OutputTokens int64 `json:"outputTokens"`
+
+	ThoughtTokens int64 `json:"thoughtTokens"`
+
+	CachedReadTokens int64 `json:"cachedReadTokens"`
+
+	CachedWriteTokens int64 `json:"cachedWriteTokens"`
+
+	Turns int64 `json:"turns"`
+
+	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The agents' time: their own, their tools' and waiting on others.
+	WorkingSeconds float64 `json:"workingSeconds"`
+}
+
+// usage/project (#8772, #8952): the window's project, and what its Cost report filters by.
+type ProjectUsageRequest struct {
+	// The project's id. This machine counts its folders that are in it.
+	Project string `json:"project"`
+
+	// Folder names the client counts in the project as well: a window of a folder in no project names its folder here.
+	Folders []string `json:"folders,omitzero"`
+
+	Range ReportRange `json:"range"`
+
+	// Only this folder name; absent for every folder of the project.
+	Folder *string `json:"folder,omitzero"`
+
+	// Only this runtime; absent for every runtime.
+	Runtime *string `json:"runtime,omitzero"`
+
+	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
 // control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder joined one.
@@ -18146,12 +18449,14 @@ const SessionPlacementUnder SessionPlacement = "under"
 const SessionPlacementTop SessionPlacement = "top"
 const SessionPlacementStarter SessionPlacement = "starter"
 
-// A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the order high, medium, none, low.
+// A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order urgent, high, medium, none, low, lowest.
 type SessionPriority string
 
+const SessionPriorityUrgent SessionPriority = "urgent"
 const SessionPriorityHigh SessionPriority = "high"
 const SessionPriorityMedium SessionPriority = "medium"
 const SessionPriorityLow SessionPriority = "low"
+const SessionPriorityLowest SessionPriority = "lowest"
 
 // Where a session's priority comes from (#5846): set on it, its issue's, its starter's, or none.
 type SessionPrioritySource string
@@ -20456,6 +20761,9 @@ type UsageRollupRow struct {
 
 	// The folder name, so the same repository on two machines adds up.
 	Folder string `json:"folder"`
+
+	// The project id of the row's folder when the machine added the row (#9460), so two folders with one name in two projects stay apart. Absent for a folder in no project and on rows from before #9460.
+	Project *string `json:"project,omitzero"`
 }
 
 // Legacy agentConfig snapshot (#1760); new agent configuration uses per-file state in AgentConfigFiles (#2129).
@@ -20597,6 +20905,9 @@ type UserSecretRow struct {
 
 	// The value's last 4 characters (#4158), from a machine that holds a copy: only for a value of 16 characters or more, and a card's is the last 4 of its number. Left out otherwise. The control plane passes it to the person's own clients and never writes it to its store.
 	Hint *string `json:"hint,omitzero"`
+
+	// The projects whose sessions read it (#9290), from what each of the person's machines sent with held: at most 20, by project id: a client names each. Left out when no session in a project read it.
+	UsedIn []string `json:"usedIn,omitzero"`
 
 	LastOp *SecretLastOp `json:"lastOp,omitzero"`
 
@@ -21042,9 +21353,12 @@ type WarmPool struct {
 	Claims *WarmPoolClaims `json:"claims,omitzero"`
 }
 
-// pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine.
+// pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine with the selected pool’s projects.
 type WarmPoolClaim struct {
 	Provider string `json:"provider"`
+
+	// The pool whose saved projects the person saw.
+	Pool *string `json:"pool,omitzero"`
 
 	Size *string `json:"size,omitzero"`
 

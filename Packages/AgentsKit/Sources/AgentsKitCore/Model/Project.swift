@@ -213,6 +213,9 @@ public enum ProjectWords {
     public static let title = "Project"
     public static let newProject = "New Project…"
     public static let rename = "Rename Project…"
+    /// The titles of the dialogs that the two menu items open: no "…" (#9169).
+    public static let newProjectTitle = "New Project"
+    public static let renameTitle = "Rename Project"
     public static let namePrompt = "Project name"
     /// Under the picker: what a project is, and where the choice is kept.
     public static let explanation = "Folders in one project share its tools and its reports, on every machine. "

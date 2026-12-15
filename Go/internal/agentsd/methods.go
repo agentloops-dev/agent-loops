@@ -36,7 +36,6 @@ func (d *Daemon) register() {
 	d.registerSetupScripts()
 	d.registerUserSetup()
 	d.registerRootSetup()
-	d.registerFirstBuild()
 	d.registerLockReset()
 	d.registerReceive()
 	d.registerSend()
@@ -212,6 +211,9 @@ func (d *Daemon) registerAgentCalls() {
 			return id, err
 		}
 		return d.startAs(r, c.actor())
+	})
+	On(d, wire.CallAgentsStartAutopilotLead, func(_ context.Context, _ *Client, r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) {
+		return d.receiveAutopilotLead(r)
 	})
 	// Sessions on another machine (#2927), from the control plane.
 	On(d, wire.CallAgentsFromStarter, func(ctx context.Context, c *Client, r wire.SessionCall) (wire.SessionCallReply, error) {

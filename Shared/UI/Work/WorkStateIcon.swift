@@ -240,16 +240,18 @@ struct WorkMoreChips: View {
 /// Medium the warning's orange, Low the plain chip. None has no chip.
 struct WorkPriorityChip: View {
     let words: String
+    private let level: String?
     /// The tooltip and spoken label; "Priority high" when nil. A session's says where its
     /// priority comes from (#5849).
     var said: String?
     /// On a selected row in a key window the chip goes white, as the row's text does.
     @Environment(\.backgroundProminence) private var prominence
 
-    init?(_ item: DaemonAPI.ForgeItem) { self.init(priority: item.priority) }
+    init?(_ item: DaemonAPI.ForgeItem) { self.init(priority: item.priority, name: item.priorityName) }
 
-    init?(priority: String?) {
-        guard let words = WorkPlan.priorityWords(priority) else { return nil }
+    init?(priority: String?, name: String? = nil) {
+        guard let words = WorkPlan.priorityWords(priority, name: name) else { return nil }
+        level = priority?.lowercased()
         self.words = words
     }
 
@@ -257,22 +259,39 @@ struct WorkPriorityChip: View {
     init?(_ agent: Agent) {
         guard let words = SessionPriorityWords.chip(agent) else { return nil }
         self.words = words
+        level = agent.priority?.rawValue
         said = SessionPriorityWords.help(agent)
     }
 
     private var tint: StateTint {
-        switch words {
-        case "High": .failure
-        case "Medium": .warning
+        switch level {
+        case "high": .failure
+        case "medium": .warning
         default: .none
         }
     }
 
     private var line: Color {
+        switch level {
+        case "urgent": Paper.linePriorityUrgent
+        case "lowest": Paper.linePriorityLowest
+        default: baseLine
+        }
+    }
+
+    private var baseLine: Color {
         switch tint {
         case .failure: Paper.lineFailure
         case .warning: Paper.lineWarning
         default: Paper.rule
+        }
+    }
+
+    private var ink: AnyShapeStyle {
+        switch level {
+        case "urgent": AnyShapeStyle(Paper.priorityUrgent)
+        case "lowest": AnyShapeStyle(Paper.priorityLowest)
+        default: tint.style(or: .secondary)
         }
     }
 
@@ -283,14 +302,14 @@ struct WorkPriorityChip: View {
             .lineLimit(1)
             .padding(.horizontal, 6)
             .frame(minHeight: 18)
-            .foregroundStyle(white ? AnyShapeStyle(.white) : tint.style(or: .secondary))
+            .foregroundStyle(white ? AnyShapeStyle(.white) : ink)
             .background(Capsule().fill(white ? .clear : Paper.well))
             .overlay(Capsule().strokeBorder(white ? .white : line))
             .fixedSize()
             // One element with one label: a label stacked on a Text's own crashes AppKit's accessibility.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(said ?? "Priority \(words)")
-            .help(said ?? "Priority \(words.lowercased())")
+            .help(said ?? "Priority \(words)")
     }
 }
 

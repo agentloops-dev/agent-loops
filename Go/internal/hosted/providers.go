@@ -3,19 +3,17 @@ package hosted
 import (
 	"context"
 	"crypto/ecdsa"
-	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
 )
 
 // Sign up with Apple and Google (#3386): the browser goes to the provider by the OIDC code
@@ -69,17 +67,16 @@ func newOIDCSignIn(provider, clientID string, secret func() (string, error), at,
 
 // authorize is where the browser goes to sign in, for this state, nonce and PKCE verifier.
 func (o *oidcSignIn) authorize(state, nonce, verifier string) string {
-	q := url.Values{"client_id": {o.clientID}, "redirect_uri": {o.redirect}, "response_type": {"code"},
-		"scope": {"openid email"}, "state": {state}, "nonce": {nonce}}
+	config := oauth2.Config{ClientID: o.clientID, RedirectURL: o.redirect, Scopes: []string{"openid", "email"},
+		Endpoint: oauth2.Endpoint{AuthURL: o.at.Authorize}}
+	options := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("nonce", nonce)}
 	if o.pkce {
-		sum := sha256.Sum256([]byte(verifier))
-		q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
-		q.Set("code_challenge_method", "S256")
+		options = append(options, oauth2.S256ChallengeOption(verifier))
 	} else {
 		// Apple asked for an email comes back only by a form post.
-		q.Set("response_mode", "form_post")
+		options = append(options, oauth2.SetAuthURLParam("response_mode", "form_post"))
 	}
-	return o.at.Authorize + "?" + q.Encode()
+	return config.AuthCodeURL(state, options...)
 }
 
 // user trades a code for the sign-in its ID token names.
@@ -123,20 +120,11 @@ type appleSecret struct {
 
 func (a appleSecret) make() (string, error) {
 	now := a.now()
-	header, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": a.keyID})
-	claims, _ := json.Marshal(map[string]any{"iss": a.team, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
-		"aud": "https://appleid.apple.com", "sub": a.servicesID})
-	signing := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
-	digest := sha256.Sum256([]byte(signing))
-	r, s, err := ecdsa.Sign(rand.Reader, a.key, digest[:])
-	if err != nil {
-		return "", err
-	}
-	// JWS's ES256 signature is r and s, 32 bytes each, not DER.
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return signing + "." + base64.RawURLEncoding.EncodeToString(sig), nil
+	claims := jwt.MapClaims{"iss": a.team, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
+		"aud": "https://appleid.apple.com", "sub": a.servicesID}
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token.Header["kid"] = a.keyID
+	return token.SignedString(a.key)
 }
 
 // parseAppleKey reads the Sign in with Apple key: the .p8 file's text, or, for a .env file

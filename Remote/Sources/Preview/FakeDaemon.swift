@@ -37,6 +37,22 @@ private actor FakeState {
     private(set) var forms: [ElicitationRequest] = [Canned.form]
     private var multiplierAsks = 0
     private var merged = false
+    private let reportProject = "4d8a9a2a-6d4d-4506-916a-89eefb4595b9"
+    private let lighthouseProject = "05b01035-35ac-4fad-a6fd-47cfddd1cbff"
+    private let lighthouseRef = "github:issue:example/lighthouse#88"
+    private var promptBarWalk: Bool { UserDefaults.standard.bool(forKey: "fakePromptBar") }
+    private var workMode: String? { UserDefaults.standard.string(forKey: "fakeWork") }
+    private var workflowsMode: String? { UserDefaults.standard.string(forKey: "fakeWorkflows") }
+    private var reportsMode: String? { UserDefaults.standard.string(forKey: "fakeReports") }
+
+    private func checkReportProject(_ params: JSONValue?) throws {
+        guard let scope = try params?.decode(DaemonAPI.ProjectScope.self), scope.project == reportProject else {
+            throw JSONRPCError(code: -32602, message: "Expected the report project")
+        }
+        if reportsMode == "failed" {
+            throw JSONRPCError(code: -32603, message: "Report is unavailable")
+        }
+    }
 
     func hold(_ connection: JSONRPCConnection) {
         self.connection = connection
@@ -49,19 +65,52 @@ private actor FakeState {
             try? await Task.sleep(for: .milliseconds(350))
         }
         do {
+            if workMode != nil, let work = try workAnswer(method, params: params) { return .success(work) }
             switch method {
             case DaemonAPI.Method.ping:
                 return .success(.object([:]))
 
             case DaemonAPI.Method.agentsList:
+                if workflowsMode != nil,
+                   let request = try? params?.decode(DaemonAPI.ListRequest.self),
+                   request.startedByWorkflow != nil {
+                    guard request.project == reportProject, request.folder == Canned.agentsFolder else {
+                        throw JSONRPCError(code: -32602, message: "Expected the workflow’s project and folder")
+                    }
+                    if workflowsMode == "runs-failed" {
+                        throw JSONRPCError(code: -32603, message: "Runs are unavailable")
+                    }
+                    return .success(try JSONValue.encoding([Agent]()))
+                }
                 return .success(try JSONValue.encoding(agents))
 
             case DaemonAPI.Method.workflowsList:
+                if let workflowsMode {
+                    let project = try? params?.decode(DaemonAPI.ProjectScope.self)
+                    if project?.project == reportProject {
+                        if workflowsMode == "failed" {
+                            throw JSONRPCError(code: -32603, message: "Workflows are unavailable")
+                        }
+                        let flow = Workflow(workflowID: "dependency-check", folder: Canned.agentsFolder,
+                                            name: "Nightly dependency check")
+                        let rows = workflowsMode == "empty" ? [] : [WorkflowSummary(workflow: flow)]
+                        return .success(try JSONValue.encoding(rows))
+                    }
+                    return .success(try JSONValue.encoding([WorkflowSummary]()))
+                }
                 let request = try? params?.decode(DaemonAPI.WorkflowsListRequest.self)
                 return .success(try JSONValue.encoding(Canned.workflows(in: request?.folder)))
 
             case DaemonAPI.Method.foldersList:
-                return .success(try JSONValue.encoding(Canned.folders(for: agents)))
+                var folders = Canned.folders(for: agents)
+                if reportsMode != nil || promptBarWalk || workMode != nil || workflowsMode != nil {
+                    for index in folders.indices { folders[index].project = reportProject }
+                }
+                if workMode == "project-link" || workflowsMode != nil, let index = folders.firstIndex(where: { $0.name == "marketing/api" }) {
+                    folders[index].project = lighthouseProject
+                    folders[index].name = "Lighthouse"
+                }
+                return .success(try JSONValue.encoding(folders))
 
             case DaemonAPI.Method.permissionsPending:
                 return .success(try JSONValue.encoding(permissions))
@@ -74,6 +123,19 @@ private actor FakeState {
 
             case DaemonAPI.Method.runtimesAccounts:
                 return .success(try JSONValue.encoding([RuntimeAccount]()))
+
+            case DaemonAPI.Method.forgeIssues where promptBarWalk:
+                try checkReportProject(params)
+                let request = try params?.decode(DaemonAPI.ForgeListRequest.self)
+                if request?.query == "failed" {
+                    throw JSONRPCError(code: -32603, message: "Could not read the scratch issues.")
+                }
+                let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/scratch#42"),
+                                                title: "Check the prompt bar", state: "open",
+                                                url: "https://github.com/example/scratch/issues/42", updatedAt: Date())
+                let query = request?.query ?? ""
+                let matches = query.isEmpty || issue.title.localizedCaseInsensitiveContains(query)
+                return .success(try JSONValue.encoding(DaemonAPI.ForgeList(items: matches ? [issue] : [])))
 
             case DaemonAPI.Method.agentsOptions:
                 return .success(try JSONValue.encoding(
@@ -93,6 +155,8 @@ private actor FakeState {
                                   startOptions: request.startOptions,
                                   startRequestID: request.requestID)
                 agent.lastActivityAt = Date()
+                agent.additionalDirectories = request.additionalDirectories
+                agent.mcpServers = request.mcpServers
                 agents.append(agent)
                 await tell(DaemonAPI.Notification.agentChanged, try? JSONValue.encoding(agent))
                 return .success(try JSONValue.encoding(agent.id))
@@ -161,6 +225,13 @@ private actor FakeState {
             // The Multiplier page (#4116): 3.2×, then a merge 4 s after the page asks (the
             // second ask: the first is the catch-up's), or `— ×` with `-fakeMultiplier none`.
             case DaemonAPI.Method.multiplierState:
+                if reportsMode != nil, let scope = try params?.decode(DaemonAPI.ProjectScope.self), scope.project != nil {
+                    try checkReportProject(params)
+                    if reportsMode == "empty" {
+                        let empty = DaemonAPI.Multiplier(since: Date(), baseline: Canned.multiplier(merged: false).baseline)
+                        return .success(try JSONValue.encoding(empty))
+                    }
+                }
                 multiplierAsks += 1
                 if multiplierAsks == 2, !Canned.noMultiplier { Task { await merge() } }
                 return .success(try JSONValue.encoding(Canned.multiplier(merged: merged)))
@@ -170,16 +241,168 @@ private actor FakeState {
 
             // Velocity (#4758): 13 weeks of scratch PRs, or none with `-fakeMultiplier none`.
             case DaemonAPI.Method.velocityHistory:
-                return .success(try JSONValue.encoding(Canned.velocity))
+                if reportsMode != nil { try checkReportProject(params) }
+                let history = Canned.velocity
+                return .success(try JSONValue.encoding(reportsMode == "empty" ? VelocityHistory(now: history.now) : history))
+
+            case DaemonAPI.Method.usageProject:
+                guard let request = try params?.decode(DaemonAPI.ProjectUsageRequest.self), !request.project.isEmpty else {
+                    return .failure(JSONRPCError(code: -32602, message: "A project is required"))
+                }
+                let mode = UserDefaults.standard.string(forKey: "fakeCost")
+                if mode == "failed" || (mode == "failed-update" && request.range != .month) {
+                    return .failure(JSONRPCError(code: -32603, message: "Cost is unavailable"))
+                }
+                let usage = mode == "empty" ? DaemonAPI.ProjectUsage(range: request.range) : Canned.cost(request)
+                return .success(try JSONValue.encoding(usage))
 
             case DaemonAPI.Method.cycletimeHistory:
-                return .success(try JSONValue.encoding(Canned.cycleTime))
+                if reportsMode != nil { try checkReportProject(params) }
+                let history = Canned.cycleTime
+                return .success(try JSONValue.encoding(reportsMode == "empty" ? CycleTimeHistory(now: history.now) : history))
 
             default:
                 return .failure(JSONRPCError(code: -32601, message: "Not in the fake: \(method)"))
             }
+        } catch let error as JSONRPCError {
+            return .failure(error)
         } catch {
             return .failure(JSONRPCError(code: -32603, message: "\(error)"))
+        }
+    }
+
+    private func workAnswer(_ method: String, params: JSONValue?) throws -> JSONValue? {
+        if workMode == "project-link", let answer = try projectLinkAnswer(method, params: params) { return answer }
+        if method == DaemonAPI.Method.docsRead {
+            let asked = try params?.decode(DaemonAPI.DocsReadRequest.self)
+            guard asked?.ref == "doc:scratch/runbook" else {
+                throw JSONRPCError(code: -32602, message: "Expected the Harbor runbook")
+            }
+            let doc = DaemonAPI.Doc(ref: "doc:scratch/runbook", title: "Harbor runbook", source: "Harbor")
+            return try JSONValue.encoding(DaemonAPI.DocsReading(doc: doc, text: "Check the tide API first.", to: 1, lines: 1))
+        }
+        if method == DaemonAPI.Method.deploysRerun {
+            let rerun = try params?.decode(DaemonAPI.DeployRerunRequest.self)
+            guard rerun?.ref == "github:deploy:example/harbor#42" else {
+                throw JSONRPCError(code: -32602, message: "Expected the failed Harbor deploy")
+            }
+            return try JSONValue.encoding(DaemonAPI.ForgeDone(reran: 1))
+        }
+        guard [DaemonAPI.Method.deploysTargets, DaemonAPI.Method.workTimeline, DaemonAPI.Method.workGoalStrip, DaemonAPI.Method.workLaneBoard,
+               DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls, DaemonAPI.Method.docsList,
+               DaemonAPI.Method.messagesConversations].contains(method) else { return nil }
+        let scope = try params?.decode(DaemonAPI.ProjectScope.self)
+        guard scope?.project == reportProject else {
+            throw JSONRPCError(code: -32602, message: "Expected the Work project")
+        }
+        if workMode == "failed" { throw JSONRPCError(code: -32603, message: "Scratch forge unavailable") }
+        let empty = workMode == "empty"
+        let now = Date()
+        let folder = Canned.folders(for: agents).first?.key.folder.path(percentEncoded: false)
+        let epic = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#41"),
+                                       title: "Ship the Harbor dashboard", state: "open", updatedAt: now, level: "epic")
+        let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#42"),
+                                        title: "Add a summary of open requests", state: "open", folder: folder,
+                                        labels: [.init(name: "enhancement")], assignees: ["sam"], updatedAt: now)
+        switch method {
+        case DaemonAPI.Method.docsList:
+            let doc = DaemonAPI.Doc(ref: "doc:scratch/runbook", title: "Harbor runbook", source: "Harbor",
+                                    folder: folder, path: "docs/runbook.md", updated: now)
+            return try JSONValue.encoding(DaemonAPI.DocsList(docs: empty ? [] : [doc]))
+        case DaemonAPI.Method.messagesConversations:
+            let thread = DaemonAPI.MessagingConversation(source: "slack", id: "dev", title: "#harbor-dev",
+                                                          kind: .channel, unread: 2)
+            let mail = DaemonAPI.MessagingConversation(source: "email", id: "mail", title: "App Store review",
+                                                        kind: .thread)
+            return try JSONValue.encoding(DaemonAPI.MessagesConversations(conversations: empty ? [] : [
+                .init(server: "harbor-chat", folder: folder ?? "", conversation: thread),
+                .init(server: "releases", folder: folder ?? "", conversation: mail),
+            ]))
+        case DaemonAPI.Method.deploysTargets:
+            let targets: [DaemonAPI.DeployTargetNow] = ["testing", "production"].map { name in
+                let production = name == "production"
+                let target = DaemonAPI.DeployTarget(
+                    component: .init(system: "github", id: "harbor-api"),
+                    environment: .init(system: "github", name: name, tier: production ? .production : .testing))
+                let deploy = DaemonAPI.Deploy(system: "github", id: name, ref: "github:deploy:example/harbor#42",
+                                              target: target, version: .init(artifacts: [], name: "v2.4.0"),
+                                              state: production ? .failed : .succeeded, finished: now,
+                                              url: production ? "https://example.com/harbor/jobs/42" : nil)
+                let row = DaemonAPI.DeployOnTarget(deploy: deploy)
+                return .init(target: target, live: production ? [] : [row], next: [], failed: production ? row : nil)
+            }
+            return try JSONValue.encoding(DaemonAPI.DeployTargets(targets: empty ? [] : targets, at: now))
+        case DaemonAPI.Method.workTimeline:
+            let from = now.addingTimeInterval(-3600)
+            let closed = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#40"),
+                                             title: "Draw the dashboard", state: "closed", updatedAt: now)
+            let children: [DaemonAPI.WorkTimelineChild] = [
+                .init(item: closed, createdAt: from, startedAt: from, closedAt: now),
+                .init(item: issue, createdAt: from, startedAt: from),
+            ]
+            let finish = now.addingTimeInterval(3600)
+            let row = DaemonAPI.WorkTimelineEpic(item: epic, createdAt: from, children: children,
+                                                 forecast: .init(low: finish, mid: finish, high: finish))
+            return try JSONValue.encoding(DaemonAPI.WorkTimeline(epics: empty ? [] : [row]))
+        case DaemonAPI.Method.workGoalStrip:
+            let goal: JSONValue = .object([
+                "ref": .string("github:goal:example/harbor#dashboard"), "title": .string("Make requests easy to find"),
+                "description": .string("Put open requests on the dashboard."), "done": .int(1), "total": .int(2),
+                "open": .int(1), "blocked": .int(0), "unresolved": .int(0), "status": .string("inProgress"),
+                "issueRefs": .array([.string(epic.node.ref)]),
+            ])
+            return .object(["goals": .array(empty ? [] : [goal]), "resolving": .bool(false)])
+        case DaemonAPI.Method.workLaneBoard:
+            let lane: JSONValue = .object([
+                "ref": .string("github:lane:example/harbor#dashboard"), "title": .string("Dashboard delivery"),
+                "description": .string("Build the dashboard in small changes."), "issues": .array([]),
+                "incomplete": .bool(false),
+            ])
+            return .object(["lanes": .array(empty ? [] : [lane]), "resolving": .bool(false)])
+        case DaemonAPI.Method.forgeIssues:
+            return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [issue]))
+        default:
+            let pull = DaemonAPI.ForgeItem(node: .init(kind: "pr", ref: "github:example/harbor#43"),
+                                           title: "Show the request count", state: "open", folder: folder, labels: issue.labels,
+                                           assignees: issue.assignees, updatedAt: now, checks: "passing", review: "approved")
+            return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [pull]))
+        }
+    }
+
+    private func projectLinkAnswer(_ method: String, params: JSONValue?) throws -> JSONValue? {
+        let now = Date()
+        let project = params?.objectValue?["project"]
+        switch method {
+        case DaemonAPI.Method.forgeSources:
+            guard project == .string(reportProject) else {
+                throw JSONRPCError(code: -32602, message: "Expected the source project")
+            }
+            let folders = Canned.folders(for: agents)
+            let path = folders.first { $0.name == "marketing/api" }?.key.folder.path(percentEncoded: false)
+            let source = DaemonAPI.ForgeSource(source: "github:example/lighthouse", forge: "github", kinds: ["issue"], folder: path)
+            return try JSONValue.encoding(DaemonAPI.ForgeSources(sources: [source]))
+        case DaemonAPI.Method.forgeNext:
+            guard project == .string(reportProject) else {
+                throw JSONRPCError(code: -32602, message: "Expected the source project")
+            }
+            let epic = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:issue:example/harbor#41"),
+                                           title: "Ship the Harbor dashboard", state: "open", updatedAt: now, level: "epic")
+            let wait = try JSONValue.object([
+                "ref": .string(lighthouseRef), "title": .string("Open the Lighthouse API"),
+                "why": .string("open"), "workedOn": .array([]),
+            ]).decode(DaemonAPI.ForgeNextWait.self)
+            let row = DaemonAPI.ForgeNextRow(item: epic, place: 1, reasons: ["blocked by #88"], ready: false, waitsFor: [wait])
+            return try JSONValue.encoding(DaemonAPI.ForgeNext(rows: [row], readAt: now))
+        case DaemonAPI.Method.forgeIssue:
+            let request = try params?.decode(DaemonAPI.ForgeItemRequest.self)
+            guard project == .string(lighthouseProject), request?.node.ref == lighthouseRef else {
+                throw JSONRPCError(code: -32602, message: "Expected the Lighthouse project and issue")
+            }
+            let blocker = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: lighthouseRef),
+                                              title: "Open the Lighthouse API", state: "open", updatedAt: now)
+            return try JSONValue.encoding(DaemonAPI.ForgeItemDetail(item: blocker))
+        default:
+            return nil
         }
     }
 

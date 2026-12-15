@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/eventglob"
 )
 
 // poll is one events/poll; cursor "" is the first.
@@ -235,14 +237,14 @@ func TestGlobs(t *testing.T) {
 		"[x]*":              {"[x] hi": true, "x hi": false},
 		"noreply@*.aws.com": {"noreply@signin.aws.com": true, "noreply@aws.com": false},
 	} {
-		re := glob(pattern)
+		re := eventglob.Compile(pattern)
 		for text, want := range cases {
 			if re.MatchString(text) != want {
 				t.Errorf("%q on %q: want %v", pattern, text, want)
 			}
 		}
 	}
-	if !anyMatches(glob("*@gitlab.com"), []string{"GitLab <gitlab@gitlab.com>"}) {
+	if !anyMatches(eventglob.Compile("*@gitlab.com"), []string{"GitLab <gitlab@gitlab.com>"}) {
 		t.Fatal("a named address is matched on its address")
 	}
 }

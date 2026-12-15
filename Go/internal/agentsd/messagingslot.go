@@ -151,48 +151,21 @@ type messagingTool struct {
 func readMessagingServer(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Duration) (*wire.ConnectorProof, []string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var c mcpConn
-	switch {
-	case s.Stdio != nil:
-		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
-		if err != nil {
-			return nil, nil, docsSearchError(mcpFailureOf(err).sentence(timeout))
-		}
-		c = sc
-	case s.Http != nil:
-		c = &httpMCP{url: s.Http.Url, headers: s.Http.Headers}
-	default:
-		return nil, nil, docsSearchError("What came back was not MCP.")
-	}
-	defer c.end()
-	failed := func(err error) error {
-		if ctx.Err() != nil {
-			err = &mcpCheckFailure{kind: "timedOut"}
-		}
-		return docsSearchError(mcpFailureOf(err).sentence(timeout))
-	}
-	raw, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}})
+	c, err := connectToolSession(ctx, s, cwd)
 	if err != nil {
-		return nil, nil, failed(err)
+		return nil, nil, toolSessionError(err, timeout)
 	}
+	defer c.Close()
 	var init struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
-	_ = json.Unmarshal(raw, &init)
-	if err := c.notify(ctx, "notifications/initialized"); err != nil {
-		return nil, nil, failed(err)
-	}
+	_ = json.Unmarshal(c.initialize, &init)
 	var tools []messagingTool
 	id := 2
 	for cursor := ""; ; id++ {
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		raw, err := c.call(ctx, id, "tools/list", params)
+		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, nil, failed(err)
+			return nil, nil, toolSessionError(err, timeout)
 		}
 		var page struct {
 			Tools []struct {
@@ -216,26 +189,15 @@ func readMessagingServer(ctx context.Context, s sdk.McpServer, cwd string, timeo
 	}
 	var events []string
 	if _, has := init.Capabilities["events"]; has {
-		id++
-		if raw, err := c.call(ctx, id, mcpEventsListMethod, map[string]any{}); err == nil {
-			var list struct {
-				Events []struct {
-					Name string `json:"name"`
-				} `json:"events"`
-			}
-			_ = json.Unmarshal(raw, &list)
-			for _, e := range list.Events {
-				events = append(events, e.Name)
-			}
-		}
+		events = c.eventNames(ctx)
 	}
 	tool, noun := messagingListTool(tools)
 	if tool == "" {
 		return &wire.ConnectorProof{Title: counted(len(tools), "tools")}, events, nil
 	}
-	raw, err = c.call(ctx, id+1, "tools/call", map[string]any{"name": tool, "arguments": map[string]any{}})
+	raw, err := c.callTool(ctx, tool, map[string]any{})
 	if err != nil {
-		return nil, nil, failed(err)
+		return nil, nil, toolSessionError(err, timeout)
 	}
 	proof, err := messagingProof(raw, noun)
 	return proof, events, err

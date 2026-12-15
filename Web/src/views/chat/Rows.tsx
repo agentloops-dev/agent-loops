@@ -109,17 +109,24 @@ function PlanLine({ plan }: { plan: Plan }) {
     more={<PlanView plan={plan} />} />;
 }
 
-/** ChatBlocks' PlanView: a withdrawn plan is struck through, and says the agent dropped it (#252). */
-export function PlanView({ plan }: { plan: Plan }) {
+/**
+ * ChatBlocks' PlanView: a withdrawn plan is struck through, and says the agent dropped it (#252).
+ * `whole` is the Tasks pane (#9094, the window's PlanSteps whole): each step's state in a word
+ * (ChatLines.stepWord) beside its mark.
+ */
+export function PlanView({ plan, whole = false }: { plan: Plan; whole?: boolean }) {
   const marks = { pending: "circle", in_progress: "circle-dot", completed: "circle-check" } as const;
   const spoken = { pending: "To do", in_progress: "Doing now", completed: "Done" } as const;
+  const words = { pending: "To do", in_progress: "Now", completed: "Done" } as const;
   const withdrawn = plan.state === "withdrawn";
   return (
-    <div class={`plan-block${withdrawn ? " withdrawn" : ""}`}>
+    <div class={`plan-block${withdrawn ? " withdrawn" : ""}${whole ? " whole" : ""}`}>
       <ul class="plan" aria-label="Plan">
         {plan.entries.map((entry, index) => (
           <li key={index} class={entry.status} aria-label={`${withdrawn ? "Dropped" : spoken[entry.status]}: ${entry.content}`}>
-            <Icon name={marks[entry.status]} class="mark" /> <span class="content">{entry.content}</span>
+            <Icon name={marks[entry.status]} class="mark" />{" "}
+            {whole && <span class="step-word" aria-hidden="true">{withdrawn ? "Dropped" : words[entry.status]}</span>}
+            <span class="content">{entry.content}</span>
           </li>
         ))}
       </ul>

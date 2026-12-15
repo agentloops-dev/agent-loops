@@ -139,6 +139,8 @@ func TestSentryVersion(t *testing.T) {
 		"@scope/web@1.2.0":            "v1.2.0 @scope/web ",
 		"com.example.app@1.2.0+42":    "v1.2.0 com.example.app 42",
 		"com.example.app@1.2.0-beta1": "",
+		"web@1.2":                     "",
+		"web@01.2.0":                  "",
 		"abc123def":                   "",
 		"":                            "",
 	} {

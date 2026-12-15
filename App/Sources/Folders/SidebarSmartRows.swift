@@ -23,10 +23,10 @@ struct SmartFold: View {
     /// Needs you at the top of a project window's Sessions (#8566): its cards above its rows,
     /// and the group drawn with nothing in it, so the list does not move.
     var cards: NeedsYouCardsView?
-    @Environment(\.paperSessionList) private var paperList
-    @Environment(\.paperNewSession) private var newSession
-    /// A session dragged over Pinned (#8738).
-    @State private var pinTargeted = false
+    /// The rail's flat Sessions list (#9131): no header, and no session rows, which the list
+    /// under it has. The cards stay, and what waits that is not a session (a terminal's
+    /// request, an approval, a pull request to review, Later), which nothing else lists.
+    var headless = false
     /// How often this window takes its sessions' changes (#8946).
     @Environment(\.sessionPace) private var pace
 
@@ -58,12 +58,8 @@ struct SmartFold: View {
     private var fold: some View {
         let isOpen = folds.isOpen(row)
         let open = Binding(get: { isOpen }, set: { folds.set(row, open: $0) })
-        if paperList {
-            // The header is a row and its rows follow it, with no section (#8738): the list
-            // put no rows back into a section folded by our header, and a section's own fold
-            // would draw a second chevron.
-            paperHeading(open).paperGroupRow()
-            rows(isOpen: isOpen)
+        if headless {
+            rows(isOpen: true)
         } else {
             Section(isExpanded: open) {
                 rows(isOpen: isOpen)
@@ -75,7 +71,7 @@ struct SmartFold: View {
 
     @ViewBuilder
     private func rows(isOpen: Bool) -> some View {
-        let members = paced?.members ?? (isOpen ? shown : []).map(SidebarTree.Member.init)
+        let members = headless ? [] : paced?.members ?? (isOpen ? shown : []).map(SidebarTree.Member.init)
         if row == .pinned {
             if isOpen { pinnedRows }
         } else {
@@ -83,7 +79,13 @@ struct SmartFold: View {
                 cards.waiting(paced?.waits ?? rowsWait)
             }
             if isOpen {
-                ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
+                // Headless, a session's request is said on its row's second line (#9131).
+                ForEach(row.requests(in: model.work, folders: folders, query: query)
+                    .filter { item in
+                        if !headless || item.request.askedBy == nil { return true }
+                        return item.request.keepsOnArchive
+                            && item.request.askedBy.flatMap { model.work.agent($0) }?.state == .archived
+                    }, id: \.request.id) { item in
                     RequestListRow(request: item.request, place: place(of: item.folder))
                 }
             }
@@ -121,20 +123,6 @@ struct SmartFold: View {
 
     private var headingCount: Int {
         (paced?.count ?? row.count(in: model.work, folders: folders, on: on)) + (cards?.asks(in: model) ?? 0)
-    }
-
-    /// The rail's heading (#8738): a `PaperGroupHeader` with New Session and its menu on hover.
-    /// A session dropped on Pinned is pinned.
-    private func paperHeading(_ open: Binding<Bool>) -> some View {
-        let count = headingCount
-        let start: (() -> Void)? = newSession.map { newSession in { newSession.start(nil) } }
-        return PaperGroupHeader(row.title, kind: row == .needsYou ? .needsYou : .smart, isExpanded: open,
-                                count: count > 0 ? count : nil, onNewSession: start) {
-            SmartGroupMenu(row: row, folders: folders, folds: folds)
-        }
-        .contextMenu { SmartGroupMenu(row: row, folders: folders, folds: folds) }
-        .paperRowDropTarget(row == .pinned && pinTargeted)
-        .modifier(PinDrop(isOn: row == .pinned, isTargeted: $pinTargeted))
     }
 
     /// What the row lists. Unread keeps the session opened from it (`keptInUnread`) in
@@ -397,6 +385,7 @@ private struct ApprovalListRow: View {
 private struct ReviewPullListRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.windowOpen) private var windowOpen
     let pull: ReviewPull
     let folder: FolderKey
     let place: String?
@@ -428,7 +417,13 @@ private struct ReviewPullListRow: View {
 
     /// Opens its Work page, else its forge page, and draws it read from then on (#3464).
     private func open() {
-        if let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
+        if let ref = pull.ref {
+            // In a project's window, its own Work, so Back comes back here (#9314).
+            let place = WorkPlace(kind: .pr, ref: ref)
+            if windowOpen?.work(place) != true { model.showWork(place) }
+        } else {
+            openURL(pull.url)
+        }
         Task { await model.openReview(pull, in: folder) }
     }
 }

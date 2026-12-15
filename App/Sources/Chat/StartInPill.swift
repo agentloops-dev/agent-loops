@@ -3,8 +3,7 @@ import SwiftUI
 
 /// What a project's window gives its new session's prompt bar for **Start in** (#8746): the
 /// window's requests, its project's folders, whether it is narrow, and what a choice does
-/// (the window's pick moves to it). Also New Session in Background's window, with
-/// `settings-sharpened` on (#8757). Nil in a folder's own window and the main window.
+/// (the window's pick moves to it). Also New Session in Background's window (#8757). Nil in a folder's own window and the main window.
 struct StartInPlace: Equatable {
     let requests: WindowRequests
     let folders: [FolderKey]
@@ -23,7 +22,7 @@ extension EnvironmentValues {
     @Entry var startIn: StartInPlace? = nil
 }
 
-/// The folder pill of a new session in a project's window (#8746, behind `chat-sharpened`):
+/// The folder pill of a new session in a project's window (#8746):
 /// "web · This Mac". With more than one folder or machine it opens **Start in** (⌃⌘P,
 /// `StartInList`); one choice sets the folder and the machine. With one folder on one machine
 /// it is the pill alone, with no menu.

@@ -9,9 +9,10 @@ enum WorkOutside: Equatable, Sendable {
     /// Project Settings ▸ Policy of the folder's project: how many sessions may run and stay (#8907).
     case limits(FolderKey)
     /// Project Settings ▸ Autopilot of the folder's project.
-    case autopilot(FolderKey)
     /// The machine's page: what uses it now.
     case machine(MachineRef)
+    /// Another project's item (#8763): that project's window, by one of its folders, at the place.
+    case projectWindow(FolderKey, WorkPlace)
 }
 
 @MainActor
@@ -22,6 +23,8 @@ protocol WorkModel: AnyObject, Sendable {
     var workLists: WorkLists { get }
     /// The model of a Work page in a window of its own (#5475), not of the main window.
     var isOwnWindow: Bool { get }
+    /// The model of a project's window (#8762): its words say "this project", not "your folders" (#9472).
+    var isProjectWindow: Bool { get }
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace)
     /// The machines that read their forges, the home one first.
@@ -38,10 +41,11 @@ protocol WorkModel: AnyObject, Sendable {
     /// have no Project filter, New Session's projects (#6044).
     var timelineProjects: [WorkList.Project] { get }
     /// The machines that say their deploys' targets (`deploys/targets`, #5270), the home one first.
-    /// None on the Remote: Work ▸ Deploys is Mac + web.
     var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
     var workProjects: [WorkList.Project] { get }
+    /// Projects that can open a blocker from Work Next.
+    var workLinkProjects: [WorkList.Project] { get }
     /// Every machine's live folders, as this app knows them: Work's lists read again when they change (#6152).
     var workFolders: [FolderKey] { get }
     /// The machines that keep links, the home one first.
@@ -67,6 +71,9 @@ protocol WorkModel: AnyObject, Sendable {
     func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn?
     /// Goes up on each `control/lineageChanged` (#4276): a machine sent new lineage.
     var lineageChanges: Int { get }
+    /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
+    /// Autopilot activity read again. 0 where the app hears none.
+    var workChanges: Int { get }
     /// What a node is linked to, `depth` links away (1 to 4).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph
     func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup?
@@ -109,7 +116,9 @@ protocol WorkModel: AnyObject, Sendable {
 
 extension WorkModel {
     var isOwnWindow: Bool { false }
+    var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
+    var workLinkProjects: [WorkList.Project] { workProjects }
     var timelineProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
     func showWorkDoc(_ ref: String) -> Bool { false }
@@ -195,6 +204,7 @@ extension WorkModel {
     var deploysMachines: [(id: MachineRef, name: String)] { [] }
     func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? { nil }
     var lineageChanges: Int { 0 }
+    var workChanges: Int { 0 }
 
     /// The boards of every machine's folders' projects (#3282), each once, by url, the first
     /// name kept; none from a machine that cannot be read. With a control plane, every machine's in
@@ -256,6 +266,9 @@ extension WorkModel {
     /// page opens on is read now, from this device's copy and then its machines, so the page draws it at once. A list
     /// read already for the same source is not read again.
     func prefetchWork() async {
+        #if os(iOS)
+        guard workLists.project != nil else { return }
+        #endif
         workLists.source = workSource
         let kind = workPlace.kind
         guard [.issue, .pr, .release].contains(kind), !kind.fromForge || !forgeMachines.isEmpty else { return }

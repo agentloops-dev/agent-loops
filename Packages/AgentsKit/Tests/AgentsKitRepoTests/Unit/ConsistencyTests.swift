@@ -303,6 +303,10 @@ struct ConsistencyTests {
     /// a dozen. Anything this size or larger, applied horizontally in a column
     /// surface, is a margin standing in for the measure.
     private static let marginSize = 20
+    /// The `Paper.Space` steps under the margin size (#9233): a capsule's inset may name its step.
+    private static let insetSteps: [String: Int] = [
+        "Paper.Space.xs": 4, "Paper.Space.s": 8, "Paper.Space.m": 12, "Paper.Space.l": 16,
+    ]
 
     @Test func noChatSurfaceKeepsAGutterOfItsOwn() async throws {
         // A numeric literal at or above the margin size, or anything that is not a
@@ -316,7 +320,7 @@ struct ConsistencyTests {
             for (index, line) in source.lines.enumerated() {
                 for match in Self.code(line).matches(of: padding) {
                     let argument = match.output.1.trimmingCharacters(in: .whitespaces)
-                    if let value = Int(argument), value < Self.marginSize { continue }
+                    if let value = Int(argument) ?? Self.insetSteps[argument], value < Self.marginSize { continue }
                     violations.append("\(Self.at(source, index)): .padding(.horizontal, \(argument))")
                 }
             }

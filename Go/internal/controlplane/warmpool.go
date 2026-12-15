@@ -145,16 +145,16 @@ type storedPool struct {
 	Failures     int                 `json:"failures,omitempty"`
 	// SetAt is when the person last set the pool: only machines made after it count to stop
 	// it for failed set-ups.
-	SetAt    *time.Time          `json:"setAt,omitempty"`
-	Stopped  string              `json:"stopped,omitempty"`
+	SetAt   *time.Time `json:"setAt,omitempty"`
+	Stopped string     `json:"stopped,omitempty"`
 	// Review is the script the pool stopped for (#7157): root when its carrier refused a make
 	// because root.sh is not the text the person approved. ReviewedAt is when the person
 	// approved it: the machines made before then ran the older one, so they are replaced.
-	Review     string     `json:"review,omitempty"`
-	ReviewedAt *time.Time `json:"reviewedAt,omitempty"`
-	Machines []storedPoolMachine `json:"machines,omitempty"`
-	LastMade *time.Time          `json:"lastMade,omitempty"`
-	Claims   []storedPoolClaim   `json:"claims,omitempty"`
+	Review     string              `json:"review,omitempty"`
+	ReviewedAt *time.Time          `json:"reviewedAt,omitempty"`
+	Machines   []storedPoolMachine `json:"machines,omitempty"`
+	LastMade   *time.Time          `json:"lastMade,omitempty"`
+	Claims     []storedPoolClaim   `json:"claims,omitempty"`
 }
 
 func warmPoolKey(id string) string { return warmPoolPrefix + id + ".json" }
@@ -657,10 +657,14 @@ func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 	if state == wire.WarmPoolStateKeeping && int(ready+settingUp) < p.target() {
 		waiting = w.projectProblem(p)
 	}
+	projects, err := w.backend.PoolProjectIDs(context.Background(), p.Owner, p.Projects)
+	if err != nil {
+		projects = p.Projects
+	}
 	return wire.WarmPool{
 		WaitingBecause: optional(waiting),
 		ID:             p.ID, Name: p.Name, Scope: p.Scope, Provider: p.Provider, Size: optional(p.Size), Region: optional(p.Region),
-		Runtimes: p.Runtimes, Projects: p.Projects, MinReady: int64(p.MinReady), MaxSize: int64(p.MaxSize),
+		Runtimes: p.Runtimes, Projects: projects, MinReady: int64(p.MinReady), MaxSize: int64(p.MaxSize),
 		Target: int64(p.target()), ReplaceAfter: optional(p.ReplaceAfter), Hours: p.Hours, State: state,
 		Ready: optional(ready), SettingUp: optional(settingUp), FailedMakes: optional(int64(p.Failures)),
 		StoppedBecause: optional(p.Stopped), Review: optional(p.Review), Machines: lines, Claims: w.claims(p, now),
@@ -1061,6 +1065,7 @@ func (w *warmPools) delete(ctx context.Context, person, id string) error {
 // claim is what a person asks of a pool (#5365): a machine of a provider and size, and the
 // person's Stop when idle.
 type claim struct {
+	Pool         string
 	Provider     string
 	Size         string
 	Region       string
@@ -1084,7 +1089,7 @@ type claimed struct {
 func matchPools(pools []storedPool, c claim, ready func(*storedPool) int) []storedPool {
 	var with, without []storedPool
 	for _, p := range pools {
-		if p.Stopped != "" || p.Provider != c.Provider || p.Size != c.Size {
+		if p.Stopped != "" || p.Provider != c.Provider || p.Size != c.Size || (c.Pool != "" && p.ID != c.Pool) {
 			continue
 		}
 		if ready(&p) > 0 {
@@ -1140,6 +1145,21 @@ func (w *warmPools) oldestReady(ctx context.Context, id string) (*storedPool, *s
 	return p, best
 }
 
+// claimProjects returns the saved projects that the new owner can pull.
+func (w *warmPools) claimProjects(ctx context.Context, pool *storedPool) ([]string, error) {
+	ids, err := w.backend.PoolProjectIDs(ctx, pool.Owner, pool.Projects)
+	if err != nil {
+		return nil, err
+	}
+	eligible := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if w.backend.ProjectProblem(pool.Owner, []string{id}) == "" {
+			eligible = append(eligible, id)
+		}
+	}
+	return eligible, nil
+}
+
 // claimFrom gives the person the oldest ready machine of one pool that answers, or says
 // it had none. Each pass takes or deletes one machine, so the pool's size bounds the passes.
 func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match storedPool, started time.Time) (claimed, bool, error) {
@@ -1148,8 +1168,8 @@ func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match
 		if m == nil {
 			break
 		}
-		projects, err := w.backend.PoolProjectIDs(ctx, p.Owner, p.Projects)
-		if err != nil {
+		projects, err := w.claimProjects(ctx, p)
+		if err != nil || len(projects) == 0 {
 			return claimed{}, false, err
 		}
 		alive := w.backend.Ping(p.Provider, m.Workspace)
@@ -1228,15 +1248,23 @@ func (w *warmPools) claim(ctx context.Context, person string, c claim) (claimed,
 			return got, err
 		}
 	}
-	// A pool that matched but had nothing ready counts the claim as one that found it empty.
-	if len(matches) > 0 {
-		w.recordClaim(ctx, matches[0].ID, storedPoolClaim{At: started, Empty: true})
+	// A fallback uses the same saved projects as a claim.
+	for _, match := range matches {
+		projects, err := w.claimProjects(ctx, &match)
+		if err != nil {
+			return claimed{}, err
+		}
+		if len(projects) == 0 {
+			continue
+		}
+		w.recordClaim(ctx, match.ID, storedPoolClaim{At: started, Empty: true})
+		name := machineName("machine")
+		workspace, err := w.backend.Make(person, c.Provider, name, c.Size, c.Region, projects)
+		if err != nil {
+			return claimed{}, fail(internalError, "No machine in a warm pool was ready, and a new one could not be made: %s", errorText(err))
+		}
+		return claimed{Workspace: workspace, Name: name,
+			Note: "No warm pool machine was ready, so a new machine is being made."}, nil
 	}
-	name := machineName("machine")
-	workspace, err := w.backend.Make(person, c.Provider, name, c.Size, c.Region, nil)
-	if err != nil {
-		return claimed{}, fail(internalError, "No machine in a warm pool was ready, and a new one could not be made: %s", errorText(err))
-	}
-	return claimed{Workspace: workspace, Name: name,
-		Note: "No warm pool machine was ready, so a new machine is being made."}, nil
+	return claimed{}, fail(invalidParams, "Choose a warm pool with at least one project to pull.")
 }

@@ -157,7 +157,7 @@ func (d *Daemon) ciKeepForgejoRuns(ctx context.Context, h ciRepoHere, def string
 		}
 		pr := r.PR() != 0 || strings.HasPrefix(r.Event, "pull_request")
 		onDefault := r.Branch() == def && !pr
-		onTag := !pr && versionTagPattern.MatchString(r.Branch())
+		onTag := !pr && isReleaseTag(r.Branch())
 		keep := citimings.StepDays
 		if onDefault || onTag {
 			keep = citimings.KeepDays

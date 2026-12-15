@@ -126,6 +126,23 @@ func reportFolder(a *wire.Agent) string {
 	return filepath.Base(f)
 }
 
+// reportProject is the project of an agent's folder now, or "" (#9460): a row keeps the
+// project its folder was in when the row was added, as a charge does.
+func reportProject(a *wire.Agent) string {
+	if a == nil {
+		return ""
+	}
+	return projectOfFolder(folderPath(a))
+}
+
+// rowForProject is add with the project it is for, when it has one.
+func rowForProject(add wire.UsageRollupRow, project string) wire.UsageRollupRow {
+	if project != "" {
+		add.Project = &project
+	}
+	return add
+}
+
 func (d *Daemon) reportLocked() *reportFile {
 	if d.report == nil {
 		d.report = &reportFile{}
@@ -223,7 +240,7 @@ func pruneReport(r *reportFile, now time.Time) {
 func (d *Daemon) addReport(a *wire.Agent, runtime string, at time.Time, add wire.UsageRollupRow) {
 	d.reportMu.Lock()
 	defer d.reportMu.Unlock()
-	d.addReportLocked(reportFolder(a), runtime, reportWorkflow(a), reportRoute(a), utcHour(at), add)
+	d.addReportLocked(reportFolder(a), runtime, reportWorkflow(a), reportRoute(a), utcHour(at), rowForProject(add, reportProject(a)))
 	d.reportChangedLocked()
 }
 
@@ -289,7 +306,7 @@ func (d *Daemon) reportTime(agent wire.UUID, runtime string, segments []timeSegm
 		return
 	}
 	a := d.Store.Agent(agent)
-	folder, workflow, route := reportFolder(a), reportWorkflow(a), reportRoute(a)
+	folder, workflow, route, project := reportFolder(a), reportWorkflow(a), reportRoute(a), reportProject(a)
 	// The turn's time on the work the session is on now (#2350).
 	work := wire.LineageCost{Cost: map[string]float64{}}
 	for _, s := range segments {
@@ -319,7 +336,7 @@ func (d *Daemon) reportTime(agent wire.UUID, runtime string, segments []timeSegm
 			} else {
 				add.WorkingSeconds = next.Sub(from).Seconds()
 			}
-			d.addReportLocked(folder, runtime, workflow, route, utcHour(from), add)
+			d.addReportLocked(folder, runtime, workflow, route, utcHour(from), rowForProject(add, project))
 			from = next
 		}
 	}

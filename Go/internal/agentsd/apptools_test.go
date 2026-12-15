@@ -166,9 +166,17 @@ func TestTheAppsToolsAreServedToEachRuntime(t *testing.T) {
 		t.Fatalf("the old token: %d", code)
 	}
 	// A browser page is not for this.
-	req, _ := http.NewRequest("POST", m.url, strings.NewReader("{}"))
+	req, err := http.NewRequestWithContext(t.Context(), "POST", m.url, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	req.Header.Set("Origin", "https://example.com")
-	if res, _ := m.client.Do(req); res.StatusCode != 403 {
+	res, err := m.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 403 {
 		t.Fatal(res.StatusCode)
 	}
 }

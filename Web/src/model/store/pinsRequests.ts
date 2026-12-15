@@ -34,13 +34,13 @@ export const pinsRequestsMethods = {
     await this.act("pins/hideView", { folder: folder as never, uri, hidden }, host);
   },
   /**
-   * A folder's open requests to the person, deferred or not, whose asker is held and not archived
-   * (#3864), oldest first: each stands for its asker, in Needs You or in Later (#4236).
+   * A folder's open requests in Needs You or Later, including help from archived workflows.
    */
   openPersonRequestsIn(this: Store, host: string, folder: string): PersonRequest[] {
     const key = folderKey(folder);
     return (this.personRequests.value[host] ?? []).filter((r) => folderKey(r.folder) === key
-      && r.askedBy !== undefined && (this.agent(host, r.askedBy)?.state ?? "archived") !== "archived");
+      && r.askedBy !== undefined
+      && (r.detail.elicitation?.keepOnArchive === true || (this.agent(host, r.askedBy)?.state ?? "archived") !== "archived"));
   },
   /** A folder's requests in Needs You's rows and count: the open ones not in Later (#4236). */
   personRequestsIn(this: Store, host: string, folder: string): PersonRequest[] {

@@ -3,12 +3,15 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -32,6 +35,8 @@ type machineMove struct {
 	asker           wire.UUID
 	// name is the machine as the person knows it, for the words; machine when empty.
 	name string
+	// tellAsker sends the outcome of a move that outlives the tool call.
+	tellAsker bool
 }
 
 // label is the machine as the person knows it.
@@ -43,36 +48,52 @@ func (m machineMove) label() string {
 }
 
 // moveSessionTool is move_session.
-func (d *Daemon) moveSessionTool(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
+func (d *Daemon) moveSessionTool(caller wire.UUID, args map[string]json.RawMessage) (answer string, err error) {
 	me := d.Store.Agent(caller)
-	if me == nil {
-		return "", &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was moved."}
-	}
 	machine := onMachine(args)
+	target := me
+	defer func() {
+		if err != nil {
+			failure := moveFailure(moveTitle(target), machine, err)
+			err = failure
+			if me != nil {
+				d.record(caller, notice("error", "Move failed", failure.Message))
+			}
+		}
+	}()
+	if me == nil {
+		return "", &Error{Code: CodeNoSuchAgent, Message: "That conversation is closed."}
+	}
 	if machine == "" {
-		return "", Invalid("Nothing was moved: say which machine, by its name as list_machines gives it.")
+		return "", Invalid("say which machine, by its name as list_machines gives it.")
 	}
 	if d.askControl.Load() == nil {
-		return "", &Error{Code: wire.FailureNotSupported, Message: "Nothing was moved: this machine isn’t on a control plane, so it has no other machines."}
+		return "", &Error{Code: wire.FailureNotSupported, Message: "this machine isn’t on a control plane, so it has no other machines."}
 	}
-	target, self := me, true
+	self := true
 	if s := strings.TrimSpace(argString(args, "session")); s != "" && !strings.EqualFold(s, string(caller)) {
 		t, err := d.helperTarget(caller, wire.UUID(strings.ToUpper(s)), "move")
 		if err != nil {
+			target = nil
 			return "", movedWords(err)
 		}
 		target, self = t, false
 	}
 	if self {
-		if msg, err := d.moveSelfRefusal(caller, me); msg != "" || err != nil {
-			return msg, err
+		if err := d.moveSelfRefusal(caller, me); err != nil {
+			return "", err
 		}
 	}
 	if err := d.alreadyMoving(target); err != nil {
 		return "", err
 	}
-	if !self && target.PendingMove != nil {
-		return "", Invalid("Nothing was moved: %s moves into another folder when its turn ends.", quotedTitle(target.Title))
+	if !self {
+		if target.PendingMove != nil {
+			return "", Invalid("%s moves into another folder when its turn ends.", quotedTitle(target.Title))
+		}
+		if _, waiting := d.machineMoves.Load(target.ID); waiting {
+			return "", Invalid("A move is already scheduled for the end of its turn.")
+		}
 	}
 	folder, err := d.moveSessionFolder(me, machine, args)
 	if err != nil {
@@ -81,34 +102,33 @@ func (d *Daemon) moveSessionTool(caller wire.UUID, args map[string]json.RawMessa
 	b, err := d.branchToSend(target)
 	if err != nil {
 		_, msg := errMessage(err)
-		return "", Invalid("Nothing was moved: %s", msg)
+		return "", Invalid("%s", msg)
 	}
 	if _, err := d.readyThere(me, machine, folder); err != nil {
 		code, msg := errMessage(err)
 		if code == wire.FailureHostOffline {
 			msg += " Start it with start_machine, then try again."
 		}
-		return "", &Error{Code: code, Message: "Nothing was moved to " + machine + ": " + msg}
+		return "", &Error{Code: code, Message: msg}
 	}
 	return d.moveThere(caller, target, self, machine, folder, b)
 }
 
-// moveSelfRefusal is why a session cannot move itself to another machine now: words
-// when it already moves there, or an error when something else waits for this turn's end.
-func (d *Daemon) moveSelfRefusal(caller wire.UUID, me *wire.Agent) (string, error) {
+// moveSelfRefusal is why a session cannot schedule a move at the end of this turn.
+func (d *Daemon) moveSelfRefusal(caller wire.UUID, me *wire.Agent) error {
 	if _, waiting := d.machineMoves.Load(caller); waiting {
-		return "You already move when this turn ends; nothing changed.", nil
+		return Invalid("A move is already scheduled for the end of this turn.")
 	}
 	if me.PendingMove != nil {
-		return "", Invalid("Nothing was moved: you already move into another folder when this turn ends. Call move_worktree with no arguments to take that back first.")
+		return Invalid("you already move into another folder when this turn ends. Call move_worktree with no arguments to take that back first.")
 	}
 	if w := me.EventWait; w != nil && w.Ending == nil {
-		return "", Invalid("Nothing was moved: you are waiting for %s, and a move starts you again on the other machine rather than waiting. Call cancel_wait first.", waitLabel(w))
+		return Invalid("you are waiting for %s, and a move starts you again on the other machine rather than waiting. Call cancel_wait first.", waitLabel(w))
 	}
 	if me.AfterTurn != nil && *me.AfterTurn == wire.AfterTurnArchive {
-		return "", Invalid("Nothing was moved: you asked to be archived once this turn ends. Call archive_session with no id to take that back, or do not move.")
+		return Invalid("you asked to be archived once this turn ends. Call archive_session with no id to take that back, or do not move.")
 	}
-	return "", nil
+	return nil
 }
 
 // moveSessionFolder is the folder a move goes into on the machine: the one asked for, or
@@ -123,7 +143,7 @@ func (d *Daemon) moveSessionFolder(me *wire.Agent, machine string, args map[stri
 		folder = there
 	}
 	if !strings.HasPrefix(folder, "/") {
-		return "", Invalid("Nothing was moved: the folder on %s is an absolute path, such as /home/me/project, not %s.", machine, folder)
+		return "", Invalid("the folder on %s is an absolute path, such as /home/me/project, not %s.", machine, folder)
 	}
 	return filepath.Clean(folder), nil
 }
@@ -132,10 +152,15 @@ func (d *Daemon) moveSessionFolder(me *wire.Agent, machine string, args map[stri
 func (d *Daemon) moveThere(caller wire.UUID, target *wire.Agent, self bool, machine, folder string, b sendingBranch) (string, error) {
 	order := machineMove{machine: machine, folder: folder, asker: caller}
 	if self {
+		order.tellAsker = true
 		d.machineMoves.Store(caller, order)
 		d.record(caller, runtimeNote("Moves to "+machine+", into "+folder+", when this turn ends."))
 		return fmt.Sprintf("You move to %s when this turn ends: %s, with its uncommitted changes, goes to %s there, and you carry on there with this conversation. "+
 			"End your turn now, without waiting.", machine, b.branch, folder), nil
+	}
+	m, err := d.beginMove(target.ID, order)
+	if err != nil {
+		return "", err
 	}
 	l := d.live(target.ID)
 	l.mu.Lock()
@@ -144,12 +169,12 @@ func (d *Daemon) moveThere(caller wire.UUID, target *wire.Agent, self bool, mach
 	if working {
 		d.stopHelper(target)
 	}
-	if err := d.moveToMachine(target.ID, order, working); err != nil {
-		code, msg := errMessage(err)
-		if d.isMoving(target.ID) {
-			return "", &Error{Code: code, Message: msg}
-		}
-		return "", &Error{Code: code, Message: quotedTitle(target.Title) + " was not moved to " + machine + ": " + msg + " It stays here."}
+	err = d.carryMove(m, order, working)
+	if m.pending {
+		return "The move to " + order.label() + " is still being checked. The session waits until the result is known.", nil
+	}
+	if err != nil {
+		return "", err
 	}
 	carries := "It waits there for its next prompt."
 	if working {
@@ -166,10 +191,8 @@ func movedWords(err error) error {
 	if !ok {
 		return err
 	}
-	msg := strings.Replace(e.Message, "Nothing was started", "Nothing was moved", 1)
-	msg = strings.Replace(msg, "Nothing changed", "Nothing was moved", 1)
-	msg = strings.Replace(msg, "You can only stop or archive sessions", "You can only move yourself, or stop, archive or move sessions", 1)
-	return &Error{Code: e.Code, Message: msg}
+	msg := strings.Replace(e.Message, "You can only stop or archive sessions", "You can only move yourself, or stop, archive or move sessions", 1)
+	return &Error{Code: e.Code, Message: msg, Data: e.Data}
 }
 
 // afterTurnMachineMove makes the move an agent asked for in the turn that has just ended:
@@ -180,37 +203,32 @@ func (d *Daemon) afterTurnMachineMove(id wire.UUID, s wire.AgentState) {
 		return
 	}
 	order := v.(machineMove)
+	a := d.Store.Agent(id)
+	if a == nil {
+		return
+	}
 	if s != wire.AgentStateFinished {
-		d.record(id, runtimeNote("Did not move to "+order.machine+": the turn did not finish. It stays here."))
+		err := moveFailure(a.Title, order.label(), Invalid("The turn did not finish."))
+		d.record(id, notice("error", "Move failed", err.Message))
 		return
 	}
 	d.goAfterTurn("move "+string(id)+" to "+order.machine, func() {
-		if err := d.moveToMachine(id, order, true); err != nil {
-			_, msg := errMessage(err)
-			if d.isMoving(id) {
-				d.record(id, runtimeNote(msg))
-			} else {
-				d.record(id, runtimeNote("Did not move to "+order.machine+": "+msg+" It stays here."))
-			}
+		m, err := d.beginMove(id, order)
+		if err != nil {
+			failure := moveFailure(a.Title, order.label(), err)
+			d.record(id, notice("error", "Move failed", failure.Message))
+			d.tellMoveAsker(order.asker, failure.Message)
+			return
 		}
+		_ = d.carryMove(m, order, true)
 	})
-}
-
-// moveToMachine moves the session id to order's machine; carry starts it again there. The
-// session stays here until that machine has it, and move/changed says how it goes (#4641).
-func (d *Daemon) moveToMachine(id wire.UUID, order machineMove, carry bool) error {
-	m, err := d.beginMove(id, order)
-	if err != nil {
-		return err
-	}
-	return d.carryMove(m, order, carry)
 }
 
 // carryMove makes the move m began, and says how it ended.
 func (d *Daemon) carryMove(m *moving, order machineMove, carry bool) error {
 	err := d.moveSteps(m, order, carry)
 	if m.pending {
-		return &Error{Code: wire.FailureHostOffline, Message: "The move to " + order.label() + " is still being checked. The session waits until the result is known."}
+		return nil
 	}
 	d.endMove(m, err)
 	return err
@@ -259,8 +277,8 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 		from.Agent = asker.ID
 	}
 	in := wire.SessionMoveIn{Upload: up, Folder: order.folder, From: from, CarryOn: &carry}
-	mark := pendingMachineMove{Machine: order.machine, Name: order.label(), Folder: order.folder, Asker: asker.ID, Upload: up}
-	if err := d.saveMachineMove(id, mark); err != nil {
+	mark := pendingMachineMove{Machine: order.machine, Name: order.label(), Folder: order.folder, Asker: order.asker, TellAsker: order.tellAsker, Upload: up}
+	if err := d.saveMachineMove(id, &mark); err != nil {
 		return err
 	}
 	moveErr := d.askSend(asker, wire.MachineFolderSend{Host: order.machine, MoveIn: &in}, nil)
@@ -268,7 +286,15 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 	done, err := d.resolveMachineMove(a, &mark)
 	if !done {
 		m.pending = true
-		d.retryMachineMove(m, a, mark)
+		m.tellAsker = order.tellAsker || order.asker != id
+		mark.TellAsker = m.tellAsker
+		if moveErr != nil {
+			mark.FailureCode, mark.FailureReason = errMessage(moveErr)
+		}
+		if saveErr := d.saveMachineMove(id, &mark); saveErr != nil {
+			log.Printf("move_session: could not update the move of %s: %v", id, saveErr)
+		}
+		d.retryMachineMove(m, a, &mark)
 		return err
 	}
 	if !mark.Arrived && moveErr != nil {
@@ -328,33 +354,38 @@ func (d *Daemon) registerMoveIn() {
 // it does for its own move. A running turn stops first, and carries on there. It answers
 // once the move is checked, and moves in the background (#4641): a large branch takes
 // minutes, and the client is free the whole time.
-func (d *Daemon) personMovesToMachine(r wire.MoveToMachineRequest) (wire.MoveToMachineAnswer, error) {
+func (d *Daemon) personMovesToMachine(r wire.MoveToMachineRequest) (answer wire.MoveToMachineAnswer, err error) {
 	a := d.Store.Agent(r.AgentID)
-	if a == nil {
-		return wire.MoveToMachineAnswer{}, &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was moved."}
-	}
 	machine := strings.TrimSpace(r.Machine)
-	if machine == "" {
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: say which machine.")
-	}
-	if d.askControl.Load() == nil {
-		return wire.MoveToMachineAnswer{}, &Error{Code: wire.FailureNotSupported, Message: "Nothing was moved: this machine isn’t on a control plane, so it has no other machines."}
-	}
 	name := machine
 	if r.MachineName != nil && strings.TrimSpace(*r.MachineName) != "" {
 		name = strings.TrimSpace(*r.MachineName)
 	}
+	defer func() {
+		if err != nil {
+			err = moveFailure(moveTitle(a), name, err)
+		}
+	}()
+	if a == nil {
+		return wire.MoveToMachineAnswer{}, &Error{Code: CodeNoSuchAgent, Message: "That conversation is closed."}
+	}
+	if machine == "" {
+		return wire.MoveToMachineAnswer{}, Invalid("say which machine.")
+	}
+	if d.askControl.Load() == nil {
+		return wire.MoveToMachineAnswer{}, &Error{Code: wire.FailureNotSupported, Message: "this machine isn’t on a control plane, so it has no other machines."}
+	}
 	if d.isThisMachine(machine) {
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: the session is on %s already.", d.serverName())
+		return wire.MoveToMachineAnswer{}, Invalid("the session is on %s already.", d.serverName())
 	}
 	switch {
 	case a.State == wire.AgentStateArchived:
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: %s is archived. Unarchive it first.", quotedTitle(a.Title))
+		return wire.MoveToMachineAnswer{}, Invalid("%s is archived. Unarchive it first.", quotedTitle(a.Title))
 	case a.PendingMove != nil:
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: %s moves into another folder when its turn ends.", quotedTitle(a.Title))
+		return wire.MoveToMachineAnswer{}, Invalid("%s moves into another folder when its turn ends.", quotedTitle(a.Title))
 	}
 	if _, waiting := d.machineMoves.Load(a.ID); waiting {
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: %s already moves to another machine when its turn ends.", quotedTitle(a.Title))
+		return wire.MoveToMachineAnswer{}, Invalid("%s already moves to another machine when its turn ends.", quotedTitle(a.Title))
 	}
 	if err := d.alreadyMoving(a); err != nil {
 		return wire.MoveToMachineAnswer{}, err
@@ -367,22 +398,22 @@ func (d *Daemon) personMovesToMachine(r wire.MoveToMachineRequest) (wire.MoveToM
 		// The project's one folder there; else the person gives it, in the sheet.
 		there, err := d.projectFolderOn(a, machine)
 		if err != nil {
-			return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: this project has no one folder on %s. Give the folder there, as an absolute path.", name)
+			return wire.MoveToMachineAnswer{}, Invalid("this project has no one folder on %s. Give the folder there, as an absolute path.", name)
 		}
 		folder = there
 	}
 	if !strings.HasPrefix(folder, "/") {
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: the folder on %s is an absolute path, such as /home/me/project, not %s.", name, folder)
+		return wire.MoveToMachineAnswer{}, Invalid("the folder on %s is an absolute path, such as /home/me/project, not %s.", name, folder)
 	}
 	folder = filepath.Clean(folder)
 	if _, err := d.branchToSend(a); err != nil {
 		_, msg := errMessage(err)
-		return wire.MoveToMachineAnswer{}, Invalid("Nothing was moved: %s", msg)
+		return wire.MoveToMachineAnswer{}, Invalid("%s", msg)
 	}
 	// Asked before the turn stops, so a move that can't be made stops nothing (#855).
 	if _, err := d.readyThere(a, machine, folder); err != nil {
 		code, msg := errMessage(err)
-		return wire.MoveToMachineAnswer{}, &Error{Code: code, Message: "Nothing was moved to " + name + ": " + msg}
+		return wire.MoveToMachineAnswer{}, &Error{Code: code, Message: msg}
 	}
 	order := machineMove{machine: machine, folder: folder, asker: a.ID, name: name}
 	m, err := d.beginMove(a.ID, order)
@@ -400,7 +431,7 @@ func (d *Daemon) personMovesToMachine(r wire.MoveToMachineRequest) (wire.MoveToM
 		_ = d.carryMove(m, order, working) // endMove says how it ended, on the row
 	}) {
 		d.endMove(m, &Error{Code: wire.FailureNotSupported, Message: "this machine is shutting down."})
-		return wire.MoveToMachineAnswer{}, &Error{Code: wire.FailureNotSupported, Message: "Nothing was moved: this machine is shutting down."}
+		return wire.MoveToMachineAnswer{}, &Error{Code: wire.FailureNotSupported, Message: "this machine is shutting down."}
 	}
 	return wire.MoveToMachineAnswer{Folder: folder, CarriesOn: working}, nil
 }
@@ -430,6 +461,9 @@ func (d *Daemon) moveIn(r wire.SessionMoveIn) error {
 	if fi, err := os.Stat(folder); err != nil || !fi.IsDir() {
 		return noSuchFolder(shortPath(folder) + " is not a folder on this machine. Send its branch first.")
 	}
+	if why := d.capacityHold(); why != "" {
+		return &Error{Code: wire.FailureCapacity, Message: why}
+	}
 	m, err := readExportManifest(path)
 	if err != nil {
 		return err
@@ -440,6 +474,9 @@ func (d *Daemon) moveIn(r wire.SessionMoveIn) error {
 	r.Folder = folder
 	in := &arrival{in: r}
 	res, err := d.restoreArchive(path, m.RootID, m.MadeAt, false, false, "", in)
+	if errors.Is(err, sessionadmission.ErrTotal) || errors.Is(err, sessionadmission.ErrWorking) {
+		return &Error{Code: wire.FailureCapacity, Message: err.Error()}
+	}
 	if err != nil {
 		return err
 	}

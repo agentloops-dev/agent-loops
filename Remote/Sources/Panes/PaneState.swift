@@ -2,15 +2,13 @@ import AgentsKitCore
 import Foundation
 import Observation
 
-/// The panes the phone can open beside a conversation: the Mac's, less its own browser (034).
-///
-/// No case for the Mac's Browser pane, on purpose, rather than one kept disabled. That
-/// browser shows the agent's local servers, which only listen on the Mac, and a pane that
-/// could never show anything is not offered (FR-030). The Agent Browser, the browser on
-/// the session's machine that agents drive (#3800), is not a pane either: it is taken over
-/// on its own (`TakeOverView`, #4141).
+/// The session's panes. Page opens when a Markdown file is sent to the chat.
 enum Pane: String, CaseIterable, Identifiable, Hashable {
-    case page, files, changes, terminal, exchanged, simulator
+    case page, files, changes, terminal, exchanged, simulator, tasks, background, browser
+
+    static let phonePrimary: [Pane] = [.tasks, .changes, .files, .terminal]
+    static let phoneMore: [Pane] = [.page, .exchanged, .background, .simulator]
+    static let padPanes: [Pane] = [.files, .changes, .terminal, .browser, .exchanged, .background, .simulator, .tasks]
 
     var id: String { rawValue }
 
@@ -22,8 +20,33 @@ enum Pane: String, CaseIterable, Identifiable, Hashable {
         case .terminal: "Terminal"
         case .exchanged: "Exchanged"
         case .simulator: "Simulator"
+        case .tasks: "Tasks"
+        case .background: "Background"
+        case .browser: "Browser"
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .page: "doc.text"
+        case .files: "folder"
+        case .changes: "plusminus"
+        case .terminal: "apple.terminal"
+        case .browser: "globe"
+        case .exchanged: "tray.full"
+        case .background: "person.crop.circle.badge.clock"
+        case .simulator: "iphone"
+        case .tasks: "checklist"
+        }
+    }
+
+    var needsFilePanes: Bool {
+        switch self {
+        case .page, .files, .changes, .terminal: true
+        case .browser, .exchanged, .background, .simulator, .tasks: false
+        }
+    }
+
 }
 
 /// One agent's pane on this device: which is open and where in it the person was.
@@ -38,6 +61,8 @@ final class PaneState {
     var pane: Pane?
     /// The last pane shown, so the Panes button opens where the person left off.
     var lastPane: Pane?
+    /// The plan last shown in the Tasks pane.
+    var seenPlan: Plan?
     /// The Markdown file on the Page. Nil until one has been opened, and the Page is
     /// not offered until then.
     var pagePath: String?
@@ -64,6 +89,7 @@ final class PaneState {
     var scriptsAllowed: Set<String> = []
     /// A file the Changes pane should open when it appears.
     var changesPath: String?
+    var changeCount: Int?
     /// The terminal tabs, by shell number, left to right, as the window has them (055,
     /// #345). Filled from the Mac each time the pane is shown, so the phone opens on
     /// the shells still running rather than only the first.
@@ -84,6 +110,15 @@ final class PaneState {
     func show(_ pane: Pane) {
         self.pane = pane
         lastPane = pane
+    }
+
+    func toggleInspector(hasFilePanes: Bool) {
+        if pane != nil {
+            pane = nil
+        } else {
+            let preferred = defaultPane
+            show(hasFilePanes || !preferred.needsFilePanes ? preferred : .exchanged)
+        }
     }
 
     /// Open a file where it belongs: a Markdown file on the Page, anything else in

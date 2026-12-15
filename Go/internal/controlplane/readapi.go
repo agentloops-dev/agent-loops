@@ -16,6 +16,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sizewords"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"golang.org/x/time/rate"
 )
 
 // The read API (#2019, #1804 decision 4): a BI tool reads the organisation's reports with a
@@ -64,7 +65,7 @@ type readTokens struct {
 	mu    sync.Mutex
 	read  map[string]keptReadToken
 	noted map[string]time.Time
-	rates map[string]*bucket
+	rates map[string]*rate.Limiter
 }
 
 type keptReadToken struct {
@@ -113,14 +114,14 @@ func (rt *readTokens) allow(hash string, now time.Time) bool {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.rates == nil || len(rt.rates) >= mostReadBuckets {
-		rt.rates = map[string]*bucket{}
+		rt.rates = map[string]*rate.Limiter{}
 	}
 	b := rt.rates[hash]
 	if b == nil {
-		b = &bucket{}
+		b = rate.NewLimiter(readPerMinute/60.0, readBurst)
 		rt.rates[hash] = b
 	}
-	return b.take(now, 1, readPerMinute/60.0, readBurst)
+	return b.AllowN(now, 1)
 }
 
 // noteUse writes a token's last use, at most once a minute, in the background.

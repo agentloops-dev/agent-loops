@@ -25,17 +25,18 @@ public struct SidebarIssueGroup: Identifiable, Equatable, Sendable {
     /// Whether the search names an epic: an issue the hosts said has sub-issues.
     @MainActor
     public static func isOn(query: String, in work: AgentsModel) -> Bool {
-        work.issueHeadings.count > 1 && SessionLabelQuery.issue(in: query) != nil
+        work.finds(for: query).issueHeadings.count > 1 && SessionLabelQuery.issue(in: query) != nil
     }
 
     /// The sessions under their issues' headings, the headings with none left out.
     @MainActor
-    public static func groups(_ agents: [Agent], in work: AgentsModel) -> [SidebarIssueGroup] {
-        let headings = work.issueHeadings
+    public static func groups(_ agents: [Agent], in work: AgentsModel, query: String) -> [SidebarIssueGroup] {
+        let finds = work.finds(for: query)
+        let headings = finds.issueHeadings
         guard let epic = headings.first else { return [] }
         var under: [DaemonAPI.LineageNode: [Agent]] = [:]
         for agent in agents {
-            let on = work.issueSessions[agent.id].flatMap { node in headings.contains { $0.node == node } ? node : nil }
+            let on = finds.issueSessions[agent.id].flatMap { node in headings.contains { $0.node == node } ? node : nil }
             under[on ?? epic.node, default: []].append(agent)
         }
         return headings.compactMap { heading in

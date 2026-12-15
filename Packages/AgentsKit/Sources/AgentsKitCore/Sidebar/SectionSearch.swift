@@ -132,3 +132,92 @@ public enum SectionSearch {
     /// The help of an "other section" row: what a click does.
     public static func goHelp(_ section: Section) -> String { "Show \(section.rawValue), with the same search" }
 }
+
+// MARK: The Remote's search (#9243)
+
+/// The Remote's search (#9243, gate #9124): the iPhone's search tab searches only the project in
+/// view, in one of three scopes picked by a scope bar. Archived sessions come after the live ones,
+/// with an Archived mark (#9132): there is no Archived page.
+extension SectionSearch {
+    /// The scope bar's scopes, in its order.
+    public static let phoneScopes: [Section] = [.sessions, .work, .workflows]
+
+    /// What a session search found, each session once: the live ones pinned first, then newest
+    /// started; then the archived ones, newest archived first.
+    public struct SessionFinds: Equatable, Sendable {
+        public var live: [Agent]
+        public var archived: [Agent]
+
+        public init(live: [Agent] = [], archived: [Agent] = []) {
+            self.live = live
+            self.archived = archived
+        }
+
+        public var isEmpty: Bool { live.isEmpty && archived.isEmpty }
+        public var count: Int { live.count + archived.count }
+
+        /// The list's heading over the finds: "5 sessions · 3 archived", as the gate draws it.
+        public var heading: String {
+            let all = count == 1 ? "1 session" : "\(count) sessions"
+            return archived.isEmpty ? all : "\(all) · \(archived.count) archived"
+        }
+    }
+
+    /// The sessions `pinned`, `live` and `archived` hold, each once, in the finds' order. An
+    /// archived session listed as live (its fold had not caught up) goes with the archived.
+    public static func sessionFinds(pinned: [Agent], live: [Agent], archived: [Agent]) -> SessionFinds {
+        var seen = Set<UUID>()
+        let all = (pinned + live + archived).filter { seen.insert($0.id).inserted }
+        let pins = Set(pinned.map(\.id))
+        let shown = all.filter { $0.state != .archived }.sorted { a, b in
+            let (pa, pb) = (pins.contains(a.id), pins.contains(b.id))
+            if pa != pb { return pa }
+            return a.createdAt != b.createdAt ? a.createdAt > b.createdAt : a.id.uuidString < b.id.uuidString
+        }
+        let put = all.filter { $0.state == .archived }.sorted { a, b in
+            a.archivedOrder != b.archivedOrder ? a.archivedOrder > b.archivedOrder : a.id.uuidString < b.id.uuidString
+        }
+        return SessionFinds(live: shown, archived: put)
+    }
+
+    /// What every fold of the project found: its pinned, live and archived matches, and an epic's.
+    public static func sessionFinds(_ folds: [SidebarFolderFold]) -> SessionFinds {
+        let issues = folds.flatMap { $0.issueGroups.flatMap(\.sessions) }
+        return sessionFinds(pinned: folds.flatMap(\.pinned), live: folds.flatMap(\.sessions) + issues,
+                            archived: folds.flatMap(\.archived))
+    }
+
+    /// The search tab's prompt before anything is typed, in its scope.
+    public static func phonePrompt(_ scope: Section, project: String) -> String {
+        switch scope {
+        case .sessions: "Find a session in \(project) by its title, its labels or what it said. Archived sessions too."
+        case .work: "Find an issue, a pull request or a release in \(project) by its title or number."
+        case .workflows: "Find a workflow in \(project) by its name."
+        default: "Search \(project)."
+        }
+    }
+
+    /// The no-match title in a scope: "No sessions match “sextant”".
+    public static func phoneNoMatchTitle(_ scope: Section, _ words: String) -> String {
+        let quoted = "“\(self.words(words))”"
+        switch scope {
+        case .sessions: return "No sessions match \(quoted)"
+        case .work: return "No work matches \(quoted)"
+        case .workflows: return "No workflows match \(quoted)"
+        default: return "Nothing matches \(quoted)"
+        }
+    }
+
+    /// Under the no-match title: what the search looked in, so the person knows where else to look.
+    public static func phoneLookedIn(_ scope: Section, project: String) -> String {
+        switch scope {
+        case .sessions: "The search looked at the titles, labels and last lines of the live and archived sessions in \(project)."
+        case .work: "The search looked at the issues, pull requests and releases read for \(project)."
+        case .workflows: "The search looked at the names of the live workflows in \(project)."
+        default: "The search looked in \(project)."
+        }
+    }
+
+    /// Work's first load in the search: its lists have not been read yet.
+    public static let workNotRead = "Reading this project's issues and pull requests…"
+}

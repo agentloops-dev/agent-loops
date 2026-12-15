@@ -1,5 +1,6 @@
 #if canImport(CryptoKit)
 import Foundation
+import Synchronization
 
 /// A host's link with each request checked end to end (#3492, `specs/3399-machine-lock` D6).
 /// At each new transport it opens a channel with `lock/hello`, signed with this device's lock
@@ -49,69 +50,70 @@ public struct LockedLink: DaemonLink {
 /// What may be kept for a machine that is not there, and so goes signed with no channel.
 let keptMethods: Set<String> = ["agents/start", "agents/prompt"]
 
-final class LockedTransport: LineTransport, @unchecked Sendable {
+final class LockedTransport: LineTransport, Sendable {
     private let inner: any LineTransport
     private let host: String
     private let source: LockedLink.Source
-    private let lock = NSLock()
-    /// The lock key and lock of the last hello: a later one reads them again. None before the
-    /// lock exists: the transport is the plain one until a refusal finds one (#4134).
-    private var signer: LockChannel.Signer?
-    private var required: Bool
-    private var channel: LockChannel.Channel?
-    /// A hello is on its way again, after a refusal (#3642).
-    private var reopening = false
-    /// The requests that went to the machine, by id, as the caller wrote them, until they are
-    /// answered: one the machine refuses as not in its lock can go again (#6227).
-    private var asked: [JSONRPCID: String] = [:]
-    /// The ids of those that went sealed on a channel, with that channel's number, until they
-    /// are answered.
-    private var onChannel: [JSONRPCID: Int] = [:]
-    /// The number of the channel as it is now: one more at each channel made.
-    private var generation = 0
-    /// The requests that went again after a refusal: a second refusal is the caller's.
-    private var retried: Set<JSONRPCID> = []
-    /// Refusals held while a new channel opens: the request, and the refusal that goes to the
-    /// caller when no channel opens.
-    private var held: [(request: String, refusal: String)] = []
-    /// Requests written while a new channel opens: they go once it opens, or did not.
-    private var waiting: [String] = []
-    private var helloID = JSONRPCID.string("lock-hello-" + UUID().uuidString)
-    /// The hello sent, so its answer makes the channel as it is read, before the next line.
-    private var hello: LockChannel.Hello?
-    private var helloWait: CheckedContinuation<JSONRPCMessage?, Never>?
+    private struct State {
+        /// The lock key and lock of the last hello: a later one reads them again. None before the
+        /// lock exists: the transport is the plain one until a refusal finds one (#4134).
+        var signer: LockChannel.Signer?
+        var required: Bool
+        var channel: LockChannel.Channel?
+        /// A hello is on its way again, after a refusal (#3642).
+        var reopening = false
+        /// The requests that went to the machine, by id, as the caller wrote them, until they are
+        /// answered: one the machine refuses as not in its lock can go again (#6227).
+        var asked: [JSONRPCID: String] = [:]
+        /// The ids of those that went sealed on a channel, with that channel's number, until they
+        /// are answered.
+        var onChannel: [JSONRPCID: Int] = [:]
+        /// The number of the channel as it is now: one more at each channel made.
+        var generation = 0
+        /// The requests that went again after a refusal: a second refusal is the caller's.
+        var retried: Set<JSONRPCID> = []
+        /// Refusals held while a new channel opens: the request, and the refusal that goes to the
+        /// caller when no channel opens.
+        var held: [(request: String, refusal: String)] = []
+        /// Requests written while a new channel opens: they go once it opens, or did not.
+        var waiting: [String] = []
+        var helloID = JSONRPCID.string("lock-hello-" + UUID().uuidString)
+        /// The hello sent, so its answer makes the channel as it is read, before the next line.
+        var hello: LockChannel.Hello?
+        var helloWait: CheckedContinuation<JSONRPCMessage?, Never>?
+        var pump: Task<Void, Never>?
+    }
+    private let state: Mutex<State>
     private let stream: AsyncThrowingStream<String, any Error>
     private let continuation: AsyncThrowingStream<String, any Error>.Continuation
-    private var pump: Task<Void, Never>?
 
     init(inner: any LineTransport, signer: LockChannel.Signer?, host: String, source: @escaping LockedLink.Source) {
         self.inner = inner
-        self.signer = signer
+        self.state = Mutex(State(signer: signer, required: signer.map { LockChannel.names($0.state, host: host) } ?? false))
         self.host = host
         self.source = source
-        required = signer.map { LockChannel.names($0.state, host: host) } ?? false
         var c: AsyncThrowingStream<String, any Error>.Continuation!
         stream = AsyncThrowingStream(bufferingPolicy: .unbounded) { c = $0 }
         continuation = c
-        pump = Task.detached { [weak self, inner] in
+        state.withLock { $0.pump = Task.detached { [weak self, inner] in
             do {
                 for try await line in inner.lines() { self?.heard(line) }
                 self?.ended(nil)
             } catch {
                 self?.ended(error)
             }
-        }
+        } }
     }
 
     /// `lock/hello`: the channel, when the machine answers as one its lock names in time.
     func open(within seconds: Double) async {
-        let (key, id) = lock.withLock { (signer?.key, helloID) }
+        let (key, id) = state.withLock { ($0.signer?.key, $0.helloID) }
         guard let key, let hello = try? LockChannel.hello(key), let params = try? JSONValue.encoding(hello.params),
               let line = try? JSONRPCCodec.encode(.request(id: id, method: DaemonAPI.Method.lockHello, params: params)) else { return }
         let reply: JSONRPCMessage? = await withCheckedContinuation { wait in
-            lock.withLock {
-                helloWait = wait
-                self.hello = hello
+            state.withLock { state in
+                state.helloWait = wait
+                state.hello = hello
             }
             do {
                 try inner.write(line: line)
@@ -124,7 +126,7 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
                 self?.resumeHello(nil)
             }
         }
-        if reply == nil || lock.withLock({ channel }) == nil {
+        if reply == nil || state.withLock({ $0.channel }) == nil {
             WireLog.write("lock: no checked channel to \(host.isEmpty ? "this Mac" : host)")
         }
     }
@@ -133,20 +135,20 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     /// took its lock after the transport opened. A hello again, with the lock as it is now, so
     /// the next request goes on a channel (#3642), as the web page's next call opens one.
     private func reopen() {
-        let start = lock.withLock { () -> Bool in
-            guard helloWait == nil, !reopening else { return false }
-            channel = nil
-            reopening = true
+        let start = state.withLock { state -> Bool in
+            guard state.helloWait == nil, !state.reopening else { return false }
+            state.channel = nil
+            state.reopening = true
             return true
         }
         guard start else { return }
         Task { [weak self] in
             guard let self else { return }
             if let signer = await source() {
-                lock.withLock {
-                    self.signer = signer
-                    required = LockChannel.names(signer.state, host: host)
-                    helloID = .string("lock-hello-" + UUID().uuidString)
+                state.withLock { state in
+                    state.signer = signer
+                    state.required = LockChannel.names(signer.state, host: host)
+                    state.helloID = .string("lock-hello-" + UUID().uuidString)
                 }
                 await open(within: 15)
             }
@@ -158,13 +160,13 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     /// and the caller does not see its first refusal (#6227); with none, the caller gets it.
     /// The requests that waited go as `write` sends them.
     private func reopened() {
-        let (held, later, open) = lock.withLock { () -> ([(request: String, refusal: String)], [String], Bool) in
+        let (held, later, open) = state.withLock { state -> ([(request: String, refusal: String)], [String], Bool) in
             defer {
-                reopening = false
-                self.held = []
-                waiting = []
+                state.reopening = false
+                state.held = []
+                state.waiting = []
             }
-            return (self.held, waiting, channel != nil)
+            return (state.held, state.waiting, state.channel != nil)
         }
         for (request, refusal) in held {
             if !open {
@@ -189,14 +191,14 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
             continuation.yield(refusal)
             return
         }
-        lock.withLock { _ = retried.insert(id) }
+        state.withLock { _ = $0.retried.insert(id) }
         do {
             try write(line: request)
         } catch {
-            lock.withLock {
-                _ = retried.remove(id)
-                asked[id] = nil
-                onChannel[id] = nil
+            state.withLock { state in
+                _ = state.retried.remove(id)
+                state.asked[id] = nil
+                state.onChannel[id] = nil
             }
             continuation.yield(refusal)
         }
@@ -208,17 +210,17 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     /// again (#3642, #4988), and it waits for that.
     private func hold(_ refusal: String, request: String, id: JSONRPCID, sealedOn: Int?) -> Bool {
         enum Step { case pass(reopen: Bool), hold, now }
-        let step = lock.withLock { () -> Step in
-            let current = sealedOn == generation && channel != nil
+        let step = state.withLock { state -> Step in
+            let current = sealedOn == state.generation && state.channel != nil
             // The first hello is on its way: nothing would send the held request again.
-            if helloWait != nil, !reopening { return .pass(reopen: false) }
-            if retried.remove(id) != nil { return .pass(reopen: channel == nil || current) }
-            if reopening {
-                held.append((request, refusal))
+            if state.helloWait != nil, !state.reopening { return .pass(reopen: false) }
+            if state.retried.remove(id) != nil { return .pass(reopen: state.channel == nil || current) }
+            if state.reopening {
+                state.held.append((request, refusal))
                 return .hold
             }
-            if sealedOn != nil, !current, channel != nil { return .now }
-            held.append((request, refusal))
+            if sealedOn != nil, !current, state.channel != nil { return .now }
+            state.held.append((request, refusal))
             return .hold
         }
         switch step {
@@ -237,18 +239,18 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     /// The channel from lock/hello's answer, made as the answer is read: the machine MACs every
     /// line after it, a notification too (#3541).
     private func finish(_ reply: JSONRPCMessage) {
-        lock.withLock {
-            guard let hello, let signer, case .success(_, let result) = reply,
+        state.withLock { state in
+            guard let hello = state.hello, let signer = state.signer, case .success(_, let result) = reply,
                   let answer = try? result.decode(DaemonAPI.LockHelloReply.self) else { return }
-            channel = try? LockChannel.finish(hello, state: signer.state, host: host, reply: answer)
-            if channel != nil { generation += 1 }
+            state.channel = try? LockChannel.finish(hello, state: signer.state, host: host, reply: answer)
+            if state.channel != nil { state.generation += 1 }
         }
     }
 
     private func resumeHello(_ message: JSONRPCMessage?) {
-        let wait = lock.withLock { () -> CheckedContinuation<JSONRPCMessage?, Never>? in
-            defer { helloWait = nil }
-            return helloWait
+        let wait = state.withLock { state -> CheckedContinuation<JSONRPCMessage?, Never>? in
+            defer { state.helloWait = nil }
+            return state.helloWait
         }
         wait?.resume(returning: message)
     }
@@ -260,19 +262,19 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
             try inner.write(line: line)
             return
         }
-        try lock.withLock {
-            if reopening, channel == nil {
+        try state.withLock { state in
+            if state.reopening, state.channel == nil {
                 // A new channel is opening (#6227): the request goes on it, not unsealed now.
-                waiting.append(line)
+                state.waiting.append(line)
                 return
             }
-            asked[id] = line
-            if let channel {
-                onChannel[id] = generation
+            state.asked[id] = line
+            if let channel = state.channel {
+                state.onChannel[id] = state.generation
                 try channel.sealThen(line) { try inner.write(line: $0) }
                 return
             }
-            if !host.isEmpty, keptMethods.contains(method), let signer, let params,
+            if !host.isEmpty, keptMethods.contains(method), let signer = state.signer, let params,
                let text = try? LockChannel.text(params),
                let signature = try? LockChannel.sign(signer.key, to: host, method: method, params: text),
                let signed = try? LockChannel.text(signature), let idText = try? LockChannel.text(id),
@@ -289,7 +291,7 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
             continuation.yield(line)
             return
         }
-        if lock.withLock({ message.id == helloID && helloWait != nil }) {
+        if state.withLock({ message.id == $0.helloID && $0.helloWait != nil }) {
             finish(message)
             resumeHello(message)
             return
@@ -298,11 +300,11 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
             if let line = notice(line, method) { continuation.yield(line) }
             return
         }
-        guard let id = message.id, let request = lock.withLock({ asked.removeValue(forKey: id) }) else {
+        guard let id = message.id, let request = state.withLock({ $0.asked.removeValue(forKey: id) }) else {
             continuation.yield(line)
             return
         }
-        let sealedOn = lock.withLock { onChannel.removeValue(forKey: id) }
+        let sealedOn = state.withLock { $0.onChannel.removeValue(forKey: id) }
         switch message {
         case .success, .failure:
             if let answer = checked(line, message, id: id, request: request, sealedOn: sealedOn) { continuation.yield(answer) }
@@ -316,20 +318,20 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     /// A refusal of a request sealed on the channel says the machine no longer has it (#4988):
     /// it is held, and the request goes again on a new channel (#6227); nil then.
     private func checked(_ line: String, _ message: JSONRPCMessage, id: JSONRPCID, request: String, sealedOn: Int?) -> String? {
-        let channel = lock.withLock { self.channel }
+        let channel = state.withLock { $0.channel }
         if LockChannel.sealed(line) {
-            lock.withLock { _ = retried.remove(id) }
+            state.withLock { _ = $0.retried.remove(id) }
             if let channel, let body = try? channel.open(line) { return body }
             return refusal(id, "The machine's answer does not check, so it was not taken.")
         }
-        if case .success = message, channel != nil || lock.withLock({ required }) {
-            lock.withLock { _ = retried.remove(id) }
+        if case .success = message, channel != nil || state.withLock({ $0.required }) {
+            state.withLock { _ = $0.retried.remove(id) }
             return refusal(id, "The machine's answer was not signed, so it was not taken.")
         }
         if case .failure(_, let error) = message, error.code == DaemonAPI.Failure.notInLock {
             return hold(line, request: request, id: id, sealedOn: sealedOn) ? nil : line
         }
-        lock.withLock { _ = retried.remove(id) }
+        state.withLock { _ = $0.retried.remove(id) }
         return line
     }
 
@@ -337,7 +339,7 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     /// so the control plane cannot show a card the machine did not raise (#3541). The control
     /// plane's own notifications, on the Remote's one connection, are not the machine's.
     private func notice(_ line: String, _ method: String) -> String? {
-        guard let channel = lock.withLock({ self.channel }) else { return line }
+        guard let channel = state.withLock({ $0.channel }) else { return line }
         if LockChannel.sealed(line), let body = try? channel.open(line) { return body }
         WireLog.write("lock: \(method) from \(host.isEmpty ? "this Mac" : host) does not check, so it was not taken")
         return nil
@@ -355,7 +357,7 @@ final class LockedTransport: LineTransport, @unchecked Sendable {
     func lines() -> AsyncThrowingStream<String, any Error> { stream }
 
     func close() {
-        pump?.cancel()
+        state.withLock { $0.pump }?.cancel()
         inner.close()
         resumeHello(nil)
         continuation.finish()

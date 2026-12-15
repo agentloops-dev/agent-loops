@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The Remote's own connection to the control plane's home host, wrapped as every other
 /// client's is (#3234): `{"h":<home>,"m":…}` for the home host, `{"m":…}` for the control
@@ -49,15 +50,17 @@ public struct HomeLink: DaemonLink {
         return Capability.control[request.method] != nil
     }
 
-    final class Wrapped: LineTransport, ReasonedClose, @unchecked Sendable {
+    final class Wrapped: LineTransport, ReasonedClose, Sendable {
         private let physical: any LineTransport
         private let stream: AsyncThrowingStream<String, any Error>
         private let continuation: AsyncThrowingStream<String, any Error>.Continuation
-        private let lock = NSLock()
-        private var home: MachineRef?
-        /// What the client wrote for the home host before its id was known.
-        private var held: [String] = []
-        private var closed = false
+        private struct State: Sendable {
+            var home: MachineRef?
+            /// What the client wrote for the home host before its id was known.
+            var held: [String] = []
+            var closed = false
+        }
+        private let state = Mutex(State())
 
         init(physical: any LineTransport) {
             self.physical = physical
@@ -77,14 +80,14 @@ public struct HomeLink: DaemonLink {
 
         func write(line: String) throws {
             if HomeLink.isControls(line) {
-                guard !lock.withLock({ closed }) else { throw JSONRPCTransportError.closed }
+                guard !state.withLock({ $0.closed }) else { throw JSONRPCTransportError.closed }
                 try physical.write(line: ControlWire.wrap(host: nil, message: line))
                 return
             }
             // Under the lock, so nothing overtakes what was held.
-            try lock.withLock {
-                guard !closed else { throw JSONRPCTransportError.closed }
-                guard let home else { return held.append(line) }
+            try state.withLock { state in
+                guard !state.closed else { throw JSONRPCTransportError.closed }
+                guard let home = state.home else { return state.held.append(line) }
                 try physical.write(line: ControlWire.wrap(host: home, message: line))
             }
         }
@@ -111,7 +114,7 @@ public struct HomeLink: DaemonLink {
             }
             switch frame {
             case .toHost(let host, let message):
-                if host == lock.withLock({ home }) { continuation.yield(message) }
+                if host == state.withLock({ $0.home }) { continuation.yield(message) }
             case .bare(let message):
                 continuation.yield(message)
             case .toControl(let message):
@@ -125,7 +128,7 @@ public struct HomeLink: DaemonLink {
                 case .notification(let method, let params):
                     // The home host gone: this connection ends, so its client dials again.
                     guard method == DaemonAPI.Notification.controlHostChanged,
-                          let host = params?["host"]?.stringValue, host == lock.withLock({ home })?.rawValue,
+                          let host = params?["host"]?.stringValue, host == state.withLock({ $0.home })?.rawValue,
                           let state = params?["state"]?.stringValue,
                           !DaemonAPI.ControlMachine.answers(state), state != "connecting" else { return }
                     close()
@@ -137,10 +140,10 @@ public struct HomeLink: DaemonLink {
 
         private func found(_ host: MachineRef) {
             do {
-                try lock.withLock {
-                    home = host
-                    defer { held = [] }
-                    for line in held { try physical.write(line: ControlWire.wrap(host: host, message: line)) }
+                try state.withLock { state in
+                    state.home = host
+                    defer { state.held = [] }
+                    for line in state.held { try physical.write(line: ControlWire.wrap(host: host, message: line)) }
                 }
             } catch {
                 fail(error)
@@ -153,9 +156,9 @@ public struct HomeLink: DaemonLink {
         }
 
         private func end(_ error: (any Error)?) {
-            let first = lock.withLock {
-                defer { closed = true; held = [] }
-                return !closed
+            let first = state.withLock { state in
+                defer { state.closed = true; state.held = [] }
+                return !state.closed
             }
             guard first else { return }
             continuation.finish(throwing: error)

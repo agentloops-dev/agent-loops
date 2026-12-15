@@ -18,7 +18,7 @@ import (
 )
 
 // pngBytes start as a PNG does, so the bytes say image/png.
-var pngBytes = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 64)...)
+var pngBytes = append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...)
 
 // fakeImageWeb answers forge/image's reads by URL and keeps what each request asked and sent.
 type fakeImageWeb struct {

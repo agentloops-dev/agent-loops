@@ -146,14 +146,16 @@ counting again from the next agent that works.
 | `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work for `ref` in this folder. `reason` is what `autopilot/status` says, such as `paused: main red` or `paused: over budget`. |
 | `autopilot.resumed` | ref | ref, reason | `ref` was paused and is not now. `reason` is what was cleared. |
 
-The setting is `Folder.autopilot` (`off`, `high` or `on`; absent is `off`), chosen with `autopilot/set`.
+The setting is `Folder.autopilot`, chosen with `autopilot/set`. The mode is `off` or a minimum
+priority (`urgent`, `high`, `medium`, `none`, `low`, `lowest`). Absent is `off`, and legacy
+`on` reads as `lowest`. `autopilot/status` returns the normalized mode.
 `autopilot/status` gives the mode, when Autopilot last looked (`lastRunAt`) and at most 100 rows, one for
 each issue or epic: `kind` (`lead` or `lane`), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row
 waits for one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`,
-`blocked by #n` or `mode high`, or is paused for `paused: main red` or `paused: over budget`. The daemon keeps
+`blocked by #n` or `mode <minimum priority>`, or is paused for `paused: main red` or `paused: over budget`. The daemon keeps
 the rows in `autopilot-status.json`, a bounded small file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
 `autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
-`autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead`, `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. A skip is recorded only when its reason changed. The daemon keeps the last 200 runs, and at most 500 entries, in `autopilot-log.json`. Turning Autopilot off does not clear it.
+`autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead`, `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. Consecutive skips with the same reason update one entry with the latest run time and an occurrence `count`. An older skip with no count represents one occurrence. The daemon keeps the last 200 run groups, and at most 500 entries, per folder in `autopilot-log/`. Turning Autopilot off does not clear it.
 
 Autopilot pauses itself when the work goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. An epic whose spend is 2× its estimate (the overrun notice's point, #4529) is paused, and its lead is told to start no new lane; it resumes when the estimate is raised. Each pause posts one notice, on the epic's lead or the folder's newest session, with the reason.
 
@@ -209,7 +211,7 @@ they are `machine.`.
 | `mac.sleep` | — | | The Mac is going to sleep. Mac only. |
 | `mac.wake` | — | | The Mac woke up. Mac only. |
 | `machine.disk_low` | — | volume, free_bytes, free_percent, level, threshold, worktrees | Free space on a volume holding the Dragon Rider root, a folder or a worktree fell below its threshold. `level` is `low` (below 10% of the disk) or `critical` (below 1%, where commands start failing); Folder Settings ▸ Disk Space moves both. `threshold` is the line it fell below, in bytes. `worktrees` names the largest worktrees on the volume and their sizes, measured within a budget, so `over` means at least. Raised once per crossing; falling further from low to critical is a second crossing. The window shows a strip across the top while it lasts. On a Linux server the volume is called "This server’s disk". |
-| `machine.disk_ok` | — | volume, free_bytes, free_percent, threshold | Free space on a volume that was low or critical climbed back to the ok line: the low line plus 10 percentage points of the disk (20% at the default 10% line, 60% at a 50% one; #6953), so a volume that hovers at the low line does not flap. A critical volume goes back to low only at the low line, and that is not an event. `threshold` is the ok line, in bytes. The disk's notice in Needs you goes at the same line. |
+| `machine.disk_ok` | — | volume, free_bytes, free_percent, threshold | Free space on a volume that was low or critical climbed back to the ok line: the low line plus 10 percentage points of the disk (20% at the default 10% line, 60% at a 50% one; #6953), so a volume that hovers at the low line does not flap. A critical volume goes back to low only at the low line, and that is not an event. `threshold` is the ok line, in bytes. The disk's notice in Needs you goes at the same line. The machine's disk status shows the current reading against the configured low and critical lines. |
 | `machine.busy` | — | level, signal, load_per_core, memory_pressure, swap_used_percent | The machine is near or at capacity (#4578). `level` is `near` (load per core above 2.0) or `full` (load per core above 3.0, or memory pressure `critical`); `signal` is what put it there: `load` or `memory_pressure`. Memory pressure `warn` and swap are reported but give no level: on macOS both stay high when the machine is not busy (#4583). Load per core is the 1-minute load average over the cores; memory pressure is the kernel's (macOS `kern.memorystatus_vm_pressure_level`, Linux PSI). Looked at every 15 s. Raised as the level leaves `ok`, not when it goes from near to full. `machine/usage` carries the same signals and the level as `capacity`. |
 | `machine.ok` | — | was, load_per_core, memory_pressure, swap_used_percent | The machine that was near or at capacity is `ok` again: every signal was under its line for two looks in a row, and the load under 1.5 per core, well under the 2.0 where `machine.busy` starts (#6953), so it does not flap. `was` is `near` or `full`. |
 | `person.away` | why | why | You locked the screen or stepped away for 5 minutes. `why` is `locked` or `idle`. Mac only. |
@@ -240,7 +242,8 @@ failed or stuck in its set-up, started, stopped, deleted, or asking to join. Any
 machines can wait for them, and a workflow can trigger on them. Each one has a `machine`
 filter: `where: {"machine": "machine-3"}`. `machine.created`, `machine.started`,
 `machine.stopped` and `machine.deleted` also have a `by` filter (#8712): `by: provider`
-hears only the changes that no agent's tool call made.
+hears changes observed at the provider. For `machine.stopped`, `by: person` hears
+stops requested from the Mac window or web page.
 
 The **Fix machine set-up** workflow (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
 `machine.setup_failed`: it runs the failed step again once with `retry_machine_setup`, and
@@ -257,13 +260,14 @@ when it does not come back, it asks for help.
 | `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
 | `machine.stuck` | machine | machine, host, step, since, started_at, change | A running set-up step said nothing for 30 minutes while its machine was online (#9034): its installer may hang, or it did not go on after a restart. `since` is the time of the step's last report. It is not an end: a later report moves the set-up on (then `machine.ready` or `machine.setup_failed`), and **Try Again** or `retry_machine_setup` runs the step again. A new silence after a report is a new event. Create, join and sign-in are never stuck: they have their own waits. |
 | `machine.started` | machine, by | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
-| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
+| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped by `stop_machine`, from the Mac window or web page, or at the provider. |
 | `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, the provider reported it terminated, or it went from its provider's list (a pool, the window, the provider's console). This is the last event for that machine. Deleting the row of a make that failed raises nothing. |
 | `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
 
 - **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that
   agent ("Claude (fix-login)"), or `provider` when the watcher saw a change that no call on
-  that machine made: the window, the web page, a pool or the provider itself. To tell a stop
+  that machine made. A stop from the window or web page carries `by: person`,
+  including after a control-plane restart. To tell a stop
   that a person or Dragon Rider asked for from one the provider made alone, `list_machines`
   says `stopped by <who> through Dragon Rider` on a machine whose last stop went through the
   control plane (a person's client, an agent, or an idle stop; #8712). The control plane keeps

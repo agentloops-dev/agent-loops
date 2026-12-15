@@ -12,6 +12,8 @@
 # --keep-if <command>: after a failure on a restored cache, run <command>. When it
 # succeeds, the failure is not the cache's (for example, tests failed after a good build),
 # so there is no second run (#8357).
+# --clear-with <command>: if this command succeeds, it already removed the stale
+# outputs. Otherwise delete the listed folders before the one retry.
 #
 # Usage, in a step:
 #   source scripts/ci-clean-retry.sh
@@ -23,6 +25,11 @@ clean_retry() {
 	local keep_if=
 	if [[ ${1-} == --keep-if ]]; then
 		keep_if=$2
+		shift 2
+	fi
+	local clear_with=
+	if [[ ${1-} == --clear-with ]]; then
+		clear_with=$2
 		shift 2
 	fi
 	local folders=()
@@ -41,7 +48,11 @@ clean_retry() {
 		echo "::notice::The build on a cache restored from ${restored} was good, and the failure came after it. No second run from clean."
 		return "$status"
 	fi
-	echo "::warning::The build failed on a cache restored from ${restored}. Deleting ${folders[*]} and building once more from clean."
-	rm -rf "${folders[@]}"
+	if [[ -n $clear_with ]] && eval "$clear_with"; then
+		echo "::warning::The build failed on a cache restored from ${restored}. Building once more after removing the stale outputs."
+	else
+		echo "::warning::The build failed on a cache restored from ${restored}. Deleting ${folders[*]} and building once more from clean."
+		rm -rf "${folders[@]}"
+	fi
 	"$@"
 }

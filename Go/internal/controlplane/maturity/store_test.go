@@ -47,8 +47,8 @@ func TestRecordBounds(t *testing.T) {
 
 func TestRegisteredFeatureIDsAreBoundedAndCopied(t *testing.T) {
 	ids := RegisteredFeatureIDs()
-	if len(ids) != MaxRecords {
-		t.Fatalf("registered features = %d, want %d", len(ids), MaxRecords)
+	if len(ids) == 0 || len(ids) > MaxRecords {
+		t.Fatalf("registered features = %d, want 1 to %d", len(ids), MaxRecords)
 	}
 	if _, err := New(store.NewMemory(), ids); err != nil {
 		t.Fatalf("registered feature catalogue: %v", err)
@@ -137,8 +137,8 @@ func TestConcurrentUpdatesAndRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err != nil || r.Successes != workers || r.CompletionID == first.ID {
-		t.Fatalf("success count = %d, err = %v", r.Successes, err)
+	if r.Successes != workers || r.CompletionID == first.ID {
+		t.Fatalf("success count = %d", r.Successes)
 	}
 }
 

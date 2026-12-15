@@ -219,12 +219,12 @@ extension AppModel {
     /// Whether a machine takes the Work pages' writes (#3130): comment, labels, close, merge,
     /// approve, rerun, and a pull request's logs and diff.
     func forgeWrites(on host: MachineRef) -> Bool {
-        controlPlaneHosts?.first { $0.id == host }?.has(Capability.forgeWrite1) ?? false
+        controlPlaneHost(host)?.has(Capability.forgeWrite1) ?? false
     }
 
     /// Whether a machine keeps a list of the image hosts the person allowed (#7139).
     func readsImageHosts(on host: MachineRef) -> Bool {
-        controlPlaneHosts?.first { $0.id == host }?.has(Capability.imageHosts1) ?? false
+        controlPlaneHost(host)?.has(Capability.imageHosts1) ?? false
     }
 
     /// The machines that keep such a list, also one that is offline: This Mac first. Settings ▸ Image Hosts.

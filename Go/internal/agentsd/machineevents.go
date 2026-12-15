@@ -190,6 +190,11 @@ type machineSeen struct {
 	power []wire.MachinePowerChange
 }
 
+// provisional identifies the row that the control plane adds while a make is in progress.
+func (m *machineSeen) provisional() bool {
+	return m.state == "starting" && m.id == "making-"+m.name
+}
+
 // machinesSeen is a list's machines, by provider and the provider's id for them.
 func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	out := map[string]machineSeen{}
@@ -200,6 +205,26 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 		}
 	}
 	return out
+}
+
+// machineInventory keeps the last row for each machine missing from an unconfirmed list.
+// A provider that is no longer visible cannot confirm a deletion.
+func machineInventory(listed wire.AgentMachines, last map[string]machineSeen) map[string]machineSeen {
+	seen := machinesSeen(listed)
+	confirmed := make(map[string]bool, len(listed.Providers))
+	for _, p := range listed.Providers {
+		confirmed[string(p.ID)] = p.InventoryConfirmed != nil && *p.InventoryConfirmed
+	}
+	for key, prior := range last {
+		provider, _, _ := strings.Cut(key, "/")
+		current, visible := confirmed[provider]
+		if !visible {
+			delete(last, key)
+		} else if _, present := seen[key]; !present && !current {
+			seen[key] = prior
+		}
+	}
+	return seen
 }
 
 // machinePower is whether a provider's state is up (1), down (-1) or neither (0): making,
@@ -251,8 +276,8 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 			}
 			continue
 		}
-		// A make that failed never made a machine: its row is no machine.
-		if was != nil && !before && n.state != "failed" {
+		// A pending or failed make has no provider inventory ID.
+		if was != nil && !before && n.state != "failed" && !n.provisional() {
 			out = append(out, lifecycleChange{name: machineCreated, machine: n.name, change: n.id,
 				sentence: n.provider + " made the machine " + n.name + ".",
 				details:  with(map[string]string{"id": n.id, "provider": n.provider, "addresses": strings.Join(n.addresses, ", ")})})
@@ -268,7 +293,7 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
 		w := was[key]
-		if _, still := seen[key]; !machinestate.DeletedOnLook(true, true, w.state == "failed", false, !still) {
+		if _, still := seen[key]; w.provisional() || !machinestate.DeletedOnLook(true, true, w.state == "failed", false, !still) {
 			continue
 		}
 		out = append(out, deleted(w))
@@ -321,8 +346,12 @@ func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) 
 		if c.Type == "stopped" {
 			name, sentence = machineStopped, "The machine "+n.name+" stopped."
 		}
+		by := "provider"
+		if name == machineStopped && deref(c.By) == "person" {
+			by = "person"
+		}
 		out = append(out, lifecycleChange{name: name, machine: n.name, change: machinePowerKey(c.Key),
-			sentence: sentence, details: map[string]string{"by": "provider", "host": n.host}})
+			sentence: sentence, details: map[string]string{"by": by, "host": n.host}})
 	}
 	return out
 }
@@ -431,7 +460,8 @@ type machineLeaseRow struct {
 // keep returns the last look. If the rows do not fit, keep the power keys alone.
 func (w *machineWatch) keep() string {
 	rows := make(map[string]machineLeaseRow, len(w.last))
-	for key, m := range w.last {
+	for key := range w.last {
+		m := w.last[key]
 		rows[key] = machineLeaseRow{ID: m.id, Name: m.name, Provider: m.provider, State: m.state, Host: m.host}
 	}
 	data, _ := json.Marshal(machineLeaseNote{Keys: w.keys, Rows: rows})
@@ -524,7 +554,7 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		log.Printf("machine events: %v", err)
 		return
 	}
-	seen := machinesSeen(listed)
+	seen := machineInventory(listed, w.last)
 	for _, c := range lifecycleChanges(w.last, seen, w.keys, nowFunc()) {
 		d.raiseMachineChange(c)
 	}

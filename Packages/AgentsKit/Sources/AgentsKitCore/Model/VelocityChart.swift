@@ -45,18 +45,19 @@ public struct VelocityChart: Sendable, Hashable {
     public let average: Double
 
     public init(_ history: VelocityHistory, range: Range, repo: String? = nil,
-                calendar: Calendar = .current) {
+                calendar: Calendar = .current, monthDays: Int = 30) {
         self.range = range
         self.repo = repo
         let now = UsageChart.date(history.now, calendar: calendar) ?? Date()
         let slots = UsageChart.slots(range, today: calendar.startOfDay(for: now), calendar: calendar)
+        let visibleSlots = range == .month ? Array(slots.suffix(max(0, monthDays))) : slots
         let tier = range == .day ? history.hours : history.days
 
         var total = VelocityBucket()
         var byRepo: [String: Int] = [:]
         var daysWithData = Set<String>()
         var bars: [Bar] = []
-        for slot in slots {
+        for slot in visibleSlots {
             var merged = 0
             for key in slot.keys {
                 guard let repos = tier[key] else { continue }
@@ -104,10 +105,13 @@ public struct VelocityChart: Sendable, Hashable {
         }
     }
 
-    /// A repository key without its forge prefix: `github:alexec/agents` is `alexec/agents`.
+    /// A repository key without its forge prefix: `github:repo:#alexec/agents` (a lineage ref, #4800)
+    /// and the old `github:alexec/agents` are both `alexec/agents`, as the web's `repoTitle` reads them.
     public static func repoName(_ repo: String) -> String {
+        if let hash = repo.firstIndex(of: "#") { return String(repo[repo.index(after: hash)...]) }
         guard let colon = repo.firstIndex(of: ":") else { return repo }
-        return String(repo[repo.index(after: colon)...])
+        let rest = repo[repo.index(after: colon)...]
+        return String(rest.hasPrefix("repo:") ? rest.dropFirst("repo:".count) : rest)
     }
 
     public static func repositories(in history: VelocityHistory) -> [String] {

@@ -1,4 +1,4 @@
-# scripts/lint.sh runs SwiftLint with bug rules only, none that needs a build (#1224).
+# scripts/lint.sh runs SwiftLint with bug and performance rules. These rules run without a build (#1224, #6313).
 only_rules:
   - force_try
   - force_cast
@@ -22,6 +22,18 @@ only_rules:
   - self_binding
   - unhandled_throwing_task
   - array_init
+  - first_where
+  - last_where
+  - contains_over_first_not_nil
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_range_nil_comparison
+  - empty_count
+  - empty_collection_literal
+  - sorted_first_last
+  - reduce_into
+  - flatmap_over_map_reduce
+  - reduce_boolean
 excluded:
   - "**/.build"
   - build

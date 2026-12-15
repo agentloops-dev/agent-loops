@@ -12,6 +12,7 @@ import SwiftUI
 struct HostOfflineStrip: View {
     @Environment(RemoteModel.self) private var model
     let host: MachineRef
+    var showsChatReconnect = false
 
     @MainActor
     static func isShown(_ host: MachineRef, model: RemoteModel) -> Bool {
@@ -24,21 +25,26 @@ struct HostOfflineStrip: View {
             let row = model.controlHost(host)
             let workspace = row?.workspace
             let state = row?.state ?? "offline"
-            let line = workspace.flatMap { OfflineWords.workspaceLine(name: name, state: state, workspace: $0) }
-                ?? OfflineWords.line(host: host, name: name,
-                                     since: model.hostDownSince[host]?.formatted(date: .omitted, time: .shortened))
+            let workspaceLine = workspace.flatMap { OfflineWords.workspaceLine(name: name, state: state, workspace: $0) }
+            let read = model.hostReadAt(host)
             let starting = workspace != nil && state == "starting"
             let start = workspace.map { OfflineWords.offersStart(state: state, workspace: $0) } ?? false
-            PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: line,
-                  primary: start ? StripButton(title: "Start", disabled: model.hostsBeingStarted.contains(host)) {
-                      Task { await model.startHost(host) }
-                  } : nil) {
-                if starting, let since = workspace?.since {
-                    TimelineView(.periodic(from: since, by: 1)) { context in
-                        Text(OfflineWords.elapsed(since: since, now: context.date))
-                            .appText(.fine)
-                            .monospacedDigit()
-                            .foregroundStyle(Paper.secondary)
+            LastUpdateTimeline(read: read ?? .distantPast) { now in
+                let line = workspaceLine ?? (showsChatReconnect
+                    ? StaleReach.reconnectingLine(machine: name, read: read, now: now)
+                    : OfflineWords.line(host: host, name: name,
+                                        since: model.hostDownSince[host]?.formatted(date: .omitted, time: .shortened)))
+                PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: line,
+                      primary: start ? StripButton(title: "Start", disabled: model.hostsBeingStarted.contains(host)) {
+                          Task { await model.startHost(host) }
+                      } : nil) {
+                    if starting, let since = workspace?.since {
+                        TimelineView(.periodic(from: since, by: 1)) { context in
+                            Text(OfflineWords.elapsed(since: since, now: context.date))
+                                .appText(.fine)
+                                .monospacedDigit()
+                                .foregroundStyle(Paper.secondary)
+                        }
                     }
                 }
             }

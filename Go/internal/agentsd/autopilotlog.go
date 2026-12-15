@@ -3,7 +3,6 @@ package agentsd
 import (
 	"fmt"
 	"log"
-	"path/filepath"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -36,35 +35,19 @@ type autopilotPassState struct {
 	laneSet   bool
 }
 
-func (d *Daemon) autopilotLogPath() string {
-	return filepath.Join(d.Store.Loc.Root, "autopilot-log.json")
-}
-
-// openAutopilotLog opens the activity log. It evicts: the loop writes it again, and a folder
-// that Autopilot has not touched for store.MaxAge drops out.
-func (d *Daemon) openAutopilotLog() *store.JSONFile[autopilotLogRecord] {
-	return smallFile(d, store.Spec{Name: "autopilot-log.json", Kind: "key-value", Scope: "machine",
-		Bounds: store.Bounds{MaxRecordBytes: 512 << 10, MaxCount: 1000, MaxAge: store.MaxAge, Action: store.EvictOldest}},
-		d.autopilotLogPath, func(r *autopilotLogRecord) *wire.Date { return &r.Updated })
-}
-
 // autopilotLog is the folder's activity, newest first. The mode does not hide it.
 func (d *Daemon) autopilotLog(r wire.AutopilotRequest) (wire.AutopilotLog, error) {
 	folder := store.FolderPath(r.Folder)
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.AutopilotLog{}, noSuchFolder(folder + " is not a folder.")
 	}
-	entries, err := d.autopilotLogFile.Read()
+	rec, err := d.autopilotLogFile.read(folder)
 	if err != nil {
 		return wire.AutopilotLog{}, &Error{Code: CodeInternal, Message: "Autopilot's activity could not be read: " + err.Error()}
 	}
-	out := wire.AutopilotLog{Entries: []wire.AutopilotLogEntry{}}
-	if e, ok := entries[folder]; ok {
-		out.Entries = append(out.Entries, e.Entries...)
-		if e.Updated != 0 {
-			u := e.Updated
-			out.Updated = &u
-		}
+	out := wire.AutopilotLog{Entries: append([]wire.AutopilotLogEntry{}, rec.Entries...)}
+	if rec.Updated != 0 {
+		out.Updated = &rec.Updated
 	}
 	return out, nil
 }
@@ -116,14 +99,14 @@ func (d *Daemon) autopilotSetQuiet(folder string, lane bool, quiet string) {
 	d.autopilotPass[folder] = p
 }
 
-// autopilotFinish records one skip when the pass started nothing and logged nothing, and only
-// when that reason differs from the newest entry. The lane's reason wins when it has one.
+// autopilotFinish records a skip when the pass started nothing and logged nothing.
+// The lane's reason wins when it has one.
 func (d *Daemon) autopilotFinish(folder string) {
 	d.autopilotRunMu.Lock()
 	p := d.autopilotPass[folder]
 	delete(d.autopilotPass, folder)
 	d.autopilotRunMu.Unlock()
-	if p.at == 0 || d.autopilotLoggedSince(folder, p.at) {
+	if p.at == 0 {
 		return
 	}
 	reason := p.leadQuiet
@@ -137,9 +120,9 @@ func (d *Daemon) autopilotFinish(folder string) {
 }
 
 // autopilotLeadQuiet is why a lead pass started nothing. A start, or a failed start, decides it.
-// An open-PR limit names the count. An epic that is only paused still names its pause, so the
+// An epic that is only paused still names its pause, so the
 // next quiet pass does not add a second line for the same reason.
-func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string, room autopilotRoom) string {
+func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string) string {
 	if started {
 		return ""
 	}
@@ -161,19 +144,6 @@ func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string
 				break
 			}
 		}
-	}
-	return autopilotCountPRs(why, room)
-}
-
-// skipWait is wait with the open-PR count, for the activity line only. The status row stays
-// "limit open-prs", with no count.
-func (r autopilotRoom) skipWait() string {
-	return autopilotCountPRs(r.wait(), r)
-}
-
-func autopilotCountPRs(why string, room autopilotRoom) string {
-	if why == autopilotLimitPRs && room.prLimit > 0 && room.openPRs >= 0 {
-		return fmt.Sprintf("%s (%d/%d)", autopilotLimitPRs, room.openPRs, room.prLimit)
 	}
 	return why
 }
@@ -198,7 +168,7 @@ func (d *Daemon) autopilotRecordStart(folder string, kind wire.AutopilotLogKind,
 	if machine != "" {
 		e.Machine = autopilotStr(machine)
 	}
-	d.autopilotRecord(folder, e)
+	d.autopilotRecord(folder, &e)
 }
 
 // autopilotRecordRepair records a lane whose start was saved and whose note was not (#8113).
@@ -208,13 +178,13 @@ func (d *Daemon) autopilotRecordRepair(folder, ref string, id wire.UUID) {
 		return
 	}
 	role := wire.AutopilotRowKindLane
-	d.autopilotRecord(folder, wire.AutopilotLogEntry{
+	d.autopilotRecord(folder, &wire.AutopilotLogEntry{
 		Kind: wire.AutopilotLogKindStartedLane, Ref: autopilotStr(ref), Role: &role, Session: autopilotUUID(id),
 	})
 }
 
 func (d *Daemon) autopilotRecordPause(folder, ref string, kind wire.AutopilotRowKind, why string) {
-	d.autopilotRecord(folder, wire.AutopilotLogEntry{
+	d.autopilotRecord(folder, &wire.AutopilotLogEntry{
 		Kind: wire.AutopilotLogKindPaused, Reason: why, Ref: autopilotStr(ref), Role: autopilotKind(kind),
 	})
 }
@@ -228,10 +198,10 @@ func (d *Daemon) autopilotRecordResume(folder, ref string, kind wire.AutopilotRo
 	if at != 0 {
 		e.At, e.Run = at, at
 	}
-	d.autopilotRecord(folder, e)
+	d.autopilotRecord(folder, &e)
 }
 
-func (d *Daemon) autopilotRecord(folder string, e wire.AutopilotLogEntry) {
+func (d *Daemon) autopilotRecord(folder string, e *wire.AutopilotLogEntry) {
 	if d.autopilotLogFile == nil {
 		return
 	}
@@ -250,40 +220,45 @@ func (d *Daemon) autopilotRecord(folder string, e wire.AutopilotLogEntry) {
 	if e.Machine != nil {
 		e.Machine = autopilotStr(cutJSON(*e.Machine, autopilotRefBytes))
 	}
-	err := d.autopilotLogFile.Update(func(m map[string]autopilotLogRecord) error {
-		rec := m[folder]
-		rec.Entries = autopilotTrimLog(append([]wire.AutopilotLogEntry{e}, rec.Entries...))
+	err := d.autopilotLogFile.update(folder, func(rec *autopilotLogRecord) bool {
+		rec.Entries = autopilotTrimLog(append([]wire.AutopilotLogEntry{*e}, rec.Entries...))
 		rec.Updated = e.At
-		m[folder] = rec
-		return nil
+		return true
 	})
 	if err != nil {
 		log.Printf("autopilot: %s: activity not kept: %v", folder, err)
 	}
 }
 
-// autopilotSkip records one skip for this run, unless the run already has an entry or the
-// newest entry already gives this reason.
+// autopilotSkip counts one skip per run and groups consecutive skips with the same reason.
 func (d *Daemon) autopilotSkip(folder string, run wire.Date, reason string) {
 	if d.autopilotLogFile == nil {
 		return
 	}
 	reason = cutJSON(reason, autopilotWhyBytes)
-	at := autopilotDiskDate(now())
 	run = autopilotDiskDate(run)
-	err := d.autopilotLogFile.Update(func(m map[string]autopilotLogRecord) error {
-		rec := m[folder]
+	err := d.autopilotLogFile.update(folder, func(rec *autopilotLogRecord) bool {
 		if autopilotRunHas(rec.Entries, run) {
-			return nil
+			return false
 		}
-		if len(rec.Entries) > 0 && rec.Entries[0].Reason == reason {
-			return nil
+		if len(rec.Entries) > 0 {
+			latest := &rec.Entries[0]
+			if latest.Kind == wire.AutopilotLogKindSkipped && latest.Reason == reason {
+				count := int64(1)
+				if latest.Count != nil {
+					count = *latest.Count
+				}
+				latest.At, latest.Run, latest.Count = run, run, autopilotI64(count+1)
+				rec.Updated = run
+				return true
+			}
 		}
-		e := wire.AutopilotLogEntry{At: at, Run: run, Kind: wire.AutopilotLogKindSkipped, Reason: reason}
+		e := wire.AutopilotLogEntry{
+			At: run, Run: run, Kind: wire.AutopilotLogKindSkipped, Reason: reason, Count: autopilotI64(1),
+		}
 		rec.Entries = autopilotTrimLog(append([]wire.AutopilotLogEntry{e}, rec.Entries...))
-		rec.Updated = at
-		m[folder] = rec
-		return nil
+		rec.Updated = run
+		return true
 	})
 	if err != nil {
 		log.Printf("autopilot: %s: activity not kept: %v", folder, err)
@@ -299,26 +274,15 @@ func (d *Daemon) autopilotRunStamp(folder string, fallback wire.Date) wire.Date 
 	return fallback
 }
 
-func (d *Daemon) autopilotLoggedSince(folder string, run wire.Date) bool {
-	if d.autopilotLogFile == nil || run == 0 {
-		return false
-	}
-	m, err := d.autopilotLogFile.Read()
-	if err != nil {
-		return false
-	}
-	return autopilotRunHas(m[folder].Entries, run)
-}
-
 func (d *Daemon) autopilotLoggedSession(folder string, id wire.UUID) bool {
 	if d.autopilotLogFile == nil {
 		return false
 	}
-	m, err := d.autopilotLogFile.Read()
+	rec, err := d.autopilotLogFile.read(folder)
 	if err != nil {
 		return false
 	}
-	for _, e := range m[folder].Entries {
+	for _, e := range rec.Entries {
 		if e.Session != nil && *e.Session == id {
 			return true
 		}

@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// New Machine's items in the sidebar's + (#5447; was the Machines group's last row, #4034): New
+/// New Machine's items in the + menu (#9261): New
 /// Machine opens its sheet on the default provider (#4634), with the options used last; New
 /// Machine on ▸ picks another when there are two or more providers (#3979). Adding a provider
 /// needs its token, so that stays on the Mac and the web page: with none, there are no items.
@@ -12,8 +12,8 @@ struct NewMachineItems: View {
         let providers = model.machineProviders
         if let chosen = providers.first(where: { $0.default == true }) ?? providers.first {
             if providers.count > 1 {
-                Button("New machine (\(chosen.name))…", icon: "plus") { model.newMachine() }
-                Menu("New machine on") {
+                Button("Add Machine (\(chosen.name))…", icon: "plus") { model.newMachine() }
+                Menu("Add Machine On") {
                     ForEach(providers) { provider in
                         if provider.id == chosen.id {
                             Button(provider.name, icon: "checkmark") { model.newMachine(on: provider.id) }
@@ -23,7 +23,7 @@ struct NewMachineItems: View {
                     }
                 }
             } else {
-                Button("New machine…", icon: "plus") { model.newMachine() }
+                Button("Add Machine…", icon: "plus") { model.newMachine() }
             }
         }
     }
@@ -35,6 +35,7 @@ struct NewMachineItems: View {
 /// press start, stop, delete or remove it; a tap opens its page.
 struct RemoteMachineRow: View {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let host: MachineRef
     @State private var deleting = false
     /// What Delete loses: the worktrees on it with work not pushed (#3979), asked as it opens.
@@ -55,17 +56,27 @@ struct RemoteMachineRow: View {
             : status.text
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
         let dot = status.dot(online: MachineDot.of(row, online: true, starting: model.hostsBeingStarted.contains(host)))
+        // Offline is `cloud-off` and words in tertiary, never a red icon (#9236).
+        let offline = OfflineRowWords.machineRow(status)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
-                            icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
-                .frame(width: 20)
+            if let offline {
+                Image(icon: offline.icon)
+                    .foregroundStyle(Paper.tertiary)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+            } else {
+                MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
+                                icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
+                    .frame(width: 20)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).lineLimit(1)
+                Text(name).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .foregroundStyle(offline == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
                 if let words {
                     Text(words)
                         .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                        .lineLimit(3)
+                        .foregroundStyle(offline == nil ? Paper.secondary : Paper.tertiary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 }
             }
             Spacer(minLength: 0)
@@ -87,7 +98,7 @@ struct RemoteMachineRow: View {
             if actions.delete {
                 Button("Delete", icon: "trash") { askDelete() }.tint(StateTint.failure.color)
             } else if actions.remove {
-                Button("Remove", icon: "minus.circle") { removing = true }.tint(.gray)
+                Button("Remove", icon: "minus.circle") { removing = true }.tint(Paper.edge)
             }
         }
         .contextMenu {
@@ -116,7 +127,7 @@ struct RemoteMachineRow: View {
                 Button("Remove \(name)…", icon: "minus.circle") { removing = true }
             }
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete \(name)?", isPresented: $deleting) {
             Button("Delete", role: .destructive) { Task { await model.deleteMachine(host) } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -125,15 +136,14 @@ struct RemoteMachineRow: View {
                                                      preview: deleteWork, asking: askingWork))
             }
         }
-        .confirmationDialog("Remove \(name)?", isPresented: $removing, titleVisibility: .visible) {
+        .heldAlert("Remove \(name)?", isPresented: $removing) {
             Button("Remove", role: .destructive) { Task { await model.removeMachine(host) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("It stops connecting, and every window and device stops seeing it. Its agents are left running where they are.")
         }
-        .confirmationDialog("Stop \(name)?", isPresented: Binding(get: { !stoppingNames.isEmpty },
-                                                                  set: { if !$0 { stoppingNames = [] } }),
-                            titleVisibility: .visible) {
+        .heldAlert("Stop \(name)?", isPresented: Binding(get: { !stoppingNames.isEmpty },
+                                                         set: { if !$0 { stoppingNames = [] } })) {
             Button("Stop") { Task { _ = await model.stopHost(host, confirmed: true) } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -223,16 +233,15 @@ struct RemoteMakingMachineRow: View {
                 Button("Delete \(name)…", icon: "trash", role: .destructive) { deleting = true }
             }
         }
-        .confirmationDialog("Trust \(name)’s host key?",
-                            isPresented: Binding(get: { joined?.fingerprint != nil },
-                                                 set: { if !$0, let making, joined?.fingerprint != nil { model.cancelJoin(making) } }),
-                            titleVisibility: .visible) {
+        .heldAlert("Trust \(name)’s host key?",
+                   isPresented: Binding(get: { joined?.fingerprint != nil },
+                                        set: { if !$0, let making, joined?.fingerprint != nil { model.cancelJoin(making) } })) {
             Button("Trust and Join") { join(trust: joined?.fingerprint) }
             Button("Cancel", role: .cancel) { if let making { model.cancelJoin(making) } }
         } message: {
             Text("The control plane has not seen this key before: \(joined?.fingerprint ?? ""). Join only if it is \(name)’s.")
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete \(name)?", isPresented: $deleting) {
             Button("Delete", role: .destructive) {
                 if let making { Task { await model.deleteWorkspace(making.provider, workspace: making.workspace) } }
             }

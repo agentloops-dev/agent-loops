@@ -23,7 +23,9 @@ enum MenuKeys {
     static let findInChat = KeyboardShortcut("f")
     /// Find Session stays on ⌥⌘F for one release, then goes: ⌘K finds sessions (#4787).
     static let findSession = KeyboardShortcut("f", modifiers: [.command, .option])
-    static let inspector = KeyboardShortcut("i", modifiers: [.command, .option])
+    /// Show or hide the inspector: ⌥⌘0 (#8740), beside its panes' ⌥⌘1…, as the section rail's
+    /// sections have ⌘1–⌘8.
+    static let inspector = KeyboardShortcut("0", modifiers: [.command, .option])
     static let terminal = KeyboardShortcut("`", modifiers: .control)
     static let events = KeyboardShortcut("e", modifiers: [.command, .option])
     static let resources = KeyboardShortcut("l", modifiers: [.command, .option])
@@ -41,14 +43,14 @@ enum MenuKeys {
     static let back = KeyboardShortcut("[")
     static let forward = KeyboardShortcut("]")
 
-    /// Show or hide the inspector: ⌥⌘I, or ⌥⌘0 with the section rail (#8740), beside its panes.
-    static func inspector(rail: Bool) -> KeyboardShortcut {
-        rail ? KeyboardShortcut("0", modifiers: [.command, .option]) : inspector
-    }
-
     /// A rail section's key (#8740): ⌘1 for Sessions to ⌘8 for Status, in the rail's order.
     static func section(_ section: SectionRail.Section) -> KeyboardShortcut {
         KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section))")))
+    }
+
+    /// A section's key on Welcome's rail (#9092): ⌘1 for Projects to ⌘4 for Status.
+    static func welcomeSection(_ section: WelcomeRail.Section) -> KeyboardShortcut {
+        KeyboardShortcut(KeyEquivalent(Character("\(WelcomeRail.keyNumber(of: section))")))
     }
 
     /// View ▸ Next Section and Previous Section (#8740): on only while the section's list has
@@ -56,18 +58,18 @@ enum MenuKeys {
     static let nextSection = KeyboardShortcut(.tab, modifiers: .control)
     static let previousSection = KeyboardShortcut(.tab, modifiers: [.control, .shift])
 
-    /// An inspector pane's key by its place: ⌘1…, or ⌥⌘1… with the section rail (#8740),
-    /// whose sections have ⌘1–⌘8. Nil after the ninth.
-    static func pane(at index: Int, rail: Bool) -> KeyboardShortcut? {
+    /// An inspector pane's key by its place: ⌥⌘1… (#8740), as the section rail's sections have
+    /// ⌘1–⌘8. Nil after the ninth.
+    static func pane(at index: Int) -> KeyboardShortcut? {
         guard (0..<9).contains(index) else { return nil }
-        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: rail ? [.command, .option] : .command)
+        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
     }
 
-    /// A chat question's option by its place (#8740): ⌘1…⌘9, or ⌥1…⌥9 with the section rail
-    /// on a question of 3 or more options (`AskOptionKeys`). Nil for none.
-    static func option(at index: Int, of count: Int, rail: Bool) -> KeyboardShortcut? {
-        guard AskOptionKeys.hasKey(index: index, of: count, rail: rail) else { return nil }
-        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: rail ? .option : .command)
+    /// A chat question's option by its place (#8740): ⌥1…⌥9 on a question of 3 or more options
+    /// (`AskOptionKeys`). Nil for none.
+    static func option(at index: Int, of count: Int) -> KeyboardShortcut? {
+        guard AskOptionKeys.hasKey(index: index, of: count) else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .option)
     }
 
     /// A folder's key in Go, ⌃⌘1 to ⌃⌘9, by its place in the list; nil after the ninth.
@@ -82,9 +84,8 @@ enum MenuKeys {
 /// issues and pull requests, the nearest first.
 @MainActor
 enum CommandMenuItems {
-    static func items(_ model: AppModel, actions: [CommandMenuAction]) -> [CommandFinder.Item] {
+    static func items(_ model: AppModel, actions: [CommandMenuAction], here: FolderKey) -> [CommandFinder.Item] {
         let folders = model.foldersInListOrder
-        let here = model.selectedFolderKey
         func sessions(_ summaries: [DaemonAPI.FolderSummary]) -> [CommandFinder.Item] {
             summaries.flatMap { summary in
                 AgentGroup.live.flatMap { model.agents(in: summary.key, group: $0) }.map { agent in
@@ -116,10 +117,11 @@ enum CommandMenuItems {
         CommandMenuWork.repos(model.workLists)
     }
 
-    /// What choosing an item that is not an action does: open it.
-    static func open(_ item: CommandFinder.Item, _ model: AppModel) {
+    /// What choosing an item that is not an action does: open it. An issue or a pull request
+    /// opens in a project's window's own Work, so Back there comes back (#9314).
+    static func open(_ item: CommandFinder.Item, _ model: AppModel, window: FolderWindowState? = nil) {
         if let place = CommandMenuWork.place(of: item) {
-            model.showWork(place)
+            if let window, window.project != nil { window.showWork(place) } else { model.showWork(place) }
             return
         }
         // A secret, an account or a variable opens on its page, selected (#5261).
@@ -134,10 +136,10 @@ enum CommandMenuItems {
         let (prefix, rest) = CommandMenuID.split(item.id)
         switch prefix {
         case "session":
-            if let id = UUID(uuidString: rest) { model.openAgent(id) }
+            if let id = UUID(uuidString: rest) { model.showInProjectWindow(id) }
         case "folder":
             if let summary = model.foldersInListOrder.first(where: { folderID($0.key) == rest }) {
-                model.showFolder(summary.key)
+                model.showInProjectWindow(folder: summary.key)
             }
         default:
             break

@@ -16,7 +16,7 @@ import (
 // Autopilot's loop for leads (#5899, epic #5897). While a folder's mode is on or high, the daemon
 // reads forge/next with level epic and starts a lead for the top epic with no lead, as Start lead
 // does (suggestionOf's form: the lead prompt, the labels #<n> and lead, no worktree), within the
-// folder's helper limits, its open-PR limit and the machine's capacity. At most one lead starts a
+// folder's helper limits and the machine's capacity. At most one lead starts a
 // run. Each epic that waits says why in autopilot/status (autopilotNote).
 
 var (
@@ -33,9 +33,7 @@ var autopilotWakes = map[string]bool{
 // These are the Reason of a row that waits, in the words of AutopilotRow.reason.
 const (
 	autopilotLimitRunning = "limit running"
-	autopilotLimitPRs     = "limit open-prs"
 	autopilotOnHold       = "on hold"
-	autopilotModeHigh     = "mode high"
 	autopilotLeadStopping = "lead keeps stopping"
 	autopilotMainRedWait  = "main red"
 	autopilotLeadConflict = "lead to confirm"
@@ -104,7 +102,8 @@ func (d *Daemon) autopilotRun(ctx context.Context) {
 
 // autopilotLeads is a run's part for leads in one folder.
 func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.AutopilotMode) {
-	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder, Level: new("epic")})
+	ranks := make(map[wire.LineageNode]int)
+	next, err := d.forgeNextWithRanks(ctx, wire.ForgeNextRequest{Folder: folder, Level: new("epic")}, ranks)
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 		d.autopilotSetQuiet(folder, false, "forge/next could not be read")
@@ -136,13 +135,13 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			if l := leadElsewhereOf(r.Item, elsewhere); !e.led && l != nil {
 				e.led, e.lead = true, l
 			}
+			e.priorityRank = ranks[r.Item.Node]
 			epics = append(epics, e)
 		}
 	}
-	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(), mainRed: red}
-	// The open-PR count is read only when an epic could start.
-	if !red && autopilotCanStart(epics, mode) {
-		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
+	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", mainRed: red}
+	if !d.canPlaceAutopilotLead(folder, cut) {
+		room.capacity = d.capacityLevel()
 	}
 	plan := autopilotLeadPlan(epics, mode, room)
 	started := false
@@ -172,12 +171,13 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		d.autopilotNoteLead(folder, row, pausing)
 	}
 	// An epic that has a lead and is not over budget now is resumed.
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.over == "" && e.led {
 			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
 		}
 	}
-	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed, room))
+	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed))
 }
 
 // The outcomes of autopilotStartRow.
@@ -195,20 +195,23 @@ func (d *Daemon) autopilotStartRow(folder string, o autopilotOutcome, cut bool, 
 	if o.prev != "" {
 		d.autopilotRestarted(folder, o.epic.Node.Ref, at, true)
 	}
-	id, fresh, err := d.autopilotStartLead(folder, o.epic, o.prev, cut)
+	id, fresh, machine, err := d.autopilotStartLead(folder, o.epic, o.prev, cut)
 	if (err != nil || !fresh) && o.prev != "" {
 		d.autopilotRestarted(folder, o.epic.Node.Ref, at, false)
 	}
 	switch {
 	case err != nil:
-		_, row.Reason = errMessage(err)
-		row.Reason = "start failed: " + row.Reason
+		code, reason := errMessage(err)
+		row.Reason = reason
+		if code != wire.FailureBusy {
+			row.Reason = "start failed: " + reason
+		}
 		return autopilotStartFailed
 	case !fresh:
 		return autopilotLedFirst
 	}
 	row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, "", &id
-	d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLead, o.epic.Node.Ref, wire.AutopilotRowKindLead, id, o.place, "")
+	d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLead, o.epic.Node.Ref, wire.AutopilotRowKindLead, id, o.place, machine)
 	return autopilotLeadStarted
 }
 
@@ -224,16 +227,6 @@ func (d *Daemon) autopilotEpicFor(folder string, r wire.ForgeNextRow, targets ma
 		return autopilotEpic{}, false
 	}
 	return d.autopilotTargetEpicOf(folder, r, rec, ledger, restarts, at), true
-}
-
-// autopilotStartLead starts the epic's lead: through its target after the cutover (fresh is
-// false when another start led it first), as before until then.
-func (d *Daemon) autopilotStartLead(folder string, epic wire.ForgeItem, before wire.UUID, cut bool) (id wire.UUID, fresh bool, err error) {
-	if cut {
-		return d.autopilotStartTarget(folder, epic, before)
-	}
-	id, err = d.startWithinLimits(folder, autopilotLeadRequest(folder, epic, before))
-	return id, true, err
 }
 
 // autopilotPausedRow marks a row paused, with its last lead, so Next can open it beside Resume (#8278).
@@ -259,8 +252,13 @@ func (d *Daemon) autopilotMainCheck(folder string) bool {
 	since, red := d.autopilotMainRed(folder)
 	if red {
 		d.autopilotPause(folder, autopilotMainRef, wire.AutopilotRowKindLead, autopilotMainWords(since), nil)
-	} else {
-		d.autopilotResume(folder, autopilotMainRef, wire.AutopilotRowKindLead, "main is green")
+	} else if d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused {
+		cleared, err := d.autopilotClearPause(folder, autopilotMainRef)
+		if err != nil {
+			log.Printf("autopilot: %s: %v", folder, err)
+		} else if cleared != nil {
+			d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "main is green", 0)
+		}
 	}
 	return red
 }
@@ -353,29 +351,12 @@ func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) 
 	return r
 }
 
-// autopilotOpenPRs is the folder's open pull requests and its limit: the folder's most sessions
-// not archived (helpers.mostNotArchived), which the open PRs of its lanes follow. -1 for a count
-// that could not be read, which holds nothing back: the helper limits still hold.
-func (d *Daemon) autopilotOpenPRs(ctx context.Context, folder string) (open, limit int) {
-	limit64 := d.helperTotalIn(folder)
-	limit = int(limit64)
-	list, err := d.forgeList(ctx, true, wire.ForgeListRequest{Folder: &folder, State: new("open"), Limit: new(int64(forgeListMost))})
-	if err != nil {
-		return -1, limit
-	}
-	for _, i := range list.Items {
-		if i.Draft == nil || !*i.Draft {
-			open++
-		}
-	}
-	return open, limit
-}
-
 // autopilotEpic is an open epic of forge/next with what the plan needs of it.
 type autopilotEpic struct {
-	row  wire.ForgeNextRow
-	led  bool
-	lead *wire.ForgeLead
+	priorityRank int
+	row          wire.ForgeNextRow
+	led          bool
+	lead         *wire.ForgeLead
 	// over is why the epic is paused for its spend, "" when it is not (#5902).
 	over string
 	// conflict: two sessions claim the epic's target; a person confirms one (#8108).
@@ -387,22 +368,17 @@ type autopilotEpic struct {
 // autopilotRoom is what the folder and the machine allow.
 type autopilotRoom struct {
 	limit    bool // the helper limits have no place for a lane
-	openPRs  int
-	prLimit  int
 	capacity wire.CapacityLevel
 	mainRed  bool // main has been red for too long (#5902)
 }
 
-// wait is why the room has no place for a start: main's pause, the helper limits, the open-PR
-// limit or the machine's capacity; "" when it has one.
+// wait is why the room has no place for a start: main's pause, the helper limits or the machine's capacity; "" when it has one.
 func (r autopilotRoom) wait() string {
 	switch {
 	case r.mainRed:
 		return autopilotMainRedWait
 	case r.limit:
 		return autopilotLimitRunning
-	case r.prLimit > 0 && r.openPRs >= r.prLimit:
-		return autopilotLimitPRs
 	case r.capacity == wire.CapacityLevelNear:
 		return "capacity near"
 	case r.capacity == wire.CapacityLevelFull:
@@ -425,18 +401,8 @@ type autopilotOutcome struct {
 	place int64
 }
 
-func isHigh(i wire.ForgeItem) bool {
-	return strings.EqualFold(strings.TrimSpace(deref(i.Priority)), "high")
-}
-
-// autopilotCanStart is whether some epic could start before the limits are looked at.
-func autopilotCanStart(epics []autopilotEpic, mode wire.AutopilotMode) bool {
-	for _, e := range epics {
-		if !e.led && e.over == "" && !e.row.OnHold && (mode != wire.AutopilotModeHigh || isHigh(e.row.Item)) {
-			return true
-		}
-	}
-	return false
+func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
+	return mode != wire.AutopilotModeOff && priorityRank <= standingRank(wire.ForgeItem{Priority: new(string(mode))})
 }
 
 // autopilotLeadPlan is one run's outcome for each epic with no lead, in
@@ -445,7 +411,8 @@ func autopilotCanStart(epics []autopilotEpic, mode wire.AutopilotMode) bool {
 func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room autopilotRoom) []autopilotOutcome {
 	var out []autopilotOutcome
 	started := false
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.over != "" {
 			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead, place: e.row.Place})
 			continue
@@ -463,8 +430,8 @@ func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room auto
 			o.why, o.paused = autopilotLeadStopping, true
 		case e.row.OnHold:
 			o.why = autopilotOnHold
-		case mode == wire.AutopilotModeHigh && !isHigh(e.row.Item):
-			o.why = autopilotModeHigh
+		case !autopilotAllows(mode, e.priorityRank):
+			o.why = "mode " + string(mode)
 		case started:
 			o.why = "one lead a run"
 		case room.wait() != "":

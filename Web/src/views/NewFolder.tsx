@@ -15,7 +15,6 @@ import { go } from "../route";
 import { Modal } from "./Modal";
 import { backgroundStartTitle, openBackgroundStart } from "./BackgroundStart";
 import { projectWords } from "../model/projects";
-import { firstBuild, newAppItem } from "../model/firstBuild";
 import { newMachineItems } from "../model/machineRow";
 
 type Adding = { kind: "folder" | "clone"; host: string };
@@ -67,7 +66,7 @@ export function NewFolderItems({ store, onChoose }: { store: Store; onChoose?: (
 
 /**
  * The + at the head of the folders column: the window's toolbar button over its sidebar (#5447). Every "new" is
- * here: New Session, the folders' items, New App…, and New Machine, on ‹name› with two or more providers (#3979).
+ * here: New Session, the folders' items, and New Machine, on ‹name› with two or more providers (#3979).
  */
 export function NewFolderMenu({ store, newSession }: { store: Store; newSession?: (() => void) | undefined }) {
   const open = useSignal(false);
@@ -87,7 +86,7 @@ export function NewFolderMenu({ store, newSession }: { store: Store; newSession?
   }, [open.value]);
   return (
     <span class="menu-anchor new-folder" ref={anchor}>
-      <button class="icon" aria-label="New folder" title="New Session, Add Folder…, Clone Folder from Git URL…, New App… or New Machine…"
+      <button class="icon" aria-label="New folder" title="New Session, Add Folder…, Clone Folder from Git URL… or New Machine…"
         aria-haspopup="menu" aria-expanded={open.value} onClick={() => (open.value = !open.value)}>+</button>
       {open.value && (
         <div class="popover right" role="menu" aria-label="New folder">
@@ -96,8 +95,6 @@ export function NewFolderMenu({ store, newSession }: { store: Store; newSession?
           {/* The start form over the page, which stays where it was (#5798). */}
           <button role="menuitem" disabled={!newSession} onClick={() => { open.value = false; openBackgroundStart(); }}>{backgroundStartTitle}</button>
           <NewFolderItems store={store} onChoose={() => (open.value = false)} />
-          {/* Let's build your idea, again (#5132), as the window's File ▸ New App…, after the folders' items. */}
-          <button role="menuitem" onClick={() => { open.value = false; firstBuild.newApp(); }}>{newAppItem}</button>
           {/* New Machine (#4634, #5447; was the Machines group's last row, #5265): its sheet, on the default provider. */}
           {store.plane.value && newMachineItems(providers ?? []).map((item) => (
             <button role="menuitem" key={item.label} onClick={() => { open.value = false; store.newMachine(item.provider); }}>{item.label}</button>

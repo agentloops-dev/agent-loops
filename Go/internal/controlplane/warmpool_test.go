@@ -273,7 +273,7 @@ func TestClaimTakesOldestReadyAndReplacesIt(t *testing.T) {
 	t.Parallel()
 	w, f := testPools(t)
 	ctx := context.Background()
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4})
+	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4, Projects: []string{"p-dev"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestPoolCardHasMachinesAndClaims(t *testing.T) {
 	t.Parallel()
 	w, f := testPools(t)
 	ctx := context.Background()
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2})
+	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2, Projects: []string{"p-dev"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,5 +545,30 @@ func TestAPoolWaitsForAReviewOfRootThenReplaces(t *testing.T) {
 	w.reconcileAll(ctx)
 	if len(f.deleted) != 1 || f.deleted[0] != "ws-"+f.made[1] {
 		t.Fatalf("the machine from before the yes is replaced: deleted %v of %v", f.deleted, f.made)
+	}
+}
+
+func TestClaimRefusesPoolsWithoutPullableProjects(t *testing.T) {
+	t.Parallel()
+	for _, projects := range [][]string{nil, {"p-without-a-repository"}} {
+		w, f := testPools(t)
+		ctx := context.Background()
+		pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2,
+			Projects: projects})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored, _, _ := w.read(ctx, pool.ID)
+		f.stages[stored.Machines[0].Workspace] = stageReady
+		f.wait = "No clone address"
+		before := len(f.made)
+		_, err = w.claim(ctx, "alex", claim{Provider: "do", Pool: pool.ID})
+		if err == nil || len(f.bound) != 0 || len(f.made) != before {
+			t.Fatalf("claim must neither bind nor make a machine: %v, bound %v, made %v", err, f.bound, f.made)
+		}
+		after, _, _ := w.read(ctx, pool.ID)
+		if len(after.Machines) != 1 {
+			t.Fatal("the refused claim must leave the machine in its pool")
+		}
 	}
 }

@@ -27,6 +27,8 @@
 #   cas/            Xcode's compilation cache (COMPILATION_CACHE_CAS_PATH): compiler
 #                   outputs keyed by their inputs, with source and build paths mapped
 #                   out, so a second worktree replays them. Bounded by Xcode itself.
+#                   AGENTS_XCODE_COMPILATION_CACHE=NO disables this cache for xcodebuild.
+#                   Package caches and the incremental build graph still work.
 #   packages/       remote package repositories, fetched once (-packageCachePath)
 #   checkouts/<k>/  the packages checked out (-clonedSourcePackagesDirPath), one folder
 #                   per set of Package.resolved files, so lanes on the same pins share
@@ -91,6 +93,16 @@ lock() {
 	die "gave up waiting for $l"
 }
 
+# Spotlight leaves a folder with a .metadata_never_index file in it alone (#9185). Make
+# one in the cache and in the main checkout's .agents/worktrees, when each is there.
+never_index() {
+	local common d
+	common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=
+	for d in "$CACHE" ${common:+"$(dirname "$common")/.agents/worktrees"}; do
+		[ -d "$d" ] && [ ! -e "$d/.metadata_never_index" ] && touch "$d/.metadata_never_index" 2>/dev/null || true
+	done
+}
+
 xcode() {
 	local key co
 	[ -d Agents.xcodeproj ] || die "run from the repository's top, after xcodegen generate"
@@ -98,6 +110,7 @@ xcode() {
 	co=$CACHE/checkouts/$key
 	mkdir -p "$CACHE/cas" "$CACHE/packages" "$co"
 	using "$co" "$CACHE/packages" "$CACHE/cas"
+	never_index
 	auto_prune
 	# The worktree's own DerivedData, unless the command names one (#2684). It is under
 	# $PWD, so the prefix mappings below keep it out of the cache keys. An action that
@@ -117,7 +130,7 @@ xcode() {
 	local flags=(
 		-packageCachePath "$CACHE/packages"
 		-clonedSourcePackagesDirPath "$co"
-		COMPILATION_CACHE_ENABLE_CACHING=YES
+		COMPILATION_CACHE_ENABLE_CACHING="${AGENTS_XCODE_COMPILATION_CACHE:-YES}"
 		COMPILATION_CACHE_CAS_PATH="$CACHE/cas"
 		COMPILATION_CACHE_LIMIT_SIZE="${CAS_LIMIT_GB}G"
 		# Keys without the worktree's own paths in them (its source and its DerivedData),
@@ -163,6 +176,7 @@ swiftpm() {
 	shift
 	mkdir -p "$CACHE/swiftpm"
 	using "$CACHE/swiftpm"
+	never_index
 	auto_prune
 	exec swift "$sub" --cache-path "$CACHE/swiftpm" "$@"
 }
@@ -282,6 +296,7 @@ prune() {
 		shift
 	done
 	[ -d "$CACHE" ] || { echo "no cache at $CACHE"; return; }
+	never_index
 	local gokb kb before total size d days inuse
 	gokb=$(gb_kb "$gomax")
 	kb=$(($(gb_kb "$max") - gokb))

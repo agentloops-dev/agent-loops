@@ -3,49 +3,17 @@ import SwiftUI
 
 /// The machine and account cards (join, cap reached, channel link, secret offer, sign-in,
 /// machine lock and recovery key): what the person answers for their machines and account,
-/// not for one project. The main window lists them at its top, a group each. A project's
-/// window (#8731) lists them in one group marked "Same in every window", with a settled line
-/// for 4 s when a card leaves while another window is in front.
+/// not for one project, a group each. A project's window lists them in Needs you
+/// (`NeedsYouCardsView`, #8566).
 struct AccountCards: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.appearsActive) private var appearsActive
-    /// Which secret offers show here; every one in the main window.
-    var showsOffer: (DaemonAPI.SecretOffer) -> Bool = { _ in true }
-    /// A project's window: one group, marked, with settled lines.
-    var inProjectWindow = false
-    @State private var settled = SettledCards()
+    /// Every secret offer shows here.
+    private let showsOffer: (DaemonAPI.SecretOffer) -> Bool = { _ in true }
 
     var body: some View {
-        if inProjectWindow {
-            let cards = model.accountCards(showsOffer: showsOffer)
-            let lines = settled.shown(at: .now)
-            Group {
-                if !cards.isEmpty || !lines.isEmpty {
-                    Section {
-                        ForEach(AccountCardKind.allCases, id: \.self) { kind in rows(kind) }
-                        ForEach(lines) { line in
-                            SettledCardLine(line: line)
-                        }
-                    } header: {
-                        Text(ProjectWindowCards.scope).appText(.supporting)
-                    }
-                }
-            }
-            .onChange(of: cards, initial: true) { _, cards in
-                settled.update(cards, at: .now, inFront: appearsActive)
-            }
-            // Let the line go once its 4 s are over.
-            .task(id: settled.nextChange) {
-                guard let next = settled.nextChange else { return }
-                try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow)))
-                guard !Task.isCancelled else { return }
-                settled.update(model.accountCards(showsOffer: showsOffer), at: .now, inFront: appearsActive)
-            }
-        } else {
-            ForEach(AccountCardKind.allCases, id: \.self) { kind in
-                if model.shows(kind, showsOffer: showsOffer) {
-                    Section { rows(kind) }
-                }
+        ForEach(AccountCardKind.allCases, id: \.self) { kind in
+            if model.shows(kind, showsOffer: showsOffer) {
+                Section { rows(kind) }
             }
         }
     }

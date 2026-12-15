@@ -16,7 +16,7 @@ public enum NextLink {
     /// path on any machine, as its host id may not be the one the Mac knows. No project, or one
     /// with no folder: the page's own choice.
     public static func place(project: WorkList.Project?) -> String {
-        guard let key = project?.folders.sorted().first, let bar = key.firstIndex(of: "|") else { return "/work/next" }
+        guard let key = project?.folders.min(), let bar = key.firstIndex(of: "|") else { return "/work/next" }
         let path = String(key[key.index(after: bar)...])
         guard !path.isEmpty, let escaped = path.addingPercentEncoding(withAllowedCharacters: component) else { return "/work/next" }
         return "/work/next?folder=\(escaped)"

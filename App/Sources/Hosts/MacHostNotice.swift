@@ -1,5 +1,6 @@
 import AgentsKitCore
 import Foundation
+import SwiftUI
 
 /// Why this Mac's host is quiet, as the window says it (#303).
 ///
@@ -77,7 +78,7 @@ enum MacHostNotice: Equatable {
     var detail: String {
         switch self {
         case .notRunning:
-            "Settings ▸ Machines ▸ This Mac says why, Repair there starts it again, and Copy Diagnostics there is what to send with a report."
+            "See Settings ▸ Machines ▸ This Mac for the cause and diagnostics."
         case .notJoined(let problem):
             if let problem, !problem.isEmpty {
                 "It is running, and it has no membership. \(Self.sentence(problem)) Press Retry in Settings ▸ Machines ▸ This Mac."
@@ -148,5 +149,50 @@ enum MacHostNotice: Equatable {
         guard let first = trimmed.first else { return "" }
         let head = String(first).uppercased() + trimmed.dropFirst()
         return head.hasSuffix(".") ? head : head + "."
+    }
+}
+
+/// Recovery for this Mac's local login items, using the same host model as Settings.
+struct MacHostRepairBanner: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    let host: HostModel
+
+    static func isShown(_ host: HostModel, model: AppModel) -> Bool {
+        host.repairing || host.daemonFailure != nil
+            || (model.controlPlaneAway && host.controlFailure != nil)
+            || (!host.daemonRunning && host.repairProblem != nil)
+    }
+
+    var body: some View {
+        let title = host.repairing ? (host.busy ?? "") : "This Mac needs attention"
+        let detail = host.repairing ? nil : host.repairProblem ?? host.failureReason
+        PaneBanner(tone: host.repairProblem == nil ? .neutral : .failure,
+                   symbol: MessageTone.offlineSymbol, busy: host.repairing, announcement: title) {
+            PaneBannerWords(line: title, detail: detail)
+            if host.repairProblem != nil, let repaired = host.repaired {
+                Text(repaired).foregroundStyle(.secondary)
+            }
+        } actions: {
+            if host.canRepair || host.repairing {
+                Button("Repair") {
+                    Task {
+                        guard host.busy == nil, host.canRepair else { return }
+                        await host.repair()
+                        model.macRepairSuccess = host.repaired
+                    }
+                }
+                .disabled(host.busy != nil)
+            } else {
+                Button("Machine Settings…") {
+                    model.settingsPaneAsked = .machines
+                    openSettings()
+                }
+            }
+            if host.repairProblem != nil {
+                Button("Copy Diagnostics") { Task { await host.copyDiagnostics() } }
+                    .disabled(host.busy != nil)
+            }
+        }
     }
 }

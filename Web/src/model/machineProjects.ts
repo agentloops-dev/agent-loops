@@ -2,6 +2,7 @@
 // pages of eight, and a Return that selects or clears the one available match. A project with no Git address cannot be
 // pulled, so it stays unchecked and says why; a choice stays when the filter hides it.
 import type { Project } from "../protocol/generated";
+import { gitRemote } from "./gitRemote";
 
 const projectPageSize = 8;
 
@@ -13,7 +14,12 @@ export function matchProjects(projects: readonly Project[], term: string): Proje
 
 /** A project can be pulled only with a repository address. */
 export function canPull(project: Project): boolean {
-  return !!project.repository?.url;
+  return !!project.repository?.url && gitRemote(project.repository.url) !== null;
+}
+
+/** The selected or saved projects the machine can pull. */
+export function pullableProjectIds(projects: readonly Project[], ids: ReadonlySet<string>): string[] {
+  return projects.filter((p) => ids.has(p.id) && canPull(p)).map((p) => p.id);
 }
 
 /** The page of results, clamped to the pages there are, with the 1-based range shown. */

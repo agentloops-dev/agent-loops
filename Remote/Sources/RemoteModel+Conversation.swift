@@ -144,10 +144,10 @@ extension RemoteModel {
         // The strip over the chat says why; this, what is shown, in the window's words (#963).
         case is HostAway: OfflineWords.lastHeard
         case let error as JSONRPCError where error.code == DaemonAPI.Failure.hostOffline: OfflineWords.lastHeard
-        case is MacAway: "your Mac can't be reached right now."
-        case is DaemonClient.NoAnswer: "no answer from your Mac in time."
+        case is MacAway: "\(keptMacName) cannot be reached right now."
+        case is DaemonClient.NoAnswer: "no answer from \(keptMacName) in time."
         case let error as JSONRPCError: error.message
-        default: "the connection to your Mac was lost."
+        default: "the connection to \(keptMacName) was lost."
         }
     }
 
@@ -219,8 +219,8 @@ extension RemoteModel {
     /// A browser call that failed, in words, under the page.
     static func describeBrowserFailure(_ error: any Error) -> String {
         switch error {
-        case is HostAway: "The machine can't be reached right now."
-        case is MacAway: "Your Mac can't be reached right now."
+        case is HostAway: "The machine cannot be reached right now."
+        case is MacAway: "\(keptMacNameAtStart) cannot be reached right now."
         case is DaemonClient.NoAnswer: "No answer from the machine in time."
         case let error as JSONRPCError: error.message
         default: "The connection to the machine was lost."
@@ -291,63 +291,79 @@ extension RemoteModel {
     @discardableResult
     func answer(_ request: PermissionRequest, optionID: String) async -> Bool {
         // The card goes at once, and comes back if the answer did not go (#4786).
-        await work.answering(request) { await sendAnswer(request, optionID: optionID) }
+        await work.answering(request) {
+            let failure = await sendAnswer(request, optionID: optionID)
+            if let failure { problem = failure }
+            return failure == nil
+        }
     }
 
-    func sendAnswer(_ request: PermissionRequest, optionID: String) async -> Bool {
+    func answerInCard(_ request: PermissionRequest, optionID: String) async -> String? {
+        let failure = await sendAnswer(request, optionID: optionID)
+        if failure == nil {
+            work.apply(.permission(.init(agentID: request.agentID, request: nil, requestID: request.id)))
+        }
+        return failure
+    }
+
+    private func sendAnswer(_ request: PermissionRequest, optionID: String) async -> String? {
         let host = work.agent(request.agentID)?.host ?? .mac
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that could not be sent.")
-            return false
-        }
+        guard !isStale(on: host) else { return notAnswering(host, "that could not be sent.") }
         do {
+            let params = DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID, sendID: UUID())
             try await sendOnce(DaemonAPI.Method.permissionsAnswer,
-                               DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID,
-                                                       sendID: UUID()))
-            return true
+                               askAnswerParams(params, agentID: request.agentID, host: host), on: host)
+            return nil
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That question could not be answered."
-            return false
+            return away(error, "that could not be sent.") ?? "That question could not be answered."
         }
     }
 
-    /// Answer the form the agent is blocked on.
-    ///
-    /// Refused here when the Mac is not answering, exactly as a permission is: an
-    /// answer that cannot be delivered is not an answer, and an agent left waiting
-    /// while the person believes they replied is the worst of both.
+    /// A banner answer removes the question while it sends and restores it on failure.
     @discardableResult
     func answer(_ request: ElicitationRequest,
                 action: DaemonAPI.AnswerElicitationRequest.Action,
                 content: [String: JSONValue] = [:], reason: String? = nil) async -> Bool {
-        // The card goes at once, and comes back if the answer did not go (#4786).
         await work.answering(request) {
-            await sendAnswer(request, action: action, content: content, reason: reason)
+            let failure = await sendAnswer(request, action: action, content: content, reason: reason)
+            if let failure { problem = failure }
+            return failure == nil
         }
     }
 
-    func sendAnswer(_ request: ElicitationRequest, action: DaemonAPI.AnswerElicitationRequest.Action,
-                            content: [String: JSONValue], reason: String?) async -> Bool {
+    func answerInCard(_ request: ElicitationRequest, action: DaemonAPI.AnswerElicitationRequest.Action,
+                      content: [String: JSONValue], reason: String?) async -> String? {
+        let failure = await sendAnswer(request, action: action, content: content, reason: reason)
+        if failure == nil {
+            work.apply(.elicitation(.init(agentID: request.agentID, requestID: request.id, request: nil)))
+        }
+        return failure
+    }
+
+    private func sendAnswer(_ request: ElicitationRequest, action: DaemonAPI.AnswerElicitationRequest.Action,
+                            content: [String: JSONValue], reason: String?) async -> String? {
         let host = work.agent(request.agentID)?.host ?? .mac
-        // An empty reason is No thanks (#4039).
         let reason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that could not be sent.")
-            return false
-        }
+        guard !isStale(on: host) else { return notAnswering(host, "that could not be sent.") }
         do {
+            let params = DaemonAPI.AnswerElicitationRequest(requestID: request.id, action: action, content: content,
+                                                            sendID: UUID(), reason: reason?.isEmpty == false ? reason : nil)
             try await sendOnce(DaemonAPI.Method.elicitationsAnswer,
-                               DaemonAPI.AnswerElicitationRequest(requestID: request.id, action: action,
-                                                                  content: content, sendID: UUID(),
-                                                                  reason: reason?.isEmpty == false ? reason : nil))
-            return true
+                               askAnswerParams(params, agentID: request.agentID, host: host), on: host)
+            return nil
         } catch {
-            // The daemon refuses an answer that does not fit the shape the agent asked
-            // for, and says why. Its words, not ours: it knows which field was wrong.
-            problem = (error as? JSONRPCError)?.message ?? away(error, "that could not be sent.")
+            return (error as? JSONRPCError)?.message ?? away(error, "that could not be sent.")
                 ?? "That question could not be answered."
-            return false
         }
+    }
+
+    /// Answer RPCs name the ask ID. Use its session to find the project, also for banners.
+    private func askAnswerParams(_ params: some Encodable, agentID: UUID, host: MachineRef) throws -> JSONValue {
+        let encoded = try JSONValue.encoding(params)
+        guard case .object(var object) = encoded,
+              let project = project(ofCall: ["agentID": .string(agentID.uuidString)], on: host) else { return encoded }
+        object["project"] = .string(project)
+        return .object(object)
     }
 
     /// An answer pressed on a banner (#1170): the card's own answer, the same call to the
@@ -429,71 +445,78 @@ extension RemoteModel {
     /// the phone (029): nothing the runtime cannot take, and nothing too big for the link.
     /// `voice`: sent from voice mode (#2322), so the reply is short and fit to be heard.
     func send(_ what: String, attachments: [Attachment] = [], to agentID: UUID, voice: Bool = false) async -> Bool {
-        // In the chat at once, as the person's bubble, until the host's entry lands (#4814).
-        let drawn = work.beginSending(what, to: agentID)
-        let sent = await deliver(what, attachments: attachments, to: agentID, voice: voice)
-        work.endSending(drawn, to: agentID, sent: sent)
-        return sent
+        let drawn = work.beginSending(what, to: agentID, attachments: attachments, keepIfQueued: !voice)
+        return await sendPrompt(what, attachments: attachments, to: agentID, drawn: drawn, voice: voice)
     }
 
-    func deliver(_ what: String, attachments: [Attachment], to agentID: UUID, voice: Bool) async -> Bool {
-        let host = work.agent(agentID)?.host ?? .mac
+    func retrySending(_ prompt: AgentsModel.SendingPrompt, to agentID: UUID) async {
+        guard work.beginRetrying(prompt.id, to: agentID) else { return }
+        _ = await sendPrompt(prompt.text, attachments: prompt.attachments, to: agentID,
+                             drawn: prompt.id, voice: false)
+    }
+
+    func editSending(_ prompt: AgentsModel.SendingPrompt, to agentID: UUID) {
+        guard work.beginRetrying(prompt.id, to: agentID) else { return }
+        work.dropSending(prompt.id, from: agentID)
+        offeredPrompt = PromptOffer(agentID: agentID, words: prompt.text, attachments: prompt.attachments)
+    }
+
+    private func sendPrompt(_ text: String, attachments: [Attachment], to agentID: UUID,
+                            drawn: UUID?, voice: Bool) async -> Bool {
+        let agent = work.agent(agentID)
+        let host = agent?.host ?? .mac
+        let kept = host != .mac && isStale(on: host) && startsWhenUsed(host)
+        let queued = agent.map { work.promptWillQueue($0) } ?? false
+        // A retry uses the same ID in case the host took the prompt before the link dropped.
+        let request = DaemonAPI.PromptRequest(agentID: agentID, text: text, attachments: attachments,
+                                              sendID: drawn ?? UUID(), voice: voice ? true : nil)
+        let failure = await deliver(request, on: host, kept: kept)
+        if let drawn, !voice, let failure {
+            work.endSending(drawn, to: agentID, sent: false, failure: failure)
+        } else {
+            work.endSending(drawn, to: agentID, sent: failure == nil && !kept && !queued)
+            if let failure { problem = failure }
+        }
+        if failure == nil { turnSent(to: agentID) }
+        return failure == nil
+    }
+
+    private func deliver(_ request: DaemonAPI.PromptRequest, on host: MachineRef, kept: Bool) async -> String? {
+        let agentID = request.agentID
+        let attachments = request.attachments
         // A stopped workspace that starts when used: kept by the control plane (#691 US3).
-        if host != .mac, isStale(on: host), startsWhenUsed(host) {
+        if kept {
             guard attachments.isEmpty else {
-                problem = "Attachments can’t wait for \(hostName(host)) to start. Send the words alone, or start it first."
-                return false
+                return "Attachments cannot wait for \(hostName(host)) to start. Send the words alone, or start it first."
             }
-            guard await keepThroughControl(host, DaemonAPI.Method.agentsPrompt,
-                                           DaemonAPI.PromptRequest(agentID: agentID, text: what, sendID: UUID(), voice: voice ? true : nil)) != nil
-            else { return false }
-            turnSent(to: agentID)
-            return true
+            let result = await keepThroughControl(host, DaemonAPI.Method.agentsPrompt, request)
+            return result == nil ? "Could not send to \(recipient(on: host))." : nil
         }
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that was not sent.")
-            return false
-        }
+        guard !isStale(on: host) else { return "Could not reach \(recipient(on: host))." }
         let runtimeID = work.agent(agentID)?.runtimeID
         let capabilities = promptCapabilities(for: runtimeID)
         let runtime = promptRuntimeName(for: runtimeID)
         if let refused = attachments.lazy.compactMap({ PhoneAttachment.refusal(for: $0, from: capabilities, runtime: runtime) }).first {
-            problem = refused
-            return false
+            return refused
         }
-        if let tooMuch = PhoneAttachment.totalRefusal(attachments) {
-            problem = tooMuch
-            return false
-        }
+        if let tooMuch = PhoneAttachment.totalRefusal(attachments) { return tooMuch }
         do {
-            try await sendOnce(DaemonAPI.Method.agentsPrompt,
-                               DaemonAPI.PromptRequest(agentID: agentID, text: what,
-                                                       attachments: attachments, sendID: UUID(),
-                                                       voice: voice ? true : nil))
-            turnSent(to: agentID)
-            return true
+            try await sendOnce(DaemonAPI.Method.agentsPrompt, request, on: host)
+            return nil
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.couldNotSave {
-            // It reached the Mac, which could not write it down (#88).
-            problem = error.message + " What you typed is still there."
-            return false
+            return error.message
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.folderGone {
-            // Its folder has gone (#119): said with the ways on, carrying what was typed.
-            folderGone = FolderGoneAsk(agentID: agentID, message: error.message, text: what,
+            folderGone = FolderGoneAsk(agentID: agentID, message: error.message, text: request.text,
                                        attachments: attachments)
-            report(error.message + " What you typed is still there.")
-            return false
-        } catch let error where DaemonAPI.PolicyRefusal(error: error) != nil {
-            // The organisation's policy refused the turn (#998): its own words, not a lost Mac.
-            problem = DaemonAPI.PolicyRefusal(error: error)!.line + " What you typed is still there."
-            return false
+            return error.message
         } catch {
-            problem = (away(error, "that was not sent.") ?? "That did not reach your Mac.") + " What you typed is still there."
-            return false
+            return DaemonAPI.PolicyRefusal(error: error)?.line ?? "Could not reach \(recipient(on: host))."
         }
     }
 
     /// A prompt went from here: its turn in the Live Activity (#1657, #2991).
     func turnSent(to agentID: UUID) {
+        syncLiveActivityProject()
         liveActivities.sent(to: agentID, in: work)
     }
 

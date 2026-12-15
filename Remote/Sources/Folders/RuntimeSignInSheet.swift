@@ -18,6 +18,8 @@ struct RuntimeSignInSheet: View {
     @State private var byKey = false
     @State private var key = ""
     @State private var busy = false
+    @State private var starting = false
+    @State private var closed = false
     @State private var problem: String?
     @State private var copied = false
 
@@ -38,15 +40,16 @@ struct RuntimeSignInSheet: View {
                         Text(RuntimeSignInWords.keyNote(runtime.id))
                     }
                 } else if let step {
-                    Section(RuntimeSignInWords.openLink) {
-                        SignInLinkRow(url: step.url)
+                    Section {
+                        SignInLinkRow(step: step)
+                            .id(step.signInID)
                     }
-                    if let userCode = step.userCode {
+                    if let userCode = step.separateUserCode {
                         Section {
                             LabeledContent(RuntimeSignInWords.codeLabel) {
                                 Text(userCode).monospaced().textSelection(.enabled)
                             }
-                            Button(copied ? RuntimeSignInWords.copied : "Copy") { copy(userCode) }
+                            Button(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyCode) { copy(userCode) }
                         } header: {
                             Text(RuntimeSignInWords.typeCode)
                         } footer: {
@@ -73,14 +76,14 @@ struct RuntimeSignInSheet: View {
                     Section {
                         Text(problem).foregroundStyle(StateTint.failure.style(or: .secondary))
                         if !byKey && step == nil {
-                            Button("Retry") { Task { await start() } }
+                            Button("Try Again") { Task { await start() } }
                         }
                     }
                 }
                 if RuntimeSignInWords.offersKey(runtime.id) {
                     Section {
                         Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
-                            .disabled(busy)
+                            .disabled(busy || starting)
                     }
                 }
             }
@@ -90,7 +93,11 @@ struct RuntimeSignInSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { leave() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    if !byKey, step?.canRequestNewCode == true {
+                        Button(RuntimeSignInWords.newCode) { Task { await start() } }
+                            .disabled(busy)
+                    }
                     Button(busy ? RuntimeSignInWords.signingIn
                            : byKey || step?.wantsCode == true ? RuntimeSignInWords.signIn : RuntimeSignInWords.done) {
                         Task { await finish() }
@@ -102,23 +109,43 @@ struct RuntimeSignInSheet: View {
         .interactiveDismissDisabled(busy)
         .task { await start() }
         // Closed by Cancel or a swipe down: a sign-in left waiting is stopped.
-        .onDisappear { cancelStep() }
+        .onDisappear {
+            closed = true
+            cancelStep()
+        }
     }
 
     private func start() async {
+        guard !starting, !closed, !byKey else { return }
+        starting = true
+        let previous = step
         step = nil
+        busy = false
+        copied = false
         problem = nil
+        defer { starting = false }
+        if let previous { await cancel(previous) }
+        guard !closed else { return }
         do {
-            step = try await model.runtimeSignInStart(runtime.id, on: host)
+            let next = try await model.runtimeSignInStart(runtime.id, on: host)
+            if closed || Task.isCancelled {
+                await cancel(next)
+                return
+            }
+            step = next
         } catch {
-            problem = Self.words(error)
+            if !closed { problem = Self.words(error) }
         }
     }
 
     /// A sign-in left waiting is stopped on the machine.
     private func cancelStep() {
         guard let step else { return }
-        Task { try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host) }
+        Task { await cancel(step) }
+    }
+
+    private func cancel(_ step: DaemonAPI.RuntimeSignInStep) async {
+        try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host)
     }
 
     private func leave() {
@@ -134,7 +161,7 @@ struct RuntimeSignInSheet: View {
     }
 
     private func finish(code: String? = nil, signInID: String? = nil) async {
-        guard !busy else { return }
+        guard !busy, !starting, !closed else { return }
         if let signInID {
             guard !byKey, step?.signInID == signInID, step?.wantsCode == true else { return }
         } else {
@@ -142,7 +169,10 @@ struct RuntimeSignInSheet: View {
         }
         busy = true
         problem = nil
-        defer { busy = false }
+        let finishing = step
+        defer {
+            if !starting, step?.signInID == finishing?.signInID { busy = false }
+        }
         do {
             if byKey {
                 try await model.runtimeSignInKey(runtime.id, key: key.trimmed, on: host)
@@ -150,10 +180,14 @@ struct RuntimeSignInSheet: View {
                 try await model.runtimeSignInFinish(.init(signInID: step.signInID, code: code),
                                                     on: host)
             }
+            guard !closed, !starting, step?.signInID == finishing?.signInID else { return }
             step = nil
+            busy = false
             dismiss()
         } catch {
+            guard !closed, !starting, step?.signInID == finishing?.signInID else { return }
             if code != nil {
+                busy = false
                 problem = RuntimeSignInWords.codeFailed
                 cancelStep()
                 step = nil

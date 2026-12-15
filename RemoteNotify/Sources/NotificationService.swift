@@ -1,6 +1,5 @@
 import AgentsKitCore
 import UserNotifications
-import WidgetKit
 
 /// The banner's words are assembled **on the device**, which is what a notification
 /// service extension is for (021 FR-022).
@@ -33,14 +32,10 @@ final class NotificationService: UNNotificationServiceExtension {
         let headline = pushed.headline ?? pushed.envelope.flatMap { envelope in
             key().flatMap { try? Envelope.open(envelope, with: $0) }
         }
-        // A loud push never wakes the app, so the widget hears of it here (#1046), with the
-        // Mac's whole count where the push carries it, which the badge shows too (#1163).
+        // A loud push never wakes the app. Its device-wide count still updates the badge.
         let written = AttentionSnapshotStore.apply(AttentionPush(need: pushed.needID, headline: headline,
                                                                  withdrawn: pushed.withdraws,
                                                                  count: pushed.count))
-        if written != nil {
-            WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
-        }
         if pushed.count != nil, let total = (written ?? AttentionSnapshotStore.read())?.total {
             content.badge = NSNumber(value: total)
         }

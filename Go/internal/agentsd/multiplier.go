@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -57,6 +60,36 @@ func (d *Daemon) multiplierState(ctx context.Context) wire.Multiplier {
 	}
 	m.AgentsWorking = d.agentsWorking()
 	m.MostAtOnce = d.mostAtOnce()
+	return m
+}
+
+// projectMultiplier is multiplier/state for one project (#8773): this machine's merges in the
+// repos of the project's folders, and its agents working there. The control plane's count and
+// the record of most agents at once are the person's over every project, so it has neither.
+func (d *Daemon) projectMultiplier(project string) wire.Multiplier {
+	now := nowFunc()
+	b := d.multiplierBaseline()
+	repos := d.projectRepos(project)
+	d.workMu.Lock()
+	nodes := d.costLedgerLocked().Nodes
+	merges := map[wire.LineageNode]lineage.Merge{}
+	for n, m := range d.multiplierMergesLocked() {
+		if repos.has(mergeRepo(nodes, n)) {
+			merges[n] = m
+		}
+	}
+	d.workMu.Unlock()
+	m := lineage.MultiplierOf(merges, now, b)
+	m.BestWeek = lineage.BestWeekOf(merges, now, time.Local, b)
+	m.FirstMergeAt = lineage.FirstMergeOf(merges)
+	var working int64
+	projects := projectsOfFolders{}
+	for _, a := range d.Store.LiveAgents() {
+		if (a.State == wire.AgentStateStarting || a.State == wire.AgentStateRunning) && projects.of(&a) == project {
+			working++
+		}
+	}
+	m.AgentsWorking = working
 	return m
 }
 
@@ -159,6 +192,38 @@ func (d *Daemon) multiplierChanged(pr wire.LineageNode) {
 		}
 		m := d.multiplierState(d.ctx)
 		m.ChangedBy = &pr
+		m.Projects = d.projectsOfRepo(lineage.RepoOf(pr))
 		Broadcast(d, wire.NotifyMultiplierChanged, m)
 	})
+}
+
+// projectsOfRepo is the projects whose folders on this host have repo as their forge repo,
+// sorted (#9493): a project's window reads its reports again only for its own merges. It
+// reads each folder's origin, so it is called with no lock held.
+func (d *Daemon) projectsOfRepo(repo string) []string {
+	if repo == "" {
+		return nil
+	}
+	in := map[string]bool{}
+	seen := map[string]bool{}
+	check := func(f string) {
+		if seen[f] {
+			return
+		}
+		seen[f] = true
+		project := projectOfFolder(f)
+		if project == "" || in[project] {
+			return
+		}
+		if r := d.folderRepo(f); r.forge != "" && r.path != "" && lineage.SameRepo(r.text(), repo) {
+			in[project] = true
+		}
+	}
+	for _, p := range d.Store.Folders() {
+		check(store.FolderPath(p.Folder))
+	}
+	for _, f := range d.Store.AgentFolders() {
+		check(f)
+	}
+	return slices.Sorted(maps.Keys(in))
 }

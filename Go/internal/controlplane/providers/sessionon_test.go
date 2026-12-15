@@ -73,6 +73,44 @@ func TestAnAgentStartsASessionOnAnotherMachineByItsName(t *testing.T) {
 	}
 }
 
+func TestAutopilotLeadRelayRequiresAnOnlineProjectMachine(t *testing.T) {
+	h := newHarness(t)
+	h.link(h.add(), devbox, "agents-devbox")
+	h.keeper()
+	folders := map[string][]string{
+		other: {"/home/me/app"}, devbox: {"/home/me/app"},
+	}
+	h.providers.hooks.ProjectFolders = func(string) map[string][]string { return folders }
+	request := sessionOn(devbox)
+	request["project"] = "p-app"
+	method := wire.CallMachinesStartAutopilotLead.Name
+	if _, err := h.agentCall(method, request); failureOf(err) == nil || failureOf(err).Code != CodeHostOffline {
+		t.Fatalf("offline lead start: %v", err)
+	}
+	h.router.setOnline(devbox, true)
+	delete(folders, devbox)
+	if _, err := h.agentCall(method, request); failureOf(err) == nil || failureOf(err).Code != wire.FailureNoSuchFolder {
+		t.Fatalf("destination left project: %v", err)
+	}
+	if len(h.router.deliveries()) != 0 {
+		t.Fatal("the lead start was sent to an ineligible machine")
+	}
+
+	folders[devbox] = []string{"/home/me/app"}
+	h.router.mu.Lock()
+	h.router.answer = func(string, string, json.RawMessage) *Reply {
+		return &Reply{Error: &Failure{Code: wire.FailureBusy, Message: "capacity near"}}
+	}
+	h.router.mu.Unlock()
+	if _, err := h.agentCall(method, request); failureOf(err) == nil || failureOf(err).Code != wire.FailureBusy {
+		t.Fatalf("destination capacity refusal: %v", err)
+	}
+	sent := h.router.deliveries()
+	if len(sent) != 1 || sent[0].host != devbox || sent[0].method != wire.CallAgentsStartAutopilotLead.Name {
+		t.Fatalf("deliveries: %+v", sent)
+	}
+}
+
 func TestASessionOnAStoppedWorkspaceIsKept(t *testing.T) {
 	h := newHarness(t)
 	h.link(h.add(), devbox, "agents-devbox")

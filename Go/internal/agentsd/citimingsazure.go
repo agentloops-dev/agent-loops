@@ -230,7 +230,7 @@ func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureB
 		}
 		branch := b.Branch()
 		onDefault := branch == def && b.PullRequest() == 0 && b.Reason != "pullRequest"
-		onTag := b.OnTag() || versionTagPattern.MatchString(branch)
+		onTag := b.OnTag() || isReleaseTag(branch)
 		bound := citimings.StepDays
 		if onDefault || onTag {
 			bound = citimings.KeepDays

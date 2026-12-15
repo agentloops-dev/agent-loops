@@ -9,21 +9,9 @@ import WidgetKit
 extension RemoteModel {
     // MARK: The Home-screen widget (068)
 
-    /// Write the file the widget reads, and redraw it if what it says has changed.
-    ///
-    /// A widget cannot reach the daemon. WidgetKit loads the extension on demand and
-    /// kills it without warning, so what it is given has to be something that is already
-    /// on disk, and this is the only writer of it (FR-014). Built from the model the
-    /// Remote already holds, so the number on the Home screen is the number the Dock
-    /// badge shows: the same sum over the same live folders.
-    ///
-    /// A push is also what tells the app something moved, so this runs on those too
-    /// rather than waiting for the person to open the app.
-    ///
-    /// Dated when the model was last live (#1163), not when it is written: with no link
-    /// it is what the phone last heard, and a push the notification extension laid over
-    /// the file since is newer, so it stays, and the badge shows it.
-    func publishAttention() {
+    /// Update the project widget and the device badge from the model.
+    func publishAttention(includingProject: Bool = true) {
+        if includingProject { publishProjectAttention() }
         guard let knownAt = isConnected ? Date() : liveUntil else {
             // Nothing heard since launch: whatever is on file is all there is.
             if let total = AttentionSnapshotStore.read()?.total { notifier.setBadgeCount(total) }
@@ -35,20 +23,57 @@ extension RemoteModel {
         if AttentionSnapshotStore.write(snapshot, over: isConnected ? lastPublished : nil) {
             lastPublished = snapshot
             notifier.setBadgeCount(snapshot.total)
-            WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
         } else {
             let total = isConnected ? snapshot.total : (AttentionSnapshotStore.read()?.total ?? snapshot.total)
             notifier.setBadgeCount(total)
         }
     }
 
-    /// A tap on the widget: `agents://attention` for the body, `agents://agent/<id>` for
-    /// a row.
-    ///
-    /// A body is showing one number over several folders, so it goes to the first
-    /// folder with something waiting, and to the folders page when nothing is waiting
-    /// or the app was launched cold and has not heard about any folders yet. A row
-    /// names one agent, and `open(_:)` already knows how to get there.
+    func publishProjectAttention() {
+        guard let container = AttentionSnapshotStore.projectContainer else { return }
+        let previous = AttentionSnapshotStore.read(from: container)
+        guard let project = featuredProject else {
+            if showsNoProject || sessionsSnapshot == .ready { clearProjectAttention() }
+            return
+        }
+        let snapshot: AttentionSnapshot
+        if sessionsSnapshot == .ready, sessionsLastRead != nil, isConnected {
+            snapshot = AttentionSnapshot.make(model: work, project: project, at: Date())
+        } else {
+            let state: AttentionSnapshot.RefreshState?
+            switch sessionsSnapshot {
+            case .loading: state = .refreshing
+            case .failed: state = .failed
+            case .waiting, .ready: state = nil
+            }
+            var kept: AttentionSnapshot
+            if let previous, previous.project == project {
+                kept = previous
+            } else if state != nil {
+                kept = AttentionSnapshot(writtenAt: Date(), total: 0, sessions: [], project: project)
+                kept.lastReadMissing = true
+            } else {
+                clearProjectAttention()
+                return
+            }
+            kept.refreshState = state
+            snapshot = kept
+        }
+        if AttentionSnapshotStore.write(snapshot, into: container) {
+            WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
+        }
+    }
+
+    func clearProjectAttention() {
+        guard let container = AttentionSnapshotStore.projectContainer,
+              let file = AttentionSnapshotStore.url(in: container),
+              FileManager.default.fileExists(atPath: file.path) else { return }
+        AttentionSnapshotStore.clear(in: container)
+        WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
+    }
+
+    /// A tap on the widget body opens the first folder in view with work waiting.
+    /// A tap on a row opens its session or need.
     func openedFromTheWidget(_ url: URL) {
         switch AttentionLink.parse(url) {
         case .agent(let id):
@@ -75,7 +100,7 @@ extension RemoteModel {
     func showTheFirstFolderNeedingYou() {
         openWorkflow = nil
         selection = nil
-        selectedKey = work.liveFolders.first(where: needsYou)?.key
+        selectedKey = featuredProject == nil ? nil : shownFolders.first(where: needsYou)?.key
     }
 
     /// Whether anything in a folder is waiting on a person: the same sum the widget
@@ -83,7 +108,7 @@ extension RemoteModel {
     /// one that knows whether a person has looked at an agent, and not the counts the
     /// daemon sent.
     func needsYou(_ summary: DaemonAPI.FolderSummary) -> Bool {
-        work.attentionCount(in: summary.folder.folder) > 0
+        work.attentionCount(in: summary.key) > 0
     }
 
     func identify() async {
@@ -162,7 +187,7 @@ extension RemoteModel {
     /// agents, its label suggestions, and the live agents beyond the first page that it
     /// filled in.
     func letGoOfFolders(keeping folder: URL?) {
-        work.forget(archivedToLetGo(work.agents, folders: archivedHeld(keeping: folder), chat: selection)
+        work.forget(archivedToLetGo(work.agents, folders: folder.map { [Folder.standardize($0)] } ?? [], chat: selection)
             .filter { !searched.contains($0) })
         labelVocabularies = labelVocabularies.filter { $0.key == folder.map(Folder.standardize) }
         if let folder { Task { await fillFolder(folder) } }
@@ -177,44 +202,8 @@ extension RemoteModel {
             .filter { !searched.contains($0) })
     }
 
-    /// The folders whose archived sessions a screen can show: the open folder, and
-    /// every open Archived fold.
-    var archivedHeldFor: Set<URL> { archivedHeld(keeping: selectedFolder) }
-
-    func archivedHeld(keeping folder: URL?) -> Set<URL> {
-        openArchivedFolds.union(folder.map { [Folder.standardize($0)] } ?? [])
-    }
-
-    /// A folder's Archived page has opened: a page of its newest archived sessions, from
-    /// the folder's own host (#533). Answers whether the host did (#664).
-    @discardableResult
-    func loadArchived(in key: FolderKey, limit: Int = SidebarFolderFold.archivedShown) async -> Bool {
-        openArchivedFolds.insert(Folder.standardize(key.folder))
-        return await loadArchivedAgents(in: key, limit: limit)
-    }
-
-    /// The archived sessions of a folder that hold `words`, for the Archived Sessions page's
-    /// filter (#4448), as the window asks, so one older than the page held is found too.
-    /// Let go with the rest when the page closes. Answers whether the host did.
-    @discardableResult
-    func searchArchived(in key: FolderKey, words: String) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedCommands: false, archivedOnly: true, folder: key.folder,
-                                            limit: Self.searchShown, lean: true, query: words)
-        guard let target = hostClient(key.host),
-              let listed = try? await target.call(DaemonAPI.Method.agentsList, request,
-                                                  returning: [Agent].self) else { return false }
-        work.takeListed(listed.map { var agent = $0; agent.host = key.host; return agent })
-        return true
-    }
-
-    /// A folder's Archived fold has closed: what it held is let go, but for the chat open
-    /// and whatever the open folder's pages still show.
-    func letGoOfArchived(in folder: URL) {
-        let folder = Folder.standardize(folder)
-        guard openArchivedFolds.remove(folder) != nil else { return }
-        work.forget(archivedToLetGo(work.agents, folders: archivedHeldFor, chat: selection)
-            .filter { !searched.contains($0) })
-    }
+    /// The open folder can still show an archived chat.
+    var archivedHeldFor: Set<URL> { selectedFolder.map { [Folder.standardize($0)] } ?? [] }
 
     /// Whether a host has more matches than it has sent: More matches… asks for them.
     var searchHasMore: Bool { !searchNext.isEmpty }
@@ -229,14 +218,15 @@ extension RemoteModel {
             let unseen = Set(archivedToLetGo(work.agents, folders: archivedHeldFor, chat: selection))
             work.forget(earlier.filter { unseen.contains($0) })
         }
-        work.saidLines = [:]
-        work.issueSessions = [:]
-        work.issueHeadings = []
+        // One search here: its finds are the only ones, by its words (#9213).
+        work.searchFinds = words.isEmpty ? [:] : [words: SessionSearchFinds()]
         guard !words.isEmpty else { return }
-        let request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
+        var request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
+        // Only the project in view (#9243), as the Mac's window asks for its own (#8961).
+        request.project = ProjectPick.wireProject(shownProject)
         let hosts: [MachineRef] = [.mac] + reachableHosts.sorted { $0.rawValue < $1.rawValue }
         // Every host at once, each answer shown as it comes, as the window asks (#5572).
-        await SessionSearch.askEveryHost(hosts, words: words, into: work,
+        await SessionSearch.askEveryHost(hosts, words: words, project: request.project, into: work,
                                          has: { self.host($0, has: $1) },
                                          client: { self.hostClient($0) },
                                          page: { await self.search(request, on: $0) })
@@ -257,20 +247,8 @@ extension RemoteModel {
         }), !Task.isCancelled else { return }
         searched.formUnion(page.agents.filter { work.agent($0.id) == nil }.map(\.id))
         work.takeListed(page.agents)
+        SessionSearch.noteFound(page.agents, words: request.query, into: work)
         searchNext[host] = page.next
-    }
-
-    /// A folder's newest archived sessions, asked of the folder's own host and stamped
-    /// as its own, as the window's (#533). Answers whether the host did (#664).
-    @discardableResult
-    func loadArchivedAgents(in key: FolderKey, limit: Int) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedCommands: false, archivedOnly: true,
-                                            folder: key.folder, limit: limit, lean: true)
-        guard let target = hostClient(key.host),
-              let listed = try? await target.call(DaemonAPI.Method.agentsList, request,
-                                                  returning: [Agent].self) else { return false }
-        work.takeListed(listed.map { var agent = $0; agent.host = key.host; return agent })
-        return true
     }
 
     /// The client for `host`: the Mac's own, or a server's while it answers.
@@ -282,13 +260,25 @@ extension RemoteModel {
 
     /// A workflow's newest `limit` runs, archived ones included, for its page. Answers
     /// whether there are more than that.
-    func loadRuns(of workflowID: String, in folder: URL, limit: Int) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedCommands: false, folder: folder,
-                                            startedByWorkflow: workflowID, limit: limit + 1, lean: true)
-        guard let listed = try? await client.call(DaemonAPI.Method.agentsList, request,
-                                                  returning: [Agent].self) else { return false }
-        work.takeListed(Array(listed.prefix(limit)))
-        return listed.count > limit
+    func loadRuns(of workflowID: String, in folder: FolderKey, limit: Int) async throws -> Bool {
+        guard let client = hostClient(folder.host) else { throw URLError(.notConnectedToInternet) }
+        let project = project(ofCall: ["folder": .string(folder.folder.absoluteString)], on: folder.host)
+        let request = DaemonAPI.ListRequest(archivedCommands: false, folder: folder.folder,
+                                            startedByWorkflow: workflowID, limit: limit + 1,
+                                            lean: true, project: project)
+        let listed = try await DaemonClient.$patience.withValue(.seconds(8)) {
+            try await client.call(DaemonAPI.Method.agentsList, request, returning: [Agent].self)
+        }
+        try Task.checkCancellation()
+        let runs = listed.filter {
+            Folder.standardize($0.folderPath) == folder.folder && $0.startedByWorkflow == workflowID
+        }
+        work.takeListed(runs.prefix(limit).map {
+            var run = $0
+            run.host = folder.host
+            return run
+        })
+        return runs.count > limit
     }
 
     /// A folder pinned to the top of the sidebar, or not, through its own host.
@@ -310,7 +300,7 @@ extension RemoteModel {
     /// its own machine, as the window's Project Settings ▸ Work at Once and Sessions set them.
     func setHelperLimits(_ limits: HelperLimits, for key: FolderKey) async {
         guard let target = hostClient(key.host) else {
-            problem = "\(hostLabel(key.host)) can't be reached now."
+            problem = "\(hostLabel(key.host)) cannot be reached now."
             return
         }
         do {

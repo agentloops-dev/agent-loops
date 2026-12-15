@@ -2,11 +2,14 @@ package controlplane
 
 import (
 	"encoding/base64"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"golang.org/x/mod/semver"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -288,7 +291,7 @@ func compareKnownFirst(a, b string) int {
 	return strings.Compare(a, b)
 }
 
-// compareVersions orders version strings by their numbers (1.10 after 1.9); none sorts last.
+// compareVersions sorts other build strings first, then SemVer, then empty strings.
 func compareVersions(a, b string) int {
 	if a == b {
 		return 0
@@ -299,20 +302,12 @@ func compareVersions(a, b string) int {
 	if b == "" {
 		return -1
 	}
-	pa, pb := versionParts(a), versionParts(b)
-	for i := 0; i < len(pa) && i < len(pb); i++ {
-		if pa[i] != pb[i] {
-			if pa[i] < pb[i] {
-				return -1
-			}
-			return 1
-		}
+	va, vb := "v"+strings.TrimPrefix(a, "v"), "v"+strings.TrimPrefix(b, "v")
+	if semver.IsValid(va) || semver.IsValid(vb) {
+		return semver.Compare(va, vb)
 	}
-	if len(pa) != len(pb) {
-		if len(pa) < len(pb) {
-			return -1
-		}
-		return 1
+	if c := slices.Compare(versionParts(a), versionParts(b)); c != 0 {
+		return c
 	}
 	return strings.Compare(a, b)
 }

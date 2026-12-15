@@ -75,7 +75,7 @@ func TestTheAgentHandsAStepToThePerson(t *testing.T) {
 		t.Fatalf("%+v", req.Message)
 	}
 	// A notification answers it in one tap, as any one-choice question.
-	if got := formAnswers(req); len(got) != 2 || got[0].Title != "Done" || got[1].Title != "Can't do it" {
+	if got := formAnswers(&req); len(got) != 2 || got[0].Title != "Done" || got[1].Title != "Can't do it" {
 		t.Fatalf("%+v", got)
 	}
 	// The agent's other browser calls wait for the person.

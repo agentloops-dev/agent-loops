@@ -32,7 +32,7 @@ struct KeptPromptRow: View {
                     .appText(.supporting)
                     .foregroundStyle((kept.failed == nil ? StateTint.none : .warning).style(or: .secondary))
                 if kept.failed != nil {
-                    Button("Retry") { Task { await actions.retryKept(kept) } }
+                    Button("Try Again") { Task { await actions.retryKept(kept) } }
                         .paperLink()
                         .appText(.supporting)
                         #if os(iOS)

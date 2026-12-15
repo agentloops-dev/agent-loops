@@ -69,6 +69,24 @@ struct MultiplierTests {
         #expect(own.emptyWords.small == nil)
     }
 
+    /// #9493: a merge moves only its projects' windows; a baseline change moves none; a host
+    /// that does not say the projects moves every window, as before.
+    @Test func aMergeMovesOnlyItsProjectsCount() {
+        let dx = DaemonAPI.MultiplierBaseline(prsPerWeek: 1.4, hoursPerWeek: 40, source: "DX 2025")
+        let pr = DaemonAPI.LineageNode(kind: "pr", ref: "github:pull:a/ours#1")
+        var count = MergeCount()
+        count.heard(DaemonAPI.Multiplier(since: .now, baseline: dx))
+        #expect(count == MergeCount())
+        count.heard(DaemonAPI.Multiplier(since: .now, baseline: dx, changedBy: pr, projects: ["p-one"]))
+        #expect(count.of(project: "p-one") == 1)
+        #expect(count.of(project: "p-two") == 0)
+        #expect(count.of(project: nil) == 1)
+        count.heard(DaemonAPI.Multiplier(since: .now, baseline: dx, changedBy: pr))
+        #expect(count.of(project: "p-one") == 2)
+        #expect(count.of(project: "p-two") == 1)
+        #expect(count.of(project: nil) == 2)
+    }
+
     @Test func aRefWithNoNumberIsItself() {
         #expect(DaemonAPI.LineageNode(kind: "pr", ref: "linear:ENG-4").shortName == "linear:ENG-4")
     }

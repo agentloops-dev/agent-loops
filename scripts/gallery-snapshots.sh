@@ -7,8 +7,7 @@
 #                                         fails, and the new and stored ones go to
 #                                         build/gallery-snapshots
 #   scripts/gallery-snapshots.sh record   draw every picture again into App/Tests/Gallery/Snapshots.
-#                                         Commit them: they are a design-system path
-#                                         (design/review-paths.txt), so the PR waits for Alex (#8626)
+#                                         Commit them with the change.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"

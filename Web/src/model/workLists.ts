@@ -476,9 +476,9 @@ export async function setRowPlan(store: Store, l: WorkListState, row: WorkRow,
       : { ...h, items: h.items.map((i) => i.node.ref === row.node.ref ? edit(i) : i) });
     void workCache()?.edit(row.node, edit);
   };
-  const withPriority = (i: ForgeItem, p: ForgeItem["priority"] | undefined): ForgeItem => {
-    const { priority: _, ...rest } = i;
-    return p ? { ...rest, priority: p } : rest;
+  const withPriority = (i: ForgeItem, p: ForgeItem["priority"], name?: string): ForgeItem => {
+    const { priority: _, priorityName: _name, ...rest } = i;
+    return { ...rest, ...(p && { priority: p }), ...(name && { priorityName: name }) };
   };
   const withHold = (i: ForgeItem, on: boolean): ForgeItem => {
     const { onHold: _, ...rest } = i;
@@ -496,7 +496,7 @@ export async function setRowPlan(store: Store, l: WorkListState, row: WorkRow,
     }
     l.asked.value++;
   } catch (e) {
-    if ("priority" in to) change((i) => withPriority(i, row.priority));
+    if ("priority" in to) change((i) => withPriority(i, row.priority, row.priorityName));
     else change((i) => withHold(i, row.onHold === true));
     failed(describe(e));
   } finally {

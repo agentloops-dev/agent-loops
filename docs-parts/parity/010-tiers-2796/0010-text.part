@@ -8,18 +8,19 @@ Alex chose tiers on 2026-10-27 (#2796). Each row has a **Tier** cell after its F
 - **Mac only, Web only and Remote only (#4759; was One client):** one client only, by design. No follow-up, no link and no parity issue. The tier names the client, so a count and a list say which is which:
   - **Mac only:** hover, keyboard, Finder, the menu bar, the Mac's own host and what only a Mac can do.
   - **Web only:** the web page has it and the Mac window has no link to it. It differs from Web + Mac link, where the Mac window shows a link to the page.
-  - **Remote only:** none now.
+  - **Remote only:** the Attention widget and the Live Activity for the project in view (#9266).
 
 **Core** is:
 - the session list, chat, question and permission cards, the prompt bar, approvals, notices and the Brief (the first list in #2796);
 - the session and folder work the Remote keeps (#2798): terminals, reading and editing files, diffs and Changes, the Worktrees list, the Simulator pane and the Agent Browser (Alex, 2026-11-07, #3800);
 - runtimes' details (accounts, Reaches the Model By, Mark Available), the Auto runtime on the new-session form and in the chat (Alex, 2026-10-29, #2923), personas on the new-session form (Alex, 2026-10-29, #2924), the Events and Resources pages, and MCP app views and their pins;
-- the workflow page's Activity, Run Now, Approve and Enabled; today's cost in Activity and the limit banners;
+- the project's Artifacts list and newest-version page (#9269, web port #7880);
+- the project's Workflows list and the workflow page's Activity, Run Now, Approve and Enabled; today's cost in Activity and the limit banners;
 - the join and sign-in approval cards, pairing and sign-in, and the strips that say a machine or the control plane is away;
 - the Remote's trimmed Settings: This app (Voice, Notifications, Sidebar) and Help;
 - day-to-day coding from the Remote (Alex, 2026-11-07, #4030): the person's Secrets and For One Session, Accounts, the Machines group (its rows, New, Start, Stop, Delete, what a machine needs, and a machine's page), a machine's runtimes' **Sign In…** and **Update**, **Add Folder…** and **Clone Git URL…**, and **Move to Machine…**.
 - the Velocity page, the PRs that landed over time, and the Cycle time page, how long those PRs took, under Reports after Achievements on the Remote (named Multiplier until #5736) (Alex, 2026-11-11, #4758; Cycle time #6648).
-- Work ▸ Timeline, after Releases in the Work group; on a phone in portrait it is the list of epics (Alex, 2026-11-17, #6044: "Timeline is Work, and then goes on the Remotes").
+- Work ▸ Timeline; on iPhone and iPad it shows epic cards and Show as Table (Alex, 2026-11-17, #6044: "Timeline is Work, and then goes on the Remotes").
 - Work ▸ Goals and Work ▸ Lanes, from Work navigation on all three clients (#7906, #7907).
 
 **Mac + web** is: the Console's pages that the Mac draws in Settings (People and Groups, Audit and Policy); every control plane management page (Sign-ins, People, Groups, Bots and their caps, Channels, Sign-in Providers, Policy and its kill switch, Secrets, Backups, Pair a Client… ▸ Browser); Add a Machine, machine providers and Versions; Connectors and connector set-up (Connect your tools, GitLab, Email); the first build's question page and plan page (#5048) and New App… (#5132); Agent Configuration (Skills, Personas and Workflows editors) and Auto's settings (#2923, #2924); the workflow page's Configuration pane, Edit File… and Delete…; folder management (a folder's Project, Archive, Archived folders, Export/Import and the Drop Box); the usage pages (Cost with its tabs Spend, Tokens and Time (#6884), Milestones and their charts; Velocity and Cycle time are Core, #4758, #6648); and Folder Settings (Alex, 2026-10-29, #2798). Add Folder, Clone Git URL, the person's Secrets and Accounts, the Machines group and Move to Machine moved to Core (Alex, 2026-11-07, #4030).
@@ -35,3 +36,10 @@ A new report, a figure about other people, or a team or admin feature is Web onl
 
 A new row gets its role when it is added, and its tier from the role (above), or from the lists here when they still say so. When a new feature is on none of the lists, its tier is Mac + web, because the Remote keeps only Core by default (Alex, #2796). An issue that wants it on the Remote says why.
 
+
+
+On Mac and web, open machine creation from Machines or a provider's card. The same
+New Machine form requires a project with a Git address and shows which projects a
+warm pool will pull. The Remote also requires a project when it offers New Machine
+from Machines (#9261, #9424). All three show pending project setup on a machine that
+runs agents and has no project.

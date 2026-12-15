@@ -79,32 +79,14 @@ struct PoppedChatWindow: View {
         }
     }
 
-    /// Pin, Rename and Archive, as the main window's toolbar has them for its chat.
+    /// Pin, Rename and Archive; a project window's toolbar draws the same Archive (#9230).
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         if let agent, chat != nil {
             ToolbarItemGroup {
                 PinButton(agent: agent)
                 RenameButton(agent: agent, place: .ownWindow)
-                if agent.state == .archived {
-                    Button {
-                        Task { await model.unarchive(agent.id) }
-                    } label: {
-                        Label("Unarchive", toolbarIcon: "tray.and.arrow.up")
-                    }
-                    .help("Unarchive this session (⌥⌘⌫)")
-                    .paperToolbarButton()
-                } else {
-                    // Archived, it stays open here, saying so: the window is closed by
-                    // the person, not from under them.
-                    Button {
-                        Task { await model.archive(agent.id, andLeave: true) }
-                    } label: {
-                        Label("Archive", toolbarIcon: "archivebox")
-                    }
-                    .help("Archive this session (⌥⌘⌫)")
-                    .paperToolbarButton()
-                }
+                ArchiveButton(agent: agent)
             }
             .paperToolbarBackground()
         }

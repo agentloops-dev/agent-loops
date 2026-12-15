@@ -6,6 +6,30 @@ import UIKit
 
 /// The remote's state, part of `RemoteModel` (#5383): see `RemoteModel.swift`.
 extension RemoteModel {
+    func refreshWorkflows(in project: ProjectWindowKey) async throws {
+        let folders = shownFolders
+        let hosts = Dictionary(grouping: folders, by: \.host)
+        let method = DaemonAPI.Method.workflowsList
+        let wireProject = ProjectPick.wireProject(project)
+        var refreshed: [WorkflowSummary] = []
+        for (host, summaries) in hosts {
+            guard let client = hostClient(host) else { throw URLError(.notConnectedToInternet) }
+            let urls = Set(summaries.map { $0.key.folder })
+            let folder = wireProject == nil ? summaries.first?.key.folder : nil
+            let request = try JSONValue.encoding(DaemonAPI.WorkflowsListRequest(folder: folder))
+            let params = ProjectPick.withProject(method, request, project: wireProject)
+            let rows = try await DaemonClient.$patience.withValue(.seconds(8)) {
+                try await client.call(method, params, returning: [WorkflowSummary].self)
+            }
+            try Task.checkCancellation()
+            refreshed += rows.filter { urls.contains($0.folder) && $0.scope != "user" }
+        }
+        guard project == shownProject else { throw CancellationError() }
+        let urls = Set(folders.map { $0.key.folder })
+        let other = work.workflows.filter { !urls.contains($0.folder) || $0.scope == "user" }
+        work.replaceWorkflows(other + refreshed)
+    }
+
     // MARK: Driving a workflow
 
     /// Run one now. The Mac still applies the in-flight, ceiling and archive rules and
@@ -162,28 +186,28 @@ extension RemoteModel {
     /// One agent's own sandbox choice from the phone (064); nil follows the default.
     func setAgentSandbox(_ agentID: UUID, _ choice: SandboxChoice?) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
             let request = DaemonAPI.SetSandboxRequest(agentID: agentID, choice: choice)
             try await client(for: request).call(DaemonAPI.Method.agentsSetSandbox, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
     /// A running agent's own answer to permission requests; nil follows Settings (#2658).
     func setAgentClientPermission(_ agentID: UUID, _ mode: ClientPermissionMode?) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
             let request = SetClientPermissionRequest(agentID: agentID, mode: mode)
             try await client(for: request).call(DaemonAPI.Method.agentsSetClientPermission, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
@@ -196,14 +220,14 @@ extension RemoteModel {
         default: return
         }
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
             let request = SetLevelsRequest(agentID: agentID, levels: levels)
             try await client(for: request).call(DaemonAPI.Method.agentsSetLevels, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
@@ -213,21 +237,24 @@ extension RemoteModel {
             let request = DaemonAPI.AnswerSandboxRequest(agentID: agentID, carryOn: carryOn)
             try await client(for: request).call(DaemonAPI.Method.agentsAnswerSandbox, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
-    func refreshRuntimes() async {
+    func refreshRuntimes(project: String? = nil) async {
         let read = runtimeReads.ask(.mac)
+        let params = project.map { ["project": $0] }
         do {
             let listed = try await client.call(DaemonAPI.Method.runtimesList,
-                                               Optional<String>.none,
+                                               params,
                                                returning: [RuntimeStatus].self)
             // An older read answered after a newer one is dropped (#8012).
-            if runtimeReads.keeps(read, for: .mac) { runtimes = RuntimeCatalog.sortedByName(listed) }
-            runtimesFailure[.mac] = nil
+            if runtimeReads.keeps(read, for: .mac) {
+                runtimes = RuntimeCatalog.sortedByName(listed)
+                runtimesFailure[.mac] = nil
+            }
         } catch {
-            runtimesFailure[.mac] = sentence(for: error)
+            if runtimeReads.keeps(read, for: .mac) { runtimesFailure[.mac] = sentence(for: error) }
         }
         if let listed = try? await client.call(DaemonAPI.Method.runtimesAccounts,
                                                Optional<Int>.none,

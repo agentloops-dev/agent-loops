@@ -128,7 +128,7 @@ func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 	})
 	d.noteStartedThere(startedThere{Machine: "pc", Session: there, Starter: a.ID, Folder: dir, There: "/home/me/app", Title: "on pc", At: now()})
 
-	room := d.autopilotRoomOf(t.Context(), dir)
+	room := d.autopilotRoomOf(dir)
 	// The starter's own session counts too (#8784).
 	if room.Working != 2 || !slices.Contains(room.Places, there) {
 		t.Fatalf("before: %+v", room)
@@ -141,7 +141,7 @@ func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 	d.thereMachines.mu.Lock()
 	d.thereMachines.at = d.thereMachines.at.Add(-projectCountFresh) // the last check is old
 	d.thereMachines.mu.Unlock()
-	room = d.autopilotRoomOf(t.Context(), dir)
+	room = d.autopilotRoomOf(dir)
 	if room.Working != 1 || slices.Contains(room.Places, there) {
 		t.Fatalf("after: %+v", room)
 	}

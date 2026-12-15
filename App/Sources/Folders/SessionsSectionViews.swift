@@ -2,34 +2,163 @@ import AgentsKitCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The Sessions list of the section rail (#8738, epic #8559), behind `section-rail`: the same
-// smart groups and folders as the sidebar, drawn with `PaperRow` and `PaperGroupHeader` (#8583).
+// The Sessions list of the section rail (#8738, #9131, epic #8559): one flat
+// list drawn with `PaperRow` (#8583). No smart groups, no folder groups, no page rows.
 
 extension EnvironmentValues {
     /// Set by a project's window on its Sessions list while the rail is on: its rows are
-    /// `PaperRow`s and its headers `PaperGroupHeader`s.
+    /// `PaperRow`s.
     @Entry var paperSessionList = false
-    /// New Session from a group header's + (#8738): in the folder given, or in the project's
-    /// usual folder with none.
-    @Entry var paperNewSession: PaperNewSession? = nil
 }
 
-/// New Session from a group header's + (#8738). Equal to every other: a window sets one and
-/// keeps it, so a new closure on each update changes nothing a view draws.
-struct PaperNewSession: Equatable {
-    let start: (FolderKey?) -> Void
+/// The rail's Sessions list under the Needs you cards (#9131): the sessions that need you first
+/// (#9214), newest first; then pinned, each folder's in its pin order, dragged to reorder; then
+/// every other session by creation time, newest first (#9217);
+/// while searching, the archived sessions that match. A row names its folder when the project
+/// has more than one. While a session is dragged, a line at the top pins it on a drop. A session
+/// whose lead is listed is under it, with the lead's fold, and drags onto a lead (#9288).
+struct RailSessionRows: View {
+    @Environment(AppModel.self) private var model
+    /// In a window that is not in front, the list at most once every 3 s (#8946, #8991).
+    @Environment(\.sessionPace) private var pace
+    let folders: [DaemonAPI.FolderSummary]
+    /// The search's words, already trimmed; empty when there is no search.
+    let query: String
+    /// The window's search (#9213), for More matches… (#9212).
+    let searchID: UUID
+    /// The folder a new session is drafted in (#8736): its row is at the top, once its prompt has words,
+    /// until it is sent (#9331).
+    var draft: DaemonAPI.FolderSummary?
+    /// The window's folds: which leads show the sessions under them.
+    let folds: SidebarFolds
+    /// The folds the window's search made for `query` (#9327): the list takes them, not
+    /// making each folder's again.
+    var made: [SidebarFolderFold] = []
+    let showsOffer: (DaemonAPI.SecretOffer) -> Bool
+    @State private var pinTargeted = false
+    @State private var showsAllMatches = false
 
-    static func == (lhs: PaperNewSession, rhs: PaperNewSession) -> Bool { true }
+    private var keys: [FolderKey] { folders.map(\.key) }
+
+    /// Each folder's name, said on its rows' second line when the project has more than one.
+    private var labels: [FolderKey: String] {
+        Dictionary(folders.map { ($0.key, SidebarOrder.label($0) { model.hosts.label($0) }) }) { first, _ in first }
+    }
+
+    private var list: SessionsRailList {
+        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query, made, folds] in
+            SessionsRailList(keys, labels: labels, in: model.work, query: query, made: made) { folds.isOpen(session: $0) }
+        }
+        guard let pace, !pace.isLive else { return make() }
+        return pace.value(PacedRailList(folders: keys, query: query), read: make)
+    }
+
+    var body: some View {
+        let list = list
+        let places = folders.count > 1 ? labels : [:]
+        let firstAfterNeedsYou = firstRowAfterNeedsYou(in: list)
+        if let draft {
+            DraftSessionRow(folder: draft, place: places[draft.key])
+        }
+        if model.parentDrag != nil, !list.isSearching {
+            pinLine
+        }
+        // A child that needs you has a row here too (#9288): another fold, so another row id.
+        ForEach(FoldedRow.rows(list.waitingRows, in: .smart(.needsYou))) { row in
+            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
+        }
+        ForEach(list.pinned, id: \.folder) { pins in
+            let rows = list.pinnedRows[pins.folder] ?? []
+            ForEach(FoldedRow.rows(rows, in: .smart(.pinned))) { row in
+                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
+                               showsTopRule: row.item.id == firstAfterNeedsYou && row.item.depth == 0)
+            }
+            // The whole order, which a search shows only some of. A pin at the top moves.
+            .onMove { from, to in
+                guard !list.isSearching else { return }
+                let ids = SessionsRailList.movedPins(pins.ids, rows: rows, from: from, to: to)
+                let shown = Set(ids)
+                let rest = model.pinnedSessions(in: pins.folder.folder).filter { !shown.contains($0) }
+                Task { await model.arrangeSessionPins(ids + rest, in: pins.folder) }
+            }
+        }
+        ForEach(FoldedRow.rows(list.recentRows, in: .sessions)) { row in
+            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
+                           showsTopRule: row.item.id == firstAfterNeedsYou && row.item.depth == 0)
+        }
+        let archived = showsAllMatches ? list.archived[...] : list.archived.prefix(SidebarFolderFold.matchesShown)
+        ForEach(FoldedRow.rows(archived.map(RailRowID.init), in: .archivedSessions)) { row in
+            RailSessionRow(id: row.item.id, places: places, showsTopRule: row.item.id == firstAfterNeedsYou)
+        }
+        if list.archived.count > archived.count {
+            Button("Show all \(list.archived.count)") { showsAllMatches = true }
+                .paperLink()
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+        } else if list.isSearching, model.searchHasMore(in: searchID) {
+            // A host had more of the project's matches than its page (#9212): the next page.
+            Button("More matches…") { Task { await model.searchMore(in: searchID) } }
+                .paperLink()
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+        }
+    }
+
+    private func firstRowAfterNeedsYou(in list: SessionsRailList) -> UUID? {
+        let first = list.pinned.lazy.compactMap { list.pinnedRows[$0.folder]?.first?.id }.first
+            ?? list.recentRows.first?.id ?? list.archived.first
+        guard let first else { return nil }
+        let hasNeedsYou = !list.waitingRows.isEmpty
+            || SidebarSmartRow.needsYou.isShown(in: model.work, folders: keys, query: query)
+            || !NeedsYouCard.all(in: model, showsOffer: showsOffer).isEmpty
+        return hasNeedsYou ? first : nil
+    }
+
+    /// "Drop here to pin", at the top while a session that is not pinned is dragged (#9131).
+    private var pinLine: some View {
+        Text(SessionsSectionWords.pinHere)
+            .appText(.fine)
+            .foregroundStyle(pinTargeted ? Paper.accent : Paper.secondary)
+            .frame(maxWidth: .infinity, minHeight: Paper.Size.rowHeight)
+            .paperRowDropTarget(pinTargeted)
+            .modifier(PinDrop(isTargeted: $pinTargeted))
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+    }
+}
+
+/// A row's id in the rail's list: a session's.
+private struct RailRowID: Identifiable {
+    let id: UUID
+}
+
+/// What the rail's list is paced by in a window at the back (#8991).
+private struct PacedRailList: Hashable {
+    let folders: [FolderKey]
+    let query: String
+}
+
+/// One session of the rail's list: it reads its own session by id (#8922), so a line a session
+/// writes draws its row and not the list.
+private struct RailSessionRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.sessionPace) private var pace
+    let id: UUID
+    var place: String? = nil
+    /// Each folder's name by its key, when the project has more than one.
+    var places: [FolderKey: String] = [:]
+    var showsTopRule = false
+
+    var body: some View {
+        if let agent = model.work.agent(id, pace: pace) {
+            SessionSidebarRow(agent: agent, place: place ?? places[FolderKey(host: agent.host, folder: agent.folderPath)],
+                              showsTopRule: showsTopRule)
+        }
+    }
 }
 
 extension View {
-    /// A group header drawn as a row of the list (#8738): to its edges, the gap above it.
-    func paperGroupRow() -> some View {
-        padding(.top, PaperGroupHeader<EmptyView>.gap)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-    }
-
     /// A session row's place in the list: the rail's `PaperRow` runs to the list's edges and
     /// draws its own selection; the sidebar's row has the list's grey.
     func sidebarRowGround(_ item: SidebarItem) -> some View {
@@ -50,50 +179,15 @@ private struct SidebarRowGround: ViewModifier {
     }
 }
 
-/// A smart group header's menu (#8583): Fold All Groups, Hide, Sidebar Settings….
-struct SmartGroupMenu: View {
+/// The top of the rail's list taking a dragged session (#8583, #9131): the drop pins it. The
+/// note at the list's foot says so while the session is over it (`ParentDropTipView`).
+private struct PinDrop: ViewModifier {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
-    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
-    let row: SidebarSmartRow
-    /// Every folder in the list, whose groups fold too.
-    let folders: [FolderKey]
-    let folds: SidebarFolds
-
-    var body: some View {
-        Button(SessionsSectionWords.foldAll) {
-            withAnimation(Paper.Motion.standard) {
-                for row in SidebarSmartRow.allCases { folds.set(row, open: false) }
-                for folder in folders { folds.set(folder, open: false) }
-            }
-        }
-        // Needs You and For Review are always on (#6835): nothing hides them.
-        if row.canTurnOff {
-            Button(SessionsSectionWords.hide) { smartOff = SessionsSectionList.hiding(row, off: smartOff) }
-                .help(SessionsSectionWords.hideHelp)
-        }
-        Divider()
-        Button(SessionsSectionWords.sidebarSettings) {
-            model.settingsPaneAsked = .sidebar
-            openSettings()
-        }
-    }
-}
-
-/// Pinned's header taking a dragged session (#8583): the drop pins it. The note at the list's
-/// foot says so while the session is over it (`ParentDropTipView`).
-struct PinDrop: ViewModifier {
-    @Environment(AppModel.self) private var model
-    let isOn: Bool
     @Binding var isTargeted: Bool
 
     func body(content: Content) -> some View {
-        if isOn {
-            // A dragged session row carries its id as text (`sessionParentDrag`).
-            content.onDrop(of: [UTType.utf8PlainText], delegate: PinDropDelegate(model: model, isTargeted: $isTargeted))
-        } else {
-            content
-        }
+        // A dragged session row carries its id as text (`sessionParentDrag`).
+        content.onDrop(of: [UTType.utf8PlainText], delegate: PinDropDelegate(model: model, isTargeted: $isTargeted))
     }
 }
 
@@ -138,17 +232,9 @@ private struct PinDropDelegate: DropDelegate {
 
 /// The words of the rail's Sessions list.
 enum SessionsSectionWords {
-    static let foldAll = "Fold All Groups"
-    static let hide = "Hide"
-    static let hideHelp = "Turn this group off; Settings ▸ Sidebar turns it on again"
-    static let sidebarSettings = "Sidebar Settings…"
-    static let exportSessions = "Export Sessions…"
-    static let importSessions = "Import Sessions…"
-    static let archiveFolder = "Archive Folder…"
+    /// The line at the top of the list while a session is dragged (#9131).
+    static let pinHere = "Drop here to pin"
 
-    /// The note while a session is over Pinned.
+    /// The note while a session is over that line.
     static func pin(_ title: String) -> String { "Pin \u{201C}\(title)\u{201D}" }
-
-    static func archiveTitle(_ folder: String) -> String { "Archive \(folder)?" }
-    static let archiveMessage = "It leaves the list with its sessions. Its files stay where they are."
 }

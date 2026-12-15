@@ -11,6 +11,9 @@ import SwiftUI
 /// catalogue, and a row's Remove… takes it out (#2154); Settings is where servers are edited.
 struct MCPServersView: View {
     @Environment(AppModel.self) private var model
+    /// The window's requests, for a project's Project Settings; the Settings window may have none.
+    @Environment(WindowRequests.self) private var requests: WindowRequests?
+    @Environment(\.openSettings) private var openSettings
     /// Nil for the person's own servers, on this Mac.
     var folder: FolderKey?
     @State private var checking = false
@@ -31,7 +34,6 @@ struct MCPServersView: View {
     /// Why the last Remove… did not take it out.
     @State private var removeProblem: String?
 
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
     private var host: MachineRef { folder?.host ?? .mac }
     private var snapshot: DaemonAPI.MCPHealthSnapshot? { model.work.mcpHealthSnapshot(host) }
 
@@ -60,7 +62,7 @@ struct MCPServersView: View {
                     Text(UpdateWords.hostNeedsUpdate).foregroundStyle(.secondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(folder == nil ? (sharpened ? "Your connectors" : "User connectors") : "Project connectors")
+                    Text(folder == nil ? "Your connectors" : "Project connectors")
                         .appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                         .textCase(.uppercase)
                         .accessibilityAddTraits(.isHeader)
@@ -106,7 +108,7 @@ struct MCPServersView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(servers.enumerated()), id: \.element.id) { index, server in
                             if index > 0 { Divider().padding(.leading, 32) }
-                            MCPHealthRow(server: server)
+                            MCPHealthRow(server: server, inFolder: folder != nil, act: { act($0) })
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 // Every connector (#2154), one written by hand in mcp.json too,
@@ -125,9 +127,9 @@ struct MCPServersView: View {
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                // Settings ▸ You ▸ Connectors with the `settings-sharpened` flag on (#8752): these are
-                // yours, in every project; a project's own stay in its window.
-                if folder == nil, sharpened {
+                // Settings ▸ You ▸ Connectors (#8752): these are yours, in every project; a
+                // project's own stay in its window.
+                if folder == nil {
                     Text(MCPHealthWords.yoursEverywhere)
                         .appText(.fine)
                         .foregroundStyle(.secondary)
@@ -140,6 +142,12 @@ struct MCPServersView: View {
         }
         .pageTitle(folderName.map { "\($0) \u{2014} Connectors" } ?? "Connectors")
         .task(id: host) { await load() }
+        // The Connectors section's + (#9329): the catalogue, as Add Connector… opens it.
+        .onChange(of: requests?.wantsAddConnector, initial: true) { _, wants in
+            guard wants == true, folder != nil else { return }
+            requests?.wantsAddConnector = false
+            if host == .mac { adding = CatalogueSearch(words: "") }
+        }
         .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                    presenting: removing) { server in
@@ -170,6 +178,23 @@ struct MCPServersView: View {
         await model.refreshHostedMCP()
         let problem = await model.refreshMCPHealth(host)
         if !Task.isCancelled { readProblem = problem }
+    }
+
+    /// A row's one action (#9290): Try Again checks this page's connectors again; the others open where the
+    /// connectors are edited, Project Settings for a project's and Settings for the person's own.
+    private func act(_ action: MCPHealthWords.Action) {
+        if action == .tryAgain {
+            checking = true
+            Task {
+                await model.checkMCPHealth(folder: folder)
+                checking = false
+            }
+        } else if folder != nil {
+            requests?.projectSettings = .mcp
+        } else {
+            model.settingsPaneAsked = .agentConfiguration
+            openSettings()
+        }
     }
 
     private func remove(_ server: DaemonAPI.MCPServerHealth) async {

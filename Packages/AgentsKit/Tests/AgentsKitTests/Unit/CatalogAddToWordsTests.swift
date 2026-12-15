@@ -40,7 +40,6 @@ struct CatalogAddToWordsTests {
     @Test("New meeting in one project")
     func meeting() {
         #expect(MeetingLines.sheetTitle(in: "shop") == "New meeting in shop")
-        #expect(MeetingLines.folderRow("shop-web", machine: "This Mac") == "shop-web · This Mac")
         #expect(MeetingLines.startFailed(" no microphone ") == "The meeting did not start: no microphone")
         #expect(MeetingLines.startFailed("") == "The meeting did not start.")
     }

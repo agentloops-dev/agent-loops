@@ -39,40 +39,35 @@ struct ReplacedListenerTests {
         }
     }
 
-    /// The first notification `client` hears within two seconds, from a listener started now.
-    private func heard(_ client: DaemonClient, after send: @escaping @Sendable () -> Void) async -> String? {
-        let notes = client.notifications()
-        let listener = Task { () -> String? in
-            for await note in notes { return note.method }
-            return nil
-        }
-        try? await Task.sleep(for: .milliseconds(100))
-        send()
-        let timeout = Task {
-            try? await Task.sleep(for: .seconds(2))
-            listener.cancel()
-        }
-        defer { timeout.cancel() }
-        return await listener.value
-    }
-
     @Test func aNewListenerHearsAfterTheOldOneIsCancelled() async throws {
         let host = Host()
         let client = DaemonClient(link: host)
         try await client.connect(startIfNeeded: false)
 
-        // The window's first listener, replaced as `listen()` does: cancelled.
+        // A received notification proves that the first listener is active.
+        let (received, ready) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let notes = client.notifications()
         let first = Task {
-            for await _ in client.notifications() {}
+            defer { ready.finish() }
+            for await note in notes { ready.yield(note.method) }
         }
-        try await Task.sleep(for: .milliseconds(100))
+        defer { first.cancel() }
+        host.say("agent/changed")
+        var started = received.makeAsyncIterator()
+        try #require(await started.next() == "agent/changed")
         first.cancel()
         _ = await first.value
 
-        // The reconnect loop connects again, and listens again.
+        // The forwarding task marks the connection as unheard after the listener exits.
+        // Wait for that state before testing what reconnect does with this connection.
+        while await client.isConnected {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         try await client.connect(startIfNeeded: false)
-        let method = await heard(client) { host.say("agent/changed") }
-        #expect(method == "agent/changed")
+        try #require(host.opens == 2)
+        var replacement = client.notifications().makeAsyncIterator()
+        host.say("agent/changed")
+        #expect(await replacement.next()?.method == "agent/changed")
     }
 
     /// A connection nobody stopped listening to is kept: a connect opens nothing new.
@@ -80,12 +75,10 @@ struct ReplacedListenerTests {
         let host = Host()
         let client = DaemonClient(link: host)
         try await client.connect(startIfNeeded: false)
-        let listener = Task {
-            for await _ in client.notifications() {}
-        }
-        try await Task.sleep(for: .milliseconds(100))
+        var listener = client.notifications().makeAsyncIterator()
+        host.say("agent/changed")
+        try #require(await listener.next()?.method == "agent/changed")
         try await client.connect(startIfNeeded: false)
         #expect(host.opens == 1)
-        listener.cancel()
     }
 }

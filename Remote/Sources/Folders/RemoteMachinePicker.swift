@@ -40,7 +40,7 @@ struct RemoteMachinePickerRow: View {
             .appText(.reading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(disabled)
         .accessibilityLabel("\(label), \(words)")
         .sheet(isPresented: $open) {
@@ -82,8 +82,8 @@ struct RemoteMachinePickerSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
-        .paperSheet()
+        // One question (#9234): the medium detent, pulled up to large; 520 on iPad.
+        .paperSheet(.question)
     }
 }
 
@@ -180,7 +180,7 @@ struct RemoteMachinePickerList: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(any.disabled)
         .accessibilityAddTraits(value == nil ? .isSelected : [])
     }
@@ -199,7 +199,7 @@ struct RemoteMachinePickerList: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityAddTraits(machine.id == value ? .isSelected : [])
             Button {
                 MachinePickerChoice.togglePin(WindowDefaults.store, machine.id, pinned: &pinned, problem: &problem)
@@ -208,7 +208,7 @@ struct RemoteMachinePickerList: View {
                     .frame(minWidth: 32, minHeight: 32)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperIconButton()
             .accessibilityLabel(pinWords)
         }
     }
@@ -233,7 +233,7 @@ struct RemoteMachinePickerList: View {
             total = answer.total
             problem = nil
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial { problem = "The control plane cannot be reached." }
         }
         if mine == serial { loaded = true }
     }

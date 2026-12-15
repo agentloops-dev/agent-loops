@@ -89,11 +89,12 @@ public enum ProjectWindowTitle {
         switch pick {
         case .work, .docs, .messages: .work
         case .workflow, .archivedWorkflows: .workflows
-        case .projectArtifacts: .artifacts
+        case .projectArtifacts, .projectArtifact: .artifacts
         case .folderMCPServers: .connectors
         case .spending, .tokens, .time, .velocity, .cycletime, .achievements: .reports
         case .machine, .allMachines, .resources: .machines
-        case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus: .status
+        case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
+             .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus: .status
         case nil, .folder, .session, .pin, .archivedSessions, .review, .card: .sessions
         }
     }
@@ -195,6 +196,13 @@ public enum ProjectWindowNewSession {
     /// project's `folders`; else `main`.
     public static func folder(session: FolderKey?, last: FolderKey?, main: FolderKey, folders: [FolderKey]) -> FolderKey {
         [session, last].compactMap { $0 }.first { folders.contains($0) } ?? main
+    }
+
+    /// The "New session" row at the top of the Sessions list (#9331): only once the person has
+    /// typed in the new session's prompt, and gone when the prompt is empty again. Spaces and
+    /// new lines alone are not a prompt.
+    public static func showsDraftRow(prompt: String) -> Bool {
+        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 

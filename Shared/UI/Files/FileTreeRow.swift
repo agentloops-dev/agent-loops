@@ -31,7 +31,7 @@ struct FileTreeRow: View {
     var help: String?
     let action: () -> Void
 
-    /// The inspector on the approved design (#8748): the Mac's `chat-sharpened`.
+    /// The inspector on the approved design (#8748): the Mac's.
     @Environment(\.chatSharpened) private var sharpened
 
     static func indent(_ depth: Int) -> CGFloat { CGFloat(depth) * 14 }

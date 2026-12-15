@@ -250,9 +250,6 @@ public enum DaemonAPI {
         // A folder is a directory. These five are everything that can be done to one,
         // which is to say: notice it, put it away, and forget it.
         public static let foldersList = "folders/list"
-        /// The first build (#5056): the newcomer's idea starts one agent with the
-        /// start-a-new-app skill, in the folder the host makes for it.
-        public static let firstBuildStart = "firstBuild/start"
         public static let foldersAdd = "folders/add"
         public static let foldersArchive = "folders/archive"
         public static let foldersUnarchive = "folders/unarchive"
@@ -468,6 +465,8 @@ public enum DaemonAPI {
         /// What the work used by hour and by day, per runtime (#823). No params.
         public static let usageHistory = "usage/history"
         public static let usageSpend = "usage/spend"
+        /// One project's use on this machine (#8772), for a project window's Cost report.
+        public static let usageProject = "usage/project"
         public static let agentsCharge = "agents/charge"
         /// Where the time of running chats went by hour and by day, per runtime (#852).
         /// No params.
@@ -829,18 +828,21 @@ public enum DaemonAPI {
         public var kind: AutopilotLogKind
         public var reason: String
         public var run: Date
+        public var count: Int?
         public var ref: String?
         public var role: AutopilotRow.Kind?
         public var session: UUID?
         public var place: Int?
         public var machine: String?
 
-        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, ref: String? = nil,
-                    role: AutopilotRow.Kind? = nil, session: UUID? = nil, place: Int? = nil, machine: String? = nil) {
+        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, count: Int? = nil,
+                    ref: String? = nil, role: AutopilotRow.Kind? = nil, session: UUID? = nil,
+                    place: Int? = nil, machine: String? = nil) {
             self.at = at
             self.kind = kind
             self.reason = reason
             self.run = run
+            self.count = count
             self.ref = ref
             self.role = role
             self.session = session
@@ -861,10 +863,22 @@ public enum DaemonAPI {
         }
     }
 
-    /// What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only
-    /// work whose priority is high; on starts any ready work.
+    /// Off, or the minimum priority Autopilot starts (#8977).
     public enum AutopilotMode: String, Codable, Sendable, CaseIterable {
-        case off, high, on
+        case off, urgent, high, medium, none, low, lowest
+
+        public init?(wireValue: String) {
+            self.init(rawValue: wireValue == "on" ? "lowest" : wireValue)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            let raw = try value.decode(String.self)
+            guard let mode = Self(wireValue: raw) else {
+                throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid Autopilot mode: \(raw)")
+            }
+            self = mode
+        }
     }
 
     public struct AutopilotRequest: Codable, Sendable {
@@ -933,6 +947,8 @@ public enum DaemonAPI {
     public struct AutopilotRoom: Codable, Hashable, Sendable {
         public var working: Int
         public var mostWorking: Int
+        public var total: Int?
+        public var mostTotal: Int?
         /// The running sessions that use the places, the oldest first; at most 20.
         public var places: [UUID]
         /// Absent when the forge could not be read.
@@ -940,9 +956,11 @@ public enum DaemonAPI {
         public var mostOpenPRs: Int
         public var capacity: CapacityLevel
         public init(working: Int, mostWorking: Int, places: [UUID] = [], openPRs: Int? = nil, mostOpenPRs: Int,
-                    capacity: CapacityLevel = .ok) {
+                    capacity: CapacityLevel = .ok, total: Int? = nil, mostTotal: Int? = nil) {
             self.working = working
             self.mostWorking = mostWorking
+            self.total = total
+            self.mostTotal = mostTotal
             self.places = places
             self.openPRs = openPRs
             self.mostOpenPRs = mostOpenPRs
@@ -1301,31 +1319,6 @@ public enum DaemonAPI {
             options = try c.decodeIfPresent([ConfigOption].self, forKey: .options) ?? []
             commands = try c.decodeIfPresent([SlashCommand].self, forKey: .commands) ?? []
             failure = try c.decodeIfPresent(String.self, forKey: .failure)
-        }
-    }
-
-    /// `firstBuild/start` (#5056, spec 5048 §7): the idea as typed, the starter the plan page
-    /// shows, and the runtime its first task set up. The host makes the folder, writes the
-    /// prompt and labels the session `first-build`; it answers with the session's id, or
-    /// refuses with `firstBuildRunning` and the id of the one that is there.
-    public struct FirstBuildStartRequest: Codable, Sendable, Hashable {
-        public enum Starter: String, Codable, Sendable, Hashable {
-            case iphoneApp = "iphone-app"
-            case webService = "web-service"
-        }
-
-        public var idea: String
-        public var starter: Starter
-        public var runtimeID: String
-        /// New App… (#5132): one more first build, also while one is there. Nil (left out of
-        /// the JSON) keeps the newcomer's rule.
-        public var another: Bool?
-
-        public init(idea: String, starter: Starter, runtimeID: String, another: Bool? = nil) {
-            self.idea = idea
-            self.starter = starter
-            self.runtimeID = runtimeID
-            self.another = another
         }
     }
 
@@ -1766,10 +1759,14 @@ public enum DaemonAPI {
         public var text: String
         public var folder: URL?
         public var limit: Int?
-        public init(text: String, folder: URL? = nil, limit: Int? = nil) {
+        /// Only this project's sessions (#9212): a project's window searches its own, so the
+        /// host reads the project's newest, not the machine's. A host from before ignores it.
+        public var project: String?
+        public init(text: String, folder: URL? = nil, limit: Int? = nil, project: String? = nil) {
             self.text = text
             self.folder = folder
             self.limit = limit
+            self.project = project
         }
     }
 
@@ -2332,6 +2329,9 @@ public enum DaemonAPI {
         /// fails `agents/list` with `Failure.revisionGone`; `client/catchUp` then answers as
         /// without it, with `agentChanges.all`. A host that predates it answers everything.
         public var changedSince: ListRevision?
+        /// Only this project's sessions (#8955): a project window's search asks for its own
+        /// (#9212). A host from before ignores it.
+        public var project: String?
 
         /// How many come back when `limit` is not said, and the most that ever do (#164).
         /// A whole list is pages: ask again `after` the last until fewer than asked come.
@@ -2342,7 +2342,8 @@ public enum DaemonAPI {
                     archivedOnly: Bool = false, folder: URL? = nil,
                     startedByWorkflow: String? = nil, limit: Int? = nil,
                     lean: Bool = false, agentID: UUID? = nil,
-                    after: ListCursor? = nil, query: String? = nil, changedSince: ListRevision? = nil) {
+                    after: ListCursor? = nil, query: String? = nil, changedSince: ListRevision? = nil,
+                    project: String? = nil) {
             self.includeArchived = includeArchived
             self.archivedCommands = archivedCommands
             self.archivedOnly = archivedOnly
@@ -2354,6 +2355,7 @@ public enum DaemonAPI {
             self.after = after
             self.query = query
             self.changedSince = changedSince
+            self.project = project
         }
 
         /// One agent's whole record, archived or not (#107).
@@ -2386,6 +2388,7 @@ public enum DaemonAPI {
             after = try c.decodeIfPresent(ListCursor.self, forKey: .after)
             query = try c.decodeIfPresent(String.self, forKey: .query)
             changedSince = try c.decodeIfPresent(ListRevision.self, forKey: .changedSince)
+            project = try c.decodeIfPresent(String.self, forKey: .project)
         }
     }
 
@@ -2986,9 +2989,6 @@ public enum DaemonAPI {
         /// A write the disk refused: full, or a folder this may not write to (#88). The
         /// message says what was not kept and what to do; the data is `WriteFailure`.
         public static let couldNotSave = -32095
-        /// `firstBuild/start` while a first-build session that is not archived is there
-        /// (#5056): the error's data has its `agentID`, so the client opens it.
-        public static let firstBuildRunning = -32106
         /// `user/sealedSecret` from a client the control plane keeps no copy for yet (#5114):
         /// it gets one when another of the person's clients is online (`sealing/work`).
         public static let noClientCopy = -32108
@@ -3401,6 +3401,13 @@ public enum DaemonAPI {
     // MARK: Worktrees (030)
 
     /// `worktrees/list`: everything about a folder's repository the chooser needs.
+    /// `worktrees/all` for one project (#9171): a project window's machine page reads only
+    /// its project's folders. Nil reads every folder, as the main window's page does.
+    public struct WorktreesAllRequest: Codable, Sendable, Hashable {
+        public var project: String?
+        public init(project: String? = nil) { self.project = project }
+    }
+
     public struct WorktreesListRequest: Codable, Sendable {
         public var folder: URL
         public init(folder: URL) { self.folder = folder }

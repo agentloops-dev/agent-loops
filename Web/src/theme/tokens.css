@@ -48,6 +48,14 @@
   --tint-failure: #b0222a;
   /* Approved, done: an ending the app can vouch for. */
   --tint-vouched: #25684f;
+  /* Text for the Urgent priority chip. */
+  --paper-priority-urgent: #8c2354;
+  /* Border for the Urgent priority chip. */
+  --paper-priority-urgent-line: #d9a1ba;
+  /* Text for the Lowest priority chip. */
+  --paper-priority-lowest: #426172;
+  /* Border for the Lowest priority chip. */
+  --paper-priority-lowest-line: #b5c5ce;
   /* A label naming an issue, #12. */
   --label-issue: #0c6278;
   /* A label naming a pull request, P#12. */
@@ -126,10 +134,6 @@
   --timeline-release: #000000;
   /* The Now line. */
   --timeline-now: #8c8c8c;
-  /* Menus, the prompt bar, toasts, with a rule line. */
-  --shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);
-  /* Sheets and dialogs, over a dimmed page. */
-  --shadow-sheet: 0 12px 32px rgb(26 25 24 / 18%);
   /* The ring's width. */
   --focus-width: 2px;
   /* The gap between the control and the ring. */
@@ -138,6 +142,8 @@
   --radius-code: 5px;
   /* A row, and the rail's chosen item. */
   --radius-row: 6px;
+  /* A row and the rail's chosen item on iPhone and iPad (#9123). */
+  --radius-row-touch: 10px;
   /* Chips, the rail, inputs. */
   --radius-control: 7px;
   /* Rows, wells, cards. */
@@ -162,6 +168,10 @@
   --space-xxl: 24px;
   /* Around an empty state; the edge of a wide page. */
   --space-xxxl: 32px;
+  /* A page's edge to its content on a compact width: iPhone, and iPad in Slide Over or a third (#9123). */
+  --space-page: 16px;
+  /* A page's edge to its content on iPad at a regular width (#9123). */
+  --space-page-regular: 20px;
   /* A sheet that asks one thing: a confirmation, a name, one field. */
   --sheet-width-narrow: 420px;
   /* A sheet with a form: set-up, a connector, a new session. */
@@ -174,12 +184,22 @@
   --size-row-height: 28px;
   /* A row with a second line: a request, a machine. */
   --size-row-height-two-line: 46px;
+  /* A one-line row on iPhone and iPad (#9123). */
+  --size-row-height-touch: 44px;
+  /* A two-line row on iPhone and iPad: a session (#8914), a request, a machine (#9123). */
+  --size-row-height-two-line-touch: 60px;
   /* The section rail. */
   --size-rail-width: 56px;
   /* A rail button: icon 20, the label under it in fine. */
   --size-rail-item-width: 40px;
   /* A rail button's height. */
   --size-rail-item-height: 44px;
+  /* The section rail on iPad (#9126). */
+  --size-rail-width-touch: 72px;
+  /* A rail button on iPad: icon 20, the label under it in fine (#9126). */
+  --size-rail-item-width-touch: 60px;
+  /* A rail button's height on iPad (#9126). */
+  --size-rail-item-height-touch: 56px;
   /* The sidebar column. */
   --size-sidebar-width: 290px;
   /* The narrowest the sidebar column gets. */
@@ -188,6 +208,24 @@
   --size-sidebar-width-max: 360px;
   /* The widest a transcript, a doc or a page's column gets. */
   --size-reading-width: 760px;
+  /* The widest a toolbar button's words get, as Back's place name; longer words are cut in the middle (#9475). */
+  --size-toolbar-label-width-max: 160px;
+  /* The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. */
+  --size-hit: 44px;
+  /* A card's or a sheet's button on iPhone and iPad (#9123). */
+  --size-button-touch: 44px;
+  /* A small button on iPhone and iPad; its hit area stays size.hit (#9123). */
+  --size-button-touch-small: 32px;
+  /* A pill on iPhone and iPad: model, level, Charge to, Reach (#9123); its hit area stays size.hit. */
+  --size-pill-touch: 28px;
+  /* The section's list column on iPad (#9126). */
+  --size-list-width-touch: 320px;
+  /* The narrowest the chat gets on iPad before the list hides (#9126). */
+  --size-chat-width-min-touch: 380px;
+  /* The narrowest the chat and the inspector each get on iPad before the inspector opens over the chat (#9126). */
+  --size-inspector-width-min-touch: 320px;
+  /* The inspector's width on iPad when it opens over the chat (#9126). */
+  --size-inspector-overlay-width-touch: 360px;
   /* Hover, press, a badge that changes. */
   --motion-quick: 120ms ease-out;
   /* A group that folds, a rail section that changes (a cross-fade, no slide), a banner that comes or goes, a settled card that leaves. */
@@ -269,6 +307,10 @@
     --tint-warning: #f3a672;
     --tint-failure: #f4878d;
     --tint-vouched: #92ccad;
+    --paper-priority-urgent: #f0a0c5;
+    --paper-priority-urgent-line: #79445e;
+    --paper-priority-lowest: #a5bdca;
+    --paper-priority-lowest-line: #455b67;
     --label-issue: #73cbe0;
     --label-pull: #bea3f2;
     --paper-on-fill: #ffffff;
@@ -308,7 +350,5 @@
     --timeline-trunk: #e7e8ea;
     --timeline-release: #ffffff;
     --timeline-now: #8c8c8c;
-    --shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);
-    --shadow-sheet: 0 12px 32px rgb(0 0 0 / 55%);
   }
 }

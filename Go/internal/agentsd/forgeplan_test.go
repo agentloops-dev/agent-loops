@@ -35,7 +35,14 @@ func (f *fakeForgeGitHub) Blockers(_ context.Context, _ string, numbers []int) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.blocked = append(f.blocked, numbers)
-	return f.blockers, nil
+	// As the real read, only the first githubmcp.BlockersMost numbers are answered (#9474).
+	out := map[int][]githubmcp.Ref{}
+	for _, n := range numbers[:min(len(numbers), githubmcp.BlockersMost)] {
+		if refs, ok := f.blockers[n]; ok {
+			out[n] = refs
+		}
+	}
+	return out, nil
 }
 
 // Blockers, on each forge's fake (#4242): the first asked about is blocked by an open issue and a
@@ -131,13 +138,13 @@ func TestForgeItemsSayTheirHierarchy(t *testing.T) {
 
 	i := planIssue(3268, "open", "enhancement", "Story", "feature:work")
 	i.ParentRepo, i.ParentNumber, i.SubTotal, i.SubDone = "alexec/Agents", 3265, 0, 0
-	out := forgeItemOf(i, "")
+	out := forgeItemOf(&i, "")
 	if deref(out.Level) != "story" || deref(out.Feature) != "work" || out.Parent == nil || out.Parent.Ref != "github:issue:alexec/agents#3265" || out.Progress != nil {
 		t.Fatalf("item: %+v", out)
 	}
 	e := planIssue(3265, "open", "epic")
 	e.SubTotal, e.SubDone = 6, 2
-	if out := forgeItemOf(e, ""); deref(out.Level) != "epic" || out.Feature != nil || out.Progress == nil || out.Progress.Done != 2 || out.Progress.Total != 6 {
+	if out := forgeItemOf(&e, ""); deref(out.Level) != "epic" || out.Feature != nil || out.Progress == nil || out.Progress.Done != 2 || out.Progress.Total != 6 {
 		t.Fatalf("epic: %+v", out)
 	}
 	if out := linearItemOf(linearmcp.Item{Identifier: "ENG-6", Parent: "ENG-5", Labels: []string{"feature:"}}, ""); out.Parent == nil ||
@@ -146,7 +153,7 @@ func TestForgeItemsSayTheirHierarchy(t *testing.T) {
 	}
 	pr := planIssue(12, "open", "task")
 	pr.PR = true
-	if out := forgeItemOf(pr, ""); out.Level != nil {
+	if out := forgeItemOf(&pr, ""); out.Level != nil {
 		t.Fatalf("a pull request has no level: %+v", out)
 	}
 }

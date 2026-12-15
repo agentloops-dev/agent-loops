@@ -1,12 +1,8 @@
 package workspacecommands
 
 import (
-	"crypto"
-	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
@@ -14,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // GoogleSecret is the secret a Google Cloud request reads (#1346): a service account's
@@ -134,19 +132,9 @@ func googleJWT(account serviceAccount, scope string, now time.Time) (string, err
 	if !ok {
 		return "", errString("its private_key isn't an RSA key")
 	}
-	encode := func(v any) string {
-		data, _ := json.Marshal(v)
-		return base64.RawURLEncoding.EncodeToString(data)
-	}
-	unsigned := encode(map[string]string{"alg": "RS256", "typ": "JWT"}) + "." + encode(map[string]any{
-		"iss": account.Email, "scope": scope, "aud": account.TokenURI,
-		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
-	digest := sha256.Sum256([]byte(unsigned))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
-	if err != nil {
-		return "", err
-	}
-	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+	claims := jwt.MapClaims{"iss": account.Email, "scope": scope, "aud": account.TokenURI,
+		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
+	return jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
 }
 
 type errString string

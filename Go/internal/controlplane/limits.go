@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"golang.org/x/time/rate"
 )
 
 // The limits a paired client, and anyone on the internet, is held to (#2150).
@@ -62,26 +63,6 @@ const tooManyRequests = wire.FailureTooManyRequests
 
 var tooMany = fail(tooManyRequests, "Too many requests from this device. Wait a moment and try again.")
 
-// bucket is a token bucket: up to burst at once, refilled at rate each second.
-type bucket struct {
-	tokens float64
-	at     time.Time
-}
-
-func (b *bucket) take(now time.Time, n, rate, burst float64) bool {
-	if b.at.IsZero() {
-		b.tokens = burst
-	} else {
-		b.tokens = min(burst, b.tokens+now.Sub(b.at).Seconds()*rate)
-	}
-	b.at = now
-	if b.tokens < n {
-		return false
-	}
-	b.tokens -= n
-	return true
-}
-
 // clientRates is every client key's buckets.
 type clientRates struct {
 	now func() time.Time
@@ -89,7 +70,10 @@ type clientRates struct {
 	of  map[string]*clientRate
 }
 
-type clientRate struct{ lines, costly, bytes bucket }
+type clientRate struct {
+	lines, costly, bytes *rate.Limiter
+	lastSeen             time.Time
+}
 
 func newClientRates() *clientRates {
 	return &clientRates{now: time.Now, of: map[string]*clientRate{}}
@@ -105,24 +89,30 @@ func (c *clientRates) allow(client string, n int, method string) bool {
 	if r == nil {
 		if len(c.of) >= clientRatesHeld {
 			for k, v := range c.of {
-				if now.Sub(v.bytes.at) > clientRateIdleDropped {
+				if now.Sub(v.lastSeen) > clientRateIdleDropped {
 					delete(c.of, k)
 				}
 			}
 		}
-		r = &clientRate{}
+		r = &clientRate{
+			lines:  rate.NewLimiter(clientLinesPerSecond, clientLinesBurst),
+			costly: rate.NewLimiter(costlyPerSecond, costlyBurst),
+			bytes:  rate.NewLimiter(clientBytesPerSecond, clientBytesBurst),
+		}
 		c.of[client] = r
 	}
-	if !r.bytes.take(now, float64(n), clientBytesPerSecond, clientBytesBurst) {
+	// A refused request also counts as activity for eviction.
+	r.lastSeen = now
+	if !r.bytes.AllowN(now, n) {
 		return false
 	}
 	if method == "" {
 		return true
 	}
-	if costly(method) && !r.costly.take(now, 1, costlyPerSecond, costlyBurst) {
+	if costly(method) && !r.costly.AllowN(now, 1) {
 		return false
 	}
-	return r.lines.take(now, 1, clientLinesPerSecond, clientLinesBurst)
+	return r.lines.AllowN(now, 1)
 }
 
 // costly is a method that reads much of the store, or starts work outside it.
@@ -144,10 +134,17 @@ func costly(method string) bool {
 type addressRates struct {
 	now func() time.Time
 	mu  sync.Mutex
-	of  map[string]*bucket
+	of  map[string]*addressRate
 }
 
-func newAddressRates() *addressRates { return &addressRates{now: time.Now, of: map[string]*bucket{}} }
+type addressRate struct {
+	limiter  *rate.Limiter
+	lastSeen time.Time
+}
+
+func newAddressRates() *addressRates {
+	return &addressRates{now: time.Now, of: map[string]*addressRate{}}
+}
 
 func (a *addressRates) allow(addr string) bool {
 	key := keyOf(addr)
@@ -158,7 +155,7 @@ func (a *addressRates) allow(addr string) bool {
 	if b == nil {
 		if len(a.of) >= sourcesHeld {
 			for k, v := range a.of {
-				if now.Sub(v.at) > time.Minute*downloadsBurst/downloadsPerMinute {
+				if now.Sub(v.lastSeen) > time.Minute*downloadsBurst/downloadsPerMinute {
 					delete(a.of, k)
 				}
 			}
@@ -166,16 +163,15 @@ func (a *addressRates) allow(addr string) bool {
 		if len(a.of) >= sourcesHeld {
 			// Every address held is busy: this one shares a bucket with every other one.
 			key = "*"
-			if b = a.of[key]; b == nil {
-				b = &bucket{}
-				a.of[key] = b
-			}
-		} else {
-			b = &bucket{}
+			b = a.of[key]
+		}
+		if b == nil {
+			b = &addressRate{limiter: rate.NewLimiter(downloadsPerMinute/60.0, downloadsBurst)}
 			a.of[key] = b
 		}
 	}
-	return b.take(now, 1, downloadsPerMinute/60.0, downloadsBurst)
+	b.lastSeen = now
+	return b.limiter.AllowN(now, 1)
 }
 
 // refusalLog logs a refusal once a window for each kind and source, and how many it

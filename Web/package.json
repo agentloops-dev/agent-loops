@@ -13,6 +13,7 @@
   "dependencies": {
     "@hpke/core": "1.10.0",
     "@preact/signals": "2.11.4",
+    "diff": "9.0.0",
     "lucide-static": "1.72.0",
     "markdown-it": "15.0.3",
     "preact": "11.0.0",
@@ -21,7 +22,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "knip": "6.49.0",
+    "knip": "6.51.1",
     "terser": "5.51.4",
     "typescript": "7.0.2"
   }

@@ -15,6 +15,38 @@ extension RemoteModel {
         return [.mac] + controlHosts.map(\.id).filter { $0 != home && $0 != .mac }
     }
 
+    var projectMachineGroups: (project: [MachineRef], others: [MachineRef]) {
+        MachinesSectionList.split(machines, projectHosts: Set(shownFolders.map(\.host)))
+    }
+
+    var machinesReadFailed: Bool {
+        failedMachinesProject != nil && failedMachinesProject == shownProject
+    }
+
+    /// Refresh the project list separately from the all-machine watch, which also keeps the
+    /// connections for Other machines. Older peers can return an unfiltered list.
+    func refreshMachines(for project: ProjectWindowKey?) async throws {
+        guard let control = controlPlane else { throw URLError(.notConnectedToInternet) }
+        let generation = hostNotes.generation
+        let wireProject = ProjectPick.wireProject(project)
+        let rows = try await DaemonClient.$patience.withValue(.seconds(8)) {
+            try await control.call(DaemonAPI.Method.hostsList, DaemonAPI.MachineListQuery(project: wireProject),
+                                   returning: [DaemonAPI.ControlMachine].self)
+        }
+        try Task.checkCancellation()
+        guard controlPlane === control else { throw URLError(.networkConnectionLost) }
+        if project == nil {
+            controlHosts = hostNotes.merge(listed: rows, current: controlHosts, asked: generation)
+        } else if project == shownProject {
+            // Older peers can return the whole list. Leave other projects' rows and notes alone.
+            let hosts = Set(projectMachineGroups.project.map { $0 == .mac ? controlHome ?? .mac : $0 })
+            let read = hostNotes.merge(listed: rows.filter { hosts.contains($0.id) },
+                                       current: controlHosts.filter { hosts.contains($0.id) }, asked: generation)
+            let updates = Dictionary(uniqueKeysWithValues: read.map { ($0.id, $0) })
+            controlHosts = controlHosts.map { updates[$0.id] ?? $0 }
+        }
+    }
+
     /// A machine's row as `machines/list` last said it; This Mac's is the home host's.
     func machineRow(_ host: MachineRef) -> DaemonAPI.ControlMachine? {
         host == .mac ? controlHosts.first { $0.id == controlHome } : controlHost(host)
@@ -93,7 +125,7 @@ extension RemoteModel {
     /// the workspace. Nothing was installed on it.
     func deleteWorkspace(_ provider: ProviderID, workspace: String) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so the machine wasn’t deleted."
+            problem = "The control plane is not answering, so the machine was not deleted."
             return
         }
         do {
@@ -109,7 +141,7 @@ extension RemoteModel {
     /// says who they are, and they are returned for the question; nil once it is stopping or refused.
     func stopHost(_ host: MachineRef, confirmed: Bool = false) async -> [String]? {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so \(machineName(host)) could not be stopped."
+            problem = "The control plane is not answering, so \(machineName(host)) could not be stopped."
             return nil
         }
         do {
@@ -128,7 +160,7 @@ extension RemoteModel {
     /// A person's labels on a machine's page (#5284), which replace the ones it had.
     func setMachineLabels(_ host: MachineRef, _ labels: [String]) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so the labels weren’t saved."
+            problem = "The control plane is not answering, so the labels were not saved."
             return
         }
         let asked = hostNotes.generation
@@ -149,11 +181,11 @@ extension RemoteModel {
         await machineCall(DaemonAPI.Method.hostsDeleteMachine, host)
     }
 
-    /// Try Again on a machine's set-up (#5357, #6012): the control plane runs the failed step and
+    /// Re-run on a machine’s set-up (#5357, #6012): the control plane runs the failed step and
     /// the ones after it. The row stays; its next push says how the run goes.
     func retrySetup(_ host: MachineRef) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering."
+            problem = "The control plane is not answering."
             return
         }
         do {
@@ -170,7 +202,7 @@ extension RemoteModel {
 
     func machineCall(_ method: String, _ host: MachineRef) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering."
+            problem = "The control plane is not answering."
             return
         }
         do {
@@ -197,11 +229,24 @@ extension RemoteModel {
     /// The New Machine sheet's form (#4634): the provider's schema and the values to start with.
     func newMachineForm(_ provider: ProviderID?) async -> Result<DaemonAPI.ProviderOptions, NewMachineRefusal> {
         guard let control = controlPlane else {
-            return .failure(.init("The control plane isn’t answering, so no machine can be made."))
+            return .failure(.init("The control plane is not answering, so no machine can be made."))
         }
         do {
             return .success(try await control.call(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
                                                    returning: DaemonAPI.ProviderOptions.self))
+        } catch {
+            return .failure(.init(sentence(for: error)))
+        }
+    }
+
+    func machineProjects() async -> Result<MachineProjectList, NewMachineRefusal> {
+        guard let control = controlPlane else { return .failure(.init("The control plane is not answering.")) }
+        do {
+            async let projects = control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
+                                              returning: DaemonAPI.ProjectList.self)
+            async let status = control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+            let (list, current) = try await (projects, status)
+            return .success(.init(projects: list.projects.filter { $0.owner == current.person?.id }, readAt: .now))
         } catch {
             return .failure(.init(sentence(for: error)))
         }
@@ -212,7 +257,7 @@ extension RemoteModel {
     /// choices, with the provider's reason.
     func makeMachine(_ draft: NewMachineDraft) {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so no machine can be made."
+            problem = "The control plane is not answering, so no machine can be made."
             return
         }
         machinesBeingMade += 1
@@ -222,7 +267,8 @@ extension RemoteModel {
             do {
                 let made = try await control.call(
                     DaemonAPI.Method.providersCreate,
-                    DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values)),
+                    DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values),
+                                             projects: draft.projects),
                     returning: DaemonAPI.ProviderCreated.self)
                 if made.workspace.state == "failed" {
                     refused = made.workspace.reason ?? "\(made.workspace.name) could not be made."
@@ -245,7 +291,7 @@ extension RemoteModel {
     func joinMachine(_ row: MachineMaking, trust: String? = nil) async {
         guard row.canJoin, machineJoins[row.id]?.isJoining != true, let ssh = row.ssh else { return }
         guard let control = controlPlane else {
-            machineJoins[row.id] = .failed("The control plane isn’t answering.")
+            machineJoins[row.id] = .failed("The control plane is not answering.")
             return
         }
         machineJoins[row.id] = .joining(step: nil)
@@ -286,8 +332,12 @@ extension RemoteModel {
     }
 
     /// A machine's runtimes, asked again as its page opens (#3629).
-    func refreshMachineRuntimes(_ host: MachineRef) async {
-        if host == .mac { await refreshRuntimes() } else { await refreshServerRuntimes(host) }
+    func refreshMachineRuntimes(_ host: MachineRef, project: String? = nil) async {
+        if host == .mac {
+            await refreshRuntimes(project: project)
+        } else {
+            await refreshServerRuntimes(host, project: project)
+        }
     }
 
     /// Sign In… on a server's Claude or Codex (#4035), as the web page's (#3349): the machine
@@ -327,9 +377,10 @@ extension RemoteModel {
     }
 
     /// A machine's CPU, memory and disks for its page (#3626), asked of the machine itself.
-    func machineUsage(_ host: MachineRef) async throws -> DaemonAPI.MachineUsageState {
-        try await client(for: DaemonAPI.Empty(), on: host)
-            .call(DaemonAPI.Method.machineUsage, DaemonAPI.Empty(), returning: DaemonAPI.MachineUsageState.self)
+    func machineUsage(_ host: MachineRef, project: String?) async throws -> DaemonAPI.MachineUsageState {
+        let params = project.map { ["project": $0] } ?? [:]
+        return try await client(for: params, on: host)
+            .call(DaemonAPI.Method.machineUsage, params, returning: DaemonAPI.MachineUsageState.self)
     }
 
     /// Ask whether a control plane is on the other end, and follow its other hosts if so.
@@ -492,7 +543,11 @@ extension RemoteModel {
         let onHomeMac = ControlPlaneReach.onHomeMac(status, hosts: listed)
         // store-bounds: not a store: one fixed key, a switch
         WindowDefaults.store.set(onHomeMac, forKey: Self.planeOnMacKey)
-        controlPlaneReach = ControlPlaneReach(onHomeMac: onHomeMac, address: ControlPlaneReach.address(of: RemoteControl.membership?.url))
+        let homeName = listed.first { $0.id == status.homeHost }?.name ?? controlPlaneReach.homeName
+        // store-bounds: not a store: one fixed key, a name
+        WindowDefaults.store.set(homeName, forKey: Self.homeNameKey)
+        controlPlaneReach = ControlPlaneReach(onHomeMac: onHomeMac, address: ControlPlaneReach.address(of: RemoteControl.membership?.url),
+                                              homeName: homeName)
         OlderPeer.controlVersion = status.version
         OlderPeer.know(listed, home: status.homeHost)
         let others = listed.filter { $0.id != status.homeHost && $0.answers }

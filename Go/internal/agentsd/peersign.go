@@ -30,6 +30,8 @@ func (d *Daemon) signedDelivery(agent wire.UUID, method string, params any) *wir
 	var deliver string
 	var out any
 	switch p := params.(type) {
+	case wire.MachineAutopilotLeadStart:
+		deliver, out = wire.CallAgentsStartAutopilotLead.Name, p
 	case wire.MachineSessionStart:
 		if method != sessionOnMachine {
 			return nil

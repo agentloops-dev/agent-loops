@@ -5,7 +5,7 @@ import Foundation
 /// The turns sent from this phone or iPad, as one Live Activity on the Lock Screen and in
 /// the Dynamic Island (#1657, #2991).
 ///
-/// One in total, not one for each session (Alex, 2026-10-30): started when the person sends
+/// One for the project in view, started when the person sends
 /// a prompt from here, or starts a session from here, while none shows; a prompt to another
 /// session joins it. It shows the session that most needs the person, with a count of the
 /// others (`TurnActivityContent.summary`). A turn that ends while others run leaves it; the
@@ -56,7 +56,7 @@ final class TurnActivities {
 
     /// The activity's push token for a session, and when its turn began; nil when the
     /// session left it. The model sends it to the control plane (`clients/setActivityToken`).
-    var tokenChanged: (_ agentID: UUID, _ token: Data?, _ startedAt: Date) -> Void = { _, _, _ in }
+    var tokenChanged: (_ agentID: UUID, _ token: Data?, _ startedAt: Date, _ project: ProjectWindowKey?) -> Void = { _, _, _, _ in }
 
     var isOn: Bool {
         (WindowDefaults.store.object(forKey: Self.onKey) as? Bool) ?? Self.onAtFirst
@@ -67,10 +67,44 @@ final class TurnActivities {
     }
 
     private var live: [TurnActivity] {
-        TurnActivity.activities.filter { $0.activityState == .active || $0.activityState == .stale }
+        TurnActivity.activities.filter { !ending.contains($0.id) && ($0.activityState == .active || $0.activityState == .stale) }
     }
 
-    private var current: TurnActivity? { live.first }
+    private var current: TurnActivity? { live.first { $0.attributes.project == project } }
+    private var project: ProjectWindowKey?
+    private var knowsProject = false
+    private var ending: Set<String> = []
+
+    /// A different project has its own activity. End the old one before accepting new turns.
+    func useProject(_ next: ProjectWindowKey?) {
+        guard !knowsProject || project != next else { return }
+        knowsProject = true
+        startsAsked.removeAll()
+        sentAt.removeAll()
+        let previous = live.first
+        if previous?.attributes.project != next || next == nil {
+            if let previous { ended(previous) }
+            turns.removeAll()
+        }
+        project = next
+        for activity in TurnActivity.activities where activity.attributes.project != next || next == nil {
+            dismiss(activity)
+        }
+    }
+
+    private func dismiss(_ activity: TurnActivity) {
+        let id = activity.id
+        guard ending.insert(id).inserted else { return }
+        Task {
+            await Self.end(id, nil, .immediate)
+            ending.remove(id)
+        }
+    }
+
+    private func includes(_ agent: Agent, in model: AgentsModel) -> Bool {
+        let key = FolderKey(host: agent.host, folder: agent.folderPath)
+        return model.folder(key).map { project?.holds($0) == true && !$0.folder.isArchived } ?? false
+    }
 
     /// Ended ones the Lock Screen still shows, for `keptAfterEnd` or a push's dismissal date.
     private var shownEnded: [TurnActivity] {
@@ -82,16 +116,15 @@ final class TurnActivities {
     private func dismissEnded() {
         for old in shownEnded {
             note("live activity: an ended one still shown, dismissing")
-            Task { await Self.end(old.id, nil, .immediate) }
+            dismiss(old)
         }
     }
 
     /// A prompt went from here to this session: a new turn, or one more for the turn
     /// running, which the daemon queues.
     func sent(to agentID: UUID, in model: AgentsModel) {
-        guard mayStart else { return }
-        let agent = model.agent(agentID)
-        if turns[agentID] != nil, current != nil, agent.map({ $0.state.holdsRuntime }) ?? true {
+        guard mayStart, let project, let agent = model.agent(agentID), includes(agent, in: model) else { return }
+        if turns[agentID] != nil, current != nil, agent.state.holdsRuntime {
             // Mid-turn: the same turn, and its time goes on counting.
             return
         }
@@ -102,13 +135,13 @@ final class TurnActivities {
         if let activity = current {
             refresh(activity, with: model)
             // A new turn: its timer counts from now, by push as well.
-            if let token = activity.pushToken { tokenChanged(agentID, token, now) }
+            if let token = activity.pushToken { tokenChanged(agentID, token, now, project) }
             return
         }
         guard let content = summary(with: model) else { return }
         dismissEnded()
         do {
-            let activity = try TurnActivity.request(attributes: TurnActivityAttributes(), content: Self.content(content),
+            let activity = try TurnActivity.request(attributes: TurnActivityAttributes(project: project), content: Self.content(content),
                                                     pushType: .token)
             note("live activity: started for \(agentID)")
             watch(activity)
@@ -120,7 +153,7 @@ final class TurnActivities {
 
     /// A start went from here; its session is not known until the Mac answers.
     func askedToStart(_ requestID: UUID) {
-        guard mayStart else { return }
+        guard mayStart, project != nil else { return }
         startsAsked.insert(requestID)
     }
 
@@ -138,10 +171,11 @@ final class TurnActivities {
     /// before #2991, are one too many: all but one end at once, and an ended one still shown
     /// beside a running one goes.
     func settle(with model: AgentsModel) {
-        let live = live
+        guard let project else { return }
+        let live = live.filter { $0.attributes.project == project }
         for extra in live.dropFirst() {
             note("live activity: one of \(live.count), ending")
-            Task { await Self.end(extra.id, nil, .immediate) }
+            dismiss(extra)
         }
         guard let activity = live.first else {
             turns.removeAll()
@@ -157,7 +191,7 @@ final class TurnActivities {
         sentAt.removeAll()
         for activity in TurnActivity.activities {
             ended(activity)
-            Task { await Self.end(activity.id, nil, .immediate) }
+            dismiss(activity)
         }
         turns.removeAll()
     }
@@ -169,7 +203,7 @@ final class TurnActivities {
         if watching?.id != activity.id {
             watch(activity)
         } else if let token = activity.pushToken {
-            for (agentID, turn) in turns { tokenChanged(agentID, token, turn.startedAt) }
+            for (agentID, turn) in turns { tokenChanged(agentID, token, turn.startedAt, project) }
         }
     }
 
@@ -182,7 +216,7 @@ final class TurnActivities {
         watching = (id, Task { [weak self] in
             for await token in updates {
                 guard let self else { return }
-                for (agentID, turn) in turns { tokenChanged(agentID, token, turn.startedAt) }
+                for (agentID, turn) in turns { tokenChanged(agentID, token, turn.startedAt, project) }
             }
         })
     }
@@ -194,7 +228,7 @@ final class TurnActivities {
             watching = nil
         }
         if activity.pushToken != nil {
-            for (agentID, turn) in turns { tokenChanged(agentID, nil, turn.startedAt) }
+            for (agentID, turn) in turns { tokenChanged(agentID, nil, turn.startedAt, activity.attributes.project) }
         }
     }
 
@@ -202,7 +236,7 @@ final class TurnActivities {
     private func leave(_ agentID: UUID, _ activity: TurnActivity) {
         guard let turn = turns.removeValue(forKey: agentID) else { return }
         sentAt.removeValue(forKey: agentID)
-        if activity.pushToken != nil { tokenChanged(agentID, nil, turn.startedAt) }
+        if activity.pushToken != nil { tokenChanged(agentID, nil, turn.startedAt, activity.attributes.project) }
     }
 
     /// What each turn says now. A session gone or archived is not in it; nor is the end of a
@@ -211,6 +245,7 @@ final class TurnActivities {
         var out: [UUID: TurnActivityContent] = [:]
         for (agentID, turn) in turns {
             let agent = model.agent(agentID)
+            if let agent, !includes(agent, in: model) { continue }
             let made = TurnActivityContent.make(agent: agent, needs: model.needs.values, startedAt: turn.startedAt,
                                                 place: turn.place)
             if made?.isOver ?? true, let sent = sentAt[agentID], Date().timeIntervalSince(sent) < Self.sendSettles {
@@ -239,7 +274,7 @@ final class TurnActivities {
         guard var next = TurnActivityContent.summary(of: contents.values) else {
             ended(activity)
             turns.removeAll()
-            Task { await Self.end(activity.id, nil, .immediate) }
+            dismiss(activity)
             return
         }
         if next.isOver {
@@ -265,7 +300,9 @@ final class TurnActivities {
     /// "Claude · api": the runtime and the folder a session runs in.
     private static func place(of agent: Agent?, in model: AgentsModel) -> String {
         let runtime = PoolWords.runtimeName(agent?.runtimeID ?? "")
-        let folder = agent.map { model.folder($0.folderPath)?.name ?? $0.folderPath.lastPathComponent } ?? ""
+        let folder = agent.map {
+            model.folder(FolderKey(host: $0.host, folder: $0.folderPath))?.name ?? $0.folderPath.lastPathComponent
+        } ?? ""
         return [runtime, folder].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

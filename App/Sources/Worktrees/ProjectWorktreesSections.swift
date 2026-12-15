@@ -2,9 +2,9 @@ import AgentsKitCore
 import SwiftUI
 
 /// Worktrees on the machine page of a project's window (#8756, epic #8750, the #8589
-/// wireframes, section 8), behind `settings-sharpened`: only this project's folders, a card
-/// each with Clean Up…, and the other projects' worktrees as a count, because they show in
-/// their own windows (there are no cross-project features, #8556). States: first load,
+/// wireframes, section 8): only this project's folders, a card
+/// each with Clean Up…. Other projects' worktrees are not counted: they show in their own
+/// windows and on Welcome (Alex, 2026-12-10, #8771). States: first load,
 /// empty, failed (the list it had stays) and the Remove alert, whose Return is Cancel.
 struct ProjectWorktreesSections: View {
     @Environment(AppModel.self) private var model
@@ -20,31 +20,36 @@ struct ProjectWorktreesSections: View {
         let split = ProjectWorktrees(model.work.worktreesForCleanup(on: host)) {
             group.holds(FolderKey(host: host, folder: $0))
         }
-        let others = ProjectWorktrees.othersLine(split.othersCount, machine: machine)
-        if split.groups.isEmpty {
+        let slots = Slot.slots(split.groups)
+        // The first section has one identity, empty or not, and only it reads the list, so the
+        // list is read once for the page: not again when it fills, nor once per card (#9171).
+        ForEach(slots) { slot in
             Section {
-                states(empty: true)
+                if slot.isFirst { states(empty: slot.folder == nil) }
+                if let folder = slot.folder { ProjectWorktreesFolder(group: folder, host: host, machine: machine) }
             } header: {
-                header(split.groups)
-            } footer: {
-                if let others { othersFooter(others) }
+                if slot.isFirst { header(split.groups) }
             }
-            .task(id: host) { await load() }
-        } else {
-            ForEach(Array(split.groups.enumerated()), id: \.element.id) { index, folder in
-                Section {
-                    if index == 0 { states(empty: false) }
-                    ProjectWorktreesFolder(group: folder, host: host, machine: machine)
-                } header: {
-                    if index == 0 { header(split.groups) }
-                } footer: {
-                    if index == split.groups.count - 1, let others { othersFooter(others) }
-                }
-                // The first card reads the list, so it is read once for the page, not once per card.
-                .task(id: host) {
-                    guard index == 0 else { return }
-                    await load()
-                }
+            .task(id: host) {
+                guard slot.isFirst else { return }
+                await load()
+            }
+        }
+    }
+
+    /// A section of the list: the first, which has the title and the states, then one per
+    /// folder card. The first is there when there are no cards.
+    private struct Slot: Identifiable {
+        let id: String
+        let folder: DaemonAPI.FolderWorktrees?
+        var isFirst: Bool { id == Self.first }
+
+        static let first = "first"
+
+        static func slots(_ groups: [DaemonAPI.FolderWorktrees]) -> [Slot] {
+            guard !groups.isEmpty else { return [Slot(id: first, folder: nil)] }
+            return groups.enumerated().map { index, group in
+                Slot(id: index == 0 ? first : group.folder.path, folder: group)
             }
         }
     }
@@ -84,16 +89,10 @@ struct ProjectWorktreesSections: View {
         }
     }
 
-    private func othersFooter(_ words: String) -> some View {
-        Text(words)
-            .appText(.supporting)
-            .foregroundStyle(.secondary)
-    }
-
     private func load() async {
         loading = true
         defer { if !Task.isCancelled { loading = false } }
-        let problem = await model.loadWorktrees(on: host)
+        let problem = await model.loadWorktrees(on: host, project: group.main.project)
         if !Task.isCancelled { self.problem = problem }
     }
 }
@@ -121,7 +120,7 @@ private struct ProjectWorktreesFolder: View {
             } trailing: {
                 EmptyView()
             }
-            Button("Clean Up…") { cleaningUp = true }
+            Button(ProjectWorktrees.cleanUpOpen) { cleaningUp = true }
                 .buttonStyle(.paper)
                 .appText(.fine)
                 .disabled(candidates.isEmpty)
@@ -286,10 +285,12 @@ private struct CleanUpWorktreesSheet: View {
 
     @State private var chosen: Set<URL> = []
     @State private var busy = false
+    /// Which of the ticked worktrees it is removing, from 1 (#9171).
+    @State private var removing = 0
     @State private var problem: String?
 
     var body: some View {
-        PaperSheet(title: ProjectWorktrees.cleanUpTitle(folderName)) {
+        PaperSheet(title: ProjectWorktrees.cleanUpTitle(folderName), busy: busy) {
             ScrollView {
                 PaperSettingsSection(ProjectWorktrees.cleanUpListTitle, note: ProjectWorktrees.cleanUpNote) {
                     ForEach(candidates) { worktree in
@@ -311,7 +312,8 @@ private struct CleanUpWorktreesSheet: View {
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.paperProminent)
-            .disabled(busy || chosen.isEmpty)
+            .disabled(chosen.isEmpty)
+            .paperBusy(busy, verb: ProjectWorktrees.cleanUpRemoving(removing, of: chosen.count))
         }
         .frame(width: Paper.SheetWidth.narrow)
         .onAppear { chosen = Set(candidates.filter(ProjectWorktrees.cleanUpChecks).map(\.root)) }
@@ -319,8 +321,11 @@ private struct CleanUpWorktreesSheet: View {
 
     private func removeChosen() async {
         busy = true
+        removing = 0
         defer { busy = false }
-        problem = await model.removeWorktrees(candidates.filter { chosen.contains($0.root) }, in: folder, on: host)
+        problem = await model.removeWorktrees(candidates.filter { chosen.contains($0.root) }, in: folder, on: host) {
+            removing = $0
+        }
         if problem == nil { dismiss() }
     }
 }

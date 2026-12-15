@@ -156,6 +156,17 @@ struct WorkLookTests {
         #expect(WorkLook.loadingMore(shown: 50, total: 128) == "Loading more… · 50 of 128 shown")
     }
 
+    /// A failed update (#8767): Try Again, never "Retry"; the banner says what failed, then the age of the rows kept.
+    @Test func failedUpdateSaysWhatFailedAndTheAgeOfTheRows() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(WorkLook.tryAgain == "Try Again")
+        #expect(WorkLook.couldNotUpdate(.pr) == "Could not update pull requests")
+        #expect(WorkLook.failedUpdateDetail(["build-01: GitHub said 502."], read: now.addingTimeInterval(-300), now: now)
+            == "build-01: GitHub said 502.\nLast update 5 min ago")
+        #expect(WorkLook.failedUpdateDetail(["GitHub said 502."], read: nil, now: now) == "GitHub said 502.")
+        #expect(WorkLook.failedUpdateDetail([], read: nil, now: now) == nil)
+    }
+
     /// Work's cache (#6353): the forge was asked the label and the assignee, so its total counts them; the words do not.
     @Test func aCachedListCountsWhatTheForgeWasAsked() {
         var f = WorkList.Filter()
@@ -248,6 +259,9 @@ struct WorkLookTests {
         #expect(WorkLook.narrows(WorkList.Filter(label: "bug")))
         let cleared = WorkLook.cleared(WorkList.Filter(state: .all, repo: "r", text: "x"))
         #expect(cleared == WorkList.Filter(state: .all))
+        // The window's project (#8762) is no filter: it does not narrow, and Clear keeps it.
+        #expect(!WorkLook.narrows(WorkList.Filter(project: "p1")))
+        #expect(WorkLook.cleared(WorkList.Filter(project: "p1", label: "bug")) == WorkList.Filter(project: "p1"))
     }
 
     @Test func avatarsWithNoImage() {
@@ -272,6 +286,7 @@ struct WorkLookTests {
         #expect(WorkLook.emptyTitle(.release, state: .open, filtered: false) == "No releases yet")
         #expect(WorkLook.emptyLine(.issue, repos: ["github:alexec/Agents"]) == "Issues on alexec/Agents show here.")
         #expect(WorkLook.emptyLine(.pr, repos: []) == "Pull requests from your folders’ repos show here.")
+        #expect(WorkLook.emptyLine(.issue, repos: [], project: true) == "Issues from this project’s repos show here.")
     }
 
     @Test func aDraftSaysSoAfterItsNumber() {
@@ -283,7 +298,7 @@ struct WorkLookTests {
     @Test func theFiltersThatAreSet() {
         #expect(WorkLook.setFilters(WorkList.Filter(state: .closed)) == nil)
         #expect(WorkLook.setFilters(WorkList.Filter(label: "bug", assignee: "alexec")) == "Label: bug · Assignee: alexec")
-        #expect(WorkLook.setFilters(WorkList.Filter(project: "p1", text: " ui "), project: "Agents") == "“ui” · Project: Agents")
+        #expect(WorkLook.setFilters(WorkList.Filter(project: "p1", text: " ui ")) == "“ui”")
         #expect(WorkLook.setFilters(WorkList.Filter(repo: "github:alexec/Agents")) == "Repo: alexec/Agents")
     }
 

@@ -31,15 +31,46 @@ struct SectionRailTests {
         #expect(SectionRail.section(from: .machines, by: -1) == .connectors)
     }
 
-    @Test func questionOptionsTakeOptionKeysWithTheRailFromThree() {
-        // Without the rail: ⌘1…⌘9 for the first nine, however many.
-        #expect(AskOptionKeys.hasKey(index: 0, of: 2, rail: false))
-        #expect(AskOptionKeys.hasKey(index: 8, of: 12, rail: false))
-        #expect(!AskOptionKeys.hasKey(index: 9, of: 12, rail: false))
-        // With it: ⌥1…⌥9 only from 3 options, so ⌥1 types in the prompt otherwise.
-        #expect(!AskOptionKeys.hasKey(index: 0, of: 2, rail: true))
-        #expect(AskOptionKeys.hasKey(index: 2, of: 3, rail: true))
-        #expect(!AskOptionKeys.hasKey(index: 9, of: 12, rail: true))
+    // Each section's + adds its own thing, and says what it adds (#9329).
+
+    @Test func sessionsPlusIsNewSession() {
+        #expect(SectionRail.add(in: .sessions) == .session)
+        #expect(SectionRail.Add.session.title == "New session")
+    }
+
+    @Test func workflowsPlusIsNewWorkflow() {
+        #expect(SectionRail.add(in: .workflows) == .workflow)
+        #expect(SectionRail.Add.workflow.title == "New Workflow\u{2026}")
+    }
+
+    @Test func connectorsPlusIsAddConnectorOnlyWhenThisMacHasTheFile() {
+        #expect(SectionRail.add(in: .connectors) == .connector)
+        #expect(SectionRail.Add.connector.title == "Add Connector\u{2026}")
+        #expect(SectionRail.add(in: .connectors, canAddConnector: false) == nil)
+    }
+
+    @Test func machinesPlusIsAddAMachine() {
+        #expect(SectionRail.add(in: .machines) == .machine)
+        #expect(SectionRail.Add.machine.title == "Add a machine")
+    }
+
+    @Test func workArtifactsReportsAndStatusHaveNoPlus() {
+        for section in [SectionRail.Section.work, .artifacts, .reports, .status] {
+            #expect(SectionRail.add(in: section) == nil)
+        }
+    }
+
+    @Test func noSectionButSessionsHasNewSession() {
+        let others = SectionRail.Section.allCases.filter { $0 != .sessions }
+        #expect(!others.contains { SectionRail.add(in: $0) == .session })
+    }
+
+    @Test func questionOptionsTakeOptionKeysFromThree() {
+        // ⌥1…⌥9 only from 3 options, so ⌥1 types in the prompt otherwise.
+        #expect(!AskOptionKeys.hasKey(index: 0, of: 2))
+        #expect(AskOptionKeys.hasKey(index: 2, of: 3))
+        #expect(AskOptionKeys.hasKey(index: 8, of: 12))
+        #expect(!AskOptionKeys.hasKey(index: 9, of: 12))
     }
 
     @Test func aWindowUnder860IsNarrow() {
@@ -68,6 +99,19 @@ struct SectionRailTests {
     @Test func theFootSaysTheProjectItsFoldersAndSessions() {
         #expect(SectionRail.foot(project: "shop", folders: 2, sessions: 40) == "shop · 2 folders · 40 sessions")
         #expect(SectionRail.foot(project: "shop", folders: 1, sessions: 1) == "shop · 1 folder · 1 session")
+    }
+
+    /// #9330: the foot counts the folders' own counts, archived left out, so the archived
+    /// sessions a search holds do not make it grow.
+    @Test func theFootCountsTheFoldersLiveSessions() {
+        func folder(_ path: String, _ counts: [AgentGroup: Int]) -> DaemonAPI.FolderSummary {
+            DaemonAPI.FolderSummary(folder: Folder(folder: URL(filePath: path)), name: path, exists: true,
+                                    lastActivityAt: Date(timeIntervalSince1970: 0), counts: counts)
+        }
+        let folders = [folder("/a", [.running: 2, .finished: 30, .archived: 400]),
+                       folder("/b", [.needsAttention: 1, .stopped: 7, .archived: 19])]
+        #expect(SectionRail.sessionCount(folders) == 40)
+        #expect(SectionRail.sessionCount([]) == 0)
     }
 
     @Test func workIsPlanForgeAndTeam() {
@@ -115,14 +159,18 @@ struct SectionRailTests {
     @Test func voiceOverSaysTheNameAndCount() {
         #expect(SectionRail.label(of: .sessions, badge: .count(2)) == "Sessions, 2 need you")
         #expect(SectionRail.label(of: .machines, badge: .count(1)) == "Machines, 1 needs you")
+        #expect(SectionRail.label(of: .machines, badge: .count(1), countsAllMachines: true) == "Machines, 1 machine")
+        #expect(SectionRail.label(of: .machines, badge: .count(2), countsAllMachines: true) == "Machines, 2 machines")
         #expect(SectionRail.label(of: .status, badge: .dot(.init(tone: .failure, words: "None of 3 runtimes working")))
             == "Status, None of 3 runtimes working")
         #expect(SectionRail.label(of: .work, badge: nil) == "Work")
     }
 
     @Test func theStatusDotIsRedWhenNoneWorkAndOrangeWhenLow() {
+        #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3), updateFailed: true) == nil)
         #expect(SectionRail.statusDot(nil) == nil)
         #expect(SectionRail.statusDot(RuntimeTally(working: 2, total: 2)) == nil)
+        #expect(SectionRail.statusDot(RuntimeTally(working: 1, total: 2)) == nil)
         #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3))
             == .init(tone: .failure, words: "None of 3 runtimes working"))
         let low = RuntimeTally(working: 1, total: 2, low: [.init(runtimeID: "claude", left: 0.08)])
@@ -146,36 +194,21 @@ struct SectionRailTests {
             web: [flow("deploy", web), flow("triage", web, user: true)],
         ]
         let groups = WorkflowsSectionList.groups([(api, "api"), (web, "web")]) { held[$0] ?? [] }
-        #expect(groups.map(\.title) == ["api", "web", "User workflows"])
-        #expect(groups.map { $0.rows.map(\.workflowID) } == [["nightly"], ["deploy"], ["triage"]])
-        #expect(groups.last?.folder == api)
+        // Only the project's own (#9218): the person's are on Welcome.
+        #expect(groups.map(\.title) == ["api", "web"])
+        #expect(groups.map { $0.rows.map(\.workflowID) } == [["nightly"], ["deploy"]])
         // One folder: its own are "Folder workflows".
         let one = WorkflowsSectionList.groups([(web, "web")]) { held[$0] ?? [] }
-        #expect(one.map(\.title) == ["Folder workflows", "User workflows"])
+        #expect(one.map(\.title) == ["Folder workflows"])
+        // The person's own, once, in the first folder that lists them.
+        let user = WorkflowsSectionList.user([api, web]) { held[$0] ?? [] }
+        #expect(user?.title == "Your workflows")
+        #expect(user?.rows.map(\.workflowID) == ["triage"])
+        #expect(user?.folder == api)
+        #expect(WorkflowsSectionList.user([]) { held[$0] ?? [] } == nil)
         // Archived: a row for each folder with some.
         let archived = WorkflowsSectionList.archived([api, web]) { held[$0] ?? [] }
         #expect(archived.map(\.folder) == [api])
         #expect(archived.map(\.count) == [1])
-    }
-
-    // MARK: Sessions (#8738)
-
-    @Test func aFolderHeaderNamesItsMachine() {
-        #expect(SessionsSectionList.folderTitle(folder: "web", machine: "This Mac") == "web · This Mac")
-    }
-
-    @Test func aFoldedGroupSaysWhatItHoldsOnOneLine() {
-        #expect(SessionsSectionList.foldedLine(working: 1, unread: 1) == "1 working · 1 unread")
-        #expect(SessionsSectionList.foldedLine(working: 2, unread: 0) == "2 working")
-        #expect(SessionsSectionList.foldedLine(working: 0, unread: 3) == "3 unread")
-        #expect(SessionsSectionList.foldedLine(working: 0, unread: 0) == nil)
-    }
-
-    @Test func hideTurnsASmartGroupOffAndLeavesTheAlwaysOnOnes() {
-        #expect(SessionsSectionList.hiding(.pinned, off: "") == "pinned")
-        #expect(SessionsSectionList.hiding(.pinned, off: "working,unread") == "pinned,working,unread")
-        #expect(SessionsSectionList.hiding(.working, off: "working") == "working")
-        #expect(SessionsSectionList.hiding(.needsYou, off: "unread") == "unread")
-        #expect(SessionsSectionList.hiding(.forReview, off: "") == "")
     }
 }

@@ -2,9 +2,9 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-// The parts every pane of the inspector shares on the approved design (#8748, epic #8741, behind
-// `chat-sharpened`): the pane's title row, the shape of its rows while it loads, its failed
-// read, and the words of its empty states. From the card spec #8582, "7 · The inspector".
+// The parts every pane of the inspector shares on the approved design (#8748, epic #8741): the
+// pane's title row, the shape of its rows while it loads, its failed read, and the words of its
+// empty states. From the card spec #8582, "7 · The inspector".
 
 /// The words of the inspector's empty states and failed reads (#8582): one place, so the
 /// panes say the same things and a test can read them.
@@ -22,6 +22,8 @@ enum InspectorWords {
     static let nothingExchanged = "Nothing exchanged yet"
     static let nothingInBackground = "Nothing runs in the background"
     static let noSimulator = "No simulator running"
+    static let noPlan = "No plan"
+    static let noPlanDetail = "When the agent makes a plan, its steps are listed here."
 
     static let tryAgain = "Try Again"
     static let previousChange = "Previous Change"
@@ -29,6 +31,10 @@ enum InspectorWords {
 
     /// The pane's place in the row, for VoiceOver: "tab 2 of 8".
     static func tab(_ index: Int, of count: Int) -> String { "tab \(index) of \(count)" }
+    /// The same with the tab's badge (#9094): "tab 9 of 9, changed".
+    static func tab(_ index: Int, of count: Int, badge: String?) -> String {
+        badge == nil ? tab(index, of: count) : "\(tab(index, of: count)), changed"
+    }
 }
 
 /// A pane's title row (#8582): the title in 13 semibold, a count or +N −N after it, and the
@@ -151,6 +157,8 @@ struct AboveAppKit<Content: View>: NSViewRepresentable {
         // Sized by the frame SwiftUI gives it, never by its content: no constraints of its own
         // for AppKit to settle in a layout pass (#5947).
         host.sizingOptions = []
+        // Keep native subviews inside the same bounds as the SwiftUI content.
+        host.clipsToBounds = true
         return host
     }
 

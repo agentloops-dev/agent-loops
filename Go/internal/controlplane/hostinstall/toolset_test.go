@@ -138,7 +138,7 @@ while [ $i -lt $n ]; do a="$1"; shift; [ "$a" = -xJf ] && a=-xf; set -- "$@" "$a
 exec "$real" "$@"
 `, 0o755)
 	tarball := filepath.Join(f.dist, "v0", "node-v0-linux-arm64.tar.xz")
-	if out, err := exec.Command("tar", "-cf", tarball, "-C", filepath.Join(f.dir, "node"), "node-v0").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "tar", "-cf", tarball, "-C", filepath.Join(f.dir, "node"), "node-v0").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	data, _ := os.ReadFile(tarball)

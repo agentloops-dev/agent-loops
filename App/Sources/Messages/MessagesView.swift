@@ -5,9 +5,14 @@ import SwiftUI
 /// goes back to the list as it was left.
 @MainActor @Observable
 final class MessagesListState {
-    var lists: [MessagesList.HostConversations]?
+    /// The window's project (#8766): only its folders' messaging connectors, on the machines it has a folder on.
+    /// Nil for the app's own Messages, which has every machine's.
+    var project: WorkList.Project? {
+        didSet { if project != oldValue { asked += 1 } }
+    }
+    var lists: [MessagesList.HostConversations]? { didSet { merge() } }
     /// A service's word (slack, email), or "" for All.
-    var source = ""
+    var source = "" { didSet { if source != oldValue { merge() } } }
     var unreadOnly = false
     /// The conversation open over the list.
     var open: MessagesList.Row?
@@ -44,10 +49,23 @@ final class MessagesListState {
         return MessagesList.merged(lists ?? []).first { $0.id == key }
     }
 
+    init(project: WorkList.Project? = nil) {
+        self.project = project
+    }
+
     var ask: [String] { [String(asked), String(unreadOnly)] }
-    var rows: [MessagesList.Row] { MessagesList.merged(lists ?? [], source: source) }
+    /// The rows the list shows (#9469): merged once when the lists or the source change, not in `body` on each redraw.
+    private(set) var rows: [MessagesList.Row] = []
+
+    private func merge() {
+        let merged = MessagesList.merged(lists ?? [], source: source)
+        // The same rows again (a Refresh that read alike) change nothing the list draws.
+        if merged != rows { rows = merged }
+    }
     /// Where the next page of messages/conversationsAll starts (#5571); none at the end.
     var nextCursor: String?
+    /// The pages the list keeps (#9470): at most `MessagesList.Pages.mostKept`; one more drops the oldest.
+    private var pages = MessagesList.Pages()
     var hasMore: Bool { lists != nil && nextCursor != nil }
 
     func load(model: AppModel) async {
@@ -60,13 +78,14 @@ final class MessagesListState {
         }
         moreProblem = nil
         reading = true
-        let (read, cursor) = await Self.read(model: model, unread: unread)
+        let (read, cursor) = await Self.read(model: model, unread: unread, project: project)
         // A newer Refresh wins.
         guard asked == self.asked, unread == unreadOnly, !Task.isCancelled else { return }
         if read.contains(where: { $0.host.rawValue.isEmpty && $0.problem != nil }) {
             lists = (lists ?? []).filter { !$0.host.rawValue.isEmpty } + read
         } else {
             lists = read
+            pages.first(read)
             nextCursor = cursor
             readAt = .now
         }
@@ -81,20 +100,25 @@ final class MessagesListState {
     }
 
     /// Mark All as Read (#5137): every machine that can marks every conversation of its connectors read; then the
-    /// list is read again, as the services now say.
+    /// list is read again, as the services now say. A window of its own marks only its project's or folder's (#9434).
     func markAllRead(model: AppModel) async {
         guard !markingAll else { return }
         markingAll = true
         markProblems = []
         defer { markingAll = false }
-        let machines = model.messagesMarkMachines
+        let hosts = project?.hosts
+        let machines = model.messagesMarkMachines.filter { hosts?.contains($0.id) ?? true }
+        let project = project
         var answers: [(name: String, marked: DaemonAPI.MessagesMarkedAllRead?, problem: String?)] = []
         await withTaskGroup(of: (String, DaemonAPI.MessagesMarkedAllRead?, String?).self) { group in
             for machine in machines {
+                // A folder window names its folder (#9434); only the main window asks for every folder.
+                let request = DaemonAPI.MessagesMarkAllReadRequest(project: project?.scope, folder: project?.folder(on: machine.id),
+                                                                   all: project == nil ? true : nil)
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let got = await Result.catching {
-                        try await model.messages(DaemonAPI.Method.messagesMarkAllRead, DaemonAPI.MessagesMarkAllReadRequest(),
+                        try await model.messages(DaemonAPI.Method.messagesMarkAllRead, request,
                                                  returning: DaemonAPI.MessagesMarkedAllRead.self, on: machine.id)
                     }
                     return (machine.name, try? got.get(), got.error?.localizedDescription)
@@ -117,29 +141,31 @@ final class MessagesListState {
         let unread = unreadOnly
         let asked = asked
         let previous = lists.filter { !$0.host.rawValue.isEmpty }
-        let (read, next) = await Self.read(model: model, unread: unread, cursor: cursor, into: previous)
+        let (read, next) = await Self.read(model: model, unread: unread, project: project, cursor: cursor, into: previous)
         guard unread == unreadOnly, asked == self.asked else { return }
         moreProblem = read.last(where: { $0.host.rawValue.isEmpty })?.problem
         if moreProblem == nil {
-            self.lists = read
+            self.lists = pages.added(read, to: previous)
             nextCursor = next
         }
     }
 
     /// Every machine's conversations in one call to the control plane (#5571): the first page, or the one after
-    /// `cursor`, added to `into`; and where the next page starts. A failed call is a line of its own.
-    static func read(model: AppModel, unread: Bool, cursor: String? = nil,
-                             into: [MessagesList.HostConversations] = [])
+    /// `cursor`, added to `into`; and where the next page starts. A failed call is a line of its own. With a project
+    /// (#8766), only its folders' conversations.
+    static func read(model: AppModel, unread: Bool, project: WorkList.Project? = nil, cursor: String? = nil,
+                     into: [MessagesList.HostConversations] = [])
         async -> (lists: [MessagesList.HostConversations], cursor: String?) {
         guard !model.messagesMachines.isEmpty else { return (into, nil) }
         // The result first, then the tuple (#5946, `Result.catching`).
         let read = await Result.catching {
-            try await model.messagesAll(DaemonAPI.MessagesConversationsAllRequest(unread: unread ? true : nil,
+            try await model.messagesAll(DaemonAPI.MessagesConversationsAllRequest(project: project?.scope, unread: unread ? true : nil,
                                                                               limit: 50, cursor: cursor))
         }
         switch read {
         case let .success(got):
-            return (MessagesList.hostConversations(got, into: into, thisMac: model.thisMacHostID), got.cursor)
+            let lists = MessagesList.hostConversations(got, into: into, thisMac: model.thisMacHostID)
+            return (project.map { MessagesList.inProject(lists, $0) } ?? lists, got.cursor)
         case let .failure(error):
             return (into + [.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: error.localizedDescription)],
                     nil)
@@ -153,6 +179,8 @@ final class MessagesListState {
 /// web page's is `Web/src/views/Messages.tsx`.
 struct MessagesView: View {
     @Bindable var list: MessagesListState
+    /// A project window's Back and Forward go along its conversations (#9471): no Back of its own here.
+    var windowBack = false
 
     private var next: MessagesList.Row? {
         list.open.flatMap { MessagesList.next(after: $0.id, in: list.rows) }
@@ -169,11 +197,13 @@ struct MessagesView: View {
         .navigationTitle(list.open?.conversation.title ?? MessagesList.title)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
-                Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
-                    .disabled(list.open == nil)
-                    .help("Back to Messages")
-                    .accessibilityLabel("Back")
-                    .paperToolbarButton()
+                if !windowBack {
+                    Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
+                        .disabled(list.open == nil)
+                        .help("Back to Messages")
+                        .accessibilityLabel("Back")
+                        .paperToolbarButton()
+                }
                 // Next (#5137): the next conversation in the list as it is filtered and sorted now.
                 Button { list.open = next } label: { Image(toolbarIcon: "chevron.down") }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
@@ -293,6 +323,11 @@ private struct MessagesListPane: View {
             }
         }
         .task(id: list.ask) { await list.load(model: model) }
+        // Refresh (⌘R) in the toolbar, as every Work page has it (#9471).
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
+                .paperToolbarBackground()
+        }
     }
 
     /// The conversation here, or with ⌘ held in a window of its own (#5482).
@@ -323,8 +358,6 @@ private struct MessagesListPane: View {
                 .disabled(list.markingAll || !(MessagesList.hasUnread(list.lists ?? []) || list.hasMore))
                 .help(MessagesList.markAllHelp)
             }
-            Button("Refresh") { list.asked += 1 }
-                .linkStyle()
         }
     }
 

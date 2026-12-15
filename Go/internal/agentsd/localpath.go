@@ -130,6 +130,7 @@ func (d *Daemon) MoveLocal(controlKey []byte) {
 	if bytes.Equal(d.localKey, controlKey) {
 		return
 	}
+	d.clearMachineMap()
 	d.localKey = controlKey
 	if d.localMove != nil {
 		d.localMove()
@@ -148,6 +149,9 @@ func (d *Daemon) SetLocalClients(list wire.MachineClients) {
 		if _, ok := clients[id]; !ok {
 			gone = append(gone, sc)
 		}
+	}
+	if len(gone) != 0 {
+		d.clearMachineMap()
 	}
 	if d.localKept == nil {
 		d.localKept, _ = os.ReadFile(file)

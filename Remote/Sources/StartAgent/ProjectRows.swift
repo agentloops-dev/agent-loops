@@ -1,9 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// New Session's first two choices (#3279): the **project**, then the machine it is **on**,
-/// as the Mac's page and the web page have them. A project with one folder hides On, so it
-/// looks as a folder does today. Adding a folder on another machine is Mac + web (#2798).
+/// The project in view and the machine a new session runs on. A project with one folder hides On.
 struct ProjectRows: View {
     @Environment(RemoteModel.self) private var model
     let folder: FolderKey
@@ -12,7 +10,10 @@ struct ProjectRows: View {
         let projects = model.newSessionProjects
         if let summary = model.work.folder(folder), let current = NewSessionProject.choice(of: summary.key, in: projects) {
             Section {
-                projectRow(projects, current: current)
+                LabeledContent("Project") {
+                    Text(label(current)).foregroundStyle(Paper.secondary)
+                }
+                .appText(.reading)
                 if !current.hidesMachine {
                     machineRow(current, summary: summary)
                 }
@@ -26,24 +27,6 @@ struct ProjectRows: View {
             }
             .paperListRow()
         }
-    }
-
-    private func projectRow(_ projects: [NewSessionProject.Choice], current: NewSessionProject.Choice) -> some View {
-        Menu {
-            ForEach(projects) { project in
-                Button {
-                    model.showProject(project)
-                } label: {
-                    choiceLabel(label(project), chosen: project.id == current.id)
-                }
-            }
-        } label: {
-            LabeledContent("Project") {
-                Text(label(current)).foregroundStyle(Paper.secondary)
-            }
-            .appText(.reading)
-        }
-        .accessibilityLabel("Project, \(label(current))")
     }
 
     private func machineRow(_ project: NewSessionProject.Choice, summary: DaemonAPI.FolderSummary) -> some View {
@@ -87,8 +70,4 @@ struct ProjectRows: View {
         return SidebarOrder.label(folder) { model.hostLabel($0) }
     }
 
-    @ViewBuilder
-    private func choiceLabel(_ title: String, chosen: Bool) -> some View {
-        if chosen { Label(title, icon: "checkmark") } else { Text(title) }
-    }
 }

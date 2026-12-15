@@ -120,6 +120,10 @@ public struct RuntimeTally: Hashable, Sendable {
     /// The row's grey line: `noneWords` when none work, else `lowWords`.
     public var rowWords: String? { noneWorking ? noneWords : lowWords }
 
+    /// `3 available` (#8546): the row's grey line when nothing warns. `working`, so it agrees
+    /// with VoiceOver's "3 of 4 working".
+    public var availableWords: String { "\(working) available" }
+
     /// `2/3`.
     public var words: String { "\(working)/\(total)" }
 }

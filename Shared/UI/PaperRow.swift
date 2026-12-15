@@ -1,3 +1,4 @@
+import AgentsKitCore
 import SwiftUI
 
 // The row and the group header of every list (#8722, epic #8718), from the approved row spec
@@ -26,7 +27,7 @@ enum PaperRowAvailability: Equatable, Sendable {
     var words: String? {
         switch self {
         case .available: nil
-        case .offline(let machine): "\(machine) offline"
+        case .offline(let machine): OfflineRowWords.time(machine: machine)
         case .folderMissing: "Folder is missing"
         }
     }
@@ -35,7 +36,7 @@ enum PaperRowAvailability: Equatable, Sendable {
     var icon: String? {
         switch self {
         case .available: nil
-        case .offline: "icloud.slash"
+        case .offline: OfflineRowWords.icon
         case .folderMissing: "folder.badge.minus"
         }
     }
@@ -73,8 +74,9 @@ struct PaperRowTime: View {
     }
 }
 
-/// One row in a list (#8722): a lead mark of 16, the title, the place, at most 3 marks and a
-/// trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
+/// One row in a list (#8722): 28 or 46 high on the Mac, 44 or 60 with `radius.row-touch` on
+/// iPhone and iPad (#9233, `Paper.Metrics`). A lead mark of 16, the title, the place, at most 3
+/// marks and a trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
 /// the 3 pt accent bar (tertiary when the window is behind); a drop target draws a 2 pt accent
 /// line inside the edge. One VoiceOver element: the title, then the state, place and time.
 ///
@@ -83,7 +85,11 @@ struct PaperRowTime: View {
 struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     let title: String
     var place: String?
+    var placeOnDetail: Bool
     var detail: String?
+    /// The second line ends with a clock counting up from this moment ("0:37", "1:02:10"),
+    /// which the system redraws on its own: no timer, and no body each second (#9204).
+    var detailSince: Date?
     var marks: [PaperRowMark]
     var isUnread: Bool
     var level: Int
@@ -98,6 +104,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     let footer: Footer
     /// For VoiceOver: the trailing words, when the trailing view is not `PaperRowTime`.
     var trailingWords: String?
+    var titleLines = 1
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -119,10 +126,13 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil,
+         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
+        self.detailSince = detailSince
+        self.titleLines = titleLines
         self.title = title
         self.place = place
+        self.placeOnDetail = placeOnDetail
         self.detail = detail
         self.marks = marks
         self.isUnread = isUnread
@@ -137,6 +147,12 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         self.footer = footer()
     }
 
+    private func detailText(_ detail: String) -> Text {
+        guard let detailSince else { return Text(detail) }
+        let clock = Text(timerInterval: detailSince...Date.distantFuture, countsDown: false)
+        return detail.isEmpty ? clock : Text("\(detail) · \(clock)")
+    }
+
     private var isHovered: Bool { hovering || interaction == .hover }
     private var isReading: Bool { size == .reading }
     private var shownMarks: [PaperRowMark] { Array(marks.prefix(Self.maxMarks)) }
@@ -148,14 +164,14 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             leadMark
             VStack(alignment: .leading, spacing: isReading ? Paper.Space.xs : 2) {
                 HStack(spacing: Paper.Space.s) {
-                    PaperRowTitleLine(placeShare: 0.4) {
+                    PaperRowTitleLine(placeShare: 0.4, wrapsTitle: titleLines > 1) {
                         PaperRowMatch.title(title, words: matchWords)
                             .appText(isReading ? .reading : .supporting)
                             .fontWeight(isUnread ? .semibold : .regular)
                             .foregroundStyle(availability == .available ? Paper.ink : Paper.secondary)
-                            .lineLimit(1)
+                            .lineLimit(titleLines)
                             .truncationMode(.tail)
-                        if let place {
+                        if let place, !placeOnDetail {
                             Text(place)
                                 .appText(.fine)
                                 .foregroundStyle(Paper.tertiary)
@@ -180,12 +196,19 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                         .layoutPriority(1)
                 }
                 if let detail {
-                    Text(detail)
-                        .appText(isReading ? .supporting : .fine)
-                        .foregroundStyle(Paper.secondary)
-                        .lineLimit(isReading ? 2 : 1)
-                        .truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if placeOnDetail, let place {
+                        PaperRowTitleLine(placeShare: 0.4) {
+                            detailLine(detail)
+                            Text(place)
+                                .appText(.fine)
+                                .foregroundStyle(Paper.secondary)
+                                .lineLimit(1)
+                                .padding(.horizontal, Paper.Space.xs)
+                                .background(Paper.wash, in: Capsule())
+                        }
+                    } else {
+                        detailLine(detail)
+                    }
                 }
                 footer
             }
@@ -200,11 +223,11 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         .background { surface }
         .overlay {
             if isDropTarget {
-                RoundedRectangle(cornerRadius: Paper.Radius.row)
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius)
                     .strokeBorder(Paper.accent, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
         .onHover { inside in
             // `motion.quick` in, no animation out.
             if inside {
@@ -219,8 +242,18 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    private func detailLine(_ detail: String) -> some View {
+        detailText(detail)
+            .appText(isReading ? .supporting : .fine)
+            .foregroundStyle(Paper.secondary)
+            .lineLimit(isReading ? 2 : 1)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var minHeight: CGFloat {
-        isReading || detail != nil ? Paper.Size.rowHeightTwoLine : Paper.Size.rowHeight
+        let metrics = Paper.Metrics.current
+        return isReading || detail != nil ? metrics.rowHeightTwoLine : metrics.rowHeight
     }
 
     /// A tree row's chevron (#8748): 10 wide, turned down when open, and room kept for it on a
@@ -261,9 +294,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                 .overlay(alignment: .leading) {
                     selectionBar.frame(width: 3)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+                .clipShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
         } else if isHovered {
-            RoundedRectangle(cornerRadius: Paper.Radius.row).fill(Paper.wash)
+            RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
         }
     }
 
@@ -290,7 +323,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         if let place { parts.append(place) }
         switch availability {
         case .available: break
-        case .offline(let machine): parts.append("machine \(machine) offline")
+        case .offline(let machine): parts.append(OfflineRowWords.spoken(machine: machine))
         case .folderMissing: parts.append("folder is missing")
         }
         if let trailingWords { parts.append(trailingWords) }
@@ -307,11 +340,11 @@ extension PaperRow where Footer == EmptyView {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil,
+         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
-                  trailingWords: trailingWords, lead: lead, trailing: trailing, footer: { EmptyView() })
+                  trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
 
@@ -343,11 +376,16 @@ extension PaperRow where Lead == PaperRowIcon, Trailing == PaperRowTime, Footer 
 /// the title takes the rest and is cut at its end (#936).
 private struct PaperRowTitleLine: Layout {
     let placeShare: CGFloat
+    var wrapsTitle = false
     var spacing: CGFloat = Paper.Space.s
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = place(in: proposal.width, subviews: subviews)
-        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        let height = zip(subviews, frames).enumerated().map { index, pair in
+            let (subview, width) = pair
+            let size: ProposedViewSize = wrapsTitle && index == 0 ? .init(width: width, height: nil) : .unspecified
+            return subview.sizeThatFits(size).height
+        }.max() ?? 0
         return CGSize(width: frames.reduce(0) { $0 + $1 } + (subviews.count > 1 ? spacing : 0), height: height)
     }
 
@@ -431,7 +469,7 @@ extension View {
 
 // MARK: - Group header
 
-/// A group header in a list (#8722): 28 pt, the `label` step, a chevron of 12 in the 16 pt lead
+/// A group header in a list (#8722): 28 pt (44 on iPhone and iPad, #9233), the `label` step, a chevron of 12 in the 16 pt lead
 /// column, the count on the right, sentence case. Projects in `ink`, folders and smart groups in
 /// `secondary`, Needs you in `tint.attention` (the only yellow header; it never folds). On hover,
 /// New Session (+) and the menu (…) take the count's place. Folded, its contents show on one line.
@@ -517,20 +555,21 @@ struct PaperGroupHeader<MenuItems: View>: View {
                 .fixedSize()
         }
         .padding(.horizontal, Paper.Space.s)
-        .frame(height: Paper.Size.rowHeight)
+        // A minimum, so a large text size makes the header grow and never cuts its words (#9233).
+        .frame(minHeight: Paper.Metrics.current.rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if isHovered {
-                RoundedRectangle(cornerRadius: Paper.Radius.row).fill(Paper.wash)
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
             }
         }
         .overlay {
             if isDropTarget {
-                RoundedRectangle(cornerRadius: Paper.Radius.row)
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius)
                     .strokeBorder(Paper.accent, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
         .onTapGesture { toggle() }
         .onHover { inside in
             if inside {
@@ -606,7 +645,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
         if isPinned { parts.append("pinned") }
         switch availability {
         case .available: break
-        case .offline(let machine): parts.append("machine \(machine) offline")
+        case .offline(let machine): parts.append(OfflineRowWords.spoken(machine: machine))
         case .folderMissing: parts.append("folder is missing")
         }
         if folds { parts.append(isExpanded ? "expanded" : "collapsed") }

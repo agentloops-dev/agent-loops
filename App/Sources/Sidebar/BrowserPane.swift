@@ -86,10 +86,9 @@ struct BrowserPane: View {
 /// What the pane says before it has been pointed anywhere.
 private struct Empty: View {
     let folder: String
-    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
-        ContentUnavailableView(sharpened ? InspectorWords.noPage : "Nothing loaded", icon: "globe",
+        ContentUnavailableView(InspectorWords.noPage, icon: "globe",
                                description: Text("Type an address above. If the agent started a server in \(folder), this is where to look at it."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
@@ -101,26 +100,12 @@ private struct Empty: View {
 private struct Failed: View {
     let message: String
     let retry: () -> Void
-    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
-        if sharpened {
-            // The approved failed read (#8748): a banner at the top, Try Again.
-            VStack(spacing: 0) {
-                InspectorFailed(what: "Could not load the page.", why: message, retry: retry)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Paper.ground)
-        } else {
-            plain
-        }
-    }
-
-    private var plain: some View {
-        ContentUnavailableView(message, icon: "exclamationmark.triangle") {
-            Button("Retry", action: retry)
-                .buttonStyle(.paper)
+        // The approved failed read (#8748): a banner at the top, Try Again.
+        VStack(spacing: 0) {
+            InspectorFailed(what: "Could not load the page.", why: message, retry: retry)
+            Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)

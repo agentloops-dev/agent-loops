@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/forgediff"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -294,46 +294,8 @@ func (g *RealGitLab) MRPage(ctx context.Context, project string, number int) (ma
 // listed with no hunks and the diff says it was cut.
 const diffLines = 5000
 
-// DiffLine is one line of a hunk: context, added or removed.
-type DiffLine struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-}
-
-// Hunk is one @@ block of a file's diff, as #1472's diff component takes it.
-type Hunk struct {
-	OldStart int        `json:"oldStart"`
-	NewStart int        `json:"newStart"`
-	Lines    []DiffLine `json:"lines"`
-}
-
-var hunkHead = regexp.MustCompile(`^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@`)
-
-// hunks reads a file's diff, as GitLab gives it: from its first @@ on.
-func hunks(diff string) []Hunk {
-	out := []Hunk{}
-	for _, line := range strings.Split(diff, "\n") {
-		if m := hunkHead.FindStringSubmatch(line); m != nil {
-			oldStart, _ := strconv.Atoi(m[1])
-			newStart, _ := strconv.Atoi(m[2])
-			out = append(out, Hunk{OldStart: oldStart, NewStart: newStart, Lines: []DiffLine{}})
-			continue
-		}
-		if len(out) == 0 || strings.HasPrefix(line, `\`) { // "\ No newline at end of file"
-			continue
-		}
-		h := &out[len(out)-1]
-		switch {
-		case strings.HasPrefix(line, "+"):
-			h.Lines = append(h.Lines, DiffLine{"added", line[1:]})
-		case strings.HasPrefix(line, "-"):
-			h.Lines = append(h.Lines, DiffLine{"removed", line[1:]})
-		case strings.HasPrefix(line, " "):
-			h.Lines = append(h.Lines, DiffLine{"context", line[1:]})
-		}
-	}
-	return out
-}
+type DiffLine = forgediff.Line
+type Hunk = forgediff.Hunk
 
 type fileDiff struct {
 	OldPath     string `json:"old_path"`
@@ -368,7 +330,7 @@ type parsedFile struct {
 }
 
 func parse(f fileDiff) parsedFile {
-	p := parsedFile{hunks: hunks(f.Diff)}
+	p := parsedFile{hunks: forgediff.Hunks(f.Diff)}
 	for _, h := range p.hunks {
 		p.lines += len(h.Lines)
 		for _, l := range h.Lines {

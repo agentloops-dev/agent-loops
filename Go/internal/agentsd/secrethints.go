@@ -116,6 +116,7 @@ func (d *Daemon) secretsHeld() []wire.MachineSecretHeld {
 		if op, ok := d.secretLastOp(n); ok {
 			h.LastOp = &wire.SecretLastOp{What: op.What, At: op.At, Agent: op.Agent}
 		}
+		h.UsedIn = d.secretUsedIn(n)
 		held = append(held, h)
 	}
 	return held

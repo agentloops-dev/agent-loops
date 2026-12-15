@@ -11,7 +11,7 @@ struct ControlPlanePage: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
 
-    private var row: DaemonAPI.ControlMachine? { model.controlPlaneHosts?.first { $0.id == host } }
+    private var row: DaemonAPI.ControlMachine? { model.controlPlaneHost(host) }
     private var title: String { ControlPlaneMachine.title(row, among: model.controlPlaneHosts ?? []) }
 
     var body: some View {
@@ -27,6 +27,14 @@ struct ControlPlanePage: View {
                     ControlCapacityFreshness()
                 }
                 ControlCapacityFigures(look: look)
+                if let row {
+                    if let provider = row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName {
+                        LabeledContent("Provider", value: provider)
+                    }
+                    if !row.ownLabels.isEmpty {
+                        LabeledContent("Labels", value: row.ownLabels.formatted())
+                    }
+                }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -171,6 +179,24 @@ struct ControlPlaneSection: View {
             }
         }
         .task(id: host) { await ControlCapacityFigures.follow(model) }
+    }
+}
+
+/// The sidebar row uses the same machine type as its destination.
+struct SidebarMachineRow: View {
+    @Environment(AppModel.self) private var model
+    let host: MachineRef
+    let open: () -> Void
+
+    var body: some View {
+        Group {
+            if model.showsControlPlanePage(host) {
+                ControlPlaneRow(host: host, open: open)
+            } else {
+                MachineRow(host: host, open: open)
+            }
+        }
+        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
     }
 }
 

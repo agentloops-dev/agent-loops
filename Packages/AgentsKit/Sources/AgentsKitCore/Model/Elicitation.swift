@@ -25,6 +25,8 @@ public struct ElicitationRequest: Codable, Hashable, Sendable, Identifiable {
     /// machine's browser. The form is one choice, Done or Can't do it; a client that shows
     /// the machine's browser adds Open the page. Nil for every other form.
     public var handOff: HandOff?
+    /// A workflow help request remains open after its session is archived.
+    public var keepOnArchive: Bool?
 
     /// One step on a page, handed to the person.
     public struct HandOff: Codable, Hashable, Sendable {
@@ -375,12 +377,16 @@ public struct ElicitationSchema: Codable, Hashable, Sendable {
             return true
         }
 
+        /// What the card's foot says while a required question has no answer (#9206). The
+        /// question is on the page above, so the foot does not say it again.
+        public static let answerNeeded = "Answer needed"
+
         /// Why this value will not do, or nil if it will.
         public func problem(with value: JSONValue?) -> String? {
             let missing = value == nil || value?.isNull == true
                 || (value?.stringValue?.isEmpty ?? false)
                 || (value?.arrayValue?.isEmpty ?? false)
-            if missing { return isRequired ? "\(title ?? name) is needed" : nil }
+            if missing { return isRequired ? Self.answerNeeded : nil }
             guard let value else { return nil }
             switch kind {
             case .string(let format, let minLength, let maxLength, let choices):

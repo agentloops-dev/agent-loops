@@ -17,9 +17,12 @@ struct RemoteWorkScene: View {
 
     var body: some View {
         NavigationStack {
-            WorkWindowPage(base: model, key: $key, showMain: { model.showMainScene() },
-                           showSession: { openWindow(id: PoppedChat.sceneID, value: $0) })
-                .paperGround()
+            if model.hasWorkProject {
+                WorkWindowPage(base: model, key: $key, showMain: { model.showMainScene() },
+                               showSession: { openWindow(id: PoppedChat.sceneID, value: $0) })
+                    .id(model.workLists.project?.id)
+                    .paperGround()
+            }
         }
         .background(Paper.ground)
         .onContinueUserActivity(OpenWorkWindow.activityType) { activity in
@@ -27,6 +30,7 @@ struct RemoteWorkScene: View {
         }
         // Restored on its own, with no main scene to start the link.
         .task { await model.connect() }
+        .onChange(of: model.shownWorkProject, initial: true) { model.syncWorkProject() }
         .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhase(phase, of: sceneID) }
     }
 }

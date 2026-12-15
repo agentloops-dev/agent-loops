@@ -15,8 +15,48 @@ extension RemoteModel {
     /// The project drawn: the one picked while it has a folder, else the first.
     var shownProject: ProjectWindowKey? { ProjectPick.shown(projectGroups, picked: pickedProject) }
 
+    /// Whether the view with no project shows (#9241): from All Projects, or as a new pairing
+    /// with more than one project has none picked yet.
+    var showsNoProject: Bool {
+        ProjectTitleMenu.showsNoProject(asked: allProjectsAsked, paired: !needsPairing, picked: pickedProject,
+                                        groups: projectGroups)
+    }
+
+    /// Widgets and Live Activities use the same project as the current scene.
+    var featuredProject: ProjectWindowKey? { showsNoProject ? nil : shownProject }
+
+    func syncLiveActivityProject() {
+        // On launch, wait for the folder list before deciding what the scene shows.
+        guard featuredProject != nil || showsNoProject || sessionsSnapshot == .ready else { return }
+        liveActivities.useProject(featuredProject)
+    }
+
+    /// The folder whose Project Settings… the title menu opens: the project in view's main one.
+    var shownProjectFolder: FolderKey? { shownProject?.group(in: projectGroups)?.main.key }
+
+    /// The project in view's name, for its title menu.
+    var shownProjectName: String? {
+        guard let group = shownProject?.group(in: projectGroups) else { return nil }
+        return projectName(of: group)
+    }
+
+    /// A project's name as the picker says it: the control plane's, else its folder's label.
+    func projectName(of group: SidebarProjects.Group) -> String {
+        ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { projectNames.name(of: $0) }
+            ?? SidebarProjects.label(group, projectName: nil) { hostLabel($0) }
+    }
+
+    /// Tab and rail counts use the same records as their lists, with no additional reads.
+    func projectBadges() -> [SectionRail.Section: SectionRail.Badge] {
+        SectionRail.projectBadges(work: work, folders: shownFolders.map(\.key), machines: machines,
+                                  smartRows: SidebarSmartRow.all,
+                                  machinesAvailable: machineRowsLive && !machinesReadFailed)
+    }
+
     func pickProject(_ key: ProjectWindowKey) {
+        allProjectsAsked = false
         guard pickedProject != key else { return }
+        workProjectReturn = nil
         pickedProject = key
         // store-bounds: not a store: one fixed key, the last pick
         WindowDefaults.store.set(key.stored, forKey: Self.pickedProjectKey)
@@ -43,7 +83,12 @@ extension RemoteModel {
     /// `presence/report`, and a host that scopes by it (`project.scope/1`) lists again for it.
     /// A host that does not sent every project's records already, and the sidebar shows one.
     func projectChanged() async {
+        syncLiveActivityProject()
         let project = ProjectPick.wireProject(shownProject)
+        defer {
+            if !Task.isCancelled { publishProjectAttention() }
+        }
+        if featuredProject == nil { publishProjectAttention() }
         guard project != sentProject else { return }
         let before = sentProject
         sentProject = project
@@ -54,6 +99,9 @@ extension RemoteModel {
         // The first project named after the first catch-up: what was read is every project's.
         guard before != nil else { return }
         if host(.mac, has: Capability.projectScope1) {
+            clearProjectAttention()
+            if let catchingUp { await catchingUp.value }
+            guard !Task.isCancelled else { return }
             work.notePoint(nil, of: .mac)
             await catchUp()
         }

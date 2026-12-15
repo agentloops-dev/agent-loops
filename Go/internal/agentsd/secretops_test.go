@@ -285,3 +285,89 @@ func TestUserSecretChanges(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// #9290: a read by a session whose folder is in a project adds the project to the secret's
+// list, once each and the first first; a session in no project adds none. The list is on the
+// machine's own secret's row and goes with the secret when it is removed. The file holds only
+// names and project ids.
+func TestSecretSaysWhichProjectsUsedIt(t *testing.T) {
+	setFor(t, &secretOpsBatch, time.Hour)
+	home := t.TempDir()
+	personalHomeFor(t, home)
+	must(t, os.MkdirAll(filepath.Join(home, ".agents"), 0o700))
+	d, _ := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	value := "projects-9290-QX8Z"
+	if err := d.saveSecret("API_TOKEN", value, false); err != nil {
+		t.Fatal(err)
+	}
+	shop, ops := wire.NewProjectID(), wire.NewProjectID()
+	in := func(project string) wire.UUID {
+		dir := t.TempDir()
+		if project != "" {
+			must(t, setFolderConfig(dir, "project", project))
+		}
+		return seeded(t, d, dir, nil).ID
+	}
+	a, b, c, none := in(shop), in(ops), in(shop), in("")
+	for _, agent := range []wire.UUID{a, b, c, none, a} {
+		d.secretRead(agent, "API_TOKEN", wire.SecretOperationUseFill, "example.com")
+	}
+	if got := d.secretUsedIn("API_TOKEN"); !slices.Equal(got, []string{shop, ops}) {
+		t.Fatalf("used in %v, want [%s %s]", got, shop, ops)
+	}
+	list, err := d.localSecretList()
+	must(t, err)
+	if len(list.Secrets) != 1 || !slices.Equal(list.Secrets[0].UsedIn, []string{shop, ops}) {
+		t.Fatalf("%+v", list.Secrets)
+	}
+	raw, err := os.ReadFile(d.secretProjectsPath())
+	must(t, err)
+	if strings.Contains(string(raw), value) || strings.Contains(string(raw), string(a)) {
+		t.Fatalf("the file holds a value or a session: %s", raw)
+	}
+	d.secretChanged("", "API_TOKEN", wire.SecretOperationWhatRemoved, false)
+	if got := d.secretUsedIn("API_TOKEN"); got != nil {
+		t.Fatalf("a removed secret's list stays: %v", got)
+	}
+}
+
+// #9495: a secret that secret-ops.json drops as one of its oldest keeps its "Used in" list
+// while this machine holds it; a list of a secret it does not hold goes at the next save.
+func TestSecretKeepsItsProjectsWhenItsLastOpGoes(t *testing.T) {
+	setFor(t, &secretOpsBatch, time.Hour)
+	home := t.TempDir()
+	personalHomeFor(t, home)
+	must(t, os.MkdirAll(filepath.Join(home, ".agents"), 0o700))
+	d, _ := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	must(t, d.saveSecret("OLD_TOKEN", "projects-9495-A1", false))
+	must(t, d.saveSecret("NEW_TOKEN", "projects-9495-B2", false))
+	shop, ops := wire.NewProjectID(), wire.NewProjectID()
+	in := func(project string) wire.UUID {
+		dir := t.TempDir()
+		must(t, setFolderConfig(dir, "project", project))
+		return seeded(t, d, dir, nil).ID
+	}
+	d.secretRead(in(shop), "OLD_TOKEN", wire.SecretOperationUseFill, "example.com")
+	// What trimOldest does to the oldest past secretOpsMost; and a list of a name not held.
+	d.secretOps.mu.Lock()
+	delete(d.secretOpsLocked(), "OLD_TOKEN")
+	d.secretProjectsLocked()["GONE_TOKEN"] = []string{shop}
+	d.secretOps.mu.Unlock()
+	d.secretRead(in(ops), "NEW_TOKEN", wire.SecretOperationUseFill, "example.com")
+	if got := d.secretUsedIn("OLD_TOKEN"); !slices.Equal(got, []string{shop}) {
+		t.Fatalf("OLD_TOKEN used in %v, want [%s]", got, shop)
+	}
+	if got := d.secretUsedIn("NEW_TOKEN"); !slices.Equal(got, []string{ops}) {
+		t.Fatalf("NEW_TOKEN used in %v, want [%s]", got, ops)
+	}
+	if got := d.secretUsedIn("GONE_TOKEN"); got != nil {
+		t.Fatalf("a secret not held keeps its list: %v", got)
+	}
+	raw, err := os.ReadFile(d.secretProjectsPath())
+	must(t, err)
+	if !strings.Contains(string(raw), "OLD_TOKEN") || strings.Contains(string(raw), "GONE_TOKEN") {
+		t.Fatalf("file: %s", raw)
+	}
+}

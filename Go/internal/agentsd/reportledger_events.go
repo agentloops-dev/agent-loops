@@ -78,6 +78,14 @@ func eventFolder(e wire.Event) string {
 	return filepath.Base(f)
 }
 
+// eventProject is the project of an event's folder, or "" (#9460).
+func eventProject(e wire.Event) string {
+	if e.Scope.Folder == nil {
+		return ""
+	}
+	return projectOfFolderURL(e.Scope.Folder.Value)
+}
+
 // countReportEvents adds the events logged since the last count to their hours.
 func (d *Daemon) countReportEvents() {
 	d.reportMu.Lock()
@@ -108,7 +116,7 @@ func (d *Daemon) countReportEvents() {
 	for _, a := range adds {
 		if a.hour >= oldest {
 			// What the agents did is counted by folder, not by route.
-			d.addReportLocked(a.folder, a.runtime, a.workflow, "", a.hour, wire.UsageRollupRow{Counts: a.counts})
+			d.addReportLocked(a.folder, a.runtime, a.workflow, "", a.hour, rowForProject(wire.UsageRollupRow{Counts: a.counts}, a.project))
 		}
 	}
 	d.reportLocked().EventsSeen = last
@@ -120,6 +128,8 @@ func (d *Daemon) countReportEvents() {
 type reportEventAdd struct {
 	folder, runtime, workflow, hour string
 	counts                          *wire.ReportCounts
+	// project is the folder's project, or "" (#9460).
+	project string
 }
 
 // reportEventsAfter is the events in the log after position seen, or every event when the
@@ -155,7 +165,7 @@ func (d *Daemon) reportEventAddOfAgent(e wire.Event) reportEventAdd {
 			c.WorkflowFailures = 1
 		}
 	}
-	return reportEventAdd{eventFolder(e), e.Details["runtime"], workflow, utcHour(e.At.Time()), c}
+	return reportEventAdd{eventFolder(e), e.Details["runtime"], workflow, utcHour(e.At.Time()), c, eventProject(e)}
 }
 
 // reportEventAddOfWorkflowRan is the counts of a workflow.ran event.
@@ -166,7 +176,7 @@ func (d *Daemon) reportEventAddOfWorkflowRan(e wire.Event) reportEventAdd {
 	if a := d.Store.Agent(wire.UUID(e.Details["agent"])); a != nil {
 		runtime = a.RuntimeID
 	}
-	return reportEventAdd{eventFolder(e), runtime, e.Details["workflow"], utcHour(e.At.Time()), c}
+	return reportEventAdd{eventFolder(e), runtime, e.Details["workflow"], utcHour(e.At.Time()), c, eventProject(e)}
 }
 
 // reportEventAddOfPR is the counts of a pr.opened or pr.merged event, when its branch is an
@@ -203,7 +213,7 @@ func (d *Daemon) reportEventAddOfPR(e wire.Event, branches *map[string]*wire.Age
 			c.MergeSeconds = took.Seconds()
 		}
 	}
-	return reportEventAdd{reportFolder(a), a.RuntimeID, reportWorkflow(a), utcHour(at), c}, true
+	return reportEventAdd{reportFolder(a), a.RuntimeID, reportWorkflow(a), utcHour(at), c, reportProject(a)}, true
 }
 
 // agentBranches is each branch an agent here works in, the newest agent's.

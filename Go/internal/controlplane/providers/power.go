@@ -75,7 +75,7 @@ func powerClass(state string) int {
 
 // see applies what was seen of one machine: class c. The first class seen is no change.
 // It gives the change it added, if any.
-func (r *powerRecord) see(workspace string, c int, at time.Time) *wire.MachinePowerChange {
+func (r *powerRecord) see(workspace string, c int, at time.Time, by *string) *wire.MachinePowerChange {
 	if c == 0 {
 		return nil
 	}
@@ -92,7 +92,7 @@ func (r *powerRecord) see(workspace string, c int, at time.Time) *wire.MachinePo
 			t = "stopped"
 		}
 		r.Next++
-		change := wire.MachinePowerChange{Key: r.Next, Type: t}
+		change := wire.MachinePowerChange{Key: r.Next, Type: t, By: by}
 		m.Changes = append(m.Changes, change)
 		if len(m.Changes) > powerChangesMost {
 			m.Changes = slices.Clone(m.Changes[len(m.Changes)-powerChangesMost:])
@@ -103,11 +103,23 @@ func (r *powerRecord) see(workspace string, c int, at time.Time) *wire.MachinePo
 	return added
 }
 
-func (r *powerRecord) observe(workspace string, c int, at time.Time) *wire.MachinePowerChange {
-	if r.Machines[workspace].ignoresList(at) {
-		return nil
+func (r *powerRecord) observe(workspace string, c int, at time.Time) {
+	m := r.Machines[workspace]
+	// A provider can accept Stop before its inventory shows the machine down.
+	// Keep the person's change while the list catches up, including after a restart.
+	if m.PendingUntil != nil && m.Class == c && m.personStop() && !at.Before(m.At) {
+		m.At, m.PendingUntil = at, nil
+		r.Machines[workspace] = m
+		return
 	}
-	return r.see(workspace, c, at)
+	if m.ignoresList(at) {
+		return
+	}
+	r.see(workspace, c, at, nil)
+}
+
+func (m machinePower) personStop() bool {
+	return len(m.Changes) > 0 && deref(m.Changes[len(m.Changes)-1].By) == "person"
 }
 
 func (m machinePower) ignoresList(at time.Time) bool {
@@ -192,24 +204,25 @@ func (p *Providers) seePower(provider string, listed []MachineInfo, at time.Time
 
 // callPower is a start or stop call's change: the machine's state as the provider's last list
 // said it, then the call's class. It gives the key of the change the call made, or 0 for none.
-func (p *Providers) callPower(provider, workspace string, c int) int64 {
+func (p *Providers) callPower(provider, workspace string, c int, by *string) int64 {
 	var made int64
 	before, listedAt := p.listedStateAt(provider, workspace)
 	now := time.Now()
 	err := p.powerUpdate(provider, func(r *powerRecord) bool {
 		made = 0
-		out := false
+		prior, known := r.Machines[workspace]
 		if before != "" {
-			out = r.observe(workspace, powerClass(before), listedAt) != nil
+			r.observe(workspace, powerClass(before), listedAt)
 		}
-		if added := r.see(workspace, c, now); added != nil {
-			made, out = added.Key, true
+		if added := r.see(workspace, c, now, by); added != nil {
+			made = added.Key
 			m := r.Machines[workspace]
 			deadline := now.Add(p.timing.Calls.Long)
 			m.PendingUntil = &deadline
 			r.Machines[workspace] = m
 		}
-		return out
+		current := r.Machines[workspace]
+		return !known || prior.Class != current.Class || !prior.At.Equal(current.At)
 	})
 	if err != nil {
 		p.log("workspace: could not keep the power change of " + workspace + " at " + provider + ": " + errorWords(err))
@@ -230,11 +243,23 @@ func (p *Providers) finishPower(provider, workspace string, key int64, refused b
 		if !ok || len(m.Changes) == 0 || m.Changes[len(m.Changes)-1].Key != key {
 			return false
 		}
+		if refused && m.personStop() {
+			select {
+			case <-p.done:
+				// The provider might still finish the stop. Keep its source and let
+				// the next control plane check the state.
+				return false
+			default:
+			}
+		}
 		if refused {
 			m.Changes = m.Changes[:len(m.Changes)-1]
 			m.Class = -m.Class
 		}
-		m.At, m.PendingUntil = at, nil
+		if refused || !m.personStop() {
+			m.PendingUntil = nil
+		}
+		m.At = at
 		r.Machines[workspace] = m
 		return true
 	})

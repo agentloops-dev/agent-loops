@@ -32,7 +32,6 @@ when any has changed, land them on one small pull request. Nothing else.
    and 7), with no issue of its own: move into a worktree of your own with `move_worktree`,
    commit `agentloops.dev: the figures on <date> (#6830)`, ending with the line
    `mac: by design (agentloops.dev is not a client), remote: by design (agentloops.dev is not a client), web: by design (agentloops.dev is not a client)`,
-   lease `ci`, push, release it, and open the pull request with
-   `Approval: not needed (no new screen, control or layout: the figures only)` in its body.
+   lease `ci`, push, release it, and open the pull request.
    Turn on squash auto-merge with `commit_trailers` and `scripts/automerge.sh`, request no
    review, and wait for it to merge. On a conflict, `git merge origin/main` and push again.

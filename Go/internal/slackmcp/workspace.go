@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/slack-go/slack"
+	"github.com/coder/chat/adapters/slack/slackapi"
 )
 
 // The Slack workspace the server speaks for (#1351): one Slack app, installed there, with a
@@ -30,7 +30,7 @@ type Workspace struct {
 	APIURL string
 
 	once     sync.Once
-	api      *slack.Client
+	api      *slackapi.Client
 	selfMu   sync.Mutex
 	self     *self
 	peopleMu sync.Mutex
@@ -57,16 +57,15 @@ func (w *Workspace) Connected() bool {
 }
 
 // client is the Web API client, or ErrNotConnected.
-func (w *Workspace) client() (*slack.Client, error) {
+func (w *Workspace) client() (*slackapi.Client, error) {
 	if !w.Connected() {
 		return nil, ErrNotConnected
 	}
 	w.once.Do(func() {
-		options := []slack.Option{slack.OptionAppLevelToken(strings.TrimSpace(w.AppToken))}
-		if w.APIURL != "" {
-			options = append(options, slack.OptionAPIURL(w.APIURL))
-		}
-		w.api = slack.New(strings.TrimSpace(w.BotToken), options...)
+		w.api = slackapi.New(slackapi.Options{
+			Token: strings.TrimSpace(w.BotToken), BaseURL: w.APIURL,
+			RetryPolicy: slackapi.RetryPolicy{MaxAttempts: 1},
+		})
 	})
 	return w.api, nil
 }
@@ -82,8 +81,11 @@ func (w *Workspace) whoami(ctx context.Context) (self, error) {
 	if err != nil {
 		return self{}, err
 	}
-	r, err := api.AuthTestContext(ctx)
-	if err != nil {
+	var r struct {
+		slackapi.AuthTestResponse
+		User string `json:"user"`
+	}
+	if err := api.Call(ctx, "auth.test", nil, &r); err != nil {
 		return self{}, said(err)
 	}
 	w.self = &self{team: r.TeamID, user: r.UserID, name: r.User, url: r.URL}
@@ -105,7 +107,7 @@ func (w *Workspace) personOf(ctx context.Context, user string) person {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	u, err := api.GetUserInfoContext(ctx, user)
+	u, err := api.UserInfo(ctx, slackapi.UserInfoRequest{User: user})
 	if err != nil {
 		return person{}
 	}
@@ -141,25 +143,25 @@ func (w *Workspace) sender(ctx context.Context, team, user string) map[string]an
 
 // said is a Slack error in words that say what to do; never a token.
 func said(err error) error {
-	var limited *slack.RateLimitedError
+	var limited *slackapi.RateLimited
 	if errors.As(err, &limited) {
 		return fmt.Errorf("slack: rate limited; try again in %s", limited.RetryAfter.Round(time.Second))
 	}
-	var e slack.SlackErrorResponse
+	var e *slackapi.APIError
 	if !errors.As(err, &e) {
 		return fmt.Errorf("slack: %w", err)
 	}
-	switch e.Err {
+	switch e.Code {
 	case "not_authed", "invalid_auth", "account_inactive", "token_revoked", "token_expired":
-		return fmt.Errorf("slack: the bot token is not valid (%s): set SLACK_BOT_TOKEN again", e.Err)
+		return fmt.Errorf("slack: the bot token is not valid (%s): set SLACK_BOT_TOKEN again", e.Code)
 	case "missing_scope":
-		return fmt.Errorf("slack: the app is missing the scope %s; add it under OAuth & Permissions and reinstall the app", e.Needed)
+		return fmt.Errorf("slack: the app is missing the scope %s; add it under OAuth & Permissions and reinstall the app", e.Detail)
 	case "channel_not_found":
 		return fmt.Errorf("slack: no such channel, or the bot cannot see it: list_conversations lists the ones it is in")
 	case "not_in_channel":
 		return fmt.Errorf("slack: the bot is not in that channel: invite it with /invite @<the app>")
 	case "thread_not_found", "message_not_found":
-		return fmt.Errorf("slack: no such message in that channel (%s)", e.Err)
+		return fmt.Errorf("slack: no such message in that channel (%s)", e.Code)
 	}
-	return fmt.Errorf("slack: %s", e.Err)
+	return fmt.Errorf("slack: %s", e.Code)
 }

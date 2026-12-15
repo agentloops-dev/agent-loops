@@ -260,7 +260,7 @@ func TestStartSessionOnAutoStartsWhereTheControlPlanePicks(t *testing.T) {
 
 // start_session with machine "auto" and os (#8196): the os goes to the control plane in its
 // one form (macos is darwin), a pick whose os does not match (an older control plane) is
-// refused, Auto's noOS words refuse, and os without machine auto is refused before any ask.
+// refused, and a named machine must match the requested OS.
 func TestStartSessionOnAutoWithOS(t *testing.T) {
 	t.Parallel()
 
@@ -278,6 +278,10 @@ func TestStartSessionOnAutoWithOS(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch call.Method {
+		case machinesForAgent:
+			return json.Marshal(wire.AgentMachines{Hosts: []wire.AgentMachinesHost{
+				{Name: "Mac mini", Platform: new("macOS arm64"), State: "online"},
+			}})
 		case "machines/previewStart":
 			var r wire.AutoMachineRequest
 			mustUnmarshal(t, b, &r)
@@ -285,7 +289,9 @@ func TestStartSessionOnAutoWithOS(t *testing.T) {
 			return json.Marshal(pick)
 		case "machines/projectFolders":
 			return json.Marshal(wire.ProjectFolders{Machines: []wire.ProjectMachineFolders{
-				{Machine: "h-mini", MachineName: "Mac mini", Folders: []string{"/home/me/app"}}}})
+				{Machine: "h-mini", MachineName: "Mac mini", Folders: []string{"/home/me/app"}},
+				{Machine: "h-pc", MachineName: "Windows PC", Folders: []string{"/home/me/app"}},
+			}})
 		case "machines/startSession":
 			starts++
 			return json.RawMessage(`"11111111-2222-3333-4444-555555555555"`), nil
@@ -300,6 +306,8 @@ func TestStartSessionOnAutoWithOS(t *testing.T) {
 		return wire.AutoMachinePick{Machine: &ref, MachineName: &name, Tier: &tier, Text: &text, Os: os}
 	}
 	darwin := wire.MachineOS(wire.OSDarwin)
+	full := picked(&darwin)
+	full.Tier = new(wire.CapacityLevelFull)
 	noOS, noOSText := wire.AutoMachineNoneNoOS, "No Windows machine has this project. The machines that have it run macOS only."
 	for i, tc := range []struct {
 		pick    wire.AutoMachinePick
@@ -311,8 +319,10 @@ func TestStartSessionOnAutoWithOS(t *testing.T) {
 		{picked(&darwin), "auto", "macos", "Auto chose Mac mini: least busy. Started ", false},
 		{picked(nil), "auto", "linux", "Nothing was started: this control plane cannot pick a machine by OS yet.", true},
 		{wire.AutoMachinePick{None: &noOS, Text: &noOSText}, "auto", "windows", "Nothing was started: " + noOSText, true},
-		{picked(&darwin), "Mac mini", "darwin", "Nothing was started: os goes with machine auto only", true},
-		{picked(&darwin), "", "darwin", "Nothing was started: os goes with machine auto only", true},
+		{picked(&darwin), "Mac mini", "darwin", "Started ", false},
+		{picked(&darwin), "Mac mini", "linux", "Nothing was started: Mac mini does not report linux as its OS.", true},
+		{picked(&darwin), "", "darwin", "Auto chose Mac mini: least busy. Started ", false},
+		{full, "", "macos", "Nothing was started: capacity full", true},
 		{picked(&darwin), "auto", "beos", "Nothing was started: \"beos\" is not an OS Auto knows.", true},
 	} {
 		mu.Lock()
@@ -328,11 +338,37 @@ func TestStartSessionOnAutoWithOS(t *testing.T) {
 		}
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if len(asked) != 3 || asked[0].Os == nil || *asked[0].Os != wire.OSDarwin || *asked[1].Os != wire.OSLinux {
+	if len(asked) != 5 || asked[0].Os == nil || *asked[0].Os != wire.OSDarwin || *asked[1].Os != wire.OSLinux {
 		t.Fatalf("%+v", asked)
 	}
-	if starts != 1 {
+	if starts != 3 {
 		t.Fatalf("started %d", starts)
+	}
+	pick = wire.AutoMachinePick{None: &noOS, Text: &noOSText}
+	mu.Unlock()
+
+	issue := wire.ForgeItem{Title: "Requires Windows", Labels: []wire.ForgeLabel{{Name: "os:windows"}, {Name: "linux-ok"}}}
+	if id, _, err := d.autopilotStartLane(t.Context(), dir, issue); id != nil || err == nil || !strings.Contains(err.Error(), noOSText) {
+		t.Fatalf("required OS unavailable: id %v, error %v", id, err)
+	}
+
+	mu.Lock()
+	pick = picked(new(wire.MachineOS(wire.OSWindows)))
+	pick.Machine = new(wire.MachineRef("h-pc"))
+	pick.MachineName = new("Windows PC")
+	mu.Unlock()
+	if id, machine, err := d.autopilotStartLane(t.Context(), dir, issue); id == nil || machine != "Windows PC" || err != nil {
+		t.Fatalf("required OS available: id %v, machine %q, error %v", id, machine, err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, request := range asked[5:] {
+		if request.Os == nil || *request.Os != wire.OSWindows {
+			t.Fatalf("Autopilot picked without requiring Windows: %+v", request)
+		}
+	}
+	if len(asked) != 7 || starts != 4 {
+		t.Fatalf("asked %d times and started %d times", len(asked), starts)
 	}
 }

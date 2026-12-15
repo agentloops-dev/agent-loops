@@ -15,7 +15,7 @@ import { describe } from "../model/errors";
 import { boardChoices, boardName, withBoard, type WorkProject } from "../model/work";
 import { boards, forgeFolders, forgeHosts, loadBoards } from "../model/workLists";
 import {
-  Axis, bandGutter, bandRuleY, blockHeight, blockWords, cardRow, chipWidth, chipWords, priorityBand, colourIndex, epicCount, epicRows, errorWords, forWhiteText, hexOf, hit,
+  Axis, bandGutter, bandRuleY, blockHeight, blockWords, cardRow, chipWidth, chipWords, colourIndex, epicCount, epicRows, errorWords, forWhiteText, hexOf, hit,
   keepForecasts, groupingTitle, planningBands, timelineGroupings, type TimelineGrouping, planningGroups, planningLayout, markWidth, mergeTimelines, nextInRow, noEpicsWords, noMachine, noProject, noProjectTitle, overlapping, lateAfter, Readers,
   packSpan, rangeSpan, rangeTitle, rangeWindow, reach, rgbOf, rowCount, rowGap, rowTop, sessionNodes, showTheWeek, startedBySessions,
   timelineLines, timelineRanges, timelineShows, titleWords, titleY, workingNow, zoomed, type Interval, type TimelineBand, type TimelineLine, type TimelineRange,
@@ -522,7 +522,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: gr
                       <span class="work-row-main">
                         <span class="timeline-list-head">
                           <span class="title strong">{line.title}</span>
-                          <PriorityChip priority={line.priority} />
+                          <PriorityChip priority={line.priority} priorityName={line.priorityName} />
                         </span>
                         <span class={`quiet small${line.how.how === "waits" ? " waits" : ""}`}>{line2}</span>
                       </span>
@@ -546,7 +546,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: gr
  * lines (Alex, 2026-11-10): the title; the label chips, where the wire has them; the prediction. */
 function Card({ hover, timeline: t, now, right }: { hover: Hover; timeline: Timeline; now: number; right: number }) {
   const row = cardRow(hover.line, t, now);
-  const labels = shownLabels(row.labels, false);
+  const labels = shownLabels(row.labels, false, row.priority);
   return (
     <div class="timeline-card" style={hover.x + 14 + 370 > right
       ? { left: `${hover.x - 14}px`, transform: "translateX(-100%)", top: `${hover.y + axisHeight + 14}px` }
@@ -555,10 +555,10 @@ function Card({ hover, timeline: t, now, right }: { hover: Hover; timeline: Time
         <div class="timeline-card-title">
           <StateIcon kind="issue" state={row.state} size={14} /><span class="strong">{row.title}</span>
         </div>
-        {(labels.length > 0 || row.priority) && (
+        {(labels.length > 0 || row.priority || row.priorityName) && (
           <div class="work-chips">
             {/* The priority chip first (#6089). */}
-            <PriorityChip priority={row.priority} />
+            <PriorityChip priority={row.priority} priorityName={row.priorityName} />
             {labels.slice(0, 3).map((l) => <LabelChip key={l.name} label={l} />)}
             {labels.length > 3 && <span class="work-chips-more quiet small">+{labels.length - 3}</span>}
           </div>
@@ -569,13 +569,10 @@ function Card({ hover, timeline: t, now, right }: { hover: Hover; timeline: Time
   );
 }
 
-/** A band's class for its tint (#6089): High the failure's red, Medium the warning's orange, the rest plain. */
-const bandClass = (band: number) => ["high", "medium", "none", "low"][band] ?? "none";
-
 /** What a screen reader says after an epic's title (#6089): ", priority high" or nothing. */
 function spokenChip(l: TimelineLine): string {
   const chip = chipWords(l);
-  return chip ? `, priority ${chip.toLowerCase()}` : "";
+  return chip ? `, priority ${chip}` : "";
 }
 
 /** What one frame of the plot draws: the window, and a screen on each side of it. */
@@ -693,7 +690,7 @@ class Drawing {
   chip(words: string, l: TimelineLine, x: number, y: number) {
     const w = chipWidth(words, measure);
     return (
-      <g class={`timeline-chip is-${bandClass(priorityBand(l))}`}>
+      <g class={`timeline-chip is-${l.priority ?? "none"}`}>
         <rect x={x} y={y - 8} width={w} height={16} rx={8} />
         <text x={x + w / 2} y={y} dy="0.35em" text-anchor="middle">{words}</text>
       </g>

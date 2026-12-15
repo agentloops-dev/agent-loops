@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the Mac window's detail column shows (#5784): the page the sidebar picked, and for
-/// Work and Docs the place in them, so one history goes along every page, as Finder's and
+/// Work, Docs and Messages the place in them, so one history goes along every page, as Finder's and
 /// Safari's Back and Forward do.
 public struct PagePlace: Hashable, Sendable {
     public var item: SidebarItem
@@ -9,11 +9,14 @@ public struct PagePlace: Hashable, Sendable {
     public var work: WorkPlace?
     /// Docs' place, while `item` is Docs.
     public var docs: DocsPlace?
+    /// The conversation open, while `item` is Messages (#9471); nil for its list.
+    public var conversation: String?
 
-    public init(item: SidebarItem, work: WorkPlace? = nil, docs: DocsPlace? = nil) {
+    public init(item: SidebarItem, work: WorkPlace? = nil, docs: DocsPlace? = nil, conversation: String? = nil) {
         self.item = item
         if case .work = item { self.work = work }
         if item == .docs { self.docs = docs }
+        if item == .messages { self.conversation = conversation }
     }
 }
 

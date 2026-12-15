@@ -10,10 +10,8 @@ import UIKit
 /// The theme is paper, version 2 (`specs/4926-paper-v2/spec.md`). Most of what this app
 /// shows is prose — a report, a transcript, a document an agent is writing — so the ground
 /// is warm near-white rather than pure white, the ink is a deep charcoal (17:1) rather than
-/// pure black, and a list is rows under rules rather than a stack of glass cards. Lines, not
-/// shading: a rule sets things apart, nothing on the page casts a shadow, and only what
-/// floats over it (a menu, the prompt bar, a toast, a sheet) has a short one. Flat, with
-/// light greys one small step from the page, and no gradients.
+/// pure black, and a list is rows under rules rather than a stack of glass cards.
+/// Fills and rules set surfaces apart. A scrim dims the page below a modal surface.
 ///
 /// `StateTint` still owns the three state colours and `TextStep` the sizes. This owns
 /// everything else a surface is drawn in, so no view picks a background of its own.
@@ -78,6 +76,11 @@ enum Paper {
     static let lineVouched = Color(light: 0xA9D3BB, dark: 0x36614D)
     static let lineFailure = Color(light: 0xEEB0B3, dark: 0x6B3A3D)
 
+    static let priorityUrgent = Color(light: 0x8C2354, dark: 0xF0A0C5)
+    static let linePriorityUrgent = Color(light: 0xD9A1BA, dark: 0x79445E)
+    static let priorityLowest = Color(light: 0x426172, dark: 0xA5BDCA)
+    static let linePriorityLowest = Color(light: 0xB5C5CE, dark: 0x455B67)
+
     /// An item's state on its forge, in GitHub's own colours (`specs/4328-work-look/parts.md`,
     /// `design/tokens.json`'s `color.forge`): the forge's state, not the app's, which is
     /// `StateTint`'s. Work draws them; the glyph or the words always go with the colour.
@@ -137,6 +140,8 @@ enum Paper {
         static let bar: CGFloat = 2
         static let code: CGFloat = 5
         static let row: CGFloat = 6
+        /// A row and the rail's chosen item on iPhone and iPad (#9123).
+        static let rowTouch: CGFloat = 10
         static let control: CGFloat = 7
         static let card: CGFloat = 10
         static let floating: CGFloat = 16
@@ -160,6 +165,10 @@ enum Paper {
         static let xxl: CGFloat = 24
         /// Around an empty state; the edge of a wide page.
         static let xxxl: CGFloat = 32
+        /// A page's edge to its content on a compact width (iPhone; iPad in Slide Over or a third), #9123.
+        static let page: CGFloat = 16
+        /// A page's edge to its content on iPad at a regular width (#9123).
+        static let pageRegular: CGFloat = 20
     }
 
     /// A sidebar row's one metric set (#8613), from the Space steps: a session's, a request's
@@ -203,6 +212,32 @@ enum Paper {
         static let sidebarWidthMax: CGFloat = 360
         /// The widest a transcript, a doc or a page's column gets.
         static let readingWidth: CGFloat = 760
+        /// The widest a toolbar button's words get, as Back's place name (#9475).
+        static let toolbarLabelWidthMax: CGFloat = 160
+
+        // iPhone and iPad (#9123, #9126): the touch sizes. The Mac uses the sizes above.
+        /// A one-line row, and a two-line row (a session, #8914).
+        static let rowHeightTouch: CGFloat = 44
+        static let rowHeightTwoLineTouch: CGFloat = 60
+        /// The section rail on iPad, and its buttons.
+        static let railWidthTouch: CGFloat = 72
+        static let railItemWidthTouch: CGFloat = 60
+        static let railItemHeightTouch: CGFloat = 56
+        /// The least hit area of a control, both ways (Apple's 44 pt).
+        static let hit: CGFloat = 44
+        /// A card's or a sheet's button, and a small one (its hit area stays `hit`).
+        static let buttonTouch: CGFloat = 44
+        static let buttonTouchSmall: CGFloat = 32
+        /// A pill: model, level, Charge to, Reach (its hit area stays `hit`).
+        static let pillTouch: CGFloat = 28
+        /// The section's list column on iPad.
+        static let listWidthTouch: CGFloat = 320
+        /// The narrowest the chat gets on iPad before the list hides.
+        static let chatWidthMinTouch: CGFloat = 380
+        /// The narrowest the chat and the inspector each get before the inspector opens over the chat,
+        /// and the inspector's width over the chat.
+        static let inspectorWidthMinTouch: CGFloat = 320
+        static let inspectorOverlayWidthTouch: CGFloat = 360
     }
 
     /// Motion (#8719): few and short, no bounce. Sheets, popovers and the inspector use the
@@ -215,28 +250,6 @@ enum Paper {
         static let standard = Animation.easeInOut(duration: 0.2)
     }
 
-    /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have
-    /// none, only a rule. The ink's colour in the light, black in the dark.
-    struct Shadow {
-        let color: Color
-        let radius: CGFloat
-        let y: CGFloat
-
-        /// Menus, the prompt bar, toasts: `0 4px 12px`, 10% light and 40% dark.
-        static let floating = Shadow(color: Color(light: 0x1A1918, dark: 0x000000, lightAlpha: 0.10, darkAlpha: 0.40),
-                                     blur: 12, y: 4)
-        /// Sheets and dialogs, over a dimmed page: `0 12px 32px`, 18% light and 55% dark.
-        static let sheet = Shadow(color: Color(light: 0x1A1918, dark: 0x000000, lightAlpha: 0.18, darkAlpha: 0.55),
-                                  blur: 32, y: 12)
-
-        /// A CSS blur is twice SwiftUI's radius.
-        init(color: Color, blur: CGFloat, y: CGFloat) {
-            self.color = color
-            radius = blur / 2
-            self.y = y
-        }
-    }
-
     /// Keyboard focus: a ring in the accent, `gap` from the control.
     enum Focus {
         static let width: CGFloat = 2
@@ -244,10 +257,67 @@ enum Paper {
     }
 }
 
-extension View {
-    /// One of Paper's shadows, for what floats.
-    func paperShadow(_ shadow: Paper.Shadow) -> some View {
-        self.shadow(color: shadow.color, radius: shadow.radius, y: shadow.y) // design-token-ignore shadow: This applies the Paper shadow token.
+extension Paper {
+    /// The sizes that one kind of screen draws (#9233, `docs/reference/design-system.md`, "Touch
+    /// sizes"): `pointer` on the Mac, `touch` on iPhone and iPad. Shared views read `current`, so
+    /// one view has the Mac's sizes on the Mac and the `-touch` tokens on the Remote.
+    struct Metrics: Equatable, Sendable {
+        /// A one-line row, and a two-line row (a session, #8914).
+        var rowHeight: CGFloat
+        var rowHeightTwoLine: CGFloat
+        /// A row's and a group header's corners.
+        var rowRadius: CGFloat
+        /// A pill: model, level, Charge to, Reach. Nil: its words and padding give its height.
+        var pillHeight: CGFloat?
+        /// A paper button: regular, small (in a row, a table, a strip) and large.
+        var buttonHeight: CGFloat
+        var buttonHeightSmall: CGFloat
+        var buttonHeightLarge: CGFloat
+        /// An icon button: regular (on its own) and small (in a row).
+        var iconButton: CGFloat
+        var iconButtonSmall: CGFloat
+        /// The least hit area round a control, both ways. Nil: the control's own size (the
+        /// Mac is clicked, and its controls are at least 20).
+        var hit: CGFloat?
+
+        /// The Mac.
+        static let pointer = Metrics(
+            rowHeight: Size.rowHeight, rowHeightTwoLine: Size.rowHeightTwoLine, rowRadius: Radius.row,
+            pillHeight: nil, buttonHeight: 24, buttonHeightSmall: 20, buttonHeightLarge: 28,
+            iconButton: 28, iconButtonSmall: 24, hit: nil)
+
+        /// iPhone and iPad (#9123): a small button and a pill keep a 44 hit area round them.
+        static let touch = Metrics(
+            rowHeight: Size.rowHeightTouch, rowHeightTwoLine: Size.rowHeightTwoLineTouch, rowRadius: Radius.rowTouch,
+            pillHeight: Size.pillTouch, buttonHeight: Size.buttonTouch, buttonHeightSmall: Size.buttonTouchSmall,
+            buttonHeightLarge: Size.buttonTouch, iconButton: Size.buttonTouch, iconButtonSmall: Size.buttonTouchSmall,
+            hit: Size.hit)
+
+        /// This platform's sizes.
+        static var current: Metrics {
+            #if os(iOS)
+            touch
+            #else
+            pointer
+            #endif
+        }
+
+        /// A paper button's height at a control size.
+        func buttonHeight(for size: ControlSize) -> CGFloat {
+            switch size {
+            case .mini, .small: buttonHeightSmall
+            case .large, .extraLarge: buttonHeightLarge
+            default: buttonHeight
+            }
+        }
+
+        /// An icon button's side at a control size.
+        func iconButton(for size: ControlSize) -> CGFloat {
+            switch size {
+            case .mini, .small: iconButtonSmall
+            default: iconButton
+            }
+        }
     }
 }
 
@@ -335,24 +405,41 @@ extension View {
         #endif
     }
 
-    /// A thing that floats above the page: raised paper with a rule round it and the
-    /// short `floating` shadow. Replaces `.glassEffect(.regular, in:)`.
+    /// Raised paper with a rule around it for a floating surface.
     func paperRaised(in shape: some InsettableShape) -> some View {
         self
             .background(Paper.raised, in: shape)
             .overlay(shape.strokeBorder(Paper.rule, lineWidth: 1))
-            .paperShadow(.floating)
     }
 
     /// A pill on the page: the prompt bar's model, level and permission pills, a filter
-    /// chip, an "ending soon" tag. Raised paper with a rule round it and no shadow, because
-    /// nothing on the page casts one (#8918). A capsule that floats over the page (Jump to
-    /// end, a "3 new" button) uses `paperRaised(in: .capsule)` with a reason; the design
-    /// lint's `pill-shadow` rule asks for one.
+    /// chip, or an "ending soon" tag. Raised paper with a rule around it.
+    /// On iPhone and iPad it is at least `size.pill.touch` (28) high (#9233); a pill you press
+    /// also takes `paperHitArea()`, inside its button's label.
     func paperPill() -> some View {
         self
+            .frame(minHeight: Paper.Metrics.current.pillHeight)
             .background(Paper.raised, in: .capsule)
             .overlay(Capsule().strokeBorder(Paper.rule, lineWidth: 1))
+    }
+
+    #if os(iOS)
+    /// A page's edge to its content on iPhone and iPad (#9233): `space.page` (16) at a compact
+    /// width, `space.page-regular` (20) at a regular one.
+    func paperPageEdge(_ edges: Edge.Set = .horizontal) -> some View {
+        modifier(PaperPageEdge(edges: edges))
+    }
+    #endif
+
+    /// The least hit area round a control (#9233): 44 × 44 on iPhone and iPad (`size.hit`), round
+    /// a small button or a pill that is drawn smaller. Put it inside the button's label, after
+    /// what draws the control, so the space round it takes the press. The Mac is unchanged.
+    @ViewBuilder func paperHitArea() -> some View {
+        if let hit = Paper.Metrics.current.hit {
+            frame(minWidth: hit, minHeight: hit).contentShape(Rectangle())
+        } else {
+            self
+        }
     }
 
     /// Something set into the page: a code block, your own message, a diff.
@@ -429,3 +516,22 @@ private struct PaperHoverRow: ViewModifier {
             .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
+
+#if os(iOS)
+private struct PaperPageEdge: ViewModifier {
+    let edges: Edge.Set
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content.padding(edges, Paper.Space.page(for: sizeClass))
+    }
+}
+
+extension Paper.Space {
+    /// A page's edge at a width (#9123): `page` at a compact width or none, `pageRegular` at a
+    /// regular one.
+    static func page(for sizeClass: UserInterfaceSizeClass?) -> CGFloat {
+        sizeClass == .regular ? pageRegular : page
+    }
+}
+#endif

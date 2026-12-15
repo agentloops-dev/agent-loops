@@ -58,6 +58,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Stale local main, stale worktrees](stale-local-main-stale-worktrees.md) — new worktrees branch from local main; pull the main checkout (…
 - [Stopped with the daemon](stopped-with-the-daemon-resumes.md) — a dying start lost the pick-up list (#4917, fixed); if still stopped after ~10 min, archive + new lane in its worktree
 - [SwiftUI card taps and observation](swiftui-card-taps-and-observation.md) — the card must be the Button (nested buttons kee…
+- [Walk clicks do not select sidebar rows](walk-click-does-not-select-sidebar-rows.md) — use walk.py select; for a real click, screen lease + CGEvent while Alex is idle (#9314)
 - [Type into a scratch window by pid](type-into-a-scratch-window-by-pid.md) — AX set never moves a SwiftUI search binding; AX…
 - [Browser tool, not Chrome](use-browser-tool-not-chrome.md) — Alex 2026-11-06: web work via browser_* tools, not the cdp.mjs private Chrome
 - [Vendor scripts touch the real home](vendor-scripts-touch-the-real-home.md) — 048 walks need AGENTS_TEST_INSTALL_SCRIPT; ui.s…
@@ -84,7 +85,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Chrome port 0 sets webdriver](chrome-port-zero-sets-webdriver.md) — Historical result for the retired Google Chrome launcher (#7260).
 - [Ink drops Enter in a long write](ink-drops-enter-in-a-long-write.md) — claude setup-token lost the Enter sent with a real code; write the code, wait, then \r alone (#5202)
 - [Reach a codespace agentsd socket](reach-a-codespace-agentsd-socket.md) — gh codespace ssh -- -N -L forwards daemon.sock as control; server log path; no strace (ptrace_scope 1)
-- [Scratch first-open take](scratch-first-open-take.md) — question page needs --walk + AGENTS_ROOT, not launch.sh; host env, own browser, Keychain connection, SecureField; #5563/#5564 block it
+- [Scratch first open](scratch-first-open-take.md) — Use --walk and AGENTS_ROOT for the standard first open and scratch host setup.
 - [agentsd goroutines go through goJob](agentsd-goroutines-go-through-gojob.md) — #5653: d.goJob/d.jobFunc so Shutdown waits; tests use setFor, not a deferred restore
 - [Go baseline from Linux](go-baseline-from-linux.md) — golangci-lint differs Mac vs Linux; --baseline on a Mac drops Linux-only entries (#5682)
 - [A press on a sidebar header breaks layout](sidebar-section-header-press-breaks-layout.md) — #5567: AXPress on a Section header stood the window 41,378 pt tall; open pages from a tagged row
@@ -107,4 +108,5 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
 - [Docs pages cannot link the repo](docs-pages-cannot-link-the-repo.md) — docs-check refuses github.com/agentloops-dev/agent-loops links (#1064); cite "#N comment <id>" as text
 - [TLA+ Java is in the build cache](tla-java-in-build-cache.md) — no system Java; JAVA=…/Agents-build/tla/jre/…/java TLA2TOOLS_JAR=…/tla/tla2tools.jar
-- [go2lean proofs](go2lean-proofs.md) — contracts in Go/internal/verified/<pkg>; v0.4.0 panics on controlplane; gen ./... then check under "build"
+- [go2lean proofs](go2lean-proofs.md) — Lean sits next to Go source; gen ./... then check under "build"
+- [Runtime-made worktrees](runtime-made-worktrees.md) — OpenCode worktrees live in runtimes/opencode/data/opencode/worktree, not .agents/worktrees; swept on archive since #9185

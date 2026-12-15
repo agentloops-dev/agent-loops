@@ -8,32 +8,34 @@ import SwiftUI
 struct AgentReachView: View {
     @Environment(\.dismiss) private var dismiss
     let cwd: URL?
-    @Binding var folders: [URL]
-    @Binding var servers: [MCPServer]
+    /// The session's folders and connectors, written back only by Done (#9175).
+    @Binding var reachedFolders: [URL]
+    @Binding var reachedServers: [MCPServer]
 
     /// The project's other folders on the session's machine, offered first by Add Folder… (#8757).
     var projectFolders: [URL] = []
     /// The session's machine, beside each folder: "This Mac", "build-01".
     var machine = ""
-    /// The approved sheet (#8757, the #8589 wireframes, section 9), with `settings-sharpened` on.
-    var sharpened = false
-
     @State private var serverName = ""
     @State private var serverCommand = ""
+    /// The copies the sheet edits: Cancel leaves the session's as they were (#9175).
+    @State private var folders: [URL]
+    @State private var servers: [MCPServer]
 
-    var body: some View {
-        if sharpened {
-            approved
-        } else {
-            classic
-        }
+    init(cwd: URL?, folders: Binding<[URL]>, servers: Binding<[MCPServer]>,
+         projectFolders: [URL] = [], machine: String = "") {
+        self.cwd = cwd
+        _reachedFolders = folders
+        _reachedServers = servers
+        self.projectFolders = projectFolders
+        self.machine = machine
+        _folders = State(initialValue: folders.wrappedValue)
+        _servers = State(initialValue: servers.wrappedValue)
     }
 
-    // MARK: The approved sheet (#8757)
-
-    /// A regular sheet of 520: the folders it reaches on one card, Add Folder… with the
+    /// The approved sheet (#8757, the #8589 wireframes, section 9): a regular sheet of 520: the folders it reaches on one card, Add Folder… with the
     /// project's other folders first, then its connectors with the line that adds one.
-    private var approved: some View {
+    var body: some View {
         PaperSheet(title: ReachWords.title) {
             Text(ReachWords.subtitle)
                 .appText(.supporting)
@@ -68,7 +70,7 @@ struct AgentReachView: View {
         } actions: {
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            Button("Done") { dismiss() }
+            Button("Done", action: done)
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)
         }
@@ -134,84 +136,6 @@ struct AgentReachView: View {
         }
     }
 
-    // MARK: Before the approved design
-
-    private var classic: some View {
-        PaperSheet(title: "Folders and connectors") {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Folders").appText(.reading).fontWeight(.semibold)
-                if let cwd {
-                    Label(cwd.lastPathComponent, icon: "folder")
-                        .appText(.reading)
-                        .foregroundStyle(.secondary)
-                        .help(cwd.path(percentEncoded: false))
-                }
-                ForEach(folders, id: \.self) { folder in
-                    HStack {
-                        Label(folder.lastPathComponent, icon: "folder")
-                            .appText(.reading)
-                            .help(folder.path(percentEncoded: false))
-                        Spacer()
-                        Button {
-                            folders.removeAll { $0 == folder }
-                        } label: {
-                            Image(icon: "xmark")
-                        }
-                        .paperIconButton()
-                        .foregroundStyle(.secondary)
-                        .help("Remove \(folder.lastPathComponent)")
-                        .accessibilityLabel("Remove \(folder.lastPathComponent)")
-                    }
-                }
-                Button("Add a folder", action: addFolder)
-                    .buttonStyle(.paper)
-                    .appText(.fine)
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Connectors").appText(.reading).fontWeight(.semibold)
-                ForEach(servers) { server in
-                    HStack {
-                        Text(server.name).appText(.reading)
-                        Spacer()
-                        Button {
-                            servers.removeAll { $0.id == server.id }
-                        } label: {
-                            Image(icon: "xmark")
-                        }
-                        .paperIconButton()
-                        .foregroundStyle(.secondary)
-                        .help("Remove \(server.name)")
-                        .accessibilityLabel("Remove \(server.name)")
-                    }
-                }
-                HStack(spacing: 8) {
-                    TextField("Name", text: $serverName)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 120)
-                    TextField("Command, as you would type it", text: $serverCommand)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Add", action: addServer)
-                        .buttonStyle(.paper)
-                        .disabled(serverName.isEmpty || serverCommand.isEmpty)
-                }
-                Text("A connector that will not start is reported against the agent and does not stop it.")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-            }
-
-        } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-            Button("Done") { dismiss() }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-        }
-        .frame(width: Paper.SheetWidth.regular)
-    }
-
     private func addFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -220,6 +144,14 @@ struct AgentReachView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard url != cwd, !folders.contains(url) else { return }
         folders.append(url)
+    }
+
+    /// Done keeps what the sheet shows, and a connector typed but not yet added.
+    private func done() {
+        if !serverName.isEmpty, !serverCommand.isEmpty { addServer() }
+        reachedFolders = folders
+        reachedServers = servers
+        dismiss()
     }
 
     private func addServer() {

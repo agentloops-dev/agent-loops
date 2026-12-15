@@ -25,7 +25,8 @@ func (f *fakeForgeGitHub) Timeline(_ context.Context, repo, _, from string, skip
 	t.Epics = slices.DeleteFunc(slices.Clone(t.Epics), func(e githubmcp.TimelineEpic) bool { return e.State == "open" && skip(e.Labels) })
 	var first []githubmcp.TimelineEpic
 	f.timelineRead = nil
-	for _, e := range t.Epics {
+	for index := range t.Epics {
+		e := &t.Epics[index]
 		if e.State == "closed" {
 			if k, ok := kept(e.Number, e.UpdatedAt); ok {
 				first = append(first, k)
@@ -35,7 +36,7 @@ func (f *fakeForgeGitHub) Timeline(_ context.Context, repo, _, from string, skip
 		if e.ClosedAt != "" && e.ClosedAt < from {
 			t.Rest = append(t.Rest, strconv.Itoa(e.Number))
 		} else {
-			first = append(first, e)
+			first = append(first, *e)
 			f.timelineRead = append(f.timelineRead, e.Number)
 		}
 	}
@@ -48,9 +49,10 @@ func (f *fakeForgeGitHub) TimelineRest(_ context.Context, _ string, t githubmcp.
 	defer f.mu.Unlock()
 	f.timelineRests++
 	t.Epics = slices.Clone(t.Epics)
-	for _, e := range f.timeline.Epics {
+	for index := range f.timeline.Epics {
+		e := &f.timeline.Epics[index]
 		if slices.Contains(t.Rest, strconv.Itoa(e.Number)) {
-			t.Epics = append(t.Epics, e)
+			t.Epics = append(t.Epics, *e)
 		}
 	}
 	t.Rest = nil

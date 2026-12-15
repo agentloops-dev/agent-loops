@@ -1,6 +1,6 @@
 import Foundation
 
-/// **Start in** (⌃⌘P, #8746, behind `chat-sharpened`): where a new session in a project's
+/// **Start in** (⌃⌘P, #8746): where a new session in a project's
 /// window starts. The project's folders are headers and the machines that have each one are
 /// its rows, so one choice sets the folder and the machine (#8586, "Decided"). An offline
 /// machine stays in the list, off. A project with one folder on one machine has no menu.

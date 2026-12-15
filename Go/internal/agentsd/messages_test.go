@@ -294,7 +294,7 @@ func TestMergeMessagesPages(t *testing.T) {
 // Marking read (#5137): messages/read marks a conversation read on a connector that has
 // mark_conversation_read when it reads its newest page, and says so; an older page, one
 // thread and a connector with no such tool mark nothing. messages/markAllRead marks all of
-// every connector that can, and leaves the others out.
+// every connector that can, and leaves the others out; with no scope it is refused (#9434).
 func TestMessagesMarkRead(t *testing.T) {
 	t.Parallel()
 
@@ -338,8 +338,16 @@ func TestMessagesMarkRead(t *testing.T) {
 		t.Fatalf("marked: %v", marks)
 	}
 
+	// No scope is refused (#9434): it never marks the whole machine read.
+	if e := c.callError(t, 8, "messages/markAllRead", map[string]any{}); e == nil || e.Code != CodeInvalidParams {
+		t.Fatalf("no scope: %+v", e)
+	}
+	if marks.String() != "[T4]" {
+		t.Fatalf("no scope marked: %v", marks)
+	}
+
 	var all wire.MessagesMarkedAllRead
-	if err := json.Unmarshal(c.call(t, 6, "messages/markAllRead", map[string]any{}), &all); err != nil {
+	if err := json.Unmarshal(c.call(t, 6, "messages/markAllRead", map[string]any{"all": true}), &all); err != nil {
 		t.Fatal(err)
 	}
 	if len(all.Marked) != 1 || all.Marked[0].Server != "email" || all.Marked[0].Folder != folder || all.Marked[0].Marked != 3 {
@@ -353,5 +361,18 @@ func TestMessagesMarkRead(t *testing.T) {
 	}
 	if e := c.callError(t, 7, "messages/markAllRead", map[string]any{"folder": "/nowhere"}); e == nil || e.Code != CodeInvalidParams {
 		t.Fatalf("not a folder: %+v", e)
+	}
+	// A folder window (#9434): only that folder's connectors, named by its folder.
+	other := gitFolder(t, "")
+	c.call(t, 9, "folders/add", map[string]any{"folder": "file://" + other})
+	var one wire.MessagesMarkedAllRead
+	if err := json.Unmarshal(c.call(t, 10, "messages/markAllRead", map[string]any{"folder": other}), &one); err != nil {
+		t.Fatal(err)
+	}
+	if len(one.Marked) != 1 || one.Marked[0].Folder != other {
+		t.Fatalf("marked one folder: %+v", one.Marked)
+	}
+	if marks.String() != "[T4 all all]" {
+		t.Fatalf("one folder marked: %v", marks)
 	}
 }

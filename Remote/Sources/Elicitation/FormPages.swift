@@ -23,6 +23,9 @@ struct FormPages: View {
                _ content: [String: JSONValue]) -> Void
     /// Dismiss (#5295): the card goes with no answer, and the person replies in the prompt.
     let dismiss: () -> Void
+    var optionKeys = false
+    let requestID: UUID
+    var answerTitle: (String, DaemonAPI.AnswerElicitationRequest.Action) -> String = { title, _ in title }
 
     @State private var values: [String: JSONValue] = [:]
     @State private var step = 0
@@ -88,16 +91,13 @@ struct FormPages: View {
                 ForEach(choices) { choice in
                     option(choice.title, choice.description,
                            chosen: values[property.name]?.stringValue == choice.value) {
-                        values[property.name] = .string(choice.value)
-                        // On the last page there is nowhere to turn to, so it selects
-                        // and waits for Submit. The question tool puts an "Other" box
-                        // on every page; waiting for it would make every page two taps
-                        // for the sake of a box most answers leave empty, and Back is
-                        // how to reach it.
-                        if page < last { step = page + 1 }
+                        choose(choice.value, for: property)
                     }
                 }
             }
+            .modifier(RemotePadOptionKeys(titles: choices.map(\.title), enabled: keysApply(to: property)) {
+                choose(choices[$0].value, for: property)
+            })
         case .multiSelect(let items, _, _):
             asked(property)
             VStack(spacing: 8) {
@@ -107,16 +107,13 @@ struct FormPages: View {
                     option(item.title, item.description,
                            chosen: chosen(property.name).contains(item.value),
                            ticks: true) {
-                        var picked = chosen(property.name)
-                        if let at = picked.firstIndex(of: item.value) {
-                            picked.remove(at: at)
-                        } else {
-                            picked.append(item.value)
-                        }
-                        values[property.name] = .array(picked.map(JSONValue.string))
+                        toggle(item.value, for: property)
                     }
                 }
             }
+            .modifier(RemotePadOptionKeys(titles: items.map(\.title), enabled: keysApply(to: property)) {
+                toggle(items[$0].value, for: property)
+            })
         case .boolean:
             Toggle(isOn: Binding(get: { values[property.name]?.boolValue ?? false },
                                  set: { values[property.name] = .bool($0) })) {
@@ -136,6 +133,33 @@ struct FormPages: View {
         }
         // The field's note (#4737), on a line that is kept, so nothing moves as it comes.
         FieldNote(text: values[property.name] == nil ? nil : property.problem(with: values[property.name]))
+    }
+
+    /// Give the keys to one set of options if a page contains several fields.
+    private func keysApply(to property: ElicitationSchema.Property) -> Bool {
+        guard optionKeys else { return false }
+        return pages[page].first {
+            switch $0.kind {
+            case .string(_, _, _, let choices?): choices.count >= AskOptionKeys.least
+            case .multiSelect(let items, _, _): items.count >= AskOptionKeys.least
+            default: false
+            }
+        }?.name == property.name
+    }
+
+    private func choose(_ value: String, for property: ElicitationSchema.Property) {
+        values[property.name] = .string(value)
+        if page < last { step = page + 1 }
+    }
+
+    private func toggle(_ value: String, for property: ElicitationSchema.Property) {
+        var picked = chosen(property.name)
+        if let at = picked.firstIndex(of: value) {
+            picked.remove(at: at)
+        } else {
+            picked.append(value)
+        }
+        values[property.name] = .array(picked.map(JSONValue.string))
     }
 
     /// The question in its own words, above its answers.
@@ -192,8 +216,8 @@ struct FormPages: View {
                 .textInputAutocapitalization(capitalisation(for: property))
                 .autocorrectionDisabled(isMachineText(property))
                 .focused($focusedField, equals: property.name)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.m)
                 .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
@@ -210,55 +234,55 @@ struct FormPages: View {
                     .foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
-                if page > 0 {
-                    Button {
-                        step = page - 1
-                    } label: {
-                        Image(icon: "chevron.backward")
-                            .frame(minHeight: 22)
-                    }
-                    .buttonStyle(.paper)
-                    .controlSize(.large)
-                    .accessibilityLabel("Previous question")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Paper.Space.s) {
+                    declineLinks.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: Paper.Space.s)
+                    HStack(spacing: Paper.Space.s) { pageButtons }
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                // Saying no is an answer, and a form that cannot be finished from here
-                // must still be something you can get out of.
-                Button { send("No thanks", .decline, [:]) } label: {
-                    AnswerLabel(title: "No thanks", note: nil)
-                }
-                .buttonStyle(.paper)
-                .controlSize(.large)
-                Button(action: dismiss) {
-                    AnswerLabel(title: AskDecline.dismiss, note: nil)
-                }
-                .buttonStyle(.paper)
-                .controlSize(.large)
-                // Always offered short of the last page. Tapping an answer turns the
-                // page by itself, so Next is the way past what a tap cannot answer: a
-                // box, a list to tick, a question left for later. Whether the whole
-                // answer will do is Submit's business.
-                if page < last {
-                    Button {
-                        focusedField = nil
-                        step = page + 1
-                    } label: {
-                        AnswerLabel(title: "Next", note: nil)
-                    }
-                    .buttonStyle(.paper)
-                    .controlSize(.large)
-                } else {
-                    Button {
-                        focusedField = nil
-                        send(summary, .accept, values)
-                    } label: {
-                        AnswerLabel(title: "Submit", note: nil)
-                    }
-                    .buttonStyle(.paperProminent)
-                    .controlSize(.large)
-                    .disabled(!schema.problems(with: values).isEmpty)
+                VStack(alignment: .leading, spacing: Paper.Space.s) {
+                    declineLinks
+                    VStack(spacing: Paper.Space.s) { pageButtons }
+                        .environment(\.askButtonsFillWidth, true)
                 }
             }
+        }
+    }
+
+    private var declineLinks: some View {
+        HStack(spacing: Paper.Space.s) {
+            AskDecline(answerTitle(AskDecline.noThanks, .decline)) { send(AskDecline.noThanks, .decline, [:]) }
+            AskDecline(answerTitle(AskDecline.dismiss, .cancel), action: dismiss)
+            RemoteAskLater(id: requestID)
+        }
+        .appText(.fine)
+    }
+
+    @ViewBuilder private var pageButtons: some View {
+        if page > 0 {
+            Button { step = page - 1 } label: {
+                AnswerLabel(fillsWidth: false, title: "Back", note: nil)
+            }
+            .buttonStyle(.paperCard)
+        }
+        if page < last {
+            Button {
+                focusedField = nil
+                step = page + 1
+            } label: {
+                AnswerLabel(fillsWidth: false, title: "Next", note: nil)
+            }
+            .buttonStyle(.paperProminentCard)
+        } else {
+            Button {
+                focusedField = nil
+                send(summary, .accept, values)
+            } label: {
+                AnswerLabel(fillsWidth: false, title: answerTitle("Submit", .accept), note: nil)
+            }
+            .buttonStyle(.paperProminentCard)
+            .disabled(!schema.problems(with: values).isEmpty)
         }
     }
 
@@ -370,6 +394,8 @@ struct FormPages: View {
 /// what it means underneath, in the secondary grey. A prominent answer is raised paper
 /// with cobalt words since Paper v2 (#4999), not a fill, so its note is the same grey.
 struct AnswerLabel: View {
+    @Environment(\.askButtonsFillWidth) private var fillWidth
+    var fillsWidth = true
     let title: String
     let note: String?
 
@@ -377,13 +403,15 @@ struct AnswerLabel: View {
         VStack(spacing: 2) {
             Text(title)
             if let note, !note.isEmpty {
+                // The button's own ink, a level down: `on-accent` on a prominent button's
+                // `accent` fill (#9232), where `Paper.secondary` was dark on blue.
                 Text(note)
                     .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .frame(maxWidth: fillsWidth || fillWidth ? .infinity : nil)
+        .padding(.vertical, Paper.Space.xs)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }

@@ -52,15 +52,15 @@ func TestSetupRuntimesUsesTheMacsWorkingSet(t *testing.T) {
 	must(t, p.s.records.SaveHost(ctx, records.MachineRecord{ID: "box", Name: "Box", Platform: "Linux arm64", Owner: &owner}))
 	must(t, p.s.records.SaveHost(ctx, records.MachineRecord{ID: "mac", Name: "Mac", Platform: "macOS arm64", Owner: &owner}))
 	p.s.localRuntimes = func(string) []string { return []string{"grok"} }
-	if got := strings.Join(p.s.setupRuntimes("box"), ","); got != "grok" {
-		t.Fatalf("remote = %s", got)
+	if got, problem := p.s.setupRuntimes("box"); problem != "" || strings.Join(got, ",") != "grok" {
+		t.Fatalf("remote = %v %q", got, problem)
 	}
-	if got := strings.Join(p.s.setupRuntimes("mac"), ","); got != "claude,codex" {
-		t.Fatalf("mac = %s", got)
+	if got, problem := p.s.setupRuntimes("mac"); problem != "" || strings.Join(got, ",") != "claude,codex" {
+		t.Fatalf("mac = %v %q", got, problem)
 	}
 	p.s.localRuntimes = func(string) []string { return []string{} }
-	if got := p.s.setupRuntimes("box"); len(got) != 0 {
-		t.Fatalf("remote with nothing working = %v", got)
+	if got, problem := p.s.setupRuntimes("box"); problem != "" || len(got) != 0 {
+		t.Fatalf("remote with nothing working = %v %q", got, problem)
 	}
 }
 
@@ -110,7 +110,7 @@ func TestSetupWorkInstallsTheRuntimesAMacHas(t *testing.T) {
 	if got := strings.Join(cached.Runtimes, ","); got != "claude,codex,grok" {
 		t.Fatalf("cached = %s", got)
 	}
-	p.s.setupRuntimesCache.put(p.s.ownerOf(linux.member.Host), nil, time.Time{})
+	p.s.setupRuntimesCache.put(p.s.ownerOf(linux.member.Host), nil, "", time.Time{})
 	fresh, err := p.s.setupWork(ctx, linux.member.Host)
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +237,74 @@ func TestSetupWorkFallsBackToClaudeAndCodex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(work.Runtimes, ","); got != "claude,codex" {
-		t.Fatalf("remote = %s", got)
+	if got := strings.Join(work.Runtimes, ","); got != "claude,codex" || work.RuntimesProblem != nil {
+		t.Fatalf("remote = %s, problem = %v", got, work.RuntimesProblem)
+	}
+}
+
+// TestSetupWorkSurfacesAndRetriesARuntimeChoiceFailure reproduces #9560 with a controlled
+// fixture: an OpenCode-only Mac is online but does not answer, so the new machine must not
+// install Claude and Codex. The runtimes step fails with words, and Try Again asks again.
+func TestSetupWorkSurfacesAndRetriesARuntimeChoiceFailure(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	var trouble atomic.Bool
+	trouble.Store(true)
+	p.asked = func(_, method string, _ json.RawMessage) (any, bool) {
+		switch method {
+		case wire.CallRuntimesList.Name:
+			if trouble.Load() {
+				return controllink.AskFailure{Code: -32000, Message: "the Mac is busy"}, true
+			}
+			return []wire.RuntimeStatus{{Runtime: wire.Runtime{ID: "opencode"},
+				Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{Path: "/o"}}}}, true
+		case wire.CallRuntimesAccountProfiles.Name:
+			return []wire.AccountProfile{}, true
+		}
+		return nil, false
+	}
+	hello := fakeHello("studio-mac")
+	hello.Platform = "macOS arm64"
+	p.hostSaying(hello, nil)
+	linux := p.host("new-box")
+	ctx := context.Background()
+	work, err := p.s.setupWork(ctx, linux.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if work.Runtimes != nil {
+		t.Fatalf("runtimes = %v, want none", work.Runtimes)
+	}
+	problem := ""
+	if work.RuntimesProblem != nil {
+		problem = *work.RuntimesProblem
+	}
+	if !strings.Contains(problem, "studio-mac") || !strings.Contains(problem, "Try Again") {
+		t.Fatalf("problem = %q", problem)
+	}
+	// The host reports the failed step with those words, as the installer does.
+	if err := p.s.setupStep(ctx, linux.member.Host, wire.MachineSetupReport{
+		Step: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateFailed, Error: &problem}); err != nil {
+		t.Fatal(err)
+	}
+	setup := p.s.machineSetup(ctx, linux.member.Host)
+	for _, step := range setup.Steps {
+		if step.ID == wire.MachineSetupStepIDRuntimes {
+			if step.State != wire.MachineSetupStateFailed || step.Error == nil || !strings.Contains(*step.Error, "studio-mac") {
+				t.Fatalf("runtimes step = %+v", step)
+			}
+		}
+	}
+	// The Mac answers now: Try Again chooses its set, not the default.
+	trouble.Store(false)
+	if err := p.s.retrySetup(ctx, linux.member.Host, wire.MachineSetupStepIDRuntimes); err != nil {
+		t.Fatal(err)
+	}
+	again, err := p.s.setupWork(ctx, linux.member.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.RuntimesProblem != nil || strings.Join(again.Runtimes, ",") != "opencode" {
+		t.Fatalf("after Try Again: runtimes = %v, problem = %v", again.Runtimes, again.RuntimesProblem)
 	}
 }

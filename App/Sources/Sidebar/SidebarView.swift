@@ -14,12 +14,10 @@ struct SidebarView: View {
     /// A folder's window shows its own session here, not the main window's (#1089).
     @Environment(\.poppedChat) private var popped
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
-    /// The inspector on the approved design (#8748, epic #8741): `chat-sharpened`.
-    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
     private var panes: [SidebarPane] {
-        meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
+        SidebarPane.shown(meeting: meetingModeOn)
     }
 
     /// The width of the whole window, so the column can refuse to take more than its
@@ -34,9 +32,10 @@ struct SidebarView: View {
             // inspector each keep their third whatever was stored (#8903).
             content
                 .frame(width: SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth))
+                .clipped()
         }
         .background(Paper.ground)
-        .environment(\.chatSharpened, sharpenedOn)
+        .environment(\.chatSharpened, true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(InspectorWords.name)
     }
@@ -44,11 +43,7 @@ struct SidebarView: View {
     @ViewBuilder
     private var content: some View {
         VStack(spacing: 0) {
-            if sharpenedOn {
-                InspectorPaneRow(panes: panes, rail: model.flags.isOn(.sectionRail))
-            } else {
-                header
-            }
+            InspectorPaneRow(panes: panes, badges: badges)
             Divider()
             if let agent {
                 pane(for: agent)
@@ -62,43 +57,12 @@ struct SidebarView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            // Words rather than glyphs: a folder, a terminal, a globe and a tray
-            // had to be learnt, and "Exchanged" has no glyph that says it. Glyphs
-            // only when the column is too narrow for the words, which is when the
-            // words would be cut to "Fi…" and "Ex…" and say nothing either.
-            ViewThatFits(in: .horizontal) {
-                panePicker(iconsOnly: false)
-                panePicker(iconsOnly: true)
-            }
-            // No close button here. The toolbar's toggle already closes it, and two
-            // identical icons a few inches apart are one too many.
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-    }
-
-    private func panePicker(iconsOnly: Bool) -> some View {
-        Picker("", selection: Binding(get: { frame.pane },
-                                      set: { frame.pane = $0 })) {
-            ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
-                Group {
-                    if iconsOnly {
-                        Image(icon: pane.symbol)
-                            .accessibilityLabel(pane.title)
-                    } else {
-                        Text(pane.title)
-                    }
-                }
-                // With its key, as the View menu has it: ⌥⌘1… with the section rail (#8740).
-                .help(MenuKeys.pane(at: index, rail: model.flags.isOn(.sectionRail))
-                    .map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
-                .tag(pane)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+    /// A tab's badge, for what changed in a pane the person is not looking at: the Tasks
+    /// pane's when the plan changed (#9094). Nothing opens on its own.
+    private var badges: [SidebarPane: String] {
+        guard let agent, frame.pane != .tasks else { return [:] }
+        let seen = states.state(for: agent.id).seenPlan
+        return agent.tasksBadge(seen: seen).map { [.tasks: $0] } ?? [:]
     }
 
     @ViewBuilder
@@ -144,6 +108,12 @@ struct SidebarView: View {
                     .opacity(frame.pane == .background ? 1 : 0)
                     .allowsHitTesting(frame.pane == .background)
             }
+            // The agent's plan as it is now (#9094).
+            if shows(.tasks, state) {
+                TasksPane(plan: agent.planInForce, state: state, isVisible: frame.pane == .tasks)
+                    .opacity(frame.pane == .tasks ? 1 : 0)
+                    .allowsHitTesting(frame.pane == .tasks)
+            }
             // The session's Mac's simulators (#842): its screen is read only while shown.
             if shows(.simulator, state) {
                 // Not on a host too old to have them (#1748).
@@ -182,30 +152,26 @@ struct SidebarView: View {
 
 /// The approved pane row (#8582, #8748): 44 high, an icon-only button of 30 × 28 (icon 16) per
 /// pane with its name and a help tag with its key, the chosen one on `selection` with a 2 pt
-/// accent line under it, and Hide Inspector at the right. A pane whose flag is off is not in it.
+/// accent line under it. Scroll the row when the tabs need more room.
 /// VoiceOver reads it as a tab group: "Changes, tab 2 of 8, selected".
 private struct InspectorPaneRow: View {
     @Environment(SidebarFrame.self) private var frame
     let panes: [SidebarPane]
-    /// The section rail is on, so the keys are ⌥⌘1… and ⌥⌘0 (#8740).
-    let rail: Bool
+    /// A small count on a pane's tab when something changed there out of sight (#9094).
+    var badges: [SidebarPane: String] = [:]
 
     var body: some View {
-        HStack(spacing: 2) {
+        ScrollView(.horizontal) {
             HStack(spacing: 2) {
                 ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                     tab(pane, at: index)
                 }
             }
+            .padding(.horizontal, Paper.Space.s)
+            .frame(height: 44)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Panes")
-            Spacer(minLength: Paper.Space.s)
-            Button(InspectorWords.hide, icon: "sidebar.trailing") { frame.isOpen = false }
-                .labelStyle(.iconOnly)
-                .paperIconButton()
-                .help("\(InspectorWords.hide) (\(MenuKeys.inspector(rail: rail).glyphs))")
         }
-        .padding(.horizontal, Paper.Space.s)
         .frame(height: 44)
     }
 
@@ -225,9 +191,23 @@ private struct InspectorPaneRow: View {
                     .allowsHitTesting(false)
             }
         }
-        .help(MenuKeys.pane(at: index, rail: rail).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
+        .overlay(alignment: .topTrailing) {
+            if let badge = badges[pane] {
+                Text(badge)
+                    .appText(.fine)
+                    .monospacedDigit()
+                    .foregroundStyle(Paper.onAccent)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 14, minHeight: 14)
+                    .background(Paper.accent, in: Capsule())
+                    .offset(x: 4, y: -2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .help(MenuKeys.pane(at: index).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
         .accessibilityLabel(pane.title)
-        .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count))
+        .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count, badge: badges[pane]))
         .accessibilityAddTraits(chosen ? [.isSelected] : [])
     }
 }
@@ -288,7 +268,6 @@ private struct ResizeHandle: View {
 struct SidebarToggle: View {
     @Environment(SidebarFrame.self) private var frame
     @Environment(AppModel.self) private var model
-    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
 
     private var fits: Bool { SidebarFrame.fits(inWindowOf: frame.windowWidth) }
 
@@ -299,12 +278,13 @@ struct SidebarToggle: View {
         } label: {
             Image(toolbarIcon: "sidebar.trailing")
         }
-        .disabled(!fits && !frame.isOpen)
+        // Too narrow for it, the inspector is not drawn, so the button is off and shows off
+        // (#9205); one left open comes back when the window is wide enough again.
+        .disabled(!fits)
         .help(fits
-              ? (sharpenedOn ? (frame.isOpen ? InspectorWords.hide : InspectorWords.show)
-                             : (frame.isOpen ? "Hide inspector" : "Show inspector"))
-                + " (\(MenuKeys.inspector(rail: model.flags.isOn(.sectionRail)).glyphs))"
+              ? (frame.isOpen ? InspectorWords.hide : InspectorWords.show)
+                + " (\(MenuKeys.inspector.glyphs))"
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
-        .paperToolbarButton(isOn: frame.isOpen)
+        .paperToolbarButton(isOn: fits && frame.isOpen)
     }
 }

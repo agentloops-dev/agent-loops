@@ -21,7 +21,7 @@ func TestGoRecovers(t *testing.T) {
 }
 
 func TestFuncAndCatch(t *testing.T) {
-	Func("timer", func() { var m map[string]int; m["x"] = 1 })()
+	Func("timer", func() { var m map[string]int; m["x"] = 1 })() //nolint:govet // the nil map write is the panic this test recovers from
 	if v := Catch("catch", func() { panic(42) }); v != 42 {
 		t.Fatalf("Catch gave %v", v)
 	}
@@ -33,7 +33,7 @@ func TestFuncAndCatch(t *testing.T) {
 func TestHandler(t *testing.T) {
 	h := Handler("http", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("bad request") }))
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/mcp/agents", nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/mcp/agents", nil))
 	if rec.Code != 500 {
 		t.Fatalf("code %d", rec.Code)
 	}

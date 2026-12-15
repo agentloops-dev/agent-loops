@@ -270,24 +270,24 @@ public enum WorkLook {
 
     /// Whether a filter narrows the list by more than its state: the empty list then says "No
     /// issues match" and offers Clear filters.
+    /// The project is the window's own (#8762), so it never narrows and Clear keeps it.
     public static func narrows(_ f: WorkList.Filter) -> Bool {
-        !(f.project.isEmpty && f.repo.isEmpty && f.label.isEmpty && f.assignee.isEmpty
+        !(f.repo.isEmpty && f.label.isEmpty && f.assignee.isEmpty
             && f.text.trimmingCharacters(in: .whitespaces).isEmpty && f.board.isEmpty)
     }
 
-    /// The filter with all but its state cleared.
-    public static func cleared(_ f: WorkList.Filter) -> WorkList.Filter { WorkList.Filter(state: f.state) }
+    /// The filter with all but its state and the window's project cleared.
+    public static func cleared(_ f: WorkList.Filter) -> WorkList.Filter { WorkList.Filter(state: f.state, project: f.project) }
 
     /// The filter bar's Clear button (lists.md section 1), after the last filter while `narrows`.
     public static let clear = "Clear"
 
     /// The filters that are set, as the empty list says them: "Label: bug · Assignee: alexec".
-    /// `project` and `board` are the names of the ones picked; nil when nothing narrows.
-    public static func setFilters(_ f: WorkList.Filter, project: String? = nil, board: String? = nil) -> String? {
+    /// `board` is the name of the one picked; nil when nothing narrows. The project is the window's (#8762), not a filter.
+    public static func setFilters(_ f: WorkList.Filter, board: String? = nil) -> String? {
         let text = f.text.trimmingCharacters(in: .whitespaces)
         let parts: [String?] = [
             text.isEmpty ? nil : "“\(text)”",
-            f.project.isEmpty ? nil : menuTitle("Project", value: project ?? f.project),
             f.repo.isEmpty ? nil : menuTitle("Repo", value: WorkList.repoName(f.repo)),
             f.label.isEmpty ? nil : menuTitle("Label", value: f.label),
             f.assignee.isEmpty ? nil : menuTitle("Assignee", value: f.assignee),
@@ -395,13 +395,15 @@ public enum WorkLook {
 
     /// The line under it: "Issues on alexec/Agents show here." with one repo read, else
     /// "Issues from your folders’ repos show here."
-    public static func emptyLine(_ kind: WorkList.Kind, repos: [String]) -> String {
+    /// In a project's window, "this project's repos" (#9472).
+    public static func emptyLine(_ kind: WorkList.Kind, repos: [String], project: Bool = false) -> String {
         if repos.count == 1, let repo = repos.first { return "\(kind.title) on \(WorkList.repoName(repo)) show here." }
-        return "\(kind.title) from your folders’ repos show here."
+        return "\(kind.title) from \(project ? "this project’s" : "your folders’") repos show here."
     }
 
     public static let clearFilters = "Clear filters"
-    public static let tryAgain = "Retry"
+    /// The button that reads a failed page again: never "Retry" (#8767, design-system.md "States on every page").
+    public static let tryAgain = "Try Again"
     /// A page drawn from this device's copy (#4930) while its machine is asked again; the web page says the same.
     public static let fromDevice = "From this device. Reading it again."
 
@@ -567,6 +569,19 @@ public enum WorkLook {
 
     /// The middle of a list that read nothing: "Could not read issues", then what the forge said.
     public static func couldNotRead(_ kind: WorkList.Kind) -> String { "Could not read \(kind.title.lowercased())" }
+
+    /// The banner over a list whose rows stay after a read failed (#8767): "Could not update issues".
+    public static func couldNotUpdate(_ kind: WorkList.Kind) -> String { "Could not update \(kind.title.lowercased())" }
+
+    /// The banner over a page that is not a list whose values stay after a read failed (#8767).
+    public static let couldNotUpdatePage = "Could not update this page"
+
+    /// A failed update's banner (#8767): what failed, one line each (the machine is named where there are several),
+    /// then how old the values on screen are. Never a raw error alone and never a rail badge.
+    public static func failedUpdateDetail(_ lines: [String], read: Date?, now: Date = Date()) -> String? {
+        let all = lines + [read.map { LastUpdate.line(since: $0, now: now) }].compactMap { $0 }
+        return all.isEmpty ? nil : all.joined(separator: "\n")
+    }
 
     /// Where a person connects a forge, or gives it a new token.
     public static let connectors = "Settings ▸ Connectors"

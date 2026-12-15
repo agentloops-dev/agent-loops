@@ -167,7 +167,7 @@ func TestMoveSessionTakesAHelperThereWithItsWork(t *testing.T) {
 	// Not one of the lead's: refused before anything is asked.
 	other := seeded(t, here, src, nil)
 	if text, isErr := m.tool(3, "move_session", map[string]any{"machine": "pc", "folder": folder, "session": string(other.ID)}); !isErr ||
-		!strings.HasPrefix(text, "Nothing was moved: that is one of the person's own sessions.") {
+		!strings.Contains(text, "was not moved to pc: that is one of the person's own sessions.") || !strings.HasSuffix(text, "It stays here.") {
 		t.Fatal(text)
 	}
 }
@@ -195,18 +195,14 @@ func TestMoveSessionMovesItselfWhenTheTurnEnds(t *testing.T) {
 	}
 	// Taken back when the turn does not finish.
 	here.afterTurnMachineMove(me.ID, wire.AgentStateStopped)
-	if here.Store.Agent(me.ID) == nil || !slices.Contains(runtimeNotes(here, me.ID), "Did not move to pc: the turn did not finish. It stays here.") {
+	if here.Store.Agent(me.ID) == nil || moveNotice(here, me.ID) == nil {
 		t.Fatal(runtimeNotes(here, me.ID))
 	}
 	// Asked again, and made when it finishes: it carries on there in a conversation of its own.
-	before := len(runtimeNotes(here, me.ID))
 	here.machineMoves.Store(me.ID, machineMove{machine: "pc", folder: folder, asker: me.ID})
 	here.change(me.ID, func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateFinished, reason(wire.EndedReasonEndTurn) })
 	here.afterTurnMachineMove(me.ID, wire.AgentStateFinished)
 	waitFor(t, "the move", func() bool {
-		if notes := runtimeNotes(here, me.ID); len(notes) > before && strings.HasPrefix(notes[len(notes)-1], "Did not move") {
-			t.Fatal(notes[len(notes)-1])
-		}
 		return there.Store.Agent(me.ID) != nil && here.Store.Agent(me.ID) == nil
 	})
 	a := there.Store.Agent(me.ID)
@@ -221,6 +217,55 @@ func TestMoveSessionMovesItselfWhenTheTurnEnds(t *testing.T) {
 	}
 	if !slices.ContainsFunc(userMessages(there, me.ID), carried) && !slices.ContainsFunc(a.QueuedPrompts, func(q wire.QueuedPrompt) bool { return carried(q.Text) }) {
 		t.Fatalf("no carry-on: %v %+v", userMessages(there, me.ID), a.QueuedPrompts)
+	}
+}
+
+func moveNotice(d *Daemon, id wire.UUID) *wire.TranscriptEntryKindNotice {
+	return entryOf(d, id, func(k wire.TranscriptEntryKind) *wire.TranscriptEntryKindNotice { return k.Notice })
+}
+
+func TestMoveSessionRefusedAndFailedOnScratchHosts(t *testing.T) {
+	here, there, c, steps := movingPair(t)
+	src := repo(t)
+	sendGit(t, src, nil, "checkout", "-q", "-b", "scratch")
+	me := seeded(t, here, src, func(a *wire.Agent) { a.Title = new("Scratch session") })
+	client := appClient(t, here, me.ID)
+	client.post("initialize", map[string]any{}, 1)
+	const refusal = "“Scratch session” was not moved to pc: the folder on pc is an absolute path, such as /home/me/project, not relative. It stays here."
+	if got, isErr := client.tool(2, "move_session", map[string]any{"machine": "pc", "folder": "relative"}); !isErr || got != refusal {
+		t.Fatalf("refusal = %q (error %t)", got, isErr)
+	}
+	if moveNotice(here, me.ID) == nil || len(steps()) != 0 {
+		t.Fatal("The refusal must show a notice without contacting the destination.")
+	}
+
+	folder := filepath.Join(canonical(t.TempDir()), "app")
+	if got, isErr := client.tool(3, "move_session", map[string]any{"machine": "pc", "folder": folder}); isErr {
+		t.Fatal(got)
+	}
+	// The destination runs out of capacity after the move is accepted.
+	there.capMu.Lock()
+	there.capLevel = wire.CapacityLevelFull
+	there.capMu.Unlock()
+	here.afterTurnMachineMove(me.ID, wire.AgentStateFinished)
+	var outcome *wire.MoveNotification
+	for outcome = nextMove(c, 5*time.Second); outcome != nil && !outcome.Finished; outcome = nextMove(c, 5*time.Second) {
+	}
+	if outcome == nil || outcome.Problem == nil {
+		t.Fatal("The failed move did not publish a problem.")
+	}
+	problem := *outcome.Problem
+	if !strings.HasPrefix(problem, "“Scratch session” was not moved to pc: ") ||
+		!strings.Contains(problem, "at capacity") || !strings.HasSuffix(problem, ". It stays here.") {
+		t.Fatal(problem)
+	}
+	waitFor(t, "the original session to get the failed move as a prompt", func() bool {
+		a := here.Store.Agent(me.ID)
+		return a != nil && (slices.Contains(userMessages(here, me.ID), problem) ||
+			slices.ContainsFunc(a.QueuedPrompts, func(q wire.QueuedPrompt) bool { return q.Text == problem }))
+	})
+	if there.Store.Agent(me.ID) != nil || !slices.Contains(steps(), "moveIn") {
+		t.Fatal("The destination must refuse the transfer without restoring the session.")
 	}
 }
 
@@ -296,7 +341,7 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 	if len(under) != 1 || under[0].AgentID != a.ID || !under[0].BranchSent {
 		t.Fatalf("%+v", under)
 	}
-	if msg := c.callError(t, 5, "agents/moveToMachine", map[string]any{"agentID": a.ID, "machine": "pc-id", "machineName": "pc", "folder": folder}).Message; !strings.HasSuffix(msg, "is moving to pc already.") {
+	if msg := c.callError(t, 5, "agents/moveToMachine", map[string]any{"agentID": a.ID, "machine": "pc-id", "machineName": "pc", "folder": folder}).Message; !strings.HasSuffix(msg, "is moving to pc already. It stays here.") {
 		t.Fatal(msg)
 	}
 	close(hold)
@@ -325,7 +370,7 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 	// No folder, and none of the project's there: the person is asked for one, by the machine's name.
 	other := seeded(t, here, src, nil)
 	if msg := c.callError(t, 3, "agents/moveToMachine", map[string]any{"agentID": other.ID, "machine": "7d4aih78", "machineName": "Workstation"}).Message; msg !=
-		"Nothing was moved: this project has no one folder on Workstation. Give the folder there, as an absolute path." {
+		quotedTitle(other.Title)+" was not moved to Workstation: this project has no one folder on Workstation. Give the folder there, as an absolute path. It stays here." {
 		t.Fatal(msg)
 	}
 
@@ -334,7 +379,7 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 		a.State, a.ArchivedReason = wire.AgentStateArchived, &r
 	})
 	before := len(steps())
-	if msg := c.callError(t, 2, "agents/moveToMachine", map[string]any{"agentID": archived.ID, "machine": "pc", "folder": folder}).Message; !strings.HasSuffix(msg, "is archived. Unarchive it first.") {
+	if msg := c.callError(t, 2, "agents/moveToMachine", map[string]any{"agentID": archived.ID, "machine": "pc", "folder": folder}).Message; !strings.HasSuffix(msg, "is archived. Unarchive it first. It stays here.") {
 		t.Fatal(msg)
 	}
 	if len(steps()) != before {
@@ -444,7 +489,7 @@ func TestSessionMoveMarkBlocksPromptsAfterRestart(t *testing.T) {
 	root := t.TempDir()
 	here, _ := start(t, root)
 	a := seeded(t, here, repo(t), nil)
-	must(t, here.saveMachineMove(a.ID, pendingMachineMove{Machine: "pc-id", Name: "pc", Upload: a.ID}))
+	must(t, here.saveMachineMove(a.ID, &pendingMachineMove{Machine: "pc-id", Name: "pc", Upload: a.ID}))
 	here.Shutdown()
 
 	again, c := start(t, root)

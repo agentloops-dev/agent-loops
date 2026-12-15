@@ -315,10 +315,12 @@ struct SidebarModelTests {
         let other = started(api, .finished, "other", at: 5)
         model.replaceAgents([lead, lane, merged, named, other])
         let node = { (n: Int) in DaemonAPI.LineageNode(kind: "issue", ref: "github:o/r#\(n)") }
+        model.searchFinds["#40"] = SessionSearchFinds()
         model.noteIssueSessions(DaemonAPI.LineageSessions(
             matches: [.init(agentID: lead.id, on: node(40)), .init(agentID: lane.id, on: node(42)),
                       .init(agentID: merged.id, on: node(41))],
-            issues: [.init(node: node(40), title: "Epic"), .init(node: node(41)), .init(node: node(42), title: "Second")]))
+            issues: [.init(node: node(40), title: "Epic"), .init(node: node(41)), .init(node: node(42), title: "Second")]),
+            for: "#40")
 
         let fold = SidebarFolderFold(key, label: "api", in: model, query: "#40", isOpen: false)
         #expect(fold.issueGroups.map(\.title) == ["#40 Epic", "#41", "#42 Second"])
@@ -328,7 +330,7 @@ struct SidebarModelTests {
         #expect(SidebarSmartRow.working.agents(in: model, folders: [key]).map(\.id) == [lead.id])
 
         // An issue with no sub-issues, or another search, keeps one list.
-        model.issueHeadings = [.init(node: node(40))]
+        model.searchFinds["#40"]?.issueHeadings = [.init(node: node(40))]
         #expect(SidebarFolderFold(key, label: "api", in: model, query: "#40", isOpen: false).issueGroups.isEmpty)
     }
 
@@ -479,9 +481,31 @@ struct SidebarModelTests {
         #expect(terminal.isTerminal)
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key]).map(\.request.id) == [terminal.id])
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: []).map(\.request.id) == [terminal.id])
+        #expect(SectionRail.projectBadges(work: model, folders: [key], machines: [],
+                                          smartRows: SidebarSmartRow.all).isEmpty)
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 1)
         #expect(SidebarSmartRow.needsYou.isShown(in: model, folders: [key], query: "PLAIN_KEY"))
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key], query: "port").isEmpty)
+    }
+
+    @Test func projectBadgesFollowCachedFoldersAndMachines() {
+        let model = AgentsModel()
+        let webKey = FolderKey(host: devbox, folder: web)
+        let secondWebKey = FolderKey(host: devbox, folder: web.appending(path: "tools"))
+        let waiting = agent(web, .waitingOnUser, "Check the sample build", at: 2, host: devbox)
+        model.replaceAgents([waiting])
+
+        func badges(_ keys: [FolderKey], machinesAvailable: Bool = true) -> [SectionRail.Section: SectionRail.Badge] {
+            SectionRail.projectBadges(work: model, folders: keys, machines: [.mac, devbox],
+                                      smartRows: SidebarSmartRow.all, machinesAvailable: machinesAvailable)
+        }
+
+        #expect(badges([]).isEmpty)
+        #expect(badges([key]) == [.machines: .count(1)])
+        #expect(badges([webKey, secondWebKey]) == [.sessions: .count(1), .machines: .count(1)])
+        #expect(badges([webKey], machinesAvailable: false) == [.sessions: .count(1)])
+        model.replaceAgents([])
+        #expect(badges([webKey]) == [.machines: .count(1)])
     }
 
     /// Needs You holds everything waiting for an OK (#773): a session asking to be archived

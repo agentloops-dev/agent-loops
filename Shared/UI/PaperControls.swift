@@ -5,8 +5,8 @@ import SwiftUI
 // the sheet. Split from Paper.swift, which the Remote's widget compiles for its colours alone.
 
 /// A small control on paper: raised capsule, hairline edge, a wash while pressed.
-/// Replaces `.buttonStyle(.glass)`. On the Mac it draws the sharpened look instead
-/// (`PaperSharpenedButton`, #8720).
+/// Replaces `.buttonStyle(.glass)`. It draws the sharpened look (`PaperSharpenedButton`,
+/// #8720) on the Mac and, since #9232, on the Remote.
 struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     /// The sharpened look's corners: `radius.control`, or `radius.card` for a card button.
@@ -15,6 +15,7 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     /// not get the system's greying.
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.paperInteraction) private var interaction
+    @Environment(\.paperBusy) private var busy
 
     func makeBody(configuration: Configuration) -> some View {
         if PaperSharpened.isOn {
@@ -29,19 +30,17 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
                 .overlay(outline.paperButtonEdge(Paper.rule, lineWidth: 1))
                 .contentShape(outline)
                 .paperTapTarget()
-                .opacity(isEnabled ? 1 : 0.4)
+                // A busy button is off (#9143) but not dimmed: it is working, not unusable.
+                .opacity(isEnabled || busy?.isOn == true ? 1 : 0.4)
         }
     }
 }
 
-/// Whether the sharpened Paper look (epic #8718) draws: always on the Mac (#8727). The Remote
-/// keeps today's look until the port epic of #8718; then this and today's look go.
+/// Whether the sharpened Paper look (epic #8718) draws: always, on the Mac (#8727) and on the
+/// Remote (#9232, "iPhone and iPad (Approved, #9120)": one Paper, switched on for iOS). Today's
+/// look goes in a later child of the Remote port epic #9231.
 enum PaperSharpened {
-    #if os(macOS)
     static let isOn = true
-    #else
-    static let isOn = false
-    #endif
 }
 
 extension EnvironmentValues {
@@ -58,11 +57,12 @@ struct PaperBusy: Equatable, Sendable {
 
 extension View {
     /// A paper button that can be busy (#8720): while `isOn`, it shows a spinner and `verb`
-    /// and takes no clicks; its width stays. Make the place's other buttons off yourself.
+    /// and is off, so it takes no click and no key (a default button's Return, #9143); it is
+    /// not dimmed, and its width stays. Make the place's other buttons off yourself.
     /// Only the sharpened look draws it; today's look shows the words as they are.
     func paperBusy(_ isOn: Bool, verb: String) -> some View {
         environment(\.paperBusy, PaperBusy(isOn: isOn, verb: verb))
-            .allowsHitTesting(!isOn)
+            .disabled(isOn)
     }
 }
 
@@ -90,13 +90,10 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
     private var isHovered: Bool { hovering || interaction == .hover }
     private var isBusy: Bool { busy?.isOn == true }
 
-    /// Regular 24; small 20 in a row, a table or a strip; large 28 for an empty state.
+    /// Regular 24; small 20 in a row, a table or a strip; large 28 for an empty state. On iPhone
+    /// and iPad 44, and small 32 with a 44 hit area (`size.button.touch`, #9233).
     static func height(for size: ControlSize) -> CGFloat {
-        switch size {
-        case .mini, .small: 20
-        case .large, .extraLarge: 28
-        default: 24
-        }
+        Paper.Metrics.current.buttonHeight(for: size)
     }
 
     var body: some View {
@@ -114,9 +111,14 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
                 if kind == .standard { shape.paperButtonEdge(Paper.edge, lineWidth: 1) }
             }
             .contentShape(shape)
+            // The 44 pt tap on iPhone and iPad round a small button (#2897, #9233).
+            .paperHitArea()
             .onHover { hovering = $0 }
             .animation(Paper.Motion.quick, value: isHovered)
             .opacity(isEnabled || isBusy ? 1 : 0.4)
+            // A busy button is off (`paperBusy`, #9143), but draws as on: the system greys
+            // `accentColor` in an off place, and the button is working, not unusable.
+            .environment(\.isEnabled, isEnabled || isBusy)
     }
 
     /// The label, or while busy the spinner and the verb over it; both are always laid out,
@@ -219,13 +221,15 @@ extension ButtonStyle where Self == PaperButtonStyle<RoundedRectangle> {
 /// card: raised paper, the accent in its text and a 1.5 pt edge, bold (Paper v2, #4977).
 /// Colour never fills it: the old accent fill under the ground's colour read as white on
 /// a light blue in the dark. Replaces `.buttonStyle(.glassProminent)`.
-/// On the Mac it is the `accent` fill with `on-accent` words instead (#8720).
+/// The sharpened look (the Mac, #8720, and the Remote, #9232) is the `accent` fill with
+/// `on-accent` words instead.
 struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     /// The sharpened look's corners: `radius.control`, or `radius.card` for a card button.
     var sharpenedRadius: CGFloat = Paper.Radius.control
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.paperInteraction) private var interaction
+    @Environment(\.paperBusy) private var busy
 
     func makeBody(configuration: Configuration) -> some View {
         if PaperSharpened.isOn {
@@ -247,7 +251,7 @@ struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
             .padding(.vertical, 5)
             .background(configuration.isPressed || interaction == .pressed ? Paper.wash : Paper.raised, in: outline)
             .overlay(outline.paperButtonEdge(Paper.accent, lineWidth: 1.5))
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled || busy?.isOn == true ? 1 : 0.4)
             .contentShape(outline)
             .paperTapTarget()
     }
@@ -379,7 +383,7 @@ extension View {
         #if os(macOS)
         controlSize(.small)
         #else
-        // A paper button ignores the control size: its tap area grows to 44 pt instead.
+        // A card's button is `size.button.touch` (44) high (#9233).
         controlSize(.large).environment(\.paperTapTargets, true)
         #endif
     }
@@ -448,12 +452,10 @@ private struct PaperIconButtonBody: View {
     private var isPressed: Bool { configuration.isPressed || interaction == .pressed }
     private var isHovered: Bool { hovering || interaction == .hover }
 
-    /// 28 on its own (the toolbar, a pane's bar); 24 small, in a row.
+    /// 28 on its own (the toolbar, a pane's bar); 24 small, in a row. On iPhone and iPad 44, and
+    /// small 32 with a 44 hit area (#9233).
     static func side(for size: ControlSize) -> CGFloat {
-        switch size {
-        case .mini, .small: 24
-        default: 28
-        }
+        Paper.Metrics.current.iconButton(for: size)
     }
 
     var body: some View {
@@ -466,6 +468,7 @@ private struct PaperIconButtonBody: View {
             .frame(minWidth: side, minHeight: side)
             .background(fill, in: shape)
             .contentShape(shape)
+            .paperHitArea()
             .onHover { hovering = $0 }
             .animation(Paper.Motion.quick, value: isHovered)
             .opacity(isEnabled ? 1 : 0.4)
@@ -618,29 +621,58 @@ extension View {
 /// States: busy (`busy`: the body is off; the primary shows its verb with `.paperBusy`);
 /// failed (`note` with the failure tone: the body and its choices stay, the primary says
 /// Try Again); warning (`note` with the warning tone: the primary says what will happen).
+///
+/// On iPhone and iPad (#9234; `docs/reference/design-system.md`, "Sheets and Settings") the
+/// sheet is the platform's: an inline title in its own bar, Cancel top left and the primary top
+/// right (a spinner in its place while busy), the note and the link at the foot, on Paper's
+/// ground. `size` gives its detents, and on iPad its form sheet's width. Give a sheet that has
+/// a primary `PaperSheetPrimary` (the `primary:` initializer), so the bar can place it; it is
+/// the same Cancel and primary on the Mac.
 struct PaperSheet<Content: View, Actions: View, FootLink: View>: View {
     let title: String
     /// The sheet note above the foot: why the action failed, or a warning about it.
     var note: PaperSheetNote?
     /// The action is running: the body takes no input until it ends.
     var busy = false
+    /// How big it opens on iPhone and iPad; the Mac sets its own width.
+    var size: PaperSheetSize = .form
+    /// Cancel and the primary, when given as values (the `primary:` initializer).
+    var primary: PaperSheetPrimary?
+    /// Cancel's action; nil dismisses the sheet.
+    var cancel: (@MainActor () -> Void)?
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
     /// The foot's one link on the left: help, Back, or a way to say not now (`AskDecline`).
     @ViewBuilder var link: FootLink
 
-    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false,
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
          @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions,
          @ViewBuilder link: () -> FootLink) {
         self.title = title
         self.note = note
         self.busy = busy
+        self.size = size
         self.content = content()
         self.actions = actions()
         self.link = link()
     }
 
     var body: some View {
+        #if os(iOS)
+        touchBody
+        #else
+        pointerBody
+        #endif
+    }
+
+    private func cancelNow() {
+        if let cancel { cancel() } else { dismiss() }
+    }
+
+    /// The Mac's sheet: title, body, note, then the foot.
+    private var pointerBody: some View {
         VStack(alignment: .leading, spacing: Paper.Space.m) {
             Text(title).appText(.reading).fontWeight(.semibold)
                 .accessibilityAddTraits(.isHeader)
@@ -653,22 +685,184 @@ struct PaperSheet<Content: View, Actions: View, FootLink: View>: View {
             HStack(spacing: Paper.Space.s) {
                 link
                 Spacer(minLength: 0)
-                actions
+                if let primary {
+                    Button("Cancel") { cancelNow() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(busy)
+                    Button(primary.title(failed: note?.tone == .failure)) { primary.action() }
+                        .buttonStyle(.paperProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!primary.isEnabled)
+                        .paperBusy(busy, verb: primary.busyVerb)
+                } else {
+                    actions
+                }
             }
             // Every action is a paper button; the primary one sets `.paperProminent` itself.
             .buttonStyle(.paper)
         }
         .padding(Paper.Space.xl)
     }
+
+    #if os(iOS)
+    /// The iPhone's and iPad's sheet (#9234): the bar holds the title, Cancel and the primary.
+    private var touchBody: some View {
+        NavigationStack {
+            content
+                .disabled(busy)
+                .safeAreaInset(edge: .bottom, spacing: 0) { touchFoot }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if let primary {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", role: .cancel) { cancelNow() }
+                                .disabled(busy)
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            if busy {
+                                ProgressView()
+                                    .accessibilityLabel(primary.busyVerb)
+                            } else {
+                                Button(primary.title(failed: note?.tone == .failure)) { primary.action() }
+                                    .disabled(!primary.isEnabled)
+                            }
+                        }
+                    }
+                }
+        }
+        // A sheet that is working is not pulled away: what it does would go on unseen.
+        .interactiveDismissDisabled(busy)
+        .presentationDetents(size.detents)
+        .presentationSizing(PaperFormSheetSizing(width: size.formWidth))
+        .paperSheet()
+    }
+
+    /// The note, the link and, with no `primary`, the sheet's own actions, over the home indicator.
+    @ViewBuilder private var touchFoot: some View {
+        let hasActions = primary == nil && ObjectIdentifier(Actions.self) != ObjectIdentifier(EmptyView.self)
+        let hasLink = ObjectIdentifier(FootLink.self) != ObjectIdentifier(EmptyView.self)
+        if note != nil || hasActions || hasLink {
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                if let note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .paperSheetNoteWell()
+                }
+                if hasActions || hasLink {
+                    HStack(spacing: Paper.Space.s) {
+                        link
+                        Spacer(minLength: 0)
+                        if primary == nil { actions }
+                    }
+                    .buttonStyle(.paper)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paperPageEdge()
+            .padding(.vertical, Paper.Space.s)
+            .background(Paper.ground)
+        }
+    }
+    #endif
 }
 
 extension PaperSheet where FootLink == EmptyView {
     /// A sheet with no link in its foot.
-    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false,
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
          @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
-        self.init(title: title, note: note, busy: busy, content: content, actions: actions) { EmptyView() }
+        self.init(title: title, note: note, busy: busy, size: size, content: content, actions: actions) { EmptyView() }
     }
 }
+
+extension PaperSheet where Actions == EmptyView {
+    /// A sheet whose foot is Cancel and `primary` (#9234): on the Mac at the foot's right, on
+    /// iPhone and iPad in the bar (Cancel top left, the primary top right). The primary says
+    /// Try Again while the note is a failure, and shows its busy verb while `busy`.
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
+         primary: PaperSheetPrimary, cancel: (@MainActor () -> Void)? = nil,
+         @ViewBuilder content: () -> Content, @ViewBuilder link: () -> FootLink) {
+        self.init(title: title, note: note, busy: busy, size: size, content: content, actions: { EmptyView() }, link: link)
+        self.primary = primary
+        self.cancel = cancel
+    }
+}
+
+extension PaperSheet where Actions == EmptyView, FootLink == EmptyView {
+    /// A sheet whose foot is Cancel and `primary`, with no link.
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
+         primary: PaperSheetPrimary, cancel: (@MainActor () -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.init(title: title, note: note, busy: busy, size: size, primary: primary, cancel: cancel,
+                  content: content) { EmptyView() }
+    }
+}
+
+/// A sheet's primary action (#9234): its words, the verb it shows while it works, and whether
+/// it can be pressed. A failed sheet's primary says Try Again (#8755).
+struct PaperSheetPrimary {
+    var title: String
+    /// What it shows while the sheet is busy: "Creating…".
+    var busyVerb: String
+    var isEnabled = true
+    var action: @MainActor () -> Void
+
+    static let tryAgain = "Try Again"
+
+    /// The words on the button: Try Again after a failure, else its own.
+    func title(failed: Bool) -> String { failed ? Self.tryAgain : title }
+}
+
+/// How big a sheet opens on iPhone and iPad (#9234; `docs/reference/design-system.md`,
+/// "Sheets and Settings"): medium for one question, large for a form or settings. On iPad
+/// (regular width) a form sheet at `sheet-width.regular` (520) or `sheet-width.wide` (640).
+enum PaperSheetSize: CaseIterable, Sendable {
+    /// One question or a short choice: opens at the medium detent, and pulls up to large.
+    case question
+    /// A form or settings: the large detent; 520 on iPad.
+    case form
+    /// A list or a long form (a picker of many, Settings): the large detent; 640 on iPad.
+    case wide
+
+    /// Whether it opens at the medium detent (else large).
+    var opensAtMedium: Bool { self == .question }
+
+    /// The width of its form sheet on iPad.
+    var formWidth: CGFloat {
+        switch self {
+        case .question, .form: Paper.SheetWidth.regular
+        case .wide: Paper.SheetWidth.wide
+        }
+    }
+
+    #if os(iOS)
+    /// The detents it may take; the first is where it opens.
+    var detents: Set<PresentationDetent> { opensAtMedium ? [.medium, .large] : [.large] }
+    #endif
+}
+
+#if os(iOS)
+/// A form sheet of a set width on iPad (#9234): the system's form sheet height, the width from
+/// `PaperSheetSize`. In a compact width the system's sheet takes the whole width as before.
+struct PaperFormSheetSizing: PresentationSizing {
+    let width: CGFloat
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        var size = FormPresentationSizing.form.proposedSize(for: root, context: context)
+        size.width = width
+        return size
+    }
+}
+
+extension View {
+    /// A sheet of the Remote's own (a `NavigationStack` with its bar) at `size` (#9234): its
+    /// detents, its form sheet's width on iPad, and Paper's ground.
+    func paperSheet(_ size: PaperSheetSize) -> some View {
+        presentationDetents(size.detents)
+            .presentationSizing(PaperFormSheetSizing(width: size.formWidth))
+            .paperSheet()
+    }
+}
+#endif
 
 /// A `PaperSheet`'s note above its foot (#8755): a failure (the choices stay, the primary says
 /// Try Again) or a warning (the primary says what will happen).

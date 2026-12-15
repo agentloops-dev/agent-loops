@@ -323,7 +323,12 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 			s.Availability.Missing = &wire.RuntimeAvailabilityMissing{LookedIn: looked}
 		}
 		d.overlay(&s)
-		d.noteSignIn(&s)
+		if s.Availability.Available != nil {
+			s.SignIn = d.runtimeSignIn(r.ID)
+			if allowance, _ := d.credentialState(r.ID); isOutState(allowance) {
+				s.IsOut = new(true)
+			}
+		}
 		out = append(out, s)
 	}
 	// Each runtime's version, asked of them all at once: a path asked before is not asked
@@ -429,6 +434,10 @@ func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, accoun
 		env = withAccount(env, account)
 	}
 	env = append(env, d.startOpts().runtimeEnv...)
+	if agent != "" {
+		const name = "AGENTS_SESSION_RECORD"
+		env = append(without(env, name), name+"="+d.Store.Loc.Record(string(agent)))
+	}
 	// A runtime and its children do not own the host's launchd service (#8840).
 	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "XPC_") })
 	l := withToolPolicy(acp.Launch{Command: path, Args: args, Env: env, Dir: dir, Name: r.Name, Attach: d.startOpts().attach}, r.ID)

@@ -2,16 +2,16 @@ package workspacecommands
 
 import (
 	"bytes"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
 	"io"
 	"net/http"
-	"net/url"
-	"sort"
 	"strings"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
 // AWSSign is how a request to AWS is signed (#1345): Signature Version 4, for one service in
@@ -32,71 +32,22 @@ const (
 // signAWS adds SigV4's headers to r, whose body is body, as at now. The query is written
 // again in AWS's canonical form, so what is signed is what is sent.
 func signAWS(r *http.Request, body []byte, s AWSSign, key, secret, session string, now time.Time) {
-	stamp := now.UTC().Format("20060102T150405Z")
-	day := stamp[:8]
-	r.URL.RawQuery = canonicalQuery(r.URL.Query())
-	r.Header.Set("X-Amz-Date", stamp)
-	if session != "" {
-		r.Header.Set("X-Amz-Security-Token", session)
-	}
-	names := []string{"host", "x-amz-date"}
-	values := map[string]string{"host": r.URL.Host, "x-amz-date": stamp}
-	if session != "" {
-		names = append(names, "x-amz-security-token")
-		values["x-amz-security-token"] = session
-	}
-	var headers strings.Builder
-	for _, n := range names {
-		headers.WriteString(n + ":" + values[n] + "\n")
-	}
-	signed := strings.Join(names, ";")
-	path := r.URL.EscapedPath()
-	if path == "" {
-		path = "/"
-	}
-	hashed := sha256.Sum256(body)
-	canonical := strings.Join([]string{r.Method, path, r.URL.RawQuery, headers.String(), signed,
-		hex.EncodeToString(hashed[:])}, "\n")
-	scope := day + "/" + s.Region + "/" + s.Service + "/aws4_request"
-	canonicalHash := sha256.Sum256([]byte(canonical))
-	toSign := "AWS4-HMAC-SHA256\n" + stamp + "\n" + scope + "\n" + hex.EncodeToString(canonicalHash[:])
-	k := mac([]byte("AWS4"+secret), day)
-	for _, part := range []string{s.Region, s.Service, "aws4_request"} {
-		k = mac(k, part)
-	}
-	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+key+"/"+scope+", SignedHeaders="+signed+
-		", Signature="+hex.EncodeToString(mac(k, toSign)))
-}
-
-func mac(key []byte, data string) []byte {
-	h := hmac.New(sha256.New, key)
-	h.Write([]byte(data))
-	return h.Sum(nil)
-}
-
-// canonicalQuery is a query as SigV4 signs it: by name, then value, each escaped as RFC 3986
-// says, a space as %20.
-func canonicalQuery(q url.Values) string {
-	var pairs []string
-	for name, values := range q {
-		for _, v := range values {
-			pairs = append(pairs, awsEscape(name)+"="+awsEscape(v))
+	r.URL.RawQuery = strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
+	hash := sha256.Sum256(body)
+	creds := aws.Credentials{AccessKeyID: key, SecretAccessKey: secret, SessionToken: session}
+	unsignedHeaders := r.Header.Clone()
+	r.Header = make(http.Header)
+	length := r.ContentLength
+	r.ContentLength = 0
+	defer func() {
+		r.ContentLength = length
+		for name, values := range unsignedHeaders {
+			r.Header[name] = values
 		}
+	}()
+	if err := v4.NewSigner().SignHTTP(r.Context(), creds, r, hex.EncodeToString(hash[:]), s.Service, s.Region, now); err != nil {
+		panic(err)
 	}
-	sort.Strings(pairs)
-	return strings.Join(pairs, "&")
-}
-
-func awsEscape(s string) string {
-	var b strings.Builder
-	for _, c := range []byte(s) {
-		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~' {
-			b.WriteByte(c)
-		} else {
-			b.WriteString("%" + strings.ToUpper(hex.EncodeToString([]byte{c})))
-		}
-	}
-	return b.String()
 }
 
 // xmlValue reads an XML answer, as AWS's Query APIs give, into the values a JSON answer

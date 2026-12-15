@@ -4,23 +4,34 @@ import SwiftUI
 
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
 /// main window's content: recent projects on the left; on the right
-/// the app, Open Project… / New Project… / Clone from Git URL…, and only the machine and
-/// account cards. No rail and no sessions: a project's are in its own window. It is 860 × 560,
+/// the app, Open Project… / New Project… / Clone from Git URL…, and Needs you: how many need
+/// you in each project, as links to its window (a project's sessions are in its own window),
+/// then the machine and account cards (#9328). It has
+/// the rail (#9092): Projects, Machines and Status for the whole app. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
 /// cannot be reached, is the main window's, above it: the last list stays under it.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
     let requests: WindowRequests
     @State private var query = ""
     @State private var selection: ProjectWindowKey?
+    @State private var deleteTarget: DaemonAPI.Project?
+    @State private var deleteProblem: String?
+    @State private var deleting = false
+    @AppStorage("welcomeArchivedProjects", store: WindowDefaults.store) private var archivedIDs = ""
     @State private var isCloning = false
     @State private var isChoosingServerFolder = false
     @State private var targetHost: MachineRef = .mac
     @State private var addingMachine: ControlSettingsModel?
     @FocusState private var searching: Bool
+    /// Its rail (#9092): the section kept with the window.
+    @State private var rail = WelcomeRailState()
+    @SceneStorage("welcome.section") private var storedSection = ""
+    /// The page a Workflows, Machines or Status row opened beside the list; nil shows the app and the cards.
+    @State private var pick: SidebarItem?
+    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
 
     private var allRows: [WelcomeWindow.Row] {
         WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
@@ -30,17 +41,43 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        let rows = allRows
-        let state = WelcomeWindow.state(foldersLoaded: model.hasLoadedFolders, rows: rows.count)
-        HStack(spacing: 0) {
-            list(rows, state: state)
-                .frame(width: 300)
-                .background(Paper.sidebar)
+        let all = allRows
+        let archived = Set(archivedIDs.split(separator: "\n").map(String.init))
+        let rows = all.filter { !archived.contains($0.key.stored) }
+        let archivedRows = all.filter { archived.contains($0.key.stored) }
+        let projectIDs = Set(all.compactMap { row -> String? in
+            if case .project(let id) = row.key { return id }
+            return nil
+        })
+        let emptyProjects = model.projectNames.projects.filter { $0.folders.isEmpty && !projectIDs.contains($0.id) }
+        let state = WelcomeWindow.state(foldersLoaded: model.hasLoadedFolders,
+                                        rows: all.count + emptyProjects.count)
+        railed(HStack(spacing: 0) {
+            Group {
+                switch rail.section {
+                case .projects:
+                    list(rows, archived: archivedRows, emptyProjects: emptyProjects, state: state)
+                        .task(id: projectIDs) {
+                            await model.projectNames.load(projectIDs, from: model.controlRequests, every: true)
+                        }
+                case .workflows: WelcomeWorkflowsList(pick: $pick)
+                case .machines: WelcomeMachinesList(pick: $pick)
+                case .status: WelcomeStatusList(pick: $pick)
+                }
+            }
+            .frame(width: 300)
+            .background(Paper.sidebar)
             Divider()
-            main(state: state)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(WindowToasts())
-        }
+            Group {
+                if rail.section != .projects, let pick {
+                    page(pick)
+                } else {
+                    main(state: state)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(WindowToasts())
+        })
         // 860 wide, fixed, and 560 tall at least: the main scene's window takes its content's
         // size (`AgentsApp`); the main window's floor lets it grow taller.
         .frame(width: WelcomeWindow.width)
@@ -53,7 +90,7 @@ struct WelcomeView: View {
             if WelcomeWindow.closes(projectWindowsBefore: before, after: after) { dismiss() }
         }
         // File ▸ Add Folder…, Clone Folder from Git URL… and Add a Machine… while it is in front.
-        .onChange(of: requests.folderSheet) { _, sheet in
+        .onChange(of: requests.folderSheet, initial: true) { _, sheet in
             guard let sheet else { return }
             requests.folderSheet = nil
             switch sheet {
@@ -67,11 +104,18 @@ struct WelcomeView: View {
                 addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
             }
         }
+        .heldAlert({ "Delete “\($0.name)”?" }, item: { deleteTarget }, dismiss: { _ in deleteTarget = nil }) { project in
+            Button("Delete", role: .destructive) { Task { await deleteProject(project) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the project record and its settings. Source folders, worktrees and Git repositories stay on disk.")
+        }
+        .heldProblem("Project Menu", problem: { deleteProblem }, dismiss: { deleteProblem = nil })
         .sheet(isPresented: $isCloning) { CloneSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: $isChoosingServerFolder) { RemoteFolderSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
             if let control = addingMachine {
-                AddMachineSheet(control: control)
+                AddMachineSheet(control: control, start: .newMachine)
                     .task { await control.start() }
                     .onDisappear { control.stop() }
                     .paperSheet()
@@ -79,21 +123,79 @@ struct WelcomeView: View {
         }
     }
 
+    // MARK: The rail (#9092)
+
+    /// The rail at the far left, then the list and the page, which start under the title bar
+    /// with a rule, as a project window's do (#9005).
+    private func railed(_ content: some View) -> some View {
+        HStack(spacing: 0) {
+            WelcomeRailView(rail: rail)
+            VStack(spacing: 0) {
+                Rectangle().fill(Paper.rule).frame(height: 1)
+                    .background(Paper.rail.ignoresSafeArea(edges: .top))
+                content
+            }
+        }
+        .focusedSceneValue(\.welcomeRail, rail)
+        .onAppear { rail.section = WelcomeRail.section(stored: storedSection) }
+        .onChange(of: rail.section) { _, section in
+            storedSection = section.rawValue
+            pick = rail.pickAsked
+            rail.pickAsked = nil
+        }
+        // A section's key (⌘1–⌘4).
+        .onChange(of: rail.sectionAsked) { _, asked in
+            guard let asked else { return }
+            rail.sectionAsked = nil
+            withAnimation(Paper.Motion.standard) { rail.section = asked }
+        }
+    }
+
+    /// A Workflows, Machines or Status row's page, beside the list.
+    @ViewBuilder
+    private func page(_ pick: SidebarItem) -> some View {
+        switch pick {
+        case .machine(let host): MachineDestination(host: host)
+        case .allMachines: MachinesOverview { self.pick = .machine($0) }
+        // A personal workflow from Welcome.
+        case .workflow(let id, _): WorkflowPage(workflowID: id).paperGround()
+        default: SectionPageDetail(pick: pick)
+        }
+    }
+
+    /// A project's row's second line and time: how many of its sessions work and wait, and its
+    /// last activity (#9092); when its group is not found, its folders and when it was opened.
+    private func words(of row: WelcomeWindow.Row) -> (detail: String, time: String?) {
+        guard row.offline == nil else { return (row.detail, nil) }
+        guard let group = row.key.group(in: model.allProjectGroups) else {
+            return (row.detail, row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
+        }
+        let (working, waiting, last) = model.work.projectActivity(in: group.folders.map(\.key))
+        let time = WelcomeRail.lastActivity(sessions: last, opened: row.openedAt)
+        return (WelcomeRail.projectDetail(row.detail, working: working, waiting: waiting),
+                time.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
+    }
+
     // MARK: Recent projects
 
     @ViewBuilder
-    private func list(_ rows: [WelcomeWindow.Row], state: WelcomeWindow.State) -> some View {
+    private func list(_ rows: [WelcomeWindow.Row], archived: [WelcomeWindow.Row],
+                      emptyProjects: [DaemonAPI.Project], state: WelcomeWindow.State) -> some View {
         if state == .firstRun {
             ContentUnavailableView(WelcomeWindow.noProjects, icon: "folder.badge.questionmark",
                                    description: Text(WelcomeWindow.noProjectsDetail))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let shown = WelcomeWindow.filter(rows, query: query)
+            let shownArchived = WelcomeWindow.filter(archived, query: query)
+            let shownEmpty = emptyProjects.filter { OpenProjectList.matches(name: $0.name, detail: "", query: query) }
+            let shownKeys = Set(shown.map(\.key))
+            let groups = model.allProjectGroups.filter { shownKeys.contains(ProjectWindowKey($0.main)) }
             VStack(spacing: 0) {
                 TextField(WelcomeWindow.search, text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($searching)
-                    .onSubmit { open(selection ?? shown.first?.key) }
+                    .onSubmit { openListed(selection ?? shown.first?.key, active: shownKeys) }
                     .padding(.horizontal, Paper.Space.m)
                     .padding(.top, Paper.Space.m)
                     .padding(.bottom, Paper.Space.s)
@@ -101,26 +203,35 @@ struct WelcomeView: View {
                     Section {
                         if state == .loading {
                             WorkPlaceholderRows()
-                        } else if shown.isEmpty {
+                        } else if shown.isEmpty, shownArchived.isEmpty, shownEmpty.isEmpty {
                             Text(WelcomeWindow.noMatch(query))
                                 .appText(.supporting)
                                 .foregroundStyle(Paper.secondary)
                                 .selectionDisabled()
                         } else {
-                            ForEach(shown) { row in
-                                PaperRow(row.title, detail: row.detail,
-                                         availability: row.offline.map { .offline(machine: $0) } ?? .available,
-                                         icon: "folder",
-                                         time: row.offline == nil ? row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) } : nil)
-                                    .paperRowSelected(selection == row.key)
-                                    .tag(row.key)
-                                    .listRowInsets(EdgeInsets())
-                            }
+                            ForEach(shown) { projectRow($0) }
                         }
                     } header: {
                         PaperGroupHeader(WelcomeWindow.recent, kind: .smart, isExpanded: .constant(true),
                                          count: state == .loading ? nil : rows.count) {}
                     }
+                    if !shownArchived.isEmpty {
+                        Section("Archived") {
+                            ForEach(shownArchived) { projectRow($0) }
+                        }
+                    }
+                    if !shownEmpty.isEmpty {
+                        Section("Projects Without Folders") {
+                            ForEach(shownEmpty) { project in
+                                let key = ProjectWindowKey.project(project.id)
+                                PaperRow(project.name, icon: "folder", time: nil)
+                                    .paperRowSelected(selection == key)
+                                    .tag(key)
+                                    .listRowInsets(EdgeInsets())
+                            }
+                        }
+                    }
+                    if !groups.isEmpty { WelcomeProjectHealthRows(groups: groups) }
                 }
                 .listStyle(.sidebar)
                 // `PaperRow` draws its own selection grey under ink text (#9004).
@@ -128,11 +239,88 @@ struct WelcomeView: View {
                 .scrollContentBackground(.hidden)
                 .disabled(state == .loading)
                 // A double-click or Return opens the project's window.
-                .contextMenu(forSelectionType: ProjectWindowKey.self) { _ in } primaryAction: { keys in
-                    open(keys.first)
+                .contextMenu(forSelectionType: ProjectWindowKey.self) { keys in
+                    if keys.count == 1, let key = keys.first {
+                        projectMenu(key, active: shownKeys, archived: shownArchived.contains { $0.key == key })
+                    }
+                } primaryAction: { keys in
+                    openListed(keys.first, active: shownKeys)
                 }
             }
         }
+    }
+
+    private func projectRow(_ row: WelcomeWindow.Row) -> some View {
+        let words = words(of: row)
+        return PaperRow(row.title, detail: words.detail,
+                        availability: row.offline.map { .offline(machine: $0) } ?? .available,
+                        icon: "folder", time: words.time)
+            .paperRowSelected(selection == row.key)
+            .tag(row.key)
+            .listRowInsets(EdgeInsets())
+    }
+
+    @ViewBuilder
+    private func projectMenu(_ key: ProjectWindowKey, active: Set<ProjectWindowKey>, archived: Bool) -> some View {
+        if archived {
+            Button("Restore Project") { setArchived(key, false) }
+        } else if active.contains(key) {
+            Button("Archive Project") {
+                guard let project = manageableProject(key) else { return }
+                setArchived(.project(project.id), true)
+            }
+        }
+        Button("Delete Project…", role: .destructive) {
+            guard let project = manageableProject(key) else { return }
+            guard key.group(in: model.allProjectGroups) == nil, project.folders.isEmpty else {
+                deleteProblem = "Move all folders in “\(project.name)” to another project before you delete it."
+                return
+            }
+            deleteTarget = project
+        }
+        .disabled(deleting)
+    }
+
+    private func manageableProject(_ key: ProjectWindowKey) -> DaemonAPI.Project? {
+        guard case .project(let id) = key, let project = model.projectNames.project(id) else {
+            deleteProblem = "The project record is unavailable. Check the control plane connection."
+            return nil
+        }
+        guard project.mayChange else {
+            deleteProblem = "Only the project’s owner or an admin can change it."
+            return nil
+        }
+        return project
+    }
+
+    private func setArchived(_ key: ProjectWindowKey, _ archive: Bool) {
+        var ids = Set(archivedIDs.split(separator: "\n").map(String.init))
+        if archive { ids.insert(key.stored) } else { ids.remove(key.stored) }
+        archivedIDs = ids.sorted().joined(separator: "\n")
+        if selection == key { selection = nil }
+    }
+
+    private func deleteProject(_ project: DaemonAPI.Project) async {
+        guard !deleting else { return }
+        guard let control = model.controlRequests else {
+            deleteProblem = ProjectWords.noControlPlane
+            return
+        }
+        deleting = true
+        defer { deleting = false }
+        do {
+            _ = try await control.call(DaemonAPI.Method.projectsRemove, DaemonAPI.ProjectRequest(id: project.id),
+                                       returning: DaemonAPI.Empty.self)
+            setArchived(.project(project.id), false)
+            await model.projectNames.load([], from: control, force: true, every: true)
+        } catch {
+            deleteProblem = model.describe(error)
+        }
+    }
+
+    private func openListed(_ key: ProjectWindowKey?, active: Set<ProjectWindowKey>) {
+        guard let key, active.contains(key) else { return }
+        open(key)
     }
 
     // MARK: The app, the ways to start, Needs you
@@ -169,8 +357,23 @@ struct WelcomeView: View {
                 }
                 needsYou
             }
+            if model.showsGetStarted {
+                ScrollView {
+                    GetStartedCard(addProject: newProject)
+                }
+            }
             Spacer(minLength: 0)
-            footer
+            if case .remote(let membership)? = ControlConfig.endpoint {
+                HStack(spacing: Paper.Space.xs) {
+                    Image(icon: "person.crop.circle")
+                        .foregroundStyle(Paper.tertiary)
+                    Text(membership.name)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(Paper.Space.xl)
     }
@@ -184,10 +387,14 @@ struct WelcomeView: View {
             .accessibilityAction { perform() }
     }
 
-    /// Only the machine and account cards (#8585 option 1): never a session's, which is the
-    /// project's. With none, the group keeps its place.
+    /// What needs you across all projects (#9328), and so what the rail's badges count: how many
+    /// sessions need you in how many projects, each project a link that opens its window at
+    /// Needs you; a card for each machine that needs something; the machine and account cards.
+    /// With none, the group keeps its place.
     private var needsYou: some View {
-        let count = model.accountCards(showsOffer: { _ in true }).count
+        let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
+        let cards = model.accountCards(showsOffer: { _ in true }).count
+        let count = needs.sessions + needs.machines.count + cards
         return VStack(alignment: .leading, spacing: Paper.Space.xs) {
             PaperGroupHeader(WelcomeWindow.needsYou, kind: .needsYou, isExpanded: .constant(true),
                              count: count == 0 ? nil : count) {}
@@ -197,29 +404,56 @@ struct WelcomeView: View {
                     .foregroundStyle(Paper.secondary)
                     .padding(.horizontal, Paper.Space.s)
             } else {
-                List { AccountCards() }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .frame(maxHeight: .infinity)
+                List {
+                    if let line = WelcomeRail.needsYouLine(sessions: needs.sessions, projects: needs.projects.count) {
+                        Section {
+                            ForEach(needs.projects, id: \.key) { projectNeed($0) }
+                        } header: {
+                            Text(line).appText(.supporting).foregroundStyle(Paper.secondary)
+                        }
+                    }
+                    ForEach(needs.machines, id: \.self) { machineCard($0) }
+                    AccountCards()
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .frame(maxHeight: .infinity)
             }
         }
     }
 
-    /// The control plane this Mac is in, and Settings….
-    private var footer: some View {
-        HStack(spacing: Paper.Space.xs) {
-            if case .remote(let membership)? = ControlConfig.endpoint {
-                Image(icon: "person.crop.circle")
-                    .foregroundStyle(Paper.tertiary)
-                Text(membership.name)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button(WelcomeWindow.settings) { openSettings() }
-                .paperLink()
+    /// A project's link: its name and how many need you; a click opens its window at Needs you.
+    private func projectNeed(_ need: WelcomeRail.ProjectNeed) -> some View {
+        let open = { _ = model.showNeedsYou(inProjectWindow: need.key) }
+        return PaperRow(need.name, detail: WelcomeRail.projectNeedDetail(need.count), icon: "folder",
+                        tint: Paper.accent, time: nil)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .help(WelcomeRail.projectNeedHelp(need.name))
+            .listRowInsets(EdgeInsets())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+    }
+
+    /// A machine's need as a card (#8584's words); its one button shows the machine's page,
+    /// which has the fix.
+    private func machineCard(_ host: MachineRef) -> some View {
+        let name = model.hosts.label(host)
+        let need = model.need(of: host)
+        let show = WelcomeRail.showMachine(name)
+        let open = {
+            rail.pickAsked = .machine(host)
+            withAnimation(Paper.Motion.standard) { rail.section = .machines }
         }
+        return AskCard(icon: MachineNeedCard.of(need)?.icon ?? WelcomeRail.Section.machines.icon,
+                       title: need.map { MachineNeedWords.line($0, name: name, row: model.hosts.controlRows[host]) } ?? name,
+                       asker: name) {
+            EmptyView()
+        } buttons: {
+            Button(show, action: open).buttonStyle(.paperProminent)
+        }
+        .askVoiceOverActions([AskCardAction(show, action: open)])
+        .listRowSeparator(.hidden)
     }
 
     // MARK: Acts

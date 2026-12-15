@@ -117,7 +117,8 @@ func (d *Daemon) workTimeline(ctx context.Context, r wire.WorkTimelineRequest) (
 			out.Partial = new(true)
 		}
 		cuts += boolRank(read.OpenMore)
-		for _, e := range read.Epics {
+		for index := range read.Epics {
+			e := &read.Epics[index]
 			if e := d.timelineEpicOf(e, folderOf[repo]); withHeld || !e.held {
 				epics = append(epics, e)
 			}
@@ -312,13 +313,14 @@ type timelineEpic struct {
 	more      bool
 }
 
-func (d *Daemon) timelineEpicOf(e githubmcp.TimelineEpic, folder string) timelineEpic {
-	out := timelineEpic{wire: wire.WorkTimelineEpic{Item: forgeItemOf(e.Item, folder), StateReason: optional(e.StateReason),
+func (d *Daemon) timelineEpicOf(e *githubmcp.TimelineEpic, folder string) timelineEpic {
+	out := timelineEpic{wire: wire.WorkTimelineEpic{Item: forgeItemOf(&e.Item, folder), StateReason: optional(e.StateReason),
 		CreatedAt: forgeDate(e.CreatedAt), ClosedAt: forgeDateOptional(e.ClosedAt), Children: []wire.WorkTimelineChild{},
 		Segments: []wire.WorkTimelineSegment{}}, notPlanned: e.StateReason == "not_planned", blockedBy: e.BlockedBy, more: e.More}
 	out.held = out.wire.Item.State == "open" && onHold(out.wire.Item)
-	for _, c := range e.Children {
-		child := wire.WorkTimelineChild{Item: forgeItemOf(c.Item, d.repoFolder(forgeRepo{"github", strings.ToLower(c.Repo)})),
+	for index := range e.Children {
+		c := &e.Children[index]
+		child := wire.WorkTimelineChild{Item: forgeItemOf(&c.Item, d.repoFolder(forgeRepo{"github", strings.ToLower(c.Repo)})),
 			StateReason: optional(c.StateReason), CreatedAt: forgeDate(c.CreatedAt), ClosedAt: forgeDateOptional(c.ClosedAt)}
 		var source string
 		child.StartedAt, source = d.childStarted(child.Item.Node, child.ClosedAt, c.PROpenedAt)
@@ -455,7 +457,8 @@ func (e *timelineEpic) forecast(m lineage.Model, now time.Time, width float64) {
 func timelineHistory(epics []timelineEpic) ([]lineage.Span, []time.Time) {
 	var spans []lineage.Span
 	var closes []time.Time
-	for _, e := range epics {
+	for index := range epics {
+		e := &epics[index]
 		if e.held {
 			continue
 		}

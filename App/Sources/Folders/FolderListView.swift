@@ -13,6 +13,7 @@ import SwiftUI
 struct FolderListView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.windowFolder) private var windowFolder
     @Environment(WindowRequests.self) private var requests
     @Binding var selection: SidebarItem?
 
@@ -39,6 +40,9 @@ struct FolderListView: View {
     /// What the folds filter by: the field's words once typing pauses, so a keystroke
     /// costs the field and not a pass over every folder (#176).
     @State private var searched = ""
+    /// Names this window's session search to the model (#9213): another window's search
+    /// leaves its matches and More matches… as they are.
+    @State private var searchID = UUID()
     /// Bumped to make the list again when its outline has drifted from the model (#237).
     @State private var outlineRebuilds = 0
     /// The archived folder Delete… is asking about, and why one could not go (#677).
@@ -177,14 +181,7 @@ struct FolderListView: View {
                 Section(isExpanded: $showsMachines) {
                     // The control plane's machines first, for an admin with its flag (#6591).
                     ForEach(controlFirst(rows.machines), id: \.self) { host in
-                        Group {
-                            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
-                                ControlPlaneRow(host: host) { picked = [.machine(host)] }
-                            } else {
-                                MachineRow(host: host) { picked = [.machine(host)] }
-                            }
-                        }
-                        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
+                        SidebarMachineRow(host: host) { picked = [.machine(host)] }
                     }
                     // The machines New Machine is making, and the ones the control plane gave up
                     // waiting for (#4610), and every other machine of the person's that never
@@ -251,8 +248,8 @@ struct FolderListView: View {
 
             Section {
                 // A host had more matches than its page: the next page, on asking (#176).
-                if !searched.isEmpty, model.searchHasMore {
-                    Button("More matches…") { Task { await model.searchMore() } }
+                if !searched.isEmpty, model.searchHasMore(in: searchID) {
+                    Button("More matches…") { Task { await model.searchMore(in: searchID) } }
                         .paperLink()
                         .appText(.fine)
                         .foregroundStyle(.secondary)
@@ -330,8 +327,10 @@ struct FolderListView: View {
                 showingAllMatches = []
                 Perf.endWhenDrawn(timing, "\(words.count) characters")
             }
-            await model.searchSessions(words)
+            await model.searchSessions(words, in: searchID)
         }
+        .onDisappear { model.endSessionSearch(in: searchID) }
+        .environment(\.sessionSearchWords, searched)
         .searchFocused($searchFocused)
         .heldAlert(DeletionWords.folderConfirmTitle(deletingFolder.map(label) ?? ""),
                    isPresented: Binding(get: { deletingFolder != nil },
@@ -413,6 +412,7 @@ struct FolderListView: View {
         .sheet(item: Binding(get: { model.newMachineAsk }, set: { model.newMachineAsk = $0 })) { ask in
             NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
                             problem: ask.problem, choices: model.newMachineChoices,
+                            defaultProject: windowFolder.flatMap { model.work.folder($0)?.project } ?? model.selectedFolderSummary?.project,
                             load: { await model.newMachineForm($0) }) { draft in
                 model.makeMachine(draft)
                 return nil
@@ -424,7 +424,7 @@ struct FolderListView: View {
         // The sheet Register a Machine… shows (#503, #2755).
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
             if let control = addingMachine {
-                AddMachineSheet(control: control)
+                AddMachineSheet(control: control, start: .newMachine)
                     .task { await control.start() }
                     .onDisappear { control.stop() }
                     .paperSheet()
@@ -432,7 +432,7 @@ struct FolderListView: View {
         }
         // File ▸ Add Folder…, Clone Folder from Git URL…, their On menus for a server,
         // and Add a Machine….
-        .onChange(of: requests.folderSheet) { _, sheet in
+        .onChange(of: requests.folderSheet, initial: true) { _, sheet in
             guard let sheet else { return }
             requests.folderSheet = nil
             switch sheet {
@@ -642,13 +642,6 @@ struct FolderFold: View {
     /// The folder a project's window drafts a new session in (#8736): its "New session" row
     /// is at the top until the prompt is sent.
     var draft: DaemonAPI.FolderSummary? = nil
-    /// The section rail is on (#8909): workflows, artifacts and connectors are sections of
-    /// their own, so the fold has sessions and the archived sessions only.
-    var pagesInRail = false
-    @Environment(\.paperSessionList) private var paperList
-    @Environment(\.paperNewSession) private var newSession
-    /// Archive Folder…, asked from the rail's folder menu (#8738).
-    @State private var archiving = false
     /// How often this window takes its sessions' changes (#8946).
     @Environment(\.sessionPace) private var pace
 
@@ -678,23 +671,15 @@ struct FolderFold: View {
         let fold = fold(on: on)
         let isOpen = fold.isUnfolded
         if fold.isShown {
-            if paperList {
-                // The header is a row and its rows follow it, with no section (#8738): the list
-                // put no rows back into a section folded by our header, and a section's own
-                // fold would draw a second chevron.
-                paperHeading(fold, isOpen: isOpen).paperGroupRow()
-                if isOpen { rows(fold) }
-            } else {
-                Section(isExpanded: Binding(
-                    get: { isOpen },
-                    set: { folds.set(key, open: $0) })) {
-                    rows(fold)
-                } header: {
-                    if inWindow {
-                        Text("Sessions").appText(.supporting)
-                    } else {
-                        heading(fold, isOpen: isOpen)
-                    }
+            Section(isExpanded: Binding(
+                get: { isOpen },
+                set: { folds.set(key, open: $0) })) {
+                rows(fold)
+            } header: {
+                if inWindow {
+                    Text("Sessions").appText(.supporting)
+                } else {
+                    heading(fold, isOpen: isOpen)
                 }
             }
         }
@@ -747,33 +732,23 @@ struct FolderFold: View {
         }
         // Then its workflows, after the sessions (Alex, #495), in a Workflows fold
         // of their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
-        if !pagesInRail {
-            FolderWorkflowRows(fold: fold, folds: folds)
-        }
+        FolderWorkflowRows(fold: fold, folds: folds)
         if fold.isSearching {
             // What matched in the archive, in the group while searching, so a
             // match is one click away as it was.
             searchMatches(fold)
         } else {
-            if summary.project != nil, !pagesInRail {
+            if summary.project != nil {
                 FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
             }
             // Its connectors (#753), under every group even with none yet (#1422):
             // a page, red when one does not answer or a slot's connection ended,
             // with how many (#1569). The project's, one row for all its folders (#3407).
-            if !pagesInRail {
-                let place = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
-                let servers = model.work.mcpServers(in: place)
-                let tally = MCPHealthWords.tally(servers)
-                let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
-                FolderPageRow(title: "Connectors", systemImage: "server.rack",
-                              item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
-                              count: servers.count)
-                    .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
-            }
+            connectorsRow
             // The archive, a row each for its sessions and its workflows opening a page
             // (#495, #4448): never a fold inside the group. Each only with something in it,
-            // its count in the help, nothing at the row's end (#587).
+            // its count in the help, nothing at the row's end (#587). The rail's list has no
+            // folder groups (#9131): its search finds archived sessions, after the live ones (#9132).
             let sessions = fold.archivedCount(summary)
             if sessions > 0 {
                 FolderPageRow(title: ArchivedPage.Sessions.title, systemImage: ArchivedPage.Sessions.systemImage,
@@ -781,7 +756,7 @@ struct FolderFold: View {
                     .help(ArchivedPage.sessionCount(sessions))
             }
             let flows = fold.archivedWorkflows.count
-            if flows > 0, !pagesInRail {
+            if flows > 0 {
                 FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
                               item: .archivedWorkflows(key))
                     .help(ArchivedPage.workflowCount(flows))
@@ -789,43 +764,16 @@ struct FolderFold: View {
         }
     }
 
-    /// The rail's header (#8738): "web · This Mac", its count, and folded what it holds on one
-    /// line; New Session and the folder menu on hover. Files dropped on it go to its drop box.
-    private func paperHeading(_ fold: SidebarFolderFold, isOpen: Bool) -> some View {
-        let open = Binding(get: { isOpen }, set: { open in
-            // A search holds every match open.
-            if !fold.isSearching { folds.set(key, open: open) }
-        })
-        let machine = model.hosts.label(summary.host)
-        let availability: PaperRowAvailability = model.hostUnreachable(summary.host) ? .offline(machine: machine)
-            : summary.exists ? .available : .folderMissing
-        let needsYou = [AgentGroup.needsAttention, .blocked].reduce(0) { $0 + model.work.agents(in: key, group: $1).count }
-        // Folded, the counts come off the folder's shelf: nothing under it is drawn (#356).
-        let live = AgentGroup.live.flatMap { model.work.agents(in: key, group: $0) }
-        let unread = live.count(where: \.drawsUnread)
-        let start: (() -> Void)? = model.hostUnreachable(summary.host) ? nil
-            : newSession.map { newSession in { newSession.start(key) } }
-        return PaperGroupHeader(SessionsSectionList.folderTitle(folder: summary.name, machine: machine), kind: .folder,
-                                isExpanded: open, count: fold.isUnfolded ? fold.members.count : live.count,
-                                summary: SessionsSectionList.foldedLine(
-                                    working: model.work.agents(in: key, group: .running).count, unread: unread),
-                                needsYouCount: needsYou, isPinned: summary.folder.isPinned, availability: availability,
-                                onNewSession: start) {
-            paperMenu
-        }
-        .contextMenu { paperMenu }
-        // A file dropped here goes into the folder's drop box (#231); a folder joins the project.
-        .dropsIntoDropbox(of: key)
-        .heldAlert(SessionsSectionWords.archiveTitle(summary.name), isPresented: $archiving) {
-            Button("Archive", role: .destructive) { Task { await model.archiveFolder(key) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(SessionsSectionWords.archiveMessage)
-        }
-    }
-
-    private var paperMenu: some View {
-        FolderMenu(summary: summary, others: others, askArchive: { archiving = true })
+    /// The project's connectors, one row for all its folders (#3407).
+    private var connectorsRow: some View {
+        let place = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
+        let servers = model.work.mcpServers(in: place)
+        let tally = MCPHealthWords.tally(servers)
+        let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
+        return FolderPageRow(title: "Connectors", systemImage: "server.rack",
+                             item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
+                             count: servers.count)
+            .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
     }
 
     /// The folder's row, as the main window's sidebar heads its group with it.
@@ -858,7 +806,7 @@ struct FolderFold: View {
     /// ones, the archived capped until Show all (#176).
     @ViewBuilder
     private func searchMatches(_ fold: SidebarFolderFold) -> some View {
-        ForEach(FoldedRow.rows(pagesInRail ? [] : fold.archivedWorkflows, in: .archivedWorkflows)) { row in
+        ForEach(FoldedRow.rows(fold.archivedWorkflows, in: .archivedWorkflows)) { row in
             WorkflowListRow(summary: row.item, folder: key)
         }
         let shown = fold.archivedShown(showingAll: showsAllMatches)
@@ -876,7 +824,7 @@ struct FolderFold: View {
 
 /// The new session a project's window drafts (#8736): "New session" at the top of the list,
 /// and the folder it starts in when the project has more than one, until the prompt is sent.
-private struct DraftSessionRow: View {
+struct DraftSessionRow: View {
     let folder: DaemonAPI.FolderSummary
     /// The folder's name, when the project has others.
     let place: String?
@@ -943,10 +891,12 @@ struct TreeSessionRow: View {
     /// Under a smart row (#495): each folder's name, said after the title. A folder not
     /// in it goes by its own label.
     var places: [FolderKey: String]? = nil
+    var showsTopRule = false
 
     var body: some View {
         if let agent = model.work.agent(tree.id, pace: pace) {
-            SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested)
+            SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested,
+                              showsTopRule: showsTopRule)
         }
     }
 
@@ -978,6 +928,7 @@ struct SessionSidebarRow: View {
     var isNested = false
     /// On the Archived Sessions page (#4448): its time is when it was archived.
     var showsArchivedTime = false
+    var showsTopRule = false
     /// The row's own id: a session a smart group lists has another in its folder (#5917).
     @State private var rowID = UUID()
     @Environment(\.paperSessionList) private var paperList
@@ -998,6 +949,16 @@ struct SessionSidebarRow: View {
             // The rail's `PaperRow` has its own padding, indent and selection (#8738).
             .padding(.leading, paperList || !isNested ? 0 : 22)
             .padding(.vertical, paperList ? 0 : 2)
+            // Draw the boundary on the session row so it has no list item of its own.
+            .overlay(alignment: .top) {
+                if showsTopRule {
+                    Rectangle()
+                        .fill(Paper.rule)
+                        .frame(height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
             .sidebarRowGround(.session(agent.id))
@@ -1134,8 +1095,6 @@ private struct FolderMenu: View {
     let summary: DaemonAPI.FolderSummary
     /// The project's other folders (#3278): with any, the menu lists them under Folders.
     var others: [DaemonAPI.FolderSummary] = []
-    /// The rail's menu (#8583): Archive Folder… asks first, and the export says Sessions.
-    var askArchive: (() -> Void)? = nil
 
     var body: some View {
         // The folder alone, in a window of its own (#1089); its key is the Window menu's.
@@ -1183,18 +1142,16 @@ private struct FolderMenu: View {
             Task { await model.setPinned(!summary.folder.isPinned, for: summary.key) }
         }
         .disabled(model.hostUnreachable(summary.host))
-        Button(askArchive == nil ? "Archive" : SessionsSectionWords.archiveFolder) {
-            if let askArchive { askArchive() } else { Task { await model.archiveFolder(summary.key) } }
-        }
+        Button("Archive") { Task { await model.archiveFolder(summary.key) } }
         .disabled(model.hostUnreachable(summary.host))
         Divider()
         // Its agents as a .tar.gz, and an export brought back on its machine (#1001).
         // Off while one is on its way, so a second tap makes no second export (#2437).
-        Button(askArchive == nil ? "Export Agents…" : SessionsSectionWords.exportSessions) {
+        Button("Export Agents…") {
             Task { await model.exportFolder(summary) }
         }
         .disabled(model.hostUnreachable(summary.host) || model.exportImport != nil)
-        Button(askArchive == nil ? "Import Agents…" : SessionsSectionWords.importSessions) {
+        Button("Import Agents…") {
             Task { await model.importAgents(into: summary) }
         }
         .disabled(model.hostUnreachable(summary.host) || model.exportImport != nil)
@@ -1252,15 +1209,15 @@ private struct NewMachineItems: View {
         let providers = model.machineProviders
         if providers.count > 1 {
             let chosen = providers.first { $0.default == true } ?? providers[0]
-            Button("New machine (\(chosen.name))…") { model.newMachine() }
-            Menu("New machine on") {
+            Button("New Machine (\(chosen.name))…") { model.newMachine() }
+            Menu("New Machine on") {
                 ForEach(providers) { provider in
                     Toggle(provider.name, isOn: Binding(get: { provider.id == chosen.id },
                                                         set: { _ in model.newMachine(on: provider.id) }))
                 }
             }
         } else {
-            Button("New machine…") { model.newMachine() }
+            Button("New Machine…") { model.newMachine() }
         }
     }
 }
@@ -1288,7 +1245,7 @@ struct FolderOnMenus: View {
 
 /// New in the window's toolbar (#7903; was the + over the sidebar, #5447): a split button.
 /// A click starts a session, in the folder last started in or the one selected (#628), as ⌘N
-/// does; its arrow lists New Session, New Meeting… (behind its flag), New App… and New Machine.
+/// does; its arrow lists New Session, New Meeting… (behind its flag) and New Machine.
 /// Add Folder… and Clone Folder from Git URL… are in File only: they are set-up, not daily work.
 /// First in the toolbar, with a high visibility priority, so a narrow window overflows it last.
 struct NewItemsMenu: View {
@@ -1305,10 +1262,6 @@ struct NewItemsMenu: View {
                 Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
                     .disabled(model.foldersInListOrder.isEmpty)
             }
-            Divider()
-            // Let's build your idea, again (#5132), as File ▸ New App….
-            Button(FirstBuild.newAppItem) { model.newApp() }
-                .disabled(model.needsFirstRun || model.asksFirstBuild)
             // A machine is made by a machine provider of the control plane: with none, no item.
             if ControlConfig.endpoint != nil {
                 Divider()
@@ -1320,7 +1273,7 @@ struct NewItemsMenu: View {
             newSession()
         }
         .help("New session (⌘N). The arrow has "
-              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New machine…")
+              + (meetingModeOn ? "New meeting… and New Machine…" : "New Machine…"))
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }
@@ -1432,6 +1385,8 @@ private struct RuntimeMissingLine: View {
 /// way in and it was never there.
 struct CostRow: View {
     @Environment(AppModel.self) private var model
+    /// In a project's window, the project's own line (#9496); `.app` reads the app's day.
+    var source: RailFigures = .app
 
     var body: some View {
         // The title alone (#587): the day's figure and what is left are the tooltip's,
@@ -1446,6 +1401,7 @@ struct CostRow: View {
 
     /// Today's cost and tokens, and what is left of each daily limit where there is one.
     private var figures: String? {
+        if case .project(let words) = source { return words }
         let parts = [spend, tokens].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ". ")
     }
@@ -1476,6 +1432,13 @@ struct CostRow: View {
         guard let state = model.costState else { return nil }
         return Cost.total(of: state.today.merging(model.serversToday, uniquingKeysWith: +))
     }
+}
+
+/// Where a Reports rail row reads its figures (#9496): the app's, or, in a project's window, the
+/// words the project's own answers give (nil until they are read), the same answers its pages use.
+enum RailFigures: Equatable {
+    case app
+    case project(String?)
 }
 
 /// Why the Mac is not asleep, when it is not asleep because of us.
@@ -1620,44 +1583,6 @@ private struct SidebarInk: ViewModifier {
         content.listRowBackground(Group {
             if picks.items.contains(item) { PaperSelectionRow() }
         })
-    }
-}
-
-/// Turns off the sidebar table's own selection fill, so the row's `PaperSelectionRow`
-/// shows. The table still keeps the selection, the keyboard and VoiceOver's "selected".
-struct SidebarHighlightOff: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Finder() }
-    func updateNSView(_ view: NSView, context: Context) { (view as? Finder)?.apply() }
-
-    final class Finder: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            apply()
-            // SwiftUI makes the table after this view on a first draw.
-            DispatchQueue.main.async { [weak self] in self?.apply() }
-        }
-
-        func apply() {
-            var node: NSView? = superview
-            while let current = node {
-                if let table = Self.table(under: current) {
-                    if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
-                    return
-                }
-                node = current.superview
-            }
-        }
-
-        /// The nearest table under a view, breadth first.
-        private static func table(under view: NSView) -> NSTableView? {
-            var queue = view.subviews
-            while !queue.isEmpty {
-                let next = queue.removeFirst()
-                if let table = next as? NSTableView { return table }
-                queue += next.subviews
-            }
-            return nil
-        }
     }
 }
 

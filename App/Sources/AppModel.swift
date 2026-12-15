@@ -40,30 +40,8 @@ final class AppModel {
     /// launch, and only for a runtime not already offered on this root.
     var isOfferingInstall = false
     var hasWeighedInstallOffer = false
-    /// The question page shows after the window has paired, until Submit (#5050). Kept on
-    /// this root, so a newcomer who quits before Submit sees it again. See `AppModel+FirstBuild`.
-    var asksFirstBuild = FirstBuildStore.asking
-    /// The idea a newcomer submitted on the question page, for the plan page (#5053). Kept
-    /// on this root with the plan page's other state: see `FirstBuildStore`.
-    var firstBuildIdea: String? = FirstBuildStore.idea
-    /// The plan page shows: from Submit until **Open Agents**, or the first-build session is
-    /// archived (#5053, spec section 5).
-    var firstBuildPlanning = FirstBuildStore.planning
-    /// The starter the plan page shows: picked from the words, or chosen there.
-    var firstBuildStarter: FirstBuild.Starter? = FirstBuildStore.starter
-    /// The pages were opened by **New App…** (#5132), not a newcomer's first open: the question
-    /// page has Cancel, and Submit starts one more first build.
-    var firstBuildAnother = FirstBuildStore.another
-    /// The session the plan page started or found, so a second app's page shows its own.
-    var firstBuildAgentID: UUID? = FirstBuildStore.agentID
-    /// The runtime the plan page's first task sets up: Claude unless the person picks another.
-    var firstBuildRuntimeID = "claude"
-    /// The `github` connector on this Mac is connected: the plan page's second task.
-    var firstBuildGitHubConnected = false
-    /// What went wrong starting the first-build agent, said on the plan page.
-    var firstBuildProblem: String?
-    /// `firstBuild/start` is on its way.
-    var firstBuildStarting = false
+    var getStartedCard = GetStartedStore.kept
+    var hasSeenAgentRun = GetStartedStore.ranAgent
     /// The achievements this window has shown a card for (#984); nil before its first look
     /// on this root. See `AppModel+Achievements`.
     var achievementsSeen: Set<String>? = AchievementsSeenStore.seen
@@ -594,6 +572,11 @@ final class AppModel {
     var workHistory = LineageHistory<WorkPlace>()
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
     let workLists = WorkLists()
+    /// Each project window's own Work lists (#8762), by its project: made on first show, kept while the app runs.
+    @ObservationIgnored var projectWorkLists: [String: WorkLists] = [:]
+    /// A project window's Docs and Messages (#8766), by project, as `projectWorkLists`.
+    @ObservationIgnored var projectDocsLists: [String: DocsListState] = [:]
+    @ObservationIgnored var projectMessagesLists: [String: MessagesListState] = [:]
 
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace) {
@@ -843,6 +826,8 @@ final class AppModel {
                 machinePage = host
             case .allMachines:
                 showsMachines = true
+            case .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact:
+                break
             case .card:
                 // A Needs you card (#8951) is picked to take a key; it opens no page.
                 break
@@ -1052,7 +1037,7 @@ final class AppModel {
     var popouts: [UUID: PoppedChat] = [:]
     /// The folder New Session in Background (#5798) starts in, kept between openings.
     var backgroundStartKey: FolderKey?
-    /// The project New Session in Background starts in, with `settings-sharpened` on (#8757): the
+    /// The project New Session in Background starts in (#8757): the
     /// front project's window when it opened. Its folder pill picks only this project's folders.
     var backgroundStartProject: ProjectWindowKey?
     /// The draft is the background window's while it is in front (#5798): a start from it
@@ -1078,6 +1063,12 @@ final class AppModel {
     /// What a project's window picks when it opens (#8735): a notification clicked while
     /// the window was closed, waiting for the window's state.
     @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
+    /// Work's place a project's window shows when it opens (#8763, #9314): another project's
+    /// link clicked while the window was closed, and that project, for Back.
+    @ObservationIgnored var projectWindowWork: [ProjectWindowKey: (WorkPlace, ProjectWorkOrigin?)] = [:]
+    /// The section a project's window shows when it opens: Welcome's Needs you link clicked
+    /// while the window was closed (#9328).
+    @ObservationIgnored var projectWindowSections: [ProjectWindowKey: SectionRail.Section] = [:]
     /// The project window last in front (#8735): where a machine's or an account's
     /// notification opens, and what a Dock click with no window opens again (#8733). Kept
     /// for the next start-up.
@@ -1251,7 +1242,10 @@ final class AppModel {
     }
 
     /// Worktrees and personas belong to one folder on one machine.
+    /// A persona picked by hand stays when the new folder has it (#9437): `loadDraftPersonas`
+    /// picks it again there, and clears it where it is not.
     func reloadDraftFolderChoices() {
+        if !draftPersonaAuto, let draftPersona { keptDraftPersona = draftPersona }
         draftWorktree = nil
         draftWorktrees = .notARepository
         draftPersona = nil
@@ -1302,10 +1296,20 @@ final class AppModel {
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
     var draftWorktrees: DaemonAPI.WorktreesListResponse = .notARepository
     var draftWorktreesGeneration = 0
+    /// The `worktrees/all` read in flight for each machine and project, which every page
+    /// that asks for the same list waits on, rather than reading it again (#9171).
+    @ObservationIgnored var worktreeReads: [WorktreeReadKey: WorktreeRead] = [:]
+    /// How many `worktrees/all` reads were started, and the newest each list took, so an
+    /// older answer that comes last does not replace a newer one.
+    @ObservationIgnored var worktreeReadsStarted = 0
+    @ObservationIgnored var worktreeReadsApplied: [WorktreeReadKey: Int] = [:]
     /// Whether the draft folder's worktrees and personas have answered: a form is parked
     /// only with both (#8888).
     @ObservationIgnored var draftWorktreesAnswered = false
     @ObservationIgnored var draftPersonasAnswered = false
+    /// The persona picked by hand before the draft's folder changed, to pick again in the new
+    /// folder when it has it (#9437).
+    @ObservationIgnored var keptDraftPersona: String?
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
     var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]
@@ -1393,19 +1397,23 @@ final class AppModel {
     /// through the control plane (058). Set once more when first run chooses one.
     var client = DaemonClient(link: UnreachableLink())
     /// The one connection to the control plane every host's client is carried on (058).
-    var controlLink: ControlLink? = ControlConfig.endpoint.flatMap(ControlConfig.link)
+    var controlLink: ControlLink?
 
-    init() {
+    init(controlLink: ControlLink? = ControlConfig.endpoint.flatMap(ControlConfig.link),
+         windowCopy: LocalCopy? = AppModel.windowCopy()) {
+        self.controlLink = controlLink
         userScope.lock = lock
         // The window takes an agent's secret for the person (#5308): it seals, as Add a Secret does.
         userScope.sealing = { ControlConfig.sealing().map { ($0.key, $0.client) } }
-        let localCopy = LocalCopyKeeper(copy: Self.windowCopy(), work: work)
-        self.localCopy = localCopy
-        // At once, so the sidebar and a chat restored at launch draw before the host answers.
-        Task { [weak self] in
-            await localCopy.drawMachines()
-            // Opened also when Work is not, so its records age out (#6788).
-            _ = self?.workCache
+        if let windowCopy {
+            let localCopy = LocalCopyKeeper(copy: windowCopy, work: work)
+            self.localCopy = localCopy
+            // At once, so the sidebar and a chat restored at launch draw before the host answers.
+            Task { [weak self] in
+                await localCopy.drawMachines()
+                // Opened also when Work is not, so its records age out (#6788).
+                _ = self?.workCache
+            }
         }
         // On `controlLink` itself, not a link of its own (#445): a second connection that
         // nothing else knew of was never let go of, so a wedged one stayed for good.
@@ -1520,7 +1528,14 @@ final class AppModel {
     @ObservationIgnored var controlWatch: Task<Void, Never>?
     /// The first page of hosts the control plane last listed. Nil when the
     /// window is not its client; empty until the first list arrives (058, R11).
-    var controlPlaneHosts: [DaemonAPI.ControlMachine]? = ControlConfig.endpoint == nil ? nil : []
+    var controlPlaneHosts: [DaemonAPI.ControlMachine]? = ControlConfig.endpoint == nil ? nil : [] {
+        didSet { controlPlaneIndex = ControlPlaneIndex(controlPlaneHosts) }
+    }
+    /// `controlPlaneHosts` by id, and this Mac's row, made once per list (#9501): a machine row
+    /// looks its machine up in O(1), not O(M), so the rows are not O(M²).
+    /// The Status dot and what it was worked out from (#9501), so the rail and the list share one.
+    @ObservationIgnored var statusDotMemo: (inputs: StatusDotInputs, dot: SectionRail.Badge.Dot?)?
+    private(set) var controlPlaneIndex = ControlPlaneIndex(ControlConfig.endpoint == nil ? nil : [])
     private(set) var controlPlaneMachineTotal: Int?
     private(set) var controlPlaneMachineOS: Set<String> = []
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
@@ -1560,7 +1575,7 @@ final class AppModel {
     /// Whether a host can do what `capability` names (#1748): its row's list. True when
     /// the host said no list, or the window is not a control plane's client.
     func host(_ host: MachineRef, has capability: String) -> Bool {
-        controlPlaneHosts?.first { $0.id == host }?.has(capability) ?? true
+        controlPlaneHost(host)?.has(capability) ?? true
     }
 
     /// The online machines that do not follow the commitTrailers rule yet (#6373), by name: their
@@ -1670,18 +1685,10 @@ final class AppModel {
         }
     }
 
-    /// Whether `host` is one of the control plane's, reached through it.
-    func reachesThroughControl(_ host: MachineRef) -> Bool { controlHosts[host] != nil }
-
-    /// A connection to the control plane's own methods, for one call (T091); nil with none.
-    func controlPlaneClient() -> DaemonClient? {
-        controlLink.map { DaemonClient(link: $0.controlLink) }
-    }
-
     /// The host on this Mac, when there is one. `.mac` until the window has a control plane.
     var thisMacHostID: MachineRef? {
         if !controlPlaneListed, let kept = keptHost { return kept.id }
-        return ThisMacHost.resolve(controlPlaneHosts) ?? directHost
+        return controlPlaneIndex.thisMac ?? directHost
     }
 
     /// Whether this window may read `host`'s folders off this disk (058, R11).
@@ -1739,7 +1746,7 @@ final class AppModel {
     }
 
     /// This Mac's row in the control plane's last list, `online` or not.
-    private var macHostState: String? { controlPlaneHosts?.first { $0.id == .mac }?.state }
+    private var macHostState: String? { controlPlaneHost(.mac)?.state }
 
     /// The control plane answers and says this Mac's host is up, so a window that cannot
     /// reach it has lost its own way there, not the host (#445).
@@ -1926,10 +1933,9 @@ final class AppModel {
 
     /// The most a search brings back from each host, a page at a time.
     static let searchShown = 200
-    /// Archived sessions a search brought in, let go when the search ends.
-    @ObservationIgnored var searched: Set<UUID> = []
-    /// The next page of matches, for each host whose last page was full (#176).
-    var searchNext: [MachineRef: DaemonAPI.ListRequest] = [:]
+    /// Each window's session search on its own (#9213): its words, the archived sessions its
+    /// pages brought in, and the next page from each host whose last page was full (#176).
+    var sessionSearches = SessionSearchWindows()
 
     /// Archived agents a History page introduced, by the workflow they belong to.
     @ObservationIgnored var runsIntroduced: [RunsKey: Set<UUID>] = [:]
@@ -1951,7 +1957,7 @@ final class AppModel {
     /// The machine id of the host being looked at, for a workflow pinned to computers
     /// (#317). This Mac's is `MachineID` even before the control plane has listed it.
     func workflowMachineID(on host: MachineRef) -> String? {
-        if let id = controlPlaneHosts?.first(where: { $0.id == host })?.machineID, !id.isEmpty {
+        if let id = controlPlaneHost(host)?.machineID, !id.isEmpty {
             return id
         }
         if host == .mac || controlPlaneHosts == nil { return MachineID.current }
@@ -2510,6 +2516,38 @@ final class AppModel {
         return reports
     }
 
+    /// What one project used (#8772), for the Cost report of its window: each machine's
+    /// `usage/project` with the project's id (#8952) and its folders there, named by machine.
+    /// A machine too old to know the method is left out; nil when none answers.
+    func projectUsage(_ project: WorkList.Project, keys: [FolderKey], range: DaemonAPI.ReportRange,
+                      folder: String? = nil, runtime: String? = nil,
+                      exportCSV: Bool? = nil) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
+        var machines = chartHosts
+        for key in keys where !machines.contains(key.host) { machines.append(key.host) }
+        // Every machine at once (#9501): each may wait up to 2 s for its lineage, so the page
+        // waits for the slowest, not for the sum. The answers keep the machines' order.
+        let calls = machines.map { host in
+            let names = keys.filter { $0.host == host }.map(\.folder.lastPathComponent)
+            let request = DaemonAPI.ProjectUsageRequest(project: project.id, folders: names.isEmpty ? nil : names,
+                                                        range: range, folder: folder, runtime: runtime, exportCSV: exportCSV)
+            return (client: client(for: host), request: request,
+                    name: isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host))
+        }
+        let answered = await withTaskGroup(of: (Int, DaemonAPI.ProjectUsage?).self) { group in
+            for (index, call) in calls.enumerated() {
+                group.addTask {
+                    (index, try? await call.client.call(DaemonAPI.Method.usageProject, call.request,
+                                                        returning: DaemonAPI.ProjectUsage.self))
+                }
+            }
+            var byIndex: [Int: DaemonAPI.ProjectUsage] = [:]
+            for await (index, usage) in group { byIndex[index] = usage }
+            return byIndex
+        }
+        let answers = calls.indices.compactMap { index in answered[index].map { (name: calls[index].name, usage: $0) } }
+        return answers.isEmpty ? nil : answers
+    }
+
     /// Where the time of running chats went (#852), for the Time page, from every host as
     /// `usageHistory` is. The recap is this Mac's. Nil when no host knows the method.
     func timeHistory() async -> TimeHistory? {
@@ -2526,16 +2564,28 @@ final class AppModel {
     /// The PRs that landed (#4597), for the Velocity page: this Mac's lineage alone, as the
     /// Multiplier is (#4595, v1), since two hosts that worked on one PR would count it twice.
     /// Nil when the host does not know the method, and the page keeps its progress wheel.
-    func velocityHistory() async -> VelocityHistory? {
-        guard let history = try? await macClient.call(DaemonAPI.Method.velocityHistory, Optional<String>.none,
+    /// With a project (#8773), only the PRs in the repos of that project's folders.
+    /// With no project, `folders` (this Mac's paths, #9501) keep the PRs in their repos alone.
+    func velocityHistory(project: String? = nil, folders: [String]? = nil) async -> VelocityHistory? {
+        guard let history = try? await macClient.call(DaemonAPI.Method.velocityHistory,
+                                                    DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
                                                     returning: VelocityHistory.self) else { return nil }
         return .merged([history])
     }
 
-    func cycleTimeHistory() async -> CycleTimeHistory? {
-        guard let history = try? await macClient.call(DaemonAPI.Method.cycletimeHistory, Optional<String>.none,
+    /// With a project (#8773), only the PRs in the repos of that project's folders.
+    func cycleTimeHistory(project: String? = nil, folders: [String]? = nil) async -> CycleTimeHistory? {
+        guard let history = try? await macClient.call(DaemonAPI.Method.cycletimeHistory,
+                                                    DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
                                                     returning: CycleTimeHistory.self) else { return nil }
         return .merged([history])
+    }
+
+    /// The Multiplier of one project (#8773), for its window's Achievements: this Mac's merges in the
+    /// project's repos and its agents working there. Nil when the host could not say.
+    func projectMultiplier(project: String) async -> DaemonAPI.Multiplier? {
+        try? await macClient.call(DaemonAPI.Method.multiplierState, DaemonAPI.ProjectScope(project: project),
+                                  returning: DaemonAPI.Multiplier.self)
     }
 
     /// This Mac first, then every server that has said what it spends.
@@ -2570,17 +2620,23 @@ final class AppModel {
         serverDisks[host] = state
     }
 
-    /// The newest local page and the control plane's events, narrowed by the page's filter.
+    /// The newest local page and the control plane's events for one feed (#9462), narrowed by
+    /// `filter` (the feed's own when nil). With no feed: the default feed and every window's,
+    /// each by its own filter, as a connect reads them again.
     @discardableResult
-    func refreshEvents(_ filter: EventFilter? = nil) async -> (local: String?, bus: String?) {
-        let filter = filter ?? work.eventsFilter
-        work.eventsFilter = filter
-        async let bus = refreshBusLog(filter)
+    func refreshEvents(_ filter: EventFilter? = nil, into feed: EventsFeed? = nil) async -> (local: String?, bus: String?) {
+        guard let feed else {
+            for feed in work.eventsFeeds { _ = await refreshEvents(filter, into: feed) }
+            return (nil, nil)
+        }
+        let filter = filter ?? feed.filter
+        feed.filter = filter
+        async let bus = refreshBusLog(filter, into: feed)
         let local: String?
         do {
             let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
                                                 returning: DaemonAPI.EventsPage.self)
-            work.takeEvents(page, for: filter)
+            work.takeEvents(page, for: filter, into: feed)
             local = nil
         } catch {
             local = Task.isCancelled ? nil : describe(error)
@@ -2588,13 +2644,14 @@ final class AppModel {
         return (local, await bus)
     }
 
-    /// The control plane adds events from other machines, when it supports the bus log.
-    func refreshBusLog(_ filter: EventFilter, before: String? = nil) async -> String? {
-        guard let control = controlRequests else { return nil }
+    /// The control plane adds events from other machines, when it supports the bus log. A
+    /// project's page (its filter names folders) shows none of them, so it does not ask (#9462).
+    func refreshBusLog(_ filter: EventFilter, before: String? = nil, into feed: EventsFeed) async -> String? {
+        guard filter.folders == nil, let control = controlRequests else { return nil }
         do {
             let page = try await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: before),
                                               returning: DaemonAPI.BusLogPage.self)
-            work.takeBusLog(page, for: filter, appending: before != nil)
+            work.takeBusLog(page, for: filter, appending: before != nil, into: feed)
             return nil
         } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
             return nil
@@ -2603,13 +2660,13 @@ final class AppModel {
         }
     }
 
-    /// The page before the oldest local event the window has.
-    func loadOlderEvents(filter: EventFilter) async -> String? {
-        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return nil }
+    /// The page before the oldest local event the feed has.
+    func loadOlderEvents(filter: EventFilter, into feed: EventsFeed) async -> String? {
+        guard feed.moreEvents, let oldest = feed.recentEvents.last?.position else { return nil }
         do {
             let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(before: oldest, filter),
                                                 returning: DaemonAPI.EventsPage.self)
-            work.takeEvents(page, for: filter, appending: true)
+            work.takeEvents(page, for: filter, appending: true, into: feed)
             return nil
         } catch {
             return Task.isCancelled ? nil : describe(error)
@@ -2789,9 +2846,12 @@ final class AppModel {
     }
 
     /// The machine record a page is of, as the control plane lists it: this Mac's too (#6614).
+    /// The control plane's row of `host` in its last list, by id (#9501).
+    func controlPlaneHost(_ host: MachineRef) -> DaemonAPI.ControlMachine? { controlPlaneIndex.byID[host] }
+
     func controlRecord(_ host: MachineRef) -> DaemonAPI.ControlMachine? {
-        let id = host == .mac ? ThisMacHost.resolve(controlPlaneHosts) : host
-        return controlPlaneHosts?.first { $0.id == id }
+        let id = host == .mac ? controlPlaneIndex.thisMac : host
+        return id.flatMap(controlPlaneHost)
     }
 
     /// The machines with the control role, for matching a copy that names none (#6591).
@@ -2808,7 +2868,13 @@ final class AppModel {
     /// The machine runs the control plane and the person sees it as one (#6591). This Mac too,
     /// which `hosts.controlRows` leaves out.
     func runsControlPlane(_ host: MachineRef) -> Bool {
-        showsControlPlaneMachine && runsControlCopy(controlPlaneHosts?.first { $0.id == host })
+        showsControlPlaneMachine && ControlPlaneMachine.showsCopy(
+            controlPlaneHost(host), copies: controlCapacity.readLooks, controlMachines: controlPlaneMachineCount
+        )
+    }
+
+    func showsControlPlanePage(_ host: MachineRef) -> Bool {
+        runsControlPlane(host) && ControlPlaneMachine.controlOnly(controlPlaneHost(host))
     }
 
     /// The latest look of the control plane on that machine; nil when it runs none, or before the first.
@@ -3143,7 +3209,7 @@ final class AppModel {
             pruneFolderDefaults(of: .mac, listed: listed)
             hasLoadedFolders = true
             settleFolderSelection()
-            weighFirstBuild()
+            weighGetStarted()
         } catch {
             // A list that failed is not worth an alert: the notification that follows
             // the next change will bring it back.
@@ -3294,8 +3360,9 @@ final class AppModel {
     }
 
     /// The person's helper limits for a folder (#64). Through the window only: the
-    /// daemon refuses the method to agents and phones.
-    func setHelperLimits(_ limits: HelperLimits, for key: FolderKey) async {
+    /// daemon refuses the method to agents and phones. Nil, or why not (#9170).
+    @discardableResult
+    func setHelperLimits(_ limits: HelperLimits, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetHelperLimits,
@@ -3303,8 +3370,9 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
@@ -3437,7 +3505,9 @@ final class AppModel {
         await settleApproval(denial.approval, .deny, for: denial.folder)
     }
 
-    func setDiskSpace(_ lines: DiskThresholds, for key: FolderKey) async {
+    /// The folder's disk space lines (#195). Nil, or why not (#9170).
+    @discardableResult
+    func setDiskSpace(_ lines: DiskThresholds, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetDiskSpace,
@@ -3445,8 +3515,9 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
@@ -3457,29 +3528,10 @@ final class AppModel {
             returning: DaemonAPI.NotCommittedResponse.self)
     }
 
-    /// What Autopilot started, paused, resumed or skipped (#8185), read by its own machine.
-    func autopilotLog(in key: FolderKey) async throws -> DaemonAPI.AutopilotLog {
-        try await client(for: key.host).call(
-            DaemonAPI.Method.autopilotLog, DaemonAPI.AutopilotRequest(folder: key.folder),
-            returning: DaemonAPI.AutopilotLog.self)
-    }
-
-    /// What Autopilot did in a folder and why each item waits (#5904, #5898), read by its own machine.
-    func autopilotStatus(in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
-        try await client(for: key.host).call(
-            DaemonAPI.Method.autopilotStatus, DaemonAPI.AutopilotRequest(folder: key.folder),
-            returning: DaemonAPI.AutopilotStatus.self)
-    }
-
-    /// What Autopilot starts in a folder (#5904); the status after the change.
-    func setAutopilot(_ mode: DaemonAPI.AutopilotMode, in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
-        try await client(for: key.host).call(
-            DaemonAPI.Method.autopilotSet, DaemonAPI.AutopilotSetRequest(folder: key.folder, mode: mode),
-            returning: DaemonAPI.AutopilotStatus.self)
-    }
-
     /// The project's working hours (#4821); nil takes them out, back to 09:00-17:00 Mon-Fri.
-    func setWorkingHours(_ hours: WorkflowHours?, for key: FolderKey) async {
+    /// Nil, or why not (#9170).
+    @discardableResult
+    func setWorkingHours(_ hours: WorkflowHours?, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetWorkingHours,
@@ -3487,12 +3539,15 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
-    func setPRCostComment(_ choice: PRCostComment, for key: FolderKey) async {
+    /// What the host says on merged pull requests (#2352). Nil, or why not (#9170).
+    @discardableResult
+    func setPRCostComment(_ choice: PRCostComment, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetPRCostComment,
@@ -3500,8 +3555,9 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
@@ -4514,7 +4570,7 @@ final class AppModel {
                 self.work.notePoint(snapshot.agentChanges, of: .mac)
             }
             self.hasLoadedAgents = true
-            self.weighFirstBuild()
+            self.weighGetStarted()
             Perf.sinceLaunch("first-list")
             // Whatever the list already shows was spent before this window opened, so
             // the session total starts from here rather than from the beginning of time.
@@ -4750,7 +4806,7 @@ final class AppModel {
                                                        returning: [RuntimeStatus].self)
             if self.runtimeReads.keeps(read, for: .mac) { self.runtimes = RuntimeCatalog.sortedByName(listed) }
         }
-        if listed { weighInstallOffer() }
+        if listed { weighGetStarted() }
     }
 
     /// Install a missing runtime on this Mac (048). Answers at once; the rest arrives on
@@ -4794,10 +4850,7 @@ final class AppModel {
     }
 
     func weighInstallOffer() {
-        // A newcomer's offer is the plan page's runtime task (#5057): the sheet waits until
-        // the question and plan pages have gone.
-        guard !hasWeighedInstallOffer, !runtimes.isEmpty, !needsFirstRun,
-              !asksFirstBuild, !firstBuildPlanning else { return }
+        guard !hasWeighedInstallOffer, !runtimes.isEmpty, !needsFirstRun, getStartedCard == .gone else { return }
         hasWeighedInstallOffer = true
         let offered = InstallOffer.offered
         if missingRuntimes.contains(where: { !offered.contains($0.id) }) { isOfferingInstall = true }
@@ -5631,6 +5684,9 @@ final class AppModel {
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 
+    /// The result of Repair from this Mac's offline notice.
+    var macRepairSuccess: String?
+
     /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
     var parentDrag: ParentDrag?
     /// The session tree the pickers and the drag read, until the sessions change (#7978).
@@ -6066,6 +6122,9 @@ struct FolderGoneAsk: Identifiable, Equatable {
 
 /// Work (#3119) is drawn by `Shared/UI/Work`, for the window and the Remote (#3256).
 extension AppModel: WorkModel {
+    /// This Mac's daemon's issue, pull request and Autopilot events (#9468).
+    var workChanges: Int { work.workChanges }
+
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
         return true
@@ -6083,7 +6142,7 @@ extension AppModel: WorkModel {
         switch place {
         case let .machine(host): machinePage = host
         case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .policy)
-        case let .autopilot(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .autopilot)
+        case let .projectWindow(key, place): return showWork(place, inProjectOf: key)
         }
         return true
     }

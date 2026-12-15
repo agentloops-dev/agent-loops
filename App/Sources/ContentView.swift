@@ -40,6 +40,11 @@ struct ContentView: View {
         // under an inset and hide their first rows behind it.
         VStack(spacing: 0) {
         if model.controlPlaneAway { ControlAwayStrip() }
+        if !model.needsFirstRun, let host = HostScenes.model, MacHostRepairBanner.isShown(host, model: model) {
+            MacHostRepairBanner(host: host)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+        }
         // The control plane near or at capacity, for an admin (#6591).
         ControlCapacityStrip()
         // The control plane moving to another machine, or just moved, for an admin (#6614).
@@ -47,25 +52,13 @@ struct ContentView: View {
         // The organisation stopped all agent work, or this Mac follows no policy it can trust (#998).
         OrgPolicyStrip(state: model.policyState)
         Group {
-            if let firstOpen = HostScenes.firstOpen, firstOpen.step != .elsewhere,
-               model.needsFirstRun || model.asksFirstBuild {
-                // A newcomer's first open in the one app: the question page, with the
-                // set-up behind it (#5050, spec 5048 section 8).
-                FirstBuildQuestionView(firstOpen: firstOpen)
-            } else if model.needsFirstRun {
+            if model.needsFirstRun {
                 // No control plane yet: the first open sets one up on this Mac and pairs
                 // the window, with no sidebar or toolbar until it has (#4226).
                 FirstOpenView()
             } else if model.signIn.suspended {
                 // The organisation turned this person's access off: only that (#1002, FR-029).
                 SuspendedPage(device: "Mac")
-            } else if model.asksFirstBuild, model.firstBuildAnother {
-                // New App… (#5132): the question page, with Cancel, for a person who is set up.
-                FirstBuildQuestionView(firstOpen: nil)
-            } else if model.firstBuildPlanning {
-                // After Submit: the plan page, with the first-build session's chat, until
-                // Open Agents (#5053, spec 5048 section 5).
-                FirstBuildPlanView()
             } else {
                 // One window per project (#8728): this window is Welcome to Dragon Rider, the
                 // no-project window (#8733). A project's sessions are in its own window.
@@ -79,6 +72,7 @@ struct ContentView: View {
             try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
         })
         .windowFloor(height: 420)
+        .hostLooking(model.needsFirstRun ? nil : HostScenes.recoveryModel)
         // A label's chip, in a row or the chat, filters the sidebar by it (#3898).
         .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { query in
             model.sidebarSearch = query
@@ -109,7 +103,12 @@ struct ContentView: View {
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {
-            BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
+            BackgroundStartShortcut.shared.openWindow = { [openWindow, model] in
+                // The global ⇧⌘N starts in the project window last in front, each time, also
+                // while its window is open (#9175), as File ▸ New Session in Background does.
+                if let front = model.frontProjectWindow { model.backgroundStartProject = front }
+                openWindow(id: BackgroundStartScene.id)
+            }
             AgentsAppDelegate.model = model
             model.keepWindowOpeners(openWindow)
         }
@@ -205,8 +204,7 @@ struct MachineDestination: View {
     let host: MachineRef
 
     var body: some View {
-        if model.runsControlPlane(host),
-           ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+        if model.showsControlPlanePage(host) {
             // A machine that only runs the control plane has its level and figures (#6591).
             ControlPlanePage(host: host).id(host).paperGround()
         } else {

@@ -115,6 +115,21 @@ func (d *Daemon) forgetCounted(session wire.UUID) {
 	}
 }
 
+// Invalidate the count after a remote start, including a count already in flight.
+func (d *Daemon) invalidateProjectCount(project string) {
+	d.projectCounts.mu.Lock()
+	one := d.projectCounts.asking[project]
+	d.projectCounts.mu.Unlock()
+	if one == nil {
+		return
+	}
+	one.Lock()
+	defer one.Unlock()
+	d.projectCounts.mu.Lock()
+	delete(d.projectCounts.last, project)
+	d.projectCounts.mu.Unlock()
+}
+
 // countProject asks the control plane for the other machines' helpers of folder's project
 // when the last count is older than projectCountFresh, and for the machines of the
 // sessions started elsewhere (checkThereMachines, #5976). Call it before counting, never with

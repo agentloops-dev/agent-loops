@@ -50,12 +50,14 @@ struct NowHead<Mark: View>: View {
     /// The meta as the time since this, "1:12", which the system keeps up to date without
     /// drawing the card again (#8742).
     var since: Date?
+    var stacksAtAccessibilitySizes = false
     @ViewBuilder let mark: () -> Mark
 
     @Environment(\.nowOpen) private var open
     @Environment(\.nowHasMore) private var hasMore
     @Environment(\.chatSharpened) private var sharpened
     @Environment(\.nowWaits) private var waits
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if let open, hasMore {
@@ -78,24 +80,33 @@ struct NowHead<Mark: View>: View {
     }
 
     private func row(chevron isOpen: Bool?) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            mark()
-                .frame(width: 18)
-                .accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(title)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink))
-                    .layoutPriority(1)
-                if let detail {
-                    Text(" · " + detail)
-                        .foregroundStyle(.secondary)
+        let stacked = stacksAtAccessibilitySizes && dynamicTypeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return layout {
+            HStack(alignment: .center, spacing: 8) {
+                mark()
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(title)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink))
+                        .layoutPriority(1)
+                    if let detail {
+                        Text(" · " + detail)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .appText(.supporting)
+                .lineLimit(stacked ? nil : 1)
+                .truncationMode(.tail)
+                if stacked, let isOpen {
+                    Spacer(minLength: 8)
+                    disclosure(isOpen)
                 }
             }
-            .appText(.supporting)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            Spacer(minLength: 8)
+            if !stacked { Spacer(minLength: 8) }
             if let since {
                 Text(timerInterval: since...Date.distantFuture, countsDown: false)
                     .appText(.fine)
@@ -108,17 +119,20 @@ struct NowHead<Mark: View>: View {
                     .appText(.fine)
                     .foregroundStyle(sharpened ? AnyShapeStyle(Paper.tertiary) : AnyShapeStyle(.secondary))
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(stacked ? nil : 1)
+                    .layoutPriority(stacksAtAccessibilitySizes ? 1 : 0)
             }
-            if let isOpen {
-                Image(icon: "chevron.right")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .accessibilityHidden(true)
-            }
+            if !stacked, let isOpen { disclosure(isOpen) }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func disclosure(_ isOpen: Bool) -> some View {
+        Image(icon: "chevron.right")
+            .appText(.fine)
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(isOpen ? 90 : 0))
+            .accessibilityHidden(true)
     }
 }
 
@@ -162,18 +176,29 @@ private struct NowWell: ViewModifier {
 /// strips of the same shape.
 struct NowTopCard: View {
     let agent: Agent
+    @Environment(\.chatSharpened) private var sharpened
+
+    var showsPlan = true
+
+    private var plan: Plan? {
+        #if os(macOS)
+        sharpened ? nil : agent.planInForce
+        #else
+        showsPlan ? agent.planInForce : nil
+        #endif
+    }
 
     var body: some View {
-        if agent.goal != nil || agent.planInForce != nil {
+        if agent.goal != nil || plan != nil {
             VStack(alignment: .leading, spacing: 0) {
                 if let goal = agent.goal {
                     GoalRow(goal: goal)
                 }
-                if agent.goal != nil, agent.planInForce != nil {
+                if agent.goal != nil, plan != nil {
                     Paper.rule.frame(height: 1)
                         .padding(.vertical, 8)
                 }
-                if let plan = agent.planInForce {
+                if let plan {
                     PlanRow(plan: plan)
                 }
             }
@@ -208,6 +233,8 @@ struct NowCard: View {
     var since: Date?
     /// An Ask is drawn over the card, under its own "Waiting for you".
     var hasAsks = false
+    var showsTaskCount = false
+    var openTasks: (@MainActor () -> Void)?
 
     /// The person's choice; nil follows the card: open while it shows a live picture.
     @State private var chosen: Bool?
@@ -215,9 +242,7 @@ struct NowCard: View {
 
     private var running: [BackgroundItem] { agent.background.filter(\.isRunning) }
     private var isWorking: Bool { agent.state == .running || agent.state == .starting }
-    /// The plan's step, in the open card on the approved design (#8742).
-    private var planStep: Plan? { sharpened ? agent.planInForce : nil }
-    private var hasDetail: Bool { leases != nil || !running.isEmpty || planStep != nil }
+    private var hasDetail: Bool { leases != nil || !running.isEmpty }
     /// Waiting for you, said by the card only when no Ask says it already (#8742).
     private var waitsForYou: Bool { sharpened && agent.state == .waitingOnUser && !hasAsks }
     private var isQueued: Bool { sharpened && agent.state == .queued }
@@ -236,17 +261,9 @@ struct NowCard: View {
                 } else {
                     ForEach(parts) { $0.view }
                 }
+                // The plan's step is not here on the approved design: the Mac's Tasks pane
+                // shows the plan (#9094).
                 if isOpen, hasDetail {
-                    if let plan = planStep {
-                        Label {
-                            Text(plan.stripStep).foregroundStyle(Paper.secondary)
-                        } icon: {
-                            Image(icon: "checkmark.square").foregroundStyle(Paper.tertiary)
-                        }
-                        .appText(.supporting)
-                        .lineLimit(1)
-                        .accessibilityLabel(plan.stripSummary)
-                    }
                     if let leases {
                         LeaseLine(status: leases, open: openLease)
                     }
@@ -279,10 +296,21 @@ struct NowCard: View {
             let tool = writesReply ? nil : RunningToolWords.tool(agent)
             let title = agent.state == .starting ? AgentState.startingLabel
                 : writesReply ? NowWords.writing : NowWords.working
-            NowHead(title: title, detail: tool, since: since) {
-                WorkingRing(size: 16, doing: tool != nil)
+            let count = showsTaskCount ? agent.planInForce?.taskCount : nil
+            if let count, let openTasks {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Paper.Space.s) {
+                        workingHead(title: title, tool: tool)
+                        taskButton(count, open: openTasks)
+                    }
+                    VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                        workingHead(title: title, tool: tool)
+                        taskButton(count, open: openTasks)
+                    }
+                }
+            } else {
+                workingHead(title: title, tool: tool, count: count, since: count == nil ? since : nil)
             }
-            .accessibilityLabel(tool.map(RunningToolWords.label) ?? title)
         } else if isQueued, capacityStart == nil {
             NowHead(title: HelperLimit.queuedLabel(position: nil), closedMeta: summary) {
                 Image(icon: "clock").foregroundStyle(.secondary)
@@ -310,6 +338,27 @@ struct NowCard: View {
         }
     }
 
+    private func workingHead(title: String, tool: String?, count: String? = nil, since: Date? = nil) -> some View {
+        NowHead(title: title, detail: tool, meta: count, since: since,
+                stacksAtAccessibilitySizes: showsTaskCount) {
+            WorkingRing(size: 16, doing: tool != nil)
+        }
+        .accessibilityLabel([tool.map(RunningToolWords.label) ?? title, count].compactMap { $0 }.joined(separator: ". "))
+    }
+
+    private func taskButton(_ count: String, open: @escaping @MainActor () -> Void) -> some View {
+        Button(action: open) {
+            Text(count)
+                .appText(.fine)
+                .foregroundStyle(Paper.accent)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .paperLink()
+        .accessibilityHint("Opens the Tasks pane")
+    }
+
     /// The meta of the card's own line: the first lease, else how much runs in the background.
     private var summary: String? {
         leases?.lines.first ?? (running.isEmpty ? nil : NowWords.background(running.count))
@@ -328,7 +377,7 @@ extension NowCard {
     /// The foot card as a chat draws it (#5033), and the summary under its Asks (#7322):
     /// the cards that are not Asks are its parts, and the rest comes from the chat's actions.
     init(agent: Agent, isComingBack: Bool, cards: [WaitingCard], actions: ChatActions,
-         writesReply: Bool = false, since: Date? = nil) {
+         writesReply: Bool = false, since: Date? = nil, showsTaskCount: Bool = false) {
         let agentID = agent.id
         var background = BackgroundActions(output: actions.backgroundOutput)
         if let stop = actions.stopBackground {
@@ -345,7 +394,9 @@ extension NowCard {
                   openLease: actions.openLease,
                   writesReply: writesReply,
                   since: since,
-                  hasAsks: cards.contains(where: \.asks))
+                  hasAsks: cards.contains(where: \.asks),
+                  showsTaskCount: showsTaskCount,
+                  openTasks: actions.openTasks)
     }
 }
 
@@ -465,7 +516,8 @@ private struct PlanRow: View {
 }
 
 /// The plan as the agent sent it, in the transcript (#5033): one line, "Plan · 5 steps",
-/// that opens to the steps as they were then. The plan as it is now is in the top card.
+/// that opens to the steps as they were then. The plan as it is now is in the top card, or
+/// on the Mac's approved design in the inspector's Tasks pane (#9094).
 struct PlanLine: View {
     let plan: Plan
     @Environment(\.chatSharpened) private var sharpened

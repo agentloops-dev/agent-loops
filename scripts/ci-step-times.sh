@@ -9,7 +9,7 @@
 #        job's timeout-minutes), STATUS (${{ job.status }})
 #   run: bash scripts/ci-step-times.sh
 # GitHub sets GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GITHUB_JOB; a job
-# with no `name:` is called by its id, which is GITHUB_JOB.
+# with no `name:` is called by its id, which is GITHUB_JOB. Set CI_JOB_NAME for a named job.
 set -euo pipefail
 
 : "${START:?START is not set}" "${JOB_MINUTES:?JOB_MINUTES is not set}"
@@ -17,7 +17,7 @@ elapsed=$(( ($(date +%s) - START) / 60 ))
 summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 
 steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/${GITHUB_RUN_ATTEMPT:-1}/jobs?per_page=100" \
-	| jq --arg job "$GITHUB_JOB" '[.jobs[] | select(.name == $job)] | last | .steps // []
+	| jq --arg job "${CI_JOB_NAME:-$GITHUB_JOB}" '[.jobs[] | select(.name == $job)] | last | .steps // []
 		| map(select(.started_at and .completed_at)
 			| {name, conclusion,
 			   seconds: ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601))})

@@ -13,7 +13,7 @@ import { choiceLabel, createRequest, formFields, makers, withValues, type FormFi
 import { validMachineName } from "../model/addMachine";
 import { defaultIdleMinutes, idleChoices } from "../model/machineProviders";
 import { matchingPools, newMachineLine, startFromLine } from "../model/warmPools";
-import { canPull, matchProjects, pageOf, repositoryLine, returnChoice } from "../model/machineProjects";
+import { canPull, matchProjects, pageOf, pullableProjectIds, repositoryLine, returnChoice } from "../model/machineProjects";
 import { approveSetupScript, needsMadeApproval, ScriptDiff, showsSetupScripts } from "./MachineScripts";
 import { Modal } from "./Modal";
 
@@ -36,11 +36,11 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   const [fromPool, setFromPool] = useState(ask.again?.fromPool ?? true);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [projectsProblem, setProjectsProblem] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState(() => new Set(ask.again?.projects ?? (ask.project ? [ask.project] : [])));
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(0);
   useEffect(() => {
-    store.link.call("projects/list", {}).then((l) => setProjects(l.projects), (e: unknown) => setProjectsProblem(describe(e)));
+    store.link.call("projects/list", {}).then((l) => setProjects(l.projects.filter((p) => p.owner === store.person.peek()?.id)), (e: unknown) => setProjectsProblem(describe(e)));
   }, []);
   useEffect(() => { if (providers === null) void store.providers.load(); }, []);
   // The person's warm pools, for Start from; a refused make that was not a claim asks no pool again.
@@ -67,17 +67,23 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   }, [provider]);
   const size = sizeField(fields);
   const pools = store.providers.poolsHere.value ? store.providers.pools.value : [];
-  const pool = loading ? undefined : matchingPools(pools, provider, size?.value || undefined)[0];
+  const matches = loading ? [] : matchingPools(pools, provider, size?.value || undefined);
+  const pool = matches.find((p) => p.id === ask.again?.pool) ?? matches[0];
   const hasReady = (pool?.ready ?? 0) > 0;
   const claims = fromPool && !!pool && hasReady;
   const named = name.trim();
-  const ready = !!provider && !loading && validMachineName(named);
+  const eligible = projects?.filter(canPull) ?? [];
+  const selected = pullableProjectIds(projects ?? [], picked);
+  const saved = projects?.filter((p) => pool?.projects?.includes(p.id)) ?? [];
+  const savedIDs = pullableProjectIds(saved, new Set(pool?.projects));
+  const ready = !!provider && !loading && validMachineName(named)
+    && (claims ? savedIDs.length > 0 : selected.length > 0);
   const cost = fields.map((f) => f.costs?.[f.value]).filter((c): c is string => !!c).join(" · ");
   const make = async () => {
     if ((!ready && !review) || working) return;
     const request = createRequest(provider, named, null, fields);
     const draft = review?.draft ?? { provider, name: named, options: (request.options ?? {}) as Record<string, JSONValue>,
-      stopWhenIdleMinutes: idle, ...(claims ? { fromPool: true } : {}) };
+      stopWhenIdleMinutes: idle, ...(claims ? { fromPool: true, pool: pool!.id } : { projects: selected }) };
     setProblem(undefined);
     setWorking(true);
     try {
@@ -100,7 +106,7 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
       setWorking(false);
     }
     close();
-    void store.makeMachine(draft.fromPool || !picked.size ? draft : { ...draft, projects: [...picked] });
+    void store.makeMachine(draft);
   };
   const set = (key: string, value: string) => setFields(fields.map((g) => (g.key === key ? { ...g, value } : g)));
   const title = choices.length > 1 || !choices[0] ? "New Machine" : `New Machine on ${choices[0].name}`;
@@ -161,17 +167,19 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
               {idleChoices.map((c) => <option key={c.minutes} value={String(c.minutes)}>{c.label}</option>)}
             </select>
           </label>
-          {!claims && (
             <fieldset class="pool-projects">
               <legend>Projects to pull</legend>
               {projectsProblem ? <p class="small failure" role="alert">{projectsProblem}</p>
                 : projects === null ? <p class="small quiet">Reading projects…</p>
-                : projects.length === 0 ? <p class="small quiet">No projects.</p>
-                : <ProjectChoices projects={projects} picked={picked} setPicked={setPicked} term={term} setTerm={setTerm}
+                : claims ? <>
+                    <ul>{pool?.projects?.map((id) => <li key={id}>{saved.find((p) => p.id === id)?.name ?? id}</li>)}</ul>
+                    {savedIDs.length === 0 && <p class="small quiet">Save a project with a Git address on this warm pool.</p>}
+                  </>
+                : eligible.length === 0 ? <p class="small quiet">Add a project with a Git address in Projects.</p>
+                : <ProjectChoices projects={projects} picked={new Set(selected)} setPicked={setPicked} term={term} setTerm={setTerm}
                     page={page} setPage={setPage} />}
               <p class="small quiet">The machine pulls each one from its Git address, then runs its .agents/setup.sh.</p>
             </fieldset>
-          )}
         </div>
         {problem && <p class="small failure" role="alert">{problem}</p>}
         <p class="small quiet">It joins as a machine by itself once it has started. The provider charges for it from when it is made.</p>

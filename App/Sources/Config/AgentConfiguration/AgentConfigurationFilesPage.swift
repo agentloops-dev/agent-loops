@@ -8,11 +8,10 @@ struct AgentConfigurationFilesPage: View {
     var unsaved: Binding<Bool> = .constant(false)
     /// The skills the Overview's Needs a look sends here (#2761), each opening its file.
     var looks: [DaemonAPI.Look] = []
-    @State private var showingSkillCatalogue = false
     @State private var opening: String?
-    /// Moves on when a persona from a marketplace was added, updated or removed, so the
-    /// editor reads its files again (#3665).
-    @State private var personaRevision = 0
+    /// Moves on when a persona or skill from a marketplace was added, updated or removed, so
+    /// the editor reads its files again (#3665, #9176).
+    @State private var catalogRevision = 0
 
     private var folder: URL? {
         if case .folder(let folder) = place { return folder }
@@ -27,10 +26,8 @@ struct AgentConfigurationFilesPage: View {
         VStack(spacing: 0) {
             if kind == .skills {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Spacer()
-                        Button("Install or update skills…") { showingSkillCatalogue = true }.buttonStyle(.paper)
-                    }
+                    // In the pane, not a sheet over the sheet (#9176): Add skill… is the only sheet.
+                    AgentsSkillsSection(place: place, changed: { catalogRevision += 1 })
                     if !looks.isEmpty {
                         SharedSectionLabel("Needs a look")
                         ForEach(looks) { look in
@@ -44,7 +41,7 @@ struct AgentConfigurationFilesPage: View {
             // Personas from a marketplace (#3665): added, updated and removed above the editor,
             // which still lists every file, the person's own too.
             if kind == .personas {
-                MarketplacePersonasSection(place: place, changed: { personaRevision += 1 })
+                MarketplacePersonasSection(place: place, changed: { catalogRevision += 1 })
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
             }
@@ -55,7 +52,7 @@ struct AgentConfigurationFilesPage: View {
                                                                            path: path, content: content, delete: delete)
                                   },
                                   unsaved: unsaved, open: $opening)
-                .id(personaRevision)
+                .id(catalogRevision)
         }
         // A file asked for from elsewhere, such as a workflow page's Edit File… (#2803).
         .onChange(of: model.agentConfigFileAsked, initial: true) { _, asked in
@@ -63,17 +60,6 @@ struct AgentConfigurationFilesPage: View {
                   asked.folder?.standardizedFileURL == folder?.standardizedFileURL else { return }
             opening = asked.path
             model.agentConfigFileAsked = nil
-        }
-        .sheet(isPresented: $showingSkillCatalogue) {
-            PaperSheet(title: "Skills") {
-                AgentsSetupPage { AgentsSkillsSection(place: place) }
-            } actions: {
-                Button("Done") { showingSkillCatalogue = false }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.paperProminent)
-            }
-            .frame(width: Paper.SheetWidth.wide, height: 500)
-            .paperSheet()
         }
     }
 }

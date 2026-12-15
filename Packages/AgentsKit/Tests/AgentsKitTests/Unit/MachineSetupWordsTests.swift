@@ -30,7 +30,7 @@ struct MachineSetupWordsTests {
     }
 
     /// #9034: a step that said nothing for 30 minutes is stuck, not failed: the chip, the sidebar and
-    /// its line say so, and its line says since when and that Retry runs it again.
+    /// its line say so, and its line says since when and that Re-run runs it again.
     @Test func aStuckStepSaysSoAndSinceWhen() throws {
         var stuck = setup(done: 4)
         let since = start.addingTimeInterval(60)
@@ -41,7 +41,7 @@ struct MachineSetupWordsTests {
         let at = since.formatted(date: .omitted, time: .shortened)
         let runtimes = try #require(MachineSetupWords.stuckStep(stuck))
         #expect(MachineSetupWords.line(runtimes, now: since)
-            == "Stuck: no word from the machine since \(at). Retry runs it again.")
+            == "Stuck: no word from the machine since \(at). Re-run runs it again.")
         #expect(MachineSetupWords.failedStep(stuck) == nil)
         #expect(MachineSetupWords.stuckStep(setup(done: 4)) == nil)
         let decoder = JSONDecoder()
@@ -120,8 +120,8 @@ struct MachineSetupWordsTests {
     @Test func requestedRetryReplacesTheAutomaticCountdownUntilTheAttemptStarts() throws {
         let data = Data(#"{"id":"projects","state":"waiting","nextAttemptAt":800000000,"retryQueued":true}"#.utf8)
         var step = try JSONDecoder().decode(DaemonAPI.MachineSetupStep.self, from: data)
-        #expect(MachineSetupWords.line(step, machineOnline: false) == "Retry queued until the machine reconnects.")
-        #expect(MachineSetupWords.line(step, machineOnline: true) == "Retry queued.")
+        #expect(MachineSetupWords.line(step, machineOnline: false) == "Re-run queued until the machine reconnects.")
+        #expect(MachineSetupWords.line(step, machineOnline: true) == "Re-run queued.")
         step.state = .running
         #expect(MachineSetupWords.line(step, machineOnline: true) == "Working…")
     }
@@ -185,7 +185,7 @@ struct MachineSetupWordsTests {
 
     /// #7159: the root command sheet's words, and what its calls answer.
     @Test func rootByHand() throws {
-        #expect(MachineSetupWords.rootFailedAdvice("dev-3").contains("Or copy a command that you run as root there, then press Retry."))
+        #expect(MachineSetupWords.rootFailedAdvice("dev-3").contains("Or copy a command that you run as root there, then press Re-run."))
         #expect(MachineSetupWords.rootCommandLead("nas", failed: false).hasPrefix("No provider makes nas, so Agent Loops can’t be root there."))
         #expect(MachineSetupWords.rootCommandLead("dev-3", failed: true) == "Run this as root, or with sudo, on dev-3:")
         #expect(MachineSetupWords.rootSudoWarning("nas").contains("agents there can become root"))
@@ -195,5 +195,20 @@ struct MachineSetupWordsTests {
         #expect(command.command.hasSuffix("| sudo sh"))
         let again = String(decoding: try JSONEncoder().encode(DaemonAPI.SetupRootAgain(rest: true)), as: UTF8.self)
         #expect(again == #"{"rest":true}"#)
+    }
+
+    @Test("Only a control-only machine can have no projects")
+    func requiresProject() {
+        var row = DaemonAPI.ControlMachine(id: MachineRef(rawValue: "dev"), name: "dev", platform: "linux", version: "1",
+                                           state: "online", reach: "dialOut", machineID: nil)
+        #expect(row.needsProject)
+        row.roles = []
+        #expect(row.needsProject)
+        row.roles = ["agents"]
+        #expect(row.needsProject)
+        row.roles = ["agents", "control"]
+        #expect(row.needsProject)
+        row.roles = ["control"]
+        #expect(!row.needsProject)
     }
 }

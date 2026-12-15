@@ -1,7 +1,7 @@
 // The order runtimes are listed in, as RuntimeCatalog.sortedByName (AgentsKitCore) has it (#154):
 // alphabetical by the name shown, case-insensitive and as the person's language would, the id
 // breaking a tie. A host on an older build still answers in its catalog's order.
-import type { AccountProfile, Agent, AllowanceReading, AllowanceState, OrgPolicy, PolicySetBy, RuntimeAllowances, RuntimeAllowancesRow, RuntimeStatus, WireDate } from "../protocol/generated";
+import type { AccountProfile, Agent, AllowanceReading, AllowanceState, OrgPolicy, PolicySetBy, RuntimeAllowances, RuntimeAllowancesRow, RuntimeSignInStep, RuntimeStatus, WireDate } from "../protocol/generated";
 import { namesWords } from "./machineNames";
 import { line, runtimeName, tokens } from "./orgPolicy";
 import { fromWireDate } from "../protocol/dates";
@@ -150,6 +150,11 @@ export function lowWords(tally: RuntimeTally | undefined, now: Date = new Date()
   if (tally.low.length > 1) return `${tally.low.map((l) => runtimeName(l.runtimeID)).join(", ")}: low allowance`;
   if (one.runsOutAt) return `${runtimeName(one.runtimeID)}: runs out ${runsOutWords(one.runsOutAt, now)} at this pace`;
   return one.left === undefined ? `${runtimeName(one.runtimeID)}: nearly used up` : `${runtimeName(one.runtimeID)}: ${Math.round(one.left * 100)}% left`;
+}
+
+/** `3 available` (#8546), RuntimeTally.availableWords: the grey line when nothing warns. Undefined until runtimes are listed. */
+export function availableWords(tally: RuntimeTally | undefined): string | undefined {
+  return tally ? `${tally.working} available` : undefined;
 }
 
 /**
@@ -337,18 +342,26 @@ export function machinesWords(parts: readonly MachinesPart[], name: (host: strin
   return parts.map((p) => [p.words, namesWords(p.hosts.map(name))].filter(Boolean).join(" ")).join(" · ");
 }
 
+/** Grok supplies a complete link. Keep the URL as given and show only a separate code. */
+export function separateRuntimeSignInCode(step: RuntimeSignInStep): string | undefined {
+  const code = step.userCode;
+  if (code && URL.canParse(step.url) && new URL(step.url).searchParams.getAll("user_code").includes(code)) return undefined;
+  return code;
+}
+
 /** The words of the sheet that signs a runtime in on a machine with no browser. */
 export const machineSignInWords = {
   title: (runtime: string, machine: string) => `Sign In to ${runtime} on ${machine}`,
   asking: (runtime: string) => `Asking ${runtime} for a link…`,
-  openLink: "Open this link, and sign in to your account:",
-  copyLink: "Copy Link",
+  openSignInPage: "Open sign-in page",
+  copyCode: "Copy code",
   copied: "Copied",
   pasteCode: "Then paste the code the page gives:",
   pasteCodeLabel: "Paste Code",
+  newCode: "Get new code",
   codeFailed: "Could not sign in with that code. Try again for a new link.",
   pasteRefused: "Your browser did not allow the paste. Allow it for this page, then try again.",
-  typeCode: "Then type this code on the page:",
+  typeCode: "Paste this code on the sign-in page.",
   codexNote: "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings.",
   /** Codex's page is ChatGPT. Grok's device code is not. */
   deviceNote: (runtimeID: string) => runtimeID === "codex"

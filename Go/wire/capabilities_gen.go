@@ -15,6 +15,7 @@ const CapAgentsRefs1 = "agents.refs/1"
 const CapAgentsSaid1 = "agents.said/1"
 const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
+const CapAgents2 = "agents/2"
 const CapApprovals1 = "approvals/1"
 const CapArtifact1 = "artifact/1"
 const CapArtifactsAgent1 = "artifacts.agent/1"
@@ -31,7 +32,8 @@ const CapAutoMachine1 = "auto-machine/1"
 const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
-const CapAutopilot1 = "autopilot/1"
+const CapAutopilotLeadPlacement1 = "autopilot.lead-placement/1"
+const CapAutopilot2 = "autopilot/2"
 const CapBackupsStore1 = "backups.store/1"
 const CapBackups1 = "backups/1"
 const CapBots1 = "bots/1"
@@ -78,6 +80,7 @@ const CapDeploysArtifacts1 = "deploys.artifacts/1"
 const CapDeploysCopy1 = "deploys.copy/1"
 const CapDeploysDelivery1 = "deploys.delivery/1"
 const CapDeploysRead1 = "deploys.read/1"
+const CapDeploysRerun1 = "deploys.rerun/1"
 const CapDeploysTargets1 = "deploys.targets/1"
 const CapDevice1 = "device/1"
 const CapDevices1 = "devices/1"
@@ -97,7 +100,6 @@ const CapFeatures1 = "features/1"
 const CapFilesComplete1 = "files.complete/1"
 const CapFilesDiagnostics1 = "files.diagnostics/1"
 const CapFiles1 = "files/1"
-const CapFirstBuild1 = "first-build/1"
 const CapFolder1 = "folder/1"
 const CapFoldersNotCommitted1 = "folders.not-committed/1"
 const CapFoldersSeed1 = "folders.seed/1"
@@ -109,6 +111,7 @@ const CapFoldersWorkingHours1 = "folders.working-hours/1"
 const CapFolders1 = "folders/1"
 const CapForgeSync1 = "forge-sync/1"
 const CapForgeWrite1 = "forge-write/1"
+const CapForgeWrite2 = "forge-write/2"
 const CapForgeAssign1 = "forge.assign/1"
 const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
@@ -186,6 +189,8 @@ const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
+const CapMachinesMapLocal1 = "machines-map.local/1"
+const CapMachinesMap1 = "machines-map/1"
 const CapMachinesAll1 = "machines.all/1"
 const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
@@ -274,7 +279,7 @@ const CapSessionsElsewhere1 = "sessions.elsewhere/1"
 const CapSessionsMoveResolve1 = "sessions.move-resolve/1"
 const CapSessionsMove1 = "sessions.move/1"
 const CapSessionsMoving1 = "sessions.moving/1"
-const CapSessionsOnMachine1 = "sessions.on-machine/1"
+const CapSessionsOnMachine2 = "sessions.on-machine/2"
 const CapSessionsProject1 = "sessions.project/1"
 const CapSessions1 = "sessions/1"
 const CapShell1 = "shell/1"
@@ -288,6 +293,7 @@ const CapStoresClientSizes1 = "stores.client-sizes/1"
 const CapStoresSizes1 = "stores.sizes/1"
 const CapSurface1 = "surface/1"
 const CapTime1 = "time/1"
+const CapUsageProject1 = "usage-project/1"
 const CapUsageSpend1 = "usage-spend/1"
 const CapUsage1 = "usage/1"
 const CapUser1 = "user/1"
@@ -359,11 +365,12 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setMuted", "mute/1"},
 	{"agents/setOption", "agents/1"},
 	{"agents/setParent", "agents.parent/1"},
-	{"agents/setPriority", "agents/1"},
+	{"agents/setPriority", "agents/2"},
 	{"agents/setRefs", "agents.refs/1"},
 	{"agents/setSandbox", "agents/1"},
 	{"agents/setUnread", "agents/1"},
-	{"agents/start", "agents/1"},
+	{"agents/start", "agents/2"},
+	{"agents/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"agents/startNow", "agents.start-now/1"},
 	{"agents/stop", "agents/1"},
 	{"agents/stopBackground", "agents/1"},
@@ -382,10 +389,10 @@ var HostCapabilities = pairs([][2]string{
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
-	{"autopilot/log", "autopilot/1"},
-	{"autopilot/resume", "autopilot/1"},
-	{"autopilot/set", "autopilot/1"},
-	{"autopilot/status", "autopilot/1"},
+	{"autopilot/log", "autopilot/2"},
+	{"autopilot/resume", "autopilot/2"},
+	{"autopilot/set", "autopilot/2"},
+	{"autopilot/status", "autopilot/2"},
 	{"backups/configure", "backups/1"},
 	{"backups/make", "backups/1"},
 	{"backups/restore", "backups/1"},
@@ -441,6 +448,7 @@ var HostCapabilities = pairs([][2]string{
 	{"daemon/quit", "daemon/1"},
 	{"daemon/status", "daemon/1"},
 	{"deploys/delivery", "deploys.delivery/1"},
+	{"deploys/rerun", "deploys.rerun/1"},
 	{"deploys/targets", "deploys.targets/1"},
 	{"desktopControl/resume", "host.desktop-control/1"},
 	{"desktopControl/set", "host.desktop-control/1"},
@@ -475,7 +483,6 @@ var HostCapabilities = pairs([][2]string{
 	{"files/unwatch", "files/1"},
 	{"files/watch", "files/1"},
 	{"files/write", "files/1"},
-	{"firstBuild/start", "first-build/1"},
 	{"folders/add", "folders/1"},
 	{"folders/archive", "folders/1"},
 	{"folders/bringBack", "folders/1"},
@@ -530,7 +537,7 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/merge", "forge-write/1"},
 	{"forge/next", "forge.next/2"},
 	{"forge/plan", "forge/1"},
-	{"forge/priority", "forge-write/1"},
+	{"forge/priority", "forge-write/2"},
 	{"forge/pull", "forge/1"},
 	{"forge/pulls", "forge/1"},
 	{"forge/ready", "forge.ready/1"},
@@ -558,6 +565,7 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/open", "mac/1"},
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
+	{"machine/map", "machines-map.local/1"},
 	{"machine/usage", "machine.usage/1"},
 	{"mailbox/carry", "mailbox/1"},
 	{"marketplaces/add", "marketplaces/1"},
@@ -737,6 +745,7 @@ var HostCapabilities = pairs([][2]string{
 	{"surface/identify", "surface/1"},
 	{"time/history", "time/1"},
 	{"usage/history", "usage/1"},
+	{"usage/project", "usage-project/1"},
 	{"usage/spend", "usage-spend/1"},
 	{"velocity/history", "velocity/1"},
 	{"views/call", "views/1"},
@@ -1013,6 +1022,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoin", "host.lock/2"},
 	{"machine/lockJoinReveal", "host.lock/2"},
 	{"machine/machines", "machine/1"},
+	{"machine/mapReport", "machines-map/1"},
 	{"machine/offerSecret", "machine.agent-secrets/1"},
 	{"machine/orgRouteCheck", "host.org-routes/2"},
 	{"machine/orgRoutesAgain", "host.org-routes/2"},
@@ -1061,6 +1071,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},
+	{"machines/map", "machines-map/1"},
 	{"machines/previewStart", "auto-machine/1"},
 	{"machines/projectFolders", "sessions.project/1"},
 	{"machines/projectSessions", "sessions.project/1"},
@@ -1075,8 +1086,9 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/setupDeliver", "machines.setup-deliver/1"},
 	{"machines/sshHosts", "machines/1"},
 	{"machines/start", "machines/1"},
+	{"machines/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"machines/startEnroll", "machines/1"},
-	{"machines/startSession", "sessions.on-machine/1"},
+	{"machines/startSession", "sessions.on-machine/2"},
 	{"machines/stop", "machines/1"},
 	{"machines/unlink", "machines/1"},
 	{"machines/update", "machines/1"},

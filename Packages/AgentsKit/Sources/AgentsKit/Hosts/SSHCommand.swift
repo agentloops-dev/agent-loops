@@ -1,5 +1,6 @@
 import AgentsKitCore
 import Foundation
+import Synchronization
 
 /// The window's one way of running `ssh` (037). Every command line in contracts/ssh.md is
 /// built here and nowhere else.
@@ -178,10 +179,10 @@ public struct SSHCommand: Sendable {
 
         let collected = Collected()
         return try await withCheckedThrowingContinuation { continuation in
-            collected.continuation = continuation
+            collected.setContinuation(continuation)
             // Empty is the end of the pipe, reported again and again until the handler goes
             // (#163), and the end of a pipe can come well before the process's exit.
-            for (pipe, path) in [(out, \Collected.out), (err, \Collected.err)] {
+            for (pipe, path) in [(out, Collected.Stream.out), (err, .err)] {
                 pipe.fileHandleForReading.readabilityHandler = { handle in
                     let data = handle.availableData
                     if data.isEmpty {
@@ -211,39 +212,51 @@ public struct SSHCommand: Sendable {
     }
 
     /// What one run has read, behind a lock; resumes its caller exactly once.
-    private final class Collected: @unchecked Sendable {
-        private let lock = NSLock()
-        var continuation: CheckedContinuation<Output, Error>?
-        var out = Data(), err = Data()
-        private var status: Int32?
-        private var ends: Set<KeyPath<Collected, Data>> = []
+    private final class Collected: Sendable {
+        enum Stream: Hashable { case out, err }
+        private struct State {
+            var continuation: CheckedContinuation<Output, Error>?
+            var out = Data(), err = Data()
+            var status: Int32?
+            var ends: Set<Stream> = []
+        }
+        private let state = Mutex(State())
 
-        func append(_ data: Data, to path: ReferenceWritableKeyPath<Collected, Data>) {
-            lock.withLock { self[keyPath: path].append(data) }
+        func setContinuation(_ continuation: CheckedContinuation<Output, Error>) {
+            state.withLock { $0.continuation = continuation }
         }
 
-        func ended(_ path: KeyPath<Collected, Data>) {
-            if lock.withLock({ ends.insert(path); return ends.count == 2 && status != nil }) { finish() }
+        func append(_ data: Data, to path: Stream) {
+            state.withLock { state in
+                switch path {
+                case .out: state.out.append(data)
+                case .err: state.err.append(data)
+                }
+            }
+        }
+
+        func ended(_ path: Stream) {
+            if state.withLock({ state in state.ends.insert(path); return state.ends.count == 2 && state.status != nil }) { finish() }
         }
 
         func exited(_ code: Int32) {
-            if lock.withLock({ status = code; return ends.count == 2 }) { finish() }
+            if state.withLock({ state in state.status = code; return state.ends.count == 2 }) { finish() }
         }
 
         func finish() {
-            let done: (CheckedContinuation<Output, Error>, Output)? = lock.withLock {
-                guard let continuation, let status else { return nil }
-                self.continuation = nil
-                return (continuation, Output(status: status, stdout: String(decoding: out, as: UTF8.self),
-                                             stderr: String(decoding: err, as: UTF8.self)))
+            let done: (CheckedContinuation<Output, Error>, Output)? = state.withLock { state in
+                guard let continuation = state.continuation, let status = state.status else { return nil }
+                state.continuation = nil
+                return (continuation, Output(status: status, stdout: String(decoding: state.out, as: UTF8.self),
+                                             stderr: String(decoding: state.err, as: UTF8.self)))
             }
             if let (continuation, output) = done { continuation.resume(returning: output) }
         }
 
         func fail(_ error: Error) {
-            let pending: CheckedContinuation<Output, Error>? = lock.withLock {
-                defer { continuation = nil }
-                return continuation
+            let pending: CheckedContinuation<Output, Error>? = state.withLock { state in
+                defer { state.continuation = nil }
+                return state.continuation
             }
             pending?.resume(throwing: error)
         }

@@ -40,7 +40,6 @@ export const keyValueStores: readonly KeyValueStore[] = [
   { id: "client.web-agent-filters", storage: "session", owns: (k) => k === "agentsFilterMachine" || k === "agentsFilterState" },
   key("client.web-drafts", "agents.drafts", "items"),
   key("client.web-feature-flags", "featureFlags"),
-  prefixed("client.web-first-build", "agents.firstBuild."),
   { id: "client.web-folds", storage: "local", records: "items", owns: (k) => k === "agents.sidebar.folds" || k === "agents.sidebar.folded" },
   // Every control plane's pins, a person's, and the recovery marks beside them (machineLock.ts).
   { id: "client.web-lock-pins", storage: "local", owns: (k) => k === "agents-lock-pin" || k.startsWith("agents-lock-pin:") || k.startsWith("agents-lock-pin.") },

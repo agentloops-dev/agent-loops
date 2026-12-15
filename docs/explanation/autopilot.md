@@ -10,28 +10,34 @@ Product Owner files it, and Autopilot starts it (#5897).
 
 ## The setting
 
-Autopilot is a setting on the folder, beside the helper limits: `off`, `high` (only
-`priority:high` work) or `on`. Absent is `off`, because it starts paid work with no press.
-It is set with `autopilot/set` and read with `autopilot/status` (`docs/reference/events.md`,
+Autopilot is a setting on the folder, beside the helper limits. It is `off` or a minimum
+priority: `urgent`, `high`, `medium`, `none`, `low` or `lowest`, in that order. Absent is
+`off`. Existing `high` settings keep a minimum of `high`, and legacy `on` reads as
+`lowest`, which allows all priorities.
+Set the mode on **Work ▸ Autopilot** on Mac or web. Turning it on from Off asks for confirmation.
+The page writes with `autopilot/set` and reads with `autopilot/status` (`docs/reference/events.md`,
 "Autopilot"). The daemon of the folder runs the loop, so it works with no control plane.
 
 ## What it starts
 
-In `forge/next`, a ready blocker can inherit the ordering key of open work it blocks.
+Both passes use the effective priority from `forge/next`. A ready blocker can inherit
+the ordering key of open work it blocks and qualify at the inherited priority.
 
-While the mode is `on` or `high`, the daemon reads `forge/next` with `level: epic` and starts a
+When enabled, the daemon reads `forge/next` with `level: epic` and starts a
 lead for the top open epic with no lead, as **Start lead** does: the lead prompt, the labels
 `#<n>` and `lead`, no worktree. It starts at most one lead for each run. A run happens when
 the forge changes, a session ends, a machine comes back or a PR merges, and at least every
-ten minutes. In `high` mode an epic that is not `priority:high` waits.
+ten minutes. An epic below the minimum priority waits.
 
 After the leads, it reads `forge/next` for issues and starts a lane (#5900) for the top row that
 has no parent and that no standing epic's query takes (their leads start those, so two starters
 never race): the Software Engineer persona, the labels `#<n>` and `lane`, the issue's own
-prompt. At most one lane starts for each run, in the same limits; in `high` mode only a
-`priority:high` issue. A `linux-ok` issue goes to an online Linux machine of the project (the
-machine list says each one's `platform`); else, when the project is on several machines, to
-the one Auto picks; else, or when that start fails, to this machine. While main's pause
+prompt. At most one lane starts for each run, within the same limits and at or above
+the minimum priority. An issue with `os:macos`, `os:linux` or `os:windows` starts on an online
+machine with that OS, the project folder, the runtime and sufficient capacity. If no
+machine meets those conditions, the issue waits. The `linux-ok` label gives Linux
+preference. Without an OS requirement, Autopilot can start the lane on this machine
+if the remote start fails. While main's pause
 stands (the paused `main` row, #5902), it starts no lane either, and its row waits with
 `main red`; a ready child of an epic whose row is paused gets no lane (#8111).
 
@@ -71,20 +77,23 @@ Owner sets the priority with care.
 
 Autopilot starts a lead or a lane only when all of these are true:
 
-- **The machine has room.** Its capacity level is `ok`. At `near` or `full` the row waits with
-  `capacity near` or `capacity full`. The level is measured when the daemon starts and every
-  15 s after, so a run never reads a level that was not measured.
+- **The destination machine has room.** Its capacity level is `ok`. For a lead in a project
+  that uses shared lead targets, Auto checks the online machines that have a project folder
+  and can run the lead. That lets a lead start when the dispatch machine is busy. The
+  destination checks its capacity again and reserves the issue's lead before it starts.
+  If the destination loses capacity or becomes unavailable before it starts, Autopilot
+  checks the remaining machines. When none has room, the row shows a capacity wait.
+  Standalone folders use their own machine. The daemon measures capacity at startup and
+  every 15 s.
 - **The project is below its total.** The total is `helpers.mostNotArchived`, one number for
   the project (#8541). There is no working or pending limit. Where project admission governs,
   its ledger counts every session that is not archived. Elsewhere the folder's helper limits
   count the sessions started by sessions and Autopilot's lanes, and for Autopilot the leads
   count too. At the total the row waits with `limit running`.
-- **The open pull requests are below their limit** (`limit open-prs`).
 
-It checks these twice: once when the run picks what to start, and again just before the start.
-A start that came in between does not take Autopilot past a limit. In that case the row says
-`start failed:` and the reason. Under project admission, a start near capacity is refused. It
-is not kept pending until the machine has room.
+Autopilot checks project space when it plans the run and again at start. Project admission
+reserves a session place in the project ledger. A capacity refusal leaves the lead waiting
+for a future Autopilot run. Other start errors show `start failed:` and the reason.
 
 A session that is archived, or asked to be archived, holds no place and is never shown as
 Running.
@@ -92,14 +101,19 @@ Running.
 ## What it says
 
 Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
-`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
-`mode high` or `lead to confirm`.
+`capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
+`mode <minimum priority>` or `lead to confirm`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
 
 `autopilot/log` is the history (#8185): what each run started, paused, resumed or skipped, newest first.
-A run that started nothing is one line, and only when its reason changed, so a reason that holds
-does not add a line every ten minutes. The daemon keeps the last 200 runs in `autopilot-log.json`.
-Work ▸ Next shows them under **Autopilot activity**, with *Last update*. Project Settings ▸ Autopilot
-adds one line under the choices: *Last run 3 min ago: started nothing: capacity near*.
+Consecutive runs that start nothing for the same reason share one line. The line shows the
+latest run time and the number of skips. The daemon keeps up to 200 run groups and 500 entries
+per folder in `autopilot-log/`.
+Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
 Turning Autopilot off clears the status and leaves the log.
+
+On the Mac, the Autopilot card shows the mode and offers **Resume** when Autopilot pauses work. Under it is one row per epic of that project only:
+its place, title, detail, its state with the reason, and at most one fix. When an epic waits for
+an item of another project, the row links to it (`ops#88 ↗`), and the link opens that project's
+window at the item.

@@ -31,7 +31,7 @@ func (linearForge) Images() forgeImageHost { return linearImages{} }
 
 func (linearForge) Caps() forgeCaps {
 	return forgeCaps{
-		Issues:      true,
+		Issues:   true,
 		Priority: true, Hold: true,
 		Issue:       forgeActions{Comment: true, Label: true, Close: true, Reopen: true},
 		LabelColors: true,
@@ -130,12 +130,13 @@ func (l linearForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	page, err := ln.Search(ctx, teams, linearmcp.SearchFilter{State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query,
 		Feature: f.Feature, UpdatedSince: f.since()}, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for index := range page.Items {
+		i := &page.Items[index]
 		folder, named := s.teamFolder[i.Team]
 		if !named {
 			folder = home
 		}
-		p.items = append(p.items, linearItemOf(i, folder))
+		p.items = append(p.items, linearItemOf(*i, folder))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
 	return p, err
@@ -161,6 +162,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		return wire.ForgeItemDetail{}, linearNotFound(method, err)
 	}
 	out := wire.ForgeItemDetail{Item: linearItemOf(p.Item, l.d.linearFolder(p.Team)), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
+	out.PriorityOptions = priorityChoices(map[string]string{"urgent": "Urgent", "high": "High", "medium": "Medium", "": "No priority", "low": "Low"})
 	out.Start = linearStart(out.Item)
 	out.Children = []wire.ForgeLinked{}
 	for _, c := range p.Children {
@@ -211,7 +213,8 @@ func (l linearForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 		return forgePlanAnswer{}, linearNotFound("forge/plan", err)
 	}
 	out := forgePlanAnswer{epic: linearItemOf(p.Epic, l.d.linearFolder(p.Epic.Team))}
-	for _, c := range p.Children {
+	for index := range p.Children {
+		c := &p.Children[index]
 		pc := planChild{item: linearItemOf(c.Item, l.d.linearFolder(c.Team))}
 		for _, b := range c.BlockedBy {
 			pc.blockedBy = append(pc.blockedBy, planRef{node: linearNode(b.Identifier), open: b.Open})

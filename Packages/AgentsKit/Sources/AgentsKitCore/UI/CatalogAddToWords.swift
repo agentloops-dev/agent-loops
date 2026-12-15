@@ -1,7 +1,7 @@
 import Foundation
 
-/// What the Catalog sheets say about where an add goes, for one project's window (#8759,
-/// behind `settings-sharpened`; the #8589 wireframes, section 11). **Add to** names the scope
+/// What the Catalog sheets say about where an add goes, for one project's window (#8759;
+/// the #8589 wireframes, section 11). **Add to** names the scope
 /// in words: "shop (this project)", a folder of the window's project, or "You (every
 /// project)", the person's own `~/.agents`. There is no project picker. The field note under
 /// it gives the path. It replaces "Add to folder" and "Add to ~/.agents".

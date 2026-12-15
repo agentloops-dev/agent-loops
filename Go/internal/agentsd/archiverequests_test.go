@@ -3,6 +3,7 @@ package agentsd
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -150,6 +151,53 @@ func TestALeadStopsAndArchivesItsHelpers(t *testing.T) {
 	}
 	if e := logged(d)[0]; e.Name != "agent.archived" || e.Details["by"] != "agent" {
 		t.Fatalf("%+v", e)
+	}
+}
+
+func TestArchiveRelatedSessionTwice(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := repo(t)
+	lead := seeded(t, d, dir, nil)
+	helper, root := laneWorktree(t, d, dir, "shared")
+	d.change(helper.ID, func(a *wire.Agent) { a.StartedByAgent = &lead.ID })
+	// Another session uses the worktree, so the first archive keeps it.
+	other := seeded(t, d, root, nil)
+	commitIn(t, root, "work.txt")
+
+	m := appClient(t, d, lead.ID)
+	m.post("initialize", map[string]any{}, 1)
+	if text, isErr := m.tool(2, "archive_session", map[string]any{"id": string(helper.ID), "reason": "Done."}); isErr {
+		t.Fatal(text)
+	}
+	d.sweeps.Wait()
+	archived := d.Store.Agent(helper.ID)
+	if archived.State != wire.AgentStateArchived || deref(archived.ArchiveWhy) != "Done." {
+		t.Fatalf("first archive: %+v", archived)
+	}
+	tip := sweepGit(t, root, "rev-parse", "HEAD")
+	if text, isErr := m.tool(3, "archive_session", map[string]any{"id": string(helper.ID), "reason": "A different reason."}); isErr ||
+		!strings.HasSuffix(text, " is already archived.") {
+		t.Fatalf("repeat archive: %q (error: %v)", text, isErr)
+	}
+	d.sweeps.Wait()
+	if got := d.Store.Agent(helper.ID); !reflect.DeepEqual(got, archived) {
+		t.Fatalf("repeat changed the archived session: %+v", got)
+	}
+	if got := sweepGit(t, root, "rev-parse", "HEAD"); got != tip {
+		t.Fatalf("repeat changed the worktree HEAD: got %s, want %s", got, tip)
+	}
+	if got := sweepGit(t, root, "status", "--porcelain"); got != "" {
+		t.Fatalf("repeat changed the worktree files: %s", got)
+	}
+
+	unrelated := appClient(t, d, other.ID)
+	unrelated.post("initialize", map[string]any{}, 1)
+	if text, isErr := unrelated.tool(2, "archive_session", map[string]any{"id": string(helper.ID)}); !isErr ||
+		!strings.Contains(text, "another agent started that one") {
+		t.Fatalf("unrelated archive: %q (error: %v)", text, isErr)
 	}
 }
 

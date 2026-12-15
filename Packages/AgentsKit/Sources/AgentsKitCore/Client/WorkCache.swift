@@ -80,9 +80,14 @@ public actor WorkCache: WorkCaching {
         public var feature: String?
         /// The server's order (updated, priority, …), as the client asks it.
         public var sort: String
+        /// The project of the window that asks (#9433): each project's answer is kept apart, so two project windows
+        /// never share or overwrite each other's rows. Nil for the app's own lists, whose key it leaves as it was.
+        public var project: String?
 
         public init(kind: WorkList.Kind, state: String = "open", folder: String? = nil, board: String? = nil,
-                    label: String? = nil, assignee: String? = nil, feature: String? = nil, sort: String = "updated") {
+                    label: String? = nil, assignee: String? = nil, feature: String? = nil, sort: String = "updated",
+                    project: String? = nil) {
+            self.project = project
             self.kind = kind
             self.state = state
             self.folder = folder
@@ -407,24 +412,15 @@ public actor WorkCache: WorkCaching {
         }
     }
 
-    /// `a` comes strictly before `b` in the server's order: by priority first for "priority" (high, medium, low, none),
+    /// `a` comes strictly before `b` in the server's order: by priority first for "priority" (urgent, high, medium, none, low, lowest),
     /// then the last updated first, as the daemon merges the forges' pages (#6538). A tie is not before: it may be on
     /// the next page.
     static func before(_ a: DaemonAPI.ForgeItem, _ b: DaemonAPI.ForgeItem, sort: String) -> Bool {
         if sort == "priority" {
-            let ra = rank(a), rb = rank(b)
+            let ra = WorkList.priorityRank(a.priority), rb = WorkList.priorityRank(b.priority)
             if ra != rb { return ra < rb }
         }
         return a.updatedAt > b.updatedAt
-    }
-
-    private static func rank(_ item: DaemonAPI.ForgeItem) -> Int {
-        switch item.priority?.lowercased() {
-        case "high": 0
-        case "medium": 1
-        case "low": 2
-        default: 3
-        }
     }
 
     public func keepFailure(_ query: WorkCache.Query, host: MachineRef, errors: [DaemonAPI.ForgeListError]) {

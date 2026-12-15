@@ -26,7 +26,12 @@ final class WorkTimelineState {
     var boards: [DaemonAPI.ProjectBoard] = []
     /// Where the window is: Now, until the plot is scrolled past an edge.
     var anchor = Date.now
-    var timeline: DaemonAPI.WorkTimeline?
+    var timeline: DaemonAPI.WorkTimeline? {
+        didSet {
+            revision &+= 1
+            readWorking()
+        }
+    }
     var problem: String?
     /// A read runs: the toolbar's Refresh spins.
     var reading = false
@@ -41,7 +46,7 @@ final class WorkTimelineState {
     var nowAsked = 0
     /// Every machine's sessions on the epics and their children, from the control plane's merged
     /// copy (#4276): a sleeping machine's sessions still start their children.
-    var sessions: [DaemonAPI.LineageSessionOn] = []
+    var sessions: [DaemonAPI.LineageSessionOn] = [] { didSet { if sessions != oldValue { readWorking() } } }
     private var read: Ask?
     /// The machines' timelines as one, before the sessions start their children.
     private var fromMachines: DaemonAPI.WorkTimeline?
@@ -60,16 +65,28 @@ final class WorkTimelineState {
     /// A read of the window runs or is still to start.
     var pending: Bool { reading || done != ask }
 
-    init() {
+    /// The project of the window that shows this Timeline (#8764, epic #8761): only its epics, with no Project
+    /// menu, and every read sends it. Nil where the Timeline has no project's window (the Remote).
+    var fixed: WorkList.Project? {
+        didSet { if fixed != oldValue { asked += 1 } }
+    }
+
+    /// Show as Table (⌥⌘T, #8764): the epics as rows of figures, not the plot.
+    var table = false
+
+    init(project fixed: WorkList.Project? = nil) {
+        self.fixed = fixed
         let kept = WorkRemembered.timeline(WorkRememberedStore.kept(.timeline))
         range = kept.range
-        project = kept.project
+        project = fixed?.id ?? kept.project
         board = kept.board
         held = kept.held
         grouping = kept.group
     }
 
     private func remember() {
+        // A project window's project is the window's, not the one the app's own Timeline keeps (#8764).
+        let project = fixed == nil ? project : WorkRemembered.timeline(WorkRememberedStore.kept(.timeline)).project
         WorkRememberedStore.keep(WorkRemembered.timeline(range: range, project: project, board: board, held: held, group: grouping), for: .timeline)
     }
 
@@ -100,6 +117,59 @@ final class WorkTimelineState {
     /// What the plot is kept under: the project, board and range.
     private func copyAsk(_ project: String) -> String { ([project, board, range.rawValue] + (held ? ["held"] : [])).joined(separator: "|") }
 
+    // MARK: The lines, made once per change (#9469)
+
+    // The plot draws 20 times a second while a read runs (the grey blocks shimmer), and once a minute after. Made in
+    // `body`, the working refs and the lines cost a pass over every epic, child and session a frame. They are made
+    // here when the timeline, the sessions or this app's sessions change, and the lines at most once a second.
+
+    /// This app's sessions, as the model last said them (#4265): a running one with an item's label works on it.
+    @ObservationIgnored var agents: [Agent] = [] { didSet { if agents != oldValue { readWorking() } } }
+    /// The epics and children a session is in a turn on now (#4265): their open blocks glow.
+    private(set) var working: Set<String> = []
+    /// Goes up each time the timeline is set, so the kept lines know it changed without comparing it.
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var linesMemo: (key: LinesKey, lines: [WorkTimeline.Line])?
+    @ObservationIgnored private var layoutMemo: (key: LayoutKey, layout: (lines: [WorkTimeline.Line], bands: [WorkTimeline.Band]))?
+
+    private struct LinesKey: Equatable {
+        var revision: Int
+        var working: Set<String>
+        var held: Bool
+        var second: Int
+    }
+
+    private struct LayoutKey: Equatable {
+        var source: [WorkTimeline.Line]
+        var membership: [String: [WorkTimeline.PlanningBand]]
+        var grouping: WorkTimeline.Grouping
+    }
+
+    private func readWorking() {
+        let read = WorkTimeline.workingNow(timeline ?? .init(), sessions: sessions, agents: agents)
+        if read != working { working = read }
+    }
+
+    /// The timeline's lines at `now`, with the working refs: made again when the timeline, what works or On hold
+    /// changed, or a second went by.
+    func lines(now: Date) -> [WorkTimeline.Line] {
+        let key = LinesKey(revision: revision, working: working, held: held, second: Int(now.timeIntervalSinceReferenceDate.rounded(.down)))
+        if let linesMemo, linesMemo.key == key { return linesMemo.lines }
+        let made = WorkTimeline.lines(timeline ?? .init(), now: now, working: working, held: held)
+        linesMemo = (key, made)
+        return made
+    }
+
+    /// The lines packed in their goal's or lane's band (#8020): made again only when the lines or the bands changed.
+    func layout(_ source: [WorkTimeline.Line], membership: [String: [WorkTimeline.PlanningBand]],
+                grouping: WorkTimeline.Grouping) -> (lines: [WorkTimeline.Line], bands: [WorkTimeline.Band]) {
+        let key = LayoutKey(source: source, membership: membership, grouping: grouping)
+        if let layoutMemo, layoutMemo.key == key { return layoutMemo.layout }
+        let made = WorkTimeline.planningLayout(source, membership: membership, grouping: grouping)
+        layoutMemo = (key, made)
+        return made
+    }
+
     /// What the plot holds: the window, and a range's width on each side of it to scroll through.
     var content: DateInterval {
         let window = range.window(now: anchor)
@@ -107,10 +177,11 @@ final class WorkTimelineState {
                             end: window.end.addingTimeInterval(range.span))
     }
 
-    /// The projects the Timeline can draw: those with a folder on a machine that draws it.
+    /// The projects the Timeline can draw: those with a folder on a machine that draws it; in a project's window,
+    /// only that project (#8764).
     func projects(model: any WorkModel) -> [WorkList.Project] {
         let machines = Set(model.timelineMachines.map(\.id.rawValue))
-        return model.timelineProjects.filter { project in
+        return (fixed.map { [$0] } ?? model.timelineProjects).filter { project in
             project.folders.contains { machines.contains(String($0.prefix { $0 != "|" })) }
         }
     }
@@ -128,7 +199,11 @@ final class WorkTimelineState {
         }
         let projects = projects(model: model)
         guard let project = projects.first(where: { $0.id == self.project }) ?? projects.first else {
+            #if os(iOS)
+            if timeline == nil { timeline = .init() }
+            #else
             timeline = .init()
+            #endif
             return
         }
         if self.project != project.id { self.project = project.id }
@@ -212,7 +287,7 @@ final class WorkTimelineState {
                         refs = list?.items.map(\.node.ref) ?? []
                         if list == nil || list?.items.isEmpty == true && list?.errors?.isEmpty == false { boardFailed = true }
                     }
-                    let words = read.error?.localizedDescription ?? (forgeFailed ? answer?.errors?.joined(separator: "\n") : nil)
+                    let words = read.error.map(WorkList.failureWords) ?? (forgeFailed ? answer?.errors?.joined(separator: "\n") : nil)
                     let problem = words.map { machines.count > 1 ? "\(machine.name): \($0)" : $0 }
                     return .answer(index, t, refs, problem, boardFailed: boardFailed)
                 }
@@ -302,12 +377,22 @@ struct WorkTimelinePane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.verticalSizeClass) private var heightClass
-    /// A phone in portrait: the list of epics, as the web page under 700 px (note 36, #6044).
-    private var listed: Bool { widthClass == .compact && heightClass == .regular }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var listed: Bool { true }
     #else
-    private let listed = false
+    /// A window under 860 pt (#8764): today's list of cards, not the plot.
+    private var listed: Bool { narrow }
     #endif
+    /// A window under 860 pt (#8764): the filter bar leaves out the key.
+    @Environment(\.narrowWindow) private var narrow
+
+    private var showsTable: Bool {
+        #if os(iOS)
+        true
+        #else
+        !listed
+        #endif
+    }
 
     @State private var position = ScrollPosition(edge: .leading)
     @State private var offset: Double = 0
@@ -343,7 +428,7 @@ struct WorkTimelinePane: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.top, 6)
             }
-            controlRow.padding(.horizontal, 16).padding(.vertical, 6)
+            controlRow.paperPageEdge().padding(.vertical, Paper.Space.s)
             #endif
             content
         }
@@ -357,6 +442,8 @@ struct WorkTimelinePane: View {
             ToolbarItemGroup(placement: .topBarTrailing) { navigationMenus }
             #endif
         }
+        // This app's sessions, read apart (#9469): the state makes the working refs when they change.
+        .background(WorkAgentsFeed(model: model) { state.agents = $0 })
         .task(id: goalRequest) { await loadGoals(goalRequest) }
         .task(id: laneRequest) { await loadLanes(laneRequest) }
         .workTask(id: state.ask) { await state.load(model: model) }
@@ -467,6 +554,35 @@ struct WorkTimelinePane: View {
             Button("Now") { goToNow() }
                 .buttonStyle(.paper)
                 .help("Back to now")
+            if !narrow { key }
+            Button(state.table ? WorkTimeline.showAsPlot : WorkTimeline.showAsTable) { state.table.toggle() }
+                .paperLink()
+                .keyboardShortcut("t", modifiers: [.command, .option])
+                .help(state.table ? "Draw the epics on the timeline (⌥⌘T)" : "The epics' figures as a table (⌥⌘T)")
+        }
+    }
+
+    /// The key (#8764): the three marks, named in three words, as the plot draws them. One hue needs no legend.
+    private var key: some View {
+        HStack(spacing: 10) {
+            keyItem(WorkTimeline.keyClosed) {
+                RoundedRectangle(cornerRadius: Paper.Radius.code).fill(Paper.chart1)
+            }
+            keyItem(WorkTimeline.keyOpen) {
+                RoundedRectangle(cornerRadius: Paper.Radius.code).strokeBorder(Paper.chart1, lineWidth: 1)
+            }
+            keyItem(WorkTimeline.keyForecast) {
+                Rectangle().stroke(Paper.chart1, style: StrokeStyle(lineWidth: 1, dash: [3, 2])).frame(height: 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .fixedSize()
+    }
+
+    private func keyItem(_ words: String, @ViewBuilder mark: () -> some View) -> some View {
+        HStack(spacing: 4) {
+            mark().frame(width: 14, height: 8)
+            Text(words).appText(.fine).foregroundStyle(Paper.secondary)
         }
     }
 
@@ -501,14 +617,18 @@ struct WorkTimelinePane: View {
             .accessibilityHint("Back to now")
     }
 
-    /// The Remote's row above the plot (#8020): Goal / Lane and the On hold switch, in reach of a thumb.
     private var controlRow: some View {
-        HStack(spacing: 12) {
-            groupingPicker
-            Spacer(minLength: 0)
-            Toggle(WorkPlan.onHoldWords, isOn: $state.held)
-                .fixedSize()
-                .accessibilityHint(WorkTimeline.heldToggleHelp)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+            : AnyLayout(HStackLayout(spacing: Paper.Space.m))
+        return VStack(alignment: .leading, spacing: Paper.Space.s) {
+            layout {
+                groupingPicker
+                Toggle(WorkPlan.onHoldWords, isOn: $state.held)
+                    .accessibilityHint(WorkTimeline.heldToggleHelp)
+            }
+            Button(state.table ? WorkTimeline.showAsPlot : WorkTimeline.showAsTable) { state.table.toggle() }
+                .buttonStyle(.paper)
         }
     }
     #endif
@@ -531,6 +651,9 @@ struct WorkTimelinePane: View {
     private var planned: Bool {
         let request = grouping == .goal ? goalRequest : laneRequest
         let answered = grouping == .goal ? goalsAnswered : lanesAnswered
+        #if os(iOS)
+        if state.plotRead != nil && projects.isEmpty { return true }
+        #endif
         return answered == request && (!request.hosts.isEmpty || !state.pending)
     }
 
@@ -560,10 +683,10 @@ struct WorkTimelinePane: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.timelineMachines.isEmpty {
+        if timelineUnavailable {
             WorkEmptyState(symbol: WorkList.Kind.timeline.sidebarIcon, title: "No machine draws the timeline",
                            line: WorkTimeline.noMachine)
-        } else if state.timeline != nil, projects.isEmpty {
+        } else if state.timeline != nil, projects.isEmpty, state.plotRead == nil {
             // S12: no project to draw.
             WorkEmptyState(symbol: WorkList.Kind.timeline.sidebarIcon, title: WorkTimeline.noProject,
                            line: WorkTimeline.noProjectLine)
@@ -587,7 +710,9 @@ struct WorkTimelinePane: View {
                     let busy = !drawn || state.pending
                     let membership = WorkTimeline.planningBands(timeline, goals: goals.items, lanes: lanes.items, grouping: grouping)
                     TimelineView(.animation(minimumInterval: busy && !reduceMotion ? 1.0 / 20 : 60)) { context in
-                        if listed {
+                        if state.table && showsTable {
+                            epicTable(now: context.date, drawn: drawn, membership: membership)
+                        } else if listed {
                             epicList(timeline, now: context.date, drawn: drawn, membership: membership)
                         } else {
                             plot(timeline, now: context.date, drawn: drawn, reading: state.pending, membership: membership)
@@ -602,13 +727,26 @@ struct WorkTimelinePane: View {
         }
     }
 
+    private var timelineUnavailable: Bool {
+        #if os(iOS)
+        projects.isEmpty && state.plotRead == nil
+        #else
+        model.timelineMachines.isEmpty
+        #endif
+    }
+
     /// The epics in the window, for the footer's count.
     private func epics(_ timeline: DaemonAPI.WorkTimeline) -> Int {
         WorkTimeline.epicCount(WorkTimeline.lines(timeline, now: .now, held: state.held), in: state.range.window(now: state.anchor))
     }
 
     private func problems(_ timeline: DaemonAPI.WorkTimeline) -> [String] {
-        (state.problem.map { $0.components(separatedBy: "\n") } ?? []) + (timeline.errors ?? [])
+        let lines = (state.problem.map { $0.components(separatedBy: "\n") } ?? []) + (timeline.errors ?? [])
+        #if os(iOS)
+        return lines.isEmpty ? [] : ["Some work could not be read in this project."]
+        #else
+        return lines
+        #endif
     }
 
     private func plot(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool, reading: Bool,
@@ -616,12 +754,11 @@ struct WorkTimelinePane: View {
         GeometryReader { geo in
             let content = state.content
             // The epics and children a session is in a turn on now (#4265): their open blocks glow.
-            let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
-            // Packed over the widest range's span, so a block keeps its row when the range changes or the plot
-            // scrolls (#5506).
-            let source = WorkTimeline.overlapping(
-                WorkTimeline.lines(timeline, now: now, working: working, held: state.held), WorkTimeline.packSpan(state.anchor))
-            let (lines, bands) = WorkTimeline.planningLayout(source, membership: membership, grouping: grouping)
+            // The epics and children a session is in a turn on now (#4265) glow; the state keeps them and the lines
+            // (#9469). Packed over the widest range's span, so a block keeps its row when the range changes or the
+            // plot scrolls (#5506).
+            let source = WorkTimeline.overlapping(state.lines(now: now), WorkTimeline.packSpan(state.anchor))
+            let (lines, bands) = state.layout(source, membership: membership, grouping: grouping)
             let gutterWidth = Self.gutterWidth
             let visible = max(geo.size.width - gutterWidth, 1)
             let axis = WorkTimeline.Axis(interval: content, width: visible * content.duration / state.range.span)
@@ -633,7 +770,7 @@ struct WorkTimelinePane: View {
             let height = max(WorkTimeline.rowTop(rows) + WorkTimeline.rowGap, geo.size.height - Self.axisHeight - Self.footHeight)
             let drawing = Drawing(lines: lines, axis: axis, now: now, height: height, offset: offset, visible: visible,
                                   night: scheme == .dark, loading: loading, moving: !reduceMotion,
-                                  bands: loading ? [] : bands)
+                                  bands: loading ? [] : bands, focus: hover?.line.id)
             HStack(spacing: 0) {
             gutter(drawing, width: gutterWidth)
             ScrollView(.horizontal) {
@@ -695,14 +832,13 @@ struct WorkTimelinePane: View {
     /// the web page draws them under 700 px (note 36). A tap opens the epic.
     private func epicList(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool,
                           membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
-        let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
-        let lines = WorkTimeline.lines(timeline, now: now, working: working, held: state.held)
+        let lines = state.lines(now: now)
         let window = state.range.window(now: state.anchor)
         let rows = WorkTimeline.epicRows(lines, window: window, now: now)
         let shows = WorkTimeline.shows(drawn: drawn, reading: state.pending, epics: rows.count)
-        let night = scheme == .dark
         return List {
-            Text(WorkTimeline.nowWords(now)).appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+            Text(WorkTimeline.nowWords(now)).appText(.fine).fontWeight(.semibold)
+                .foregroundStyle(listNowTint)
                 .listRowSeparator(.hidden)
             switch shows {
             case .loading:
@@ -719,12 +855,20 @@ struct WorkTimelinePane: View {
                     ForEach(group.items) { row in
                         let line = row.line
                         Button { open(line) } label: {
-                            epicRow(row, colour: Drawing.colour(line, night: night), working: line.working > 0)
+                            #if os(iOS)
+                            remoteEpicCard(row)
+                            #else
+                            epicRow(row, colour: Drawing.colour(line, night: scheme == .dark), working: line.working > 0)
+                            #endif
                         }
                         .paperRowButton()
                         .accessibilityLabel(WorkTimeline.spoken([line], now: now).first?.words ?? line.title)
                         .accessibilityHint("Opens the epic")
                         .workWindowMenu(place(line))
+                        #if os(iOS)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        #endif
                     }
                 }
             }
@@ -734,6 +878,107 @@ struct WorkTimelinePane: View {
         .refreshable { state.asked += 1 }
         #endif
     }
+
+    private var listNowTint: Color {
+        #if os(iOS)
+        Paper.accent
+        #else
+        Paper.secondary
+        #endif
+    }
+
+    /// Show as Table (⌥⌘T, #8764): the plot's figures, one row per epic in its group, in the list's order. A row
+    /// opens its epic.
+    private func epicTable(now: Date, drawn: Bool,
+                           membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
+        let (lines, _) = state.layout(state.lines(now: now), membership: membership, grouping: grouping)
+        let rows = WorkTimeline.tableRows(lines, window: state.range.window(now: state.anchor), now: now, grouping: grouping)
+        return Group {
+            if !drawn || (state.pending && rows.isEmpty) {
+                List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
+            } else if rows.isEmpty {
+                emptyCard().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                #if os(iOS)
+                if widthClass == .compact || typeSize.isAccessibilitySize {
+                    List(rows) { row in
+                        Section {
+                            LabeledContent(grouping.title, value: row.group)
+                            LabeledContent("Closed", value: row.closed)
+                            LabeledContent("Started", value: row.started)
+                            LabeledContent("Forecast end", value: row.forecast)
+                            if !row.waits.isEmpty { Text(row.waits) }
+                        } header: {
+                            Button(row.epic) { open(row.line) }.paperLink()
+                        }
+                    }
+                    .accessibilityLabel("Timeline as a table")
+                    .refreshable { state.asked += 1 }
+                } else {
+                    wideEpicTable(rows)
+                }
+                #else
+                wideEpicTable(rows)
+                #endif
+            }
+        }
+    }
+
+    private func wideEpicTable(_ rows: [WorkTimeline.TableRow]) -> some View {
+        Table(rows) {
+            TableColumn("Epic") { row in
+                Button(row.epic) { open(row.line) }
+                    .paperLink()
+                    .lineLimit(1)
+                    .workWindowMenu(place(row.line))
+            }
+            .width(min: 160, ideal: 260)
+            TableColumn(grouping.title) { row in Text(row.group).lineLimit(1) }
+                .width(min: 90, ideal: 150)
+            TableColumn("Closed") { row in Text(row.closed).monospacedDigit() }
+                .width(min: 60, ideal: 70, max: 90)
+            TableColumn("Started") { row in Text(row.started).foregroundStyle(Paper.secondary) }
+                .width(min: 70, ideal: 100, max: 140)
+            TableColumn("Forecast end") { row in Text(row.forecast).foregroundStyle(Paper.secondary) }
+                .width(min: 80, ideal: 110, max: 150)
+            TableColumn("Who waits") { row in
+                Text(row.waits).foregroundStyle(StateTint.attention.style(or: .secondary))
+            }
+            .width(min: 80, ideal: 110, max: 160)
+        }
+    }
+
+    #if os(iOS)
+    private func remoteEpicCard(_ row: WorkTimeline.EpicRow) -> some View {
+        let line = row.line
+        let fraction = Double(line.done) / Double(max(line.total, 1))
+        return VStack(alignment: .leading, spacing: Paper.Space.s) {
+            Text(line.title).appText(.reading).fontWeight(.semibold)
+            Text(row.line2).appText(.supporting).foregroundStyle(Paper.secondary)
+            HStack(spacing: Paper.Space.s) {
+                GeometryReader { space in
+                    let shape = RoundedRectangle(cornerRadius: Paper.Radius.bar)
+                    shape.strokeBorder(Paper.chart1)
+                        .overlay(alignment: .leading) {
+                            shape.fill(Paper.chart1).frame(width: space.size.width * min(max(fraction, 0), 1))
+                        }
+                }
+                .frame(height: 8)
+                if case .forecast = line.how {
+                    Rectangle()
+                        .stroke(Paper.chart1, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .frame(width: 24, height: 1)
+                }
+            }
+            .accessibilityHidden(true)
+            Text("\(line.done) of \(line.total) closed").appText(.fine).foregroundStyle(Paper.secondary)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Paper.Space.m)
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+    }
+    #endif
 
     /// A row of the list: the epic's colour at the leading edge, its title and chips, line 2, and *11 of 16*
     /// with a bar. ◐ beside the title while a session is in a turn on it (#4265), still with Reduce Motion.
@@ -975,6 +1220,8 @@ private struct Drawing {
     var moving = true
     /// The goal or lane groups in use (#8027): a rule above each but the first.
     var bands: [WorkTimeline.Band] = []
+    /// The bar under the pointer (#8764): the others dim to 45 %.
+    var focus: String?
 
     /// A band's name and a chip's words take the priority chip's tint (#6089): High the failure's
     /// red, Medium the warning's orange, Low and none plain.
@@ -989,56 +1236,25 @@ private struct Drawing {
     /// One breath of a working block's glow and one turn of its ◐, in seconds (#4265).
     static let pulsePeriod = 1.6
 
-    /// The features' colours, from the tokens (#8618); the last, grey, for an epic with none.
-    static let palette: [Color] = [Paper.timelineBlue, Paper.timelinePurple, Paper.timelinePink, Paper.timelineOrange,
-                                   Paper.timelineGreen, Paper.timelineTeal, Paper.timelineIndigo, Paper.timelineMint,
-                                   Paper.timelineBrown, Paper.timelineCyan, Paper.timelineRed, Paper.timelineGrey]
-    /// Each colour, as the light appearance draws it, darkened until white text on it has 4.5:1 (#5506).
-    static let fills: [Color] = palette.map { colour in
-        var rgb: [Double] = [0, 0, 0]
-        #if canImport(AppKit)
-        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
-            if let c = NSColor(colour).usingColorSpace(.sRGB) {
-                rgb = [Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)]
-            }
-        }
-        #else
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        if UIColor(colour).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).getRed(&r, green: &g, blue: &b, alpha: &a) {
-            rgb = [Double(r), Double(g), Double(b)].map { min(max($0, 0), 1) }
-        }
-        #endif
-        let dark = WorkTimeline.forWhiteText(rgb)
-        return Color(red: dark[0], green: dark[1], blue: dark[2])
-    }
-    /// Now: a grey line with its time in a grey pill (Alex, 2026-11-10).
-    static let nowGrey = Color(white: 0.55)
     /// Where a block waits for the person: the colour of what waits on them.
     static let waits = StateTint.attention.color ?? .primary
-    static let navy = Color(red: 0.05, green: 0.08, blue: 0.16)
 
-    /// One background before and after Now (Alex, 2026-11-10).
-    var plot: Color { night ? Self.navy : .white }
-    var faint: Color { night ? Color(white: 0.6) : Color(white: 0.55) }
+    /// The plot is the raised surface, before and after Now; the axis's marks are the quietest text (#8764).
+    var plot: Color { Paper.raised }
+    var faint: Color { Paper.tertiary }
 
-    /// A block's fill: its feature's colour, darkened until white has 4.5:1.
+    /// One hue (#8764, the approved Timeline): every epic in `chart.1`; one on hold (#8020) in the quietest grey.
     func colour(_ line: WorkTimeline.Line) -> Color { Self.colour(line) }
 
     static func colour(_ line: WorkTimeline.Line) -> Color {
-        // An epic on hold (#8020): the neutral grey, whatever its feature.
-        line.how == .held ? fills[fills.count - 1] : fills[WorkTimeline.colour(line.feature, of: fills.count)]
+        line.how == .held ? Paper.tertiary : Paper.chart1
     }
 
-    /// The list of epics' edge (#6044): the block's fill, lighter at night as the words after Now are.
-    static func colour(_ line: WorkTimeline.Line, night: Bool) -> Color {
-        night ? colour(line).mix(with: .white, by: 0.45) : colour(line)
-    }
+    /// The list of epics' edge (#6044): the block's hue.
+    static func colour(_ line: WorkTimeline.Line, night: Bool) -> Color { colour(line) }
 
-    /// The words and marks after Now, on the lighter tint: the colour itself by day, lighter at night
-    /// to read on the navy.
-    func later(_ line: WorkTimeline.Line) -> Color {
-        night ? colour(line).mix(with: .white, by: 0.45) : colour(line)
-    }
+    /// The words and marks off the solid span: the ink, so they read on the plot whatever the hue (#8764).
+    func later(_ line: WorkTimeline.Line) -> Color { line.how == .held ? Paper.secondary : Paper.ink }
 
     /// What is drawn: the window, and a screen on each side of it.
     var seen: ClosedRange<Double> { (offset - visible)...(offset + 2 * visible) }
@@ -1057,6 +1273,14 @@ private struct Drawing {
         return CGRect(x: from, y: -100, width: max(to - from, 0), height: height + 200)
     }
 
+    /// The closed children's share of the solid span, full height (#8764): filled; the rest of the span, the open
+    /// children's, is an outline. Clip to it.
+    func closed(_ line: WorkTimeline.Line) -> CGRect {
+        let work = solid(line)
+        let share = line.total > 0 ? Double(line.done) / Double(line.total) : 0
+        return CGRect(x: work.minX, y: work.minY, width: work.width * min(max(share, 0), 1), height: work.height)
+    }
+
     /// The dashed ghost's span, full height: from when the work stopped (Now, when none started) to the
     /// predicted finish (#7058); empty with no forecast. Clip to it.
     func ahead(_ line: WorkTimeline.Line) -> CGRect {
@@ -1064,8 +1288,8 @@ private struct Drawing {
         return CGRect(x: from, y: -100, width: max(to - from + (line.ghost == nil ? 0 : 2), 0), height: height + 200)
     }
 
-    /// The ghost's tint: the lighter one (#6043).
-    func ghost(_ line: WorkTimeline.Line) -> Color { colour(line).opacity(night ? 0.32 : 0.22) }
+    /// The forecast's tint: the hue, faint, under a dashed edge (#8764).
+    func ghost(_ line: WorkTimeline.Line) -> Color { colour(line).opacity(night ? 0.18 : 0.10) }
 
     /// The wait pill's words: 👤 and the number, no words (Alex, 2026-11-14).
     func waitPill(_ count: Int) -> Text { Text("\(Image(icon: "person.fill")) \(count)") }
@@ -1084,84 +1308,100 @@ private struct Drawing {
         }
 
         for line in shown {
-            let c = colour(line), rect = block(line)
-            let shape = Path(roundedRect: rect, cornerRadius: Paper.Radius.code)
-            let mid = rect.midY
-            // An epic a session is in a turn on now (#4265): with Reduce Motion a still glow; with motion it
-            // breathes in the overlay.
-            if isWorking(line), !moving {
-                gc.drawLayer { layer in
-                    layer.addFilter(.blur(radius: 3))
-                    layer.stroke(shape, with: .color(c.opacity(0.35)), lineWidth: 6)
-                }
-            }
-            // Solid where the work happened, from started to stopped (#6043).
-            let solidRect = solid(line), work = Path(solidRect)
-            let idle = Path(CGRect(x: -100, y: -100, width: max(solidRect.minX + 100, 0), height: height + 200))
-                .union(Path(CGRect(x: solidRect.maxX, y: -100, width: max(axis.width - solidRect.maxX + 100, 0), height: height + 200)))
+            // On hover the bar under the pointer stays and the others dim to 45 % (#8764).
             gc.drawLayer { layer in
-                layer.clip(to: work)
-                // An epic on hold is the neutral grey (#8020), solid, so its words read.
-                layer.fill(shape, with: .color(c))
-            }
-            // Then an open epic's ghost to its predicted finish, with a dashed edge (#7058).
-            if line.ghost != nil {
-                gc.drawLayer { layer in
-                    layer.clip(to: Path(ahead(line)))
-                    layer.fill(shape, with: .color(ghost(line)))
-                    layer.stroke(shape, with: .color(later(line)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                }
-            }
-            // 8 times in 10: a thin bar after the forecast.
-            if let band = line.band, axis.x(band.end) > rect.maxX {
-                let bar = CGRect(x: rect.maxX, y: mid - 2, width: axis.x(band.end) - rect.maxX, height: 4)
-                gc.fill(Path(roundedRect: bar, cornerRadius: Paper.Radius.pill), with: .color(later(line).opacity(0.35)))
-            }
-            // The words: the title in the block, white on the solid span and the colour on the ghost; or after the block.
-            var trailing = 0.0
-            if case .waits(let n) = line.how {
-                trailing = pillWidth(n)
-                let words = waitPill(n)
-                pill(&gc, words, at: CGPoint(x: axis.x(WorkTimeline.reach(line)) + 6 + trailing / 2, y: mid), fill: Self.waits,
-                     text: night ? Self.navy : .white)
-            }
-            let words = WorkTimeline.blockWords(line, axis: axis, measure: WorkTimelinePane.measure,
-                                                next: WorkTimeline.nextInRow(lines, after: line), left: left + 2, trailing: trailing)
-            if let inside = words.inside {
-                let at = CGPoint(x: words.insideX, y: WorkTimeline.titleY(line.row))
-                gc.drawLayer { layer in
-                    layer.clip(to: work)
-                    layer.draw(Text(inside).stepped(.fine).fontWeight(.semibold).foregroundStyle(.white),
-                               at: at, anchor: .leading)
-                }
-                gc.drawLayer { layer in
-                    layer.clip(to: idle)
-                    layer.draw(Text(inside).stepped(.fine).fontWeight(.semibold).foregroundStyle(later(line)), at: at, anchor: .leading)
-                }
-            }
-            if let chip = words.chip {
-                drawChip(&gc, chip, line: line, x: words.chipX, y: words.chipInside ? WorkTimeline.titleY(line.row) : mid)
-            }
-            if let outside = words.outside {
-                gc.draw(Text(outside).stepped(.fine).fontWeight(.semibold).foregroundStyle(later(line)),
-                        at: CGPoint(x: words.outsideX, y: mid), anchor: .leading)
-            }
-            // With motion the ◐ turns in the overlay; with Reduce Motion it is still, here.
-            if isWorking(line), !moving { drawHalfRing(&gc, line, x: nowX, turn: 0) }
-            // → for a block that goes on past the right edge.
-            if axis.x(WorkTimeline.reach(line)) + line.markWidth > right {
-                gc.draw(Text("→").stepped(.fine).fontWeight(.bold).foregroundStyle(right - 10 > solidRect.maxX || right - 10 < solidRect.minX ? later(line) : .white),
-                        at: CGPoint(x: right - 10, y: mid))
+                if let focus, focus != line.id { layer.opacity = 0.45 }
+                drawLine(&layer, line, nowX: nowX, left: left, right: right)
             }
         }
 
         if loading { drawPlaceholders(&gc) }
 
-        // Now: a grey line.
+        // Now: the accent line (#8764).
         var nowLine = Path()
         nowLine.move(to: CGPoint(x: nowX, y: 0))
         nowLine.addLine(to: CGPoint(x: nowX, y: height))
-        gc.stroke(nowLine, with: .color(Self.nowGrey), lineWidth: 1.5)
+        gc.stroke(nowLine, with: .color(Paper.accent), lineWidth: 1.5)
+    }
+
+    /// One epic's bar (#8764): the closed children's share of the work span filled in its hue, the open children's
+    /// an outline, then the forecast faint under a dashed edge; its words, chip, wait pill and arrow.
+    func drawLine(_ gc: inout GraphicsContext, _ line: WorkTimeline.Line, nowX: Double, left: Double, right: Double) {
+        let c = colour(line), rect = block(line)
+        let shape = Path(roundedRect: rect, cornerRadius: Paper.Radius.code)
+        let mid = rect.midY
+        // An epic a session is in a turn on now (#4265): with Reduce Motion a still glow; with motion it
+        // breathes in the overlay.
+        if isWorking(line), !moving {
+            gc.drawLayer { layer in
+                layer.addFilter(.blur(radius: 3))
+                layer.stroke(shape, with: .color(c.opacity(0.35)), lineWidth: 6)
+            }
+        }
+        // The span where the work happened, from started to stopped (#6043): solid for the closed children's
+        // share, an outline for the open ones' (#8764). An epic on hold (#8020) is the quiet grey.
+        let solidRect = solid(line), filled = closed(line), work = Path(filled)
+        let idle = Path(CGRect(x: -100, y: -100, width: max(filled.minX + 100, 0), height: height + 200))
+            .union(Path(CGRect(x: filled.maxX, y: -100, width: max(axis.width - filled.maxX + 100, 0), height: height + 200)))
+        gc.drawLayer { layer in
+            layer.clip(to: Path(solidRect))
+            layer.fill(shape, with: .color(plot))
+            layer.fill(shape, with: .color(c.opacity(0.08)))
+            layer.stroke(shape, with: .color(c), lineWidth: 1)
+        }
+        gc.drawLayer { layer in
+            layer.clip(to: work)
+            layer.fill(shape, with: .color(c))
+        }
+        // Then an open epic's forecast to its predicted finish: faint, with a dashed edge (#7058, #8764).
+        if line.ghost != nil {
+            gc.drawLayer { layer in
+                layer.clip(to: Path(ahead(line)))
+                layer.fill(shape, with: .color(ghost(line)))
+                layer.stroke(shape, with: .color(c), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+        }
+        // 8 times in 10: a thin bar after the forecast.
+        if let band = line.band, axis.x(band.end) > rect.maxX {
+            let bar = CGRect(x: rect.maxX, y: mid - 2, width: axis.x(band.end) - rect.maxX, height: 4)
+            gc.fill(Path(roundedRect: bar, cornerRadius: Paper.Radius.pill), with: .color(later(line).opacity(0.35)))
+        }
+        // The words: the title in the block, on-accent on the filled share and the ink elsewhere; or after the block.
+        var trailing = 0.0
+        if case .waits(let n) = line.how {
+            trailing = pillWidth(n)
+            let words = waitPill(n)
+            pill(&gc, words, at: CGPoint(x: axis.x(WorkTimeline.reach(line)) + 6 + trailing / 2, y: mid), fill: Self.waits,
+                 text: Paper.ink)
+        }
+        let words = WorkTimeline.blockWords(line, axis: axis, measure: WorkTimelinePane.measure,
+                                            next: WorkTimeline.nextInRow(lines, after: line), left: left + 2, trailing: trailing)
+        if let inside = words.inside {
+            let at = CGPoint(x: words.insideX, y: WorkTimeline.titleY(line.row))
+            gc.drawLayer { layer in
+                layer.clip(to: work)
+                layer.draw(Text(inside).stepped(.fine).fontWeight(.semibold).foregroundStyle(Paper.onAccent),
+                           at: at, anchor: .leading)
+            }
+            gc.drawLayer { layer in
+                layer.clip(to: idle)
+                layer.draw(Text(inside).stepped(.fine).fontWeight(.semibold).foregroundStyle(later(line)), at: at, anchor: .leading)
+            }
+        }
+        if let chip = words.chip {
+            drawChip(&gc, chip, line: line, x: words.chipX, y: words.chipInside ? WorkTimeline.titleY(line.row) : mid)
+        }
+        if let outside = words.outside {
+            gc.draw(Text(outside).stepped(.fine).fontWeight(.semibold).foregroundStyle(later(line)),
+                    at: CGPoint(x: words.outsideX, y: mid), anchor: .leading)
+        }
+        // With motion the ◐ turns in the overlay; with Reduce Motion it is still, here.
+        if isWorking(line), !moving { drawHalfRing(&gc, line, x: nowX, turn: 0) }
+        // → for a block that goes on past the right edge.
+        if axis.x(WorkTimeline.reach(line)) + line.markWidth > right {
+            gc.draw(Text("→").stepped(.fine).fontWeight(.bold).foregroundStyle(right - 10 > filled.maxX || right - 10 < filled.minX ? later(line) : Paper.onAccent),
+                    at: CGPoint(x: right - 10, y: mid))
+        }
     }
 
     /// The priority chip after a block's title (#6089): `WorkPriorityChip`'s look, drawn in the canvas,
@@ -1227,10 +1467,10 @@ private struct Drawing {
         gc.stroke(rule, with: .color(Paper.rule), lineWidth: 1)
     }
 
-    /// Now's time in a grey pill, under the plot where the Now line ends.
+    /// Now's time in an accent pill, under the plot where the Now line ends (#8764).
     func drawNow(_ gc: inout GraphicsContext) {
         gc.fill(Path(CGRect(x: 0, y: 0, width: axis.width, height: WorkTimelinePane.footHeight)), with: .color(plot))
-        pill(&gc, now.formatted(date: .omitted, time: .shortened), at: CGPoint(x: axis.x(now), y: 12), fill: Self.nowGrey, text: .white)
+        pill(&gc, now.formatted(date: .omitted, time: .shortened), at: CGPoint(x: axis.x(now), y: 12), fill: Paper.accent, text: Paper.onAccent)
     }
 
     /// The epic or a child of it is worked on now, and the block is open at Now.

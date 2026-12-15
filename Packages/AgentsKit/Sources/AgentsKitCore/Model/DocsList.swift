@@ -43,6 +43,45 @@ public enum DocsList {
     /// What a machine that did not answer docs/listAll says (#5571).
     public static let didNotAnswer = "It did not answer."
 
+    /// A project window's docs (#8766): its folders' and the connectors its folders add, on the machines it has a
+    /// folder on. A line of the control plane's own (no machine) stays.
+    public static func inProject(_ lists: [HostDocs], _ project: WorkList.Project) -> [HostDocs] {
+        let hosts = project.hosts
+        return lists.compactMap { list in
+            guard !list.host.rawValue.isEmpty else { return list }
+            guard hosts.contains(list.host) else { return nil }
+            var mine = list
+            mine.sources = list.sources.filter { source in
+                (source.folder ?? (source.kind == .folder ? source.id : nil)).map { project.has(folder: $0, on: list.host) } ?? false
+            }
+            let ids = Set(mine.sources.map(\.id))
+            mine.docs = list.docs.filter { ids.contains($0.source) }
+            return mine
+        }
+    }
+
+    /// A machine that did not answer keeps the list it gave last (#8766), with why: the page folds its sources and
+    /// says so, rather than dropping them.
+    public static func keepingLast(_ read: [HostDocs], last: [HostDocs]) -> [HostDocs] {
+        read.map { list in
+            guard list.problem != nil, list.sources.isEmpty, !list.host.rawValue.isEmpty,
+                  let had = last.first(where: { $0.host == list.host }), !had.sources.isEmpty else { return list }
+            var kept = had
+            kept.problem = list.problem
+            return kept
+        }
+    }
+
+    /// A source's header in a project window (#8766): the folder's machine ("on This Mac"), or "connector"; an
+    /// offline machine's says so with the age of its list ("build-02 offline · last read 3h ago").
+    public static func headerDetail(_ row: SourceRow, machine: String, offline: Bool, readAt: Date?, now: Date = Date()) -> String {
+        if offline {
+            let age = readAt.map { " · last read " + updatedWords(at: $0, now: now) } ?? ""
+            return "\(machine) offline" + age
+        }
+        return row.source.kind == .connector ? "connector" : "on \(machine)"
+    }
+
     /// docs/listAll's page (#5571) as one HostDocs for each machine it names, as the web page's `hostDocsOf`: the control
     /// plane asks the machines once, and a machine it could not reach has a line saying so. A later page of the same read
     /// is added to `into`. `thisMac` is named "This Mac" and comes first, so its copy of a doc is the one kept; then the
@@ -219,6 +258,11 @@ public enum DocsList {
 
     public static func updatedWords(_ doc: DaemonAPI.Doc, now: Date = Date()) -> String {
         guard let updated = doc.updated else { return "" }
+        return updatedWords(at: updated, now: now)
+    }
+
+    /// "3h ago", for a time.
+    public static func updatedWords(at updated: Date, now: Date = Date()) -> String {
         let seconds = max(0, now.timeIntervalSince(updated))
         switch seconds {
         case ..<60: return "just now"

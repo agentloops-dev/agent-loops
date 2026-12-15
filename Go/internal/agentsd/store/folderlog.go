@@ -147,7 +147,7 @@ func scanLines(from io.Reader, see func(line []byte) bool) error {
 	var long []byte
 	for {
 		chunk, err := r.ReadSlice('\n')
-		if err == bufio.ErrBufferFull {
+		if errors.Is(err, bufio.ErrBufferFull) {
 			long = append(long, chunk...)
 			continue
 		}

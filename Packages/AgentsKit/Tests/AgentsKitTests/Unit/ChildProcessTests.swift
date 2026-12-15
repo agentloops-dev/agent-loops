@@ -25,6 +25,27 @@ struct ChildProcessTests {
         #expect(outcome.errorText == "oops")
     }
 
+    @Test func outputPastTheLimitIsCutInsteadOfThrown() async {
+        let outcome = await ChildProcess.run(shell, ["-c", "printf 123456789"], outputLimit: 4)
+        #expect(outcome.status == 0)
+        #expect(outcome.text == "1234")
+        #expect(outcome.truncated)
+    }
+
+    @Test func anExitedChildDoesNotWaitForItsGrandchildsPipe() async {
+        let outcome = await ChildProcess.run(shell, ["-c", "sleep 10 & printf done"],
+                                             deadline: .seconds(3))
+        #expect(!outcome.timedOut)
+        #expect(outcome.status == 0)
+        #expect(outcome.text == "done")
+    }
+
+    @Test func inputAndEnvironmentArePassedThrough() async {
+        let outcome = await ChildProcess.run(shell, ["-c", "printf %s \"$VALUE\"; cat"],
+                                             environment: ["VALUE": "yes"], input: Data("input".utf8))
+        #expect(outcome.text == "yesinput")
+    }
+
     @Test(.flakyUnderLoad) func aChildPastItsDeadlineIsStopped() async throws {
         // Asserted by what happened to the child rather than by the wall clock, which a
         // loaded machine stretches (9 s against a 5 s bar, #225). The child would sleep

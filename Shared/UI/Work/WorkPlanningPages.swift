@@ -9,16 +9,29 @@ struct WorkGoalsPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
 
     var body: some View {
-        WorkPlanningPage(projects: model.timelineProjects, selection: selection,
+        WorkPlanningPage(projects: planningProjects(model), selection: selection,
                          machines: model.goalStripMachines, kind: .goals, title: \.title,
-                         empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
-                         read: { try await readWorkGoals(model: model, project: $0, host: $1) }) { goals, refresh in
+                         unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
+                         read: { try await readWorkGoals(model: model, project: $0, host: $1) },
+                         startNew: { project, hosts in
+                             guard let folder = WorkPlanningStart.folder(in: project, hosts: hosts) else {
+                                 return "No folder of this project is here."
+                             }
+                             return model.offerStart(AppViewStart(prompt: WorkPlanningStart.prompt(.goals)), in: folder)
+                         }) { goals, refresh in
             WorkPlanningSplit(kind: .goals, records: goals.map(WorkPlanningRecord.init(goal:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
             }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
                               edit: planningEdit(model, hosts: model.goalStripMachines, refresh: refresh))
         }
     }
+}
+
+/// The projects Goals and Lanes read (#8765): a project window's own project only, so the page has no Project menu
+/// and every read sends that project (epic #8761); the Timeline's projects where Work has no project of its own.
+@MainActor
+func planningProjects(_ model: any WorkModel) -> [WorkList.Project] {
+    model.workLists.project.map { [$0] } ?? model.timelineProjects
 }
 
 /// The machine whose forge an issue row's menu writes to (#8239): the first that takes writes, in machine order.
@@ -35,14 +48,21 @@ struct WorkLanesPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
 
     var body: some View {
-        WorkPlanningPage(projects: model.timelineProjects, selection: selection,
+        WorkPlanningPage(projects: planningProjects(model), selection: selection,
                          machines: model.laneBoardMachines, kind: .lanes, title: \.title,
-                         empty: "No lanes", unavailable: "Lanes unavailable", problem: "Some machines could not read lanes.",
-                         read: { try await readWorkLanes(model: model, project: $0, host: $1) }) { lanes, refresh in
+                         unavailable: "Lanes unavailable", problem: "Some machines could not read lanes.",
+                         read: { try await readWorkLanes(model: model, project: $0, host: $1) },
+                         startNew: { project, hosts in
+                             guard let folder = WorkPlanningStart.folder(in: project, hosts: hosts) else {
+                                 return "No folder of this project is here."
+                             }
+                             return model.offerStart(AppViewStart(prompt: WorkPlanningStart.prompt(.lanes)), in: folder)
+                         }) { lanes, refresh in
             WorkPlanningSplit(kind: .lanes, records: lanes.map(WorkPlanningRecord.init(lane:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
             }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
-                              edit: planningEdit(model, hosts: model.laneBoardMachines, refresh: refresh))
+                              edit: planningEdit(model, hosts: model.laneBoardMachines, refresh: refresh),
+                              project: model.workLists.project?.id)
         }
     }
 }

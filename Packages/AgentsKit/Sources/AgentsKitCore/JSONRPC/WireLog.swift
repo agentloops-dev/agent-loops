@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(os)
 import os
 #endif
@@ -9,12 +10,11 @@ import os
 /// standard error and the window the system log. Each sets `sink` once at start, and
 /// until it does a line goes to the system log where there is one, else standard error.
 public enum WireLog {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var current: (@Sendable (String) -> Void)?
+    private static let current = Mutex<(@Sendable (String) -> Void)?>(nil)
 
     public static var sink: (@Sendable (String) -> Void)? {
-        get { lock.withLock { current } }
-        set { lock.withLock { current = newValue } }
+        get { current.withLock { $0 } }
+        set { current.withLock { $0 = newValue } }
     }
 
     public static func write(_ line: String) {

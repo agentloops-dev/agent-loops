@@ -21,26 +21,28 @@ import (
 	"github.com/coder/websocket"
 )
 
-func TestABucketRefillsAtItsRate(t *testing.T) {
+func TestClientCostlyLimitRefillsAtItsRate(t *testing.T) {
 	t.Parallel()
-	var b bucket
+	rates := newClientRates()
 	now := time.Unix(1000, 0)
-	for i := range 10 {
-		if !b.take(now, 1, 2, 10) {
-			t.Fatalf("refused at %d of a burst of 10", i)
+	rates.now = func() time.Time { return now }
+	allow := func() bool { return rates.allow("A", 10, "reports/usage") }
+	checkBurst := func(burst int) {
+		t.Helper()
+		for i := range burst {
+			if !allow() {
+				t.Fatalf("refused call %d of %d", i+1, burst)
+			}
+		}
+		if allow() {
+			t.Fatalf("allowed more than %d calls", burst)
 		}
 	}
-	if b.take(now, 1, 2, 10) {
-		t.Fatal("took an eleventh")
-	}
+	checkBurst(costlyBurst)
 	now = now.Add(time.Second)
-	if !b.take(now, 2, 2, 10) || b.take(now, 1, 2, 10) {
-		t.Fatal("one second did not give back two")
-	}
+	checkBurst(costlyPerSecond)
 	now = now.Add(time.Hour)
-	if !b.take(now, 10, 2, 10) || b.take(now, 1, 2, 10) {
-		t.Fatal("an hour gave back more than the burst")
-	}
+	checkBurst(costlyBurst)
 }
 
 // A client over its rate for a costly method is answered tooManyRequests, and its socket

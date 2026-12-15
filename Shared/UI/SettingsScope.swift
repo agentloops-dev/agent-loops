@@ -4,8 +4,9 @@ import AgentsKitCore
 /// the window's rail, the Remote's Settings and the page's: the person's own (#3998), this app,
 /// what agents may do (#2957), the machines that run agents, and what the control plane keeps
 /// (the person's account first). The window's panes
-/// for each are `SettingsScope.panes`; a pane added later goes there. The Remote has no You
-/// group: it has no Connectors, Secrets or Accounts page (tier mac+web, #2796).
+/// for each are `SettingsScope.panes`; a pane added later goes there. The Remote's You group
+/// has Notifications and Voice (#9235, the #9126 board); it has no Connectors, Secrets or
+/// Accounts page (tier mac+web, #2796).
 enum SettingsScope: CaseIterable {
     case you, thisApp, agents, machines, controlPlane
 

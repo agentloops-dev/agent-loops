@@ -1,17 +1,13 @@
 // Package s3store is S3Store.swift: a store in an S3-compatible bucket (058,
-// contracts/store.md rule 6). It sends plain HTTPS signed with AWS Signature V4. Every
-// change is a conditional put. Path-style addressing is for MinIO.
-//
-// It uses only the standard library, as the Swift signer used no SDK.
+// contracts/store.md rule 6). It talks to the bucket through aws-sdk-go-v2, as
+// blobstore.Bucket does (#7668). Every change is a conditional put. Path-style addressing is
+// for MinIO.
 package s3store
 
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +18,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/blobstore"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
 
@@ -148,6 +151,9 @@ type Store struct {
 	Location    Location
 	credentials Credentials
 	client      *http.Client
+	api         *s3.Client
+	// pageSize is the keys that a listing asks for in a page.
+	pageSize int32
 }
 
 var _ store.Store = (*Store)(nil)
@@ -185,179 +191,35 @@ func recordClient(bodySize int) *http.Client {
 
 // New makes a store. A nil client uses the store's default timeouts.
 func New(loc Location, creds Credentials, client *http.Client) *Store {
-	return &Store{Location: loc, credentials: creds, client: client}
+	hc := client
+	if hc == nil {
+		hc = readClient
+	}
+	api := blobstore.NewS3Client(blobstore.BucketConfig{
+		Endpoint: loc.Endpoint.String(), Region: loc.Region, PathStyle: loc.PathStyle, HTTPClient: hc,
+		Credentials: credentials.NewStaticCredentialsProvider(creds.AccessKey, creds.SecretKey, creds.SessionToken),
+	})
+	return &Store{Location: loc, credentials: creds, client: client, api: api, pageSize: 1000}
 }
 
-func (s *Store) Get(ctx context.Context, key string) (*store.Object, error) {
-	r, err := s.send(ctx, "GET", key, true, nil, nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	switch r.status {
-	case 200:
-		if r.etag == "" {
-			return nil, store.Unavailable("the bucket gave %s no ETag", key)
+// call is the options of one request: no retry, as the store never had one (a caller
+// decides), and, with no client given, the client for the body's size, whose deadline is
+// set by the caller (recordTimeout).
+func (s *Store) call(bodySize int) func(*s3.Options) {
+	return func(o *s3.Options) {
+		o.Retryer = aws.NopRetryer{}
+		if s.client == nil {
+			o.HTTPClient = recordClient(bodySize)
 		}
-		return &store.Object{Data: r.body, ETag: r.etag}, nil
-	case 404:
-		return nil, nil
 	}
-	return nil, r.unavailable("reading " + key)
 }
 
-func (s *Store) Put(ctx context.Context, key string, data []byte, when store.Condition) (string, error) {
-	headers := [][2]string{{"content-type", "application/json"}}
-	if when.IsAbsent() {
-		headers = append(headers, [2]string{"if-none-match", "*"})
-	} else if tag, ok := when.Matching(); ok {
-		// Sent exactly as the bucket gave it, quotes and all (rule 9).
-		headers = append(headers, [2]string{"if-match", tag})
+// deadline bounds one request when no client was given.
+func (s *Store) deadline(ctx context.Context, method string, hasKey bool, bodySize int) (context.Context, context.CancelFunc) {
+	if s.client != nil {
+		return ctx, func() {}
 	}
-	if len(data) > MaxRecord {
-		return "", &store.LimitError{Name: key, Size: int64(len(data)), Limit: MaxRecord}
-	}
-	if data == nil {
-		data = []byte{}
-	}
-	r, err := s.send(ctx, "PUT", key, true, data, headers, nil)
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case r.status == 200:
-		if r.etag == "" {
-			return "", store.Unavailable("the bucket gave %s no ETag", key)
-		}
-		return r.etag, nil
-	// Rule 8: a condition that did not hold, in whatever way the bucket says it.
-	case r.status == 412, r.status == 409, r.status == 404 && !when.IsAlways():
-		return "", &store.ConflictError{Key: key}
-	}
-	return "", r.unavailable("writing " + key)
-}
-
-func (s *Store) Delete(ctx context.Context, key string) error {
-	r, err := s.send(ctx, "DELETE", key, true, nil, nil, nil)
-	if err != nil {
-		return err
-	}
-	if r.status != 204 && r.status != 200 && r.status != 404 {
-		return r.unavailable("deleting " + key)
-	}
-	return nil
-}
-
-func (s *Store) List(ctx context.Context, prefix string) ([]store.Key, error) {
-	found := []store.Key{}
-	strip := 0
-	if s.Location.Prefix != "" {
-		strip = len(s.Location.Prefix) + 1
-	}
-	token := ""
-	for {
-		query := [][2]string{{"list-type", "2"}, {"prefix", s.objectKey(prefix)}}
-		if token != "" {
-			query = append(query, [2]string{"continuation-token", token})
-		}
-		r, err := s.send(ctx, "GET", "", false, nil, nil, query)
-		if err != nil {
-			return nil, err
-		}
-		if r.status != 200 {
-			return nil, r.unavailable("listing " + prefix)
-		}
-		var page listPage
-		if err := xml.Unmarshal(r.body, &page); err != nil {
-			return nil, store.Unavailable("the bucket's listing of %s could not be read: %v", prefix, err)
-		}
-		for _, o := range page.Contents {
-			if len(o.Key) >= strip {
-				found = append(found, store.Key{Key: o.Key[strip:], ETag: o.ETag, Size: o.Size})
-			}
-		}
-		if !page.IsTruncated || page.NextContinuationToken == "" {
-			break
-		}
-		token = page.NextContinuationToken
-	}
-	sort.Slice(found, func(i, j int) bool { return found[i].Key < found[j].Key })
-	return found, nil
-}
-
-// listPage is one page of ListObjectsV2.
-type listPage struct {
-	Contents []struct {
-		Key  string
-		ETag string
-		Size int64
-	}
-	IsTruncated           bool
-	NextContinuationToken string
-}
-
-// reply is what the bucket answered.
-type reply struct {
-	status int
-	etag   string
-	body   []byte
-}
-
-// code is S3's error code, out of the XML body.
-func (r reply) code() string {
-	text := string(r.body)
-	start := strings.Index(text, "<Code>")
-	end := strings.Index(text, "</Code>")
-	if start < 0 || end < start {
-		return ""
-	}
-	return text[start+len("<Code>") : end]
-}
-
-func (r reply) unavailable(doing string) error {
-	code := r.code()
-	if code != "" {
-		code = " " + code
-	}
-	return store.Unavailable("the bucket answered %d%s %s", r.status, code, doing)
-}
-
-func (s *Store) objectKey(key string) string {
-	if s.Location.Prefix == "" {
-		return key
-	}
-	return s.Location.Prefix + "/" + key
-}
-
-func (s *Store) send(ctx context.Context, method, key string, hasKey bool, body []byte,
-	extra, query [][2]string) (reply, error) {
-	target, headers := s.request(method, key, hasKey, body, extra, query, time.Now())
-	client := s.client
-	if client == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, recordTimeout(method, hasKey, len(body)))
-		defer cancel()
-		client = recordClient(len(body))
-	}
-	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
-	if err != nil {
-		return reply{}, store.Unavailable("cannot make a request to the bucket: %v", err)
-	}
-	for _, h := range headers {
-		req.Header.Set(h[0], h[1])
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return reply{}, store.Unavailable("the bucket at %s could not be reached: %v", s.Location.Endpoint.Hostname(), err)
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxRecord+1))
-	if err != nil {
-		return reply{}, store.Unavailable("the bucket at %s could not be reached: %v", s.Location.Endpoint.Hostname(), err)
-	}
-	if len(data) > MaxRecord {
-		return reply{}, store.Unavailable("the bucket answered more than %d bytes for %s", MaxRecord, key)
-	}
-	return reply{status: resp.StatusCode, etag: resp.Header.Get("ETag"), body: data}, nil
+	return context.WithTimeout(ctx, recordTimeout(method, hasKey, bodySize))
 }
 
 // Allow one extra second per MiB of record data. A GET must allow for the largest
@@ -369,118 +231,141 @@ func recordTimeout(method string, hasKey bool, bodySize int) time.Duration {
 	return requestTimeout + time.Duration(bodySize)*time.Second/(1<<20)
 }
 
-// request signs a request but does not send it. It returns the URL and every header to
-// send, apart from host, which the client sets from the URL.
-func (s *Store) request(method, key string, hasKey bool, body []byte, extra, query [][2]string,
-	now time.Time) (string, [][2]string) {
-	loc := s.Location
-	host := loc.Endpoint.Hostname()
-	path := strings.TrimSuffix(loc.Endpoint.Path, "/")
-	if loc.PathStyle {
-		path += "/" + loc.Bucket
-	} else {
-		host = loc.Bucket + "." + host
+func (s *Store) objectKey(key string) string {
+	if s.Location.Prefix == "" {
+		return key
 	}
-	if hasKey {
-		path += "/" + s.objectKey(key)
-	}
-	if path == "" {
-		path = "/"
-	}
-	authority := host
-	if port := loc.Endpoint.Port(); port != "" {
-		authority = host + ":" + port
-	}
-
-	amzDate := now.UTC().Format("20060102T150405Z")
-	day := amzDate[:8]
-	payloadHash := hexSHA256(body)
-	headers := [][2]string{{"host", authority}, {"x-amz-content-sha256", payloadHash}, {"x-amz-date", amzDate}}
-	if s.credentials.SessionToken != "" {
-		headers = append(headers, [2]string{"x-amz-security-token", s.credentials.SessionToken})
-	}
-	for _, h := range extra {
-		headers = append(headers, [2]string{strings.ToLower(h[0]), strings.TrimSpace(h[1])})
-	}
-	sort.SliceStable(headers, func(i, j int) bool { return headers[i][0] < headers[j][0] })
-	var canonicalHeaders strings.Builder
-	names := make([]string, len(headers))
-	for i, h := range headers {
-		canonicalHeaders.WriteString(h[0] + ":" + h[1] + "\n")
-		names[i] = h[0]
-	}
-	signedHeaders := strings.Join(names, ";")
-
-	canonicalURI := uriEncode(path, false)
-	pairs := make([][2]string, len(query))
-	for i, q := range query {
-		pairs[i] = [2]string{uriEncode(q[0], true), uriEncode(q[1], true)}
-	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i][0] == pairs[j][0] {
-			return pairs[i][1] < pairs[j][1]
-		}
-		return pairs[i][0] < pairs[j][0]
-	})
-	parts := make([]string, len(pairs))
-	for i, p := range pairs {
-		parts[i] = p[0] + "=" + p[1]
-	}
-	canonicalQuery := strings.Join(parts, "&")
-	canonicalRequest := strings.Join([]string{method, canonicalURI, canonicalQuery,
-		canonicalHeaders.String(), signedHeaders, payloadHash}, "\n")
-	scope := day + "/" + loc.Region + "/s3/aws4_request"
-	stringToSign := strings.Join([]string{"AWS4-HMAC-SHA256", amzDate, scope,
-		hexSHA256([]byte(canonicalRequest))}, "\n")
-	signingKey := hmacSHA256([]byte("AWS4"+s.credentials.SecretKey), day)
-	for _, part := range []string{loc.Region, "s3", "aws4_request"} {
-		signingKey = hmacSHA256(signingKey, part)
-	}
-	signature := hex.EncodeToString(hmacSHA256(signingKey, stringToSign))
-	headers = append(headers, [2]string{"authorization", "AWS4-HMAC-SHA256 Credential=" + s.credentials.AccessKey +
-		"/" + scope + ", SignedHeaders=" + signedHeaders + ", Signature=" + signature})
-
-	scheme := loc.Endpoint.Scheme
-	if scheme == "" {
-		scheme = "https"
-	}
-	target := scheme + "://" + authority + canonicalURI
-	if canonicalQuery != "" {
-		target += "?" + canonicalQuery
-	}
-	out := headers[:0:0]
-	for _, h := range headers {
-		if h[0] != "host" {
-			out = append(out, h)
-		}
-	}
-	return target, out
+	return s.Location.Prefix + "/" + key
 }
 
-func hexSHA256(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
+func (s *Store) host() string { return s.Location.Endpoint.Hostname() }
 
-func hmacSHA256(key []byte, message string) []byte {
-	m := hmac.New(sha256.New, key)
-	m.Write([]byte(message))
-	return m.Sum(nil)
-}
-
-// uriEncode keeps RFC 3986's unreserved characters, and the slash when encodeSlash is
-// false. Every other byte becomes %XX, in upper case.
-func uriEncode(text string, encodeSlash bool) string {
-	var out strings.Builder
-	for i := 0; i < len(text); i++ {
-		b := text[i]
-		switch {
-		case 'A' <= b && b <= 'Z', 'a' <= b && b <= 'z', '0' <= b && b <= '9',
-			b == '-', b == '.', b == '_', b == '~', b == '/' && !encodeSlash:
-			out.WriteByte(b)
-		default:
-			fmt.Fprintf(&out, "%%%02X", b)
-		}
+// status is the HTTP status of an SDK error, or 0 when the bucket did not answer.
+func status(err error) int {
+	var re *smithyhttp.ResponseError
+	if errors.As(err, &re) {
+		return re.HTTPStatusCode()
 	}
-	return out.String()
+	return 0
+}
+
+// failed is the error of a request that did not succeed: the bucket's answer, or none.
+func (s *Store) failed(err error, doing string) error {
+	code := status(err)
+	if code == 0 {
+		return store.Unavailable("the bucket at %s could not be reached: %v", s.host(), err)
+	}
+	text := ""
+	var api smithy.APIError
+	if errors.As(err, &api) && api.ErrorCode() != "" && api.ErrorCode() != "UnknownError" {
+		text = " " + api.ErrorCode()
+	}
+	return store.Unavailable("the bucket answered %d%s %s", code, text, doing)
+}
+
+func (s *Store) Get(ctx context.Context, key string) (*store.Object, error) {
+	ctx, cancel := s.deadline(ctx, http.MethodGet, true, 0)
+	defer cancel()
+	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.Location.Bucket), Key: aws.String(s.objectKey(key)),
+	}, s.call(0))
+	if err != nil {
+		if status(err) == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, s.failed(err, "reading "+key)
+	}
+	defer out.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(out.Body, MaxRecord+1))
+	if err != nil {
+		return nil, store.Unavailable("the bucket at %s could not be reached: %v", s.host(), err)
+	}
+	if len(data) > MaxRecord {
+		return nil, store.Unavailable("the bucket answered more than %d bytes for %s", MaxRecord, key)
+	}
+	if aws.ToString(out.ETag) == "" {
+		return nil, store.Unavailable("the bucket gave %s no ETag", key)
+	}
+	return &store.Object{Data: data, ETag: aws.ToString(out.ETag)}, nil
+}
+
+func (s *Store) Put(ctx context.Context, key string, data []byte, when store.Condition) (string, error) {
+	if len(data) > MaxRecord {
+		return "", &store.LimitError{Name: key, Size: int64(len(data)), Limit: MaxRecord}
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	in := &s3.PutObjectInput{
+		Bucket: aws.String(s.Location.Bucket), Key: aws.String(s.objectKey(key)),
+		Body: bytes.NewReader(data), ContentLength: aws.Int64(int64(len(data))),
+		ContentType: aws.String("application/json"),
+	}
+	if when.IsAbsent() {
+		in.IfNoneMatch = aws.String("*")
+	} else if tag, ok := when.Matching(); ok {
+		// Sent exactly as the bucket gave it, quotes and all (rule 9).
+		in.IfMatch = aws.String(tag)
+	}
+	ctx, cancel := s.deadline(ctx, http.MethodPut, true, len(data))
+	defer cancel()
+	out, err := s.api.PutObject(ctx, in, s.call(len(data)))
+	if err != nil {
+		// Rule 8: a condition that did not hold, in whatever way the bucket says it.
+		switch c := status(err); {
+		case c == 412, c == 409, c == 404 && !when.IsAlways():
+			return "", &store.ConflictError{Key: key}
+		}
+		return "", s.failed(err, "writing "+key)
+	}
+	if aws.ToString(out.ETag) == "" {
+		return "", store.Unavailable("the bucket gave %s no ETag", key)
+	}
+	return aws.ToString(out.ETag), nil
+}
+
+func (s *Store) Delete(ctx context.Context, key string) error {
+	ctx, cancel := s.deadline(ctx, http.MethodDelete, true, 0)
+	defer cancel()
+	_, err := s.api.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.Location.Bucket), Key: aws.String(s.objectKey(key)),
+	}, s.call(0))
+	if err != nil && status(err) != http.StatusNotFound {
+		return s.failed(err, "deleting "+key)
+	}
+	return nil
+}
+
+func (s *Store) List(ctx context.Context, prefix string) ([]store.Key, error) {
+	found := []store.Key{}
+	strip := 0
+	if s.Location.Prefix != "" {
+		strip = len(s.Location.Prefix) + 1
+	}
+	var token *string
+	for {
+		in := &s3.ListObjectsV2Input{
+			Bucket: aws.String(s.Location.Bucket), Prefix: aws.String(s.objectKey(prefix)),
+			ContinuationToken: token, MaxKeys: aws.Int32(s.pageSize),
+		}
+		page, err := func() (*s3.ListObjectsV2Output, error) {
+			ctx, cancel := s.deadline(ctx, http.MethodGet, false, 0)
+			defer cancel()
+			return s.api.ListObjectsV2(ctx, in, s.call(0))
+		}()
+		if err != nil {
+			return nil, s.failed(err, "listing "+prefix)
+		}
+		for _, o := range page.Contents {
+			if k := aws.ToString(o.Key); len(k) >= strip {
+				found = append(found, store.Key{Key: k[strip:], ETag: aws.ToString(o.ETag), Size: aws.ToInt64(o.Size)})
+			}
+		}
+		if !aws.ToBool(page.IsTruncated) || aws.ToString(page.NextContinuationToken) == "" {
+			break
+		}
+		token = page.NextContinuationToken
+	}
+	sort.Slice(found, func(i, j int) bool { return found[i].Key < found[j].Key })
+	return found, nil
 }

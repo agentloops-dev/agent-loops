@@ -15,19 +15,22 @@ import (
 // One mark per session, in its own directory. It is written before moveIn and
 // stays there until the source removes its record or the target rules out arrival.
 type pendingMachineMove struct {
-	Machine string
-	Name    string
-	Folder  string
-	Asker   wire.UUID
-	Upload  wire.UUID
-	Arrived bool
+	Machine       string
+	Name          string
+	Folder        string
+	Asker         wire.UUID
+	Upload        wire.UUID
+	Arrived       bool
+	TellAsker     bool
+	FailureCode   int
+	FailureReason string
 }
 
 func (d *Daemon) machineMovePath(id wire.UUID) string {
 	return filepath.Join(d.Store.Loc.Agent(string(id)), "machine-move.json")
 }
 
-func (d *Daemon) saveMachineMove(id wire.UUID, mark pendingMachineMove) error {
+func (d *Daemon) saveMachineMove(id wire.UUID, mark *pendingMachineMove) error {
 	data, err := json.Marshal(mark)
 	if err != nil {
 		return err
@@ -55,17 +58,17 @@ func (d *Daemon) recoverMachineMoves() {
 			log.Printf("move_session: could not read the move mark for %s: %v", a.ID, err)
 			continue
 		}
-		m, err := d.beginMove(a.ID, machineMove{machine: mark.Machine, name: mark.Name, folder: mark.Folder})
+		m, err := d.beginMove(a.ID, machineMove{machine: mark.Machine, name: mark.Name, folder: mark.Folder, asker: mark.Asker, tellAsker: mark.TellAsker})
 		if err != nil {
 			log.Printf("move_session: could not recover the move of %s: %v", a.ID, err)
 			continue
 		}
 		d.moveChanged(m, func(n *wire.MoveNotification) { n.BranchSent = true })
-		d.retryMachineMove(m, &a, mark)
+		d.retryMachineMove(m, &a, &mark)
 	}
 }
 
-func (d *Daemon) retryMachineMove(m *moving, a *wire.Agent, mark pendingMachineMove) {
+func (d *Daemon) retryMachineMove(m *moving, a *wire.Agent, mark *pendingMachineMove) {
 	d.goJob("resolve move of "+string(a.ID), func() {
 		tick := time.NewTicker(30 * time.Second)
 		defer tick.Stop()
@@ -74,7 +77,7 @@ func (d *Daemon) retryMachineMove(m *moving, a *wire.Agent, mark pendingMachineM
 			case <-d.ctx.Done():
 				return
 			case <-tick.C:
-				done, err := d.resolveMachineMove(a, &mark)
+				done, err := d.resolveMachineMove(a, mark)
 				if done {
 					d.endMove(m, err)
 					return
@@ -106,11 +109,14 @@ func (d *Daemon) resolveMachineMove(a *wire.Agent, mark *pendingMachineMove) (do
 		if err := os.Remove(d.machineMovePath(a.ID)); err != nil {
 			return false, err
 		}
+		if mark.FailureReason != "" {
+			return true, &Error{Code: mark.FailureCode, Message: mark.FailureReason}
+		}
 		return true, Invalid("The target did not receive the session.")
 	}
 	// Keep the positive result until deletion finishes, even if the target goes
 	// offline after replying. Delete removes the mark with the agent directory.
-	if err := d.saveMachineMove(a.ID, *mark); err != nil {
+	if err := d.saveMachineMove(a.ID, mark); err != nil {
 		return false, err
 	}
 	if asker.ID != a.ID {

@@ -18,17 +18,18 @@ struct PageChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: Paper.Space.xs) {
                 if warns { Image(icon: "exclamationmark.triangle") }
                 Text("\(title) \(count)")
             }
             .appText(.fine)
             .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+            .padding(.vertical, Paper.Space.xs)
             .background(on ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear), in: Capsule())
             .paperPill()
             .contentShape(Capsule())
+            .paperHitArea()
         }
         .paperRowButton()
         .accessibilityLabel("\(title), \(count)")

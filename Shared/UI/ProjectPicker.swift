@@ -8,6 +8,15 @@ struct ProjectPicker: View {
     /// The control plane, which keeps the projects; nil when there is none.
     let control: DaemonClient?
     let summary: DaemonAPI.FolderSummary
+    /// Set while a pick or New Project… runs (#9169), so the sheet that holds the picker can
+    /// turn off its Cancel and say what it does.
+    var busy: Binding<Bool>?
+    /// Why the last pick, New Project… or Rename Project… was refused (#9180), for a sheet
+    /// that says it in its own note (`PaperSheet(note:)`); when given, the picker does not.
+    var failure: Binding<String?>?
+    /// The window's cache of the projects (#9179): read through it, not with a
+    /// `projects/list` of the picker's own, when given.
+    var names: ProjectNames?
     /// Puts the folder in the project, through its own machine: nil, or why not.
     let join: (String) async -> String?
 
@@ -61,7 +70,7 @@ struct ProjectPicker: View {
                         .appText(.fine)
                         .tinted(.failure)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(ProjectWords.tryAgain) { Task { await load() } }
+                    Button(ProjectWords.tryAgain) { Task { await load(force: true) } }
                         .appText(.fine)
                         .disabled(isAsking)
                 }
@@ -96,7 +105,7 @@ struct ProjectPicker: View {
             if let notRead {
                 Text(notRead)
                     .tinted(.failure)
-                Button(ProjectWords.tryAgain) { Task { await load() } }
+                Button(ProjectWords.tryAgain) { Task { await load(force: true) } }
                     .disabled(isAsking)
             }
             ForEach(failures, id: \.self) { why in
@@ -126,14 +135,16 @@ struct ProjectPicker: View {
     }
 
     /// Why the folder is not in its project, then why the last change was refused.
-    private var failures: [String] { [summary.projectProblem, problem].compactMap { $0 } }
+    private var failures: [String] { [summary.projectProblem, failure == nil ? problem : nil].compactMap { $0 } }
 
     /// The picker's row reads the projects and asks for a name, so the one view that is
     /// always there with a control plane holds them.
     private func asking(_ content: some View) -> some View {
         content
             .task(id: summary.project) { await load() }
-            .heldAlert({ if case .new = $0 { ProjectWords.newProject } else { ProjectWords.rename } },
+            .onChange(of: isAsking) { _, asking in busy?.wrappedValue = asking }
+            .onChange(of: problem) { _, why in failure?.wrappedValue = why }
+            .heldAlert({ if case .new = $0 { ProjectWords.newProjectTitle } else { ProjectWords.renameTitle } },
                        item: { naming }, dismiss: { if naming?.id == $0.id { naming = nil } }) { asked in
                 TextField(ProjectWords.namePrompt, text: $name)
                 Button("Save") { Task { await save(asked) } }
@@ -145,7 +156,8 @@ struct ProjectPicker: View {
 
     private func ask(_ asked: Naming) {
         switch asked {
-        case .new: name = summary.name
+        // An empty field (#9169): a new project is not named after the folder.
+        case .new: name = ""
         case .rename(let project): name = project.name
         }
         problem = nil
@@ -153,9 +165,17 @@ struct ProjectPicker: View {
     }
 
     /// The projects, again. A control plane before projects has none; any other failure
-    /// keeps the last list and says why, with Try Again (#2756).
-    private func load() async {
+    /// keeps the last list and says why, with Try Again (#2756). With the window's cache, a
+    /// list newer than `ProjectNames.fresh` answers; `force` (Try Again, a save) reads again.
+    private func load(force: Bool = false) async {
         guard let control else { return }
+        if let names {
+            await names.load(summary.project.map { [$0] } ?? [], from: control, force: force, every: true)
+            projects = names.projects
+            notRead = names.failed ? names.failure.flatMap(ProjectWords.notRead) : nil
+            if names.failed, notRead == nil { projects = [] }
+            return
+        }
         do {
             projects = try await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
                                               returning: DaemonAPI.ProjectList.self).projects
@@ -195,7 +215,7 @@ struct ProjectPicker: View {
         } catch {
             problem = PeopleWords.refusal(error)
         }
-        await load()
+        await load(force: true)
     }
 }
 

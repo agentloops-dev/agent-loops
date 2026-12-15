@@ -50,12 +50,25 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
     /// Mac counted it for a push (#1163). Not when the file was written: an app with no
     /// link writes what it last heard, and must not call it new.
     public var writtenAt: Date
-    /// Every session needing a person across the live folders.
+    /// The selected project for a widget snapshot. Device badge snapshots have no project.
+    public var project: ProjectWindowKey?
+
+    public enum RefreshState: String, Codable, Hashable, Sendable {
+        case refreshing
+        case failed
+    }
+
+    public var refreshState: RefreshState?
+    public var hasReading: Bool { lastReadMissing != true }
+    public var lastReadMissing: Bool?
+    /// Every session needing a person in scope.
     public var total: Int
     /// The newest of them, capped at `rowLimit`, for the rows.
     public var sessions: [AttentionSnapshotSession]
 
-    public init(writtenAt: Date, total: Int, sessions: [AttentionSnapshotSession]) {
+    public init(writtenAt: Date, total: Int, sessions: [AttentionSnapshotSession],
+                project: ProjectWindowKey? = nil) {
+        self.project = project
         self.writtenAt = writtenAt
         self.total = total
         self.sessions = sessions
@@ -78,7 +91,8 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
     /// count last moved, not the last time it was written — which is the more honest of
     /// the two (FR-017).
     public func saysTheSame(as other: AttentionSnapshot) -> Bool {
-        total == other.total && sessions == other.sessions
+        project == other.project && refreshState == other.refreshState && hasReading == other.hasReading
+            && total == other.total && sessions == other.sessions
     }
 
     /// Whether this replaces `existing` on disk: when it says something else, or says the
@@ -89,6 +103,7 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
     /// heard from it is the truth, and the app's older model must not write over it.
     public func needsWriting(over existing: AttentionSnapshot?) -> Bool {
         guard let existing else { return true }
+        guard project == existing.project else { return true }
         guard writtenAt >= existing.writtenAt else { return false }
         guard saysTheSame(as: existing) else { return true }
         return writtenAt.timeIntervalSince(existing.writtenAt) >= Self.staleness / 3
@@ -170,7 +185,7 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
     /// (FR-001, FR-019). An unread finish is not counted or drawn: it does not need the
     /// person (#1565).
     @MainActor
-    public static func make(model: AgentsModel, at date: Date = Date(),
+    public static func make(model: AgentsModel, project: ProjectWindowKey? = nil, at date: Date = Date(),
                             limit: Int = AttentionSnapshot.rowLimit) -> AttentionSnapshot {
         var total = 0
         var waiting: [Agent] = []
@@ -186,11 +201,11 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
         let open = Set(model.requests.filter { !$0.isDeferred }.compactMap(\.askedBy))
         let later = Set(model.requests.filter(\.isDeferred).compactMap(\.askedBy)).subtracting(open)
         // A terminal's agents-secret (#4179) is in no folder.
-        total += model.terminalRequests.count
-        for summary in model.liveFolders {
+        if project == nil { total += model.terminalRequests.count }
+        for summary in model.liveFolders where project?.holds(summary) ?? true {
             // Requests, not sessions (#3864): one for each open request, less its asker.
-            total += model.attentionCount(in: summary.folder.folder) + model.requestBadgeShift(in: summary.folder.folder)
-            waiting += AgentGroup.allCases.flatMap { model.agents(in: summary.folder.folder, group: $0) }
+            total += model.attentionCount(in: summary.key) + model.requestBadgeShift(in: summary.key)
+            waiting += AgentGroup.allCases.flatMap { model.agents(in: summary.key, group: $0) }
                 .filter { model.wantsALook($0) && !later.contains($0.id) }
         }
         // One row per session. An agent that asked twice is one session waiting on you and
@@ -200,7 +215,8 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
             .filter { seen.insert($0.id).inserted }
             .map { session(for: $0, model: model, need: newestNeed[$0.id]) }
             .sorted { $0.since > $1.since }
-        return AttentionSnapshot(writtenAt: date, total: total, sessions: Array(sessions.prefix(max(0, limit))))
+        return AttentionSnapshot(writtenAt: date, total: total, sessions: Array(sessions.prefix(max(0, limit))),
+                                 project: project)
     }
 
     /// One session, with what it is asking for where it is asking for something.
@@ -213,7 +229,7 @@ public struct AttentionSnapshot: Codable, Hashable, Sendable {
     private static func session(for agent: Agent, model: AgentsModel, need: Need?) -> AttentionSnapshotSession {
         return AttentionSnapshotSession(
             id: agent.id,
-            folder: model.folder(agent.folderPath)?.name ?? agent.folderPath.lastPathComponent,
+            folder: model.folder(FolderKey(host: agent.host, folder: agent.folderPath))?.name ?? agent.folderPath.lastPathComponent,
             title: agent.title ?? "Untitled",
             wanted: need?.headline.h3 ?? agent.report?.message,
             kind: need?.kind,

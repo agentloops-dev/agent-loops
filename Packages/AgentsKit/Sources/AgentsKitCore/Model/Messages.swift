@@ -149,11 +149,14 @@ public extension DaemonAPI {
     }
 
     struct MessagesConversationsAllRequest: Codable, Sendable, Hashable {
+        /// The window's project (#8952, #8766): the control plane asks only its machines, and each only its folders.
+        public var project: String?
         public var unread: Bool?
         public var limit: Int?
         public var cursor: String?
 
-        public init(unread: Bool? = nil, limit: Int? = nil, cursor: String? = nil) {
+        public init(project: String? = nil, unread: Bool? = nil, limit: Int? = nil, cursor: String? = nil) {
+            self.project = project
             self.unread = unread
             self.limit = limit
             self.cursor = cursor
@@ -280,11 +283,20 @@ public extension DaemonAPI {
 }
 
 public extension DaemonAPI {
-    /// Mark every conversation of a folder's messaging connectors read, or of every folder's (#5137).
+    /// Mark every conversation of a folder's messaging connectors read, of a project's folders', or of every
+    /// folder's with `all` (#5137). With none, the host refuses it (#9434).
     struct MessagesMarkAllReadRequest: Codable, Sendable, Hashable {
+        /// The window's project (#8952, #8766): only its folders' connectors.
+        public var project: String?
         public var folder: String?
+        /// Every folder's connectors (#9434): asked for by name, never by a missing scope.
+        public var all: Bool?
 
-        public init(folder: String? = nil) { self.folder = folder }
+        public init(project: String? = nil, folder: String? = nil, all: Bool? = nil) {
+            self.project = project
+            self.folder = folder
+            self.all = all
+        }
     }
 
     /// A connector that marked its conversations read, and how many messages.
@@ -351,6 +363,20 @@ public enum MessagesList {
     /// What a machine that did not answer messages/conversationsAll says (#5571).
     public static let didNotAnswer = "It did not answer."
 
+    /// A project window's conversations (#8766): those of its folders' connectors only, on the machines it has a
+    /// folder on. A line of the control plane's own (no machine) stays.
+    public static func inProject(_ lists: [HostConversations], _ project: WorkList.Project) -> [HostConversations] {
+        let hosts = project.hosts
+        return lists.compactMap { list in
+            guard !list.host.rawValue.isEmpty else { return list }
+            guard hosts.contains(list.host) else { return nil }
+            var mine = list
+            mine.conversations = list.conversations.filter { project.has(folder: $0.folder, on: list.host) }
+            mine.errors = list.errors.filter { project.has(folder: $0.folder, on: list.host) }
+            return mine
+        }
+    }
+
     /// messages/conversationsAll's page (#5571) as one HostConversations for each machine it names, added to `into` (the
     /// pages before), as the web page's `hostConversationsOf`. The page's cursor is the read's, not a machine's, so each
     /// list's own is nil. `thisMac` is named "This Mac" and comes first, so its copy of a conversation is the one kept;
@@ -368,6 +394,48 @@ public enum MessagesList {
         for u in got.unreached { add(u.machine, u.machineName) { $0.problem = didNotAnswer } }
         return by.values.sorted {
             ($0.host == thisMac ? 0 : 1, $0.name, $0.host.rawValue) < ($1.host == thisMac ? 0 : 1, $1.name, $1.host.rawValue)
+        }
+    }
+
+    /// The pages of conversations that a list keeps (#9470): a page after the last that it keeps drops the oldest page,
+    /// so a long read holds a bounded number of conversations (data principles, bounded stores).
+    public struct Pages: Sendable, Hashable {
+        /// The most pages a list keeps: 10 pages of 50 conversations.
+        public static let mostKept = 10
+        public let most: Int
+        /// The number of conversations of each machine on each page that the list keeps, the oldest page first.
+        public private(set) var sizes: [[MachineRef: Int]] = []
+
+        public init(most: Int = Pages.mostKept) {
+            self.most = max(1, most)
+        }
+
+        /// The first page: the pages before it go.
+        public mutating func first(_ lists: [HostConversations]) {
+            sizes = [Self.counts(lists)]
+        }
+
+        /// `lists` is `before` with one more page added (as `hostConversations(_:into:)` adds it). Gives `lists` with the
+        /// oldest pages removed, so that it has at most `most` pages.
+        public mutating func added(_ lists: [HostConversations], to before: [HostConversations]) -> [HostConversations] {
+            let had = Self.counts(before)
+            sizes.append(Self.counts(lists).reduce(into: [:]) { page, count in
+                page[count.key] = max(0, count.value - (had[count.key] ?? 0))
+            })
+            var lists = lists
+            while sizes.count > most {
+                let oldest = sizes.removeFirst()
+                lists = lists.map { list in
+                    var list = list
+                    list.conversations.removeFirst(min(oldest[list.host] ?? 0, list.conversations.count))
+                    return list
+                }
+            }
+            return lists
+        }
+
+        static func counts(_ lists: [HostConversations]) -> [MachineRef: Int] {
+            lists.reduce(into: [:]) { counts, list in counts[list.host, default: 0] += list.conversations.count }
         }
     }
 

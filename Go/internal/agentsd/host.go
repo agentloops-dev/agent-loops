@@ -40,6 +40,7 @@ type quitState struct {
 }
 
 func (d *Daemon) registerHost() {
+	d.registerMachineMap()
 	On(d, wire.CallClientCatchUp, func(ctx context.Context, c *Client, r wire.CatchUpRequest) (wire.CatchUpSnapshot, error) {
 		return d.catchUp(r), nil
 	})
@@ -154,6 +155,28 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 		Elicitations: d.pendingElicitationsOf(project),
 		Attention:    d.attentionPendingOf(project),
 		Resuming:     []wire.UUID{}, Disk: &disk, StoreNotes: &notes, Achievements: &achievements}
+	// On a full catch-up, include archived workflows that still have a help card.
+	// The clients need the session to open its chat from Needs You.
+	if list.ChangedSince == nil && !list.IncludeArchived && !list.ArchivedOnly &&
+		list.After == nil && list.AgentID == nil && list.Query == nil {
+		withArchive := list
+		withArchive.IncludeArchived = true
+		projects := projectsOfFolders{}
+		added := map[wire.UUID]bool{}
+		for i := range s.Agents {
+			added[s.Agents[i].ID] = true
+		}
+		for _, form := range s.Elicitations {
+			if !keepsFormOnArchive(&form) || added[form.AgentID] {
+				continue
+			}
+			if a := d.Store.Agent(form.AgentID); a != nil && a.State == wire.AgentStateArchived &&
+				listAgentsKeeps(a, withArchive, nil, projects) {
+				s.Agents = append(s.Agents, withProject(d.listed(*a, list), projects.of(a)))
+				added[a.ID] = true
+			}
+		}
+	}
 	s.AgentChanges = d.agentChanges(list, s.Agents, at)
 	for _, part := range r.Parts {
 		if part == "pins" {
@@ -409,16 +432,20 @@ func folderThresholds(folder string) (diskThresholds, bool) {
 	return t, true
 }
 
-// nextDiskLevel is DiskSpace.next: worse at once, better only past a higher line (#6953):
-// from critical to low at the low line, and from low to ok at the ok line.
+func currentDiskLevel(free, low, critical int64) wire.DiskLevel {
+	if free < critical {
+		return wire.DiskLevelCritical
+	}
+	if free < low {
+		return wire.DiskLevelLow
+	}
+	return wire.DiskLevelOk
+}
+
+// nextDiskLevel keeps the recovery lines for events and notices (#6953).
 func nextDiskLevel(was wire.DiskLevel, free, low, critical, ok int64) wire.DiskLevel {
 	rank := map[wire.DiskLevel]int{wire.DiskLevelOk: 0, wire.DiskLevelLow: 1, wire.DiskLevelCritical: 2}
-	raw := wire.DiskLevelOk
-	if free < critical {
-		raw = wire.DiskLevelCritical
-	} else if free < low {
-		raw = wire.DiskLevelLow
-	}
+	raw := currentDiskLevel(free, low, critical)
 	if was == "" {
 		was = wire.DiskLevelOk
 	}
@@ -448,7 +475,9 @@ func (d *Daemon) checkDisk() {
 	mounts := d.readDiskMounts()
 	d.diskMu.Lock()
 	d.loadDiskLevelsLocked()
-	var alarms, volumes []wire.DiskAlarm
+	alarms := []wire.DiskAlarm{}
+	var volumes []wire.DiskAlarm
+	lowForWorkflows := map[string]bool{}
 	var crossedLow []wire.DiskAlarm
 	type crossedOK struct {
 		reading   wire.DiskReading
@@ -468,14 +497,19 @@ func (d *Daemon) checkDisk() {
 		was := d.diskLevels[key]
 		level := nextDiskLevel(was, m.reading.FreeBytes, low, critical, ok)
 		d.diskLevels[key] = level
-		threshold := low
-		if level == wire.DiskLevelCritical {
-			threshold = critical
+		// Clients show the current reading against the configured lines. Workflow
+		// events and notices use the persisted level and its recovery lines.
+		current := currentDiskLevel(m.reading.FreeBytes, low, critical)
+		alarm := wire.DiskAlarm{Reading: m.reading, Level: current, Threshold: low, Worktrees: []wire.DiskWorktree{}}
+		if current == wire.DiskLevelCritical {
+			alarm.Threshold = critical
 		}
-		alarm := wire.DiskAlarm{Reading: m.reading, Level: level, Threshold: threshold, Worktrees: []wire.DiskWorktree{}}
 		volumes = append(volumes, alarm)
-		if level != wire.DiskLevelOk {
+		if current != wire.DiskLevelOk {
 			alarms = append(alarms, alarm)
+		}
+		if level != wire.DiskLevelOk {
+			lowForWorkflows[m.reading.Volume] = true
 		}
 		switch {
 		case rank[level] > rank[was]:
@@ -519,7 +553,7 @@ func (d *Daemon) checkDisk() {
 	if changed {
 		Broadcast(d, wire.NotifyDiskChanged, wire.DiskState{Alarms: alarms})
 	}
-	d.recheckDiskBroadcasts(alarms)
+	d.recheckDiskBroadcasts(lowForWorkflows)
 }
 
 // diskMount is one mount that checkDisk looked at: its reading, and the strictest
@@ -813,8 +847,8 @@ func (d *Daemon) agentChanges(list wire.ListRequest, agents []wire.Agent, at wir
 		return c
 	}
 	listed := map[wire.UUID]bool{}
-	for _, a := range agents {
-		listed[a.ID] = true
+	for i := range agents {
+		listed[agents[i].ID] = true
 	}
 	for _, id := range d.Store.RemovedSince(list.ChangedSince.Revision) {
 		if !listed[id] {

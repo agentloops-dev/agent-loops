@@ -10,8 +10,10 @@ import SwiftUI
 struct RemoteChatView: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.usesPadMenu) private var usesPadMenu
     /// How much of the foot of the screen the prompt area and any card above it cover.
     @State private var formHeight: CGFloat = 0
+    @State private var askSettlements = AskSettlements()
     /// The subagent whose steps are open, by its id (057).
     @State private var subagentOnScreen: String?
     @Environment(\.openURL) private var openURL
@@ -23,11 +25,6 @@ struct RemoteChatView: View {
     @State private var finding = false
     /// The Prompts list is up over the chat (#1658).
     @State private var showingPrompts = false
-    /// How wide the conversation is, so a pull can be told from the right edge (#1560).
-    @State private var conversationWidth: CGFloat = 0
-    /// How near the right edge a pull starts to bring in the panes: about the width of
-    /// the system's own left-edge Back (#1560).
-    private static let edgePull: CGFloat = 24
     /// Set in a scene of its own (#888): this session, not the selection.
     @Environment(\.poppedChat) private var popped
     /// The folder of the scene this is in, when it is a folder's own (#1089): Archive
@@ -41,6 +38,10 @@ struct RemoteChatView: View {
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
     /// This chat's page of the transcript: its scene's own, or the main scene's.
     private var page: AgentsModel { model.page(popped) }
+
+    private var updateFailed: Bool {
+        page.transcriptEnd != nil && page.transcriptLoadFailure?.nothingLoaded == true
+    }
 
     /// Open on a live tile (#4141): a scene of its own on an iPad, a cover on an iPhone.
     private var openTakeOver: OpenTakeOver {
@@ -80,11 +81,13 @@ struct RemoteChatView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
             // ⌘F finds in the chat with a keyboard attached, as on the Mac (#1532).
-            Button("Find in Chat") { finding = true }
-                .keyboardShortcut("f")
-                .disabled(!findsInChat)
-                .opacity(0)
-                .accessibilityHidden(true)
+            if !usesPadMenu {
+                Button("Find in Chat") { finding = true }
+                    .keyboardShortcut(RemoteCommandMenu.Keys.findInChat)
+                    .disabled(!findsInChat)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
             // ⇧⌘P, the Mac's Prompts (#1658).
             Button("Prompts") { showingPrompts = true }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
@@ -92,7 +95,15 @@ struct RemoteChatView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
+        .focusedSceneValue(\.remotePadFind, usesPadMenu && findsInChat ? $finding : nil)
         .onChange(of: agent?.id) { searchingFiles = false }
+        .onChange(of: askSnapshot) { before, after in
+            guard before.session == after.session, before.project == after.project else {
+                askSettlements = AskSettlements()
+                return
+            }
+            askSettlements.update(from: before.pending, to: after.pending)
+        }
         // What the ⌘K command menu asked of the open chat (#4792); not of a popped-out one.
         .onChange(of: model.chatAsk, initial: true) {
             guard popped == nil, let ask = model.chatAsk else { return }
@@ -134,9 +145,12 @@ struct RemoteChatView: View {
                                items: page.transcriptItems,
                                stored: page.turns,
                                hasMore: page.hasMoreOfTheConversation,
+                               promptsBefore: page.promptsBefore,
                                entryCount: page.entries.count + page.turns.count,
                                isComingBack: model.isComingBack(agent),
-                               loadFailure: page.transcriptLoadFailure,
+                               loadFailure: updateFailed ? nil : page.transcriptLoadFailure,
+                               showsInitialState: true,
+                               hasLoaded: page.transcriptEnd != nil,
                                removedStart: page.removedStartLine,
                                settleKey: model.chatID(popped),
                                loadEarlier: { [popped] in
@@ -144,6 +158,8 @@ struct RemoteChatView: View {
                                },
                                bottomInset: formHeight,
                                cards: cards,
+                               settledCards: settledCards,
+                               showsTaskCount: true,
                                scrollToEndToken: popped?.scrollToEndToken ?? model.scrollToEndToken,
                                focusedEntry: popped == nil ? model.focusedEntry : nil,
                                focusedIndex: popped == nil ? model.focusedIndex : nil,
@@ -179,24 +195,6 @@ struct RemoteChatView: View {
                     .background(Paper.ground)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { conversationWidth = $0 }
-        // A pull from the right edge brings what was exchanged in from that side, as the
-        // Mac's two-finger swipe does. Only from the edge: a swipe across the chat is a
-        // scroll, a little sideways or not (#1560). Left to right stays the system's Back.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30)
-                .onEnded { drag in
-                    guard let agent, drag.startLocation.x >= conversationWidth - Self.edgePull,
-                          drag.translation.width < -80,
-                          abs(drag.translation.width) > abs(drag.translation.height) * 2 else { return }
-                    model.panes.state(for: agent.id).show(.exchanged)
-                }
-        )
-        // The pull, for VoiceOver and Switch Control, which cannot easily pull from an edge
-        // now that the ··· menu has no panes (#2808).
-        .accessibilityAction(named: "Show Panes") {
-            if let agent { model.panes.state(for: agent.id).show(.exchanged) }
-        }
         .environment(\.chatActions, actions)
         .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         // A file a message links to is on the Mac: it opens in Files, as a file a tool
@@ -223,14 +221,46 @@ struct RemoteChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                StaleBanner()
+                StaleBanner(chatHost: agent?.host, chatReadAt: page.transcriptReadAt)
+                if let agent, !model.needsPairing, !model.isStale(agent) {
+                    if updateFailed {
+                        let read = page.transcriptReadAt ?? model.lastReadAt
+                        LastUpdateTimeline(read: read ?? .distantPast) { now in
+                            PaneBanner(tone: .failure, symbol: "exclamationmark.triangle",
+                                       line: LastUpdate.banner("Could not update chat from \(model.recipient(on: agent.host)).",
+                                                               read: read, now: now),
+                                       primary: StripButton(title: "Try Again") {
+                                           Task { await actions.reloadTranscript() }
+                                       })
+                        }
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                    } else if page.transcriptFromCopy {
+                        let read = model.lastReadAt
+                        LastUpdateTimeline(read: read ?? .distantPast) { now in
+                            PaneBanner(tone: .neutral, line: LastUpdate.banner("Updating chat…", read: read, now: now))
+                        }
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                    }
+                }
                 // What is wrong with the session's place, one strip at a time (#5034).
                 if let agent { strips(for: agent) }
+                // An archived session, found by search (#9243, #9132): read-only, with Unarchive.
+                if let agent, agent.state == .archived {
+                    PaneBanner(tone: .neutral, symbol: ArchivedPage.Sessions.systemImage,
+                               line: ArchivedPage.Sessions.bannerTitle, detail: ArchivedPage.Sessions.bannerLine,
+                               primary: StripButton(title: "Unarchive", disabled: model.isStale(agent)) {
+                                   Task { await model.unarchive(agent.id) }
+                               })
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                }
                 // Under the banner, not over it: when the Mac has gone quiet, what
                 // the agent last said it would do is the less urgent of the two.
                 if let agent {
-                    // What it works towards: the goal (#2742) and the plan, one Now card (#5033).
-                    NowTopCard(agent: agent)
+                    // The plan has its own pane. Keep the goal at the head of the chat.
+                    NowTopCard(agent: agent, showsPlan: false)
                 }
             }
         }
@@ -299,17 +329,16 @@ struct RemoteChatView: View {
                     }
                 }
             }
-            if let agent, sizeClass == .regular {
+            if let agent {
                 ToolbarItem(placement: .topBarTrailing) {
-                    // The Mac's side panes: Page, Files, Terminal, Exchanged (034). One
-                    // tap opens the last one used; the switch at its top reaches the rest.
                     Button {
                         let state = model.panes.state(for: agent.id)
-                        if state.pane == nil { state.show(state.defaultPane) } else { state.pane = nil }
+                        if sizeClass == .compact { state.show(.tasks) }
+                        else { state.toggleInspector(hasFilePanes: !model.macLacksPanes) }
                     } label: {
                         Label("Panes", icon: "sidebar.right")
                     }
-                    .accessibilityHint("Shows the page, files and terminal for this agent")
+                    .accessibilityHint("Shows the session’s panes")
                 }
             }
             if let agent {
@@ -328,17 +357,56 @@ struct RemoteChatView: View {
     /// What waits on the person, then the agent's wait on events, at the end of the
     /// conversation, as on the Mac (#723, #1995). None when nothing waits.
     ///
-    /// The question card keeps the phone's own shape — its options stacked and what it
-    /// covers shown in full — because a row of buttons at a large text size is a row of
-    /// truncated words.
+    private var settledCards: [WaitingCard] {
+        askSettlements.lines.sorted(by: { $0.key.uuidString < $1.key.uuidString }).map { id, title in
+            let line = String(localized: "Question closed · \(title)")
+            return WaitingCard(id: id.uuidString, asks: false) {
+                AskSettledLine(line: line) { askSettlements.dismiss(id) }
+                    .chatColumn()
+                    .onAppear { AccessibilityNotification.Announcement(line).post() }
+            }
+        }
+    }
+
+    private struct AskSnapshot: Equatable {
+        let session: UUID?
+        let project: ProjectWindowKey?
+        let pending: [UUID: String]
+    }
+
+    private var askSnapshot: AskSnapshot {
+        let session = agent?.id
+        var pending: [UUID: String] = [:]
+        if let session {
+            for request in model.work.permissions(for: session) { pending[request.id] = request.toolCall.title }
+            if let form = model.work.elicitation(for: session) { pending[form.id] = ElicitationSheet.title(of: form) }
+        }
+        return AskSnapshot(session: session, project: model.shownProject, pending: pending)
+    }
+
+    private func answerChanged(_ id: UUID, title: String, session: UUID, sending: Bool, sent: Bool) {
+        guard session == agent?.id else { return }
+        if sending {
+            askSettlements.began(id)
+        } else if !sent {
+            askSettlements.failed(id, title: title, pending: askSnapshot.pending[id] != nil)
+        }
+    }
+
     private var cards: [WaitingCard] {
         guard let agent else { return [] }
         var cards: [WaitingCard] = []
-        for request in model.work.permissions(for: agent.id) {
+        let permissions = model.work.permissions(for: agent.id)
+        let form = model.work.elicitation(for: agent.id)
+        // One question can hold the number keys at a time.
+        let permissionWithKeys = form == nil ? permissions.last?.id : nil
+        for request in permissions {
             cards.append(WaitingCard(id: request.id.uuidString) {
                 // A fresh sheet per question, so a tap in flight on the last one is not
                 // carried over to the next.
-                PermissionSheet(request: request)
+                PermissionSheet(request: request, optionKeys: request.id == permissionWithKeys) { sending, sent in
+                    answerChanged(request.id, title: request.toolCall.title, session: agent.id, sending: sending, sent: sent)
+                }
                     .id(request.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -353,9 +421,12 @@ struct RemoteChatView: View {
         }
         // A form waits the same way a permission does, never hidden behind one (#243),
         // as on the Mac.
-        if let form = model.work.elicitation(for: agent.id) {
+        if let form {
             cards.append(WaitingCard(id: form.id.uuidString) {
-                ElicitationSheet(request: form)
+                ElicitationSheet(request: form, optionKeys: true) { sending, sent in
+                    answerChanged(form.id, title: ElicitationSheet.title(of: form), session: agent.id,
+                                  sending: sending, sent: sent)
+                }
                     .id(form.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -466,9 +537,9 @@ struct RemoteChatView: View {
     /// would be typed past it is in view.
     private var form: some View {
         VStack(spacing: 12) {
-            if let agent {
-                // Kept on an archived chat, as on the window and the page (#242): what is
-                // typed there brings it back ("Say what next, and this comes back").
+            // Not on an archived chat (#9243, gate #9124): it is read-only until its banner's
+            // Unarchive.
+            if let agent, agent.state != .archived {
                 PromptBar(agent: agent, isQuestionUp: isQuestionUp)
                     // The conversation scrolls under the bar, as on the Mac (#3196): the
                     // page's own paper across the block, so its words do not read through
@@ -584,6 +655,8 @@ struct RemoteChatView: View {
             dropKept: { [model] in await model.dropKept($0) },
             retryKept: { [model] in await model.retryKept($0) },
             sending: { [model] agentID in model.work.sending(to: agentID) },
+            retrySending: { [model] prompt, agentID in await model.retrySending(prompt, to: agentID) },
+            editSending: { [model] prompt, agentID in model.editSending(prompt, to: agentID) },
             hostName: { [model] in model.hostName($0) },
             // A card in the chat opens its file in Files, as the agent's call did (#836).
             showFile: { [model] file in model.openShownFile(file) },
@@ -603,7 +676,13 @@ struct RemoteChatView: View {
             // Ask for More on a Stopped by a policy card (#3262); the Remote has no Spending.
             askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlPlane, ask) },
             undoTurn: undoTurn,
-            allowanceOut: allowanceOut)
+            allowanceOut: allowanceOut,
+            openTasks: openTasks)
+    }
+
+    private var openTasks: (@MainActor () -> Void)? {
+        guard sizeClass == .compact, let id = agent?.id else { return nil }
+        return { model.panes.state(for: id).show(.tasks) }
     }
 
     /// The buttons under "Its allowance ran out" (#5919, #7459). Nil unless this chat offers them
@@ -735,8 +814,7 @@ struct ChatMenuState: Equatable {
 }
 
 /// The rarer things to do with this agent, and on a phone, where the bar has no room
-/// for them, Pin and Archive (#586) and Carry on (#981). Not the panes, which the pull
-/// from the right edge brings in (#1560, #2808).
+/// for them, Pin and Archive (#586) and Carry on (#981). The toolbar opens Panes.
 ///
 /// Its body reads nothing that streams: only `state`, which the chat compares before
 /// drawing it again (#2808).
@@ -793,7 +871,7 @@ private struct ChatMenu: View, Equatable {
             }
             if !state.isArchived {
                 if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
-                    Button("Charge to…") { charging = true }.disabled(state.isStale)
+                    Button("Charge to…", icon: "creditcard") { charging = true }.disabled(state.isStale)
                 }
                 // As the Mac's Session menu has them (#342, #751).
                 Button("Rename…", icon: "pencil") {
@@ -801,7 +879,7 @@ private struct ChatMenu: View, Equatable {
                 }
                 .disabled(state.isStale)
                 // High, Medium, Low or From issue (#5849), as the Mac's Session menu has it.
-                SessionPriorityMenu(checked: state.priorityChecked, followTitle: state.priorityFollow) { priority in
+                SessionPriorityMenu(checked: state.priorityChecked, followTitle: state.priorityFollow, icon: "flag") { priority in
                     Task { await model.setPriority(id, priority) }
                 }
                 .disabled(state.isStale)
@@ -851,14 +929,7 @@ private struct ChatMenu: View, Equatable {
         }
         .sheet(isPresented: $charging) {
             if let agent = model.work.agent(id) {
-                ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
-                    try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
-                                              on: agent.host)
-                } choose: { target, _ in
-                    let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
-                    _ = try await model.client(for: request).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
-                }
-                .paperSheet()
+                SessionChargePicker(agent: agent)
             }
         }
     }
@@ -933,7 +1004,9 @@ extension RemoteChatView {
         let reason = RemoteMissingFolderStrip.isShown(agent, model: model) ? nil : model.accountMoveReason(agent)
         let kinds = SessionStripKind.allCases.filter { kind in
             switch kind {
-            case .host: HostOfflineStrip.isShown(agent.host, model: model)
+            case .host:
+                HostOfflineStrip.isShown(agent.host, model: model)
+                    && (!model.isStale || model.controlHost(agent.host)?.workspace != nil)
             case .folder: RemoteMissingFolderStrip.isShown(agent, model: model)
             case .account: reason != nil
             case .allowance: RemoteContinueWhenBackStrip.isShown(agent, model: model)
@@ -943,7 +1016,7 @@ extension RemoteChatView {
         }
         StripStack(kinds: kinds) { kind in
             switch kind {
-            case .host: HostOfflineStrip(host: agent.host)
+            case .host: HostOfflineStrip(host: agent.host, showsChatReconnect: true)
             case .folder: RemoteMissingFolderStrip(agent: agent)
             case .account: RemoteAccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: RemoteContinueWhenBackStrip(agent: agent)

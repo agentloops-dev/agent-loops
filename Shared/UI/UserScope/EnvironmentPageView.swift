@@ -52,6 +52,7 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
     @State private var files: [EnvFile] = []
     @State private var readAt: Date?
     @State private var problem: String?
+    @State private var reading = false
     @State private var search = ""
     @State private var chip: EnvironmentPage.Chip = .all
     @State private var adding = false
@@ -154,7 +155,8 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                 Button { adding = true } label: { Label(EnvironmentPage.add, icon: "plus") }
                     .fixedSize()
                     .disabled(shown == nil)
-                if wide, let readAt { LastUpdateText(read: readAt) }
+                // Never cut ("Last update jus" at 860 pt, #9500): the search field gives way.
+                if wide, let readAt { LastUpdateText(read: readAt).fixedSize() }
             }
             .frame(minHeight: 28)
             Text(EnvironmentPage.whereLine).appText(.fine).foregroundStyle(.secondary)
@@ -199,8 +201,14 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                 Text(EnvironmentPage.noMachine).appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let problem {
-                Text(problem).appText(.supporting).tinted(.failure).fixedSize(horizontal: false, vertical: true)
+            if reading, readAt == nil {
+                PageFirstLoad(.rows, reading: "Reading environment…").selectionDisabled()
+            } else if reading {
+                PageUpdating().selectionDisabled()
+            } else if let problem {
+                PaneBanner(tone: .failure, "Could not read environment.", detail: problem) {
+                    Button("Try Again") { Task { await reload() } }.buttonStyle(.paper)
+                }
             }
             if let yours, yours.changedByHand == true {
                 VStack(alignment: .leading, spacing: 6) {
@@ -213,7 +221,7 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                 }
                 .selectionDisabled()
             }
-            if groups.isEmpty, shown != nil, problem == nil {
+            if groups.isEmpty, shown != nil, !reading, readAt != nil, problem == nil {
                 if items.isEmpty {
                     Text(EnvironmentPage.none).appText(.supporting).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -375,6 +383,9 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
     }
 
     private func reload() async {
+        guard !reading else { return }
+        reading = true
+        defer { reading = false }
         guard let host = shown?.id else {
             files = []
             return

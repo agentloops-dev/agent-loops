@@ -42,7 +42,7 @@ struct ChangesView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(Paper.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .readableWidth()
         }
@@ -94,6 +94,7 @@ private struct Touch: View {
 /// lines and an iPad asked to lay every one of them out in a `LazyVStack` inside a
 /// `ScrollView` will do it, slowly, for a reader who wanted the top.
 private struct AfterTheEdit: View {
+    @Environment(RemoteModel.self) private var model
     let text: String
 
     private static let limit = 600
@@ -116,13 +117,13 @@ private struct AfterTheEdit: View {
                 }
             }
             if lines.count > Self.limit {
-                Text("\(lines.count - Self.limit) more lines, on your Mac")
+                Text("\(lines.count - Self.limit) more lines, on \(model.macName)")
                     .appText(.fine)
                     .foregroundStyle(Paper.tertiary)
-                    .padding(.top, 8)
+                    .padding(.top, Paper.Space.s)
             }
         }
-        .padding(12)
+        .padding(Paper.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }
@@ -131,6 +132,7 @@ private struct AfterTheEdit: View {
 /// A file nothing in this conversation touched — an agent's `show_file` for something
 /// it only read, most often. Named, and not pretended at.
 private struct Unseen: View {
+    @Environment(RemoteModel.self) private var model
     let name: String
 
     var body: some View {
@@ -138,7 +140,7 @@ private struct Unseen: View {
             Text("Nothing in this conversation changed \(name).")
                 .appText(.reading)
             Text("The iPad shows a file as the agent's own changes describe it. "
-                 + "A file it only read is on your Mac.")
+                 + "A file it only read is on \(model.macName).")
                 .appText(.fine)
                 .foregroundStyle(Paper.secondary)
         }

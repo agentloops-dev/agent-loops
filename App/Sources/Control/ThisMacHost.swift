@@ -15,3 +15,16 @@ enum ThisMacHost {
         return hosts.first(where: { $0.machineID == machine })?.id
     }
 }
+
+/// The control plane's last list by id, and the host on this Mac, made once per list (#9501),
+/// so a machine row's lookups are O(1). A list that names one id twice keeps the first row, as
+/// a search of the list did.
+struct ControlPlaneIndex {
+    let byID: [MachineRef: DaemonAPI.ControlMachine]
+    let thisMac: MachineRef?
+
+    init(_ hosts: [DaemonAPI.ControlMachine]?, machine: String = MachineID.current) {
+        byID = Dictionary((hosts ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        thisMac = ThisMacHost.resolve(hosts, machine: machine)
+    }
+}

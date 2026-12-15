@@ -42,7 +42,7 @@ struct SessionNotLoadedPage: View {
     var body: some View {
         ContentUnavailableView("This session did not load", icon: "exclamationmark.triangle",
                                description: Text(failure.reason)) {
-            Button("Retry") {
+            Button("Try Again") {
                 retrying = true
                 Task {
                     await retry()

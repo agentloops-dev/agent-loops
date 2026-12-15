@@ -21,8 +21,6 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     case workAtOnce
     /// Which sessions are archived by themselves (#120, #2886).
     case sessions
-    /// Whether Autopilot starts work by itself, and what it did last (#5904).
-    case autopilot
     /// The folder's own layer of the policy (#2957, FR-022): `.agents/policy.json`.
     case policy
     case overview, instructions, skills, personas, workflows, mcp, plugins, other
@@ -45,7 +43,7 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     /// The Agent Configuration page it is, if it is one.
     var page: AgentConfigurationPage? {
         switch self {
-        case .general, .tools, .workAtOnce, .sessions, .autopilot, .policy: nil
+        case .general, .tools, .workAtOnce, .sessions, .policy: nil
         case .overview: .overview
         case .instructions: .instructions
         case .skills: .skills
@@ -63,7 +61,6 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .tools: "Tools"
         case .workAtOnce: HelperLimitWords.workAtOnce
         case .sessions: HelperLimitWords.sessions
-        case .autopilot: AutopilotWords.title
         case .policy: PolicyLayersWords.title
         default: page?.title ?? ""
         }
@@ -75,14 +72,13 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .tools: "hammer"
         case .workAtOnce: "square.stack.3d.up"
         case .sessions: "archivebox"
-        case .autopilot: "paperplane"
         case .policy: PolicyLayersWords.symbol
         default: "gearshape"
         }
     }
 
     /// The panes before Agent Configuration, in the rail's order.
-    static let rail: [ProjectSettingsPane] = [.general, .tools, .workAtOnce, .sessions, .autopilot, .policy]
+    static let rail: [ProjectSettingsPane] = [.general, .tools, .workAtOnce, .sessions, .policy]
 }
 
 /// A project's settings, as a sheet over the window (066, look/ frame C; #3280): a rail down
@@ -121,21 +117,27 @@ struct ProjectSettingsSheet: View {
     /// The folder the settings are kept in: the window's own, else the main window's selected
     /// one (#9142), so a project's window never shows or changes another project's settings.
     private var key: FolderKey? { ProjectSettingsFolder.key(window: windowFolder, selected: model.selectedFolderKey) }
-    private var summary: DaemonAPI.FolderSummary? { model.work.folder(key) }
+    /// Kept on the model by key (finding 23 of #8750): another folder's change does not draw
+    /// the sheet again, as a search of every folder did.
+    private var summary: DaemonAPI.FolderSummary? { model.observedFolder(key) }
     private var folder: URL? { key?.folder }
     private var isOnMac: Bool { key?.host == .mac }
 
-    /// What the folder's `.agents` holds, for the Agent Configuration lines' counts and
-    /// pages (#754). Read when the sheet opens, when a page is chosen, and when the app
-    /// comes back to the front.
+    /// What the folder's `.agents` holds, for the Agent Configuration pages (#754). Read once
+    /// as a page opens (by the page, #9179) and when the app comes back to the front.
     @State private var snapshot: DaemonAPI.SharedSnapshot?
     /// A Skills, Personas or Workflows file has edits not saved: the rail and Done ask first (#2745).
     @State private var unsaved = false
     @State private var leaving: UnsavedLeave?
     /// The project, from the control plane: its name, owner and folders. Nil with none.
     @State private var project: DaemonAPI.Project?
+    /// Whether the last `projects/list` answered (#9177): General says why the name is the
+    /// folder's own when it did not.
+    @State private var projectsRead = false
     /// The owner's name, from `people/list`; nil when it could not be read.
     @State private var owner: String?
+    /// Why the last write in a pane failed (#9170), shown above the foot.
+    @State private var writes = SettingsWriteNote()
 
     private var panes: [ProjectSettingsPane] {
         isOnMac ? ProjectSettingsPane.allCases : ProjectSettingsPane.rail
@@ -145,9 +147,6 @@ struct ProjectSettingsSheet: View {
         guard let pane, panes.contains(pane) else { return .general }
         return pane
     }
-
-    /// The approved design (#8753), behind the `settings-sharpened` flag.
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     /// The project's name, as the title and the chip say it.
     private var projectName: String { project?.name ?? summary?.name ?? ProjectWords.title }
@@ -175,7 +174,6 @@ struct ProjectSettingsSheet: View {
         .task(id: folder) {
             guard let folder else { return }
             await model.refreshPlugins(in: folder)
-            await refreshSnapshot()
             // Only over the main window: its prompt is the one that reads the draft.
             if windowFolder == nil, isOnMac, model.draftCwd != folder {
                 model.draftCwd = folder
@@ -183,28 +181,10 @@ struct ProjectSettingsSheet: View {
             }
         }
         .task(id: summary?.project) { await loadProject() }
-        .onChange(of: chosen) { _, now in
-            if now.page != nil { Task { await refreshSnapshot() } }
-        }
+        // A page's snapshot is read by Agent Configuration as the page opens (#9179).
+        .onChange(of: chosen) { writes.clear() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshSnapshot() }
-        }
-    }
-
-    @ViewBuilder private var sheet: some View {
-        if sharpened {
-            sharpenedSheet
-        } else {
-            PaperSheet(title: "Project settings") {
-                HStack(spacing: 0) {
-                    rail
-                    Divider()
-                    content
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
-            } actions: {
-                done
-            }
         }
     }
 
@@ -214,9 +194,9 @@ struct ProjectSettingsSheet: View {
             .keyboardShortcut(.defaultAction)
     }
 
-    /// The settings sheet on the approved design (#8585, section 7): the rail on the sheet's
+    /// The settings sheet on the approved design (#8753; #8585, section 7): the rail on the sheet's
     /// edge, then the pane's head, the pane, and the foot with Done.
-    private var sharpenedSheet: some View {
+    private var sheet: some View {
         HStack(spacing: 0) {
             ProjectSettingsSharpenedRail(
                 panes: ProjectSettingsPane.rail,
@@ -230,7 +210,13 @@ struct ProjectSettingsSheet: View {
                 Divider()
                 content
                     .environment(\.settingsPaneNamedAbove, true)
+                    .environment(\.settingsWriteNote, writes)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if let note = writes.note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .padding(.horizontal, Paper.Space.xl)
+                        .padding(.vertical, Paper.Space.s)
+                }
                 Divider()
                 HStack(spacing: Paper.Space.m) {
                     if isOnMac, let folder {
@@ -254,38 +240,20 @@ struct ProjectSettingsSheet: View {
 
     /// The project the folder is in, from `projects/list`; nil with no control plane, or one
     /// that could not be read, when General shows the folder's own name.
-    private func loadProject() async {
-        guard let control = model.controlRequests, let id = summary?.project else { project = nil; return }
-        let listed = try? await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.ProjectList.self).projects
-        project = listed?.first { $0.id == id }
+    /// `force` (a folder left the project) reads even while the cache is fresh.
+    private func loadProject(force: Bool = false) async {
+        guard let control = model.controlRequests, let id = summary?.project else {
+            project = nil
+            projectsRead = false
+            return
+        }
+        // Through the window's one cache (#9179), not a `projects/list` of its own.
+        await model.projectNames.load([id], from: control, force: force)
+        projectsRead = model.projectNames.ids != nil
+        project = model.projectNames.project(id)
         let people = try? await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
                                              returning: DaemonAPI.PeopleList.self).people
         owner = project.flatMap { project in people?.first { $0.id == project.owner }?.name }
-    }
-
-    private var rail: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(project?.name ?? summary?.name ?? ProjectWords.title)
-                .appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
-            ForEach(ProjectSettingsPane.rail) { each in
-                paneItem(each, title: each.title, symbol: each.symbol, lit: chosen == each,
-                         waiting: waiting(each))
-            }
-            if isOnMac {
-                paneItem(chosen.page == nil ? .overview : chosen, title: SettingsPane.agentConfiguration.title,
-                         symbol: SettingsPane.agentConfiguration.symbol,
-                         lit: chosen.page != nil, waiting: waitingPlugins > 0)
-            }
-            Spacer()
-        }
-        .padding(12)
-        .frame(width: 236)
-        .frame(maxHeight: .infinity)
-        .background(Paper.sidebar)
     }
 
     private func waiting(_ each: ProjectSettingsPane) -> Bool {
@@ -294,26 +262,6 @@ struct ProjectSettingsSheet: View {
         case .general: return !changes.isEmpty
         case .policy: return changes.contains { $0.policy != nil }
         default: return false
-        }
-    }
-
-    private func paneItem(_ each: ProjectSettingsPane, title: String, symbol: String,
-                          lit: Bool, waiting: Bool) -> some View {
-        RailButton(lit: lit, label: title + (waiting ? ", waiting for your OK" : ""),
-                   selected: lit, action: { if !lit { $leaving.leave(unsaved: unsaved) { pane = each } } }) {
-            HStack(spacing: 8) {
-                Image(icon: symbol)
-                    .frame(width: 20)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .lineLimit(1)
-                Spacer()
-                if waiting {
-                    Circle().fill(StateTint.attention.style(or: .secondary)).frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                }
-            }
         }
     }
 
@@ -328,7 +276,7 @@ struct ProjectSettingsSheet: View {
                                    page: Binding(get: { page }, set: { pane = ProjectSettingsPane($0) }),
                                    waiting: waitingPlugins > 0 ? [.plugins] : [],
                                    refresh: { await refreshSnapshot() }, unsaved: $unsaved,
-                                   listsPages: !sharpened)
+                                   listsPages: false)
         } else if chosen == .policy, let summary {
             // The project's Session capacity is the policy's, under Work at once (#8907).
             if model.sessionRefsOn {
@@ -348,9 +296,10 @@ struct ProjectSettingsSheet: View {
                     switch chosen {
                     case .workAtOnce: ProjectWorkAtOncePane(summary: summary)
                     case .sessions: ProjectSessionsPane(summary: summary)
-                    case .autopilot: ProjectAutopilotPane(summary: summary, openLimits: { pane = .policy }).webPlaceLinks()
                     default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
-                                                reload: { await loadProject() })
+                                                nameNote: FolderSettingsWords.nameNote(
+                                                    named: project != nil, reachable: projectsRead),
+                                                reload: { await loadProject(force: true) })
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -442,11 +391,14 @@ private func writtenIn(_ summary: DaemonAPI.FolderSummary, model: AppModel) -> S
 /// pull requests say (#2352).
 private struct ProjectGeneralPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.settingsWriteNote) private var writes
     @Environment(WindowRequests.self) private var requests
     @Environment(\.dismiss) private var dismiss
     let summary: DaemonAPI.FolderSummary
     let project: DaemonAPI.Project?
     let owner: String?
+    /// Why the name is the folder's own (#9177); nil when the control plane named the project.
+    let nameNote: String?
     /// Reads the project again, once a folder has left it.
     let reload: () async -> Void
     /// The folder Remove from Project… asks about, and why the last one could not leave.
@@ -464,10 +416,11 @@ private struct ProjectGeneralPane: View {
     }
 
     /// The window's own folders of the project first, then what the control plane says of
-    /// the others. Without a control plane, the folders here that name the project.
-    private var lines: [FolderLine] {
-        let mine = summary.project.map { id in model.liveFolders.filter { $0.project == id } }
-            ?? [summary]
+    /// the others. Without a control plane, the folders here that name the project. Made once
+    /// for each draw (finding 23 of #8750): the project's group is kept on the model by key, so
+    /// another project's folder change does not draw it again.
+    private func makeLines() -> [FolderLine] {
+        let mine = model.projectGroup(ProjectWindowKey(summary))?.folders ?? [summary]
         var lines = mine.map { FolderLine(machine: $0.host, path: $0.folder.folder, local: $0) }
         for folder in project?.folders ?? [] {
             let path = folder.folder.standardizedFileURL
@@ -482,7 +435,7 @@ private struct ProjectGeneralPane: View {
 
     /// The machines Add on Another Machine… offers: this Mac and the servers that answer,
     /// without those that have a folder of the project already.
-    private var otherMachines: [MachineRef] {
+    private func otherMachines(_ lines: [FolderLine]) -> [MachineRef] {
         let have = Set(lines.map(\.machine))
         return ([MachineRef.mac] + model.hosts.servers)
             .filter { !have.contains($0) && !model.hostUnreachable($0) && !($0 != .mac && model.isOnThisMac($0)) }
@@ -497,11 +450,18 @@ private struct ProjectGeneralPane: View {
                     .padding(.bottom, 18)
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                settingsRow("Name") { Text(project?.name ?? summary.name).textSelection(.enabled) }
+                settingsRow("Name") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(project?.name ?? summary.name).textSelection(.enabled)
+                        if let nameNote {
+                            Text(nameNote).appText(.fine).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 if let owner {
                     settingsRow("Owner") { Text(owner).textSelection(.enabled) }
                 }
-                settingsRow("Folders") { folders }
+                settingsRow("Folders") { folders(makeLines()) }
                 // What a merged pull request says it cost (#2352); an older host has no such setting.
                 if model.host(summary.host, has: Capability.lineageComment1) {
                     settingsRow("Cost on pull requests") {
@@ -541,7 +501,7 @@ private struct ProjectGeneralPane: View {
     }
 
     /// Folder Settings…, and Remove from Project when the project has more than one folder.
-    @ViewBuilder private func folderButtons(_ line: FolderLine) -> some View {
+    @ViewBuilder private func folderButtons(_ line: FolderLine, of count: Int) -> some View {
         if let local = line.local {
             Button(ProjectSettingsWords.folderMenuItem) {
                 requests.folderSettings = FolderSettingsAsk(folder: local.key)
@@ -551,7 +511,7 @@ private struct ProjectGeneralPane: View {
             .appText(.fine)
             .fixedSize()
             // A project of one folder has nothing to remove it from.
-            if lines.count > 1 {
+            if count > 1 {
                 Button(ProjectSettingsWords.removeFromProject) { removing = local }
                     .buttonStyle(.paper)
                     .appText(.fine)
@@ -562,8 +522,9 @@ private struct ProjectGeneralPane: View {
         }
     }
 
-    private var folders: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func folders(_ lines: [FolderLine]) -> some View {
+        let others = otherMachines(lines)
+        return VStack(alignment: .leading, spacing: 8) {
             ForEach(lines) { line in
                 // The buttons go under the folder when the pane has no room for them
                 // beside it, so the row never clips the sheet at its least width (#8920).
@@ -571,11 +532,11 @@ private struct ProjectGeneralPane: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         folderPlace(line)
                         Spacer(minLength: 8)
-                        folderButtons(line)
+                        folderButtons(line, of: lines.count)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) { folderPlace(line) }
-                        HStack(spacing: 10) { folderButtons(line) }
+                        HStack(spacing: 10) { folderButtons(line, of: lines.count) }
                     }
                 }
             }
@@ -583,15 +544,15 @@ private struct ProjectGeneralPane: View {
                 SheetNote(text: removeProblem, reservesSpace: false)
             }
             // The one machine picker (#5621).
-            let others = Set(otherMachines)
+            let offered = Set(others)
             MachinePicker(label: ProjectSettingsWords.addOnAnotherMachine, value: nil,
-                          placeholder: ProjectSettingsWords.addOnAnotherMachine, keep: { others.contains($0.id) }) { machine in
+                          placeholder: ProjectSettingsWords.addOnAnotherMachine, keep: { offered.contains($0.id) }) { machine in
                 if let machine { addFolder(on: machine) }
             }
             // No `.fixedSize()`: it truncates when the pane is narrow, so it never clips
             // the sheet at its least width (#8920).
-            .disabled(otherMachines.isEmpty)
-            .help(otherMachines.isEmpty ? ProjectSettingsWords.noOtherMachine
+            .disabled(others.isEmpty)
+            .help(others.isEmpty ? ProjectSettingsWords.noOtherMachine
                   : "Choose a folder of this project on another machine")
             if model.controlRequests == nil {
                 settingsNote(ProjectSettingsWords.noControlPlane)
@@ -638,7 +599,7 @@ private struct ProjectGeneralPane: View {
         let current = summary.folder.workingHours ?? .working
         return HoursWindowControls(current: current, whose: "the working") { chosen in
             guard let chosen, chosen != current else { return }
-            Task { await model.setWorkingHours(chosen.limits ? chosen : nil, for: summary.key) }
+            Task { model.settingsWrite(await model.setWorkingHours(chosen.limits ? chosen : nil, for: summary.key), into: writes) }
         }
         .disabled(model.hosts.isOffline(summary.host))
     }
@@ -648,7 +609,7 @@ private struct ProjectGeneralPane: View {
     private var prCostComment: some View {
         let current = summary.folder.prCostComment ?? .off
         return Picker("Cost on pull requests", selection: Binding(get: { current }, set: { chosen in
-            Task { await model.setPRCostComment(chosen, for: summary.key) }
+            Task { model.settingsWrite(await model.setPRCostComment(chosen, for: summary.key), into: writes) }
         })) {
             ForEach(PRCostComment.allCases, id: \.self) { choice in
                 Text(choice == .off ? "\(choice.words) (default)" : choice.words).tag(choice)
@@ -657,114 +618,6 @@ private struct ProjectGeneralPane: View {
         .labelsHidden()
         .fixedSize()
         .disabled(model.hosts.isOffline(summary.host))
-    }
-}
-
-/// Project Settings ▸ Autopilot (#5904, epic #5897): Off, Only high priority or On, with what it
-/// did last. Turning it on asks once. What is waiting is drawn here (#8211); the queue is Work ▸ Next.
-private struct ProjectAutopilotPane: View {
-    @Environment(AppModel.self) private var model
-    let summary: DaemonAPI.FolderSummary
-    let openLimits: () -> Void
-
-    @State private var status: DaemonAPI.AutopilotStatus?
-    /// The newest activity line (#8185), when the log has one.
-    @State private var latest: DaemonAPI.AutopilotLogEntry?
-    @State private var readAt: Date?
-    @State private var problem: String?
-    @State private var asking: DaemonAPI.AutopilotMode?
-
-    private var decision: String? {
-        guard let latest, let status else { return nil }
-        return WorkNext.latestDecision(latest, lastRun: status.mode == .off ? nil : status.lastRunAt)
-    }
-
-    private var offline: Bool { model.hosts.isOffline(summary.host) }
-    private var supported: Bool { model.host(summary.host, has: Capability.autopilot1) }
-    private var mode: DaemonAPI.AutopilotMode { status?.mode ?? .off }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsPaneTitle(title: AutopilotWords.title, note: writtenIn(summary, model: model))
-            if !supported {
-                settingsNote(AutopilotWords.tooOld)
-            } else {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                    settingsRow(AutopilotWords.title) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Picker(AutopilotWords.title, selection: Binding(get: { mode }, set: { choose($0) })) {
-                                ForEach(DaemonAPI.AutopilotMode.allCases, id: \.self) { each in
-                                    Text(AutopilotWords.title(of: each)).tag(each)
-                                }
-                            }
-                            .pickerStyle(.radioGroup)
-                            .labelsHidden()
-                            .disabled(offline || status == nil)
-                            HStack(spacing: 6) {
-                                Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary)))
-                                Text("·")
-                                Button(AutopilotWords.changeLimits, action: openLimits).paperLink()
-                            }
-                            .foregroundStyle(.secondary)
-                            if let problem {
-                                Text(problem).foregroundStyle(StateTint.attention.style(or: .secondary))
-                            } else if let status {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(mode == .off ? AutopilotWords.offLine : AutopilotWords.lastRunLine(status))
-                                    if let decision {
-                                        Text(decision).lineLimit(2)
-                                    }
-                                    if mode != .off {
-                                        ForEach(Array(WorkNext.statusLines(status).enumerated()), id: \.offset) { _, line in
-                                            Text(line).lineLimit(1)
-                                        }
-                                    }
-                                }
-                                .foregroundStyle(.secondary)
-                            }
-                            if let readAt { LastUpdateText(read: readAt) }
-                        }
-                    }
-                }
-                .appText(.supporting)
-            }
-        }
-        .task(id: summary.key) { await read() }
-        .heldAlert(AutopilotWords.askTitle,
-                   isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
-                   presenting: asking) { next in
-            Button(AutopilotWords.turnOn) { Task { await set(next) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text(AutopilotWords.askDetail)
-        }
-    }
-
-    private func choose(_ next: DaemonAPI.AutopilotMode) {
-        guard next != mode else { return }
-        if AutopilotWords.needsConfirm(from: mode, to: next) { asking = next } else { Task { await set(next) } }
-    }
-
-    private func read() async {
-        guard supported else { return }
-        do {
-            status = try await model.autopilotStatus(in: summary.key)
-            latest = (try? await model.autopilotLog(in: summary.key))?.entries.first
-            readAt = Date()
-            problem = nil
-        } catch {
-            problem = model.describe(error)
-        }
-    }
-
-    private func set(_ next: DaemonAPI.AutopilotMode) async {
-        do {
-            status = try await model.setAutopilot(next, in: summary.key)
-            readAt = Date()
-            problem = nil
-        } catch {
-            problem = model.describe(error)
-        }
     }
 }
 
@@ -805,7 +658,10 @@ private struct ProjectWorkAtOncePane: View {
 
     private var limits: HelperLimits { summary.folder.helperLimits ?? HelperLimits() }
     private var offline: Bool { model.hosts.isOffline(summary.host) }
-    private func save(_ limits: HelperLimits) async { await model.setHelperLimits(limits, for: summary.key) }
+    @Environment(\.settingsWriteNote) private var writes
+    private func save(_ limits: HelperLimits) async {
+        model.settingsWrite(await model.setHelperLimits(limits, for: summary.key), into: writes)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -832,7 +688,10 @@ private struct ProjectSessionsPane: View {
 
     private var limits: HelperLimits { summary.folder.helperLimits ?? HelperLimits() }
     private var offline: Bool { model.hosts.isOffline(summary.host) }
-    private func save(_ limits: HelperLimits) async { await model.setHelperLimits(limits, for: summary.key) }
+    @Environment(\.settingsWriteNote) private var writes
+    private func save(_ limits: HelperLimits) async {
+        model.settingsWrite(await model.setHelperLimits(limits, for: summary.key), into: writes)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -74,13 +74,14 @@ func (k *timelineKeep) put(conn, repo string, epics []githubmcp.TimelineEpic, no
 	if k.repos[repo] == nil {
 		k.repos[repo] = map[int]keptEpic{}
 	}
-	for _, e := range epics {
+	for index := range epics {
+		e := &epics[index]
 		k.drop(repo, e.Number)
 		if e.ClosedAt == "" {
 			continue
 		}
 		b, _ := json.Marshal(e)
-		k.repos[repo][e.Number] = keptEpic{epic: e, at: now, size: len(b)}
+		k.repos[repo][e.Number] = keptEpic{epic: *e, at: now, size: len(b)}
 		k.bytes += len(b)
 	}
 	for len(k.repos[repo]) > timelineKeptEpics {
@@ -105,8 +106,8 @@ func (k *timelineKeep) trim(conn, repo string, listed map[int]bool, now time.Tim
 		return
 	}
 	oldest := now.Add(-lineage.ForecastWindow).UTC().Format(time.RFC3339)
-	for n, e := range k.repos[repo] {
-		if !listed[n] || e.epic.ClosedAt < oldest {
+	for n := range k.repos[repo] {
+		if !listed[n] || k.repos[repo][n].epic.ClosedAt < oldest {
 			k.drop(repo, n)
 		}
 	}
@@ -136,8 +137,8 @@ func (k *timelineKeep) drop(repo string, number int) {
 // oldestKept is the number of the epic that closed first.
 func oldestKept(kept map[int]keptEpic) int {
 	first := 0
-	for n, e := range kept {
-		if first == 0 || e.epic.ClosedAt < kept[first].epic.ClosedAt {
+	for n := range kept {
+		if first == 0 || kept[n].epic.ClosedAt < kept[first].epic.ClosedAt {
 			first = n
 		}
 	}

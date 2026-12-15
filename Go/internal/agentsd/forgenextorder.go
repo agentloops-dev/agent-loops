@@ -306,7 +306,7 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	return order
 }
 
-func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlocked map[wire.LineageNode]bool) ([]wire.ForgeItem, map[wire.LineageNode]nextLane) {
+func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlocked map[wire.LineageNode]bool) ([]*nextVertex, map[wire.LineageNode]nextLane) {
 	vertices := d.nextGraph(candidates)
 	nextEffectiveKeys(vertices)
 	var lanes map[wire.LineageNode]nextLane
@@ -329,10 +329,5 @@ func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlo
 	for _, v := range vertices {
 		v.outside = v.outside || confirmedBlocked[v.item.Node]
 	}
-	ready := nextHeapOrder(vertices, true, nextMost)
-	items := make([]wire.ForgeItem, 0, len(ready))
-	for _, v := range ready {
-		items = append(items, v.item)
-	}
-	return items, lanes
+	return nextHeapOrder(vertices, true, nextMost), lanes
 }

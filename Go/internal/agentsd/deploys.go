@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/mod/semver"
+
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -221,7 +223,7 @@ func (d *Daemon) readDeploy(ctx context.Context, folder, key string) (wire.Guard
 	if run.HeadSHA != "" {
 		lines = append(lines, same("Commit: "+run.HeadSHA))
 	}
-	if versionTagPattern.MatchString(run.Branch) {
+	if isReleaseTag(run.Branch) {
 		lines = append(lines, d.deployCommitLines(ctx, w.repo, run.Branch)...)
 	}
 	return wire.GuardedChangeReading{Path: strings.TrimSpace(w.repo + " " + run.Branch), Digest: &digest, Lines: lines}, nil
@@ -243,8 +245,8 @@ func (d *Daemon) deployCommitLines(ctx context.Context, repo, tag string) []wire
 	}
 	prev := ""
 	for _, t := range tags {
-		if versionTagPattern.MatchString(t) && versionLess(versionOf(t), versionOf(tag)) &&
-			(prev == "" || versionLess(versionOf(prev), versionOf(t))) {
+		if isReleaseTag(t) && semver.Compare(t, tag) < 0 &&
+			(prev == "" || semver.Compare(prev, t) < 0) {
 			prev = t
 		}
 	}

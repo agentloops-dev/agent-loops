@@ -37,24 +37,50 @@ struct WorkShimmer: ViewModifier {
     }
 }
 
-/// An empty list in the middle: the page's glyph, the title ("No open issues"), one line under
-/// it, and the buttons where there are any (Clear filters; Try again and Settings ▸ Connectors).
+/// An empty page in the middle (#8767, design-system.md "States on every page"): the page's icon of 28, the title
+/// ("No open issues"), one line under it in the project's words, and at most one action (Clear filters, Try Again).
 struct WorkEmptyState: View {
     let symbol: String
     let title: String
     var line: String?
     var action: (title: String, run: () -> Void)?
-    /// A second button beside it (Settings ▸ Connectors, for a credential the forge refused).
-    var also: (title: String, run: () -> Void)?
 
     var body: some View {
-        ContentUnavailableView(title, icon: symbol, description: line.map { Text($0) }) {
-            HStack(spacing: 8) {
-                if let action { Button(action.title, action: action.run).buttonStyle(.paper) }
-                if let also { Button(also.title, action: also.run).buttonStyle(.paper) }
+        ContentUnavailableView {
+            Label {
+                Text(title)
+            } icon: {
+                Image(icon: symbol).glyph(size: 28).foregroundStyle(Paper.secondary)
             }
+        } description: {
+            line.map { Text($0) }
+        } actions: {
+            if let action { Button(action.title, action: action.run).buttonStyle(.paper) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A failed update with the last values kept (#8767): a failure banner that says what failed (the machine where there
+/// are several), the age of what stays on screen, and Try Again. The page keeps its rows; the rail has no badge for it.
+struct WorkUpdateFailedBanner<Actions: View>: View {
+    let title: String
+    let lines: [String]
+    /// When the values on screen were read; nil when nothing is on screen.
+    let read: Date?
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        if let read {
+            LastUpdateTimeline(read: read) { now in banner(now: now) }
+        } else {
+            banner(now: Date())
+        }
+    }
+
+    private func banner(now: Date) -> some View {
+        PaneBanner(tone: .failure, title, detail: WorkLook.failedUpdateDetail(lines, read: read, now: now), actions: actions)
+            .paneBannerInset()
     }
 }
 

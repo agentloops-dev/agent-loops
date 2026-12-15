@@ -41,12 +41,12 @@ struct WarmPoolsSection: View {
                 Text(title).appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
                 if let read = control.poolsReadAt { LastUpdateText(read: read) }
                 Spacer()
-                Button("New warm pool…") { editing = PoolEdit() }
+                Button("New Warm Pool…") { editing = PoolEdit() }
                     .buttonStyle(.paper)
                     .disabled(!provider.usable)
             }
             if pools.isEmpty {
-                Text("A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New machine takes one in seconds, and the pool makes another.")
+                Text("A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New Machine takes one in seconds, and the pool makes another.")
                     .appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

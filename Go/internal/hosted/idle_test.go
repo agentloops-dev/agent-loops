@@ -68,7 +68,7 @@ func idleService(t *testing.T, n int) (*Service, *countingStore, *clock, []strin
 	t.Cleanup(s.Stop)
 	var ids []string
 	for i := range n {
-		acc, _, err := s.accounts.make(context.Background(), gitHubSignIn(int64(1000 + i), "user"))
+		acc, _, err := s.accounts.make(context.Background(), gitHubSignIn(int64(1000+i), "user"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func idleService(t *testing.T, n int) (*Service, *countingStore, *clock, []strin
 // open asks an account's control plane for /readyz once, as a browser would.
 func open(t *testing.T, s *Service, id string) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "https://"+id+"."+domain+"/readyz", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+id+"."+domain+"/readyz", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {

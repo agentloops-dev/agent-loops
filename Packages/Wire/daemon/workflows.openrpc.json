@@ -82,6 +82,31 @@
       }
     },
     {
+      "name": "deploys/rerun",
+      "x-capability": "deploys.rerun/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/DeployRerunRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeDone"
+        }
+      }
+    },
+    {
       "name": "deploys/targets",
       "x-capability": "deploys.targets/1",
       "tags": [
@@ -181,31 +206,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/mcp.schema.json#/definitions/DocsSearch"
-        }
-      }
-    },
-    {
-      "name": "firstBuild/start",
-      "x-capability": "first-build/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/FirstBuildStartRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/UUID"
         }
       }
     },

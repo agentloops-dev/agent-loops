@@ -99,11 +99,11 @@ func wait(ctx context.Context, t time.Duration) error {
 // overtaken has the third part of a file wait until the fourth, sent after it, is there, and
 // the fourth until the third is on its way.
 func (l *partsLink) overtaken(ctx context.Context, offset int64) error {
-	for l.atOnce > 0 && (offset == 2*sendThereParts || offset == 3*sendThereParts) {
+	for l.atOnce > 0 && (offset == 2*testPart || offset == 3*testPart) {
 		l.mu.Lock()
 		passed := l.flying > 1
-		if offset == 2*sendThereParts {
-			passed = slices.Contains(l.ended, 3*sendThereParts)
+		if offset == 2*testPart {
+			passed = slices.Contains(l.ended, 3*testPart)
 		}
 		l.mu.Unlock()
 		if passed {
@@ -116,6 +116,11 @@ func (l *partsLink) overtaken(ctx context.Context, offset int64) error {
 	return nil
 }
 
+// testPart is the part size of partsMachines: what these tests check does not change with
+// it, and 4 MB parts as base64 JSON made each read here tens of megabytes for the race
+// detector, past a loaded shard's time (#9317).
+const testPart = 64 << 10
+
 func partsMachines(t *testing.T) (here, there *Daemon) {
 	t.Helper()
 	here, _ = start(t, t.TempDir())
@@ -123,6 +128,7 @@ func partsMachines(t *testing.T) (here, there *Daemon) {
 	there, _ = start(t, t.TempDir())
 	t.Cleanup(there.Shutdown)
 	here.partsQuick = time.Hour // a busy machine is not a full link
+	here.partsSize, there.partsSize = testPart, testPart
 	return here, there
 }
 
@@ -137,9 +143,9 @@ func outgoing(t *testing.T, d *Daemon, data []byte) wire.SendFile {
 	return wire.SendFile{ID: id, Size: int64(len(data))}
 }
 
-// partsData is eight parts of sendThereParts, and one that is not whole.
+// partsData is eight parts of testPart, and one that is not whole.
 func partsData() []byte {
-	data := make([]byte, 8*sendThereParts+12345)
+	data := make([]byte, 8*testPart+12345)
 	_, _ = rand.Read(data)
 	return data
 }
@@ -187,13 +193,13 @@ func TestAnUploadHasSeveralPartsInFlight(t *testing.T) {
 
 func TestAReadHasSeveralPartsInFlight(t *testing.T) {
 	t.Parallel()
-	for name, data := range map[string][]byte{"a last part": partsData(), "whole parts": partsData()[:8*sendPartSize],
-		"two": partsData()[:2*sendPartSize], "one": partsData()[:sendPartSize], "less": partsData()[:9], "none": {}} {
+	for name, data := range map[string][]byte{"a last part": partsData(), "whole parts": partsData()[:8*testPart],
+		"two": partsData()[:2*testPart], "one": partsData()[:testPart], "less": partsData()[:9], "none": {}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			here, there := partsMachines(t)
 			link := &partsLink{there: there, atOnce: sendPartsAtOnce}
-			if len(data) > 4*sendPartSize {
+			if len(data) > 4*testPart {
 				link.before = link.overtaken
 			}
 			here.SetControlAsk(link.ask)
@@ -206,11 +212,11 @@ func TestAReadHasSeveralPartsInFlight(t *testing.T) {
 			if left, _ := os.ReadDir(there.outgoingFolder()); len(left) != 0 {
 				t.Fatalf("left there: %v", left)
 			}
-			if link.most > sendPartsAtOnce || len(data) > 4*sendPartSize && link.most < 2 {
+			if link.most > sendPartsAtOnce || len(data) > 4*testPart && link.most < 2 {
 				t.Fatalf("%d parts in flight", link.most)
 			}
 			// The file goes with its last part, so no other part may be in flight then.
-			if last := link.ended[len(link.ended)-1]; !link.alone[last] || last+sendPartSize < file.Size {
+			if last := link.ended[len(link.ended)-1]; !link.alone[last] || last+testPart < file.Size {
 				t.Fatalf("the last part was not alone: %v", link.ended)
 			}
 		})
@@ -223,7 +229,7 @@ func TestAnOlderMachineGetsOnePartAtATime(t *testing.T) {
 	here, there := partsMachines(t)
 	// After the first part, the transfer needs three more parts to grow its window.
 	// A read needs one more because its last part always goes alone.
-	uploadData := make([]byte, 3*sendThereParts+1)
+	uploadData := make([]byte, 3*testPart+1)
 	_, _ = rand.Read(uploadData)
 	uploadLink := &partsLink{there: there}
 	here.SetControlAsk(uploadLink.ask)
@@ -232,11 +238,11 @@ func TestAnOlderMachineGetsOnePartAtATime(t *testing.T) {
 	if !bytes.Equal(uploaded(t, there, id), uploadData) {
 		t.Fatal("uploaded data differs from the source")
 	}
-	if want := []int64{0, sendThereParts, 2 * sendThereParts, 3 * sendThereParts}; uploadLink.most != 1 || !slices.Equal(uploadLink.ended, want) {
+	if want := []int64{0, testPart, 2 * testPart, 3 * testPart}; uploadLink.most != 1 || !slices.Equal(uploadLink.ended, want) {
 		t.Fatalf("upload had %d parts in flight and finished at offsets %v", uploadLink.most, uploadLink.ended)
 	}
 
-	readData := make([]byte, 4*sendPartSize+1)
+	readData := make([]byte, 4*testPart+1)
 	_, _ = rand.Read(readData)
 	readLink := &partsLink{there: there}
 	here.SetControlAsk(readLink.ask)
@@ -245,7 +251,7 @@ func TestAnOlderMachineGetsOnePartAtATime(t *testing.T) {
 	if !bytes.Equal(uploaded(t, here, read), readData) {
 		t.Fatal("read data differs from the source")
 	}
-	if want := []int64{0, sendPartSize, 2 * sendPartSize, 3 * sendPartSize, 4 * sendPartSize}; readLink.most != 1 || !slices.Equal(readLink.ended, want) {
+	if want := []int64{0, testPart, 2 * testPart, 3 * testPart, 4 * testPart}; readLink.most != 1 || !slices.Equal(readLink.ended, want) {
 		t.Fatalf("read had %d parts in flight and finished at offsets %v", readLink.most, readLink.ended)
 	}
 }
@@ -256,7 +262,7 @@ func TestALostPartEndsTheSend(t *testing.T) {
 	here, there := partsMachines(t)
 	data := partsData()
 	lose := func(ctx context.Context, offset int64) error {
-		if offset == 3*sendThereParts {
+		if offset == 3*testPart {
 			return errors.New("lost")
 		}
 		return wait(ctx, 30*time.Millisecond)
@@ -266,7 +272,7 @@ func TestALostPartEndsTheSend(t *testing.T) {
 	if _, err := here.uploadThere(personSending, "devbox", outgoing(t, here, data).ID, nil); err == nil || !strings.Contains(err.Error(), "lost") {
 		t.Fatal(err)
 	}
-	if link.flying != 0 || slices.Contains(link.ended, 8*sendThereParts) {
+	if link.flying != 0 || slices.Contains(link.ended, 8*testPart) {
 		t.Fatalf("%d in flight, after %v", link.flying, link.ended)
 	}
 	id := store.NewUUID()
@@ -287,7 +293,7 @@ func TestAHostThatStopsWaitsForNoPart(t *testing.T) {
 	here, there := partsMachines(t)
 	held := make(chan struct{}, sendPartsAtOnce)
 	link := &partsLink{there: there, atOnce: sendPartsAtOnce, before: func(ctx context.Context, offset int64) error {
-		if offset < 4*sendThereParts {
+		if offset < 4*testPart {
 			return nil
 		}
 		held <- struct{}{}

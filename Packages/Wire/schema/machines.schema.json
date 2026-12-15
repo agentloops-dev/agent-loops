@@ -177,6 +177,10 @@
         "options": {
           "$ref": "core.schema.json#/definitions/JSONValue"
         },
+        "inventoryConfirmed": {
+          "description": "True after a successful, current provider inventory list. False during startup or after a list failure. Absent from older control planes.",
+          "type": "boolean"
+        },
         "workspaces": {
           "type": "array",
           "items": {
@@ -411,6 +415,11 @@
         "os": {
           "type": "string",
           "description": "Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches."
+        },
+        "excludeMachines": {
+          "type": "array",
+          "description": "Machine IDs already tried for this start.",
+          "items": { "$ref": "#/definitions/MachineRef" }
         }
       },
       "required": [
@@ -904,6 +913,13 @@
         },
         "loadPerCore5": {
           "type": "number"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CapacityReason"
+          },
+          "maxItems": 3
         }
       },
       "required": [
@@ -1837,41 +1853,6 @@
       ],
       "additionalProperties": false
     },
-    "FirstBuildStartRequest": {
-      "type": "object",
-      "description": "firstBuild/start (#5056, spec 5048 section 7): the newcomer's idea, as typed, the starter the plan page shows, and the runtime its first task set up. The host makes the folder ~/.agents/first-build when it is not there, writes the first prompt itself, so every client sends the same, and labels the session first-build. It answers with the session's id. While a first-build session that is not archived is there, it refuses with firstBuildRunning, with that session's id as the data, unless another is true (New App…, #5132).",
-      "properties": {
-        "idea": {
-          "type": "string",
-          "description": "The person's words, as typed. Not empty."
-        },
-        "starter": {
-          "$ref": "#/definitions/FirstBuildStarter"
-        },
-        "runtimeID": {
-          "type": "string",
-          "description": "The runtime that the plan page's first task set up, as agents/start takes it."
-        },
-        "another": {
-          "type": "boolean",
-          "description": "New App… (#5132): start one more first build, also while a first-build session is there. Absent or false keeps the newcomer's rule: refuse with firstBuildRunning."
-        }
-      },
-      "required": [
-        "idea",
-        "starter",
-        "runtimeID"
-      ],
-      "additionalProperties": false
-    },
-    "FirstBuildStarter": {
-      "type": "string",
-      "description": "The starter that a first build begins from (#5048): iphone-app is agentloops-dev/iphone-app-starter, web-service is agentloops-dev/web-service-starter, as make_app_repository names them.",
-      "enum": [
-        "iphone-app",
-        "web-service"
-      ]
-    },
     "FleetBoard": {
       "type": "object",
       "description": "console/fleet's answer (#1804): every machine on the control plane, for an admin.",
@@ -2254,6 +2235,17 @@
         "arm64",
         "amd64"
       ]
+    },
+    "MachineAutopilotLeadStart": {
+      "type": "object",
+      "description": "Start an Autopilot lead in a folder of the project on the destination machine.",
+      "properties": {
+        "host": { "type": "string" },
+        "project": { "type": "string" },
+        "start": { "$ref": "sessions.schema.json#/definitions/StartRequest" }
+      },
+      "required": ["host", "project", "start"],
+      "additionalProperties": false
     },
     "MachineClient": {
       "type": "object",
@@ -3476,6 +3468,309 @@
       ],
       "additionalProperties": false
     },
+    "MachineMapAccepted": {
+      "type": "object",
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accepted"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapActivity": {
+      "type": "object",
+      "properties": {
+        "observedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "working": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "integer"
+        },
+        "activeTools": {
+          "type": "integer"
+        },
+        "buildLeases": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "observedAt"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapControl": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapCoverage": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "partial",
+        "unavailable"
+      ]
+    },
+    "MachineMapDestination": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "hostname",
+            "ip"
+          ]
+        },
+        "address": {
+          "type": "string"
+        },
+        "calls": {
+          "type": "integer"
+        },
+        "sentBytes": {
+          "type": "integer"
+        },
+        "receivedBytes": {
+          "type": "integer"
+        },
+        "socketObserved": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "address"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapOther": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "integer"
+        },
+        "sentBytes": {
+          "type": "integer"
+        },
+        "receivedBytes": {
+          "type": "integer"
+        },
+        "socketObserved": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineMapPage": {
+      "type": "object",
+      "properties": {
+        "asOf": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "unchanged": {
+          "type": "boolean"
+        },
+        "control": {
+          "$ref": "machines.schema.json#/definitions/MachineMapControl"
+        },
+        "machines": {
+          "type": "array",
+          "items": {
+            "$ref": "machines.schema.json#/definitions/MachineMapRow"
+          },
+          "maxItems": 25
+        },
+        "clients": {
+          "type": "array",
+          "items": {
+            "$ref": "machines.schema.json#/definitions/ClientRecord"
+          },
+          "maxItems": 25
+        },
+        "nextMachineCursor": {
+          "type": "string"
+        },
+        "nextClientCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "asOf",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapQuery": {
+      "type": "object",
+      "properties": {
+        "filters": {
+          "$ref": "org.schema.json#/definitions/MachineListQuery"
+        },
+        "machineCursor": {
+          "type": "string"
+        },
+        "clientCursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "ifRevision": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineMapReport": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "intervalStart": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "intervalEnd": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "elapsedMs": {
+          "type": "integer"
+        },
+        "activity": {
+          "$ref": "machines.schema.json#/definitions/MachineMapActivity"
+        },
+        "traffic": {
+          "$ref": "machines.schema.json#/definitions/MachineMapTraffic"
+        }
+      },
+      "required": [
+        "seq",
+        "intervalStart",
+        "intervalEnd",
+        "elapsedMs"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapReportState": {
+      "type": "string",
+      "enum": [
+        "current",
+        "stale",
+        "expired",
+        "waiting",
+        "unsupported",
+        "offline",
+        "cacheLimit",
+        "unavailable"
+      ]
+    },
+    "MachineMapRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "machines.schema.json#/definitions/MachineRef"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "lastSeen": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "capacity": {
+          "$ref": "machines.schema.json#/definitions/CapacityLevel"
+        },
+        "capacityAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "loadPerCore5": {
+          "type": "number"
+        },
+        "capacityReasons": {
+          "type": "array",
+          "items": {
+            "$ref": "machines.schema.json#/definitions/CapacityReason"
+          }
+        },
+        "receivedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "report": {
+          "$ref": "machines.schema.json#/definitions/MachineMapReport"
+        },
+        "reportState": {
+          "$ref": "machines.schema.json#/definitions/MachineMapReportState"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state",
+        "reportState"
+      ],
+      "additionalProperties": false
+    },
+    "MachineMapTraffic": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "$ref": "machines.schema.json#/definitions/MachineMapCoverage"
+        },
+        "bytes": {
+          "$ref": "machines.schema.json#/definitions/MachineMapCoverage"
+        },
+        "sockets": {
+          "$ref": "machines.schema.json#/definitions/MachineMapCoverage"
+        },
+        "destinations": {
+          "type": "array",
+          "items": {
+            "$ref": "machines.schema.json#/definitions/MachineMapDestination"
+          },
+          "maxItems": 32
+        },
+        "other": {
+          "$ref": "machines.schema.json#/definitions/MachineMapOther"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "calls",
+        "bytes",
+        "sockets",
+        "destinations",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
     "MachineMessagesError": {
       "type": "object",
       "description": "A connector of messages/conversationsAll (#5571) that failed or did not answer in time, with its machine.",
@@ -3532,6 +3827,11 @@
       "type": "object",
       "description": "One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). \"failed\" and words it does not know are neither.",
       "properties": {
+        "by": {
+          "type": "string",
+          "enum": ["person"],
+          "description": "Person when a stop came from a client. Omitted for other power changes."
+        },
         "key": {
           "type": "integer",
           "description": "The change's key. It only grows, also across a restart of the control plane."
@@ -3944,6 +4244,10 @@
           "type": "array",
           "description": "The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.",
           "items": {"type": "string"}
+        },
+        "runtimesProblem": {
+          "type": "string",
+          "description": "Why a machine must not install the default runtimes: a Mac of the person is online but did not answer with its runtime set. The host fails the runtimes step with these words, and Try Again asks the Mac again."
         }
       },
       "required": [
@@ -7245,10 +7549,14 @@
     },
     "WarmPoolClaim": {
       "type": "object",
-      "description": "pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine.",
+      "description": "pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine with the selected pool’s projects.",
       "properties": {
         "provider": {
           "type": "string"
+        },
+        "pool": {
+          "type": "string",
+          "description": "The pool whose saved projects the person saw."
         },
         "size": {
           "type": "string"

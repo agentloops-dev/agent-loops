@@ -61,6 +61,36 @@ func (p *Providers) startSessionOn(fromName, agent string, params json.RawMessag
 	return nil, fail(CodeHostOffline, "%s is offline.", name)
 }
 
+// startAutopilotLeadOn relays a start only while the destination is online.
+func (p *Providers) startAutopilotLeadOn(from string, params json.RawMessage, caller Caller, deliver *wire.LockDelivery) (any, error) {
+	var request wire.MachineAutopilotLeadStart
+	if err := requireParams(params, &request, "MachineAutopilotLeadStart", "host", "project", "start"); err != nil {
+		return nil, err
+	}
+	if !p.inProject(from, request.Project) || !p.inProject(request.Host, request.Project) {
+		return nil, fail(wire.FailureNoSuchFolder, "Both machines must have a folder in the project.")
+	}
+	method := wire.CallAgentsStartAutopilotLead.Name
+	if deliver != nil && deliver.Method != method {
+		return nil, invalid("The signed request is not the lead start.")
+	}
+	if !p.router.Online(request.Host) {
+		return nil, fail(CodeHostOffline, "%s is offline.", request.Host)
+	}
+	reply := p.deliverPeer(deliver, method, rawOf(request), caller, request.Host, time.Minute)
+	if reply == nil {
+		return nil, fail(CodeInternalError, "%s did not answer the lead start.", request.Host)
+	}
+	if reply.Error != nil {
+		return nil, reply.Error
+	}
+	var out wire.WorkStartLead
+	if json.Unmarshal(reply.Result, &out) != nil {
+		return nil, fail(CodeInternalError, "%s's answer could not be read.", request.Host)
+	}
+	return out, nil
+}
+
 // sessionCall is machines/sessionCall (#2927): an agent on fromName reads, messages, stops
 // or archives a session it started on another machine, or asks how it stands. It goes as
 // that machine's agents/fromStarter, which answers only the agent that started it; from

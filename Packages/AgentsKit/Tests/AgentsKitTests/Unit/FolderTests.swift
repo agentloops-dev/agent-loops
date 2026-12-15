@@ -74,4 +74,21 @@ struct FolderTests {
                           as: UTF8.self)
         #expect(!text.contains("archivedAt"))
     }
+
+    /// #9501: Status reads Autopilot's mode from the record each folders/changed carries, so it
+    /// is never a stale read: absent is off, and a project is its first folder that has it on.
+    @Test func autopilotModeIsTheRecords() throws {
+        func folder(_ json: String) throws -> Folder {
+            try StoreCoding.decoder.decode(Folder.self, from: Data(json.utf8))
+        }
+        let off = try folder(#"{"folder":"file:///p/a/","addedAt":"2026-12-01T00:00:00.000Z"}"#)
+        let high = try folder(#"{"folder":"file:///p/b/","addedAt":"2026-12-01T00:00:00.000Z","autopilot":{"mode":"high","setBy":"x","setAt":"2026-12-01T00:00:00Z"}}"#)
+        let odd = try folder(#"{"folder":"file:///p/c/","addedAt":"2026-12-01T00:00:00.000Z","autopilot":{"mode":"sometimes"}}"#)
+        #expect(off.autopilotMode == .off)
+        #expect(high.autopilotMode == .high)
+        #expect(odd.autopilotMode == .off)
+        #expect(DaemonAPI.AutopilotMode.of([off, high]) == .high)
+        #expect(DaemonAPI.AutopilotMode.of([off, odd]) == .off)
+        #expect(DaemonAPI.AutopilotMode.of([]) == .off)
+    }
 }

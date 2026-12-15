@@ -136,7 +136,7 @@ func (d *Daemon) ensureReadyMadeUserWorkflowsLocked() {
 	set := d.readyMadeLocked(home)
 	madeSkills := madeReadyMadeSkills(home)
 	for _, id := range set.skillIDs() {
-		if slices.Contains(retiredReadyMade, id) {
+		if id == retiredNewAppSkill || slices.Contains(retiredReadyMade, id) {
 			continue
 		}
 		ensureReadyMadeSkill(home, id, set.Skills[id], madeSkills[id])
@@ -146,7 +146,7 @@ func (d *Daemon) ensureReadyMadeUserWorkflowsLocked() {
 		retireReadyMade(home, id, made[id], madeSkills[id])
 	}
 	for _, id := range set.ids() {
-		if wasRemoved[id] || slices.Contains(retiredReadyMade, id) {
+		if wasRemoved[id] || id == retiredNewAppSkill || slices.Contains(retiredReadyMade, id) {
 			continue
 		}
 		_, skill := set.text(id)
@@ -192,6 +192,10 @@ func retireReadyMade(home, id, madeDigest, madeSkillDigest string) {
 			}
 		}
 	}
+	retireReadyMadeSkill(home, id, madeSkillDigest, earlierReadyMadeSkills[id])
+}
+
+func retireReadyMadeSkill(home, id, madeDigest string, knownDigests map[string]bool) {
 	dir := filepath.Join(home, ".agents", "skills", id)
 	if !ownFolders(home, filepath.Join(".agents", "skills", id)) {
 		return
@@ -205,7 +209,7 @@ func retireReadyMade(home, id, madeDigest, madeSkillDigest string) {
 	if err != nil {
 		return
 	}
-	if have := readyMadeSkillDigest(string(old)); have != madeSkillDigest && !earlierReadyMadeSkills[id][have] {
+	if have := readyMadeSkillDigest(string(old)); have != madeDigest && !knownDigests[have] {
 		return // the person's own edit
 	}
 	if os.Remove(path) == nil {

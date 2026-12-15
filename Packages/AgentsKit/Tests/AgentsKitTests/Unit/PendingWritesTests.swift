@@ -34,6 +34,24 @@ struct PendingWritesTests {
         #expect(model.agent(held.id)?.state == .archived)
     }
 
+    @Test func unreadShowsAtOnceAndRollsBackAfterARefusal() async {
+        let model = AgentsModel()
+        var held = agent(state: .finished)
+        held.isUnread = false
+        model.upsert(held)
+
+        let sent = await model.optimistically(.unread(true), on: held.id) {
+            #expect(model.agent(held.id)?.isUnread == true)
+            model.upsert(held)
+            #expect(model.agent(held.id)?.isUnread == true)
+            return false
+        }
+
+        #expect(!sent)
+        #expect(model.agent(held.id)?.isUnread == false)
+        #expect(!model.hasPendingWrite(on: held.id))
+    }
+
     /// Start now (#5156) draws a queued session as starting, and a refusal (its folder's
     /// total is full) puts it back in the queue.
     @Test func startNowDrawsStartingAndARefusalPutsItBack() {

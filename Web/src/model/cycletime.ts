@@ -127,6 +127,12 @@ export function cycleTimeChart(history: CycleTimeHistory, range: UsageRange,
 
 export const cycleTimeHeadline = "Median cycle time";
 
+/** The headline figure: the picked bar's median, the range's, or "—" when nothing landed (#9497). */
+export function headlineWords(chart: CycleTimeChart, bar: { value: number } | null): string {
+  if (bar) return durationWords(bar.value);
+  return chart.count === 0 ? "—" : durationWords(chart.median);
+}
+
 const durationNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 export function durationWords(seconds: number): string {

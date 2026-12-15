@@ -12,23 +12,22 @@ export function unhex(text: string): Uint8Array {
 }
 
 export function base64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
+  return bytes.toBase64();
 }
 
 export function base64url(bytes: Uint8Array): string {
-  return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return bytes.toBase64({ alphabet: "base64url", omitPadding: true });
+}
+
+export function fromBase64(text: string, alphabet: "base64" | "base64url" = "base64"): Uint8Array<ArrayBuffer> {
+  return Uint8Array.fromBase64(text, { alphabet });
 }
 
 /** Null for text that isn't base64url. */
 export function fromBase64url(text: string): Uint8Array | null {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) return null;
-  let padded = text.replace(/-/g, "+").replace(/_/g, "/");
-  while (padded.length % 4 !== 0) padded += "=";
   try {
-    const binary = atob(padded);
-    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return fromBase64(text, "base64url");
   } catch {
     return null;
   }

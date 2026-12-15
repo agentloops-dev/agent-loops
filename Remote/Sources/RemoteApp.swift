@@ -139,6 +139,7 @@ struct RemoteApp: App {
                     Task { await old.stop() }
                 }
         }
+        .commands { RemotePadCommands() }
         // The widget kept true with the app shut and no push coming (#1046).
         .backgroundTask(.appRefresh(RemoteModel.widgetRefreshTask)) { [model] in
             RemoteModel.scheduleWidgetRefresh()
@@ -200,16 +201,13 @@ struct RemoteView: View {
 
     /// What is open over the folder, in the order each was opened from the one before:
     /// a pinned page, a workflow, a conversation. The first is the detail's own page, the
-    /// one the sidebar lights; the rest are pushed over it. With none, a new session in the
-    /// folder when one was asked for (#366), else nothing (#2090).
+    /// one the sidebar lights; the rest are pushed over it. A folder pick opens New Session.
     private var routes: [RemoteRoute] {
-        let open = [model.openArchive.map(RemoteRoute.archive),
-                    model.openPin.map(RemoteRoute.page),
+        let open = [model.openPin.map(RemoteRoute.page),
                     model.openWorkflow.map(RemoteRoute.workflow), model.selection.map(RemoteRoute.agent),
                     model.openReview.map(RemoteRoute.review)]
             .compactMap { $0 }
-        // A folder with nothing open over it starts a session (#366): its New session row (#375).
-        // Only when asked for: leaving a session does not open one (#2090).
+        // An explicit folder pick opens its New Session page (#375).
         if open.isEmpty, model.selectedFolder != nil, model.composing { return [.start] }
         return open
     }
@@ -219,7 +217,6 @@ struct RemoteView: View {
                 set: { more in
                     guard let root = routes.first else { return }
                     let all = [root] + more
-                    model.openArchive = all.lazy.compactMap(\.archiveKind).first
                     model.openPin = all.lazy.compactMap(\.pinPath).first
                     model.openWorkflow = all.lazy.compactMap(\.workflowID).first
                     model.selection = all.compactMap(\.agentID).last
@@ -236,30 +233,25 @@ struct RemoteView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            RemoteSidebar()
-        } detail: {
-            NavigationStack(path: pushed) {
-                Group {
-                    if let root = routes.first {
-                        page(root)
-                    } else if let activity = model.openActivity {
-                        activityPage(activity)
-                    } else {
-                        NothingPickedPage().paperGround()
-                    }
-                }
-                .navigationDestination(for: RemoteRoute.self) { page($0) }
+        // The iPhone and compact iPad use tabs. A regular-width iPad uses the rail,
+        // the section's list, the chat and the inspector (#9240).
+        Group {
+            // No project (#9241): All Projects, or a new pairing with several projects and none
+            // picked yet. Projects, Machines and Status until a project is picked.
+            if model.showsNoProject {
+                RemoteNoProjectView()
+            } else if sizeClass == .compact {
+                RemotePhoneTabs { split }
+            } else {
+                RemotePadColumns { detail }
             }
-            // The detail's own page changes with the pick, so nothing pushed over the
-            // last one is left on top of the next (#226).
-            .id(model.sidebarItem)
         }
-        .navigationSplitViewStyle(.balanced)
         // One project at a time (#8961): its ID on each call once the folders say which.
-        .task(id: model.shownProject?.stored) { await model.projectChanged() }
+        .task(id: model.featuredProject?.stored) { await model.projectChanged() }
+        .onChange(of: model.shownWorkProject, initial: true) { model.syncWorkProject() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
+        .environment(\.usesPadMenu, sizeClass == .regular)
         // A label's chip, in a card or the chat, filters the sidebar by it (#3898). The
         // chat stays open; on a phone, Back shows the list it filtered.
         .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { model.sidebarSearch = $0 })
@@ -268,15 +260,18 @@ struct RemoteView: View {
         .modifier(PhoneFolderCover())
         // Something picked, here or from a banner, a widget or a start, is shown; back to
         // the list on a phone puts it down, so the same row opens it again.
-        // Nothing left to show, as after Archive: back to the list it came from (#2090).
-        .onChange(of: model.sidebarItem) { _, item in
+        .onChange(of: model.sidebarItem, initial: true) { _, item in
             model.startPagesMoved()
             if item != nil {
                 compactColumn = .detail
-            } else if sizeClass == .compact, model.openActivity == nil {
+            } else if sizeClass == .compact, model.defaultNewSessionFolder == nil {
                 compactColumn = .sidebar
             }
         }
+        .onChange(of: model.featuredProject, initial: true) { _, _ in
+            if sizeClass == .compact, model.defaultNewSessionFolder != nil { compactColumn = .detail }
+        }
+        .onChange(of: model.defaultNewSessionFolder) { model.startPagesMoved() }
         .onChange(of: compactColumn) { _, column in
             if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
         }
@@ -312,21 +307,22 @@ struct RemoteView: View {
         }
         // New Machine (#4634): the defaults chosen, Make to confirm; a refused make opens it again.
         .sheet(item: Binding(get: { model.newMachineAsk }, set: { model.newMachineAsk = $0 })) { ask in
-            NavigationStack {
-                NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
-                                problem: ask.problem, load: { await model.newMachineForm($0) }) { draft in
-                    model.makeMachine(draft)
-                    return nil
-                }
+            // A PaperSheet with its own bar (#9234): Cancel top left, Create machine top right.
+            NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
+                            problem: ask.problem, choices: .init(loadProjects: { await model.machineProjects() }),
+                            defaultProject: model.showsNoProject ? nil : ProjectPick.wireProject(model.shownProject),
+                            showsMachineOptions: false, load: { await model.newMachineForm($0) }) { draft in
+                model.makeMachine(draft)
+                return nil
             }
             // A refused make's ask is new: a sheet of its own, with its reason and choices.
             .id(ask.id)
         }
         // Delete from a session's menu (#398), asked here: the menu is gone by now.
-        .confirmationDialog(DeletionWords.confirmTitle(model.askingToDelete?.title),
-                            isPresented: Binding(get: { model.askingToDelete != nil },
-                                                 set: { if !$0 { model.askingToDelete = nil } }),
-                            titleVisibility: .visible, presenting: model.askingToDelete) { agent in
+        .heldAlert(DeletionWords.confirmTitle(model.askingToDelete?.title),
+                   isPresented: Binding(get: { model.askingToDelete != nil },
+                                        set: { if !$0 { model.askingToDelete = nil } }),
+                   presenting: model.askingToDelete) { agent in
             Button("Delete", role: .destructive) { Task { await model.delete(agent.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { agent in
@@ -345,6 +341,45 @@ struct RemoteView: View {
         } message: { _ in
             Text("An empty title gives the session the runtime's name again.")
         }
+    }
+
+    /// The sidebar and what it picked (#226). On a phone it collapses to the list, and a pick is
+    /// pushed over it; no tab bar is drawn over a pushed page (#9124).
+    private var split: some View {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+            RemoteSidebar()
+        } detail: {
+            detail
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    /// What the list picked, with what was opened from it pushed over it: the split view's
+    /// detail on a phone, the chat's column on an iPad (#9240).
+    private var detail: some View {
+        NavigationStack(path: pushed) {
+            Group {
+                if let root = routes.first {
+                    page(root)
+                } else if let activity = model.openActivity {
+                    activityPage(activity)
+                } else if let key = model.defaultNewSessionFolder {
+                    StartAgentView(key: key).id(key).paperGround()
+                } else {
+                    Color.clear.paperGround()
+                }
+            }
+            // The collapsed split view keeps its empty detail too: the tab bar hides only
+            // when the detail has a page on screen (#9239).
+            .toolbar(sizeClass == .compact && compactColumn == .detail ? .hidden : .automatic,
+                     for: .tabBar)
+            .navigationDestination(for: RemoteRoute.self) {
+                page($0).toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
+            }
+        }
+        // The detail's own page changes with the pick, so nothing pushed over the
+        // last one is left on top of the next (#226).
+        .id(model.sidebarItem)
     }
 
     /// A page of the folder, with the way to the folder's own shell (#418) on it:
@@ -385,18 +420,10 @@ struct RemoteView: View {
         switch route {
         case .agent:
             RemoteChatView().paperGround()
-        case .workflow(let id): WorkflowPage(workflowID: id).paperGround()
+        case .workflow(let id): WorkflowPage(workflowID: id).id(id).paperGround()
         case .review(let id):
             if let summary = model.selectedSummary {
                 RemoteReviewDestination(id: id, folder: summary.key).paperGround()
-            }
-        case .archive(.sessions):
-            if let summary = model.selectedSummary {
-                ArchivedSessionsPage(folder: summary.key).paperGround()
-            }
-        case .archive(.workflows):
-            if let summary = model.selectedSummary {
-                ArchivedWorkflowsPage(folder: summary.key).paperGround()
             }
         case .start:
             if let key = model.selectedKey {
@@ -421,7 +448,7 @@ struct RemoteView: View {
                                    },
                                    startAgent: { start in
                                        guard let key = model.work.folder(folder)?.key else {
-                                           return "This folder isn’t one the phone knows."
+                                           return "This folder is not one the phone knows."
                                        }
                                        return model.offerStart(start, in: key)
                                    },
@@ -440,34 +467,59 @@ struct RemoteView: View {
         }
     }
 
-    @ViewBuilder
     private func activityPage(_ item: SidebarItem) -> some View {
+        RemoteActivityPage(item: item)
+    }
+}
+
+/// One of the pages about all the work (#226): Work, Status's and Reports' pages, a machine.
+/// The split view's detail draws it, and so do the iPhone's tabs, each in its own stack (#9239).
+struct RemoteActivityPage: View {
+    @Environment(RemoteModel.self) private var model
+    let item: SidebarItem
+
+    var body: some View {
         switch item {
-        case .events: EventsListView().staleBanner().paperGround()
+        case .events:
+            EventsListView().id(model.shownProject).staleBanner().paperGround()
+        case .autopilotStatus:
+            RemoteAutopilotStatus().id(model.shownProject)
+        case .projectConnectorsStatus:
+            RemoteStatusConnectors(personal: false).id(model.shownProject)
+        case .personalConnectorsStatus:
+            RemoteStatusConnectors(personal: true)
         // Resources are a section of This Mac's page (#4027).
         case .resources: RemoteMachinePage(host: .mac).staleBanner().paperGround()
         case .runtimes: RuntimesView().paperGround()
         case .secretsStatus: RemoteStatusSecretsPage(kind: .secrets).staleBanner().paperGround()
         case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()
         case .environmentStatus: RemoteEnvironmentPage().staleBanner().paperGround()
-        case .machine(let host): RemoteMachinePage(host: host).staleBanner().paperGround()
-        case .achievements: RemoteAchievementsPage().paperGround()
-        case .velocity: RemoteVelocityPage().paperGround()
-        case .cycletime: RemoteCycleTimePage().paperGround()
-        case .spending:
-            ScrollView {
-                UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.work.costStateReadAt,
-                                   loadSpend: { await model.usageSpend($0) },
-                                   projectName: { model.projectNames.name(of: $0) ?? $0 })
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+        case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
+        case .achievements, .velocity, .cycletime:
+            if let project = ProjectPick.wireProject(model.featuredProject), let name = model.shownProjectName {
+                RemoteProjectReportPage(item: item, project: project, name: name).id(project)
+            } else {
+                PageEmpty("Choose a project", icon: "folder", line: "Reports show one project at a time.")
             }
-            .staleBanner()
-            .paperGround()
-            .navigationTitle("Cost")
-            .toolbarTitleDisplayMode(.inline)
-        case .work: WorkView(model: model).staleBanner().paperGround()
-        // Tokens, Time and connectors are Mac + web (#2798): nothing opens them here.
+        case .spending:
+            if let project = model.shownProject, let name = model.shownProjectName, !model.showsNoProject {
+                RemoteProjectCostPage(project: project, name: name).id(project)
+            } else {
+                NothingPickedPage()
+            }
+        case .work:
+            if model.hasWorkProject {
+                WorkView(model: model).id(model.workLists.project?.id).staleBanner().paperGround()
+            }
+        case .projectArtifact(let project, let ref, let name):
+            if project == ProjectPick.wireProject(model.featuredProject) {
+                RemoteArtifactPage(project: project, ref: ref, name: name).id(item)
+            } else {
+                NothingPickedPage().paperGround()
+            }
+        case .docs: RemoteWorkTeamPage(row: .docs)
+        case .messages: RemoteWorkTeamPage(row: .messages)
+        // Tokens and Time are tabs within Cost.
         default: NothingPickedPage()
         }
     }
@@ -481,19 +533,11 @@ enum RemoteRoute: Hashable {
     case start
     /// One of the folder's pinned pages (#159), by its path in the folder.
     case page(String)
-    /// One of the folder's archive pages (#495, #4448), from its Archived Sessions or
-    /// Archived Workflows row in the sidebar.
-    case archive(ArchiveKind)
     /// A change waiting for an OK, on its Review page (#1472), by its `Approval.id`.
     case review(String)
 
     var reviewID: String? {
         if case .review(let id) = self { return id }
-        return nil
-    }
-
-    var archiveKind: ArchiveKind? {
-        if case .archive(let kind) = self { return kind }
         return nil
     }
 
@@ -564,45 +608,10 @@ private struct RuntimeSignInAsk: ViewModifier {
     }
 }
 
-/// The detail with nothing picked (#2090): the Achievements page (#4116), as the Mac's window
-/// and the web page have it. Leaving a session comes here on an iPad, and never to New session.
+/// The Achievements page used by the activity fallbacks.
 struct NothingPickedPage: View {
     var body: some View {
         RemoteAchievementsPage()
-    }
-}
-
-/// Velocity (#4758): the window's bars (`VelocityChartsSection`), from the Mac's host, read on
-/// open and again on `multiplier/changed`. Full width on a phone, the detail column on an iPad.
-struct RemoteVelocityPage: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        ScrollView {
-            VelocityChartsSection(load: { await model.velocityHistory() }, refresh: model.work.multiplier)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(sizeClass == .compact ? 16 : 24)
-        }
-        .staleBanner()
-        .navigationTitle("Velocity")
-        .toolbarTitleDisplayMode(.inline)
-    }
-}
-
-struct RemoteCycleTimePage: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        ScrollView {
-            CycleTimeChartsSection(load: { await model.cycleTimeHistory() }, refresh: model.work.multiplier)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(sizeClass == .compact ? 16 : 24)
-        }
-        .staleBanner()
-        .navigationTitle("Cycle time")
-        .toolbarTitleDisplayMode(.inline)
     }
 }
 

@@ -68,7 +68,7 @@ public enum MachineScriptWords {
         standing == .changed || standing == .notSent || standing == .failed
     }
 
-    /// Whether Run Again is there: it ran there, and runs now no more.
+    /// Whether Re-run is there: it ran there, and runs now no more.
     public static func canRunAgain(_ standing: Standing) -> Bool {
         standing == .same || standing == .changed || standing == .failed
     }

@@ -29,6 +29,30 @@ struct MessagesListTests {
         #expect(MessagesList.sources(lists) == ["email", "slack"])
     }
 
+    /// A long read keeps at most `most` pages (#9470): one more page drops the oldest page of each machine.
+    @Test func aPageAfterTheMostKeptDropsTheOldest() {
+        func page(_ n: Int) -> DaemonAPI.MessagesConversationsAll {
+            .init(conversations: [.init(machine: Self.mac, machineName: "alex-mac", conversation: Self.item("slack", "m\(n)", at: 100)),
+                                  .init(machine: Self.box, machineName: "Box", conversation: Self.item("slack", "b\(n)a", at: 100)),
+                                  .init(machine: Self.box, machineName: "Box", conversation: Self.item("slack", "b\(n)b", at: 100))],
+                  errors: [], unreached: [], cursor: "next")
+        }
+        var pages = MessagesList.Pages(most: 2)
+        var lists = MessagesList.hostConversations(page(1), thisMac: Self.mac)
+        pages.first(lists)
+        for n in 2...4 {
+            let before = lists
+            lists = pages.added(MessagesList.hostConversations(page(n), into: before, thisMac: Self.mac), to: before)
+        }
+        #expect(pages.sizes.count == 2)
+        #expect(lists.first { $0.host == Self.mac }?.conversations.map(\.conversation.id) == ["m3", "m4"])
+        #expect(lists.first { $0.host == Self.box }?.conversations.map(\.conversation.id) == ["b3a", "b3b", "b4a", "b4b"])
+        // A new first read starts again from one page.
+        pages.first(lists)
+        #expect(pages.sizes == [[Self.mac: 2, Self.box: 4]])
+        #expect(MessagesList.Pages().most == MessagesList.Pages.mostKept)
+    }
+
     /// messages/conversationsAll (#5571): one answer for every machine, as Web/test/messages.test.mjs's hostConversationsOf.
     @Test func everyMachinesConversationsComeInOneAnswerThisMacFirst() throws {
         let lost = MachineRef(rawValue: "lost")
@@ -113,6 +137,8 @@ struct MessagesListTests {
         #expect(schema.errors(try JSONValue.encoding(marked), against: "MessagesRead") == [])
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.MessagesMarkAllReadRequest(folder: "/p")),
                               against: "MessagesMarkAllReadRequest") == [])
+        #expect(schema.errors(try JSONValue.encoding(DaemonAPI.MessagesMarkAllReadRequest(all: true)),
+                              against: "MessagesMarkAllReadRequest") == [])
         let all = DaemonAPI.MessagesMarkedAllRead(marked: [.init(server: "email", folder: "/p", marked: 3)],
                                                   errors: [.init(server: "mail", folder: "/p", message: "No answer.")])
         #expect(schema.errors(try JSONValue.encoding(all), against: "MessagesMarkedAllRead") == [])
@@ -192,5 +218,22 @@ struct MessagesListTests {
         ]
         #expect(MessagesList.unreadTotal(lists) == 7)
         #expect(MessagesList.unreadTotal([.init(host: Self.mac, name: "This Mac", conversations: [Self.item("email", "t", at: 1)])]) == nil)
+    }
+
+    /// #8766: a project window has only its folders' conversations and errors, on its machines.
+    @Test func aProjectWindowHasOnlyItsFoldersConversations() throws {
+        var other = Self.item("slack", "C9", at: 50)
+        other.folder = "/q"
+        let lists: [MessagesList.HostConversations] = [
+            .init(host: Self.mac, name: "This Mac", conversations: [Self.item("slack", "C1", at: 100), other],
+                  errors: [.init(server: "mail", folder: "/q", message: "No token.")]),
+            .init(host: Self.box, name: "Box", conversations: [Self.item("slack", "C2", at: 300)]),
+            .init(host: MachineRef(rawValue: ""), name: "Control plane", problem: "Down."),
+        ]
+        let shop = WorkList.Project(id: "shop", name: "shop", folders: [WorkList.folderKey(host: Self.mac, path: "/p")])
+        let mine = MessagesList.inProject(lists, shop)
+        try #require(mine.map(\.name) == ["This Mac", "Control plane"])
+        #expect(mine[0].conversations.map(\.conversation.id) == ["C1"])
+        #expect(mine[0].errors.isEmpty)
     }
 }

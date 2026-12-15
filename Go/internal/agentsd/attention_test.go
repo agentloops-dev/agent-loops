@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -28,23 +27,31 @@ func attentionNote(want func(wire.AttentionNotification) bool) func(string, json
 }
 
 func TestACardReachesTheWindowAfterThePause(t *testing.T) {
-	flaky.UnderLoad(t, "#9150")
 	fakeRuntimes(t)
 	shortPause(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	c.call(t, 1, "presence/report", map[string]any{"active": true})
 	var id wire.UUID
+	// Keep both notifications if the settling timer fires before the start reply.
+	mustUnmarshal(t, c.call(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, then write hi.txt"}), &id)
 	var card wire.PermissionRequest
-	if err := json.Unmarshal(c.callHearing(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
-		"prompt": "Please ask, then write hi.txt"}, "a card", aCard(&card)), &id); err != nil {
-		t.Fatal(err)
-	}
 	var told wire.AttentionNotification
-	c.until(t, "the window told", attentionNote(func(n wire.AttentionNotification) bool {
+	hearCard := aCard(&card)
+	hearWindow := attentionNote(func(n wire.AttentionNotification) bool {
+		if n.Need == nil || n.To == nil {
+			return false
+		}
 		told = n
-		return n.Need != nil && n.To != nil
-	}))
+		return true
+	})
+	cardHeard, windowHeard := false, false
+	c.until(t, "the card and the window notification", func(method string, p json.RawMessage) bool {
+		cardHeard = cardHeard || hearCard(method, p)
+		windowHeard = windowHeard || hearWindow(method, p)
+		return cardHeard && windowHeard
+	})
 	if told.To == nil || told.To.Mac == nil || !told.Alert || told.Need.Kind != wire.NeedKindPermission ||
 		told.Need.Headline.H3 != "Wants to Write hi.txt" || *told.Need.AgentID != id {
 		t.Fatalf("%+v %+v", told, told.Need)
@@ -150,15 +157,15 @@ func TestQuickAnswersForAForm(t *testing.T) {
 	t.Parallel()
 
 	two, _ := parseElicitation(json.RawMessage(`{"message":"Colour?","requestedSchema":{"propertyOrder":["question_0","question_0_custom"],"properties":{"question_0":{"type":"string","enum":["red","blue"]},"question_0_custom":{"type":"string"}}}}`), "A")
-	if a := formAnswers(two); len(a) != 2 || *a[0].Field != "question_0" || a[1].Title != "blue" {
+	if a := formAnswers(&two); len(a) != 2 || *a[0].Field != "question_0" || a[1].Title != "blue" {
 		t.Fatalf("%+v", a)
 	}
 	free, _ := parseElicitation(json.RawMessage(`{"message":"Name?","requestedSchema":{"properties":{"name":{"type":"string"}}}}`), "A")
-	if a := formAnswers(free); len(a) != 1 || a[0].Kind != wire.QuickAnswerKindReply || a[0].Title != "Reply" {
+	if a := formAnswers(&free); len(a) != 1 || a[0].Kind != wire.QuickAnswerKindReply || a[0].Title != "Reply" {
 		t.Fatalf("%+v", a)
 	}
 	many, _ := parseElicitation(json.RawMessage(`{"message":"x","requestedSchema":{"properties":{"a":{"type":"boolean"}}}}`), "A")
-	if formAnswers(many) != nil {
+	if formAnswers(&many) != nil {
 		t.Fatal("a yes or no is not a quick answer")
 	}
 	h := truncating(wire.Headline{H1: " ", H2: "", H3: strings.Repeat("x", 120)})

@@ -193,7 +193,8 @@ struct BringBackSheet: View {
     @State private var chosen: Set<String> = []
     @State private var includeChanges = false
     @State private var source = ""
-    @State private var progress: String?
+    /// The host is checking the bring-back before it starts.
+    @State private var starting = false
     @State private var problem: String?
 
     private var label: String { model.hosts.label(request.host) }
@@ -207,7 +208,12 @@ struct BringBackSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: "Bring back \(name) from \(label)") {
+        // The shared foot (#9180): a failure is the sheet's note and the primary says Try
+        // Again; while the host checks it, Bring Back says Checking… and Cancel is off.
+        PaperSheet(title: "Bring back \(name) from \(label)", note: .failure(ifAny: problem), busy: starting,
+                   primary: PaperSheetPrimary(title: "Bring Back", busyVerb: "Checking…", isEnabled: canBringBack) {
+                       Task { await bringBack() }
+                   }) {
             LabeledContent("Folder on \(label)") {
                 TextField("~/\(name)", text: $source)
                     .textFieldStyle(.roundedBorder)
@@ -217,17 +223,8 @@ struct BringBackSheet: View {
                 .appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let there { form(there) }
-            // The sheet's note (#4737): it failed, or it is under way.
-            SheetNote(tone: problem == nil ? .neutral : .failure, text: problem ?? progress)
-        } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }
-                .buttonStyle(.paper)
-                .keyboardShortcut(.cancelAction)
-            Button("Bring Back") { Task { await bringBack() } }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canBringBack)
         }
+        .interactiveDismissDisabled(starting)
         .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
     }
@@ -286,7 +283,7 @@ struct BringBackSheet: View {
     }
 
     private var canBringBack: Bool {
-        progress == nil && there != nil && state?.repository == true && !chosen.isEmpty
+        !starting && there != nil && state?.repository == true && !chosen.isEmpty
     }
 
     private func load() async {
@@ -321,7 +318,7 @@ struct BringBackSheet: View {
     private func bringBack() async {
         guard let there, let state else { return }
         problem = nil
-        progress = "Checking \(label)…"
+        starting = true
         do {
             try await model.startBringBack(
                 DaemonAPI.BringBackFromRequest(folder: request.folder, machine: request.host.rawValue, machineName: label,
@@ -330,7 +327,7 @@ struct BringBackSheet: View {
                 from: request.from)
             dismiss()
         } catch {
-            progress = nil
+            starting = false
             problem = model.describe(error)
         }
     }

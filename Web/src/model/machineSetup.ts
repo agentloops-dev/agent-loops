@@ -25,7 +25,7 @@ export const setupStepNames: Record<string, string> = {
   root: "Root set-up", runtimes: "Install runtimes", user: "Your set-up", projects: "Pull projects", signIn: "Sign in to runtimes", smoke: "Smoke session",
 };
 
-/** A waiting step shows Retry once it has started or has another attempt due, as the window's showsRetry. */
+/** A waiting step shows Re-run once it has started or has another attempt due, as the window's showsRetry. */
 export function showsRetry(step: MachineSetupStep): boolean {
   return step.state !== "waiting" || step.startedAt !== undefined || step.nextAttemptAt !== undefined;
 }
@@ -52,7 +52,7 @@ export function isWarned(step: MachineSetupStep): boolean {
 /** Under a failed Root set-up (#7154): root.sh runs once, on the first boot, so a fixed one needs a new machine. */
 export function rootFailedAdvice(machine: string): string {
   return `Fix root.sh, then make a new machine: ${machine} can’t run it again by itself. `
-    + "Or copy a command that you run as root there, then press Try Again. You can start sessions here.";
+    + "Or copy a command that you run as root there, then press Re-run. You can start sessions here.";
 }
 
 /** The root command sheet's lead (#7159): for a machine that no provider made, or one whose root.sh failed. */
@@ -74,7 +74,7 @@ export function failedStep(setup: MachineSetup): MachineSetupStep | undefined {
   return setup.steps.find((s) => s.state === "failed");
 }
 
-/** The step that said nothing for 30 minutes (#9034), if one is stuck: it still runs, so it is not an end, and Retry
+/** The step that said nothing for 30 minutes (#9034), if one is stuck: it still runs, so it is not an end, and Re-run
  * runs it again. */
 export function stuckStep(setup: MachineSetup): MachineSetupStep | undefined {
   return setup.steps.find((s) => s.state === "running" && s.stuckSince !== undefined);
@@ -113,7 +113,7 @@ const seconds = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 1000
  * *Set-up stuck · step 5 of 8*. */
 export function setupChip(setup: MachineSetup, now = new Date()): string {
   const total = setup.steps.length;
-  // A failed step first: Run Again of Your set-up can fail on a machine that was ready (#7155).
+  // A failed step first: Re-run of Your set-up can fail on a machine that was ready (#7155).
   const failed = failedStep(setup);
   if (failed) return `Set-up failed · step ${setup.steps.indexOf(failed) + 1} of ${total}`;
   const stuck = stuckStep(setup);
@@ -157,7 +157,7 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
   switch (step.state) {
     case "failed": return step.error ?? step.detail ?? "Failed";
     case "waiting":
-      if (step.retryQueued) return machineOnline ? "Retry queued." : "Retry queued until the machine reconnects.";
+      if (step.retryQueued) return machineOnline ? "Re-run queued." : "Re-run queued until the machine reconnects.";
       if (step.nextAttemptAt !== undefined) {
         const left = Math.max(0, Math.ceil(seconds(now, fromWireDate(step.nextAttemptAt))));
         const words = left > 0 ? `Trying again in ${duration(left)}` : "Trying again…";
@@ -188,9 +188,9 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
   }
 }
 
-/** A stuck step's line (#9034): *Stuck: no word from the machine since 14:05. Retry runs it again.* */
+/** A stuck step's line (#9034): *Stuck: no word from the machine since 14:05. Re-run runs it again.* */
 export function stuckLine(since: Date, now = new Date()): string {
-  return `Stuck: no word from the machine since ${clockOrDay(since, now)}. Retry runs it again.`;
+  return `Stuck: no word from the machine since ${clockOrDay(since, now)}. Re-run runs it again.`;
 }
 
 /** The time a step took, or has taken so far; null before it began; *pool* for one a warm pool did. */

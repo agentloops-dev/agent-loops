@@ -140,6 +140,31 @@ public enum WorkNext {
         WorkPlan.labels(item.labels, onHold: item.onHold == true).filter { !$0.name.lowercased().hasPrefix("priority:") }
     }
 
+    /// The fallback read of Next and Autopilot activity while open (#9468): they read again on an event
+    /// that moves them (`movesWork`), so the tick only catches what no event said, such as another machine's.
+    public static let refreshEvery: Duration = .seconds(300)
+
+    /// The issue and pull request changes a forge server publishes, and Autopilot's runs (#9468). A
+    /// check or a comment does not move the order of the epics.
+    public static func movesWork(_ name: String) -> Bool {
+        let subject = name.split(separator: ".", maxSplits: 1).first.map(String.init) ?? ""
+        switch subject {
+        case "issue", "autopilot": return true
+        case "pr": return ["pr.opened", "pr.merged", "pr.closed", "pr.reopened"].contains(name)
+        default: return false
+        }
+    }
+
+    /// How long Next waits after an event before it reads again (#9468): a moment, so that a burst of events
+    /// is one read, and at least until the daemon's forge answer of the last read has aged out (it keeps
+    /// one for a minute), so that the read sees the change.
+    public static func afterChange(readAt: Date?, now: Date = Date()) -> Duration {
+        let settle: TimeInterval = 2
+        guard let readAt else { return .seconds(settle) }
+        let left = 61 - now.timeIntervalSince(readAt)
+        return .seconds(min(61, max(settle, left)))
+    }
+
     public static let pageLine = "The epics Autopilot works on, in the order it starts them, and why each one waits."
     public static let childrenRead = "read when opened"
     public static let emptyTitle = "No open epics"
@@ -165,7 +190,7 @@ public enum WorkNext {
             let reason = pausedReason(paused.reason)
             return Strip(text: "Paused: \(reason) for \(span(paused.since, now: now))", paused: true)
         }
-        let mode = status.mode == .high ? "On, high priority only" : "On"
+        let mode = status.mode == .high ? "On, high priority and above" : "On"
         let ran = status.lastRunAt.map { "last run \(span($0, now: now)) ago" } ?? "not run yet"
         return Strip(text: "Autopilot: \(mode) · \(ran)", paused: false)
     }
@@ -269,10 +294,7 @@ public enum WorkNext {
             guard let b = autopilotRow(status, row.item.node.ref)?.budget, b.estimate > 0 else { return nil }
             return "spent \(times(b.spent / b.estimate)) its estimate"
         case .waits(limitRunning, _):
-            return status?.room.map { "\($0.working) of \($0.mostWorking) places" }
-        case .waits(limitPRs, _):
-            guard let room = status?.room, let open = room.openPRs else { return nil }
-            return "\(open) of \(room.mostOpenPRs) open PRs"
+            return status?.room.flatMap(sessionPlaces)
         case let .waits(why, _) where why.hasPrefix("blocked by"):
             guard let first = row.waitsFor?.first else { return nil }
             let title = first.title.isEmpty ? number(first.ref) : first.title
@@ -300,7 +322,7 @@ public enum WorkNext {
         public var paused: Bool
         public var starts: String?
         public var lastRun: String?
-        /// "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278); nil from an older machine.
+        /// The project session totals and machine capacity.
         public var room: String?
         /// Autopilot is off: the summary offers **Turn on…** (wireframes v2).
         public var off: Bool = false
@@ -310,7 +332,7 @@ public enum WorkNext {
                                log: DaemonAPI.AutopilotLog?, now: Date = Date()) -> Summary? {
         guard let status, let strip = strip(status, now: now) else { return nil }
         var head = strip.text
-        if !strip.paused, status.mode != .off { head = status.mode == .high ? "Autopilot: On, high priority only" : "Autopilot: On" }
+        if !strip.paused, status.mode != .off { head = status.mode == .high ? "Autopilot: On, high priority and above" : "Autopilot: On" }
         let next = starts.map { "Starts next: \(number($0.item.node.ref)) \($0.item.title)" }
         var last: String?
         if let entry = log?.entries.first {
@@ -322,13 +344,14 @@ public enum WorkNext {
                        room: status.mode == .off ? nil : status.room.map(roomWords), off: status.mode == .off)
     }
 
-    /// "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278). The open PRs are left out
-    /// when the forge could not be read.
     public static func roomWords(_ room: DaemonAPI.AutopilotRoom) -> String {
-        var parts = ["\(room.working) of \(room.mostWorking) \(room.mostWorking == 1 ? "place" : "places") working"]
-        if let open = room.openPRs { parts.append("\(open) of \(room.mostOpenPRs) open PRs") }
-        parts.append(capacityWords(room.capacity))
-        return parts.joined(separator: " · ")
+        "\(placesHead(room)) · \(capacityWords(room.capacity))"
+    }
+
+    private static func sessionPlaces(_ room: DaemonAPI.AutopilotRoom) -> String? {
+        guard let total = room.total, let limit = room.mostTotal else { return nil }
+        let available = max(0, limit - total)
+        return "\(total) of \(limit) sessions · \(available) \(available == 1 ? "place" : "places") available"
     }
 
     public static func capacityWords(_ level: DaemonAPI.CapacityLevel) -> String {
@@ -431,7 +454,12 @@ public enum WorkNext {
 
     // MARK: Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
 
-    public static let activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs."
+    public static let activityPageLine = "What Autopilot started, paused, resumed or skipped, and why. Consecutive skips with the same reason share a row."
+    /// The words at the trailing end of Autopilot activity's filter bar (#8764): which runs, in what order.
+    public static let activityBarWords = "Newest first"
+    /// The Epic cell of a run that names no epic (#8764), and what VoiceOver says for it.
+    public static let activityNoEpic = "—"
+    public static let activityNoEpicSpoken = "No epic"
     public static let activityEmpty = "Nothing matches these filters."
     public static let activityNotRead = "Could not read what Autopilot did"
     /// Next's summary line when the last read of the activity failed (#8274); the last log read stays.
@@ -532,7 +560,6 @@ public enum WorkNext {
 
     public static let overBudget = "over budget"
     public static let limitRunning = "limit running"
-    public static let limitPRs = "limit open-prs"
     public static let onHold = "on hold"
     public static let modeHigh = "mode high"
     public static let mainRed = "main red"
@@ -550,7 +577,6 @@ public enum WorkNext {
         /// Limit running: the sessions that use the places.
         case showPlaces
         /// Limit open-prs: Work ▸ Pull requests.
-        case showPullRequests
         /// Limit running or open-prs: Project Settings ▸ Policy, where the limits are (#8907).
         case limits
         /// Capacity near or full: the machine's page, with what uses it.
@@ -574,7 +600,6 @@ public enum WorkNext {
             case let .goTo(ref): "Go to \(WorkNext.number(ref))"
             case .takeOffHold: "Take off hold"
             case .showPlaces: "Show places"
-            case .showPullRequests: "Show PRs"
             case .limits: "Limits…"
             case .machineUse: "Show machine use"
             case .openFixMain: "Open Fix main"
@@ -592,12 +617,11 @@ public enum WorkNext {
             case .goTo: "Show the epic it waits for"
             case .takeOffHold: "Let Autopilot start this epic in its turn"
             case .showPlaces: "The sessions that use the places now"
-            case .showPullRequests: "The open pull requests"
             case .limits: "Project Settings ▸ Policy: how many sessions may run and stay"
             case .machineUse: "What uses this machine now"
             case .openFixMain: "The Fix main session, which makes main green again"
             case .openRun: "Main's newest failed run"
-            case .turnOn: "Project Settings ▸ Autopilot: start every epic, not only high priority"
+            case .turnOn: "Set Autopilot to On"
             case .resume: WorkNext.resumeHelp
             case .lastLead: "The last lead Autopilot started for this epic"
             case .openLead: WorkNext.leadHelp
@@ -618,10 +642,8 @@ public enum WorkNext {
             return []
         }
         if why.hasPrefix("capacity") { return [.machineUse] }
-        // A log line's reason may carry a count: "limit open-prs (7 of 7)".
         if why.hasPrefix(onHold) { return ref.map { [.takeOffHold(ref: $0)] } ?? [] }
         if why.hasPrefix(limitRunning) { return [.showPlaces, .limits] }
-        if why.hasPrefix(limitPRs) { return [.showPullRequests, .limits] }
         if why.hasPrefix(modeHigh) { return [.turnOn] }
         if why.hasPrefix(leadStopping) {
             var out: [Fix] = []
@@ -754,11 +776,9 @@ public enum WorkNext {
 
     // MARK: Show places (#8278)
 
-    public static let placesTitle = "Places working"
-    public static let noPlaces = "No session started by a session runs now."
-
-    /// "5 of 5 places working": the popover's head.
+    public static let placesTitle = "Project session totals unavailable"
+    public static let noPlaces = "No sessions are working."
     public static func placesHead(_ room: DaemonAPI.AutopilotRoom) -> String {
-        "\(room.working) of \(room.mostWorking) places working"
+        sessionPlaces(room) ?? placesTitle
     }
 }

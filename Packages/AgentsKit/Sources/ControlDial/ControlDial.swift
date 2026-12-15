@@ -1,6 +1,7 @@
 import AgentsKitCore
 import Foundation
 import NIOCore
+import NIOExtras
 import NIOHTTP1
 import NIOPosix
 import NIOSSL
@@ -98,9 +99,42 @@ public enum ControlDial {
             .channelInitializer { channel in
                 do {
                     if proxy != nil {
-                        try channel.pipeline.syncOperations.addHandler(
-                            ProxyTunnel(target: "\(host.contains(":") ? "[\(host)]" : host):\(port)", then: dial,
-                                        failed: { opened.fail($0) }))
+                        let connected = channel.eventLoop.makePromise(of: Void.self)
+                        let authority = host.contains(":") ? "[\(host)]" : host
+                        try channel.pipeline.syncOperations.addHTTPClientHandlers(leftOverBytesStrategy: .forwardBytes)
+                        try channel.pipeline.syncOperations.addHandler(NIOHTTP1ProxyConnectHandler(
+                            targetHost: authority, targetPort: port,
+                            headers: ["Host": "\(authority):\(port)"],
+                            deadline: .now() + timeout, promise: connected))
+                        let tunnel = connected.futureResult.flatMap {
+                            let pipeline = channel.pipeline.syncOperations
+                            do {
+                                let decoder = try pipeline.handler(type: ByteToMessageHandler<HTTPResponseDecoder>.self)
+                                let encoder = try pipeline.handler(type: HTTPRequestEncoder.self)
+                                let validator = try pipeline.handler(type: NIOHTTPRequestHeadersValidator.self)
+                                let removedValidator = pipeline.removeHandler(validator)
+                                let removedEncoder = pipeline.removeHandler(encoder)
+                                // The decoder can defer removal until its current read finishes.
+                                let removedDecoder = pipeline.removeHandler(decoder)
+                                return removedValidator.and(removedEncoder).and(removedDecoder).map { _ in () }
+                            } catch {
+                                return channel.eventLoop.makeFailedFuture(error)
+                            }
+                        }
+                        tunnel.whenComplete { result in
+                            switch result {
+                            case .success:
+                                do {
+                                    try dial(channel)
+                                } catch {
+                                    opened.fail(error)
+                                    channel.close(promise: nil)
+                                }
+                            case .failure(let error):
+                                opened.fail(Failure("the proxy refused the tunnel: \(error)"))
+                                channel.close(promise: nil)
+                            }
+                        }
                     } else {
                         try dial(channel)
                     }
