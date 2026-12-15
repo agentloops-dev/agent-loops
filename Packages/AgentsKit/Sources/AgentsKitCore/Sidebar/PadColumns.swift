@@ -155,9 +155,10 @@ public enum PadColumns {
     }
 
     public static func toggleList(_ state: ListState, fits: Bool) -> ListState {
+        if state.over { return ListState(hidden: state.hidden, over: false) }
         if fits, !state.hidden { return ListState(hidden: true, over: false) }
         if fits { return ListState(hidden: false, over: false) }
-        return ListState(hidden: state.hidden, over: !state.over)
+        return ListState(hidden: state.hidden, over: true)
     }
 
     /// The section to show for a pick from outside the list (a notification, the widget, a

@@ -359,8 +359,10 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 - **iPad (#9126):** the Mac's project window in four columns: the **rail** (72; never
   hides at a regular width), the section's **list** (320), the **chat**, and the
   **inspector**. The list hides when the chat would be narrower than
-  `size.chat.width-min-touch` (380); a press on the chosen rail item, or ⌃⌘S, slides it over
-  the chat. When the chat and the inspector cannot each have
+  `size.chat.width-min-touch` (380). **Hide Sidebar** and **Show Sidebar** on the rail
+  use the same action as ⌃⌘S. With less space, Show Sidebar opens the list over the chat.
+  The list fills the available height from the top in both positions. **Home** on the
+  rail opens All Projects. When the chat and the inspector cannot each have
   `size.inspector.width-min-touch` (320), the inspector opens over the chat at
   `size.inspector.overlay-width-touch` (360). The inspector takes half when it opens, each
   column keeps at least a third (#8903), and a drag stays for that window.

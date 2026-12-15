@@ -76,6 +76,8 @@ struct PadColumnsTests {
         #expect(hidden == .init(hidden: true, over: false))
         #expect(PadColumns.toggleList(hidden, fits: true) == .init(hidden: false, over: false))
         // No room for the column: over the chat and back.
+        #expect(PadColumns.toggleList(.init(hidden: true, over: true), fits: true) == hidden)
+
         let over = PadColumns.toggleList(.init(), fits: false)
         #expect(over == .init(hidden: false, over: true))
         #expect(PadColumns.toggleList(over, fits: false) == .init(hidden: false, over: false))

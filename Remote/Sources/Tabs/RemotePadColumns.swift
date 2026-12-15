@@ -50,10 +50,15 @@ struct RemotePadColumns<Detail: View>: View {
         let layout = PadColumns.layout(width: width, inspectorOpen: inspectorOpen,
                                        preferredInspector: preferred, sizes: Self.sizes)
         let listIsColumn = layout.showsList && !list.hidden
-        HStack(spacing: 0) {
+        let actions = RemotePadActions(
+            model: model, section: $section, list: $list, listFits: layout.showsList,
+            searching: $searchingSessions, settings: $showsSettings)
+        HStack(alignment: .top, spacing: 0) {
             RemoteRail(sections: PadColumns.railSections(), chosen: section,
                        badges: model.projectBadges(),
                        press: { press($0, listIsColumn: listIsColumn) },
+                       home: { model.allProjectsAsked = true },
+                       sidebarTitle: actions.sidebarToggleTitle, toggleSidebar: actions.toggleList,
                        settings: { showsSettings = true })
             if listIsColumn {
                 listColumn
@@ -62,12 +67,11 @@ struct RemotePadColumns<Detail: View>: View {
                 Rectangle().fill(Paper.rule).frame(width: 1).ignoresSafeArea()
             }
             detail()
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .leading) {
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .overlay(alignment: .topLeading) {
                     if !listIsColumn, list.over {
                         listColumn
                             .frame(width: Paper.Size.listWidthTouch)
-                            .background(Paper.sidebar)
                             .overlay(alignment: .trailing) { Rectangle().fill(Paper.rule).frame(width: 1) }
                             .transition(.move(edge: .leading))
                     }
@@ -78,9 +82,7 @@ struct RemotePadColumns<Detail: View>: View {
         .environment(\.padInspector, list.hidden ? inspectorWithoutList(preferred: preferred) : layout.inspector)
         .environment(\.padInspectorWidth, $preferredInspectorWidth)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-        .focusedSceneValue(\.remotePad, RemotePadActions(
-            model: model, section: $section, list: $list, listFits: layout.showsList,
-            searching: $searchingSessions, settings: $showsSettings))
+        .focusedSceneValue(\.remotePad, actions)
         // A pick from here or from outside (a notification, the widget): its section on the rail,
         // and the list over the chat goes, so the pick is in view.
         .onChange(of: model.sidebarItem) { _, pick in
@@ -118,6 +120,8 @@ struct RemotePadColumns<Detail: View>: View {
         NavigationStack {
             sectionList
         }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Paper.sidebar)
         .focusedValue(\.remotePadList, true)
         .environment(\.padSessionSearch, $searchingSessions)
         .environment(\.onRail, true)
@@ -153,10 +157,16 @@ private struct RemoteRail: View {
     let chosen: PadColumns.Section
     let badges: [SectionRail.Section: SectionRail.Badge]
     let press: (PadColumns.Section) -> Void
+    let home: () -> Void
+    let sidebarTitle: String
+    let toggleSidebar: () -> Void
     let settings: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
+            RemoteRailItem(title: "Home", icon: "house", isChosen: false,
+                           spokenTitle: "Back to Home", position: nil, press: home)
+                .padding(.top, Paper.Space.s)
             // The items scroll when the rail is shorter than they are (AX2, a short window): none is cut.
             ScrollView(.vertical) {
                 VStack(spacing: Paper.Space.xs) {
@@ -171,6 +181,8 @@ private struct RemoteRail: View {
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
+            RemoteRailItem(title: sidebarTitle, icon: "sidebar.left", isChosen: false,
+                           position: nil, titleLines: 2, press: toggleSidebar)
             RemoteRailItem(title: "Settings", icon: "gearshape", isChosen: false, position: nil, press: settings)
                 .padding(.vertical, Paper.Space.s)
         }
@@ -194,6 +206,7 @@ private struct RemoteRailItem: View {
     var spokenTitle: String?
     /// What VoiceOver says after its name: "tab 1 of 6". Nil for Settings, which is not a section.
     let position: String?
+    var titleLines = 1
     let press: () -> Void
 
     var body: some View {
@@ -211,7 +224,8 @@ private struct RemoteRailItem: View {
                 }
             Text(title)
                 .appText(.fine)
-                .lineLimit(1)
+                .lineLimit(titleLines)
+                .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.6)
         }
         .foregroundStyle(isChosen ? Paper.ink : Paper.secondary)
