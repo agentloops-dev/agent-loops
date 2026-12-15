@@ -46,6 +46,10 @@ on:
       - "Go/internal/sessionadmission/admissiontrace_test.go"
       - "Go/internal/agentsd/admissionstarts.go"
       - "Go/internal/agentsd/admissionrpc.go"
+      # Question and permission card races (#9309)
+      - "Go/internal/agentsd/requests.go"
+      - "Go/internal/agentsd/methods.go"
+      - "Go/internal/agentsd/cardtrace_test.go"
   pull_request:
     branches: [ "main" ]
     paths:
@@ -88,6 +92,10 @@ on:
       - "Go/internal/sessionadmission/admissiontrace_test.go"
       - "Go/internal/agentsd/admissionstarts.go"
       - "Go/internal/agentsd/admissionrpc.go"
+      # Question and permission card races (#9309)
+      - "Go/internal/agentsd/requests.go"
+      - "Go/internal/agentsd/methods.go"
+      - "Go/internal/agentsd/cardtrace_test.go"
 
 permissions:
   contents: read
