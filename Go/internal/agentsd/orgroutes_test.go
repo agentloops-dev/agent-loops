@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -25,6 +24,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -1330,8 +1331,9 @@ func relayWholeAnswer(body string) func(w http.ResponseWriter, r *http.Request) 
 func relayBedrockAnswer(events ...string) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+		encoder := eventstream.NewEncoder()
 		for _, e := range events {
-			if _, err := w.Write(eventStreamFrame(`{"bytes":"` + base64.StdEncoding.EncodeToString([]byte(e)) + `"}`)); err != nil {
+			if err := encoder.Encode(w, bedrockChunk(e)); err != nil {
 				return // the daemon hung up: nothing more to send
 			}
 		}
@@ -1371,14 +1373,46 @@ func checkRelayAllowanceTokens(t *testing.T, d *Daemon) {
 	}
 }
 
-// eventStreamFrame is one event of AWS's event stream, with no headers.
-func eventStreamFrame(payload string) []byte {
-	total := 12 + len(payload) + 4
-	b := make([]byte, total)
-	binary.BigEndian.PutUint32(b[0:4], uint32(total))
-	binary.BigEndian.PutUint32(b[4:8], 0)
-	copy(b[12:], payload)
-	return b
+// bedrockChunk wraps an Anthropic event in a Bedrock response chunk.
+func bedrockChunk(event string) eventstream.Message {
+	var msg eventstream.Message
+	msg.Headers.Set(":message-type", eventstream.StringValue("event"))
+	msg.Headers.Set(":event-type", eventstream.StringValue("chunk"))
+	msg.Headers.Set(":content-type", eventstream.StringValue("application/json"))
+	msg.Payload = []byte(`{"bytes":"` + base64.StdEncoding.EncodeToString([]byte(event)) + `"}`)
+	return msg
+}
+
+func TestTheRelayChecksBedrockFrameChecksums(t *testing.T) {
+	encoder := eventstream.NewEncoder()
+	var start, delta bytes.Buffer
+	must(t, encoder.Encode(&start, bedrockChunk(`{"type":"message_start","message":{"usage":{"input_tokens":70,"output_tokens":1}}}`)))
+	must(t, encoder.Encode(&delta, bedrockChunk(`{"type":"message_delta","usage":{"output_tokens":33}}`)))
+
+	for _, tc := range []struct {
+		name   string
+		offset int
+		output int64
+	}{
+		{"valid", -1, 33},
+		{"bad prelude CRC", 8, 1},
+		{"bad message CRC", delta.Len() - 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tail := bytes.Clone(delta.Bytes())
+			if tc.offset >= 0 {
+				tail[tc.offset] ^= 1
+			}
+			meter := newUsageMeter("application/vnd.amazon.eventstream")
+			// Split one frame and finish it in the same write as the next frame.
+			meter.write(start.Bytes()[:5])
+			meter.write(append(bytes.Clone(start.Bytes()[5:]), tail...))
+			want := wire.RelayTokens{Input: 70, Output: tc.output}
+			if got := meter.done(); got == nil || *got != want {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
+	}
 }
 
 // SC-005: the relay adds under 5 ms to the first byte at the 95th percentile.
