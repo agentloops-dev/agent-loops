@@ -5,6 +5,9 @@
 // document's folder. The bytes come from `files/read`, and the page's CSP already
 // allows an image made from a blob.
 import type { FileReading } from "../protocol/generated";
+import { fromBase64 as bytesOf } from "../wire/bytes";
+
+export { bytesOf };
 
 const mediaTypes: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
@@ -17,13 +20,6 @@ export function mediaType(path: string): string | null {
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
   return mediaTypes[ext] ?? null;
-}
-
-export function bytesOf(base64: string): Uint8Array {
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
 }
 
 /** What `files/read` handed back, when it is a picture the page can draw. */

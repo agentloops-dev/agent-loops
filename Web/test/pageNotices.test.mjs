@@ -66,6 +66,11 @@ test("a key is said in base64url without padding", () => {
   assert.equal(pageNotices.base64url(null), "");
 });
 
+test("base64url encodes a large key buffer without spreading its bytes", () => {
+  const bytes = new Uint8Array(1 << 20).fill(255);
+  assert.equal(pageNotices.base64url(bytes.buffer), Buffer.from(bytes).toString("base64url"));
+});
+
 test("only a reached budget push opens Ask for More of that budget", () => {
   const period = "2027-01-01T00:00:00Z";
   const reached = `budget:project:shop:month#reached@${period}`;

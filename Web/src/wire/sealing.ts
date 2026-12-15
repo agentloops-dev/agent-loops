@@ -6,7 +6,7 @@
 import { Aes256Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/core";
 import type { Base64, OrgRouteKind, UserSealedSecret, OrgRouteSettings, OrgRouteVendor, SealedEnvelope, SealingAddItem, SealingItem, SealRecipient,
   SealingWork, SecretOffer } from "../protocol/generated";
-import { base64, hex, utf8 } from "./bytes";
+import { base64, fromBase64, hex, utf8 } from "./bytes";
 import type { KeyRecord } from "./keys";
 
 export const orgRoutePurpose = "com.alexecollins.agents.orgroute.v3";
@@ -56,10 +56,6 @@ export function userSecretAD(user: string, recipient: string, name: string, vers
 /** Go's controllink.AgentSecretAD (#5308): the person, the machine, this client, the name and the offer, and "|ask". */
 export function agentSecretAD(user: string, machine: string, recipient: string, name: string, offer: string, ask = false): Uint8Array {
   return utf8(`agentsecret.v1|${user}|${machine}|${recipient}|${name}|${offer}${ask ? "|ask" : ""}`);
-}
-
-function fromBase64(text: string): Uint8Array {
-  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
 
 /** HPKE to a recipient's P-256 key (X9.63, 65 bytes), under info, with ad. */

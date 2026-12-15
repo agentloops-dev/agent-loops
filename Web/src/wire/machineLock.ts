@@ -3,7 +3,7 @@
 // key, changes an entry, puts entries in another order or forks the chain. The page signs its
 // own entries (root, addClient) with a P-256 key that cannot be copied out of the browser.
 import type { Base64, Lock, LockBody, LockEntry, LockEntryKind, WireDate } from "../protocol/generated";
-import { base64, concat, same, utf8 } from "./bytes";
+import { base64, base64url, concat, fromBase64 as decodeBase64, same, utf8 } from "./bytes";
 
 /** LockBody.v. */
 export const version = 1;
@@ -34,9 +34,7 @@ export class LockCheckError extends Error {
 }
 
 export function fromBase64(text: string | undefined): Uint8Array {
-  if (!text) return new Uint8Array();
-  const binary = atob(text);
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return decodeBase64(text ?? "");
 }
 
 export function hexOf(bytes: Uint8Array): string {
@@ -222,7 +220,7 @@ function readsAsBase64(value: unknown): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(value) || value.length % 4 !== 0) return false;
   try {
-    atob(value);
+    decodeBase64(value);
     return true;
   } catch {
     return false;
@@ -379,16 +377,7 @@ export async function makeInviteKey(): Promise<{ privateKey: CryptoKey; publicRa
   const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const publicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
   const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  return { privateKey: pair.privateKey, publicRaw, privateRaw: fromBase64URL(jwk.d ?? "") };
-}
-
-function fromBase64URL(text: string): Uint8Array {
-  const plain = text.replace(/-/g, "+").replace(/_/g, "/");
-  return fromBase64(plain + "=".repeat((4 - (plain.length % 4)) % 4));
-}
-
-function base64URL(bytes: Uint8Array): string {
-  return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return { privateKey: pair.privateKey, publicRaw, privateRaw: decodeBase64(jwk.d ?? "", "base64url") };
 }
 
 /** Percent-encoding as Go's controllink escape: only letters, digits, ".", "-" and "_" stay. */
@@ -409,7 +398,7 @@ export function inviteCode(text: string, invite: Uint8Array, pin: LockPin): stri
   }
   if (fields.length === 9) fields.push("-");
   fields[1] = "4";
-  fields.push(base64URL(invite), escapeField(pin.person), String(pin.count), base64URL(fromBase64(pin.head)));
+  fields.push(base64url(invite), escapeField(pin.person), String(pin.count), base64url(fromBase64(pin.head)));
   return fields.join(":");
 }
 
@@ -494,7 +483,7 @@ export async function makeRecovery(): Promise<{ text: string; publicRaw: Uint8Ar
   const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: publicRaw as BufferSource },
-    await recoveryAEADKey(secret, publicRaw), fromBase64URL(jwk.d ?? "") as BufferSource));
+    await recoveryAEADKey(secret, publicRaw), decodeBase64(jwk.d ?? "", "base64url") as BufferSource));
   return { text: await recoveryText(secret), publicRaw, sealed: concat(nonce, sealed) };
 }
 
@@ -507,7 +496,7 @@ export async function openRecovery(secret: Uint8Array, publicRaw: Uint8Array, se
   } catch {
     throw new RecoveryError(false);
   }
-  const jwk = { kty: "EC", crv: "P-256", d: base64URL(d), x: base64URL(publicRaw.slice(1, 33)), y: base64URL(publicRaw.slice(33, 65)) };
+  const jwk = { kty: "EC", crv: "P-256", d: base64url(d), x: base64url(publicRaw.slice(1, 33)), y: base64url(publicRaw.slice(33, 65)) };
   try {
     return await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   } catch {

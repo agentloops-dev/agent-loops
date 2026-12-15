@@ -12,6 +12,7 @@ import { signal } from "@preact/signals";
 import type { AttentionNotification } from "./protocol/generated";
 import type { Store } from "./model/store";
 import type { Link } from "./wire/link";
+import { base64url as encodeBase64url, fromBase64 } from "./wire/bytes";
 import { go } from "./route";
 import { budgetNotices, reachedBudget } from "./model/policyAsks";
 import { focusedEntry } from "./model/focus";
@@ -53,14 +54,11 @@ export function webPushHere(hasWorker: boolean, hasPush: boolean, iOS: boolean):
 /** base64url without padding, as the control plane reads a key. */
 export function base64url(bytes: ArrayBuffer | null): string {
   if (!bytes) return "";
-  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return encodeBase64url(new Uint8Array(bytes));
 }
 
 function decode(key: string): Uint8Array<ArrayBuffer> {
-  const plain = atob(key.replace(/-/g, "+").replace(/_/g, "/"));
-  const bytes = new Uint8Array(new ArrayBuffer(plain.length));
-  for (let i = 0; i < plain.length; i++) bytes[i] = plain.charCodeAt(i);
-  return bytes;
+  return fromBase64(key.replace(/-/g, "+").replace(/_/g, "/"));
 }
 
 interface TrustedTypes {
