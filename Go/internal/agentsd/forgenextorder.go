@@ -48,6 +48,7 @@ type nextVertex struct {
 	blockers   []wire.LineageNode
 	incoming   int
 	outside    bool
+	confirmed  bool
 	lanePlace  int
 	readyRank  int
 }
@@ -282,7 +283,11 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	queue := make(nextHeap, 0, len(vertices))
 	remaining := make(map[*nextVertex]int)
 	for _, v := range vertices {
-		if v.incoming == 0 && (!readyOnly || !v.outside) {
+		admit := v.incoming == 0
+		if readyOnly {
+			admit = forgenext.Admit(v.incoming, v.outside, v.confirmed)
+		}
+		if admit {
 			queue = append(queue, v)
 		}
 		if !readyOnly {
@@ -327,7 +332,7 @@ func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlo
 	}
 	// Plans and the epic tree may already know about blockers absent from the index.
 	for _, v := range vertices {
-		v.outside = v.outside || confirmedBlocked[v.item.Node]
+		v.confirmed = confirmedBlocked[v.item.Node]
 	}
 	return nextHeapOrder(vertices, true, nextMost), lanes
 }

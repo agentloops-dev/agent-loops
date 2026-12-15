@@ -69,4 +69,28 @@ abbrev Compare.spec : Prop :=
   ∀ (holdA : Int64) (prioA : Int64) (sizeA : Int64) (hasAgeA : Bool) (ageA : Int64) (numA : Int64) (holdB : Int64) (prioB : Int64) (sizeB : Int64) (hasAgeB : Bool) (ageB : Int64) (numB : Int64),
     ⦃ True ⦄ Compare holdA prioA sizeA hasAgeA ageA numA holdB prioB sizeB hasAgeB ageB numB ⦃ fun result => (((result.toInt = (-1)) ∨ (result.toInt = 0)) ∨ (result.toInt = 1)) ∧ ((holdA.toInt < holdB.toInt) → (result.toInt = (-1))) ∧ ((holdA.toInt > holdB.toInt) → (result.toInt = 1)) ∧ (((holdA.toInt = holdB.toInt) ∧ (prioA.toInt < prioB.toInt)) → (result.toInt = (-1))) ∧ (((holdA.toInt = holdB.toInt) ∧ (prioA.toInt > prioB.toInt)) → (result.toInt = 1)) ∧ ((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt < sizeB.toInt)) → (result.toInt = (-1))) ∧ ((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt > sizeB.toInt)) → (result.toInt = 1)) ∧ ((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ (hasAgeA = true)) ∧ (¬ (hasAgeB = true))) → (result.toInt = (-1))) ∧ ((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ (¬ (hasAgeA = true))) ∧ (hasAgeB = true)) → (result.toInt = 1)) ∧ (((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ (hasAgeA = true)) ∧ (hasAgeB = true)) ∧ (ageA.toInt < ageB.toInt)) → (result.toInt = (-1))) ∧ (((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ (hasAgeA = true)) ∧ (hasAgeB = true)) ∧ (ageA.toInt > ageB.toInt)) → (result.toInt = 1)) ∧ (((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ ((hasAgeA = true) ↔ (hasAgeB = true))) ∧ ((¬ (hasAgeA = true)) ∨ (ageA.toInt = ageB.toInt))) ∧ (numA.toInt < numB.toInt)) → (result.toInt = (-1))) ∧ (((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ ((hasAgeA = true) ↔ (hasAgeB = true))) ∧ ((¬ (hasAgeA = true)) ∨ (ageA.toInt = ageB.toInt))) ∧ (numA.toInt > numB.toInt)) → (result.toInt = 1)) ∧ (((((((holdA.toInt = holdB.toInt) ∧ (prioA.toInt = prioB.toInt)) ∧ (sizeA.toInt = sizeB.toInt)) ∧ ((hasAgeA = true) ↔ (hasAgeB = true))) ∧ ((¬ (hasAgeA = true)) ∨ (ageA.toInt = ageB.toInt))) ∧ (numA.toInt = numB.toInt)) → (result.toInt = 0)) ⦄
 
+/-- `func Admit(incoming int, snapshotOpenOutside bool, confirmedBlocked bool) bool` (forgenext.go:118) -/
+def Admit (incoming : Int64) (snapshotOpenOutside : Bool) (confirmedBlocked : Bool) : GoM Bool := do
+  if incoming ≠ 0 then
+    return false
+  if snapshotOpenOutside then
+    return false
+  return !confirmedBlocked
+
+/-- The contract of `Admit`. -/
+abbrev Admit.spec : Prop :=
+  ∀ (incoming : Int64) (snapshotOpenOutside : Bool) (confirmedBlocked : Bool),
+    ⦃ incoming.toInt ≥ 0 ⦄ Admit incoming snapshotOpenOutside confirmedBlocked ⦃ fun result => (result = true) ↔ (((incoming.toInt = 0) ∧ (¬ (snapshotOpenOutside = true))) ∧ (¬ (confirmedBlocked = true))) ⦄
+
+/-- `func Keep(admitted bool, forgeOpenBlocker bool) bool` (forgenext.go:133) -/
+def Keep (admitted : Bool) (forgeOpenBlocker : Bool) : GoM Bool := do
+  if !admitted then
+    return false
+  return !forgeOpenBlocker
+
+/-- The contract of `Keep`. -/
+abbrev Keep.spec : Prop :=
+  ∀ (admitted : Bool) (forgeOpenBlocker : Bool),
+    ⦃ True ⦄ Keep admitted forgeOpenBlocker ⦃ fun result => (result = true) ↔ ((admitted = true) ∧ (¬ (forgeOpenBlocker = true))) ⦄
+
 end internal.verified.forgenext

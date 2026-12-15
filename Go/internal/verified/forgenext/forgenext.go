@@ -99,3 +99,40 @@ func order(first bool) int {
 	}
 	return 1
 }
+
+// Admit says whether a candidate goes on the ready list of Work Next (#9312): only when no
+// known open blocker holds it. The inputs, which the proof takes as given (not proved):
+//   - incoming is the number of the candidate's open blockers that are candidates too (the
+//     lineage graph's blocked-by links among the candidates);
+//   - snapshotOpenOutside is true when a blocker that is not a candidate has an open lineage
+//     snapshot;
+//   - confirmedBlocked is true when the epic's plan or the epic tree knows an open blocker, also
+//     one that the local graph does not have.
+//
+// Together they cover every open blocker that lineage, the plan or the epic tree knows. A
+// blocker that only the forge knows is dropped later by Keep; one that no source knows is out of
+// scope.
+//
+//lean:requires incoming >= 0
+//lean:ensures result == (incoming == 0 && !snapshotOpenOutside && !confirmedBlocked)
+func Admit(incoming int, snapshotOpenOutside, confirmedBlocked bool) bool {
+	if incoming != 0 {
+		return false
+	}
+	if snapshotOpenOutside {
+		return false
+	}
+	return !confirmedBlocked
+}
+
+// Keep says whether an admitted row stays on the ready list after the forge's own check of its
+// blockers (#8276, #8299): forgeOpenBlocker is the forge's answer for that row, true when the
+// forge says one of its blockers is open now.
+//
+//lean:ensures result == (admitted && !forgeOpenBlocker)
+func Keep(admitted, forgeOpenBlocker bool) bool {
+	if !admitted {
+		return false
+	}
+	return !forgeOpenBlocker
+}

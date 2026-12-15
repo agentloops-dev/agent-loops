@@ -66,3 +66,35 @@ func TestCompare(t *testing.T) {
 		})
 	}
 }
+
+func TestAdmit(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name               string
+		incoming           int
+		outside, confirmed bool
+		want               bool
+	}{
+		{"no blocker", 0, false, false, true},
+		{"a candidate blocker", 1, false, false, false},
+		{"two candidate blockers", 2, false, false, false},
+		{"an open snapshot outside the candidates", 0, true, false, false},
+		{"a blocker only the plan or epic tree knows", 0, false, true, false},
+		{"every source", 3, true, true, false},
+	} {
+		if got := Admit(tc.incoming, tc.outside, tc.confirmed); got != tc.want {
+			t.Errorf("%s: Admit(%d, %v, %v) = %v, want %v", tc.name, tc.incoming, tc.outside, tc.confirmed, got, tc.want)
+		}
+	}
+}
+
+func TestKeep(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ admitted, forgeOpen, want bool }{
+		{true, false, true}, {true, true, false}, {false, false, false}, {false, true, false},
+	} {
+		if got := Keep(tc.admitted, tc.forgeOpen); got != tc.want {
+			t.Errorf("Keep(%v, %v) = %v, want %v", tc.admitted, tc.forgeOpen, got, tc.want)
+		}
+	}
+}
