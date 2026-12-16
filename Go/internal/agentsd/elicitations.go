@@ -6,6 +6,7 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -464,6 +465,9 @@ func (d *Daemon) answerElicitation(r wire.AnswerElicitationRequest) error {
 	if pe = l.take(r.RequestID); pe == nil {
 		return &Error{Code: wire.FailureNoSuchAgent, Message: "That form has already been answered."}
 	}
+	if hold := formTaken.Load(); hold != nil {
+		(*hold)(l, r.RequestID)
+	}
 	var said []wire.ElicitationAnswer
 	switch {
 	case secret != nil:
@@ -509,6 +513,10 @@ func (d *Daemon) answerElicitation(r wire.AnswerElicitationRequest) error {
 	pe.reply <- elicitationReply{action: action, content: content, reason: reason, dismissed: dismissed}
 	return nil
 }
+
+// formTaken runs as an answer has taken its form and has not ended its request yet: a test
+// holds it there while a second answer comes (#6475, specs/9309-card-races).
+var formTaken atomic.Pointer[func(*live, wire.UUID)]
 
 // declineReason is why the person declined or dismissed a form, or "".
 func declineReason(reason *string, action wire.AnswerElicitationRequestAction) string {

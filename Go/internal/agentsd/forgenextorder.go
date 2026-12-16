@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/forgenext"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -23,10 +24,7 @@ func makeNextKey(item wire.ForgeItem, st lineage.Store) nextKey {
 	var size int
 	if s, ok := st.Snapshot(item.Node.Ref); ok {
 		hold, priority, created = hold || s.OnHold, &s.Priority, s.CreatedAt
-		size = slices.Index(nextSizes, s.Size)
-		if size < 0 {
-			size = len(nextSizes)
-		}
+		size = forgenext.SizeRank(slices.Index(nextSizes, s.Size))
 	} else {
 		size = sizeRank(item)
 	}
@@ -34,10 +32,12 @@ func makeNextKey(item wire.ForgeItem, st lineage.Store) nextKey {
 		refNumber(item.Node.Ref), item.Node.Ref}
 }
 
+// compare is the one order of nextCompare on the keys: forgenext.Compare (proved, #9311), then
+// the ref.
 func (a nextKey) compare(b nextKey) int {
-	return cmp.Or(cmp.Compare(a.hold, b.hold), cmp.Compare(a.priority, b.priority),
-		cmp.Compare(a.size, b.size), compareLast(a.created, b.created),
-		cmp.Compare(a.number, b.number), cmp.Compare(a.ref, b.ref))
+	hasA, ageA, hasB, ageB := dateKeys(a.created, b.created)
+	return cmp.Or(forgenext.Compare(a.hold, a.priority, a.size, hasA, ageA, a.number,
+		b.hold, b.priority, b.size, hasB, ageB, b.number), cmp.Compare(a.ref, b.ref))
 }
 
 type nextVertex struct {
@@ -48,6 +48,7 @@ type nextVertex struct {
 	blockers   []wire.LineageNode
 	incoming   int
 	outside    bool
+	confirmed  bool
 	lanePlace  int
 	readyRank  int
 }
@@ -282,7 +283,11 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	queue := make(nextHeap, 0, len(vertices))
 	remaining := make(map[*nextVertex]int)
 	for _, v := range vertices {
-		if v.incoming == 0 && (!readyOnly || !v.outside) {
+		admit := v.incoming == 0
+		if readyOnly {
+			admit = forgenext.Admit(v.incoming, v.outside, v.confirmed)
+		}
+		if admit {
 			queue = append(queue, v)
 		}
 		if !readyOnly {
@@ -327,7 +332,7 @@ func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlo
 	}
 	// Plans and the epic tree may already know about blockers absent from the index.
 	for _, v := range vertices {
-		v.outside = v.outside || confirmedBlocked[v.item.Node]
+		v.confirmed = confirmedBlocked[v.item.Node]
 	}
 	return nextHeapOrder(vertices, true, nextMost), lanes
 }

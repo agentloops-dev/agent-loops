@@ -12,6 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/forgenext"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -490,5 +491,44 @@ func TestGitHubBlockersReadsEveryEpicInChunks(t *testing.T) {
 	}
 	if len(gh.blocked) != 2 || sent != 150 {
 		t.Fatalf("reads = %d of %d numbers, want 2 of 150", len(gh.blocked), sent)
+	}
+}
+
+// The proved size rank (#9311) puts no size after the sizes of nextSizes.
+func TestNextSizesAreTheProvedSizes(t *testing.T) {
+	t.Parallel()
+	if len(nextSizes) != forgenext.SizeCount {
+		t.Fatalf("nextSizes has %d sizes, forgenext.SizeCount is %d", len(nextSizes), forgenext.SizeCount)
+	}
+}
+
+// #9312: a child whose plan names an open blocker that is not a candidate and that lineage does
+// not know (incoming 0, no open snapshot outside), and that the forge's own check does not
+// return, is still left out of the ready list: the plan's word alone blocks it (forgenext.Admit).
+func TestForgeNextPlanBlockerAbsentFromLineage(t *testing.T) {
+	t.Parallel()
+
+	d, c, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	gh.plan = githubmcp.Plan{Epic: planIssue(9304, "open", "epic"), Children: []githubmcp.PlanChild{
+		{Item: planIssue(9311, "open", "task")},
+		{Item: planIssue(9312, "open", "task", "priority:high"), BlockedBy: []githubmcp.Ref{{Repo: "alexec/agents", Number: 9999, Open: true}}},
+	}}
+	st := d.lineage()
+	blocker := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#9999"}
+	if _, ok := st.Snapshot(blocker.Ref); ok {
+		t.Fatal("lineage knows the blocker")
+	}
+	child := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#9312"}
+	if links := st.ActiveFrom(st.Canon(child), lineage.RelBlockedBy); len(links) != 0 {
+		t.Fatalf("lineage has the child's blockers: %v", links)
+	}
+	var next wire.ForgeNext
+	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#9304"}
+	if err := json.Unmarshal(c.call(t, 1, "forge/next", wire.ForgeNextRequest{Folder: folder, Epic: &epic}), &next); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(nextRows(t, next), "\n"); got != "9311: no priority; no size" {
+		t.Fatalf("children:\n%s", got)
 	}
 }

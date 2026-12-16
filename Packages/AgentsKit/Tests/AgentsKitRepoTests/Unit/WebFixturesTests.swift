@@ -965,13 +965,14 @@ struct WebFixturesTests {
         }
     }
 
-    /// The line at the foot of a quiet chat (#1564): nil under five minutes, then minutes,
-    /// hours and days of quiet, each with the session's age.
+    /// The line at the foot of every chat (#1564): "just now" under a minute, then minutes,
+    /// hours and days since the last activity, each with the session's age.
     @Test func quiet() throws {
         let now = Date(timeIntervalSinceReferenceDate: 814_111_200)
         // Seconds since the last activity, and since the start.
         let seconds: [(String, Double, Double)] = [
-            ("ahead of now", -90, 3600), ("under five minutes", 4 * 60 + 59, 3600),
+            ("ahead of now", -90, 3600), ("under a minute", 59, 3600), ("a minute", 60, 60),
+            ("under five minutes", 4 * 60 + 59, 3600),
             ("five minutes", 5 * 60, 5 * 60), ("a minute old start", 5 * 60, 61),
             ("under the hour", 59 * 60 + 59, 2 * 3600), ("an hour", 3600, 3600),
             ("hours", 23 * 3600 + 3599, 2 * 86_400), ("a day", 30 * 3600, 30 * 3600),
@@ -986,7 +987,7 @@ struct WebFixturesTests {
             let at = try (input["at"] ?? .null).decode(Date.self)
             let startedAt = try (input["startedAt"] ?? .null).decode(Date.self)
             let now = try (input["now"] ?? .null).decode(Date.self)
-            return ActivityWords.quiet(since: at, startedAt: startedAt, now: now).map(JSONValue.string) ?? .null
+            return .string(ActivityWords.quiet(since: at, startedAt: startedAt, now: now))
         }
     }
 

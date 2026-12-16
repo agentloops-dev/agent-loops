@@ -13,6 +13,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/forgenext"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -31,12 +32,16 @@ func (d *Daemon) registerForgeNext() {
 	})
 }
 
-// nextCompare is the one order (#5689, #7034): not on hold first; priority high, medium, none,
-// low; size XS, S, M, L, XL, none last; the oldest first (createdAt, none last), then the lowest
-// number, then the ref, so the order is total.
+// nextCompare is the one order (#5689, #7034): not on hold first; priority urgent, high, medium,
+// none, low, lowest; size XS, S, M, L, XL, none last; the oldest first (createdAt, none last),
+// then the lowest number, then the ref, so the order is total. forgenext.Compare is proved
+// (#9311); the ref is the last tie-break, outside the proof.
 func nextCompare(a, b wire.ForgeItem) int {
-	return cmp.Or(nextKeys(a, b), compareLast(a.CreatedAt, b.CreatedAt),
-		cmp.Compare(refNumber(a.Node.Ref), refNumber(b.Node.Ref)), cmp.Compare(a.Node.Ref, b.Node.Ref))
+	hasA, ageA, hasB, ageB := dateKeys(a.CreatedAt, b.CreatedAt)
+	return cmp.Or(forgenext.Compare(
+		boolRank(onHold(a)), standingRank(a), sizeRank(a), hasA, ageA, refNumber(a.Node.Ref),
+		boolRank(onHold(b)), standingRank(b), sizeRank(b), hasB, ageB, refNumber(b.Node.Ref)),
+		cmp.Compare(a.Node.Ref, b.Node.Ref))
 }
 
 // nextKeys compares on hold, priority and size: the keys before the age.
@@ -68,12 +73,7 @@ func itemSize(i wire.ForgeItem) string {
 }
 
 // sizeRank is an item's size as a rank, XS first and no size last.
-func sizeRank(i wire.ForgeItem) int {
-	if n := slices.Index(nextSizes, itemSize(i)); n >= 0 {
-		return n
-	}
-	return len(nextSizes)
-}
+func sizeRank(i wire.ForgeItem) int { return forgenext.SizeRank(slices.Index(nextSizes, itemSize(i))) }
 
 func boolRank(b bool) int {
 	if b {
@@ -82,17 +82,14 @@ func boolRank(b bool) int {
 	return 0
 }
 
-// compareLast compares two dates, the earliest first, with no date after every date.
-func compareLast(a, b *wire.Date) int {
-	switch {
-	case a == nil && b == nil:
-		return 0
-	case a == nil:
-		return 1
-	case b == nil:
-		return -1
+// dateKeys are the age keys of forgenext.Compare for two dates: whether each has a date, and,
+// when both have one, an age for a that is the order of the dates (-1, 0 or 1) against 0 for b,
+// so the comparison is that of the dates themselves, with no rounding of a float to an int.
+func dateKeys(a, b *wire.Date) (hasA bool, ageA int, hasB bool, ageB int) {
+	if a == nil || b == nil {
+		return a != nil, 0, b != nil, 0
 	}
-	return cmp.Compare(*a, *b)
+	return true, cmp.Compare(*a, *b), true, 0
 }
 
 // nextOrder sorts items in the one order.
@@ -185,7 +182,7 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	if err != nil {
 		return wire.ForgeNext{}, err
 	}
-	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return blocked[i.Node] })
+	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, blocked[i.Node]) })
 	collectNextRanks(ranks, ready, blocked)
 	for n, i := range items {
 		lane := lanes[i.Node]
@@ -237,7 +234,7 @@ func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates
 	if err != nil {
 		return wire.ForgeNext{}, err
 	}
-	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return confirmed[i.Node] })
+	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, confirmed[i.Node]) })
 	vertices := d.nextGraph(candidates)
 	// A blocker the forge or the epic's plan says, that lineage has no link for yet, still makes
 	// the row wait (#8276): Work Next must not say an epic starts next when its blocker is open.

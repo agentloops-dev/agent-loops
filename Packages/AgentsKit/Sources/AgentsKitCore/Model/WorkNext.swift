@@ -190,7 +190,7 @@ public enum WorkNext {
             let reason = pausedReason(paused.reason)
             return Strip(text: "Paused: \(reason) for \(span(paused.since, now: now))", paused: true)
         }
-        let mode = status.mode == .high ? "On, high priority and above" : "On"
+        let mode = AutopilotWords.title(of: status.mode)
         let ran = status.lastRunAt.map { "last run \(span($0, now: now)) ago" } ?? "not run yet"
         return Strip(text: "Autopilot: \(mode) · \(ran)", paused: false)
     }
@@ -332,7 +332,7 @@ public enum WorkNext {
                                log: DaemonAPI.AutopilotLog?, now: Date = Date()) -> Summary? {
         guard let status, let strip = strip(status, now: now) else { return nil }
         var head = strip.text
-        if !strip.paused, status.mode != .off { head = status.mode == .high ? "Autopilot: On, high priority and above" : "Autopilot: On" }
+        if !strip.paused, status.mode != .off { head = "Autopilot: \(AutopilotWords.title(of: status.mode))" }
         let next = starts.map { "Starts next: \(number($0.item.node.ref)) \($0.item.title)" }
         var last: String?
         if let entry = log?.entries.first {

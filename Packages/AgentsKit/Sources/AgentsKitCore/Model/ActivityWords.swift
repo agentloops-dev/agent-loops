@@ -15,17 +15,17 @@ public enum ActivityWords {
         return "\(hours / 24)d"
     }
 
-    /// How long a chat has been quiet, and how old the session is, at the foot of its
-    /// transcript (#1564): "Last activity 12 minutes ago · started 3 hours ago". Nil under
-    /// five minutes of quiet, and for a date ahead of `now`. Both are a time ago, never a
-    /// clock time or a day (`ago`). The page has its own copy (`quietLine` in
+    /// When a session last did anything, and how old it is, at the foot of every chat
+    /// (#1564): "Last activity 12 minutes ago · started 3 hours ago". It shows at all times,
+    /// also while the agent works: "just now" under a minute, and for a date ahead of `now`,
+    /// which a host's clock a little fast would give. Both are a time ago, never a clock time
+    /// or a day (`ago`). The page has its own copy (`quietLine` in
     /// `Web/src/model/activity.ts`), held to `Fixtures/web/activity/quiet.json`.
-    public static func quiet(since date: Date, startedAt: Date, now: Date = Date()) -> String? {
-        let minutes = Int((now.timeIntervalSince(date) / 60).rounded(.down))
-        guard minutes >= quietMinutes else { return nil }
-        // Never younger than its quiet: a host's clock can put the start a little late.
+    public static func quiet(since date: Date, startedAt: Date, now: Date = Date()) -> String {
+        let minutes = max(0, Int((now.timeIntervalSince(date) / 60).rounded(.down)))
+        // Never younger than its last activity: a host's clock can put the start a little late.
         let age = max(minutes, Int((now.timeIntervalSince(startedAt) / 60).rounded(.down)))
-        return "Last activity \(ago(minutes)) · started \(ago(age))"
+        return "Last activity \(agoOrNow(minutes)) · started \(agoOrNow(age))"
     }
 
     /// When a session last did anything: the one moment its row's corner (`short`) and its
@@ -34,13 +34,8 @@ public enum ActivityWords {
     /// The page has its own copy (`lastActivity` in `Web/src/model/activity.ts`).
     public static func lastActivity(of agent: Agent) -> Date { agent.lastActivityAt }
 
-    /// When the chat's foot says it went quiet (`quiet`): `lastActivity(of:)`, or nil while
-    /// the agent is at work or starting, where the foot says so already (#1564), and while
-    /// something else (a coming-back line, the Now card, #5033) has the foot.
-    public static func quietSince(_ agent: Agent, footTaken: Bool) -> Date? {
-        guard !footTaken, agent.state != .running, agent.state != .starting else { return nil }
-        return lastActivity(of: agent)
-    }
+    /// "just now" under a minute, else `ago`, as the page's `agoWords` (#8447).
+    static func agoOrNow(_ minutes: Int) -> String { minutes < 1 ? "just now" : ago(minutes) }
 
     /// Whole minutes as a time ago, rounded down to the largest unit: "5 minutes ago",
     /// "1 hour ago", "3 days ago".
@@ -62,9 +57,6 @@ public enum ActivityWords {
         let day = "\(at.day ?? 1) \(months[((at.month ?? 1) - 1) % 12])"
         return at.year == today.year ? "\(day) \(time)" : "\(day) \(at.year ?? 0) \(time)"
     }
-
-    /// How long a chat is quiet before its foot says so.
-    public static let quietMinutes = 5
 
     private static let gregorian = Calendar(identifier: .gregorian)
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",

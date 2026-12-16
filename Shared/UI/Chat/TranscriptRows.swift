@@ -1202,23 +1202,21 @@ private extension JSONValue {
     }
 }
 
-/// How long the chat has been quiet and how old it is, at its foot: "Last activity 12
-/// minutes ago · started 3 hours ago" (#1564). Nothing under five minutes. Read again on
-/// the minute, as `ActivityTime` is.
+/// When the chat last did anything and how old it is, at its foot: "Last activity 12
+/// minutes ago · started 3 hours ago" (#1564). On every chat, also while it works. Read
+/// again on the minute, as `ActivityTime` is.
 struct QuietLine: View {
     let since: Date
     let startedAt: Date
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            if let line = ActivityWords.quiet(since: since, startedAt: startedAt, now: context.date) {
-                // Under the words of the lines above it (#5036).
-                Text(line)
-                    .appText(.fine)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 14)
-            }
+            // Under the words of the lines above it (#5036).
+            Text(ActivityWords.quiet(since: since, startedAt: startedAt, now: context.date))
+                .appText(.fine)
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 14)
         }
     }
 }

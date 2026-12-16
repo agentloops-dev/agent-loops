@@ -37,6 +37,23 @@ on:
       - "Go/internal/agentsd/elicitations.go"
       - "Go/internal/agentsd/group.go"
       - "Go/internal/agentsd/sessionstatustrace_test.go"
+      # Turn ownership (#9308)
+      - "Go/internal/agentsd/unprompted.go"
+      - "Go/internal/agentsd/archive*.go"
+      # Project session admission
+      - "Go/internal/sessionadmission/admission.go"
+      - "Go/internal/sessionadmission/request.go"
+      - "Go/internal/sessionadmission/admissiontrace_test.go"
+      - "Go/internal/agentsd/admissionstarts.go"
+      - "Go/internal/agentsd/admissionrpc.go"
+      # Question and permission card races (#9309)
+      - "Go/internal/agentsd/requests.go"
+      - "Go/internal/agentsd/methods.go"
+      - "Go/internal/agentsd/cardtrace_test.go"
+      # Held workflow triggers and Run Now (#9310)
+      - "Go/internal/agentsd/workflow*.go"
+      - "Go/internal/agentsd/broadcast*.go"
+      - "Go/internal/agentsd/afterturn.go"
   pull_request:
     branches: [ "main" ]
     paths:
@@ -70,6 +87,23 @@ on:
       - "Go/internal/agentsd/elicitations.go"
       - "Go/internal/agentsd/group.go"
       - "Go/internal/agentsd/sessionstatustrace_test.go"
+      # Turn ownership (#9308)
+      - "Go/internal/agentsd/unprompted.go"
+      - "Go/internal/agentsd/archive*.go"
+      # Project session admission
+      - "Go/internal/sessionadmission/admission.go"
+      - "Go/internal/sessionadmission/request.go"
+      - "Go/internal/sessionadmission/admissiontrace_test.go"
+      - "Go/internal/agentsd/admissionstarts.go"
+      - "Go/internal/agentsd/admissionrpc.go"
+      # Question and permission card races (#9309)
+      - "Go/internal/agentsd/requests.go"
+      - "Go/internal/agentsd/methods.go"
+      - "Go/internal/agentsd/cardtrace_test.go"
+      # Held workflow triggers and Run Now (#9310)
+      - "Go/internal/agentsd/workflow*.go"
+      - "Go/internal/agentsd/broadcast*.go"
+      - "Go/internal/agentsd/afterturn.go"
 
 permissions:
   contents: read

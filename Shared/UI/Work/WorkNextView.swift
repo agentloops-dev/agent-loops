@@ -621,6 +621,8 @@ private struct AutopilotCard: View {
     var narrow = false
     let act: (WorkNext.Fix) -> Void
     let setMode: (DaemonAPI.AutopilotMode) -> Void
+    /// The slider's step while it moves; nil when it shows `mode`.
+    @State private var draft: Int?
     let retry: () -> Void
     let activity: () -> Void
 
@@ -649,6 +651,9 @@ private struct AutopilotCard: View {
             #if os(iOS)
             trailing
             #endif
+            if mode != .off {
+                minimum
+            }
             let actionsLayout = narrow
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
                 : AnyLayout(HStackLayout(spacing: Paper.Space.m))
@@ -705,34 +710,54 @@ private struct AutopilotCard: View {
                     .controlSize(.small)
                     .help(action.help)
             }
-            let choice = Binding(get: { mode }, set: { setMode($0) })
-            Group {
-                if modeMenu {
-                    Picker(AutopilotWords.title, selection: choice) { options }.pickerStyle(.menu)
-                } else {
-                    Picker(AutopilotWords.title, selection: choice) { options }.pickerStyle(.segmented)
-                }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize(horizontal: modeMenu, vertical: false)
-            .disabled(setting)
-            .help(WorkNext.cardModeHelp)
-            #if os(iOS)
-            if card.kind == .on || card.kind == .high {
-                Button("Pause") { setMode(.off) }
-                    .paperLink()
-                    .disabled(setting)
-                    .accessibilityHint("Turns Autopilot off. Running sessions continue.")
-            }
-            #endif
+            Toggle(AutopilotWords.title, isOn: Binding(get: { mode != .off }, set: { setMode($0 ? .lowest : .off) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+                .disabled(setting)
+                .help(WorkNext.cardModeHelp)
+                .accessibilityHint("Off: Autopilot starts nothing. Running sessions continue.")
         }
     }
 
-    private var options: some View {
-        ForEach([DaemonAPI.AutopilotMode.lowest, .high, .off], id: \.self) { each in
-            Text(WorkNext.cardModeTitle(each)).tag(each)
+    /// The minimum priority (#8978): six steps from Urgent to Lowest, set when the slider stops
+    /// moving, with what Autopilot starts under it.
+    private var minimum: some View {
+        let levels = AutopilotWords.levels
+        let shown = draft.map { levels[$0] } ?? mode
+        let step = Binding<Double>(
+            get: { Double(draft ?? levels.firstIndex(of: mode) ?? levels.count - 1) },
+            set: { draft = min(levels.count - 1, max(0, Int($0.rounded()))) })
+        return VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+                Text("\(AutopilotWords.minimum): \(AutopilotWords.level(shown))")
+                Slider(value: step, in: 0...Double(levels.count - 1), step: 1) {
+                    Text(AutopilotWords.minimum)
+                } minimumValueLabel: {
+                    Text(AutopilotWords.level(levels[0])).foregroundStyle(.secondary)
+                } maximumValueLabel: {
+                    Text(AutopilotWords.level(levels[levels.count - 1])).foregroundStyle(.secondary)
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(maxWidth: 320)
+                .disabled(setting)
+                .help(WorkNext.cardMinimumHelp)
+                .accessibilityValue(AutopilotWords.level(shown))
+            }
+            Text(AutopilotWords.startsLine(shown))
+                .foregroundStyle(.secondary)
         }
+        // One autopilot/set when the value rests, so a drag or a run of arrow keys is one change.
+        .task(id: draft) {
+            guard let index = draft else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            if levels[index] == mode { draft = nil } else { setMode(levels[index]) }
+        }
+        // The step stays where it was let go until the change lands, or goes back when it fails.
+        .onChange(of: mode) { draft = nil }
+        .onChange(of: setting) { _, now in if !now { draft = nil } }
     }
 }
 /// How far an opened row's children sit in: the fold's width and its gap.
