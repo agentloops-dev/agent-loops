@@ -55,8 +55,22 @@ starts lanes.
    advice, not a gate: on `wait`, rebase once #N lands; on `stack`, base on #N's branch
    (#1777); say in the PR body what it said and what you did. `scripts/conflict-risk.sh
    <branch>` is the same core for a person or a script.
-6. Commit. Take the `ci` lease, push, and release it: this is the PR's first push. Open a pull request whose body
-   says `Fixes #<n>`. Turn on squash auto-merge at once, with the commit trailers (#6362): call
+6. For a root-cause fix, read the quarantine PR linked from the bug. If it is open,
+   wait for it to merge or close before you turn on auto-merge for the fix. Fetch
+   `origin` and check for the marker before you push the fix, before you turn on
+   auto-merge, and again when CI passes. For each bug the PR closes, search main
+   for its quarantine marker. Replace `N` with the bug number in
+   `git grep -nF '"#N"' origin/main -- Go Web` and check the Swift quarantine
+   list in `Packages/AgentsKit/Tests/AgentsKitTests/Support/FlakyUnderLoad.swift`.
+   If main has the marker, merge `origin/main` if needed and remove the Go or web
+   skip, or remove both the Swift test trait and its list entry, in the fix PR.
+   Check that the test runs with the normal test command. If a merge of the fix
+   into main would still leave the marker and auto-merge is on, turn it off before
+   you update the branch. Push the removal and turn auto-merge on with fresh trailers.
+
+   Commit. Take the `ci` lease, push, and release it: this is the PR's first push.
+   Open a pull request whose body says `Fixes #<n>`. Turn on squash auto-merge after
+   the quarantine check above. To set its commit trailers (#6362), call
    the app's tool `commit_trailers` with `pr: <n>`, write its lines, as they come, to a file, and run
    `scripts/automerge.sh <n> <file>`, never a bare `gh pr merge --auto --squash`. Each time
    below that you turn squash auto-merge on (again), do the same, so the totals count the new work. Request no review from Alex (#6045). When GitHub adds Alex as a reviewer anyway, remove it:
@@ -92,7 +106,8 @@ starts lanes.
        the PR what you changed.
      - `automerge_disabled`: find out why (`gh pr view <n>`), fix that, and turn on
        squash auto-merge again.
-   - `checks.passed` (#3035): run `scripts/rearm-automerge.sh --stalled`, and wait
+   - `checks.passed` (#3035): repeat the quarantine check in step 6 before you run
+     `scripts/rearm-automerge.sh --stalled`, and wait
      again — checks going green is exactly when a clean PR can be left unmerged
      (#1741), so this wakes for that without waiting for the time limit.
    - **The wait is refused** with "No server here offers pr.blocked" (#5437: the
