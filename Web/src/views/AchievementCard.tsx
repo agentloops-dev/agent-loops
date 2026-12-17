@@ -1,6 +1,4 @@
-// The one-time card for an achievement just earned (#984): the page's half of the window's and the
-// iPad's AchievementCard, at the bottom right until closed or opened; See Achievements opens the Multiplier
-// page, where the badges are (#3990). Apart from Achievements.tsx so the pages do not load the router.
+// The one-time card for an achievement just earned (#984), in Needs you.
 import { type AchievementID, achievementList, achievementsSeen } from "../model/achievements";
 import { go } from "../route";
 import { meLens } from "../model/nav";
@@ -14,13 +12,13 @@ export function newAchievement(store: Store): AchievementID | undefined {
 }
 
 /** The one-time card for an achievement just earned on this Mac's host. */
-export function AchievementCard({ store, inline = false }: { store: Store; inline?: boolean }) {
+export function AchievementCard({ store }: { store: Store }) {
   const id = newAchievement(store);
   if (!id) return null;
   const achievement = achievementList.find((m) => m.id === id)!;
   const dismiss = (which: AchievementID) => achievementsSeen.dismiss(which);
   return (
-    <aside class={inline ? "card" : "card achievement-card"} aria-label={`Achievement earned: ${achievement.title}`}>
+    <aside class="card achievement-card" aria-label={`Achievement earned: ${achievement.title}`}>
       <div class="achievement-card-head">
         <Icon name="check" class="achievement-mark" />
         <span>

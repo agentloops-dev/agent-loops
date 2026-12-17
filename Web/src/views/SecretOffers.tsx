@@ -7,7 +7,7 @@ import { useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
 import type { SecretOffer } from "../protocol/generated";
 import { describe } from "../model/errors";
-import { keepYours, offerCard, offerLine, offersLabel, useTheAgents, waitingOffers } from "../model/secretOffers";
+import { keepYours, offerLine, useTheAgents } from "../model/secretOffers";
 import { ApprovalMark } from "./Approval";
 
 export function OfferCard({ store, offer, down }: { store: Store; offer: SecretOffer; down: boolean }) {
@@ -34,16 +34,5 @@ export function OfferCard({ store, offer, down }: { store: Store; offer: SecretO
         )}
       </div>
     </li>
-  );
-}
-
-/** Every agent's secret that is not the person's yet, or nothing. */
-export function SecretOffers({ store, down }: { store: Store; down: boolean }) {
-  const offers = waitingOffers(store.secretOffers.value);
-  if (offers.length === 0) return null;
-  return (
-    <section class="join-requests" aria-label={offersLabel}>
-      <ul>{offers.map((offer) => <OfferCard key={offerCard(offer)} store={store} offer={offer} down={down} />)}</ul>
-    </section>
   );
 }

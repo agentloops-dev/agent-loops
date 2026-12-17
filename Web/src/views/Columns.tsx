@@ -1,10 +1,3 @@
-// The Mac window's layout in a tab (071 US2, US6; #151, #235). As the window since #145: one
-// sidebar (New Session, Activity, the smart groups, a group per folder, the hosts' state at its
-// foot; #499), then the chat, a folder's new-session form, a workflow, its Archived Sessions or
-// Archived Workflows, an Activity page, a change's Review page (#1472), this browser's Settings (#846), or New Session with nothing chosen (#9588); the files pane a third column from 1440, over the chat below that. Below 760 the same
-// sidebar is the root list, as the iPhone Remote's is (#226), and what it picks takes its place,
-// with ‹ Agents back to it. Above it all, the bar of sections (#2141): this is Agents; the Overview
-// and every other section take the place of the sidebar and the chat.
 import { useEffect } from "preact/hooks";
 import type { Store } from "../model/store";
 import { folderKey } from "../model/groups";
@@ -32,15 +25,12 @@ import { MCPServersPage } from "./MCPServers";
 import { ReviewPage } from "./Review";
 import { newSessionTarget, orderedFolders, projectNameOf, Sidebar } from "./Sidebar";
 import { ContextMenu } from "./ContextMenu";
-import { AchievementCard } from "./AchievementCard";
 import { machinesNeedingYou, railStatus, NavBar, PageView, SectionPage } from "./Nav";
 import { Overview } from "./Overview";
 import { inProject } from "../model/projectPick";
 import { navPages } from "../model/nav";
 import { sectionOf } from "../route";
-import { flagOn } from "../model/featureFlags";
 import { SectionRail } from "./SectionRail";
-import { ReachedBudgetNotices } from "./chat/PolicyStopCard";
 import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
 import { ControlCapacityStrip } from "./ControlPlane";
@@ -49,8 +39,7 @@ import { RuntimeSignInPanel } from "./RuntimeSignInDialog";
 
 export function Columns({ session, store }: { session: Session; store: Store }) {
   const r = route.value;
-  const rail = flagOn("section-rail");
-  const initialSessions = rail && !location.hash;
+  const initialSessions = !location.hash;
   // Connecting with this device's copy on show (#4790) is drawn as down: greyed, sending off.
   const kind = session.state.value.kind;
   const down = kind === "down" || kind === "connecting" || kind === "loading";
@@ -108,21 +97,20 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
   }, [shown?.at, r.session]);
   return (
     <div class={`app depth-${depth}${r.files && r.session ? " files-open" : ""}${down ? " down" : ""}`}>
-      <NavBar store={store} session={session} rail={rail} />
+      <NavBar store={store} session={session} />
       {/* The page's banners, under its toolbar (docs/reference/design-system.md, "Messages"). */}
       {down && <Banner session={session} store={store} />}
       <OrgPolicyStrip store={store} />
-      {!rail && <ReachedBudgetNotices />}
       {/* The control plane moving to another machine, or just moved, for an admin (#6614). */}
       <ControlMoveStrip store={store} />
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}
       <ControlCapacityStrip store={store} down={down} />
       {store.newMachineAsk.value && <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />}
-      <div class={rail ? "section-workspace" : "legacy-workspace"}>
-        {rail && <SectionRail store={store} machines={machinesNeedingYou(store).size} status={railStatus(store)} />}
+      <div class="section-workspace">
+        <SectionRail store={store} machines={machinesNeedingYou(store).size} status={railStatus(store)} />
         {section === "overview" ? <div class="columns overview-columns console" aria-busy={down}><Overview store={store} down={down} /></div>
-          : section !== "agents" ? <SectionPage store={store} section={section} down={down} rail={rail} /> : <div class="columns with-sidebar" aria-busy={down}>
-          <Sidebar session={session} store={store} linkDown={down} rail={rail} />
+          : section !== "agents" ? <SectionPage store={store} section={section} down={down} /> : <div class="columns with-sidebar" aria-busy={down}>
+          <Sidebar session={session} store={store} linkDown={down} />
           {agentsPage ? <PageView store={store} page={agentsPage} down={down} />
             : r.host && r.folder && folder && r.review ? (
               <ReviewPage key={`${r.host}|${r.review}`} store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name}
@@ -160,7 +148,6 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       <RuntimeSignInPanel store={store} />
       <ExportImportDialog store={store} />
       <ContextMenu />
-      {!rail && <AchievementCard store={store} />}
       {/* The one toast and the alerts (#4740), over everything the page shows. */}
       <Toasts store={store} />
       <Alerts />

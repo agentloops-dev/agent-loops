@@ -75,10 +75,6 @@ export function PolicyStopAsk({ refusal, entryID, send }: { refusal: PolicyRefus
     send={send} accepted={(request) => (askedFor.value = { ...askedFor.value, [entryID]: request })} />;
 }
 
-export function ReachedBudgetNotices() {
-  return <>{Object.keys(budgetNotices.value).map((id) => <ReachedBudgetNotice key={id} id={id} />)}</>;
-}
-
 export function ReachedBudgetNotice({ id }: { id: string }) {
   const target = budgetNotices.value[id];
   if (!target) return null;

@@ -388,7 +388,6 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .with-sidebar .settings-body .scope-head { font-size: var(--type-supporting); font-weight: 600; margin: 8px 8px 4px; }
 
 /* Section rail (#8561). The workspace keeps the web's page lists and detail routes. */
-.legacy-workspace { display: contents; }
 .section-workspace {
   display: flex;
   flex: 1;
