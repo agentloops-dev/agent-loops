@@ -47,43 +47,15 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 		page.Control = &wire.MachineMapControl{ID: m.s.copyID, Name: m.s.cfg.Name, State: "online"}
 	}
 	var machines, clients int
-	// ends[i] is the place in the order after page.Machines[i]; machineEnd is after the page.
-	var ends []int
-	machineEnd := 0
+	var order mapOrderPage
 	if wantMachines {
-		match := newMachineFilter(filters)
-		var shown []machineFacts
-		if order, kept := m.mapOrders.order(scope, now); kept && !first {
-			machines = len(order)
-			machineOffset = min(machineOffset, machines)
-			machineEnd = min(machines, machineOffset+limit)
-			shown, ends = m.orderedMachineFacts(from, order[machineOffset:machineEnd], machineOffset, match)
-		} else {
-			facts, err := m.visibleMachineFacts(ctx, from, filters.Project)
-			if err != nil {
-				return wire.MachineMapPage{}, err
-			}
-			all := facts[:0]
-			for i := range facts {
-				if match.matches(facts[i], "") {
-					all = append(all, facts[i])
-				}
-			}
-			sortMachines(all, deref(filters.Sort))
-			ids := make([]string, len(all))
-			for i := range all {
-				ids[i] = all[i].record.ID
-			}
-			m.mapOrders.keep(scope, ids, now)
-			machines = len(all)
-			machineOffset = min(machineOffset, machines)
-			machineEnd = min(machines, machineOffset+limit)
-			shown = all[machineOffset:machineEnd]
-			for i := range shown {
-				ends = append(ends, machineOffset+i+1)
-			}
+		var err error
+		order, err = m.mapOrderPage(ctx, from, scope, filters, machineOffset, limit, first, now)
+		if err != nil {
+			return wire.MachineMapPage{}, err
 		}
-		page.Machines = m.mapMachineRows(ctx, owner, shown)
+		machines = order.total
+		page.Machines = m.mapMachineRows(ctx, owner, order.facts)
 	}
 	if wantClients {
 		connected := m.mapClients(from)
@@ -95,11 +67,7 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 		return wire.MachineMapPage{}, fail(notPermitted, "This client cannot read the Machines map.")
 	}
 	for {
-		next := machineEnd
-		if len(page.Machines) < len(ends) {
-			next = ends[len(page.Machines)-1]
-		}
-		page.NextMachineCursor = nextMapCursor(scope+"m", next, machines, now)
+		page.NextMachineCursor = nextMapCursor(scope+"m", order.next(len(page.Machines)), machines, now)
 		page.NextClientCursor = nextMapCursor(scope+"c", clientOffset+len(page.Clients), clients, now)
 		response := machinesmap.Revision(scope, &page, query.IfRevision)
 		raw, err := json.Marshal(response)
@@ -117,16 +85,71 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 	}
 }
 
+// mapOrderPage is a page of machines in a scope's order.
+type mapOrderPage struct {
+	facts []machineFacts
+	// ends[i] is the place in the order after facts[i]; end is the place after the page.
+	ends       []int
+	end, total int
+}
+
+// next is the place in the order after the first shown rows of the page.
+func (p *mapOrderPage) next(shown int) int {
+	if shown < len(p.ends) {
+		return p.ends[shown-1]
+	}
+	return p.end
+}
+
+// mapOrderPage reads a page of machines from offset. A first page sorts the visible
+// inventory and keeps its order for the scope; a later page uses the kept order (#9663).
+func (m *Methods) mapOrderPage(ctx context.Context, from Caller, scope string, filters wire.MachineListQuery,
+	offset, limit int, first bool, now time.Time) (mapOrderPage, error) {
+	match := newMachineFilter(filters)
+	if order, kept := m.mapOrders.order(scope, now); kept && !first {
+		page := mapOrderPage{total: len(order)}
+		offset = min(offset, page.total)
+		page.end = min(page.total, offset+limit)
+		page.facts, page.ends = m.orderedMachineFacts(from, order[offset:page.end], offset, &match)
+		return page, nil
+	}
+	facts, err := m.visibleMachineFacts(ctx, from, filters.Project)
+	if err != nil {
+		return mapOrderPage{}, err
+	}
+	all := facts[:0]
+	for i := range facts {
+		if match.matches(facts[i], "") {
+			all = append(all, facts[i])
+		}
+	}
+	sortMachines(all, deref(filters.Sort))
+	ids := make([]string, len(all))
+	for i := range all {
+		ids[i] = all[i].record.ID
+	}
+	m.mapOrders.keep(scope, ids, now)
+	page := mapOrderPage{total: len(all)}
+	offset = min(offset, page.total)
+	page.end = min(page.total, offset+limit)
+	page.facts = all[offset:page.end]
+	for i := range page.facts {
+		page.ends = append(page.ends, offset+i+1)
+	}
+	return page, nil
+}
+
 // orderedMachineFacts is the facts of the machines in a kept order that the caller can
 // still see and the filters still match, with the place in the order after each.
-func (m *Methods) orderedMachineFacts(from Caller, ids []string, offset int, match machineFilter) ([]machineFacts, []int) {
+func (m *Methods) orderedMachineFacts(from Caller, ids []string, offset int, match *machineFilter) ([]machineFacts, []int) {
 	admin := m.s.isAdmin(m.callerPerson(from))
 	groupNames := map[string]string{}
 	facts := make([]machineFacts, 0, len(ids))
 	ends := make([]int, 0, len(ids))
 	for i, id := range ids {
 		h := m.records.Host(id)
-		if h == nil || !(h.ControlOnly() && admin || !h.ControlOnly() && m.owns(from, h.ID)) {
+		// A machine with only the control role is shown to admins only (#6609).
+		if h == nil || h.ControlOnly() && !admin || !h.ControlOnly() && !m.owns(from, h.ID) {
 			continue
 		}
 		groupID := deref(h.Group)

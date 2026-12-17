@@ -33,6 +33,82 @@ func (r *mapStoreReads) List(ctx context.Context, prefix string) ([]store.Key, e
 	return r.Store.List(ctx, prefix)
 }
 
+// mapRefresh is what one refresh of every loaded page cost.
+type mapRefresh struct {
+	requests, reports int
+	took              time.Duration
+	reads, leases     int64
+}
+
+// startMapCopies starts two copies with rows reporting hosts at the first. The second
+// copy, which reads the map, counts its store reads.
+func startMapCopies(t *testing.T, rows int) (b *plane, counted *mapStoreReads, hosts []string) {
+	t.Helper()
+	shared, key := store.NewMemory(), controllink.NewPrivateKey()
+	counted = &mapStoreReads{Store: shared}
+	a, b := startCopy(t, shared, key), startCopy(t, counted, key)
+	a.waitFor(func() bool { return len(a.s.mesh.peers()) == 1 && len(b.s.mesh.peers()) == 1 }, "the copies linked")
+	for i := range rows {
+		box := a.host("Map " + strconv.Itoa(i))
+		sendMapReport(t, box, syntheticMapReport(time.Now()), true)
+		hosts = append(hosts, box.member.Host)
+	}
+	b.waitFor(func() bool {
+		for _, host := range hosts {
+			if !b.s.router.Reaches(host) || b.s.records.Host(host) == nil {
+				return false
+			}
+		}
+		return true
+	}, "every map host is visible at the reading copy")
+	return b, counted, hosts
+}
+
+// refreshMap reads the first page and then each next page, as the Mac's refresh does.
+func refreshMap(t *testing.T, window *controllink.Session, counted *mapStoreReads) mapRefresh {
+	t.Helper()
+	reads, leases := counted.reads.Load(), counted.leases.Load()
+	var cost mapRefresh
+	var cursor *string
+	for first := true; first || cursor != nil; first = false {
+		start := time.Now()
+		var page wire.MachineMapPage
+		must(t, json.Unmarshal(call(t, window, "", wire.CallMachinesMap.Name, wire.MachineMapQuery{MachineCursor: cursor}), &page))
+		cost.took += time.Since(start)
+		cost.requests++
+		for _, row := range page.Machines {
+			if row.Report != nil {
+				cost.reports++
+			}
+		}
+		cursor = page.NextMachineCursor
+	}
+	cost.reads, cost.leases = counted.reads.Load()-reads, counted.leases.Load()-leases
+	return cost
+}
+
+// withoutProxies runs read with no proxy to the hosts, so the holder lookup goes to the
+// lease in the store. The proxies come back after, for Stop to close them.
+func withoutProxies(p *plane, hosts []string, read func() mapRefresh) mapRefresh {
+	proxies := map[string]*proxyUplink{}
+	p.s.mesh.mu.Lock()
+	for _, host := range hosts {
+		proxies[host] = p.s.mesh.proxies[host]
+		delete(p.s.mesh.proxies, host)
+	}
+	p.s.mesh.mu.Unlock()
+	defer func() {
+		p.s.mesh.mu.Lock()
+		defer p.s.mesh.mu.Unlock()
+		for host, proxy := range proxies {
+			if proxy != nil && p.s.mesh.proxies[host] == nil {
+				p.s.mesh.proxies[host] = proxy
+			}
+		}
+	}()
+	return read()
+}
+
 // A Mac refresh after paging reads the first page again and then each loaded page (#9663).
 // The later pages use the order that the first page sorted. With no proxy to a host, the
 // read asks the store for each host's lease once, not again when the holder answers.
@@ -41,82 +117,20 @@ func TestMachineMapRefreshOfLoadedPages(t *testing.T) {
 	for _, rows := range []int{20, 50} {
 		t.Run(strconv.Itoa(rows), func(t *testing.T) {
 			t.Parallel()
-			shared, key := store.NewMemory(), controllink.NewPrivateKey()
-			counted := &mapStoreReads{Store: shared}
-			a, b := startCopy(t, shared, key), startCopy(t, counted, key)
-			a.waitFor(func() bool { return len(a.s.mesh.peers()) == 1 && len(b.s.mesh.peers()) == 1 }, "the copies linked")
-			hosts := make([]string, 0, rows)
-			for i := range rows {
-				box := a.host("Map " + strconv.Itoa(i))
-				sendMapReport(t, box, syntheticMapReport(time.Now()), true)
-				hosts = append(hosts, box.member.Host)
-			}
-			b.waitFor(func() bool {
-				for _, host := range hosts {
-					if !b.s.router.Reaches(host) || b.s.records.Host(host) == nil {
-						return false
-					}
-				}
-				return true
-			}, "every map host is visible at the reading copy")
+			b, counted, hosts := startMapCopies(t, rows)
 			_, window := b.client("Map reader")
-
-			refresh := func() (requests int, took time.Duration, reports int) {
-				var cursor *string
-				for first := true; first || cursor != nil; first = false {
-					start := time.Now()
-					var page wire.MachineMapPage
-					must(t, json.Unmarshal(call(t, window, "", wire.CallMachinesMap.Name,
-						wire.MachineMapQuery{MachineCursor: cursor}), &page))
-					took += time.Since(start)
-					requests++
-					for _, row := range page.Machines {
-						if row.Report != nil {
-							reports++
-						}
-					}
-					cursor = page.NextMachineCursor
-				}
-				return requests, took, reports
+			refreshMap(t, window, counted) // Loads every page, as Show More does.
+			warm := refreshMap(t, window, counted)
+			cold := withoutProxies(b, hosts, func() mapRefresh { return refreshMap(t, window, counted) })
+			t.Logf("%d rows: warm refresh %+v; cold holder refresh %+v", rows, warm, cold)
+			if warm.reports != rows || cold.reports != rows {
+				t.Fatalf("refresh lost reports: warm %d, cold %d, want %d", warm.reports, cold.reports, rows)
 			}
-
-			refresh() // Loads every page, as Show More does.
-			reads, leases := counted.reads.Load(), counted.leases.Load()
-			requests, took, reports := refresh()
-			warmReads, warmLeases := counted.reads.Load()-reads, counted.leases.Load()-leases
-
-			// A missing proxy sends the holder lookup to the lease in the store. The proxies
-			// come back after, for Stop to close them.
-			proxies := map[string]*proxyUplink{}
-			b.s.mesh.mu.Lock()
-			for _, host := range hosts {
-				proxies[host] = b.s.mesh.proxies[host]
-				delete(b.s.mesh.proxies, host)
+			if warm.leases != 0 {
+				t.Fatalf("a warm refresh read %d leases", warm.leases)
 			}
-			b.s.mesh.mu.Unlock()
-			reads, leases = counted.reads.Load(), counted.leases.Load()
-			coldRequests, coldTook, coldReports := refresh()
-			coldReads, coldLeases := counted.reads.Load()-reads, counted.leases.Load()-leases
-			b.s.mesh.mu.Lock()
-			for host, proxy := range proxies {
-				if proxy != nil && b.s.mesh.proxies[host] == nil {
-					b.s.mesh.proxies[host] = proxy
-				}
-			}
-			b.s.mesh.mu.Unlock()
-
-			t.Logf("%d rows: warm refresh %d requests, %v, %d store reads (%d leases), %d reports; "+
-				"cold holder refresh %d requests, %v, %d store reads (%d leases), %d reports",
-				rows, requests, took, warmReads, warmLeases, reports,
-				coldRequests, coldTook, coldReads, coldLeases, coldReports)
-			if reports != rows || coldReports != rows {
-				t.Fatalf("refresh lost reports: warm %d, cold %d, want %d", reports, coldReports, rows)
-			}
-			if warmLeases != 0 {
-				t.Fatalf("a warm refresh read %d leases", warmLeases)
-			}
-			if coldLeases > int64(rows) {
-				t.Fatalf("a cold refresh read %d leases for %d hosts", coldLeases, rows)
+			if cold.leases > int64(rows) {
+				t.Fatalf("a cold refresh read %d leases for %d hosts", cold.leases, rows)
 			}
 		})
 	}
