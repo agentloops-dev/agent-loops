@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
@@ -303,5 +304,5 @@ func mergeComputeRows(rows []wire.UsageRollupRow) []wire.UsageRollupRow {
 func sameRows(a, b []wire.UsageRollupRow) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
-	return string(x) == string(y)
+	return bytes.Equal(x, y)
 }

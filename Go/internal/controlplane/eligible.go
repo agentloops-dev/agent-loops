@@ -318,7 +318,7 @@ func (s *Service) reach(ctx context.Context, host string) (address, why string) 
 	answered := make(chan int64, len(ports))
 	for _, port := range ports {
 		go func() {
-			if dial(ctx, net.JoinHostPort(ip.String(), fmt.Sprint(port))) != nil {
+			if dial(ctx, net.JoinHostPort(ip.String(), strconv.FormatInt(port, 10))) != nil {
 				port = 0
 			}
 			answered <- port
@@ -329,12 +329,12 @@ func (s *Service) reach(ctx context.Context, host string) (address, why string) 
 			if port == 443 {
 				return name, ""
 			}
-			return net.JoinHostPort(name, fmt.Sprint(port)), ""
+			return net.JoinHostPort(name, strconv.FormatInt(port, 10)), ""
 		}
 	}
 	words := make([]string, len(ports))
 	for i, port := range ports {
-		words[i] = fmt.Sprint(port)
+		words[i] = strconv.FormatInt(port, 10)
 	}
 	if control != nil {
 		return "", fmt.Sprintf("Dragon Rider can’t reach this machine’s control plane: nothing answers at %s on port %d. Open the port there.", name, control.Port)

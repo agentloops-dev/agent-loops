@@ -14,7 +14,7 @@ import (
 
 // stepIDs is a set-up's steps, by id, in the order it keeps them.
 func stepIDs(st *storedSetup) []wire.MachineSetupStepID {
-	var out []wire.MachineSetupStepID
+	out := make([]wire.MachineSetupStepID, 0, len(st.Steps))
 	for _, s := range st.Steps {
 		out = append(out, s.ID)
 	}

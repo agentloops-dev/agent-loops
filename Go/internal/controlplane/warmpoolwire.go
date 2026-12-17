@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -75,7 +76,7 @@ func (b poolsBackend) Ping(provider, workspace string) bool {
 func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int, projects []string) (string, error) {
 	host := b.s.providers.PoolHost(provider, workspace)
 	if host == nil {
-		return "", fmt.Errorf("the machine has not joined")
+		return "", errors.New("the machine has not joined")
 	}
 	// The set-up is marked not ready before the machine is the person's, so it takes none of
 	// their schedules while its claim's steps run (#7109).
@@ -124,6 +125,7 @@ func (b poolsBackend) Detail(provider, workspace string) string {
 			return step.Detail
 		case wire.MachineSetupStateRunning:
 			return step.Detail
+		case wire.MachineSetupStateWaiting, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone:
 		}
 	}
 	return ""

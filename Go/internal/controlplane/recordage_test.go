@@ -3,6 +3,7 @@ package controlplane
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -184,9 +185,12 @@ func TestLineageNodesAgeOutInTheSweep(t *testing.T) {
 		var kept storedLineage
 		must(t, json.Unmarshal(object.Data, &kept))
 		out := ""
+		var outSb187 strings.Builder
 		for _, n := range kept.Nodes {
-			out += n.Node.Ref[strings.Index(n.Node.Ref, "#"):]
+			_, number, _ := strings.Cut(n.Node.Ref, "#")
+			outSb187.WriteString("#" + number)
 		}
+		out += outSb187.String()
 		return out
 	}
 	if got := refs(); got != "#4#2#1" {
@@ -204,7 +208,7 @@ func TestLineageNodesAgeOutInTheSweep(t *testing.T) {
 	// The count and the bytes: the oldest go.
 	many := make([]wire.LineageCostNode, lineageNodesKept+1)
 	for i := range many {
-		many[i] = node(fmt.Sprint(i), time.Duration(i)*time.Second)
+		many[i] = node(strconv.Itoa(i), time.Duration(i)*time.Second)
 	}
 	if got, _ := boundLineage(many, now); len(got) != lineageNodesKept || !strings.HasSuffix(got[0].Node.Ref, "#0") {
 		t.Fatalf("%d", len(got))

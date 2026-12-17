@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -403,7 +404,7 @@ func userChanges(before records.PersonSCIM, u scim.User) string {
 	same := func(a, b any) bool {
 		x, _ := json.Marshal(a)
 		y, _ := json.Marshal(b)
-		return string(x) == string(y)
+		return bytes.Equal(x, y)
 	}
 	for _, f := range []struct {
 		name string

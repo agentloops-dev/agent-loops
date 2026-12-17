@@ -433,7 +433,7 @@ func (m *Methods) personRow(p records.Person, user string, clients []wire.Person
 
 // signInsOnWire is a person's sign-ins as peopleList shows them.
 func signInsOnWire(signIns []records.SignIn) []wire.SignIn {
-	out := []wire.SignIn{}
+	out := make([]wire.SignIn, 0, len(signIns))
 	for _, sign := range signIns {
 		in := wire.SignIn{Provider: sign.Provider, Email: optional(sign.Email), Login: optional(sign.Login)}
 		if sign.Added != nil {

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -258,7 +259,7 @@ func TestTheApprovalsTakenAreCounted(t *testing.T) {
 	now := time.Now()
 	put := func(i int, at time.Time) {
 		data, _ := json.Marshal(releaseSeen{At: at.Unix()})
-		_, err := p.store.Put(t.Context(), releaseSeenPrefix("BOX")+fmt.Sprint(i)+".json", data, store.Absent)
+		_, err := p.store.Put(t.Context(), releaseSeenPrefix("BOX")+strconv.Itoa(i)+".json", data, store.Absent)
 		must(t, err)
 		if len(data) > 64 {
 			t.Fatalf("a mark is %d bytes", len(data))

@@ -236,6 +236,7 @@ func planPool(p *storedPool, machines []poolMachine, now time.Time, version, pin
 			ready = append(ready, i)
 		case stageSettingUp:
 			settingUp = append(settingUp, i)
+		case stageFailed:
 		}
 	}
 	byAge := func(list []int) {
@@ -627,8 +628,9 @@ func (w *warmPools) machines(p *storedPool, now time.Time) []poolMachine {
 // wire is the pool as clients see it.
 func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 	var ready, settingUp int64
-	lines := []wire.WarmPoolMachine{}
-	for _, m := range w.machines(p, now) {
+	machines := w.machines(p, now)
+	lines := make([]wire.WarmPoolMachine, 0, len(machines))
+	for _, m := range machines {
 		line := wire.WarmPoolMachine{Name: m.Name, MadeAt: wire.DateOf(m.MadeAt)}
 		switch m.stage {
 		case stageReady:
@@ -637,6 +639,9 @@ func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 		case stageSettingUp:
 			settingUp++
 			line.State = "setting-up"
+			line.Detail = optional(w.backend.Detail(p.Provider, m.Workspace))
+		case stageFailed:
+			line.State = "failed"
 			line.Detail = optional(w.backend.Detail(p.Provider, m.Workspace))
 		default:
 			line.State = "failed"

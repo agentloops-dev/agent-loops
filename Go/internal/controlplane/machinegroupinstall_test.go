@@ -218,7 +218,7 @@ func TestMachineGroupInstallTriesThreeTimesThenWaitsForTryAgain(t *testing.T) {
 	t.Parallel()
 	p, pools, installer := installPlane(t)
 	m, ctx, owner := p.s.methods, t.Context(), p.s.localOwner()
-	var lines []string
+	lines := make([]string, 0, 30)
 	for i := range 30 {
 		lines = append(lines, fmt.Sprintf("line %d", i))
 	}

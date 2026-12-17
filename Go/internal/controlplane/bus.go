@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -140,7 +141,7 @@ func checkBusEvent(e wire.BusEvent) error {
 	case e.Provider == "" || len(e.Provider) > busTextMost || len(e.Topic) > busTextMost:
 		return fmt.Errorf("the provider is 1 to %d bytes, the topic at most %d", busTextMost, busTextMost)
 	case len(e.Source) > 2*busTextMost || len(e.Producer) > busTextMost || len(e.Time) > 64:
-		return fmt.Errorf("the source, the producer or the time is too long")
+		return errors.New("the source, the producer or the time is too long")
 	case e.Subject != nil && e.Subject.Check() != nil:
 		return fmt.Errorf("the subject is not a ref: %v", e.Subject.Check())
 	case e.Poll != nil && checkBusPoll(*e.Poll) != nil:
@@ -152,9 +153,9 @@ func checkBusEvent(e wire.BusEvent) error {
 	for _, c := range e.Sealed {
 		switch {
 		case c.Machine == "" || len(c.Machine) > busTextMost || to[c.Machine]:
-			return fmt.Errorf("a sealed copy names no machine, or one named before")
+			return errors.New("a sealed copy names no machine, or one named before")
 		case len(c.Sealed.Encapsulated) != busEncapsulatedBytes || len(c.Sealed.Ciphertext) > busSealedBytes:
-			return fmt.Errorf("a sealed copy is more than 256 KB of data")
+			return errors.New("a sealed copy is more than 256 KB of data")
 		}
 		to[c.Machine] = true
 	}

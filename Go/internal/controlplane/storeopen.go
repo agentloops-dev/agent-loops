@@ -51,7 +51,7 @@ func OpenStore(text string, env func(string) string, given *StoreCredentials) (s
 			credentials, ok = s3store.Credentials{AccessKey: given.AccessKey, SecretKey: given.SecretKey}, true
 		}
 		if !ok {
-			return nil, fmt.Errorf("no keys for the bucket: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, ~/.aws/credentials, or --store-credentials-fd")
+			return nil, errors.New("no keys for the bucket: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, ~/.aws/credentials, or --store-credentials-fd")
 		}
 		bucket := s3store.New(location, credentials, nil)
 		if err := moveOldMachineKeys(context.Background(), bucket); err != nil {

@@ -65,7 +65,7 @@ func TestBudgets(t *testing.T) {
 		t.Fatal(e)
 	}
 
-	budgets := []wire.Budget{
+	budgets := []wire.Budget{ //nolint:prealloc // the four budgets a policy starts with; one more comes later
 		{Scope: wire.BudgetScopeOrg, Amount: 400, Period: wire.BudgetPeriodMonth},
 		{Scope: wire.BudgetScopeProject, Of: &shop.ID, Amount: 5, Period: wire.BudgetPeriodDay, Mode: wire.BudgetModeStop},
 		{Scope: wire.BudgetScopeProject, Of: &docs.ID, Amount: 9, Period: wire.BudgetPeriodMonth},

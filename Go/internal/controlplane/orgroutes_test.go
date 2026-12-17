@@ -375,7 +375,7 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	// The admin's client is told whom to seal to: Sam's two machines and its own self.
 	var recipients wire.SealRecipients
 	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/recipients", wire.OrgRouteRecipientsRequest{Groups: []string{platform.ID}}), &recipients))
-	var ids []string
+	ids := make([]string, 0, len(recipients.Recipients))
 	for _, r := range recipients.Recipients {
 		ids = append(ids, r.ID)
 	}

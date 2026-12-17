@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -18,14 +19,15 @@ func releaseRig(t *testing.T, version string, files map[string]string, sumOf map
 	t.Helper()
 	t.Setenv("AGENTS_RELEASE_KEY", "")
 	var hits atomic.Int64
-	sums := ""
+	var b strings.Builder
 	for name, body := range files {
 		if s, ok := sumOf[name]; ok {
 			body = s
 		}
 		sum := sha256.Sum256([]byte(body))
-		sums += hex.EncodeToString(sum[:]) + "  " + name + "\n"
+		b.WriteString(hex.EncodeToString(sum[:]) + "  " + name + "\n")
 	}
+	sums := b.String()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		dir := "/v" + version + "/"

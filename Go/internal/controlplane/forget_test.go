@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -230,7 +231,7 @@ func TestStartedSignInsHaveACount(t *testing.T) {
 	addOrg(t, owner, prov, wire.OrgProviderJoinAnyone)
 	st := p.s.cfg.Store
 	for i := range oidcStatesMost - 1 {
-		if _, err := st.Put(ctx, storeKeyHash(oidcStatePrefix, fmt.Sprint(i))+".json", []byte("{}"), store.Absent); err != nil {
+		if _, err := st.Put(ctx, storeKeyHash(oidcStatePrefix, strconv.Itoa(i))+".json", []byte("{}"), store.Absent); err != nil {
 			t.Fatal(err)
 		}
 	}

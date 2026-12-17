@@ -150,7 +150,7 @@ func (j *joins) person(named string) string {
 		if p.Kind == records.KindBot {
 			continue
 		}
-		if p.ID == strings.ToLower(named) {
+		if p.ID == strings.ToLower(named) { //nolint:gocritic // equalFold: an id is lower case; a name in another case is not its id
 			return p.ID
 		}
 		if strings.EqualFold(p.Name, named) {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -514,7 +515,7 @@ func (s *Service) changeEndpoints(list []records.Endpoint) error {
 	if settings := s.records.Settings(); settings != nil && settings.Epoch != nil {
 		epoch = *settings.Epoch
 	}
-	s.announce("endpointsChanged", fmt.Sprint(epoch), "handover")
+	s.announce("endpointsChanged", strconv.Itoa(epoch), "handover")
 	s.closeMembers()
 	return nil
 }

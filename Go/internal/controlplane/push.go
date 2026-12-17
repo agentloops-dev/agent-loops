@@ -145,7 +145,7 @@ func (p *pushes) queueLocked(push apns.Push, device string) {
 	select {
 	case p.queue <- push:
 	default:
-		p.s.log(fmt.Sprintf("live activity: the push queue is full; dropped one for %s", device))
+		p.s.log("live activity: the push queue is full; dropped one for " + device)
 	}
 }
 

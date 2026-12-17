@@ -8,6 +8,7 @@ import (
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -133,7 +134,7 @@ func memberDestination(ssh wire.MachineGroupSSH, address string) string {
 	if ssh.Port == nil || *ssh.Port == 22 {
 		return ssh.User + "@" + address
 	}
-	return fmt.Sprintf("ssh://%s@%s", ssh.User, net.JoinHostPort(address, fmt.Sprint(*ssh.Port)))
+	return fmt.Sprintf("ssh://%s@%s", ssh.User, net.JoinHostPort(address, strconv.FormatInt(*ssh.Port, 10)))
 }
 
 // sameApproval says whether two approvals are the same one.

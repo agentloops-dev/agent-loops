@@ -25,7 +25,7 @@ func TestScaleFixtureListsAThousandMachinesWithinBudget(t *testing.T) {
 	}
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, window := p.client("Window")
-	var times []time.Duration
+	times := make([]time.Duration, 0, 7)
 	for range 7 {
 		start := time.Now()
 		raw := call(t, window, "", "machines/list", map[string]any{"limit": 50})
@@ -173,7 +173,7 @@ func TestMachineLabelsAreSetByAPersonAndFiltered(t *testing.T) {
 		return page
 	}
 	all := list(map[string]any{"limit": 30})
-	var ids []string
+	ids := make([]string, 0, len(all.Machines))
 	for _, row := range all.Machines {
 		ids = append(ids, string(row.ID))
 		// A platform that names no os gives no os label (#8195).
