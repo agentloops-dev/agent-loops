@@ -363,7 +363,6 @@ public enum WorkNext {
     }
 
 
-    public static let activityTitle = "Autopilot activity"
     public static let sessionTitle = "Session"
     /// An activity line's session that this app no longer has (#8273): Work stays open and says so.
     public static let sessionGone = "That session is no longer available. It was removed, or its machine is not connected."
@@ -387,12 +386,6 @@ public enum WorkNext {
             return Activity(entries: [], empty: AutopilotWords.never)
         }
         return Activity(entries: log.entries)
-    }
-
-    /// "10:42 started a lead for epic #123 (top of forge/next)". The clock is 24-hour, and a day
-    /// other than today leads with the day.
-    public static func activityLine(_ entry: DaemonAPI.AutopilotLogEntry, now: Date = Date()) -> String {
-        "\(clock(entry.at, now: now)) \(phrase(entry))"
     }
 
     /// "Last run 3 min ago: started nothing: capacity near". `lastRun` is when Autopilot last
