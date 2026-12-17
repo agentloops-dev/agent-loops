@@ -295,6 +295,8 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 			return carriedError("The group page options are not valid.")
 		}
 		return carriedResult(connection.GroupPage(request.Call, workspace, deref(options.Cursor)))
+	case "image":
+		return carriedImage(connection, request.Options)
 	case "start":
 		return carriedResult(connection.Start(workspace))
 	case "stop":
@@ -343,6 +345,15 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 		return carriedResult(nil, err)
 	}
 	return carriedError("No provider call is called " + request.Call + ".")
+}
+
+// carriedImage is one step of a tested machine image (#9619), its arguments in options.
+func carriedImage(connection *providers.Connection, options json.RawMessage) wire.ProviderCarried {
+	var args providers.ImageArgs
+	if len(options) == 0 || json.Unmarshal(options, &args) != nil {
+		return carriedError("The image step's arguments are not valid.")
+	}
+	return carriedResult(connection.Image(&args))
 }
 
 // connection is the provider's server as record says, made again when the record

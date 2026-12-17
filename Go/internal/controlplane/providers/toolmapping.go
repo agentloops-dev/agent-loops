@@ -74,7 +74,8 @@ var ContractMapping = ToolMapping{
 var RequiredTools = []string{"workspaces_list", "workspace_start", "workspace_stop"}
 
 // optionalTools is ToolMapping.optional.
-var optionalTools = map[string]string{"workspace_options": "options", "workspace_create": "create", "workspace_delete": "delete"}
+var optionalTools = map[string]string{"workspace_options": "options", "workspace_create": "create", "workspace_delete": "delete",
+	"workspace_image": "images"}
 
 // ContractStates is ToolMapping.states.
 var ContractStates = []string{"running", "starting", "stopping", "stopped", "unknown"}
