@@ -48,6 +48,8 @@ type Methods struct {
 	web *web.Status
 	// Frozen for a handover (R16): records are not to change until it is done.
 	frozen bool
+	// The order of each Machines map scope's first page, for its later pages (#9663).
+	mapOrders mapOrders
 }
 
 func newMethods(s *Service) *Methods {
