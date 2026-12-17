@@ -76,8 +76,8 @@ func refreshMap(t *testing.T, window *controllink.Session, counted *mapStoreRead
 		must(t, json.Unmarshal(call(t, window, "", wire.CallMachinesMap.Name, wire.MachineMapQuery{MachineCursor: cursor}), &page))
 		cost.took += time.Since(start)
 		cost.requests++
-		for _, row := range page.Machines {
-			if row.Report != nil {
+		for i := range page.Machines {
+			if page.Machines[i].Report != nil {
 				cost.reports++
 			}
 		}

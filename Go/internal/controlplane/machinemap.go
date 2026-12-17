@@ -50,7 +50,7 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 	var order mapOrderPage
 	if wantMachines {
 		var err error
-		order, err = m.mapOrderPage(ctx, from, scope, filters, machineOffset, limit, first, now)
+		order, err = m.mapOrderPage(ctx, from, scope, &filters, machineOffset, limit, first, now)
 		if err != nil {
 			return wire.MachineMapPage{}, err
 		}
@@ -103,9 +103,9 @@ func (p *mapOrderPage) next(shown int) int {
 
 // mapOrderPage reads a page of machines from offset. A first page sorts the visible
 // inventory and keeps its order for the scope; a later page uses the kept order (#9663).
-func (m *Methods) mapOrderPage(ctx context.Context, from Caller, scope string, filters wire.MachineListQuery,
+func (m *Methods) mapOrderPage(ctx context.Context, from Caller, scope string, filters *wire.MachineListQuery,
 	offset, limit int, first bool, now time.Time) (mapOrderPage, error) {
-	match := newMachineFilter(filters)
+	match := newMachineFilter(*filters)
 	if order, kept := m.mapOrders.order(scope, now); kept && !first {
 		page := mapOrderPage{total: len(order)}
 		offset = min(offset, page.total)
