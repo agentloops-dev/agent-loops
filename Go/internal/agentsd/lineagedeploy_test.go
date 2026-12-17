@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func deployEvent(t *testing.T, name string, id int, env, sha, tag string, run in
 	t.Helper()
 	ref := fmt.Sprintf("github:deploy:alexec/Agents#%d", id)
 	artifact := "github:artifact:alexec/Agents#" + sha
-	dep := wire.Deploy{System: "github", ID: fmt.Sprint(id), Ref: &ref, State: state, RawState: string(state),
+	dep := wire.Deploy{System: "github", ID: strconv.Itoa(id), Ref: &ref, State: state, RawState: string(state),
 		Target: wire.DeployTarget{Component: wire.DeployComponent{System: "github", ID: "alexec/Agents"},
 			Environment: wire.DeployEnvironment{System: "github", Name: env, Tier: wire.EnvironmentTierOther}},
 		Version: wire.DeployVersion{Artifacts: []wire.DeployArtifact{{Kind: "commit", System: "github", ID: sha, Ref: &artifact}}},

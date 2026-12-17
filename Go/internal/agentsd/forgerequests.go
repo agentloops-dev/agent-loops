@@ -3,7 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+
 	"log"
 	"regexp"
 	"slices"
@@ -529,7 +529,7 @@ func forgeRequestDetails(r wire.Request, details map[string]string) {
 	if r.Forge == nil {
 		return
 	}
-	details[r.Forge.Item] = fmt.Sprint(r.Forge.Number)
+	details[r.Forge.Item] = strconv.FormatInt(r.Forge.Number, 10)
 	details["url"] = r.Forge.URL
 }
 

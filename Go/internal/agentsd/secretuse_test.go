@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -328,7 +329,7 @@ func TestASecretUseIsPostedWithItsAnswers(t *testing.T) {
 	}
 	var answers []string
 	for _, a := range needs[0].Headline.Answers {
-		answers = append(answers, a.ID+"="+a.Title+fmt.Sprint(a.IsDestructive))
+		answers = append(answers, a.ID+"="+a.Title+strconv.FormatBool(a.IsDestructive))
 	}
 	if strings.Join(answers, ", ") != "once=Approvefalse, session=Approve for This Sessionfalse, always=Always Approvefalse, deny=Denytrue" {
 		t.Fatal(answers)
