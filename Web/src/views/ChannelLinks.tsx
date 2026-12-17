@@ -11,7 +11,7 @@ import { ask, detail, explanation, foot, linkDetail, linkTitle, liveRequests, no
 import { ApprovalMark } from "./Approval";
 import { ask as askAlert } from "./MessageKinds";
 
-function LinkCard({ store, request, down }: { store: Store; request: ChannelLinkRequest; down: boolean }) {
+export function LinkCard({ store, request, down }: { store: Store; request: ChannelLinkRequest; down: boolean }) {
   const sendTo = useSignal("");
   const question = ask(request);
   const more = detail(request);

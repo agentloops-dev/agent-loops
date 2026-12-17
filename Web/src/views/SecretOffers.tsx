@@ -10,7 +10,7 @@ import { describe } from "../model/errors";
 import { keepYours, offerCard, offerLine, offersLabel, useTheAgents, waitingOffers } from "../model/secretOffers";
 import { ApprovalMark } from "./Approval";
 
-function OfferCard({ store, offer, down }: { store: Store; offer: SecretOffer; down: boolean }) {
+export function OfferCard({ store, offer, down }: { store: Store; offer: SecretOffer; down: boolean }) {
   const busy = useSignal(false);
   const problem = useSignal<string | null>(null);
   const act = (run: () => Promise<void>) => {

@@ -1,3 +1,4 @@
+import { flagOn } from "../model/featureFlags";
 // The ⌘K command menu (#4788, spec `specs/4777-fast/spec.md`, "⌘K"), as the window's (#4787): a field over the
 // page that finds any session, folder, issue or pull request, secret, account or environment variable (#5261), and any action, as it is typed, each with its
 // shortcut. ↑ ↓ move, Return does it, Escape or a click outside closes it and changes nothing. ⌘K (Ctrl+K off a
@@ -9,7 +10,7 @@ import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { go, route } from "../route";
 import { adminOf } from "../model/console";
-import { sectionKeys, sectionsShown, sectionTitle, type NavSection } from "../model/nav";
+import { railSectionKeys, sectionKeys, sectionsShown, sectionTitle, type NavSection } from "../model/nav";
 import { folderKey, folderPath } from "../model/groups";
 import { canStop } from "../model/tree";
 import { repoOf, shortRef } from "../model/work";
@@ -40,7 +41,8 @@ function pressBare(key: string) {
 
 /** The words of a section's `g` key: `G then S`. */
 const goKey = (section: NavSection) => {
-  const letter = Object.keys(sectionKeys).find((k) => sectionKeys[k] === section);
+  const keys = flagOn("section-rail") ? railSectionKeys : sectionKeys;
+  const letter = Object.keys(keys).find((k) => keys[k] === section);
   return letter ? `G then ${letter.toUpperCase()}` : undefined;
 };
 

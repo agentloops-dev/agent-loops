@@ -7,16 +7,20 @@ import { meLens } from "../model/nav";
 import type { Store } from "../model/store";
 import { Icon } from "./Icon";
 
-/** The one-time card for an achievement just earned on this Mac's host. No notification is sent. */
-export function AchievementCard({ store }: { store: Store }) {
+export function newAchievement(store: Store): AchievementID | undefined {
   const macID = store.macHostID.value;
   const host = store.hosts.value.some((h) => h.id === macID) ? macID : store.hosts.value[0]?.id;
-  const id = achievementsSeen.card(host ? store.achievements.value[host] : undefined);
+  return achievementsSeen.card(host ? store.achievements.value[host] : undefined);
+}
+
+/** The one-time card for an achievement just earned on this Mac's host. */
+export function AchievementCard({ store, inline = false }: { store: Store; inline?: boolean }) {
+  const id = newAchievement(store);
   if (!id) return null;
   const achievement = achievementList.find((m) => m.id === id)!;
   const dismiss = (which: AchievementID) => achievementsSeen.dismiss(which);
   return (
-    <aside class="card achievement-card" aria-label={`Achievement earned: ${achievement.title}`}>
+    <aside class={inline ? "card" : "card achievement-card"} aria-label={`Achievement earned: ${achievement.title}`}>
       <div class="achievement-card-head">
         <Icon name="check" class="achievement-mark" />
         <span>

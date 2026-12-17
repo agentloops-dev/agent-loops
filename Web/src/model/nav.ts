@@ -285,3 +285,9 @@ export function movedPage(app: "console" | "a", page: string | undefined): { nav
 export const sectionKeys: Record<string, NavSection> = {
   o: "overview", a: "agents", i: "work", m: "machines", w: "workflows", r: "reports", q: "requests", p: "people", t: "status", s: "settings",
 };
+
+/** The web wireframe keys, with the remaining pages still reachable through the keyboard. */
+export const railSectionKeys: Record<string, NavSection> = {
+  s: "agents", w: "work", m: "machines", r: "reports", t: "status",
+  o: "overview", f: "workflows", q: "requests", p: "people", c: "settings",
+};
