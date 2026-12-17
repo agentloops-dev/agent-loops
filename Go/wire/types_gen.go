@@ -11500,6 +11500,130 @@ type MachineHelloAnswer struct {
 	Address *string `json:"address,omitzero"`
 }
 
+// One tested machine image in the person's provider account (#9619, design #9622). It holds no secret, path, repository or host identity; the provider's image ID is never taken from a client.
+type MachineImage struct {
+	// The catalog's own opaque ID.
+	ID string `json:"id"`
+
+	Provider ProviderID `json:"provider"`
+
+	Region string `json:"region"`
+
+	Architecture *string `json:"architecture,omitzero"`
+
+	// The base image it was built from, such as ubuntu-24-04-x64.
+	Os *string `json:"os,omitzero"`
+
+	// What it was built with: region, architecture, base, set-up and security revision.
+	SetupFingerprint *string `json:"setupFingerprint,omitzero"`
+
+	SecurityRevision *int64 `json:"securityRevision,omitzero"`
+
+	// Ready, compatible with the current set-up and at or above the security floor: New Machine may use it.
+	Eligible bool `json:"eligible"`
+
+	State MachineImageState `json:"state"`
+
+	Generation int64 `json:"generation"`
+
+	CreatedAt Date `json:"createdAt"`
+
+	VerifiedAt *Date `json:"verifiedAt,omitzero"`
+
+	LastUsedAt *Date `json:"lastUsedAt,omitzero"`
+
+	// A bounded code for why it failed: build_timeout, builder_failed, snapshot_timeout, snapshot_failed, verify_failed, verify_timeout, check_failed, superseded.
+	FailureCode *string `json:"failureCode,omitzero"`
+
+	SizeGB *float64 `json:"sizeGB,omitzero"`
+
+	// Its snapshot could not be deleted for 24 hours: the reconciler keeps trying.
+	CleanupFailing *bool `json:"cleanupFailing,omitzero"`
+}
+
+// One build of a tested image (#9619).
+type MachineImageBuild struct {
+	ID string `json:"id"`
+
+	ImageId string `json:"imageId"`
+
+	Generation int64 `json:"generation"`
+
+	Stage string `json:"stage"`
+
+	StartedAt Date `json:"startedAt"`
+
+	FinishedAt *Date `json:"finishedAt,omitzero"`
+
+	ErrorCode *string `json:"errorCode,omitzero"`
+}
+
+// A person's image policy for one provider and region (#9619).
+type MachineImagePolicy struct {
+	// Changes on each write: a refresh or retire may name the version it saw.
+	Version int64 `json:"version"`
+
+	DesiredFingerprint string `json:"desiredFingerprint"`
+
+	MinimumSecurityRevision int64 `json:"minimumSecurityRevision"`
+
+	ReadyImageId *string `json:"readyImageId,omitzero"`
+
+	CooldownUntil *Date `json:"cooldownUntil,omitzero"`
+
+	// A refresh waits for the cooldown or the running build.
+	RefreshQueued *bool `json:"refreshQueued,omitzero"`
+}
+
+// machineImages/retire: stop using an image and delete its snapshot.
+type MachineImageRetire struct {
+	Provider ProviderID `json:"provider"`
+
+	Region string `json:"region"`
+
+	ID string `json:"id"`
+
+	ExpectedVersion *int64 `json:"expectedVersion,omitzero"`
+}
+
+// A tested image's state (#9619): building (the builder runs), verifying (a separate machine boots it), ready (it passed and may be used), failed (it failed; its snapshot is deleted), retiring (replaced or retired; its snapshot is being deleted).
+type MachineImageState string
+
+const MachineImageStateBuilding MachineImageState = "building"
+const MachineImageStateVerifying MachineImageState = "verifying"
+const MachineImageStateReady MachineImageState = "ready"
+const MachineImageStateFailed MachineImageState = "failed"
+const MachineImageStateRetiring MachineImageState = "retiring"
+
+// The tested images of one provider and region, newest first, with the builds and the policy. At most 20 of each: one page.
+type MachineImages struct {
+	Images []MachineImage `json:"images"`
+
+	Builds []MachineImageBuild `json:"builds"`
+
+	Policy MachineImagePolicy `json:"policy"`
+
+	UpdatedAt *Date `json:"updatedAt,omitzero"`
+}
+
+// machineImages/list: the person's tested images for one provider and region.
+type MachineImagesList struct {
+	Provider ProviderID `json:"provider"`
+
+	Region string `json:"region"`
+}
+
+// machineImages/refresh: build a tested image now, or queue one. A second request while a build runs returns it; one in the cooldown queues one build.
+type MachineImagesRefresh struct {
+	Provider ProviderID `json:"provider"`
+
+	Region string `json:"region"`
+
+	IdempotencyKey *string `json:"idempotencyKey,omitzero"`
+
+	ExpectedVersion *int64 `json:"expectedVersion,omitzero"`
+}
+
 // One workspace, as its provider last listed it. `state` is running, starting, stopping, stopped or unknown; or failed, for a make that failed, with the provider's `reason` (#3972). `joining` while New Machine waits for it to join the control plane, and `notJoined` once the control plane gave up waiting (#4610). `setup` while it is being made (#6073).
 type MachineInfo struct {
 	ID string `json:"id"`
@@ -15773,7 +15897,7 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
-	// The three group calls require providers.carry/5.
+	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`.
 	Call string `json:"call"`
 
 	// The provider group ID for group_members and group_history.
@@ -15809,6 +15933,12 @@ type ProviderCreate struct {
 
 	// The repository to start it from (#1809), an https git address. A provider whose New Machine form has `repository`, such as Codespaces, makes the workspace from it; any other has the host clone it after Your set-up, before the other raw clone addresses.
 	Repository *string `json:"repository,omitzero"`
+
+	// #9619, with machine-images/1: fresh (or none) sets up from scratch; tested uses the eligible tested image and fails with reason image_unavailable when there is none or the provider no longer has it; auto uses it when it can and sets up from scratch otherwise, saying why in fallbackReason.
+	ImagePreference *string `json:"imagePreference,omitzero"`
+
+	// The catalog ID of the tested image the person chose; the ready one when absent.
+	ImageId *string `json:"imageId,omitzero"`
 }
 
 // What providers/create made.
@@ -15816,6 +15946,12 @@ type ProviderCreated struct {
 	Workspace MachineInfo `json:"workspace"`
 
 	Joining bool `json:"joining"`
+
+	// The tested image the machine was made from (#9619).
+	ImageUsedId *string `json:"imageUsedId,omitzero"`
+
+	// Why an auto create set up from scratch (#9619).
+	FallbackReason *string `json:"fallbackReason,omitzero"`
 }
 
 // providers/forget (#3398): the provider was removed; its machine ends its server and deletes its secrets.

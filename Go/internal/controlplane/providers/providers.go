@@ -153,6 +153,10 @@ type Hooks struct {
 	BackUp func(host string, caller Caller) (bool, error)
 	// OwnerOf is the user who owns a host (#994): an agent reaches only its own user's.
 	OwnerOf func(host string) string
+	// TestedImage is the tested image a create on the provider and region uses (#9619): the
+	// provider's image ID and the catalog's, or why there is none (no_image, incompatible,
+	// image_unavailable, not_supported). chosen is the catalog ID the person chose, or "".
+	TestedImage func(person, provider, region, chosen string) (image, catalog, reason string)
 	// IsAdmin says a user is an admin (#1761). Nil: everyone is.
 	IsAdmin func(user string) bool
 	// InGroup says a user is in a group (#1761). Nil: everyone is.
@@ -2115,6 +2119,10 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	if err := p.keepPulls(madeHost, person, request.Projects, request.Clones, clones); err != nil {
 		return nil, failedBefore(err)
 	}
+	imageUsed, fallback, err := p.useTestedImage(&request, person, id, who, &options)
+	if err != nil {
+		return nil, failedBefore(err)
+	}
 	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
 	defer p.dropMaking(id, name)
@@ -2141,8 +2149,11 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 		p.setupStep(madeHost, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
 			"Waiting for "+name+" to start and join", "")
 	}
-	p.madeOn(person, id, used, form)
-	p.usedName(person, name)
+	if who != imageVerifierWho {
+		// A verifier's image and check are not the person's choices.
+		p.madeOn(person, id, used, form)
+		p.usedName(person, name)
+	}
 	p.Refresh(id)
 	if provider.preset() == "digitalocean-api" && (made.Made == nil || made.Made.ID == "") {
 		return nil, fail(CodeProviderFailed, "%s made %s, but did not return its Droplet ID.", provider.Name, name)
@@ -2164,7 +2175,11 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 		}
 		p.startJoinWait(name, madeHost, id, found.ID, deadline)
 	}
-	return ProviderCreated{Workspace: *found, Joining: made.Runs}, nil
+	created := ProviderCreated{Workspace: *found, Joining: made.Runs, ImageUsedId: optional(imageUsed)}
+	if fallback != "" {
+		created.FallbackReason = &fallback
+	}
+	return created, nil
 }
 
 // keepPulls validates the assignment before the provider can start the host.
