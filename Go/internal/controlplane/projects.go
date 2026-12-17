@@ -116,7 +116,9 @@ func cleanProjectName(name string) (string, error) {
 // tries names against, read once for a machine's new ids (#2735).
 func (s *Service) projectNames() map[string]string {
 	out := map[string]string{}
-	for _, p := range s.records.Projects() {
+	projects := s.records.Projects()
+	for i := range projects {
+		p := &projects[i]
 		out[strings.ToLower(p.Name)] = p.ID
 	}
 	return out
@@ -124,8 +126,10 @@ func (s *Service) projectNames() map[string]string {
 
 // nameTaken is the project, other than id, already called name in any case.
 func (s *Service) nameTaken(name, id string) *records.Project {
-	for _, p := range s.records.Projects() {
-		if p.ID != id && strings.EqualFold(p.Name, name) {
+	projects := s.records.Projects()
+	for i := range projects {
+		if projects[i].ID != id && strings.EqualFold(projects[i].Name, name) {
+			p := projects[i]
 			return &p
 		}
 	}
@@ -356,8 +360,10 @@ func (s *Service) projectList(user string, admin bool, joined map[string][]wire.
 		}
 	}
 	out := wire.ProjectList{Projects: []wire.Project{}}
-	for _, p := range s.records.Projects() {
-		out.Projects = append(out.Projects, projectOnWire(p, byProject[p.ID], admin || p.Owner == user))
+	projects := s.records.Projects()
+	for i := range projects {
+		p := &projects[i]
+		out.Projects = append(out.Projects, projectOnWire(*p, byProject[p.ID], admin || p.Owner == user))
 	}
 	return out
 }
@@ -554,10 +560,11 @@ func (m *Methods) projectSessions(ctx context.Context, request wire.ProjectSessi
 			out.Unreached = append(out.Unreached, wire.ProjectMachine{Machine: machine, MachineName: name})
 			continue
 		}
-		for _, a := range answers[i] {
+		for j := range answers[i] {
+			a := &answers[i][j]
 			// A machine from before #3276 does not narrow its list: only what says the project.
 			if a.Project != nil && *a.Project == request.Project {
-				out.Sessions = append(out.Sessions, wire.ProjectSession{Machine: machine, MachineName: name, Session: a})
+				out.Sessions = append(out.Sessions, wire.ProjectSession{Machine: machine, MachineName: name, Session: *a})
 			}
 		}
 	}

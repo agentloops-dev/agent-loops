@@ -337,7 +337,9 @@ func (m *mesh) dropUnnamed(ctx context.Context, live map[string]bool) {
 	now := time.Now()
 	unnamed := map[string]time.Time{}
 	m.mu.Lock()
-	for _, h := range m.s.records.Machines() {
+	machines := m.s.records.Machines()
+	for i := range machines {
+		h := &machines[i]
 		if h.ControlOnly() && !live[h.ID] {
 			since, ok := m.unnamed[h.ID]
 			if !ok {
@@ -835,7 +837,9 @@ func (s *Service) apply(e controlEvent) {
 	case "machineGroupEnvironmentChanged":
 		s.updateMachineGroupEnvironment(context.Background(), e.Subject)
 	case "clientPaired", "hostEnrolled", "hostMoved":
-		for _, h := range s.records.Hosts() {
+		hosts := s.records.Hosts()
+		for i := range hosts {
+			h := &hosts[i]
 			s.router.Know(h.ID)
 		}
 	case "endpointsChanged":

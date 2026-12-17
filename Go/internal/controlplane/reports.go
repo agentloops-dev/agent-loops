@@ -177,7 +177,8 @@ func (s *Service) monthSpentUSD(ctx context.Context, keep func(person string) bo
 		return 0, err
 	}
 	spent := 0.0
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		spent += row.Cost["USD"]
 	}
 	return spent, nil
@@ -228,8 +229,10 @@ type reportWanted struct {
 // what each says.
 func (s *Service) reportKeys(keys []store.Key, prefix, first, end string, keep func(person string) bool) ([]store.Key, []reportWanted) {
 	hosts := map[string]records.MachineRecord{}
-	for _, h := range s.records.Hosts() {
-		hosts[strings.ToLower(h.ID)] = h
+	hostsList := s.records.Hosts()
+	for i := range hostsList {
+		h := &hostsList[i]
+		hosts[strings.ToLower(h.ID)] = *h
 	}
 	var read []store.Key
 	var meta []reportWanted
@@ -267,7 +270,8 @@ func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w r
 	if person != "" && person == s.localOwner() {
 		name = audit.LocalOwnerName
 	}
-	for _, row := range stored.Rows {
+	for i := range stored.Rows {
+		row := &stored.Rows[i]
 		cost := row.Cost
 		if cost == nil {
 			cost = map[string]float64{}
@@ -427,8 +431,9 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 		return wire.ReportExport{Text: reportCSV(rows), Count: int64(len(rows)), Format: format}, nil
 	case wire.ReportFormatJsonl:
 		var b bytes.Buffer
-		for _, r := range rows {
-			line, err := json.Marshal(r)
+		for i := range rows {
+			r := &rows[i]
+			line, err := json.Marshal(*r)
 			if err != nil {
 				continue
 			}
@@ -443,7 +448,8 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 // reportCSV is the rows as CSV, with a cost column for each currency that any row has.
 func reportCSV(rows []wire.ReportRow) string {
 	currencies := map[string]bool{}
-	for _, r := range rows {
+	for j := range rows {
+		r := &rows[j]
 		for c := range r.Cost {
 			currencies[c] = true
 		}
@@ -473,7 +479,8 @@ func reportCSV(rows []wire.ReportRow) string {
 	_ = w.Write(header)
 	i := func(n int64) string { return strconv.FormatInt(n, 10) }
 	f := func(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
-	for _, r := range rows {
+	for j := range rows {
+		r := &rows[j]
 		project, projectName := "", ""
 		if r.Project != nil {
 			project = *r.Project

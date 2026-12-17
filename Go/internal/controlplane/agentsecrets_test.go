@@ -108,8 +108,9 @@ func auditActions(t *testing.T, window *controllink.Session) (map[string]wire.Au
 		t.Fatal(err)
 	}
 	out := map[string]wire.AuditEntry{}
-	for _, e := range list.Entries {
-		out[e.Action] = e
+	for i := range list.Entries {
+		e := &list.Entries[i]
+		out[e.Action] = *e
 	}
 	return out, string(raw)
 }

@@ -57,7 +57,7 @@ func (s *Service) keepDeploysSync(ctx context.Context, host string, sync wire.De
 	}
 	person := s.ownerOf(host)
 	kept := storedDeploys{Deploys: make([]wire.DeployDeliveryFact, 0, len(sync.Deploys)), At: records.At(now)}
-	for _, f := range sync.Deploys {
+	for _, f := range sync.Deploys { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		r, err := wire.ParseRef(f.Ref)
 		if err != nil || r.Type != "deploy" || r.Topic == "" || f.Component == "" {
 			return wire.Empty{}, fail(invalidParams, "%q is not a deploy's ref.", f.Ref)
@@ -145,7 +145,9 @@ func (s *Service) scopeDeploys(ctx context.Context, scope *wire.ReportScope, use
 		return nil, false, fail(storeUnavailable, "The deploys could not be read: %v", err)
 	}
 	known := map[string]string{}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		known[strings.ToLower(h.ID)] = h.ID
 	}
 	var read []store.Key
@@ -187,7 +189,9 @@ func sweepDeploys(ctx context.Context, st store.Store, rs *records.Records, now 
 		return 0, err
 	}
 	known := map[string]bool{}
-	for _, h := range rs.Hosts() {
+	hosts := rs.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		known[strings.ToLower(h.ID)] = true
 	}
 	n := 0

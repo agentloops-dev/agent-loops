@@ -66,8 +66,9 @@ func (m *Methods) listArtifacts(ctx context.Context, params json.RawMessage, per
 		return nil, artifactFailure(err)
 	}
 	page := wire.ArtifactListPage{Artifacts: make([]wire.Artifact, 0, len(rows))}
-	for _, rec := range rows {
-		page.Artifacts = append(page.Artifacts, artifactWire(rec))
+	for i := range rows {
+		rec := &rows[i]
+		page.Artifacts = append(page.Artifacts, artifactWire(*rec))
 	}
 	if cursor != "" {
 		page.Next = &cursor
@@ -90,7 +91,8 @@ func (m *Methods) searchArtifacts(ctx context.Context, params json.RawMessage, p
 		return nil, artifactFailure(err)
 	}
 	page := wire.ArtifactListPage{Artifacts: make([]wire.Artifact, 0, len(hits))}
-	for _, hit := range hits {
+	for i := range hits {
+		hit := &hits[i]
 		page.Artifacts = append(page.Artifacts, artifactWire(hit.Record))
 	}
 	return page, nil

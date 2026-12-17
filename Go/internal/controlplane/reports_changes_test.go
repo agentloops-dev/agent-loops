@@ -57,7 +57,8 @@ func (c changesPlane) changes(t *testing.T, s *controllink.Session, q wire.Repor
 
 func changedRefs(v wire.ReportChanges) []string {
 	out := make([]string, 0, len(v.Nodes))
-	for _, n := range v.Nodes {
+	for i := range v.Nodes {
+		n := &v.Nodes[i]
 		out = append(out, n.Node.Ref)
 	}
 	return out

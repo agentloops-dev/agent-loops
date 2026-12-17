@@ -187,7 +187,8 @@ func assertBotListedWithItsMachines(t *testing.T, admin *controllink.Session, bo
 	var list wire.PeopleList
 	must(t, json.Unmarshal(call(t, admin, "", "people/list", nil), &list))
 	found := false
-	for _, row := range list.People {
+	for i := range list.People {
+		row := &list.People[i]
 		if row.ID == bot {
 			found = row.Kind == "bot" && row.Role == wire.UserRoleMember && deref(row.Group) == group && len(row.Machines) == 3
 		}

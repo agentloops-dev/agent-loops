@@ -45,12 +45,14 @@ func (d scimDirectory) nameMembers(g *scim.Group) {
 
 func (d scimDirectory) Groups(ctx context.Context, provider string, keep func(scim.Group) bool) ([]scim.Group, error) {
 	var out []scim.Group
-	for _, g := range d.s.records.Groups() {
-		if !scimGroup(&g, provider) {
+	groups := d.s.records.Groups()
+	for i := range groups {
+		g := &groups[i]
+		if !scimGroup(g, provider) {
 			continue
 		}
 		// Named only once kept: a sync asks for one group by its name (#2430).
-		if sg := groupValuesOf(g); keep(sg) {
+		if sg := groupValuesOf(*g); keep(sg) {
 			d.nameMembers(&sg)
 			out = append(out, sg)
 		}
@@ -82,8 +84,10 @@ func (d scimDirectory) members(provider string, g scim.Group) ([]string, error) 
 
 // sameName refuses a second group of the provider with one displayName.
 func (d scimDirectory) sameName(provider, id, name string) error {
-	for _, g := range d.s.records.Groups() {
-		if g.ID != id && scimGroup(&g, provider) && strings.EqualFold(g.Source.DisplayName, name) {
+	groups := d.s.records.Groups()
+	for i := range groups {
+		g := &groups[i]
+		if g.ID != id && scimGroup(g, provider) && strings.EqualFold(g.Source.DisplayName, name) {
 			return scim.Uniqueness("Another group has the displayName %q.", name)
 		}
 	}
@@ -251,7 +255,9 @@ func (s *Service) groupShares(id string) []string {
 			out = append(out, provider)
 		}
 	}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsBot() && p.Group == id {
 			out = append(out, "the bot "+p.Name)
 		}
@@ -268,7 +274,7 @@ func (s *Service) rolesFromGroups(ctx context.Context, provider string) {
 		kept = nil
 		givers := s.adminGivers()
 		next := map[string]records.Person{}
-		for id, p := range all {
+		for id, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if p.IsRemoved() || p.IsBot() {
 				continue
 			}
@@ -280,7 +286,7 @@ func (s *Service) rolesFromGroups(ctx context.Context, provider string) {
 		}
 		kept = keepLastAdmins(all, next)
 		out := make([]records.Person, 0, len(next))
-		for _, p := range next {
+		for _, p := range next { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			out = append(out, p)
 		}
 		return out, nil
@@ -298,7 +304,9 @@ func (s *Service) rolesFromGroups(ctx context.Context, provider string) {
 // adminGivers is, for each person, the provider's groups they are in that give the admin role.
 func (s *Service) adminGivers() map[string][]string {
 	givers := map[string][]string{}
-	for _, g := range s.records.Groups() {
+	groups := s.records.Groups()
+	for i := range groups {
+		g := &groups[i]
 		if g.Role == records.RoleAdmin && g.Source != nil {
 			for _, m := range g.Members {
 				givers[m] = append(givers[m], g.ID)
@@ -336,10 +344,10 @@ func roleFromGivers(p records.Person, from []string) (records.Person, bool) {
 // changes would leave no admin, and is the names of the admins kept.
 func keepLastAdmins(all, next map[string]records.Person) []string {
 	after := map[string]records.Person{}
-	for id, p := range all {
+	for id, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		after[id] = p
 	}
-	for id, p := range next {
+	for id, p := range next { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		after[id] = p
 	}
 	if admins(after) != 0 {
@@ -347,7 +355,7 @@ func keepLastAdmins(all, next map[string]records.Person) []string {
 	}
 	// The last admins stay admins, still set by the groups they left.
 	var kept []string
-	for id, p := range next {
+	for id, p := range next { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		was := all[id]
 		if was.IsAdmin() && !p.IsAdmin() {
 			delete(next, id)

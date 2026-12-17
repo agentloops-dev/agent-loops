@@ -188,8 +188,9 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 	}
 	out := wire.ArtifactVersionPage{Versions: make([]wire.ArtifactVersion, 0, len(entries))}
 	policy := m.artifactPolicyAccess(ref.Topic, ref.ID, person) == nil
-	for _, e := range entries {
-		out.Versions = append(out.Versions, versionWire(ref.Topic, e, nil, nil, policy))
+	for i := range entries {
+		e := &entries[i]
+		out.Versions = append(out.Versions, versionWire(ref.Topic, *e, nil, nil, policy))
 	}
 	if next > 0 {
 		n := int64(next)

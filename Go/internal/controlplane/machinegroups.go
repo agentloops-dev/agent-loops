@@ -67,11 +67,12 @@ func (m *Methods) listMachineGroups(ctx context.Context, query wire.MachineGroup
 		return nil, fail(storeUnavailable, "The machine groups could not be read.")
 	}
 	out := make([]wire.MachineGroupSummary, 0, len(groups))
-	for _, group := range groups {
-		if m.s.canSeeMachineGroup(person, group) &&
+	for i := range groups {
+		group := &groups[i]
+		if m.s.canSeeMachineGroup(person, *group) &&
 			(query.Provider == nil || group.Provider == *query.Provider) &&
 			(query.Environment == nil || group.Environment == *query.Environment) {
-			out = append(out, groupSummary(group))
+			out = append(out, groupSummary(*group))
 		}
 	}
 	return out, nil

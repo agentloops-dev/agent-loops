@@ -475,7 +475,8 @@ func (w *warmPools) providerFull(ctx context.Context, provider string) error {
 		return fail(storeUnavailable, "The warm pools could not be read: %v", err)
 	}
 	n := 0
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		if p.Provider == provider {
 			n++
 		}
@@ -590,7 +591,7 @@ func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory
 	// Take this snapshot before reading the store: a make can become a saved pool
 	// member between the two reads.
 	w.makingMu.Lock()
-	for name, p := range w.making {
+	for name, p := range w.making { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		if p.Owner == person {
 			held.making[name] = true
 		}
@@ -600,7 +601,8 @@ func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory
 	if err != nil {
 		return poolInventory{}, err
 	}
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		for _, machine := range p.Machines {
 			held.workspaces[poolWorkspace{p.Provider, machine.Workspace}] = true
 		}
@@ -901,7 +903,8 @@ func (w *warmPools) reconcileOf(ctx context.Context, person string) {
 		w.s.log("warm pool: " + err.Error())
 		return
 	}
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		if err := w.reconcile(ctx, p.ID); err != nil {
 			w.s.log(fmt.Sprintf("warm pool %s: %v", p.Name, err))
 		}
@@ -1093,14 +1096,15 @@ type claimed struct {
 // pool's. A pool with a ready machine goes first, then the order the pools are in.
 func matchPools(pools []storedPool, c claim, ready func(*storedPool) int) []storedPool {
 	var with, without []storedPool
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		if p.Stopped != "" || p.Provider != c.Provider || p.Size != c.Size || (c.Pool != "" && p.ID != c.Pool) {
 			continue
 		}
-		if ready(&p) > 0 {
-			with = append(with, p)
+		if ready(p) > 0 {
+			with = append(with, *p)
 		} else {
-			without = append(without, p)
+			without = append(without, *p)
 		}
 	}
 	return append(with, without...)
@@ -1247,15 +1251,17 @@ func (w *warmPools) claim(ctx context.Context, person string, c claim) (claimed,
 		return n
 	}
 	matches := matchPools(pools, c, ready)
-	for _, match := range matches {
-		got, ok, err := w.claimFrom(ctx, person, c, match, started)
+	for i := range matches {
+		match := &matches[i]
+		got, ok, err := w.claimFrom(ctx, person, c, *match, started)
 		if err != nil || ok {
 			return got, err
 		}
 	}
 	// A fallback uses the same saved projects as a claim.
-	for _, match := range matches {
-		projects, err := w.claimProjects(ctx, &match)
+	for j := range matches {
+		match := &matches[j]
+		projects, err := w.claimProjects(ctx, match)
 		if err != nil {
 			return claimed{}, err
 		}

@@ -235,7 +235,8 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 		hourly /= hoursPerMonth
 	}
 	working := 0.0
-	for _, r := range usage {
+	for i := range usage {
+		r := &usage[i]
 		if r.WorkingSeconds > 0 && !isCompute(r.Charge) {
 			working += r.WorkingSeconds
 		}
@@ -244,7 +245,8 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 	var rows []wire.UsageRollupRow
 	spent := 0.0
 	projects := map[string]bool{}
-	for _, r := range usage {
+	for i := range usage {
+		r := &usage[i]
 		if r.WorkingSeconds <= 0 || isCompute(r.Charge) {
 			continue
 		}
@@ -282,7 +284,7 @@ func isCompute(c *wire.ChargeWork) bool {
 // mergeComputeRows adds up rows of the same folder and work, in a stable order.
 func mergeComputeRows(rows []wire.UsageRollupRow) []wire.UsageRollupRow {
 	byKey := map[string]*wire.UsageRollupRow{}
-	for _, r := range rows {
+	for _, r := range rows { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		charge, _ := json.Marshal(r.Charge)
 		key := r.Folder + "\x00" + string(charge)
 		if m := byKey[key]; m != nil {

@@ -33,8 +33,9 @@ var buildsNow = time.Date(2026, 11, 14, 23, 59, 59, 900_000_000, time.UTC)
 
 func buildsDay(runs ...citimings.Run) wire.BuildsSyncDay {
 	d := wire.BuildsSyncDay{Day: citimings.DayOf(runs[0].MadeAt())}
-	for _, r := range runs {
-		d.Runs = append(d.Runs, citimings.RunToWire(r))
+	for i := range runs {
+		r := &runs[i]
+		d.Runs = append(d.Runs, citimings.RunToWire(*r))
 	}
 	return d
 }

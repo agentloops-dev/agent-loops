@@ -187,7 +187,8 @@ func (m *Methods) orgRoutesMine(ctx context.Context, user string) (any, error) {
 		return nil, err
 	}
 	out := wire.OrgRoutesMine{Routes: []wire.OrgRouteMine{}}
-	for _, r := range routes {
+	for i := range routes {
+		r := &routes[i]
 		if !m.s.mayUseRoute(user, r.route) {
 			continue
 		}
@@ -210,7 +211,8 @@ func (m *Methods) orgRoutesList(ctx context.Context) (any, error) {
 	}
 	held := m.s.routesHeld()
 	out := wire.OrgRouteList{Routes: []wire.OrgRouteKept{}}
-	for _, r := range routes {
+	for i := range routes {
+		r := &routes[i]
 		route := r.route
 		count := int64(held[route.ID+"|"+strconv.FormatInt(deref(route.Version), 10)])
 		waiting := int64(m.s.routeWaitsFor(ctx, route, nil))
@@ -1018,7 +1020,8 @@ func (s *Service) orgDelivery(ctx context.Context, host string) (wire.OrgRouteDe
 	fmt.Fprintf(digest, "%s|%s|%x\n", host, user, h.PublicKey)
 	var waits []string
 	recipient := controllink.MachineRecipient(host)
-	for _, kept := range routes {
+	for i := range routes {
+		kept := &routes[i]
 		r := kept.route
 		if !s.mayUseRoute(user, r) {
 			continue
@@ -1203,8 +1206,10 @@ func appliedOrgRoutes(h records.MachineRecord) []wire.OrgRouteVersion {
 // routesHeld counts the machines that keep each route's version, by "<id>|<version>".
 func (s *Service) routesHeld() map[string]int {
 	out := map[string]int{}
-	for _, h := range s.records.Hosts() {
-		for _, r := range appliedOrgRoutes(h) {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
+		for _, r := range appliedOrgRoutes(*h) {
 			out[r.ID+"|"+strconv.FormatInt(r.Version, 10)]++
 		}
 	}
@@ -1233,7 +1238,9 @@ func (s *Service) orgRoutesLeft(host, user, name string, held []wire.OrgRouteVer
 	left := wire.OrgRoutesLeft{Host: wire.MachineRef(host), Name: name, User: user, Routes: names}
 	s.log(fmt.Sprintf("%s was removed with %d org routes on it", host, len(names)))
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() || p.ID == user {
 			s.router.TellPerson(p.ID, wire.NotifyControlOrgRoutesLeft.Name, left)
 			told[p.ID] = true

@@ -42,7 +42,7 @@ func (s *Service) ensureControlMachine(ctx context.Context) error {
 		// One copy over this store: every other control-only record is a copy that is gone.
 		s.dropControlMachines(ctx, func(records.MachineRecord) bool { return true })
 	}
-	for _, h := range s.records.Machines() {
+	for _, h := range s.records.Machines() { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if h.MachineID == nil || *h.MachineID != s.cfg.MachineID {
 			continue
 		}
@@ -171,8 +171,10 @@ func (s *Service) dropControlMachines(ctx context.Context, gone func(records.Mac
 		return h.ControlOnly() && len(h.PublicKey) == 0 && h.ID != mine &&
 			(h.MachineID == nil || s.cfg.MachineID == "" || *h.MachineID != s.cfg.MachineID)
 	}
-	for _, h := range s.records.Machines() {
-		if !stale(h) || !gone(h) {
+	machines := s.records.Machines()
+	for i := range machines {
+		h := &machines[i]
+		if !stale(*h) || !gone(*h) {
 			continue
 		}
 		s.controlMu.Lock()

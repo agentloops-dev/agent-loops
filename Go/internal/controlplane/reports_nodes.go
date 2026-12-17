@@ -103,7 +103,8 @@ func (s *Service) nodesReport(ctx context.Context, q wire.ReportNodesQuery, user
 func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.ReportNodesSort, after *nodesCursor, limit int) wire.ReportNodes {
 	out := wire.ReportNodes{Nodes: []wire.ReportNode{}}
 	kept := rows[:0]
-	for _, r := range rows {
+	for k := range rows {
+		r := &rows[k]
 		if q.Repo != nil && *q.Repo != "" && !inRepo(r.Node, *q.Repo) {
 			continue
 		}
@@ -113,14 +114,14 @@ func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.Repor
 		if r.Resolved == nil {
 			out.Unresolved++
 		}
-		if q.State != nil && *q.State != "" && nodeState(r) != *q.State {
+		if q.State != nil && *q.State != "" && nodeState(*r) != *q.State {
 			continue
 		}
 		if q.Label != nil && *q.Label != "" && (r.Resolved == nil ||
 			!slices.ContainsFunc(r.Resolved.Labels, func(l string) bool { return strings.EqualFold(l, *q.Label) })) {
 			continue
 		}
-		kept = append(kept, r)
+		kept = append(kept, *r)
 	}
 	before := func(a, b wire.ReportNode) bool {
 		ka, kb := nodesKeyOf(a, order), nodesKeyOf(b, order)
@@ -278,17 +279,18 @@ func indexNodes(nodes []wire.LineageCostNode, kind string) nodeIndex {
 			ix.refs = append(ix.refs, ref)
 		}
 	}
-	for _, n := range nodes {
-		ix.byNode[n.Node] = n
+	for i := range nodes {
+		n := &nodes[i]
+		ix.byNode[n.Node] = *n
 		switch n.Node.Kind {
 		case lineage.KindIssue:
-			ix.issues[n.Node.Ref] = n
+			ix.issues[n.Node.Ref] = *n
 			if kind == lineage.KindIssue {
 				add(n.Node.Ref)
 			}
 		case lineage.KindPR:
 			for _, f := range n.Fixes {
-				ix.fixers[f] = append(ix.fixers[f], n)
+				ix.fixers[f] = append(ix.fixers[f], *n)
 				if kind == lineage.KindIssue {
 					add(f)
 				}
@@ -298,7 +300,7 @@ func indexNodes(nodes []wire.LineageCostNode, kind string) nodeIndex {
 			}
 		}
 		for _, m := range n.PartOf {
-			ix.members[m] = append(ix.members[m], n)
+			ix.members[m] = append(ix.members[m], *n)
 			if kind == lineage.KindRelease && lineage.IsReleaseRef(m) {
 				add(m)
 			}
@@ -339,7 +341,8 @@ func nodeRow(of wire.LineageNode, byNode map[wire.LineageNode]wire.LineageCostNo
 		}
 	}
 	sessions := map[string]bool{}
-	for _, n := range parts {
+	for i := range parts {
+		n := &parts[i]
 		for _, s := range n.Sessions {
 			sessions[s] = true
 		}

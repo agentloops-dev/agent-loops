@@ -183,8 +183,9 @@ func (a *signInApprovals) wait(ctx context.Context, conn *Conn, ask signInAsk) (
 		return nil, fail(storeUnavailable, "The sign-ins waiting could not be read.")
 	}
 	waiting, forPerson := 0, 0
-	for _, r := range all {
-		if a.open(r) {
+	for i := range all {
+		r := &all[i]
+		if a.open(*r) {
 			waiting++
 			if r.Person == ask.person {
 				forPerson++
@@ -262,9 +263,10 @@ func (a *signInApprovals) list(ctx context.Context, user string) ([]wire.SignInR
 		return nil, fail(storeUnavailable, "The sign-ins waiting could not be read: %v", err)
 	}
 	out := []wire.SignInRequest{}
-	for _, r := range all {
-		if a.open(r) && r.Person == user {
-			out = append(out, a.row(r))
+	for i := range all {
+		r := &all[i]
+		if a.open(*r) && r.Person == user {
+			out = append(out, a.row(*r))
 		}
 	}
 	return out, nil

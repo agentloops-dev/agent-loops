@@ -135,7 +135,8 @@ func (m *Methods) ownedDocuments(ctx context.Context, project, cursor string) (w
 		return wire.ArtifactDocumentState{}, artifactFailure(err)
 	}
 	out := wire.ArtifactDocumentState{Next: new(next)}
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		if row.Source != nil && row.Source.Mode == artifacts.Owned {
 			out.Bindings = append(out.Bindings, wire.ArtifactDocumentBinding{ID: row.ID, Path: row.Source.Path})
 		}

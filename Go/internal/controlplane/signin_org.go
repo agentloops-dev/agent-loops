@@ -289,7 +289,8 @@ func (si *signIns) orgProvidersOn(ctx context.Context) []wire.OrgProvider {
 		return nil
 	}
 	out := []wire.OrgProvider{}
-	for _, k := range all {
+	for i := range all {
+		k := &all[i]
 		if !k.removed && deref(k.p.On) {
 			out = append(out, k.p)
 		}
@@ -317,7 +318,8 @@ func (si *signIns) orgProviderOn(ctx context.Context, id string) (*wire.OrgProvi
 func (si *signIns) orgRows(ctx context.Context) []wire.SignInOrgProvider {
 	providers := si.orgProvidersOn(ctx)
 	out := make([]wire.SignInOrgProvider, 0, len(providers))
-	for _, p := range providers {
+	for i := range providers {
+		p := &providers[i]
 		out = append(out, wire.SignInOrgProvider{ID: p.ID, Name: p.Name, Order: deref(p.Order)})
 	}
 	return out
@@ -640,7 +642,8 @@ func (si *signIns) orgProviderRoom(ctx context.Context) error {
 		return err
 	}
 	live := 0
-	for _, k := range all {
+	for i := range all {
+		k := &all[i]
 		if !k.removed {
 			live++
 		}
@@ -746,7 +749,9 @@ func (si *signIns) removeOrgProvider(ctx context.Context, r wire.OrgProviderRequ
 	if err := si.s.cfg.Store.Delete(ctx, joinCutoffKey(r.ID)); err != nil {
 		si.s.log("org provider " + r.ID + ": its join cutoff could not be deleted: " + err.Error())
 	}
-	for _, c := range si.domainClaims(ctx, true) {
+	domainClaimsList := si.domainClaims(ctx, true)
+	for i := range domainClaimsList {
+		c := &domainClaimsList[i]
 		if c.claim.Provider == r.ID {
 			if err := si.s.cfg.Store.Delete(ctx, domainKey(c.claim.Domain)); err != nil {
 				si.s.log("org provider " + r.ID + ": its claim on " + c.claim.Domain + " could not be deleted: " + err.Error())
@@ -797,7 +802,7 @@ func (si *signIns) listOrgProviders(ctx context.Context) (wire.OrgProviderList, 
 		return wire.OrgProviderList{}, err
 	}
 	out := wire.OrgProviderList{Providers: []wire.OrgProviderKept{}}
-	for _, k := range all {
+	for _, k := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if k.removed {
 			continue
 		}
@@ -1025,7 +1030,7 @@ func (si *signIns) joinByOrg(ctx context.Context, t *orgTicket) (string, error) 
 		if _, there := all[id]; there {
 			return nil, nil
 		}
-		for _, p := range all {
+		for _, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if p.HasSignIn(t.Provider, t.Account) {
 				return nil, fail(notPermitted, "That account is already another person's sign-in.")
 			}
@@ -1058,7 +1063,7 @@ func (si *signIns) ticketAdd(ctx context.Context, r wire.SignInTicket, from Call
 		if me.IsSuspended() {
 			return nil, fail(personSuspended, "Your organisation's sign-in turned your access off.")
 		}
-		for _, p := range all {
+		for _, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if p.HasSignIn(t.Provider, t.Account) {
 				if p.ID == user {
 					return nil, nil

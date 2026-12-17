@@ -688,9 +688,11 @@ func (m *Methods) workspaceAnswer(method string, params json.RawMessage, from Ca
 // ownClients is clients/list: the caller's person's own clients (#994).
 func (m *Methods) ownClients(from Caller) []wire.ClientRecord {
 	out := []wire.ClientRecord{}
-	for _, c := range m.records.Clients() {
+	clients := m.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if m.s.PersonOf(c.ID) == m.callerPerson(from) {
-			out = append(out, clientOnWire(c))
+			out = append(out, clientOnWire(*c))
 		}
 	}
 	return out
@@ -1022,14 +1024,16 @@ func (m *Methods) machinesLastHeardAll(ctx context.Context, from Caller) (any, e
 func (m *Methods) offlineOwned(from Caller) []records.MachineRecord {
 	admin := m.s.isAdmin(m.callerPerson(from))
 	var rows []records.MachineRecord
-	for _, h := range m.records.Machines() {
+	machines := m.records.Machines()
+	for k := range machines {
+		h := &machines[k]
 		if !((h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID))) {
 			continue
 		}
 		if m.hostAnswers(h.ID) {
 			continue
 		}
-		rows = append(rows, h)
+		rows = append(rows, *h)
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].Name != rows[j].Name {
@@ -1194,10 +1198,12 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 	if project != nil {
 		inProject = m.s.projectFolderPaths(*project)
 	}
-	for _, h := range m.records.Machines() {
+	machines := m.records.Machines()
+	for i := range machines {
+		h := &machines[i]
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			if held.contains(&h) {
+			if held.contains(h) {
 				continue
 			}
 			if _, ok := inProject[h.ID]; project != nil && !ok {
@@ -1206,10 +1212,10 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 			groupID := deref(h.Group)
 			name, cached := groupNames[groupID]
 			if !cached && groupID != "" {
-				name = m.machineGroupLabel(h)
+				name = m.machineGroupLabel(*h)
 				groupNames[groupID] = name
 			}
-			rows = append(rows, m.machineFactsOf(h, name))
+			rows = append(rows, m.machineFactsOf(*h, name))
 		}
 	}
 	return rows, nil
@@ -1223,7 +1229,9 @@ func (m *Methods) ownHostNamed(from Caller, named string) (string, error) {
 		return named, nil
 	}
 	found := ""
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if !strings.EqualFold(h.Name, strings.TrimSpace(named)) || !m.owns(from, h.ID) {
 			continue
 		}
