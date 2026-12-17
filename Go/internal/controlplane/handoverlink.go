@@ -107,7 +107,8 @@ func (l *HandoverLink) Status() (wire.HandoverStatus, error) {
 	if err != nil {
 		return status, err
 	}
-	return status, json.Unmarshal(reply, &status)
+	err = json.Unmarshal(reply, &status)
+	return status, err
 }
 
 // PeerStore is a copy's store over its handover session, read from a frozen copy and written

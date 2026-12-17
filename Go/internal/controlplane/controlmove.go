@@ -255,6 +255,7 @@ func (s *Service) runMove(ctx context.Context, move wire.ControlMove, h records.
 		case settledLeft:
 			s.moveFailed(ctx, &move, "This copy stopped asking the new copy whether it took over: "+moveWords(err), false)
 			return
+		case settledTook:
 		}
 	}
 	s.tookOver(ctx, mark)
@@ -514,6 +515,7 @@ func (s *Service) leftMove(move wire.ControlMove) bool {
 	switch move.Phase {
 	case wire.ControlMovePhaseDone, wire.ControlMovePhaseFailed, wire.ControlMovePhaseForwarding:
 		return false
+	case wire.ControlMovePhaseChecking, wire.ControlMovePhaseCopying, wire.ControlMovePhaseReceiving, wire.ControlMovePhaseFrozen:
 	}
 	return move.ID != s.moving.now()
 }

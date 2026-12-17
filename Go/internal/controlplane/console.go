@@ -131,8 +131,9 @@ func runningInList(data json.RawMessage) int64 {
 // fleet is console/fleet (M1): every machine, its owner, and how many of its agents were
 // running when it last listed them. Offline first, then by owner and name.
 func (m *Methods) fleet(ctx context.Context) wire.FleetBoard {
-	out := []wire.FleetMachine{}
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	out := make([]wire.FleetMachine, 0, len(hosts))
+	for _, h := range hosts {
 		owner := m.s.ownerOf(h.ID)
 		machine := wire.FleetMachine{Host: m.hostRow(h), OwnerName: m.s.personName(owner), Bot: m.s.isBot(owner)}
 		// As the audit names them (actorFor).

@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -297,11 +298,7 @@ func (r *Router) State(host string) (hostState, bool) {
 func (r *Router) KnownHosts() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []string
-	for h := range r.states {
-		out = append(out, h)
-	}
-	return out
+	return slices.Collect(maps.Keys(r.states))
 }
 
 // describe is ControlRouter.describe: a host's state as control/hostChanged says it.
@@ -406,7 +403,7 @@ func (r *Router) SetWorkspace(host string, ws *providers.MachineWorkspace) {
 	old := r.workspaces[host]
 	a, _ := json.Marshal(old)
 	b, _ := json.Marshal(ws)
-	if string(a) == string(b) {
+	if bytes.Equal(a, b) {
 		return
 	}
 	if ws == nil {

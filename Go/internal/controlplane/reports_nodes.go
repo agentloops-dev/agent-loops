@@ -170,6 +170,7 @@ func nodesKeyOf(r wire.ReportNode, order wire.ReportNodesSort) nodesKey {
 			return nodesKey{None: true}
 		}
 		return nodesKey{By: [2]float64{*r.LeadTimeSeconds}}
+	case wire.ReportNodesSortNewest:
 	}
 	return nodesKey{By: [2]float64{float64(r.LastAt)}}
 }
@@ -182,7 +183,7 @@ func inRepo(n wire.LineageNode, repo string) bool {
 	if !ok || err != nil || want.Type != lineage.KindRepo {
 		return false
 	}
-	return r.Provider == want.Provider && r.Topic == strings.ToLower(want.ID)
+	return r.Provider == want.Provider && r.Topic == strings.ToLower(want.ID) //nolint:gocritic // equalFold: a topic is kept lower case
 }
 
 // nodeState is a row's state: its resolved state, else a PR's outcome (a reverted PR was

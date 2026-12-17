@@ -304,7 +304,7 @@ func otlpAttributes(attrs map[string]string) []any {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	out := []any{}
+	out := make([]any, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, map[string]any{"key": k, "value": map[string]any{"stringValue": attrs[k]}})
 	}
@@ -376,7 +376,7 @@ func (u genAIUsage) histogram(start, at string) []any {
 	sort.Slice(keys, func(i, j int) bool {
 		return keys[i][0] < keys[j][0] || keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1]
 	})
-	points := []any{}
+	points := make([]any, 0, len(keys))
 	for _, k := range keys {
 		p := u[k]
 		provider := genAIProviders[p.runtime]

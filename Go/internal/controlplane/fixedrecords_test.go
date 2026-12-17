@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -163,7 +164,7 @@ func TestCapacitySamplesAreSwept(t *testing.T) {
 	put("old", now.Add(-controlCapacityKept-time.Second))
 	put("edge", now.Add(-controlCapacityKept))
 	for i := range controlCapacityMost - 1 {
-		put(fmt.Sprint(i), now)
+		put(strconv.Itoa(i), now)
 	}
 	_, err := st.Put(ctx, controlCapacityKey("bad"), []byte("{"), store.Always)
 	must(t, err)

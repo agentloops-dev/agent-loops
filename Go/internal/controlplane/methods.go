@@ -2181,7 +2181,7 @@ func (m *Methods) sendAtJoin(host string) {
 func sameHost(a, b records.MachineRecord) bool {
 	x, _ := records.Encode(a)
 	y, _ := records.Encode(b)
-	return string(x) == string(y)
+	return bytes.Equal(x, y)
 }
 
 // readJoinFile is HostJoinFile.read: how this Mac's host's join stands, from its root's

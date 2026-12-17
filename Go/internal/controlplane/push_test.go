@@ -193,7 +193,7 @@ func TestAPushTooBigLosesItsButtonsFirst(t *testing.T) {
 	t.Parallel()
 	key, _ := ecdh.P256().GenerateKey(rand.Reader)
 	id := wire.UUID("E0000000-0000-4000-8000-000000000005")
-	var answers []wire.QuickAnswer
+	answers := make([]wire.QuickAnswer, 0, 60)
 	for i := range 60 {
 		answers = append(answers, wire.QuickAnswer{Kind: wire.QuickAnswerKindChoice, ID: strings.Repeat("x", 30) + string(rune('a'+i%26)), Title: strings.Repeat("y", 40)})
 	}

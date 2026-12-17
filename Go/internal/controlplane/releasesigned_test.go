@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -314,7 +315,7 @@ func installFromReleases(t *testing.T, shell []string, path, tarball, sums, sig 
 	dir := t.TempDir()
 	bin, home := fakeLinuxBox(t, dir)
 	address := strings.ReplaceAll(strings.ReplaceAll(control.URL, ":", "%3A"), "/", "%2F")
-	args := append(shell[1:len(shell):len(shell)], "-s", "--", "agents-control:2:h:-:key:secret:"+address+":-:test", "box")
+	args := slices.Concat(shell[1:], []string{"-s", "--", "agents-control:2:h:-:key:secret:" + address + ":-:test", "box"})
 	cmd := exec.Command(shell[0], args...) //nolint:gosec // G204: a test's own script
 	cmd.Stdin = strings.NewReader(installScriptForTest())
 	cmd.Env = append([]string{"PATH=" + bin + ":" + path, "HOME=" + home, "TMPDIR=" + dir,

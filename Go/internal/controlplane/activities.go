@@ -88,6 +88,8 @@ func turnIsOver(phase wire.TurnPhase) bool {
 	switch phase {
 	case wire.TurnPhaseDone, wire.TurnPhaseNeedsYou, wire.TurnPhasePaused, wire.TurnPhaseFailed, wire.TurnPhaseGone:
 		return true
+	case wire.TurnPhaseWorking, wire.TurnPhaseQuestion, wire.TurnPhaseApproval:
+		return false
 	}
 	return false
 }

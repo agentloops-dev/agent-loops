@@ -476,6 +476,8 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		}
 	case wire.MachineSetupStateFailed:
 		// It stops the run: a step that never began has its start at the failure.
+	case wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone:
+		fallthrough
 	default:
 		// A step that runs beside one that failed still says that it ended (#7167): it is the
 		// steps that had not begun that wait for Try Again.
@@ -941,6 +943,8 @@ func (step *storedSetupStep) stuckSince(now time.Time, known, online bool, up ti
 	switch step.ID {
 	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDSignIn:
 		return nil
+	case wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDCompare, wire.MachineSetupStepIDRuntimes,
+		wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSmoke, wire.MachineSetupStepIDRoot, wire.MachineSetupStepIDUser:
 	}
 	heard := *step.Started
 	if step.Heard != nil && step.Heard.After(heard) {

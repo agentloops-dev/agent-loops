@@ -78,7 +78,7 @@ func (s *Service) botNamed(runsOn []string) string {
 	for _, label := range runsOn {
 		label = strings.ToLower(strings.TrimSpace(label))
 		for _, p := range s.records.People() {
-			if p.IsBot() && !p.IsRemoved() && strings.ToLower(p.Name) == label {
+			if p.IsBot() && !p.IsRemoved() && strings.EqualFold(p.Name, label) {
 				return p.ID
 			}
 		}

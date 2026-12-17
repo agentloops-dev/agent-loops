@@ -448,12 +448,13 @@ func reportCSV(rows []wire.ReportRow) string {
 			currencies[c] = true
 		}
 	}
-	var codes []string
+	codes := make([]string, 0, len(currencies))
 	for c := range currencies {
 		codes = append(codes, c)
 	}
 	sort.Strings(codes)
-	header := []string{"at", "person", "personName", "host", "hostName", "folder", "project", "projectName", "runtime"}
+	header := make([]string, 0, 9+3*len(codes)+24)
+	header = append(header, "at", "person", "personName", "host", "hostName", "folder", "project", "projectName", "runtime")
 	for _, c := range codes {
 		header = append(header, "cost"+c)
 	}

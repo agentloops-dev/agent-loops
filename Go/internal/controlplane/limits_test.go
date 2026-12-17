@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -61,7 +62,7 @@ func TestACostlyMethodOverItsRateIsRefusedAndTheSocketStays(t *testing.T) {
 	refused := 0
 	for range costlyBurst + 5 {
 		_, err := s.Call(ctx, "", "reports/usage", map[string]any{})
-		if err != nil && strings.Contains(err.Error(), fmt.Sprint(wire.FailureTooManyRequests)) {
+		if err != nil && strings.Contains(err.Error(), strconv.Itoa(wire.FailureTooManyRequests)) {
 			refused++
 		}
 	}

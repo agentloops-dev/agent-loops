@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -237,10 +238,10 @@ func TestPoolStopsAfterThreeFailedMakes(t *testing.T) {
 	if p.State != wire.WarmPoolStateStopped || p.StoppedBecause == nil || *p.StoppedBecause != "DigitalOcean refused the size" || f.stopped == "" {
 		t.Fatalf("stopped with why: %+v", p)
 	}
-	before := fmt.Sprint(len(f.made))
+	before := strconv.Itoa(len(f.made))
 	f.failMake = nil
 	w.reconcileAll(ctx)
-	if fmt.Sprint(len(f.made)) != before {
+	if strconv.Itoa(len(f.made)) != before {
 		t.Fatal("a stopped pool makes nothing")
 	}
 	pool, err = w.set(ctx, "alex", wire.WarmPoolSet{ID: &p.ID, Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})

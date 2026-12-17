@@ -21,6 +21,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -502,8 +503,9 @@ func (s *Service) newInstaller(cfg Config) *hostinstall.Installer {
 		Tunnels: tunnels,
 		Prepare: s.prepareSSH,
 		KnownNames: func(context.Context) []string {
-			var names []string
-			for _, h := range s.records.Hosts() {
+			hosts := s.records.Hosts()
+			names := make([]string, 0, len(hosts))
+			for _, h := range hosts {
 				names = append(names, h.Name)
 			}
 			return names
@@ -697,14 +699,14 @@ func (s *Service) serveOn(listeners []net.Listener) {
 // listen binds the address given, and on 0.0.0.0 the IPv6 any address on the same port
 // too, as the Swift service binds "::" beside it.
 func (s *Service) listen() ([]net.Listener, error) {
-	ln, err := net.Listen("tcp", net.JoinHostPort(s.cfg.Bind, fmt.Sprint(s.cfg.Port)))
+	ln, err := net.Listen("tcp", net.JoinHostPort(s.cfg.Bind, strconv.Itoa(s.cfg.Port)))
 	if err != nil {
 		return nil, err
 	}
 	out := []net.Listener{ln}
 	if s.cfg.Bind == "0.0.0.0" {
 		port := ln.Addr().(*net.TCPAddr).Port
-		if six, err := net.Listen("tcp6", net.JoinHostPort("::", fmt.Sprint(port))); err == nil {
+		if six, err := net.Listen("tcp6", net.JoinHostPort("::", strconv.Itoa(port))); err == nil {
 			out = append(out, six)
 		}
 	}

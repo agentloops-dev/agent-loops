@@ -661,7 +661,7 @@ func (m *mesh) counts() (leases, copies int) {
 func (m *mesh) peers() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var out []string
+	out := make([]string, 0, len(m.links))
 	for id := range m.links {
 		out = append(out, id)
 	}
@@ -738,7 +738,7 @@ func (p *proxyUplink) deliver(line string) {
 func (p *proxyUplink) Close() {
 	if p.isOpen() {
 		p.mu.Lock()
-		var open []int
+		open := make([]int, 0, len(p.channels))
 		for c := range p.channels {
 			open = append(open, c)
 		}

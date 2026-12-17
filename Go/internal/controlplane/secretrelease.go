@@ -95,8 +95,9 @@ func (s *Service) releaseKey(ctx context.Context, host string, create bool) (*ec
 			if err != nil {
 				return nil, err
 			}
-			defer clear(raw)
-			return ecdh.X25519().NewPrivateKey(raw)
+			key, err := ecdh.X25519().NewPrivateKey(raw)
+			clear(raw)
+			return key, err
 		}
 		if !create {
 			return nil, fail(invalidParams, "This machine has no release key, so nothing of it was sealed to one.")

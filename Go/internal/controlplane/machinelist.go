@@ -313,8 +313,9 @@ func compareVersions(a, b string) int {
 }
 
 func versionParts(v string) []int {
-	var out []int
-	for _, field := range strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsDigit(r) }) {
+	fields := strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsDigit(r) })
+	out := make([]int, 0, len(fields))
+	for _, field := range fields {
 		n, _ := strconv.Atoi(field)
 		out = append(out, n)
 	}

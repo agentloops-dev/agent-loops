@@ -51,7 +51,8 @@ func askEach[T any](m *Methods, user, capability, method string, params any, pro
 	}
 	got := fanEach(hosts, func(host string) (T, bool) {
 		var answer T
-		return answer, m.askHost(host, method, params, from, &answer)
+		ok := m.askHost(host, method, params, from, &answer)
+		return answer, ok
 	})
 	for _, item := range got.Items {
 		into(item.Host, m.hostName(item.Host), item.Item)
@@ -178,7 +179,8 @@ func (m *Methods) forgeListAll(request wire.ForgeListAllRequest, user string, fr
 			ask.Cursor = &c
 		}
 		var list wire.ForgeList
-		return list, m.askHost(host, method, ask, from, &list)
+		ok := m.askHost(host, method, ask, from, &list)
+		return list, ok
 	})
 	out := wire.ForgeListAll{Lists: []wire.MachineForgeList{}, NotAsked: int64(notAsked)}
 	for _, item := range got.Items {

@@ -487,7 +487,7 @@ func checkBusSweepByDay(t *testing.T, st store.Store, bus string) {
 		t.Fatalf("swept %d, %v", n, err)
 	}
 	keys, _ := st.List(ctx, prefix)
-	var left []string
+	left := make([]string, 0, len(keys))
 	for _, k := range keys {
 		left = append(left, strings.TrimPrefix(k.Key, prefix)[:8])
 	}

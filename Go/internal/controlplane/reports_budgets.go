@@ -141,6 +141,7 @@ func (s *Service) cleanBudgets(in []wire.Budget, centres wire.CostCentres) ([]wi
 			if !slices.ContainsFunc(centres.Centres, func(c wire.CostCentre) bool { return c.ID == *b.Of }) {
 				return nil, fail(invalidParams, "There is no cost centre %s for a budget.", *b.Of)
 			}
+		case wire.BudgetScopeOrg:
 		}
 		if seen[b.ID] {
 			return nil, fail(invalidParams, "There is one budget a %s for each %s.", b.Period, b.Scope)
@@ -262,6 +263,7 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 				if centreOf[i] != deref(b.Of) {
 					continue
 				}
+			case wire.BudgetScopeOrg:
 			}
 			spent += row.Cost[b.Currency]
 		}
@@ -620,6 +622,7 @@ func budgetOfWords(st wire.BudgetStatus) string {
 		return "The project " + st.Name
 	case wire.BudgetScopeCentre:
 		return "The cost centre " + st.Name
+	case wire.BudgetScopeOrg:
 	}
 	return st.Name
 }

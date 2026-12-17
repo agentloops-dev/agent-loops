@@ -174,6 +174,8 @@ func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64, fil
 			counts.Queued++
 		case wire.MachineGroupInstallStateFailed:
 			counts.Failed++
+		case wire.MachineGroupInstallStateWaiting:
+			counts.Waiting++
 		default:
 			counts.Waiting++
 		}

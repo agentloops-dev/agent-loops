@@ -269,7 +269,7 @@ func TestConsoleLiveIsEveryRunningAgent(t *testing.T) {
 	var board wire.LiveBoard
 	raw := call(t, admin, "", "console/live", map[string]any{})
 	must(t, json.Unmarshal(raw, &board))
-	ids := []string{}
+	ids := make([]string, 0, len(board.Agents))
 	for _, a := range board.Agents {
 		ids = append(ids, string(a.Agent))
 	}

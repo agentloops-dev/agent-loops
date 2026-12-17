@@ -126,7 +126,7 @@ func (m *Methods) hostName(host string) string {
 }
 
 func (m *Methods) fanProjectMachines(hosts []string) []wire.ProjectMachine {
-	out := []wire.ProjectMachine{}
+	out := make([]wire.ProjectMachine, 0, len(hosts))
 	for _, host := range hosts {
 		out = append(out, wire.ProjectMachine{Machine: wire.MachineRef(host), MachineName: m.hostName(host)})
 	}

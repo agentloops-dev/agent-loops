@@ -120,7 +120,7 @@ func TestReportsNodesListsEachKind(t *testing.T) {
 func TestReportsNodesFiltersSortsAndPages(t *testing.T) {
 	t.Parallel()
 	str := func(s string) *string { return &s }
-	var nodes []wire.LineageCostNode
+	nodes := make([]wire.LineageCostNode, 0, 251)
 	for i := range 250 {
 		n := wire.LineageCostNode{Node: wire.LineageNode{Kind: "issue", Ref: fmt.Sprintf("github:issue:o/r#%d", i)},
 			Banked: wire.LineageCost{Cost: map[string]float64{"USD": float64(i % 7)}}, LastAt: wire.Date(i)}
@@ -235,8 +235,9 @@ func TestReportsNodesLeadTimeAndWasteSort(t *testing.T) {
 	nodes := []wire.LineageCostNode{pr("github:pr:o/r#1", "merged", 1, 0, 100), pr("github:pr:o/r#2", "merged", 2, 0, 50),
 		pr("github:pr:o/r#3", "closed", 5, 0, 10), pr("github:pr:o/r#4", "reverted", 1, 0, 20), open}
 	refs := func(order wire.ReportNodesSort) []string {
-		var out []string
-		for _, r := range nodesPage(nodeRows(nodes, "pr"), wire.ReportNodesQuery{Kind: "pr"}, order, nil, 50).Nodes {
+		page := nodesPage(nodeRows(nodes, "pr"), wire.ReportNodesQuery{Kind: "pr"}, order, nil, 50).Nodes
+		out := make([]string, 0, len(page))
+		for _, r := range page {
 			out = append(out, r.Node.Ref)
 		}
 		return out

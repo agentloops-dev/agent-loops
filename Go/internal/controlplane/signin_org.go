@@ -315,8 +315,9 @@ func (si *signIns) orgProviderOn(ctx context.Context, id string) (*wire.OrgProvi
 // orgRows are signIn/providers' orgProviders: id, name and order, for every client
 // (FR-003).
 func (si *signIns) orgRows(ctx context.Context) []wire.SignInOrgProvider {
-	out := []wire.SignInOrgProvider{}
-	for _, p := range si.orgProvidersOn(ctx) {
+	providers := si.orgProvidersOn(ctx)
+	out := make([]wire.SignInOrgProvider, 0, len(providers))
+	for _, p := range providers {
 		out = append(out, wire.SignInOrgProvider{ID: p.ID, Name: p.Name, Order: deref(p.Order)})
 	}
 	return out

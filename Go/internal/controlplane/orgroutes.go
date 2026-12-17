@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -211,7 +212,7 @@ func (m *Methods) orgRoutesList(ctx context.Context) (any, error) {
 	out := wire.OrgRouteList{Routes: []wire.OrgRouteKept{}}
 	for _, r := range routes {
 		route := r.route
-		count := int64(held[route.ID+"|"+fmt.Sprint(deref(route.Version))])
+		count := int64(held[route.ID+"|"+strconv.FormatInt(deref(route.Version), 10)])
 		waiting := int64(m.s.routeWaitsFor(ctx, route, nil))
 		route.Machines, route.Waiting = &count, &waiting
 		out.Routes = append(out.Routes, wire.OrgRouteKept{Route: route, Rev: r.rev})
@@ -1204,7 +1205,7 @@ func (s *Service) routesHeld() map[string]int {
 	out := map[string]int{}
 	for _, h := range s.records.Hosts() {
 		for _, r := range appliedOrgRoutes(h) {
-			out[r.ID+"|"+fmt.Sprint(r.Version)]++
+			out[r.ID+"|"+strconv.FormatInt(r.Version, 10)]++
 		}
 	}
 	return out

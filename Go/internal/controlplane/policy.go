@@ -10,6 +10,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -655,7 +656,7 @@ func (s *Service) policyChangeKept(ctx context.Context, actor wire.AuditActor, k
 	s.keepPolicyVersion(ctx, next.Version, raw)
 	s.log(fmt.Sprintf("the policy is now version %d", next.Version))
 	stopped := kept.policy != nil && kept.policy.StopAll != nil && kept.policy.StopAll.On
-	s.policyChanged(fmt.Sprint(next.Version), actor.User, stopped != (next.StopAll != nil && next.StopAll.On))
+	s.policyChanged(strconv.FormatInt(next.Version, 10), actor.User, stopped != (next.StopAll != nil && next.StopAll.On))
 	return s.policyKept(keptPolicy{raw: raw, policy: &next, rev: tag}), nil
 }
 
@@ -729,7 +730,7 @@ func (s *Service) keepPolicyVersion(ctx context.Context, version int64, raw []by
 	}
 	key := fmt.Sprintf("%s%010d.json", policyVersionsKey, version)
 	if _, err := s.cfg.Store.Put(ctx, key, raw, store.Absent); err != nil && !store.IsConflict(err) {
-		s.log("policy version " + fmt.Sprint(version) + " could not be kept: " + err.Error())
+		s.log("policy version " + strconv.FormatInt(version, 10) + " could not be kept: " + err.Error())
 		return
 	}
 	if err := s.sweepPolicyVersions(ctx, time.Now()); err != nil {
@@ -959,7 +960,7 @@ func (s *Service) policyGate(host, method string) error {
 	if applied, ok := appliedPolicy(*h); !needsEnvironment && ok && applied >= version {
 		return nil
 	}
-	words := fmt.Sprintf("%s does not follow your organisation's policy yet. Update Dragon Rider on it, and connect it to the network.", h.Name)
+	words := h.Name + " does not follow your organisation's policy yet. Update Dragon Rider on it, and connect it to the network."
 	data, _ := json.Marshal(wire.PolicyRefusal{Reason: "update", Rule: optional("requireFollowing"), Words: words})
 	return &RPCError{Code: wire.FailurePolicyRefused, Message: words, Data: data}
 }

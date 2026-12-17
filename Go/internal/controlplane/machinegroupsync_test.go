@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -57,7 +58,7 @@ func (f *fakeGroupPools) ListGroupMembers(_ context.Context, _ string, _ wire.Pr
 func (f *fakeGroupPools) set(pool string, ids ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var members []wire.MachineInfo
+	members := make([]wire.MachineInfo, 0, len(ids))
 	for _, id := range ids {
 		members = append(members, wire.MachineInfo{ID: id, Name: "droplet-" + id, State: "running", Addresses: []string{"203.0.113." + id}})
 	}
@@ -155,7 +156,7 @@ func TestMachineGroupDiscoverShowsFiftyAndCountsTheRest(t *testing.T) {
 	p, pools := groupPlane(t)
 	pools.pools = nil
 	for i := range 53 {
-		pools.pools = append(pools.pools, wire.ProviderMachineGroup{ID: fmt.Sprint(i), Name: fmt.Sprint("pool ", i), State: "active"})
+		pools.pools = append(pools.pools, wire.ProviderMachineGroup{ID: strconv.Itoa(i), Name: fmt.Sprint("pool ", i), State: "active"})
 	}
 	found, err := p.s.methods.discoverMachineGroups(t.Context(), wire.MachineGroupDiscover{Provider: "do"}, p.s.localOwner())
 	must(t, err)
@@ -220,7 +221,7 @@ func TestMachineGroupPartialListsKeepMembers(t *testing.T) {
 	pools.mu.Lock()
 	pools.members["pool-a"] = make([]wire.MachineInfo, 501)
 	for i := range pools.members["pool-a"] {
-		pools.members["pool-a"][i] = wire.MachineInfo{ID: fmt.Sprint(i), Name: "d", State: "running"}
+		pools.members["pool-a"][i] = wire.MachineInfo{ID: strconv.Itoa(i), Name: "d", State: "running"}
 	}
 	pools.mu.Unlock()
 	after, err = m.refreshMachineGroup(ctx, group.ID, owner)

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -18,7 +19,7 @@ func TestMachineGroupReadsAndCapability(t *testing.T) {
 	ctx := t.Context()
 	members := make([]wire.MachineGroupMember, 101)
 	for i := range members {
-		members[i].ProviderId = fmt.Sprint(i)
+		members[i].ProviderId = strconv.Itoa(i)
 	}
 	group, err := plane.s.machineGroups.Put(ctx, records.MachineGroupRecord{MachineGroup: wire.MachineGroup{
 		Owner: "owner", Provider: "provider", ProviderGroup: "pool", Name: "Pool",
@@ -82,7 +83,7 @@ func TestMachineGroupPageCountsAndFilters(t *testing.T) {
 		}
 	}
 	add(150, "web", wire.MachineGroupMember{State: running, Address: address})                        // approved, no install yet: queued
-	add(120, "api", wire.MachineGroupMember{State: running, Machine: new(wire.MachineRef("m"))})             // installed
+	add(120, "api", wire.MachineGroupMember{State: running, Machine: new(wire.MachineRef("m"))})      // installed
 	add(3, "db", wire.MachineGroupMember{State: running, Install: install(memberInstallInstalling)})  // installing
 	add(105, "batch", wire.MachineGroupMember{State: running, Install: install(memberInstallFailed)}) // failed
 	add(2, "cold", wire.MachineGroupMember{State: "stopped", Install: install(memberInstallWaiting)}) // waiting

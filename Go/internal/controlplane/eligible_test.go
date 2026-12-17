@@ -1,12 +1,13 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,8 +69,9 @@ func TestEligibleReasons(t *testing.T) {
 		f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.41.0"}, singleUser: true,
 			usage: goodUsage(), planeVersion: "0.41.0"}
 		c.change(&f)
-		var got []wire.ControlIneligibility
-		for _, r := range eligibleReasons(f) {
+		reasons := eligibleReasons(f)
+		got := make([]wire.ControlIneligibility, 0, len(reasons))
+		for _, r := range reasons {
 			got = append(got, r.Reason)
 		}
 		if !slices.Equal(got, c.want) {
@@ -276,7 +278,7 @@ func TestValidControlAddress(t *testing.T) {
 	} {
 		got := "none"
 		if a := validControlAddress(c.in); a != nil {
-			got = ":" + fmt.Sprint(a.Port)
+			got = ":" + strconv.FormatInt(a.Port, 10)
 			if a.Domain != nil {
 				got = *a.Domain + got
 			}
@@ -354,7 +356,7 @@ func TestEligibleAtAnotherCopy(t *testing.T) {
 	}
 	ja, _ := json.Marshal(atA)
 	jb, _ := json.Marshal(atB)
-	if string(ja) != string(jb) {
+	if !bytes.Equal(ja, jb) {
 		t.Fatalf("A said %s, B said %s", ja, jb)
 	}
 }

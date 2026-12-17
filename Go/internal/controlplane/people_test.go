@@ -104,7 +104,7 @@ func listedHosts(t *testing.T, s *controllink.Session) []string {
 }
 
 func idsOf(hosts []*fakeHost) []string {
-	out := []string{}
+	out := make([]string, 0, len(hosts))
 	for _, h := range hosts {
 		out = append(out, h.member.Host)
 	}

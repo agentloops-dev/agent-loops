@@ -136,7 +136,7 @@ func seesRequests(t *testing.T, s *controllink.Session, want ...string) {
 	t.Helper()
 	var list wire.BudgetRequestList
 	must(t, json.Unmarshal(call(t, s, "", "policy/requests", wire.Empty{}), &list))
-	got := []string{}
+	got := make([]string, 0, len(list.Requests))
 	for _, r := range list.Requests {
 		got = append(got, deref(r.Budget)+" "+string(r.State))
 	}

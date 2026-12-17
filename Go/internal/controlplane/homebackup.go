@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -151,7 +152,7 @@ func Restore(ctx context.Context, from string, parts HomeParts, st store.Store, 
 		there, err := os.ReadFile(f.from)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-		case err == nil && string(there) == string(mine), f.name == "apns.p8", f.name == "webpush-key.pem":
+		case err == nil && bytes.Equal(there, mine), f.name == "apns.p8", f.name == "webpush-key.pem":
 			left[f.name] = true
 			list.Kept = append(list.Kept, f.from)
 		default:

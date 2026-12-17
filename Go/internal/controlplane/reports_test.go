@@ -187,7 +187,7 @@ func TestReportRowsNameTheirProject(t *testing.T) {
 	hour := time.Now().UTC().Format(usageHourLayout)
 	send := func(host string, folders ...string) {
 		t.Helper()
-		var rows []wire.UsageRollupRow
+		rows := make([]wire.UsageRollupRow, 0, len(folders))
 		for _, f := range folders {
 			rows = append(rows, wire.UsageRollupRow{Folder: f, Runtime: "claude", Cost: map[string]float64{"USD": 1}, Turns: 1})
 		}
