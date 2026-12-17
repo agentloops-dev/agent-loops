@@ -1,6 +1,7 @@
 ## Screens
 
 - [Sidebar and folder list](parity/sidebar-and-folder-list.md)
+  - Section navigation (#8561): with the section rail flag on, the web shows Sessions, Work, Machines, Reports and Status in a left rail. Below 700 px they are bottom tabs. Sessions and Machines show counts for the selected project. Account and machine cards share the Sessions Needs you area, with up to three cards before the rest fold. The Mac has its project rail. The Remote has four iPhone tabs and an eight-section iPad rail through #9238.
 - [Session rows and states](parity/session-rows-and-states.md)
 - [Chat turns and turn detail](parity/chat-turns-and-turn-detail.md)
 - [Prompt bar and queued prompts](parity/prompt-bar-and-queued-prompts.md)

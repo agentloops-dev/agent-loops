@@ -46,7 +46,7 @@ function RecoveryForm({ store, down, close }: { store: Store; down: boolean; clo
   );
 }
 
-function OwnCard({ store, device, down }: { store: Store; device: ThisDevice; down: boolean }) {
+export function OwnCard({ store, device, down }: { store: Store; device: ThisDevice; down: boolean }) {
   const [recovering, setRecovering] = useState(false);
   let title: ComponentChildren;
   let subtitle = null;
@@ -91,7 +91,7 @@ function OwnCard({ store, device, down }: { store: Store; device: ThisDevice; do
  * The recovery key on a browser in its lock (#3493, D4): shown once after it is made, to keep in
  * a password manager; or an offer to make one while the lock has only this device.
  */
-function RecoveryKeyCard({ store, card, down }: { store: Store; card: RecoveryCard; down: boolean }) {
+export function RecoveryKeyCard({ store, card, down }: { store: Store; card: RecoveryCard; down: boolean }) {
   const lock = store.machineLock;
   const [copied, setCopied] = useState(false);
   if (card.kind === "none") return null;
@@ -128,7 +128,7 @@ function RecoveryKeyCard({ store, card, down }: { store: Store; card: RecoveryCa
   );
 }
 
-function RequestCard({ store, card, down }: { store: Store; card: SignerCard; down: boolean }) {
+export function RequestCard({ store, card, down }: { store: Store; card: SignerCard; down: boolean }) {
   const { request, view } = card;
   const lock = store.machineLock;
   const deny = <button type="button" disabled={down} onClick={() => void lock.deny(request.request)}>Deny</button>;

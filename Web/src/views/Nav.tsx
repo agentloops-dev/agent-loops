@@ -10,7 +10,7 @@ import { Fragment, type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { go, route, sectionOf } from "../route";
 import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionKeys, sectionsShown,
-  type NavPage, type NavSection, pageRoute, routePageID, sectionTitle } from "../model/nav";
+  type NavPage, type NavSection, pageRoute, routePageID, railSectionKeys, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
 import { capacityReasons } from "../model/capacity";
@@ -64,6 +64,9 @@ import type { Session } from "../session";
 import { ask } from "./MessageKinds";
 import { CommandMenu } from "./CommandMenu";
 import { Icon } from "./Icon";
+import { isRailSection } from "./SectionRail";
+import { projectPlaces } from "./NeedsYouCards";
+import { flagOn } from "../model/featureFlags";
 
 /**
  * How many requests and sessions need the person, across every folder: Agents' count in the bar.
@@ -93,11 +96,11 @@ function countOf(store: Store, section: NavSection, admin: boolean | null): numb
 }
 
 /** The sections, at the top of every page. */
-export function NavBar({ store, session }: { store: Store; session: Session }) {
+export function NavBar({ store, session, rail }: { store: Store; session: Session; rail: boolean }) {
   const r = route.value;
   const current = sectionOf(r);
   const admin = adminOf(store);
-  const shown = sectionsShown(admin, current);
+  const shown = sectionsShown(admin, current).filter((section) => !rail || (section !== "overview" && !isRailSection(section)));
   const name = store.plane.value?.name || "Control plane";
   const menuOpen = useSignal(false);
   // g then a letter: to a section, as a mail app's keys go to a mailbox.
@@ -107,7 +110,7 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
       const target = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || target?.closest("input, textarea, select, [contenteditable=true]")) return;
       if (e.key === "g") { armed = Date.now(); return; }
-      const to = sectionKeys[e.key];
+      const to = (rail ? railSectionKeys : sectionKeys)[e.key];
       if (armed && Date.now() - armed < 1500 && to && sectionsShown(adminOf(store), sectionOf(route.peek())).includes(to)) {
         e.preventDefault();
         go(to === "overview" ? {} : { nav: to });
@@ -116,7 +119,7 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, []);
+  }, [rail, store]);
   const to = (s: NavSection) => { menuOpen.value = false; go(s === "overview" ? {} : { nav: s }); };
   const item = (s: NavSection) => {
     const count = countOf(store, s, admin);
@@ -129,12 +132,12 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
   };
   return (
     <header class="top-bar">
-      <nav class="nav-bar" aria-label="Sections">
+      <nav class="nav-bar" aria-label={rail ? "Other pages" : "Sections"}>
         <button type="button" class="nav-home" onClick={() => to("overview")}>{name}</button>
         <div class="nav-items wide-only">{shown.map(item)}</div>
         <div class="nav-menu narrow-only">
           <button type="button" class="nav-menu-button" aria-expanded={menuOpen.value} onClick={() => { menuOpen.value = !menuOpen.value; }}>
-            {sectionTitle(current)} <Icon name={menuOpen.value ? "chevron-up" : "chevron-down"} />
+            {rail ? "More" : sectionTitle(current)} <Icon name={menuOpen.value ? "chevron-up" : "chevron-down"} />
             {!menuOpen.value && shown.some((s) => countOf(store, s, admin) > 0) && <span class="sub-app-count" aria-hidden="true">•</span>}
           </button>
           {menuOpen.value && <div class="nav-menu-list">{shown.map(item)}</div>}
@@ -153,6 +156,13 @@ function runtimesLowWords(store: Store): { words: string; detail: string } | und
   const tally = runtimesTally(store);
   const words = lowWords(tally);
   return words ? { words, detail: lowDetail(tally) ?? words } : undefined;
+}
+
+export function railStatus(store: Store): { words: string; tone: "warning" | "failure" } | undefined {
+  const tally = runtimesTally(store);
+  if (tally && tally.working === 0) return { words: "No runtimes can start", tone: "failure" };
+  const words = lowWords(tally);
+  if (words) return { words, tone: "warning" };
 }
 
 /** The Runtimes row's tally, each runtime read on its home machine. */
@@ -185,12 +195,26 @@ function PageMark({ store, page }: { store: Store; page: NavPage }) {
   return null;
 }
 
+function needOf(store: Store, row: Store["hosts"]["value"][number]) {
+  const host = row.id;
+  return machineNeed(row, store.hostIsOnline(host), store.runtimes.value[host] ?? [],
+    store.disk.value[host]?.alarms ?? [], store.capacity.value[host]?.level, capacityReasons(store.capacity.value[host]));
+}
+
+export function machinesNeedingYou(store: Store): Set<string> {
+  const project = new Set(projectPlaces(store).map(({ host }) => host.id));
+  return new Set(store.hosts.value.filter((row) => {
+    if (!project.has(row.id) || machineShownStatus(row.setup, store.machineStatusOnline(row.id)).kind !== "online") return false;
+    const need = needOf(store, row);
+    return !!need && need.kind !== "offline" && need.kind !== "stopped" && need.kind !== "settingUp";
+  }).map((row) => row.id));
+}
+
 /** Under a machine's row (#3764), in grey: the most urgent thing it needs; Start is in the row's menu and swipe (#3974).
  * Nothing when it needs nothing. The window's MachineRow. A sign-in is what its runtimes last said. */
 function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   const row = store.hosts.value.find((h) => h.id === host);
-  const need = row ? machineNeed(row, store.hostIsOnline(host), store.runtimes.value[host] ?? [],
-    store.disk.value[host]?.alarms ?? [], store.capacity.value[host]?.level, capacityReasons(store.capacity.value[host])) : null;
+  const need = row ? needOf(store, row) : null;
   if (!row) return null;
   // "Control plane near capacity", when it runs the control plane too and needs nothing more urgent (#6592).
   const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;
@@ -210,6 +234,8 @@ function MachineNeedLine({ store, host }: { store: Store; host: string }) {
  * low allowance, `3 available` (#8546), as the window's row. Nothing until the runtimes are listed. */
 function RuntimesLowLine({ store }: { store: Store }) {
   const low = runtimesLowWords(store);
+  const status = flagOn("section-rail") ? railStatus(store) : undefined;
+  if (status?.tone === "failure") return <p class="page-need quiet small" role="status">{status.words}</p>;
   if (low) return <p class="page-need quiet small" role="status" title={low.detail} aria-label={low.detail}>{low.words}</p>;
   const words = availableWords(runtimesTally(store));
   return words ? <p class="page-need quiet small">{words}</p> : null;
@@ -266,7 +292,9 @@ function machineIsActive(store: Store, host: string): boolean {
 }
 
 /** A section's list of pages on the left, the page open on the right. */
-export function SectionPage({ store, section, down }: { store: Store; section: Exclude<NavSection, "overview" | "agents">; down: boolean }) {
+export function SectionPage({ store, section, down, rail }: {
+  store: Store; section: Exclude<NavSection, "overview" | "agents">; down: boolean; rail: boolean;
+}) {
   const admin = adminOf(store);
   const r = route.value;
   // A page per machine under Machines (#3626).
@@ -277,10 +305,13 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
   // At most seven machines, then All Machines (N), the Machines page, after them (#5286).
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
     store.providers.pools.value.map((p) => p.name)) : [];
-  const bounded = section === "machines" ? machinesGroup(store, more, making.length) : null;
+  const bounded = section === "machines" && !rail ? machinesGroup(store, more, making.length) : null;
   const groupRows = bounded?.rows;
+  const needs = rail && section === "machines" ? machinesNeedingYou(store) : new Set<string>();
   const list = (bounded ? boundedPages(pagesShown(section, admin, open?.id, bounded.pages), bounded.rows)
-    : pagesShown(section, admin, open?.id, more));
+    : pagesShown(section, admin, open?.id, more)).map((page) =>
+    page.draw.kind === "machine" && needs.has(page.draw.host) ? { ...page, group: "Needs you" } : page);
+  if (needs.size) list.sort((a, b) => Number(b.group === "Needs you") - Number(a.group === "Needs you"));
   const registering = useSignal(false);
   useUserScopeStatus(store, section === "status");
   // Work shown: the list it opens on read ahead (#4930), from this device's copy and then the machines, so it draws at once;

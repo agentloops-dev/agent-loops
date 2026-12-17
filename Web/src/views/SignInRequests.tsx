@@ -9,7 +9,7 @@ import type { SignInRequest } from "../protocol/generated";
 import { account, liveSignIns, needsCode, typeCode, wants } from "../model/signIn";
 import { ApprovalMark } from "./Approval";
 
-function SignInCard({ store, request, down }: { store: Store; request: SignInRequest; down: boolean }) {
+export function SignInCard({ store, request, down }: { store: Store; request: SignInRequest; down: boolean }) {
   const title = `${request.name} ${wants} ${account(request)}`;
   const typed = useSignal("");
   const asksCode = needsCode(request);
