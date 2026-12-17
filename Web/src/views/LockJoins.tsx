@@ -171,21 +171,3 @@ export function RequestCard({ store, card, down }: { store: Store; card: SignerC
     </li>
   );
 }
-
-/** This browser's lock card and every device that asks to join, or nothing. */
-export function LockJoins({ store, down }: { store: Store; down: boolean }) {
-  const device = store.machineLock.device.value;
-  const cards = store.machineLock.cards.value;
-  const recovery = store.machineLock.recovery.value;
-  const own = device.kind === "asking" || device.kind === "ended" || device.kind === "broken";
-  if (!own && cards.length === 0 && recovery.kind === "none") return null;
-  return (
-    <section class="join-requests" aria-label="Devices waiting to join your lock">
-      <ul>
-        {own && <OwnCard store={store} device={device} down={down} />}
-        {device.kind === "member" && <RecoveryKeyCard store={store} card={recovery} down={down} />}
-        {cards.map((card) => <RequestCard key={card.request.request} store={store} card={card} down={down} />)}
-      </ul>
-    </section>
-  );
-}

@@ -60,12 +60,7 @@ import { PinnedPageRows, ServerViewRows, showHiddenViewsItem } from "./Pins";
 import { RequestRow } from "./RequestRow";
 import { ApprovalRow, FailedWorkflowRow } from "./Approval";
 import { ReviewPullRow } from "./ReviewPull";
-import { JoinRequests } from "./JoinRequest";
-import { LinkRequests } from "./ChannelLinks";
-import { SignInRequests } from "./SignInRequests";
-import { SecretOffers } from "./SecretOffers";
 import { NeedsYouCards, needsYouBadge, projectPlaces } from "./NeedsYouCards";
-import { LockJoins } from "./LockJoins";
 import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
 import { memo } from "../render/memo";
 import { ask } from "./MessageKinds";
@@ -129,7 +124,7 @@ function placeOf(places: ReadonlyMap<string, string>, host: ControlMachine, fold
   return places.get(placeKey(host.id, folder.folder.folder)) ?? folderLabel(host, folder, macID);
 }
 
-export function Sidebar({ session, store, linkDown, rail }: { session: Session; store: Store; linkDown: boolean; rail: boolean }) {
+export function Sidebar({ session, store, linkDown }: { session: Session; store: Store; linkDown: boolean }) {
   // The model's, so a label's chip can set it (#3898).
   const search = sidebarSearch;
   // What the folds filter by: the field's words once typing pauses, so a keystroke costs the
@@ -222,7 +217,7 @@ export function Sidebar({ session, store, linkDown, rail }: { session: Session; 
         {held ? <>
           <button class="link back-all" aria-label="All folders" onClick={showAll}>‹ All</button>
           <h1 class="alone-title">{folders[0] ? folderLabel(folders[0].host, folders[0].folder, store.macHostID.value) : "Folder"}</h1>
-        </> : <h1 class={rail ? "sessions-heading" : "narrow-only"}>{rail ? "Sessions" : "Agents"}</h1>}
+        </> : <h1 class="sessions-heading">Sessions</h1>}
         <input class="search" type="search" placeholder={searchPrompt} aria-label="Search sessions and workflows"
           value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
@@ -231,7 +226,7 @@ export function Sidebar({ session, store, linkDown, rail }: { session: Session; 
       {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
       {!held && <AgentFilters store={store} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
-        {rail ? <section class="rail-needs-you" aria-labelledby="rail-needs-you-title">
+        <section class="rail-needs-you" aria-labelledby="rail-needs-you-title">
           <h2 class="sidebar-head-label" id="rail-needs-you-title">
             Needs you
             <NeedsYouTotal store={store} />
@@ -239,16 +234,10 @@ export function Sidebar({ session, store, linkDown, rail }: { session: Session; 
           {!query && <NeedsYouCards store={store} down={linkDown} empty={needsYouBadge(store) === 0} />}
           <SmartFold row="needsYou" store={store} folders={projectPlaces(store)} places={places} query={query}
             linkDown={linkDown} readSince={pageReadAt(session.state.value, store.copyAt.value)} inRail />
-        </section> : !held && <>
-          <JoinRequests store={store} down={linkDown} />
-          <LinkRequests store={store} down={linkDown} />
-          <SignInRequests store={store} down={linkDown} />
-          <SecretOffers store={store} down={linkDown} />
-          <LockJoins store={store} down={linkDown} />
-        </>}
+        </section>
         {/* Pinned, Needs You, Working, Unread: a group each across every folder and host (#495, #773),
             each that is on in this browser's Settings (#846). */}
-        {folders.length > 0 && smartRows.filter((row) => (!rail || row !== "needsYou") && smartGroupsOn.value.has(row) && (!held || aloneRows.has(row))).map((row) => (
+        {folders.length > 0 && smartRows.filter((row) => row !== "needsYou" && smartGroupsOn.value.has(row) && (!held || aloneRows.has(row))).map((row) => (
           <SmartFold key={row} row={row} store={store} folders={folders} places={places} query={query} linkDown={linkDown}
             readSince={pageReadAt(session.state.value, store.copyAt.value)} />
         ))}

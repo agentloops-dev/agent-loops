@@ -85,7 +85,7 @@ export function NeedsYouCards({ store, down, empty }: { store: Store; down: bool
     ...lock.map((card) => <RequestCard key={`lock:${card.request.request}`} store={store} card={card} down={down} />),
     ...links.map((request) => <LinkCard key={`link:${request.request}`} store={store} request={request} down={down} />),
   ];
-  if (newAchievement(store)) cards.push(<li key="achievement"><AchievementCard store={store} inline /></li>);
+  if (newAchievement(store)) cards.push(<li key="achievement"><AchievementCard store={store} /></li>);
   const hidden = cards.length - 3;
   if (!cards.length) return empty ? <p class="quiet small needs-you-empty">Nothing needs you now</p> : null;
   return <div class="join-requests">
