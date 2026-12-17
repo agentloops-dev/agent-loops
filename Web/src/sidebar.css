@@ -440,8 +440,8 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
   border: 1px solid var(--tint-attention);
   background: var(--paper-raised);
   color: var(--tint-attention);
-  font-size: 10px;
-  line-height: 14px;
+  font-size: var(--type-fine);
+  line-height: 1;
   text-align: center;
 }
 .section-rail-dot { width: 8px; height: 8px; background: var(--tint-warning); }
