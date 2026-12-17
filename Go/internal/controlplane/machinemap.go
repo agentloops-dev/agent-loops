@@ -47,22 +47,43 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 		page.Control = &wire.MachineMapControl{ID: m.s.copyID, Name: m.s.cfg.Name, State: "online"}
 	}
 	var machines, clients int
+	// ends[i] is the place in the order after page.Machines[i]; machineEnd is after the page.
+	var ends []int
+	machineEnd := 0
 	if wantMachines {
-		facts, err := m.visibleMachineFacts(ctx, from, filters.Project)
-		if err != nil {
-			return wire.MachineMapPage{}, err
-		}
 		match := newMachineFilter(filters)
-		shown := facts[:0]
-		for i := range facts {
-			if match.matches(facts[i], "") {
-				shown = append(shown, facts[i])
+		var shown []machineFacts
+		if order, kept := m.mapOrders.order(scope, now); kept && !first {
+			machines = len(order)
+			machineOffset = min(machineOffset, machines)
+			machineEnd = min(machines, machineOffset+limit)
+			shown, ends = m.orderedMachineFacts(from, order[machineOffset:machineEnd], machineOffset, match)
+		} else {
+			facts, err := m.visibleMachineFacts(ctx, from, filters.Project)
+			if err != nil {
+				return wire.MachineMapPage{}, err
+			}
+			all := facts[:0]
+			for i := range facts {
+				if match.matches(facts[i], "") {
+					all = append(all, facts[i])
+				}
+			}
+			sortMachines(all, deref(filters.Sort))
+			ids := make([]string, len(all))
+			for i := range all {
+				ids[i] = all[i].record.ID
+			}
+			m.mapOrders.keep(scope, ids, now)
+			machines = len(all)
+			machineOffset = min(machineOffset, machines)
+			machineEnd = min(machines, machineOffset+limit)
+			shown = all[machineOffset:machineEnd]
+			for i := range shown {
+				ends = append(ends, machineOffset+i+1)
 			}
 		}
-		sortMachines(shown, deref(filters.Sort))
-		machines = len(shown)
-		machineOffset = min(machineOffset, machines)
-		page.Machines = m.mapMachineRows(ctx, owner, shown[machineOffset:min(machines, machineOffset+limit)])
+		page.Machines = m.mapMachineRows(ctx, owner, shown)
 	}
 	if wantClients {
 		connected := m.mapClients(from)
@@ -74,7 +95,11 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 		return wire.MachineMapPage{}, fail(notPermitted, "This client cannot read the Machines map.")
 	}
 	for {
-		page.NextMachineCursor = nextMapCursor(scope+"m", machineOffset+len(page.Machines), machines, now)
+		next := machineEnd
+		if len(page.Machines) < len(ends) {
+			next = ends[len(page.Machines)-1]
+		}
+		page.NextMachineCursor = nextMapCursor(scope+"m", next, machines, now)
 		page.NextClientCursor = nextMapCursor(scope+"c", clientOffset+len(page.Clients), clients, now)
 		response := machinesmap.Revision(scope, &page, query.IfRevision)
 		raw, err := json.Marshal(response)
@@ -90,6 +115,32 @@ func (m *Methods) machinesMap(ctx context.Context, from Caller, params json.RawM
 			return wire.MachineMapPage{}, fail(storeUnavailable, "A Machines map row exceeds the page size limit.")
 		}
 	}
+}
+
+// orderedMachineFacts is the facts of the machines in a kept order that the caller can
+// still see and the filters still match, with the place in the order after each.
+func (m *Methods) orderedMachineFacts(from Caller, ids []string, offset int, match machineFilter) ([]machineFacts, []int) {
+	admin := m.s.isAdmin(m.callerPerson(from))
+	groupNames := map[string]string{}
+	facts := make([]machineFacts, 0, len(ids))
+	ends := make([]int, 0, len(ids))
+	for i, id := range ids {
+		h := m.records.Host(id)
+		if h == nil || !(h.ControlOnly() && admin || !h.ControlOnly() && m.owns(from, h.ID)) {
+			continue
+		}
+		groupID := deref(h.Group)
+		name, cached := groupNames[groupID]
+		if !cached && groupID != "" {
+			name = m.machineGroupLabel(*h)
+			groupNames[groupID] = name
+		}
+		if fact := m.machineFactsOf(*h, name); match.matches(fact, "") {
+			facts = append(facts, fact)
+			ends = append(ends, offset+i+1)
+		}
+	}
+	return facts, ends
 }
 
 func (m *Methods) canReadMachinesMap(from Caller, owner string) bool {
@@ -169,7 +220,9 @@ func (m *Methods) mapMachineRows(ctx context.Context, owner string, facts []mach
 	return rows
 }
 
-// remoteMapRows uses one ask per holder. All asks share the page deadline.
+// remoteMapRows uses one ask per holder. All asks share the page deadline. The holder
+// answers only for the hosts it holds, so an answer is checked again without the store: a
+// cold lookup reads each host's lease once (#9663).
 func (s *Service) remoteMapRows(ctx context.Context, owner string, hosts []string) map[string]wire.MachineMapRow {
 	rows := make(map[string]wire.MachineMapRow, len(hosts))
 	if s.mesh == nil {
@@ -193,7 +246,7 @@ func (s *Service) remoteMapRows(ctx context.Context, owner string, hosts []strin
 				return
 			}
 			for _, id := range ids {
-				if row, found := remote[id]; found && s.mesh.holderLink(ctx, id) == link {
+				if row, found := remote[id]; found && !s.mesh.movedFrom(id, link) {
 					mu.Lock()
 					rows[id] = row
 					mu.Unlock()
