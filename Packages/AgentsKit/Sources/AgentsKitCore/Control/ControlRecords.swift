@@ -315,16 +315,6 @@ public actor ControlRecords {
         return (try Self.decoder.decode(Record.self, from: data), etag)
     }
 
-    // MARK: Rules
-
-    /// A daemon's `devices.json`, read as device clients (the move, R11). The file is left
-    /// as it is.
-    public static func legacyDevices(at file: URL) -> [ClientRecord] {
-        guard let data = try? Data(contentsOf: file),
-              let devices = try? decoder.decode([Device].self, from: data) else { return [] }
-        return devices.map(ClientRecord.init(device:))
-    }
-
     // MARK: Coding
 
     /// Dates as the daemon's stores write them: ISO 8601 with fractional seconds.

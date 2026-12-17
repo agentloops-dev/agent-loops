@@ -95,6 +95,7 @@ struct MachinesTopology: View {
 
     let cache: MachinesMapCache
     let wide: Bool
+    let visible: Bool
     let openMachine: (MachineRef) -> Void
     let showList: () -> Void
     let moreClients: () -> Void
@@ -298,7 +299,7 @@ struct MachinesTopology: View {
         let routes = routes
         let maxBytes = max(1, routes.compactMap { $0.destination.metrics.byteTotal }.max() ?? 1)
         let maxCalls = max(1, routes.compactMap { $0.destination.metrics.calls }.max() ?? 1)
-        let pulse = !motionIsReduced && routes.contains {
+        let pulse = visible && !motionIsReduced && routes.contains {
             let metrics = $0.destination.metrics
             return $0.machine.reportState == .current && ((metrics.byteTotal ?? metrics.calls ?? 0) > 0)
         }

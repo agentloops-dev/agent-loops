@@ -103,7 +103,13 @@ func (s *Service) makeProviders() *providers.Providers {
 			JoinWaits:        s.joinWaits,
 			PendingJoin:      s.pendingJoinForOwner,
 			CancelJoin:       s.cancelProviderJoin,
-			Setup:            func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
+			TestedImage: func(person, provider, region, chosen string) (string, string, string) {
+				if s.images == nil {
+					return "", "", "not_supported"
+				}
+				return s.images.testedImage(person, provider, region, chosen)
+			},
+			Setup: func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
 			RetrySetup: func(host string, step wire.MachineSetupStepID) error {
 				if step == "" {
 					return s.retrySetup(context.Background(), host)

@@ -253,6 +253,7 @@ type Service struct {
 	providers *providers.Providers
 	// Warm pools (#5363): with the providers, on a single copy.
 	pools         *warmPools
+	images        *machineImages
 	machineGroups records.MachineGroups
 	// The provider calls of machine groups (#7970): the providers, or a test's stand-in.
 	groupSource  MachineGroupProvider
@@ -585,6 +586,7 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	s.startCapacityMonitor()
 	go s.sweepEveryHour()
 	s.startPools()
+	s.startImages()
 	go s.signIns.checkEvery(time.Hour, s.stop)
 	if s.tunnels != nil {
 		s.tunnels.Start(s.cfg.BackstopEvery)

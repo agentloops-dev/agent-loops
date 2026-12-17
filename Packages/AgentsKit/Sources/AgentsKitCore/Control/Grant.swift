@@ -100,19 +100,6 @@ public struct ClientRecord: Codable, Hashable, Sendable, Identifiable {
         try c.encodeIfPresent(forgottenAt, forKey: .forgottenAt)
         try c.encodeIfPresent(knownEpoch, forKey: .knownEpoch)
     }
-
-    /// A device paired before the control plane existed. It keeps its id and key, so its
-    /// pre-shared key is unchanged and it connects without pairing again (FR-024).
-    public init(device: Device) {
-        let kind: Kind = switch device.kind {
-        case .iPhone: .iPhone
-        case .iPad: .iPad
-        case .unknown: .unknown
-        }
-        self.init(id: device.id, name: device.name, kind: kind, publicKey: device.publicKey,
-                  paired: device.announcedAt, lastSeen: device.lastSeenAt,
-                  mayNotify: device.mayNotify)
-    }
 }
 
 /// How the control plane reaches a host: every host connects out now, with a key of its
