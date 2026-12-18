@@ -309,7 +309,7 @@ func loginCommand(env []string, name string, args ...string) *exec.Cmd {
 }
 
 func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
-	out := []wire.RuntimeStatus{}
+	out := make([]wire.RuntimeStatus, 0, len(catalog))
 	for i := range catalog {
 		r := &catalog[i]
 		path, _, looked := d.locate(r)

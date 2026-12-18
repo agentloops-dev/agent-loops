@@ -14,7 +14,7 @@ func TestUndoNotesAreCappedOnWrite(t *testing.T) {
 
 	var u undoNotes
 	id := wire.UUID("A0000000-0000-4000-8000-000000000001")
-	var paths []string
+	paths := make([]string, 0, 500)
 	for i := range 500 {
 		paths = append(paths, fmt.Sprintf("/work/f%03d.go", i))
 	}

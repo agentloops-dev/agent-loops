@@ -226,7 +226,7 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 
 // githubLinkedOf are an issue's sub-issues or closing pull requests in the one model (#4373).
 func githubLinkedOf(ls []githubmcp.Linked) []wire.ForgeLinked {
-	out := []wire.ForgeLinked{}
+	out := make([]wire.ForgeLinked, 0, len(ls))
 	for _, l := range ls {
 		repo := forgeRepo{"github", strings.ToLower(l.Repo)}
 		node := repo.issue(l.Number)

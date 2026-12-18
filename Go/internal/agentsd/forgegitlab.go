@@ -209,7 +209,7 @@ func (g gitlabForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 
 // gitlabLinkedOf are an issue's child work items or closing merge requests in the one model (#4626).
 func gitlabLinkedOf(ls []gitlabmcp.Linked) []wire.ForgeLinked {
-	out := []wire.ForgeLinked{}
+	out := make([]wire.ForgeLinked, 0, len(ls))
 	for _, l := range ls {
 		repo := forgeRepo{"gitlab", strings.ToLower(l.Project)}
 		node := repo.issue(l.Number)

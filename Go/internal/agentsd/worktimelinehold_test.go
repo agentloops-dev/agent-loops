@@ -45,7 +45,7 @@ func TestWorkTimelineShowsTheEpicsOnHoldWhenAsked(t *testing.T) {
 		}
 		return e
 	}
-	var epics []githubmcp.TimelineEpic
+	epics := make([]githubmcp.TimelineEpic, 0, 8)
 	for i := range 4 {
 		base := float64(-24 * (20 - 4*i))
 		epics = append(epics, epicOf(10+i, base+9, nil, kid(base, base+2), kid(base, base+4), kid(base, base+6), kid(base, base+8)))

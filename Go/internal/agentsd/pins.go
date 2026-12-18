@@ -403,7 +403,7 @@ func (d *Daemon) pinnerView(p pinner) wire.PinnerView {
 }
 
 func (d *Daemon) pinViews(folder string, f pinsFile) []wire.PinView {
-	out := []wire.PinView{}
+	out := make([]wire.PinView, 0, len(f.pins))
 	for _, e := range f.pins {
 		v := wire.PinView{Path: e.path, PinnedBy: d.pinnerView(e.pinnedBy), View: e.view}
 		if e.view != nil {

@@ -114,7 +114,7 @@ func TestPlanOfPutsChildrenInSteps(t *testing.T) {
 		child("5", planRef{node("6"), true}),
 		child("6", planRef{node("5"), true}),
 	}, false)
-	got := []string{}
+	got := make([]string, 0, len(p.Children))
 	for _, c := range p.Children {
 		got = append(got, c.Item.Node.Ref[len("github:issue:a/b#"):]+"@"+strconv.FormatInt(c.Step, 10))
 	}

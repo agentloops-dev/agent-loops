@@ -18,7 +18,7 @@ import (
 func TestMeetingPaceLaneKeepsUnderTheLimits(t *testing.T) {
 	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	lane := meetingPaceLane{gap: time.Second, perHour: 90}
-	var times []time.Time
+	times := make([]time.Time, 0, 100)
 	for i := range 100 {
 		id := wire.UUID(strconv.Itoa(i))
 		at := lane.slot(id, start)
