@@ -333,6 +333,8 @@ func (d *Daemon) localLeadState(id wire.UUID) (state string, there bool) {
 			return leadtargets.Ended, true
 		case wire.AgentStateQueued:
 			return leadtargets.Queued, true
+		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateFinished, wire.AgentStateStopped:
+			// Nothing to do for these.
 		}
 		return leadtargets.Active, true
 	}

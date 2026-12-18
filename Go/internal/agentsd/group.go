@@ -44,7 +44,7 @@ func Group(a *wire.Agent) string {
 		// Only a deliberate stop is Paused. A spent allowance ended the session in an error,
 		// so it needs the person, as AgentGroup says.
 		if a.EndedReason != nil {
-			switch *a.EndedReason {
+			switch *a.EndedReason { //nolint:exhaustive // the other values need nothing here
 			case wire.EndedReasonCancelled, wire.EndedReasonStoppedByAgent, wire.EndedReasonStoppedByAdmin:
 				return "stopped"
 			}
@@ -63,6 +63,8 @@ func needsAPerson(o wire.WorkOutcome) bool {
 	// Only a question (#1916): the app never assumes an agent needs the person.
 	case wire.WorkOutcomeNeedsAnswer:
 		return true
+	case wire.WorkOutcomeDone, wire.WorkOutcomeNothingToDo, wire.WorkOutcomeWaiting:
+		// Nothing to do for these.
 	}
 	return false
 }

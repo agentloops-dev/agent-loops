@@ -124,6 +124,8 @@ func (d *Daemon) holdingRuntimes() int {
 		switch a.State {
 		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 			n++
+		case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived, wire.AgentStateQueued:
+			// Nothing to do for these.
 		}
 	}
 	return n

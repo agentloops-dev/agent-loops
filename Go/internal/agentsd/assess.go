@@ -520,7 +520,7 @@ func assessNote(s wire.RuntimeAssessmentScore) string {
 	lines = append(lines, "| Step | Area | Result | From the app's record |", "| --- | --- | --- | --- |")
 	for _, c := range s.Checks {
 		words := "passed"
-		switch c.Verdict {
+		switch c.Verdict { //nolint:exhaustive // the default takes the other values
 		case wire.RuntimeAssessmentVerdictPassed:
 			passing++
 		case wire.RuntimeAssessmentVerdictFailed:

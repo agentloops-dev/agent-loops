@@ -578,7 +578,7 @@ func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, 
 // broadcastHistory is the run's history: the sentence and the details of workflow.ran.
 func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
 	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To) + " ("
-	switch b.Deliver {
+	switch b.Deliver { //nolint:exhaustive // the default takes the other values
 	case wire.WorkflowDeliverNextTurn:
 		sentence += fmt.Sprintf("%d hear them at their next turn", later)
 	default:

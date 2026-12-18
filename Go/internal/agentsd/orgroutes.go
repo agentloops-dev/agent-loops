@@ -412,6 +412,8 @@ func routeServes(r wire.DeliveredRoute, runtimeID string) bool {
 	switch r.Kind {
 	case wire.OrgRouteKindKey, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL:
 		return r.Vendor != nil && slices.Contains(orgRouteVendors[runtimeID], *r.Vendor)
+	case wire.OrgRouteKindBedrock, wire.OrgRouteKindVertex:
+		// Nothing to do for these.
 	}
 	return true
 }

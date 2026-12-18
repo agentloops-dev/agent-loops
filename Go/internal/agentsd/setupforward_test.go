@@ -102,6 +102,8 @@ func TestARefusedSetupReportStaysAtItsOffset(t *testing.T) {
 			if r.NextAttemptAt != nil {
 				t.Fatalf("old report has a retry time: %v", *r.NextAttemptAt)
 			}
+		case wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone, wire.MachineSetupStateFailed:
+			// Nothing to do for these.
 		}
 		if !accept {
 			return nil, errors.New("control plane refused the report")

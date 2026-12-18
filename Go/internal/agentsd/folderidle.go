@@ -142,6 +142,8 @@ func (d *Daemon) idleStanding(a *wire.Agent) string {
 			return "stopped"
 		}
 		return "failed"
+	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateFinished, wire.AgentStateArchived, wire.AgentStateQueued:
+		// Nothing to do for these.
 	}
 	if d.waitStatus(a) != nil {
 		return "waiting"
@@ -152,6 +154,8 @@ func (d *Daemon) idleStanding(a *wire.Agent) string {
 			return "waiting_on_you"
 		case wire.WorkOutcomeWaiting:
 			return "waiting"
+		case wire.WorkOutcomeDone, wire.WorkOutcomeNothingToDo:
+			// Nothing to do for these.
 		}
 	}
 	return "finished"

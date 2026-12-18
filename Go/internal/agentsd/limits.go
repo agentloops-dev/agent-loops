@@ -435,6 +435,8 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 		}
 		d.record(l.id, runtimeNote(name+" is rate limited. Trying again at "+poolTime(retryAt, at)+"."))
 		return wire.EndedReasonRateLimited, true, retryAt
+	case limitNone, limitOtherTyped:
+		// Nothing to do for these.
 	}
 	return "", false, time.Time{}
 }

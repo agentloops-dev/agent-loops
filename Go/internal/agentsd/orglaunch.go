@@ -157,7 +157,7 @@ func orgClaudeRouteVariables(r wire.DeliveredRoute, base, pathBase, token string
 	}
 	var vars []string
 	set := func(kv ...string) { vars = append(vars, kv...) }
-	switch r.Kind {
+	switch r.Kind { //nolint:exhaustive // the default takes the other values
 	case wire.OrgRouteKindBedrock:
 		set("CLAUDE_CODE_USE_BEDROCK=1", "ANTHROPIC_BEDROCK_BASE_URL="+pathBase, "CLAUDE_CODE_SKIP_BEDROCK_AUTH=1")
 		if region := deref(st.Region); region != "" {

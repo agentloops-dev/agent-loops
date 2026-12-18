@@ -688,7 +688,7 @@ func (d *Daemon) spendCode(ctx context.Context, f *connectionFlow, code string) 
 // connectionSignInToken checks a personal access token with the GitLab at r.URL and keeps it.
 // The token is in no log and no answer; a failure says what failed, in words.
 func (d *Daemon) connectionSignInToken(ctx context.Context, r wire.ConnectionTokenRequest) (wire.ConnectionTokenAnswer, error) {
-	switch r.Provider {
+	switch r.Provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderAtlassian:
 		return d.connectionSignInJiraToken(ctx, r)
 	case wire.ConnectionProviderForgejo:

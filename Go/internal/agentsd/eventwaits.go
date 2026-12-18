@@ -854,6 +854,8 @@ func endedWords(w *wire.EventWait, by wire.EventWaitEndingCanceller) string {
 		return "You were archived, which ended your wait for " + l + "."
 	case "archiveRequested":
 		return "You asked to be archived, which ended your wait for " + l + "."
+	case wire.EventWaitEndingCancellerAgent:
+		// Nothing to do for these.
 	}
 	return "Stopped waiting for " + l + "."
 }

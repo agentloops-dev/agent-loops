@@ -391,6 +391,8 @@ func historyUserWho(e wire.TranscriptEntry) string {
 				name = e.Sender.Title
 			}
 			who = "“" + name + "”"
+		case wire.PromptOriginPerson:
+			// Nothing to do for these.
 		}
 	}
 	return who

@@ -814,6 +814,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 			why = " (" + strings.ToLower(s) + ")"
 		}
 		return "stopped" + why + said
+	case wire.AgentStateArchived:
+		// Nothing to do for these.
 	}
 	return "archived"
 }

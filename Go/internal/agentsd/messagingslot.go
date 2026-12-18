@@ -344,6 +344,8 @@ func messagingSlot(rec *slotRecord, skipped bool, servers []docsServerEntry) wir
 			if failure == nil {
 				failure = m.Message
 			}
+		case wire.MessagingServerStateNotRead:
+			// Nothing to do for these.
 		}
 	}
 	if s.State != wire.ConnectorSlotStateRead && tried {

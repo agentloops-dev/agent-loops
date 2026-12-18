@@ -447,6 +447,8 @@ func (d *Daemon) workflowToolEnable(a *wire.Agent, folder, id, action string) (s
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was written by an agent, so it starts off until the person turns it on from its page. Ask them to if it should run."}
 		case wire.WorkflowOffReasonPerson:
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was turned off by the person, so only they can turn it back on, from the folder page. Ask them to if it should run again."}
+		case wire.WorkflowOffReasonAgent:
+			// Nothing to do for these.
 		}
 		if refusal != nil {
 			return d.enableForPerson(a.ID, folder, id, refusal)
