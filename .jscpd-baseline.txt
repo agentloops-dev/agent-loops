@@ -290,6 +290,8 @@ Go/internal/githubmcp/coderabbit.go <-> Go/internal/githubmcp/prreviewed.go
 Go/internal/githubmcp/coderabbit.go <-> Go/internal/githubmcp/prreviewed.go
 Go/internal/githubmcp/coderabbit.go <-> Go/internal/githubmcp/rest.go
 Go/internal/githubmcp/events.go <-> Go/internal/gitlabmcp/events.go
+Go/internal/githubmcp/github.go <-> Go/internal/gitlabmcp/gitlab.go
+Go/internal/githubmcp/github.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/githubmcp/pages.go <-> Go/internal/gitlabmcp/pages.go
 Go/internal/githubmcp/prreviewed.go <-> Go/internal/githubmcp/rest.go
 Go/internal/githubmcp/rest.go <-> Go/internal/githubmcp/rest.go
