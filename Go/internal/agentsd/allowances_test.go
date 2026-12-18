@@ -72,7 +72,7 @@ func TestAllowancesLocateOnceAndReadSignInOnce(t *testing.T) {
 			return locateMadeByATest(context.Background(), r)
 		},
 	})
-	var folders []string
+	folders := make([]string, 0, 3)
 	for _, name := range []string{"One", "Two", "Three"} {
 		p, err := d.addAccount(wire.AddAccountRequest{RuntimeID: "claude", Name: name})
 		must(t, err)

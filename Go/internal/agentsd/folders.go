@@ -796,7 +796,7 @@ func (d *Daemon) registerFolders() {
 	})
 	On(d, wire.CallFoldersClones, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.CloneSummary, error) {
 		d.cloneMu.Lock()
-		out := []wire.CloneSummary{}
+		out := make([]wire.CloneSummary, 0, len(d.clones))
 		for _, c := range d.clones {
 			out = append(out, c)
 		}

@@ -143,7 +143,7 @@ func TestWorkTimelineForecastsTheOpenEpics(t *testing.T) {
 		}
 		return e
 	}
-	var epics []githubmcp.TimelineEpic
+	epics := make([]githubmcp.TimelineEpic, 0, 10)
 	// Four closed epics in the last 30 days, of 4 children each, to learn from.
 	for i := range 4 {
 		base := float64(-24 * (20 - 4*i))

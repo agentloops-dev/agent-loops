@@ -30,7 +30,7 @@ func TestVelocityHistoryCountsTheLandedPRs(t *testing.T) {
 	merged, reverted, closed := str(lineage.OutcomeMerged), str(lineage.OutcomeReverted), str(lineage.OutcomeClosed)
 	d.workMu.Lock()
 	f := d.costLedgerLocked()
-	var nodes []wire.LineageCostNode
+	nodes := make([]wire.LineageCostNode, 0, 8)
 	for _, n := range []wire.LineageCostNode{
 		pr("github:issue:alexec/agents#1", "github:alexec/agents", merged, yesterday, "s1"),
 		pr("github:issue:alexec/agents#2", "github:alexec/agents", merged, now, "s2"),

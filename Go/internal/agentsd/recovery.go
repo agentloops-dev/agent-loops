@@ -193,7 +193,7 @@ func stoppedWithTheDaemon(a *wire.Agent) bool {
 func (d *Daemon) resumingNow() []wire.UUID {
 	d.resumeMu.Lock()
 	defer d.resumeMu.Unlock()
-	out := []wire.UUID{}
+	out := make([]wire.UUID, 0, len(d.resuming))
 	for id := range d.resuming {
 		out = append(out, id)
 	}
