@@ -86,7 +86,7 @@ func (p *Providers) ImagesPreset(provider string) bool {
 // may use, on DigitalOcean's API.
 func (p *Providers) MayMakeImages(person, provider string) bool {
 	record, ok := p.record(provider)
-	return ok && record.preset() == "digitalocean-api" && p.MayUse(person, record)
+	return ok && record.preset() == "digitalocean-api" && p.MayUse(person, &record)
 }
 
 // ImageVerifierMake makes the machine that verifies a candidate image (#9619): from the

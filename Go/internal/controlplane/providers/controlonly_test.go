@@ -44,7 +44,7 @@ func TestAControlOnlyMachineIsRefusedEveryProviderAction(t *testing.T) {
 		refused("an agent's "+method, err)
 	}
 	machine := wire.MachineRef(control)
-	_, err := h.providers.carrier(ProviderAdd{Machine: &machine}, nil, h.caller)
+	_, err := h.providers.carrier(&ProviderAdd{Machine: &machine}, nil, h.caller)
 	refused("carry a provider", err)
 	if r := h.records.Host(control); r == nil || LinkOf(r) != nil || !r.ControlOnly() {
 		t.Fatalf("%+v", r)

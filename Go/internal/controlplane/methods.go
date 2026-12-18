@@ -420,7 +420,7 @@ func (m *Methods) installCarried(params json.RawMessage, from Caller) (any, bool
 		return nil, false, nil
 	}
 	person := m.callerPerson(from)
-	return m.s.providers.InstallCarried(request, person, func() (string, error) {
+	return m.s.providers.InstallCarried(&request, person, func() (string, error) {
 		ctx := withInstallWorkspace(withCodeOwner(context.Background(), person), request)
 		text, _, err := m.s.codes.HostCode(ctx, "")
 		return text, err
@@ -667,7 +667,7 @@ func (m *Methods) installFirst(params json.RawMessage, from Caller) (answer any,
 	// A click on a machine that never joined (#4978): its provider starts a stopped one first.
 	var request wire.MachineInstall
 	if json.Unmarshal(params, &request) == nil {
-		if err := m.s.providers.StartToJoin(request, m.callerPerson(from)); err != nil {
+		if err := m.s.providers.StartToJoin(&request, m.callerPerson(from)); err != nil {
 			return nil, true, err
 		}
 	}
