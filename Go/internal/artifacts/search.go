@@ -250,7 +250,7 @@ func (s *Store) searchIndex(ctx context.Context) (*index, error) {
 			idx.remove(id)
 			continue
 		}
-		if err := s.reindexInto(ctx, idx, *rec); err != nil {
+		if err := s.reindexInto(ctx, idx, rec); err != nil {
 			return nil, err
 		}
 	}
@@ -286,7 +286,7 @@ func (s *Store) buildIndex(ctx context.Context) (*index, error) {
 		if len(idx.docs) >= MaxIndexed {
 			break
 		}
-		doc, err := s.indexDocument(ctx, *rec, idx.text)
+		doc, err := s.indexDocument(ctx, rec, idx.text)
 		if err != nil {
 			_ = b.Close()
 			return nil, err
@@ -315,7 +315,7 @@ func (s *Store) buildIndex(ctx context.Context) (*index, error) {
 
 // Reindex puts an artifact's head in the index, if there is one: a put calls it, and a
 // search that found an old head. During a build it notes the id for the build instead.
-func (s *Store) Reindex(ctx context.Context, rec Record) error {
+func (s *Store) Reindex(ctx context.Context, rec Record) error { //nolint:gocritic // exported API: changing it changes callers in other packages (#9349)
 	s.indexState.Lock()
 	idx := s.index
 	if s.pending != nil {
@@ -330,10 +330,10 @@ func (s *Store) Reindex(ctx context.Context, rec Record) error {
 	if idx == nil {
 		return nil
 	}
-	return s.reindexInto(ctx, idx, rec)
+	return s.reindexInto(ctx, idx, &rec)
 }
 
-func (s *Store) reindexInto(ctx context.Context, idx *index, rec Record) error {
+func (s *Store) reindexInto(ctx context.Context, idx *index, rec *Record) error {
 	if rec.Deleted {
 		idx.remove(rec.ID)
 		return nil
@@ -345,14 +345,14 @@ func (s *Store) reindexInto(ctx context.Context, idx *index, rec Record) error {
 	if err != nil {
 		return err
 	}
-	return idx.commit(rec, doc)
+	return idx.commit(rec, &doc)
 }
 
 // commit puts doc, rec's head, in the index under its lock, and holds the bounds there: the
 // text another commit took while this one read its files is taken off the room again (doc's
 // text is cut to what is left), and a new artifact past MaxIndexed is not indexed. A record
 // older than the one indexed is left out.
-func (idx *index) commit(rec Record, doc indexDoc) error {
+func (idx *index) commit(rec *Record, doc *indexDoc) error {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 	had, known := idx.docs[rec.ID]
@@ -361,7 +361,7 @@ func (idx *index) commit(rec Record, doc indexDoc) error {
 	}
 	room := max(0, MaxIndexText-(idx.text-had.text))
 	doc.Text = cutText(doc.Text, room)
-	if err := idx.bleve.Index(rec.ID, doc); err != nil {
+	if err := idx.bleve.Index(rec.ID, *doc); err != nil {
 		return err
 	}
 	idx.text += len(doc.Text) - had.text
@@ -399,7 +399,7 @@ func (idx *index) headOf(id string) blobstore.Digest {
 // indexDocument is what the index keeps of an artifact's head: its name, and the text of its
 // text files up to MaxIndexedText, or none once the index holds MaxIndexText (used is what
 // it holds without this artifact).
-func (s *Store) indexDocument(ctx context.Context, rec Record, used int) (indexDoc, error) {
+func (s *Store) indexDocument(ctx context.Context, rec *Record, used int) (indexDoc, error) {
 	doc := indexDoc{Topic: rec.Topic, Kind: rec.Kind, Labels: slices.Sorted(maps.Keys(rec.Labels)), Name: rec.Name}
 	room := min(MaxIndexedText, MaxIndexText-used)
 	if room <= 0 || rec.Head == "" {
