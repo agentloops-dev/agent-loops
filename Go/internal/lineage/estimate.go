@@ -65,15 +65,17 @@ func TypeOf(labels []string) string {
 // epic, not open, and has a merged PR that fixes it.
 func History(nodes []wire.LineageCostNode) []Past {
 	fixers := map[string][]wire.LineageCostNode{}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind == KindPR {
 			for _, f := range n.Fixes {
-				fixers[f] = append(fixers[f], n)
+				fixers[f] = append(fixers[f], *n)
 			}
 		}
 	}
 	var out []Past
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind != KindIssue || (n.Level != nil && *n.Level == "epic") ||
 			(n.Resolved != nil && n.Resolved.State != nil && *n.Resolved.State != "closed") {
 			continue
@@ -88,7 +90,7 @@ func History(nodes []wire.LineageCostNode) []Past {
 
 // pastOf is a closed issue's cost, lead and cycle time with the PRs that fix it, or false
 // when none of them merged.
-func pastOf(n wire.LineageCostNode, fixers []wire.LineageCostNode) (Past, bool) {
+func pastOf(n *wire.LineageCostNode, fixers []wire.LineageCostNode) (Past, bool) {
 	p := Past{Ref: n.Node.Ref, Cost: blankCost()}
 	if n.Level != nil {
 		p.Level = *n.Level
@@ -99,7 +101,8 @@ func pastOf(n wire.LineageCostNode, fixers []wire.LineageCostNode) (Past, bool) 
 	AddCost(&p.Cost, n.Banked)
 	first, start := n.FirstAt, n.StartedAt
 	var merged *wire.Date
-	for _, pr := range fixers {
+	for ix := range fixers {
+		pr := &fixers[ix]
 		AddCost(&p.Cost, pr.Banked)
 		first = earlier(first, pr.FirstAt)
 		start = earlier(start, pr.StartedAt)
@@ -136,17 +139,18 @@ func since(from *wire.Date, to wire.Date) *float64 {
 func Matches(history []Past, typ, level, not string) ([]Past, string) {
 	rules := []struct {
 		by    string
-		match func(Past) bool
+		match func(*Past) bool
 	}{
-		{MatchedByLevel, func(p Past) bool { return p.Type == typ && p.Level == level }},
-		{MatchedByType, func(p Past) bool { return p.Type == typ }},
-		{MatchedByAll, func(Past) bool { return true }},
+		{MatchedByLevel, func(p *Past) bool { return p.Type == typ && p.Level == level }},
+		{MatchedByType, func(p *Past) bool { return p.Type == typ }},
+		{MatchedByAll, func(*Past) bool { return true }},
 	}
 	for _, r := range rules {
 		var out []Past
-		for _, p := range history {
+		for ix := range history {
+			p := &history[ix]
 			if p.Ref != not && r.match(p) {
-				out = append(out, p)
+				out = append(out, *p)
 			}
 		}
 		if len(out) >= EstimateMinMatches {
@@ -171,7 +175,8 @@ const (
 
 func figuresOf(matches []Past) figures {
 	f := figures{}
-	for _, p := range matches {
+	for ix := range matches {
+		p := &matches[ix]
 		for currency, v := range p.Cost.Cost {
 			f[figCost+currency] = append(f[figCost+currency], v)
 		}
@@ -301,7 +306,8 @@ func EstimateEpic(history []Past, nodes []wire.LineageCostNode, of wire.LineageN
 		f := figuresOf(matches)
 		put(&ce, f)
 		e.Children = append(e.Children, ce)
-		for _, m := range matches {
+		for ix := range matches {
+			m := &matches[ix]
 			used[m.Ref] = true
 		}
 		kids = append(kids, kid{c.Step, f})
@@ -352,16 +358,17 @@ func EstimateEpic(history []Past, nodes []wire.LineageCostNode, of wire.LineageN
 // Before is the past issues that merged before at: the history an estimate made then had.
 func Before(history []Past, at wire.Date) []Past {
 	var out []Past
-	for _, p := range history {
+	for ix := range history {
+		p := &history[ix]
 		if p.Merged < at {
-			out = append(out, p)
+			out = append(out, *p)
 		}
 	}
 	return out
 }
 
 // StartOf is when work on an issue started (#3562), else when it was first banked.
-func StartOf(n wire.LineageCostNode) *wire.Date {
+func StartOf(n wire.LineageCostNode) *wire.Date { //nolint:gocritic // hugeParam: exported, and agentsd passes the node as a value
 	if n.StartedAt != nil {
 		return n.StartedAt
 	}
@@ -371,7 +378,7 @@ func StartOf(n wire.LineageCostNode) *wire.Date {
 // Keep is e's figures, as an estimate kept for the start at (#3561): the median of each, and
 // (#4525) its P10 to P90, the cycle time and landsAt, so a closed issue can check how well the
 // range held and how far off its landing date was.
-func Keep(e wire.LineageEstimate, at wire.Date) wire.LineageEstimateKept {
+func Keep(e *wire.LineageEstimate, at wire.Date) wire.LineageEstimateKept {
 	k := wire.LineageEstimateKept{At: at, MatchedBy: e.MatchedBy, Matches: e.Matches}
 	for currency, r := range e.Cost {
 		if k.Cost == nil {
@@ -399,7 +406,8 @@ func Keep(e wire.LineageEstimate, at wire.Date) wire.LineageEstimateKept {
 // KeepIssue is the estimate an issue with labels had when its work started at: from the issues
 // merged before then (#3561).
 func KeepIssue(history []Past, of wire.LineageNode, labels []string, at wire.Date) wire.LineageEstimateKept {
-	return Keep(EstimateIssue(Before(history, at), of, labels, at), at)
+	e := EstimateIssue(Before(history, at), of, labels, at)
+	return Keep(&e, at)
 }
 
 // KeepEpic is the estimate an epic had when its work started at: every child of its plan
@@ -410,7 +418,8 @@ func KeepEpic(history []Past, of wire.LineageNode, labels []string, children []E
 		c.Open = true
 		all[i] = c
 	}
-	return Keep(EstimateEpic(Before(history, at), nil, of, labels, all, at), at)
+	e := EstimateEpic(Before(history, at), nil, of, labels, all, at)
+	return Keep(&e, at)
 }
 
 // ErrorOf is how far an estimate was from the actual figure (#3561): max(estimate/actual,
