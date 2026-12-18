@@ -64,7 +64,7 @@ func subjectKey(subject string) string {
 
 // joinsBySubject is a reply with no References and no In-Reply-To: it joins the thread of
 // its subject.
-func joinsBySubject(s Summary) bool {
+func joinsBySubject(s *Summary) bool {
 	return len(s.refs) == 0 && len(s.inReplyTo) == 0 && replyPrefix.MatchString(s.Subject) && subjectKey(s.Subject) != ""
 }
 
@@ -92,7 +92,7 @@ func parseThreadID(id string) (threadID, error) {
 }
 
 // has is true when s is in the thread.
-func (t threadID) has(s Summary) bool {
+func (t threadID) has(s *Summary) bool {
 	if t.Message != "" {
 		return s.ID == t.Message
 	}
@@ -183,7 +183,8 @@ func joinByHeaders(sets disjointSets, list []Summary) {
 			byID[id] = i
 		}
 	}
-	for i, s := range list {
+	for i := range list {
+		s := &list[i]
 		join(i, s.messageID)
 		for _, r := range s.refs {
 			join(i, r)
@@ -198,7 +199,8 @@ func joinByHeaders(sets disjointSets, list []Summary) {
 // key: the first one that does not join by subject, else the first one that does.
 func joinBySubject(sets disjointSets, list []Summary) {
 	bySubject := map[string]int{}
-	for i, s := range list {
+	for i := range list {
+		s := &list[i]
 		if joinsBySubject(s) {
 			continue
 		}
@@ -208,7 +210,8 @@ func joinBySubject(sets disjointSets, list []Summary) {
 			}
 		}
 	}
-	for i, s := range list {
+	for i := range list {
+		s := &list[i]
 		if !joinsBySubject(s) {
 			continue
 		}
@@ -223,19 +226,19 @@ func joinBySubject(sets disjointSets, list []Summary) {
 
 // threadOf is the thread of the mail idx of list (newest first) in folder.
 func threadOf(folder string, list []Summary, idx []int) Thread {
-	newest, oldest := list[idx[0]], list[idx[len(idx)-1]]
+	newest := list[idx[0]]
 	t := Thread{Newest: newest, Title: cmp.Or(newest.Subject, "(no subject)")}
 	for _, i := range idx {
 		if list[i].Unread {
 			t.Unread++
 		}
 	}
-	t.ID = threadIDOf(folder, oldest).String()
+	t.ID = threadIDOf(folder, &list[idx[len(idx)-1]]).String()
 	return t
 }
 
 // threadIDOf is the id of the thread whose oldest mail is oldest.
-func threadIDOf(folder string, oldest Summary) threadID {
+func threadIDOf(folder string, oldest *Summary) threadID {
 	id := threadID{Folder: folder}
 	switch {
 	case len(oldest.refs) > 0:
@@ -310,7 +313,7 @@ func (m *Mailbox) parseListCursor(cursor string) (imap.UID, error) {
 	v, b, ok := strings.Cut(cursor, ":")
 	vn, err1 := strconv.ParseUint(v, 10, 32)
 	bn, err2 := strconv.ParseUint(b, 10, 32)
-	if !ok || err1 != nil || err2 != nil || bn == 0 || uint32(vn) != m.validity {
+	if !ok || err1 != nil || err2 != nil || bn == 0 || vn != uint64(m.validity) {
 		return 0, badCursor(cursor)
 	}
 	return imap.UID(bn), nil
@@ -346,7 +349,8 @@ func (m *Mailbox) listWindow(c *imapclient.Client, folder string, before imap.UI
 // mail, and on a later page (before not 0) only those with no newer mail on an earlier page.
 func (m *Mailbox) keepThreads(c *imapclient.Client, threads []Thread, unreadOnly bool, before imap.UID, n int) ([]Thread, error) {
 	var kept []Thread
-	for _, t := range threads {
+	for i := range threads {
+		t := &threads[i]
 		if unreadOnly && t.Unread == 0 {
 			continue
 		}
@@ -360,7 +364,7 @@ func (m *Mailbox) keepThreads(c *imapclient.Client, threads []Thread, unreadOnly
 				continue
 			}
 		}
-		kept = append(kept, t)
+		kept = append(kept, *t)
 		if len(kept) > n {
 			break
 		}
@@ -391,14 +395,14 @@ func (m *Mailbox) newerInThread(c *imapclient.Client, id string, from imap.UID) 
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(list, func(s Summary) bool { return s.uid >= from && t.has(s) }), nil
+	return slices.ContainsFunc(list, func(s Summary) bool { return s.uid >= from && t.has(&s) }), nil
 }
 
 // readCursor is a read_messages cursor: the oldest message given, by its date and id.
-func readCursor(s Summary) string { return fmt.Sprintf("%d %s", s.Date.UnixNano(), s.ID) }
+func readCursor(s *Summary) string { return fmt.Sprintf("%d %s", s.Date.UnixNano(), s.ID) }
 
 // older is true when s comes after the message of cursor, newest first.
-func older(s Summary, at time.Time, id string) bool {
+func older(s *Summary, at time.Time, id string) bool {
 	if !s.Date.Equal(at) {
 		return s.Date.Before(at)
 	}
@@ -428,10 +432,10 @@ func (m *Mailbox) ThreadMessages(ctx context.Context, id, cursor string, limit i
 			return err
 		}
 		if atID != "" {
-			all = slices.DeleteFunc(all, func(s Summary) bool { return !older(s, at, atID) })
+			all = slices.DeleteFunc(all, func(s Summary) bool { return !older(&s, at, atID) })
 		}
 		if len(all) > n {
-			next = readCursor(all[n-1])
+			next = readCursor(&all[n-1])
 			all = all[:n]
 		}
 		out, err = m.texts(c, all)
@@ -517,14 +521,15 @@ func (m *Mailbox) threadIn(c *imapclient.Client, t threadID, folder string) ([]S
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list, func(s Summary) bool { return !t.has(s) }), nil
+	return slices.DeleteFunc(list, func(s Summary) bool { return !t.has(&s) }), nil
 }
 
 // texts is each of list (in their folders) with its text, in list's order. A message gone
 // since it was listed is left out.
 func (m *Mailbox) texts(c *imapclient.Client, list []Summary) ([]Message, error) {
 	byFolder := map[string][]imap.UID{}
-	for _, s := range list {
+	for i := range list {
+		s := &list[i]
 		byFolder[s.Folder] = append(byFolder[s.Folder], s.uid)
 	}
 	type key struct {
@@ -551,9 +556,10 @@ func (m *Mailbox) texts(c *imapclient.Client, list []Summary) ([]Message, error)
 		}
 	}
 	out := []Message{}
-	for _, s := range list {
+	for i := range list {
+		s := &list[i]
 		if one, ok := read[key{s.Folder, s.uid}]; ok {
-			one.Summary = s
+			one.Summary = *s
 			out = append(out, one)
 		}
 	}
@@ -575,7 +581,8 @@ func (m *Mailbox) MarkThreadRead(ctx context.Context, id string) (int, error) {
 			return err
 		}
 		var uids []imap.UID
-		for _, s := range list {
+		for i := range list {
+			s := &list[i]
 			if s.Unread {
 				uids = append(uids, s.uid)
 			}

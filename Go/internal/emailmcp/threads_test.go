@@ -14,15 +14,15 @@ import (
 // threaded is a plain-text message with its own Message-Id (none when id is ""), minutes
 // after 9:00, and extra headers.
 func threaded(from, id, subject string, minute int, headers ...string) string {
-	h := ""
+	var h strings.Builder
 	if id != "" {
-		h = "Message-Id: <" + id + ">\n"
+		h.WriteString("Message-Id: <" + id + ">\n")
 	}
 	for _, x := range headers {
-		h += x + "\n"
+		h.WriteString(x + "\n")
 	}
 	return fmt.Sprintf("From: %s\nTo: %s\nSubject: %s\nDate: %s\n%sMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nAbout %s.\n",
-		from, fakeUser, subject, time.Date(2026, 11, 9, 9, minute, 0, 0, time.UTC).Format(time.RFC1123Z), h, subject)
+		from, fakeUser, subject, time.Date(2026, 11, 9, 9, minute, 0, 0, time.UTC).Format(time.RFC1123Z), h.String(), subject)
 }
 
 func TestThreadsGroupByReferencesAndSubject(t *testing.T) {
@@ -44,7 +44,7 @@ func TestThreadsGroupByReferencesAndSubject(t *testing.T) {
 	threads := checkThreadTitles(ctx, t, m)
 	hello := checkThreadMessages(ctx, t, m, threads)
 	checkThreadPages(ctx, t, m, threads[2].ID)
-	checkUnreadThreads(ctx, t, m, hello)
+	checkUnreadThreads(ctx, t, m, &hello)
 	checkBadThreadCursors(ctx, t, m, threads[2].ID)
 }
 
@@ -55,8 +55,9 @@ func checkThreadTitles(ctx context.Context, t *testing.T, m *Mailbox) []Thread {
 	if err != nil || next != "" {
 		t.Fatalf("threads: %v %q", err, next)
 	}
-	var titles []string
-	for _, th := range threads {
+	titles := make([]string, 0, len(threads))
+	for i := range threads {
+		th := &threads[i]
 		titles = append(titles, fmt.Sprintf("%s/%d", th.Title, th.Unread))
 	}
 	if want := []string{"Hello/1", "RE: lunch/2", "Re: Plan/2"}; !slices.Equal(titles, want) {
@@ -72,8 +73,9 @@ func checkThreadMessages(ctx context.Context, t *testing.T, m *Mailbox, threads 
 	if err != nil {
 		t.Fatal(err)
 	}
-	var from []string
-	for _, msg := range plan {
+	from := make([]string, 0, len(plan))
+	for i := range plan {
+		msg := &plan[i]
 		from = append(from, msg.Folder+" "+bare(msg.From[0]))
 	}
 	if want := []string{"Sent " + fakeUser, "INBOX cy@example.com", "INBOX ann@example.com"}; !slices.Equal(from, want) {
@@ -105,7 +107,8 @@ func checkThreadPages(ctx context.Context, t *testing.T, m *Mailbox, id string) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, msg := range page {
+		for i := range page {
+			msg := &page[i]
 			pages = append(pages, bare(msg.From[0]))
 		}
 		if cursor = after; cursor == "" {
@@ -118,7 +121,7 @@ func checkThreadPages(ctx context.Context, t *testing.T, m *Mailbox, id string) 
 }
 
 // checkUnreadThreads lists the unread threads before and after hello is marked read.
-func checkUnreadThreads(ctx context.Context, t *testing.T, m *Mailbox, hello Summary) {
+func checkUnreadThreads(ctx context.Context, t *testing.T, m *Mailbox, hello *Summary) {
 	t.Helper()
 	if unread, _, err := m.Threads(ctx, "INBOX", "", true, 0); err != nil || len(unread) != 3 {
 		t.Fatalf("unread: %+v %v", unread, err)
@@ -204,7 +207,7 @@ func TestMarkThreadAndFolderRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out []string
+		out := make([]string, 0, len(threads))
 		for _, th := range threads {
 			out = append(out, fmt.Sprintf("%s/%d", th.Title, th.Unread))
 		}

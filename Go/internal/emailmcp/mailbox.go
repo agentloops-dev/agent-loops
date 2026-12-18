@@ -135,11 +135,13 @@ func dial(a Account, handler *imapclient.UnilateralDataHandler) (*imapclient.Cli
 		c, err = imapclient.DialInsecure(a.Address, opts)
 	case StartTLS:
 		c, err = imapclient.DialStartTLS(a.Address, opts)
-	default:
+	case TLS:
+		fallthrough
+	default: // TLS, the default
 		c, err = imapclient.DialTLS(a.Address, opts)
 	}
 	if err != nil {
-		return nil, &MailError{Kind: Failed, Message: fmt.Sprintf("could not reach the mail server %s", a.Address)}
+		return nil, &MailError{Kind: Failed, Message: "could not reach the mail server " + a.Address}
 	}
 	if err := c.Login(a.User, password).Wait(); err != nil {
 		_ = c.Close()
@@ -407,11 +409,11 @@ func limited(limit int) uint32 {
 
 // List is a folder's newest messages, newest first.
 func (m *Mailbox) List(ctx context.Context, folder string, unreadOnly bool, limit int) ([]Summary, error) {
-	return m.Search(ctx, folder, Query{UnreadOnly: unreadOnly}, limit)
+	return m.Search(ctx, folder, &Query{UnreadOnly: unreadOnly}, limit)
 }
 
 // Search is a folder's newest messages that match q, newest first.
-func (m *Mailbox) Search(ctx context.Context, folder string, q Query, limit int) ([]Summary, error) {
+func (m *Mailbox) Search(ctx context.Context, folder string, q *Query, limit int) ([]Summary, error) {
 	criteria := &imap.SearchCriteria{}
 	for _, h := range []struct{ key, value string }{{"From", q.From}, {"To", q.To}, {"Subject", q.Subject}} {
 		if v := strings.TrimSpace(h.value); v != "" {
