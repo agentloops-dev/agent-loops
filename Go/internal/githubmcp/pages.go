@@ -69,7 +69,7 @@ type BoardPR struct {
 	authorInfo  author
 }
 
-func (p BoardPR) json() map[string]any {
+func (p *BoardPR) json() map[string]any {
 	j := p.PR.json()
 	j["base"], j["author"], j["updatedAt"], j["draft"], j["autoMerge"], j["checks"] =
 		p.Base, p.Author, p.UpdatedAt, p.Draft, p.AutoMerge, p.Checks
@@ -113,7 +113,7 @@ type ListedIssue struct {
 	authorInfo  author
 }
 
-func (i ListedIssue) json() map[string]any {
+func (i *ListedIssue) json() map[string]any {
 	j := i.Issue.json()
 	j["comments"], j["updatedAt"] = i.Comments, i.UpdatedAt
 	if i.authorInfo.Bot {
@@ -157,7 +157,7 @@ type checkItem struct {
 var runInURL = regexp.MustCompile(`/actions/runs/([0-9]+)`)
 
 // state is passing, failing, running or skipped.
-func (c checkItem) state() string {
+func (c *checkItem) state() string {
 	if c.Typename == "StatusContext" {
 		switch strings.ToUpper(c.State) {
 		case "SUCCESS":
@@ -168,7 +168,7 @@ func (c checkItem) state() string {
 		return "running"
 	}
 	switch {
-	case strings.ToUpper(c.Status) != "COMPLETED":
+	case !strings.EqualFold(c.Status, "COMPLETED"):
 		return "running"
 	case isFailed(c.Conclusion) || strings.EqualFold(c.Conclusion, "ACTION_REQUIRED"):
 		return "failing"
@@ -178,7 +178,7 @@ func (c checkItem) state() string {
 	return "skipped"
 }
 
-func (c checkItem) json() map[string]any {
+func (c *checkItem) json() map[string]any {
 	if c.Typename == "StatusContext" {
 		return map[string]any{"name": c.Context, "state": c.state(), "url": c.TargetURL}
 	}
@@ -195,7 +195,8 @@ func rollup(items []checkItem) (string, int) {
 		return "none", 0
 	}
 	running, failing, runID := false, false, 0
-	for _, c := range items {
+	for i := range items {
+		c := &items[i]
 		switch c.state() {
 		case "running":
 			running = true
@@ -443,7 +444,8 @@ func (g *RealGitHub) BoardPRs(ctx context.Context, repo string) (Board, error) {
 		return Board{}, &GitHubError{Kind: NotFound, Message: "not found on GitHub"}
 	}
 	b := Board{Viewer: data.Viewer.Login, PRs: []BoardPR{}}
-	for _, n := range data.Repository.PullRequests.Nodes {
+	for i := range data.Repository.PullRequests.Nodes {
+		n := &data.Repository.PullRequests.Nodes[i]
 		checks, runID := rollup(n.Commits.items())
 		var requested []string
 		for _, r := range n.Requests.Nodes {
@@ -500,7 +502,8 @@ func (g *RealGitHub) OpenIssues(ctx context.Context, repo string, filter IssueFi
 		if err := g.get(ctx, fmt.Sprintf("repos/%s/issues?%s&page=%d", repo, q, page), false, &list); err != nil {
 			return nil, err
 		}
-		for _, i := range list {
+		for index := range list {
+			i := &list[index]
 			if !i.isPR() && len(out) < perPage {
 				out = append(out, i.listed())
 			}
@@ -524,7 +527,8 @@ func (g *RealGitHub) WalkRepoIssues(ctx context.Context, repo string, visit func
 		if err := g.get(ctx, query(path, page), false, &list); err != nil {
 			return err
 		}
-		for _, item := range list {
+		for i := range list {
+			item := &list[i]
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -541,14 +545,15 @@ func (g *RealGitHub) WalkRepoIssues(ctx context.Context, repo string, visit func
 // searchIssues is one GitHub search for the query and every label. A number (2453 or
 // #2453) also finds that issue, first, when it is open and has the labels.
 func (g *RealGitHub) searchIssues(ctx context.Context, repo string, filter IssueFilter) ([]ListedIssue, error) {
-	q := fmt.Sprintf("repo:%s is:issue is:open %s", repo, filter.Query)
+	var q strings.Builder
+	fmt.Fprintf(&q, "repo:%s is:issue is:open %s", repo, filter.Query)
 	for _, l := range filter.Labels {
-		q += fmt.Sprintf(" label:%q", l)
+		fmt.Fprintf(&q, " label:%q", l)
 	}
 	var found struct {
 		Items []issueJSON `json:"items"`
 	}
-	path := fmt.Sprintf("search/issues?q=%s&sort=created&order=desc&per_page=%d", url.QueryEscape(q), perPage)
+	path := fmt.Sprintf("search/issues?q=%s&sort=created&order=desc&per_page=%d", url.QueryEscape(q.String()), perPage)
 	if err := g.get(ctx, path, false, &found); err != nil {
 		return nil, err
 	}
@@ -560,7 +565,8 @@ func (g *RealGitHub) searchIssues(ctx context.Context, repo string, filter Issue
 			out = append(out, one.listed())
 		}
 	}
-	for _, i := range found.Items {
+	for index := range found.Items {
+		i := &found.Items[index]
 		if !i.isPR() && len(out) < perPage && (len(out) == 0 || out[0].Number != i.Number) {
 			out = append(out, i.listed())
 		}
@@ -582,13 +588,13 @@ func labelsOf(ls []label) ([]string, map[string]string) {
 	return names, colors
 }
 
-func (i issueJSON) listed() ListedIssue {
+func (i *issueJSON) listed() ListedIssue {
 	_, colors := labelsOf(i.Labels)
 	return ListedIssue{Issue: i.issue(), Comments: i.Comments, UpdatedAt: i.UpdatedAt, Milestone: i.Milestone.title(),
 		LabelColors: colors, authorInfo: authorOf(i.User.Login, i.Association, i.User.Type)}
 }
 
-func (i issueJSON) hasLabels(names []string) bool {
+func (i *issueJSON) hasLabels(names []string) bool {
 	for _, name := range names {
 		if !slices.ContainsFunc(i.Labels, func(l label) bool { return strings.EqualFold(l.Name, name) }) {
 			return false
@@ -688,7 +694,8 @@ func (g *RealGitHub) PRPage(ctx context.Context, repo string, number int) (map[s
 	items := p.Commits.items()
 	checks, runID := rollup(items)
 	runs := make([]any, len(items))
-	for i, c := range items {
+	for i := range items {
+		c := &items[i]
 		runs[i] = c.json()
 	}
 	files := make([]any, len(p.Files.Nodes))
@@ -806,7 +813,7 @@ func codeRabbitOf(comments []gqlComment, reviews []gqlPageReview, items []checkI
 
 // threadsOf is the page's review threads, never nil.
 func threadsOf(nodes []gqlPageThread) []any {
-	threads := []any{}
+	threads := make([]any, 0, len(nodes))
 	for _, t := range nodes {
 		comments := make([]any, len(t.Comments.Nodes))
 		for i, c := range t.Comments.Nodes {
@@ -833,7 +840,7 @@ const (
 )
 
 var (
-	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
+	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)") //nolint:gocritic // ANSI CSI uses every intermediate byte from space through slash.
 	controls = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]")
 )
 

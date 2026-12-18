@@ -236,6 +236,7 @@ func planPool(p *storedPool, machines []poolMachine, now time.Time, version, pin
 			ready = append(ready, i)
 		case stageSettingUp:
 			settingUp = append(settingUp, i)
+		case stageFailed:
 		}
 	}
 	byAge := func(list []int) {
@@ -474,7 +475,8 @@ func (w *warmPools) providerFull(ctx context.Context, provider string) error {
 		return fail(storeUnavailable, "The warm pools could not be read: %v", err)
 	}
 	n := 0
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		if p.Provider == provider {
 			n++
 		}
@@ -589,7 +591,7 @@ func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory
 	// Take this snapshot before reading the store: a make can become a saved pool
 	// member between the two reads.
 	w.makingMu.Lock()
-	for name, p := range w.making {
+	for name, p := range w.making { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		if p.Owner == person {
 			held.making[name] = true
 		}
@@ -599,7 +601,8 @@ func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory
 	if err != nil {
 		return poolInventory{}, err
 	}
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		for _, machine := range p.Machines {
 			held.workspaces[poolWorkspace{p.Provider, machine.Workspace}] = true
 		}
@@ -627,8 +630,9 @@ func (w *warmPools) machines(p *storedPool, now time.Time) []poolMachine {
 // wire is the pool as clients see it.
 func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 	var ready, settingUp int64
-	lines := []wire.WarmPoolMachine{}
-	for _, m := range w.machines(p, now) {
+	machines := w.machines(p, now)
+	lines := make([]wire.WarmPoolMachine, 0, len(machines))
+	for _, m := range machines {
 		line := wire.WarmPoolMachine{Name: m.Name, MadeAt: wire.DateOf(m.MadeAt)}
 		switch m.stage {
 		case stageReady:
@@ -637,6 +641,9 @@ func (w *warmPools) wire(p *storedPool, now time.Time) wire.WarmPool {
 		case stageSettingUp:
 			settingUp++
 			line.State = "setting-up"
+			line.Detail = optional(w.backend.Detail(p.Provider, m.Workspace))
+		case stageFailed:
+			line.State = "failed"
 			line.Detail = optional(w.backend.Detail(p.Provider, m.Workspace))
 		default:
 			line.State = "failed"
@@ -896,7 +903,8 @@ func (w *warmPools) reconcileOf(ctx context.Context, person string) {
 		w.s.log("warm pool: " + err.Error())
 		return
 	}
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		if err := w.reconcile(ctx, p.ID); err != nil {
 			w.s.log(fmt.Sprintf("warm pool %s: %v", p.Name, err))
 		}
@@ -932,7 +940,7 @@ func (w *warmPools) list(ctx context.Context, person string) (wire.WarmPools, er
 	return out, nil
 }
 
-func validatePoolSet(set wire.WarmPoolSet) error {
+func validatePoolSet(set *wire.WarmPoolSet) error {
 	if strings.TrimSpace(set.Name) == "" {
 		return fail(invalidParams, "A warm pool needs a name.")
 	}
@@ -973,7 +981,7 @@ func validatePoolSet(set wire.WarmPoolSet) error {
 }
 
 // set is pool/set: it makes a pool or changes the person's own, and runs a pass at once.
-func (w *warmPools) set(ctx context.Context, person string, set wire.WarmPoolSet) (wire.WarmPool, error) {
+func (w *warmPools) set(ctx context.Context, person string, set *wire.WarmPoolSet) (wire.WarmPool, error) {
 	if err := validatePoolSet(set); err != nil {
 		return wire.WarmPool{}, err
 	}
@@ -1088,14 +1096,15 @@ type claimed struct {
 // pool's. A pool with a ready machine goes first, then the order the pools are in.
 func matchPools(pools []storedPool, c claim, ready func(*storedPool) int) []storedPool {
 	var with, without []storedPool
-	for _, p := range pools {
+	for i := range pools {
+		p := &pools[i]
 		if p.Stopped != "" || p.Provider != c.Provider || p.Size != c.Size || (c.Pool != "" && p.ID != c.Pool) {
 			continue
 		}
-		if ready(&p) > 0 {
-			with = append(with, p)
+		if ready(p) > 0 {
+			with = append(with, *p)
 		} else {
-			without = append(without, p)
+			without = append(without, *p)
 		}
 	}
 	return append(with, without...)
@@ -1162,7 +1171,7 @@ func (w *warmPools) claimProjects(ctx context.Context, pool *storedPool) ([]stri
 
 // claimFrom gives the person the oldest ready machine of one pool that answers, or says
 // it had none. Each pass takes or deletes one machine, so the pool's size bounds the passes.
-func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match storedPool, started time.Time) (claimed, bool, error) {
+func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match *storedPool, started time.Time) (claimed, bool, error) {
 	for pass := 0; pass <= len(match.Machines); pass++ {
 		p, m := w.oldestReady(ctx, match.ID)
 		if m == nil {
@@ -1242,15 +1251,17 @@ func (w *warmPools) claim(ctx context.Context, person string, c claim) (claimed,
 		return n
 	}
 	matches := matchPools(pools, c, ready)
-	for _, match := range matches {
+	for i := range matches {
+		match := &matches[i]
 		got, ok, err := w.claimFrom(ctx, person, c, match, started)
 		if err != nil || ok {
 			return got, err
 		}
 	}
 	// A fallback uses the same saved projects as a claim.
-	for _, match := range matches {
-		projects, err := w.claimProjects(ctx, &match)
+	for j := range matches {
+		match := &matches[j]
+		projects, err := w.claimProjects(ctx, match)
 		if err != nil {
 			return claimed{}, err
 		}

@@ -32,7 +32,7 @@ func (m *Methods) artifactPolicyMethod(ctx context.Context, method string, param
 		if err != nil {
 			return nil, err
 		}
-		return m.setArtifactPolicy(ctx, request, person)
+		return m.setArtifactPolicy(ctx, &request, person)
 	case "artifacts/verify":
 		request, err := require[wire.ArtifactVersionsAsk](params, "ArtifactVersionsAsk")
 		if err != nil {
@@ -65,7 +65,7 @@ func (m *Methods) artifactPolicyAccess(topic, id, person string) error {
 	return fail(notPermitted, "Artifact policy is available to the project owner and admins.")
 }
 
-func (m *Methods) setArtifactPolicy(ctx context.Context, request wire.ArtifactPolicySet, person string) (any, error) {
+func (m *Methods) setArtifactPolicy(ctx context.Context, request *wire.ArtifactPolicySet, person string) (any, error) {
 	id, n := deref(request.ID), deref(request.Number)
 	if err := m.artifactPolicyAccess(request.Topic, id, person); err != nil {
 		return nil, err
@@ -117,7 +117,7 @@ func (m *Methods) setArtifactPolicy(ctx context.Context, request wire.ArtifactPo
 	return artifactPolicyWire(view, notice), nil
 }
 
-func artifactPolicyWire(v artifacts.PolicyView, notice string) wire.ArtifactPolicyResult {
+func artifactPolicyWire(v artifacts.PolicyView, notice string) wire.ArtifactPolicyResult { //nolint:gocritic // hugeParam: its result points into its copy
 	out := wire.ArtifactPolicyResult{
 		Revision:    v.Revision,
 		Configured:  artifactPolicyRules(v.Configured),

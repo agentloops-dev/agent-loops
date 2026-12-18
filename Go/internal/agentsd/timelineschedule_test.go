@@ -216,7 +216,7 @@ func TestScheduleUndatedReasons(t *testing.T) {
 
 // The rows: started by start, planned by planned start, no date in the order of forge/next, then on hold.
 func TestScheduleRowOrder(t *testing.T) {
-	var in []timelineEpic
+	in := make([]timelineEpic, 0, 7)
 	for _, e := range []schedEpic{{n: 1, labels: []string{"on hold"}}, {n: 2, children: -1}, {n: 3, children: -1, priority: "high"},
 		{n: 4, blockers: []githubmcp.TimelineBlocker{blocker(6, true, "epic")}}, {n: 5}, {n: 6, started: schedDay}, {n: 7, started: 2 * schedDay}} {
 		in = append(in, e.epic())

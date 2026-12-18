@@ -2,8 +2,6 @@
 .achievement-card-head { display: flex; gap: 8px; align-items: baseline; }
 .achievement-card-head > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .achievement-mark { color: var(--accent); font-weight: 600; }
-.achievement-card { position: fixed; right: 20px; bottom: 20px; max-width: 320px; z-index: 20; }
-.achievement-card > button.link { align-self: flex-start; }
 .time-swatch { display: inline-block; width: 9px; height: 9px; border-radius: var(--radius-track); margin-right: 8px; vertical-align: baseline; }
 .time-swatch.agent { background: var(--accent); }
 .time-swatch.tools { background: color-mix(in srgb, var(--accent) 50%, transparent); }

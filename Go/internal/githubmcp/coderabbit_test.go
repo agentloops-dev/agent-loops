@@ -21,9 +21,10 @@ func (f *fakeGitHub) CodeRabbitComments(_ context.Context, _, since string) ([]C
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []CodeRabbitComment
-	for _, c := range f.rabbit {
+	for i := range f.rabbit {
+		c := &f.rabbit[i]
 		if !mcpevents.Before(c.At, since) {
-			out = append(out, c)
+			out = append(out, *c)
 		}
 	}
 	return out, false, f.err
@@ -151,7 +152,7 @@ func TestRealGitHubKnowsCodeRabbitByItsApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := []any{}
+	got := make([]any, 0, 3*len(prs))
 	for _, p := range prs {
 		got = append(got, p.Reviewed, p.Review, p.round())
 	}

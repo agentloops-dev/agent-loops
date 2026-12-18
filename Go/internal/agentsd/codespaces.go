@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -122,7 +123,7 @@ func (g *githubCodespaces) Create(ctx context.Context, repository, name string) 
 		return wire.ConnectorCodespace{}, err
 	}
 	if result.Name == "" {
-		return wire.ConnectorCodespace{}, fmt.Errorf("GitHub made the Codespace but gave no name")
+		return wire.ConnectorCodespace{}, errors.New("GitHub made the Codespace but gave no name")
 	}
 	branch := result.GitStatus.Ref
 	if branch == "" {
@@ -159,11 +160,11 @@ func (g *githubCodespaces) PrepareSSH(ctx context.Context, login string) error {
 	cmd := exec.CommandContext(ctx, gh, "codespace", "ssh", "--config")
 	output, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("GitHub CLI could not prepare Codespaces SSH access; check that `gh` is installed and signed in")
+		return errors.New("GitHub CLI could not prepare Codespaces SSH access; check that `gh` is installed and signed in")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return fmt.Errorf("Could not find the home folder for SSH configuration")
+		return fmt.Errorf("Could not find the home folder for SSH configuration") //nolint:perfsprint // Keep the capitalized text shown to the person.
 	}
 	return mergeCodespacesSSHConfig(filepath.Join(home, ".ssh", "config"), output)
 }
@@ -199,7 +200,7 @@ func mergeCodespacesSSHConfig(path string, generated []byte) error {
 
 func (g *githubCodespaces) request(ctx context.Context, method, path string, body []byte, answer any) error {
 	if g.token == "" {
-		return fmt.Errorf("Connect GitHub to use Codespaces")
+		return fmt.Errorf("Connect GitHub to use Codespaces") //nolint:perfsprint // Keep the capitalized text shown to the person.
 	}
 	var reader io.Reader
 	if body != nil {
@@ -241,7 +242,7 @@ func (g *githubCodespaces) request(ctx context.Context, method, path string, bod
 	}
 	if answer != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, answer); err != nil {
-			return fmt.Errorf("GitHub Codespaces gave an unreadable response")
+			return errors.New("GitHub Codespaces gave an unreadable response")
 		}
 	}
 	return nil
@@ -250,7 +251,7 @@ func (g *githubCodespaces) request(ctx context.Context, method, path string, bod
 func repositoryPathFromOwnerName(repository string) (string, error) {
 	owner, name, ok := strings.Cut(repository, "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-		return "", fmt.Errorf("The folder repository must be owner/name")
+		return "", fmt.Errorf("The folder repository must be owner/name") //nolint:perfsprint // Keep the capitalized text shown to the person.
 	}
 	return url.PathEscape(owner) + "/" + url.PathEscape(name), nil
 }

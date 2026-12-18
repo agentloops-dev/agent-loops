@@ -427,7 +427,8 @@ func summary(folder string, records map[string]wire.Folder, agents []wire.Agent,
 		if archived.Count > 0 {
 			p.AddedAt = archived.FirstCreatedAt
 		}
-		for i, a := range agents {
+		for i := range agents {
+			a := &agents[i]
 			if i == 0 && archived.Count == 0 || a.CreatedAt < p.AddedAt {
 				p.AddedAt = a.CreatedAt
 			}

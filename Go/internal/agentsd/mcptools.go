@@ -217,8 +217,8 @@ func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool
 			out = append(out, sessionTool{server: e.name, tool: t.name, level: level, decides: by})
 		}
 		var named []string
-		for _, l := range layers {
-			for t := range l.Rules.ConnectorTools[e.name].Tools {
+		for i := range layers {
+			for t := range layers[i].Rules.ConnectorTools[e.name].Tools {
 				if !seen[t] {
 					seen[t] = true
 					named = append(named, t)

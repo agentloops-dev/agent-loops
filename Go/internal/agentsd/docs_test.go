@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -243,7 +244,7 @@ func TestDocsWindow(t *testing.T) {
 
 	var many []string
 	for i := 1; i <= docsReadLines+10; i++ {
-		many = append(many, fmt.Sprint(i))
+		many = append(many, strconv.Itoa(i))
 	}
 	r, _ := docsWindow(wire.Doc{}, strings.Join(many, "\n")+"\n", 1, 0)
 	if r.To != docsReadLines || r.Next == nil || *r.Next != docsReadLines+1 || r.Lines != docsReadLines+10 {

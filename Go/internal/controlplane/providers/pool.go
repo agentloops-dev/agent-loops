@@ -39,9 +39,11 @@ func (p *Providers) PoolMake(person, provider, name, size, region string, projec
 // PoolDelete deletes a pool's machine: the machine and its host record when it has joined,
 // else the provider's workspace alone.
 func (p *Providers) PoolDelete(person, provider, workspace string) error {
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil && link.Provider == provider && link.Workspace == workspace {
-			return p.removeWorkspace(h.ID, *link, fmt.Sprintf("%s (%s/%s)", h.Name, provider, workspace), "warm pool", Caller{Person: person})
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil && link.Provider == provider && link.Workspace == workspace {
+			return p.removeWorkspace(h.ID, link, fmt.Sprintf("%s (%s/%s)", h.Name, provider, workspace), "warm pool", Caller{Person: person})
 		}
 	}
 	return p.deleteWorkspace(provider, workspace, "warm pool", "")
@@ -49,10 +51,12 @@ func (p *Providers) PoolDelete(person, provider, workspace string) error {
 
 // PoolHost is the host record of the machine in a workspace, once it has joined; nil before.
 func (p *Providers) PoolHost(provider, workspace string) *records.MachineRecord {
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil && link.Provider == provider && link.Workspace == workspace {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil && link.Provider == provider && link.Workspace == workspace {
 			h := h
-			return &h
+			return h
 		}
 	}
 	return nil
@@ -71,7 +75,7 @@ func (p *Providers) HasProvider(id string) bool {
 func (p *Providers) PoolListed(provider, workspace string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.workspaceLocked(WorkspaceLink{Provider: provider, Workspace: workspace}) != nil
+	return p.workspaceLocked(&WorkspaceLink{Provider: provider, Workspace: workspace}) != nil
 }
 
 // PoolOnline says the host answers: its uplink to the control plane is up.

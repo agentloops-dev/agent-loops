@@ -188,8 +188,8 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 	}
 	d.forgeRemember(key, forgeAnswer{plan: &forgePlanAnswer{epic: epic, children: children, standing: standing}})
 	items := []wire.ForgeItem{epic}
-	for _, c := range children {
-		items = append(items, c.item)
+	for i := range children {
+		items = append(items, children[i].item)
 	}
 	d.resolvedFromForge(items)
 	return epic, children, standing, nil
@@ -202,14 +202,15 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 // step (#3661, #4200): each child is in step 1, and each open blocker is said, in the plan or not.
 func planOf(epic wire.ForgeItem, children []planChild, oneStep bool) wire.ForgePlan {
 	in := map[wire.LineageNode]int{}
-	for n, c := range children {
+	for n := range children {
 		if !oneStep {
-			in[c.item.Node] = n
+			in[children[n].item.Node] = n
 		}
 	}
 	step := planSteps(children, in)
 	out := wire.ForgePlan{Item: epic, Children: []wire.ForgePlanChild{}, Steps: []wire.ForgePlanStep{}}
-	for n, c := range children {
+	for n := range children {
+		c := &children[n]
 		child := wire.ForgePlanChild{Item: c.item, BlockedBy: []wire.LineageNode{}, Step: int64(step[n])}
 		for _, b := range c.blockedBy {
 			child.BlockedBy = append(child.BlockedBy, b.node)
@@ -220,7 +221,8 @@ func planOf(epic wire.ForgeItem, children []planChild, oneStep bool) wire.ForgeP
 		out.Children = append(out.Children, child)
 	}
 	slices.SortStableFunc(out.Children, func(a, b wire.ForgePlanChild) int { return cmp.Compare(a.Step, b.Step) })
-	for _, c := range out.Children {
+	for i := range out.Children {
+		c := &out.Children[i]
 		if len(out.Steps) == 0 || out.Steps[len(out.Steps)-1].Step != c.Step {
 			out.Steps = append(out.Steps, wire.ForgePlanStep{Step: c.Step, Nodes: []wire.LineageNode{}})
 		}

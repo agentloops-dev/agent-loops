@@ -193,7 +193,7 @@ func notification(method string, params any) string {
 
 // signedRequest is a request its sender signed (#3492): the params and the signature as
 // they came, so not a byte of what was signed changes.
-func signedRequest(id string, d wire.LockDelivery) string {
+func signedRequest(id string, d *wire.LockDelivery) string {
 	sig, _ := json.Marshal(d.Lock)
 	return `{"id":` + strconv.Quote(id) + `,"jsonrpc":"2.0","method":` + strconv.Quote(d.Method) + `,"params":` + d.Params + `,"lock":` + string(sig) + `}`
 }

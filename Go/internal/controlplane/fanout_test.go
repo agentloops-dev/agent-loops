@@ -3,6 +3,7 @@ package controlplane
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -36,13 +37,13 @@ func docsPaging(updated []float64, asks *int, mu *sync.Mutex) func(json.RawMessa
 		}
 		size := int(*r.Limit)
 		to := min(from+size, len(updated))
-		docs := []map[string]any{}
+		docs := make([]map[string]any, 0, to-from)
 		for _, u := range updated[from:to] {
 			docs = append(docs, map[string]any{"ref": fmt.Sprintf("doc:%v", u), "title": "T", "source": "s", "updated": u})
 		}
 		out := map[string]any{"docs": docs, "sources": []map[string]any{{"id": "s", "kind": "folder", "name": "S", "state": "ok"}}}
 		if to < len(updated) {
-			out["cursor"] = fmt.Sprint(to)
+			out["cursor"] = strconv.Itoa(to)
 		}
 		return out
 	}
@@ -160,7 +161,7 @@ func TestConversationsAllMergesMachines(t *testing.T) {
 	box.mu.Unlock()
 	var got wire.MessagesConversationsAll
 	must(t, json.Unmarshal(call(t, window, "", "messages/conversationsAll", map[string]any{"limit": 20}), &got))
-	var ids []string
+	ids := make([]string, 0, len(got.Conversations))
 	for _, c := range got.Conversations {
 		ids = append(ids, c.Conversation.Conversation.ID)
 	}

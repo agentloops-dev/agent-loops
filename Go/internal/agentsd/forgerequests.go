@@ -3,7 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+
 	"log"
 	"regexp"
 	"slices"
@@ -261,8 +261,8 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 	for _, repo := range repos {
 		for chunk := range slices.Chunk(byRepo[repo], githubmcp.BodiesMost) {
 			numbers := make([]int, len(chunk))
-			for n, it := range chunk {
-				numbers[n] = it.number
+			for n := range chunk {
+				numbers[n] = chunk[n].number
 			}
 			bodies, err := gh.Bodies(ctx, repo, numbers)
 			if err != nil {
@@ -529,7 +529,7 @@ func forgeRequestDetails(r wire.Request, details map[string]string) {
 	if r.Forge == nil {
 		return
 	}
-	details[r.Forge.Item] = fmt.Sprint(r.Forge.Number)
+	details[r.Forge.Item] = strconv.FormatInt(r.Forge.Number, 10)
 	details["url"] = r.Forge.URL
 }
 

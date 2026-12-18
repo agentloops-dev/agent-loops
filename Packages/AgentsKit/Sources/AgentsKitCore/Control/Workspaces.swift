@@ -529,8 +529,15 @@ public extension DaemonAPI {
         /// New Machine form has `repository`, such as Codespaces, makes the workspace from
         /// it. Other providers have the host clone it before the other raw clone addresses.
         public var repository: String?
+        /// How to use a tested image (#9620, with `machine-images/1`); none sets up from scratch.
+        public var imagePreference: ImagePreference?
+        /// The catalog ID of the tested image the person chose.
+        public var imageId: String?
         public init(id: ProviderID, name: String, options: JSONValue? = nil, clones: [String]? = nil,
-                    repository: String? = nil, projects: [String]? = nil) {
+                    repository: String? = nil, projects: [String]? = nil,
+                    imagePreference: ImagePreference? = nil, imageId: String? = nil) {
+            self.imagePreference = imagePreference
+            self.imageId = imageId
             self.id = id
             self.name = name
             self.options = options
@@ -545,9 +552,15 @@ public extension DaemonAPI {
     struct ProviderCreated: Codable, Sendable, Hashable {
         public var workspace: MachineInfo
         public var joining: Bool
-        public init(workspace: MachineInfo, joining: Bool) {
+        /// The tested image it was made from (#9620).
+        public var imageUsedId: String?
+        /// Why an `auto` create set up from scratch: no_image, incompatible, image_unavailable, not_supported.
+        public var fallbackReason: String?
+        public init(workspace: MachineInfo, joining: Bool, imageUsedId: String? = nil, fallbackReason: String? = nil) {
             self.workspace = workspace
             self.joining = joining
+            self.imageUsedId = imageUsedId
+            self.fallbackReason = fallbackReason
         }
     }
 

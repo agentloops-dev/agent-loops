@@ -550,8 +550,8 @@ func (k cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent,
 	waitFor(t, "the turn's end", func() bool { return d.Store.Agent(agent).State == wire.AgentStateFinished })
 	entries, _, _ := d.Store.Transcript(agent, 0)
 	answers := 0
-	for _, e := range entries {
-		if k.answered(e.Kind) {
+	for i := range entries {
+		if k.answered(entries[i].Kind) {
 			answers++
 		}
 	}

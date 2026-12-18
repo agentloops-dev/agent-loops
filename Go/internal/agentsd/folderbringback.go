@@ -138,7 +138,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 // connects mid-way.
 func (d *Daemon) bringingBack() []wire.BringBackNotification {
 	d.bringMu.Lock()
-	out := []wire.BringBackNotification{}
+	out := make([]wire.BringBackNotification, 0, len(d.bringing))
 	for _, n := range d.bringing {
 		out = append(out, *n)
 	}

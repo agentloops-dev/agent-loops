@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestSetupProtocolTrace(t *testing.T) {
 		return "{" + strings.Join(quoted, ", ") + "}"
 	}
 	fn := func(value func(storedSetupStep) string) string {
-		var parts []string
+		parts := make([]string, 0, len(st.Steps))
 		for _, s := range st.Steps {
 			parts = append(parts, fmt.Sprintf("%q :> %s", names[s.ID], value(s)))
 		}
@@ -57,7 +58,7 @@ func TestSetupProtocolTrace(t *testing.T) {
 		rows = append(rows, fmt.Sprintf("[action |-> %q, %s, refused |-> %s, st |-> %s, att |-> %s, retry |-> %s, kept |-> %s, now |-> %s, next |-> %s, inst |-> %s, ready |-> %s, targeted |-> %s]",
 			action, args, tlaBool(refused),
 			fn(func(s storedSetupStep) string { return fmt.Sprintf("%q", states[s.State]) }),
-			fn(func(s storedSetupStep) string { return fmt.Sprint(s.Attempt) }),
+			fn(func(s storedSetupStep) string { return strconv.FormatInt(s.Attempt, 10) }),
 			fn(func(s storedSetupStep) string { return tlaBool(s.Retry) }),
 			fn(func(s storedSetupStep) string { return tlaBool(s.RetryKept) }),
 			fn(func(s storedSetupStep) string { return tlaBool(s.RetryNow) }),
@@ -65,7 +66,7 @@ func TestSetupProtocolTrace(t *testing.T) {
 				if s.NextAttemptAt == nil {
 					return "0"
 				}
-				return fmt.Sprint(int(s.NextAttemptAt.Sub(now) / time.Minute))
+				return strconv.Itoa(int(s.NextAttemptAt.Sub(now) / time.Minute))
 			}),
 			set(installed[runtimes.Detail]),
 			tlaBool(st.Ready != nil), tlaBool(st.TargetedRetry)))

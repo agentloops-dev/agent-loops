@@ -231,11 +231,12 @@ func (r *round) recordSteps() []func() error {
 // its secret, that its removal could not delete, and what is kept of machines that are
 // gone (#6968, #6969) and of old failed makes (#6971).
 func (r *round) orphanSteps() []func() error {
-	var steps []func() error
-	for i, step := range []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
+	sweeps := []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
 		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
 		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
-	} {
+	}
+	steps := make([]func() error, 0, len(sweeps))
+	for i, step := range sweeps {
 		steps = append(steps, func() error {
 			return r.bounded(fmt.Sprintf("orphans %d", i), &r.report.orphans, func(most int) (int, error) {
 				n, _, err := step(r.ctx, r.rs, r.now, most)
@@ -1134,4 +1135,14 @@ func (s *Service) sweepEveryHour() {
 		case <-t.C:
 		}
 	}
+}
+
+// knownHosts is the id of each machine in rs, in lower case, as a sweep matches a store key.
+func knownHosts(rs *records.Records) map[string]bool {
+	hosts := rs.Hosts()
+	known := make(map[string]bool, len(hosts))
+	for i := range hosts {
+		known[strings.ToLower(hosts[i].ID)] = true
+	}
+	return known
 }

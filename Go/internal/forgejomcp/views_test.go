@@ -1,6 +1,7 @@
 package forgejomcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -166,7 +167,7 @@ func TestThePagesShareTheGitHubServersBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(ours) != string(theirs) {
+		if !bytes.Equal(ours, theirs) {
 			t.Errorf("pages/%s is not the github server's: copy it again", name)
 		}
 	}

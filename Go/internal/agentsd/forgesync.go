@@ -435,7 +435,8 @@ func (w *sweeper) nextWindow(s syncStream, read []wire.ForgeItem, ended bool) bo
 		return false
 	}
 	var seen []string
-	for _, item := range read {
+	for i := range read {
+		item := &read[i]
 		if float64(item.UpdatedAt) == last {
 			seen = append(seen, item.Node.Ref)
 		}

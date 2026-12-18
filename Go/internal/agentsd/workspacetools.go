@@ -198,12 +198,13 @@ func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (st
 	if err != nil {
 		return "", err
 	}
-	note := workspacesNote(listed)
+	var note strings.Builder
+	note.WriteString(workspacesNote(listed))
 	// A make that waits for the person's yes is no machine yet, but it is on its way (#4986).
 	for _, card := range d.cardsOpen(makeCardTitle) {
-		note += "\nWaiting for the person's yes, on " + card.who + "'s card: " + card.question + " Do not ask again."
+		note.WriteString("\nWaiting for the person's yes, on " + card.who + "'s card: " + card.question + " Do not ask again.")
 	}
-	return note, nil
+	return note.String(), nil
 }
 
 // currentMachineSetupResult answers a wait after a retry ended before the wait started.
@@ -333,8 +334,8 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if !found.CanMake {
 		return "", Invalid("Nothing was made: %s can’t make machines.", found.Name)
 	}
-	for _, w := range found.Workspaces {
-		if name != "" && strings.EqualFold(w.Name, name) {
+	for i := range found.Workspaces {
+		if name != "" && strings.EqualFold(found.Workspaces[i].Name, name) {
 			return "", Invalid("Nothing was made: %s has a machine called %s already.", found.Name, name)
 		}
 	}

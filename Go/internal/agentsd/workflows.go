@@ -287,7 +287,8 @@ func (d *Daemon) dropUnnamedCopiesLocked() {
 		return
 	}
 	named := map[string]bool{}
-	for _, st := range d.workflowRecs.States {
+	for i := range d.workflowRecs.States {
+		st := &d.workflowRecs.States[i]
 		if st.ApprovedCopy != nil {
 			named[*st.ApprovedCopy] = true
 		}

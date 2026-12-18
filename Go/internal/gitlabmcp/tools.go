@@ -90,7 +90,7 @@ type approveArgs struct {
 func headSha(sha string) (string, error) {
 	sha = strings.TrimSpace(sha)
 	if sha == "" {
-		return "", fmt.Errorf("sha is the head commit the page shows: open the merge request's page again")
+		return "", errors.New("sha is the head commit the page shows: open the merge request's page again")
 	}
 	return sha, nil
 }
@@ -257,7 +257,7 @@ func mrListState(st string) (string, error) {
 	case "opened", "merged", "closed", "all":
 		return st, nil
 	default:
-		return "", fmt.Errorf("state is opened, merged, closed or all")
+		return "", errors.New("state is opened, merged, closed or all")
 	}
 }
 
@@ -282,7 +282,8 @@ func (t gitlabTools) listMergeRequests(ctx context.Context, in listMRArgs) (map[
 		return nil, err
 	}
 	out := make([]any, len(list))
-	for i, m := range list {
+	for i := range list {
+		m := &list[i]
 		out[i] = mrSummary(m)
 	}
 	return map[string]any{"project": project, "mergeRequests": out}, nil
@@ -297,7 +298,7 @@ func (t gitlabTools) getMergeRequest(ctx context.Context, in numberArgs) (map[st
 	if err := t.g.get(ctx, fmt.Sprintf("projects/%s/merge_requests/%d", pid(project), in.Number), false, &m); err != nil {
 		return nil, err
 	}
-	r := mrSummary(m)
+	r := mrSummary(&m)
 	labels := m.Labels
 	if labels == nil {
 		labels = []string{}
@@ -326,7 +327,8 @@ func (t gitlabTools) listPipelines(ctx context.Context, in listPipelinesArgs) (m
 		return nil, err
 	}
 	out := make([]any, len(list))
-	for i, p := range list {
+	for i := range list {
+		p := &list[i]
 		out[i] = pipelineSummary(p)
 	}
 	return map[string]any{"project": project, "pipelines": out}, nil
@@ -345,7 +347,7 @@ func (t gitlabTools) getPipeline(ctx context.Context, in pipelineArgs) (map[stri
 	if err := t.g.get(ctx, fmt.Sprintf("projects/%s/pipelines/%d/jobs?per_page=100", pid(project), in.ID), false, &jobs); err != nil {
 		return nil, err
 	}
-	r := pipelineSummary(p)
+	r := pipelineSummary(&p)
 	list := make([]any, len(jobs))
 	for i, j := range jobs {
 		list[i] = map[string]any{"id": j.ID, "name": j.Name, "stage": j.Stage, "status": j.Status, "allowFailure": j.AllowFailure, "url": j.WebURL}
@@ -362,7 +364,7 @@ func issueListState(st string) (string, error) {
 	case "opened", "closed", "all":
 		return st, nil
 	default:
-		return "", fmt.Errorf("state is opened, closed or all")
+		return "", errors.New("state is opened, closed or all")
 	}
 }
 
@@ -384,7 +386,8 @@ func (t gitlabTools) listIssues(ctx context.Context, in listIssuesArgs) (map[str
 		return nil, err
 	}
 	out := make([]any, len(list))
-	for i, is := range list {
+	for i := range list {
+		is := &list[i]
 		out[i] = issueSummary(is)
 	}
 	return map[string]any{"project": project, "issues": out}, nil
@@ -394,7 +397,8 @@ func (t gitlabTools) listIssues(ctx context.Context, in listIssuesArgs) (map[str
 // own system notes are left out.
 func (t gitlabTools) trustedComments(ctx context.Context, project string, notes []noteJSON) ([]any, error) {
 	comments := []any{}
-	for _, n := range notes {
+	for k := range notes {
+		n := &notes[k]
 		if n.System {
 			continue
 		}
@@ -426,7 +430,7 @@ func (t gitlabTools) getIssue(ctx context.Context, in numberArgs) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	r := issueSummary(i)
+	r := issueSummary(&i)
 	r["description"] = clipDescription(i.Description)
 	r["comments"] = comments
 	return map[string]any{"project": project, "issue": r}, nil
@@ -441,10 +445,10 @@ func (t gitlabTools) comment(kind string) func(context.Context, commentArgs) (ma
 			return nil, err
 		}
 		if strings.TrimSpace(in.Body) == "" {
-			return nil, fmt.Errorf("write the comment first")
+			return nil, errors.New("write the comment first")
 		}
 		if in.Number <= 0 {
-			return nil, fmt.Errorf("number is a positive integer: the iid, as !12 or #12")
+			return nil, errors.New("number is a positive integer: the iid, as !12 or #12")
 		}
 		var note noteJSON
 		path := fmt.Sprintf("projects/%s/%s/%d/notes", pid(project), kind, in.Number)
@@ -469,13 +473,14 @@ func (t gitlabTools) targetBranch(ctx context.Context, project, target string) (
 	return p.DefaultBranch, nil
 }
 
+//nolint:gocritic // The MCP SDK's typed tool handler takes its input by value.
 func (t gitlabTools) createMergeRequest(ctx context.Context, in createMRArgs) (map[string]any, error) {
 	project, err := t.projectOf(ctx, in.Project)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(in.Branch) == "" || strings.TrimSpace(in.Title) == "" {
-		return nil, fmt.Errorf("a merge request needs its branch and a title")
+		return nil, errors.New("a merge request needs its branch and a title")
 	}
 	target, err := t.targetBranch(ctx, project, in.Target)
 	if err != nil {
@@ -522,7 +527,8 @@ func (t gitlabTools) listMergeRequestComments(ctx context.Context, in numberArgs
 // none has.
 func discussionOf(discussions []discussionJSON, commentID int) (id string, ok bool) {
 	for _, d := range discussions {
-		for _, n := range d.Notes {
+		for i := range d.Notes {
+			n := &d.Notes[i]
 			if n.ID == commentID {
 				return d.ID, true
 			}
@@ -537,7 +543,7 @@ func (t gitlabTools) replyToMergeRequestComment(ctx context.Context, in replyArg
 		return nil, err
 	}
 	if strings.TrimSpace(in.Body) == "" {
-		return nil, fmt.Errorf("write the answer first")
+		return nil, errors.New("write the answer first")
 	}
 	discussions, err := t.g.discussions(ctx, project, in.Number)
 	if err != nil {
@@ -577,7 +583,7 @@ func (t gitlabTools) mergeMergeRequest(ctx context.Context, in mergeArgs) (map[s
 	return map[string]any{"project": project, "number": in.Number, "state": m.State, "mergeSha": m.mergeSHA(), "auto": in.Auto}, nil
 }
 
-func mrSummary(m mergeRequest) map[string]any {
+func mrSummary(m *mergeRequest) map[string]any {
 	r := map[string]any{"number": m.IID, "title": m.Title, "branch": m.SourceBranch, "target": m.TargetBranch,
 		"author": m.Author.Username, "draft": m.draft(), "state": m.State, "url": m.WebURL, "updatedAt": m.UpdatedAt,
 		"fromFork": m.SourceProjectID != m.TargetProjectID}
@@ -587,13 +593,14 @@ func mrSummary(m mergeRequest) map[string]any {
 	return r
 }
 
-func pipelineSummary(p pipelineJSON) map[string]any {
+func pipelineSummary(p *pipelineJSON) map[string]any {
 	return map[string]any{"id": p.ID, "status": p.Status, "ref": p.Ref, "sha": p.SHA, "source": p.Source, "url": p.WebURL,
 		"updatedAt": p.UpdatedAt}
 }
 
-func issueSummary(i issueJSON) map[string]any {
-	r := i.issue().json()
+func issueSummary(i *issueJSON) map[string]any {
+	issue := i.issue()
+	r := issue.json()
 	r["state"], r["updatedAt"] = i.State, i.UpdatedAt
 	return r
 }

@@ -17,7 +17,9 @@ func (s *Service) refuseBothRoles(machineID string, publicKey []byte) error {
 	if !s.runsControl(machineID) || !s.records.SeveralPeople() {
 		return nil
 	}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if len(publicKey) > 0 && bytes.Equal(h.PublicKey, publicKey) {
 			return nil
 		}
@@ -35,7 +37,9 @@ func (s *Service) refuseControlOnlyJoin(machineID string, publicKey []byte) erro
 		return nil
 	}
 	copyHere := machineID == s.cfg.MachineID
-	for _, h := range s.records.Machines() {
+	machines := s.records.Machines()
+	for i := range machines {
+		h := &machines[i]
 		if len(publicKey) > 0 && bytes.Equal(h.PublicKey, publicKey) {
 			return nil
 		}
@@ -62,7 +66,9 @@ func (s *Service) runsControl(machineID string) bool {
 	if machineID == s.cfg.MachineID {
 		return true
 	}
-	for _, h := range s.records.Machines() {
+	machines := s.records.Machines()
+	for i := range machines {
+		h := &machines[i]
 		if h.HasRole(records.RoleControl) && h.MachineID != nil && *h.MachineID == machineID {
 			return true
 		}
@@ -86,7 +92,9 @@ func (s *Service) warnBothRoles() {
 	if s.cfg.Hosted || !s.records.SeveralPeople() {
 		return
 	}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if h.HasRole(records.RoleControl) {
 			s.log("warning: machine " + h.ID + ": " + machine.BothRolesWarning)
 		}

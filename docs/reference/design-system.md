@@ -158,7 +158,7 @@ inbox, no cross-project Work view and no All Folders window.
 |---|---|
 | **Project window** | The rail, the section's list, the page or chat, the inspector. Title: the project. Subtitle: "section · page". |
 | **Open Project… (⌘O)** | A small window of its own (560 × 480, level 2), never a sheet. Two groups: **Open** (chip "Open") and **Recent**. The primary is **Show Window** for an open project (it brings that window to the front), else **Open**. Foot link: New Project…. States: search, no match, first load, failed (a banner; the projects this Mac knows stay), empty. A project that is gone shows but cannot be chosen. |
-| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and the machine and account cards. The Get started card helps a newcomer set up and run a first session. No sessions. With `section-rail` on it has the rail, with four sections for the app (#9548). Projects lists recent projects and links to project health. Workflows lists personal workflows. Machines lists all machines. Status shows app-wide pages, with a red dot only when the runtime list confirms that none can start. ⌘1–⌘4 show the sections in rail order. |
+| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and the machine and account cards. The Get started card helps a newcomer set up and run a first session. No sessions. Its rail has four sections for the app (#9548). Projects lists recent projects and links to project health. Workflows lists personal workflows. Machines lists all machines. Status shows app-wide pages, with a red dot only when the runtime list confirms that none can start. ⌘1–⌘4 show the sections in rail order. |
 | **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
 | **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
 | **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only picker that moves a folder to another project. |
@@ -218,11 +218,9 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   ring in `tint.attention`, "99+" over 99. A dot badge (Status) is in the failure or
   warning tint, with the words in the help tag and VoiceOver. Reports has no dot: the daily
   limit is app-wide, so its warning is the Status dot. A badge or a dot always has its
-  reason in words on a row. VoiceOver says the name and count ("Sessions, 2 need you"). The
-  rail is behind the `section-rail` flag until the build ends (#8557).
+  reason in words on a row. VoiceOver says the name and count ("Sessions, 2 need you").
 - **The list:** a top line with the section's name and New Session (+), the search field, the
-  rows, and a foot line ("shop · 2 folders · 40 sessions"). With the rail off, the Project
-  Settings cog stays in the sidebar footer (#9178).
+  rows, and a foot line ("shop · 2 folders · 40 sessions").
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
     needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
     sessions that need you, newest first, pinned or not (#9214); then the pinned sessions in

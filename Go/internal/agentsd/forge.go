@@ -853,6 +853,17 @@ func (d *Daemon) gitlabOf(ctx context.Context, method string, repo forgeRepo) (f
 	return d.forgeGitLab(root), project, folder, nil
 }
 
+func forgeEventOf(kind, actor, at, assignee, label, color string) wire.ForgeEvent {
+	event := wire.ForgeEvent{
+		Kind: wire.ForgeEventKind(kind), Actor: optional(actor),
+		At: forgeDate(at), Assignee: optional(assignee),
+	}
+	if label != "" {
+		event.Label = &wire.ForgeLabel{Name: label, Color: optional(color)}
+	}
+	return event
+}
+
 func forgeCommentOf(author, avatar, body, at, url string, bot bool) wire.ForgeComment {
 	c := wire.ForgeComment{Author: author, Avatar: optional(avatar), Body: body, At: forgeDate(at), URL: optional(url)}
 	if bot {
@@ -1060,7 +1071,7 @@ func jiraItemOf(i *jiramcp.Item, folder string) wire.ForgeItem {
 // #, or in capitals, is put right here; a colour that is not six hex digits (a name) is left out,
 // and the client draws a neutral chip.
 func forgeLabelsOf(names []string, colors map[string]string) []wire.ForgeLabel {
-	out := []wire.ForgeLabel{}
+	out := make([]wire.ForgeLabel, 0, len(names))
 	for _, name := range names {
 		out = append(out, wire.ForgeLabel{Name: name, Color: optional(forgeLabelColor(colors[name]))})
 	}

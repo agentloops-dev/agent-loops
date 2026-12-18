@@ -788,7 +788,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 			}
 		}
 	}
-	out := []string{}
+	out := make([]string, 0, len(seen))
 	for p := range seen {
 		out = append(out, p)
 	}

@@ -223,6 +223,7 @@ var digitalOceanStates = map[string]State{"active": Running, "new": Starting, "o
 // The person's root.sh (${rootBoot}, #7154) starts beside the install; when it gave the user
 // a group, the user's manager restarts after it, so the host comes back with that group.
 const digitalOceanFirstBoot = `#!/bin/sh
+${imageCheck}
 id -u agents >/dev/null 2>&1 || useradd -m -s /bin/bash agents
 mkdir -p /home/agents/.ssh
 cp /root/.ssh/authorized_keys /home/agents/.ssh/ 2>/dev/null
@@ -337,6 +338,7 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 		NotMade:    "No droplet was made.",
 	})
 	config.groups = account.groupCall
+	config.images = account.image
 	config.groupHistory = true
 	return config, nil
 }

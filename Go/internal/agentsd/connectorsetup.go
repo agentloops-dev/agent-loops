@@ -917,7 +917,8 @@ func connectorSetupHead(folder string, f *forge, conn connections.Connection, co
 // connectorSlotsDone is how many of the slots are read or skipped.
 func connectorSlotsDone(slots []wire.ConnectorSlot) int64 {
 	var done int64
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		if s.State == wire.ConnectorSlotStateRead || s.State == wire.ConnectorSlotStateSkipped {
 			done++
 		}

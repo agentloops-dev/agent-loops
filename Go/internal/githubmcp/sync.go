@@ -28,12 +28,12 @@ func (g *RealGitHub) ItemNumbers(ctx context.Context, repo string, prs bool, sta
 		return nil, "", &GitHubError{Kind: Failed, Message: "GitHub inventory cursor is invalid; start again"}
 	}
 	f := SearchFilter{PRs: prs, State: state}
-	args := append([]string{"first: $first", "after: $after"}, listArgs(f)...)
+	args := append([]string{"first: $first", "after: $after"}, listArgs(&f)...)
 	query := fmt.Sprintf(`query($owner: String!, $name: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     items: %s(%s) { nodes { number } pageInfo { hasNextPage endCursor } }
   }
-}`, listConnection(f), strings.Join(args, ", "))
+}`, listConnection(&f), strings.Join(args, ", "))
 	vars := map[string]any{"owner": owner, "name": name, "first": max(1, min(limit, perPage)), "after": nil}
 	if after != "" {
 		vars["after"] = after
