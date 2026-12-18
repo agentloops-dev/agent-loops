@@ -112,7 +112,9 @@ func (d *Daemon) sentOnce(params any, deliver *wire.LockDelivery) any {
 func (d *Daemon) serverName() string {
 	if state, _ := d.heldLock(); state != nil {
 		if me := d.ownHostID(); me != "" {
-			for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+			list := state.Members(wire.LockEntryKindAddMachine)
+			for i := range list {
+				m := &list[i]
 				if m.ID == me && m.Name != "" {
 					return m.Name
 				}

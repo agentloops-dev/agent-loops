@@ -234,7 +234,9 @@ func (d *Daemon) noteRestart() restartGap {
 	d.machineMu.Unlock()
 	kept := map[string]bool{}
 	var open []string
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil {
 			kept[string(w.ID)] = true
 			if w.Ending == nil {

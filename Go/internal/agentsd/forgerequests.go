@@ -175,9 +175,11 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 		if len(list.Errors) > 0 || list.Cursor != nil {
 			continue
 		}
-		for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+		items := d.listRequests(wire.RequestsListStateOpen, "")
+		for i := range items {
+			r := &items[i]
 			if l.of(r.Forge) && !seen[r.Forge.URL] {
-				d.forgeRequestGone(ctx, r)
+				d.forgeRequestGone(ctx, *r)
 			}
 		}
 	}
@@ -520,7 +522,9 @@ func (d *Daemon) addForgeRequestWaiter(item, number string, agent wire.UUID) {
 	if err != nil {
 		return
 	}
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.Forge != nil && r.Forge.Item == item && r.Forge.Number == n {
 			d.addRequestWaiter(r.ID, agent)
 		}

@@ -495,10 +495,12 @@ func (c *needsCollector) addLocked(id wire.NeedID, a *wire.Agent, kind wire.Need
 // reports that need the person, outside archived folders.
 func (c *needsCollector) addAgentNeedsLocked() {
 	d := c.d
-	for _, p := range d.pendingPermissions() {
+	list := d.pendingPermissions()
+	for i := range list {
+		p := &list[i]
 		if a := d.Store.Agent(p.AgentID); a != nil && !c.archived[folderPath(a)] {
 			id := p.ID
-			c.addLocked(wire.NeedID{Permission: &id}, a, wire.NeedKindPermission, "Wants to "+line(p.ToolCall), permissionAnswers(p))
+			c.addLocked(wire.NeedID{Permission: &id}, a, wire.NeedKindPermission, "Wants to "+line(p.ToolCall), permissionAnswers(*p))
 		}
 	}
 	for _, e := range d.pendingElicitations() {

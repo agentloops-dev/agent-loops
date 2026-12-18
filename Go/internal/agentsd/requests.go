@@ -96,11 +96,13 @@ func (d *Daemon) expireRequests(at time.Time) {
 		}
 	}
 	d.requests.mu.Unlock()
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if at.Sub(r.AskedAt.Time()) < requestMaxAge {
 			return // the oldest first
 		}
-		d.expireRequest(r)
+		d.expireRequest(*r)
 	}
 }
 
@@ -205,7 +207,9 @@ func (d *Daemon) formRefused(req *wire.ElicitationRequest) error {
 
 // dropGoneAskers drops the open requests whose asker has gone.
 func (d *Daemon) dropGoneAskers() {
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.AskedBy == nil {
 			continue
 		}
@@ -303,7 +307,9 @@ func (d *Daemon) listRequests(state wire.RequestsListState, folder string) []wir
 // agent set, it lists only that session's forms. Oldest first.
 func (d *Daemon) lostForms(agent wire.UUID) []wire.ElicitationRequest {
 	out := []wire.ElicitationRequest{}
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.Detail.Elicitation == nil || r.AskedBy == nil || agent != "" && *r.AskedBy != agent {
 			continue
 		}
@@ -324,7 +330,9 @@ func keepsFormOnArchive(req *wire.ElicitationRequest) bool {
 
 // dropRequestsOf drops requests that are tied to a session as it is archived.
 func (d *Daemon) dropRequestsOf(agent wire.UUID, why wire.RequestEndedWhy) {
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.AskedBy == nil || *r.AskedBy != agent || keepsFormOnArchive(r.Detail.Elicitation) {
 			continue
 		}

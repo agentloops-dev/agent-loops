@@ -170,8 +170,10 @@ func (d *Daemon) reportLocked() *reportFile {
 				if day <= oldest {
 					continue
 				}
-				for _, row := range rows(d.report.Hours[hour]) {
-					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), row)
+				list := rows(d.report.Hours[hour])
+				for i := range list {
+					row := &list[i]
+					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), *row)
 				}
 				if seq := d.report.Unsent[hour]; seq > d.report.UnsentDays[day] {
 					d.report.UnsentDays[day] = seq

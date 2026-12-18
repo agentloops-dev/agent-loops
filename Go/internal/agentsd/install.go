@@ -366,9 +366,11 @@ func (d *Daemon) outdated(id, path string) bool {
 }
 
 func (d *Daemon) statusOf(r *runtimeDef) wire.RuntimeStatus {
-	for _, s := range d.runtimeStatuses() {
+	list := d.runtimeStatuses()
+	for i := range list {
+		s := &list[i]
 		if s.Runtime.ID == r.ID {
-			return s
+			return *s
 		}
 	}
 	return wire.RuntimeStatus{Runtime: r.Runtime, CheckedAt: now()}

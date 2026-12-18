@@ -208,7 +208,9 @@ type sessionTool struct {
 func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool {
 	layers := d.toolLevelLayers(folder)
 	var out []sessionTool
-	for _, e := range d.sessionEntries(folder, agent) {
+	list := d.sessionEntries(folder, agent)
+	for j := range list {
+		e := &list[j]
 		tools, _, _ := d.checkedTools(e.folder, e.name)
 		seen := map[string]bool{}
 		for _, t := range tools {

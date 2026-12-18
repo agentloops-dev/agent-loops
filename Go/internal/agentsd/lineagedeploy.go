@@ -454,7 +454,9 @@ func replacedLocked(f *deploysFile, ref string, rec deployRecord) bool {
 func liveShareLocked(f *deploysFile, ref string, rec deployRecord) *float64 {
 	var most *float64
 	for _, env := range rec.Environments {
-		for _, l := range liveLocked(f, env) {
+		list := liveLocked(f, env)
+		for i := range list {
+			l := &list[i]
 			if l.ref == ref && (most == nil || l.share > *most) {
 				most = new(l.share)
 			}
@@ -592,7 +594,9 @@ func deployGraphAddLiveAndNextLocked(f *deploysFile, g *wire.LineageGraph, in ma
 		}
 		g.Links = append(g.Links, wire.LineageLink{From: env, To: dep, Rel: rel, Source: lineage.SourceComputed, At: wire.DateOf(at)})
 	}
-	for _, l := range liveLocked(f, env.Ref) {
+	list := liveLocked(f, env.Ref)
+	for i := range list {
+		l := &list[i]
 		add(l.ref, lineage.RelLive, l.since)
 	}
 	for _, k := range nextLocked(f, env.Ref) {

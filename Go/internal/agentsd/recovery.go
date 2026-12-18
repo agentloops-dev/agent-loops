@@ -387,7 +387,9 @@ func (d *Daemon) pickedUp(id wire.UUID) {
 
 // clearPickUps is a clean shutdown's: no agent was cut off by it.
 func (d *Daemon) clearPickUps() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.RestartPickUps != nil && *a.RestartPickUps != 0 {
 			d.agentMu.Lock()
 			if b := d.Store.Agent(a.ID); b != nil {

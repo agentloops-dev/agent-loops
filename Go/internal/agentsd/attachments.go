@@ -140,7 +140,9 @@ func (d *Daemon) noteAttachmentFolderLocked(root string) error {
 // goes after attachmentDays; a folder with no attachments left leaves the list.
 func (d *Daemon) sweepAttachments() {
 	seen := map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		root, err := d.agentFolder(a.ID)
 		if err != nil || seen[root] {
 			continue

@@ -188,8 +188,10 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 // listSessionsGather is the project's sessions on this machine, then on the person's other
 // machines (#3277), most recent first, and the words for the machines it did not reach.
 func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []listedSession, notReached string) {
-	for _, a := range d.projectSessionsHere(folder) {
-		sorted = append(sorted, listedSession{Agent: a})
+	list := d.projectSessionsHere(folder)
+	for i := range list {
+		a := &list[i]
+		sorted = append(sorted, listedSession{Agent: *a})
 	}
 	elsewhere, unreached, asked, err := d.projectElsewhere(me, true)
 	for i := range elsewhere {

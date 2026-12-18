@@ -170,7 +170,9 @@ func (d *Daemon) issuePlanningDocs(repo forgeRepo, st lineage.Store) ([]string, 
 	}
 	var goals []string
 	var lanes []lineage.Snapshot
-	for _, doc := range st.Snapshots() {
+	list := st.Snapshots()
+	for i := range list {
+		doc := &list[i]
 		if doc.State != lineage.SnapshotOpen {
 			continue
 		}
@@ -179,7 +181,7 @@ func (d *Daemon) issuePlanningDocs(repo forgeRepo, st lineage.Store) ([]string, 
 		case doc.Type == lineage.KindGoal && goalScopes[scope]:
 			goals = append(goals, doc.Ref)
 		case doc.Type == lineage.KindLane && laneScopes[scope]:
-			lanes = append(lanes, doc)
+			lanes = append(lanes, *doc)
 		}
 	}
 	return goals, lanes

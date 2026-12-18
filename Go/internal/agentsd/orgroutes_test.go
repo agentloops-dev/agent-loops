@@ -1366,15 +1366,17 @@ func relayRouteRollupRow(d *Daemon) wire.UsageRollupRow {
 // today, and the own sign-in's row says none.
 func checkRelayAllowanceTokens(t *testing.T, d *Daemon) {
 	t.Helper()
-	for _, r := range d.runtimeAllowances().Rows {
+	list := d.runtimeAllowances().Rows
+	for i := range list {
+		r := &list[i]
 		switch r.CredentialKey {
 		case "claude:account:org:acme":
 			if r.TokensToday == nil || *r.TokensToday != 165 {
-				t.Fatalf("%+v", r)
+				t.Fatalf("%+v", *r)
 			}
 		case ownKey("claude"):
 			if r.TokensToday != nil {
-				t.Fatalf("%+v", r)
+				t.Fatalf("%+v", *r)
 			}
 		}
 	}

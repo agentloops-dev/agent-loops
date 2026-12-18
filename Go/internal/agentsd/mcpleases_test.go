@@ -198,7 +198,9 @@ func awaitLeaseTestAnswer(t *testing.T, answered <-chan string, never string) {
 func checkBusEventLoggedOnce(t *testing.T, d *Daemon, bus wire.BusEvent, sub *mcpSubscription) {
 	t.Helper()
 	n := 0
-	for _, e := range d.eventsPage(wire.EventsListRequest{Limit: 200}).Events {
+	list := d.eventsPage(wire.EventsListRequest{Limit: 200}).Events
+	for i := range list {
+		e := &list[i]
 		if e.ID != nil && *e.ID == bus.ID {
 			n++
 			if e.Details["subscription"] != sub.key || e.Details["server"] != "ci" || e.Details["bus_producer"] != bus.Producer {

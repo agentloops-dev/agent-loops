@@ -269,7 +269,9 @@ func (d *Daemon) mcpHealthPass() (wire.MCPHealthSnapshot, []mcpDue) {
 		}
 	}
 	var folders []string
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		if p.Folder.ArchivedAt == nil {
 			folders = append(folders, store.FolderPath(p.Folder.Folder))
 		}

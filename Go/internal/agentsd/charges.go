@@ -183,7 +183,9 @@ func (d *Daemon) localSpend(r wire.SpendRequest, now time.Time) (wire.SpendBreak
 		if at < first || at > last {
 			continue
 		}
-		for _, row := range rows(periods[at]) {
+		list := rows(periods[at])
+		for i := range list {
+			row := &list[i]
 			b.Add(row.Runtime, "", row.Charge, row.Cost)
 			if export != nil && row.Charge != nil {
 				c := row.Charge

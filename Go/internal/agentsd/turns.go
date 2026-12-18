@@ -567,7 +567,9 @@ func (d *Daemon) agentOfStartRequest(requestID *wire.UUID) (wire.UUID, bool) {
 	if requestID == nil {
 		return "", false
 	}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.StartRequestID != nil && strings.EqualFold(string(*a.StartRequestID), string(*requestID)) {
 			return a.ID, true
 		}

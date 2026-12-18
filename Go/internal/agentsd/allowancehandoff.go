@@ -374,7 +374,9 @@ func (d *Daemon) sendReplacementNotice(id wire.UUID) {
 }
 
 func (d *Daemon) resumeReplacementNotices() {
-	for _, a := range d.Store.PendingAllowanceHandoffs() {
+	list := d.Store.PendingAllowanceHandoffs()
+	for i := range list {
+		a := &list[i]
 		if a.AllowanceHandoff != nil && a.AllowanceHandoff.NoticePending != nil {
 			d.sendReplacementNotice(a.ID)
 		}

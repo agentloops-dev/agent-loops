@@ -24,9 +24,11 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	scopes := d.planningScopes(project, lineage.KindGoal, st)
 	out := wire.WorkGoalStrip{Goals: []wire.WorkGoalSummary{}}
 	var goals []lineage.Snapshot
-	for _, s := range st.Snapshots() {
+	list := st.Snapshots()
+	for i := range list {
+		s := &list[i]
 		if s.Type == lineage.KindGoal && s.State == lineage.SnapshotOpen && scopes[planningScope(s.Ref)] {
-			goals = append(goals, s)
+			goals = append(goals, *s)
 		}
 	}
 

@@ -223,7 +223,9 @@ func (d *Daemon) sweepOrgAccountFolders() {
 // orgRouteInUse says a session on a route's account holds its runtime, or a runtime of it
 // is still running.
 func (d *Daemon) orgRouteInUse(route string) bool {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if orgRouteOf(a.AccountID) != route {
 			continue
 		}

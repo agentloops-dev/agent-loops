@@ -42,7 +42,9 @@ func (d *Daemon) continueOnAccount(r wire.ContinueOnAccountRequest) (wire.UUID, 
 		if sameAccount(a.AccountID, target) {
 			return a.ID, nil
 		}
-		for _, s := range d.Store.Agents() {
+		list := d.Store.Agents()
+		for i := range list {
+			s := &list[i]
 			if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
 				return s.ID, nil
 			}

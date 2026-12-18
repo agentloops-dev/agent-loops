@@ -511,16 +511,18 @@ func (d *Daemon) addFolderOf(folder wire.URL, project bool, pick string) (wire.F
 		d.ensureProject(path)
 	}
 	d.sendJoinedSoon()
-	for _, s := range d.folders(true) {
+	items := d.folders(true)
+	for i := range items {
+		s := &items[i]
 		if store.FolderPath(s.Folder.Folder) == path {
-			tellFolderChanged(d, s)
+			tellFolderChanged(d, *s)
 			// A pins.json already in the folder is said now (#1622): a client reads pins/list only
 			// when it connects, and the watcher says pins/changed only when the file changes.
 			if pp := d.folderPins(path); len(pp.Pins) > 0 || len(pp.Sessions) > 0 || len(pp.Workflows) > 0 {
 				BroadcastIn(d, projectOfFolder(path), wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
 					Sessions: pp.Sessions, Workflows: pp.Workflows})
 			}
-			return s, nil
+			return *s, nil
 		}
 	}
 	return wire.FolderSummary{}, &Error{Code: CodeNoSuchFolder, Message: path + " could not be added."}
@@ -740,7 +742,9 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 	}
 	if !r.ArchivedOnly && r.ChangedSince == nil {
 		changed := false
-		for _, pending := range d.admissionPendingStarts() {
+		items := d.admissionPendingStarts()
+		for i := range items {
+			pending := &items[i]
 			if d.Store.Agent(pending.ID) == nil {
 				agents = append(agents, pending.compatibilityRow())
 				changed = true

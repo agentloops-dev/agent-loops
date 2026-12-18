@@ -89,7 +89,9 @@ func (d *Daemon) loadPluginApprovals() (r pluginApprovals, unreadable bool) {
 		r.Approved = map[string]string{}
 	}
 	if r.ApprovalsBegan == nil {
-		for _, p := range d.folders(true) {
+		list := d.folders(true)
+		for i := range list {
+			p := &list[i]
 			for _, plugin := range pluginFolders(store.FolderPath(p.Folder.Folder)) {
 				if digest, ok := pluginDigest(plugin); ok {
 					if err := keepApproval(r.Approved, nil, "", pluginKey(plugin), digest); err != nil {
