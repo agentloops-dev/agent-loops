@@ -94,12 +94,12 @@ func hours(t time.Time) float64 { return float64(t.UnixNano()) / float64(time.Ho
 func wallOf(h float64) time.Time { return time.Unix(0, int64(h*float64(time.Hour))) }
 
 // rateAt is the rate of the wall hour h is in.
-func (c Clock) rateAt(h float64) float64 {
+func (c *Clock) rateAt(h float64) float64 {
 	return c.rate[time.Unix(int64(math.Floor(h))*3600, 0).In(c.loc).Hour()]
 }
 
 // between is the working hours from a to b, b after a.
-func (c Clock) between(a, b float64) float64 {
+func (c *Clock) between(a, b float64) float64 {
 	w := 0.0
 	for t := a; t < b; {
 		next := min(math.Floor(t)+1, b)
@@ -110,7 +110,7 @@ func (c Clock) between(a, b float64) float64 {
 }
 
 // after is the wall hour w working hours after from.
-func (c Clock) after(from, w float64) float64 {
+func (c *Clock) after(from, w float64) float64 {
 	t, acc := from, 0.0
 	for {
 		r := c.rateAt(t)
@@ -214,7 +214,7 @@ type Forecast struct {
 
 // toCome is the children left to forecast for a span with known children, done of them closed
 // and open of them forecast: the open ones and the growth still to come.
-func (m Model) toCome(known, done, open int) int {
+func (m *Model) toCome(known, done, open int) int {
 	if known == 0 {
 		return open
 	}
@@ -223,7 +223,7 @@ func (m Model) toCome(known, done, open int) int {
 }
 
 // draw is the sorted sums of ForecastDraws draws of n gaps each from the pool.
-func (m Model) draw(n int, rng *rand.Rand) []float64 {
+func (m *Model) draw(n int, rng *rand.Rand) []float64 {
 	sums := make([]float64, ForecastDraws)
 	for i := range sums {
 		for range n {
@@ -245,7 +245,7 @@ func Rng(key string) *rand.Rand {
 // Forecast is the close of a span at now with known children (not those that wait for a
 // person), done of them closed and open of them to forecast. width widens the band around P50
 // (1 is P10 to P90 as drawn). None with no open child or an empty pool.
-func (m Model) Forecast(now time.Time, known, done, open int, width float64, rng *rand.Rand) (Forecast, bool) {
+func (m *Model) Forecast(now time.Time, known, done, open int, width float64, rng *rand.Rand) (Forecast, bool) {
 	if open < 1 || len(m.Pool) == 0 {
 		return Forecast{}, false
 	}

@@ -146,7 +146,7 @@ func TestRevertsIn(t *testing.T) {
 	}
 	byTitle := map[string]wire.LineageCostNode{"Add x": {Node: wire.LineageNode{Kind: KindPR, Ref: "r#1"}}}
 	revert := wire.LineageCostNode{Node: wire.LineageNode{Kind: KindPR, Ref: "r#2"}, Resolved: &wire.LineageResolved{Title: `Revert "Add x"`}}
-	if r, ok := revertedBy(revert, nil, byTitle); !ok || r.Node.Ref != "r#1" {
+	if r, ok := revertedBy(&revert, nil, byTitle); !ok || r.Node.Ref != "r#1" {
 		t.Errorf("by title: %+v %v", r, ok)
 	}
 }
@@ -282,7 +282,8 @@ func TestDeliveryApprovalWait(t *testing.T) {
 	if all := ApprovalWaitOf(nodes, now); all.Count != 3 {
 		t.Errorf("every repo's %+v", all)
 	}
-	if _, ok := ApprovalWait(pr("#6", func(n *wire.LineageCostNode) { n.OpenedAt, n.AnsweredAt = at(1), at(2) })); ok {
+	before := pr("#6", func(n *wire.LineageCostNode) { n.OpenedAt, n.AnsweredAt = at(1), at(2) })
+	if _, ok := ApprovalWait(&before); ok {
 		t.Error("an answer before the start is no wait")
 	}
 }

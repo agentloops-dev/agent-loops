@@ -61,7 +61,7 @@ func span(start time.Time, n int, gap time.Duration) Span {
 // is done; a forecast needs ForecastMinSpans past spans.
 func TestForecastIsTheSameForTheSameHistory(t *testing.T) {
 	now := at("2026-11-08T12:00:00Z")
-	var spans []Span
+	spans := make([]Span, 0, 6)
 	var closes []time.Time
 	for i := range 6 {
 		s := span(now.Add(-time.Duration(48*(i+1))*time.Hour), 4+i, time.Duration(1+i)*time.Hour)
@@ -103,7 +103,7 @@ func TestForecastIsTheSameForTheSameHistory(t *testing.T) {
 
 // #4172: the widened band holds ForecastHold of the closes.
 func TestWidthMakesTheBandHold(t *testing.T) {
-	var cuts []backtestCut
+	cuts := make([]backtestCut, 0, 10)
 	for i := range 10 {
 		cuts = append(cuts, backtestCut{low: 2, mid: 4, high: 8, actual: float64(1 + i*2)})
 	}
@@ -144,7 +144,7 @@ func TestBacktestMatchesBacktestPy(t *testing.T) {
 	if err := json.Unmarshal(b, &epics); err != nil {
 		t.Fatal(err)
 	}
-	var spans []Span
+	spans := make([]Span, 0, len(epics))
 	var closes []time.Time
 	var last time.Time
 	for _, e := range epics {

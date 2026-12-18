@@ -43,20 +43,22 @@ func milestoneKeyOf(repo, name string) milestoneKey {
 // milestoneItems is each milestone's items in nodes, given landed (the refs that landed).
 func milestoneItems(nodes []wire.LineageCostNode, landed map[string]bool) map[milestoneKey][]milestoneItem {
 	parents := map[string]bool{}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Parent != nil {
 			parents[*n.Parent] = true
 		}
 	}
 	out := map[milestoneKey][]milestoneItem{}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		name := deref(n.Milestone)
 		if n.Node.Kind != KindIssue || name == "" || parents[n.Node.Ref] || deref(n.Level) == "epic" {
 			continue
 		}
 		done := landed[n.Node.Ref] || n.Resolved != nil && n.Resolved.State != nil && *n.Resolved.State == "closed"
 		k := milestoneKeyOf(deref(n.Repo), name)
-		out[k] = append(out[k], milestoneItem{node: n, done: done})
+		out[k] = append(out[k], milestoneItem{node: *n, done: done})
 	}
 	return out
 }
@@ -66,11 +68,12 @@ func milestoneItems(nodes []wire.LineageCostNode, landed map[string]bool) map[mi
 func MilestoneShares(nodes []wire.LineageCostNode, landings []Landing, not milestoneKey) []float64 {
 	landed := map[string]bool{}
 	mine := map[milestoneKey][]Landing{}
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		landed[l.Ref] = true
 		if l.Milestone != "" {
 			k := milestoneKeyOf(l.Repo, l.Milestone)
-			mine[k] = append(mine[k], l)
+			mine[k] = append(mine[k], *l)
 		}
 	}
 	groups := milestoneItems(nodes, landed)
@@ -88,7 +91,8 @@ func MilestoneShares(nodes []wire.LineageCostNode, landings []Landing, not miles
 		}
 		starts := make([]wire.LineageCostNode, 0, len(groups[k]))
 		closed := true
-		for _, i := range groups[k] {
+		for ix := range groups[k] {
+			i := &groups[k][ix]
 			closed = closed && i.done
 			starts = append(starts, i.node)
 		}
@@ -111,13 +115,14 @@ func MilestoneForecastOf(nodes []wire.LineageCostNode, name, repo string, now ti
 	}
 	all := Landings(nodes)
 	landed := map[string]bool{}
-	for _, l := range all {
+	for ix := range all {
+		l := &all[ix]
 		landed[l.Ref] = true
 	}
 	groups := milestoneItems(nodes, landed)
 	if repo == "" {
 		for k := range groups {
-			if k.name != strings.ToLower(name) {
+			if !strings.EqualFold(k.name, name) {
 				continue
 			}
 			if repo == "" {
@@ -130,7 +135,7 @@ func MilestoneForecastOf(nodes []wire.LineageCostNode, name, repo string, now ti
 	}
 	var items []milestoneItem
 	for k, g := range groups {
-		if k.name == strings.ToLower(name) && (repo == "" || k.repo == strings.ToLower(repo)) {
+		if strings.EqualFold(k.name, name) && (repo == "" || strings.EqualFold(k.repo, repo)) {
 			items = append(items, g...)
 		}
 	}
@@ -141,7 +146,8 @@ func MilestoneForecastOf(nodes []wire.LineageCostNode, name, repo string, now ti
 		return f
 	}
 	var open, closed int64
-	for _, i := range items {
+	for ix := range items {
+		i := &items[ix]
 		if i.done {
 			closed++
 		} else {

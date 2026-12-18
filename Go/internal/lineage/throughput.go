@@ -62,19 +62,22 @@ type Landing struct {
 func Landings(nodes []wire.LineageCostNode) []Landing {
 	byRef := map[string]wire.LineageCostNode{}
 	parents := map[string]bool{}
-	for _, n := range nodes {
-		byRef[n.Node.Ref] = n
+	for ix := range nodes {
+		n := &nodes[ix]
+		byRef[n.Node.Ref] = *n
 		if n.Parent != nil {
 			parents[*n.Parent] = true
 		}
 	}
 	var out []Landing
-	for _, p := range History(nodes) {
+	history := History(nodes)
+	for ix := range history {
+		p := &history[ix]
 		if parents[p.Ref] {
 			continue
 		}
 		n := byRef[p.Ref]
-		l := Landing{Past: p, Repo: deref(n.Repo), At: p.Merged.Time()}
+		l := Landing{Past: *p, Repo: deref(n.Repo), At: p.Merged.Time()}
 		if n.Parent != nil {
 			l.Parent = *n.Parent
 		}
@@ -91,9 +94,10 @@ func inRepo(landings []Landing, repo string) []Landing {
 		return landings
 	}
 	var out []Landing
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		if SameRepo(l.Repo, repo) {
-			out = append(out, l)
+			out = append(out, *l)
 		}
 	}
 	return out
@@ -105,16 +109,18 @@ func inRepo(landings []Landing, repo string) []Landing {
 func EpicShares(nodes []wire.LineageCostNode, landings []Landing, not string) []float64 {
 	byRef := map[string]wire.LineageCostNode{}
 	kids := map[string][]wire.LineageCostNode{}
-	for _, n := range nodes {
-		byRef[n.Node.Ref] = n
+	for ix := range nodes {
+		n := &nodes[ix]
+		byRef[n.Node.Ref] = *n
 		if n.Parent != nil {
-			kids[*n.Parent] = append(kids[*n.Parent], n)
+			kids[*n.Parent] = append(kids[*n.Parent], *n)
 		}
 	}
 	items := map[string][]Landing{}
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		if l.Parent != "" {
-			items[l.Parent] = append(items[l.Parent], l)
+			items[l.Parent] = append(items[l.Parent], *l)
 		}
 	}
 	closed := func(n wire.LineageCostNode) bool {
@@ -153,17 +159,21 @@ func EpicShares(nodes []wire.LineageCostNode, landings []Landing, not string) []
 // first work on one of starts, else its first landing) to its last landing, by the hour.
 func groupShare(mine []Landing, starts []wire.LineageCostNode, landings []Landing) (float64, bool) {
 	start, end := mine[0].At, mine[0].At
-	for _, l := range mine {
+	for ix := range mine {
+		l := &mine[ix]
 		start, end = minTime(start, l.At), laterOf(end, l.At)
 	}
-	for _, n := range starts {
-		if s := StartOf(n); s != nil {
+	for ix := range starts {
+		n := &starts[ix]
+		if s := StartOf(*n); s != nil {
 			start = minTime(start, s.Time())
 		}
 	}
 	start, end = start.Truncate(time.Hour), end.Truncate(time.Hour).Add(time.Hour)
 	all := 0
-	for _, l := range inRepo(landings, mine[0].Repo) {
+	inIt := inRepo(landings, mine[0].Repo)
+	for ix := range inIt {
+		l := &inIt[ix]
 		if !l.At.Before(start) && l.At.Before(end) {
 			all++
 		}
@@ -201,7 +211,8 @@ func HourBins(landings []Landing, now time.Time) ([]int, bool) {
 	since := now.Add(-ThroughputWindow)
 	bins := make([]int, int(ThroughputWindow/time.Hour))
 	first := now
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		if !l.At.Before(now) {
 			continue
 		}
@@ -347,7 +358,8 @@ func repoOf(nodes []wire.LineageCostNode, epic wire.LineageNode, children []Epic
 		in[c.Node] = true
 	}
 	repo := ""
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		r := deref(n.Repo)
 		if r == "" {
 			continue
@@ -363,7 +375,7 @@ func repoOf(nodes []wire.LineageCostNode, epic wire.LineageNode, children []Epic
 }
 
 // KeepForecast is f's landing dates as kept on the epic's node; nil without them.
-func KeepForecast(f wire.LineageForecast) *wire.LineageForecastKept {
+func KeepForecast(f wire.LineageForecast) *wire.LineageForecastKept { //nolint:gocritic // hugeParam: exported, and agentsd passes the forecast as a value
 	if f.Lands == nil {
 		return nil
 	}
@@ -376,8 +388,9 @@ func KeepForecast(f wire.LineageForecast) *wire.LineageForecastKept {
 // currency, or no open child.
 func ToComplete(history []Past, nodes []wire.LineageCostNode, epic wire.LineageNode, children []EpicChild) *wire.LineageForecastToComplete {
 	byNode := map[wire.LineageNode]wire.LineageCostNode{}
-	for _, n := range nodes {
-		byNode[n.Node] = n
+	for ix := range nodes {
+		n := &nodes[ix]
+		byNode[n.Node] = *n
 	}
 	logs := map[string][]float64{}
 	actuals := map[string]float64{}
@@ -442,7 +455,8 @@ func openCosts(open [][]Past, currency string) [][]float64 {
 	costs := make([][]float64, 0, len(open))
 	for _, matches := range open {
 		var v []float64
-		for _, m := range matches {
+		for ix := range matches {
+			m := &matches[ix]
 			if c, ok := m.Cost.Cost[currency]; ok {
 				v = append(v, c)
 			}
@@ -494,7 +508,8 @@ func Spend(landings []Landing, now time.Time, keep []float64) *wire.LineageForec
 	since := now.Add(-ThroughputWindow)
 	days := int(ThroughputWindow / (24 * time.Hour))
 	byDay := map[string][]float64{}
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		if l.At.Before(since) || !l.At.Before(now) {
 			continue
 		}
@@ -531,7 +546,8 @@ func Spend(landings []Landing, now time.Time, keep []float64) *wire.LineageForec
 func ServiceLevels(landings []Landing, now time.Time) []wire.LineageForecastServiceLevel {
 	since := now.Add(-ThroughputWindow)
 	byLevel := map[string][]float64{}
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		if l.Level != "" && l.Cycle != nil && !l.At.Before(since) && l.At.Before(now) {
 			byLevel[l.Level] = append(byLevel[l.Level], *l.Cycle)
 		}
