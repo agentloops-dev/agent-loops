@@ -120,9 +120,11 @@ func (d *Daemon) archiveFolder(folder string) (wire.FolderSummary, error) {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
 	}
 	var working []wire.Agent
-	for _, a := range d.liveAgentsOf(folder) {
+	list := d.liveAgentsOf(folder)
+	for i := range list {
+		a := &list[i]
 		if holdsRuntime(a.State) {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	if len(working) > 0 {

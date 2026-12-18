@@ -152,7 +152,9 @@ func (d *Daemon) logOut(ctx context.Context, runtimeID string) ([]wire.UUID, err
 		return nil, &Error{Code: CodeRuntimeNotFound, Message: "There is no runtime called " + runtimeID + "."}
 	}
 	stopped := []wire.UUID{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.RuntimeID == runtimeID && holdsRuntime(a.State) {
 			d.live(a.ID).cancel()
 			d.dropLeases(a.ID, "holderStopped")

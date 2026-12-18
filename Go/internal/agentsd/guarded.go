@@ -358,9 +358,11 @@ func gitIndexLocked(folder string) bool {
 // agent whose turn just ended.
 func (d *Daemon) guardedWorkingAgents(folder string, ended *wire.UUID) []wire.Agent {
 	var working []wire.Agent
-	for _, a := range d.agentsOf(folder) {
+	list := d.agentsOf(folder)
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateRunning || a.State == wire.AgentStateWaitingOnUser || (ended != nil && a.ID == *ended) {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	return working

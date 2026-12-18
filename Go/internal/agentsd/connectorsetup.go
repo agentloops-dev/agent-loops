@@ -1348,7 +1348,9 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 	if server != "" {
 		ev.Server = &server
 	}
-	for _, w := range d.workflowSummaries(folder) {
+	list := d.workflowSummaries(folder)
+	for i := range list {
+		w := &list[i]
 		if w.IsArchived || !hearsAny(w.Workflow, server, ev.Names) {
 			continue
 		}

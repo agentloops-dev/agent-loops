@@ -198,8 +198,10 @@ func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.Forg
 		}
 	}
 	children := []planChild{}
-	for _, i := range items[:min(len(items), forgeListMost)] {
-		children = append(children, planChild{item: i})
+	list := items[:min(len(items), forgeListMost)]
+	for j := range list {
+		i := &list[j]
+		children = append(children, planChild{item: *i})
 	}
 	if err := d.standingBlockers(ctx, method, epic, children); err != nil {
 		return wire.ForgeStanding{}, nil, err

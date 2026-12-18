@@ -904,7 +904,9 @@ func (d *Daemon) answerContinuationRetry(r wire.ContinueInNewSessionRequest) (wi
 		return "", nil
 	}
 	var existing wire.UUID
-	for _, s := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		s := &list[i]
 		if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
 			existing = s.ID
 			break

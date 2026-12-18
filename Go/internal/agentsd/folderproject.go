@@ -382,9 +382,11 @@ func (d *Daemon) setProject(r wire.SetFolderProjectRequest) (wire.FolderSummary,
 // pendingPermissionsOf is pendingPermissions of project's sessions; "" is every one.
 func (d *Daemon) pendingPermissionsOf(project string) []wire.PermissionRequest {
 	out := []wire.PermissionRequest{}
-	for _, p := range d.pendingPermissions() {
+	list := d.pendingPermissions()
+	for i := range list {
+		p := &list[i]
 		if d.inProject(project, p.AgentID) {
-			out = append(out, p)
+			out = append(out, *p)
 		}
 	}
 	return out

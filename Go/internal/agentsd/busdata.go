@@ -122,9 +122,11 @@ func (d *Daemon) busDataTo() (person string, signer *ecdsa.PrivateKey, to []mach
 	if err != nil {
 		return "", nil, nil
 	}
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID != "" && m.ID != me {
-			to = append(to, m)
+			to = append(to, *m)
 		}
 	}
 	return state.Person, signer, to

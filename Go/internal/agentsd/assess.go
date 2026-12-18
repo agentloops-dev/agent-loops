@@ -429,9 +429,11 @@ func (d *Daemon) assessment(id wire.UUID) (wire.RuntimeAssessmentScore, error) {
 			helperIDs[*c.AgentID] = true
 		}
 	}
-	for _, h := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		h := &list[i]
 		if h.StartedByAgent != nil && *h.StartedByAgent == id || helperIDs[h.ID] {
-			rec.helpers = append(rec.helpers, h)
+			rec.helpers = append(rec.helpers, *h)
 		}
 	}
 	d.leaseMu.Lock()

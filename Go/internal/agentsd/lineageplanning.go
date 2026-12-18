@@ -91,7 +91,9 @@ func (records planningRecords) save(st lineage.Store, now time.Time, complete bo
 			}
 		}
 	}
-	for _, old := range st.Snapshots() {
+	list := st.Snapshots()
+	for i := range list {
+		old := &list[i]
 		if (old.Type != lineage.KindGoal && old.Type != lineage.KindLane) || old.State == lineage.SnapshotDeleted {
 			continue
 		}

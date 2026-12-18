@@ -81,7 +81,9 @@ func (d *Daemon) reconcileRefLinks(a wire.Agent) {
 }
 
 func (d *Daemon) recoverSessionRefLinks() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if len(a.WorksOn)+len(a.RemovedWorkRefs) == 0 {
 			continue
 		}

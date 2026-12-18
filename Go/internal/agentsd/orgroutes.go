@@ -371,7 +371,9 @@ func (d *Daemon) stopRemovedOrgSessions(gone []heldRoute) {
 		h := &gone[i]
 		names[h.route.ID] = h.route.Name
 	}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		route := orgRouteOf(a.AccountID)
 		if route == "" || !holdsRuntime(a.State) {
 			continue

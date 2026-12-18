@@ -559,7 +559,9 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
 	position := waiting + 1
-	for i, q := range d.helperQueue(folder) {
+	list := d.helperQueue(folder)
+	for i := range list {
+		q := &list[i]
 		if q.ID == a.ID {
 			position = i + 1
 		}

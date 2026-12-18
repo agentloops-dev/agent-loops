@@ -21,9 +21,11 @@ import (
 // may well be low on space, and say so as the host starts.
 func logged(d *Daemon) []wire.Event {
 	var out []wire.Event
-	for _, e := range d.eventsPage(wire.EventsListRequest{}).Events {
+	list := d.eventsPage(wire.EventsListRequest{}).Events
+	for i := range list {
+		e := &list[i]
 		if !strings.HasPrefix(e.Name, "machine.") {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out
@@ -32,7 +34,9 @@ func logged(d *Daemon) []wire.Event {
 // names is the log's names oldest first, without the disk's.
 func names(d *Daemon) []string {
 	var out []string
-	for _, e := range logged(d) {
+	list := logged(d)
+	for i := range list {
+		e := &list[i]
 		out = append([]string{e.Name}, out...)
 	}
 	return out

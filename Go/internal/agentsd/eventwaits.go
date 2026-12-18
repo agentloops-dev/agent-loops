@@ -1739,7 +1739,9 @@ func (d *Daemon) armWaitTimer() {
 	// A wait that ended may have held a server's subscription (#577).
 	d.kickMCPEvents()
 	var next *time.Time
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil && w.Ending == nil && w.Deadline != nil {
 			t := w.Deadline.Time()
 			if next == nil || t.Before(*next) {
@@ -1761,7 +1763,9 @@ func (d *Daemon) armWaitTimer() {
 
 // waitDeadlineDue says an open wait's deadline has come by at.
 func (d *Daemon) waitDeadlineDue(at time.Time) bool {
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil && w.Ending == nil && w.Deadline != nil && !w.Deadline.Time().After(at) {
 			return true
 		}
@@ -1773,7 +1777,9 @@ func (d *Daemon) waitDeadlineDue(at time.Time) bool {
 // hears it, and an agent whose turn has ended is started again to be told.
 func (d *Daemon) waitDeadlinesPassed() {
 	at := now()
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		w := a.EventWait
 		if w == nil || w.Ending != nil || w.Deadline == nil || w.Deadline.Time().After(at.Time()) {
 			continue

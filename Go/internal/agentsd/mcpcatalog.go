@@ -76,7 +76,9 @@ func mcpWhy(err error) wire.MCPCatalogError {
 // (#2032) may have come or gone.
 func (d *Daemon) mcpChanged() {
 	d.goJob("mcp health", d.reconcileMCPHealth)
-	for _, s := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		s := &list[i]
 		d.pinsChanged(store.FolderPath(s.Folder.Folder))
 	}
 }

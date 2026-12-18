@@ -104,7 +104,9 @@ func (d *Daemon) checkStalls(at time.Time) {
 // subscriptions have all been quiet for waitStallAfter.
 func (d *Daemon) serverWaitStalls(at time.Time) []stall {
 	var out []stall
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		w := a.EventWait
 		if w == nil || w.Ending != nil || len(w.ServerEvents) == 0 || a.State == wire.AgentStateArchived {
 			continue

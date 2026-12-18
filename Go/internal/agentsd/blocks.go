@@ -154,11 +154,13 @@ func (d *Daemon) pendingWaitTarget(name, folder string) (*wire.Agent, error) {
 // archived, whose title is name. It refuses when none or more than one has that title.
 func (d *Daemon) waitTargetByTitle(name string, folder string, caller *wire.Agent) (*wire.Agent, error) {
 	var here, matches []wire.Agent
-	for _, a := range d.projectSessionsHere(folder) {
+	list := d.projectSessionsHere(folder)
+	for i := range list {
+		a := &list[i]
 		if a.State != wire.AgentStateArchived {
-			here = append(here, a)
+			here = append(here, *a)
 			if a.Title != nil && strings.EqualFold(strings.TrimSpace(*a.Title), name) {
-				matches = append(matches, a)
+				matches = append(matches, *a)
 			}
 		}
 	}
@@ -191,7 +193,9 @@ func agentsByAge(as []wire.Agent) []wire.Agent {
 // namedHere says a session of caller's project on this machine, not archived, has name as
 // its id or title.
 func (d *Daemon) namedHere(name string, caller *wire.Agent) bool {
-	for _, a := range d.projectSessionsHere(folderPath(caller)) {
+	list := d.projectSessionsHere(folderPath(caller))
+	for i := range list {
+		a := &list[i]
 		if strings.EqualFold(string(a.ID), name) || a.State != wire.AgentStateArchived && a.Title != nil && strings.EqualFold(strings.TrimSpace(*a.Title), name) {
 			return true
 		}
@@ -751,7 +755,9 @@ func (d *Daemon) armBlockTimer() {
 	}
 	d.blockTimer = time.AfterFunc(max(0, time.Until(*next))+20*time.Millisecond, d.jobFunc("blocks timer", func() {
 		d.blockFires.Add(1)
-		for _, a := range d.Store.LiveAgents() {
+		list := d.Store.LiveAgents()
+		for i := range list {
+			a := &list[i]
 			if isOpenBlock(a.Report) {
 				d.resumeIfCleared(a.ID)
 			}
@@ -800,7 +806,9 @@ func (d *Daemon) resumeBlocks() {
 		}
 		d.closeWaitsEndedWhileDown(a.ID, a.Report.Block.Waits)
 	}
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateFinished && a.Report != nil && a.Report.Outcome == wire.WorkOutcomeWaiting &&
 			a.Report.Block != nil && a.Report.Block.ClearedAt != nil &&
 			(a.Report.Block.ClearedBy == nil || *a.Report.Block.ClearedBy != wire.BlockClearingDropped) &&

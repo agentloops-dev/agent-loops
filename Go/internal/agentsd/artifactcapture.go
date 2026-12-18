@@ -112,10 +112,12 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 	d.sweepSessionDocuments()
 	active := make(map[string]bool)
 	for root, folder := range roots {
-		for _, doc := range d.boundDocuments(folder, root) {
+		list := d.boundDocuments(folder, root)
+		for i := range list {
+			doc := &list[i]
 			key := doc.key()
 			active[key] = true
-			if err := d.settleDocument(ctx, doc); err != nil {
+			if err := d.settleDocument(ctx, *doc); err != nil {
 				log.Printf("artifacts: %s: %v", doc.ask.ID, err)
 			}
 		}
@@ -545,7 +547,9 @@ func (l *live) checkpointDocumentTool(call wire.ToolCall) {
 func (d *Daemon) documentFilesChanged(folder string, paths []string) {
 	d.documents.Lock()
 	defer d.documents.Unlock()
-	for _, doc := range d.boundDocuments(folder, folder) {
+	list := d.boundDocuments(folder, folder)
+	for i := range list {
+		doc := &list[i]
 		path := filepath.Join(folder, doc.ask.Path)
 		for _, changed := range paths {
 			if changed == path || inside(changed, path) {

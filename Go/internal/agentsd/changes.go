@@ -370,7 +370,9 @@ func (d *Daemon) ownsItsFolder(a *wire.Agent) bool {
 		return false
 	}
 	root := changeKey(store.FolderPath(a.Worktree.Root))
-	for _, o := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		o := &list[i]
 		if o.ID != a.ID && o.State != wire.AgentStateArchived && inside(root, changeKey(store.FolderPath(o.Cwd))) {
 			return false
 		}
@@ -902,8 +904,10 @@ func (d *Daemon) fork(ctx context.Context, id wire.UUID) (wire.UUID, error) {
 		return "", err
 	}
 	entries, _, _ := d.Store.Transcript(a.ID, 0)
-	for _, e := range entries[:min(len(entries), 10000)] {
-		if _, err := d.Store.Append(b.ID, e); err != nil {
+	list := entries[:min(len(entries), 10000)]
+	for i := range list {
+		e := &list[i]
+		if _, err := d.Store.Append(b.ID, *e); err != nil {
 			log.Printf("fork: could not copy the transcript to %s: %v", b.ID, err)
 			break
 		}

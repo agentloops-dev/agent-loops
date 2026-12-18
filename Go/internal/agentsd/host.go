@@ -120,7 +120,9 @@ func (d *Daemon) registerHost() {
 // holdingRuntimes is DaemonStatus's count: agents starting, running or waiting on the person.
 func (d *Daemon) holdingRuntimes() int {
 	n := 0
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		switch a.State {
 		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 			n++
@@ -355,7 +357,9 @@ func (d *Daemon) alwaysApproves(runtimeID string) bool {
 
 func (d *Daemon) retentionState() wire.RetentionState {
 	s := wire.RetentionState{Settings: wire.RetentionSettings{KeepFor: d.keepFor()}}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateArchived {
 			s.ArchivedCount++
 			s.ArchivedBytes += folderBytes(d.Store.Loc.Agent(string(a.ID)))
@@ -596,7 +600,9 @@ func (d *Daemon) readDiskMounts() map[string]*diskMount {
 		}
 	}
 	look(d.Store.Loc.Root, diskThresholds{}, false)
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		folder := store.FolderPath(p.Folder.Folder)
 		t, has := folderThresholds(folder)
 		look(folder, t, has)
@@ -784,7 +790,9 @@ func (d *Daemon) putInDropbox(r wire.DropboxPutRequest) (wire.DropboxPutResponse
 		folder = real
 	}
 	known := false
-	for _, p := range d.folders(true) {
+	list := d.folders(true)
+	for i := range list {
+		p := &list[i]
 		f := store.FolderPath(p.Folder.Folder)
 		if real, err := store.Resolve(f); err == nil {
 			f = real

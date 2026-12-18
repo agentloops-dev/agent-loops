@@ -206,7 +206,9 @@ func (d *Daemon) nextWaitWorker(st lineage.Store, edge wire.LineageLink) (wire.F
 }
 
 func (d *Daemon) nextSessionName(node wire.LineageNode) string {
-	for _, agent := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		agent := &list[i]
 		if d.sessionNode(agent.ID) != node || agent.State == wire.AgentStateArchived {
 			continue
 		}

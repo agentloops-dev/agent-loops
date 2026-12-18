@@ -476,7 +476,9 @@ func (d *Daemon) botKeyOn(app int64) []wire.ConnectionBotMachine {
 	d.botMu.Unlock()
 	here := true
 	var others []wire.ConnectionBotMachine
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID == "" || m.ID == me {
 			continue
 		}

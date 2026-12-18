@@ -46,9 +46,11 @@ func openSecretUse(t *testing.T, d *Daemon) wire.Request {
 	var open []wire.Request
 	waitFor(t, "the approval", func() bool {
 		open = nil
-		for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+		list := d.listRequests(wire.RequestsListStateOpen, "")
+		for i := range list {
+			r := &list[i]
 			if r.Detail.SecretUse != nil {
-				open = append(open, r)
+				open = append(open, *r)
 			}
 		}
 		return len(open) == 1
@@ -303,9 +305,11 @@ func requestNeeds(d *Daemon) []wire.Need {
 		d.raisedAt, d.raisedNeed = map[string]wire.Date{}, map[string]wire.NeedID{}
 	}
 	var out []wire.Need
-	for _, n := range d.needs() {
+	list := d.needs()
+	for i := range list {
+		n := &list[i]
 		if n.ID.Request != nil {
-			out = append(out, n)
+			out = append(out, *n)
 		}
 	}
 	return out
