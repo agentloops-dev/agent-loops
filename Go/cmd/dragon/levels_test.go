@@ -88,7 +88,7 @@ func TestPrintModeStartsAtTheKeptLevels(t *testing.T) {
 		return map[string]any{"startLevels": map[string]any{"permission": "approveForMe"}}, nil
 	}
 	p := place{machine: wire.ControlMachine{ID: "mac"}, folder: "file:///tmp/x"}
-	if _, err := startSession(context.Background(), f, p, "", "", "go"); err != nil {
+	if _, err := startSession(context.Background(), f, &p, "", "", "go"); err != nil {
 		t.Fatal(err)
 	}
 	if started.Levels == nil || *started.Levels.Permission != wire.PermissionLevelApproveForMe {

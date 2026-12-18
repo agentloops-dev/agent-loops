@@ -71,7 +71,7 @@ func TestPrintModeDialsAgainWhenTheLinkDropsAndLosesNoEntry(t *testing.T) {
 	// The 2nd read drops, and the 3rd, the first after the relink.
 	r := &relinkFake{fake: f, drop: map[int]bool{2: true, 3: true}, ch: make(chan controllink.Note)}
 	var b bytes.Buffer
-	err := startAndFollow(context.Background(), &b, r, r.notes(), here, options{print: true, json: true}, "go")
+	err := startAndFollow(context.Background(), &b, r, r.notes(), &here, &options{print: true, json: true}, "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestPrintModeWaitsForAHostThatIsOfflineForAWhile(t *testing.T) {
 		return wire.Empty{}, nil
 	}
 	var b bytes.Buffer
-	err := startAndFollow(context.Background(), &b, f, make(chan controllink.Note), here, options{print: true}, "go")
+	err := startAndFollow(context.Background(), &b, f, make(chan controllink.Note), &here, &options{print: true}, "go")
 	if err != nil || b.String() != "3 failures, all TestStopWaits under load (#6385).\n" || reports != 4 {
 		t.Fatalf("got %q %v, %d reports", b.String(), err, reports)
 	}
@@ -133,7 +133,7 @@ func TestPrintModeWaitsForAHostThatIsOfflineForAWhile(t *testing.T) {
 		}
 		return wire.Empty{}, nil
 	}
-	err = startAndFollow(context.Background(), &b, f, make(chan controllink.Note), here, options{print: true}, "go")
+	err = startAndFollow(context.Background(), &b, f, make(chan controllink.Note), &here, &options{print: true}, "go")
 	if codeOf(err) != exitLinkLost || !strings.Contains(err.Error(), "That machine is offline") {
 		t.Fatalf("got %d %v", codeOf(err), err)
 	}
@@ -151,7 +151,7 @@ func TestALinkLostForGoodIsExitSix(t *testing.T) {
 	f, _ := hostFake(t, turnSteps)
 	r := &relinkFake{fake: f, drop: map[int]bool{2: true}, dials: -1}
 	var b bytes.Buffer
-	err := startAndFollow(context.Background(), &b, r, make(chan controllink.Note), here, options{print: true, json: true}, "go")
+	err := startAndFollow(context.Background(), &b, r, make(chan controllink.Note), &here, &options{print: true, json: true}, "go")
 	if codeOf(err) != exitLinkLost || !strings.Contains(err.Error(), "dragon -r ab12cd") || !strings.Contains(err.Error(), "connection refused") {
 		t.Fatalf("got %d %v", codeOf(err), err)
 	}
@@ -163,7 +163,7 @@ func TestALinkLostForGoodIsExitSix(t *testing.T) {
 	notes := make(chan controllink.Note)
 	close(notes)
 	recheck = time.Hour
-	err = startAndFollow(context.Background(), &b, f, notes, here, options{print: true}, "go")
+	err = startAndFollow(context.Background(), &b, f, notes, &here, &options{print: true}, "go")
 	if codeOf(err) != exitLinkLost {
 		t.Fatalf("got %d %v", codeOf(err), err)
 	}
@@ -171,7 +171,7 @@ func TestALinkLostForGoodIsExitSix(t *testing.T) {
 	f, _ = hostFake(t, turnSteps)
 	f.answer["agents/transcript"] = func(string, any) (any, error) { return nil, errors.New(`{"code":-32001,"message":"host offline"}`) }
 	recheck = time.Millisecond
-	if err = startAndFollow(context.Background(), &b, f, make(chan controllink.Note), here, options{print: true}, "go"); codeOf(err) != exitError {
+	if err = startAndFollow(context.Background(), &b, f, make(chan controllink.Note), &here, &options{print: true}, "go"); codeOf(err) != exitError {
 		t.Fatalf("got %d %v", codeOf(err), err)
 	}
 }
@@ -253,7 +253,7 @@ func TestTheChatReconnectsAndShowsWhatCameWhileAway(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), c, chatHere, options{}, chatArgs{cont: true}, terminal{out: out, st: plain})
+		done <- runChat(context.Background(), c, &chatHere, &options{}, chatArgs{cont: true}, terminal{out: out, st: plain})
 	}()
 	waitFor(t, "the attach", func() bool { return strings.Contains(out.String(), "first") })
 	cf.note("agent/entry", wire.EntryNotification{AgentID: id, Entry: all[1], Index: ptr(int64(1))})
@@ -292,7 +292,7 @@ func TestAChatWithNoRelinkEndsWithExitSix(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), cf, chatHere, options{}, chatArgs{text: "go"}, terminal{out: out, st: plain})
+		done <- runChat(context.Background(), cf, &chatHere, &options{}, chatArgs{text: "go"}, terminal{out: out, st: plain})
 	}()
 	waitFor(t, "the start", func() bool { return len(cf.called("presence/report")) == 1 })
 	close(cf.ch)
