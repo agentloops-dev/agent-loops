@@ -21,10 +21,10 @@ type Outcome struct {
 }
 
 // Text is its output as text.
-func (o Outcome) Text() string { return string(o.Output) }
+func (o *Outcome) Text() string { return string(o.Output) }
 
 // ErrorText is its standard error as text.
-func (o Outcome) ErrorText() string { return string(o.Errors) }
+func (o *Outcome) ErrorText() string { return string(o.Errors) }
 
 // Runner runs one line with /bin/sh -c, within a deadline.
 type Runner func(line string, deadline time.Duration) Outcome

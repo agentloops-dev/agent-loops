@@ -44,21 +44,21 @@ func (d *digitalOcean) joinMarker(p *Provider, id, marker string, remove bool) e
 	tags := d.base + "/v2/tags"
 	tag := tags + "/" + marker
 	if remove {
-		_, err = p.call(Request{Method: http.MethodDelete, URL: tag, Headers: d.headers},
+		_, err = p.call(&Request{Method: http.MethodDelete, URL: tag, Headers: d.headers},
 			nil, p.Timing.Quick, "clearing the join marker")
 		if f, ok := err.(Failure); ok && f.Status == http.StatusNotFound {
 			return nil
 		}
 		return err
 	}
-	_, err = p.call(Request{Method: http.MethodPost, URL: tags, Headers: d.headers,
+	_, err = p.call(&Request{Method: http.MethodPost, URL: tags, Headers: d.headers,
 		Body: map[string]any{"name": marker}}, nil, p.Timing.Quick, "creating the join marker")
 	if err != nil {
 		if f, ok := err.(Failure); !ok || f.Status != http.StatusConflict && f.Status != http.StatusUnprocessableEntity {
 			return markerRefusal(err, "DigitalOcean needs tag:create to create the join marker.")
 		}
 	}
-	_, err = p.call(Request{Method: http.MethodPost, URL: tag + "/resources", Headers: d.headers,
+	_, err = p.call(&Request{Method: http.MethodPost, URL: tag + "/resources", Headers: d.headers,
 		Body: map[string]any{"resources": []any{map[string]any{"resource_id": id, "resource_type": "droplet"}}}},
 		nil, p.Timing.Quick, "sending the join marker")
 	return markerRefusal(err, "DigitalOcean needs tag:create and droplet:update to send the join marker.")
@@ -194,7 +194,7 @@ type doRegion struct {
 }
 
 // title is a size as a person reads it: 2 vCPUs · 4 GB · 80 GB disk · $24/month.
-func (s doSize) title() string {
+func (s *doSize) title() string {
 	cpus := "1 vCPU"
 	if s.VCPUs != 1 {
 		cpus = fmt.Sprintf("%d vCPUs", s.VCPUs)
@@ -207,7 +207,7 @@ func (s doSize) title() string {
 }
 
 // cost is a size's price in the x-costs words the clients read: the hourly price first.
-func (s doSize) cost() string {
+func (s *doSize) cost() string {
 	return fmt.Sprintf("$%s/hour (%s/month)", trimmedNumber(s.PriceHourly), dollarsOf(s.PriceMonthly))
 }
 
@@ -266,7 +266,7 @@ func (d *digitalOcean) get(p *Provider, path, doing string, out any) error {
 }
 
 func (d *digitalOcean) getWithin(p *Provider, path, doing string, out any, deadline time.Duration) error {
-	answer, err := p.call(Request{Method: http.MethodGet, URL: d.base + path, Headers: d.headers}, nil, deadline, doing)
+	answer, err := p.call(&Request{Method: http.MethodGet, URL: d.base + path, Headers: d.headers}, nil, deadline, doing)
 	if err != nil {
 		return err
 	}
@@ -411,7 +411,7 @@ func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]strin
 	}
 	fingerprint := ssh.FingerprintLegacyMD5(key)
 	said := ""
-	_, err = p.call(Request{Method: http.MethodGet, URL: d.base + "/v2/account/keys/" + url.PathEscape(fingerprint),
+	_, err = p.call(&Request{Method: http.MethodGet, URL: d.base + "/v2/account/keys/" + url.PathEscape(fingerprint),
 		Headers: d.headers}, map[string]string{}, p.Timing.Quick, "reading the account's ssh keys")
 	var refused Failure
 	switch {
@@ -419,7 +419,7 @@ func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]strin
 		said = "The Dragon Rider ssh key is on your DigitalOcean account."
 	case errors.As(err, &refused) && refused.Status == http.StatusNotFound:
 		public := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
-		_, err = p.call(Request{Method: http.MethodPost, URL: d.base + "/v2/account/keys", Headers: d.headers,
+		_, err = p.call(&Request{Method: http.MethodPost, URL: d.base + "/v2/account/keys", Headers: d.headers,
 			Body: map[string]any{"name": agentLoopsKeyName, "public_key": public}}, map[string]string{},
 			p.Timing.Quick, "adding the Dragon Rider ssh key")
 		switch {

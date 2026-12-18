@@ -74,7 +74,7 @@ func docker(o map[string]any) Config {
 		for i, c := range containers {
 			entries[i] = Entry{ID: c, Name: c, Commands: commands}
 		}
-		return newConfig(entries, nil, states, Making{})
+		return newConfig(entries, nil, states, &Making{})
 	}
 	defaults := map[string]string{}
 	if ssh != nil {
@@ -96,7 +96,7 @@ func docker(o map[string]any) Config {
 				"image": map[string]any{"type": "string", "title": "Image", "description": *image, "default": *image}}},
 		}
 	}
-	return newConfig(nil, listing, states, making)
+	return newConfig(nil, listing, states, &making)
 }
 
 // dockerCreate makes a labelled container from the image, starts the person's root.sh in it as
@@ -135,7 +135,7 @@ func doctl(o map[string]any) (Config, error) {
 		Commands: Commands{Start: "doctl compute droplet-action power-on ${id} --wait",
 			Stop: "doctl compute droplet-action power-off ${id} --wait",
 			SSH:  ptr(user + "@${ip}"), Tunnel: tunnel},
-	}, map[string]State{"active": Running, "new": Starting, "off": Stopped, "archive": Stopped}, Making{}), nil
+	}, map[string]State{"active": Running, "new": Starting, "off": Stopped, "archive": Stopped}, &Making{}), nil
 }
 
 // optional is a string value, or nil.
@@ -159,7 +159,7 @@ func codespaces(o map[string]any) Config {
 		Commands: Commands{Start: "gh codespace ssh -c ${id} -- true", Stop: "gh codespace stop -c ${id}",
 			SSH: optional(o["ssh"]), Tunnel: true},
 	}, map[string]State{"available": Running, "starting": Starting, "provisioning": Starting,
-		"shuttingdown": Stopping, "shutdown": Stopped}, Making{})
+		"shuttingdown": Stopping, "shutdown": Stopped}, &Making{})
 }
 
 // coder is Coder workspaces, reached through the coder.<name> hosts `coder config-ssh`
@@ -171,21 +171,22 @@ func coder() Config {
 		Commands: Commands{Start: "coder start -y ${id}", Stop: "coder stop -y ${id}",
 			SSH: ptr("coder.${name}")},
 	}, map[string]State{"pending": Starting, "canceling": Stopping, "canceled": Stopped, "failed": Unknown,
-		"deleting": Stopping, "deleted": Stopped}, Making{})
+		"deleting": Stopping, "deleted": Stopped}, &Making{})
 }
 
 // workstations is Google Cloud Workstations in one cluster and configuration. A
 // workstation's container is made again at each start and only /home is kept, so its ssh
 // host key is new each time (#1701).
 func workstations(o map[string]any) (Config, error) {
-	flags := ""
+	var built strings.Builder
 	for _, key := range []string{"cluster", "config", "region"} {
 		value, _ := o[key].(string)
 		if value == "" {
 			return Config{}, ConfigError("the gcloud-workstations preset needs " + key)
 		}
-		flags += " --" + key + "=" + ShellQuoted(value)
+		built.WriteString(" --" + key + "=" + ShellQuoted(value))
 	}
+	flags := built.String()
 	// Without a project, gcloud's own default one (core/project).
 	if project, _ := o["project"].(string); project != "" {
 		flags += " --project=" + ShellQuoted(project)
@@ -197,7 +198,7 @@ func workstations(o map[string]any) (Config, error) {
 			Stop: "gcloud workstations stop ${id}" + flags,
 			SSH:  optional(o["ssh"]), Tunnel: true, HostKeyRenews: true},
 	}, map[string]State{"state_running": Running, "state_starting": Starting, "state_stopping": Stopping,
-		"state_stopped": Stopped, "state_reconciling": Starting, "reconciling": Starting}, Making{}), nil
+		"state_stopped": Stopped, "state_reconciling": Starting, "reconciling": Starting}, &Making{}), nil
 }
 
 // api is a preset's API address: the given one (a proxy, or a test's server), or its
@@ -320,7 +321,7 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 		Commands: Commands{StartRequest: action("power_on"), StopRequest: action("power_off"),
 			SSH: ptr(user + "@${ip}"), Tunnel: tunnel,
 			Price: &Price{Amount: "priceHourly", Currency: "USD", Per: "hour", While: "exists"}},
-	}, digitalOceanStates, Making{
+	}, digitalOceanStates, &Making{
 		CreateRequest: &Request{Method: "POST", URL: base + "/v2/droplets", Headers: headers, Body: body},
 		DeleteRequest: &Request{Method: "DELETE", URL: base + "/v2/droplets/${id}", Headers: headers},
 		// The plain form, when the account's choices can't be read (#6073).
@@ -374,7 +375,7 @@ func codespacesAPI(o map[string]any) (Config, error) {
 			SSH:          ssh, Tunnel: true},
 	}, map[string]State{"available": Running, "starting": Starting, "provisioning": Starting, "queued": Starting,
 		"awaiting": Starting, "rebuilding": Starting, "exporting": Stopping, "shuttingdown": Stopping,
-		"shutdown": Stopped}, Making{
+		"shutdown": Stopped}, &Making{
 		// From a repository (#1809): the codespace clones it itself, with its own git
 		// credentials. It has no user data, so Agents is installed over ssh afterwards.
 		// With no repository, it is made from GitHub's public blank template (#4260).
@@ -423,7 +424,7 @@ func coderAPI(o map[string]any) (Config, error) {
 		Shape:    Shape{Items: "workspaces", Fields: map[string]string{"id": "id", "name": "name", "state": "latest_build.status"}},
 		Commands: Commands{StartRequest: build("start"), StopRequest: build("stop"), SSH: ptr("coder.${name}")},
 	}, map[string]State{"pending": Starting, "canceling": Stopping, "canceled": Stopped, "failed": Unknown,
-		"deleting": Stopping, "deleted": Stopped}, Making{}), nil
+		"deleting": Stopping, "deleted": Stopped}, &Making{}), nil
 }
 
 // ec2Version is the EC2 Query API's version.
@@ -462,11 +463,13 @@ func awsEC2API(o map[string]any) (Config, error) {
 			Answer: "xml", Sign: sign}
 	}
 	// Every instance with the tag that is not gone (terminated).
-	list := "&Filter.1.Name=tag-key&Filter.1.Value.1=" + url.QueryEscape(tag) +
-		"&Filter.2.Name=instance-state-name"
+	var filter strings.Builder
+	filter.WriteString("&Filter.1.Name=tag-key&Filter.1.Value.1=" + url.QueryEscape(tag) +
+		"&Filter.2.Name=instance-state-name")
 	for i, state := range []string{"pending", "running", "stopping", "stopped", "shutting-down"} {
-		list += "&Filter.2.Value." + strconv.Itoa(i+1) + "=" + state
+		filter.WriteString("&Filter.2.Value." + strconv.Itoa(i+1) + "=" + state)
 	}
+	list := filter.String()
 	return newConfig(nil, &Listing{
 		Request: query("DescribeInstances", list),
 		Shape: Shape{Items: "reservationSet[].instancesSet", Fields: map[string]string{"id": "instanceId",
@@ -476,7 +479,7 @@ func awsEC2API(o map[string]any) (Config, error) {
 			StopRequest: query("StopInstances", "&InstanceId.1=${id}"),
 			SSH:         ptr(user + "@${ip}"), Tunnel: tunnel},
 	}, map[string]State{"pending": Starting, "running": Running, "stopping": Stopping, "stopped": Stopped,
-		"shutting-down": Stopping, "terminated": Stopped}, Making{}), nil
+		"shutting-down": Stopping, "terminated": Stopped}, &Making{}), nil
 }
 
 // gcpName is a Google Cloud project or zone name: lower-case letters, digits and dashes.
@@ -576,7 +579,7 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 			StopRequest:  &Request{Method: "POST", URL: instances + "/${id}/stop", Google: auth},
 			SSH:          ptr(user + "@${ip}"), Tunnel: tunnel},
 	}, map[string]State{"provisioning": Starting, "staging": Starting, "running": Running, "stopping": Stopping,
-		"suspending": Stopping, "terminated": Stopped, "stopped": Stopped, "suspended": Stopped}, Making{
+		"suspending": Stopping, "terminated": Stopped, "stopped": Stopped, "suspended": Stopped}, &Making{
 		CreateRequest: &Request{Method: "POST", URL: instances, Google: auth, Body: map[string]any{
 			"name":        "${name}",
 			"machineType": "zones/" + zone + "/machineTypes/${machineType}",

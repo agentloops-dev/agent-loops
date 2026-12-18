@@ -110,7 +110,7 @@ func noToken(t *testing.T, texts ...string) {
 func fakeDigitalOcean(t *testing.T) (*fakeAPI, string) {
 	f := &fakeAPI{states: map[string]string{"3164494": "off"}, header: "Authorization", expected: "Bearer " + token}
 	f.listing = func(states map[string]string) any {
-		var droplets []any
+		droplets := make([]any, 0, len(states))
 		for id, status := range states {
 			droplets = append(droplets, map[string]any{"id": json.Number(id), "name": "devbox-" + id, "status": status,
 				"networks": map[string]any{"v4": []any{
@@ -311,7 +311,7 @@ func fakeCodespaces(t *testing.T, repo string) (*fakeAPI, string) {
 	// Display names by codespace, as made from a repository (#1809); "psychic train" otherwise.
 	shown := map[string]string{}
 	f.listing = func(states map[string]string) any {
-		var all []any
+		all := make([]any, 0, len(states))
 		for name, state := range states {
 			display := shown[name]
 			if display == "" {
@@ -405,7 +405,7 @@ func TestCodespacesOfOneRepo(t *testing.T) {
 func TestCoderBuildsATransitionWithItsSessionToken(t *testing.T) {
 	f := &fakeAPI{states: map[string]string{"7c1b": "stopped"}, header: "Coder-Session-Token", expected: token}
 	f.listing = func(states map[string]string) any {
-		var all []any
+		all := make([]any, 0, len(states))
 		for id, state := range states {
 			all = append(all, map[string]any{"id": id, "name": "dev", "latest_build": map[string]any{"status": state}})
 		}
@@ -443,7 +443,7 @@ func TestCoderBuildsATransitionWithItsSessionToken(t *testing.T) {
 func TestARequestFormListsStartsAndStops(t *testing.T) {
 	f := &fakeAPI{states: map[string]string{"a b": "down"}, header: "X-Api-Key", expected: token}
 	f.listing = func(states map[string]string) any {
-		var all []any
+		all := make([]any, 0, len(states))
 		for id, state := range states {
 			all = append(all, map[string]any{"key": id, "status": state})
 		}
