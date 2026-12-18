@@ -208,6 +208,7 @@ Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/githubmcp/github.go
 Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/githubmcp/github.go
 Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
+Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
@@ -272,6 +273,7 @@ Go/internal/emailmcp/tools.go <-> Go/internal/googlechatmcp/tools.go
 Go/internal/emailmcp/tools.go <-> Go/internal/slackmcp/tools.go
 Go/internal/emailmcp/tools.go <-> Go/internal/whatsappmcp/tools.go
 Go/internal/forgejomcp/events.go <-> Go/internal/gitlabmcp/events.go
+Go/internal/forgejomcp/forgejo.go <-> Go/internal/githubmcp/github.go
 Go/internal/forgejomcp/forgejo.go <-> Go/internal/githubmcp/github.go
 Go/internal/forgejomcp/forgejo.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/forgejomcp/releases.go <-> Go/internal/githubmcp/releases.go
