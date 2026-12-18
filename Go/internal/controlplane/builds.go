@@ -245,8 +245,8 @@ func checkBuildsSync(sync wire.BuildsSync) (map[string][]citimings.Run, error) {
 			return nil, fail(invalidParams, "Send at most %d runs at a time.", mostBuildsRuns)
 		}
 		runs := make([]citimings.Run, 0, len(d.Runs))
-		for _, w := range d.Runs {
-			r := citimings.RunFromWire(w)
+		for i := range d.Runs {
+			r := citimings.RunFromWire(&d.Runs[i])
 			if r.Ref == "" || r.Attempt < 1 {
 				return nil, fail(invalidParams, "A run with no ref or attempt: %d.", r.ID)
 			}
@@ -326,7 +326,7 @@ func (m *Methods) buildsHistoryAll(ctx context.Context, params json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	a, err := citimings.ReadHistoryAsk(request)
+	a, err := citimings.ReadHistoryAsk(&request)
 	if err != nil {
 		return nil, fail(invalidParams, "builds/historyAll: %v.", err)
 	}
@@ -349,7 +349,8 @@ func (m *Methods) buildsHistoryAll(ctx context.Context, params json.RawMessage, 
 		out.FilledFrom = new(wire.DateOf(*kept.filledFrom))
 	}
 	runs := runsMadeBetween(kept.runs, a.From, a.To)
-	return citimings.History(out, a, runs, m.s.buildsChanges.of(a.Repo.String(), kept), nil), nil
+	citimings.History(&out, &a, runs, m.s.buildsChanges.of(a.Repo.String(), kept), nil)
+	return out, nil
 }
 
 // buildsRunAll is builds/runAll: one attempt of a run from the scope's copies, with the runs
@@ -378,7 +379,7 @@ func (m *Methods) buildsRunAll(ctx context.Context, params json.RawMessage, user
 		want = int(*request.Attempt)
 	}
 	out, ok, err := citimings.RunAnswer(attempts, want, func(run citimings.Run) ([]citimings.Run, error) {
-		from, to := citimings.NearFrom(run)
+		from, to := citimings.NearFrom(&run)
 		return runsMadeBetween(kept.runs, from, to), nil
 	})
 	if !ok {
