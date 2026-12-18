@@ -57,7 +57,7 @@ func Resolve(d wire.SkillDestination, personalHome, root string, realTrash bool,
 // ManagedEntry is the lock entry naming the skill in folder name, and its key. The CLI keys
 // by the skill's own name and folders it by sanitizeName, nearly always the same; where
 // they differ, the key whose folder this is counts.
-func (p Place) ManagedEntry(name string, lock *Lock) (string, Entry, bool) {
+func (p *Place) ManagedEntry(name string, lock *Lock) (string, Entry, bool) {
 	if e, ok := lock.Entry(name); ok {
 		return name, e, true
 	}

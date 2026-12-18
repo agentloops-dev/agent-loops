@@ -49,7 +49,7 @@ func EndpointsFrom(env func(string) string) Endpoints {
 }
 
 // IsLive is whether these are the real services, the only time gh may be used.
-func (e Endpoints) IsLive() bool { return e == Live }
+func (e *Endpoints) IsLive() bool { return *e == Live }
 
 var knownOwners = map[string]bool{"anthropics": true, "openai": true, "google": true, "google-gemini": true,
 	"github": true, "microsoft": true, "vercel": true, "vercel-labs": true, "apple": true, "expo": true,
@@ -97,7 +97,7 @@ type TreeEntry struct {
 // ErrRateLimited is the API's hourly limit spent.
 var ErrRateLimited = errors.New("rate limited")
 
-func (g GitHub) gh() GH {
+func (g *GitHub) gh() GH {
 	if g.Endpoints.IsLive() {
 		return g.GH
 	}
@@ -106,7 +106,7 @@ func (g GitHub) gh() GH {
 
 // Head is from info/refs?service=git-upload-pack; for a private repository, which refuses
 // that read, from the API through gh.
-func (g GitHub) Head(ctx context.Context, owner, repo string) (Head, error) {
+func (g *GitHub) Head(ctx context.Context, owner, repo string) (Head, error) {
 	u := g.Endpoints.Web + "/" + owner + "/" + repo + ".git/info/refs?service=git-upload-pack"
 	if b, err := g.get(ctx, u, false); err == nil {
 		if h, ok := ParseRefs(b); ok {
@@ -119,7 +119,7 @@ func (g GitHub) Head(ctx context.Context, owner, repo string) (Head, error) {
 	return Head{}, Unreachable(host(g.Endpoints.Web))
 }
 
-func (g GitHub) signedInHead(ctx context.Context, owner, repo string) (Head, bool) {
+func (g *GitHub) signedInHead(ctx context.Context, owner, repo string) (Head, bool) {
 	gh := g.gh()
 	if gh == nil {
 		return Head{}, false
@@ -181,7 +181,7 @@ func isSHA(s string) bool {
 }
 
 // Tree is every blob and folder in the repository at commit.
-func (g GitHub) Tree(ctx context.Context, owner, repo, commit string) ([]TreeEntry, error) {
+func (g *GitHub) Tree(ctx context.Context, owner, repo, commit string) ([]TreeEntry, error) {
 	var answer struct {
 		Tree []TreeEntry `json:"tree"`
 	}
@@ -203,7 +203,7 @@ func (g GitHub) Tree(ctx context.Context, owner, repo, commit string) ([]TreeEnt
 
 // Raw is one file at commit; for a repository whose head came through gh, its blob
 // through gh.
-func (g GitHub) Raw(ctx context.Context, owner, repo, commit, path, blob string, signedIn bool) ([]byte, error) {
+func (g *GitHub) Raw(ctx context.Context, owner, repo, commit, path, blob string, signedIn bool) ([]byte, error) {
 	if gh := g.gh(); signedIn && gh != nil && blob != "" {
 		b, err := gh(ctx, "repos/"+owner+"/"+repo+"/git/blobs/"+blob)
 		var answer struct {
@@ -224,7 +224,7 @@ func (g GitHub) Raw(ctx context.Context, owner, repo, commit, path, blob string,
 
 // CommitDate is when the skill's folder last changed, for "Taken at": only through gh,
 // since anonymously it would spend a second request of sixty.
-func (g GitHub) CommitDate(ctx context.Context, owner, repo, commit, folder string) *time.Time {
+func (g *GitHub) CommitDate(ctx context.Context, owner, repo, commit, folder string) *time.Time {
 	gh := g.gh()
 	if gh == nil {
 		return nil
@@ -250,7 +250,7 @@ func (g GitHub) CommitDate(ctx context.Context, owner, repo, commit, folder stri
 // TarballTree is the rate-limit fallback: the commit's tarball, unpacked into work, and its
 // tree read back off the files in the API's shape. Refused over 50 MB; links are listed as
 // 120000 so they are skipped where the API's would be.
-func (g GitHub) TarballTree(ctx context.Context, owner, repo, commit, work string) (string, []TreeEntry, error) {
+func (g *GitHub) TarballTree(ctx context.Context, owner, repo, commit, work string) (string, []TreeEntry, error) {
 	b, err := g.get(ctx, g.Endpoints.Codeload+"/"+owner+"/"+repo+"/tar.gz/"+commit, false)
 	if err != nil {
 		return "", nil, err
@@ -349,7 +349,7 @@ func untarEntry(r io.Reader, h *tar.Header, path string) error {
 	return nil
 }
 
-func (g GitHub) get(ctx context.Context, u string, api bool) ([]byte, error) {
+func (g *GitHub) get(ctx context.Context, u string, api bool) ([]byte, error) {
 	return get(ctx, g.Client, u, api)
 }
 
