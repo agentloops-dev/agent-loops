@@ -22,7 +22,7 @@ type Browse struct {
 	Limit                           int
 }
 
-func (s *Store) Browse(ctx context.Context, q Browse) ([]Record, string, error) {
+func (s *Store) Browse(ctx context.Context, q Browse) ([]Record, string, error) { //nolint:gocritic // exported API: changing it changes callers in other packages (#9349)
 	if err := checkTopic(q.Topic); err != nil {
 		return nil, "", err
 	}
@@ -58,7 +58,7 @@ func (s *Store) Browse(ctx context.Context, q Browse) ([]Record, string, error) 
 				return nil, "", err
 			}
 		}
-		if rec != nil && q.matches(*rec) {
+		if rec != nil && q.matches(rec) {
 			rows = append(rows, *rec)
 		}
 		if (len(rows) == limit || i+1 == end) && i+1 < len(ids) {
@@ -187,7 +187,7 @@ func (s *Store) reconcileProjects(ctx context.Context) error {
 	return nil
 }
 
-func (q Browse) matches(rec Record) bool {
+func (q *Browse) matches(rec *Record) bool {
 	if rec.Topic != q.Topic || rec.Deleted || rec.Updated.Before(q.Since) ||
 		q.Kind != "" && rec.Kind != q.Kind || !strings.Contains(strings.ToLower(rec.Name), strings.ToLower(q.Name)) {
 		return false

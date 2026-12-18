@@ -22,8 +22,8 @@ func searchIDs(t *testing.T, s *Store, q Search) []string {
 		t.Fatalf("search %+v: %v", q, err)
 	}
 	ids := make([]string, 0, len(hits))
-	for _, h := range hits {
-		ids = append(ids, h.Record.ID)
+	for i := range hits {
+		ids = append(ids, hits[i].Record.ID)
 	}
 	return ids
 }
@@ -31,11 +31,11 @@ func searchIDs(t *testing.T, s *Store, q Search) []string {
 func TestSearchFindsTheHeadsTextAndNameInOneProject(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Kind: "document", Author: "person:alex", Layers: doc("# Plan\nMove the walrus to the store.")})
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "notes", Name: "Walrus notes", Kind: "document", Author: "person:alex", Layers: doc("nothing here")})
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "build", Kind: "binary", Author: "person:alex",
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Kind: "document", Author: "person:alex", Layers: doc("# Plan\nMove the walrus to the store.")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "notes", Name: "Walrus notes", Kind: "document", Author: "person:alex", Layers: doc("nothing here")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "build", Kind: "binary", Author: "person:alex",
 		Layers: []Layer{{MediaType: "application/octet-stream", Title: "walrus.bin", Data: []byte("walrus")}}})
-	mustPut(t, s, Put{Topic: "other", ID: "elsewhere", Kind: "document", Author: "person:alex", Layers: doc("walrus")})
+	mustPut(t, s, &Put{Topic: "other", ID: "elsewhere", Kind: "document", Author: "person:alex", Layers: doc("walrus")})
 
 	// The name ranks first; binary bytes and another project are not searched.
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "walrus"}); !slices.Equal(got, []string{"notes", "plan"}) {
@@ -54,7 +54,7 @@ func TestSearchFindsTheHeadsTextAndNameInOneProject(t *testing.T) {
 
 	// A new head replaces the old text: the index follows each put.
 	rec, _ := s.Record(context.Background(), "agent-loops", "plan")
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Author: "session:a", Capture: "settled", Parents: []blobstore.Digest{rec.Head}, Layers: doc("# Plan\nThe otter went.")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Author: "session:a", Capture: "settled", Parents: []blobstore.Digest{rec.Head}, Layers: doc("# Plan\nThe otter went.")})
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "walrus store"}); len(got) != 0 {
 		t.Fatalf("old text: %v", got)
 	}
@@ -64,7 +64,7 @@ func TestSearchFindsTheHeadsTextAndNameInOneProject(t *testing.T) {
 
 	// A tombstone head has no text.
 	rec, _ = s.Record(context.Background(), "agent-loops", "plan")
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Tombstone: true, Parents: []blobstore.Digest{rec.Head}})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Tombstone: true, Parents: []blobstore.Digest{rec.Head}})
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "otter"}); len(got) != 0 {
 		t.Fatalf("tombstone: %v", got)
 	}
@@ -75,16 +75,16 @@ func TestSearchIndexIsBuiltAgainFromTheStore(t *testing.T) {
 	s, blobs, records := newStore(t)
 	clock := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return clock }
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Kind: "document", Author: "person:alex", Layers: doc("heron")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Kind: "document", Author: "person:alex", Layers: doc("heron")})
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "heron"}); !slices.Equal(got, []string{"plan"}) {
 		t.Fatalf("first build: %v", got)
 	}
 
 	// Another process writes the same store: this index has not seen it.
 	other := New(blobs, records, "v1/artifacts/")
-	mustPut(t, other, Put{Topic: "agent-loops", ID: "report", Kind: "document", Author: "person:alex", Layers: doc("heron count")})
+	mustPut(t, other, &Put{Topic: "agent-loops", ID: "report", Kind: "document", Author: "person:alex", Layers: doc("heron count")})
 	rec, _ := other.Record(context.Background(), "agent-loops", "plan")
-	mustPut(t, other, Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Parents: []blobstore.Digest{rec.Head}, Layers: doc("egret")})
+	mustPut(t, other, &Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Parents: []blobstore.Digest{rec.Head}, Layers: doc("egret")})
 	// A hit whose head moved is still answered as the store has it, and indexed again.
 	hits, err := s.Search(context.Background(), Search{Topic: "agent-loops", Text: "heron"})
 	if err != nil || len(hits) != 1 || hits[0].Record.Head == rec.Head {
@@ -104,7 +104,7 @@ func TestSearchIsBounded(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	long := strings.Repeat("filler ", MaxIndexedText/7) + "needle"
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "long", Kind: "document", Author: "person:alex", Layers: doc(long)})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "long", Kind: "document", Author: "person:alex", Layers: doc(long)})
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "needle"}); len(got) != 0 {
 		t.Fatalf("past the per-artifact bound: %v", got)
 	}
@@ -128,7 +128,7 @@ func TestIndexHoldsItsBoundsUnderConcurrentCommits(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 16 {
 		wg.Go(func() {
-			if err := idx.commit(Record{ID: fmt.Sprintf("a%d", i), Versions: 1}, indexDoc{Topic: "t", Name: "n", Text: text}); err != nil {
+			if err := idx.commit(&Record{ID: fmt.Sprintf("a%d", i), Versions: 1}, &indexDoc{Topic: "t", Name: "n", Text: text}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -146,17 +146,17 @@ func TestIndexHoldsItsBoundsUnderConcurrentCommits(t *testing.T) {
 	for i := len(idx.docs); i < MaxIndexed; i++ {
 		idx.docs[fmt.Sprintf("x%d", i)] = indexed{}
 	}
-	if err := idx.commit(Record{ID: "new", Versions: 1}, indexDoc{Topic: "t", Name: "n"}); err != nil || len(idx.docs) != MaxIndexed {
+	if err := idx.commit(&Record{ID: "new", Versions: 1}, &indexDoc{Topic: "t", Name: "n"}); err != nil || len(idx.docs) != MaxIndexed {
 		t.Fatalf("count: %d %v", len(idx.docs), err)
 	}
 	if _, ok := idx.docs["new"]; ok {
 		t.Fatal("indexed past MaxIndexed")
 	}
-	if err := idx.commit(Record{ID: "a0", Head: "sha256:x", Versions: 2}, indexDoc{Topic: "t", Name: "n"}); err != nil || idx.docs["a0"].head != "sha256:x" {
+	if err := idx.commit(&Record{ID: "a0", Head: "sha256:x", Versions: 2}, &indexDoc{Topic: "t", Name: "n"}); err != nil || idx.docs["a0"].head != "sha256:x" {
 		t.Fatalf("update: %+v %v", idx.docs["a0"], err)
 	}
 	// An older record, read before that put, does not replace it.
-	if err := idx.commit(Record{ID: "a0", Head: "sha256:old", Versions: 1}, indexDoc{Topic: "t", Name: "n"}); err != nil || idx.docs["a0"].head != "sha256:x" {
+	if err := idx.commit(&Record{ID: "a0", Head: "sha256:old", Versions: 1}, &indexDoc{Topic: "t", Name: "n"}); err != nil || idx.docs["a0"].head != "sha256:x" {
 		t.Fatalf("older: %+v %v", idx.docs["a0"], err)
 	}
 }
@@ -179,7 +179,7 @@ func TestPutsDuringABuildAreIndexedWhenItEnds(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	ctx := context.Background()
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Kind: "document", Author: "person:alex", Layers: doc("heron")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Kind: "document", Author: "person:alex", Layers: doc("heron")})
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "heron"}); !slices.Equal(got, []string{"plan"}) {
 		t.Fatalf("first: %v", got)
 	}
@@ -191,7 +191,7 @@ func TestPutsDuringABuildAreIndexedWhenItEnds(t *testing.T) {
 	s.pending = map[string]bool{}
 	s.indexState.Unlock()
 	rec, _ := s.Record(ctx, "agent-loops", "plan")
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Parents: []blobstore.Digest{rec.Head}, Layers: doc("egret")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Parents: []blobstore.Digest{rec.Head}, Layers: doc("egret")})
 	s.indexState.Lock()
 	noted := s.pending["plan"]
 	s.pending = nil
@@ -205,7 +205,7 @@ func TestPutsDuringABuildAreIndexedWhenItEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.reindexInto(ctx, idx, rec); err != nil {
+	if err := s.reindexInto(ctx, idx, &rec); err != nil {
 		t.Fatal(err)
 	}
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "egret"}); !slices.Equal(got, []string{"plan"}) {
@@ -223,7 +223,7 @@ func TestPutsDuringABuildAreIndexedWhenItEnds(t *testing.T) {
 	}
 	s.indexState.Unlock()
 	rec, _ = s.Record(ctx, "agent-loops", "plan")
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Parents: []blobstore.Digest{rec.Head}, Layers: doc("ibis")})
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan", Author: "person:alex", Parents: []blobstore.Digest{rec.Head}, Layers: doc("ibis")})
 	s.indexState.Lock()
 	lost, size := s.pendingLost, len(s.pending)
 	s.indexState.Unlock()
@@ -242,11 +242,11 @@ func TestSearchFiltersByLabelBeforeThePageIsCut(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	for i := range 60 {
-		mustPut(t, s, Put{Topic: "agent-loops", ID: fmt.Sprintf("a%02d", i), Kind: "document", Author: "person:alex", Layers: doc("kestrel")})
+		mustPut(t, s, &Put{Topic: "agent-loops", ID: fmt.Sprintf("a%02d", i), Kind: "document", Author: "person:alex", Layers: doc("kestrel")})
 	}
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "z-rare", Kind: "document", Author: "person:alex",
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "z-rare", Kind: "document", Author: "person:alex",
 		Labels: map[string]string{"release": "1.0"}, Layers: doc("kestrel")})
-	mustPut(t, s, Put{Topic: "other", ID: "z-other", Kind: "document", Author: "person:alex",
+	mustPut(t, s, &Put{Topic: "other", ID: "z-other", Kind: "document", Author: "person:alex",
 		Labels: map[string]string{"release": "1.0"}, Layers: doc("kestrel")})
 
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel"}); len(got) != DefaultSearchLimit || slices.Contains(got, "z-rare") {
@@ -264,7 +264,7 @@ func TestSearchFiltersByLabelBeforeThePageIsCut(t *testing.T) {
 
 	// The index follows a put that takes the label off.
 	rec, _ := s.Record(context.Background(), "agent-loops", "z-rare")
-	mustPut(t, s, Put{Topic: "agent-loops", ID: "z-rare", Author: "person:alex", Labels: map[string]string{},
+	mustPut(t, s, &Put{Topic: "agent-loops", ID: "z-rare", Author: "person:alex", Labels: map[string]string{},
 		Parents: []blobstore.Digest{rec.Head}, Layers: doc("kestrel")})
 	if got := searchIDs(t, s, Search{Topic: "agent-loops", Text: "kestrel", Label: "release"}); len(got) != 0 {
 		t.Fatalf("label taken off: %v", got)
