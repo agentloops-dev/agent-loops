@@ -255,7 +255,7 @@ func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureB
 			}
 			earlier[id] = old
 		}
-		got, err := citimings.FromAzureDevOps(b, raw, earlier, ref, onDefault, onTag)
+		got, err := citimings.FromAzureDevOps(&b, raw, earlier, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", a.h.repo.path, err)
 			continue

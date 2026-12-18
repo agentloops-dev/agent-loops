@@ -183,7 +183,7 @@ func (d *Daemon) ciKeepPipelinesBitbucket(ctx context.Context, h ciRepoHere, def
 			}
 		}
 		page := fmt.Sprintf("https://%s/%s/pipelines/results/%d", bitbucketmcp.Host, h.repo.path, p.BuildNumber)
-		got, err := citimings.FromBitbucket(p, pages, ref, page, onDefault)
+		got, err := citimings.FromBitbucket(&p, pages, ref, page, onDefault)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue

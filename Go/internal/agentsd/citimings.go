@@ -541,7 +541,7 @@ func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, 
 			}
 		}
 		all, _ := json.Marshal(jobs)
-		got, err := citimings.FromGitLab(p, all, ref, onDefault, onTag)
+		got, err := citimings.FromGitLab(&p, all, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue
@@ -584,7 +584,7 @@ func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs 
 		if err != nil {
 			return added, err
 		}
-		got, err := citimings.FromGitHub(r, raw, ref, onDefault, onTag)
+		got, err := citimings.FromGitHub(&r, raw, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue
@@ -803,7 +803,7 @@ func (d *Daemon) registerBuilds() {
 }
 
 func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory, error) {
-	a, err := citimings.ReadHistoryAsk(r)
+	a, err := citimings.ReadHistoryAsk(&r)
 	if err != nil {
 		return wire.BuildsHistory{}, Invalid("builds/history: %v", err)
 	}
@@ -826,9 +826,10 @@ func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory,
 		return out, err
 	}
 	// A change point says when this machine sent its ci.slowed (#5200).
-	return citimings.History(out, a, runs, changes, func(c citimings.Change, w *wire.BuildsChange) {
+	citimings.History(&out, &a, runs, changes, func(c citimings.Change, w *wire.BuildsChange) {
 		w.SlowedSent = d.ciSlowedSentAt(a.Repo, c)
-	}), nil
+	})
+	return out, nil
 }
 
 // wireMeta is the repository's default branch, last read and backfill reach, as the wire says
@@ -860,7 +861,7 @@ func (d *Daemon) buildsRun(r wire.BuildsRunRequest) (wire.BuildsRunAnswer, error
 		want = int(*r.Attempt)
 	}
 	out, ok, err := citimings.RunAnswer(attempts, want, func(run citimings.Run) ([]citimings.Run, error) {
-		from, to := citimings.NearFrom(run)
+		from, to := citimings.NearFrom(&run)
 		return d.ciTimings().Runs(repo, from, to)
 	})
 	if !ok {

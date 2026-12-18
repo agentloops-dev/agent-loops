@@ -35,7 +35,7 @@ func buildsDay(runs ...citimings.Run) wire.BuildsSyncDay {
 	d := wire.BuildsSyncDay{Day: citimings.DayOf(runs[0].MadeAt())}
 	for i := range runs {
 		r := &runs[i]
-		d.Runs = append(d.Runs, citimings.RunToWire(*r))
+		d.Runs = append(d.Runs, citimings.RunToWire(r))
 	}
 	return d
 }
@@ -130,7 +130,7 @@ func TestBuildsCopyAnswersOverEveryMachine(t *testing.T) {
 
 	// What is refused: a run on another day than its own, and a repository outside the store.
 	for _, bad := range []wire.BuildsSync{
-		{Repo: repo, Days: []wire.BuildsSyncDay{{Day: citimings.DayOf(yesterday), Runs: []wire.BuildsRun{citimings.RunToWire(two)}}}},
+		{Repo: repo, Days: []wire.BuildsSyncDay{{Day: citimings.DayOf(yesterday), Runs: []wire.BuildsRun{citimings.RunToWire(&two)}}}},
 		{Repo: "github:../etc", Days: []wire.BuildsSyncDay{}},
 		{Repo: repo, Days: []wire.BuildsSyncDay{{Day: "13 Nov", Runs: []wire.BuildsRun{}}}},
 	} {
