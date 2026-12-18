@@ -26,11 +26,7 @@ type PR struct {
 }
 
 func (p *PR) json() map[string]any {
-	j := map[string]any{"number": p.Number, "title": p.Title, "branch": p.Branch, "url": p.URL}
-	if len(p.Fixes) > 0 {
-		j["fixes"] = p.Fixes
-	}
-	return j
+	return mcpevents.PRJSON(p.Number, p.Title, p.Branch, p.URL, p.Fixes)
 }
 
 // closingPattern is the words that close a work item when the pull request merges, then the
