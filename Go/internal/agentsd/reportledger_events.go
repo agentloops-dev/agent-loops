@@ -26,7 +26,7 @@ func blankCounts() *wire.ReportCounts {
 	return &wire.ReportCounts{WaitBuckets: make([]int64, len(waitBounds)+1)}
 }
 
-func addCounts(r *wire.ReportCounts, o wire.ReportCounts) {
+func addCounts(r *wire.ReportCounts, o *wire.ReportCounts) {
 	r.Sessions += o.Sessions
 	r.FailedSessions += o.FailedSessions
 	r.WorkflowRuns += o.WorkflowRuns
@@ -67,7 +67,7 @@ type prPayload struct {
 }
 
 // eventFolder is an event's folder as the reports name it: its folder's name.
-func eventFolder(e wire.Event) string {
+func eventFolder(e *wire.Event) string {
 	if e.Scope.Folder == nil {
 		return ""
 	}
@@ -79,7 +79,7 @@ func eventFolder(e wire.Event) string {
 }
 
 // eventProject is the project of an event's folder, or "" (#9460).
-func eventProject(e wire.Event) string {
+func eventProject(e *wire.Event) string {
 	if e.Scope.Folder == nil {
 		return ""
 	}
@@ -167,7 +167,7 @@ func (d *Daemon) reportEventAddOfAgent(e wire.Event) reportEventAdd {
 			c.WorkflowFailures = 1
 		}
 	}
-	return reportEventAdd{eventFolder(e), e.Details["runtime"], workflow, utcHour(e.At.Time()), c, eventProject(e)}
+	return reportEventAdd{eventFolder(&e), e.Details["runtime"], workflow, utcHour(e.At.Time()), c, eventProject(&e)}
 }
 
 // reportEventAddOfWorkflowRan is the counts of a workflow.ran event.
@@ -178,7 +178,7 @@ func (d *Daemon) reportEventAddOfWorkflowRan(e wire.Event) reportEventAdd {
 	if a := d.Store.Agent(wire.UUID(e.Details["agent"])); a != nil {
 		runtime = a.RuntimeID
 	}
-	return reportEventAdd{eventFolder(e), runtime, e.Details["workflow"], utcHour(e.At.Time()), c, eventProject(e)}
+	return reportEventAdd{eventFolder(&e), runtime, e.Details["workflow"], utcHour(e.At.Time()), c, eventProject(&e)}
 }
 
 // reportEventAddOfPR is the counts of a pr.opened or pr.merged event, when its branch is an

@@ -170,7 +170,7 @@ func (d *Daemon) readViewCount(ctx context.Context, folder string, v wire.ViewPi
 		return nil, nil, viewRefused(problem.words(v.Server))
 	}
 	var result json.RawMessage
-	err = withViewSession(ctx, s, func(m *viewSession) error {
+	err = withViewSession(ctx, &s, func(m *viewSession) error {
 		var err error
 		arguments := json.RawMessage("{}")
 		if len(v.Arguments) > 0 && string(v.Arguments) != "null" {

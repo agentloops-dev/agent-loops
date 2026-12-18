@@ -282,7 +282,7 @@ func (d *Daemon) writeAttentionIfMoved() {
 }
 
 // line is ToolCall.line: its own description where it gives one, else its title.
-func line(tc wire.ToolCall) string {
+func line(tc *wire.ToolCall) string {
 	var in struct {
 		Description *string `json:"description"`
 	}
@@ -330,7 +330,7 @@ func truncating(h wire.Headline) wire.Headline {
 
 // permissionAnswers is QuickAnswer.answers(for:) for a card: its options, when there are
 // at most four.
-func permissionAnswers(r wire.PermissionRequest) []wire.QuickAnswer {
+func permissionAnswers(r *wire.PermissionRequest) []wire.QuickAnswer {
 	if len(r.Options) == 0 || len(r.Options) > mostQuickAnswer {
 		return nil
 	}
@@ -344,7 +344,7 @@ func permissionAnswers(r wire.PermissionRequest) []wire.QuickAnswer {
 
 // secretUseWanted is a secret use's line on its banner: the secret's name, never its
 // value, and where the value goes.
-func secretUseWanted(u wire.RequestSecretUse) string {
+func secretUseWanted(u *wire.RequestSecretUse) string {
 	if u.Use == wire.SecretUseCi {
 		return "Wants to use " + u.Name + " as a CI secret in " + u.Place
 	}
@@ -371,7 +371,7 @@ func secretUseWanted(u wire.RequestSecretUse) string {
 
 // secretUseAnswers is NeedRequest.SecretUse.actions: the row's answers, as the banner's
 // buttons. A session's own secret has no Always Approve: it is the same as for this session.
-func secretUseAnswers(u wire.RequestSecretUse) []wire.QuickAnswer {
+func secretUseAnswers(u *wire.RequestSecretUse) []wire.QuickAnswer {
 	if personChange(u.Use) || u.Use == wire.SecretUsePairing {
 		return []wire.QuickAnswer{{Kind: wire.QuickAnswerKindChoice, ID: secretUseOnce, Title: "Approve"},
 			{Kind: wire.QuickAnswerKindChoice, ID: secretUseDeny, Title: "Deny", IsDestructive: true}}
@@ -500,7 +500,7 @@ func (c *needsCollector) addAgentNeedsLocked() {
 		p := &list[i]
 		if a := d.Store.Agent(p.AgentID); a != nil && !c.archived[folderPath(a)] {
 			id := p.ID
-			c.addLocked(wire.NeedID{Permission: &id}, a, wire.NeedKindPermission, "Wants to "+line(p.ToolCall), permissionAnswers(*p))
+			c.addLocked(wire.NeedID{Permission: &id}, a, wire.NeedKindPermission, "Wants to "+line(&p.ToolCall), permissionAnswers(p))
 		}
 	}
 	for _, e := range d.pendingElicitations() {
@@ -543,7 +543,7 @@ func (c *needsCollector) addGuardedChangesLocked() {
 				}
 			}
 			c.found = append(c.found, wire.Need{ID: id, AgentID: g.AskedIn, Folder: fileURL(folder, true), Kind: wire.NeedKindGuardedChange,
-				RaisedAt: raised, Headline: truncating(wire.Headline{H1: filepath.Base(folder), H2: title, H3: guardedHeadline(g)})})
+				RaisedAt: raised, Headline: truncating(wire.Headline{H1: filepath.Base(folder), H2: title, H3: guardedHeadline(&g)})})
 		}
 	}
 }
@@ -561,7 +561,7 @@ func (c *needsCollector) addSecretUsesLocked() {
 			id := wire.NeedID{Request: &r.ID}
 			raised := c.seenLocked(id)
 			c.found = append(c.found, wire.Need{ID: id, Folder: wire.URL(r.Folder), Kind: wire.NeedKindRequest, RaisedAt: raised,
-				Headline: truncating(wire.Headline{H1: "Terminal", H2: u.Place, H3: secretUseWanted(*u), Answers: secretUseAnswers(*u)})})
+				Headline: truncating(wire.Headline{H1: "Terminal", H2: u.Place, H3: secretUseWanted(u), Answers: secretUseAnswers(u)})})
 			continue
 		}
 		if u == nil || r.AskedBy == nil {
@@ -569,7 +569,7 @@ func (c *needsCollector) addSecretUsesLocked() {
 		}
 		if a := d.Store.Agent(*r.AskedBy); a != nil && !c.archived[folderPath(a)] {
 			id := r.ID
-			c.addLocked(wire.NeedID{Request: &id}, a, wire.NeedKindRequest, secretUseWanted(*u), secretUseAnswers(*u))
+			c.addLocked(wire.NeedID{Request: &id}, a, wire.NeedKindRequest, secretUseWanted(u), secretUseAnswers(u))
 		}
 	}
 }

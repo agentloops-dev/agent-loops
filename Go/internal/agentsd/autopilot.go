@@ -50,7 +50,7 @@ func (d *Daemon) openAutopilot() *store.JSONFile[autopilotRecord] {
 }
 
 // autopilotModeOf is the folder's mode: absent is off.
-func autopilotModeOf(p wire.Folder) wire.AutopilotMode {
+func autopilotModeOf(p *wire.Folder) wire.AutopilotMode {
 	if p.Autopilot == nil {
 		return wire.AutopilotModeOff
 	}
@@ -66,7 +66,7 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 	p, i, _ := d.folderRecord(folder)
 	st := wire.AutopilotStatus{Mode: wire.AutopilotModeOff, Rows: []wire.AutopilotRow{}}
 	if i >= 0 {
-		st.Mode = autopilotModeOf(p)
+		st.Mode = autopilotModeOf(&p)
 	}
 	if st.Mode == wire.AutopilotModeOff {
 		return st, nil

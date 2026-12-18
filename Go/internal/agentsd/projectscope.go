@@ -93,7 +93,7 @@ func (d *Daemon) elsewhereNamed(caller *wire.Agent, value string) (*startedThere
 	for i := range sessions {
 		s := &sessions[i]
 		if strings.EqualFold(string(s.Session.ID), value) {
-			return projectRecord(caller.ID, *s), ""
+			return projectRecord(caller.ID, s), ""
 		}
 		if s.Session.Title != nil && *s.Session.Title == value {
 			titled = append(titled, *s)
@@ -103,7 +103,7 @@ func (d *Daemon) elsewhereNamed(caller *wire.Agent, value string) (*startedThere
 	case 0:
 		return nil, ""
 	case 1:
-		return projectRecord(caller.ID, titled[0]), ""
+		return projectRecord(caller.ID, &titled[0]), ""
 	}
 	var matches []string
 	for _, s := range titled { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
@@ -113,7 +113,7 @@ func (d *Daemon) elsewhereNamed(caller *wire.Agent, value string) (*startedThere
 }
 
 // projectRecord is a session of the project on another machine as a record of elsewhere.go.
-func projectRecord(caller wire.UUID, s wire.ProjectSession) *startedThere {
+func projectRecord(caller wire.UUID, s *wire.ProjectSession) *startedThere {
 	title := "Untitled"
 	if s.Session.Title != nil {
 		title = *s.Session.Title

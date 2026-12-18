@@ -138,7 +138,7 @@ func (d *Daemon) noteSecretRead(e wire.Event) {
 
 // accountLastOp is an account's newest operation in the record ops: its own, or a read of its
 // secret or card.
-func accountLastOp(ops map[string]wire.AccountLastOp, a wire.OutsideAccount) *wire.AccountLastOp {
+func accountLastOp(ops map[string]wire.AccountLastOp, a *wire.OutsideAccount) *wire.AccountLastOp {
 	var newest *wire.AccountLastOp
 	if op, ok := ops[accountOpRecordKey(a.Service, a.Address)]; ok {
 		newest = &op

@@ -26,39 +26,39 @@ func TestAToolCallIsReadByItsShape(t *testing.T) {
 	t.Parallel()
 
 	servers := []string{"ci", "ci-board", "github"}
-	exact := shapeCandidates(wire.ToolCall{Title: "x", RawInput: json.RawMessage(`{"server":"ci","tool":"board","arguments":{"n":1}}`)}, servers)
+	exact := shapeCandidates(&wire.ToolCall{Title: "x", RawInput: json.RawMessage(`{"server":"ci","tool":"board","arguments":{"n":1}}`)}, servers)
 	if len(exact) != 1 || exact[0].server != "ci" || exact[0].tool != "board" || !exact[0].exact || string(exact[0].arguments) != `{"n":1}` {
 		t.Fatalf("%+v", exact)
 	}
-	if got := shapeCandidates(wire.ToolCall{RawInput: json.RawMessage(`{"server":"other","tool":"board"}`)}, servers); got != nil {
+	if got := shapeCandidates(&wire.ToolCall{RawInput: json.RawMessage(`{"server":"other","tool":"board"}`)}, servers); got != nil {
 		t.Fatalf("an unknown server was read: %+v", got)
 	}
-	named := shapeCandidates(wire.ToolCall{Title: "mcp__ci-board__show"}, servers)
+	named := shapeCandidates(&wire.ToolCall{Title: "mcp__ci-board__show"}, servers)
 	if len(named) != 1 || named[0].server != "ci-board" || named[0].tool != "show" || !named[0].exact {
 		t.Fatalf("%+v", named)
 	}
 	// A joined title: the longest server first, and not trusted until it is answered.
-	joined := shapeCandidates(wire.ToolCall{Title: "ci-board-show"}, servers)
+	joined := shapeCandidates(&wire.ToolCall{Title: "ci-board-show"}, servers)
 	if len(joined) != 2 || joined[0].server != "ci-board" || joined[1].server != "ci" || joined[0].exact {
 		t.Fatalf("%+v", joined)
 	}
 
-	if _, ok := shapeResultOf(wire.ToolCall{Status: ptr("in_progress")}); ok {
+	if _, ok := shapeResultOf(&wire.ToolCall{Status: ptr("in_progress")}); ok {
 		t.Fatal("a running call has a result")
 	}
-	whole, _ := shapeResultOf(wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`{"result":{"content":[],"structuredContent":{"a":1}}}`)})
+	whole, _ := shapeResultOf(&wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`{"result":{"content":[],"structuredContent":{"a":1}}}`)})
 	if !whole.drawable || string(whole.value) != `{"content":[],"structuredContent":{"a":1}}` {
 		t.Fatalf("%+v", whole)
 	}
-	text, _ := shapeResultOf(wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"{\"a\":1}"`)})
+	text, _ := shapeResultOf(&wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"{\"a\":1}"`)})
 	if !text.drawable || !strings.Contains(string(text.value), `"structuredContent":{"a":1}`) {
 		t.Fatalf("%s", text.value)
 	}
-	plain, _ := shapeResultOf(wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"just words"`)})
+	plain, _ := shapeResultOf(&wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"just words"`)})
 	if plain.drawable {
 		t.Fatalf("text alone is drawable: %s", plain.value)
 	}
-	failed, _ := shapeResultOf(wire.ToolCall{Status: ptr("failed")})
+	failed, _ := shapeResultOf(&wire.ToolCall{Status: ptr("failed")})
 	if failed.drawable || !strings.Contains(string(failed.value), `"isError":true`) {
 		t.Fatalf("%s", failed.value)
 	}

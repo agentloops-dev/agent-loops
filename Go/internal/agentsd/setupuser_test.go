@@ -258,7 +258,7 @@ func TestPulledSetupScriptRunsOnceWhenAcknowledgementIsLost(t *testing.T) {
 	approval := approvalOf(t, phone, state, "setup", machinelock.ScopeOf("h-1"), 1, text)
 	delivery, err := machinelock.SignSetupDelivery(peer, wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
 	must(t, err)
-	id := setupApprovalID(approval)
+	id := setupApprovalID(&approval)
 	acknowledgements := 0
 	ask := func(_ context.Context, method string, params any) (json.RawMessage, error) {
 		p := params.(wire.MachineSetupScriptRead)

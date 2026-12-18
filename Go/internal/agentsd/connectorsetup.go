@@ -879,7 +879,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 		d.setupMu.Unlock()
 	}
 
-	out := connectorSetupHead(folder, &f, conn, connected, usable, rec)
+	out := connectorSetupHead(folder, &f, &conn, connected, usable, rec)
 	out.Slots = append(out.Slots, connectorSetupForgeSlots(sources, skipped, rec)...)
 	if id, tools, known := d.folderProject(folder); id != "" {
 		out.Project = &id
@@ -902,7 +902,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 
 // connectorSetupHead is a connector setup with its forge, repository and connection,
 // and no slots yet.
-func connectorSetupHead(folder string, f *forge, conn connections.Connection, connected, usable bool, rec *setupRecord) wire.ConnectorSetup {
+func connectorSetupHead(folder string, f *forge, conn *connections.Connection, connected, usable bool, rec *setupRecord) wire.ConnectorSetup {
 	out := wire.ConnectorSetup{Folder: folder, Slots: []wire.ConnectorSlot{}, Forge: &f.provider, Site: &f.site}
 	if f.provider == wire.ConnectionProviderGithub {
 		install := connections.GitHubInstallURL
@@ -914,7 +914,7 @@ func connectorSetupHead(folder string, f *forge, conn connections.Connection, co
 		out.RepositoryURL = &page
 	}
 	if connected {
-		w := wireConnection(conn)
+		w := wireConnection(*conn)
 		out.Connection = &w
 		if usable && f.repo != "" {
 			out.Installed, out.Repositories = rec.Installed, rec.Repositories
@@ -1351,7 +1351,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 	list := d.workflowSummaries(folder)
 	for i := range list {
 		w := &list[i]
-		if w.IsArchived || !hearsAny(w.Workflow, server, ev.Names) {
+		if w.IsArchived || !hearsAny(&w.Workflow, server, ev.Names) {
 			continue
 		}
 		ev.Workflows = append(ev.Workflows, wire.ConnectorWorkflow{ID: w.Workflow.WorkflowID, Name: w.Workflow.Name})
@@ -1361,7 +1361,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 
 // hearsAny is whether one of the workflow's server-event triggers hears one of names from
 // server ("" for any).
-func hearsAny(w wire.Workflow, server string, names []string) bool {
+func hearsAny(w *wire.Workflow, server string, names []string) bool {
 	for _, t := range w.Triggers {
 		mt, ok := serverTrigger(t)
 		if !ok || (server != "" && !mt.hears(server)) {

@@ -19,7 +19,7 @@ type nextKey struct {
 	ref                  string
 }
 
-func makeNextKey(item wire.ForgeItem, st lineage.Store) nextKey {
+func makeNextKey(item *wire.ForgeItem, st lineage.Store) nextKey {
 	hold, priority, created := onHold(item), item.Priority, item.CreatedAt
 	var size int
 	if s, ok := st.Snapshot(item.Node.Ref); ok {
@@ -28,7 +28,7 @@ func makeNextKey(item wire.ForgeItem, st lineage.Store) nextKey {
 	} else {
 		size = sizeRank(item)
 	}
-	return nextKey{boolRank(hold), standingRank(wire.ForgeItem{Priority: priority}), size, created,
+	return nextKey{boolRank(hold), standingRank(&wire.ForgeItem{Priority: priority}), size, created,
 		refNumber(item.Node.Ref), item.Node.Ref}
 }
 
@@ -61,7 +61,7 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 		item := &items[i]
 		node := st.Canon(item.Node)
 		if nodes[node] == nil {
-			v := &nextVertex{item: *item, key: makeNextKey(*item, st), readyRank: -1}
+			v := &nextVertex{item: *item, key: makeNextKey(item, st), readyRank: -1}
 			nodes[node] = v
 			vertices = append(vertices, v)
 		}

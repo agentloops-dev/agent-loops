@@ -779,9 +779,9 @@ func TestARollupRowCarriesLimitTokens(t *testing.T) {
 	t.Parallel()
 
 	var r wire.UsageRollupRow
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(4))})
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(6))})
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(4))})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(6))})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5})
 	if r.LimitTokens == nil || *r.LimitTokens != 10 {
 		t.Fatalf("%+v", r.LimitTokens)
 	}

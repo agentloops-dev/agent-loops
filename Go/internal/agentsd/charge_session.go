@@ -23,7 +23,7 @@ func (d *Daemon) promptChargeRefs(prompt string, labels []string) []wire.Session
 		if !ok || node.Kind != lineage.KindIssue {
 			continue
 		}
-		for _, ref := range forgeWorkRefs(wire.ForgeItem{Node: node, URL: &raw}) {
+		for _, ref := range forgeWorkRefs(&wire.ForgeItem{Node: node, URL: &raw}) {
 			if ref, err := normalizedRef(ref); err == nil {
 				return []wire.SessionRefInput{ref}
 			}
@@ -76,7 +76,7 @@ func (d *Daemon) canCharge(a *wire.Agent) bool {
 		}
 	}
 	for i := range a.WorksOn {
-		node := refNode(a.WorksOn[i].Ref)
+		node := refNode(&a.WorksOn[i].Ref)
 		if len(d.chargeIssues(node)) > 0 {
 			return false
 		}
@@ -174,7 +174,7 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 			if c == nil || c.Method != wire.ChargeMethodUnassigned || c.Node == nil || *c.Node != session || c.Adjustment != nil {
 				continue
 			}
-			if !addChargeCorrection(rows, row, a, regular, most) {
+			if !addChargeCorrection(rows, &row, a, regular, most) {
 				continue
 			}
 			f.Seq++
@@ -187,7 +187,7 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 
 // Check room for both rows before adding either. This keeps the period total
 // intact and leaves the original row in place.
-func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRollupRow,
+func addChargeCorrection(rows map[string]wire.UsageRollupRow, row *wire.UsageRollupRow,
 	a *wire.ChargeAssignment, regular, most int) bool {
 	debit := *row.Charge
 	debit.Adjustment = new(true)
@@ -213,11 +213,11 @@ func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRoll
 	if len(cost) == 0 {
 		return false
 	}
-	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
+	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, &wire.UsageRollupRow{
 		Charge: &debit, Cost: cost, EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, -1),
 		Project: row.Project,
 	}, regular, most)
-	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
+	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, &wire.UsageRollupRow{
 		Charge: &credit, Cost: remainingCharge(row.Cost, previous.Cost, 1),
 		EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, 1),
 		Project:       row.Project,

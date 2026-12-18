@@ -152,7 +152,7 @@ func (d *Daemon) registerBrowserWatch() {
 		if err != nil {
 			return wire.BrowserInputResult{}, err
 		}
-		said, err := cast.Input(browserInput(r))
+		said, err := cast.Input(browserInput(&r))
 		return wire.BrowserInputResult{Editing: said.Editing, Copied: said.Copied}, err
 	})
 	On(d, wire.CallBrowserNavigate, func(ctx context.Context, c *Client, r wire.BrowserNavigateRequest) (wire.Empty, error) {
@@ -161,7 +161,7 @@ func (d *Daemon) registerBrowserWatch() {
 }
 
 // browserInput is the wire's input as the browser package takes it.
-func browserInput(r wire.BrowserInputRequest) browser.Input {
+func browserInput(r *wire.BrowserInputRequest) browser.Input {
 	in := browser.Input{Kind: string(r.Kind)}
 	str := func(p *string) string {
 		if p == nil {

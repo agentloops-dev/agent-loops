@@ -332,7 +332,7 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 		return wire.SetupScript{}, Invalid("The approval of %s cannot be taken: %v", file, err)
 	}
 	a := approved.Scripts[p.Script]
-	if !taken && keptAlready(a, r, now.hash(), state) {
+	if !taken && keptAlready(a, &r, now.hash(), state) {
 		// The same approval again, as each try of a Send Set-up that waits gives (#7547): the
 		// file is not written again.
 		return scriptState(p.Script, now, approved, state), nil
@@ -375,11 +375,11 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 
 // keptAlready says that a keeps r as it is, for the text hash, and only approvals of the lock held
 // now: taking r again changes nothing.
-func keptAlready(a approvedScript, r wire.LockRecord, hash string, state *machinelock.State) bool {
-	if machinelock.Removed(r) || a.Hash != hash {
+func keptAlready(a approvedScript, r *wire.LockRecord, hash string, state *machinelock.State) bool {
+	if machinelock.Removed(*r) || a.Hash != hash {
 		return false
 	}
-	if had, ok := a.Approvals[r.Scope]; !ok || !reflect.DeepEqual(had, r) {
+	if had, ok := a.Approvals[r.Scope]; !ok || !reflect.DeepEqual(had, *r) {
 		return false
 	}
 	for _, had := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer

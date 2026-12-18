@@ -143,7 +143,7 @@ func (d *Daemon) secretList(agent wire.UUID) ([]secretListLine, error) {
 		// A name here that the person has too says the person's setting as well (#8298):
 		// the line for the copy here is the only one, and runtime set-up reads the same.
 		s, held := f.Secrets[n]
-		l := secretListLine{Name: n, Description: local[n], NeedsApproval: secretAsks(n, s, held, mark, unread), HereToo: true}
+		l := secretListLine{Name: n, Description: local[n], NeedsApproval: secretAsks(n, &s, held, &mark, unread), HereToo: true}
 		if a, ok := sent[n]; ok {
 			l.Description, l.Kind = aboutText(a.Description), aboutKind(a.Kind)
 		}

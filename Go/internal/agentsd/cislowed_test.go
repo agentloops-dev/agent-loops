@@ -160,11 +160,11 @@ func TestCISlowedTheSameChangeARunAwayIsNotSentAgain(t *testing.T) {
 
 	c := citimings.Change{Workflow: "ci.yml", Job: "go-darwin", FirstSlow: citimings.Run{Ref: "github:run:alexec/agents#122", Made: 1000 + 3600}}
 	sent := map[string]ciSlowedSent{"github:run:alexec/agents#121@ci.slowed/ci.yml/go-darwin": {Workflow: "ci.yml", Job: "go-darwin", Made: 1000}}
-	if !ciSlowedHas(sent, c) {
+	if !ciSlowedHas(sent, &c) {
 		t.Fatal("a run away was sent again")
 	}
 	c.Job = "lint"
-	if ciSlowedHas(sent, c) {
+	if ciSlowedHas(sent, &c) {
 		t.Fatal("another job's change counted as sent")
 	}
 }

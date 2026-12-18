@@ -356,7 +356,7 @@ func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
 		t.Fatal("by: provider heard an agent's stop")
 	}
 	byPerson := "person"
-	changes := powerChanges(machineSeen{name: "box-1", power: []wire.MachinePowerChange{
+	changes := powerChanges(&machineSeen{name: "box-1", power: []wire.MachinePowerChange{
 		{Key: 1, Type: "stopped", By: &byPerson},
 		{Key: 2, Type: "started"},
 		{Key: 3, Type: "stopped"},

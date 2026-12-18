@@ -77,7 +77,7 @@ func defaultSecretName(server, value string, header bool) string {
 	return name
 }
 
-func buildHandEntry(hand wire.MCPHandServer, secrets skillcatalog.Secrets) (handEntry, error) {
+func buildHandEntry(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) (handEntry, error) {
 	name := strings.TrimSpace(hand.Name)
 	if !handName.MatchString(name) {
 		return handEntry{}, invalid("A name is letters, digits, dots, dashes and underscores, starting with a letter or digit.")
@@ -86,9 +86,9 @@ func buildHandEntry(hand wire.MCPHandServer, secrets skillcatalog.Secrets) (hand
 	var err error
 	switch hand.Kind {
 	case wire.MCPHandServerKindCommand:
-		err = h.setCommand(hand, secrets)
+		err = h.setCommand(*hand, secrets)
 	case wire.MCPHandServerKindURL:
-		err = h.setURL(hand, secrets)
+		err = h.setURL(*hand, secrets)
 	default:
 		return handEntry{}, invalid("A server is a command or a URL.")
 	}
@@ -372,7 +372,7 @@ func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MC
 	if err := d.requireMCPFolder(r.Destination); err != nil {
 		return refuse(err)
 	}
-	built, err := buildHandEntry(r.Server, d.plainSecrets(home))
+	built, err := buildHandEntry(&r.Server, d.plainSecrets(home))
 	if err != nil {
 		return refuse(err)
 	}

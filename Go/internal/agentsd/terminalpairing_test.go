@@ -126,11 +126,11 @@ func TestALoopsWithNoPairingAsksAPersonOnThisMac(t *testing.T) {
 	}
 
 	// Its banner names the terminal, with Approve and Deny.
-	wanted := pairingWanted(*u)
+	wanted := pairingWanted(u)
 	if !strings.Contains(wanted, "dragon on test-mac") || !strings.Contains(wanted, pairingCaveat) {
 		t.Fatalf("the banner's line: %q", wanted)
 	}
-	if answers := secretUseAnswers(*u); len(answers) != 2 || answers[0].ID != secretUseOnce || answers[1].ID != secretUseDeny {
+	if answers := secretUseAnswers(u); len(answers) != 2 || answers[0].ID != secretUseOnce || answers[1].ID != secretUseDeny {
 		t.Fatalf("the banner's answers: %+v", answers)
 	}
 }

@@ -354,7 +354,7 @@ func (d *Daemon) pendingStartNamed(name string) *pendingAdmissionStart {
 // capacityWait says why it waits, as a session's turn that waits for a place says it.
 func (p pendingAdmissionStart) compatibilityRow() wire.Agent {
 	t := wire.DateOf(p.At)
-	prompt := firstPrompt(p.Request, t)
+	prompt := firstPrompt(&p.Request, t)
 	// The start's own ID: the same prompt on every read, so Cancel names it (#8343).
 	prompt.ID = p.ID
 	wait := p.Wait
@@ -437,7 +437,7 @@ func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending p
 		return "", admitted, err
 	}
 	if admitted && by.replaces == nil {
-		a.QueuedPrompts = []wire.QueuedPrompt{firstPrompt(r, at)}
+		a.QueuedPrompts = []wire.QueuedPrompt{firstPrompt(&r, at)}
 	}
 	err = d.Store.Save(*a)
 	if admitted {

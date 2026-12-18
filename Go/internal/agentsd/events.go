@@ -296,7 +296,7 @@ func copyEvent(e wire.Event) wire.Event {
 	return e
 }
 
-func eventLatest(e wire.Event) time.Time {
+func eventLatest(e *wire.Event) time.Time {
 	if e.LastAt != nil {
 		return e.LastAt.Time()
 	}
@@ -310,7 +310,7 @@ func (d *Daemon) pruneEventsLocked() {
 	kept := d.eventList[:0]
 	for i := range d.eventList {
 		e := &d.eventList[i]
-		if !eventLatest(*e).Before(cutoff) {
+		if !eventLatest(e).Before(cutoff) {
 			kept = append(kept, *e)
 		}
 	}
@@ -402,7 +402,7 @@ func (d *Daemon) rewriteEventsLocked() {
 			buf.Write(encodeEventLine(eventLine{Consequence: &c, Position: &p}))
 		}
 		if e.Count > 1 {
-			p, at, n := e.Position, wire.DateOf(eventLatest(*e)), e.Count
+			p, at, n := e.Position, wire.DateOf(eventLatest(e)), e.Count
 			buf.Write(encodeEventLine(eventLine{Repeat: &p, At: &at, Count: &n}))
 		}
 	}
@@ -608,7 +608,7 @@ func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server 
 func (d *Daemon) isRepeat(draft wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool {
 	return last.Name == draft.Name && sameScope(last.Scope, draft.Scope) && sameDetails(last.Details, draft.Details) &&
 		sameActor(last.Actor, actor) &&
-		last.Publisher == nil && sameMessage(last.Message, draft.Message) && t.Sub(eventLatest(last)) < eventRepeatWindow
+		last.Publisher == nil && sameMessage(last.Message, draft.Message) && t.Sub(eventLatest(&last)) < eventRepeatWindow
 }
 
 // addConsequence writes down what came of an event, and tells the windows.
@@ -718,7 +718,7 @@ var eventNameShape = regexp.MustCompile(`^[a-z][a-z_]*\.[a-z][a-z0-9_]*$`)
 var serverNameShape = regexp.MustCompile(`^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`)
 
 // draftProblem is EventDraft.problem: why a draft cannot be recorded, or "".
-func draftProblem(d wire.EventDraft) string {
+func draftProblem(d *wire.EventDraft) string {
 	if !eventNameShape.MatchString(d.Name) {
 		return `"` + d.Name + `" is not an event name: it is lowercase words joined by a dot, like branch.moved.`
 	}
@@ -1024,7 +1024,7 @@ func (d *Daemon) registerEvents() {
 		if !d.RaiseByHand {
 			return wire.Event{}, eventRefused("Events are raised by hand only in a debug build, on a scratch root.")
 		}
-		if p := draftProblem(r.Draft); p != "" {
+		if p := draftProblem(&r.Draft); p != "" {
 			return wire.Event{}, eventRefused(p)
 		}
 		e := d.raiseAs(r.Draft, c.actor())

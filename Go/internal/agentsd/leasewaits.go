@@ -79,7 +79,7 @@ func lineWaitResource(w *wire.EventWait, agent wire.UUID) (wire.ResourceName, bo
 	if w == nil || len(w.Patterns) != 1 {
 		return "", false
 	}
-	p := patternOf(w.Patterns[0])
+	p := patternOf(&w.Patterns[0])
 	res, who := p.filters["resource"], p.filters["agent"]
 	if p.name != "lease.granted" || len(p.filters) != 2 || len(res) != 1 || len(who) != 1 || who[0] != string(agent) {
 		return "", false
@@ -95,7 +95,7 @@ func (d *Daemon) waitsForGrant(agent wire.UUID, name wire.ResourceName) bool {
 	}
 	e := wire.Event{Name: "lease.granted", Position: math.MaxInt64, Scope: macScope(),
 		Details: map[string]string{"agent": string(agent), "resource": string(name)}}
-	return waitMatches(a.EventWait, e)
+	return waitMatches(a.EventWait, &e)
 }
 
 // openLineWait opens the agent's wait for its turn with name, replacing any other wait it

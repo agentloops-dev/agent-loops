@@ -515,7 +515,7 @@ func (d *Daemon) addFolderOf(folder wire.URL, project bool, pick string) (wire.F
 	for i := range items {
 		s := &items[i]
 		if store.FolderPath(s.Folder.Folder) == path {
-			tellFolderChanged(d, *s)
+			tellFolderChanged(d, s)
 			// A pins.json already in the folder is said now (#1622): a client reads pins/list only
 			// when it connects, and the watcher says pins/changed only when the file changes.
 			if pp := d.folderPins(path); len(pp.Pins) > 0 || len(pp.Sessions) > 0 || len(pp.Workflows) > 0 {
@@ -692,7 +692,7 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 	projects := projectsOfFolders{}
 	agents := d.listAgentsRecords(r)
 	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
-		if !listAgentsKeeps(&a, r, after, projects) {
+		if !listAgentsKeeps(&a, &r, after, projects) {
 			continue
 		}
 		// A search (#165) asks for the sessions it matches; what was said is read for the
@@ -767,7 +767,7 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 
 // listAgentsKeeps is whether agents/list keeps a by the request's archived, folder, workflow
 // and project, and is after the page's cursor. The search is not checked here.
-func listAgentsKeeps(a *wire.Agent, r wire.ListRequest, after *wire.ListCursor, projects projectsOfFolders) bool {
+func listAgentsKeeps(a *wire.Agent, r *wire.ListRequest, after *wire.ListCursor, projects projectsOfFolders) bool {
 	archived := a.State == wire.AgentStateArchived
 	if r.ChangedSince == nil && (archived && !r.IncludeArchived && !r.ArchivedOnly || r.ArchivedOnly && !archived) {
 		return false

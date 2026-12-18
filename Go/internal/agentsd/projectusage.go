@@ -66,7 +66,7 @@ func (d *Daemon) projectFolderNames(project string, more []string) map[string]bo
 // says first, as spend charged to another project is that project's; then the project the
 // row was added for. Only a row with neither, from before #9460 or of a folder in no
 // project, counts by its folder name.
-func projectRowMatches(row wire.UsageRollupRow, project string, names map[string]bool) bool {
+func projectRowMatches(row *wire.UsageRollupRow, project string, names map[string]bool) bool {
 	if c := row.Charge; c != nil && c.Project != "" {
 		return c.Project == project
 	}
@@ -76,7 +76,7 @@ func projectRowMatches(row wire.UsageRollupRow, project string, names map[string
 	return names[row.Folder]
 }
 
-func addProjectPeriod(p *wire.ProjectUsagePeriod, row wire.UsageRollupRow) {
+func addProjectPeriod(p *wire.ProjectUsagePeriod, row *wire.UsageRollupRow) {
 	if p.Cost == nil {
 		p.Cost = map[string]float64{}
 	}
@@ -121,7 +121,7 @@ type projectTally struct {
 }
 
 func (t *projectTally) matches(row wire.UsageRollupRow) bool {
-	return projectRowMatches(row, t.project, t.names)
+	return projectRowMatches(&row, t.project, t.names)
 }
 
 // kept adds every kept day, for All time, its first day and the folders the filter offers.
@@ -151,7 +151,7 @@ func (t *projectTally) today(hours map[string]map[string]wire.UsageRollupRow, si
 		}
 		for _, row := range rows { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			if t.matches(row) && t.filtered(&row) {
-				addProjectPeriod(&t.out.Today, row)
+				addProjectPeriod(&t.out.Today, &row)
 			}
 		}
 	}
@@ -175,7 +175,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 			continue
 		}
 		used = true
-		addProjectPeriod(&p, row)
+		addProjectPeriod(&p, &row)
 		t.spend.Add(row.Runtime, t.project, row.Charge, row.Cost)
 		if len(row.Cost) > 0 {
 			if t.byFolder[row.Folder] == nil {

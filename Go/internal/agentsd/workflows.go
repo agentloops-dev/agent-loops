@@ -511,8 +511,8 @@ func (d *Daemon) fileLocked(folder, id string) *workflowFile {
 	return d.workflowFiles[folder][id]
 }
 
-func isOff(w wire.Workflow) bool      { return w.Enabled != nil && !*w.Enabled }
-func isArchived(w wire.Workflow) bool { return w.Archived != nil && *w.Archived }
+func isOff(w *wire.Workflow) bool      { return w.Enabled != nil && !*w.Enabled }
+func isArchived(w *wire.Workflow) bool { return w.Archived != nil && *w.Archived }
 
 // approvalOf says whether a workflow waits for the person, or is denied here.
 func (d *Daemon) approvalOf(folder, id string, f *workflowFile) (awaiting, denied *wire.WorkflowApproval) {
@@ -599,14 +599,14 @@ func (d *Daemon) ceilingsLocked() map[string]wire.WorkflowLimit {
 		approved := 0
 		for _, id := range ids {
 			f := d.workflowFiles[folder][id]
-			if isArchived(f.wf) || !d.listedHere(f.wf) {
+			if isArchived(&f.wf) || !d.listedHere(f.wf) {
 				continue
 			}
 			awaiting, denied := d.approvalOf(folder, id, f)
 			switch {
 			case denied != nil:
 			case awaiting != nil:
-			case !isOff(f.wf):
+			case !isOff(&f.wf):
 				approved++
 				if int64(approved) > total {
 					over[folder+"/"+id] = wire.WorkflowLimitFolder
@@ -635,8 +635,8 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 		content := f.text
 		s.Content = &content
 	}
-	s.IsArchived = isArchived(f.wf)
-	s.IsEnabled = !isOff(f.wf)
+	s.IsArchived = isArchived(&f.wf)
+	s.IsEnabled = !isOff(&f.wf)
 	if l, ok := over[folder+"/"+id]; ok {
 		s.OverLimit = &l
 		t := d.workflowTotal()
@@ -648,7 +648,7 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 		s.HearsFor = &bot
 	}
 	s.McpTriggers = d.mcpTriggerStatuses(folder, id)
-	if isLabelled(f.wf) {
+	if isLabelled(&f.wf) {
 		d.setBroadcastStatuses(&s, folder, id, *f.wf.To)
 	}
 	if f.scope == "user" {
@@ -664,7 +664,7 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 	if st != nil {
 		d.summaryFromStateLocked(&s, f, st)
 	}
-	if isOff(f.wf) {
+	if isOff(&f.wf) {
 		reason := summaryOffReason(f, st)
 		s.OffReason = &reason
 	}
@@ -762,7 +762,7 @@ func (d *Daemon) summaryNextFiresLocked(s *wire.WorkflowSummary, f *workflowFile
 // or cannot be read, as summaryLocked says. It reads no session, broadcast or other file.
 func (d *Daemon) nextFireLocked(folder, id string, f *workflowFile, over map[string]wire.WorkflowLimit) *wire.Date {
 	st := d.stateLocked(folder, id, false)
-	archived, enabled := isArchived(f.wf), !isOff(f.wf)
+	archived, enabled := isArchived(&f.wf), !isOff(&f.wf)
 	if f.scope == "user" && folder != d.personalHome() {
 		enabled = st != nil && st.UserEnabled != nil && *st.UserEnabled
 		archived = st != nil && st.UserArchived
@@ -788,7 +788,7 @@ func (d *Daemon) nextFireLocked(folder, id string, f *workflowFile, over map[str
 func (d *Daemon) summaryTriggerNextLocked(t wire.WorkflowTrigger, st *workflowState, win *hoursWindow) *wire.Date {
 	var at *wire.Date
 	if t.Schedule != nil {
-		if due, ok := nextDueOpen(t.Schedule.Value, win, time.Now()); ok {
+		if due, ok := nextDueOpen(&t.Schedule.Value, win, time.Now()); ok {
 			v := wire.DateOf(due)
 			at = &v
 		}
@@ -805,7 +805,7 @@ func (d *Daemon) summaryTriggerNextLocked(t wire.WorkflowTrigger, st *workflowSt
 }
 
 // nextDue is WorkflowSchedule.nextDue: the first half hour after t that the schedule matches.
-func nextDue(s wire.WorkflowSchedule, t time.Time) (time.Time, bool) {
+func nextDue(s *wire.WorkflowSchedule, t time.Time) (time.Time, bool) {
 	t = t.Local()
 	c := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, time.Local)
 	if t.Minute() < 30 {
@@ -1038,7 +1038,7 @@ func (d *Daemon) enableWorkflow(r wire.WorkflowEnableRequest, by string) (wire.W
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, Invalid("This ready-made workflow was retired.")
 	}
-	if r.Enabled && isOff(f.wf) && !isArchived(f.wf) {
+	if r.Enabled && isOff(&f.wf) && !isArchived(&f.wf) {
 		if err := d.enableWorkflowLimitLocked(folder, r.WorkflowID, f); err != nil {
 			d.workflowMu.Unlock()
 			return wire.WorkflowSummary{}, err
@@ -1092,7 +1092,7 @@ func (d *Daemon) enableWorkflowLimitLocked(folder, workflowID string, f *workflo
 	}
 	approved := 0
 	for id, g := range d.workflowFiles[folder] {
-		if a, dd := d.approvalOf(folder, id, g); a == nil && dd == nil && !isOff(g.wf) && !isArchived(g.wf) && d.listedHere(g.wf) {
+		if a, dd := d.approvalOf(folder, id, g); a == nil && dd == nil && !isOff(&g.wf) && !isArchived(&g.wf) && d.listedHere(g.wf) {
 			approved++
 		}
 	}
@@ -1240,7 +1240,7 @@ func (d *Daemon) workflowSettingsChange(r wire.WorkflowSettingsRequest, byPerson
 	}
 	old := f.wf
 	err := d.editWorkflowLocked(folder, r.WorkflowID, byPerson, func(text string) (string, error) {
-		return workflowSettingsText(r, old, text)
+		return workflowSettingsText(&r, &old, text)
 	})
 	d.workflowMu.Unlock()
 	if err != nil {
@@ -1252,7 +1252,7 @@ func (d *Daemon) workflowSettingsChange(r wire.WorkflowSettingsRequest, byPerson
 
 // workflowSettingsText is a workflow's text with its keys set to what the settings sheet
 // says. old is the workflow as it was read, so an option that did not change is not written.
-func workflowSettingsText(r wire.WorkflowSettingsRequest, old wire.Workflow, text string) (string, error) {
+func workflowSettingsText(r *wire.WorkflowSettingsRequest, old *wire.Workflow, text string) (string, error) {
 	var err error
 	for _, kv := range []struct {
 		key string
@@ -1294,7 +1294,7 @@ func workflowSettingsText(r wire.WorkflowSettingsRequest, old wire.Workflow, tex
 
 // workflowSettingsOptionsText writes each option that the sheet added, changed or removed,
 // in the order of their ids.
-func workflowSettingsOptionsText(r wire.WorkflowSettingsRequest, old wire.Workflow, text string) (string, error) {
+func workflowSettingsOptionsText(r *wire.WorkflowSettingsRequest, old *wire.Workflow, text string) (string, error) {
 	var err error
 	ids := map[string]bool{}
 	for id := range r.Settings.Options {
@@ -1356,7 +1356,7 @@ func workflowSettingsRunsOnText(runsOn []string, text string) (string, error) {
 
 // workflowSettingsEndText writes what the workflow does when it is done, whether it
 // continues when the person is back, and its priority (#8047).
-func workflowSettingsEndText(r wire.WorkflowSettingsRequest, text string) (string, error) {
+func workflowSettingsEndText(r *wire.WorkflowSettingsRequest, text string) (string, error) {
 	var err error
 	if r.WhenDone != nil {
 		var v *string

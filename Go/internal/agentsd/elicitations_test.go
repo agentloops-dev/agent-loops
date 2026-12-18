@@ -330,7 +330,7 @@ func TestAFormIsReadAsSwiftReadsIt(t *testing.T) {
 	if p := one.Mode.Form.Value.Properties; p[0].Name != "a" || p[1].Name != "b" {
 		t.Fatalf("%+v", p)
 	}
-	if why := problem(one.Mode.Form.Value.Properties[0], json.RawMessage(`2.5`)); why != "At most 2.0" {
+	if why := problem(&one.Mode.Form.Value.Properties[0], json.RawMessage(`2.5`)); why != "At most 2.0" {
 		t.Fatal(why)
 	}
 	lone, _ := parseElicitation(json.RawMessage(`{"message":"Go ahead?","requestedSchema":{"properties":{"go":{"type":"boolean"}}}}`), "A")

@@ -267,7 +267,7 @@ func (d *Daemon) guardedChangedLocked(folder, path string, s *guardedState, dige
 		}
 		for i := range working {
 			a := &working[i]
-			addGuardedChanger(s.Pending, *a)
+			addGuardedChanger(s.Pending, a)
 		}
 		s.Pending.Digest = digest
 	case len(data) > guardedMostBytes:
@@ -369,7 +369,7 @@ func (d *Daemon) guardedWorkingAgents(folder string, ended *wire.UUID) []wire.Ag
 }
 
 // addGuardedChanger adds an agent to the agents that made a waiting change, once.
-func addGuardedChanger(p *guardedPending, a wire.Agent) {
+func addGuardedChanger(p *guardedPending, a *wire.Agent) {
 	for _, id := range p.ChangedByIDs {
 		if id == a.ID {
 			return
@@ -509,7 +509,7 @@ func guardedNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-func guardedHeadline(c wire.GuardedChange) string {
+func guardedHeadline(c *wire.GuardedChange) string {
 	what := "changed " + c.Path
 	if c.Digest == nil {
 		what = "removed " + c.Path
@@ -524,7 +524,7 @@ func guardedHeadline(c wire.GuardedChange) string {
 }
 
 // fileApproval is the approval a waiting change is (DaemonCore+Approvals).
-func fileApproval(c wire.GuardedChange) wire.Approval {
+func fileApproval(c *wire.GuardedChange) wire.Approval {
 	since := c.Since
 	a := wire.Approval{Kind: wire.ApprovalKindFile, Key: c.Path, Title: c.Path, Digest: c.Digest, Since: &since,
 		Actions: []wire.ApprovalAction{wire.ApprovalActionApprove, wire.ApprovalActionDeny}, AgentID: c.AskedIn}

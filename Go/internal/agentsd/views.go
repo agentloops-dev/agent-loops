@@ -118,7 +118,7 @@ func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wir
 		if len(names) == 0 {
 			return
 		}
-		candidates := shapeCandidates(incoming, names)
+		candidates := shapeCandidates(&incoming, names)
 		if len(candidates) == 0 {
 			return
 		}
@@ -235,7 +235,7 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 			view.Pinnable = &yes
 		}
 	}
-	if result, ok := shapeResultOf(latest.call); ok {
+	if result, ok := shapeResultOf(&latest.call); ok {
 		// A text-only result is not drawn in the chat (Q7); a call already shown running
 		// still gets its answer.
 		if !result.drawable && latest.view == nil {
@@ -348,7 +348,7 @@ func (d *Daemon) readyViewServer(name, folder string) (viewServer, error) {
 }
 
 // onViewServer runs body on the server, in words for the person when it fails.
-func onViewServer(ctx context.Context, s viewServer, body func(*viewSession) error) error {
+func onViewServer(ctx context.Context, s *viewServer, body func(*viewSession) error) error {
 	err := withViewSession(ctx, s, body)
 	if err == nil {
 		return nil
@@ -389,7 +389,7 @@ func (d *Daemon) readView(ctx context.Context, r wire.ViewReadRequest) (wire.Vie
 		return wire.ViewResource{}, viewRefused("Only a ui:// view can be drawn.")
 	}
 	var contents []map[string]json.RawMessage
-	if err := onViewServer(ctx, s, func(m *viewSession) error {
+	if err := onViewServer(ctx, &s, func(m *viewSession) error {
 		raw, err := m.call("resources/read", map[string]any{"uri": r.URI})
 		if err != nil {
 			return err
@@ -564,7 +564,7 @@ func (d *Daemon) callFromView(ctx context.Context, r wire.ViewCallRequest) (wire
 		}
 	}
 	var result json.RawMessage
-	if err := onViewServer(ctx, s, func(m *viewSession) error {
+	if err := onViewServer(ctx, &s, func(m *viewSession) error {
 		var err error
 		result, err = m.call("tools/call", call)
 		return err

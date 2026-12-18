@@ -280,11 +280,11 @@ func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string
 	if key != "" {
 		args[key] = words
 	}
-	raw, err := callDocsTool(ctx, s, cwd, c.m, call.Tool, args, docsConnectorTimeout)
+	raw, err := callDocsTool(ctx, s, cwd, &c.m, call.Tool, args, docsConnectorTimeout)
 	if err != nil {
 		return nil, err
 	}
-	found, _, _, err := docsFound(raw, c.m.Result)
+	found, _, _, err := docsFound(raw, &c.m.Result)
 	if len(found) > docsConnectorDocs {
 		found = found[:docsConnectorDocs]
 	}
@@ -629,7 +629,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 			continue
 		}
 		doc := d.folderDoc(f, prefix, file)
-		if docUnchanged(doc, r.UnchangedSince) {
+		if docUnchanged(&doc, r.UnchangedSince) {
 			return wire.DocsReading{Doc: doc, Unchanged: new(true)}, nil
 		}
 		fh, err := os.Open(filepath.Join(f, rel))
@@ -641,7 +641,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		if err != nil {
 			continue
 		}
-		return docsWindow(doc, string(b), from, to)
+		return docsWindow(&doc, string(b), from, to)
 	}
 	c, id, ok := connectorFor(src.connectors, r.Ref)
 	if !ok {
@@ -659,7 +659,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		args[k] = v
 	}
 	args[c.m.Read.ID] = id
-	raw, err := callDocsTool(ctx, s, cwd, c.m, c.m.Read.Tool, args, docsConnectorTimeout)
+	raw, err := callDocsTool(ctx, s, cwd, &c.m, c.m.Read.Tool, args, docsConnectorTimeout)
 	if err != nil {
 		log.Printf("docs: %s read failed", c.name)
 		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
@@ -669,7 +669,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
 	}
 	doc := wire.Doc{Ref: r.Ref, Title: markdownTitle(text, id), Source: "mcp:" + c.name, Folder: &c.folder}
-	return docsWindow(doc, text, from, to)
+	return docsWindow(&doc, text, from, to)
 }
 
 // folderDocFile is the doc at rel in folder, when rel is a doc's path there: a regular *.md
@@ -703,7 +703,7 @@ func folderDocFile(folder, rel string) (docFile, bool) {
 }
 
 // docUnchanged reports a read that knows the doc's updated time already (#7077).
-func docUnchanged(doc wire.Doc, since *wire.Date) bool {
+func docUnchanged(doc *wire.Doc, since *wire.Date) bool {
 	return since != nil && doc.Updated != nil && *doc.Updated == *since
 }
 
@@ -821,13 +821,13 @@ func markdownTitle(text, otherwise string) string {
 // docsWindow is lines from to to of text (to 0: as far as the limits allow), at most
 // docsReadLines lines and docsReadBytes bytes, at least one line; next is the line after
 // when it stopped short of the end.
-func docsWindow(doc wire.Doc, text string, from, to int64) (wire.DocsReading, error) {
+func docsWindow(doc *wire.Doc, text string, from, to int64) (wire.DocsReading, error) {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if text == "" {
 		lines = nil
 	}
 	total := int64(len(lines))
-	out := wire.DocsReading{Doc: doc, From: from, Lines: total}
+	out := wire.DocsReading{Doc: *doc, From: from, Lines: total}
 	if total == 0 {
 		out.From, out.To = 1, 0
 		return out, nil

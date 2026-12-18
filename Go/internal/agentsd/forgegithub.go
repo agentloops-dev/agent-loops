@@ -206,7 +206,7 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 				}
 			}
 		}
-		out.Start = githubStart(out.Item)
+		out.Start = githubStart(&out.Item)
 		out.Children, out.LinkedPulls = githubLinkedOf(p.Children), githubLinkedOf(p.LinkedPulls)
 		out.Events = []wire.ForgeEvent{}
 		for i := range p.Events {
@@ -579,7 +579,7 @@ func (g githubForge) SetBlockedBy(ctx context.Context, r, blocker forgeRef, bloc
 
 // githubStart is the new-agent form for a GitHub issue (Start Agent), as the GitHub issues view
 // fills it (#834): the prompt names the issue and how to read it, and the session is labelled with it.
-func githubStart(i wire.ForgeItem) *wire.ForgeStart {
+func githubStart(i *wire.ForgeItem) *wire.ForgeStart {
 	repo, n, ok := nodeOfRepo(i.Node)
 	if !ok {
 		return nil

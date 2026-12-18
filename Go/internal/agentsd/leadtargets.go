@@ -162,7 +162,7 @@ func (d *Daemon) leadTargetOf(t wire.LeadTarget, starting bool) (leadtargets.Tar
 	return out, nil
 }
 
-func workLeadOf(l leadtargets.Lead) wire.WorkLead {
+func workLeadOf(l *leadtargets.Lead) wire.WorkLead {
 	return wire.WorkLead{Target: wire.LeadTarget{Kind: l.Target.Kind, Ref: l.Target.Ref}, Session: wire.UUID(l.Session),
 		Machine: l.Machine, State: wire.WorkLeadState(l.State), Version: l.Version, UpdatedAt: wire.DateOf(l.At)}
 }
@@ -186,11 +186,11 @@ func (d *Daemon) workLead(r wire.WorkLeadRequest) (wire.WorkLeadAnswer, error) {
 	if err != nil {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: "The project's leads cannot be read now: " + err.Error()}
 	}
-	return workLeadAnswerOf(answer), nil
+	return workLeadAnswerOf(&answer), nil
 }
 
 // workLeadAnswerOf is work/lead's answer from the authority's.
-func workLeadAnswerOf(answer leadtargets.Answer) wire.WorkLeadAnswer {
+func workLeadAnswerOf(answer *leadtargets.Answer) wire.WorkLeadAnswer {
 	out := wire.WorkLeadAnswer{}
 	if answer.Cutover {
 		out.Cutover = optionalTrue(true)
@@ -203,7 +203,7 @@ func workLeadAnswerOf(answer leadtargets.Answer) wire.WorkLeadAnswer {
 		return out
 	}
 	if l.Session != "" {
-		lead := workLeadOf(*l)
+		lead := workLeadOf(l)
 		out.Lead = &lead
 	}
 	if l.Autopilot {
@@ -267,7 +267,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	if err != nil {
 		out := wire.WorkStartLead{Refusal: refusalOf(err)}
 		if answer.Lead != nil {
-			lead := workLeadOf(*answer.Lead)
+			lead := workLeadOf(answer.Lead)
 			out.Lead = &lead
 		}
 		return out, nil
@@ -275,7 +275,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	lead := *answer.Lead
 	if lead.Session != string(session) {
 		// Another start holds the target: its lead, started or queued.
-		out := workLeadOf(lead)
+		out := workLeadOf(&lead)
 		return wire.WorkStartLead{Lead: &out}, nil
 	}
 	if _, there := d.localLeadState(session); !there {
@@ -299,7 +299,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	} else {
 		lead.State = state
 	}
-	out := workLeadOf(lead)
+	out := workLeadOf(&lead)
 	return wire.WorkStartLead{Lead: &out, Started: optionalTrue(true)}, nil
 }
 
@@ -311,7 +311,7 @@ func (d *Daemon) leadStartRequest(r wire.WorkStartLeadRequest, folder string, t 
 	} else {
 		s.Prompt = "Lead this " + t.Kind + ": " + t.Ref
 		if t.Kind == leadtargets.KindIssue {
-			s.WorksOn = forgeWorkRefs(wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: t.Ref}})
+			s.WorksOn = forgeWorkRefs(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: t.Ref}})
 		}
 	}
 	runtime := autoRuntimeID

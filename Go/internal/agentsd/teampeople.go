@@ -123,14 +123,14 @@ func (d *Daemon) teamPeople(ctx context.Context, ask *askControl) []map[string]a
 	conns, _ := d.connectionStore()
 	out := make([]map[string]any, 0, len(list.People))
 	for _, p := range list.People {
-		out = append(out, teamPeopleRow(p, conns))
+		out = append(out, teamPeopleRow(&p, conns))
 	}
 	return out
 }
 
 // teamPeopleRow is one person's row of people/forViews. The viewer's own blank forge
 // logins come from this machine's connections, when conns is not nil.
-func teamPeopleRow(p wire.TeamPerson, conns connections.Store) map[string]any {
+func teamPeopleRow(p *wire.TeamPerson, conns connections.Store) map[string]any {
 	you := p.You != nil && *p.You
 	logins := []struct {
 		key, provider, login string

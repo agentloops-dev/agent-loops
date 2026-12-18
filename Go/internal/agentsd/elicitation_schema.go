@@ -243,7 +243,7 @@ func elicitationTitle(r *wire.ElicitationRequest) string {
 	return "The agent wants you to open a page"
 }
 
-func propertyName(p wire.ElicitationSchemaProperty) string {
+func propertyName(p *wire.ElicitationSchemaProperty) string {
 	if p.Title != nil {
 		return *p.Title
 	}
@@ -269,7 +269,7 @@ func formatNumber(f float64) string {
 }
 
 // problem is Property.problem(with:): why this value will not do, or "".
-func problem(p wire.ElicitationSchemaProperty, raw wire.JSONValue) string {
+func problem(p *wire.ElicitationSchemaProperty, raw wire.JSONValue) string {
 	v := value(raw)
 	if elicitationMissing(v) {
 		if p.IsRequired {
@@ -414,7 +414,7 @@ func timestamp(s string) bool {
 func problems(s wire.ElicitationSchema, content map[string]wire.JSONValue) []string {
 	var out []string
 	for _, p := range s.Properties {
-		if why := problem(p, content[p.Name]); why != "" {
+		if why := problem(&p, content[p.Name]); why != "" {
 			out = append(out, why)
 		}
 	}
@@ -442,7 +442,7 @@ func pages(s wire.ElicitationSchema) [][]wire.ElicitationSchemaProperty {
 }
 
 // words is the value as the card drew it: a choice's title, Yes or No.
-func words(p wire.ElicitationSchemaProperty, raw wire.JSONValue) []string {
+func words(p *wire.ElicitationSchemaProperty, raw wire.JSONValue) []string {
 	v := value(raw)
 	if v == nil {
 		return nil
@@ -510,7 +510,7 @@ func answers(s wire.ElicitationSchema, content map[string]wire.JSONValue, messag
 	for _, page := range ps {
 		var said []string
 		for _, p := range page {
-			said = append(said, words(p, content[p.Name])...)
+			said = append(said, words(&p, content[p.Name])...)
 		}
 		if len(said) == 0 {
 			continue

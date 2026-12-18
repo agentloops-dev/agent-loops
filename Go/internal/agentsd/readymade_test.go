@@ -28,7 +28,7 @@ func TestReadyMadeWorkflowsRead(t *testing.T) {
 	for _, id := range ids {
 		text, skill := readyMadeText(id)
 		w := parseWorkflow(text, id, "/p")
-		if w.Problem != nil || !isOff(w) || len(w.Triggers) == 0 || skill == "" {
+		if w.Problem != nil || !isOff(&w) || len(w.Triggers) == 0 || skill == "" {
 			t.Fatalf("%s: %+v", id, w)
 		}
 		if !strings.Contains(skill, "\nname: "+id+"\n") {

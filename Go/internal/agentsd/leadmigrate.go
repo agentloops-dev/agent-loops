@@ -28,7 +28,7 @@ func legacyLeadTarget(labels []string, refs []wire.SessionRefInput) (wire.LeadTa
 	}
 	for _, ref := range refs {
 		if ref.Key.ItemKind == "issue" {
-			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(ref).Ref}
+			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(&ref).Ref}
 			return t, leadtargets.Target{Kind: t.Kind, Ref: t.Ref}.Valid()
 		}
 	}
@@ -270,7 +270,7 @@ func (d *Daemon) leadAnswerLocked(scope admissionScope, t leadtargets.Target) (w
 	if err != nil {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: "The project's leads cannot be read now: " + err.Error()}
 	}
-	return workLeadAnswerOf(answer), nil
+	return workLeadAnswerOf(&answer), nil
 }
 
 // autopilotTargets is the folder's scope's issue leads by ref, for Autopilot, once the scope has
@@ -366,7 +366,7 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 		e.lead = &wire.ForgeLead{Session: e.prev, State: wire.AgentStateRunning}
 	}
 	e.capped = len(restarts[r.Item.Node.Ref]) >= autopilotMostRestarts
-	if e.led && a != nil && !e.conflict && !e.capped && e.over == "" && autopilotStalled(*a, at) {
+	if e.led && a != nil && !e.conflict && !e.capped && e.over == "" && autopilotStalled(a, at) {
 		if err := d.archiveBy(a.ID, wire.AgentArchivedReasonByAgent); err != nil {
 			log.Printf("autopilot: %s: lead %s not archived: %v", folder, a.ID, err)
 			return e

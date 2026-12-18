@@ -144,7 +144,7 @@ func (d *Daemon) reviewsFor(folder string) []wire.ReviewPull {
 }
 
 // reviewPullOf is a forge item as For Review lists it, and whether it belongs there.
-func reviewPullOf(i wire.ForgeItem) (wire.ReviewPull, bool) {
+func reviewPullOf(i *wire.ForgeItem) (wire.ReviewPull, bool) {
 	if i.State != "open" || i.URL == nil || *i.URL == "" || (i.Draft != nil && *i.Draft) {
 		return wire.ReviewPull{}, false
 	}
@@ -185,7 +185,7 @@ func (d *Daemon) readReviews(ctx context.Context) {
 	read := map[string][]wire.ReviewPull{}
 	for j := range list.Items {
 		i := &list.Items[j]
-		if p, ok := reviewPullOf(*i); ok && i.Folder != nil {
+		if p, ok := reviewPullOf(i); ok && i.Folder != nil {
 			read[*i.Folder] = append(read[*i.Folder], p)
 		}
 	}

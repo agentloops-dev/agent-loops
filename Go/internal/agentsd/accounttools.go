@@ -362,7 +362,7 @@ func (d *Daemon) accountsDone(agent wire.UUID, ops []wire.AccountOperation) {
 func (d *Daemon) withLastOps(all []wire.OutsideAccount) []wire.OutsideAccount {
 	out, last := slices.Clone(all), d.readAccountOps()
 	for i := range out {
-		out[i].LastOp = accountLastOp(last, out[i])
+		out[i].LastOp = accountLastOp(last, &out[i])
 	}
 	return out
 }

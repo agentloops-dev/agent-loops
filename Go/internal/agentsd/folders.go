@@ -81,7 +81,7 @@ func (d *Daemon) sendFolder(folder string) (wire.FolderSummary, error) {
 	if !ok {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
 	}
-	tellFolderChanged(d, s)
+	tellFolderChanged(d, &s)
 	d.reconsider()
 	// Its project may have changed (#2317).
 	d.sendJoinedSoon()
@@ -690,7 +690,7 @@ func (d *Daemon) dress(s *wire.FolderSummary, agents []wire.Agent) {
 		if _, ok := workflowIDInPath(c.Path); ok {
 			s.Approvals = append(s.Approvals, d.workflowApproval(folder, c))
 		} else {
-			s.Approvals = append(s.Approvals, fileApproval(c))
+			s.Approvals = append(s.Approvals, fileApproval(&c))
 		}
 	}
 	s.Approvals = append(s.Approvals, archiveApprovals(agents)...)

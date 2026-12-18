@@ -127,7 +127,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 			if openBlocker(links[row.Ref], known, graph.Resolved) {
 				row.Blocked = new(true)
 			}
-			if known[row.Ref].State == lineage.SnapshotOpen && canCountAsReady(*row) {
+			if known[row.Ref].State == lineage.SnapshotOpen && canCountAsReady(row) {
 				ready++
 			}
 		}
@@ -141,7 +141,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 }
 
 // canCountAsReady checks the common readiness flags of an open issue.
-func canCountAsReady(row wire.WorkLaneIssue) bool {
+func canCountAsReady(row *wire.WorkLaneIssue) bool {
 	return (row.OnHold == nil || !*row.OnHold) && (row.Blocked == nil || !*row.Blocked)
 }
 
@@ -236,7 +236,7 @@ func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
 	nextOrder(items)
 	for i := range items {
 		item := &items[i]
-		lane.Issues = append(lane.Issues, laneIssueOf(*item))
+		lane.Issues = append(lane.Issues, laneIssueOf(item))
 	}
 }
 

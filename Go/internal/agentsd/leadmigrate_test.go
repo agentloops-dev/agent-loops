@@ -17,7 +17,7 @@ import (
 func legacyLead(t *testing.T, d *Daemon, dir string, target wire.LeadTarget, state wire.AgentState, created wire.Date) wire.UUID {
 	t.Helper()
 	item := wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}}
-	refs := forgeWorkRefs(item)
+	refs := forgeWorkRefs(&item)
 	if len(refs) != 1 {
 		t.Fatalf("%s: work refs %+v", target.Ref, refs)
 	}
@@ -142,7 +142,7 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	if out := startLead(t, d, dir, target, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "conflict" {
 		t.Fatalf("work/start-lead while two claim it: %+v", out)
 	}
-	old := leadStartOf(wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"})
+	old := leadStartOf(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"})
 	r := helperRequest("claude", dir, old.Prompt, "", nil, nil, old.Labels)
 	r.WorksOn = old.WorksOn
 	if _, err := d.start(r); err == nil {

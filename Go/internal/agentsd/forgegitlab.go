@@ -149,7 +149,7 @@ func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	var p forgePage
 	for j := range page.Items {
 		i := &page.Items[j]
-		p.items = append(p.items, gitlabItemOf(*i, s.folderOf[strings.ToLower(i.Project)]))
+		p.items = append(p.items, gitlabItemOf(i, s.folderOf[strings.ToLower(i.Project)]))
 	}
 	p.cursors, p.next, p.total = page.Cursors, page.Next, page.Total
 	return p, err
@@ -173,7 +173,7 @@ func (g gitlabForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		}
 		return wire.ForgeItemDetail{}, err
 	}
-	out := wire.ForgeItemDetail{Item: gitlabItemOf(p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}}
+	out := wire.ForgeItemDetail{Item: gitlabItemOf(&p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}}
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
@@ -202,7 +202,7 @@ func (g gitlabForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 			out.MergeMethods = mergeMethodsOf(methods)
 		}
 	} else {
-		out.Start = gitlabStart(out.Item)
+		out.Start = gitlabStart(&out.Item)
 		out.Children, out.LinkedPulls = gitlabLinkedOf(p.Children), gitlabLinkedOf(p.ClosedBy)
 	}
 	return out, nil
@@ -249,11 +249,11 @@ func (g gitlabForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 		}
 		return forgePlanAnswer{}, err
 	}
-	out := forgePlanAnswer{epic: gitlabItemOf(p.Epic, folder)}
+	out := forgePlanAnswer{epic: gitlabItemOf(&p.Epic, folder)}
 	for i := range p.Children {
 		c := &p.Children[i]
 		child := forgeRepo{"gitlab", strings.ToLower(c.Project)}
-		pc := planChild{item: gitlabItemOf(c.Item, g.d.repoFolder(child))}
+		pc := planChild{item: gitlabItemOf(&c.Item, g.d.repoFolder(child))}
 		for _, b := range c.BlockedBy {
 			pc.blockedBy = append(pc.blockedBy, planRef{node: forgeRepo{"gitlab", strings.ToLower(b.Project)}.issue(b.Number), open: b.Open})
 		}
@@ -456,7 +456,7 @@ func (g gitlabForge) Rerun(ctx context.Context, r forgeRef) (wire.ForgeDone, err
 }
 
 // gitlabStart is the new-agent form's prompt for a GitLab issue.
-func gitlabStart(i wire.ForgeItem) *wire.ForgeStart {
+func gitlabStart(i *wire.ForgeItem) *wire.ForgeStart {
 	_, n, ok := nodeOfRepo(i.Node)
 	if !ok {
 		return nil

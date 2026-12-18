@@ -41,11 +41,11 @@ func (d *Daemon) waitingWorkflowChanges(folder string) []wire.GuardedChange {
 	}
 	out := []wire.GuardedChange{}
 	for id, f := range d.workflowFiles[folder] {
-		if !d.listedHere(f.wf) || isArchived(f.wf) {
+		if !d.listedHere(f.wf) || isArchived(&f.wf) {
 			continue
 		}
 		// A user workflow asks only where it is on: it is shown, off, in every forge folder.
-		if f.scope == "user" && folder != d.personalHome() && isOff(f.wf) {
+		if f.scope == "user" && folder != d.personalHome() && isOff(&f.wf) {
 			continue
 		}
 		awaiting, _ := d.approvalOf(folder, id, f)

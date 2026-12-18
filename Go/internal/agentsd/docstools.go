@@ -140,11 +140,11 @@ func (d *Daemon) docsReadTool(caller wire.UUID, args map[string]json.RawMessage)
 	if err != nil {
 		return "", err
 	}
-	return docsReadWords(got), nil
+	return docsReadWords(&got), nil
 }
 
 // docsReadWords is a read as the agent reads it: a header, then each line with its number.
-func docsReadWords(got wire.DocsReading) string {
+func docsReadWords(got *wire.DocsReading) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\nref: %s\n", got.Doc.Title, got.Doc.Ref)
 	if got.Lines == 0 {

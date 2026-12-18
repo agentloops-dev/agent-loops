@@ -175,7 +175,7 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 				continue
 			}
 			if a := d.Store.Agent(form.AgentID); a != nil && a.State == wire.AgentStateArchived &&
-				listAgentsKeeps(a, withArchive, nil, projects) {
+				listAgentsKeeps(a, &withArchive, nil, projects) {
 				s.Agents = append(s.Agents, withProject(d.listed(*a, list), projects.of(a)))
 				added[a.ID] = true
 			}

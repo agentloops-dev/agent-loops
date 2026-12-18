@@ -120,19 +120,19 @@ func folderPolicyChange(folder string, approvedContent []byte) *wire.GuardedChan
 	is := policylayers.Resolve([]policylayers.Layer{{Ref: folderLayerRef(folder), Rules: next}})
 	words := make([]string, 0, len(looser))
 	for _, rule := range looser {
-		words = append(words, policylayers.RuleTitle(rule)+": "+layerWords(was, rule)+" → "+layerWords(is, rule))
+		words = append(words, policylayers.RuleTitle(rule)+": "+layerWords(&was, rule)+" → "+layerWords(&is, rule))
 	}
 	out := &wire.GuardedChangePolicy{Looser: append([]wire.PolicyRuleName{}, looser...), Words: strings.Join(words, "; ")}
 	if len(looser) == 1 {
-		w := layerWords(was, looser[0])
+		w := layerWords(&was, looser[0])
 		out.Was = &w
 	}
 	return out
 }
 
 // layerWords is one rule's value as a single layer sets it, or "Not set".
-func layerWords(eff wire.EffectivePolicy, rule wire.PolicyRuleName) string {
-	r := effectiveRule(eff, rule)
+func layerWords(eff *wire.EffectivePolicy, rule wire.PolicyRuleName) string {
+	r := effectiveRule(*eff, rule)
 	if r == nil || r.Decides == nil {
 		return "Not set"
 	}
@@ -171,8 +171,8 @@ func (d *Daemon) folderPolicyState(folder string) (wire.PolicyFolderState, error
 // shows only the changed rule. PolicyRules' fields keep struct order when marshaled
 // directly, so the round trip through a generic map[string]any is what gives every
 // object's keys the sorted order encoding/json already gives a map.
-func folderPolicyOrdered(rules wire.PolicyRules) ([]byte, error) {
-	raw, err := json.Marshal(rules)
+func folderPolicyOrdered(rules *wire.PolicyRules) ([]byte, error) {
+	raw, err := json.Marshal(*rules)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +208,7 @@ func (d *Daemon) setFolderPolicy(r wire.SetFolderPolicyRequest) (wire.PolicyRule
 	if !isDir(folder) {
 		return wire.PolicyRules{}, noSuchFolder(folder + " is not there, so its policy cannot be written.")
 	}
-	b, err := folderPolicyOrdered(r.Rules)
+	b, err := folderPolicyOrdered(&r.Rules)
 	if err != nil {
 		return wire.PolicyRules{}, Invalid("%v", err)
 	}

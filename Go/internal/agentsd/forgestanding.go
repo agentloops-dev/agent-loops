@@ -134,19 +134,19 @@ func standingList(s string) []string {
 // standingMatches says the query takes i: an open issue that is not an epic, with the query's
 // labels and milestone. parent: none is said by standingParentless, as GitLab's and Forgejo's
 // lists do not read an issue's parent.
-func standingMatches(q wire.ForgeStanding, i wire.ForgeItem) bool {
-	if i.Node.Kind != lineage.KindIssue || i.State != "open" || deref(i.Level) == "epic" || hasLabel(i, "epic") {
+func standingMatches(q *wire.ForgeStanding, i wire.ForgeItem) bool {
+	if i.Node.Kind != lineage.KindIssue || i.State != "open" || deref(i.Level) == "epic" || hasLabel(&i, "epic") {
 		return false
 	}
 	for _, l := range q.Labels {
-		if !hasLabel(i, l) {
+		if !hasLabel(&i, l) {
 			return false
 		}
 	}
-	if len(q.Any) > 0 && !slices.ContainsFunc(q.Any, func(l string) bool { return hasLabel(i, l) }) {
+	if len(q.Any) > 0 && !slices.ContainsFunc(q.Any, func(l string) bool { return hasLabel(&i, l) }) {
 		return false
 	}
-	if slices.ContainsFunc(q.Not, func(l string) bool { return hasLabel(i, l) }) {
+	if slices.ContainsFunc(q.Not, func(l string) bool { return hasLabel(&i, l) }) {
 		return false
 	}
 	switch m := deref(q.Milestone); m {
@@ -161,13 +161,13 @@ func standingMatches(q wire.ForgeStanding, i wire.ForgeItem) bool {
 	}
 }
 
-func hasLabel(i wire.ForgeItem, name string) bool {
+func hasLabel(i *wire.ForgeItem, name string) bool {
 	return slices.ContainsFunc(i.Labels, func(l wire.ForgeLabel) bool { return strings.EqualFold(strings.TrimSpace(l.Name), name) })
 }
 
 // standingRank is the normalized priority order used by Work and forge/next: urgent, high,
 // medium, none, low, lowest (proved in verified/forgenext, #9311).
-func standingRank(i wire.ForgeItem) int {
+func standingRank(i *wire.ForgeItem) int {
 	return forgenext.PriorityRank(deref(i.Priority))
 }
 
@@ -236,7 +236,7 @@ func (d *Daemon) standingCandidates(ctx context.Context, method string, epic wir
 		}
 		for j := range page.Items {
 			i := &page.Items[j]
-			if refSource(i.Node.Ref) == source && i.Node != epic.Node && standingMatches(q, *i) {
+			if refSource(i.Node.Ref) == source && i.Node != epic.Node && standingMatches(&q, *i) {
 				items = append(items, *i)
 			}
 		}

@@ -170,9 +170,9 @@ func (d *Daemon) updateBroadcastsLocked(change func(map[string]broadcast) error)
 }
 
 // isLabelled says whether a workflow is agent: labelled: it is the one with to:.
-func isLabelled(w wire.Workflow) bool { return w.To != nil }
+func isLabelled(w *wire.Workflow) bool { return w.To != nil }
 
-func deliverOf(w wire.Workflow) wire.WorkflowDeliver {
+func deliverOf(w *wire.Workflow) wire.WorkflowDeliver {
 	if w.Deliver == nil {
 		return wire.WorkflowDeliverNextTurn
 	}
@@ -242,7 +242,7 @@ func (d *Daemon) broadcastText(w wire.Workflow, fr fireRequest) string {
 	}
 	switch {
 	case e != nil:
-		why = " because of the event " + e.Name + ": " + e.Sentence + eventDetails(*e)
+		why = " because of the event " + e.Name + ": " + e.Sentence + eventDetails(e)
 	case fr.byAgent != nil:
 		why = " because the agent " + d.agentWords(*fr.byAgent) + " ran it"
 	case fr.byHand:
@@ -308,11 +308,11 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 		by = "agent"
 	}
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
-		EndText: broadcastEndText(w), To: *w.To, Deliver: deliverOf(w), StartedAt: wire.DateOf(at), StartedBy: by,
+		EndText: broadcastEndText(&w), To: *w.To, Deliver: deliverOf(&w), StartedAt: wire.DateOf(at), StartedBy: by,
 		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
 		HoldStarts:             w.HoldStarts != nil && *w.HoldStarts,
 		HoldStartsExceptHigh:   w.HoldStartsExceptHigh != nil && *w.HoldStartsExceptHigh,
-		StartedWithTriggersOff: isOff(w)}
+		StartedWithTriggersOff: isOff(&w)}
 	if fr.event != nil {
 		b.MatchKey, b.StartEvent, b.Volume = broadcastMatchKey(w.Match, fr.event), fr.event.Name, fr.event.Details["volume"]
 		if l := fr.event.Details["level"]; l != "" {

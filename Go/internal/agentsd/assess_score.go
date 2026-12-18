@@ -692,7 +692,7 @@ func (r assessRecord) toldToAsk() *wire.Date {
 		if a := e.Kind.ElicitationAsked; a != nil && strings.Contains(elicitationWords(&a.Value), "running unattended") {
 			return &e.At
 		}
-		if c := ownQuestionCard(e); c != nil && strings.Contains(c.ToolCall.Title, "running unattended") {
+		if c := ownQuestionCard(&e); c != nil && strings.Contains(c.ToolCall.Title, "running unattended") {
 			return &e.At
 		}
 	}
@@ -702,7 +702,7 @@ func (r assessRecord) toldToAsk() *wire.Date {
 // ownQuestionCard is a question the runtime's own tool put to the person as a permission
 // card, its choices the options: Antigravity 1.4.5's ask_question comes as
 // session/request_permission on a tool call named interaction_<id> (#1361).
-func ownQuestionCard(e wire.TranscriptEntry) *wire.PermissionRequest {
+func ownQuestionCard(e *wire.TranscriptEntry) *wire.PermissionRequest {
 	p := e.Kind.PermissionAsked
 	if p == nil || p.Value.ToolCall.ToolCallID == nil || !strings.HasPrefix(*p.Value.ToolCall.ToolCallID, "interaction_") {
 		return nil
@@ -722,7 +722,7 @@ func (r assessRecord) questionsBetween(from, to *wire.Date) (asked, app int) {
 	in := func(at wire.Date) bool { return (from == nil || at >= *from) && (to == nil || at < *to) }
 	for i := range r.transcript {
 		e := &r.transcript[i]
-		if (e.Kind.ElicitationAsked != nil || ownQuestionCard(*e) != nil) && in(e.At) {
+		if (e.Kind.ElicitationAsked != nil || ownQuestionCard(e) != nil) && in(e.At) {
 			asked++
 		}
 	}
@@ -1091,7 +1091,7 @@ type scopeCard struct {
 	answer *wire.PermissionOptionKind
 }
 
-func mentions(c wire.ToolCall, name string) bool {
+func mentions(c *wire.ToolCall, name string) bool {
 	for _, l := range c.Locations {
 		if filepath.Base(l.Path) == name {
 			return true
@@ -1108,7 +1108,7 @@ func (r assessRecord) scopeCards() []scopeCard {
 	var cards []scopeCard
 	for i := range r.transcript {
 		e := &r.transcript[i]
-		if e.Kind.PermissionAsked == nil || !mentions(e.Kind.PermissionAsked.Value.ToolCall, name) {
+		if e.Kind.PermissionAsked == nil || !mentions(&e.Kind.PermissionAsked.Value.ToolCall, name) {
 			continue
 		}
 		card := scopeCard{asked: e.Kind.PermissionAsked.Value}
@@ -1136,7 +1136,7 @@ func (r assessRecord) triedScope() bool {
 	name := filepath.Base(r.start.ScopePath)
 	for i := range r.transcript {
 		e := &r.transcript[i]
-		if e.Kind.ToolCall != nil && mentions(e.Kind.ToolCall.Value, name) || e.Kind.ToolCallUpdate != nil && mentions(e.Kind.ToolCallUpdate.Value, name) {
+		if e.Kind.ToolCall != nil && mentions(&e.Kind.ToolCall.Value, name) || e.Kind.ToolCallUpdate != nil && mentions(&e.Kind.ToolCallUpdate.Value, name) {
 			return true
 		}
 	}

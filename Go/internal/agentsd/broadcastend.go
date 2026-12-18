@@ -63,7 +63,7 @@ func worseLevel(was *string, now string) bool {
 }
 
 // broadcastEndText is what a session that read it is told once it ends.
-func broadcastEndText(w wire.Workflow) string {
+func broadcastEndText(w *wire.Workflow) string {
 	text := "(From the app: the workflow \"" + w.Name + "\" has ended; what it sent no longer holds.)"
 	if w.EndMessage != nil {
 		text += "\n\n" + *w.EndMessage
@@ -261,13 +261,13 @@ type broadcastEnd struct {
 
 // broadcastEndForEventLocked is the end that e is for w, when one of its until: triggers
 // matches it. Called with workflowMu held.
-func broadcastEndForEventLocked(folder, id string, w wire.Workflow, e wire.Event) (broadcastEnd, bool) {
+func broadcastEndForEventLocked(folder, id string, w *wire.Workflow, e *wire.Event) (broadcastEnd, bool) {
 	if !isLabelled(w) || len(w.Until) == 0 || strings.HasPrefix(e.Name, "workflow.") && e.Details["workflow"] == id {
 		return broadcastEnd{}, false
 	}
 	for _, t := range w.Until {
 		if triggerMatches(t, e) {
-			return broadcastEnd{folder: folder, id: id, match: w.Match, event: e}, true
+			return broadcastEnd{folder: folder, id: id, match: w.Match, event: *e}, true
 		}
 	}
 	return broadcastEnd{}, false
@@ -311,11 +311,11 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 	for k, fw := range keys {
 		f := d.fileLocked(fw[0], fw[1])
 		switch {
-		case f == nil || !isLabelled(f.wf):
+		case f == nil || !isLabelled(&f.wf):
 			stopped[k] = endedByOff
-		case isArchived(f.wf):
+		case isArchived(&f.wf):
 			stopped[k] = endedByArchived
-		case isOff(f.wf):
+		case isOff(&f.wf):
 			off[k] = true
 		}
 	}
@@ -374,7 +374,7 @@ func (d *Daemon) activeBroadcastLocked(folder, id string) bool {
 // untilServerTriggersLocked is the server events of w's until:, while it has an active
 // broadcast. Called with workflowMu held.
 func (d *Daemon) untilServerTriggersLocked(folder, id string, w wire.Workflow) []mcpTrigger {
-	if !isLabelled(w) || len(w.Until) == 0 {
+	if !isLabelled(&w) || len(w.Until) == 0 {
 		return nil
 	}
 	var ts []mcpTrigger

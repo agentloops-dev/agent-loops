@@ -67,7 +67,7 @@ func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wir
 		if n.Parent != nil {
 			parents[*n.Parent] = true
 		}
-		if !cycleNoStart(n) || *n.EndedAt < since {
+		if !cycleNoStart(&n) || *n.EndedAt < since {
 			continue
 		}
 		for _, f := range n.Fixes {
@@ -170,7 +170,7 @@ func (bounds cycleTimeBounds) addNoStart(h *wire.CycleTimeHistory, at time.Time)
 	}
 }
 
-func cycleNoStart(n wire.LineageCostNode) bool {
+func cycleNoStart(n *wire.LineageCostNode) bool {
 	return n.Node.Kind == lineage.KindPR && n.Outcome != nil && n.EndedAt != nil &&
 		(*n.Outcome == lineage.OutcomeMerged || *n.Outcome == lineage.OutcomeReverted)
 }

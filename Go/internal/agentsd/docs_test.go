@@ -246,20 +246,20 @@ func TestDocsWindow(t *testing.T) {
 	for i := 1; i <= docsReadLines+10; i++ {
 		many = append(many, strconv.Itoa(i))
 	}
-	r, _ := docsWindow(wire.Doc{}, strings.Join(many, "\n")+"\n", 1, 0)
+	r, _ := docsWindow(&wire.Doc{}, strings.Join(many, "\n")+"\n", 1, 0)
 	if r.To != docsReadLines || r.Next == nil || *r.Next != docsReadLines+1 || r.Lines != docsReadLines+10 {
 		t.Fatalf("the line limit: to %d next %v lines %d", r.To, r.Next, r.Lines)
 	}
 	long := strings.Repeat("é", docsReadBytes)
-	r, _ = docsWindow(wire.Doc{}, long+"\nb\n", 1, 0)
+	r, _ = docsWindow(&wire.Doc{}, long+"\nb\n", 1, 0)
 	if r.To != 1 || len(r.Text) > docsReadBytes || !strings.HasPrefix(r.Text, "é") || *r.Next != 2 {
 		t.Fatalf("a line past the byte limit: to %d len %d", r.To, len(r.Text))
 	}
-	r, _ = docsWindow(wire.Doc{}, "", 1, 0)
+	r, _ = docsWindow(&wire.Doc{}, "", 1, 0)
 	if r.Lines != 0 || r.Text != "" {
 		t.Fatalf("an empty doc: %+v", r)
 	}
-	if _, err := docsWindow(wire.Doc{}, "a\n", 2, 0); err == nil || strings.Contains(err.Error(), "docs/read:") {
+	if _, err := docsWindow(&wire.Doc{}, "a\n", 2, 0); err == nil || strings.Contains(err.Error(), "docs/read:") {
 		t.Fatalf("unexpected error for a start line past the end: %v", err)
 	}
 }

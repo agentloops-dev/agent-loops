@@ -23,7 +23,7 @@ func nextRows(t *testing.T, next wire.ForgeNext) []string {
 	out := make([]string, 0, len(next.Rows))
 	for n := range next.Rows {
 		r := &next.Rows[n]
-		if r.Place != int64(n+1) || r.OnHold != onHold(r.Item) {
+		if r.Place != int64(n+1) || r.OnHold != onHold(&r.Item) {
 			t.Errorf("row %d: %+v", n, *r)
 		}
 		out = append(out, fmt.Sprintf("%d: %s", refNumber(r.Item.Node.Ref), strings.Join(r.Reasons, "; ")))
@@ -90,10 +90,10 @@ func TestNextCompare(t *testing.T) {
 	due := wire.DateOf(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
 	i := wire.ForgeItem{Milestone: new("Work"), MilestoneDue: &due, Priority: new("high"), OnHold: new(true),
 		Labels: sized("size:S")}
-	if r := strings.Join(nextReasons(i, true), "; "); r != "on hold; priority high; size S; oldest" {
+	if r := strings.Join(nextReasons(&i, true), "; "); r != "on hold; priority high; size S; oldest" {
 		t.Errorf("reasons: %q", r)
 	}
-	if r := strings.Join(nextReasons(wire.ForgeItem{Milestone: new("Later"), Labels: sized("size:huge")}, false), "; "); r != "no priority; no size" {
+	if r := strings.Join(nextReasons(&wire.ForgeItem{Milestone: new("Later"), Labels: sized("size:huge")}, false), "; "); r != "no priority; no size" {
 		t.Errorf("reasons: %q", r)
 	}
 }

@@ -101,7 +101,7 @@ func (d *Daemon) forgeReleases(ctx context.Context, r wire.ForgeReleasesRequest)
 	}
 	markLatest(out.Releases)
 	slices.SortStableFunc(out.Releases, func(a, b wire.ForgeRelease) int {
-		return cmp.Or(cmp.Compare(releaseAt(b), releaseAt(a)), cmp.Compare(a.Node.Ref, b.Node.Ref))
+		return cmp.Or(cmp.Compare(releaseAt(&b), releaseAt(&a)), cmp.Compare(a.Node.Ref, b.Node.Ref))
 	})
 	d.forgeRemember(string(key), forgeAnswer{releases: &out})
 	return out, nil
@@ -126,7 +126,7 @@ func scopeNames(s forgeScope) bool {
 }
 
 // releaseAt is when a release was published, or a draft made: the list's order.
-func releaseAt(r wire.ForgeRelease) wire.Date {
+func releaseAt(r *wire.ForgeRelease) wire.Date {
 	return forgeDate(cmp.Or(deref(r.PublishedAt), deref(r.CreatedAt)))
 }
 
@@ -140,7 +140,7 @@ func markLatest(releases []wire.ForgeRelease) {
 			continue
 		}
 		repo := r.Forge + ":" + strings.ToLower(r.Repo)
-		if j, ok := latest[repo]; !ok || releaseAt(*r) > releaseAt(releases[j]) {
+		if j, ok := latest[repo]; !ok || releaseAt(r) > releaseAt(&releases[j]) {
 			latest[repo] = i
 		}
 	}

@@ -41,7 +41,7 @@ func accountsForContinue(t *testing.T) (d *Daemon, c *conn, id wire.UUID, work, 
 func TestContinueOnAccountMovesTheConversationAndGoesOn(t *testing.T) {
 	d, c, id, work, personal := accountsForContinue(t)
 	sid := *d.Store.Agent(id).RuntimeSessionID
-	from, to := accountFolder(work), accountFolder(personal)
+	from, to := accountFolder(&work), accountFolder(&personal)
 	record := filepath.Join("projects", "-scratch-folder", sid+".jsonl")
 	results := filepath.Join("projects", "-scratch-folder", sid, "tool-results", "1.txt")
 	other := filepath.Join("projects", "-scratch-folder", "another-conversation.jsonl")

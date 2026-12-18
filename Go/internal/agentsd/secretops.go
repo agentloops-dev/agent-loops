@@ -138,7 +138,7 @@ func trimOldest[V any](m map[string]V, at func(V) wire.Date) {
 }
 
 // secretOpKey is what one audit entry counts: a secret, a session, a use and a place.
-func secretOpKey(op wire.SecretOperation) string {
+func secretOpKey(op *wire.SecretOperation) string {
 	var agent wire.UUID
 	var use wire.SecretOperationUse
 	if op.Agent != nil {
@@ -380,7 +380,7 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 	if op.Agent == nil && op.Place != nil && strings.HasPrefix(*op.Place, setupSecretPlace+" ") {
 		who = setupSecretPlace
 	}
-	d.raise(secretOpEvent(op, who))
+	d.raise(secretOpEvent(&op, who))
 
 	d.secretOps.mu.Lock()
 	last := d.secretOpsLocked()
@@ -425,7 +425,7 @@ func (d *Daemon) batchSecretOpLocked(op wire.SecretOperation) {
 	if b.open == nil {
 		b.open = map[string]string{}
 	}
-	key := secretOpKey(op)
+	key := secretOpKey(&op)
 	// A count goes to disk with the next write of the file: a new entry's, the batch's end,
 	// or the stop.
 	if had, ok := b.unsaved[b.open[key]]; ok {
@@ -570,7 +570,7 @@ func (d *Daemon) secretWho(agent *wire.UUID) string {
 
 // secretOpEvent is an operation's event: name, machine, agent, use and place, and change for
 // secret.changed. Never the value, never its hint.
-func secretOpEvent(op wire.SecretOperation, who string) wire.EventDraft {
+func secretOpEvent(op *wire.SecretOperation, who string) wire.EventDraft {
 	details := map[string]string{"name": op.Name, "machine": accountMachine()}
 	if op.Agent != nil {
 		details["agent"] = string(*op.Agent)

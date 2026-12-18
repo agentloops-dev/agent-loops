@@ -66,17 +66,17 @@ func TestStandingMatchesAndOrder(t *testing.T) {
 		{item("4", "", "bug", "wontfix"), false},
 		{item("5", "", "polish"), false},
 	} {
-		if got := standingMatches(q, c.item); got != c.want {
+		if got := standingMatches(&q, c.item); got != c.want {
 			t.Errorf("%s: %v", c.item.Node.Ref, got)
 		}
 	}
 	closed := item("6", "", "bug")
 	closed.State = "closed"
-	if standingMatches(q, closed) {
+	if standingMatches(&q, closed) {
 		t.Error("a closed issue matches")
 	}
-	if anyOf := standingOf("```standing\nany: polish, competitor\nmilestone: any\n```"); !standingMatches(anyOf, item("7", "Projects", "competitor")) ||
-		standingMatches(anyOf, item("8", "", "competitor")) || standingMatches(anyOf, item("9", "Projects", "bug")) {
+	if anyOf := standingOf("```standing\nany: polish, competitor\nmilestone: any\n```"); !standingMatches(&anyOf, item("7", "Projects", "competitor")) ||
+		standingMatches(&anyOf, item("8", "", "competitor")) || standingMatches(&anyOf, item("9", "Projects", "bug")) {
 		t.Error("any and milestone: any")
 	}
 	items := []wire.ForgeItem{item("30", "", "bug"), item("12", "", "priority:low"), item("40", "", "priority:high"),

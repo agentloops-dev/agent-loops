@@ -69,15 +69,15 @@ func (d *Daemon) untrustedYoursLocked() *wire.UntrustedYourPolicy {
 		}
 		p := kept.policy
 		return &wire.UntrustedYourPolicy{File: name, Rules: p.Rules, Revision: p.Revision, Changed: p.Changed,
-			Keeper: p.Keeper, KeyID: kept.Signature.KeyID, Lines: ruleLines(p.Rules)}
+			Keeper: p.Keeper, KeyID: kept.Signature.KeyID, Lines: ruleLines(&p.Rules)}
 	}
 	return nil
 }
 
 // ruleLines is each rule that rules sets, in the Policy pane's words and order.
-func ruleLines(rules wire.PolicyRules) []wire.PolicyRuleLine {
+func ruleLines(rules *wire.PolicyRules) []wire.PolicyRuleLine {
 	lines := []wire.PolicyRuleLine{}
-	for _, r := range policylayers.Resolve([]policylayers.Layer{{Ref: youLayerRef(), Rules: rules}}).Rules {
+	for _, r := range policylayers.Resolve([]policylayers.Layer{{Ref: youLayerRef(), Rules: *rules}}).Rules {
 		if r.Decides != nil {
 			lines = append(lines, wire.PolicyRuleLine{Rule: r.Rule, Title: policylayers.RuleTitle(r.Rule), Words: r.Words})
 		}
