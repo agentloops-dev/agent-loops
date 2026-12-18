@@ -169,7 +169,7 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 		if period < first || period > last {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			c := row.Charge
 			if c == nil || c.Method != wire.ChargeMethodUnassigned || c.Node == nil || *c.Node != session || c.Adjustment != nil {
 				continue

@@ -1353,7 +1353,7 @@ func relayRouteRollupRow(d *Daemon) wire.UsageRollupRow {
 	defer d.reportMu.Unlock()
 	var row wire.UsageRollupRow
 	for _, rows := range d.reportLocked().Hours {
-		for k, v := range rows {
+		for k, v := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if strings.HasSuffix(k, "\troute:acme") {
 				row = v
 			}

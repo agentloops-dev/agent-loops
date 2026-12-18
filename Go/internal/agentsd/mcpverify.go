@@ -434,7 +434,7 @@ func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MC
 	outcome.Answered = &wire.MCPVerifyOutcomeAnswered{ServerName: name, Version: version, Tools: tools}
 	id := store.NewUUID()
 	mcpVerifiedStore.Lock()
-	for k, v := range mcpVerifiedStore.m {
+	for k, v := range mcpVerifiedStore.m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if time.Now().After(v.until) {
 			delete(mcpVerifiedStore.m, k)
 		}

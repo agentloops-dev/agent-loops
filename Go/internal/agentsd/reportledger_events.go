@@ -221,7 +221,7 @@ func (d *Daemon) reportEventAddOfPR(e wire.Event, branches *map[string]*wire.Age
 // agentBranches is each branch an agent here works in, the newest agent's.
 func (d *Daemon) agentBranches() map[string]*wire.Agent {
 	out := map[string]*wire.Agent{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.Worktree == nil || a.Worktree.Branch == nil || *a.Worktree.Branch == "" {
 			continue
 		}

@@ -98,8 +98,10 @@ func (d *Daemon) projectPendingStarts(r wire.ProjectPendingStartsRequest) (wire.
 		return wire.ProjectPendingStarts{}, err
 	}
 	local := make(map[wire.UUID]pendingAdmissionStart)
-	for _, start := range d.admissionPendingStarts() {
-		local[start.ID] = start
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
+		local[start.ID] = *start
 	}
 	starts := make([]wire.ProjectPendingStart, 0, len(answer.Starts))
 	for key, start := range answer.Starts {

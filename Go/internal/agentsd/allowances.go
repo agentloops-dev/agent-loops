@@ -139,7 +139,7 @@ func allowanceRateLimitAt(s wire.AllowanceState) wire.Date {
 
 // boundAllowancesLocked holds the records to their limits.
 func (d *Daemon) boundAllowancesLocked(at time.Time) {
-	for key, s := range d.allowances {
+	for key, s := range d.allowances { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		s, ok := agedAllowance(s, at)
 		if ok && allowanceBytes(storedAllowance{s, d.allowLow[key]}) > allowanceMostBytes {
 			s.LastRateLimit, s.Reading, s.Weeks, s.RateLimitStreak = nil, nil, nil, []wire.Date{}
@@ -190,7 +190,7 @@ func (d *Daemon) sweepAllowances(at time.Time) {
 func (d *Daemon) saveAllowancesLocked() bool {
 	d.boundAllowancesLocked(nowFunc())
 	list := make([]storedAllowance, 0, len(d.allowances))
-	for key, s := range d.allowances {
+	for key, s := range d.allowances { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		list = append(list, storedAllowance{s, d.allowLow[key]})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].CredentialKey < list[j].CredentialKey })
@@ -277,7 +277,7 @@ func (d *Daemon) unusable(runtime string, installed map[string]bool) *string {
 func (d *Daemon) runtimeAllowances() wire.RuntimeAllowances {
 	profiles := map[string]wire.AccountProfile{}
 	added := map[string]int{}
-	for i, p := range d.accountProfiles() {
+	for i, p := range d.accountProfiles() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		k := accountKey(p.RuntimeID, &p.ID)
 		profiles[k], added[k] = p, i
 	}

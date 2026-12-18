@@ -89,7 +89,7 @@ func (d *Daemon) routeTokensToday(runtime, route string, at time.Time) int64 {
 		if hour < since {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if row.Runtime == runtime && row.Route != nil && *row.Route == route && row.LimitTokens != nil {
 				sum += *row.LimitTokens
 			}

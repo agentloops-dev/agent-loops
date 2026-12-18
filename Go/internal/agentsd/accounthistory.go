@@ -88,7 +88,9 @@ func (d *Daemon) sweepAccountHomes(now time.Time) {
 // record that could not be read may be of such a session, so each ID in it is needed.
 func (d *Daemon) neededConversations() (func(id string) bool, error) {
 	owners, known, unread := map[string][]wire.UUID{}, map[string]bool{}, map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		known[strings.ToUpper(string(a.ID))] = true
 		if a.RuntimeSessionID != nil {
 			id := strings.ToLower(*a.RuntimeSessionID)

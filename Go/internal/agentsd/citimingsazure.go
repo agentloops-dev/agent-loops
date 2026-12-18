@@ -219,7 +219,7 @@ func (a ciAzure) backfill(ctx context.Context, def string) error {
 func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureBuild, now time.Time) (int, error) {
 	repo := a.store()
 	added := 0
-	for _, b := range builds {
+	for _, b := range builds { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}

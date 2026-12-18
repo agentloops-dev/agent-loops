@@ -496,7 +496,7 @@ func waitEndingHow(a *wire.Agent) *wire.WaitEndingHow {
 // may carry on now.
 func (d *Daemon) closeWaits(on wire.UUID, how wire.WaitEndingHow) {
 	at := now()
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if a.ID == on || !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}
@@ -732,7 +732,7 @@ func (d *Daemon) clearBlockDropped(id wire.UUID, moveOn bool) {
 func (d *Daemon) armBlockTimer() {
 	var next *time.Time
 	at := nowFunc()
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil || a.Report.Block.Deadline == nil {
 			continue
 		}
@@ -785,7 +785,7 @@ func (d *Daemon) mayResume(a *wire.Agent) bool {
 // down, an unsent resume sent, and every block due resumed.
 func (d *Daemon) resumeBlocks() {
 	latest := wire.DateOf(time.Now().Add(blockMinutesHigh * time.Minute))
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}

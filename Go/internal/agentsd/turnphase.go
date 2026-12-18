@@ -74,13 +74,15 @@ func (d *Daemon) turnsMoved(needs []wire.Need, at time.Time) []wire.AttentionTur
 	since := wire.DateOf(at.Add(-turnWindow))
 	var moved []wire.AttentionTurn
 	here := map[wire.UUID]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		here[a.ID] = true
 		if a.LastActivityAt < since {
 			delete(d.toldTurns, a.ID)
 			continue
 		}
-		turn := turnPhase(a, needs)
+		turn := turnPhase(*a, needs)
 		if told, ok := d.toldTurns[a.ID]; ok && told == turn.Phase {
 			continue
 		}

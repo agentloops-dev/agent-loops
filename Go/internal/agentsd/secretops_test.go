@@ -174,7 +174,9 @@ func checkSecretChangesRecorded(t *testing.T, d *Daemon, agent wire.UUID) {
 // secretReadsByName is the use, place and agent of the last secret.read event of each secret.
 func secretReadsByName(d *Daemon) map[string]string {
 	out := map[string]string{}
-	for _, e := range secretEvents(d, "secret.read") {
+	list := secretEvents(d, "secret.read")
+	for i := range list {
+		e := &list[i]
 		out[e.Details["name"]] = e.Details["use"] + " " + e.Details["place"] + " " + e.Details["agent"]
 	}
 	return out

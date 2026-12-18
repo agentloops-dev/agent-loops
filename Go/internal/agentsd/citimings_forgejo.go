@@ -148,7 +148,7 @@ func (d *Daemon) ciForgejoBackfill(ctx context.Context, h ciRepoHere, key, def s
 func (d *Daemon) ciKeepForgejoRuns(ctx context.Context, h ciRepoHere, def string, runs []citimings.ForgejoRun, now time.Time) (int, error) {
 	repo := citimings.Repo{Forge: h.repo.forge, Path: h.repo.path}
 	added := 0
-	for _, r := range runs {
+	for _, r := range runs { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}

@@ -56,7 +56,7 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	out = append(out, d.thereAgents(folder)...)
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued &&
 			(a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&a) || !d.allowanceDispatchBlocked(&a)) &&
 			inLimitScope(folder, project, projects, &a) {
@@ -77,7 +77,7 @@ func archivedHere(a *wire.Agent) bool {
 func uniqueAgents(as []wire.Agent) []wire.Agent {
 	seen := map[wire.UUID]int{}
 	var out []wire.Agent
-	for _, a := range as {
+	for _, a := range as { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		id := logicalChild(&a)
 		if i, ok := seen[id]; ok {
 			if allowanceReplacementCount(&a) > allowanceReplacementCount(&out[i]) {
@@ -97,7 +97,7 @@ func (d *Daemon) helperQueue(folder string) []wire.Agent {
 	var out []wire.Agent
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateQueued && inLimitScope(folder, project, projects, &a) {
 			out = append(out, a)
 		}
@@ -145,7 +145,7 @@ func helperBusy(a *wire.Agent) bool {
 
 func (d *Daemon) runningHelpers(folder string) []wire.Agent {
 	var out []wire.Agent
-	for _, a := range d.helpersIn(folder) {
+	for _, a := range d.helpersIn(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if helperRunning(&a) {
 			out = append(out, a)
 		}

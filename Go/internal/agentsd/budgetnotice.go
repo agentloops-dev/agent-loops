@@ -131,13 +131,14 @@ func (d *Daemon) noteBudgetNotices() {
 		kept = append(kept, n)
 	}
 	d.notices = kept
-	for _, n := range post {
-		id := budgetNoticePrefix + n.Budget + "#" + budgetNoticeKey(n)
+	for i := range post {
+		n := &post[i]
+		id := budgetNoticePrefix + n.Budget + "#" + budgetNoticeKey(*n)
 		// A crossing to the next state takes the place of the budget's notice before it.
 		d.notices = slices.DeleteFunc(d.notices, func(p postedNotice) bool {
 			return strings.HasPrefix(p.id, budgetNoticePrefix+n.Budget+"#")
 		})
-		d.notices = append(d.notices, postedNotice{id: id, budget: budgetNoticeTitle(n), h3: n.Words, raised: wire.DateOf(at)})
+		d.notices = append(d.notices, postedNotice{id: id, budget: budgetNoticeTitle(*n), h3: n.Words, raised: wire.DateOf(at)})
 	}
 	d.attentionMu.Unlock()
 	if gone || len(post) > 0 {

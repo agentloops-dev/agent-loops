@@ -223,7 +223,9 @@ func installTrailerHookAt(wt *wire.AgentWorktree) {
 func (d *Daemon) refreshTrailerHooks() {
 	var wts []*wire.AgentWorktree
 	seen := map[wire.URL]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateArchived || a.Worktree == nil || !a.Worktree.MadeByApp || seen[a.Worktree.Root] {
 			continue
 		}

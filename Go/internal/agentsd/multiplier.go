@@ -84,7 +84,7 @@ func (d *Daemon) projectMultiplier(project string) wire.Multiplier {
 	m.FirstMergeAt = lineage.FirstMergeOf(merges)
 	var working int64
 	projects := projectsOfFolders{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if (a.State == wire.AgentStateStarting || a.State == wire.AgentStateRunning) && projects.of(&a) == project {
 			working++
 		}

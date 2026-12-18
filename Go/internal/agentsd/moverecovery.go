@@ -44,7 +44,7 @@ func (d *Daemon) saveMachineMove(id wire.UUID, mark *pendingMachineMove) error {
 
 // recoverMachineMoves restores the prompt guard before startup can pick up any turns.
 func (d *Daemon) recoverMachineMoves() {
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		raw, err := os.ReadFile(d.machineMovePath(a.ID))
 		if errors.Is(err, os.ErrNotExist) {
 			continue

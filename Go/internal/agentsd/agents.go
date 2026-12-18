@@ -569,7 +569,7 @@ func addLabelsAs(actor wire.SessionLabelOwner, result []wire.SessionLabel, addin
 // once each.
 func vocabulary(folder string, agents []wire.Agent) []wire.SessionLabel {
 	var all []wire.SessionLabel
-	for _, a := range agents {
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if folderPath(&a) == folder {
 			all = append(all, a.Labels...)
 		}
@@ -770,7 +770,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 		}
 		seen[filepath.Clean(p)] = true
 	}
-	for _, e := range entries {
+	for _, e := range entries { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		var tc *wire.ToolCall
 		if e.Kind.ToolCall != nil {
 			tc = &e.Kind.ToolCall.Value

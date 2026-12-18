@@ -449,7 +449,7 @@ func (g conformAzureDevOps) Search(_ context.Context, _ []string, sf azuredevops
 }
 
 func (g conformAzureDevOps) ItemPage(_ context.Context, _ string, number int, _ string) (azuredevopsmcp.ItemDetail, error) {
-	for _, i := range conformAzureDevOpsItems {
+	for _, i := range conformAzureDevOpsItems { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if i.Number == number {
 			// The count is only on the page (commentCount detail).
 			i.Comments = 1
@@ -851,8 +851,9 @@ func conformItem(t *testing.T, ctx context.Context, d *Daemon, c *conn, f Forge,
 		t.Fatalf("Item(%v) = %v, %v", i.Node, detail.Item.Node, err)
 	}
 	// 3. The model is filled.
-	for _, m := range []wire.ForgeItem{i, detail.Item} {
-		conformModel(t, d, caps, m)
+	models := []wire.ForgeItem{i, detail.Item}
+	for j := range models {
+		conformModel(t, d, caps, models[j])
 	}
 	// 5. actions follows the state, on the item's page.
 	var page wire.ForgeItemDetail

@@ -53,7 +53,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	standing := d.autopilotStanding(ctx, folder)
 	var top *wire.ForgeNextRow
 	why := ""
-	for _, r := range cands {
+	for _, r := range cands { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if r.Item.Parent == nil {
 			if !slicesAny(standing, func(q wire.ForgeStanding) bool { return standingMatches(q, r.Item) }) {
 				top = &r

@@ -82,7 +82,7 @@ func normalisedDiff(c wire.ToolCallContent) wire.ToolCallContent {
 
 func foldReported(entries []wire.TranscriptEntry) *reportedChanges {
 	f := &reportedChanges{calls: map[string]*reportedCall{}}
-	for i, e := range entries {
+	for i, e := range entries { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		var tc *wire.ToolCall
 		if e.Kind.ToolCall != nil {
 			tc = &e.Kind.ToolCall.Value

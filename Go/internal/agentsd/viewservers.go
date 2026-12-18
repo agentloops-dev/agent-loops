@@ -365,7 +365,7 @@ func (d *Daemon) keepViewCatalog(key string, c viewCatalog) {
 	d.viewCatalogs[key] = c
 	if len(d.viewCatalogs) > 32 {
 		oldest := ""
-		for k, v := range d.viewCatalogs {
+		for k, v := range d.viewCatalogs { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if oldest == "" || v.MadeAt.Before(d.viewCatalogs[oldest].MadeAt) {
 				oldest = k
 			}

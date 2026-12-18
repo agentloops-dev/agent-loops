@@ -512,7 +512,7 @@ func (c *needsCollector) addAgentNeedsLocked() {
 			c.addLocked(wire.NeedID{Elicitation: &id}, a, wire.NeedKindElicitation, "Asks: "+elicitationTitle(&e), formAnswers(&e))
 		}
 	}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State != wire.AgentStateFinished || a.Report == nil || !needsAPerson(a.Report.Outcome) || c.archived[folderPath(&a)] {
 			continue
 		}
@@ -551,7 +551,7 @@ func (c *needsCollector) addGuardedChangesLocked() {
 // addSecretUsesLocked adds each open request for a secret's use that waits on a person.
 func (c *needsCollector) addSecretUsesLocked() {
 	d := c.d
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		u := r.Detail.SecretUse
 		if r.Deferred != nil {
 			continue // in Later until it comes back (#4233)
@@ -902,7 +902,7 @@ func (d *Daemon) waitingCount() int64 {
 		}
 	}
 	var n int64
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived || archived[folderPath(&a)] {
 			continue
 		}
@@ -942,7 +942,9 @@ func (d *Daemon) ControlUplinkChanged(up bool) {
 		return
 	}
 	live := map[string]bool{}
-	for _, n := range d.needs() {
+	list := d.needs()
+	for i := range list {
+		n := &list[i]
 		live[token(n.ID)] = true
 	}
 	for t := range d.forwarded {

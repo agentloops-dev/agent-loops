@@ -128,7 +128,7 @@ func (d *Daemon) postMilestoneNotice(m milestoneOf, p85, due string) {
 	}
 	// The open issues' sessions first: their lanes and leads are on it now.
 	var open, closed []string
-	for _, n := range f.Nodes {
+	for _, n := range f.Nodes { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if n.Node.Kind != lineage.KindIssue || !strings.EqualFold(deref(n.Milestone), m.name) || !strings.EqualFold(deref(n.Repo), m.repo) {
 			continue
 		}

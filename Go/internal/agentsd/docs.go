@@ -237,7 +237,7 @@ func (d *Daemon) askConnectors(ctx context.Context, cs []docsConnector, words st
 	out := make([]connectorAnswer, len(cs))
 	var wg sync.WaitGroup
 	asked := 0
-	for i, c := range cs {
+	for i, c := range cs { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		out[i].source = c.source()
 		if !c.mapped {
 			continue

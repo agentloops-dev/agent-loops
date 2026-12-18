@@ -197,7 +197,7 @@ func (d *Daemon) refreshPriorities(only map[wire.UUID]bool) {
 	}()
 	for range priorityHops {
 		changed := map[wire.UUID]bool{}
-		for _, a := range d.Store.Agents() {
+		for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 			if only != nil && !only[a.ID] || a.Purpose != nil || a.State == wire.AgentStateArchived {
 				continue
 			}
@@ -214,7 +214,9 @@ func (d *Daemon) refreshPriorities(only map[wire.UUID]bool) {
 		}
 		moved = true
 		only = map[wire.UUID]bool{}
-		for _, a := range d.Store.Agents() {
+		list := d.Store.Agents()
+		for i := range list {
+			a := &list[i]
 			if a.StartedByAgent != nil && changed[*a.StartedByAgent] {
 				only[a.ID] = true
 			}

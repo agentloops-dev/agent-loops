@@ -152,7 +152,7 @@ func (d *Daemon) ciBitbucketBackfill(ctx context.Context, h ciRepoHere, key, def
 func (d *Daemon) ciKeepPipelinesBitbucket(ctx context.Context, h ciRepoHere, def string, pipelines []citimings.BitbucketPipeline, now time.Time) (int, error) {
 	repo := citimings.Repo{Forge: h.repo.forge, Path: h.repo.path}
 	added := 0
-	for _, p := range pipelines {
+	for _, p := range pipelines { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}

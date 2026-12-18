@@ -302,7 +302,9 @@ func (d *Daemon) namedAttachments(root string, files []attachment) map[string]wi
 	named := map[string]wire.UUID{}
 	var agents []wire.UUID
 	here := map[wire.UUID]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if r, err := d.agentFolder(a.ID); err == nil && r == root {
 			agents = append(agents, a.ID)
 			here[a.ID] = true

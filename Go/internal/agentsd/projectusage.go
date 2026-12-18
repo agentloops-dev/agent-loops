@@ -127,7 +127,7 @@ func (t *projectTally) matches(row wire.UsageRollupRow) bool {
 // kept adds every kept day, for All time, its first day and the folders the filter offers.
 func (t *projectTally) kept(days map[string]map[string]wire.UsageRollupRow) {
 	for day, rows := range days {
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if !t.matches(row) {
 				continue
 			}
@@ -149,7 +149,7 @@ func (t *projectTally) today(hours map[string]map[string]wire.UsageRollupRow, si
 		if hour < since {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			if t.matches(row) && t.filtered(&row) {
 				addProjectPeriod(&t.out.Today, row)
 			}
@@ -166,7 +166,7 @@ func (t *projectTally) filtered(row *wire.UsageRollupRow) bool {
 func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) {
 	p := wire.ProjectUsagePeriod{At: at, Cost: map[string]float64{}}
 	used := false
-	for _, row := range rows(ledger) {
+	for _, row := range rows(ledger) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !t.matches(row) {
 			continue
 		}

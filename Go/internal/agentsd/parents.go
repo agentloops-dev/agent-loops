@@ -387,7 +387,9 @@ func (d *Daemon) clearSentNotices(id, turnEntry wire.UUID) {
 // host cut off. When a runtime entry follows the turn's prompt, the runtime had them and
 // they are cleared; else they go with the next turn, said again.
 func (d *Daemon) recoverNotices() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for j := range list {
+		a := &list[j]
 		if a.ParentNotices == nil || a.ParentNotices.SentWith == nil {
 			continue
 		}

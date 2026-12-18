@@ -199,7 +199,7 @@ func (d *Daemon) fileMarketplace(m wire.Marketplace, dest *wire.SkillDestination
 func (d *Daemon) declaredBy(o mcpcatalog.Ours) mcpcatalog.Declared {
 	d.healthMu.Lock()
 	defer d.healthMu.Unlock()
-	for _, kept := range d.results {
+	for _, kept := range d.results { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if kept.ours == o.ID && kept.check == wire.MCPCheckStateAnswered {
 			return kept.declared
 		}
@@ -304,7 +304,7 @@ func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Buil
 		CommandOrURL: built.CommandOrURL, Host: built.Host, Entry: entry, Variables: built.Variables,
 		Reach: map[string]wire.JSONValue{}, DestinationState: state, Problems: problems}
 	mcpPreviews.Lock()
-	for id, s := range mcpPreviews.m {
+	for id, s := range mcpPreviews.m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if time.Now().After(s.until) {
 			delete(mcpPreviews.m, id)
 		}

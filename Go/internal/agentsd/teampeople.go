@@ -189,7 +189,7 @@ func connectionLogin(s connections.Store, provider string) string {
 func (d *Daemon) agentOnIt(folder string) (prs, issues, linear map[string]string) {
 	repo := d.folderRepo(folder)
 	prs, issues, linear = map[string]string{}, map[string]string{}, map[string]string{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived {
 			continue
 		}

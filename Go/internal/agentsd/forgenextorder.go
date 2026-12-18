@@ -328,7 +328,9 @@ func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlo
 				places[v.item.Node] = v
 			}
 			nextLaneSlots(candidates[:len(vertices)], lanes)
-			for i, item := range candidates[:len(vertices)] {
+			list := candidates[:len(vertices)]
+			for i := range list {
+				item := &list[i]
 				places[item.Node].lanePlace = i
 			}
 		}

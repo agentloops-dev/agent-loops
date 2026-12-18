@@ -63,7 +63,7 @@ func isoWhen(d wire.Date) string { return d.Time().UTC().Format("2006-01-02T15:0
 // folderSessions is SessionLookup.sessions: the folder's, most recent first.
 func (d *Daemon) folderSessions(folder string) []wire.Agent {
 	var out []wire.Agent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if folderPath(&a) == folder {
 			out = append(out, a)
 		}
@@ -113,7 +113,7 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 		return &titled[0], ""
 	case len(titled) > 1:
 		var matches []string
-		for _, a := range titled {
+		for _, a := range titled { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			matches = append(matches, string(a.ID)+" — "+runtimeName(a.RuntimeID)+", "+sessionStatus(&a)+", "+isoWhen(a.LastActivityAt))
 		}
 		return nil, "More than one session is named “" + value + "”: " + strings.Join(matches, "; ") + ". Read one by id."

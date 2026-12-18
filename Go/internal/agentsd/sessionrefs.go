@@ -398,10 +398,11 @@ func (d *Daemon) recordRefRemovals(a *wire.Agent, before []wire.SessionWorkRef, 
 
 func removedRefs(before, after, pending []wire.SessionWorkRef) []wire.SessionWorkRef {
 	removed := slices.Clone(pending)
-	for _, ref := range before {
-		if !slices.ContainsFunc(after, func(kept wire.SessionWorkRef) bool { return workRefKey(kept) == workRefKey(ref) }) &&
-			!slices.ContainsFunc(removed, func(ended wire.SessionWorkRef) bool { return workRefKey(ended) == workRefKey(ref) }) {
-			removed = append(removed, ref)
+	for i := range before {
+		ref := &before[i]
+		if !slices.ContainsFunc(after, func(kept wire.SessionWorkRef) bool { return workRefKey(kept) == workRefKey(*ref) }) &&
+			!slices.ContainsFunc(removed, func(ended wire.SessionWorkRef) bool { return workRefKey(ended) == workRefKey(*ref) }) {
+			removed = append(removed, *ref)
 		}
 	}
 	return removed

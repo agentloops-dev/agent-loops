@@ -505,7 +505,7 @@ func (d *Daemon) ciPage(ctx context.Context, h ciRepoHere, def string, page int,
 func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, pipelines []citimings.GitLabPipeline, now time.Time) (int, error) {
 	repo := citimings.Repo{Forge: h.repo.forge, Path: h.repo.path}
 	added := 0
-	for _, p := range pipelines {
+	for _, p := range pipelines { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}
@@ -562,7 +562,7 @@ func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, 
 func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs []citimings.GitHubRun, now time.Time) (int, error) {
 	repo := citimings.Repo{Forge: h.repo.forge, Path: h.repo.path}
 	added := 0
-	for _, r := range runs {
+	for _, r := range runs { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}

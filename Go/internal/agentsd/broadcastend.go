@@ -103,7 +103,7 @@ func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 	var err error
 	d.broadcastMu.Lock()
 	due := false
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if b.EndedAt == nil && by(&b) != "" {
 			due = true
 			break
@@ -111,7 +111,7 @@ func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 	}
 	if due {
 		err = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
-			for k, b := range m {
+			for k, b := range m { //nolint:gocritic // rangeValCopy: the body changes its own copy
 				if b.EndedAt != nil {
 					continue
 				}
@@ -235,7 +235,7 @@ func (d *Daemon) scheduleBroadcastEnds() {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	var active []broadcast
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt == nil {
 			active = append(active, b)
 		}
@@ -293,7 +293,7 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 	}
 	d.broadcastMu.Lock()
 	keys := map[string][2]string{}
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt == nil {
 			keys[workflowKey(b.Folder, b.WorkflowID)] = [2]string{b.Folder, b.WorkflowID}
 		}
@@ -363,7 +363,7 @@ func (d *Daemon) activeBroadcastLocked(folder, id string) bool {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	defer d.broadcastMu.Unlock()
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.Folder == folder && b.WorkflowID == id && b.active(at) {
 			return true
 		}

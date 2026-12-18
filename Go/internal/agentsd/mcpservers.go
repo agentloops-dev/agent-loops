@@ -493,7 +493,7 @@ func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
 	}
 	// A server that needs a sign-in is left out; the others keep their place.
 	kept := out[:0]
-	for _, e := range out {
+	for _, e := range out { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		signed := d.withSignIns([]sdk.McpServer{e.server})
 		if len(signed) == 0 {
 			continue
