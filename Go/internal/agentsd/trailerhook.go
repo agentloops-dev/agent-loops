@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -107,7 +108,7 @@ func installTrailerHook(root string) error {
 		return fmt.Errorf("the repository sets core.worktree in %s", shared)
 	}
 	if v, _ := git(root, "config", "--file", shared, "--bool", "--get", "core.bare"); v == "true" {
-		return fmt.Errorf("the repository is bare")
+		return errors.New("the repository is bare")
 	}
 	dir := filepath.Join(gitDir, trailerHooksDir)
 	if err := writeTrailerHooks(dir, trailerHookNames(ownHooksDir(root, common, dir))); err != nil {

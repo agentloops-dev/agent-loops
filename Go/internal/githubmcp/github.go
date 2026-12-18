@@ -23,7 +23,7 @@ type PR struct {
 	Author string
 }
 
-func (p PR) json() map[string]any {
+func (p *PR) json() map[string]any {
 	j := map[string]any{"number": p.Number, "title": p.Title, "branch": p.Branch, "url": p.URL}
 	if len(p.Fixes) > 0 {
 		j["fixes"] = p.Fixes
@@ -42,13 +42,18 @@ const mostFixes = 20
 // "owner/repo#12" for another repo's.
 func closingRefs(body string) []string {
 	var out []string
-	seen := map[string]bool{}
-	for _, m := range closingPattern.FindAllStringSubmatch(body, -1) {
-		ref := m[1] + "#" + strings.TrimLeft(m[2], "0")
-		if strings.HasSuffix(ref, "#") || seen[strings.ToLower(ref)] {
+	seen := make(map[string]struct{})
+	for _, match := range closingPattern.FindAllStringSubmatch(body, -1) {
+		number := strings.TrimLeft(match[2], "0")
+		if number == "" {
 			continue
 		}
-		seen[strings.ToLower(ref)] = true
+		ref := match[1] + "#" + number
+		key := strings.ToLower(ref)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
 		out = append(out, ref)
 		if len(out) == mostFixes {
 			break
@@ -85,7 +90,7 @@ type RunData struct {
 	Trusted bool
 }
 
-func (d RunData) run() map[string]any {
+func (d *RunData) run() map[string]any {
 	return map[string]any{
 		"pr": d.PR.json(), "headSha": d.HeadSHA,
 		"run": map[string]any{"id": d.Run.ID, "attempt": d.Run.Attempt, "name": d.Run.Name, "url": d.Run.URL, "createdAt": d.Run.CreatedAt},
@@ -95,7 +100,7 @@ func (d RunData) run() map[string]any {
 }
 
 // json is checks.failed's payload: the run, and its failed jobs.
-func (d RunData) json() map[string]any {
+func (d *RunData) json() map[string]any {
 	jobs := make([]any, len(d.FailedJobs))
 	for i, j := range d.FailedJobs {
 		jobs[i] = map[string]any{"name": j.Name, "url": j.URL}
@@ -106,7 +111,7 @@ func (d RunData) json() map[string]any {
 }
 
 // passedJSON is checks.passed's payload: the run, with no failedJobs.
-func (d RunData) passedJSON() map[string]any { return d.run() }
+func (d *RunData) passedJSON() map[string]any { return d.run() }
 
 // CompletedRun is a finished workflow run of any trigger, as run.completed sees it (#3444): a
 // tag's release.yml or a workflow_dispatch run, which no pull request owns.
@@ -122,7 +127,7 @@ type CompletedRun struct {
 }
 
 // data is run.completed's payload; deploys are what the run says it deployed (#3584).
-func (c CompletedRun) data(deploys []string) map[string]any {
+func (c *CompletedRun) data(deploys []string) map[string]any {
 	if deploys == nil {
 		deploys = []string{}
 	}
@@ -184,7 +189,7 @@ type Issue struct {
 	Assignees []string
 }
 
-func (i Issue) json() map[string]any {
+func (i *Issue) json() map[string]any {
 	labels, assignees := i.Labels, i.Assignees
 	if labels == nil {
 		labels = []string{}
@@ -224,7 +229,7 @@ type IssueActivity struct {
 	Trusted bool
 }
 
-func (a IssueActivity) data() map[string]any {
+func (a *IssueActivity) data() map[string]any {
 	d := map[string]any{"issue": a.Issue.json()}
 	switch a.Kind {
 	case IssueOpened:
@@ -262,7 +267,7 @@ type PRLabelActivity struct {
 	Trusted bool
 }
 
-func (a PRLabelActivity) data() map[string]any {
+func (a *PRLabelActivity) data() map[string]any {
 	key := "labelledAt"
 	if a.Kind == PRUnlabelled {
 		key = "unlabelledAt"
@@ -289,7 +294,7 @@ type PRComment struct {
 // PR and comment is posted as alexec, so a comment's own words are the only way to tell them apart.
 const agentCommentPrefix = "<!-- agent -->"
 
-func (c PRComment) data() map[string]any {
+func (c *PRComment) data() map[string]any {
 	return map[string]any{"pr": c.PR.json(),
 		"comment": map[string]any{"author": c.Author, "url": c.URL, "body": c.Body}, "commentedAt": c.At}
 }
@@ -364,7 +369,7 @@ type Yours struct {
 	Assigned []Issue
 }
 
-func (y Yours) owns(pr int) bool {
+func (y *Yours) owns(pr int) bool {
 	for _, n := range y.PRs {
 		if n == pr {
 			return true
@@ -375,7 +380,7 @@ func (y Yours) owns(pr int) bool {
 
 // ownsPR says whether p is the owner's: one of their open PRs, or a PR by them or by their
 // agents' bot, <login>-agents (#3860).
-func (y Yours) ownsPR(p PR) bool {
+func (y *Yours) ownsPR(p *PR) bool {
 	if y.owns(p.Number) {
 		return true
 	}

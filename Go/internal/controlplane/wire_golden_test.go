@@ -98,7 +98,7 @@ func TestTheWireIsWhatItWas(t *testing.T) {
 		}
 		break
 	}
-	var notes []string
+	notes := make([]string, 0, len(heard))
 	for n := range heard {
 		notes = append(notes, mask(n, p, box.member.Host, plainID))
 	}

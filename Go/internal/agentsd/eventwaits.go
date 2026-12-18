@@ -925,7 +925,7 @@ func (d *Daemon) waitingAgents() []wire.WaitingAgent {
 		rows = append(rows, row{wire.WaitingAgent{AgentID: a.ID, Title: title, Folder: store.FolderURL(folderPath(&a)), Status: *s}, since})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].since < rows[j].since })
-	out := []wire.WaitingAgent{}
+	out := make([]wire.WaitingAgent, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r.w)
 	}

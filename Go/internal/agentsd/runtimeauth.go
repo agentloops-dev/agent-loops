@@ -317,7 +317,7 @@ func providerNamed(ps []sdk.UnstableProviderInfo, id string) (sdk.UnstableProvid
 // providerInfos is the runtime's providers as the pane draws them: configured is a
 // provider with routing, and its protocol is the one it routes with, or the first it takes.
 func providerInfos(ps []sdk.UnstableProviderInfo) []wire.ACPProviderInfo {
-	out := []wire.ACPProviderInfo{}
+	out := make([]wire.ACPProviderInfo, 0, len(ps))
 	for _, p := range ps {
 		configured := p.Current != nil
 		info := wire.ACPProviderInfo{ID: p.Id, Configured: &configured}

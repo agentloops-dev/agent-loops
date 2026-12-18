@@ -2,7 +2,7 @@ package controlplane
 
 import (
 	"encoding/json"
-	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -40,7 +40,7 @@ func TestBuildsSyncCallsOfOneRepositoryCoalesceInTheLane(t *testing.T) {
 	params := json.RawMessage(`{"repo":"github.com/a/b","pad":"` + strings.Repeat("x", size) + `"}`)
 	superseded := 0
 	for i := range calls {
-		ok, older := c.take(hostCall{id: json.RawMessage(fmt.Sprint(i)), method: "builds/sync", params: params})
+		ok, older := c.take(hostCall{id: json.RawMessage(strconv.Itoa(i)), method: "builds/sync", params: params})
 		if !ok {
 			t.Fatalf("call %d refused", i)
 		}

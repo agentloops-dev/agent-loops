@@ -59,7 +59,7 @@ func TestALinkNotUsedFor90DaysGoes(t *testing.T) {
 	left := func() string {
 		every, err := p.s.links.every(ctx)
 		must(t, err)
-		names := []string{}
+		names := make([]string, 0, len(every))
 		for _, r := range every {
 			names = append(names, r.Identity)
 		}

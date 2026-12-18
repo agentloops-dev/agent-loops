@@ -287,12 +287,13 @@ func (s *Service) governanceRequest(ctx context.Context, actor wire.AuditActor, 
 		return wire.CatalogRequest{}, err
 	}
 	waiting := 0
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.User != user || r.State != wire.CatalogRequestStateWaiting {
 			continue
 		}
 		if r.Kind == ask.Kind && strings.EqualFold(r.Name, ask.Name) {
-			return r, nil
+			return *r, nil
 		}
 		waiting++
 	}
@@ -367,7 +368,7 @@ func (s *Service) governanceDecide(ctx context.Context, actor wire.AuditActor, d
 		} else {
 			approval.User, approval.UserName = optional(r.User), optional(r.UserName)
 		}
-		if err := s.keepApproval(ctx, approval); err != nil {
+		if err := s.keepApproval(ctx, &approval); err != nil {
 			return wire.CatalogRequest{}, err
 		}
 	}
@@ -386,19 +387,19 @@ func (s *Service) governanceDecide(ctx context.Context, actor wire.AuditActor, d
 	s.auditAs(actor, method, governanceWords(r.Kind, r.Name)+" for "+r.UserName)
 	// The others of the group waiting for the same item are approved with it.
 	if d.Approve && group != "" {
-		s.approveWaiting(ctx, actor, r, group, now)
+		s.approveWaiting(ctx, actor, &r, group, now)
 	}
 	return r, nil
 }
 
 // approveWaiting approves the other requests waiting for the item from members of the
 // group just approved.
-func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, approved wire.CatalogRequest, group string, now time.Time) {
+func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, approved *wire.CatalogRequest, group string, now time.Time) {
 	all, err := s.governanceRequests(ctx, now)
 	if err != nil {
 		return
 	}
-	for _, r := range all {
+	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if r.ID == approved.ID || r.State != wire.CatalogRequestStateWaiting || r.Kind != approved.Kind ||
 			!strings.EqualFold(r.Name, approved.Name) || !s.inGroup(r.User, group) {
 			continue
@@ -417,7 +418,7 @@ func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, app
 	}
 }
 
-func (s *Service) keepApproval(ctx context.Context, a wire.CatalogApproval) error {
+func (s *Service) keepApproval(ctx context.Context, a *wire.CatalogApproval) error {
 	key := governanceApprovalKey(a.Kind, a.Name, deref(a.Group), deref(a.User))
 	if there, err := s.cfg.Store.Get(ctx, key); err != nil {
 		return fail(storeUnavailable, "The approvals could not be read: %v", err)
@@ -431,7 +432,7 @@ func (s *Service) keepApproval(ctx context.Context, a wire.CatalogApproval) erro
 	if len(keys) >= governanceApprovalsMost {
 		return fail(invalidParams, "There are %d approvals already. Take back some first.", len(keys))
 	}
-	data, _ := json.Marshal(a)
+	data, _ := json.Marshal(*a)
 	if err := governanceFits(data, governanceRecordBytes, "This approval", "Give it a shorter name or source."); err != nil {
 		return err
 	}
@@ -515,7 +516,9 @@ func (s *Service) sweepApprovals(ctx context.Context) error {
 
 // tellAdmins sends a notice to every admin, and to the local owner with no record yet.
 func (s *Service) tellAdmins(method string, params any) {
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
 			s.router.TellPerson(p.ID, method, params)
 		}
@@ -552,9 +555,10 @@ func (m *Methods) governanceMethod(ctx context.Context, method string, params js
 			return nil, err
 		}
 		out := wire.CatalogRequestList{Requests: []wire.CatalogRequest{}}
-		for _, r := range all {
+		for i := range all {
+			r := &all[i]
 			if (admin && r.State == wire.CatalogRequestStateWaiting) || r.User == actor.User {
-				out.Requests = append(out.Requests, r)
+				out.Requests = append(out.Requests, *r)
 			}
 		}
 		return out, nil

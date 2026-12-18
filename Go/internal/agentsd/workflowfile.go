@@ -194,10 +194,12 @@ func workflowDigest(fileDigest, text string, skills []workflowSkill) string {
 
 // shownWorkflow is what the person is shown to approve: the workflow, then each skill it names.
 func shownWorkflow(text string, skills []workflowSkill) string {
+	var shown strings.Builder
+	shown.WriteString(text)
 	for _, s := range skills {
-		text += "\n\n――― " + skillChangePath(s.name) + " ―――\n\n" + s.text
+		shown.WriteString("\n\n――― " + skillChangePath(s.name) + " ―――\n\n" + s.text)
 	}
-	return text
+	return shown.String()
 }
 
 // workflowFileOf is a workflow as scanLocked lists it, from its file's bytes as

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -80,7 +81,7 @@ func TestNextCompare(t *testing.T) {
 	nextOrder(items)
 	var got []string
 	for _, i := range items {
-		got = append(got, fmt.Sprint(refNumber(i.Node.Ref)))
+		got = append(got, strconv.Itoa(refNumber(i.Node.Ref)))
 	}
 	if strings.Join(got, " ") != "8 7 10 5 6 9 4 12 3 2 1 11" {
 		t.Fatalf("order: %v", got)

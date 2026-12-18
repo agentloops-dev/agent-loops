@@ -32,7 +32,7 @@ func TestMachineListKeepsTheProjectsMachines(t *testing.T) {
 		t.Helper()
 		var page wire.MachineList
 		must(t, json.Unmarshal(call(t, window, "", "machines/list", wire.MachineListQuery{Project: &project, Limit: new(int64(50))}), &page))
-		var ids []string
+		ids := make([]string, 0, len(page.Machines))
 		for _, m := range page.Machines {
 			ids = append(ids, string(m.ID))
 		}

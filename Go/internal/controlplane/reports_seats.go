@@ -65,7 +65,8 @@ func spreadSeats(rows, used []wire.ReportRow, hourly bool, first string, seats m
 	// The rows of each period, person and runtime.
 	type cell struct{ at, person, runtime string }
 	byCell := map[cell][]int{}
-	for i, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if seats[r.Runtime] > 0 && r.Person != "" {
 			c := cell{r.At, r.Person, r.Runtime}
 			byCell[c] = append(byCell[c], i)
@@ -102,7 +103,8 @@ func seatUsers(seats map[string]float64, lists ...[]wire.ReportRow) (map[seatKey
 	users := map[seatKey]seatUser{}
 	names := map[string]string{}
 	for _, list := range lists {
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			if r.Person == "" || len(r.At) < 7 || seats[r.Runtime] <= 0 || (r.Turns == 0 && r.InputTokens+r.OutputTokens == 0) {
 				continue
 			}

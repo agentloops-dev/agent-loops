@@ -708,7 +708,7 @@ func allLines(text string, kind wire.DiffLineKind) []wire.DiffLine {
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	out := []wire.DiffLine{}
+	out := make([]wire.DiffLine, 0, len(lines))
 	for i, l := range lines {
 		n := int64(i + 1)
 		out = append(out, wire.DiffLine{Kind: kind, Text: l, NewLine: &n})

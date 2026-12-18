@@ -188,7 +188,7 @@ func (d *Daemon) sweepAllowances(at time.Time) {
 
 func (d *Daemon) saveAllowancesLocked() bool {
 	d.boundAllowancesLocked(nowFunc())
-	list := []storedAllowance{}
+	list := make([]storedAllowance, 0, len(d.allowances))
 	for key, s := range d.allowances {
 		list = append(list, storedAllowance{s, d.allowLow[key]})
 	}
@@ -220,7 +220,7 @@ func availableState(key string) wire.AllowanceState {
 func (d *Daemon) runtimeAccounts() []wire.RuntimeAccount {
 	d.allowMu.Lock()
 	defer d.allowMu.Unlock()
-	out := []wire.RuntimeAccount{}
+	out := make([]wire.RuntimeAccount, 0, len(catalog))
 	for _, r := range catalog {
 		a, ok := d.accounts[r.ID]
 		if !ok {

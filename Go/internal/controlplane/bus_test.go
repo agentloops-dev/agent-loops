@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -44,7 +44,7 @@ func (b *busDeliveries) of(host string) []wire.BusDelivery {
 }
 
 func prMerged(n int) wire.BusEvent {
-	subject := wire.Ref{Provider: "github", Type: "pr", Topic: "alexec/agents", ID: fmt.Sprint(n)}
+	subject := wire.Ref{Provider: "github", Type: "pr", Topic: "alexec/agents", ID: strconv.Itoa(n)}
 	return wire.BusEvent{Specversion: "1.0", ID: subject.String() + "@pr.merged", Type: "pr.merged", Provider: "github",
 		Topic: "alexec/agents", Subject: &subject, Source: "github:alexec/agents", Time: "2026-11-11T17:02:11Z",
 		Producer: "agents:machine:#mac-mini"}
@@ -185,7 +185,7 @@ func TestBusMatches(t *testing.T) {
 		{wire.BusSubscription{ID: "s", Subject: e.Subject}, true},
 		{wire.BusSubscription{ID: "s", Subject: &other}, false},
 	} {
-		if got := busMatches(c.sub, e); got != c.want {
+		if got := busMatches(c.sub, &e); got != c.want {
 			t.Errorf("%+v: %v", c.sub, got)
 		}
 	}
@@ -292,7 +292,7 @@ func TestBusLogPagesNewestFirstAndNarrows(t *testing.T) {
 	}
 	person := p.s.ownerOf(a)
 	ids := func(page wire.BusLogPage) string {
-		var out []string
+		out := make([]string, 0, len(page.Events))
 		for _, e := range page.Events {
 			out = append(out, e.ID[strings.LastIndexByte(e.ID, '#')+1:])
 		}

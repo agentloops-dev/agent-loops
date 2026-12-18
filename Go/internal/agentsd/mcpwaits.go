@@ -71,7 +71,8 @@ func subscribedWords(events []wire.WaitServerEvent) string {
 }
 
 func notOfferedWords(name string, offers map[string][]string) string {
-	words := "No server here offers " + name + "."
+	var words strings.Builder
+	words.WriteString("No server here offers " + name + ".")
 	servers := make([]string, 0, len(offers))
 	for s := range offers {
 		servers = append(servers, s)
@@ -79,18 +80,18 @@ func notOfferedWords(name string, offers map[string][]string) string {
 	sort.Strings(servers)
 	for _, s := range servers {
 		if len(offers[s]) == 0 {
-			words += " " + s + " offers no events."
+			words.WriteString(" " + s + " offers no events.")
 		} else {
-			words += " " + s + " offers " + strings.Join(offers[s], ", ") + "."
+			words.WriteString(" " + s + " offers " + strings.Join(offers[s], ", ") + ".")
 		}
 	}
 	if len(offers) == 0 {
-		words += " This folder has no MCP server that offers events."
+		words.WriteString(" This folder has no MCP server that offers events.")
 	}
 	if g := closestEvent(name); g != "" {
-		words += " Did you mean " + g + "?"
+		words.WriteString(" Did you mean " + g + "?")
 	}
-	return words
+	return words.String()
 }
 
 func serversMayComeBackWords(name string, why []string) string {
@@ -243,11 +244,11 @@ func oneValueWords(given map[string][]string, schema json.RawMessage) string {
 		}
 	}
 	sort.Strings(keys)
-	var out string
+	var out strings.Builder
 	for _, k := range keys {
-		out += " " + k + " takes one value here, not a list: name one " + k + ", or leave " + k + " out and narrow the wait by another key it takes."
+		out.WriteString(" " + k + " takes one value here, not a list: name one " + k + ", or leave " + k + " out and narrow the wait by another key it takes.")
 	}
-	return out
+	return out.String()
 }
 
 // orList is "a, b or c".

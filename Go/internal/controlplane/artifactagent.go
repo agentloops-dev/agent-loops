@@ -52,7 +52,7 @@ func (m *Methods) artifactAgent(ctx context.Context, host string, params json.Ra
 	policy := m.artifactPolicyAccess(topic, "", person) == nil
 	switch {
 	case ask.Put != nil:
-		put, err := m.publishForAgent(ctx, *ask.Put, string(ask.Session), policy)
+		put, err := m.publishForAgent(ctx, ask.Put, string(ask.Session), policy)
 		return wire.ArtifactAgentResult{Put: put}, err
 	case ask.Get != nil:
 		get := *ask.Get
@@ -112,7 +112,7 @@ func (m *Methods) artifactAgentTopic(ask wire.ArtifactAgentAsk) (string, error) 
 // publishForAgent is one version that a session made. It is authored by the session, made
 // by hand, and goes after the head the store has now. It never writes a bound document:
 // the agent edits that as its file, and the capture loop makes the versions.
-func (m *Methods) publishForAgent(ctx context.Context, request wire.ArtifactPut, session string, policy bool) (*wire.ArtifactPutResult, error) {
+func (m *Methods) publishForAgent(ctx context.Context, request *wire.ArtifactPut, session string, policy bool) (*wire.ArtifactPutResult, error) {
 	if request.Subject != nil || deref(request.Tombstone) || len(request.Parents) > 0 || request.ResolutionBranch != nil {
 		return nil, fail(invalidParams, "An agent publishes files only: no subject, delete, parents or resolution.")
 	}

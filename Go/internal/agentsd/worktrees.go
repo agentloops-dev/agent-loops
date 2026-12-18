@@ -432,7 +432,7 @@ func (d *Daemon) agentsIn(root string, nested []string) []wire.UUID {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt < out[j].CreatedAt })
-	ids := []wire.UUID{}
+	ids := make([]wire.UUID, 0, len(out))
 	for _, a := range out {
 		ids = append(ids, a.ID)
 	}
