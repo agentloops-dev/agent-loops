@@ -42,13 +42,18 @@ const mostFixes = 20
 // "owner/repo#12" for another repo's.
 func closingRefs(body string) []string {
 	var out []string
-	seen := map[string]bool{}
-	for _, m := range closingPattern.FindAllStringSubmatch(body, -1) {
-		ref := m[1] + "#" + strings.TrimLeft(m[2], "0")
-		if strings.HasSuffix(ref, "#") || seen[strings.ToLower(ref)] {
+	seen := make(map[string]struct{})
+	for _, match := range closingPattern.FindAllStringSubmatch(body, -1) {
+		number := strings.TrimLeft(match[2], "0")
+		if number == "" {
 			continue
 		}
-		seen[strings.ToLower(ref)] = true
+		ref := match[1] + "#" + number
+		key := strings.ToLower(ref)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
 		out = append(out, ref)
 		if len(out) == mostFixes {
 			break
