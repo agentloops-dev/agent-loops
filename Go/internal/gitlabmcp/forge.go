@@ -197,7 +197,7 @@ type forgeJSON struct {
 	} `json:"head_pipeline"`
 }
 
-func (j forgeJSON) item(project string, mr bool) Item {
+func (j *forgeJSON) item(project string, mr bool) Item {
 	i := Item{Project: project, Number: j.IID, MR: mr, Title: j.Title, URL: j.WebURL, Author: j.Author.Username,
 		AuthorAvatar: j.Author.avatar(j.WebURL),
 		UpdatedAt:    j.UpdatedAt, CreatedAt: j.CreatedAt, Comments: j.UserNotesCount, Assignees: []string{}, Labels: []string{}, LabelColors: map[string]string{}}
@@ -275,12 +275,12 @@ func cursorOf(s string) (listCursor, error) {
 }
 
 // key is an item's name in a cursor's Seen.
-func (i Item) key() string {
+func (i *Item) key() string {
 	return i.Project + map[bool]string{false: "#", true: "!"}[i.MR] + strconv.Itoa(i.Number)
 }
 
 // after is the cursor after item i, given the cursor the page began at.
-func (c listCursor) after(i Item, page []Item) listCursor {
+func (c listCursor) after(i *Item, page []Item) listCursor {
 	t, _ := mcpevents.ParseTime(i.UpdatedAt)
 	t = t.Truncate(time.Millisecond)
 	next := listCursor{Before: mcpevents.TimeString(t)}
@@ -289,7 +289,8 @@ func (c listCursor) after(i Item, page []Item) listCursor {
 	if old, ok := mcpevents.ParseTime(c.Before); ok && !old.After(t.Add(time.Millisecond)) {
 		next.Seen = append(next.Seen, c.Seen...)
 	}
-	for _, p := range page {
+	for i := range page {
+		p := &page[i]
 		pt, ok := mcpevents.ParseTime(p.UpdatedAt)
 		if pt = pt.Truncate(time.Millisecond); ok && !pt.Before(t) && !pt.After(t.Add(time.Millisecond)) && !slices.Contains(next.Seen, p.key()) {
 			next.Seen = append(next.Seen, p.key())
@@ -299,7 +300,7 @@ func (c listCursor) after(i Item, page []Item) listCursor {
 }
 
 // listStates are GitLab's states for f: a closed merge request is closed or merged, two lists.
-func listStates(f SearchFilter) []string {
+func listStates(f *SearchFilter) []string {
 	switch {
 	case f.State == "all":
 		return []string{"all"}
@@ -313,7 +314,7 @@ func listStates(f SearchFilter) []string {
 
 // listPath is a project's list in state, the last updated first, up to and in the millisecond
 // after before.
-func listPath(project string, f SearchFilter, state, before string, first int) string {
+func listPath(project string, f *SearchFilter, state, before string, first int) string {
 	kind := map[bool]string{false: "issues", true: "merge_requests"}[f.MRs]
 	q := url.Values{"state": {state}, "order_by": {"updated_at"}, "sort": {"desc"}, "with_labels_details": {"true"},
 		"per_page": {strconv.Itoa(first)}}
@@ -350,6 +351,8 @@ func listPath(project string, f SearchFilter, state, before string, first int) s
 
 // Search is one page of the issues or merge requests of projects, at most first (1 to 100),
 // after the cursor after ("" for the first page): one call per project and state.
+//
+//nolint:gocritic // The forge interface accepts a value.
 func (g *RealGitLab) Search(ctx context.Context, projects []string, f SearchFilter, after string, first int) (SearchPage, error) {
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	if len(projects) == 0 {
@@ -363,7 +366,7 @@ func (g *RealGitLab) Search(ctx context.Context, projects []string, f SearchFilt
 	// Each project gives enough that, with what was seen left out, first are new.
 	ask := min(perPage, first+len(c.Seen))
 	// The first page counts each project's list in each state; later pages leave the count out.
-	all, more, total, err := g.searchLists(ctx, projects, f, c, ask, after == "")
+	all, more, total, err := g.searchLists(ctx, projects, &f, c, ask, after == "")
 	if err != nil {
 		return SearchPage{}, err
 	}
@@ -371,8 +374,9 @@ func (g *RealGitLab) Search(ctx context.Context, projects []string, f SearchFilt
 	if len(all) > first {
 		all, more = all[:first], true
 	}
-	for n, i := range all {
-		page.Items = append(page.Items, i)
+	for n := range all {
+		i := &all[n]
+		page.Items = append(page.Items, *i)
 		page.Cursors = append(page.Cursors, c.after(i, all[:n+1]).text())
 	}
 	if more && len(page.Items) > 0 {
@@ -387,7 +391,7 @@ func (g *RealGitLab) Search(ctx context.Context, projects []string, f SearchFilt
 // searchLists is the items of each project's list in each state that the cursor has not
 // seen, whether any list had more, and, with counted (the first page), the lists' total; a
 // total of -1 is not known.
-func (g *RealGitLab) searchLists(ctx context.Context, projects []string, f SearchFilter, c listCursor, ask int, counted bool) (all []Item, more bool, total int, err error) {
+func (g *RealGitLab) searchLists(ctx context.Context, projects []string, f *SearchFilter, c listCursor, ask int, counted bool) (all []Item, more bool, total int, err error) {
 	total = -1
 	if counted {
 		total = 0
@@ -419,7 +423,8 @@ func (g *RealGitLab) searchLists(ctx context.Context, projects []string, f Searc
 // unseen is the items of list that are not in seen.
 func unseen(list []forgeJSON, project string, mrs bool, seen []string) []Item {
 	var out []Item
-	for _, j := range list {
+	for k := range list {
+		j := &list[k]
 		if i := j.item(project, mrs); !slices.Contains(seen, i.key()) {
 			out = append(out, i)
 		}
@@ -465,7 +470,7 @@ func (g *RealGitLab) ItemPage(ctx context.Context, project string, number int, m
 	if !mr {
 		return d, nil
 	}
-	if err := g.mergeRequestParts(ctx, project, number, j, &d); err != nil {
+	if err := g.mergeRequestParts(ctx, project, number, &j, &d); err != nil {
 		return ItemDetail{}, err
 	}
 	return d, nil
@@ -489,7 +494,8 @@ func (g *RealGitLab) issueLinks(ctx context.Context, project string, number int,
 	d.Children, d.ClosedBy = []Linked{}, []Linked{}
 	if h, err := g.hierarchy(ctx, project, number); err == nil {
 		h.into(&d.Item)
-		for _, c := range h.children {
+		for i := range h.children {
+			c := &h.children[i]
 			d.Children = append(d.Children, Linked{Project: c.Project, Number: c.Number, State: c.State, Title: c.Title, URL: c.URL})
 		}
 	}
@@ -503,7 +509,8 @@ func (g *RealGitLab) issueLinks(ctx context.Context, project string, number int,
 // label, a close) and a line's comments are not the conversation.
 func conversation(notes []noteJSON, webURL string) []Comment {
 	var out []Comment
-	for _, n := range slices.Backward(notes) {
+	for i := len(notes) - 1; i >= 0; i-- {
+		n := &notes[i]
 		if n.System || n.Type == "DiffNote" {
 			continue
 		}
@@ -515,7 +522,7 @@ func conversation(notes []noteJSON, webURL string) []Comment {
 
 // jobChecks is a pipeline's jobs as checks; a failed job that may fail is skipped.
 func jobChecks(jobs []jobJSON) []Check {
-	out := []Check{}
+	out := make([]Check, 0, len(jobs))
 	for _, job := range jobs {
 		state := pipelineState(job.Status)
 		if job.Status == "failed" && job.AllowFailure {
@@ -532,7 +539,7 @@ func jobChecks(jobs []jobJSON) []Check {
 
 // mergeRequestParts puts what only a merge request's page has on d: its files changed, head,
 // review threads, pipeline jobs, size, reviewers and the issues it closes.
-func (g *RealGitLab) mergeRequestParts(ctx context.Context, project string, number int, j forgeJSON, d *ItemDetail) error {
+func (g *RealGitLab) mergeRequestParts(ctx context.Context, project string, number int, j *forgeJSON, d *ItemDetail) error {
 	d.FilesChanged, _ = strconv.Atoi(strings.TrimSuffix(j.ChangesCount, "+"))
 	d.Head = j.SHA
 	discussions, err := g.discussions(ctx, project, number)
@@ -773,7 +780,8 @@ func (h hierarchyOf) into(i *Item) {
 		i.ParentProject, i.ParentNumber = h.parent.Project, h.parent.Number
 	}
 	i.SubTotal, i.SubDone = len(h.children), 0
-	for _, c := range h.children {
+	for k := range h.children {
+		c := &h.children[k]
 		if c.State == "closed" {
 			i.SubDone++
 		}
@@ -915,7 +923,8 @@ func (g *RealGitLab) Plan(ctx context.Context, project string, number int) (Plan
 	read := map[string]Item{}
 	var projects []string
 	iids := map[string][]string{}
-	for _, c := range h.children {
+	for n := range h.children {
+		c := &h.children[n]
 		if _, seen := iids[c.Project]; !seen {
 			projects = append(projects, c.Project)
 		}
@@ -927,17 +936,19 @@ func (g *RealGitLab) Plan(ctx context.Context, project string, number int) (Plan
 		if err := g.get(ctx, fmt.Sprintf("projects/%s/issues?%s", pid(at), q.Encode()), false, &list); err != nil {
 			return Plan{}, err
 		}
-		for _, j := range list {
+		for x := range list {
+			j := &list[x]
 			i := j.item(at, false)
 			read[i.key()] = i
 		}
 	}
-	for _, c := range h.children {
+	for k := range h.children {
+		c := &h.children[k]
 		if i, ok := read[c.key()]; ok {
 			c.Item = i
 		}
 		c.ParentProject, c.ParentNumber = project, number
-		p.Children = append(p.Children, c)
+		p.Children = append(p.Children, *c)
 	}
 	return p, nil
 }
