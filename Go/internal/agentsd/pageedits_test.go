@@ -82,7 +82,7 @@ func TestPageEditsAreToldOnceAndBounded(t *testing.T) {
 	if note := p.take(agent); note != "" {
 		t.Fatal(note)
 	}
-	var old, doc []string
+	old, doc := make([]string, 0, 21), make([]string, 0, 21)
 	for i := range 21 {
 		old = append(old, strconv.Itoa(i))
 		doc = append(doc, fmt.Sprintf("Line %d.", i))

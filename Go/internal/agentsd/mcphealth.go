@@ -332,7 +332,8 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 		if waiting || len(gone) > 0 {
 			return h, nil
 		}
-		return h, d.mcpHealthHostedLocked(&h, e, id, cwd, filled, at)
+		err := d.mcpHealthHostedLocked(&h, e, id, cwd, filled, at)
+		return h, err
 	case e.kind == wire.MCPTransportNameSse:
 		h.Check = wire.MCPCheckStateOldTransport
 	case waiting:
@@ -340,7 +341,8 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 	case len(gone) > 0:
 		h.Check = wire.MCPCheckStateMissingSecret
 	default:
-		return h, d.mcpHealthCheckedLocked(&h, e, id, cwd, filled, at)
+		err := d.mcpHealthCheckedLocked(&h, e, id, cwd, filled, at)
+		return h, err
 	}
 	return h, nil
 }

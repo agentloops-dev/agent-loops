@@ -355,7 +355,7 @@ func (d *Daemon) appendEventLocked(l eventLine) {
 			return
 		}
 		if endsTorn(path) {
-			if _, err := f.Write([]byte("\n")); err != nil {
+			if _, err := f.WriteString("\n"); err != nil {
 				log.Printf("events.jsonl: could not end the torn line: %v", err)
 			}
 		}
@@ -730,7 +730,7 @@ func draftProblem(d wire.EventDraft) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		if len([]rune(d.Details[k])) > maximumEventDetailLength {
-			return fmt.Sprintf(`The detail "%s" is longer than %d characters.`, k, maximumEventDetailLength)
+			return fmt.Sprintf(`The detail %q is longer than %d characters.`, k, maximumEventDetailLength)
 		}
 	}
 	if d.Message != nil && len([]rune(*d.Message)) > maximumEventMessage {

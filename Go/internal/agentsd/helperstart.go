@@ -105,7 +105,7 @@ func (d *Daemon) unavailableRuntime(rt *runtimeDef) string {
 }
 
 func knownRuntimes() string {
-	var ids []string
+	ids := make([]string, 0, len(catalog))
 	for _, r := range catalog {
 		ids = append(ids, r.ID)
 	}

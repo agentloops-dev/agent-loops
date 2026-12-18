@@ -133,8 +133,9 @@ func TestReviewDismissalsAgeOut(t *testing.T) {
 	listed := func() string {
 		d.setReviews(map[string][]wire.ReviewPull{folder: {
 			{URL: "https://x/1", UpdatedAt: began}, {URL: "https://x/2", UpdatedAt: changed}, {URL: "https://x/3"}}})
-		var urls []string
-		for _, p := range d.reviewsFor(folder) {
+		reviews := d.reviewsFor(folder)
+		urls := make([]string, 0, len(reviews))
+		for _, p := range reviews {
 			urls = append(urls, string(p.URL))
 		}
 		return strings.Join(urls, " ")

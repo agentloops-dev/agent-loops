@@ -43,7 +43,7 @@ func waitServerLabel(se wire.WaitServerEvent) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var parts []string
+	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+" "+jsonWords(se.Trigger.Arguments[k]))
 	}

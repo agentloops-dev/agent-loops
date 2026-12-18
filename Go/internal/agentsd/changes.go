@@ -255,9 +255,10 @@ func reportedFiles(f *reportedChanges, a *wire.Agent) []wire.ChangedFile {
 		base = store.FolderPath(a.StartingPoint.Repository)
 	}
 	base = changeKey(base)
-	var files []wire.ChangedFile
+	byFile := f.byFile()
+	files := make([]wire.ChangedFile, 0, len(byFile)+len(running))
 	listed := map[string]bool{}
-	for _, fe := range f.byFile() {
+	for _, fe := range byFile {
 		current, there := currentText(fe.path)
 		state := wire.ChangeStateModified
 		switch {

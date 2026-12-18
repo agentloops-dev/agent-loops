@@ -659,7 +659,7 @@ func archiveApprovals(agents []wire.Agent) []wire.Approval {
 	sort.Slice(asking, func(i, j int) bool {
 		return asking[i].ArchiveRequest.Requested.At < asking[j].ArchiveRequest.Requested.At
 	})
-	var out []wire.Approval
+	out := make([]wire.Approval, 0, len(asking))
 	for i := range asking {
 		a := &asking[i]
 		title, id, at := "Untitled", a.ID, a.ArchiveRequest.Requested.At

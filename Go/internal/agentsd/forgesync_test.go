@@ -171,7 +171,7 @@ func TestForgeChangesReadsWhatChangedSince(t *testing.T) {
 		t.Fatalf("pages: %+v", pages)
 	}
 	p := pages[0]
-	var refs []string
+	refs := make([]string, 0, len(p.Items))
 	for _, i := range p.Items {
 		refs = append(refs, i.Node.Ref)
 	}
@@ -368,7 +368,7 @@ func TestForgeSourcesSaysEachRepoOnce(t *testing.T) {
 	d, c, g := syncDaemon(t)
 	var s wire.ForgeSources
 	_ = json.Unmarshal(c.call(t, 1, "forge/sources", wire.Empty{}), &s)
-	var names []string
+	names := make([]string, 0, len(s.Sources))
 	for _, src := range s.Sources {
 		names = append(names, src.Source)
 		if src.Forge != "github" || !slices.Equal(src.Kinds, []string{"issue", "pr"}) || !slices.Contains(d.folderPaths(), deref(src.Folder)) {

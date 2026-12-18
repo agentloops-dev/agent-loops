@@ -476,7 +476,7 @@ func (d *Daemon) checkDisk() {
 	d.diskMu.Lock()
 	d.loadDiskLevelsLocked()
 	alarms := []wire.DiskAlarm{}
-	var volumes []wire.DiskAlarm
+	volumes := make([]wire.DiskAlarm, 0, len(mounts))
 	lowForWorkflows := map[string]bool{}
 	var crossedLow []wire.DiskAlarm
 	type crossedOK struct {

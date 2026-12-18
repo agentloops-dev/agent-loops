@@ -582,7 +582,7 @@ func (d *Daemon) setWorkflowLimit(s wire.WorkflowLimitSettings) (wire.WorkflowLi
 func (d *Daemon) ceilingsLocked() map[string]wire.WorkflowLimit {
 	over := map[string]wire.WorkflowLimit{}
 	total := d.workflowTotal()
-	var folders []string
+	folders := make([]string, 0, len(d.workflowFiles))
 	for f := range d.workflowFiles {
 		folders = append(folders, f)
 	}
@@ -1300,7 +1300,7 @@ func workflowSettingsOptionsText(r wire.WorkflowSettingsRequest, old wire.Workfl
 	for id := range old.Settings.Options {
 		ids[id] = true
 	}
-	var sorted []string
+	sorted := make([]string, 0, len(ids))
 	for id := range ids {
 		sorted = append(sorted, id)
 	}

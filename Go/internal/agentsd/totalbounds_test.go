@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -145,7 +146,7 @@ func TestFeaturesPastTheirCountAreCountedTogether(t *testing.T) {
 
 func TestALineageNodeOverItsLargestKeepsItsTotal(t *testing.T) {
 	t.Parallel()
-	var long []string
+	long := make([]string, 0, 2_000)
 	for i := range 2_000 {
 		long = append(long, fmt.Sprintf("github:issue:a/b#%d%s", i, strings.Repeat("<", 50)))
 	}
@@ -162,7 +163,7 @@ func TestALineageNodeOverItsLargestKeepsItsTotal(t *testing.T) {
 		t.Errorf("%+v", got.Banked)
 	}
 	// Read again and cut again, it is the same, so it is not sent again without end.
-	if again := boundCostNode(c); string(mustJSON(again)) != string(mustJSON(got)) || string(mustJSON(boundCostNode(got))) != string(mustJSON(got)) {
+	if again := boundCostNode(c); !bytes.Equal(mustJSON(again), mustJSON(got)) || !bytes.Equal(mustJSON(boundCostNode(got)), mustJSON(got)) {
 		t.Error("cut again, it is another")
 	}
 	// At the limits nothing is cut.

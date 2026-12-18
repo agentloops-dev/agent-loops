@@ -289,7 +289,7 @@ func TestAFormIsReadAsSwiftReadsIt(t *testing.T) {
 		t.Fatalf("%v %+v", ok, req)
 	}
 	s := req.Mode.Form.Value
-	var names []string
+	names := make([]string, 0, len(s.Properties))
 	for _, p := range s.Properties {
 		names = append(names, p.Name)
 	}

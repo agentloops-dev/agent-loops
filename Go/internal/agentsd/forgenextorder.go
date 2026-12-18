@@ -104,8 +104,8 @@ func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int)
 		}
 	}
 	slices.SortFunc(rest, func(a, b *nextVertex) int { return a.key.compare(b.key) })
-	order := append(topological, rest...)
-	return order[:min(limit, len(order))]
+	topological = append(topological, rest...)
+	return topological[:min(limit, len(topological))]
 }
 
 // nextCycleVertices identifies vertices left after Kahn's traversal. These cannot be placed

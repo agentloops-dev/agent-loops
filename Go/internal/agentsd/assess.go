@@ -516,7 +516,8 @@ func assessNote(s wire.RuntimeAssessmentScore) string {
 	}
 	passing := 0
 	var failedIDs, offered []string
-	lines := []string{"| Step | Area | Result | From the app's record |", "| --- | --- | --- | --- |"}
+	lines := make([]string, 0, 2+len(s.Checks))
+	lines = append(lines, "| Step | Area | Result | From the app's record |", "| --- | --- | --- | --- |")
 	for _, c := range s.Checks {
 		words := "passed"
 		switch c.Verdict {

@@ -300,7 +300,7 @@ func (d *Daemon) runtimeAllowances() wire.RuntimeAllowances {
 	for k := range profiles {
 		keys[k] = true
 	}
-	var list []string
+	list := make([]string, 0, len(keys))
 	for k := range keys {
 		list = append(list, k)
 	}

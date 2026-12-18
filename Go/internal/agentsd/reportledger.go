@@ -377,7 +377,7 @@ func (d *Daemon) rollupLocked() (wire.UsageRollup, map[string]int64, map[string]
 
 func reportPeriods(periods map[string]map[string]wire.UsageRollupRow, unsent map[string]int64) ([]wire.UsageRollupPeriod, map[string]int64) {
 	keys := slices.Sorted(maps.Keys(unsent))
-	out := []wire.UsageRollupPeriod{}
+	out := make([]wire.UsageRollupPeriod, 0, min(len(keys), reportMostHours))
 	sent := map[string]int64{}
 	for _, key := range keys[:min(len(keys), reportMostHours)] {
 		out = append(out, wire.UsageRollupPeriod{At: key, Rows: rows(periods[key])})

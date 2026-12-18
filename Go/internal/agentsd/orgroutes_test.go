@@ -506,7 +506,7 @@ func TestTheModelRelay(t *testing.T) {
 		{"azure-entra", wire.OrgRouteKindAzure, wire.OrgRouteVendorOpenai, map[string]string{"entraToken": "et"}, "Authorization", "Bearer et"},
 		{"gateway", wire.OrgRouteKindBaseURL, wire.OrgRouteVendorOpenai, map[string]string{"apiKey": "gw"}, "Authorization", "Bearer gw"},
 	}
-	var routes []wire.DeliveredRoute
+	routes := make([]wire.DeliveredRoute, 0, len(cases)+1+1)
 	for _, k := range cases {
 		routes = append(routes, testRoute(t, public, k.id, 1, k.kind, k.vendor, p.URL, k.secrets, "claude"))
 	}
@@ -742,7 +742,7 @@ func tlsTrusting(t *testing.T, caPEM []byte) *tls.Config {
 }
 
 func flatHeaders(h http.Header) []string {
-	var out []string
+	out := make([]string, 0, len(h))
 	for k, v := range h {
 		out = append(out, k+": "+strings.Join(v, ","))
 	}

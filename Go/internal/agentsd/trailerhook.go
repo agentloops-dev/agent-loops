@@ -480,7 +480,7 @@ func mergeTrailers(kept [][]string, lines, off []string) []string {
 // wantsKey says whether lines has a line of key (lower case).
 func wantsKey(lines []string, key string) bool {
 	for _, l := range lines {
-		if k, _, ok := trailerLine(l); ok && strings.ToLower(k) == key {
+		if k, _, ok := trailerLine(l); ok && strings.EqualFold(k, key) {
 			return true
 		}
 	}

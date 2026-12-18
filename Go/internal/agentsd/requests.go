@@ -573,7 +573,7 @@ func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string
 func formAnswerSummary(action wire.AnswerElicitationRequestAction, said []wire.ElicitationAnswer) *string {
 	s := answeredSummary(action)
 	if len(said) > 0 {
-		var parts []string
+		parts := make([]string, 0, len(said))
 		for _, a := range said {
 			parts = append(parts, a.Answer)
 		}

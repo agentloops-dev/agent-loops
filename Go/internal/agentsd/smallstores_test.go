@@ -220,7 +220,7 @@ func TestDevicesAreBounded(t *testing.T) {
 	t.Parallel()
 
 	d, mac := startDevices(t)
-	var list []string
+	list := make([]string, 0, devicesMost)
 	for n := range devicesMost {
 		list = append(list, fmt.Sprintf(`{"id":"%08d-2222-3333-4444-555555555555","publicKey":"AQE=","name":"Phone","kind":"iPhone","announcedAt":1}`, n))
 	}

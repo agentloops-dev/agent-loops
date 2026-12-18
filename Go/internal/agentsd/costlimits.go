@@ -22,7 +22,7 @@ func costWords(amount float64, currency string) string {
 }
 
 func spentWords(spent map[string]float64) string {
-	var parts []string
+	parts := make([]string, 0, len(spent))
 	for c, v := range spent {
 		parts = append(parts, costWords(v, c))
 	}

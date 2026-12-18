@@ -1271,7 +1271,7 @@ func conformItemActions(t *testing.T, caps forgeCaps, i wire.ForgeItem, actions 
 }
 
 func conformNodes(items []wire.ForgeItem) []string {
-	var out []string
+	out := make([]string, 0, len(items))
 	for _, i := range items {
 		out = append(out, i.Node.Ref)
 	}

@@ -475,7 +475,6 @@ func (d *Daemon) botKeyOn(app int64) []wire.ConnectionBotMachine {
 	c := d.loadBotCopiesLocked()
 	d.botMu.Unlock()
 	here := true
-	out := []wire.ConnectionBotMachine{{Name: d.serverName(), Here: &here, Has: true}}
 	var others []wire.ConnectionBotMachine
 	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
 		if m.ID == "" || m.ID == me {
@@ -495,5 +494,5 @@ func (d *Daemon) botKeyOn(app int64) []wire.ConnectionBotMachine {
 		others = append(others, wire.ConnectionBotMachine{Name: name, Has: was == botHas})
 	}
 	sort.Slice(others, func(i, j int) bool { return others[i].Name < others[j].Name })
-	return append(out, others...)
+	return append([]wire.ConnectionBotMachine{{Name: d.serverName(), Here: &here, Has: true}}, others...)
 }
