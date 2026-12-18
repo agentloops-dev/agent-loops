@@ -466,7 +466,8 @@ func readBusLog(t *testing.T, s *Service, person string, limit int64) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, e := range page.Events {
+		for i := range page.Events {
+			e := &page.Events[i]
 			got = append(got, e.ID)
 		}
 		if !page.HasMore {

@@ -133,9 +133,10 @@ func runningInList(data json.RawMessage) int64 {
 func (m *Methods) fleet(ctx context.Context) wire.FleetBoard {
 	hosts := m.records.Hosts()
 	out := make([]wire.FleetMachine, 0, len(hosts))
-	for _, h := range hosts {
+	for k := range hosts {
+		h := &hosts[k]
 		owner := m.s.ownerOf(h.ID)
-		machine := wire.FleetMachine{Host: m.hostRow(h), OwnerName: m.s.personName(owner), Bot: m.s.isBot(owner)}
+		machine := wire.FleetMachine{Host: m.hostRow(*h), OwnerName: m.s.personName(owner), Bot: m.s.isBot(owner)}
 		// As the audit names them (actorFor).
 		if owner == m.s.localOwner() {
 			machine.OwnerName = audit.LocalOwnerName
@@ -203,7 +204,9 @@ func liveAsks(candidates []liveCandidate, now time.Time) []string {
 // lean): a machine's list is kept only when a window asks for it, and Live Now is about now.
 func (m *Methods) refreshLive(ctx context.Context, from Caller) {
 	var candidates []liveCandidate
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if state, _ := m.router.Described(h.ID)["state"].(string); state != "online" && state != "needsUpdate" {
 			continue
 		}
@@ -238,7 +241,9 @@ func (m *Methods) listAgain(host string, from Caller) {
 // title and nothing it said. The most costly first (by its first currency), then the oldest.
 func (m *Methods) live(ctx context.Context) wire.LiveBoard {
 	out := []wire.LiveAgent{}
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for k := range hosts {
+		h := &hosts[k]
 		copy := m.s.copies.current(ctx, h.ID)
 		if copy == nil || copy.Agents == nil {
 			continue
@@ -315,7 +320,9 @@ const mostRunsRead = 5000
 func (m *Methods) teamWorkflows(ctx context.Context, now time.Time) (wire.TeamWorkflows, error) {
 	bots := map[string]*wire.TeamBot{}
 	order := []string{}
-	for _, p := range m.records.People() {
+	people := m.records.People()
+	for n := range people {
+		p := &people[n]
 		if !p.IsBot() || p.IsRemoved() {
 			continue
 		}
@@ -329,7 +336,9 @@ func (m *Methods) teamWorkflows(ctx context.Context, now time.Time) (wire.TeamWo
 		bots[p.ID] = bot
 		order = append(order, p.ID)
 	}
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for k := range hosts {
+		h := &hosts[k]
 		bot := bots[m.s.ownerOf(h.ID)]
 		if bot == nil {
 			continue

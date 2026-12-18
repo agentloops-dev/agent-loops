@@ -18,9 +18,10 @@ func sealedSecretEntries(t *testing.T, window *controllink.Session) ([]wire.Audi
 	var list wire.AuditList
 	must(t, json.Unmarshal(raw, &list))
 	var out []wire.AuditEntry
-	for _, e := range list.Entries {
+	for i := range list.Entries {
+		e := &list.Entries[i]
 		if e.Method == wire.CallUserSealedSecret.Name {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out, string(raw)

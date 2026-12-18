@@ -50,7 +50,8 @@ func (b poolsBackend) Stage(provider, workspace string, madeAt, now time.Time) p
 	if stored.failed() {
 		return stageFailed
 	}
-	for _, step := range stored.Steps {
+	for i := range stored.Steps {
+		step := &stored.Steps[i]
 		if step.ID == wire.MachineSetupStepIDUser || step.ID == wire.MachineSetupStepIDSignIn || step.ID == wire.MachineSetupStepIDSmoke {
 			continue
 		}
@@ -116,7 +117,8 @@ func (b poolsBackend) Detail(provider, workspace string) string {
 	if err != nil || stored == nil {
 		return ""
 	}
-	for _, step := range stored.Steps {
+	for i := range stored.Steps {
+		step := &stored.Steps[i]
 		switch step.State {
 		case wire.MachineSetupStateFailed:
 			if step.Error != "" {

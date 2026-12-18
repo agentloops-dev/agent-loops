@@ -505,7 +505,8 @@ func (s *Service) newInstaller(cfg Config) *hostinstall.Installer {
 		KnownNames: func(context.Context) []string {
 			hosts := s.records.Hosts()
 			names := make([]string, 0, len(hosts))
-			for _, h := range hosts {
+			for i := range hosts {
+				h := &hosts[i]
 				names = append(names, h.Name)
 			}
 			return names
@@ -771,7 +772,9 @@ func (s *Service) takeUp(ctx context.Context) error {
 		s.log("the control plane's own machine record: " + err.Error())
 	}
 	s.warnBothRoles()
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		s.router.Know(h.ID)
 	}
 	if home := s.records.Settings().HomeHost; home != nil {
@@ -882,7 +885,9 @@ func (s *Service) refresh() {
 	if ran {
 		s.setReady(true)
 	}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		s.router.Know(h.ID)
 	}
 	s.reconcile()
@@ -901,7 +906,9 @@ func (s *Service) reconcile() {
 		}
 	}
 	known := map[string]bool{}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		known[h.ID] = true
 	}
 	for _, host := range s.router.KnownHosts() {
@@ -964,7 +971,9 @@ func (s *Service) hostClientsFrom(host string, windows map[string][]wire.Machine
 func (s *Service) macWindows() map[string][]wire.MachineClient {
 	local := s.localOwner()
 	out := map[string][]wire.MachineClient{}
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if c.Kind != records.KindMac || len(c.PublicKey) == 0 {
 			continue
 		}
@@ -1090,7 +1099,9 @@ func (s *Service) heard(host string, params json.RawMessage) {
 	}
 	// A bot has no devices: its machines' needs go to the admins (#1761, FR-032).
 	if owner := s.ownerOf(host); s.isBot(owner) {
-		for _, p := range s.records.People() {
+		people := s.records.People()
+		for i := range people {
+			p := &people[i]
 			if p.IsAdmin() {
 				s.deliver(need, p.ID, host)
 			}
@@ -1140,11 +1151,13 @@ func (s *Service) deliver(need notices.AttentionNeed, owner, host string) {
 func (s *Service) noticeDevices(owner string) []notices.Device {
 	flags := s.router.NotifyFlags()
 	var devices []notices.Device
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if owner != "" && s.PersonOf(c.ID) != owner {
 			continue
 		}
-		if d, ok := s.noticeDeviceOf(c, flags); ok {
+		if d, ok := s.noticeDeviceOf(*c, flags); ok {
 			devices = append(devices, d)
 		}
 	}

@@ -118,7 +118,9 @@ func (p *webPushes) send(push webpush.Push) {
 // forget takes a subscription its push service refused off the browser it was on. The
 // page subscribes again the next time it opens.
 func (p *webPushes) forget(endpoint string) {
-	for _, c := range p.s.records.Clients() {
+	clients := p.s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if c.WebPush == nil || c.WebPush.Endpoint != endpoint {
 			continue
 		}

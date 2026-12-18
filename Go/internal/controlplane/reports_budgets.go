@@ -127,8 +127,8 @@ func (s *Service) cleanBudgets(in []wire.Budget, centres wire.CostCentres) ([]wi
 	}
 	out := make([]wire.Budget, 0, len(in))
 	seen := map[string]bool{}
-	for _, b := range in {
-		b, err := cleanBudget(b)
+	for i := range in {
+		b, err := cleanBudget(in[i])
 		if err != nil {
 			return nil, err
 		}
@@ -161,8 +161,8 @@ func (s *Service) readBudgets(p *wire.ReportPolicy) {
 		}
 	}
 	kept := []wire.Budget{}
-	for _, b := range p.Budgets {
-		if b, err := cleanBudget(b); err == nil && len(kept) < mostBudgets {
+	for i := range p.Budgets {
+		if b, err := cleanBudget(p.Budgets[i]); err == nil && len(kept) < mostBudgets {
 			kept = append(kept, b)
 		}
 	}
@@ -174,7 +174,8 @@ func (s *Service) readBudgets(p *wire.ReportPolicy) {
 // before #5522.
 func mirrorOrgBudget(p *wire.ReportPolicy) {
 	p.BudgetsUSD = map[string]float64{}
-	for _, b := range p.Budgets {
+	for i := range p.Budgets {
+		b := &p.Budgets[i]
 		if b.ID == "org:month" && b.Currency == "USD" {
 			p.BudgetsUSD[orgBudget] = b.Amount
 		}
@@ -242,15 +243,18 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 	}
 	resolve := spendreport.NewResolver(centres.Rules)
 	centreOf := make([]string, len(rows))
-	for i, row := range rows {
-		centreOf[i] = rowCentre(resolve, row)
+	for i := range rows {
+		row := &rows[i]
+		centreOf[i] = rowCentre(resolve, *row)
 	}
 	out := make([]wire.BudgetStatus, 0, len(budgets))
-	for _, b := range budgets {
-		from, until := budgetPeriod(b, now)
+	for j := range budgets {
+		b := &budgets[j]
+		from, until := budgetPeriod(*b, now)
 		day := from.Format(usageDayLayout)
 		spent := 0.0
-		for i, row := range rows {
+		for i := range rows {
+			row := &rows[i]
 			if len(row.At) < len(day) || row.At[:len(day)] < day {
 				continue
 			}
@@ -268,10 +272,10 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 			spent += row.Cost[b.Currency]
 		}
 		// Ask for More's approved amounts count on top of the budget in this period (#5528).
-		counted := b
+		counted := *b
 		counted.Amount += raised[b.ID]
 		state := budgetState(counted, spent)
-		status := wire.BudgetStatus{Budget: b, Name: s.budgetName(b, centres), Spent: spent, State: state,
+		status := wire.BudgetStatus{Budget: *b, Name: s.budgetName(*b, centres), Spent: spent, State: state,
 			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached}
 		if more := raised[b.ID]; more > 0 {
 			status.Raised = &more
@@ -310,19 +314,20 @@ func (s *Service) budgetName(b wire.Budget, centres wire.CostCentres) string {
 // every centre's; for a holder, their centres'. Me has none.
 func lensBudgets(budgets []wire.Budget, scope *wire.ReportScope, admin bool, held map[string]wire.CostCentre) []wire.Budget {
 	var out []wire.Budget
-	for _, b := range budgets {
+	for i := range budgets {
+		b := &budgets[i]
 		switch {
 		case scope.Kind == wire.ReportScopeKindProject:
 			if b.Scope == wire.BudgetScopeProject && deref(b.Of) == deref(scope.Project) {
-				out = append(out, b)
+				out = append(out, *b)
 			}
 		case scope.Kind == wire.ReportScopeKindOrg && held != nil:
 			if _, ok := held[deref(b.Of)]; ok && b.Scope == wire.BudgetScopeCentre {
-				out = append(out, b)
+				out = append(out, *b)
 			}
 		case scope.Kind == wire.ReportScopeKindOrg && admin:
 			if b.Scope != wire.BudgetScopeProject {
-				out = append(out, b)
+				out = append(out, *b)
 			}
 		}
 	}
@@ -429,16 +434,17 @@ func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 	}
 	var stops, notices []budgetStop
 	holders := map[string]string{}
-	for _, st := range statuses {
+	for i := range statuses {
+		st := &statuses[i]
 		if st.State == wire.BudgetStateUnder {
 			continue
 		}
-		notices = append(notices, budgetStop{status: st})
+		notices = append(notices, budgetStop{status: *st})
 		if h := s.budgetHolders(st.Budget, centres); h != "" {
 			holders[st.Budget.ID] = h
 		}
 		if st.Stopped {
-			stops = append(stops, budgetStop{status: st})
+			stops = append(stops, budgetStop{status: *st})
 		}
 	}
 	b.mu.Lock()
@@ -448,7 +454,8 @@ func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 	changed = changed || len(notices) > 0 && !slices.Equal(b.rules, centres.Rules)
 	b.checked, b.stops, b.notices, b.rules, b.holders = now, stops, notices, centres.Rules, holders
 	if changed {
-		for _, st := range stops {
+		for i := range stops {
+			st := &stops[i]
 			s.log(fmt.Sprintf("reports: Stop budget %s reached: %.2f of %.2f %s", st.status.Budget.ID, st.status.Spent, st.status.Budget.Amount, st.status.Budget.Currency))
 		}
 	}
@@ -464,7 +471,8 @@ func (s *Service) budgetStopsFor(user string, now time.Time) []wire.BudgetStop {
 	resolve := spendreport.NewResolver(rules)
 	projects := s.records.Projects()
 	var out []wire.BudgetStop
-	for _, st := range stops {
+	for i := range stops {
+		st := &stops[i]
 		if !now.Before(st.status.Until.Time()) {
 			continue
 		}
@@ -517,7 +525,8 @@ func budgetCovers(b wire.Budget, user string, resolve spendreport.Resolver, proj
 		day := now.UTC().Format(usageDayLayout)
 		centre := deref(b.Of)
 		own := resolve.Centre(day, "", "", user) == centre
-		for _, p := range projects {
+		for i := range projects {
+			p := &projects[i]
 			switch resolve.Centre(day, "", p.ID, "") {
 			case centre:
 				covered = append(covered, p.ID)
@@ -540,7 +549,8 @@ func (s *Service) budgetNoticesFor(user string, now time.Time) []wire.BudgetNoti
 	resolve := spendreport.NewResolver(rules)
 	projects := s.records.Projects()
 	var out []wire.BudgetNotice
-	for _, st := range notices {
+	for i := range notices {
+		st := &notices[i]
 		if !now.Before(st.status.Until.Time()) {
 			continue
 		}
@@ -552,7 +562,7 @@ func (s *Service) budgetNoticesFor(user string, now time.Time) []wire.BudgetNoti
 		n := wire.BudgetNotice{Budget: st.status.Budget.ID, State: st.status.State, Percent: int64(budgetPercent(st.status)),
 			Words: noticeWords(st.status, holder), Line: noticeLine(st.status), Until: st.status.Until, Projects: covered}
 		if st.status.Stopped {
-			n.Stopped = &st.status.Stopped
+			n.Stopped = new(st.status.Stopped)
 		}
 		if holder != "" {
 			n.Holder = &holder

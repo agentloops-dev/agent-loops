@@ -67,8 +67,10 @@ func (m *Methods) fanHosts(user, capability string) (asked []string, notAsked in
 
 // fanHostsOf is fanHosts of the machines in, or of all of them when in is nil.
 func (m *Methods) fanHostsOf(user, capability string, in map[string]bool) (asked []string, notAsked int) {
-	for _, h := range m.records.Hosts() {
-		if in != nil && !in[h.ID] || m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(h), capability) {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
+		if in != nil && !in[h.ID] || m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(*h), capability) {
 			continue
 		}
 		asked = append(asked, h.ID)

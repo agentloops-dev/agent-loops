@@ -166,7 +166,8 @@ func (st *storedSetup) next() *wire.MachineSetupStepID {
 	if st.failed() {
 		return nil
 	}
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		// The host runs your set-up when its script comes (#7155), not as a step of the claim's.
 		if claimSteps[step.ID] && step.ID != wire.MachineSetupStepIDUser && step.State != wire.MachineSetupStateDone {
 			id := step.ID
@@ -327,7 +328,8 @@ func (st *storedSetup) add(id wire.MachineSetupStepID) error {
 			st.UserLate = true
 		}
 	}
-	for _, s := range st.Steps {
+	for j := range st.Steps {
+		s := &st.Steps[j]
 		if s.State != wire.MachineSetupStateWaiting && slices.Contains(st.waitsFor(s.ID), id) {
 			return fail(invalidParams, "Step %s cannot begin after step %s has.", id, s.ID)
 		}
@@ -350,7 +352,8 @@ func (st *storedSetup) add(id wire.MachineSetupStepID) error {
 // eight that every set-up has (#7167). A record from before it, of the eight, is one.
 func (st *storedSetup) readable() bool {
 	seen := map[wire.MachineSetupStepID]bool{}
-	for _, s := range st.Steps {
+	for i := range st.Steps {
+		s := &st.Steps[i]
 		if !knownStep(s.ID) || seen[s.ID] {
 			return false
 		}
@@ -392,7 +395,8 @@ func (st *storedSetup) canStart(id wire.MachineSetupStepID) bool {
 // allDone says that every step is done.
 func (st *storedSetup) allDone() bool {
 	done := true
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		done = machinestate.ReadyAfterStep(done, string(step.State))
 		if !done {
 			break
@@ -417,7 +421,8 @@ func (st *storedSetup) failedBesides(id wire.MachineSetupStepID) bool {
 }
 
 func (st *storedSetup) failed() bool {
-	for _, s := range st.Steps {
+	for i := range st.Steps {
+		s := &st.Steps[i]
 		if s.State == wire.MachineSetupStateFailed {
 			return true
 		}
@@ -808,7 +813,8 @@ func (st *storedSetup) retryNext() *wire.MachineSetupStepID {
 	if st == nil || !machinestate.RetryAllowed(st.TargetedRetry, st.failed()) {
 		return nil
 	}
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		if !machinestate.RetryCandidate(step.Retry, string(step.State), step.NextAttemptAt != nil, step.RetryNow) {
 			continue
 		}
@@ -837,7 +843,8 @@ func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]f
 		out.ReadyAt = optional(wire.DateOf(*st.Ready))
 	}
 	retry := st.retryNext()
-	for _, s := range st.Steps {
+	for i := range st.Steps {
+		s := &st.Steps[i]
 		row := wire.MachineSetupStep{ID: s.ID, State: s.State, Detail: optional(s.Detail), Error: optional(s.Error), FromPool: optional(s.FromPool),
 			Hash: optional(s.Hash), Warning: optional(s.Warning)}
 		if s.Started != nil {
@@ -973,7 +980,8 @@ func (st *storedSetup) stuckStep(now time.Time, known, online bool, up time.Time
 
 // markStuck marks each stuck step of out, the wire of this set-up (#9034).
 func (st *storedSetup) markStuck(out *wire.MachineSetup, now time.Time, known, online bool, up time.Time) {
-	for i, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		if since := step.stuckSince(now, known, online, up); since != nil && i < len(out.Steps) && out.Steps[i].ID == step.ID {
 			out.Steps[i].StuckSince = new(wire.DateOf(*since))
 		}
@@ -995,7 +1003,8 @@ func (st *storedSetup) ended() bool { return st.Ready != nil || st.failed() }
 // changed is the last time that the set-up says: a step began or ended, or it was ready.
 func (st *storedSetup) changed() time.Time {
 	last := st.Started
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		for _, at := range []*time.Time{step.Started, step.Ended} {
 			if at != nil && at.After(last) {
 				last = *at
@@ -1041,7 +1050,9 @@ func sweepMachineObjects(ctx context.Context, rs *records.Records, prefix string
 	for _, k := range machines {
 		known[strings.ToLower(strings.TrimPrefix(k.Key, records.MachinesPrefix))] = true
 	}
-	for _, h := range rs.Hosts() {
+	hosts := rs.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		known[strings.ToLower(h.ID)+".json"] = true
 	}
 	for _, k := range keys {

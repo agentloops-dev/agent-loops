@@ -45,9 +45,9 @@ func (m *Methods) machineFactsOf(h records.MachineRecord, groupName string) mach
 // machineFilter is the filters of a machines/list query, ready to match.
 type machineFilter struct {
 	query, state, provider, os, arch, version string
-	group                               string
-	environment                         wire.MachineEnvironment
-	labels                              []string
+	group                                     string
+	environment                               wire.MachineEnvironment
+	labels                                    []string
 }
 
 func newMachineFilter(q wire.MachineListQuery) machineFilter {
@@ -161,9 +161,10 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 	}
 	filter := newMachineFilter(q)
 	var shown []machineFacts
-	for _, f := range facts {
-		if filter.matches(f, "") {
-			shown = append(shown, f)
+	for i := range facts {
+		f := &facts[i]
+		if filter.matches(*f, "") {
+			shown = append(shown, *f)
 		}
 	}
 	sortMachines(shown, sortKey)
@@ -175,7 +176,8 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 		next = &c
 	}
 	rows := make([]wire.ControlMachine, 0, len(page))
-	for _, f := range page {
+	for i := range page {
+		f := &page[i]
 		rows = append(rows, m.hostRowWithLabels(f.record, f.labels, f.automatic))
 	}
 	if plain {
@@ -188,25 +190,26 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 func (filter machineFilter) counts(facts []machineFacts) wire.MachineCounts {
 	counts := wire.MachineCounts{State: map[string]int64{}, Labels: map[string]int64{}, Provider: map[string]int64{},
 		Os: map[string]int64{}, Arch: map[string]int64{}, Version: map[string]int64{}}
-	for _, f := range facts {
-		if filter.matches(f, "state") && f.state != "" {
+	for i := range facts {
+		f := &facts[i]
+		if filter.matches(*f, "state") && f.state != "" {
 			counts.State[f.state]++
 		}
-		if filter.matches(f, "labels") {
+		if filter.matches(*f, "labels") {
 			for _, l := range f.labels {
 				counts.Labels[l]++
 			}
 		}
-		if filter.matches(f, "provider") && f.provider != "" {
+		if filter.matches(*f, "provider") && f.provider != "" {
 			counts.Provider[f.provider]++
 		}
-		if filter.matches(f, "os") {
+		if filter.matches(*f, "os") {
 			counts.Os[factOrUnknown(f.os)]++
 		}
-		if filter.matches(f, "arch") {
+		if filter.matches(*f, "arch") {
 			counts.Arch[factOrUnknown(f.arch)]++
 		}
-		if filter.matches(f, "version") && f.version != "" {
+		if filter.matches(*f, "version") && f.version != "" {
 			counts.Version[f.version]++
 		}
 	}

@@ -89,12 +89,14 @@ func (s *Service) charges(ctx context.Context, scope *wire.ReportScope, keep fun
 	}
 	resolve := spendreport.NewResolver(centres.Rules)
 	out := []chargetransfer.Charge{}
-	for _, row := range projectRows(rows, scope) {
+	projectRowsList := projectRows(rows, scope)
+	for i := range projectRowsList {
+		row := &projectRowsList[i]
 		start, err := time.Parse(layout, row.At)
 		if err != nil {
 			continue
 		}
-		out = appendRowCharges(out, row, start, step, rowCentre(resolve, row), currency)
+		out = appendRowCharges(out, *row, start, step, rowCentre(resolve, *row), currency)
 	}
 	return out, nil
 }

@@ -497,10 +497,7 @@ func sweepLineageGraph(ctx context.Context, st store.Store, rs *records.Records,
 	if err != nil {
 		return 0, err
 	}
-	known := map[string]bool{}
-	for _, h := range rs.Hosts() {
-		known[strings.ToLower(h.ID)] = true
-	}
+	known := knownHosts(rs)
 	rolled := map[string]bool{}
 	n := 0
 	for _, k := range keys {

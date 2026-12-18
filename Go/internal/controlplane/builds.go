@@ -245,8 +245,9 @@ func checkBuildsSync(sync wire.BuildsSync) (map[string][]citimings.Run, error) {
 			return nil, fail(invalidParams, "Send at most %d runs at a time.", mostBuildsRuns)
 		}
 		runs := make([]citimings.Run, 0, len(d.Runs))
-		for _, w := range d.Runs {
-			r := citimings.RunFromWire(w)
+		for i := range d.Runs {
+			w := &d.Runs[i]
+			r := citimings.RunFromWire(*w)
 			if r.Ref == "" || r.Attempt < 1 {
 				return nil, fail(invalidParams, "A run with no ref or attempt: %d.", r.ID)
 			}
@@ -368,9 +369,10 @@ func (m *Methods) buildsRunAll(ctx context.Context, params json.RawMessage, user
 		return nil, err
 	}
 	var attempts []citimings.Run
-	for _, r := range kept.runs {
+	for i := range kept.runs {
+		r := &kept.runs[i]
 		if r.Ref == request.Ref {
-			attempts = append(attempts, r)
+			attempts = append(attempts, *r)
 		}
 	}
 	want := 1
@@ -390,9 +392,10 @@ func (m *Methods) buildsRunAll(ctx context.Context, params json.RawMessage, user
 // runsMadeBetween is the runs made from from up to (not at) to, in their order.
 func runsMadeBetween(runs []citimings.Run, from, to time.Time) []citimings.Run {
 	var out []citimings.Run
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if t := r.MadeAt(); !t.Before(from) && t.Before(to) {
-			out = append(out, r)
+			out = append(out, *r)
 		}
 	}
 	return out
@@ -413,7 +416,9 @@ func (s *Service) scopeBuilds(ctx context.Context, scope *wire.ReportScope, user
 		return keptBuilds{}, fail(storeUnavailable, "The build timings could not be read: %v", err)
 	}
 	known := map[string]string{}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for j := range hosts {
+		h := &hosts[j]
 		known[strings.ToLower(h.ID)] = h.ID
 	}
 	read, tags := s.scopeBuildsKeys(listed, repo, known, keep, in)
@@ -491,10 +496,7 @@ func sweepBuildTimings(ctx context.Context, st store.Store, rs *records.Records,
 	if err != nil {
 		return 0, err
 	}
-	known := map[string]bool{}
-	for _, h := range rs.Hosts() {
-		known[strings.ToLower(h.ID)] = true
-	}
+	known := knownHosts(rs)
 	dirs, byDir := buildsDirs(listed)
 	n := 0
 	for _, dir := range dirs {

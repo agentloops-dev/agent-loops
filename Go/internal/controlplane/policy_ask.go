@@ -124,9 +124,10 @@ func (s *Service) askForMore(ctx context.Context, actor wire.AuditActor, ask wir
 	}
 	day := now.UTC().Format(time.DateOnly)
 	id := budgetRequestID(day, actor.User)
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.ID == id {
-			return r, nil
+			return *r, nil
 		}
 	}
 	if len(all) >= policyRequestsMost {
@@ -176,9 +177,10 @@ func (s *Service) askForMoreOf(ctx context.Context, actor wire.AuditActor, ask w
 	}
 	day := now.UTC().Format(time.DateOnly)
 	id := budgetAskID(day, b.ID, actor.User)
-	for _, r := range all {
+	for j := range all {
+		r := &all[j]
 		if r.ID == id {
-			return r, nil
+			return *r, nil
 		}
 	}
 	if len(all) >= policyRequestsMost {
@@ -276,7 +278,8 @@ func (s *Service) budgetRaised(ctx context.Context, budgets []wire.Budget, now t
 		return nil, err
 	}
 	out := map[string]float64{}
-	for _, r := range all {
+	for k := range all {
+		r := &all[k]
 		if r.Budget == nil || r.State != wire.BudgetRequestStateRaised || r.Granted == nil {
 			continue
 		}
@@ -449,9 +452,10 @@ func (m *Methods) policyAskMethod(ctx context.Context, method string, params jso
 			}
 		}
 		out := wire.BudgetRequestList{Requests: []wire.BudgetRequest{}}
-		for _, r := range all {
-			if r.User == actor.User || r.State == wire.BudgetRequestStateWaiting && m.s.canAnswer(actor.User, r, policy, centres) {
-				out.Requests = append(out.Requests, r)
+		for i := range all {
+			r := &all[i]
+			if r.User == actor.User || r.State == wire.BudgetRequestStateWaiting && m.s.canAnswer(actor.User, *r, policy, centres) {
+				out.Requests = append(out.Requests, *r)
 			}
 		}
 		return out, nil

@@ -201,7 +201,8 @@ func everyNodesPage(t *testing.T, nodes []wire.LineageCostNode, q wire.ReportNod
 func assertNoNodeTwice(t *testing.T, all []wire.ReportNode) {
 	t.Helper()
 	seen := map[string]bool{}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if seen[r.Node.Ref] {
 			t.Fatalf("%s twice", r.Node.Ref)
 		}

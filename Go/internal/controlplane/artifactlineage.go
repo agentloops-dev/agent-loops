@@ -67,7 +67,8 @@ func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref a
 		})
 	}
 	referrers, err := m.artifacts.Referrers(ctx, ref)
-	for _, dependent := range referrers {
+	for i := range referrers {
+		dependent := &referrers[i]
 		links = append(links, wire.LineageLink{
 			From: artifactNode(artifacts.VersionRef(ref.Topic, dependent.Digest)), To: node, Rel: lineage.RelBuiltFrom,
 			Source: lineage.SourceComputed, At: wire.DateOf(dependent.Created),
@@ -81,7 +82,8 @@ func (m *Methods) artifactDeployLinks(ctx context.Context, node wire.LineageNode
 		return cmp.Compare(b.At, a.At)
 	})
 	var links []wire.LineageLink
-	for _, fact := range deploys {
+	for i := range deploys {
+		fact := &deploys[i]
 		deploy := wire.LineageNode{Kind: lineage.KindDeploy, Ref: fact.Ref}
 		if node.Kind == lineage.KindDeploy && node != deploy {
 			continue

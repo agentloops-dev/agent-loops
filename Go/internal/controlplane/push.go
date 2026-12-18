@@ -212,7 +212,9 @@ func (p *pushes) send(push apns.Push) {
 		p.s.log("notice: sent " + what + " through APNs")
 	case errors.Is(err, apns.ErrGone) && push.Activity != nil:
 		p.s.log("live activity: APNs says an activity's token is gone; it is forgotten")
-		for _, c := range p.s.records.Clients() {
+		clients := p.s.records.Clients()
+		for i := range clients {
+			c := &clients[i]
 			p.s.forgetActivityToken(c.ID, push.Token)
 		}
 	case errors.Is(err, apns.ErrGone):
@@ -226,7 +228,9 @@ func (p *pushes) send(push apns.Push) {
 // forgetToken takes a token Apple refused off the device it was on. The device sets a
 // new one the next time it opens.
 func (p *pushes) forgetToken(token string) {
-	for _, c := range p.s.records.Clients() {
+	clients := p.s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if c.PushToken == nil || c.PushToken.Token != token {
 			continue
 		}

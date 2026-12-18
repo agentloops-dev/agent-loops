@@ -96,7 +96,8 @@ func (m *Methods) discoverMachineGroups(ctx context.Context, request wire.Machin
 		return wire.MachineGroupDiscovery{}, fail(storeUnavailable, "The machine groups could not be read.")
 	}
 	registered := map[string]bool{}
-	for _, group := range groups {
+	for j := range groups {
+		group := &groups[j]
 		if group.Provider == request.Provider {
 			registered[group.ProviderGroup] = true
 		}
@@ -231,7 +232,7 @@ func (s *Service) syncAllMachineGroups(ctx context.Context) {
 		err   error
 	}
 	listed := map[source]listing{}
-	for i, group := range groups {
+	for i, group := range groups { //nolint:gocritic // rangeValCopy: the loop replaces groups[i] and reads its copy
 		key := source{group.Provider, group.Owner}
 		got, ok := listed[key]
 		if !ok {
@@ -396,9 +397,11 @@ func workspaceKey(provider, workspace string) string { return provider + "\x00" 
 func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.MachineInfo, others []records.MachineGroupRecord, now time.Time) groupPlan {
 	claimed := claimedMembers(group, others)
 	byWorkspace := map[string]records.MachineRecord{}
-	for _, host := range s.records.Hosts() {
-		if link := providers.LinkOf(&host); link != nil {
-			byWorkspace[workspaceKey(link.Provider, link.Workspace)] = host
+	hosts := s.records.Hosts()
+	for j := range hosts {
+		host := &hosts[j]
+		if link := providers.LinkOf(host); link != nil {
+			byWorkspace[workspaceKey(link.Provider, link.Workspace)] = *host
 		}
 	}
 	before := make(map[string]wire.MachineGroupMember, len(group.Members))
@@ -409,7 +412,8 @@ func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.Ma
 	linked := map[string]bool{}
 	seen := map[string]bool{}
 	stamp := wire.DateOf(now)
-	for _, info := range listed {
+	for i := range listed {
+		info := &listed[i]
 		if seen[info.ID] {
 			continue
 		}
@@ -440,7 +444,8 @@ func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.Ma
 // with that group's name.
 func claimedMembers(group records.MachineGroupRecord, others []records.MachineGroupRecord) map[string]string {
 	claimed := map[string]string{}
-	for _, other := range others {
+	for i := range others {
+		other := &others[i]
 		if other.ID == group.ID || other.Provider != group.Provider {
 			continue
 		}
@@ -579,7 +584,9 @@ func (m *Methods) removeMachineGroup(ctx context.Context, request wire.MachineGr
 		return nil, err
 	}
 	m.s.voidGroupRuns(ctx, group.ID)
-	for _, host := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		host := &hosts[i]
 		if deref(host.Group) != group.ID {
 			continue
 		}

@@ -153,9 +153,10 @@ func (j *lockJoins) compared(ctx context.Context, host string) {
 	if err != nil {
 		return
 	}
-	for _, r := range all {
-		if r.Machine && r.Client == host && j.open(r) {
-			j.changed(r, host)
+	for i := range all {
+		r := &all[i]
+		if r.Machine && r.Client == host && j.open(*r) {
+			j.changed(*r, host)
 		}
 	}
 }
@@ -226,9 +227,10 @@ func (m *Methods) lockJoinMethod(ctx context.Context, method string, params json
 			return nil, fail(storeUnavailable, "The requests could not be read: %v", err)
 		}
 		out := []wire.LockJoinRequest{}
-		for _, r := range all {
-			if j.open(r) && r.Person == person && !j.held(r) {
-				out = append(out, j.row(r))
+		for i := range all {
+			r := &all[i]
+			if j.open(*r) && r.Person == person && !j.held(*r) {
+				out = append(out, j.row(*r))
 			}
 		}
 		return out, nil
@@ -365,7 +367,7 @@ func (j *lockJoins) open1(ctx context.Context, asking lockJoinRecord, request wi
 	}
 	waiting, forPerson := 0, 0
 	var ended []lockJoinRecord
-	for _, r := range all {
+	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if !j.open(r) {
 			continue
 		}
@@ -384,8 +386,9 @@ func (j *lockJoins) open1(ctx context.Context, asking lockJoinRecord, request wi
 			forPerson++
 		}
 	}
-	for _, r := range ended {
-		j.changed(r, client)
+	for i := range ended {
+		r := &ended[i]
+		j.changed(*r, client)
 	}
 	if waiting >= lockJoinsOpen || forPerson >= lockJoinsPerPerson {
 		return nil, fail(notPermitted, "Too many devices are waiting to join. Try again in a few minutes.")
@@ -419,7 +422,7 @@ func (j *lockJoins) lockGrew(ctx context.Context, person string, by string) {
 	if err != nil {
 		return
 	}
-	for _, r := range all {
+	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if r.Person != person || !j.open(r) {
 			continue
 		}

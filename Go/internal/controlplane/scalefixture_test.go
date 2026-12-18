@@ -117,7 +117,8 @@ func machinesThroughThePages(t *testing.T, list func(map[string]any) wire.Machin
 			q["cursor"] = cursor
 		}
 		page := list(q)
-		for _, m := range page.Machines {
+		for i := range page.Machines {
+			m := &page.Machines[i]
 			if seen[string(m.ID)] {
 				t.Fatalf("%s on two pages", m.ID)
 			}
@@ -138,9 +139,10 @@ func machinesThroughThePages(t *testing.T, list func(map[string]any) wire.Machin
 // machines, all of them, and counts that leave out only their own filter.
 func assertLinuxAtTenFilter(t *testing.T, page wire.MachineList) {
 	t.Helper()
-	for _, m := range page.Machines {
+	for i := range page.Machines {
+		m := &page.Machines[i]
 		if m.Version != "0.10.0" || m.Os == nil || *m.Os != wire.MachineOS(wire.OSLinux) {
-			t.Fatalf("%+v passed os=linux version=0.10.0", m)
+			t.Fatalf("%+v passed os=linux version=0.10.0", *m)
 		}
 	}
 	if int64(len(page.Machines)) != page.Total || page.Total == 0 || page.Total >= 1000 {

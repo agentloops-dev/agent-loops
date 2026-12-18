@@ -184,7 +184,9 @@ func (l *links) personForEmail(email string) string {
 		return ""
 	}
 	found := ""
-	for _, p := range l.s.records.People() {
+	people := l.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsBot() {
 			continue
 		}
@@ -210,11 +212,12 @@ func (l *links) ask(ctx context.Context, sender wire.ChannelSender) error {
 		return fail(storeUnavailable, "The link requests could not be read: %v", err)
 	}
 	waiting := 0
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Channel == sender.Channel && r.Identity == sender.Identity && l.now().Before(r.Expires.Time) {
 			return nil
 		}
-		if l.open(r) {
+		if l.open(*r) {
 			waiting++
 		}
 	}
@@ -380,7 +383,9 @@ func (l *links) deciders(r linkRequestRecord) []string {
 		return []string{r.For}
 	}
 	out := []string{}
-	for _, p := range l.s.records.People() {
+	people := l.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() {
 			out = append(out, p.ID)
 		}
@@ -412,9 +417,10 @@ func (l *links) requests(ctx context.Context, user string) ([]wire.ChannelLinkRe
 		return nil, fail(storeUnavailable, "The link requests could not be read: %v", err)
 	}
 	out := []wire.ChannelLinkRequest{}
-	for _, r := range all {
-		if l.open(r) && l.mayDecide(r, user) {
-			out = append(out, l.row(r))
+	for i := range all {
+		r := &all[i]
+		if l.open(*r) && l.mayDecide(*r, user) {
+			out = append(out, l.row(*r))
 		}
 	}
 	return out, nil
@@ -543,7 +549,7 @@ func (l *links) dropFor(ctx context.Context, user string) {
 		}
 	}
 	if all, err := l.all(ctx); err == nil {
-		for _, r := range all {
+		for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 			if r.For == user && l.open(r) {
 				if _, etag, err := l.readRequest(ctx, r.ID); err == nil {
 					r.Result, r.By = "denied", ""

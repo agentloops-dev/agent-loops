@@ -130,7 +130,9 @@ func (s *Service) reportScopes(ctx context.Context, user string) (wire.ReportSco
 	admin := s.isAdmin(user)
 	out := wire.ReportScopes{Admin: admin, Scopes: []wire.ReportScopeOption{{Scope: wire.ReportScope{Kind: wire.ReportScopeKindMe}, Name: "Me"}}}
 	// Anyone who can see a project sees its lens (Alex, 2026-11-13, #5277): every project.
-	for _, p := range s.records.Projects() {
+	projects := s.records.Projects()
+	for i := range projects {
+		p := &projects[i]
 		id := p.ID
 		out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindProject, Project: &id}, Name: p.Name})
 	}
@@ -210,13 +212,14 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 		rows = holderRows(rows, resolve, held)
 	}
 	spend := spendreport.NewWithCentres()
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		var project string
 		if row.Project != nil {
 			project = *row.Project
 		}
 		spend.Add(row.Runtime, project, row.Charge, row.Cost)
-		spend.AddCentre(row.At, rowCentre(resolve, row), row.Charge, row.Cost)
+		spend.AddCentre(row.At, rowCentre(resolve, *row), row.Charge, row.Cost)
 	}
 	totals := spend.Totals()
 	out := wire.UsageReport{Range: r, Rows: rows, Admin: admin, Scope: scope, Spend: &totals}

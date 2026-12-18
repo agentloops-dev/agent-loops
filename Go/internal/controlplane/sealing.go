@@ -50,7 +50,9 @@ func keyed(publicKey []byte) bool { return len(publicKey) == 65 && publicKey[0] 
 func (s *Service) clientRecipients(of func(person string) bool) []wire.SealRecipient {
 	now := time.Now()
 	var out []wire.SealRecipient
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if !keyed(c.PublicKey) || c.Expires != nil && c.Expires.Before(now) || !of(s.PersonOf(c.ID)) {
 			continue
 		}
@@ -62,7 +64,9 @@ func (s *Service) clientRecipients(of func(person string) bool) []wire.SealRecip
 // machineRecipients are the machines that pass, with a key.
 func (s *Service) machineRecipients(takes func(host string) bool) []wire.SealRecipient {
 	var out []wire.SealRecipient
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if !keyed(h.PublicKey) || !takes(h.ID) {
 			continue
 		}
@@ -202,7 +206,8 @@ func (s *Service) sealingWork(ctx context.Context, user, client string) (wire.Se
 		if err != nil {
 			return out, err
 		}
-		for _, kept := range routes {
+		for i := range routes {
+			kept := &routes[i]
 			r := kept.route
 			if len(r.SecretFields) == 0 {
 				continue
@@ -368,7 +373,9 @@ func (s *Service) sealingWantsLocked() {
 				people = orNew(people)
 				people[s.localOwner()] = true
 			}
-			for _, p := range s.records.People() {
+			peopleList := s.records.People()
+			for i := range peopleList {
+				p := &peopleList[i]
 				if s.isAdmin(p.ID) {
 					people = orNew(people)
 					people[p.ID] = true

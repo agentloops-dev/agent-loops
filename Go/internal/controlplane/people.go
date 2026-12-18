@@ -334,7 +334,7 @@ func (m *Methods) removeOrPreview(ctx context.Context, method string, params jso
 
 func admins(all map[string]records.Person) int {
 	n := 0
-	for _, p := range all {
+	for _, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		if !p.IsRemoved() && p.Kind != records.KindBot && p.IsAdmin() {
 			n++
 		}
@@ -353,11 +353,12 @@ func (m *Methods) peopleList(user string, admin bool) wire.PeopleList {
 		people = []records.Person{{ID: m.s.localOwner(), Kind: records.KindPerson, Role: records.RoleAdmin}}
 	}
 	out := wire.PeopleList{People: []wire.PersonRow{}, Admin: admin}
-	for _, p := range people {
+	for i := range people {
+		p := &people[i]
 		if !admin && p.ID != user {
 			continue
 		}
-		out.People = append(out.People, m.personRow(p, user, clients[p.ID], machines[p.ID]))
+		out.People = append(out.People, m.personRow(*p, user, clients[p.ID], machines[p.ID]))
 	}
 	return out
 }
@@ -365,7 +366,9 @@ func (m *Methods) peopleList(user string, admin bool) wire.PeopleList {
 // clientsByPerson is every paired client, by the person it is for.
 func (m *Methods) clientsByPerson() map[string][]wire.PersonClient {
 	clients := map[string][]wire.PersonClient{}
-	for _, c := range m.records.Clients() {
+	clientsList := m.records.Clients()
+	for i := range clientsList {
+		c := &clientsList[i]
 		person := m.s.PersonOf(c.ID)
 		clients[person] = append(clients[person], wire.PersonClient{ID: wire.UUID(c.ID), Name: c.Name, Kind: wire.ClientKind(c.Kind)})
 	}
@@ -375,7 +378,9 @@ func (m *Methods) clientsByPerson() map[string][]wire.PersonClient {
 // machinesByPerson is every machine, by its owner, with its name and state only.
 func (m *Methods) machinesByPerson() map[string][]wire.PersonMachine {
 	machines := map[string][]wire.PersonMachine{}
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		owner := m.s.ownerOf(h.ID)
 		state, _ := m.router.Described(h.ID)["state"].(string)
 		machines[owner] = append(machines[owner], wire.PersonMachine{ID: wire.MachineRef(h.ID), Name: h.Name, State: state,
@@ -458,8 +463,9 @@ func (m *Methods) peopleForViews(user string) wire.PeopleForViews {
 		people = []records.Person{{ID: m.s.localOwner(), Kind: records.KindPerson, Role: records.RoleAdmin}}
 	}
 	out := wire.PeopleForViews{People: []wire.TeamPerson{}}
-	for _, p := range people {
-		row := wire.TeamPerson{ID: p.ID, Name: p.Name, Kind: kindOf(p),
+	for i := range people {
+		p := &people[i]
+		row := wire.TeamPerson{ID: p.ID, Name: p.Name, Kind: kindOf(*p),
 			GithubLogin: optional(p.GitHubLogin), GitlabLogin: optional(p.GitLabLogin), LinearLogin: optional(p.LinearLogin),
 			JiraLogin: optional(p.JiraLogin), ForgejoLogin: optional(p.ForgejoLogin),
 			BitbucketLogin: optional(p.BitbucketLogin), AzureDevOpsLogin: optional(p.AzureDevOpsLogin)}
@@ -507,7 +513,9 @@ func (m *Methods) removePerson(ctx context.Context, user string, from Caller) er
 			m.s.log("person " + user + ": their bus could not be deleted: " + err.Error())
 		}
 	}()
-	for _, c := range m.records.Clients() {
+	clients := m.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if m.s.PersonOf(c.ID) == user {
 			if err := m.forget(ctx, c.ID, 0); err != nil {
 				return err
@@ -519,13 +527,15 @@ func (m *Methods) removePerson(ctx context.Context, user string, from Caller) er
 	// closes a client's sockets on a goroutine of its own (#5843). The caller is never the
 	// removed person, so its reply still goes.
 	m.router.CutOffPerson(user)
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for j := range hosts {
+		h := &hosts[j]
 		if m.s.ownerOf(h.ID) != user {
 			continue
 		}
 		// A started machine is stopped and deleted through its provider (FR-029), after it
 		// has left the control plane: that may take minutes, and the removal may not wait.
-		link := providers.LinkOf(&h)
+		link := providers.LinkOf(h)
 		if _, err := m.removeHost(ctx, h.ID, from); err != nil {
 			return err
 		}
@@ -581,12 +591,14 @@ var previewPatience = 10 * time.Second
 func (m *Methods) removePreview(user string, from Caller) wire.PersonRemovePreview {
 	out := wire.PersonRemovePreview{StartedMachines: []wire.StartedMachinePreview{}, RegisteredMachines: []wire.PersonMachine{}}
 	var started []records.MachineRecord
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for j := range hosts {
+		h := &hosts[j]
 		if m.s.ownerOf(h.ID) != user {
 			continue
 		}
-		if providers.LinkOf(&h) != nil {
-			started = append(started, h)
+		if providers.LinkOf(h) != nil {
+			started = append(started, *h)
 			continue
 		}
 		state, _ := m.router.Described(h.ID)["state"].(string)
@@ -595,11 +607,11 @@ func (m *Methods) removePreview(user string, from Caller) wire.PersonRemovePrevi
 	}
 	previews := make([]wire.StartedMachinePreview, len(started))
 	var wg sync.WaitGroup
-	for i, h := range started {
+	for i := range started {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			previews[i] = m.unpushedOn(h, from)
+			previews[i] = m.unpushedOn(started[i], from)
 		}()
 	}
 	wg.Wait()
@@ -657,7 +669,9 @@ func (s *Service) peopleChanged(user string, removed bool) {
 		change.Removed = &removed
 	}
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() || p.ID == user {
 			s.router.TellPerson(p.ID, "control/peopleChanged", change)
 			told[p.ID] = true
