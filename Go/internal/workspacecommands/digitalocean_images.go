@@ -188,7 +188,7 @@ func (d *digitalOcean) snapshotBuilder(p *Provider, id, name string) (map[string
 			ID uint64 `json:"id"`
 		} `json:"action"`
 	}
-	data, err := p.call(Request{Method: http.MethodPost, URL: d.base + "/v2/droplets/" + id + "/actions",
+	data, err := p.call(&Request{Method: http.MethodPost, URL: d.base + "/v2/droplets/" + id + "/actions",
 		Headers: d.headers, Body: map[string]any{"type": "snapshot", "name": name}}, nil, p.Timing.Quick,
 		"snapshotting the image builder")
 	if err != nil {
@@ -237,7 +237,7 @@ func (d *digitalOcean) deleteBuilder(p *Provider, id string) (map[string]any, er
 }
 
 func (d *digitalOcean) deleteGone(p *Provider, path, doing, refusedWords string) (map[string]any, error) {
-	_, err := p.call(Request{Method: http.MethodDelete, URL: d.base + path, Headers: d.headers}, nil, p.Timing.Quick, doing)
+	_, err := p.call(&Request{Method: http.MethodDelete, URL: d.base + path, Headers: d.headers}, nil, p.Timing.Quick, doing)
 	var refused Failure
 	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
 		err = nil
@@ -274,7 +274,7 @@ func (d *digitalOcean) buildImage(p *Provider, args map[string]any) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	data, err := p.call(*request, nil, p.Timing.Quick, "making the image builder")
+	data, err := p.call(request, nil, p.Timing.Quick, "making the image builder")
 	if err != nil {
 		return nil, err
 	}
