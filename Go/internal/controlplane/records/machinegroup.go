@@ -12,7 +12,7 @@ type MachineGroupRecord struct {
 	Extra Extra `json:"-"`
 }
 
-func (g MachineGroupRecord) MarshalJSON() ([]byte, error) {
+func (g MachineGroupRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too, and it clears its own copy
 	g.Next, g.InstallCounts, g.Matched = nil, nil, nil
 	return encodeKeeping(g.MachineGroup, g.Extra)
 }
@@ -42,18 +42,18 @@ func ValidMachineEnvironment(env wire.MachineEnvironment) bool {
 }
 
 // EffectiveEnvironment preserves the behavior of machines registered before environments.
-func (h MachineRecord) EffectiveEnvironment() wire.MachineEnvironment {
+func (h *MachineRecord) EffectiveEnvironment() wire.MachineEnvironment {
 	if h.Environment == nil {
 		return wire.MachineEnvironmentDevelopment
 	}
 	return *h.Environment
 }
 
-func (g MachineGroupRecord) Removed() bool {
+func (g *MachineGroupRecord) Removed() bool {
 	return g.Forgotten != nil && *g.Forgotten
 }
 
-func machineGroupJSON(g MachineGroupRecord) ([]byte, error) {
+func machineGroupJSON(g MachineGroupRecord) ([]byte, error) { //nolint:gocritic // hugeParam: it fills its own copy's nil members
 	if g.Members == nil {
 		g.Members = []wire.MachineGroupMember{}
 	}

@@ -1347,7 +1347,7 @@ func (m *Methods) hostRowWithLabels(h *records.MachineRecord, labels, automatic 
 // machineRoles is a machine's roles as the wire says them: always set, agents when none.
 func machineRoles(h *records.MachineRecord) []string {
 	if h.ControlOnly() || len(h.Roles) > 0 {
-		return records.RolesOf(*h)
+		return records.RolesOf(h)
 	}
 	return []string{records.RoleAgents}
 }
