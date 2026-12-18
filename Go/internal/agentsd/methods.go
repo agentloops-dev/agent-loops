@@ -446,7 +446,7 @@ func summary(folder string, records map[string]wire.Folder, agents []wire.Agent,
 	for cur, v := range archived.CostToDate {
 		cost[cur] += v
 	}
-	for _, a := range agents {
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.LastActivityAt > newest {
 			newest = a.LastActivityAt
 		}
@@ -691,7 +691,7 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 	issue := d.issueSearchOf(query)
 	projects := projectsOfFolders{}
 	agents := d.listAgentsRecords(r)
-	for _, a := range agents {
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !listAgentsKeeps(&a, r, after, projects) {
 			continue
 		}

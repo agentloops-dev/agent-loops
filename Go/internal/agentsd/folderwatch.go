@@ -400,7 +400,9 @@ func (d *Daemon) checkBranches(folder string) {
 		log.Printf("artifacts: git checkpoint: %v", err)
 	}
 	watched := map[string]bool{}
-	for _, a := range d.liveAgentsOf(folder) {
+	list := d.liveAgentsOf(folder)
+	for i := range list {
+		a := &list[i]
 		if a.State != wire.AgentStateArchived && a.Worktree != nil && a.Worktree.Branch != nil {
 			watched[*a.Worktree.Branch] = true
 			if err := d.checkpointDocuments(folder, store.FolderPath(a.Worktree.Root), "", "unknown"); err != nil {

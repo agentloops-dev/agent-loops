@@ -101,7 +101,9 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 			d.refreshOwnedDocuments(ctx, root)
 		}
 	}
-	for _, agent := range d.Store.LiveAgents() {
+	items := d.Store.LiveAgents()
+	for i := range items {
+		agent := &items[i]
 		if agent.Worktree != nil {
 			folder := store.FolderPath(agent.Worktree.Folder)
 			if _, ok := roots[folder]; ok {

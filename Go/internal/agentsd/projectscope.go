@@ -36,7 +36,7 @@ func (d *Daemon) projectSessionsHere(folder string) []wire.Agent {
 	}
 	projects := projectsOfFolders{folder: project}
 	var out []wire.Agent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); f == folder || projects.of(&a) == project {
 			out = append(out, a)
 		}
@@ -106,7 +106,7 @@ func (d *Daemon) elsewhereNamed(caller *wire.Agent, value string) (*startedThere
 		return projectRecord(caller.ID, titled[0]), ""
 	}
 	var matches []string
-	for _, s := range titled {
+	for _, s := range titled { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		matches = append(matches, string(s.Session.ID)+" on "+s.MachineName+", "+sessionStatus(&s.Session)+", "+isoWhen(s.Session.LastActivityAt))
 	}
 	return nil, "More than one session is named “" + value + "”: " + strings.Join(matches, "; ") + ". Read one by id."

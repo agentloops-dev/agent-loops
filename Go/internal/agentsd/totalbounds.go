@@ -160,7 +160,7 @@ func boundReport(r *reportFile) {
 	}
 	for hour, rows := range r.Hours {
 		if len(rows) <= reportRowsMost && !slices.ContainsFunc(slices.Collect(maps.Keys(rows)), func(k string) bool { return len(k) > reportKeyBytes }) {
-			for k, row := range rows {
+			for k, row := range rows { //nolint:gocritic // rangeValCopy: the body changes its own copy
 				cost := make(map[string]float64, len(row.Cost))
 				for _, c := range slices.Sorted(maps.Keys(row.Cost)) {
 					boundmap.AddMoney(cost, c, row.Cost[c])

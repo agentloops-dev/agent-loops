@@ -179,7 +179,7 @@ func (d *Daemon) allowanceBurn(now time.Time, pace func(key string) float64) []w
 	d.allowMu.Lock()
 	defer d.allowMu.Unlock()
 	out := []wire.LineageForecastBurn{}
-	for key, s := range d.allowancesLocked() {
+	for key, s := range d.allowancesLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b, ok := burnOf(key, s, now, pace(key)); ok {
 			out = append(out, b)
 		}

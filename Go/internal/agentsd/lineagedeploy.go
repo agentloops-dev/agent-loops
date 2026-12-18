@@ -428,7 +428,7 @@ func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, d
 	start := deployStart(rec)
 	var best string
 	var bestRec deployRecord
-	for k, o := range f.Deploys {
+	for k, o := range f.Deploys { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if k == ref || o.Deploy.State != wire.DeployStateSucceeded || !deployTime(o).Before(start) ||
 			!slices.ContainsFunc(o.Environments, func(e string) bool { return slices.Contains(rec.Environments, e) }) {
 			continue

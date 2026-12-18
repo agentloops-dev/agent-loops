@@ -110,7 +110,7 @@ func (d *Daemon) realiasLedgerLocked(f *costLedgerFile) bool {
 	rekey := map[string]string{}
 	changed := map[string]bool{}
 	nodes := make(map[string]wire.LineageCostNode, len(f.Nodes))
-	for k, c := range f.Nodes {
+	for k, c := range f.Nodes { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		a := boundCostNode(lineage.AliasCostNode(c, d.lineage().Canon))
 		nk := costKey(a.Node)
 		if nk != k {
@@ -182,7 +182,7 @@ func (d *Daemon) fullLedgerRefsLocked(f *costLedgerFile) {
 		return costKey(d.lineage().Canon(lineage.Full(wire.LineageNode{Kind: kind, Ref: ref}, "")))
 	}
 	nodes := make(map[string]wire.LineageCostNode, len(f.Nodes))
-	for _, c := range f.Nodes {
+	for _, c := range f.Nodes { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		c = lineage.FullCostNode(c, d.agentsTopic)
 		c.Node = d.lineage().Canon(c.Node)
 		nodes[costKey(c.Node)] = c
@@ -470,7 +470,7 @@ func (d *Daemon) notePROutcome(pr wire.LineageNode, event, title string) {
 // from, and a node already banked gets it from the links still kept.
 func (d *Daemon) refreshCostLinksLocked() {
 	f := d.costLedgerLocked()
-	for k, c := range f.Nodes {
+	for k, c := range f.Nodes { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		var fixes, partOf, sessions []string
 		started := c.StartedAt
 		seen := map[string]bool{}
@@ -539,7 +539,7 @@ func (d *Daemon) refreshCostResolvedLocked() {
 	defer d.resolveMu.Unlock()
 	var ask []wire.LineageNode
 	now := nowFunc()
-	for k, c := range f.Nodes {
+	for k, c := range f.Nodes { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		e, ok := d.resolveCache[c.Node]
 		if !ok || !e.ok {
 			if c.Node.Kind == lineage.KindIssue && c.Level == nil && c.Resolved == nil && len(ask) < resolvePerWalk &&
@@ -596,7 +596,7 @@ func (d *Daemon) keepEstimatesLocked() {
 	f := d.costLedgerLocked()
 	var history []lineage.Past
 	var parents map[string]bool
-	for k, c := range f.Nodes {
+	for k, c := range f.Nodes { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		start := lineage.StartOf(c)
 		if c.Node.Kind != lineage.KindIssue || start == nil || c.Resolved == nil ||
 			(c.Level != nil && *c.Level == "epic") ||
@@ -640,7 +640,7 @@ func (d *Daemon) keepEstimateLocked(k string, kept wire.LineageEstimateKept) {
 
 func ledgerNodes(f *costLedgerFile) []wire.LineageCostNode {
 	nodes := make([]wire.LineageCostNode, 0, len(f.Nodes))
-	for _, c := range f.Nodes {
+	for _, c := range f.Nodes { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		nodes = append(nodes, c)
 	}
 	return nodes
@@ -691,7 +691,7 @@ func (d *Daemon) saveCostLocked() {
 func pruneCost(f *costLedgerFile, now time.Time) {
 	oldest := wire.DateOf(now.Add(-costNodeKeep))
 	filesOldest := wire.DateOf(now.Add(-lineage.FilesKeep))
-	for k, c := range f.Nodes {
+	for k, c := range f.Nodes { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if c.LastAt < oldest {
 			delete(f.Nodes, k)
 			continue
@@ -773,7 +773,7 @@ func (d *Daemon) lineageCost(of wire.LineageNode) wire.LineageCostRollup {
 	d.refreshCostLinksLocked()
 	f := d.costLedgerLocked()
 	nodes := make([]wire.LineageCostNode, 0, len(f.Nodes))
-	for _, c := range f.Nodes {
+	for _, c := range f.Nodes { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		nodes = append(nodes, c)
 	}
 	return lineage.Rollup(nodes, of)

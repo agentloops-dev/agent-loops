@@ -244,7 +244,7 @@ type accountChange struct {
 
 func planAccounts(have, add []wire.OutsideAccount) accountsPlan {
 	var plan accountsPlan
-	for _, a := range add {
+	for _, a := range add { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		i := slices.IndexFunc(have, func(h wire.OutsideAccount) bool {
 			return strings.EqualFold(h.Service, a.Service) && strings.EqualFold(deref(h.Address), deref(a.Address))
 		})
@@ -482,14 +482,15 @@ const noDescription = "No description"
 func accountsOf(all []wire.OutsideAccount, service, project string) []wire.OutsideAccount {
 	service, project = strings.TrimSpace(service), strings.TrimSpace(project)
 	var rows []wire.OutsideAccount
-	for _, a := range all {
+	for i := range all {
+		a := &all[i]
 		if service != "" && !strings.Contains(strings.ToLower(a.Service), strings.ToLower(service)) {
 			continue
 		}
 		if project != "" && len(a.Projects) > 0 && !slices.ContainsFunc(a.Projects, func(p string) bool { return strings.EqualFold(p, project) }) {
 			continue
 		}
-		rows = append(rows, a)
+		rows = append(rows, *a)
 	}
 	return rows
 }

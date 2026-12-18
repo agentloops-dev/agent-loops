@@ -141,7 +141,7 @@ func (d *Daemon) fileGlobs(folder string) []string {
 			}
 		}
 	}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if w := a.EventWait; w != nil && w.Ending == nil && folderPath(&a) == folder {
 			for _, p := range waitPatterns(w) {
 				add(p)

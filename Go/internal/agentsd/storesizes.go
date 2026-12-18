@@ -81,7 +81,9 @@ func (d *Daemon) measureStores() {
 		log.Printf("store-sizes.json: %v", err)
 	}
 	got := map[string]storesizes.Measure{}
-	for _, r := range d.storeRows() {
+	list := d.storeRows()
+	for i := range list {
+		r := &list[i]
 		if d.ctx.Err() != nil {
 			return
 		}

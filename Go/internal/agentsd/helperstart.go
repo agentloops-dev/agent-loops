@@ -597,7 +597,7 @@ func (d *Daemon) saveQueuedHelper(a *wire.Agent, at wire.Date) error {
 // checkEveryQueue looks at every folder with a queue, as a restart does.
 func (d *Daemon) checkEveryQueue() {
 	seen := map[string]bool{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); a.State == wire.AgentStateQueued && !seen[f] {
 			seen[f] = true
 			d.checkQueueSoon(f)
@@ -629,7 +629,7 @@ func (d *Daemon) startFromQueue(folder string) {
 func (d *Daemon) startQueuesAfterLook() {
 	var folders []string
 	seen := map[string]bool{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); a.State == wire.AgentStateQueued && a.StartedByAgent != nil && !seen[f] {
 			seen[f] = true
 			folders = append(folders, f)
@@ -652,7 +652,7 @@ func (d *Daemon) nextFromQueue(folder string) *wire.Agent {
 	defer d.queueMu.Unlock()
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
-	for _, q := range d.helperQueue(folder) {
+	for _, q := range d.helperQueue(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
 		}
@@ -756,7 +756,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	d.countProject(folder)
 	places := scopeTitle(folder) + " has " + d.helperPlaces(folder) + "."
 	var mine []wire.Agent
-	for _, a := range append(d.helpersIn(folder), d.helperQueue(folder)...) {
+	for _, a := range append(d.helpersIn(folder), d.helperQueue(folder)...) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if d.Store.Agent(a.ID) == nil {
 			continue
 		}
@@ -774,7 +774,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	}
 	lines := []string{places}
 	queue := d.helperQueue(folder)
-	for _, a := range mine {
+	for _, a := range mine { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		below := ""
 		if a.StartedByAgent != nil && *a.StartedByAgent != caller.ID {
 			below = ", started by " + d.holderName(*a.StartedByAgent)

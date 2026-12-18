@@ -688,7 +688,7 @@ func (r assessRecord) toldToAsk() *wire.Date {
 			return &c.At
 		}
 	}
-	for _, e := range r.transcript {
+	for _, e := range r.transcript { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a := e.Kind.ElicitationAsked; a != nil && strings.Contains(elicitationWords(&a.Value), "running unattended") {
 			return &e.At
 		}

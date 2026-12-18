@@ -835,7 +835,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 	usable := connected && conn.Usable(time.Now())
 	sources := d.slotSources(folder, f, conn, connected, skipped)
 	readable := false
-	for kind, src := range sources {
+	for kind, src := range sources { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		readable = readable || (src.usable && src.f.repo != "" && !skipped[kind])
 	}
 	docsMaps := d.docsMaps(folder)
@@ -1041,7 +1041,7 @@ func (d *Daemon) readSetup(ctx context.Context, own forge, ownUsable bool, ownTo
 	}
 	answers := make(chan answer, len(sources))
 	n := 0
-	for slot, src := range sources {
+	for slot, src := range sources { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		if skipped[slot] || !src.usable || src.f.repo == "" {
 			continue
 		}

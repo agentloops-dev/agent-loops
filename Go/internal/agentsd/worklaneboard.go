@@ -117,7 +117,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 	}
 	texts := d.planningTexts(project, lineage.KindLane, st, docs)
 	sessions := d.issueSessions()
-	for _, lane := range lanes {
+	for _, lane := range lanes { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		lane.Description, lane.Document, lane.DocRef = texts[lane.Ref].fields()
 		lane.noteUnordered(unordered[lane.Ref], graph.Resolved)
 		var ready int64
@@ -194,7 +194,8 @@ func matchBoardIssues(st lineage.Store, lanes []boardLane, snapshots []lineage.S
 
 func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot, membership map[string][]wire.WorkLaneName) {
 	var matches []lineage.Snapshot
-	for _, issue := range issues {
+	for i := range issues {
+		issue := &issues[i]
 		var hasParent *bool
 		if lane.filter.parentless {
 			node := wire.LineageNode{Kind: lineage.KindIssue, Ref: issue.Ref}
@@ -205,7 +206,7 @@ func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot
 		match, uncertain := lane.filter.matches(issue.State, issue.Labels, len(issue.Labels) >= lineage.SnapshotLabelsMost, hasParent)
 		lane.Incomplete = lane.Incomplete || uncertain
 		if match {
-			matches = append(matches, issue)
+			matches = append(matches, *issue)
 			membership[issue.Ref] = append(membership[issue.Ref], wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
 		}
 	}

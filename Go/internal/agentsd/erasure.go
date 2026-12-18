@@ -133,7 +133,7 @@ func (d *Daemon) heldSessions(agents []*wire.Agent) map[string]bool {
 		return nil
 	}
 	held := map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if hasRuntimeCopy(&a) {
 			held[a.RuntimeID+"\x00"+*a.RuntimeSessionID] = true
 		}

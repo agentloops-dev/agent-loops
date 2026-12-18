@@ -88,7 +88,7 @@ func (d *Daemon) broadcastStartHold(folder string, highPriority bool) string {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	var hold *broadcast
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if b.HoldStartsExceptHigh && highPriority {
 			continue
 		}
@@ -160,7 +160,7 @@ func (d *Daemon) updateBroadcastsLocked(change func(map[string]broadcast) error)
 	if err == nil {
 		d.broadcastWrites++
 		d.broadcastCopy = make(map[string]broadcast, len(kept))
-		for k, v := range kept {
+		for k, v := range kept { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			d.broadcastCopy[k] = v
 		}
 	} else {
@@ -323,7 +323,7 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 	defer d.broadcastMu.Unlock()
 	err := d.updateBroadcastsLocked(func(m map[string]broadcast) error {
 		dropEndedBroadcasts(m, at)
-		for k, o := range m {
+		for k, o := range m { //nolint:gocritic // rangeValCopy: the body changes its own copy
 			if o.Folder != b.Folder || o.WorkflowID != b.WorkflowID || o.MatchKey != b.MatchKey || !o.active(at) {
 				continue
 			}
@@ -353,7 +353,7 @@ var errBroadcastRefused = &Error{Code: CodeNotSupported, Message: "refused"}
 // dropEndedBroadcasts drops each broadcast that ended a day ago. One whose time is up is
 // ended by endDueBroadcasts, which says so on the log.
 func dropEndedBroadcasts(m map[string]broadcast, at time.Time) {
-	for k, b := range m {
+	for k, b := range m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt != nil && at.Sub(b.EndedAt.Time()) >= broadcastKeptEnded {
 			delete(m, k)
 		}
@@ -363,7 +363,7 @@ func dropEndedBroadcasts(m map[string]broadcast, at time.Time) {
 // evictEndedBroadcast drops the broadcast that ended first, to make room.
 func evictEndedBroadcast(m map[string]broadcast) bool {
 	key := ""
-	for k, b := range m {
+	for k, b := range m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt != nil && (key == "" || b.EndedAt.Time().Before(m[key].EndedAt.Time())) {
 			key = k
 		}
@@ -385,7 +385,7 @@ type broadcastNotTold struct {
 // sessions told, those that hear it at their next turn, and those not told now and why.
 func (d *Daemon) deliverBroadcast(b broadcast) (told []wire.UUID, later int, notTold []broadcastNotTold) {
 	var matching []wire.Agent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if broadcastMatches(b.To, b.Folder, &a) {
 			matching = append(matching, a)
 		}
@@ -624,7 +624,7 @@ func (d *Daemon) broadcastTurnText(id wire.UUID) string {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	var due [][2]string
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.endDue(id, at) || b.active(at) && !b.readBy(id) && broadcastMatches(b.To, folder, a) {
 			due = append(due, [2]string{b.Folder, b.WorkflowID})
 		}
@@ -671,7 +671,7 @@ func (d *Daemon) queueBroadcastReadUpdatesLocked(due [][2]string) {
 // end words of each that ended after a read it, once, then the words of each active one.
 func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at time.Time) []string {
 	var due, ended []broadcast
-	for _, b := range m {
+	for _, b := range m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		switch {
 		case b.endDue(a.ID, at):
 			ended = append(ended, b)
@@ -685,7 +685,7 @@ func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at tim
 	sort.Slice(ended, oldest(ended))
 	sort.Slice(due, oldest(due))
 	var texts []string
-	for _, b := range ended {
+	for _, b := range ended { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		for i := range b.Reads {
 			if b.Reads[i].SessionID == a.ID {
 				told := wire.DateOf(at)
@@ -697,7 +697,7 @@ func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at tim
 		}
 		m[string(b.ID)] = b
 	}
-	for _, b := range due {
+	for _, b := range due { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if i := readIndex(b.Reads, a.ID); i >= 0 {
 			// A worse level replaced the words: it reads the new revision.
 			b.Reads[i].Revision, b.Reads[i].ReadAt = b.Revision, wire.DateOf(at)
@@ -729,7 +729,7 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 	d.broadcastMu.Lock()
 	var active []broadcast
 	var ended *broadcast
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if b.Folder != folder || b.WorkflowID != workflowID {
 			continue
 		}
@@ -798,7 +798,7 @@ func (d *Daemon) sweepBroadcasts(at time.Time) {
 	defer d.broadcastMu.Unlock()
 	_ = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
 		dropEndedBroadcasts(m, at)
-		for k, b := range m {
+		for k, b := range m { //nolint:gocritic // rangeValCopy: the body changes its own copy
 			kept := b.Reads[:0]
 			for _, r := range b.Reads {
 				if d.Store.Agent(r.SessionID) != nil {

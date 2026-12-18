@@ -313,10 +313,12 @@ func leadElsewhereOf(epic wire.ForgeItem, leads []wire.ProjectSession) *wire.For
 	if _, n, ok := nodeOfRepo(epic.Node); ok {
 		label = "#" + strconv.Itoa(n)
 	}
-	for _, s := range leads {
+	for j := range leads {
+		s := &leads[j]
 		a := s.Session
 		named := label != "" && hasSessionLabel(&a, label)
-		for _, w := range a.WorksOn {
+		for i := range a.WorksOn {
+			w := &a.WorksOn[i]
 			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(r.Key, w.Ref.Key) })
 		}
 		if !named {
@@ -536,7 +538,7 @@ func (d *Daemon) autopilotRepair(folder string) {
 			noted[string(*r.Session)] = true
 		}
 	}
-	for _, a := range d.Store.LiveAgentsIn(folder) {
+	for _, a := range d.Store.LiveAgentsIn(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !isAutopilotLane(&a) || noted[string(a.ID)] {
 			continue
 		}

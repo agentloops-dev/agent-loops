@@ -187,8 +187,9 @@ func goalIssues(st lineage.Store, issues []wire.LineageNode, blockers map[wire.L
 	}
 	nextOrder(items)
 	out := make([]wire.WorkLaneIssue, 0, len(items))
-	for _, item := range items {
-		row := laneIssueOf(item)
+	for i := range items {
+		item := &items[i]
+		row := laneIssueOf(*item)
 		row.Blockers = []wire.WorkLaneBlocker{}
 		if slices.ContainsFunc(blockers[item.Node], func(n wire.LineageNode) bool {
 			return deref(resolved[n.Ref].State) == lineage.SnapshotOpen
@@ -224,7 +225,7 @@ func goalReadyCount(issues []wire.WorkLaneIssue, blockers map[wire.LineageNode][
 // on or is labelled with (lower case), as forge/next counts an issue taken (#8027).
 func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
 	out := map[string][]wire.WorkLaneSession{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived {
 			continue
 		}

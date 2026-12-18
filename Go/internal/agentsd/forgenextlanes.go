@@ -25,7 +25,8 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 	st := d.lineage()
 	byRepo := map[forgeRepo][]nextLane{}
 	membership := map[wire.LineageNode]nextLane{}
-	for _, item := range items {
+	for j := range items {
+		item := &items[j]
 		repo, _, ok := nodeOfRepo(item.Node)
 		if !ok || repo.forge != "github" {
 			continue
@@ -42,7 +43,7 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 			slices.SortFunc(lanes, func(a, b nextLane) int { return cmp.Compare(a.ref, b.ref) })
 			byRepo[repo] = lanes
 		}
-		if lane := nextLaneOf(st, item, repo, lanes); lane.ref != "" {
+		if lane := nextLaneOf(st, *item, repo, lanes); lane.ref != "" {
 			membership[item.Node] = lane
 		}
 	}

@@ -789,9 +789,10 @@ func (d *Daemon) listedChecks(ctx context.Context, s syncStream, numbers []int) 
 		if err != nil {
 			return nil, calls, err
 		}
-		for _, i := range p.items {
+		for j := range p.items {
+			i := &p.items[j]
 			if _, ref, ok := d.forgeOwning(i.Node); ok && slices.Contains(want, ref.Number) {
-				rows = append(rows, checksRow(i))
+				rows = append(rows, checksRow(*i))
 				want = slices.DeleteFunc(want, func(n int) bool { return n == ref.Number })
 			}
 		}

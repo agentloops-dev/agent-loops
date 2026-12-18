@@ -735,7 +735,7 @@ func (d *Daemon) removalFacts(r wire.WorktreeRemovalRequest) (removalFacts, erro
 // commits not in that base. The base is an agent's in the folder, else what the folder has
 // checked out.
 func (d *Daemon) removalFactsBase(f *removalFacts, folder string, list []worktreeEntry) {
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.Worktree != nil && a.Worktree.Base != nil && folderPath(&a) == folder {
 			f.base = *a.Worktree.Base
 			break

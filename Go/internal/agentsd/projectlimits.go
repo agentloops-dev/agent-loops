@@ -106,7 +106,7 @@ func (d *Daemon) projectCountOf(folder string) (c projectCount, ok bool) {
 func (d *Daemon) forgetCounted(session wire.UUID) {
 	d.projectCounts.mu.Lock()
 	defer d.projectCounts.mu.Unlock()
-	for project, c := range d.projectCounts.last {
+	for project, c := range d.projectCounts.last { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		kept := slices.DeleteFunc(slices.Clone(c.helpers), func(a wire.Agent) bool { return strings.EqualFold(string(a.ID), string(session)) })
 		if len(kept) != len(c.helpers) {
 			c.helpers = kept
@@ -251,7 +251,7 @@ func (d *Daemon) checkProjectQueues() {
 					continue
 				}
 				seen := map[string]bool{}
-				for _, a := range d.Store.Agents() {
+				for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 					if f := folderPath(&a); a.State == wire.AgentStateQueued && !seen[f] && projectOfFolder(f) != "" {
 						seen[f] = true
 						d.checkQueueSoon(f)

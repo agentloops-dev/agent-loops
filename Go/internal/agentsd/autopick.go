@@ -492,7 +492,7 @@ func (d *Daemon) matchLevels(a *wire.Agent, choosing ...wire.Levels) *wire.Level
 // would put the old mapping back, with nothing to match it again.
 func (d *Daemon) rematchLevels() {
 	settings := d.autoSettings()
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		// A queued record's mode is in its QueuedStart until it starts, and matched then.
 		if a.RuntimeID == autoRuntimeID || a.State == wire.AgentStateQueued || reflect.DeepEqual(a.Levels, d.matchLevelsWith(&a, settings)) {
 			continue

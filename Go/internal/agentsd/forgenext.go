@@ -378,7 +378,7 @@ func (t nextEpicTree) from(node *wire.LineageNode) (held, blocked bool) {
 // held and blocked are what the epic above them all says, when they share one.
 func (t nextEpicTree) apply(items []wire.ForgeItem, above func(wire.ForgeItem) (held, blocked bool)) []wire.ForgeItem {
 	var out []wire.ForgeItem
-	for _, i := range items {
+	for _, i := range items { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		held, blocked := above(i)
 		if blocked {
 			continue
@@ -405,7 +405,8 @@ func (d *Daemon) forgeNextEpicChildren(ctx context.Context, method string, epic 
 		return nil, nil, nil
 	}
 	planBlocked := map[wire.LineageNode]bool{}
-	for _, c := range children {
+	for i := range children {
+		c := &children[i]
 		if keep(c.item) {
 			if slices.ContainsFunc(c.blockedBy, func(b planRef) bool { return b.open }) {
 				planBlocked[c.item.Node] = true
@@ -517,7 +518,7 @@ func (d *Daemon) forgeNextParents(ctx context.Context, method string, items []wi
 // takenIssues indexes current work refs and compatible legacy issue and PR links.
 func (d *Daemon) takenIssues() map[string]bool {
 	out := map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived {
 			continue
 		}

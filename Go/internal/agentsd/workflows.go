@@ -933,8 +933,10 @@ func (d *Daemon) tellWorkflow(folder, id string) {
 // tellEveryWorkflow says each again: a ceiling or an approval moves them all.
 func (d *Daemon) tellEveryWorkflow() {
 	folders := map[string]bool{}
-	for _, s := range d.workflowSummaries("") {
-		BroadcastIn(d, projectOfFolderURL(s.Workflow.Folder), wire.NotifyWorkflowChanged, s)
+	list := d.workflowSummaries("")
+	for i := range list {
+		s := &list[i]
+		BroadcastIn(d, projectOfFolderURL(s.Workflow.Folder), wire.NotifyWorkflowChanged, *s)
 		folders[store.FolderPath(s.Workflow.Folder)] = true
 	}
 	for f := range folders {

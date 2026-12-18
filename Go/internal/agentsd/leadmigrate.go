@@ -57,7 +57,7 @@ func (d *Daemon) legacyLeads(scope admissionScope) map[leadtargets.Target][]wire
 		if d.admissionScope(folder).key != scope.key {
 			continue
 		}
-		for _, a := range d.Store.AgentsIn(folder) {
+		for _, a := range d.Store.AgentsIn(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			t, ok := legacyLeadOf(&a)
 			switch {
 			case !ok:
@@ -68,7 +68,7 @@ func (d *Daemon) legacyLeads(scope admissionScope) map[leadtargets.Target][]wire
 			}
 		}
 	}
-	for t, a := range archived {
+	for t, a := range archived { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if len(live[t]) == 0 {
 			live[t] = []wire.Agent{a}
 		}

@@ -55,7 +55,7 @@ func mainRedSince(runs []citimings.Run, workflow string) (time.Time, bool) {
 		}
 	}
 	list := make([]citimings.Run, 0, len(latest))
-	for _, r := range latest {
+	for _, r := range latest { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		list = append(list, r)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Made < list[j].Made })

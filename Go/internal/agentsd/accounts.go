@@ -98,7 +98,7 @@ func (d *Daemon) accountProfile(runtimeID, id string) *wire.AccountProfile {
 	}
 	d.accountMu.Lock()
 	defer d.accountMu.Unlock()
-	for _, p := range d.profilesLocked() {
+	for _, p := range d.profilesLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if p.RuntimeID == runtimeID && p.ID == id {
 			return &p
 		}

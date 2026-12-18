@@ -303,7 +303,7 @@ func (d *Daemon) reconcileLineageInventory(ctx context.Context, source wire.Forg
 	if inventory != nil {
 		now = time.Now()
 	}
-	for _, s := range missing {
+	for _, s := range missing { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		s.State = lineage.SnapshotDeleted
 		if _, err := st.MergeSnapshot(s, nil, now); err != nil {
 			return err

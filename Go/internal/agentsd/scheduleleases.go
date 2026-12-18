@@ -206,7 +206,7 @@ func (d *Daemon) waitForScheduleClaim(fr fireRequest) {
 }
 
 func (d *Daemon) retryScheduleClaimsLocked(due *workflowTickDue, at time.Time) {
-	for key, pending := range d.schedulePending {
+	for key, pending := range d.schedulePending { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		fr := pending.fire
 		if at.After(fr.dueAt.Add(scheduleLeaseGrace)) {
 			delete(d.schedulePending, key)

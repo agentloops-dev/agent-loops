@@ -109,7 +109,7 @@ func (d *Daemon) recover() {
 		}
 	}
 	sort.SliceStable(left, func(i, j int) bool { return left[i].a.LastActivityAt > left[j].a.LastActivityAt })
-	for _, l := range left {
+	for _, l := range left { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if l.a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&l.a) {
 			d.recoverStopLeftAgent(l)
 		}
@@ -125,7 +125,7 @@ func (d *Daemon) recover() {
 // that the store says was starting, running or waiting on the person.
 func (d *Daemon) recoverLeftWorking() []leftAgent {
 	var left []leftAgent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		// Made under another set-up and copied here: shown, never run (stampOrImport).
 		if a.State != wire.AgentStateArchived && a.MadeInRoot != nil && *a.MadeInRoot != d.Store.RootID &&
 			(a.EndedReason == nil || *a.EndedReason != wire.EndedReasonImported) {

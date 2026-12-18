@@ -41,7 +41,7 @@ func (d *Daemon) dueArchived(keep wire.RetentionKeepFor) (count int, bytes int64
 	days := keepDays(keep)
 	cutoff, last := nowFunc().Add(-days), nowFunc().Add(-store.ConversationAge)
 	pinned := map[string]map[wire.UUID]bool{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State != wire.AgentStateArchived || a.ArchivedAt == nil || !a.ArchivedAt.Time().Before(cutoff) {
 			continue
 		}
@@ -262,7 +262,7 @@ func (d *Daemon) sweepArchived() (deleted int) {
 	// The runtime copies are queued in batches, each with one rewrite of the files (#2427).
 	var erase []*wire.Agent
 	defer func() { d.queueErasures(erase) }()
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State != wire.AgentStateArchived {
 			continue
 		}

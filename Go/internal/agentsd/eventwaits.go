@@ -908,7 +908,7 @@ func (d *Daemon) waitingAgents() []wire.WaitingAgent {
 		since wire.Date
 	}
 	var rows []row
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived {
 			continue
 		}
@@ -1567,7 +1567,7 @@ func (d *Daemon) endWait(agent wire.UUID, by wire.EventWaitEndingCanceller, quie
 // matchWaits is every wait this event satisfies: the call answered when it is still open,
 // else the wait ended and the wake queued in one write.
 func (d *Daemon) matchWaits(e wire.Event) {
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		w := a.EventWait
 		if w == nil || !d.wakesOn(&a, w, e) {
 			continue
@@ -1843,7 +1843,7 @@ func (d *Daemon) endOpenWait(id, waitID wire.UUID, ending *wire.EventWaitEnding,
 // sent once; a deadline that passed while the host was down ends now.
 func (d *Daemon) resumeEventWaits() {
 	latest := wire.DateOf(time.Now().Add(waitMinutesHigh * time.Minute))
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		w := a.EventWait
 		if w == nil {
 			continue

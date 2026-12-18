@@ -106,11 +106,11 @@ func readDocsMapsFile(path string) map[string]docsMap {
 func (d *Daemon) docsMaps(folder string) map[string]docsMap {
 	out := map[string]docsMap{}
 	if home := d.personalHome(); home != "" {
-		for name, m := range readDocsMapsFile(filepath.Join(home, ".agents", docsMapsFile)) {
+		for name, m := range readDocsMapsFile(filepath.Join(home, ".agents", docsMapsFile)) { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			out[name] = m
 		}
 	}
-	for name, m := range readDocsMapsFile(filepath.Join(folder, ".agents", docsMapsFile)) {
+	for name, m := range readDocsMapsFile(filepath.Join(folder, ".agents", docsMapsFile)) { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		out[name] = m
 	}
 	return out

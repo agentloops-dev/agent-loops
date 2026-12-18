@@ -373,7 +373,7 @@ func (d *Daemon) setProject(r wire.SetFolderProjectRequest) (wire.FolderSummary,
 		return wire.FolderSummary{}, configWriteError(err)
 	}
 	// Its sessions carry the project they are in now (#3276).
-	for _, a := range d.agentsOf(folder) {
+	for _, a := range d.agentsOf(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		d.tellChanged(a, &a)
 	}
 	return d.sendFolder(folder)

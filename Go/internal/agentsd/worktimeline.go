@@ -171,7 +171,7 @@ func timelinePlaces(method string, places *int64) (int, error) {
 func timelineAnswer(epics []timelineEpic, from, to wire.Date, forecast func(*timelineEpic)) []wire.WorkTimelineEpic {
 	out := []wire.WorkTimelineEpic{}
 	var held []wire.WorkTimelineEpic
-	for _, e := range epics {
+	for _, e := range epics { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		switch {
 		case e.held:
 			if len(e.wire.Children) == 0 || e.overlaps(from, to) {

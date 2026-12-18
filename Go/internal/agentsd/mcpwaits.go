@@ -557,7 +557,7 @@ type serverWait struct {
 
 func (d *Daemon) serverWaits() []serverWait {
 	var out []serverWait
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		w := a.EventWait
 		if w == nil || w.Ending != nil || len(w.ServerEvents) == 0 {
 			continue

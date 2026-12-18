@@ -401,7 +401,7 @@ func (d *Daemon) transferWorkflowRun(from, to wire.UUID) {
 }
 
 func (d *Daemon) recoverAllowanceHandoffs() {
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		switch handoffStatus(&a) {
 		case wire.AllowanceHandoffStatusPending:
 			id := a.ID

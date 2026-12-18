@@ -244,7 +244,7 @@ func (d *Daemon) initiativeCost(of wire.LineageNode) wire.LineageCostRollup {
 	d.refreshCostLinksLocked()
 	f := d.costLedgerLocked()
 	nodes := make([]wire.LineageCostNode, 0, len(byNode))
-	for id, n := range byNode {
+	for id, n := range byNode { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if kept, ok := f.Nodes[costKey(id)]; ok {
 			kept.Banked = n.Banked
 			n = kept

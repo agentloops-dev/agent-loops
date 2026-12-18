@@ -263,7 +263,9 @@ func (d *Daemon) forgetBotEverywhere(app int64) error {
 	copies.forget(app)
 	if state != nil {
 		me := d.ownHostID()
-		for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+		list := state.Members(wire.LockEntryKindAddMachine)
+		for i := range list {
+			m := &list[i]
 			if m.ID != "" && m.ID != me {
 				copies.Tell[m.ID] = app
 			}
@@ -405,7 +407,9 @@ func (d *Daemon) shareBotKey(all bool, now time.Time) {
 	bot, ok := d.heldBot()
 	machines := map[string]string{}
 	if ok {
-		for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+		list := state.Members(wire.LockEntryKindAddMachine)
+		for i := range list {
+			m := &list[i]
 			if m.ID == "" || m.ID == me {
 				continue
 			}
@@ -417,7 +421,7 @@ func (d *Daemon) shareBotKey(all bool, now time.Time) {
 			if !all && was != botWaiting {
 				continue
 			}
-			sealed, err := sealBot(bot, state.Person, m)
+			sealed, err := sealBot(bot, state.Person, *m)
 			if err == nil {
 				err = d.botKeyAsk(d.ctx, m.ID, sealed)
 			}
