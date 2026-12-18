@@ -44,7 +44,7 @@ func TestDeploymentsReadsOnlyThoseUpdatedSince(t *testing.T) {
 	}
 	d := deps[0]
 	equal(t, d.ID, int64(2), "id")
-	var states []string
+	states := make([]string, 0, len(d.Statuses))
 	for _, st := range d.Statuses {
 		states = append(states, st.State)
 	}

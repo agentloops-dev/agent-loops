@@ -159,8 +159,9 @@ func TestTheReadsBatchGoesOnItsTimer(t *testing.T) {
 func checkSecretChangesRecorded(t *testing.T, d *Daemon, agent wire.UUID) {
 	t.Helper()
 	changed := secretEvents(d, "secret.changed")
-	var changes []string
-	for _, e := range changed {
+	changes := make([]string, 0, len(changed))
+	for i := range changed {
+		e := &changed[i]
 		changes = append(changes, e.Details["name"]+" "+e.Details["change"])
 	}
 	if strings.Join(changes, ", ") != "API_TOKEN added, DOCS_KEY added, DOCS_KEY replaced, SESSION_KEY added" ||
@@ -277,8 +278,9 @@ func TestUserSecretChanges(t *testing.T) {
 
 	before := userSettingsSyncState{Secrets: []string{"A", "B", "C"}, Versions: map[string]int64{"A": 1, "B": 2, "C": 1}}
 	after := userSettingsSyncState{Secrets: []string{"A", "B", "D"}, Versions: map[string]int64{"A": 1, "B": 3, "D": 1}}
-	var got []string
-	for _, c := range userSecretChanges(before, after) {
+	changes := userSecretChanges(before, after)
+	got := make([]string, 0, len(changes))
+	for _, c := range changes {
 		got = append(got, c.name+" "+string(c.what))
 	}
 	if strings.Join(got, ", ") != "B replaced, D added, C removed" {

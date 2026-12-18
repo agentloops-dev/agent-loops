@@ -180,6 +180,8 @@ type Config struct {
 	Making       Making
 	groups       func(p *Provider, tool, id, cursor string) (map[string]any, error)
 	groupHistory bool
+	// images is the workspace_image tool (#9619): tested machine images, on DigitalOcean.
+	images func(p *Provider, args map[string]any) (map[string]any, error)
 }
 
 func newConfig(workspaces []Entry, listing *Listing, states map[string]State, making *Making) Config {

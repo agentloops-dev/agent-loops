@@ -12,13 +12,13 @@ import (
 func TestAHelloKeepsTheMachinesSSHPublicKey(t *testing.T) {
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample box@example"
 	record := records.MachineRecord{ID: "box01"}
-	applyHello(&record, wire.MachineHello{Version: "1", Platform: "linux", MachineID: "m1",
+	applyHello(&record, &wire.MachineHello{Version: "1", Platform: "linux", MachineID: "m1",
 		Implementation: new("go"), SshPublicKey: &key})
 	if record.SSHPublicKey() != key {
 		t.Fatalf("kept %q", record.SSHPublicKey())
 	}
 	before := record.Extra
-	applyHello(&record, wire.MachineHello{Version: "1", Platform: "linux", MachineID: "m1", Implementation: new("go")})
+	applyHello(&record, &wire.MachineHello{Version: "1", Platform: "linux", MachineID: "m1", Implementation: new("go")})
 	if record.SSHPublicKey() != "" {
 		t.Fatalf("kept %q after a hello with none", record.SSHPublicKey())
 	}

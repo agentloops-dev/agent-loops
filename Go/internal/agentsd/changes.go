@@ -255,9 +255,10 @@ func reportedFiles(f *reportedChanges, a *wire.Agent) []wire.ChangedFile {
 		base = store.FolderPath(a.StartingPoint.Repository)
 	}
 	base = changeKey(base)
-	var files []wire.ChangedFile
+	byFile := f.byFile()
+	files := make([]wire.ChangedFile, 0, len(byFile)+len(running))
 	listed := map[string]bool{}
-	for _, fe := range f.byFile() {
+	for _, fe := range byFile {
 		current, there := currentText(fe.path)
 		state := wire.ChangeStateModified
 		switch {
@@ -708,7 +709,7 @@ func allLines(text string, kind wire.DiffLineKind) []wire.DiffLine {
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	out := []wire.DiffLine{}
+	out := make([]wire.DiffLine, 0, len(lines))
 	for i, l := range lines {
 		n := int64(i + 1)
 		out = append(out, wire.DiffLine{Kind: kind, Text: l, NewLine: &n})
@@ -987,8 +988,8 @@ const branchFilesNote = "The files stay as they are now."
 // list numbers them.
 func promptNumber(entries []wire.TranscriptEntry) int {
 	n := 0
-	for _, e := range entries {
-		if m := e.Kind.UserMessage; m != nil && (m.From == nil || *m.From == wire.PromptOriginPerson) {
+	for i := range entries {
+		if m := entries[i].Kind.UserMessage; m != nil && (m.From == nil || *m.From == wire.PromptOriginPerson) {
 			n++
 		}
 	}

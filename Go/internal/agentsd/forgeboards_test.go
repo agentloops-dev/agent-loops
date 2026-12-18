@@ -61,7 +61,7 @@ func TestABoardNarrowsWorkToItsForge(t *testing.T) {
 
 	var boards wire.ForgeBoards
 	mustUnmarshal(t, c.call(t, 1, "forge/boards", wire.ForgeBoardsRequest{}), &boards)
-	var urls []string
+	urls := make([]string, 0, len(boards.Boards))
 	for _, b := range boards.Boards {
 		urls = append(urls, b.URL)
 	}

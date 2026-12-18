@@ -128,7 +128,7 @@ type prState struct {
 }
 
 // prStateOf reads a pull request's head's commit statuses and its reviews.
-func (f *RealForgejo) prStateOf(ctx context.Context, repo string, p pullJSON) prState {
+func (f *RealForgejo) prStateOf(ctx context.Context, repo string, p *pullJSON) prState {
 	s := prState{checks: "none"}
 	if p.Head.SHA != "" {
 		c, err := f.status(ctx, repo, p.Head.SHA)
@@ -157,7 +157,7 @@ func (f *RealForgejo) prStateOf(ctx context.Context, repo string, p pullJSON) pr
 
 // prSection is a pull request's section: Needs you when the viewer is asked to review it, or
 // when the viewer's own has failing checks, a conflict, or a reviewer who asked for changes.
-func (f *RealForgejo) prSection(ctx context.Context, repo string, p pullJSON, s prState, conflicts *bool, viewer string, people teamMeta) string {
+func (f *RealForgejo) prSection(ctx context.Context, repo string, p *pullJSON, s prState, conflicts *bool, viewer string, people teamMeta) string {
 	mine := viewer != "" && strings.EqualFold(p.User.Login, viewer)
 	switch {
 	case viewer != "" && slices.ContainsFunc(p.RequestedReviewers, func(u user) bool { return strings.EqualFold(u.Login, viewer) }):
@@ -186,7 +186,8 @@ func (f *RealForgejo) Board(ctx context.Context, repo string, meta mcp.Meta) (ma
 	states := make([]prState, len(pulls))
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, boardReads)
-	for i, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		wg.Add(1)
 		gate <- struct{}{}
 		go func() {
@@ -198,7 +199,8 @@ func (f *RealForgejo) Board(ctx context.Context, repo string, meta mcp.Meta) (ma
 	people := teamMetaOf(meta)
 	out := make([]any, len(pulls))
 	needsYou := 0
-	for i, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		s := states[i]
 		if s.err != nil {
 			return nil, s.err
@@ -251,7 +253,8 @@ func (f *RealForgejo) OpenIssues(ctx context.Context, repo, label string, meta m
 	people := teamMetaOf(meta)
 	out := make([]any, len(list))
 	needsYou := 0
-	for n, i := range list {
+	for n := range list {
+		i := &list[n]
 		j := issueSummary(i)
 		named(j, i.User, people)
 		var section string
@@ -329,7 +332,7 @@ func (f *RealForgejo) PRPage(ctx context.Context, repo string, number int) (map[
 	if err != nil {
 		return nil, err
 	}
-	lines, err := f.reviewComments(ctx, repo, p, "")
+	lines, err := f.reviewComments(ctx, repo, &p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +358,7 @@ func (f *RealForgejo) PRPage(ctx context.Context, repo string, number int) (map[
 		page["failedRunId"] = state.runID
 	}
 	if st == "open" {
-		if c := f.conflicts(repo, p); c != nil {
+		if c := f.conflicts(repo, &p); c != nil {
 			page["conflicts"] = *c
 		}
 	}
@@ -384,14 +387,16 @@ func (f *RealForgejo) prConversation(ctx context.Context, repo string, number in
 		return nil, nil, err
 	}
 	conversation := []any{}
-	for _, c := range comments {
+	for i := range comments {
+		c := &comments[i]
 		conversation = append(conversation, noteOf(&c.User, c.Body, c.CreatedAt, c.HTMLURL, c.ID))
 	}
 	var reviews []reviewJSON
 	if err := f.get(ctx, fmt.Sprintf("%s/pulls/%d/reviews?limit=%d", repoPath(repo), number, perPage), false, &reviews); err != nil {
 		return nil, nil, err
 	}
-	for _, r := range reviews {
+	for i := range reviews {
+		r := &reviews[i]
 		if strings.TrimSpace(r.Body) != "" {
 			conversation = append(conversation, noteOf(r.User, r.Body, r.SubmittedAt, r.HTMLURL, r.ID))
 		}
@@ -432,7 +437,7 @@ func (f *RealForgejo) prChecks(ctx context.Context, repo, sha string) (prState, 
 }
 
 // stateName is a pull request's state as its page says it: open, merged or closed.
-func (p pullJSON) stateName() string {
+func (p *pullJSON) stateName() string {
 	switch {
 	case p.Merged:
 		return "merged"
@@ -452,18 +457,20 @@ func lineThreads(lines []reviewCommentJSON) []any {
 	}
 	var order []key
 	byKey := map[key][]reviewCommentJSON{}
-	for _, c := range lines {
+	for i := range lines {
+		c := &lines[i]
 		k := key{c.Path, c.line()}
 		if _, ok := byKey[k]; !ok {
 			order = append(order, k)
 		}
-		byKey[k] = append(byKey[k], c)
+		byKey[k] = append(byKey[k], *c)
 	}
-	threads := []any{}
+	threads := make([]any, 0, len(order))
 	for _, k := range order {
 		list := byKey[k]
 		comments := make([]any, len(list))
-		for i, c := range list {
+		for i := range list {
+			c := &list[i]
 			comments[i] = noteOf(c.User, c.Body, c.CreatedAt, c.HTMLURL, c.ID)
 		}
 		j := map[string]any{"path": k.path, "resolved": list[0].Resolver != nil, "outdated": list[0].Position == 0, "comments": comments}

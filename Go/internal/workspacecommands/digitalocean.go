@@ -401,7 +401,8 @@ func recommendedOf(sizes []doSize, region string) string {
 // prepare is a make's first step: the Dragon Rider ssh key, on this machine and on the
 // account, put in the droplet's ssh_keys. A token that may not read or add keys makes the
 // droplet with none, as before #6073; any other refusal ends the make with no droplet.
-func (d *digitalOcean) prepare(p *Provider, request *Request, _ map[string]string) (*Request, []string, error) {
+func (d *digitalOcean) prepare(p *Provider, request *Request, values map[string]string) (*Request, []string, error) {
+	request = imageCreate(request, values)
 	if p.Folder == "" {
 		return request, nil, nil
 	}

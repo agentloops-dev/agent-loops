@@ -75,19 +75,19 @@ export function PolicyStopAsk({ refusal, entryID, send }: { refusal: PolicyRefus
     send={send} accepted={(request) => (askedFor.value = { ...askedFor.value, [entryID]: request })} />;
 }
 
-export function ReachedBudgetNotices() {
-  return <>{Object.entries(budgetNotices.value).map(([id, target]) => {
-    const request = requestForBudget(target);
-    const dismiss = () => {
-      const next = { ...budgetNotices.value };
-      delete next[id];
-      budgetNotices.value = next;
-    };
-    return <Strip key={id} tone="warning" name="budget-notice" icon="coins" line={target.title}
-      detail={request ? askedWords(request) : target.words ?? null}
-      primary={request ? null : { label: askForMoreTitle, title: askBudgetHelp, run: () => (openBudgetAsk.value = target) }}
-      second={{ label: "Dismiss", run: dismiss }} />;
-  })}</>;
+export function ReachedBudgetNotice({ id }: { id: string }) {
+  const target = budgetNotices.value[id];
+  if (!target) return null;
+  const request = requestForBudget(target);
+  const dismiss = () => {
+    const next = { ...budgetNotices.value };
+    delete next[id];
+    budgetNotices.value = next;
+  };
+  return <Strip key={id} tone="warning" name="budget-notice" icon="coins" line={target.title}
+    detail={request ? askedWords(request) : target.words ?? null}
+    primary={request ? null : { label: askForMoreTitle, title: askBudgetHelp, run: () => (openBudgetAsk.value = target) }}
+    second={{ label: "Dismiss", run: dismiss }} />;
 }
 
 /** Open a notice from Web Push after the workspace is ready, or open the session strip's Ask. */

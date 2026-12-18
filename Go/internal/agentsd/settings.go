@@ -255,7 +255,7 @@ func personas(folder string, home string) []wire.Persona {
 	for _, p := range readPersonas(folder, "folder") {
 		byID[p.ID] = p
 	}
-	out := []wire.Persona{}
+	out := make([]wire.Persona, 0, len(byID))
 	for _, p := range byID {
 		out = append(out, p)
 	}

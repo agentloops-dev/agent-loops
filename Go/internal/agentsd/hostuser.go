@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -210,7 +210,7 @@ func (d *Daemon) hearsFor(w wire.Workflow) string {
 	for _, l := range w.RunsOn {
 		l = strings.ToLower(strings.TrimSpace(l))
 		for _, b := range u.Bots {
-			if strings.ToLower(b) == l {
+			if strings.EqualFold(b, l) {
 				return b
 			}
 		}

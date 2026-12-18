@@ -177,10 +177,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 	}
 	out.Events = []wire.ForgeEvent{}
 	for _, e := range p.Events {
-		ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-		if e.Label != "" {
-			ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(forgeLabelColor(e.LabelColor))}
-		}
+		ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, forgeLabelColor(e.LabelColor))
 		out.Events = append(out.Events, ev)
 	}
 	for _, c := range p.Thread {

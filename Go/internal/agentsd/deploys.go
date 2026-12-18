@@ -103,7 +103,7 @@ type deployBook struct {
 func (d *Daemon) deployApprovals(folder string) []wire.Approval {
 	d.deployMu.Lock()
 	defer d.deployMu.Unlock()
-	var out []wire.Approval
+	out := make([]wire.Approval, 0, len(d.deploys[folder]))
 	for _, w := range d.deploys[folder] {
 		out = append(out, w.approval())
 	}

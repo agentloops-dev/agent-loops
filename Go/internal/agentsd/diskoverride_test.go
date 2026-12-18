@@ -13,6 +13,7 @@ import (
 func TestParseDiskOverride(t *testing.T) {
 	t.Parallel()
 
+	//nolint:gocritic // mapKey: " 1.5 gb " has spaces on purpose: the parse trims them.
 	for text, want := range map[string]int64{"500GB\n": 500 * gigabyte, " 1.5 gb ": 1_500_000_000, "1500000000": 1_500_000_000, "0": 0} {
 		if got, ok := parseDiskOverride(text); !ok || got != want {
 			t.Errorf("%q = %d %v, want %d", text, got, ok, want)

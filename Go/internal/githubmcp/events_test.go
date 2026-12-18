@@ -116,18 +116,21 @@ func (f *fakeGitHub) addRunWith(id int, branch, at string, pr int, trusted bool,
 		HeadSHA: fmt.Sprintf("sha%d", id), Branch: branch, PRNumber: pr, UpdatedAt: at, CreatedAt: at}, trusted, conclusion})
 }
 
+//nolint:gocritic // The test fixture stores its own copy of each input.
 func (f *fakeGitHub) addActivity(a IssueActivity) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.activity = append(f.activity, a)
 }
 
+//nolint:gocritic // The test fixture stores its own copy of each input.
 func (f *fakeGitHub) addPRLabel(a PRLabelActivity) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prLabels = append(f.prLabels, a)
 }
 
+//nolint:gocritic // The test fixture stores its own copy of each input.
 func (f *fakeGitHub) addPRComment(c PRComment) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -157,7 +160,8 @@ func (f *fakeGitHub) runsWith(branch, since, conclusion string) ([]RunRef, bool,
 	}
 	f.listed = branch
 	var out []RunRef
-	for _, r := range f.runs {
+	for i := range f.runs {
+		r := &f.runs[i]
 		if r.conclusion == conclusion && (branch == "" || r.ref.Branch == branch) && !mcpevents.Before(r.ref.UpdatedAt, since) {
 			out = append(out, r.ref)
 		}
@@ -172,15 +176,17 @@ func (f *fakeGitHub) CompletedRuns(_ context.Context, _, workflow, branch string
 		return nil, false, f.err
 	}
 	var out []CompletedRun
-	for _, r := range f.completed {
+	for i := range f.completed {
+		r := &f.completed[i]
 		if (workflow == "" || r.Workflow == workflow) && (branch == "" || r.Run.Branch == branch) &&
 			(run == 0 || r.Run.ID == run) && !mcpevents.Before(r.Run.UpdatedAt, since) {
-			out = append(out, r)
+			out = append(out, *r)
 		}
 	}
 	return out, false, nil
 }
 
+//nolint:gocritic // The GitHub interface accepts a value.
 func (f *fakeGitHub) RunDeploys(_ context.Context, _ string, run CompletedRun) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -191,9 +197,10 @@ func (f *fakeGitHub) WaitingDeploys(_ context.Context, _, workflow, branch strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []WaitingDeploy
-	for _, w := range f.waiting {
+	for i := range f.waiting {
+		w := &f.waiting[i]
 		if (workflow == "" || w.Run.Workflow == workflow) && (branch == "" || w.Run.Run.Branch == branch) {
-			out = append(out, w)
+			out = append(out, *w)
 		}
 	}
 	return out, nil
@@ -241,6 +248,7 @@ func (f *fakeGitHub) PRBranch(_ context.Context, _ string, pr int) (string, erro
 	return p.pr.Branch, nil
 }
 
+//nolint:gocritic // The GitHub interface accepts a value.
 func (f *fakeGitHub) RunDetails(_ context.Context, _ string, run RunRef, jobs bool) (*RunData, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -328,9 +336,10 @@ func (f *fakeGitHub) IssueActivity(_ context.Context, _ string, kind IssueKind, 
 		return nil, false, f.err
 	}
 	var out []IssueActivity
-	for _, a := range f.activity {
+	for i := range f.activity {
+		a := &f.activity[i]
 		if a.Kind == kind && !mcpevents.Before(a.At, since) {
-			out = append(out, a)
+			out = append(out, *a)
 		}
 	}
 	return out, false, nil
@@ -349,9 +358,10 @@ func (f *fakeGitHub) PRLabelActivity(_ context.Context, _ string, kind PRLabelKi
 		return nil, false, f.err
 	}
 	var out []PRLabelActivity
-	for _, a := range f.prLabels {
+	for i := range f.prLabels {
+		a := &f.prLabels[i]
 		if a.Kind == kind && !mcpevents.Before(a.At, since) {
-			out = append(out, a)
+			out = append(out, *a)
 		}
 	}
 	return out, false, nil
@@ -364,14 +374,16 @@ func (f *fakeGitHub) PRComments(_ context.Context, _, since string, pr int) ([]P
 		return nil, false, f.err
 	}
 	var out []PRComment
-	for _, c := range f.prComments {
+	for i := range f.prComments {
+		c := &f.prComments[i]
 		if mcpevents.Before(c.At, since) {
 			continue
 		}
 		if strings.HasPrefix(c.Body, agentCommentPrefix) || pr != 0 && c.PR.Number != pr {
-			c = PRComment{ID: c.ID, At: c.At, Other: true}
+			out = append(out, PRComment{ID: c.ID, At: c.At, Other: true})
+			continue
 		}
-		out = append(out, c)
+		out = append(out, *c)
 	}
 	return out, false, nil
 }
@@ -383,14 +395,16 @@ func (f *fakeGitHub) PRReviews(_ context.Context, _, since string, pr int) ([]PR
 		return nil, f.err
 	}
 	var out []PRReview
-	for _, r := range f.prReviews {
+	for i := range f.prReviews {
+		r := &f.prReviews[i]
 		if !mcpevents.Before(r.At, since) && (pr == 0 || r.PR.Number == pr) {
-			out = append(out, r)
+			out = append(out, *r)
 		}
 	}
 	return out, nil
 }
 
+//nolint:gocritic // The test fixture stores its own copy of each input.
 func (f *fakeGitHub) addPRReview(r PRReview) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -444,7 +458,7 @@ func (h *harness) poll(name string, arguments map[string]any, cursor any, maxEve
 }
 
 func ids(result map[string]any) []string {
-	out := []string{}
+	out := make([]string, 0, len(result["events"].([]any)))
 	for _, e := range result["events"].([]any) {
 		out = append(out, e.(map[string]any)["eventId"].(string))
 	}
@@ -452,7 +466,7 @@ func ids(result map[string]any) []string {
 }
 
 func eventsOf(result map[string]any) []map[string]any {
-	var out []map[string]any
+	out := make([]map[string]any, 0, len(result["events"].([]any)))
 	for _, e := range result["events"].([]any) {
 		out = append(out, e.(map[string]any))
 	}
@@ -472,7 +486,7 @@ func TestEventsListGivesEveryEventPollOnlyWithTheirSchemas(t *testing.T) {
 		Events []map[string]any `json:"events"`
 	}
 	_ = json.Unmarshal(data, &list)
-	var names []string
+	names := make([]string, 0, len(list.Events))
 	for _, e := range list.Events {
 		name := e["name"].(string)
 		names = append(names, name)
@@ -1290,11 +1304,11 @@ func TestPRReviewedRaisesAPersonsReviewAndLeavesOutBots(t *testing.T) {
 // #3860: once lanes open PRs as the person's agents' bot, mine still names them.
 func TestMineCountsTheAgentsBotsPRs(t *testing.T) {
 	y := Yours{Login: "alexec"}
-	equal(t, y.ownsPR(PR{Number: 1, Author: "alexec-agents[bot]"}), true, "REST's bot")
-	equal(t, y.ownsPR(PR{Number: 1, Author: "alexec-agents"}), true, "GraphQL's bot")
-	equal(t, y.ownsPR(PR{Number: 1, Author: "alexec"}), true, "the person")
-	equal(t, y.ownsPR(PR{Number: 1, Author: "alexec[bot]"}), false, "another bot")
-	equal(t, y.ownsPR(PR{Number: 1, Author: "mallory-agents[bot]"}), false, "someone else's bot")
+	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec-agents[bot]"}), true, "REST's bot")
+	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec-agents"}), true, "GraphQL's bot")
+	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec"}), true, "the person")
+	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec[bot]"}), false, "another bot")
+	equal(t, y.ownsPR(&PR{Number: 1, Author: "mallory-agents[bot]"}), false, "someone else's bot")
 }
 
 func TestRepositoryPollsUseInstallationWithoutChangingPersonalPolls(t *testing.T) {

@@ -90,7 +90,8 @@ func (d *Daemon) sendFolder(folder string) (wire.FolderSummary, error) {
 
 func titles(agents []wire.Agent) string {
 	var names []string
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.Title != nil && *a.Title != "" {
 			names = append(names, *a.Title)
 		} else {
@@ -162,7 +163,8 @@ func (d *Daemon) deleteFolder(folder string) error {
 	if len(working) > 0 {
 		return &Error{Code: wire.FailureDeleteRefused, Message: folderRefusal(working, "It is still working. Stop it first.")}
 	}
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.State != wire.AgentStateArchived {
 			if err := d.archive(a.ID); err != nil {
 				log.Printf("folders: could not archive %s: %v", a.ID, err)
@@ -657,8 +659,9 @@ func archiveApprovals(agents []wire.Agent) []wire.Approval {
 	sort.Slice(asking, func(i, j int) bool {
 		return asking[i].ArchiveRequest.Requested.At < asking[j].ArchiveRequest.Requested.At
 	})
-	var out []wire.Approval
-	for _, a := range asking {
+	out := make([]wire.Approval, 0, len(asking))
+	for i := range asking {
+		a := &asking[i]
 		title, id, at := "Untitled", a.ID, a.ArchiveRequest.Requested.At
 		if a.Title != nil {
 			title = *a.Title
@@ -796,7 +799,7 @@ func (d *Daemon) registerFolders() {
 	})
 	On(d, wire.CallFoldersClones, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.CloneSummary, error) {
 		d.cloneMu.Lock()
-		out := []wire.CloneSummary{}
+		out := make([]wire.CloneSummary, 0, len(d.clones))
 		for _, c := range d.clones {
 			out = append(out, c)
 		}

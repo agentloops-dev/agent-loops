@@ -85,7 +85,7 @@ func FullRepoText(repo string) string {
 // FullCostNode is c with every ref in the full form (#4800): its node, repo, the issues it
 // fixes, what it is part of, its parent and its sessions. topic is the project of an agents
 // node in the old form, by its kind and id; it can be nil.
-func FullCostNode(c wire.LineageCostNode, topic Topics) wire.LineageCostNode {
+func FullCostNode(c wire.LineageCostNode, topic Topics) wire.LineageCostNode { //nolint:gocritic // hugeParam: exported, and agentsd passes the node as a value
 	agentsTopic := func(kind, ref string) string {
 		if topic == nil {
 			return ""

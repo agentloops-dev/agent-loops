@@ -879,10 +879,11 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 			out.ProjectName = &tools.Name
 		}
 	}
-	out.Slots = append(out.Slots, docsSlot(rec.Slots[wire.ConnectorSlotKindDocs], skipped[wire.ConnectorSlotKindDocs], docsNames, docsWords, docsMaps))
-	out.Slots = append(out.Slots, messagingSlot(rec.Slots[wire.ConnectorSlotKindMessaging], skipped[wire.ConnectorSlotKindMessaging], messaging))
-	out.Slots = append(out.Slots, wire.ConnectorSlot{Slot: wire.ConnectorSlotKindWorkspace,
-		Choice: slotChoice[wire.ConnectorSlotKindWorkspace], State: wire.ConnectorSlotStateRead})
+	out.Slots = append(out.Slots,
+		docsSlot(rec.Slots[wire.ConnectorSlotKindDocs], skipped[wire.ConnectorSlotKindDocs], docsNames, docsWords, docsMaps),
+		messagingSlot(rec.Slots[wire.ConnectorSlotKindMessaging], skipped[wire.ConnectorSlotKindMessaging], messaging),
+		wire.ConnectorSlot{Slot: wire.ConnectorSlotKindWorkspace,
+			Choice: slotChoice[wire.ConnectorSlotKindWorkspace], State: wire.ConnectorSlotStateRead})
 	out.Done = connectorSlotsDone(out.Slots)
 	out.Events = d.setupEvents(ctx, f, folder, rec, out.Slots, reading != wire.ConnectorSetupReadingStored)
 	if reading != wire.ConnectorSetupReadingStored {
@@ -917,7 +918,8 @@ func connectorSetupHead(folder string, f *forge, conn connections.Connection, co
 // connectorSlotsDone is how many of the slots are read or skipped.
 func connectorSlotsDone(slots []wire.ConnectorSlot) int64 {
 	var done int64
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		if s.State == wire.ConnectorSlotStateRead || s.State == wire.ConnectorSlotStateSkipped {
 			done++
 		}
@@ -936,7 +938,7 @@ func setupSlotDue(reading wire.ConnectorSetupReading, rec *slotRecord, changed f
 
 // connectorSetupForgeSlots is the forge's slots of a connector setup, in their order.
 func connectorSetupForgeSlots(sources map[wire.ConnectorSlotKind]slotSource, skipped map[wire.ConnectorSlotKind]bool, rec *setupRecord) []wire.ConnectorSlot {
-	var slots []wire.ConnectorSlot
+	slots := make([]wire.ConnectorSlot, 0, len(forgeSlots))
 	for _, s := range forgeSlots {
 		src := sources[s]
 		slot := forgeSlot(src.f, s, src.usable, skipped[s], rec.readOf(s, src.f))

@@ -812,8 +812,9 @@ func (d *Daemon) mcpRemove(r wire.MCPRemoveRequest) (wire.MCPRemoveAnswer, error
 
 // secretNamedElsewhere is whether a server other than the one going still names ${secret}.
 func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool {
-	paths := []string{}
-	for _, p := range d.folders(true) {
+	folders := d.folders(true)
+	paths := make([]string, 0, len(folders)+2)
+	for _, p := range folders {
 		paths = append(paths, mcpcatalog.FolderFile(store.FolderPath(p.Folder.Folder)))
 	}
 	paths = append(paths, mcpcatalog.PersonalFile(home), dropping)

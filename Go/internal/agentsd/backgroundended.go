@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -79,7 +80,7 @@ func (d *Daemon) raiseBackgroundEnded(id wire.UUID, cmds []acp.Command, afterRes
 	}
 	names := commandNames(cmds)
 	log.Printf("background: %s's background processes ended (%s)", id, names)
-	details := map[string]string{"commands": names, "count": fmt.Sprint(len(cmds))}
+	details := map[string]string{"commands": names, "count": strconv.Itoa(len(cmds))}
 	if afterRestart {
 		details["after_restart"] = "true"
 	}

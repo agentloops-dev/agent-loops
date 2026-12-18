@@ -181,7 +181,7 @@ func (d *Daemon) ciKeepForgejoRuns(ctx context.Context, h ciRepoHere, def string
 		if jobs, err = d.ciForgejoSteps(ctx, h, jobs); err != nil {
 			return added, err
 		}
-		got, err := citimings.FromForgejo(r, jobs, ref, onDefault, onTag)
+		got, err := citimings.FromForgejo(&r, jobs, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue

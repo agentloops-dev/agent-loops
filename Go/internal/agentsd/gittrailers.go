@@ -215,8 +215,12 @@ func (d *Daemon) sessionIssues(a *wire.Agent, folder string) []wire.LineageNode 
 func (d *Daemon) prFixes(pr wire.LineageNode) []wire.LineageNode {
 	d.workMu.Lock()
 	defer d.workMu.Unlock()
-	var out []wire.LineageNode
-	for _, ref := range d.costLedgerLocked().Nodes[costKey(pr)].Fixes {
+	fixes := d.costLedgerLocked().Nodes[costKey(pr)].Fixes
+	if len(fixes) == 0 {
+		return nil
+	}
+	out := make([]wire.LineageNode, 0, len(fixes))
+	for _, ref := range fixes {
 		out = append(out, wire.LineageNode{Kind: lineage.KindIssue, Ref: ref})
 	}
 	return out

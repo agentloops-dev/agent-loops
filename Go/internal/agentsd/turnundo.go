@@ -188,8 +188,8 @@ func (d *Daemon) endTurnSnapshot(s *turnSnapshot) *wire.TurnChanges {
 func (d *Daemon) reportedInTurn(id, turn wire.UUID) map[string]bool {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	at := -1
-	for i, e := range entries {
-		if e.ID == turn {
+	for i := range entries {
+		if entries[i].ID == turn {
 			at = i
 		}
 	}
@@ -435,7 +435,8 @@ func (d *Daemon) lastPrompt(id wire.UUID) (wire.UUID, bool) {
 // turn has none, and an error when they are undone already.
 func undoTurnFindChanges(entries []wire.TranscriptEntry, turn wire.UUID) (*wire.TurnChanges, error) {
 	var tc *wire.TurnChanges
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if k := e.Kind.TurnChanged; k != nil && k.Value.Turn == turn {
 			tc = &k.Value
 		}

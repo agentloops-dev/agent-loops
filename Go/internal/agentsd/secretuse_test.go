@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -326,9 +327,9 @@ func TestASecretUseIsPostedWithItsAnswers(t *testing.T) {
 		*needs[0].AgentID != *r.AskedBy || needs[0].Headline.H3 != "Wants to use GITLAB_PASSWORD on shop.example.com" {
 		t.Fatalf("%+v", needs)
 	}
-	var answers []string
+	answers := make([]string, 0, len(needs[0].Headline.Answers))
 	for _, a := range needs[0].Headline.Answers {
-		answers = append(answers, a.ID+"="+a.Title+fmt.Sprint(a.IsDestructive))
+		answers = append(answers, a.ID+"="+a.Title+strconv.FormatBool(a.IsDestructive))
 	}
 	if strings.Join(answers, ", ") != "once=Approvefalse, session=Approve for This Sessionfalse, always=Always Approvefalse, deny=Denytrue" {
 		t.Fatal(answers)
@@ -348,8 +349,9 @@ func TestASessionSecretsBannerHasNoAllowAlways(t *testing.T) {
 	t.Parallel()
 
 	yes := true
-	var ids []string
-	for _, a := range secretUseAnswers(wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r", SessionOnly: &yes}) {
+	answers := secretUseAnswers(wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r", SessionOnly: &yes})
+	ids := make([]string, 0, len(answers))
+	for _, a := range answers {
 		ids = append(ids, a.ID)
 	}
 	if strings.Join(ids, ",") != "once,session,deny" {

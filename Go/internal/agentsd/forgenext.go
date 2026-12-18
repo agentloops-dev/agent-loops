@@ -331,7 +331,8 @@ func (d *Daemon) forgeNextEpicTree(ctx context.Context, method, folder string, e
 	if epicsOnly {
 		// Only ancestors need a separate live read. The selected epics are confirmed with the row batch.
 		parents := make(map[wire.LineageNode]bool)
-		for _, epic := range all {
+		for i := range all {
+			epic := &all[i]
 			if epic.Parent != nil {
 				parents[*epic.Parent] = true
 			}
@@ -471,7 +472,8 @@ func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, e
 func (d *Daemon) forgeNextParents(ctx context.Context, method string, items []wire.ForgeItem, out *wire.ForgeNext) {
 	var repos []forgeRepo
 	at := map[forgeRepo][]int{}
-	for n, i := range items {
+	for n := range items {
+		i := &items[n]
 		repo, _, ok := nodeOfRepo(i.Node)
 		if i.Parent != nil || i.Node.Kind != lineage.KindIssue || !ok || repo.forge != "gitlab" {
 			continue
@@ -515,7 +517,8 @@ func (d *Daemon) takenIssues() map[string]bool {
 		if a.State == wire.AgentStateArchived {
 			continue
 		}
-		for _, ref := range a.WorksOn {
+		for i := range a.WorksOn {
+			ref := &a.WorksOn[i]
 			if ref.Ref.Key.ItemKind == "issue" {
 				out[refNode(ref.Ref).Ref] = true
 			}

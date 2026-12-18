@@ -92,12 +92,11 @@ func (d *Daemon) sessionsOnIssueIn(n int, project string) wire.LineageSessions {
 	}
 	graph := d.lineage()
 	for _, root := range d.issueNodes(n, project) {
-		issues := []wire.LineageNode{root}
 		children, more := subIssueNodes(graph, root)
 		if more {
 			limited = true
 		}
-		issues = append(issues, inEpicOrder(children, d.subIssueOrder(root))...)
+		issues := append([]wire.LineageNode{root}, inEpicOrder(children, d.subIssueOrder(root))...)
 		for _, issue := range issues {
 			out.Issues = append(out.Issues, d.sessionIssue(issue))
 			sessionsWorkingOnIssue(graph, issue, add)

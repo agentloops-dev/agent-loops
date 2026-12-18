@@ -55,8 +55,8 @@ func (d *Daemon) reconcileRefLinks(a wire.Agent) {
 		}
 	}
 	removed := make(map[wire.LineageNode]bool)
-	for _, ref := range a.RemovedWorkRefs {
-		removed[st.Canon(refNode(ref.Ref))] = true
+	for i := range a.RemovedWorkRefs {
+		removed[st.Canon(refNode(a.RemovedWorkRefs[i].Ref))] = true
 	}
 	for _, edge := range st.ActiveFrom(s, lineage.RelWorksOn) {
 		if _, keep := wanted[edge.To]; keep {

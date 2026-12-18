@@ -233,7 +233,8 @@ func (d *Daemon) flushPRComments() {
 
 	now := nowFunc()
 	var retry []string
-	for _, j := range jobs {
+	for i := range jobs {
+		j := &jobs[i]
 		r := j.r
 		mode := d.prCostCommentOf(r.Folder)
 		if mode == wire.PRCostCommentOff || now.Sub(r.MergedAt) > prCommentKeep {
@@ -336,7 +337,8 @@ func (d *Daemon) prCostBody(ref string, pr wire.LineageNode, mode wire.PRCostCom
 	if c.FailedChecks != nil {
 		failed = *c.FailedChecks
 	}
-	parts := []wire.LineageNode{pr}
+	parts := make([]wire.LineageNode, 0, 1+len(c.Fixes))
+	parts = append(parts, pr)
 	for _, ref := range c.Fixes {
 		issue := wire.LineageNode{Kind: lineage.KindIssue, Ref: ref}
 		parts = append(parts, issue)

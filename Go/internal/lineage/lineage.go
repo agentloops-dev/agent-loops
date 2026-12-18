@@ -262,7 +262,7 @@ type key struct {
 	rel      string
 }
 
-func keyOf(l wire.LineageLink) key { return key{l.From, l.To, l.Rel} }
+func keyOf(l *wire.LineageLink) key { return key{l.From, l.To, l.Rel} }
 
 // Files is the store as files: every change is one line appended to path, and the file is
 // written again whole, through a temporary file and a rename, when it has grown well past
@@ -427,7 +427,7 @@ func (ld *fileLoad) apply(l line) bool {
 	switch {
 	case l.Link != nil && checkNode(l.Link.From) == nil && checkNode(l.Link.To) == nil:
 		// A rewritten file holds ended links whole.
-		k := keyOf(*l.Link)
+		k := keyOf(l.Link)
 		if l.Link.EndedAt == nil {
 			if _, on := ld.active[k]; on {
 				return true
@@ -471,14 +471,14 @@ func (f *Files) index() {
 		f.stateOf[c.node] = append(f.stateOf[c.node], i)
 		f.noteTopic(c.node)
 	}
-	for _, s := range f.snapshots {
-		f.noteTopic(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
+	for ref := range f.snapshots {
+		f.noteTopic(wire.LineageNode{Kind: f.snapshots[ref].Type, Ref: f.snapshots[ref].Ref})
 	}
 	for i, l := range f.links {
 		if l.EndedAt == nil {
-			f.active[keyOf(l)] = i
+			f.active[keyOf(&l)] = i
 		}
-		f.addEdge(i, l)
+		f.addEdge(i, &l)
 		f.noteTopic(l.From)
 		f.noteTopic(l.To)
 	}
@@ -550,10 +550,10 @@ func (f *Files) Realias() {
 	for _, l := range f.links {
 		l.From, l.To = f.canonLocked(l.From), f.canonLocked(l.To)
 		if l.EndedAt == nil {
-			if seen[keyOf(l)] {
+			if seen[keyOf(&l)] {
 				continue
 			}
-			seen[keyOf(l)] = true
+			seen[keyOf(&l)] = true
 		}
 		links = append(links, l)
 	}
@@ -569,7 +569,8 @@ func (f *Files) aliasedSnapshots() map[string]Snapshot {
 		return f.snapshots
 	}
 	next := make(map[string]Snapshot, len(f.snapshots))
-	for _, s := range f.snapshots {
+	for ref := range f.snapshots {
+		s := f.snapshots[ref]
 		n := f.canonLocked(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
 		s.Type, s.Ref = n.Kind, n.Ref
 		if have, ok := next[s.Ref]; ok && have.UpdatedAt > s.UpdatedAt {
@@ -602,13 +603,14 @@ func (f *Files) pruneSnapshots() bool {
 		return false
 	}
 	oldest := make([]Snapshot, 0, len(f.snapshots))
-	for _, s := range f.snapshots {
-		oldest = append(oldest, s)
+	for ref := range f.snapshots {
+		oldest = append(oldest, f.snapshots[ref])
 	}
 	slices.SortFunc(oldest, func(a, b Snapshot) int {
 		return cmp.Or(cmp.Compare(a.UpdatedAt, b.UpdatedAt), cmp.Compare(a.Ref, b.Ref))
 	})
-	for _, s := range oldest[:over] {
+	for ix := range oldest[:over] {
+		s := &oldest[ix]
 		delete(f.snapshots, s.Ref)
 	}
 	return true
@@ -760,7 +762,7 @@ func (f *Files) appendLine(l line, compact bool) error {
 			return err
 		}
 		if endsTorn(f.path) {
-			if _, err := file.Write([]byte("\n")); err != nil {
+			if _, err := file.WriteString("\n"); err != nil {
 				_ = file.Close() // the write failed already; that is the error to give
 				return err
 			}
@@ -809,7 +811,7 @@ func endsTorn(path string) bool {
 	return err == nil && last[0] != '\n'
 }
 
-func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink, error) {
+func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink, error) { //nolint:gocritic // hugeParam: the Store interface takes the request as a value
 	if err := checkNode(r.From); err != nil {
 		return wire.LineageLink{}, err
 	}
@@ -824,20 +826,20 @@ func (f *Files) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink,
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.linkLocked(r, at, true)
+	return f.linkLocked(&r, at, true)
 }
 
-func (f *Files) linkLocked(r wire.LineageLinkRequest, at time.Time, compact bool) (wire.LineageLink, error) {
+func (f *Files) linkLocked(r *wire.LineageLinkRequest, at time.Time, compact bool) (wire.LineageLink, error) {
 	r.From, r.To = f.canonLocked(r.From), f.canonLocked(r.To)
 	l := wire.LineageLink{From: r.From, To: r.To, Rel: r.Rel, Source: r.Source, At: wire.DateOf(at).Millis()}
-	k := keyOf(l)
+	k := keyOf(&l)
 	if i, on := f.active[k]; on {
 		return f.links[i], nil
 	}
 	i := len(f.links)
 	f.links = append(f.links, l)
 	f.active[k] = i
-	f.addEdge(i, l)
+	f.addEdge(i, &l)
 	f.noteTopic(l.From)
 	f.noteTopic(l.To)
 	if err := f.appendLine(line{Link: &l}, compact); err != nil {
@@ -849,13 +851,13 @@ func (f *Files) linkLocked(r wire.LineageLinkRequest, at time.Time, compact bool
 	return l, nil
 }
 
-func (f *Files) End(r wire.LineageEndRequest, at time.Time) ([]wire.LineageLink, error) {
+func (f *Files) End(r wire.LineageEndRequest, at time.Time) ([]wire.LineageLink, error) { //nolint:gocritic // hugeParam: the Store interface takes the request as a value
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.endLocked(r, at, true)
+	return f.endLocked(&r, at, true)
 }
 
-func (f *Files) endLocked(r wire.LineageEndRequest, at time.Time, compact bool) ([]wire.LineageLink, error) {
+func (f *Files) endLocked(r *wire.LineageEndRequest, at time.Time, compact bool) ([]wire.LineageLink, error) {
 	r.From, r.To = f.canonLocked(r.From), f.canonLocked(r.To)
 	k := key{r.From, r.To, r.Rel}
 	i, on := f.active[k]
@@ -866,7 +868,7 @@ func (f *Files) endLocked(r wire.LineageEndRequest, at time.Time, compact bool) 
 	f.links[i].EndedAt = &end
 	delete(f.active, k)
 	ended := f.links[i]
-	if err := f.appendLine(line{End: &r, At: &end}, compact); err != nil {
+	if err := f.appendLine(line{End: r, At: &end}, compact); err != nil {
 		f.links[i].EndedAt = nil
 		f.active[k] = i
 		return nil, err

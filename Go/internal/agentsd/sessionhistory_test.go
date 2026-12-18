@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,14 +77,12 @@ func TestReadSessionOfALongArchivedTurnThatRanOutOfAllowance(t *testing.T) {
 	title, by, at := "Restart sessions", wire.AgentArchivedReasonByUser, now()
 	a := &wire.Agent{ID: "S1", Title: &title, RuntimeID: "grok", State: wire.AgentStateArchived, ArchivedReason: &by, ArchivedAt: &at}
 	spent := wire.EndedReasonAllowanceSpent
-	entries := []wire.TranscriptEntry{
+	entries := slices.Concat([]wire.TranscriptEntry{
 		historyNote("Auto chose this Mac: least busy."),
 		historyNote("Starting Grok…"),
 		historyRequest("Find why stopped sessions do not restart."),
 		historyState(wire.AgentStateRunning, nil),
-	}
-	entries = append(entries, historyBigTurn("I ran out of allowance before the fix.")...)
-	entries = append(entries, historyState(wire.AgentStateStopped, &spent))
+	}, historyBigTurn("I ran out of allowance before the fix."), []wire.TranscriptEntry{historyState(wire.AgentStateStopped, &spent)})
 	if s := historySize(entries); s <= historyBytes {
 		t.Fatalf("the record is %d bytes, not more than %d", s, historyBytes)
 	}
@@ -105,8 +104,8 @@ func TestReadSessionOfALongArchivedTurnThatRanOutOfAllowance(t *testing.T) {
 func TestReadSessionInItsFirstTurn(t *testing.T) {
 	t.Parallel()
 	a := &wire.Agent{ID: "S2", RuntimeID: "grok", State: wire.AgentStateRunning}
-	entries := []wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("Tidy the docs."), historyState(wire.AgentStateRunning, nil)}
-	entries = append(entries, historyChunkedWork(0, "Tidying the first page.")...)
+	entries := slices.Concat([]wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("Tidy the docs."), historyState(wire.AgentStateRunning, nil)},
+		historyChunkedWork(0, "Tidying the first page."))
 
 	text := history(a, entries, "")
 	if !strings.Contains(text, "**The person:** Tidy the docs.\n**Grok:** Tidying the first page.") {
@@ -119,10 +118,8 @@ func TestReadSessionInItsFirstTurn(t *testing.T) {
 func TestReadSessionWithALatestTurnLargerThanTheBytesRead(t *testing.T) {
 	t.Parallel()
 	a := &wire.Agent{ID: "S3", RuntimeID: "grok", State: wire.AgentStateFinished}
-	entries := []wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("First, read the code.")}
-	entries = append(entries, historyChunkedWork(0, "I read it.")...)
-	entries = append(entries, historyRequest("Now fix the bug."))
-	entries = append(entries, historyBigTurn("The bug is fixed.")...)
+	entries := slices.Concat([]wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("First, read the code.")},
+		historyChunkedWork(0, "I read it."), []wire.TranscriptEntry{historyRequest("Now fix the bug.")}, historyBigTurn("The bug is fixed."))
 
 	text := history(a, entries, "")
 	if !strings.Contains(text, "**The person:** First, read the code.\n**Grok:** I read it.") ||

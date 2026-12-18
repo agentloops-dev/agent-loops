@@ -632,7 +632,7 @@ func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
 // before, and, once for its pool, each event name that it may not raise.
 func (d *Daemon) logMCPListing(s eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
 	names := func(l []mcpEventDef) string {
-		var n []string
+		n := make([]string, 0, len(l))
 		for _, e := range l {
 			n = append(n, e.Name)
 		}
@@ -1453,11 +1453,12 @@ func (d *Daemon) endWaitsOnStoppedServers(s *mcpSubscription) {
 }
 
 func serverStoppedWords(w *wire.EventWait, at wire.Date, why []string) string {
-	words := "Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it."
+	var words strings.Builder
+	words.WriteString("Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it.")
 	for _, m := range why {
-		words += " " + strings.TrimSpace(m)
+		words.WriteString(" " + strings.TrimSpace(m))
 	}
-	return words + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
+	return words.String() + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
 }
 
 // setMCPLive keeps a subscription's state, in its record too, and tells the clients when it
@@ -1878,7 +1879,7 @@ func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
 		}
 	}
 	sort.Strings(keys)
-	var parts []string
+	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+": "+e.Details[k])
 	}

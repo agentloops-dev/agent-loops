@@ -74,7 +74,8 @@ var ContractMapping = ToolMapping{
 var RequiredTools = []string{"workspaces_list", "workspace_start", "workspace_stop"}
 
 // optionalTools is ToolMapping.optional.
-var optionalTools = map[string]string{"workspace_options": "options", "workspace_create": "create", "workspace_delete": "delete"}
+var optionalTools = map[string]string{"workspace_options": "options", "workspace_create": "create", "workspace_delete": "delete",
+	"workspace_image": "images"}
 
 // ContractStates is ToolMapping.states.
 var ContractStates = []string{"running", "starting", "stopping", "stopped", "unknown"}
@@ -90,7 +91,7 @@ func isContractState(s string) bool {
 
 // Missing is ToolMapping.missing: the tool its server lacks, first in the order list,
 // start, stop, then the optional ones it names; "" for none.
-func (m ToolMapping) Missing(tools []string) string {
+func (m *ToolMapping) Missing(tools []string) string {
 	names := []string{m.List.Tool, m.Start.Tool, m.Stop.Tool}
 	for _, c := range []*Call{m.Options, m.Create, m.Delete} {
 		if c != nil {
@@ -110,7 +111,7 @@ func (m ToolMapping) Missing(tools []string) string {
 }
 
 // Capabilities is ToolMapping.capabilities: what a map can do besides list, start and stop.
-func (m ToolMapping) Capabilities() []string {
+func (m *ToolMapping) Capabilities() []string {
 	out := []string{}
 	for _, c := range []struct {
 		name string
@@ -124,14 +125,14 @@ func (m ToolMapping) Capabilities() []string {
 }
 
 // ArgumentsFor is ToolMapping.arguments(_:id:): a call's arguments, {id} filled in.
-func (m ToolMapping) ArgumentsFor(c Call, id string) any {
+func (m *ToolMapping) ArgumentsFor(c Call, id string) any {
 	return m.Arguments(c, map[string]any{"id": id})
 }
 
 // Arguments is ToolMapping.arguments(_:values:): a call's arguments, with each {key}
 // filled in. A string that is only {key} becomes the value itself; a key with no value
 // leaves it out.
-func (m ToolMapping) Arguments(c Call, values map[string]any) any {
+func (m *ToolMapping) Arguments(c Call, values map[string]any) any {
 	if c.Arguments == nil {
 		return map[string]any{}
 	}
@@ -186,7 +187,7 @@ func Content(result any) (any, error) {
 
 // Workspaces is ToolMapping.workspaces: the workspaces a list result holds, at most 200.
 // One with no id or name is left out.
-func (m ToolMapping) Workspaces(content any) []MachineInfo {
+func (m *ToolMapping) Workspaces(content any) []MachineInfo {
 	items, _ := arr(pathValue(m.Listing.Items, content))
 	if len(items) > 200 {
 		items = items[:200]
@@ -206,7 +207,7 @@ func (m ToolMapping) Workspaces(content any) []MachineInfo {
 
 // Workspace is ToolMapping.workspace: one workspace, from an item of a list, or a start's
 // or stop's workspace.
-func (m ToolMapping) Workspace(item any) *MachineInfo {
+func (m *ToolMapping) Workspace(item any) *MachineInfo {
 	id, ok := pathText(m.Listing.ID, item)
 	if !ok || id == "" {
 		return nil

@@ -506,7 +506,7 @@ func TestTheModelRelay(t *testing.T) {
 		{"azure-entra", wire.OrgRouteKindAzure, wire.OrgRouteVendorOpenai, map[string]string{"entraToken": "et"}, "Authorization", "Bearer et"},
 		{"gateway", wire.OrgRouteKindBaseURL, wire.OrgRouteVendorOpenai, map[string]string{"apiKey": "gw"}, "Authorization", "Bearer gw"},
 	}
-	var routes []wire.DeliveredRoute
+	routes := make([]wire.DeliveredRoute, 0, len(cases)+1+1)
 	for _, k := range cases {
 		routes = append(routes, testRoute(t, public, k.id, 1, k.kind, k.vendor, p.URL, k.secrets, "claude"))
 	}
@@ -742,7 +742,7 @@ func tlsTrusting(t *testing.T, caPEM []byte) *tls.Config {
 }
 
 func flatHeaders(h http.Header) []string {
-	var out []string
+	out := make([]string, 0, len(h))
 	for k, v := range h {
 		out = append(out, k+": "+strings.Join(v, ","))
 	}
@@ -1435,7 +1435,7 @@ func TestTheRelayIsQuick(t *testing.T) {
 	direct := &http.Client{}
 	token := r.standInFor(standIn{route: "acme", runtime: "claude", account: "org:acme"})
 	p95 := func(c *http.Client, url, header string) time.Duration {
-		var took []time.Duration
+		took := make([]time.Duration, 0, 100)
 		for range 100 {
 			req, _ := http.NewRequest("POST", url, strings.NewReader(`{}`))
 			req.Header.Set("X-Api-Key", header)

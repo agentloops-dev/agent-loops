@@ -61,7 +61,7 @@ func wantPriority(t *testing.T, d *Daemon, id wire.UUID, p string, source wire.S
 }
 
 func labelled(values ...string) []wire.SessionLabel {
-	var out []wire.SessionLabel
+	out := make([]wire.SessionLabel, 0, len(values))
 	for _, v := range values {
 		out = append(out, wire.SessionLabel{Value: v, Owner: wire.SessionLabelOwnerAgent})
 	}

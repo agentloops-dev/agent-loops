@@ -200,19 +200,20 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 // connectorLine is one server's line in manage_connectors list: its summary, its approval,
 // the secrets this machine lacks and, for a forge, its API budgets (#6179).
 func (d *Daemon) connectorLine(folder string, s wire.FolderMCPServer) string {
-	line := "- " + s.Name + ": " + s.Summary
+	var line strings.Builder
+	line.WriteString("- " + s.Name + ": " + s.Summary)
 	if s.Approval.Waiting != nil {
-		line += " [waiting for the person's approval]"
+		line.WriteString(" [waiting for the person's approval]")
 	} else {
-		line += " [approved]"
+		line.WriteString(" [approved]")
 	}
 	if len(s.MissingSecrets) > 0 {
-		line += " [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]"
+		line.WriteString(" [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]")
 	}
 	for _, b := range d.mcpBudgets(folder, s.Name) {
-		line += " [API budget " + mcpBudgetWords(b, time.Now()) + "]"
+		line.WriteString(" [API budget " + mcpBudgetWords(b, time.Now()) + "]")
 	}
-	return line
+	return line.String()
 }
 
 // enableForPerson is manage_workflows enable of a workflow that is the person's to turn on:

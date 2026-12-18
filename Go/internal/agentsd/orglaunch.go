@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"os"
@@ -75,7 +76,7 @@ func writeOrgFile(file string, contents []byte) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	if b, err := os.ReadFile(file); err == nil && string(b) == string(contents) {
+	if b, err := os.ReadFile(file); err == nil && bytes.Equal(b, contents) {
 		return nil
 	}
 	// store-bounds: not a store: a launch file, written again at each launch of an org account.

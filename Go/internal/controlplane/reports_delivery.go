@@ -24,7 +24,8 @@ const mostDeliveryRepos = 3
 func deliveryRepos(nodes []wire.LineageCostNode, now time.Time) []string {
 	since := wire.DateOf(now.Add(-lineage.DeliveryWindow))
 	count := map[string]int{}
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		if n.Node.Kind != lineage.KindPR || n.Repo == nil || n.EndedAt == nil || *n.EndedAt < since || n.Outcome == nil ||
 			(*n.Outcome != lineage.OutcomeMerged && *n.Outcome != lineage.OutcomeReverted) {
 			continue
@@ -126,7 +127,8 @@ func deliveryGauges(all []wire.ReportDelivery, at string) []any {
 	var metrics []any
 	for _, m := range deliveryMetrics {
 		var points []any
-		for _, d := range all {
+		for i := range all {
+			d := &all[i]
 			f := m.of(d.Figures)
 			if f.Value == nil {
 				continue

@@ -27,7 +27,7 @@ func TestATurnsTimeBySegment(t *testing.T) {
 		{kind: markState, state: wire.AgentStateFinished, at: sec(120)},
 	}
 	segs, carry := splitMarks(marks)
-	var got []string
+	got := make([]string, 0, len(segs))
 	for _, s := range segs {
 		got = append(got, s.kind+":"+s.end.Sub(s.start).String())
 	}

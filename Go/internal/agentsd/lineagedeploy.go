@@ -298,7 +298,7 @@ func keepDeployPins(rec *deployRecord, ref string, kept map[string]deployRecord)
 	}
 	release := deployReleaseKey(ref, rec.Deploy.Version)
 	prior := map[string]wire.DeployArtifact{}
-	for key, old := range kept {
+	for key, old := range kept { //nolint:gocritic // Read each map entry once because its value has no address.
 		if key != ref && (release == "" || release != deployReleaseKey(key, old.Deploy.Version)) {
 			continue
 		}
@@ -781,9 +781,9 @@ func deployVersionKey(dep wire.Deploy) string {
 // deployTime, then by ref so the order is stable).
 func targetDeploysLocked(f *deploysFile, env string) map[string][]string {
 	out := map[string][]string{}
-	for k, o := range f.Deploys {
-		if slices.Contains(o.Environments, env) {
-			t := targetLabels(o.Deploy)
+	for k := range f.Deploys {
+		if slices.Contains(f.Deploys[k].Environments, env) {
+			t := targetLabels(f.Deploys[k].Deploy)
 			out[t] = append(out[t], k)
 		}
 	}
@@ -832,7 +832,7 @@ func liveOfTargetLocked(f *deploysFile, refs []string) []liveVersion {
 
 // liveLocked is the versions live in env now, in each of its targets.
 func liveLocked(f *deploysFile, env string) []liveVersion {
-	var out []liveVersion
+	var out []liveVersion //nolint:prealloc // each target adds any number of versions
 	for _, refs := range targetDeploysLocked(f, env) {
 		out = append(out, liveOfTargetLocked(f, refs)...)
 	}

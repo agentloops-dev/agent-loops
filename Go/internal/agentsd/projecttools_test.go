@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,7 +32,7 @@ func TestHeardProjectsLeavesAV011FolderListAlone(t *testing.T) {
 		{Slot: wire.ConnectorSlotKindCodeReview, Forge: &forge, Repository: &repo},
 	}}}})
 
-	if b, err := os.ReadFile(old); err != nil || string(b) != string(v011) {
+	if b, err := os.ReadFile(old); err != nil || !bytes.Equal(b, v011) {
 		t.Fatalf("projects.json changed: %q %v", b, err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "project-tools.json")); err != nil {

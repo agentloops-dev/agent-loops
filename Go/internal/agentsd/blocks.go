@@ -73,8 +73,9 @@ func (d *Daemon) hasEnded(a *wire.Agent) string {
 }
 
 func agentListing(as []wire.Agent) string {
-	var each []string
-	for _, a := range as {
+	each := make([]string, 0, len(as))
+	for i := range as {
+		a := &as[i]
 		each = append(each, string(a.ID)+": "+quotedTitle(a.Title))
 	}
 	return strings.Join(each, ", ")
@@ -239,7 +240,7 @@ func (d *Daemon) waitName(w wire.Wait) string {
 
 // blockedNote is what the agent is told of the block it recorded.
 func (d *Daemon) blockedNote(b *wire.Block) string {
-	var named []string
+	named := make([]string, 0, len(b.Waits))
 	for _, w := range b.Waits {
 		named = append(named, "“"+d.waitName(w)+"”")
 	}
@@ -401,7 +402,7 @@ func (d *Daemon) waitOnTargets(me *wire.Agent, names []string, block *wire.Block
 // waitCircleRefusal refuses the waits when one of them would close a circle of waits back
 // to caller; else it is nil.
 func (d *Daemon) waitCircleRefusal(caller wire.UUID, waits []wire.Wait) error {
-	var ids []wire.UUID
+	ids := make([]wire.UUID, 0, len(waits))
 	for _, w := range waits {
 		ids = append(ids, w.AgentID)
 	}
@@ -419,7 +420,7 @@ func (d *Daemon) waitCircleRefusal(caller wire.UUID, waits []wire.Wait) error {
 
 // raiseWaitingEvent raises agent.waiting for caller, with the sessions block waits on.
 func (d *Daemon) raiseWaitingEvent(caller wire.UUID, block *wire.Block) {
-	var waiting []string
+	waiting := make([]string, 0, len(block.Waits))
 	for _, w := range block.Waits {
 		waiting = append(waiting, "“"+d.waitName(w)+"”")
 	}

@@ -273,8 +273,8 @@ func (d *Daemon) standingParentless(ctx context.Context, method string, epic wir
 // depends on it. The items are on the epic's own repo or project.
 func (d *Daemon) standingParents(ctx context.Context, method string, epic wire.ForgeItem, items []wire.ForgeItem) error {
 	numbers := make([]int, len(items))
-	for n, i := range items {
-		numbers[n] = refNumber(i.Node.Ref)
+	for n := range items {
+		numbers[n] = refNumber(items[n].Node.Ref)
 	}
 	if repo, _, ok := forgejoOfNode(epic.Node); ok {
 		fj, named, _, err := d.forgejoOf(ctx, method, repo)
@@ -324,7 +324,8 @@ func (d *Daemon) standingBlockers(ctx context.Context, method string, epic wire.
 		return nil
 	}
 	refs := make([]forgeRef, len(children))
-	for n, c := range children {
+	for n := range children {
+		c := &children[n]
 		if refs[n], ok = f.Owns(c.item.Node); !ok {
 			return Invalid("%s: %s is not on the forge %s is on", method, c.item.Node.Ref, epic.Node.Ref)
 		}

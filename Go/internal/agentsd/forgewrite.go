@@ -472,7 +472,7 @@ func diffOf(out map[string]any) (wire.ForgeDiff, error) {
 
 // mergeMethodsOf are the forge's merge methods on the wire, the default first.
 func mergeMethodsOf(methods []string) []wire.ForgeMergeMethod {
-	out := []wire.ForgeMergeMethod{}
+	out := make([]wire.ForgeMergeMethod, 0, len(methods))
 	for _, m := range methods {
 		out = append(out, wire.ForgeMergeMethod(m))
 	}

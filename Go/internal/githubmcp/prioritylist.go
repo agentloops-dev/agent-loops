@@ -89,7 +89,7 @@ func priorityBucket(labels []string) int {
 }
 
 // readsList says a list in priority order reads its priorities from GitHub's own list, not search.
-func readsList(repos []string, f SearchFilter) bool {
+func readsList(repos []string, f *SearchFilter) bool {
 	return len(repos) == 1 && f.Label == "" && f.Feature == "" && strings.TrimSpace(f.Query) == "" && f.Project == "" &&
 		f.Reviewer == "" && f.UpdatedSince == "" && f.UpdatedBefore == "" && (!f.PRs || f.Assignee == "")
 }
@@ -98,7 +98,7 @@ func readsList(repos []string, f SearchFilter) bool {
 // b+1.
 func nextBucket(b int, counts []int) (int, bool) {
 	for k := b + 1; k < len(priorityLabels); k++ {
-		if counts == nil || counts[k] > 0 {
+		if counts == nil || counts[k] > 0 { //nolint:gocritic // A nil map means counts are unknown. Looking up a key is safe.
 			return k, true
 		}
 	}
@@ -124,7 +124,7 @@ func (at priorityPlace) readsWhole(b int) bool {
 	if at.Bucket == noPriority && at.After != "" {
 		return at.List
 	}
-	return at.Counts != nil && at.Counts[noPriority] > searchCap
+	return at.Counts[noPriority] > searchCap
 }
 
 // plan is the buckets a page from at asks for, in order: at's own, then each next one whose count is not 0 while
@@ -151,7 +151,7 @@ const fillRequests = 10
 // prioritySearch is one page of a list in priority order, at most first items, after the cursor after: one
 // request, and more only while a page that goes on is not full (the items with no priority read from the whole
 // list, which drops those with a priority, or the first page finds them more than search gives).
-func (g *RealGitHub) prioritySearch(ctx context.Context, repos []string, f SearchFilter, after string, first int) (SearchPage, error) {
+func (g *RealGitHub) prioritySearch(ctx context.Context, repos []string, f *SearchFilter, after string, first int) (SearchPage, error) {
 	first = max(1, min(first, perPage))
 	p, err := g.priorityPage(ctx, repos, f, after, first)
 	for n := 1; err == nil && p.Next != "" && len(p.Items) < first && n < fillRequests; n++ {
@@ -164,7 +164,7 @@ func (g *RealGitHub) prioritySearch(ctx context.Context, repos []string, f Searc
 }
 
 // priorityPage is one request of a list in priority order: at most first items after the cursor after.
-func (g *RealGitHub) priorityPage(ctx context.Context, repos []string, f SearchFilter, after string, first int) (SearchPage, error) {
+func (g *RealGitHub) priorityPage(ctx context.Context, repos []string, f *SearchFilter, after string, first int) (SearchPage, error) {
 	at, err := readPriorityCursor(after)
 	if err != nil {
 		return SearchPage{}, &GitHubError{Kind: Failed, Message: err.Error()}
@@ -229,7 +229,8 @@ func pageOfBuckets(asks []bucketAsk, conns map[int]gqlEdges, counts []int, first
 	for _, a := range asks {
 		e := conns[a.bucket]
 		read := a.read
-		for n, edge := range e.Edges {
+		for n := range e.Edges {
+			edge := &e.Edges[n]
 			read++
 			ends := n == len(e.Edges)-1 && !e.PageInfo.HasNextPage
 			node := edge.Node
@@ -313,7 +314,7 @@ const (
 
 // priorityQuery is the one request of a page that asks for asks: each bucket as an aliased connection with its
 // count, and, with withTotal, the whole list's count.
-func priorityQuery(repos []string, f SearchFilter, asks []bucketAsk, withTotal bool) priorityRequest {
+func priorityQuery(repos []string, f *SearchFilter, asks []bucketAsk, withTotal bool) priorityRequest {
 	q := priorityRequest{vars: map[string]any{}, list: readsList(repos, f)}
 	base := SearchQuery(repos, SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query,
 		Feature: f.Feature, Project: f.Project, Reviewer: f.Reviewer, UpdatedSince: f.UpdatedSince, UpdatedBefore: f.UpdatedBefore})
@@ -414,7 +415,7 @@ func bucketWords(b int) string {
 }
 
 // listConnection is the repo's list: issues or pullRequests.
-func listConnection(f SearchFilter) string {
+func listConnection(f *SearchFilter) string {
 	if f.PRs {
 		return "pullRequests"
 	}
@@ -423,7 +424,7 @@ func listConnection(f SearchFilter) string {
 
 // listArgs are a list's arguments but first, after and labels: the last updated first, its states, and an
 // issue's assignee.
-func listArgs(f SearchFilter) []string {
+func listArgs(f *SearchFilter) []string {
 	args := []string{"orderBy: {field: UPDATED_AT, direction: DESC}"}
 	if s := listStates(f); s != "" {
 		args = append(args, "states: "+s)
@@ -449,7 +450,7 @@ type gqlEdges struct {
 }
 
 // listStates are GitHub's list states for a filter's state: open (for ""), closed, or all (none).
-func listStates(f SearchFilter) string {
+func listStates(f *SearchFilter) string {
 	switch f.State {
 	case "", "open":
 		return "[OPEN]"
@@ -468,13 +469,13 @@ const listCursorPrefix = "list:"
 // readsPlainList says a list, last updated first, reads GitHub's own list (repository.issues or pullRequests), not
 // search, which stops at searchCap (#6637): one repo, at most one label (a list matches labels any of), and no
 // words, board, reviewer or time bound; for pull requests, no assignee, which their list cannot ask.
-func readsPlainList(repos []string, f SearchFilter) bool {
+func readsPlainList(repos []string, f *SearchFilter) bool {
 	return len(repos) == 1 && (f.Label == "" || f.Feature == "") && strings.TrimSpace(f.Query) == "" && f.Project == "" &&
 		f.Reviewer == "" && f.UpdatedSince == "" && f.UpdatedBefore == "" && (!f.PRs || f.Assignee == "")
 }
 
 // listPage is one page of repo's own list, last updated first, at most first items after GitHub's cursor after.
-func (g *RealGitHub) listPage(ctx context.Context, repo string, f SearchFilter, after string, first int) (SearchPage, error) {
+func (g *RealGitHub) listPage(ctx context.Context, repo string, f *SearchFilter, after string, first int) (SearchPage, error) {
 	owner, name, err := ownerName(repo)
 	if err != nil {
 		return SearchPage{}, err
@@ -515,7 +516,8 @@ func (g *RealGitHub) listPage(ctx context.Context, repo string, f SearchFilter, 
 	}
 	e := data.Repository.L
 	p := SearchPage{Items: []Item{}, Cursors: []string{}, Total: &e.TotalCount}
-	for _, edge := range e.Edges {
+	for i := range e.Edges {
+		edge := &e.Edges[i]
 		if n := edge.Node; n.Number > 0 && n.Repository.NameWithOwner != "" {
 			p.Items = append(p.Items, n.item())
 			p.Cursors = append(p.Cursors, listCursorPrefix+edge.Cursor)

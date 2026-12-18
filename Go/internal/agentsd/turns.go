@@ -767,7 +767,8 @@ func nextTurn(queue []wire.QueuedPrompt) (wire.QueuedPrompt, []wire.QueuedPrompt
 
 // blocks is QueuedPrompt.blocks: the words, then what is attached.
 func blocks(q wire.QueuedPrompt) []wire.ContentBlock {
-	out := []wire.ContentBlock{textBlock(q.Text)}
+	out := make([]wire.ContentBlock, 0, 1+len(q.Attachments))
+	out = append(out, textBlock(q.Text))
 	for _, a := range q.Attachments {
 		out = append(out, a.Block)
 	}

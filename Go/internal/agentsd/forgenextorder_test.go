@@ -213,7 +213,7 @@ func TestForgeNextBlockedView(t *testing.T) {
 			readyProjection = append(readyProjection, row.Item.Node)
 		}
 	}
-	var defaultRows []wire.LineageNode
+	defaultRows := make([]wire.LineageNode, 0, len(defaultView.Rows))
 	for _, row := range defaultView.Rows {
 		defaultRows = append(defaultRows, row.Item.Node)
 	}

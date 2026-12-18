@@ -198,7 +198,7 @@ func (h *handEntry) envPairs(values []wire.MCPHandValue, secrets skillcatalog.Se
 func (h *handEntry) setURL(hand wire.MCPHandServer, secrets skillcatalog.Secrets) error {
 	u := strings.TrimSpace(hand.URL)
 	p, err := url.Parse(u)
-	if err != nil || (strings.ToLower(p.Scheme) != "http" && strings.ToLower(p.Scheme) != "https") || p.Host == "" {
+	if err != nil || (!strings.EqualFold(p.Scheme, "http") && !strings.EqualFold(p.Scheme, "https")) || p.Host == "" {
 		return invalid("A remote server's URL starts with https:// (or http://).")
 	}
 	pairs, err := h.headerPairs(hand.Headers, secrets)

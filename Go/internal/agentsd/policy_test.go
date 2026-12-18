@@ -1020,7 +1020,8 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []wire.PolicyRefusal
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.PolicyStopped != nil {
 			out = append(out, e.Kind.PolicyStopped.Value)
 		}

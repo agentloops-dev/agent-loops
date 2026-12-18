@@ -1083,7 +1083,7 @@ func TestServerEventDataStaysInsideItsFence(t *testing.T) {
 		if !ok {
 			t.Fatalf("no data in %q", prompt)
 		}
-		fence := fenced[:strings.Index(fenced, "json\n")]
+		fence, _, _ := strings.Cut(fenced, "json\n")
 		if strings.Trim(fence, "`") != "" || len(fence) < 3 {
 			t.Fatalf("opening %q", fence)
 		}

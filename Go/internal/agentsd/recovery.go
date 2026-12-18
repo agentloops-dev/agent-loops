@@ -193,7 +193,7 @@ func stoppedWithTheDaemon(a *wire.Agent) bool {
 func (d *Daemon) resumingNow() []wire.UUID {
 	d.resumeMu.Lock()
 	defer d.resumeMu.Unlock()
-	out := []wire.UUID{}
+	out := make([]wire.UUID, 0, len(d.resuming))
 	for id := range d.resuming {
 		out = append(out, id)
 	}
@@ -240,7 +240,8 @@ func wordsAboutTheRestart(was wire.AgentState, a *wire.Agent) string {
 // up after the restart, and to check the state and wait again when it needs to.
 func wordsAboutTheRestartInAWait(w *wire.EventWait) string {
 	words := "(The app restarted while you were waiting for " + waitLabel(w) + ", so the turn you were in the middle of was cut off. You had asked no question, so there is nothing to ask again."
-	var names, missing []string
+	names := make([]string, 0, len(w.Patterns))
+	var missing []string
 	for _, p := range w.Patterns {
 		names = append(names, p.Name)
 		if !caughtUpAfterRestart(p.Name) {

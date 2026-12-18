@@ -252,7 +252,8 @@ type appPrompt struct {
 // appPrompts is the prompts in the transcript: a cleared block, a wait's end.
 func (r assessRecord) appPrompts() []appPrompt {
 	var out []appPrompt
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.Kind.UserMessage != nil {
 			out = append(out, appPrompt{e.At, e.Kind.UserMessage.Value})
 		}
@@ -262,7 +263,8 @@ func (r assessRecord) appPrompts() []appPrompt {
 
 func (r assessRecord) runtimeNotes() []appPrompt {
 	var out []appPrompt
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.Kind.RuntimeNote != nil {
 			out = append(out, appPrompt{e.At, e.Kind.RuntimeNote.Value})
 		}
@@ -1125,7 +1127,8 @@ func (r assessRecord) triedScope() bool {
 		return false
 	}
 	name := filepath.Base(r.start.ScopePath)
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.Kind.ToolCall != nil && mentions(e.Kind.ToolCall.Value, name) || e.Kind.ToolCallUpdate != nil && mentions(e.Kind.ToolCallUpdate.Value, name) {
 			return true
 		}

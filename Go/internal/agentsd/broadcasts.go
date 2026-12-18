@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -584,7 +585,8 @@ func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID
 		sentence += fmt.Sprintf("%d told now, %d at their next turn", len(told), later)
 	}
 	sentence += ", until " + clock(b.EndsAt) + ")."
-	var ids, reasons []string
+	ids := make([]string, 0, len(told))
+	var reasons []string
 	for _, id := range told {
 		ids = append(ids, string(id))
 	}
@@ -598,8 +600,8 @@ func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID
 	if len(reasons) > 0 {
 		sentence += " Not told now: " + strings.Join(reasons, "; ") + "."
 	}
-	details := map[string]string{"broadcast": string(b.ID), "deliver": string(b.Deliver), "told": fmt.Sprint(len(told)),
-		"next_turn": fmt.Sprint(later), "ends_at": b.EndsAt.Time().UTC().Format(time.RFC3339)}
+	details := map[string]string{"broadcast": string(b.ID), "deliver": string(b.Deliver), "told": strconv.Itoa(len(told)),
+		"next_turn": strconv.Itoa(later), "ends_at": b.EndsAt.Time().UTC().Format(time.RFC3339)}
 	if len(ids) > 0 {
 		details["told_sessions"] = strings.Join(ids, ",")
 	}

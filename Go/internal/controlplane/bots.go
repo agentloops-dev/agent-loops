@@ -74,7 +74,7 @@ func (m *Methods) makeBot(ctx context.Context, request wire.BotMake) (wire.BotMa
 	}
 	id := records.NewPersonID()
 	err := m.records.ChangePeople(ctx, func(all map[string]records.Person) ([]records.Person, error) {
-		for _, p := range all {
+		for _, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if !p.IsRemoved() && strings.EqualFold(p.Name, name) {
 				return nil, fail(invalidParams, "There is already someone called %s.", p.Name)
 			}
@@ -224,7 +224,9 @@ func (s *Service) sendHostUser(host string) {
 // matches are sent here, as workflows/trigger takes them from the bot's group.
 func (s *Service) botsOfGroups(user string) []string {
 	names := []string{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsBot() && !p.IsRemoved() && p.Name != "" && s.inGroup(user, p.Group) {
 			names = append(names, p.Name)
 		}
@@ -434,7 +436,9 @@ func (s *Service) spentToday(ctx context.Context, user string, now time.Time) fl
 		return 0
 	}
 	mine := map[string]bool{}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if s.ownerOf(h.ID) == user {
 			mine[usageKey(usageDaysPrefix, day, h.ID)] = true
 		}
@@ -458,7 +462,8 @@ func (s *Service) spentToday(ctx context.Context, user string, now time.Time) fl
 		if json.Unmarshal(data, &kept) != nil {
 			continue
 		}
-		for _, row := range kept.Rows {
+		for i := range kept.Rows {
+			row := &kept.Rows[i]
 			total += row.Cost["USD"]
 		}
 	}
@@ -485,7 +490,9 @@ func (s *Service) checkCaps(user string) {
 	}
 	if g := s.records.Group(p.Group); !at && g != nil && g.Caps != nil && g.Caps.DailyUSD != nil {
 		groupSpent := 0.0
-		for _, other := range s.records.People() {
+		people := s.records.People()
+		for i := range people {
+			other := &people[i]
 			if other.IsBot() && other.Group == g.ID {
 				groupSpent += s.spentToday(ctx, other.ID, now)
 			}
@@ -508,7 +515,9 @@ func (s *Service) checkCaps(user string) {
 	}
 	s.tellUsersMachines(user)
 	s.log(fmt.Sprintf("bot %s is at its cap: $%.2f of $%.2f today", p.Name, reached.SpentUSD, reached.CapUSD))
-	for _, admin := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		admin := &people[i]
 		if admin.IsAdmin() {
 			s.router.TellPerson(admin.ID, wire.NotifyControlCapReached.Name, reached)
 		}
