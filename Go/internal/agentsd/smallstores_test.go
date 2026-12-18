@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestReleaseTagsLookAtTheNewest(t *testing.T) {
 	d.releaseTags = func(string) ([]string, error) { return all, nil }
 	d.releaseCommitTime = func(_ context.Context, _ string, _ forgeRepo, tag string) (time.Time, error) {
 		asked = append(asked, tag)
-		return time.Time{}, fmt.Errorf("no forge")
+		return time.Time{}, errors.New("no forge")
 	}
 	d.checkReleaseTagsForFolder(context.Background(), "/folder", repo)
 	if len(asked) != releaseTagsKept || asked[0] != "v0.6.0" {

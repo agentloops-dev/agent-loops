@@ -60,11 +60,7 @@ import { PinnedPageRows, ServerViewRows, showHiddenViewsItem } from "./Pins";
 import { RequestRow } from "./RequestRow";
 import { ApprovalRow, FailedWorkflowRow } from "./Approval";
 import { ReviewPullRow } from "./ReviewPull";
-import { JoinRequests } from "./JoinRequest";
-import { LinkRequests } from "./ChannelLinks";
-import { SignInRequests } from "./SignInRequests";
-import { SecretOffers } from "./SecretOffers";
-import { LockJoins } from "./LockJoins";
+import { NeedsYouCards, needsYouBadge, projectPlaces } from "./NeedsYouCards";
 import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
 import { memo } from "../render/memo";
 import { ask } from "./MessageKinds";
@@ -221,7 +217,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         {held ? <>
           <button class="link back-all" aria-label="All folders" onClick={showAll}>‹ All</button>
           <h1 class="alone-title">{folders[0] ? folderLabel(folders[0].host, folders[0].folder, store.macHostID.value) : "Folder"}</h1>
-        </> : <h1 class="narrow-only">Agents</h1>}
+        </> : <h1 class="sessions-heading">Sessions</h1>}
         <input class="search" type="search" placeholder={searchPrompt} aria-label="Search sessions and workflows"
           value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
@@ -230,19 +226,18 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
       {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
       {!held && <AgentFilters store={store} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
-        {/* A machine asking to join (#994): at the top, whatever groups are on, and with no folder yet. */}
-        {!held && <JoinRequests store={store} down={linkDown} />}
-        {/* A channel identity asking to act as this person (#1762), beside the machines. */}
-        {!held && <LinkRequests store={store} down={linkDown} />}
-        {/* A new client that signed in with GitHub as this person (#995), beside them. */}
-        {!held && <SignInRequests store={store} down={linkDown} />}
-        {/* A secret an agent saved on a machine of the person's, until it is theirs (#5308). */}
-        {!held && <SecretOffers store={store} down={linkDown} />}
-        {/* This device in its person's machine lock, and the devices that ask to join it (#3490). */}
-        {!held && <LockJoins store={store} down={linkDown} />}
+        <section class="rail-needs-you" aria-labelledby="rail-needs-you-title">
+          <h2 class="sidebar-head-label" id="rail-needs-you-title">
+            Needs you
+            <NeedsYouTotal store={store} />
+          </h2>
+          {!query && <NeedsYouCards store={store} down={linkDown} empty={needsYouBadge(store) === 0} />}
+          <SmartFold row="needsYou" store={store} folders={projectPlaces(store)} places={places} query={query}
+            linkDown={linkDown} readSince={pageReadAt(session.state.value, store.copyAt.value)} inRail />
+        </section>
         {/* Pinned, Needs You, Working, Unread: a group each across every folder and host (#495, #773),
             each that is on in this browser's Settings (#846). */}
-        {folders.length > 0 && smartRows.filter((row) => smartGroupsOn.value.has(row) && (!held || aloneRows.has(row))).map((row) => (
+        {folders.length > 0 && smartRows.filter((row) => row !== "needsYou" && smartGroupsOn.value.has(row) && (!held || aloneRows.has(row))).map((row) => (
           <SmartFold key={row} row={row} store={store} folders={folders} places={places} query={query} linkDown={linkDown}
             readSince={pageReadAt(session.state.value, store.copyAt.value)} />
         ))}
@@ -422,13 +417,19 @@ type SmartLine = Placed & ({ kind: "session"; agent: Agent } | { kind: "workflow
  * searching only with a match (#507); Unread still is while it keeps the open session. Folded, it
  * lists nothing but counts.
  */
-function SmartFold({ row, store, folders, places, query, linkDown, readSince }: {
+function NeedsYouTotal({ store }: { store: Store }) {
+  const count = needsYouBadge(store);
+  return count > 0 ? <span class="count needs">{count}</span> : null;
+}
+
+function SmartFold({ row, store, folders, places, query, linkDown, readSince, inRail = false }: {
   row: SmartRow; store: Store; folders: Placed[]; query: string; linkDown: boolean;
   /** Each folder's group name (#3278), which a row says after its title. */
   places: ReadonlyMap<string, string>;
   /** When the link was lost: Needs You says its count was last true then (#1163). */
   /** When what the page shows was read, while it is not live (#5141). */
   readSince?: number | undefined;
+  inRail?: boolean;
 }) {
   const r = route.value;
   const parsed = query ? store.sidebarQuery(query) : undefined;
@@ -442,7 +443,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
     return () => { for (const p of held) store.releaseWorkflows(p.host, p.folder); };
   }, [holding]);
 
-  const open = folds.isSmartOpen(row);
+  const open = inRail || folds.isSmartOpen(row);
   // The groups on (#846): one off passes its sessions to the next they fit.
   const on = smartGroupsOn.value;
   let count = 0;
@@ -467,7 +468,8 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
   } else {
     const found = new Map<Agent, Placed>();
     for (const placed of folders) {
-      const live = liveSessions(store, placed.host.id, placed.folder.folder.folder);
+      const live = inRail ? store.folderView(placed.host.id, placed.folder.folder.folder).headings.flatMap((heading) => heading.agents)
+        : liveSessions(store, placed.host.id, placed.folder.folder.folder);
       // Of the groups at the top, the pinned are in Pinned alone (#587).
       const pins = store.sessionPinsIn(placed.host.id, placed.folder.folder.folder);
       // A failed workflow run's agent is its workflow's row under Needs You, not a session too (#989);
@@ -476,7 +478,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
       if (row === "needsYou") {
         for (const request of store.openPersonRequestsIn(placed.host.id, placed.folder.folder.folder)) failed.add(request.askedBy as string);
       }
-      const gathered = (query?: typeof parsed) => smartAgents(row, live, query, pins, on).filter((a) => !failed.has(a.id));
+      const gathered = (query?: typeof parsed) => smartAgents(row, live, query, inRail ? [] : pins, inRail ? undefined : on).filter((a) => !failed.has(a.id));
       count += gathered().length;
       if (open || parsed) for (const agent of gathered(parsed)) found.set(agent, placed);
     }
@@ -523,18 +525,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
   // How old the count is while the link is lost (#1163, #5141).
   const readAt = row === "needsYou" ? readSince : undefined;
   const updated = readAt !== undefined ? lastUpdateSpoken(readAt) : null;
-  return (
-    <details class={`smart ${row}`} role="group" aria-label={title} open={open}
-      onToggle={(e) => {
-        const now = (e.currentTarget as HTMLDetailsElement).open;
-        if (now !== open) folds.setSmart(row, now);
-      }}>
-      <summary class="sidebar-head-label" data-fold={`smart.${row}`}
-        aria-label={[title, count > 0 ? `${count}` : "none", updated].filter(Boolean).join(", ")}>
-        {title}
-        {readAt !== undefined && <LastUpdate at={readAt} />}
-        {count > 0 && <span class={`count${row === "needsYou" ? " needs" : ""}`}>{count}</span>}
-      </summary>
+  const rows = <>
       {open && asked.map(({ host: on, folder: placed, request }) => {
         const host = on.id;
         return <RequestRow key={`${host}|${request.id}`} store={store} host={host} folder={placed?.folder.folder.folder ?? ""} request={request}
@@ -586,6 +577,21 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
             chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} />;
         })}
       </LaterGroup>}
+  </>;
+  if (inRail) return <>{readAt !== undefined && <LastUpdate at={readAt} />}{rows}</>;
+  return (
+    <details class={`smart ${row}`} role="group" aria-label={title} open={open}
+      onToggle={(e) => {
+        const now = (e.currentTarget as HTMLDetailsElement).open;
+        if (now !== open) folds.setSmart(row, now);
+      }}>
+      <summary class="sidebar-head-label" data-fold={`smart.${row}`}
+        aria-label={[title, count > 0 ? `${count}` : "none", updated].filter(Boolean).join(", ")}>
+        {title}
+        {readAt !== undefined && <LastUpdate at={readAt} />}
+        {count > 0 && <span class={`count${row === "needsYou" ? " needs" : ""}`}>{count}</span>}
+      </summary>
+      {rows}
     </details>
   );
 }

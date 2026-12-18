@@ -151,7 +151,7 @@ type deployChange struct {
 
 // changes are a Deployment's state changes, oldest first: the first status of each state, so a
 // queued after in_progress is no new start. Each event is raised once for a Deployment.
-func (d Deployment) changes() []deployChange {
+func (d *Deployment) changes() []deployChange {
 	var out []deployChange
 	seen := map[wire.DeployState]bool{}
 	for _, s := range d.Statuses {
@@ -191,14 +191,14 @@ func jobOf(u string) int64 {
 }
 
 func deployRef(repo string, id int64) wire.Ref {
-	return mcpevents.Ref("github", "deploy", repo, fmt.Sprint(id))
+	return mcpevents.Ref("github", "deploy", repo, strconv.FormatInt(id, 10))
 }
 
 func refText(r wire.Ref) *string { s := r.String(); return &s }
 
 // deploy is the Deployment, at change c, in the wire's model (spec, "The simple case stays
 // simple"): the repo is the component, the sha the one artifact, its v* tag the version's name.
-func (d Deployment) deploy(repo string, c deployChange) wire.Deploy {
+func (d *Deployment) deploy(repo string, c *deployChange) wire.Deploy {
 	tier := tierOf(d.Environment, d.Production)
 	env := wire.DeployEnvironment{System: "github", Name: d.Environment, Tier: tier}
 	if d.Transient {
@@ -219,7 +219,7 @@ func (d Deployment) deploy(repo string, c deployChange) wire.Deploy {
 	}
 	target := wire.DeployTarget{Component: component, Environment: env,
 		Ref: refText(mcpevents.Ref("github", "target", repo, repo+"@"+d.Environment))}
-	out := wire.Deploy{System: "github", ID: fmt.Sprint(d.ID), Ref: refText(deployRef(repo, d.ID)),
+	out := wire.Deploy{System: "github", ID: strconv.FormatInt(d.ID, 10), Ref: refText(deployRef(repo, d.ID)),
 		Target: target, Version: version, State: c.State, RawState: c.Status.State}
 	if c.Status.URL != "" {
 		out.URL = new(c.Status.URL)
@@ -240,7 +240,7 @@ func (d Deployment) deploy(repo string, c deployChange) wire.Deploy {
 }
 
 // deployData is a state change's DeployEvent, as a map; outcome is deploy.failed's.
-func deployData(repo string, d Deployment, c deployChange, outcome wire.DeployOutcome) (map[string]any, error) {
+func deployData(repo string, d *Deployment, c *deployChange, outcome wire.DeployOutcome) (map[string]any, error) {
 	dep := d.deploy(repo, c)
 	e := wire.DeployEvent{Deploy: dep, Component: repo, Environment: d.Environment, Tier: dep.Target.Environment.Tier}
 	if c.State == wire.DeployStateFailed {
@@ -251,7 +251,8 @@ func deployData(repo string, d Deployment, c deployChange, outcome wire.DeployOu
 		return nil, err
 	}
 	var out map[string]any
-	return out, json.Unmarshal(b, &out)
+	err = json.Unmarshal(b, &out)
+	return out, err
 }
 
 // runURL is an Actions run's url, or one of its jobs': …/actions/runs/<run>.
@@ -260,7 +261,7 @@ var runURL = regexp.MustCompile(`/actions/runs/([0-9]+)(/|$)`)
 // waitingDeployment is the Deployment that waits for run's reviewers in environment (#5407): of
 // the run's sha, its newest status waiting, and its status's url the run's when it names one. ok
 // is false when GitHub has none.
-func waitingDeployment(deps []Deployment, run RunRef, environment string) (Deployment, deployChange, bool) {
+func waitingDeployment(deps []Deployment, run *RunRef, environment string) (Deployment, deployChange, bool) {
 	var best Deployment
 	var change deployChange
 	found := false
@@ -272,7 +273,7 @@ func waitingDeployment(deps []Deployment, run RunRef, environment string) (Deplo
 		if s.State != "waiting" {
 			continue
 		}
-		if m := runURL.FindStringSubmatch(s.URL); m != nil && m[1] != fmt.Sprint(run.ID) {
+		if m := runURL.FindStringSubmatch(s.URL); len(m) > 1 && m[1] != strconv.Itoa(run.ID) {
 			continue
 		}
 		if !found || d.ID > best.ID {
@@ -285,11 +286,11 @@ func waitingDeployment(deps []Deployment, run RunRef, environment string) (Deplo
 // waitingData is deploy.waiting's details: its own fields, and the wire's DeployEvent of the
 // Deployment that waits (#5407), the first of its environments that has one, so a deploy that
 // waits for an approval is its target's next version.
-func waitingData(ctx context.Context, gh GitHub, repo string, w WaitingDeploy) (map[string]any, error) {
+func waitingData(ctx context.Context, gh GitHub, repo string, w *WaitingDeploy) (map[string]any, error) {
 	data := w.data()
 	if a := w.Approval; a != nil {
 		d := a.Deployment
-		event, err := deployData(repo, d, deployChange{Event: "deploy.waiting", State: wire.DeployStateWaiting, Status: d.Statuses[len(d.Statuses)-1]}, "")
+		event, err := deployData(repo, &d, &deployChange{Event: "deploy.waiting", State: wire.DeployStateWaiting, Status: d.Statuses[len(d.Statuses)-1]}, "")
 		if err != nil {
 			return nil, err
 		}
@@ -304,11 +305,11 @@ func waitingData(ctx context.Context, gh GitHub, repo string, w WaitingDeploy) (
 		if err != nil {
 			return nil, err
 		}
-		d, c, ok := waitingDeployment(deps, w.Run.Run, e.Name)
+		d, c, ok := waitingDeployment(deps, &w.Run.Run, e.Name)
 		if !ok {
 			continue
 		}
-		event, err := deployData(repo, d, c, "")
+		event, err := deployData(repo, &d, &c, "")
 		if err != nil {
 			return nil, err
 		}
@@ -323,7 +324,7 @@ func waitingData(ctx context.Context, gh GitHub, repo string, w WaitingDeploy) (
 // deployCandidates are deploy.started's, deploy.succeeded's or deploy.failed's candidates at or
 // after since: one for each Deployment that changed to that state, at its status's time. The id
 // is the deploy's ref and the event, from GitHub's data only, so two machines make the same.
-func deployCandidates(ctx context.Context, gh GitHub, name string, a args, since string) ([]candidate, bool, error) {
+func deployCandidates(ctx context.Context, gh GitHub, name string, a *args, since string) ([]candidate, bool, error) {
 	repo := a.repo
 	if a.component != "" && !strings.EqualFold(a.component, repo) {
 		return nil, false, nil
@@ -344,7 +345,7 @@ func deployCandidates(ctx context.Context, gh GitHub, name string, a args, since
 			}
 			ref := deployRef(repo, d.ID)
 			list = append(list, candidate{EventID: ref.String() + "@" + name, Time: at, Subject: ref,
-				Data: func() (map[string]any, error) { return deployChangeData(ctx, gh, repo, d, c) }})
+				Data: func() (map[string]any, error) { return deployChangeData(ctx, gh, repo, &d, &c) }})
 		}
 	}
 	return list, false, nil
@@ -386,7 +387,7 @@ func deployEvent(name, title, description string) event {
 
 // deployChangeData is a deploy.* event's data for one change of a deployment, with its outcome
 // and what its job says it deployed.
-func deployChangeData(ctx context.Context, gh GitHub, repo string, d Deployment, c deployChange) (map[string]any, error) {
+func deployChangeData(ctx context.Context, gh GitHub, repo string, d *Deployment, c *deployChange) (map[string]any, error) {
 	outcome := wire.DeployOutcomeFailed
 	job := jobOf(c.Status.URL)
 	// GitHub has no cancelled status: a cancelled job's Deployment says failure.

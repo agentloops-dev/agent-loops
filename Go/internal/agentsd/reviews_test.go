@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +158,7 @@ func TestReviewDismissalsAgeOut(t *testing.T) {
 
 	must(t, d.dismissed.Update(func(m map[string]reviewMark) error {
 		for n := range reviewMarksMost + 5 {
-			m[fmt.Sprint(n)] = reviewMark{Folder: folder, At: wire.DateOf(nowFunc())}
+			m[strconv.Itoa(n)] = reviewMark{Folder: folder, At: wire.DateOf(nowFunc())}
 		}
 		return nil
 	}))
@@ -178,11 +179,11 @@ func TestOpenedReviewsAgeOut(t *testing.T) {
 	began, changed := wire.DateOf(nowFunc()), wire.DateOf(nowFunc())
 	opened := func() string {
 		d.setReviews(map[string][]wire.ReviewPull{folder: {{URL: "https://x/1", UpdatedAt: began}, {URL: "https://x/2", UpdatedAt: changed}}})
-		out := ""
+		var out strings.Builder
 		for _, p := range d.reviewsFor(folder) {
-			out += fmt.Sprint(p.URL, " ", p.Opened != nil && *p.Opened, ";")
+			fmt.Fprint(&out, p.URL, " ", p.Opened != nil && *p.Opened, ";")
 		}
-		return out
+		return out.String()
 	}
 	if got := opened(); got != "https://x/1 true;https://x/2 true;" {
 		t.Fatal(got)

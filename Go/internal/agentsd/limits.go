@@ -286,17 +286,18 @@ func refusal(err error) (*int, string) {
 	var re *sdk.RequestError
 	if errors.As(err, &re) {
 		code := re.Code
-		msg := re.Message
+		var msg strings.Builder
+		msg.WriteString(re.Message)
 		if s, ok := re.Data.(string); ok && s != "" {
-			msg += ": " + s
+			msg.WriteString(": " + s)
 		} else if m, ok := re.Data.(map[string]any); ok {
 			for _, k := range []string{"message", "error", "details"} {
 				if s, ok := m[k].(string); ok && s != "" {
-					msg += ": " + s
+					msg.WriteString(": " + s)
 				}
 			}
 		}
-		return &code, msg
+		return &code, msg.String()
 	}
 	return nil, ""
 }

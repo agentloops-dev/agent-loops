@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func deployEvent(t *testing.T, name string, id int, env, sha, tag string, run in
 	t.Helper()
 	ref := fmt.Sprintf("github:deploy:alexec/Agents#%d", id)
 	artifact := "github:artifact:alexec/Agents#" + sha
-	dep := wire.Deploy{System: "github", ID: fmt.Sprint(id), Ref: &ref, State: state, RawState: string(state),
+	dep := wire.Deploy{System: "github", ID: strconv.Itoa(id), Ref: &ref, State: state, RawState: string(state),
 		Target: wire.DeployTarget{Component: wire.DeployComponent{System: "github", ID: "alexec/Agents"},
 			Environment: wire.DeployEnvironment{System: "github", Name: env, Tier: wire.EnvironmentTierOther}},
 		Version: wire.DeployVersion{Artifacts: []wire.DeployArtifact{{Kind: "commit", System: "github", ID: sha, Ref: &artifact}}},
@@ -325,14 +326,15 @@ func TestDeployTargets(t *testing.T) {
 	got := d.deployTargets("")
 	var lines []string
 	for _, tn := range got.Targets {
-		line := tn.Target.Environment.Name + " " + string(tn.Target.Environment.Tier) + ":"
+		var line strings.Builder
+		line.WriteString(tn.Target.Environment.Name + " " + string(tn.Target.Environment.Tier) + ":")
 		for _, l := range tn.Live {
-			line += fmt.Sprintf(" live %s %v%% since %s release %s", *l.Deploy.Version.Name, *l.Share, l.Since.Time().Format("15:04"), *l.Release)
+			fmt.Fprintf(&line, " live %s %v%% since %s release %s", *l.Deploy.Version.Name, *l.Share, l.Since.Time().Format("15:04"), *l.Release)
 		}
 		for _, n := range tn.Next {
-			line += " next " + *n.Deploy.Version.Name + " " + string(n.Deploy.State)
+			line.WriteString(" next " + *n.Deploy.Version.Name + " " + string(n.Deploy.State))
 		}
-		lines = append(lines, line)
+		lines = append(lines, line.String())
 	}
 	want := []string{
 		"production other: live v0.18.0 90% since 10:11 release github:release:alexec/agents#v0.18.0" +

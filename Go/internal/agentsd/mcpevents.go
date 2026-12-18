@@ -1453,11 +1453,12 @@ func (d *Daemon) endWaitsOnStoppedServers(s *mcpSubscription) {
 }
 
 func serverStoppedWords(w *wire.EventWait, at wire.Date, why []string) string {
-	words := "Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it."
+	var words strings.Builder
+	words.WriteString("Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it.")
 	for _, m := range why {
-		words += " " + strings.TrimSpace(m)
+		words.WriteString(" " + strings.TrimSpace(m))
 	}
-	return words + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
+	return words.String() + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
 }
 
 // setMCPLive keeps a subscription's state, in its record too, and tells the clients when it

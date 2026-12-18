@@ -132,30 +132,32 @@ func (d *Daemon) serveCapacityLine() {
 // capacityStateWords is the capacity lease in list_resources: what it is for, and whether
 // a lease is granted now. Under leaseMu.
 func (d *Daemon) capacityStateWords(s wire.ResourceState, caller wire.UUID) string {
-	words := "lease it before heavy work that no declared resource names (a long test suite, a Chromium, a simulator, a script that builds) — "
+	var words strings.Builder
+	words.WriteString("lease it before heavy work that no declared resource names (a long test suite, a Chromium, a simulator, a script that builds) — ")
 	if why := d.computeHeld(); why != "" {
-		words += "in line now: " + lowerFirst(why)
+		words.WriteString("in line now: " + lowerFirst(why))
 	} else {
-		words += "granted now: " + thisMachine() + " has capacity"
+		words.WriteString("granted now: " + thisMachine() + " has capacity")
 	}
 	held := 0
 	for _, l := range s.Holds {
 		if l.Holder == caller {
-			words += "; you hold it until " + clock(l.ExpiresAt)
+			words.WriteString("; you hold it until " + clock(l.ExpiresAt))
 		} else {
 			held++
 		}
 	}
 	switch {
 	case held == 1:
-		words += "; one other agent holds it"
+		words.WriteString("; one other agent holds it")
 	case held > 1:
-		words += fmt.Sprintf("; %d other agents hold it", held)
+		fmt.Fprintf(&words, "; %d other agents hold it", held)
 	}
 	if len(s.Line) > 0 {
-		words += fmt.Sprintf("; %d waiting", len(s.Line))
+		fmt.Fprintf(&words, "; %d waiting", len(s.Line))
 	}
-	return words + "."
+	words.WriteByte('.')
+	return words.String()
 }
 
 func lowerFirst(s string) string {

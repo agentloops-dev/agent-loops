@@ -82,7 +82,7 @@ func TestStandingMatchesAndOrder(t *testing.T) {
 	items := []wire.ForgeItem{item("30", "", "bug"), item("12", "", "priority:low"), item("40", "", "priority:high"),
 		item("25", "", "priority:medium"), item("9", "", "bug"), item("31", "", "Priority:High")}
 	nextOrder(items)
-	got := []string{}
+	got := make([]string, 0, len(items))
 	for _, i := range items {
 		got = append(got, strings.TrimPrefix(i.Node.Ref, "github:issue:alexec/agents#"))
 	}
@@ -110,7 +110,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3659"}
 	var plan wire.ForgePlan
 	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
-	got := []string{}
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
 		if ch.Step != 1 || ch.BlockedBy == nil {
@@ -240,7 +240,7 @@ func TestForgePlanOfAStandingEpicWithNoParent(t *testing.T) {
 	gh.labeled = map[string][]githubmcp.Item{"enhancement": {planIssue(10, "open", "enhancement"), child, planIssue(14, "open", "enhancement")}}
 	var plan wire.ForgePlan
 	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#4208"}}), &plan)
-	got := []string{}
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
 	}

@@ -1435,7 +1435,7 @@ func TestTheRelayIsQuick(t *testing.T) {
 	direct := &http.Client{}
 	token := r.standInFor(standIn{route: "acme", runtime: "claude", account: "org:acme"})
 	p95 := func(c *http.Client, url, header string) time.Duration {
-		var took []time.Duration
+		took := make([]time.Duration, 0, 100)
 		for range 100 {
 			req, _ := http.NewRequest("POST", url, strings.NewReader(`{}`))
 			req.Header.Set("X-Api-Key", header)

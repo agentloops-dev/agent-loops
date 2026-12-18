@@ -54,7 +54,7 @@ func TestAPriorityListReadsGitHubsListOnlyWhenItCan(t *testing.T) {
 		{[]string{"o/r", "o/s"}, SearchFilter{}, false},
 	}
 	for _, c := range cases {
-		if got := readsList(c.repos, c.f); got != c.want {
+		if got := readsList(c.repos, &c.f); got != c.want {
 			t.Fatalf("readsList(%v, %+v) = %v, want %v", c.repos, c.f, got, c.want)
 		}
 	}
@@ -74,7 +74,7 @@ func TestALaterPageAsksOnlyThePrioritiesItReaches(t *testing.T) {
 	t.Parallel()
 	counts := []int{0, 30, 0, 5, 100, 0}
 	buckets := func(asks []bucketAsk) []int {
-		out := []int{}
+		out := make([]int, 0, len(asks))
 		for _, a := range asks {
 			out = append(out, a.bucket)
 		}
@@ -119,8 +119,9 @@ type priorityGitHub struct {
 func (g *priorityGitHub) aliases() []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	out := []string{}
-	for _, m := range connRE.FindAllStringSubmatch(g.last, -1) {
+	matches := connRE.FindAllStringSubmatch(g.last, -1)
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
 		out = append(out, m[1])
 	}
 	return out
@@ -190,7 +191,7 @@ func (g *priorityGitHub) answer(query string, vars map[string]any) map[string]an
 func (g *priorityGitHub) found(kind, args string, vars map[string]any) []fakeItem {
 	keep := func(i fakeItem) bool {
 		l := listLabel.FindStringSubmatch(args)
-		return l == nil || slices.Contains(i.labels, l[1])
+		return len(l) < 2 || slices.Contains(i.labels, l[1])
 	}
 	if kind == "search" {
 		words := vars[queryRE.FindStringSubmatch(args)[1]].(string)
@@ -228,7 +229,7 @@ func (g *priorityGitHub) connection(found []fakeItem, args string, vars map[stri
 
 // fakeNode is an item as GitHub's GraphQL says it.
 func fakeNode(i fakeItem) map[string]any {
-	labels := []any{}
+	labels := make([]any, 0, len(i.labels))
 	for _, l := range i.labels {
 		labels = append(labels, map[string]any{"name": l, "color": "ededed"})
 	}
@@ -293,7 +294,7 @@ func TestAPriorityListIsOneRequestAPageInPriorityOrder(t *testing.T) {
 				return l
 			})}
 			want := wantOrder(withLabel(fake.items, c.f.Label))
-			got, pages := listEvery(t, fake.serve(t), c.repos, c.f, 6, len(want))
+			got, pages := listEvery(t, fake.serve(t), c.repos, &c.f, 6, len(want))
 			if !slices.Equal(got, want) {
 				t.Fatalf("listed %v\nwant   %v", got, want)
 			}
@@ -320,12 +321,12 @@ func withLabel(items []fakeItem, label string) []fakeItem {
 
 // listEvery reads a list page by page to its end, and says its items' numbers and how many pages. Every page
 // but the last is full, and the first says the count, total.
-func listEvery(t *testing.T, gh *RealGitHub, repos []string, f SearchFilter, first, total int) ([]int, int) {
+func listEvery(t *testing.T, gh *RealGitHub, repos []string, f *SearchFilter, first, total int) ([]int, int) {
 	t.Helper()
 	var got []int
 	after := ""
 	for pages := 1; ; pages++ {
-		p, err := gh.Search(context.Background(), repos, f, after, first)
+		p, err := gh.Search(context.Background(), repos, *f, after, first)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -438,7 +439,7 @@ func TestABigProjectsPriorityListReachesItsEnd(t *testing.T) {
 	t.Parallel()
 	fake := bigProject()
 	gh := fake.serve(t)
-	got, pages := listEvery(t, gh, []string{"o/r"}, SearchFilter{Sort: SortPriority}, 100, 5000)
+	got, pages := listEvery(t, gh, []string{"o/r"}, &SearchFilter{Sort: SortPriority}, 100, 5000)
 	if want := wantOrder(fake.items); !slices.Equal(got, want) {
 		t.Fatalf("listed %d items, want all %d in priority order", len(got), len(want))
 	}
@@ -453,7 +454,7 @@ func TestABigProjectsLastUpdatedListReachesItsEnd(t *testing.T) {
 	for _, f := range []SearchFilter{{}, {Label: "bug"}} {
 		fake := bigProject()
 		want := withLabel(fake.items, f.Label)
-		got, _ := listEvery(t, fake.serve(t), []string{"o/r"}, f, 100, len(want))
+		got, _ := listEvery(t, fake.serve(t), []string{"o/r"}, &f, 100, len(want))
 		if len(got) != len(want) || got[len(got)-1] != want[len(want)-1].number {
 			t.Fatalf("label %q: listed %d items, want %d", f.Label, len(got), len(want))
 		}
@@ -480,7 +481,7 @@ func TestOnlyAListOfOneRepoAndOneLabelReadsGitHubsList(t *testing.T) {
 		{one, SearchFilter{Reviewer: "sam"}, false},
 		{[]string{"o/r", "o/s"}, SearchFilter{}, false},
 	} {
-		if got := readsPlainList(c.repos, c.f); got != c.want {
+		if got := readsPlainList(c.repos, &c.f); got != c.want {
 			t.Fatalf("readsPlainList(%v, %+v) = %v, want %v", c.repos, c.f, got, c.want)
 		}
 	}

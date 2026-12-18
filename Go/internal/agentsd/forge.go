@@ -1060,7 +1060,7 @@ func jiraItemOf(i *jiramcp.Item, folder string) wire.ForgeItem {
 // #, or in capitals, is put right here; a colour that is not six hex digits (a name) is left out,
 // and the client draws a neutral chip.
 func forgeLabelsOf(names []string, colors map[string]string) []wire.ForgeLabel {
-	out := []wire.ForgeLabel{}
+	out := make([]wire.ForgeLabel, 0, len(names))
 	for _, name := range names {
 		out = append(out, wire.ForgeLabel{Name: name, Color: optional(forgeLabelColor(colors[name]))})
 	}

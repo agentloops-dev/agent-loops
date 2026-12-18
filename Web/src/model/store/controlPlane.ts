@@ -1,5 +1,4 @@
 // Part of the Store (#5384): controlPlane.
-import { pruneSidebarPins } from "../machinesGroup";
 import type { Agent } from "../../protocol/generated";
 import { openOffer, sealSecret, sealWork } from "../../wire/sealing";
 import type { SecretOffer } from "../../protocol/generated";
@@ -126,7 +125,6 @@ export const controlPlaneMethods = {
       this.takeHosts(rows);
       this.acceptMachineStatusRows();
       this.hostsListed = true;
-      pruneSidebarPins((id) => rows.some((h) => h.id === id));
       // A machine this device's copy drew that the control plane no longer lists goes (#4790).
       for (const host of this.fromDevice.value) {
         if (rows.some((h) => h.id === host)) continue;

@@ -32,9 +32,9 @@ type machineFacts struct {
 	lastSeen  time.Time
 }
 
-func (m *Methods) machineFactsOf(h records.MachineRecord, groupName string) machineFacts {
+func (m *Methods) machineFactsOf(h *records.MachineRecord, groupName string) machineFacts {
 	state, _ := m.router.Described(h.ID)["state"].(string)
-	f := machineFacts{record: h, state: state, version: h.Version, lastSeen: m.router.LastSeen(h.ID)}
+	f := machineFacts{record: *h, state: state, version: h.Version, lastSeen: m.router.LastSeen(h.ID)}
 	f.os, f.arch = h.OSArch()
 	f.automatic = autoLabels(h, groupName)
 	f.labels = machineLabels(h, f.automatic)
@@ -45,12 +45,12 @@ func (m *Methods) machineFactsOf(h records.MachineRecord, groupName string) mach
 // machineFilter is the filters of a machines/list query, ready to match.
 type machineFilter struct {
 	query, state, provider, os, arch, version string
-	group                               string
-	environment                         wire.MachineEnvironment
-	labels                              []string
+	group                                     string
+	environment                               wire.MachineEnvironment
+	labels                                    []string
 }
 
-func newMachineFilter(q wire.MachineListQuery) machineFilter {
+func newMachineFilter(q *wire.MachineListQuery) machineFilter {
 	f := machineFilter{query: strings.ToLower(strings.TrimSpace(deref(q.Query)))}
 	f.state, f.provider, f.version = deref(q.State), deref(q.Provider), deref(q.Version)
 	f.os, f.arch = factFilter(deref(q.Os), wire.NormalOS), factFilter(deref(q.Arch), wire.NormalArch)
@@ -59,7 +59,7 @@ func newMachineFilter(q wire.MachineListQuery) machineFilter {
 	return f
 }
 
-func (f machineFilter) matches(m machineFacts, except string) bool {
+func (f *machineFilter) matches(m *machineFacts, except string) bool {
 	if f.group != "" && deref(m.record.Group) != f.group {
 		return false
 	}
@@ -124,7 +124,7 @@ func hasLabel(labels []string, want string) bool {
 	return false
 }
 
-func (m machineFacts) matchesQuery(q string) bool {
+func (m *machineFacts) matchesQuery(q string) bool {
 	if strings.Contains(strings.ToLower(m.record.Name), q) || strings.Contains(strings.ToLower(m.record.ID), q) {
 		return true
 	}
@@ -138,7 +138,7 @@ func (m machineFacts) matchesQuery(q string) bool {
 
 // listMachines answers machines/list (#5283). With no filter, sort, limit or cursor it is the
 // plain array of up to machineListCap machines by name, as it was; otherwise a MachineList.
-func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (any, error) {
+func (m *Methods) listMachines(facts []machineFacts, q *wire.MachineListQuery) (any, error) {
 	plain := q.Query == nil && q.State == nil && len(q.Labels) == 0 && q.Provider == nil && q.Os == nil && q.Arch == nil &&
 		q.Group == nil && q.Environment == nil && q.Version == nil && q.Sort == nil && q.Limit == nil && q.Cursor == nil
 	if q.Environment != nil && !records.ValidMachineEnvironment(*q.Environment) {
@@ -161,9 +161,10 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 	}
 	filter := newMachineFilter(q)
 	var shown []machineFacts
-	for _, f := range facts {
+	for i := range facts {
+		f := &facts[i]
 		if filter.matches(f, "") {
-			shown = append(shown, f)
+			shown = append(shown, *f)
 		}
 	}
 	sortMachines(shown, sortKey)
@@ -175,8 +176,9 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 		next = &c
 	}
 	rows := make([]wire.ControlMachine, 0, len(page))
-	for _, f := range page {
-		rows = append(rows, m.hostRowWithLabels(f.record, f.labels, f.automatic))
+	for i := range page {
+		f := &page[i]
+		rows = append(rows, m.hostRowWithLabels(&f.record, f.labels, f.automatic))
 	}
 	if plain {
 		return rows, nil
@@ -185,10 +187,11 @@ func (m *Methods) listMachines(facts []machineFacts, q wire.MachineListQuery) (a
 }
 
 // counts applies the other filters to each facet so its alternatives stay visible.
-func (filter machineFilter) counts(facts []machineFacts) wire.MachineCounts {
+func (filter *machineFilter) counts(facts []machineFacts) wire.MachineCounts {
 	counts := wire.MachineCounts{State: map[string]int64{}, Labels: map[string]int64{}, Provider: map[string]int64{},
 		Os: map[string]int64{}, Arch: map[string]int64{}, Version: map[string]int64{}}
-	for _, f := range facts {
+	for i := range facts {
+		f := &facts[i]
 		if filter.matches(f, "state") && f.state != "" {
 			counts.State[f.state]++
 		}
@@ -313,8 +316,9 @@ func compareVersions(a, b string) int {
 }
 
 func versionParts(v string) []int {
-	var out []int
-	for _, field := range strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsDigit(r) }) {
+	fields := strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsDigit(r) })
+	out := make([]int, 0, len(fields))
+	for _, field := range fields {
 		n, _ := strconv.Atoi(field)
 		out = append(out, n)
 	}

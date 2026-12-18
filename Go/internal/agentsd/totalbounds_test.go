@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -231,7 +232,7 @@ func TestTheBuildTimingsStateIsBounded(t *testing.T) {
 	state := &ciTimingsFile{Repos: map[string]*ciRepoState{"old": {DefaultAt: now.AddDate(0, 0, -citimings.KeepDays-1)},
 		"named": {DefaultAt: now, Default: strings.Repeat("b", ciNameBytes+1), Slowed: map[string]ciSlowedSent{}}, "new": {}}}
 	for i := range ciSlowedKept + 1 {
-		state.Repos["named"].Slowed[fmt.Sprint(i)] = ciSlowedSent{Made: int64(i)}
+		state.Repos["named"].Slowed[strconv.Itoa(i)] = ciSlowedSent{Made: int64(i)}
 	}
 	for i := range ciReposKept {
 		sync.Repos[fmt.Sprintf("github:a/%d", i)] = &ciSyncRepo{}

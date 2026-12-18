@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -244,7 +245,7 @@ func TestEventsListNarrowsToFolders(t *testing.T) {
 	mine, other := t.TempDir(), t.TempDir()
 	d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(mine), Sentence: "mine", Details: map[string]string{"branch": "a"}})
 	for i := range 3 {
-		d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(other), Sentence: "other", Details: map[string]string{"branch": fmt.Sprint(i)}})
+		d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(other), Sentence: "other", Details: map[string]string{"branch": strconv.Itoa(i)}})
 	}
 	d.raise(wire.EventDraft{Name: "server.online", At: now(), Scope: macScope(), Sentence: "ci came back.", Details: map[string]string{"server": "ci"}})
 

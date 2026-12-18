@@ -206,6 +206,14 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 				Properties: []Property{group, cursor}, Required: []string{"id"}, Annotations: readOnly})
 		}
 	}
+	if config.images != nil {
+		text := func(name string, most int) Property { return Property{Name: name, Kind: "string", MaxLength: most} }
+		tools = append(tools, Tool{Name: "workspace_image", Title: "Build and keep tested machine images",
+			Description: "One step of a tested machine image (#9619): build, status, snapshot, inventory, delete_image or delete_builder.",
+			Properties: []Property{text("action", 32), text("id", 32), text("name", 80), text("region", 64),
+				text("base", 64), text("fingerprint", 64)},
+			Required: []string{"action"}, Annotations: map[string]any{"destructiveHint": true}})
+	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
 
@@ -303,6 +311,8 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 	case "groups_list", "group_members", "group_history":
 		cursor, _ := args["cursor"].(string)
 		result, err = p.Config.groups(p, tool.Name, id, cursor)
+	case "workspace_image":
+		result, err = p.Config.images(p, args)
 	case "workspace_join_marker":
 		marker, _ := args["marker"].(string)
 		remove, _ := args["remove"].(bool)
