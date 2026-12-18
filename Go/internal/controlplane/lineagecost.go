@@ -152,12 +152,7 @@ func sweepLineage(ctx context.Context, st store.Store, rs *records.Records, now 
 	if err != nil {
 		return 0, err
 	}
-	known := map[string]bool{}
-	hosts := rs.Hosts()
-	for i := range hosts {
-		h := &hosts[i]
-		known[strings.ToLower(h.ID)] = true
-	}
+	known := knownHosts(rs)
 	n := 0
 	for _, k := range keys {
 		if n >= most {
