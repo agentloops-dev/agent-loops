@@ -233,7 +233,8 @@ func (d *Daemon) flushPRComments() {
 
 	now := nowFunc()
 	var retry []string
-	for _, j := range jobs {
+	for i := range jobs {
+		j := &jobs[i]
 		r := j.r
 		mode := d.prCostCommentOf(r.Folder)
 		if mode == wire.PRCostCommentOff || now.Sub(r.MergedAt) > prCommentKeep {

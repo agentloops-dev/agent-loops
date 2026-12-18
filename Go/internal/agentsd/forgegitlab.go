@@ -249,7 +249,8 @@ func (g gitlabForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 		return forgePlanAnswer{}, err
 	}
 	out := forgePlanAnswer{epic: gitlabItemOf(p.Epic, folder)}
-	for _, c := range p.Children {
+	for i := range p.Children {
+		c := &p.Children[i]
 		child := forgeRepo{"gitlab", strings.ToLower(c.Project)}
 		pc := planChild{item: gitlabItemOf(c.Item, g.d.repoFolder(child))}
 		for _, b := range c.BlockedBy {

@@ -607,7 +607,8 @@ func (d *Daemon) keepEstimatesLocked() {
 			nodes := ledgerNodes(f)
 			history = lineage.History(nodes)
 			parents = map[string]bool{}
-			for _, n := range nodes {
+			for i := range nodes {
+				n := &nodes[i]
 				if n.Parent != nil {
 					parents[*n.Parent] = true
 				}

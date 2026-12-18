@@ -277,8 +277,9 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 	}
 	d.orgRoutesHeld, d.orgRoutesWaiting = next, waiting
 	applied := wire.OrgRoutesApplied{Routes: []wire.OrgRouteVersion{}}
-	for _, h := range next {
-		applied.Routes = append(applied.Routes, wire.OrgRouteVersion{ID: h.route.ID, Version: h.route.Version})
+	for id := range next {
+		route := next[id].route
+		applied.Routes = append(applied.Routes, wire.OrgRouteVersion{ID: route.ID, Version: route.Version})
 	}
 	d.orgRouteMu.Unlock()
 	sort.Slice(applied.Routes, func(i, j int) bool { return applied.Routes[i].ID < applied.Routes[j].ID })
@@ -365,7 +366,8 @@ func (d *Daemon) keepOrgRoute(r wire.DeliveredRoute) error {
 // here, with a line in its chat; the session is kept (FR-018, US4).
 func (d *Daemon) stopRemovedOrgSessions(gone []heldRoute) {
 	names := map[string]string{}
-	for _, h := range gone {
+	for i := range gone {
+		h := &gone[i]
 		names[h.route.ID] = h.route.Name
 	}
 	for _, a := range d.Store.Agents() {
@@ -738,7 +740,8 @@ func withoutRuntimeVariables(env []string) []string {
 func (d *Daemon) markAccounts(list []wire.AccountProfile) []wire.AccountProfile {
 	p := d.orgPolicy()
 	defaults := map[string]string{}
-	for _, a := range list {
+	for i := range list {
+		a := &list[i]
 		if _, ok := defaults[a.RuntimeID]; !ok {
 			defaults[a.RuntimeID] = ""
 			if def := d.defaultAccount(a.RuntimeID); def != nil {

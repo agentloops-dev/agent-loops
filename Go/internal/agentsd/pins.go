@@ -509,8 +509,8 @@ func (d *Daemon) pinsCallList(_ context.Context, _ *Client, r wire.ProjectScope)
 	ps := d.foldersOf(false, projectAsked(r.Project))
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].LastActivityAt > ps[j].LastActivityAt })
 	out := []wire.FolderPins{}
-	for _, s := range ps {
-		pp := d.folderPins(store.FolderPath(s.Folder.Folder))
+	for i := range ps {
+		pp := d.folderPins(store.FolderPath(ps[i].Folder.Folder))
 		if len(pp.Pins) > 0 || len(pp.Sessions) > 0 || len(pp.Workflows) > 0 || len(pp.Views) > 0 ||
 			len(pp.Reviews) > 0 {
 			out = append(out, pp)

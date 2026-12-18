@@ -304,9 +304,10 @@ func lookedUpPriority(had resolvedEntry, labels []string) string {
 func (d *Daemon) dropOldestResolvedLocked() {
 	var oldest wire.LineageNode
 	var at time.Time
-	for n, e := range d.resolveCache {
-		if at.IsZero() || e.at.Before(at) {
-			oldest, at = n, e.at
+	for n := range d.resolveCache {
+		cachedAt := d.resolveCache[n].at
+		if at.IsZero() || cachedAt.Before(at) {
+			oldest, at = n, cachedAt
 		}
 	}
 	delete(d.resolveCache, oldest)

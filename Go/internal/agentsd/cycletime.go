@@ -42,7 +42,8 @@ func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHi
 		bounds.addSample(&h, l.At, index.sample(l))
 	}
 
-	for _, n := range noStart {
+	for i := range noStart {
+		n := &noStart[i]
 		if !cycleCovered(n.Fixes, covered) {
 			bounds.addNoStart(&h, n.EndedAt.Time())
 		}

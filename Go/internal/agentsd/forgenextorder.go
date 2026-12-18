@@ -87,8 +87,8 @@ func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int)
 	for _, v := range vertices {
 		byNode[v.item.Node] = v
 	}
-	for rank, item := range ready {
-		if v := byNode[item.Node]; v != nil {
+	for rank := range ready {
+		if v := byNode[ready[rank].Node]; v != nil {
 			v.readyRank = rank
 		}
 	}

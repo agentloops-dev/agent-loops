@@ -155,7 +155,8 @@ func (d *Daemon) removeAccounts(agent wire.UUID, args map[string]json.RawMessage
 	remove := func() (string, error) {
 		var keys []wire.AccountKey
 		var ops []wire.AccountOperation
-		for _, a := range gone {
+		for i := range gone {
+			a := &gone[i]
 			keys = append(keys, wire.AccountKey{Service: a.Service, Address: a.Address})
 			ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatRemoved, Service: a.Service, Address: a.Address})
 		}
@@ -191,7 +192,8 @@ func removeQuestion(gone []wire.OutsideAccount) string {
 		fmt.Fprintf(&b, "Remove these %d accounts from Status ▸ Accounts?", len(gone))
 	}
 	b.WriteString(" The account on the service stays; only its record goes.\n")
-	for _, a := range gone {
+	for i := range gone {
+		a := &gone[i]
 		b.WriteString("\n- " + a.Service)
 		if a.Address != nil && *a.Address != "" {
 			b.WriteString(" (" + *a.Address + ")")
@@ -211,8 +213,8 @@ func removeQuestion(gone []wire.OutsideAccount) string {
 func (d *Daemon) addAccounts(agent wire.UUID, have wire.OutsideAccounts, plan accountsPlan, replace bool, args map[string]json.RawMessage) (string, error) {
 	send := plan.added
 	if replace {
-		for _, c := range plan.changed {
-			send = append(send, c.to)
+		for i := range plan.changed {
+			send = append(send, plan.changed[i].to)
 		}
 	}
 	listed := have
@@ -297,7 +299,8 @@ func replaceQuestion(changed []accountChange) string {
 	} else {
 		fmt.Fprintf(&b, "these %d accounts?", len(changed))
 	}
-	for _, c := range changed {
+	for i := range changed {
+		c := &changed[i]
 		b.WriteString("\n\n" + c.from.Service)
 		if c.from.Address != nil {
 			b.WriteString(" (" + *c.from.Address + ")")
@@ -312,11 +315,13 @@ func replaceQuestion(changed []accountChange) string {
 // ops are the operations an add or import did: each new account, and each replaced one.
 func (p accountsPlan) ops(replaced bool) []wire.AccountOperation {
 	var ops []wire.AccountOperation
-	for _, a := range p.added {
+	for i := range p.added {
+		a := &p.added[i]
 		ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatAdded, Service: a.Service, Address: a.Address})
 	}
 	if replaced {
-		for _, c := range p.changed {
+		for i := range p.changed {
+			c := &p.changed[i]
 			ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatEdited, Service: c.to.Service, Address: c.to.Address})
 		}
 	}
@@ -333,7 +338,8 @@ func byAgent(agent wire.UUID, ops []wire.AccountOperation) []wire.AccountOperati
 
 func readOps(accounts []wire.OutsideAccount) []wire.AccountOperation {
 	var ops []wire.AccountOperation
-	for _, a := range accounts {
+	for i := range accounts {
+		a := &accounts[i]
 		ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatRead, Service: a.Service, Address: a.Address})
 	}
 	return ops

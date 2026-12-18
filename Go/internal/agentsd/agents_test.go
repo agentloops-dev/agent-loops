@@ -36,7 +36,8 @@ func seeded(t *testing.T, d *Daemon, cwd string, edit func(a *wire.Agent)) wire.
 func userMessages(d *Daemon, id wire.UUID) []string {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []string
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.UserMessage != nil {
 			out = append(out, e.Kind.UserMessage.Value)
 		}

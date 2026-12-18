@@ -160,7 +160,8 @@ func checkSecretChangesRecorded(t *testing.T, d *Daemon, agent wire.UUID) {
 	t.Helper()
 	changed := secretEvents(d, "secret.changed")
 	var changes []string
-	for _, e := range changed {
+	for i := range changed {
+		e := &changed[i]
 		changes = append(changes, e.Details["name"]+" "+e.Details["change"])
 	}
 	if strings.Join(changes, ", ") != "API_TOKEN added, DOCS_KEY added, DOCS_KEY replaced, SESSION_KEY added" ||

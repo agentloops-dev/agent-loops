@@ -124,7 +124,8 @@ func (d *Daemon) autopilotStray(ctx context.Context, folder string, child wire.F
 // strayOf is true when child is the epic's only ready open child and blocks no other open child.
 func strayOf(children []planChild, child wire.LineageNode) bool {
 	ready, found := 0, false
-	for _, c := range children {
+	for i := range children {
+		c := &children[i]
 		if c.item.State != "open" {
 			continue
 		}

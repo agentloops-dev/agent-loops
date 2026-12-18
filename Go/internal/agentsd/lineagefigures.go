@@ -61,7 +61,8 @@ func (d *Daemon) lineageFigures(of wire.LineageNode) wire.LineageFigures {
 func (d *Daemon) releaseTimes(nodes []wire.LineageCostNode, repo string) map[string]wire.Date {
 	out := map[string]wire.Date{}
 	seen := map[string]bool{}
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		for _, ref := range n.PartOf {
 			if seen[ref] || !lineage.IsReleaseRef(ref) {
 				continue
@@ -87,7 +88,8 @@ func (d *Daemon) releaseTimes(nodes []wire.LineageCostNode, repo string) map[str
 func (d *Daemon) addSessionFigures(out *wire.LineageFigures, parts []wire.LineageCostNode) {
 	seen := map[string]bool{}
 	byRuntime := map[string]int64{}
-	for _, p := range parts {
+	for i := range parts {
+		p := &parts[i]
 		for _, ref := range p.Sessions {
 			id, ok := lineage.SessionID(ref)
 			if !ok || seen[id] {

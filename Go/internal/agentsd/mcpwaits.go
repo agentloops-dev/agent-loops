@@ -506,9 +506,9 @@ func (d *Daemon) mcpWaitFreshKeys(keys []string) []string {
 // mcpOfferedEventNames is each server's event names, sorted.
 func mcpOfferedEventNames(offered map[string]offeredEvents) map[string][]string {
 	offers := map[string][]string{}
-	for s, o := range offered {
+	for s := range offered {
 		var n []string
-		for _, e := range o.events {
+		for _, e := range offered[s].events {
 			n = append(n, e.Name)
 		}
 		sort.Strings(n)

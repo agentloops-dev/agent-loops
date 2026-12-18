@@ -123,8 +123,8 @@ func (d *Daemon) ciBitbucketBackfill(ctx context.Context, h ciRepoHere, key, def
 			return err
 		}
 		oldest := now
-		for _, p := range list.Values {
-			if t, err := time.Parse(time.RFC3339, p.CreatedOn); err == nil && t.Before(oldest) {
+		for i := range list.Values {
+			if t, err := time.Parse(time.RFC3339, list.Values[i].CreatedOn); err == nil && t.Before(oldest) {
 				oldest = t
 			}
 		}

@@ -176,8 +176,8 @@ func (r *workflowRecords) evictGone(n int) bool {
 		return false
 	}
 	var gone []int
-	for i, st := range r.States {
-		if st.GoneSince != nil {
+	for i := range r.States {
+		if r.States[i].GoneSince != nil {
 			gone = append(gone, i)
 		}
 	}

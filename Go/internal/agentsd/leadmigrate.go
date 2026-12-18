@@ -318,8 +318,8 @@ func (d *Daemon) autopilotTargets(folder string, next []wire.ForgeNextRow) (map[
 
 func (d *Daemon) enrollAutopilotTargets(scope admissionScope, next []wire.ForgeNextRow) error {
 	targets := make([]leadtargets.Target, 0, len(next))
-	for _, r := range next {
-		t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: r.Item.Node.Ref}
+	for i := range next {
+		t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: next[i].Item.Node.Ref}
 		if t.Valid() {
 			targets = append(targets, t)
 		}

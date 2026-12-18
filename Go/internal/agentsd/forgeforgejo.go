@@ -250,7 +250,8 @@ func (g forgejoForge) Item(ctx context.Context, r forgeRef, cursor string) (wire
 		for _, l := range p.LinkedPulls {
 			out.LinkedPulls = append(out.LinkedPulls, wire.ForgeLinked{Node: forgejoNode(l.Repo, l.Number, true), Title: l.Title, State: l.State, URL: optional(l.URL)})
 		}
-		for _, e := range p.Events {
+		for i := range p.Events {
+			e := &p.Events[i]
 			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
 			if e.Label != "" {
 				ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(e.LabelColor)}
@@ -313,7 +314,8 @@ func (g forgejoForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, er
 	}
 	out := forgePlanAnswer{epic: forgejoItemOf(p.Epic, folder)}
 	done := 0
-	for _, c := range p.Children {
+	for i := range p.Children {
+		c := &p.Children[i]
 		item := forgejoItemOf(c.Item, g.d.forgejoFolder(ctx, c.Repo, named, folder))
 		item.Parent = new(out.epic.Node)
 		if item.State == "closed" {

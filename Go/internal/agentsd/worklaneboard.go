@@ -110,8 +110,8 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 		}
 	}
 	var docs []lineage.Snapshot
-	for _, lane := range lanes {
-		if s, ok := st.Snapshot(lane.Ref); ok {
+	for i := range lanes {
+		if s, ok := st.Snapshot(lanes[i].Ref); ok {
 			docs = append(docs, s)
 		}
 	}
@@ -164,8 +164,8 @@ func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool
 
 func matchBoardIssues(st lineage.Store, lanes []boardLane, snapshots []lineage.Snapshot) (map[string]lineage.Snapshot, map[string][]wire.WorkLaneName) {
 	issues := map[string][]lineage.Snapshot{}
-	for _, lane := range lanes {
-		issues[lane.filter.topic] = nil
+	for i := range lanes {
+		issues[lanes[i].filter.topic] = nil
 	}
 	known := map[string]lineage.Snapshot{}
 	for _, s := range snapshots {
@@ -213,7 +213,8 @@ func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot
 
 func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
 	items := make([]wire.ForgeItem, 0, len(matches))
-	for _, issue := range matches {
+	for i := range matches {
+		issue := &matches[i]
 		item := wire.ForgeItem{Node: wire.LineageNode{Kind: issue.Type, Ref: issue.Ref}, Title: issue.Title,
 			CreatedAt: issue.CreatedAt}
 		if issue.CreatedAt == nil {
@@ -252,7 +253,8 @@ func (d *Daemon) boardLinks(st lineage.Store, lanes []boardLane, known map[strin
 		}
 	}
 	unordered := map[string][]wire.LineageNode{}
-	for _, lane := range lanes {
+	for i := range lanes {
+		lane := &lanes[i]
 		for _, edge := range st.Reverse(wire.LineageNode{Kind: lineage.KindLane, Ref: lane.Ref}) {
 			if edge.Rel == lineage.RelReferences && edge.EndedAt == nil && edge.From.Kind == lineage.KindIssue {
 				if _, ok := known[edge.From.Ref]; !ok {
@@ -328,7 +330,8 @@ func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardL
 		return nil
 	}
 	var names []wire.WorkLaneName
-	for _, lane := range lanes {
+	for i := range lanes {
+		lane := &lanes[i]
 		match, _ := lane.filter.matches(lineage.SnapshotOpen, issue.Labels, false, nil)
 		if ref.Topic == lane.filter.topic && match {
 			names = append(names, wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
