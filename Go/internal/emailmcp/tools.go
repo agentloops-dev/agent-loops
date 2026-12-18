@@ -3,6 +3,7 @@ package emailmcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -76,14 +77,14 @@ func folderOr(folder string) string {
 }
 
 func summaries(list []Summary) []map[string]any {
-	out := []map[string]any{}
-	for _, s := range list {
-		out = append(out, summaryJSON(s))
+	out := make([]map[string]any, 0, len(list))
+	for i := range list {
+		out = append(out, summaryJSON(&list[i]))
 	}
 	return out
 }
 
-func summaryJSON(s Summary) map[string]any {
+func summaryJSON(s *Summary) map[string]any {
 	return map[string]any{"id": s.ID, "folder": s.Folder, "from": s.From, "to": s.To, "subject": s.Subject,
 		"date": s.Date.Format(time.RFC3339), "unread": s.Unread}
 }
@@ -134,11 +135,11 @@ func AddTools(server *mcp.Server, m *Mailbox) {
 			if s := strings.TrimSpace(in.Since); s != "" {
 				day, err := time.Parse(time.DateOnly, s)
 				if err != nil {
-					return nil, fmt.Errorf("since must be a day, as 2026-10-20")
+					return nil, errors.New("since must be a day, as 2026-10-20")
 				}
 				q.Since = day
 			}
-			list, err := m.Search(ctx, folderOr(in.Folder), q, in.Limit)
+			list, err := m.Search(ctx, folderOr(in.Folder), &q, in.Limit)
 			if err != nil {
 				return nil, err
 			}
@@ -154,7 +155,7 @@ func AddTools(server *mcp.Server, m *Mailbox) {
 			if err != nil {
 				return nil, err
 			}
-			data := summaryJSON(msg.Summary)
+			data := summaryJSON(&msg.Summary)
 			data["cc"], data["replyTo"], data["attachments"] = orEmpty(msg.Cc), orEmpty(msg.ReplyTo), msg.Attachments
 			data["cut"] = msg.Cut
 			data["body"] = map[string]any{"untrusted": true, "source": "email", "note": Untrusted, "text": msg.Text}
@@ -182,7 +183,7 @@ func AddTools(server *mcp.Server, m *Mailbox) {
 		func(ctx context.Context, in moveArgs) (*mcp.CallToolResult, error) {
 			folder := strings.TrimSpace(in.Folder)
 			if folder == "" {
-				return nil, fmt.Errorf("folder is the folder to move it to")
+				return nil, errors.New("folder is the folder to move it to")
 			}
 			id, err := m.Move(ctx, in.ID, folder)
 			if err != nil {
