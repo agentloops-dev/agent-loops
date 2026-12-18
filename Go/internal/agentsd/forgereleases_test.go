@@ -61,7 +61,7 @@ func (f *fakeForgeForgejo) Releases(_ context.Context, repo string, _ int) ([]fo
 }
 
 func releaseTags(rs []wire.ForgeRelease) string {
-	var out []string
+	out := make([]string, 0, len(rs))
 	for i := range rs {
 		r := &rs[i]
 		s := r.Node.Ref

@@ -716,7 +716,7 @@ func (d *Daemon) takeViewContext(agentID wire.UUID) string {
 		keys = append(keys, string(k))
 	}
 	sort.Strings(keys)
-	var out []string
+	out := make([]string, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, kept[wire.UUID(k)])
 	}

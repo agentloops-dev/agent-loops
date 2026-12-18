@@ -59,7 +59,7 @@ func TestWorkTimelineShowsTheEpicsOnHoldWhenAsked(t *testing.T) {
 	req := wire.WorkTimelineRequest{Project: "p1", From: wire.DateOf(now.Add(-24 * time.Hour)), To: wire.DateOf(now.Add(24 * time.Hour))}
 
 	refs := func(tl wire.WorkTimeline) []string {
-		var out []string
+		out := make([]string, 0, len(tl.Epics))
 		for _, e := range tl.Epics {
 			out = append(out, e.Item.Node.Ref[len("github:issue:alexec/agents#"):])
 		}

@@ -253,7 +253,7 @@ func goodPinEntries(entries []pinEntry, room int) []pinEntry {
 
 // tree is the file as PinsFile.encode writes it.
 func (f pinsFile) data() ([]byte, error) {
-	var pins []any
+	pins := make([]any, 0, len(f.pins)+len(f.unread))
 	asTree := func(v any) any {
 		b, _ := json.Marshal(v)
 		return value(b)
@@ -272,9 +272,6 @@ func (f pinsFile) data() ([]byte, error) {
 	}
 	for _, r := range f.unread {
 		pins = append(pins, value(r))
-	}
-	if pins == nil {
-		pins = []any{}
 	}
 	tree := map[string]any{"pins": pins}
 	if len(f.sessions) > 0 {

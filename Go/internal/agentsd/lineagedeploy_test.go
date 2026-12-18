@@ -324,7 +324,7 @@ func TestDeployTargets(t *testing.T) {
 	d.lineageSettle(5 * time.Second)
 
 	got := d.deployTargets("")
-	var lines []string
+	lines := make([]string, 0, len(got.Targets))
 	for _, tn := range got.Targets {
 		var line strings.Builder
 		line.WriteString(tn.Target.Environment.Name + " " + string(tn.Target.Environment.Tier) + ":")

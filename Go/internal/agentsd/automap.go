@@ -377,7 +377,7 @@ func newestOfFamily(offers []wire.ConfigOption, id, family string) string {
 	best, bestVersion := "", []int(nil)
 	for _, ch := range choices {
 		m := codexModel.FindStringSubmatch(ch.Value)
-		if m == nil || m[2] != family {
+		if len(m) < 3 || m[2] != family {
 			continue
 		}
 		var v []int

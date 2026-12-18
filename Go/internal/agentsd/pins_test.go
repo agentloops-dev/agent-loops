@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -150,7 +151,7 @@ func TestAnUnreadPinIsKept(t *testing.T) {
 		t.Fatalf("%+v %v", f, err)
 	}
 	b, _ := f.data()
-	if !strings.Contains(string(b), `"future" : {`) || strings.Index(string(b), `"a.md"`) > strings.Index(string(b), `"future"`) {
+	if !strings.Contains(string(b), `"future" : {`) || bytes.Index(b, []byte(`"a.md"`)) > bytes.Index(b, []byte(`"future"`)) {
 		t.Fatalf("%s", b)
 	}
 }
@@ -262,7 +263,7 @@ func TestPersonas(t *testing.T) {
 	var ps []wire.Persona
 	mustUnmarshal(t, c.call(t, 1, "personas/list", map[string]any{"folder": store.FolderURL(dir)}), &ps)
 	byID := map[string]wire.Persona{}
-	var names []string
+	names := make([]string, 0, len(ps))
 	for _, p := range ps {
 		byID[p.ID] = p
 		names = append(names, p.Name)

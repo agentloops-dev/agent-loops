@@ -99,7 +99,8 @@ func (d *Daemon) postOverrunNotices(told []overrunNotice) {
 				kept = append(kept, n)
 			}
 		}
-		d.notices = append(kept, postedNotice{id: id, agentID: agent, raised: now(), h3: overrunWords(t)})
+		kept = append(kept, postedNotice{id: id, agentID: agent, raised: now(), h3: overrunWords(t)})
+		d.notices = kept
 		d.attentionMu.Unlock()
 		d.reconsider()
 	}

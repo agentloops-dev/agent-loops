@@ -204,7 +204,7 @@ func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []lis
 		_, msg := errMessage(err)
 		notReached = "\n\nSessions on your other machines are not listed: " + strings.TrimSuffix(msg, ".") + "."
 	case len(unreached) > 0:
-		var names []string
+		names := make([]string, 0, len(unreached))
 		for _, m := range unreached {
 			names = append(names, m.MachineName)
 		}

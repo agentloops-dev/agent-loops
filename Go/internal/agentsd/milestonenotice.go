@@ -163,7 +163,8 @@ func (d *Daemon) postMilestoneNotice(m milestoneOf, p85, due string) {
 			kept = append(kept, n)
 		}
 	}
-	d.notices = append(kept, postedNotice{id: id, agentID: agent, raised: now(), h3: milestoneLateWords(m.name, p85, due)})
+	kept = append(kept, postedNotice{id: id, agentID: agent, raised: now(), h3: milestoneLateWords(m.name, p85, due)})
+	d.notices = kept
 	d.attentionMu.Unlock()
 	d.reconsider()
 }

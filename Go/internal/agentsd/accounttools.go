@@ -153,7 +153,7 @@ func (d *Daemon) removeAccounts(agent wire.UUID, args map[string]json.RawMessage
 		}
 	}
 	remove := func() (string, error) {
-		var keys []wire.AccountKey
+		keys := make([]wire.AccountKey, 0, len(gone))
 		var ops []wire.AccountOperation
 		for i := range gone {
 			a := &gone[i]
@@ -337,7 +337,7 @@ func byAgent(agent wire.UUID, ops []wire.AccountOperation) []wire.AccountOperati
 }
 
 func readOps(accounts []wire.OutsideAccount) []wire.AccountOperation {
-	var ops []wire.AccountOperation
+	ops := make([]wire.AccountOperation, 0, len(accounts))
 	for i := range accounts {
 		a := &accounts[i]
 		ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatRead, Service: a.Service, Address: a.Address})

@@ -632,7 +632,7 @@ func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
 // before, and, once for its pool, each event name that it may not raise.
 func (d *Daemon) logMCPListing(s eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
 	names := func(l []mcpEventDef) string {
-		var n []string
+		n := make([]string, 0, len(l))
 		for _, e := range l {
 			n = append(n, e.Name)
 		}
@@ -1879,7 +1879,7 @@ func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
 		}
 	}
 	sort.Strings(keys)
-	var parts []string
+	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+": "+e.Details[k])
 	}

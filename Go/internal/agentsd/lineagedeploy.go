@@ -832,7 +832,7 @@ func liveOfTargetLocked(f *deploysFile, refs []string) []liveVersion {
 
 // liveLocked is the versions live in env now, in each of its targets.
 func liveLocked(f *deploysFile, env string) []liveVersion {
-	var out []liveVersion
+	var out []liveVersion //nolint:prealloc // each target adds any number of versions
 	for _, refs := range targetDeploysLocked(f, env) {
 		out = append(out, liveOfTargetLocked(f, refs)...)
 	}

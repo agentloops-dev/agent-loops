@@ -101,7 +101,7 @@ func TestForgePagesMergeInPriorityOrder(t *testing.T) {
 			cursors: []string{"a", "b"}},
 	}
 	items, _, _ := mergeForgePagesBy(pages, forgeCursor{}, 10, true)
-	var got []string
+	got := make([]string, 0, len(items))
 	for _, i := range items {
 		got = append(got, i.Title)
 	}

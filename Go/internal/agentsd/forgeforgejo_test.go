@@ -346,7 +346,7 @@ func TestForgePlanReadsAForgejoEpic(t *testing.T) {
 		plan.Item.Progress.Done != 1 || plan.Item.Progress.Total != 3 || deref(plan.Item.Folder) == "" {
 		t.Fatalf("epic: %+v", plan.Item)
 	}
-	var got []string
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, fmt.Sprintf("%s step=%d level=%s parent=%v outside=%v", ch.Item.Node.Ref, ch.Step, deref(ch.Item.Level),
 			ch.Item.Parent != nil && *ch.Item.Parent == epic, ch.BlockedOutside))

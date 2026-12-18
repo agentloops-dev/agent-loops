@@ -585,7 +585,8 @@ func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID
 		sentence += fmt.Sprintf("%d told now, %d at their next turn", len(told), later)
 	}
 	sentence += ", until " + clock(b.EndsAt) + ")."
-	var ids, reasons []string
+	ids := make([]string, 0, len(told))
+	var reasons []string
 	for _, id := range told {
 		ids = append(ids, string(id))
 	}

@@ -20,7 +20,7 @@ import (
 // nextRows are a forge/next answer's rows as "number: reason; reason", in order.
 func nextRows(t *testing.T, next wire.ForgeNext) []string {
 	t.Helper()
-	var out []string
+	out := make([]string, 0, len(next.Rows))
 	for n, r := range next.Rows {
 		if r.Place != int64(n+1) || r.OnHold != onHold(r.Item) {
 			t.Errorf("row %d: %+v", n, r)
@@ -51,7 +51,7 @@ func TestNextCompare(t *testing.T) {
 		return new(wire.DateOf(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, len(s))))
 	}
 	sized := func(sizes ...string) []wire.ForgeLabel {
-		var out []wire.ForgeLabel
+		out := make([]wire.ForgeLabel, 0, len(sizes))
 		for _, s := range sizes {
 			out = append(out, wire.ForgeLabel{Name: s})
 		}
@@ -79,7 +79,7 @@ func TestNextCompare(t *testing.T) {
 		item(12, func(i *wire.ForgeItem) { i.Labels = sized("size:XS") }),
 	}
 	nextOrder(items)
-	var got []string
+	got := make([]string, 0, len(items))
 	for _, i := range items {
 		got = append(got, strconv.Itoa(refNumber(i.Node.Ref)))
 	}

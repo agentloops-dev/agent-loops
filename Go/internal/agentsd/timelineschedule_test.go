@@ -77,7 +77,7 @@ func durations(d map[int]time.Duration) forecastAt {
 
 func schedule(t *testing.T, places int, d map[int]time.Duration, epics ...schedEpic) map[int]wire.WorkTimelineScheduleRow {
 	t.Helper()
-	var in []timelineEpic
+	in := make([]timelineEpic, 0, len(epics))
 	for _, e := range epics {
 		in = append(in, e.epic())
 	}
@@ -222,7 +222,7 @@ func TestScheduleRowOrder(t *testing.T) {
 		in = append(in, e.epic())
 	}
 	out := timelineSchedule(in, 2, scheduleNow, false, durations(map[int]time.Duration{4: schedDay, 5: schedDay, 6: schedDay, 7: 3 * schedDay}))
-	var got []int
+	got := make([]int, 0, len(out.Rows))
 	for _, r := range out.Rows {
 		got = append(got, refNumber(r.Epic.Ref))
 	}

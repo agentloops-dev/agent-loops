@@ -769,7 +769,7 @@ func (d *Daemon) registerAuto() {
 // runtimes before it.
 func autoNote(p wire.AutoPick) string {
 	s := "Auto picked " + runtimeName(p.RuntimeID) + "."
-	var parts []string
+	parts := make([]string, 0, len(p.Skipped))
 	for _, k := range p.Skipped {
 		parts = append(parts, runtimeName(k.RuntimeID)+": "+k.Reason)
 	}

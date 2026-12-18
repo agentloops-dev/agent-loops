@@ -473,7 +473,7 @@ func parsePattern(given string, filters map[string][]string) (waitPattern, strin
 // unknownEventWords says that name is not an event, and which events are.
 func unknownEventWords(name string) string {
 	kinds, _ := catalogue()
-	var names []string
+	names := make([]string, 0, len(kinds))
 	for _, k := range kinds {
 		names = append(names, k.Name)
 	}
@@ -603,7 +603,7 @@ func endedWaitWords(names []string, filters map[string][]string, wakeOn string) 
 // The wait on the agent's record, and its words.
 
 func waitPatterns(w *wire.EventWait) []waitPattern {
-	var out []waitPattern
+	out := make([]waitPattern, 0, len(w.Patterns))
 	for _, p := range w.Patterns {
 		out = append(out, patternOf(p))
 	}
@@ -864,7 +864,7 @@ func (d *Daemon) waitStatus(a *wire.Agent) *wire.WaitStatus {
 	if w == nil || w.Ending != nil {
 		// A block on agents reads the same, and goes when the person prompts.
 		if isOpenBlock(a.Report) && a.Report.Block != nil && len(a.Report.Block.Waits) > 0 {
-			var names []string
+			names := make([]string, 0, len(a.Report.Block.Waits))
 			for _, w := range a.Report.Block.Waits {
 				names = append(names, "\u201C"+d.waitName(w)+"\u201D")
 			}

@@ -21,7 +21,7 @@ import (
 )
 
 func lifecycleNames(cs []lifecycleChange) []string {
-	var out []string
+	out := make([]string, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, c.name+" "+c.machine+" "+c.change)
 	}

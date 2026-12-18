@@ -196,8 +196,8 @@ func searchPathsContext(ctx context.Context) []string {
 		dirs = slices.Clone(shellPath.dirs)
 	}
 	shellPath.Unlock()
-	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local/bin"), filepath.Join(home, ".grok/bin"),
-		filepath.Join(home, ".bun/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin")
+	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, ".grok", "bin"),
+		filepath.Join(home, ".bun", "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	seen := map[string]bool{}
 	var out []string
 	for _, d := range dirs {

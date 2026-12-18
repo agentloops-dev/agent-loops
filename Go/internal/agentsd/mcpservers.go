@@ -166,7 +166,7 @@ func mcpFileEntryServer(entry *mcpEntry, e mcpFileServer) string {
 
 // mcpEnvVars is the env map as variables, sorted by name. It is never nil.
 func mcpEnvVars(m map[string]string) []sdk.EnvVariable {
-	env := []sdk.EnvVariable{}
+	env := make([]sdk.EnvVariable, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		env = append(env, sdk.EnvVariable{Name: k, Value: m[k]})
 	}
@@ -175,7 +175,7 @@ func mcpEnvVars(m map[string]string) []sdk.EnvVariable {
 
 // mcpHTTPHeaders is the headers map as headers, sorted by name. It is never nil.
 func mcpHTTPHeaders(m map[string]string) []sdk.HttpHeader {
-	headers := []sdk.HttpHeader{}
+	headers := make([]sdk.HttpHeader, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		headers = append(headers, sdk.HttpHeader{Name: k, Value: m[k]})
 	}

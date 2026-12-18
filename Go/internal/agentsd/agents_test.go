@@ -237,7 +237,7 @@ func TestLinkLabelsHaveARoomOfTheirOwn(t *testing.T) {
 		err.(*Error).Message != "A session can have at most five labels, apart from links (#12, P#12) and merged, closed or archived. It has lane, a, b, c, d." {
 		t.Fatal(err)
 	}
-	var many []string
+	many := make([]string, 0, linkLabelCount)
 	for i := range linkLabelCount {
 		many = append(many, fmt.Sprintf("#%d", 100+i))
 	}

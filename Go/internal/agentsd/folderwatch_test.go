@@ -183,7 +183,7 @@ func TestWhatAFolderWatchLeavesOut(t *testing.T) {
 		".git/objects": true, ".git/logs": true, ".git/refs/remotes": true,
 		".agents/worktrees": true, ".agents/workflows": false, "node_modules": true, "src": false,
 	} {
-		if got := skipWatched("/p", filepath.Join("/p", rel), filepath.Base(rel)); got != skipped {
+		if got := skipWatched("/p", "/p/"+rel, filepath.Base(rel)); got != skipped {
 			t.Errorf("%s: skipped %v", rel, got)
 		}
 	}

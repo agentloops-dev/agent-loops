@@ -168,7 +168,7 @@ func settingsSummary(s wire.WorkflowSettings) string {
 	if s.Effort != nil {
 		clauses = append(clauses, "at "+*s.Effort+" effort")
 	}
-	var ids []string
+	ids := make([]string, 0, len(s.Options))
 	for id := range s.Options {
 		ids = append(ids, id)
 	}

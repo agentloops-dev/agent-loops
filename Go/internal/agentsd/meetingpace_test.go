@@ -178,7 +178,7 @@ func endedMeetingWithActions(t *testing.T, d *Daemon, c *conn, clock *testClock,
 	}})
 	c.call(t, 4, "meetings/setState", map[string]any{"meetingID": meeting.ID, "state": "ended"})
 	c.drain() // the test reads the records, not the notifications
-	var items []wire.MeetingActionItem
+	items := make([]wire.MeetingActionItem, 0, n)
 	for i := range n {
 		item, err := d.meetings().SetActionItem(meeting.ID, wire.MeetingActionItem{
 			ID: store.NewUUID(), Text: fmt.Sprintf("Action %d", i), Quote: "Quote", SegmentSeqs: []int64{1},

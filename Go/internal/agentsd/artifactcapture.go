@@ -456,7 +456,8 @@ func (d *Daemon) askDocument(ctx context.Context, ask wire.ArtifactDocumentAsk) 
 	if err != nil {
 		return state, err
 	}
-	return state, json.Unmarshal(raw, &state)
+	err = json.Unmarshal(raw, &state)
+	return state, err
 }
 
 func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) error {

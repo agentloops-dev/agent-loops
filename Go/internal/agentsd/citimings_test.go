@@ -51,7 +51,7 @@ func ciFakeGitHub(t *testing.T, now time.Time) (*httptest.Server, *atomic.Int32)
 			at(-20*24*time.Hour), at(-20*24*time.Hour))
 	})
 	jobs := func(made time.Duration, attempts ...int) string {
-		var out []string
+		out := make([]string, 0, len(attempts))
 		for _, n := range attempts {
 			base := made + time.Duration(n-1)*time.Hour
 			conclusion := "success"
