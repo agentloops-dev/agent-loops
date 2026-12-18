@@ -211,6 +211,8 @@ Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
+Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
+Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/githubmcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/githubmcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/githubmcp/events.go
