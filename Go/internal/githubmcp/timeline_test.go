@@ -190,7 +190,7 @@ func TestTimelineFirstLeavesTheRest(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if ids, ok := req.Variables["ids"].([]any); ok {
-			var nodes []string
+			nodes := make([]string, 0, len(ids))
 			for _, id := range ids {
 				batches = append(batches, id.(string))
 				nodes = append(nodes, `{"number":`+id.(string)[1:]+`}`)
@@ -231,7 +231,7 @@ func TestTimelineReadsNoKeptEpic(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if ids, ok := req.Variables["ids"].([]any); ok {
-			var nodes []string
+			nodes := make([]string, 0, len(ids))
 			for _, id := range ids {
 				read = append(read, id.(string))
 				nodes = append(nodes, `{"number":`+id.(string)[1:]+`}`)

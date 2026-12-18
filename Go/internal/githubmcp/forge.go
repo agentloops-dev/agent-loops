@@ -292,7 +292,7 @@ type gqlItem struct {
 const priorityField = "Priority"
 
 // priority returns the normalized level, original name, and whether the repository has a field.
-func (n gqlItem) priority() (p, name string, has bool) {
+func (n *gqlItem) priority() (p, name string, has bool) {
 	if n.FieldRepo != nil {
 		for _, f := range n.FieldRepo.IssueFields.Nodes {
 			has = has || strings.EqualFold(f.Name, priorityField)
@@ -316,7 +316,7 @@ func (n gqlItem) priority() (p, name string, has bool) {
 	return "", "", has
 }
 
-func (n gqlItem) item() Item {
+func (n *gqlItem) item() Item {
 	i := Item{Repo: n.Repository.NameWithOwner, Number: n.Number, PR: n.Typename == "PullRequest",
 		State: strings.ToLower(n.IssueState + n.PullState), Title: n.Title, URL: n.URL, Author: n.Author.login(), AuthorAvatar: n.Author.avatar(), UpdatedAt: n.UpdatedAt,
 		CreatedAt: n.CreatedAt, ClosedAt: n.ClosedAt,
@@ -381,6 +381,8 @@ func stateReasonOf(reason string) string {
 }
 
 // SearchQuery is GitHub search's words for repos and f, the last updated first.
+//
+//nolint:gocritic // Keep the exported query builder callable with a filter literal.
 func SearchQuery(repos []string, f SearchFilter) string {
 	words := []string{"is:issue"}
 	if f.PRs {
@@ -425,16 +427,18 @@ func SearchQuery(repos []string, f SearchFilter) string {
 
 // Search is one page of the issues or pull requests of repos, at most first (1 to 100), after
 // the cursor after ("" for the first page).
+//
+//nolint:gocritic // The forge interface accepts a value.
 func (g *RealGitHub) Search(ctx context.Context, repos []string, f SearchFilter, after string, first int) (SearchPage, error) {
 	if f.Sort == SortPriority {
-		return g.prioritySearch(ctx, repos, f, after, first)
+		return g.prioritySearch(ctx, repos, &f, after, first)
 	}
 	if len(repos) == 0 {
 		return SearchPage{Items: []Item{}, Cursors: []string{}}, nil
 	}
 	// GitHub's own list has no 1,000-result cap (#6637). A cursor of search, from before, goes on in search.
-	if rest, ok := strings.CutPrefix(after, listCursorPrefix); ok || after == "" && readsPlainList(repos, f) {
-		return g.listPage(ctx, repos[0], f, rest, first)
+	if rest, ok := strings.CutPrefix(after, listCursorPrefix); ok || after == "" && readsPlainList(repos, &f) {
+		return g.listPage(ctx, repos[0], &f, rest, first)
 	}
 	vars := map[string]any{"q": SearchQuery(repos, f), "first": max(1, min(first, perPage))}
 	if after != "" {
@@ -457,7 +461,8 @@ func (g *RealGitHub) Search(ctx context.Context, repos []string, f SearchFilter,
 		return SearchPage{}, err
 	}
 	p := SearchPage{Items: []Item{}, Cursors: []string{}, Total: &data.Search.IssueCount}
-	for _, e := range data.Search.Edges {
+	for i := range data.Search.Edges {
+		e := &data.Search.Edges[i]
 		// A search for issues can find nothing else, but a node it cannot read is empty.
 		if n := e.Node; n.Number > 0 && n.Repository.NameWithOwner != "" {
 			p.Items = append(p.Items, n.item())
@@ -595,8 +600,9 @@ func issueEventsOf(nodes []gqlEvent) []Event {
 
 // checksOf is a head commit's check runs and statuses, never nil.
 func checksOf(items []checkItem) []Check {
-	out := []Check{}
-	for _, c := range items {
+	out := make([]Check, 0, len(items))
+	for i := range items {
+		c := &items[i]
 		name, link := c.Name, c.DetailsURL
 		if c.Typename == "StatusContext" {
 			name, link = c.Context, c.TargetURL
@@ -694,7 +700,8 @@ func (g *RealGitHub) Plan(ctx context.Context, repo string, number int) (Plan, e
 	if p.Epic.Repo == "" {
 		p.Epic.Repo = repo
 	}
-	for _, c := range n.SubIssues.Nodes {
+	for i := range n.SubIssues.Nodes {
+		c := &n.SubIssues.Nodes[i]
 		if c.Number < 1 || c.Repository.NameWithOwner == "" {
 			continue
 		}
@@ -814,7 +821,7 @@ type gqlLinked struct {
 }
 
 // linked is n as a sub-issue or a closing pull request; a node the token cannot read is empty.
-func (n gqlLinked) linked(pr bool) (Linked, bool) {
+func (n *gqlLinked) linked(pr bool) (Linked, bool) {
 	if n.Number < 1 || n.Repository.NameWithOwner == "" {
 		return Linked{}, false
 	}

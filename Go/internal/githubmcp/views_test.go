@@ -689,7 +689,7 @@ func TestADiffIsEachFilesHunks(t *testing.T) {
 	if len(hunks) != 1 || h["oldStart"] != 4.0 || h["newStart"] != 4.0 || len(lines) != 4 {
 		t.Fatalf("hunk: %v", h)
 	}
-	kinds := []string{}
+	kinds := make([]string, 0, len(lines))
 	for _, l := range lines {
 		kinds = append(kinds, l.(map[string]any)["kind"].(string))
 	}
