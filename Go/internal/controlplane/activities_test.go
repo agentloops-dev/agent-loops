@@ -19,7 +19,7 @@ const (
 	activityToken = "b1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90" //nolint:gosec // not a credential
 )
 
-func activityState(t *testing.T, push apns.Push) turnActivityState {
+func activityState(t *testing.T, push *apns.Push) turnActivityState {
 	t.Helper()
 	if push.Activity == nil {
 		t.Fatal("not a Live Activity push")
@@ -64,15 +64,15 @@ func TestATurnUpdatesItsLiveActivityByPush(t *testing.T) {
 			t.Fatal("words in the clear:", body)
 		}
 	}
-	if s := activityState(t, sent[0]); s.Phase != "approval" || s.StartedAt != 800000000 || s.EndedAt != nil ||
+	if s := activityState(t, &sent[0]); s.Phase != "approval" || s.StartedAt != 800000000 || s.EndedAt != nil ||
 		!sent[0].Activity.Urgent || sent[0].Activity.End {
 		t.Fatal(s, sent[0].Activity)
 	}
-	if s := activityState(t, sent[1]); s.Phase != "working" || sent[1].Activity.Urgent {
+	if s := activityState(t, &sent[1]); s.Phase != "working" || sent[1].Activity.Urgent {
 		t.Fatal(s)
 	}
 	end := sent[2].Activity
-	if s := activityState(t, sent[2]); s.Phase != "done" || s.EndedAt == nil || *s.EndedAt != 800000300 || !end.End ||
+	if s := activityState(t, &sent[2]); s.Phase != "done" || s.EndedAt == nil || *s.EndedAt != 800000300 || !end.End ||
 		end.Dismiss.Sub(end.Timestamp) != keptAfterEnd || end.Urgent {
 		t.Fatal(s, end)
 	}
@@ -172,23 +172,23 @@ func TestOneLiveActivitySpeaksForEveryTurn(t *testing.T) {
 		}
 	}
 	// Both work: the newest is shown, the other counted, the timer from the oldest.
-	if s := activityState(t, sent[0]); s.Phase != "working" || s.AgentID != other || s.OthersWorking != 1 ||
+	if s := activityState(t, &sent[0]); s.Phase != "working" || s.AgentID != other || s.OthersWorking != 1 ||
 		s.OthersAsking != 0 || s.StartedAt != 800000000 || sent[0].Activity.Urgent || sent[0].Activity.End {
 		t.Fatal(s, sent[0].Activity)
 	}
 	// The older one asks: it is shown, urgently.
-	if s := activityState(t, sent[1]); s.Phase != "approval" || s.AgentID != activityAgent || s.OthersWorking != 1 ||
+	if s := activityState(t, &sent[1]); s.Phase != "approval" || s.AgentID != activityAgent || s.OthersWorking != 1 ||
 		!sent[1].Activity.Urgent {
 		t.Fatal(s)
 	}
 	// It ends while the other works: it leaves, and the activity goes on.
-	if s := activityState(t, sent[2]); s.Phase != "working" || s.AgentID != other || s.OthersWorking != 0 ||
+	if s := activityState(t, &sent[2]); s.Phase != "working" || s.AgentID != other || s.OthersWorking != 0 ||
 		s.StartedAt != 800000100 || s.EndedAt != nil || sent[2].Activity.End {
 		t.Fatal(s, sent[2].Activity)
 	}
 	// The last one ends it, with its own end.
 	end := sent[3].Activity
-	if s := activityState(t, sent[3]); s.Phase != "failed" || s.AgentID != other || s.EndedAt == nil ||
+	if s := activityState(t, &sent[3]); s.Phase != "failed" || s.AgentID != other || s.EndedAt == nil ||
 		*s.EndedAt != 800000400 || !end.End {
 		t.Fatal(s, end)
 	}
@@ -294,10 +294,10 @@ func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
 	if len(sent) != 2 {
 		t.Fatal("six moves made", len(sent), "pushes, not two")
 	}
-	if s := activityState(t, sent[0]); s.Phase != "working" || sent[0].Activity.Urgent {
+	if s := activityState(t, &sent[0]); s.Phase != "working" || sent[0].Activity.Urgent {
 		t.Fatal(s, sent[0].Activity)
 	}
-	if s := activityState(t, sent[1]); s.Phase != "question" || !sent[1].Activity.Urgent {
+	if s := activityState(t, &sent[1]); s.Phase != "question" || !sent[1].Activity.Urgent {
 		t.Fatal(s, sent[1].Activity)
 	}
 
@@ -315,10 +315,10 @@ func TestALiveActivityGetsOneUpdateInEachInterval(t *testing.T) {
 	if len(sent) != 4 {
 		t.Fatal("an update went after the end:", len(sent))
 	}
-	if s := activityState(t, sent[2]); s.Phase != "working" || sent[2].Activity.Urgent {
+	if s := activityState(t, &sent[2]); s.Phase != "working" || sent[2].Activity.Urgent {
 		t.Fatal(s, sent[2].Activity)
 	}
-	if end := sent[3].Activity; !end.End || end.Urgent || activityState(t, sent[3]).Phase != "done" {
+	if end := sent[3].Activity; !end.End || end.Urgent || activityState(t, &sent[3]).Phase != "done" {
 		t.Fatal(end)
 	}
 }

@@ -46,8 +46,8 @@ type link struct {
 	redial func(ctx context.Context, o *options) (*controllink.Session, error)
 }
 
-func newLink(s *controllink.Session, o options) *link {
-	return &link{s: s, o: o, redial: dialLink}
+func newLink(s *controllink.Session, o *options) *link {
+	return &link{s: s, o: *o, redial: dialLink}
 }
 
 func (l *link) session() *controllink.Session {
@@ -116,7 +116,7 @@ func hostOffline(err error) bool {
 // waitHost reports what this terminal shows until the session's host answers, with the
 // backoff, while ctx lasts: its entries come here again. It says the last error when ctx
 // ends first.
-func waitHost(ctx context.Context, c caller, host string, report wire.PresenceReport) error {
+func waitHost(ctx context.Context, c caller, host string, report *wire.PresenceReport) error {
 	pause := relinkFirst
 	for {
 		_, err := c.Call(ctx, host, "presence/report", report)

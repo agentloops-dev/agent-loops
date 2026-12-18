@@ -224,7 +224,9 @@ func formRequest(t *testing.T, d *Daemon, c *conn, root string) wire.UUID {
 }
 
 func isNeed(d *Daemon, id wire.UUID) bool {
-	for _, n := range d.attentionPending().Needs {
+	list := d.attentionPending().Needs
+	for i := range list {
+		n := &list[i]
 		if n.ID.Elicitation != nil && *n.ID.Elicitation == id {
 			return true
 		}

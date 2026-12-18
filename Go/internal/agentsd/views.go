@@ -605,7 +605,9 @@ func (d *Daemon) viewIsOfServer(r wire.ViewCallRequest, folder, name string) boo
 		}
 	}
 	// Or a server's list view, shown without a pin (#2032).
-	for _, v := range d.serverViews(folder, f) {
+	items := d.serverViews(folder, f)
+	for i := range items {
+		v := &items[i]
 		own = own || v.View.Server == name
 	}
 	return own
@@ -716,7 +718,7 @@ func (d *Daemon) takeViewContext(agentID wire.UUID) string {
 		keys = append(keys, string(k))
 	}
 	sort.Strings(keys)
-	var out []string
+	out := make([]string, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, kept[wire.UUID(k)])
 	}

@@ -102,6 +102,8 @@ func docsSearchWords(query string, found wire.DocsSearch) string {
 				why = *s.Message
 			}
 			notes = append(notes, s.Name+" failed: "+why)
+		case wire.DocsSourceStateRead:
+			// Nothing to do for these.
 		}
 	}
 	if len(notes) > 0 {

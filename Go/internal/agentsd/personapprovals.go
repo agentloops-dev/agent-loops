@@ -60,7 +60,9 @@ func (d *Daemon) signPersonApproval(kind, digest, name string) (wire.PersonAppro
 	if name != "" {
 		a.Name = &name
 	}
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID == me && m.Name != "" {
 			n := m.Name
 			a.HostName = &n
@@ -264,7 +266,9 @@ func (d *Daemon) adoptSharedMCPAll() {
 		return
 	}
 	changed := false
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		if d.adoptSharedMCPFolder(store.FolderPath(p.Folder.Folder)) {
 			changed = true
 		}

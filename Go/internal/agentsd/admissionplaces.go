@@ -71,7 +71,9 @@ func (d *Daemon) pendingStartWaitWords(answer sessionadmission.Answer, id wire.U
 func (d *Daemon) myPendingStarts(caller *wire.Agent) []string {
 	answers := map[string]sessionadmission.Answer{}
 	var lines []string
-	for _, start := range d.admissionPendingStarts() {
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
 		if start.Starter == nil || !d.startedBelow(*start.Starter, caller.ID) {
 			continue
 		}

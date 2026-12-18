@@ -144,8 +144,9 @@ func TestTheHourlySweepAppliesLateBounds(t *testing.T) {
 	fresh := transfer(d.outgoingFolder(), "fresh", time.Now())
 	d.sweepHourly()
 	d.workflowMu.Lock()
-	var left []string
-	for _, r := range d.recordsLocked().Runs {
+	runs := d.recordsLocked().Runs
+	left := make([]string, 0, len(runs))
+	for _, r := range runs {
 		left = append(left, r.WorkflowID)
 	}
 	d.workflowMu.Unlock()

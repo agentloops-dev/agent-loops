@@ -54,7 +54,7 @@ func TestARuntimeAssessedFromTheRecord(t *testing.T) {
 	m.tool(3, "lease_resource", map[string]any{"name": "assess-x", "minutes": 5})
 	m.tool(4, "list_resources", map[string]any{})
 	m.tool(5, "release_resource", map[string]any{"name": "assess-x"})
-	var steps []string
+	steps := make([]string, 0, len(assessSteps))
 	for _, s := range assessSteps {
 		steps = append(steps, "| "+s.id+" | passed |")
 	}

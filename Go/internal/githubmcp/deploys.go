@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 )
 
@@ -41,7 +42,7 @@ type WaitingDeploy struct {
 }
 
 // EnvironmentIDs is what an answer names.
-func (w WaitingDeploy) EnvironmentIDs() []int64 {
+func (w *WaitingDeploy) EnvironmentIDs() []int64 {
 	ids := make([]int64, len(w.Environments))
 	for i, e := range w.Environments {
 		ids[i] = e.ID
@@ -50,7 +51,7 @@ func (w WaitingDeploy) EnvironmentIDs() []int64 {
 }
 
 // EnvironmentNames is the environments, as "production" or "staging, production".
-func (w WaitingDeploy) EnvironmentNames() string {
+func (w *WaitingDeploy) EnvironmentNames() string {
 	names := make([]string, len(w.Environments))
 	for i, e := range w.Environments {
 		names[i] = e.Name
@@ -59,19 +60,19 @@ func (w WaitingDeploy) EnvironmentNames() string {
 }
 
 // key tells one wait from the next of the same run: an attempt, then the environments.
-func (w WaitingDeploy) key() string {
+func (w *WaitingDeploy) key() string {
 	if w.Approval != nil {
 		return fmt.Sprintf("deployment:%d", w.Approval.Deployment.ID)
 	}
 	ids := make([]string, len(w.Environments))
 	for i, e := range w.Environments {
-		ids[i] = fmt.Sprint(e.ID)
+		ids[i] = strconv.FormatInt(e.ID, 10)
 	}
 	return fmt.Sprintf("%d:%d:%s", w.Run.Run.ID, w.Run.Run.Attempt, strings.Join(ids, ","))
 }
 
 // data is deploy.waiting's payload.
-func (w WaitingDeploy) data() map[string]any {
+func (w *WaitingDeploy) data() map[string]any {
 	envs := make([]any, len(w.Environments))
 	for i, e := range w.Environments {
 		envs[i] = map[string]any{"id": e.ID, "name": e.Name, "url": e.URL}
@@ -122,7 +123,8 @@ func (g *RealGitHub) WaitingDeploys(ctx context.Context, repo, workflow, branch 
 		return nil, err
 	}
 	var out []WaitingDeploy
-	for _, r := range page.Runs {
+	for i := range page.Runs {
+		r := &page.Runs[i]
 		if r.Status != "waiting" || (workflow != "" && path.Base(r.Path) != workflow) || (branch != "" && r.HeadBranch != branch) {
 			continue
 		}

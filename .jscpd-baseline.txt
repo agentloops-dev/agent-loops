@@ -208,6 +208,9 @@ Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/githubmcp/github.go
 Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/githubmcp/github.go
 Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
+Go/internal/bitbucketmcp/bitbucket.go <-> Go/internal/gitlabmcp/gitlab.go
+Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
+Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
 Go/internal/bitbucketmcp/events.go <-> Go/internal/forgejomcp/events.go
@@ -271,6 +274,8 @@ Go/internal/emailmcp/tools.go <-> Go/internal/slackmcp/tools.go
 Go/internal/emailmcp/tools.go <-> Go/internal/whatsappmcp/tools.go
 Go/internal/forgejomcp/events.go <-> Go/internal/gitlabmcp/events.go
 Go/internal/forgejomcp/forgejo.go <-> Go/internal/githubmcp/github.go
+Go/internal/forgejomcp/forgejo.go <-> Go/internal/githubmcp/github.go
+Go/internal/forgejomcp/forgejo.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/forgejomcp/forgejo.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/forgejomcp/releases.go <-> Go/internal/githubmcp/releases.go
 Go/internal/forgejomcp/rest.go <-> Go/internal/gitlabmcp/rest.go
@@ -278,6 +283,7 @@ Go/internal/forgejomcp/rest.go <-> Go/internal/gitlabmcp/rest.go
 Go/internal/forgejomcp/rest.go <-> Go/internal/gitlabmcp/rest.go
 Go/internal/forgejomcp/schema.go <-> Go/internal/githubmcp/schema.go
 Go/internal/forgejomcp/schema.go <-> Go/internal/githubmcp/schema.go
+Go/internal/forgejomcp/schema.go <-> Go/internal/gitlabmcp/schema.go
 Go/internal/forgejomcp/setup.go <-> Go/internal/gitlabmcp/setup.go
 Go/internal/forgejomcp/setup.go <-> Go/internal/gitlabmcp/setup.go
 Go/internal/forgejomcp/tools.go <-> Go/internal/forgejomcp/tools.go
@@ -288,6 +294,8 @@ Go/internal/githubmcp/coderabbit.go <-> Go/internal/githubmcp/prreviewed.go
 Go/internal/githubmcp/coderabbit.go <-> Go/internal/githubmcp/prreviewed.go
 Go/internal/githubmcp/coderabbit.go <-> Go/internal/githubmcp/rest.go
 Go/internal/githubmcp/events.go <-> Go/internal/gitlabmcp/events.go
+Go/internal/githubmcp/github.go <-> Go/internal/gitlabmcp/gitlab.go
+Go/internal/githubmcp/github.go <-> Go/internal/gitlabmcp/gitlab.go
 Go/internal/githubmcp/pages.go <-> Go/internal/gitlabmcp/pages.go
 Go/internal/githubmcp/prreviewed.go <-> Go/internal/githubmcp/rest.go
 Go/internal/githubmcp/rest.go <-> Go/internal/githubmcp/rest.go

@@ -395,7 +395,9 @@ func (d *Daemon) busSubscriptions() []wire.BusSubscription {
 
 // busSubscriptionsOfWaits calls add for each pattern with no `where` of the open waits.
 func (d *Daemon) busSubscriptionsOfWaits(add func(id, name string, f busFilter)) {
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for j := range list {
+		a := &list[j]
 		w := a.EventWait
 		if w == nil || w.Ending != nil {
 			continue

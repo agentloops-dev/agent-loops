@@ -3,6 +3,7 @@ package forgejomcp
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -126,7 +127,7 @@ func addViews(server *mcp.Server, f *RealForgejo, repoOf func(context.Context, s
 				return nil, err
 			}
 			if in.Number < 1 {
-				return nil, fmt.Errorf("issue number must be positive")
+				return nil, errors.New("issue number must be positive")
 			}
 			var i issueJSON
 			if err := f.get(ctx, fmt.Sprintf("%s/issues/%d", repoPath(repo), in.Number), false, &i); err != nil {

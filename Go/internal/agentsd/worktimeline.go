@@ -462,7 +462,8 @@ func timelineHistory(epics []timelineEpic) ([]lineage.Span, []time.Time) {
 		if e.held {
 			continue
 		}
-		for _, k := range e.wire.Children {
+		for i := range e.wire.Children {
+			k := &e.wire.Children[i]
 			if k.ClosedAt != nil {
 				closes = append(closes, k.ClosedAt.Time())
 			}

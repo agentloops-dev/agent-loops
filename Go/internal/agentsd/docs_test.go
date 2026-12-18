@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -103,7 +104,7 @@ func TestDocsListSearchAndRead(t *testing.T) {
 
 	var list wire.DocsList
 	mustUnmarshal(t, c.call(t, 2, "docs/list", wire.DocsListRequest{}), &list)
-	var refs []string
+	refs := make([]string, 0, len(list.Docs))
 	for _, doc := range list.Docs {
 		refs = append(refs, doc.Ref+" "+doc.Title)
 	}
@@ -243,7 +244,7 @@ func TestDocsWindow(t *testing.T) {
 
 	var many []string
 	for i := 1; i <= docsReadLines+10; i++ {
-		many = append(many, fmt.Sprint(i))
+		many = append(many, strconv.Itoa(i))
 	}
 	r, _ := docsWindow(wire.Doc{}, strings.Join(many, "\n")+"\n", 1, 0)
 	if r.To != docsReadLines || r.Next == nil || *r.Next != docsReadLines+1 || r.Lines != docsReadLines+10 {
@@ -363,7 +364,7 @@ func TestDocsSearchEachReadsEveryFileOnce(t *testing.T) {
 	if len(got.Results) != 0 || len(got.Each) != 3 {
 		t.Fatalf("each: %+v", got)
 	}
-	var words []string
+	words := make([]string, 0, len(got.Each))
 	for _, e := range got.Each {
 		var paths []string
 		for _, r := range e.Results {

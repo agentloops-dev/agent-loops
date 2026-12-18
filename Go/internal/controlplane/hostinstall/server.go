@@ -84,7 +84,7 @@ type installer struct{ ssh sshCommand }
 
 // probe is ServerInstaller.probe. ssh itself failing (255), or nothing at all coming
 // back, is said from ssh's own words (#514).
-func (i installer) probe(ctx context.Context) (*facts, error) {
+func (i *installer) probe(ctx context.Context) (*facts, error) {
 	out, err := i.run(ctx, probeScript)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func binaryName(sha string) string {
 // install is ServerInstaller.install: stream binary to bin/agentsd-<sha>. A mismatched
 // checksum is an install that failed; on a first install nothing is left, on an update
 // the old one is untouched.
-func (i installer) install(ctx context.Context, binary, sha string, firstInstall bool) error {
+func (i *installer) install(ctx context.Context, binary, sha string, firstInstall bool) error {
 	name := binaryName(sha)
 	script := `set -e; umask 077; d="$HOME/.agents-server"; mkdir -p "$d/bin" "$d/root"; ` +
 		`chmod 700 "$d" "$d/bin" "$d/root"; ` +
@@ -209,7 +209,7 @@ func (i installer) install(ctx context.Context, binary, sha string, firstInstall
 
 // installServer is ServerInstaller.installServer: an MCP server Agents ships (#700) at
 // bin/<name>, beside agentsd. A copy with this checksum is left as it is.
-func (i installer) installServer(ctx context.Context, name, binary, sha string) error {
+func (i *installer) installServer(ctx context.Context, name, binary, sha string) error {
 	target := "$HOME/.agents-server/bin/" + name
 	present, err := i.run(ctx, `sha256sum "`+target+`" 2>/dev/null | cut -d' ' -f1`)
 	if err != nil {
@@ -234,7 +234,7 @@ func (i installer) installServer(ctx context.Context, name, binary, sha string) 
 
 // swapCurrent is ServerInstaller.swapCurrent: point current at an installed binary and
 // record which it is. Last, so a failure before it leaves the old one running.
-func (i installer) swapCurrent(ctx context.Context, sha, version, installedBy string) error {
+func (i *installer) swapCurrent(ctx context.Context, sha, version, installedBy string) error {
 	record := installRecord{Version: version, SHA256: sha, InstalledAt: time.Now().UTC().Format("2006-01-02T15:04:05Z"),
 		InstalledBy: installedBy}
 	data, err := json.Marshal(record)
@@ -253,7 +253,7 @@ func (i installer) swapCurrent(ctx context.Context, sha, version, installedBy st
 // workspace whose container is made again at each start keeps the lock in its home, and
 // in the new container that pid can be another process, such as the sshd of this very
 // connection.
-func (i installer) leaveJoinCode(ctx context.Context, code string) error {
+func (i *installer) leaveJoinCode(ctx context.Context, code string) error {
 	return i.check(ctx, `umask 077; d="$HOME/.agents-server/root"; mkdir -p "$d"; `+stopScript+
 		`rm -f "$d/control-host.json"; printf %s `+quote(code)+` > "$d/control-join-code"`)
 }
@@ -268,13 +268,13 @@ const stopScript = `if [ -f "$d/daemon.lock" ]; then p=$(cat "$d/daemon.lock" 2>
 
 // stopRunning stops the host running on the server, for an update (#1766): its root and
 // membership stay, so the one started next is the same host.
-func (i installer) stopRunning(ctx context.Context) error {
+func (i *installer) stopRunning(ctx context.Context) error {
 	return i.check(ctx, `d="$HOME/.agents-server/root"; `+stopScript+`true`)
 }
 
 // isHost is whether the server's root holds this host's membership (#1766): an update
 // goes to no other server.
-func (i installer) isHost(ctx context.Context, host, name string) error {
+func (i *installer) isHost(ctx context.Context, host, name string) error {
 	out, err := i.run(ctx, `cat "$HOME/.agents-server/root/control-host.json" 2>/dev/null || true`)
 	if err != nil {
 		return err
@@ -292,19 +292,19 @@ func (i installer) isHost(ctx context.Context, host, name string) error {
 }
 
 // startDaemon is ServerInstaller.startDaemon: the server's daemon, in the background.
-func (i installer) startDaemon(ctx context.Context, extra ...string) error {
-	tail := ""
+func (i *installer) startDaemon(ctx context.Context, extra ...string) error {
+	var tail strings.Builder
 	for _, e := range extra {
-		tail += " " + quote(e)
+		tail.WriteString(" " + quote(e))
 	}
-	return i.check(ctx, `"$HOME/.agents-server/bin/current" --root "$HOME/.agents-server/root" --serve --detach`+tail)
+	return i.check(ctx, `"$HOME/.agents-server/bin/current" --root "$HOME/.agents-server/root" --serve --detach`+tail.String())
 }
 
-func (i installer) run(ctx context.Context, script string) (output, error) {
+func (i *installer) run(ctx context.Context, script string) (output, error) {
 	return i.ssh.run(ctx, i.ssh.runArguments(script), "")
 }
 
-func (i installer) check(ctx context.Context, script string) error {
+func (i *installer) check(ctx context.Context, script string) error {
 	out, err := i.run(ctx, script)
 	if err != nil {
 		return err
@@ -384,7 +384,7 @@ func shippedFor(arch, folder string) []struct{ name, file, sha256 string } {
 // fetchHostKey is HostKeyCheck.fetch: connect only far enough to be shown the key, into
 // a file in folder, and read its SHA-256 fingerprint. The connection fails at
 // authentication; what matters is that the key was written down first.
-func fetchHostKey(ctx context.Context, ssh sshCommand, folder string) (file, fingerprint string, err error) {
+func fetchHostKey(ctx context.Context, ssh *sshCommand, folder string) (file, fingerprint string, err error) {
 	// store-bounds: not a store: a host key in the install's temporary folder
 	f, err := os.CreateTemp(folder, "hostkey-")
 	if err != nil {

@@ -230,7 +230,9 @@ func (d *Daemon) kickFileWatches() {
 		d.fileMu.Lock()
 		d.fileKicked = false
 		d.fileMu.Unlock()
-		for _, p := range d.folders(false) {
+		list := d.folders(false)
+		for i := range list {
+			p := &list[i]
 			if p.Folder.ArchivedAt == nil {
 				d.followFileGlobs(store.FolderPath(p.Folder.Folder))
 			}

@@ -295,6 +295,8 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 			return carriedError("The group page options are not valid.")
 		}
 		return carriedResult(connection.GroupPage(request.Call, workspace, deref(options.Cursor)))
+	case "image":
+		return carriedImage(connection, request.Options)
 	case "start":
 		return carriedResult(connection.Start(workspace))
 	case "stop":
@@ -345,6 +347,15 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 	return carriedError("No provider call is called " + request.Call + ".")
 }
 
+// carriedImage is one step of a tested machine image (#9619), its arguments in options.
+func carriedImage(connection *providers.Connection, options json.RawMessage) wire.ProviderCarried {
+	var args providers.ImageArgs
+	if len(options) == 0 || json.Unmarshal(options, &args) != nil {
+		return carriedError("The image step's arguments are not valid.")
+	}
+	return carriedResult(connection.Image(&args))
+}
+
 // connection is the provider's server as record says, made again when the record
 // changed. With the secrets an add or an update checks with, a new one that is not kept: true.
 func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byte, checking map[string]string) (*providers.Connection, bool, error) {
@@ -360,7 +371,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 				values[k] = v
 			}
 		}
-		made, err := providers.NewConnection(record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
+		made, err := providers.NewConnection(&record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
 		return made, true, err
 	}
 	c.mu.Lock()
@@ -374,7 +385,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 	if held != nil {
 		held.connection.End()
 	}
-	made, err := providers.NewConnection(record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
+	made, err := providers.NewConnection(&record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
 		providers.CommandProvider(), logf)
 	if err != nil {
 		return nil, false, err

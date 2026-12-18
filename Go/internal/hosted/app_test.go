@@ -1,6 +1,7 @@
 package hosted
 
 import (
+	"bytes"
 	"net/http"
 	"net/url"
 	"strings"
@@ -56,7 +57,7 @@ func TestTheAppGetsACodeForItsControlPlane(t *testing.T) {
 
 	// Signed in already: straight back to the app with a new code.
 	again := appCodeIn(t, func() *http.Response { r, _ := b.get("https://" + domain + "/app/connect"); return r }())
-	if again.URL != code.URL || string(again.Secret) == string(code.Secret) {
+	if again.URL != code.URL || bytes.Equal(again.Secret, code.Secret) {
 		t.Fatal("not a new code for the same control plane")
 	}
 

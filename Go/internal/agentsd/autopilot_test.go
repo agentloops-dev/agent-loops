@@ -198,7 +198,7 @@ func TestMainRedSince(t *testing.T) {
 	if _, red := mainRedSince(green, "ci.yml"); red {
 		t.Fatal("latest is green")
 	}
-	runs := []citimings.Run{ciRun("a", 100, "success", 1), ciRun("b", 200, "failure", 1), ciRun("c", 300, "cancelled", 1), ciRun("d", 400, "timed_out", 1)}
+	runs := append(make([]citimings.Run, 0, 7), ciRun("a", 100, "success", 1), ciRun("b", 200, "failure", 1), ciRun("c", 300, "cancelled", 1), ciRun("d", 400, "timed_out", 1))
 	runs = append(runs, citimings.Run{Ref: "e", Attempt: 1, Workflow: "ci.yml", Made: 500, Conclusion: "success"}, // a PR run
 		citimings.Run{Ref: "f", Attempt: 1, Workflow: "other.yml", Default: true, Made: 600, Conclusion: "success"})
 	since, red := mainRedSince(runs, "ci.yml")

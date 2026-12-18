@@ -394,7 +394,8 @@ func (d *Daemon) recoverNotices() {
 		turn := *a.ParentNotices.SentWith
 		entries, _, _ := d.Store.Transcript(a.ID, 0)
 		found, answered := false, false
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			if e.ID == turn {
 				found = true
 				continue

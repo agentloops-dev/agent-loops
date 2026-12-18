@@ -170,8 +170,10 @@ func (d *Daemon) reportLocked() *reportFile {
 				if day <= oldest {
 					continue
 				}
-				for _, row := range rows(d.report.Hours[hour]) {
-					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), row)
+				list := rows(d.report.Hours[hour])
+				for i := range list {
+					row := &list[i]
+					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), *row)
 				}
 				if seq := d.report.Unsent[hour]; seq > d.report.UnsentDays[day] {
 					d.report.UnsentDays[day] = seq
@@ -377,7 +379,7 @@ func (d *Daemon) rollupLocked() (wire.UsageRollup, map[string]int64, map[string]
 
 func reportPeriods(periods map[string]map[string]wire.UsageRollupRow, unsent map[string]int64) ([]wire.UsageRollupPeriod, map[string]int64) {
 	keys := slices.Sorted(maps.Keys(unsent))
-	out := []wire.UsageRollupPeriod{}
+	out := make([]wire.UsageRollupPeriod, 0, min(len(keys), reportMostHours))
 	sent := map[string]int64{}
 	for _, key := range keys[:min(len(keys), reportMostHours)] {
 		out = append(out, wire.UsageRollupPeriod{At: key, Rows: rows(periods[key])})

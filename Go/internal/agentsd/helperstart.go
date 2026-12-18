@@ -105,7 +105,7 @@ func (d *Daemon) unavailableRuntime(rt *runtimeDef) string {
 }
 
 func knownRuntimes() string {
-	var ids []string
+	ids := make([]string, 0, len(catalog))
 	for _, r := range catalog {
 		ids = append(ids, r.ID)
 	}
@@ -217,8 +217,8 @@ func (d *Daemon) helperLimitRefusalLocked(folder string, except wire.UUID) strin
 			return ""
 		}
 		var names []string
-		for _, a := range as {
-			names = append(names, quotedTitle(a.Title))
+		for i := range as {
+			names = append(names, quotedTitle(as[i].Title))
 		}
 		return " — " + strings.Join(names, ", ")
 	}
@@ -559,7 +559,9 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
 	position := waiting + 1
-	for i, q := range d.helperQueue(folder) {
+	list := d.helperQueue(folder)
+	for i := range list {
+		q := &list[i]
 		if q.ID == a.ID {
 			position = i + 1
 		}
@@ -794,8 +796,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 	}
 	switch a.State {
 	case wire.AgentStateQueued:
-		for i, q := range queue {
-			if q.ID == a.ID {
+		for i := range queue {
+			if queue[i].ID == a.ID {
 				return fmt.Sprintf("queued (position %d)", i+1)
 			}
 		}
@@ -814,6 +816,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 			why = " (" + strings.ToLower(s) + ")"
 		}
 		return "stopped" + why + said
+	case wire.AgentStateArchived:
+		// Nothing to do for these.
 	}
 	return "archived"
 }

@@ -152,7 +152,7 @@ func (p *plane) olderHost(machine string) *fakeHost {
 	return p.hostSaying(hello, nil)
 }
 
-func (p *plane) hostSaying(hello controllink.MachineHello, opened func(controllink.Conn)) *fakeHost {
+func (p *plane) hostSaying(hello controllink.MachineHello, opened func(controllink.Conn)) *fakeHost { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	root := p.t.TempDir()
 	private := controllink.NewPrivateKey()
 	member, err := controllink.Enroll(context.Background(), root, p.code(true), private, hello)
@@ -199,7 +199,7 @@ func (h *fakeHost) answer(host string, id json.RawMessage, method string, params
 	}
 }
 
-func (p *plane) serveHost(root string, member *controllink.Membership, private []byte, hello controllink.MachineHello, opened func(controllink.Conn)) *fakeHost {
+func (p *plane) serveHost(root string, member *controllink.Membership, private []byte, hello controllink.MachineHello, opened func(controllink.Conn)) *fakeHost { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &fakeHost{root: root, member: member, cancel: cancel, done: make(chan struct{}), private: private}
 	told, asked := p.told, p.asked

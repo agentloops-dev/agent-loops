@@ -16,7 +16,8 @@ import (
 func turnChanges(d *Daemon, id wire.UUID) []wire.TurnChanges {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []wire.TurnChanges
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.TurnChanged != nil {
 			out = append(out, e.Kind.TurnChanged.Value)
 		}

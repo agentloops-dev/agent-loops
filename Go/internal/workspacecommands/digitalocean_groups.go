@@ -195,13 +195,13 @@ func (d *digitalOcean) listGroups(p *Provider, read doGroupReader, page int) (ma
 		}
 		rows = append(rows, row)
 	}
-	for _, pool := range result.Pools {
-		d.rememberPool(pool)
+	for i := range result.Pools {
+		d.rememberPool(&result.Pools[i])
 	}
 	return groupPage("groups", rows, next), nil
 }
 
-func (d *digitalOcean) rememberPool(pool doPool) {
+func (d *digitalOcean) rememberPool(pool *doPool) {
 	if pool.Template == nil {
 		return
 	}
@@ -229,7 +229,7 @@ func (d *digitalOcean) poolTag(read doGroupReader, id, path string) (string, err
 	if result.Pool.ID != id || result.Pool.Template == nil {
 		return "", Failure{Reason: "DigitalOcean did not return the pool's Droplet template."}
 	}
-	d.rememberPool(result.Pool)
+	d.rememberPool(&result.Pool)
 	return d.groups.tags[id], nil
 }
 
@@ -268,7 +268,8 @@ func (d *digitalOcean) listMembers(p *Provider, read doGroupReader, id, path str
 		return nil, err
 	}
 	for _, member := range result.Members {
-		rows = append(rows, member.workspace(p, droplets[member.ID]).JSON())
+		w := member.workspace(p, droplets[member.ID])
+		rows = append(rows, w.JSON())
 	}
 	return groupPage("members", rows, next), nil
 }

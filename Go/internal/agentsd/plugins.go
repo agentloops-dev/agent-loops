@@ -89,7 +89,9 @@ func (d *Daemon) loadPluginApprovals() (r pluginApprovals, unreadable bool) {
 		r.Approved = map[string]string{}
 	}
 	if r.ApprovalsBegan == nil {
-		for _, p := range d.folders(true) {
+		list := d.folders(true)
+		for i := range list {
+			p := &list[i]
 			for _, plugin := range pluginFolders(store.FolderPath(p.Folder.Folder)) {
 				if digest, ok := pluginDigest(plugin); ok {
 					if err := keepApproval(r.Approved, nil, "", pluginKey(plugin), digest); err != nil {
@@ -135,8 +137,9 @@ func (d *Daemon) folderPlugins(folder string) []wire.FolderPlugin {
 	records, unreadable := d.loadPluginApprovals()
 	pluginMu.Unlock()
 	parent := pluginFolder(folder)
-	out := []wire.FolderPlugin{}
-	for _, plugin := range pluginFolders(folder) {
+	plugins := pluginFolders(folder)
+	out := make([]wire.FolderPlugin, 0, len(plugins))
+	for _, plugin := range plugins {
 		out = append(out, wire.FolderPlugin{FolderPath: store.FolderURL(parent), Folder: store.FolderURL(plugin),
 			Name: filepath.Base(plugin), Carries: pluginCarries(plugin),
 			AwaitingApproval: d.pluginAwaiting(plugin, records, unreadable)})

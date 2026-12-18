@@ -112,8 +112,9 @@ func (d *Daemon) secretList(agent wire.UUID) ([]secretListLine, error) {
 		seen[l.Name] = true
 		out = append(out, l)
 	}
-	var session []secretListLine
-	for n, v := range d.readSessionSecrets(agent).Secrets {
+	secrets := d.readSessionSecrets(agent).Secrets
+	session := make([]secretListLine, 0, len(secrets))
+	for n, v := range secrets {
 		session = append(session, secretListLine{Name: n, Description: v.Description, NeedsApproval: v.Sealed != nil, HereToo: true, SessionOnly: true})
 	}
 	sort.Slice(session, func(i, j int) bool { return session[i].Name < session[j].Name })

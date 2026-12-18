@@ -26,7 +26,7 @@ func TestASuspendedPersonsMachineGetsNoRouteAndStartsNothing(t *testing.T) {
 	box := p.machineSaying(sam, routesHello("MACHINE-S"))
 	host := box.member.Host
 	p.waitFor(func() bool { _, ok := told.last(host); return ok }, "Sam's machine told at its join")
-	setRoute(t, admin, wire.OrgRoute{ID: "org-openai", Name: "Org OpenAI", Kind: wire.OrgRouteKindKey,
+	setRoute(t, admin, &wire.OrgRoute{ID: "org-openai", Name: "Org OpenAI", Kind: wire.OrgRouteKindKey,
 		Vendor: vendor(wire.OrgRouteVendorOpenai), Runtimes: []string{"codex"}}, map[string]string{"apiKey": "sk-org-key"}, nil, 0)
 	p.waitFor(func() bool { return told.sealed(host, "org-openai") != nil }, "Sam's machine told the route")
 

@@ -2,7 +2,8 @@ package agentsd
 
 import (
 	"bytes"
-	"fmt"
+	"strconv"
+
 	"strings"
 	"sync"
 	"testing"
@@ -45,7 +46,7 @@ func TestAnEventLineAtTheLargestIsKeptWhole(t *testing.T) {
 func TestTheEventStateOverTheLargestLosesEntriesNotThePosition(t *testing.T) {
 	s := eventState{NextPosition: 77, DiskLevels: map[string]string{}, CostCrossings: map[string][]string{}}
 	for i := range 4000 {
-		s.CostCrossings[strings.Repeat("k", 100)+fmt.Sprint(i)] = []string{strings.Repeat("v", 100)}
+		s.CostCrossings[strings.Repeat("k", 100)+strconv.Itoa(i)] = []string{strings.Repeat("v", 100)}
 	}
 	var got eventState
 	out := logsOf(func() { got = boundEventState(s) })

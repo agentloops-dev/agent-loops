@@ -468,7 +468,7 @@ func (r *Records) SettingsOrMake(ctx context.Context, makeSettings func() Settin
 		r.settings = &held[Settings]{kept, etag}
 		r.mu.Unlock()
 		// Migrate makes the owner's person again on the next start.
-		_ = r.savePerson(ctx, r.localOwner(kept))
+		_ = r.savePerson(ctx, r.localOwner(&kept))
 		return &kept, nil
 	}
 }
@@ -486,12 +486,12 @@ func (r *Records) ChangeSettings(ctx context.Context, change func(*Settings)) (*
 		if h == nil {
 			return nil, store.Unavailable("there are no settings to change yet")
 		}
-		s := clone(h.record)
+		s := clone(&h.record)
 		change(&s)
 		if same(s, h.record) {
 			return &s, nil
 		}
-		if err := settingsFit(h.record, s); err != nil {
+		if err := settingsFit(&h.record, &s); err != nil {
 			return nil, err
 		}
 		rev := 1
@@ -524,7 +524,7 @@ func (r *Records) ChangeSettings(ctx context.Context, change func(*Settings)) (*
 
 // localOwner is the first person, as made with new settings or by the migration
 // (FR-002, FR-003): the admin, who signs in with the control plane's key.
-func (r *Records) localOwner(s Settings) Person {
+func (r *Records) localOwner(s *Settings) Person {
 	now := Now()
 	return Person{ID: *s.Owner, Name: s.Name, Kind: KindPerson, Role: RoleAdmin,
 		SignIns: []SignIn{{Provider: ProviderLocal, Account: ControlKeyID(s.ControlKey), Added: &now}}}
@@ -544,9 +544,9 @@ func (r *Records) Migrate(ctx context.Context) error {
 	r.mu.Unlock()
 	var err error
 	if !known {
-		err = r.savePerson(ctx, r.localOwner(*s))
+		err = r.savePerson(ctx, r.localOwner(s))
 	} else if p := h.record; p.Kind == "" || p.Role == "" || !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
-		owner := r.localOwner(*s)
+		owner := r.localOwner(s)
 		if p.Kind == "" {
 			p.Kind = KindPerson
 		}
@@ -562,17 +562,19 @@ func (r *Records) Migrate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, c := range r.Clients() {
-		if c.Owner == nil || *c.Owner == "" {
+	clients := r.Clients()
+	for i := range clients {
+		if c := &clients[i]; c.Owner == nil || *c.Owner == "" {
 			if err := r.ChangeClient(ctx, c.ID, func(c *ClientRecord) bool { c.Owner = s.Owner; return true }); err != nil {
 				return err
 			}
 		}
 	}
-	for _, h := range r.Hosts() {
-		if h.Owner == nil || *h.Owner == "" {
+	hosts := r.Hosts()
+	for i := range hosts {
+		if h := &hosts[i]; h.Owner == nil || *h.Owner == "" {
 			h.Owner = s.Owner
-			if err := r.SaveHost(ctx, h); err != nil {
+			if err := r.SaveHost(ctx, *h); err != nil {
 				return err
 			}
 		}
@@ -599,7 +601,7 @@ func overTombstone(etag string, ok bool) store.Condition {
 
 // SaveClient saves a client that paired, or one seen again: created if new, else
 // updated against the version read.
-func (r *Records) SaveClient(ctx context.Context, c ClientRecord) error {
+func (r *Records) SaveClient(ctx context.Context, c ClientRecord) error { //nolint:gocritic // hugeParam: it sets its own copy's ID, owner and revision
 	r.writing.Lock()
 	defer r.writing.Unlock()
 	r.mu.Lock()
@@ -620,10 +622,10 @@ func (r *Records) SaveClient(ctx context.Context, c ClientRecord) error {
 	}
 	r.mu.Unlock()
 	if known {
-		if err := r.changeWithin(ctx, h.record, c); err != nil {
+		if err := r.changeWithin(ctx, &h.record, &c); err != nil {
 			return err
 		}
-	} else if err := r.newClientWithin(ctx, c); err != nil {
+	} else if err := r.newClientWithin(ctx, &c); err != nil {
 		return err
 	}
 	kept, etag, err := write(ctx, r.Store, c, key, condition)
@@ -640,7 +642,7 @@ func (r *Records) SaveClient(ctx context.Context, c ClientRecord) error {
 // UpdateClient saves a change to a client already known: its last sight, its name, the
 // endpoints it holds. One forgotten since it was read stays forgotten (#1229): the
 // change is let go rather than written over its tombstone, which SaveClient would do.
-func (r *Records) UpdateClient(ctx context.Context, c ClientRecord) error {
+func (r *Records) UpdateClient(ctx context.Context, c ClientRecord) error { //nolint:gocritic // hugeParam: it sets its own copy's ID, owner and revision
 	r.writing.Lock()
 	defer r.writing.Unlock()
 	r.mu.Lock()
@@ -655,7 +657,7 @@ func (r *Records) UpdateClient(ctx context.Context, c ClientRecord) error {
 	}
 	c.Rev = h.record.Rev + 1
 	key := ClientKey(c.ID)
-	if err := r.changeWithin(ctx, h.record, c); err != nil {
+	if err := r.changeWithin(ctx, &h.record, &c); err != nil {
 		return err
 	}
 	kept, etag, err := write(ctx, r.Store, c, key, store.Matching(h.etag))
@@ -689,7 +691,7 @@ func (r *Records) ChangeClient(ctx context.Context, id string, change func(*Clie
 	}
 	c.ID = id
 	c.Rev = h.record.Rev + 1
-	if err := r.changeWithin(ctx, h.record, c); err != nil {
+	if err := r.changeWithin(ctx, &h.record, &c); err != nil {
 		return err
 	}
 	kept, etag, err := write(ctx, r.Store, c, ClientKey(id), store.Matching(h.etag))
@@ -762,7 +764,7 @@ func (r *Records) tombstoneAgain(ctx context.Context, err error, attempt int) (b
 
 // SaveHost saves a host: created if new, else updated against the version read, and
 // not written at all if nothing but its revision would change.
-func (r *Records) SaveHost(ctx context.Context, h MachineRecord) error {
+func (r *Records) SaveHost(ctx context.Context, h MachineRecord) error { //nolint:gocritic // hugeParam: it sets its own copy's owner and revision
 	r.writing.Lock()
 	defer r.writing.Unlock()
 	r.mu.Lock()
@@ -788,10 +790,10 @@ func (r *Records) SaveHost(ctx context.Context, h MachineRecord) error {
 	}
 	r.mu.Unlock()
 	if known {
-		if err := r.machineChangeWithin(ctx, old.record, h); err != nil {
+		if err := r.machineChangeWithin(ctx, &old.record, &h); err != nil {
 			return err
 		}
-	} else if err := r.newMachineWithin(ctx, h); err != nil {
+	} else if err := r.newMachineWithin(ctx, &h); err != nil {
 		return err
 	}
 	kept, etag, err := write(ctx, r.Store, h, key, condition)
@@ -829,7 +831,7 @@ func (r *Records) ChangeHost(ctx context.Context, id string, change func(*Machin
 	}
 	c.ID = id
 	c.Rev = h.record.Rev + 1
-	if err := r.machineChangeWithin(ctx, h.record, c); err != nil {
+	if err := r.machineChangeWithin(ctx, &h.record, &c); err != nil {
 		return err
 	}
 	kept, etag, err := write(ctx, r.Store, c, HostKey(id), store.Matching(h.etag))
@@ -877,7 +879,7 @@ var ErrHostTaken = errors.New("a host of that id is already enrolled")
 // AddHost saves a host that has just enrolled, only if no host has its id: one write
 // that never replaces another machine's record or key, at this copy or another (#1996).
 // It is ErrHostTaken otherwise.
-func (r *Records) AddHost(ctx context.Context, h MachineRecord) error {
+func (r *Records) AddHost(ctx context.Context, h MachineRecord) error { //nolint:gocritic // hugeParam: it sets its own copy's owner and revision
 	r.writing.Lock()
 	defer r.writing.Unlock()
 	r.mu.Lock()
@@ -892,7 +894,7 @@ func (r *Records) AddHost(ctx context.Context, h MachineRecord) error {
 	h.Rev = 1
 	etag, ok := r.tombstones[key]
 	r.mu.Unlock()
-	if err := r.newMachineWithin(ctx, h); err != nil {
+	if err := r.newMachineWithin(ctx, &h); err != nil {
 		return err
 	}
 	kept, etag, err := write(ctx, r.Store, h, key, overTombstone(etag, ok))
@@ -980,7 +982,7 @@ func same(a, b any) bool {
 	return err1 == nil && err2 == nil && bytes.Equal(x, y)
 }
 
-func clone(s Settings) Settings {
+func clone(s *Settings) Settings {
 	var c Settings
 	data, _ := json.Marshal(s)
 	// A round trip of its own type does not fail.

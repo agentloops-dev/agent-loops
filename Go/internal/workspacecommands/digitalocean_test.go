@@ -5,6 +5,7 @@ package workspacecommands
 // reached.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -304,7 +305,7 @@ func TestDigitalOceanMakeAddsTheAgentLoopsKeyOnceAndSaysEachStep(t *testing.T) {
 	if said[0] != "The Dragon Rider ssh key is on your DigitalOcean account." {
 		t.Errorf("%q", said)
 	}
-	if again, _ := os.ReadFile(private); string(again) != string(data) {
+	if again, _ := os.ReadFile(private); !bytes.Equal(again, data) {
 		t.Error("a second key was made")
 	}
 	noToken(t, *logged...)

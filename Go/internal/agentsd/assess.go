@@ -416,9 +416,10 @@ func (d *Daemon) assessment(id wire.UUID) (wire.RuntimeAssessmentScore, error) {
 	rec := assessRecord{agent: *a, calls: d.appToolCalls(id), escalation: escalationTools[a.RuntimeID]}
 	rec.transcript, _, _ = d.Store.Transcript(id, 0)
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.At >= a.CreatedAt {
-			rec.events = append(rec.events, copyEvent(e))
+			rec.events = append(rec.events, copyEvent(*e))
 		}
 	}
 	d.eventMu.Unlock()
@@ -428,9 +429,11 @@ func (d *Daemon) assessment(id wire.UUID) (wire.RuntimeAssessmentScore, error) {
 			helperIDs[*c.AgentID] = true
 		}
 	}
-	for _, h := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		h := &list[i]
 		if h.StartedByAgent != nil && *h.StartedByAgent == id || helperIDs[h.ID] {
-			rec.helpers = append(rec.helpers, h)
+			rec.helpers = append(rec.helpers, *h)
 		}
 	}
 	d.leaseMu.Lock()
@@ -516,10 +519,11 @@ func assessNote(s wire.RuntimeAssessmentScore) string {
 	}
 	passing := 0
 	var failedIDs, offered []string
-	lines := []string{"| Step | Area | Result | From the app's record |", "| --- | --- | --- | --- |"}
+	lines := make([]string, 0, 2+len(s.Checks))
+	lines = append(lines, "| Step | Area | Result | From the app's record |", "| --- | --- | --- | --- |")
 	for _, c := range s.Checks {
 		words := "passed"
-		switch c.Verdict {
+		switch c.Verdict { //nolint:exhaustive // the default takes the other values
 		case wire.RuntimeAssessmentVerdictPassed:
 			passing++
 		case wire.RuntimeAssessmentVerdictFailed:

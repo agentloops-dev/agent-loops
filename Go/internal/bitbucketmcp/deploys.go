@@ -67,7 +67,7 @@ type runJSON struct {
 
 // name is the pipeline of bitbucket-pipelines.yml it ran: a custom pipeline's name, a branch
 // or tag pattern, or default.
-func (p runJSON) name() string {
+func (p *runJSON) name() string {
 	if p.Target.Selector.Pattern != "" {
 		return p.Target.Selector.Pattern
 	}
@@ -75,7 +75,7 @@ func (p runJSON) name() string {
 }
 
 // branch is its branch or tag, or a pull request's source branch.
-func (p runJSON) branch() string {
+func (p *runJSON) branch() string {
 	if p.Target.RefName != "" {
 		return p.Target.RefName
 	}
@@ -94,7 +94,7 @@ type CompletedPipeline struct {
 	Trusted                            bool
 }
 
-func (c CompletedPipeline) data(deploys []string) map[string]any {
+func (c *CompletedPipeline) data(deploys []string) map[string]any {
 	if deploys == nil {
 		deploys = []string{}
 	}
@@ -128,7 +128,8 @@ func (b *RealBitbucket) CompletedPipelines(ctx context.Context, repo, pipeline, 
 		}
 	}
 	var out []CompletedPipeline
-	for _, p := range list {
+	for ix := range list {
+		p := &list[ix]
 		if p.State.Name != "COMPLETED" || p.CompletedOn == "" || mcpevents.Before(p.CompletedOn, since) ||
 			(pipeline != "" && !strings.EqualFold(p.name(), pipeline)) || (branch != "" && p.branch() != branch) {
 			continue
@@ -176,6 +177,8 @@ type environmentJSON struct {
 // PipelineDeploys are what a pipeline deployed: its successful deployments among the
 // repository's newest page of them, each as bitbucket:<workspace/name>/<environment>/<build
 // number>, in their order, each once.
+//
+//nolint:gocritic // The Bitbucket interface accepts a value.
 func (b *RealBitbucket) PipelineDeploys(ctx context.Context, repo string, c CompletedPipeline) ([]string, error) {
 	var deployments paged[deploymentJSON]
 	if err := b.get(ctx, query(repoPath(repo)+"/deployments/", 1), true, &deployments); err != nil {

@@ -123,8 +123,8 @@ func (d *Daemon) ciBitbucketBackfill(ctx context.Context, h ciRepoHere, key, def
 			return err
 		}
 		oldest := now
-		for _, p := range list.Values {
-			if t, err := time.Parse(time.RFC3339, p.CreatedOn); err == nil && t.Before(oldest) {
+		for i := range list.Values {
+			if t, err := time.Parse(time.RFC3339, list.Values[i].CreatedOn); err == nil && t.Before(oldest) {
 				oldest = t
 			}
 		}
@@ -183,7 +183,7 @@ func (d *Daemon) ciKeepPipelinesBitbucket(ctx context.Context, h ciRepoHere, def
 			}
 		}
 		page := fmt.Sprintf("https://%s/%s/pipelines/results/%d", bitbucketmcp.Host, h.repo.path, p.BuildNumber)
-		got, err := citimings.FromBitbucket(p, pages, ref, page, onDefault)
+		got, err := citimings.FromBitbucket(&p, pages, ref, page, onDefault)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue

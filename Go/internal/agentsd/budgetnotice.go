@@ -45,9 +45,10 @@ func (d *Daemon) budgetNotices(at time.Time) []wire.BudgetNotice {
 		return nil
 	}
 	var out []wire.BudgetNotice
-	for _, n := range u.BudgetNotices {
+	for i := range u.BudgetNotices {
+		n := &u.BudgetNotices[i]
 		if at.Before(n.Until.Time()) {
-			out = append(out, n)
+			out = append(out, *n)
 		}
 	}
 	return out
@@ -96,17 +97,18 @@ func (d *Daemon) noteBudgetNotices() {
 	current := map[string]string{}
 	d.eventMu.Lock()
 	posted := d.eventStateNow.BudgetNotices
-	for _, n := range told {
-		key := budgetNoticeKey(n)
+	for i := range told {
+		n := &told[i]
+		key := budgetNoticeKey(*n)
 		if posted[n.Budget] == key {
 			current[n.Budget] = key
 			continue
 		}
-		if !budgetCoversHere(n, here) {
+		if !budgetCoversHere(*n, here) {
 			continue
 		}
 		current[n.Budget] = key
-		post = append(post, n)
+		post = append(post, *n)
 	}
 	changed := len(current) != len(posted)
 	for k, v := range current {

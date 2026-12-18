@@ -23,7 +23,7 @@ type Installer struct {
 }
 
 // Managed is every skill at place a lock names, by folder name.
-func (in Installer) Managed(place Place) map[string]wire.ManagedSkill {
+func (in Installer) Managed(place Place) map[string]wire.ManagedSkill { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	out := map[string]wire.ManagedSkill{}
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
@@ -54,7 +54,7 @@ func (in Installer) Managed(place Place) map[string]wire.ManagedSkill {
 		if has {
 			r = &record
 		}
-		m.Edited = Edited(folder, e, place.LockKind, r)
+		m.Edited = Edited(folder, &e, place.LockKind, r)
 		out[name] = m
 	}
 	return out
@@ -62,10 +62,10 @@ func (in Installer) Managed(place Place) map[string]wire.ManagedSkill {
 
 // List is every skill in the destination's folder, a lock's or the person's own, by name.
 // A folder with no SKILL.md is not a skill; a missing folder is an empty list.
-func (in Installer) List(place Place) []wire.ListedSkill {
+func (in Installer) List(place Place) []wire.ListedSkill { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	managed := in.Managed(place)
 	entries, _ := os.ReadDir(place.Skills)
-	var names []string
+	names := make([]string, 0, len(entries))
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
@@ -93,7 +93,7 @@ func (in Installer) List(place Place) []wire.ListedSkill {
 // hash of the folder as added, or for a folder the lock's computedHash. A personal skill
 // the CLI added has only a tree SHA, which a folder with a followed link never matches, so
 // it is never called edited.
-func Edited(folder string, e Entry, kind LockKind, record *SidecarRecord) bool {
+func Edited(folder string, e *Entry, kind LockKind, record *SidecarRecord) bool {
 	written := ""
 	switch {
 	case record != nil && record.FolderHash != nil:
@@ -111,7 +111,7 @@ func Edited(folder string, e Entry, kind LockKind, record *SidecarRecord) bool {
 // Remove takes out a skill a lock names: its folder to the Trash, then its lock entry and
 // its sidecar record. A folder no lock names is refused and left as it is. If the lock
 // cannot be written, the folder comes back.
-func (in Installer) Remove(name string, place Place, now time.Time) (string, error) {
+func (in Installer) Remove(name string, place Place, now time.Time) (string, error) { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
 		return "", err
@@ -181,7 +181,7 @@ func optional(s string) *string {
 }
 
 // State is what is at the destination already, for the skill a preview is of.
-func (in Installer) State(p wire.SkillPreview, place Place) wire.DestinationState {
+func (in Installer) State(p wire.SkillPreview, place Place) wire.DestinationState { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
 		return wire.DestinationState{Unavailable: &wire.DestinationStateUnavailable{Value: why(err)}}
@@ -255,9 +255,9 @@ func (in Installer) Recover() string {
 
 // Add puts a staged skill in place, in full or not at all: the old folder to the Trash, the
 // staged one renamed in, the lock written; a step that fails undoes the ones before it.
-func (in Installer) Add(st Staged, place Place, replace bool, now time.Time) (wire.ManagedSkill, error) {
+func (in Installer) Add(st Staged, place Place, replace bool, now time.Time) (wire.ManagedSkill, error) { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	p := st.Preview
-	if err := in.checkAdd(p, place, replace); err != nil {
+	if err := in.checkAdd(&p, &place, replace); err != nil {
 		return wire.ManagedSkill{}, err
 	}
 	lock, err := LoadLock(place.LockKind, place.Lock)
@@ -324,7 +324,7 @@ func (in Installer) Add(st Staged, place Place, replace bool, now time.Time) (wi
 		linkClaudeSkills(place.Folder)
 	}
 	// 5. The sidecar: worth having, not worth failing for.
-	catalogue := in.recordSidecar(p, place, target, now)
+	catalogue := in.recordSidecar(&p, &place, target, now)
 	return wire.ManagedSkill{Destination: place.Destination, Name: p.Name, Source: p.Result.Owner + "/" + p.Result.Repo,
 		SkillPath: optional(p.SkillPath), RecordedHash: optional(hash), Commit: optional(p.Commit), CommittedAt: p.CommittedAt,
 		Catalogue: &catalogue, Update: wire.UpdateState{Current: &struct{}{}}}, nil
@@ -332,7 +332,7 @@ func (in Installer) Add(st Staged, place Place, replace bool, now time.Time) (wi
 
 // checkAdd is why p cannot be added at place, or nil: a blocking problem, an answer to
 // replace that does not fit what is there, or a folder that is not ours.
-func (in Installer) checkAdd(p wire.SkillPreview, place Place, replace bool) error {
+func (in Installer) checkAdd(p *wire.SkillPreview, place *Place, replace bool) error {
 	if !CanAdd(p) {
 		var blocking []wire.PreviewProblem
 		for _, x := range p.Problems {
@@ -342,7 +342,7 @@ func (in Installer) checkAdd(p wire.SkillPreview, place Place, replace bool) err
 		}
 		return CannotAdd(blocking)
 	}
-	switch s := in.State(p, place); {
+	switch s := in.State(*p, *place); {
 	case s.Free != nil:
 		if replace {
 			return ReplaceMismatch()
@@ -365,7 +365,7 @@ func (in Installer) checkAdd(p wire.SkillPreview, place Place, replace bool) err
 
 // recordSidecar notes the added skill's commit, tree, catalogue and folder hash in the
 // sidecar, and is its catalogue. A failure to save is not an error.
-func (in Installer) recordSidecar(p wire.SkillPreview, place Place, target string, now time.Time) string {
+func (in Installer) recordSidecar(p *wire.SkillPreview, place *Place, target string, now time.Time) string {
 	catalogue := SkillsShID
 	if p.Result.Marketplace != nil {
 		catalogue = *p.Result.Marketplace

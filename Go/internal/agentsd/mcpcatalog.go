@@ -76,7 +76,9 @@ func mcpWhy(err error) wire.MCPCatalogError {
 // (#2032) may have come or gone.
 func (d *Daemon) mcpChanged() {
 	d.goJob("mcp health", d.reconcileMCPHealth)
-	for _, s := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		s := &list[i]
 		d.pinsChanged(store.FolderPath(s.Folder.Folder))
 	}
 }
@@ -812,8 +814,10 @@ func (d *Daemon) mcpRemove(r wire.MCPRemoveRequest) (wire.MCPRemoveAnswer, error
 
 // secretNamedElsewhere is whether a server other than the one going still names ${secret}.
 func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool {
-	paths := []string{}
-	for _, p := range d.folders(true) {
+	folders := d.folders(true)
+	paths := make([]string, 0, len(folders)+2)
+	for i := range folders {
+		p := &folders[i]
 		paths = append(paths, mcpcatalog.FolderFile(store.FolderPath(p.Folder.Folder)))
 	}
 	paths = append(paths, mcpcatalog.PersonalFile(home), dropping)

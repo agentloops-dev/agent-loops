@@ -200,7 +200,8 @@ func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppView
 	views := func() []wire.AppViewCall {
 		entries, _, _ := d.Store.Transcript(agentID, 0)
 		var out []wire.AppViewCall
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			if e.Kind.AppView != nil {
 				out = append(out, e.Kind.AppView.Value)
 			}

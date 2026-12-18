@@ -96,12 +96,14 @@ func (d *Daemon) askArtifacts(id wire.UUID, build func(topic string) (wire.Artif
 	if err != nil {
 		return out, "", &Error{Code: wire.FailureNotSupported, Message: "The control plane did not answer: " + err.Error() + "."}
 	}
-	return out, topic, json.Unmarshal(raw, &out)
+	err = json.Unmarshal(raw, &out)
+	return out, topic, err
 }
 
 // agentFolders are the folders a session was given: where its files may be.
 func agentFolders(a *wire.Agent) []string {
-	folders := []string{store.FolderPath(a.Cwd)}
+	folders := make([]string, 0, 1+len(a.AdditionalDirectories))
+	folders = append(folders, store.FolderPath(a.Cwd))
 	for _, f := range a.AdditionalDirectories {
 		folders = append(folders, store.FolderPath(f))
 	}
@@ -371,7 +373,8 @@ func artifactListWords(page wire.ArtifactListPage) string {
 		return "This project has no artifacts that match."
 	}
 	var b strings.Builder
-	for _, a := range page.Artifacts {
+	for i := range page.Artifacts {
+		a := &page.Artifacts[i]
 		fmt.Fprintf(&b, "- %s: %s (%s), %d versions, %d bytes, updated %s\n", a.Ref, a.Name, a.Kind, a.Versions, a.Size, a.Updated)
 	}
 	if page.Next != nil {
@@ -385,7 +388,8 @@ func artifactVersionsWords(page wire.ArtifactVersionPage) string {
 		return "This artifact has no versions to show."
 	}
 	var b strings.Builder
-	for _, v := range page.Versions {
+	for i := range page.Versions {
+		v := &page.Versions[i]
 		fmt.Fprintf(&b, "- %d: %s, %s, by %s", v.Number, v.Ref, v.Created, v.Author)
 		if v.Capture != nil {
 			fmt.Fprintf(&b, " (%s)", *v.Capture)

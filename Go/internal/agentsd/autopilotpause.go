@@ -40,7 +40,8 @@ const (
 // is green, or no run is known.
 func mainRedSince(runs []citimings.Run, workflow string) (time.Time, bool) {
 	latest := map[string]citimings.Run{}
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if !r.Default || r.Tag || r.Workflow != workflow || r.Event == "pull_request" {
 			continue
 		}
@@ -50,7 +51,7 @@ func mainRedSince(runs []citimings.Run, workflow string) (time.Time, bool) {
 			continue
 		}
 		if o, ok := latest[r.Ref]; !ok || r.Attempt > o.Attempt {
-			latest[r.Ref] = r
+			latest[r.Ref] = *r
 		}
 	}
 	list := make([]citimings.Run, 0, len(latest))

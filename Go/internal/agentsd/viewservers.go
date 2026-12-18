@@ -63,6 +63,8 @@ func (p viewTrouble) words(server string) string {
 		return server + " needs a secret that isn't set here, so its views are not shown."
 	case viewSignIn:
 		return server + " wants a sign-in first, so its views are not shown."
+	case viewNotSetUp:
+		// Nothing to do for these.
 	}
 	return server + " is not set up here."
 }
@@ -78,6 +80,8 @@ func (p viewTrouble) pinReason() string {
 		return "a secret is missing"
 	case viewSignIn:
 		return "needs a sign-in"
+	case viewNotSetUp:
+		// Nothing to do for these.
 	}
 	return "server not set up here"
 }

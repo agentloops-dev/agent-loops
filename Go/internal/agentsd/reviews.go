@@ -183,8 +183,9 @@ func (d *Daemon) readReviews(ctx context.Context) {
 		return
 	}
 	read := map[string][]wire.ReviewPull{}
-	for _, i := range list.Items {
-		if p, ok := reviewPullOf(i); ok && i.Folder != nil {
+	for j := range list.Items {
+		i := &list.Items[j]
+		if p, ok := reviewPullOf(*i); ok && i.Folder != nil {
 			read[*i.Folder] = append(read[*i.Folder], p)
 		}
 	}

@@ -168,7 +168,7 @@ func settingsSummary(s wire.WorkflowSettings) string {
 	if s.Effort != nil {
 		clauses = append(clauses, "at "+*s.Effort+" effort")
 	}
-	var ids []string
+	ids := make([]string, 0, len(s.Options))
 	for id := range s.Options {
 		ids = append(ids, id)
 	}
@@ -321,8 +321,9 @@ func (d *Daemon) workflowToolList(folder string) (string, error) {
 	if len(list) == 1 {
 		lines[0] = "1 workflow:"
 	}
-	for _, s := range list {
-		lines = append(lines, workflowToolListLine(s))
+	for i := range list {
+		s := &list[i]
+		lines = append(lines, workflowToolListLine(*s))
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -447,6 +448,8 @@ func (d *Daemon) workflowToolEnable(a *wire.Agent, folder, id, action string) (s
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was written by an agent, so it starts off until the person turns it on from its page. Ask them to if it should run."}
 		case wire.WorkflowOffReasonPerson:
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was turned off by the person, so only they can turn it back on, from the folder page. Ask them to if it should run again."}
+		case wire.WorkflowOffReasonAgent:
+			// Nothing to do for these.
 		}
 		if refusal != nil {
 			return d.enableForPerson(a.ID, folder, id, refusal)

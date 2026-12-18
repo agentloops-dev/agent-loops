@@ -50,7 +50,9 @@ func keyed(publicKey []byte) bool { return len(publicKey) == 65 && publicKey[0] 
 func (s *Service) clientRecipients(of func(person string) bool) []wire.SealRecipient {
 	now := time.Now()
 	var out []wire.SealRecipient
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if !keyed(c.PublicKey) || c.Expires != nil && c.Expires.Before(now) || !of(s.PersonOf(c.ID)) {
 			continue
 		}
@@ -62,7 +64,9 @@ func (s *Service) clientRecipients(of func(person string) bool) []wire.SealRecip
 // machineRecipients are the machines that pass, with a key.
 func (s *Service) machineRecipients(takes func(host string) bool) []wire.SealRecipient {
 	var out []wire.SealRecipient
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if !keyed(h.PublicKey) || !takes(h.ID) {
 			continue
 		}
@@ -202,7 +206,8 @@ func (s *Service) sealingWork(ctx context.Context, user, client string) (wire.Se
 		if err != nil {
 			return out, err
 		}
-		for _, kept := range routes {
+		for i := range routes {
+			kept := &routes[i]
 			r := kept.route
 			if len(r.SecretFields) == 0 {
 				continue
@@ -214,7 +219,7 @@ func (s *Service) sealingWork(ctx context.Context, user, client string) (wire.Se
 			current := record.SealVersion == deref(r.SealVersion)
 			mine := record.Sealed[me]
 			if !current || !hasFields(mine, r.SecretFields) {
-				lacking = append(lacking, routeAsk(r, me))
+				lacking = append(lacking, routeAsk(&r, me))
 				continue
 			}
 			missing := []wire.SealRecipient{}
@@ -224,7 +229,7 @@ func (s *Service) sealingWork(ctx context.Context, user, client string) (wire.Se
 				}
 			}
 			if len(missing) > 0 {
-				out.Items = append(out.Items, routeItem(r, mine, missing))
+				out.Items = append(out.Items, routeItem(&r, mine, missing))
 			}
 		}
 	}
@@ -254,7 +259,7 @@ func (s *Service) addRouteCopies(ctx context.Context, item wire.SealingAddItem) 
 		if tag == "" || item.Version != record.SealVersion || item.Version != deref(r.SealVersion) {
 			return false, nil
 		}
-		next, added, err := s.routeCopiesWith(r, record, item)
+		next, added, err := s.routeCopiesWith(&r, record, item)
 		if err != nil || !added {
 			return false, err
 		}
@@ -273,7 +278,7 @@ func (s *Service) addRouteCopies(ctx context.Context, item wire.SealingAddItem) 
 
 // routeCopiesWith is the route's record with only the copies of its recipients, and the
 // copies the item adds for recipients that had none. It says whether the item added any.
-func (s *Service) routeCopiesWith(r wire.OrgRoute, record orgSecretRecord, item wire.SealingAddItem) (orgSecretRecord, bool, error) {
+func (s *Service) routeCopiesWith(r *wire.OrgRoute, record orgSecretRecord, item wire.SealingAddItem) (orgSecretRecord, bool, error) {
 	allowed := recipientIDs(s.routeRecipients(r.Groups))
 	next := orgSecretRecord{ID: r.ID, SealVersion: record.SealVersion, Sealed: map[string]map[string]wire.SealedEnvelope{}}
 	for recipient, byField := range record.Sealed {
@@ -306,7 +311,7 @@ func checkRouteCopy(byField map[string]wire.SealedEnvelope) error {
 }
 
 // routeAsk is the key of one recipient's copy of a route at its seal version.
-func routeAsk(r wire.OrgRoute, recipient string) string {
+func routeAsk(r *wire.OrgRoute, recipient string) string {
 	return fmt.Sprintf("route|%s|%d|%s", r.ID, deref(r.SealVersion), recipient)
 }
 
@@ -368,7 +373,9 @@ func (s *Service) sealingWantsLocked() {
 				people = orNew(people)
 				people[s.localOwner()] = true
 			}
-			for _, p := range s.records.People() {
+			peopleList := s.records.People()
+			for i := range peopleList {
+				p := &peopleList[i]
 				if s.isAdmin(p.ID) {
 					people = orNew(people)
 					people[p.ID] = true
@@ -391,7 +398,7 @@ func orNew(m map[string]bool) map[string]bool {
 // takesUserSecrets says a machine opens the secrets its person's clients seal to it.
 func (s *Service) takesUserSecrets(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && slices.Contains(hostCapabilities(*h), wire.CapHostUserSettings2)
+	return h != nil && slices.Contains(hostCapabilities(h), wire.CapHostUserSettings2)
 }
 
 // machineOfRecipient is the machine a recipient names, or "".

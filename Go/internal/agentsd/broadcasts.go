@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -577,14 +578,15 @@ func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, 
 // broadcastHistory is the run's history: the sentence and the details of workflow.ran.
 func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
 	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To) + " ("
-	switch b.Deliver {
+	switch b.Deliver { //nolint:exhaustive // the default takes the other values
 	case wire.WorkflowDeliverNextTurn:
 		sentence += fmt.Sprintf("%d hear them at their next turn", later)
 	default:
 		sentence += fmt.Sprintf("%d told now, %d at their next turn", len(told), later)
 	}
 	sentence += ", until " + clock(b.EndsAt) + ")."
-	var ids, reasons []string
+	ids := make([]string, 0, len(told))
+	var reasons []string
 	for _, id := range told {
 		ids = append(ids, string(id))
 	}
@@ -598,8 +600,8 @@ func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID
 	if len(reasons) > 0 {
 		sentence += " Not told now: " + strings.Join(reasons, "; ") + "."
 	}
-	details := map[string]string{"broadcast": string(b.ID), "deliver": string(b.Deliver), "told": fmt.Sprint(len(told)),
-		"next_turn": fmt.Sprint(later), "ends_at": b.EndsAt.Time().UTC().Format(time.RFC3339)}
+	details := map[string]string{"broadcast": string(b.ID), "deliver": string(b.Deliver), "told": strconv.Itoa(len(told)),
+		"next_turn": strconv.Itoa(later), "ends_at": b.EndsAt.Time().UTC().Format(time.RFC3339)}
 	if len(ids) > 0 {
 		details["told_sessions"] = strings.Join(ids, ",")
 	}
@@ -774,8 +776,9 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 		reachable := reach(to)
 		summary.BroadcastReachable = &reachable
 	}
-	for _, b := range active {
-		summary.Broadcasts = append(summary.Broadcasts, status(b))
+	for i := range active {
+		b := &active[i]
+		summary.Broadcasts = append(summary.Broadcasts, status(*b))
 	}
 	if ended != nil {
 		s := status(*ended)

@@ -145,7 +145,9 @@ func (d *Daemon) checkAchievements() {
 // when none did.
 func (d *Daemon) achievementFirstAgent() *time.Time {
 	var first *time.Time
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		ran := a.LastActivityAt > a.CreatedAt && a.State != wire.AgentStateQueued &&
 			a.State != wire.AgentStateStarting && a.State != wire.AgentStateRunning && a.State != wire.AgentStateWaitingOnUser
 		if t := a.CreatedAt.Time(); ran && (first == nil || t.Before(*first)) {
@@ -308,7 +310,8 @@ func (d *Daemon) checkCloudHosts() {
 
 func anyRunning(listed wire.AgentMachines) bool {
 	for _, p := range listed.Providers {
-		for _, w := range p.Workspaces {
+		for i := range p.Workspaces {
+			w := &p.Workspaces[i]
 			if w.State == "running" || w.HostState != nil && *w.HostState == "online" {
 				return true
 			}

@@ -119,7 +119,9 @@ func capacityWaitOf(d *Daemon, name wire.ResourceName) string {
 	if d.book == nil {
 		return ""
 	}
-	for _, r := range d.leaseSnapshot().Resources {
+	list := d.leaseSnapshot().Resources
+	for i := range list {
+		r := &list[i]
 		if r.Name == name && r.CapacityWait != nil {
 			return *r.CapacityWait
 		}

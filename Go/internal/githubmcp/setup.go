@@ -28,7 +28,8 @@ func (g *RealGitHub) NewestIssue(ctx context.Context, repo string) (*Newest, err
 	if err := g.get(ctx, fmt.Sprintf("repos/%s/issues?state=all&sort=created&direction=desc&per_page=20", repo), false, &list); err != nil {
 		return nil, err
 	}
-	for _, i := range list {
+	for index := range list {
+		i := &list[index]
 		if !i.isPR() {
 			return &Newest{Number: i.Number, Title: i.Title, URL: i.HTMLURL, At: i.CreatedAt}, nil
 		}

@@ -302,7 +302,7 @@ func (d *Daemon) ciSyncAddDays(repo citimings.Repo, days []string, gens map[stri
 		runs += len(kept)
 		w := wire.BuildsSyncDay{Day: day, Runs: make([]wire.BuildsRun, 0, len(kept))}
 		for _, run := range kept {
-			w.Runs = append(w.Runs, citimings.RunToWire(run))
+			w.Runs = append(w.Runs, citimings.RunToWire(&run))
 		}
 		send.Days = append(send.Days, w)
 		took.days[day] = gens[day]

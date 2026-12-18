@@ -87,7 +87,7 @@ type failedMake struct {
 }
 
 // old says the row is past failedMakesKept.
-func (f failedMake) old(now time.Time) bool { return now.Sub(f.at) >= failedMakesKept }
+func (f *failedMake) old(now time.Time) bool { return now.Sub(f.at) >= failedMakesKept }
 
 // failedMakesKept is how long a failed make is kept (#6971).
 const failedMakesKept = 90 * 24 * time.Hour
@@ -209,18 +209,20 @@ func sweepFailedMakesOf(ctx context.Context, s store.Store, key string, now time
 func (p *Providers) defaultProvider(person string) string {
 	p.mu.Lock()
 	held := make([]ProviderRecord, 0, len(p.providers))
-	for _, h := range p.providers {
+	for _, h := range p.providers { //nolint:gocritic // a map's values cannot be addressed
 		held = append(held, h.record)
 	}
 	p.mu.Unlock()
 	var mayMake []ProviderRecord
-	for _, r := range held {
+	for i := range held {
+		r := &held[i]
 		if p.mayMakeOn(person, r) {
-			mayMake = append(mayMake, r)
+			mayMake = append(mayMake, *r)
 		}
 	}
 	if chosen := p.choices(person).Default; chosen != "" {
-		for _, r := range mayMake {
+		for i := range mayMake {
+			r := &mayMake[i]
 			if r.ID == chosen {
 				return chosen
 			}
@@ -246,7 +248,7 @@ func (p *Providers) defaultProvider(person string) string {
 }
 
 // mayMakeOn says the person may make machines on the provider.
-func (p *Providers) mayMakeOn(person string, r ProviderRecord) bool {
+func (p *Providers) mayMakeOn(person string, r *ProviderRecord) bool {
 	return (r.Forgotten == nil || !*r.Forgotten) && contains(r.Capabilities, "create") && p.sees(person, r) && p.MayUse(person, r)
 }
 
@@ -254,10 +256,10 @@ func (p *Providers) mayMakeOn(person string, r ProviderRecord) bool {
 // person until they make a machine on another one.
 func (p *Providers) makeDefault(person, id string) error {
 	r, ok := p.record(id)
-	if !ok || !p.sees(person, r) {
+	if !ok || !p.sees(person, &r) {
 		return invalid("There is no such provider.")
 	}
-	if !p.mayMakeOn(person, r) {
+	if !p.mayMakeOn(person, &r) {
 		return invalid("%s can’t make machines for you.", r.Name)
 	}
 	if err := p.changeChoices(person, func(c *machineNames) { c.Default = id }); err != nil {
@@ -508,12 +510,15 @@ func (p *Providers) formValues(person, id string) map[string]any {
 // takenNames is every host's name and every workspace's name on the provider, in lower case.
 func (p *Providers) takenNames(provider string) map[string]bool {
 	taken := map[string]bool{}
-	for _, h := range p.records.Hosts() {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
 		taken[strings.ToLower(h.Name)] = true
 	}
 	p.mu.Lock()
 	if l := p.listed[provider]; l != nil {
-		for _, w := range l.workspaces {
+		for i := range l.workspaces {
+			w := &l.workspaces[i]
 			taken[strings.ToLower(w.Name)] = true
 		}
 	}
@@ -590,8 +595,10 @@ func (p *Providers) failed(provider, name, person, reason string) {
 	if err != nil {
 		p.log("workspace: could not keep the failed make " + name + " of " + provider + ": " + errorWords(err))
 		p.mu.Lock()
-		for _, f := range p.failedMakes[provider] {
-			kept = append(kept, keptFailedMake{Name: f.info.Name, Reason: deref(f.info.Reason), Person: f.person, At: &f.at})
+		for i := range p.failedMakes[provider] {
+			f := &p.failedMakes[provider][i]
+			at := f.at // a copy: the row must not point into failedMakes
+			kept = append(kept, keptFailedMake{Name: f.info.Name, Reason: deref(f.info.Reason), Person: f.person, At: &at})
 		}
 		p.mu.Unlock()
 		kept = append(kept, row)
@@ -628,9 +635,10 @@ func (p *Providers) deleteFailed(provider, workspace, person, who string) error 
 	}
 	p.mu.Lock()
 	kept := p.failedMakes[provider][:0:0]
-	for _, f := range p.failedMakes[provider] {
+	for i := range p.failedMakes[provider] {
+		f := &p.failedMakes[provider][i]
 		if f.info.ID != workspace {
-			kept = append(kept, f)
+			kept = append(kept, *f)
 		}
 	}
 	p.failedMakes[provider] = kept
@@ -681,7 +689,8 @@ func (p *Providers) forgetOneFailed(provider, name string) error {
 func (p *Providers) failedOwner(provider, workspace string) (string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, f := range p.failedMakes[provider] {
+	for i := range p.failedMakes[provider] {
+		f := &p.failedMakes[provider][i]
 		if f.info.ID == workspace {
 			return f.person, true
 		}

@@ -63,7 +63,7 @@ func (p *plane) machine(who *person, name string) *fakeHost {
 }
 
 // machineSaying is machine, with its own hello.
-func (p *plane) machineSaying(who *person, hello controllink.MachineHello) *fakeHost {
+func (p *plane) machineSaying(who *person, hello controllink.MachineHello) *fakeHost { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	p.t.Helper()
 	var shown wire.ControlCodeShown
 	must(p.t, json.Unmarshal(call(p.t, who.window, "", "machines/startEnroll", nil), &shown))
@@ -92,7 +92,8 @@ func listedHosts(t *testing.T, s *controllink.Session) []string {
 	var list []wire.ControlMachine
 	must(t, json.Unmarshal(call(t, s, "", "machines/list", nil), &list))
 	out := []string{}
-	for _, h := range list {
+	for i := range list {
+		h := &list[i]
 		// The control plane's own machine, with no agents (#6609), is no host of a person's.
 		if slices.Equal(h.Roles, []string{records.RoleControl}) {
 			continue
@@ -104,7 +105,7 @@ func listedHosts(t *testing.T, s *controllink.Session) []string {
 }
 
 func idsOf(hosts []*fakeHost) []string {
-	out := []string{}
+	out := make([]string, 0, len(hosts))
 	for _, h := range hosts {
 		out = append(out, h.member.Host)
 	}

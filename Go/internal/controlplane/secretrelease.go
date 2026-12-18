@@ -69,7 +69,7 @@ func (m *Methods) secretReleaseMethod(ctx context.Context, host, method string, 
 		if err != nil {
 			return nil, err
 		}
-		key, err := m.s.releaseSecret(ctx, host, request, time.Now())
+		key, err := m.s.releaseSecret(ctx, host, &request, time.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -95,8 +95,9 @@ func (s *Service) releaseKey(ctx context.Context, host string, create bool) (*ec
 			if err != nil {
 				return nil, err
 			}
-			defer clear(raw)
-			return ecdh.X25519().NewPrivateKey(raw)
+			key, err := ecdh.X25519().NewPrivateKey(raw)
+			clear(raw)
+			return key, err
 		}
 		if !create {
 			return nil, fail(invalidParams, "This machine has no release key, so nothing of it was sealed to one.")
@@ -156,7 +157,7 @@ func (s *Service) releaseKeyRoom(ctx context.Context, sealed []byte) error {
 }
 
 // releaseSecret checks the person's signed approval and gives the key for one value's layer.
-func (s *Service) releaseSecret(ctx context.Context, host string, r wire.SecretRelease, now time.Time) ([]byte, error) {
+func (s *Service) releaseSecret(ctx context.Context, host string, r *wire.SecretRelease, now time.Time) ([]byte, error) {
 	refuse := func(why string) error {
 		s.log("refused a release for " + host + ": " + why)
 		return fail(notPermitted, "Nothing was released: %s.", why)

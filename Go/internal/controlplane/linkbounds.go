@@ -74,14 +74,14 @@ func (l *links) linked(ctx context.Context, sender wire.ChannelSender) (*linkRec
 }
 
 // noteUsed dates a link's last use, against the version read. It is never refused for room.
-func (l *links) noteUsed(ctx context.Context, link linkRecord, etag string, at time.Time) error {
+func (l *links) noteUsed(ctx context.Context, link linkRecord, etag string, at time.Time) error { //nolint:gocritic // hugeParam: it changes its own copy
 	now := records.At(at)
 	link.UsedAt = &now
-	return l.write(ctx, link, etag)
+	return l.write(ctx, &link, etag)
 }
 
-func (l *links) write(ctx context.Context, link linkRecord, etag string) error {
-	data, err := records.Encode(link)
+func (l *links) write(ctx context.Context, link *linkRecord, etag string) error {
+	data, err := records.Encode(*link)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func (l *links) expire(ctx context.Context, now time.Time, most int) error {
 		if gone >= most {
 			break
 		}
-		went, err := l.expireOne(ctx, r, now)
+		went, err := l.expireOne(ctx, &r, now)
 		// A link another copy wrote first is in use, or gone.
 		if err != nil && !store.IsConflict(err) {
 			failed = append(failed, err)
@@ -122,7 +122,7 @@ func (l *links) expire(ctx context.Context, now time.Time, most int) error {
 // expireOne dates or removes one link, read again, and says whether it went. There is no
 // conditional delete, so it is first written as nobody's against the version read: a use
 // noted meanwhile keeps it.
-func (l *links) expireOne(ctx context.Context, listed linkRecord, now time.Time) (bool, error) {
+func (l *links) expireOne(ctx context.Context, listed *linkRecord, now time.Time) (bool, error) {
 	link, etag, err := l.read(ctx, listed.Channel, listed.Identity)
 	if err != nil || link == nil {
 		return false, err
@@ -135,7 +135,7 @@ func (l *links) expireOne(ctx context.Context, listed linkRecord, now time.Time)
 	}
 	user := link.User
 	link.User = ""
-	if err := l.write(ctx, *link, etag); err != nil {
+	if err := l.write(ctx, link, etag); err != nil {
 		return false, err
 	}
 	// One left here is nobody's, and the next sweep deletes it.

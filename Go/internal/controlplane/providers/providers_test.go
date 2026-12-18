@@ -498,19 +498,19 @@ func TestWakeUpCallsAndKeptUp(t *testing.T) {
 	at := now.Add(10 * time.Minute)
 	seconds := 60
 	link := WorkspaceLink{Schedule: &Schedule{At: &at}, MeasuredStartSeconds: &seconds}
-	if w := wakeAt(link, now); w == nil || !w.Equal(at.Add(-180*time.Second)) {
+	if w := wakeAt(&link, now); w == nil || !w.Equal(at.Add(-180*time.Second)) {
 		t.Errorf("wake %v", w)
 	}
 	off := false
 	link.StartForSchedules = &off
-	if wakeAt(link, now) != nil {
+	if wakeAt(&link, now) != nil {
 		t.Error("woken with the switch off")
 	}
-	if !keptUp(link, 15*time.Minute, now) || keptUp(link, 5*time.Minute, now) {
+	if !keptUp(&link, 15*time.Minute, now) || keptUp(&link, 5*time.Minute, now) {
 		t.Error("kept up wrong")
 	}
 	link.WokeFor = &at
-	if !keptUp(link, time.Minute, now) {
+	if !keptUp(&link, time.Minute, now) {
 		t.Error("started for it, but not kept up")
 	}
 }
@@ -564,7 +564,7 @@ func TestProviderIDsAndWords(t *testing.T) {
 	if andList([]string{"a", "b", "c"}) != "a, b and c" || orList([]string{"a", "b", "c"}) != "a, b or c" {
 		t.Error("lists")
 	}
-	if !MayBe(MachineInfo{Name: "devstack-d7539e59"}, "cws.devstack-d7539e59") || MayBe(MachineInfo{Name: "dev"}, "devstack") {
+	if !MayBe(&MachineInfo{Name: "devstack-d7539e59"}, "cws.devstack-d7539e59") || MayBe(&MachineInfo{Name: "dev"}, "devstack") {
 		t.Error("mayBe")
 	}
 }
@@ -972,13 +972,16 @@ func within5s[T any](look func() *T) *T {
 
 // workspaceRow is a provider's row for the workspace named so, or nil.
 func (h *harness) workspaceRow(provider, name string) *MachineInfo {
-	for _, s := range h.providers.Summaries() {
+	ss := h.providers.Summaries()
+	for i := range ss {
+		s := &ss[i]
 		if string(s.ID) != provider {
 			continue
 		}
-		for _, w := range s.Workspaces {
+		for i := range s.Workspaces {
+			w := &s.Workspaces[i]
 			if w.Name == name {
-				return &w
+				return w
 			}
 		}
 	}
@@ -1113,7 +1116,9 @@ func TestAMakeThatFailsBeforeTheProviderKeepsAFailedRow(t *testing.T) {
 func defaultOf(t *testing.T, h *harness) string {
 	t.Helper()
 	chosen := ""
-	for _, p := range h.must(MethodProvidersList, nil).(map[string]any)["providers"].([]ProviderSummary) {
+	ps := h.must(MethodProvidersList, nil).(map[string]any)["providers"].([]ProviderSummary)
+	for i := range ps {
+		p := &ps[i]
 		if deref(p.Default) {
 			if chosen != "" {
 				t.Fatalf("two defaults: %s and %s", chosen, p.ID)
@@ -1548,7 +1553,7 @@ func TestARemovedPersonsMachineIsDeletedThroughItsProvider(t *testing.T) {
 	if link == nil {
 		t.Fatal("not linked")
 	}
-	if err := h.providers.DeleteForRemoval(*link, "devbox", "sam"); err != nil {
+	if err := h.providers.DeleteForRemoval(link, "devbox", "sam"); err != nil {
 		t.Fatal(err)
 	}
 	h.provider.mu.Lock()
@@ -1716,12 +1721,12 @@ func TestACarriedCodespaceIsInstalledFromItsMachine(t *testing.T) {
 	}
 	request := wire.MachineInstall{Destination: "cs.fuzzy-space.main", Name: new("fuzzy"), Provider: &id,
 		Workspace: new("fuzzy-space")}
-	answer, carried, err := h.providers.InstallCarried(request, "", code)
+	answer, carried, err := h.providers.InstallCarried(&request, "", code)
 	if !carried || err != nil || !reflect.DeepEqual(answer, map[string]any{"needsTrust": "SHA256:abc", "name": "fuzzy"}) {
 		t.Fatalf("%v %v %v", answer, carried, err)
 	}
 	request.Trust = new("SHA256:abc")
-	answer, _, err = h.providers.InstallCarried(request, "", code)
+	answer, _, err = h.providers.InstallCarried(&request, "", code)
 	if err != nil || !reflect.DeepEqual(answer, map[string]any{"started": true, "name": "fuzzy", "tunnel": false}) {
 		t.Fatalf("%v %v", answer, err)
 	}
@@ -1748,16 +1753,16 @@ func TestACarriedCodespaceIsInstalledFromItsMachine(t *testing.T) {
 		t.Error("progress said with no install running")
 	}
 	// Another person's: refused, and its machine is not asked.
-	if _, carried, err := h.providers.InstallCarried(request, "kim", code); !carried || err == nil ||
+	if _, carried, err := h.providers.InstallCarried(&request, "kim", code); !carried || err == nil ||
 		!strings.Contains(err.Error(), "isn’t yours") {
 		t.Fatalf("%v %v", carried, err)
 	}
 	// A provider no machine carries, or no workspace named: installed as any server is.
-	if _, carried, _ := h.providers.InstallCarried(wire.MachineInstall{Destination: "cs.fuzzy-space.main"}, "", code); carried {
+	if _, carried, _ := h.providers.InstallCarried(&wire.MachineInstall{Destination: "cs.fuzzy-space.main"}, "", code); carried {
 		t.Error("an install with no provider went to the carrying machine")
 	}
 	doctl := wire.ProviderID(h.add())
-	if _, carried, _ := h.providers.InstallCarried(wire.MachineInstall{Destination: "cs.fuzzy-space.main", Provider: &doctl,
+	if _, carried, _ := h.providers.InstallCarried(&wire.MachineInstall{Destination: "cs.fuzzy-space.main", Provider: &doctl,
 		Workspace: new("fuzzy-space")}, "", code); carried {
 		t.Error("a doctl workspace went to the carrying machine")
 	}

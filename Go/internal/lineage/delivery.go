@@ -127,9 +127,10 @@ func indexDelivery(nodes []wire.LineageCostNode, repo string, releases map[strin
 	// old form of any of them still matches.
 	repo = FullRepoText(repo)
 	d := deliveryIndex{releases: releases, byRef: map[string]wire.LineageCostNode{}, fixers: map[string][]wire.LineageCostNode{}}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Repo != nil && FullRepoText(*n.Repo) == repo {
-			d.mine = append(d.mine, n)
+			d.mine = append(d.mine, *n)
 		}
 	}
 	for ref, t := range releases {
@@ -138,23 +139,25 @@ func indexDelivery(nodes []wire.LineageCostNode, repo string, releases map[strin
 		}
 	}
 	slices.Sort(d.tags)
-	for _, n := range d.mine {
-		d.byRef[n.Node.Ref] = n
+	for ix := range d.mine {
+		n := &d.mine[ix]
+		d.byRef[n.Node.Ref] = *n
 		if n.Node.Kind != KindPR || !mergedPR(n) {
 			continue
 		}
-		d.merged = append(d.merged, n)
+		d.merged = append(d.merged, *n)
 		for _, f := range n.Fixes {
-			d.fixers[f] = append(d.fixers[f], n)
+			d.fixers[f] = append(d.fixers[f], *n)
 		}
 	}
 	return d
 }
 
 // leadTime is the lead time for changes, by the tag's time.
-func (d deliveryIndex) leadTime(since, at wire.Date) wire.LineageDeliveryFigure {
+func (d *deliveryIndex) leadTime(since, at wire.Date) wire.LineageDeliveryFigure {
 	var lead []sample
-	for _, n := range d.mine {
+	for ix := range d.mine {
+		n := &d.mine[ix]
 		if n.Node.Kind != KindIssue || (n.Level != nil && *n.Level == "epic") {
 			continue
 		}
@@ -174,10 +177,11 @@ func (d deliveryIndex) leadTime(since, at wire.Date) wire.LineageDeliveryFigure 
 
 // startAndShipped is when work on an issue started (the issue's or its first fixer's start)
 // and the first release that shipped one of its fixers.
-func (d deliveryIndex) startAndShipped(issue wire.LineageCostNode) (start, shipped *wire.Date) {
-	start = StartOf(issue)
-	for _, pr := range d.fixers[issue.Node.Ref] {
-		if s := StartOf(pr); s != nil && (start == nil || *s < *start) {
+func (d *deliveryIndex) startAndShipped(issue *wire.LineageCostNode) (start, shipped *wire.Date) {
+	start = StartOf(*issue)
+	for ix := range d.fixers[issue.Node.Ref] {
+		pr := &d.fixers[issue.Node.Ref][ix]
+		if s := StartOf(*pr); s != nil && (start == nil || *s < *start) {
 			start = s
 		}
 		for _, ref := range pr.PartOf {
@@ -191,7 +195,7 @@ func (d deliveryIndex) startAndShipped(issue wire.LineageCostNode) (start, shipp
 
 // tagFrequency is the deployment frequency: tags a week, 0 for none.
 func tagFrequency(tags []wire.Date, since, at wire.Date) wire.LineageDeliveryFigure {
-	var deploys []sample
+	deploys := make([]sample, 0, len(tags))
 	for _, t := range tags {
 		deploys = append(deploys, sample{t, 1})
 	}
@@ -208,16 +212,19 @@ func tagFrequency(tags []wire.Date, since, at wire.Date) wire.LineageDeliveryFig
 }
 
 // failuresAndRecovery is the change failure rate and the recovery time.
-func (d deliveryIndex) failuresAndRecovery(since, at wire.Date) (rate, recoveryTime wire.LineageDeliveryFigure) {
+func (d *deliveryIndex) failuresAndRecovery(since, at wire.Date) (rate, recoveryTime wire.LineageDeliveryFigure) {
 	failureBug := d.failureBugs()
 	byTitle := map[string]wire.LineageCostNode{}
-	for _, n := range d.merged {
+	for ix := range d.merged {
+		n := &d.merged[ix]
 		if n.Resolved != nil && n.Resolved.Title != "" {
-			byTitle[n.Resolved.Title] = n
+			byTitle[n.Resolved.Title] = *n
 		}
 	}
-	var failures, recovery []sample
-	for _, n := range d.merged {
+	failures := make([]sample, 0, len(d.merged))
+	var recovery []sample
+	for ix := range d.merged {
+		n := &d.merged[ix]
 		failed := n.Outcome != nil && *n.Outcome == OutcomeReverted
 		if failed {
 			if r, ok := revertedBy(n, d.byRef, byTitle); ok && r.EndedAt != nil && *n.EndedAt >= *r.EndedAt {
@@ -247,13 +254,14 @@ func (d deliveryIndex) failuresAndRecovery(since, at wire.Date) (rate, recoveryT
 
 // failureBugs is the priority:high bugs filed within a week after a release, by ref, at the
 // time each was filed.
-func (d deliveryIndex) failureBugs() map[string]wire.Date {
+func (d *deliveryIndex) failureBugs() map[string]wire.Date {
 	afterRelease := func(t wire.Date) bool {
 		i := sort.Search(len(d.tags), func(i int) bool { return d.tags[i] > t })
 		return i > 0 && float64(t-d.tags[i-1]) <= FailureAfterRelease.Seconds()
 	}
 	failureBug := map[string]wire.Date{}
-	for _, n := range d.mine {
+	for ix := range d.mine {
+		n := &d.mine[ix]
 		if n.Node.Kind != KindIssue || n.Resolved == nil || !isHighBug(n) {
 			continue
 		}
@@ -265,7 +273,7 @@ func (d deliveryIndex) failureBugs() map[string]wire.Date {
 }
 
 // filedAt is when an issue was filed: its creation on the forge, else its first activity.
-func filedAt(issue wire.LineageCostNode) *wire.Date {
+func filedAt(issue *wire.LineageCostNode) *wire.Date {
 	if issue.Resolved != nil && issue.Resolved.CreatedAt != nil {
 		return issue.Resolved.CreatedAt
 	}
@@ -275,7 +283,8 @@ func filedAt(issue wire.LineageCostNode) *wire.Date {
 // firstEnded is the earliest end of the PRs, or nil for none.
 func firstEnded(prs []wire.LineageCostNode) *wire.Date {
 	var first *wire.Date
-	for _, pr := range prs {
+	for ix := range prs {
+		pr := &prs[ix]
 		if first == nil || *pr.EndedAt < *first {
 			first = pr.EndedAt
 		}
@@ -287,13 +296,15 @@ func firstEnded(prs []wire.LineageCostNode) *wire.Date {
 // ReworkRange before it.
 func reworkRate(merged []wire.LineageCostNode, since, at wire.Date) wire.LineageDeliveryFigure {
 	var withFiles []wire.LineageCostNode
-	for _, n := range merged {
+	for ix := range merged {
+		n := &merged[ix]
 		if len(n.Files) > 0 {
-			withFiles = append(withFiles, n)
+			withFiles = append(withFiles, *n)
 		}
 	}
 	var rework []sample
-	for _, n := range withFiles {
+	for ix := range withFiles {
+		n := &withFiles[ix]
 		if *n.EndedAt < since {
 			continue
 		}
@@ -308,10 +319,11 @@ func reworkRate(merged []wire.LineageCostNode, since, at wire.Date) wire.Lineage
 }
 
 // recentFiles is the files that the other PRs merged in the ReworkRange before n changed.
-func recentFiles(withFiles []wire.LineageCostNode, n wire.LineageCostNode) map[string]bool {
+func recentFiles(withFiles []wire.LineageCostNode, n *wire.LineageCostNode) map[string]bool {
 	from := *n.EndedAt - wire.Date(ReworkRange.Seconds())
 	recent := map[string]bool{}
-	for _, o := range withFiles {
+	for ix := range withFiles {
+		o := &withFiles[ix]
 		if o.Node != n.Node && *o.EndedAt >= from && *o.EndedAt < *n.EndedAt {
 			for _, f := range o.Files {
 				recent[f] = true
@@ -324,7 +336,9 @@ func recentFiles(withFiles []wire.LineageCostNode, n wire.LineageCostNode) map[s
 // flowEfficiency is the working share of each cycle, by the last merge.
 func flowEfficiency(mine []wire.LineageCostNode, since, at wire.Date) wire.LineageDeliveryFigure {
 	var flow []sample
-	for _, p := range History(mine) {
+	history := History(mine)
+	for ix := range history {
+		p := &history[ix]
 		if p.Cycle != nil && *p.Cycle > 0 {
 			flow = append(flow, sample{p.Merged, min(p.Cost.WorkingSeconds / *p.Cycle, 1)})
 		}
@@ -334,8 +348,10 @@ func flowEfficiency(mine []wire.LineageCostNode, since, at wire.Date) wire.Linea
 
 // ciFigures is CI's time to green and the failed rounds, by merge (#4554).
 func ciFigures(merged []wire.LineageCostNode, since, at wire.Date) (toGreen, failedRounds wire.LineageDeliveryFigure) {
-	var green, rounds []sample
-	for _, n := range merged {
+	var green []sample
+	rounds := make([]sample, 0, len(merged))
+	for ix := range merged {
+		n := &merged[ix]
 		if ci := n.Ci; ci != nil && ci.PushedAt != nil && ci.GreenAt != nil && *ci.GreenAt >= *ci.PushedAt {
 			green = append(green, sample{*n.EndedAt, float64(*ci.GreenAt - *ci.PushedAt)})
 		}
@@ -355,8 +371,9 @@ func ciFigures(merged []wire.LineageCostNode, since, at wire.Date) (toGreen, fai
 
 // approvalShare is the share of merged PRs that waited for an approval.
 func approvalShare(merged []wire.LineageCostNode, since, at wire.Date) wire.LineageDeliveryFigure {
-	var waited []sample
-	for _, n := range merged {
+	waited := make([]sample, 0, len(merged))
+	for ix := range merged {
+		n := &merged[ix]
 		v := 0.0
 		if _, ok := ApprovalWait(n); ok && *n.AnsweredAt <= *n.EndedAt {
 			v = 1
@@ -369,7 +386,7 @@ func approvalShare(merged []wire.LineageCostNode, since, at wire.Date) wire.Line
 // ApprovalWait is the seconds a PR waited for a person's answer (#4553): from the review
 // requested from the person (#5803), else its opening, to its first answer. Not ok with no answer, no
 // start, or an answer before the start.
-func ApprovalWait(n wire.LineageCostNode) (float64, bool) {
+func ApprovalWait(n *wire.LineageCostNode) (float64, bool) {
 	if n.Node.Kind != KindPR || n.AnsweredAt == nil {
 		return 0, false
 	}
@@ -392,7 +409,8 @@ func ApprovalWaitOf(nodes []wire.LineageCostNode, now time.Time) wire.LineageDel
 // approvalWaitIn is the approval wait's figure, the median and P90, by the answer's time.
 func approvalWaitIn(nodes []wire.LineageCostNode, since, at wire.Date) wire.LineageDeliveryFigure {
 	var waits []sample
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if w, ok := ApprovalWait(n); ok {
 			waits = append(waits, sample{*n.AnsweredAt, w})
 		}
@@ -406,12 +424,12 @@ func approvalWaitIn(nodes []wire.LineageCostNode, since, at wire.Date) wire.Line
 }
 
 // mergedPR says a PR merged: a merge, or a merged revert.
-func mergedPR(n wire.LineageCostNode) bool {
+func mergedPR(n *wire.LineageCostNode) bool {
 	return n.Outcome != nil && n.EndedAt != nil && (*n.Outcome == OutcomeMerged || *n.Outcome == OutcomeReverted)
 }
 
 // isHighBug says an issue is a bug labelled priority:high.
-func isHighBug(n wire.LineageCostNode) bool {
+func isHighBug(n *wire.LineageCostNode) bool {
 	bug := n.Level != nil && *n.Level == "bug" || TypeOf(n.Resolved.Labels) == "bug"
 	return bug && slices.ContainsFunc(n.Resolved.Labels, func(l string) bool {
 		return strings.EqualFold(strings.TrimSpace(l), "priority:high")
@@ -420,9 +438,9 @@ func isHighBug(n wire.LineageCostNode) bool {
 
 // revertedBy is the merged PR a revert reverts: the one its body names, else the one whose
 // title its own title quotes.
-func revertedBy(revert wire.LineageCostNode, byRef, byTitle map[string]wire.LineageCostNode) (wire.LineageCostNode, bool) {
+func revertedBy(revert *wire.LineageCostNode, byRef, byTitle map[string]wire.LineageCostNode) (wire.LineageCostNode, bool) {
 	if revert.Reverts != nil {
-		if r, ok := byRef[*revert.Reverts]; ok && mergedPR(r) {
+		if r, ok := byRef[*revert.Reverts]; ok && mergedPR(&r) {
 			return r, true
 		}
 	}

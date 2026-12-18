@@ -57,10 +57,11 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 	st := d.lineage()
 	nodes := make(map[wire.LineageNode]*nextVertex, len(items))
 	vertices := make([]*nextVertex, 0, len(items))
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		node := st.Canon(item.Node)
 		if nodes[node] == nil {
-			v := &nextVertex{item: item, key: makeNextKey(item, st), readyRank: -1}
+			v := &nextVertex{item: *item, key: makeNextKey(*item, st), readyRank: -1}
 			nodes[node] = v
 			vertices = append(vertices, v)
 		}
@@ -87,8 +88,8 @@ func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int)
 	for _, v := range vertices {
 		byNode[v.item.Node] = v
 	}
-	for rank, item := range ready {
-		if v := byNode[item.Node]; v != nil {
+	for rank := range ready {
+		if v := byNode[ready[rank].Node]; v != nil {
 			v.readyRank = rank
 		}
 	}
@@ -104,8 +105,8 @@ func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int)
 		}
 	}
 	slices.SortFunc(rest, func(a, b *nextVertex) int { return a.key.compare(b.key) })
-	order := append(topological, rest...)
-	return order[:min(limit, len(order))]
+	topological = append(topological, rest...)
+	return topological[:min(limit, len(topological))]
 }
 
 // nextCycleVertices identifies vertices left after Kahn's traversal. These cannot be placed
@@ -205,7 +206,9 @@ func (d *Daemon) nextWaitWorker(st lineage.Store, edge wire.LineageLink) (wire.F
 }
 
 func (d *Daemon) nextSessionName(node wire.LineageNode) string {
-	for _, agent := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		agent := &list[i]
 		if d.sessionNode(agent.ID) != node || agent.State == wire.AgentStateArchived {
 			continue
 		}
