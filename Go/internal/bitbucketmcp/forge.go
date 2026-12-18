@@ -427,7 +427,9 @@ func (b *RealBitbucket) list(ctx context.Context, repo string, f *SearchFilter, 
 
 // Search is one page of the issues or pull requests of repos, at most first (1 to 50), after
 // the cursor after ("" for the first page): one call per repository.
-func (b *RealBitbucket) Search(ctx context.Context, repos []string, filter *SearchFilter, after string, first int) (SearchPage, error) {
+//
+//nolint:gocritic // The forge interfaces in agentsd accept a value.
+func (b *RealBitbucket) Search(ctx context.Context, repos []string, filter SearchFilter, after string, first int) (SearchPage, error) {
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	if len(repos) == 0 || filter.none() {
 		return page, nil
@@ -442,7 +444,7 @@ func (b *RealBitbucket) Search(ctx context.Context, repos []string, filter *Sear
 	var found []Item
 	more := false
 	for _, repo := range repos {
-		list, err := b.list(ctx, repo, filter, c.Before, ask)
+		list, err := b.list(ctx, repo, &filter, c.Before, ask)
 		if err != nil {
 			return SearchPage{}, err
 		}

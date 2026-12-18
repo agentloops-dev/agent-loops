@@ -159,7 +159,7 @@ func TestSearchMergesRepositoriesByTime(t *testing.T) {
 	f.items["acme/app"] = []obj{listedIssue(1, at(3), nil), listedIssue(2, at(1), nil)}
 	f.items["kim/notes"] = []obj{listedIssue(5, at(3), nil), listedIssue(6, at(2), obj{"assignee": dev, "component": obj{"name": "ui"}})}
 	ctx := context.Background()
-	page, err := bb.Search(ctx, []string{"acme/app", "kim/notes"}, &SearchFilter{}, "", 2)
+	page, err := bb.Search(ctx, []string{"acme/app", "kim/notes"}, SearchFilter{}, "", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestSearchMergesRepositoriesByTime(t *testing.T) {
 	if !strings.Contains(f.lists[0], openIssues) {
 		t.Fatalf("an open list asks for open issues: %v", f.lists)
 	}
-	next, err := bb.Search(ctx, []string{"acme/app", "kim/notes"}, &SearchFilter{}, page.Next, 2)
+	next, err := bb.Search(ctx, []string{"acme/app", "kim/notes"}, SearchFilter{}, page.Next, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestSearchMergesRepositoriesByTime(t *testing.T) {
 	}
 
 	f.lists = nil
-	mine, err := bb.Search(ctx, []string{"kim/notes"}, &SearchFilter{Label: "ui", Assignee: "DEV", Query: `say "hi"`, State: "closed"}, "", 10)
+	mine, err := bb.Search(ctx, []string{"kim/notes"}, SearchFilter{Label: "ui", Assignee: "DEV", Query: `say "hi"`, State: "closed"}, "", 10)
 	if err != nil || len(mine.Items) != 1 || mine.Items[0].Number != 6 || mine.Items[0].Assignees[0] != "dev" {
 		t.Fatalf("by label and assignee: %+v %v", mine, err)
 	}
@@ -196,7 +196,7 @@ func TestSearchMergesRepositoriesByTime(t *testing.T) {
 		!strings.Contains(q, `title ~ "say \"hi\""`) {
 		t.Fatalf("the filter's BBQL: %s", q)
 	}
-	if _, err := bb.Search(ctx, []string{"acme/app"}, &SearchFilter{}, "not a cursor", 2); err == nil {
+	if _, err := bb.Search(ctx, []string{"acme/app"}, SearchFilter{}, "not a cursor", 2); err == nil {
 		t.Fatal("a bad cursor is refused")
 	}
 }
@@ -211,7 +211,7 @@ func TestSearchListsPullRequests(t *testing.T) {
 			"participants": []obj{{"user": alex, "role": "REVIEWER", "state": "changes_requested"}}}),
 	}
 	ctx := context.Background()
-	page, err := bb.Search(ctx, []string{"acme/app"}, &SearchFilter{PRs: true, State: "all", Query: "x"}, "", 10)
+	page, err := bb.Search(ctx, []string{"acme/app"}, SearchFilter{PRs: true, State: "all", Query: "x"}, "", 10)
 	if err != nil || len(page.Items) != 2 {
 		t.Fatalf("%+v %v", page, err)
 	}
@@ -221,7 +221,7 @@ func TestSearchListsPullRequests(t *testing.T) {
 	if q := f.lists[0]; !strings.Contains(q, `(title ~ "x" OR description ~ "x")`) {
 		t.Fatalf("the filter's BBQL: %s", q)
 	}
-	for _, filter := range []*SearchFilter{{PRs: true, Label: "bug"}, {PRs: true, Feature: "Export"}, {PRs: true, Assignee: "dev"}} {
+	for _, filter := range []SearchFilter{{PRs: true, Label: "bug"}, {PRs: true, Feature: "Export"}, {PRs: true, Assignee: "dev"}} {
 		if page, err := bb.Search(ctx, []string{"acme/app"}, filter, "", 10); err != nil || len(page.Items) != 0 {
 			t.Fatalf("%+v: %+v %v", filter, page, err)
 		}
