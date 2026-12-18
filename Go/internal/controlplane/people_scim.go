@@ -450,7 +450,9 @@ func (d scimDirectory) DeleteUser(ctx context.Context, c scim.Caller, id string)
 // thousands of people is not thousands of announcements; one who has is told everywhere.
 func (s *Service) scimPeopleChanged(user string, everywhere bool) {
 	if !everywhere {
-		for _, c := range s.records.Clients() {
+		clients := s.records.Clients()
+		for i := range clients {
+			c := &clients[i]
 			if s.PersonOf(c.ID) == user {
 				everywhere = true
 				break
@@ -458,7 +460,9 @@ func (s *Service) scimPeopleChanged(user string, everywhere bool) {
 		}
 	}
 	if !everywhere {
-		for _, h := range s.records.Hosts() {
+		hosts := s.records.Hosts()
+		for i := range hosts {
+			h := &hosts[i]
 			if s.ownerOf(h.ID) == user {
 				everywhere = true
 				break
@@ -470,7 +474,9 @@ func (s *Service) scimPeopleChanged(user string, everywhere bool) {
 		return
 	}
 	change := wire.PeopleChanged{User: &user}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for j := range people {
+		p := &people[j]
 		if p.IsAdmin() {
 			s.router.TellPerson(p.ID, "control/peopleChanged", change)
 		}
@@ -504,7 +510,7 @@ func (si *signIns) matchProvisioned(ctx context.Context, provider, account, emai
 	now := time.Now()
 	stamp := records.At(now)
 	err = si.s.records.ChangePeople(ctx, func(all map[string]records.Person) ([]records.Person, error) {
-		for _, q := range all {
+		for _, q := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if !scimPerson(&q, provider) {
 				continue
 			}
@@ -726,7 +732,9 @@ func (s *Service) noticeAdmins(n wire.ControlNotice) {
 
 func (s *Service) noticeAdminsHere(n wire.ControlNotice) {
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
 			s.router.TellPerson(p.ID, wire.NotifyControlNotice.Name, n)
 			told[p.ID] = true
@@ -749,7 +757,9 @@ func (s *Service) capacityChangedAdmins(snapshot wire.ControlCapacityCopy) {
 
 func (s *Service) capacityChangedAdminsHere(snapshot wire.ControlCapacityCopy) {
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
 			s.router.TellPerson(p.ID, wire.NotifyControlCapacityChanged.Name, snapshot)
 			told[p.ID] = true

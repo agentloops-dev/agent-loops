@@ -226,7 +226,8 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 	usage := genAIUsage{}
 	runs := series("agents.workflow.runs", "{run}", "Workflow runs today, by runtime and outcome.")
 	seconds := series("agents.time", "s", "Seconds the agents worked, or waited for a person, today, by runtime.")
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		rt := r.Runtime
 		for currency, amount := range r.Cost {
 			cost.add(amount, "currency", currency, "runtime", rt)
@@ -237,7 +238,7 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 		tokens.add(float64(r.CachedReadTokens), "kind", "cachedRead", "runtime", rt)
 		tokens.add(float64(r.CachedWriteTokens), "kind", "cachedWrite", "runtime", rt)
 		turns.add(float64(r.Turns), "runtime", rt)
-		usage.add(r)
+		usage.add(*r)
 		seconds.add(r.WorkingSeconds, "state", "working", "runtime", rt)
 		seconds.add(r.WaitingSeconds, "state", "waiting", "runtime", rt)
 		if c := r.Counts; c != nil {

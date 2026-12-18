@@ -201,7 +201,9 @@ func (m *Methods) noteCapabilities(host string, list []string, version string) {
 // isTeam says the control plane has more than one person: bots too, as they are users.
 func (s *Service) isTeam() bool {
 	n := 0
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if !p.IsRemoved() {
 			n++
 		}
@@ -215,11 +217,13 @@ func (s *Service) isTeam() bool {
 func (s *Service) noteTeam() {
 	team := s.isTeam()
 	was := s.router.SetTeam(team, s.cfg.Version)
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if was != team && s.router.Holds(h.ID) {
-			s.methods.noteCapabilities(h.ID, hostCapabilities(h), h.Version)
+			s.methods.noteCapabilities(h.ID, hostCapabilities(*h), h.Version)
 		} else {
-			s.router.SetHostCapabilities(h.ID, hostCapabilities(h))
+			s.router.SetHostCapabilities(h.ID, hostCapabilities(*h))
 		}
 	}
 	if was != team {

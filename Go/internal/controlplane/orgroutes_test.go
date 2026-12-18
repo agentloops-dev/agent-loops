@@ -58,8 +58,9 @@ func (d *routesTold) count(host string) int {
 // route is the route id in what host was told last, or nil.
 func (d *routesTold) route(host, id string) *wire.DeliveredRoute {
 	delivery, _ := d.last(host)
-	for _, r := range delivery.Routes {
-		if r.ID == id {
+	for i := range delivery.Routes {
+		if delivery.Routes[i].ID == id {
+			r := delivery.Routes[i]
 			return &r
 		}
 	}

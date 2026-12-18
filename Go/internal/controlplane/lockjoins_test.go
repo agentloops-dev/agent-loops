@@ -191,8 +191,9 @@ func (n *machineNotes) heard(host, method string, params json.RawMessage) {
 func (n *machineNotes) answered() *wire.LockJoinRequest {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	for _, r := range n.got {
-		if r.Nonce != nil {
+	for i := range n.got {
+		if n.got[i].Nonce != nil {
+			r := n.got[i]
 			return &r
 		}
 	}

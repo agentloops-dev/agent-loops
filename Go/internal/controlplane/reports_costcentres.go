@@ -173,7 +173,7 @@ func heldCentres(c wire.CostCentres, user string) map[string]wire.CostCentre {
 // holds, never Unassigned, and the people and their machines only of a centre that shows them.
 func holderRows(rows []wire.ReportRow, resolve spendreport.Resolver, held map[string]wire.CostCentre) []wire.ReportRow {
 	out := rows[:0]
-	for _, row := range rows {
+	for _, row := range rows { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if row.Charge != nil && row.Charge.Method == wire.ChargeMethodUnassigned {
 			continue
 		}

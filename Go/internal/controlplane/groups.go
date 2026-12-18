@@ -72,9 +72,11 @@ func (m *Methods) groupsMethod(ctx context.Context, method string, params json.R
 	admin := m.s.isAdmin(user)
 	if method == "groups/list" {
 		out := wire.GroupList{Groups: []wire.Group{}}
-		for _, g := range m.records.Groups() {
+		groups := m.records.Groups()
+		for i := range groups {
+			g := &groups[i]
 			if admin || g.Has(user) {
-				out.Groups = append(out.Groups, groupOnWire(g))
+				out.Groups = append(out.Groups, groupOnWire(*g))
 			}
 		}
 		return out, nil
@@ -174,7 +176,9 @@ func (m *Methods) setGroup(ctx context.Context, request wire.GroupSet) (wire.Gro
 
 // refuseTakenGroupName refuses a name another group than id has, in any case.
 func (m *Methods) refuseTakenGroupName(id, name string) error {
-	for _, g := range m.records.Groups() {
+	groups := m.records.Groups()
+	for i := range groups {
+		g := &groups[i]
 		if g.ID != id && strings.EqualFold(g.Name, name) {
 			return fail(invalidParams, "There is already a group called %s.", g.Name)
 		}
@@ -203,7 +207,9 @@ func (m *Methods) removeGroup(ctx context.Context, id string) error {
 	if m.records.Group(id) == nil {
 		return fail(invalidParams, "There is no such group.")
 	}
-	for _, p := range m.records.People() {
+	people := m.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsBot() && p.Group == id {
 			return fail(notPermitted, "The bot %s is in this group. Give it another group first.", p.Name)
 		}

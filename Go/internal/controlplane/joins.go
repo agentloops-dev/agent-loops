@@ -146,7 +146,9 @@ func (j *joins) person(named string) string {
 		return ""
 	}
 	found := ""
-	for _, p := range j.s.records.People() {
+	people := j.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.Kind == records.KindBot {
 			continue
 		}
@@ -182,12 +184,13 @@ func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*w
 	// one name holds every place (#2150).
 	person := j.person(deref(a.Person))
 	waiting, forThem, counts, oldest := 0, 0, map[string]int{}, map[string]joinRecord{}
-	for _, r := range all {
-		if j.open(r) {
+	for i := range all {
+		r := &all[i]
+		if j.open(*r) {
 			waiting++
 			key := keyOf(r.From)
 			if counts[key] == 0 {
-				oldest[key] = r
+				oldest[key] = *r
 			}
 			counts[key]++
 			if person != "" && r.Person == person {
@@ -296,7 +299,9 @@ func (j *joins) tell(r joinRecord, method string, params any) {
 		j.s.router.TellPerson(r.Person, method, params)
 		return
 	}
-	for _, p := range j.s.records.People() {
+	people := j.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() {
 			j.s.router.TellPerson(p.ID, method, params)
 		}
@@ -313,9 +318,10 @@ func (j *joins) list(ctx context.Context, user string) ([]wire.JoinRequest, erro
 		return nil, fail(storeUnavailable, "The requests to join could not be read: %v", err)
 	}
 	out := []wire.JoinRequest{}
-	for _, r := range all {
-		if j.open(r) && j.mayDecide(r, user) {
-			out = append(out, j.row(r))
+	for i := range all {
+		r := &all[i]
+		if j.open(*r) && j.mayDecide(*r, user) {
+			out = append(out, j.row(*r))
 		}
 	}
 	return out, nil
@@ -412,7 +418,7 @@ func (j *joins) dropFor(ctx context.Context, user string) {
 	if err != nil {
 		return
 	}
-	for _, r := range all {
+	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if r.Person == user && j.open(r) {
 			if _, etag, err := j.read(ctx, r.ID); err == nil {
 				r.Result, r.By = "denied", ""

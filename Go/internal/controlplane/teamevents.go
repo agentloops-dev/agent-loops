@@ -77,7 +77,9 @@ type botStart struct {
 func (s *Service) botNamed(runsOn []string) string {
 	for _, label := range runsOn {
 		label = strings.ToLower(strings.TrimSpace(label))
-		for _, p := range s.records.People() {
+		people := s.records.People()
+		for i := range people {
+			p := &people[i]
 			if p.IsBot() && !p.IsRemoved() && strings.EqualFold(p.Name, label) {
 				return p.ID
 			}
@@ -304,7 +306,9 @@ func (s *Service) stoppedMachineOf(bot string) string {
 		return ""
 	}
 	var ok []string
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if s.ownerOf(h.ID) == bot && starter.MayStartFor(bot, h.ID) {
 			ok = append(ok, h.ID)
 		}

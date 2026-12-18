@@ -83,7 +83,9 @@ func (s *Service) outputReport(ctx context.Context, q wire.OutputQuery, user str
 		return out, err
 	}
 	names := map[string]string{}
-	for _, p := range s.records.Projects() {
+	projects := s.records.Projects()
+	for i := range projects {
+		p := &projects[i]
 		names[p.ID] = p.Name
 	}
 	return outputOf(q, month, rows, nodes, resolve, visible, names, policy.OutputBaselines), nil
@@ -177,8 +179,9 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 		months[at.Format(outputMonth)] = newOutputBucket()
 	}
 	groups := map[string]outputGroup{}
-	for _, share := range rows {
-		centre := rowCentre(resolve, share)
+	for i := range rows {
+		share := &rows[i]
+		centre := rowCentre(resolve, *share)
 		if q.Centre != nil && selected != centre {
 			continue
 		}
@@ -194,11 +197,11 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 			}
 			continue
 		}
-		total.add(node, share, day, start, end)
+		total.add(node, *share, day, start, end)
 		if bucket := months[day[:7]]; bucket != nil {
-			bucket.add(node, share)
+			bucket.add(node, *share)
 		}
-		key, name := outputGroupName(q.By, share, centre, centres, projects, epics)
+		key, name := outputGroupName(q.By, *share, centre, centres, projects, epics)
 		baselineID := selected
 		if q.By == "centre" {
 			baselineID = key
@@ -211,7 +214,7 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 		if !ok {
 			g = makeOutputGroup(name, baselineID, baselines)
 		}
-		g.add(node, share, day, start, end)
+		g.add(node, *share, day, start, end)
 		groups[key] = g
 	}
 	for _, key := range slices.Sorted(maps.Keys(months)) {
@@ -228,8 +231,9 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 func outputNodeDetails(nodes []wire.LineageCostNode) (map[wire.LineageNode]string, map[string]string) {
 	dates := map[wire.LineageNode]string{}
 	epics := map[string]string{}
-	for _, n := range nodes {
-		if done := outputEnd(n); done != nil {
+	for i := range nodes {
+		n := &nodes[i]
+		if done := outputEnd(*n); done != nil {
 			dates[n.Node] = done.Time().UTC().Format(time.DateOnly)
 		}
 		if n.Resolved != nil {

@@ -192,16 +192,18 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 	if len(p.Events) > busPublishMost {
 		return wire.BusPublished{}, fail(invalidParams, "Send at most %d events at a time.", busPublishMost)
 	}
-	for _, e := range p.Events {
-		if err := checkBusEvent(e); err != nil {
+	for i := range p.Events {
+		e := &p.Events[i]
+		if err := checkBusEvent(*e); err != nil {
 			return wire.BusPublished{}, fail(invalidParams, "An event: %v.", err)
 		}
 	}
 	person := s.ownerOf(host)
 	bus := busOf(person)
 	out := wire.BusPublished{}
-	for _, e := range p.Events {
-		isNew, err := s.busKeep(ctx, bus, e, now)
+	for i := range p.Events {
+		e := &p.Events[i]
+		isNew, err := s.busKeep(ctx, bus, *e, now)
 		if err != nil {
 			return out, fail(storeUnavailable, "The bus could not be written: %v", err)
 		}
@@ -212,9 +214,9 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 			// The kept copy may have come from another poll: the machines that stand by on
 			// this one get it still (#4731). They drop one they have.
 			if e.Poll != nil {
-				s.busDeliverTo(person, host, e, true)
+				s.busDeliverTo(person, host, *e, true)
 				if s.mesh != nil {
-					s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: e, PollOnly: true}))
+					s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e, PollOnly: true}))
 				}
 			}
 			continue
@@ -222,9 +224,9 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 		out.Kept++
 		s.bus.kept.Add(1)
 		s.metrics.Bus("kept")
-		s.busDeliver(person, host, e)
+		s.busDeliver(person, host, *e)
 		if s.mesh != nil {
-			s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: e}))
+			s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e}))
 		}
 	}
 	return out, nil

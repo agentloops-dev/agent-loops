@@ -161,7 +161,9 @@ func sweepApprovalsOfGone(ctx context.Context, rs *records.Records, _ time.Time,
 			add(person)
 		}
 	}
-	for _, p := range rs.People() {
+	people := rs.People()
+	for j := range people {
+		p := &people[j]
 		add(p.ID)
 	}
 	for _, k := range keys {

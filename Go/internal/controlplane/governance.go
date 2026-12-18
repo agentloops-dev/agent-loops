@@ -287,12 +287,13 @@ func (s *Service) governanceRequest(ctx context.Context, actor wire.AuditActor, 
 		return wire.CatalogRequest{}, err
 	}
 	waiting := 0
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.User != user || r.State != wire.CatalogRequestStateWaiting {
 			continue
 		}
 		if r.Kind == ask.Kind && strings.EqualFold(r.Name, ask.Name) {
-			return r, nil
+			return *r, nil
 		}
 		waiting++
 	}
@@ -398,7 +399,7 @@ func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, app
 	if err != nil {
 		return
 	}
-	for _, r := range all {
+	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if r.ID == approved.ID || r.State != wire.CatalogRequestStateWaiting || r.Kind != approved.Kind ||
 			!strings.EqualFold(r.Name, approved.Name) || !s.inGroup(r.User, group) {
 			continue
@@ -515,7 +516,9 @@ func (s *Service) sweepApprovals(ctx context.Context) error {
 
 // tellAdmins sends a notice to every admin, and to the local owner with no record yet.
 func (s *Service) tellAdmins(method string, params any) {
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
 			s.router.TellPerson(p.ID, method, params)
 		}
@@ -552,9 +555,10 @@ func (m *Methods) governanceMethod(ctx context.Context, method string, params js
 			return nil, err
 		}
 		out := wire.CatalogRequestList{Requests: []wire.CatalogRequest{}}
-		for _, r := range all {
+		for i := range all {
+			r := &all[i]
 			if (admin && r.State == wire.CatalogRequestStateWaiting) || r.User == actor.User {
-				out.Requests = append(out.Requests, r)
+				out.Requests = append(out.Requests, *r)
 			}
 		}
 		return out, nil

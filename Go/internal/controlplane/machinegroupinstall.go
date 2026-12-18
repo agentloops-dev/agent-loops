@@ -387,7 +387,8 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 	if err != nil {
 		// The next list queues them again.
 		s.groupRuns.mu.Lock()
-		for _, start := range starts {
+		for j := range starts {
+			start := &starts[j]
 			s.groupRuns.run(id, start.member.ProviderId).running = false
 		}
 		s.groupRuns.mu.Unlock()
@@ -398,9 +399,9 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 		s.machineGroupChanged(*saved)
 	}
 	carrier := s.groupRuns.carrier(s.groupInstaller.GroupCarrier(saved.Provider))
-	for _, start := range starts {
+	for i := range starts {
 		// A try outlives the call that queued it.
-		go s.runGroupInstall(context.WithoutCancel(ctx), *saved, start, carrier)
+		go s.runGroupInstall(context.WithoutCancel(ctx), *saved, starts[i], carrier)
 	}
 }
 

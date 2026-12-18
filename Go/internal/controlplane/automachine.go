@@ -298,7 +298,9 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 	}
 	now := time.Now()
 	var machines []autoMachine
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if !m.owns(from, h.ID) || slices.Contains(request.ExcludeMachines, wire.MachineRef(h.ID)) {
 			continue
 		}
@@ -365,8 +367,9 @@ func (s *Service) runtimeReadyOn(host, runtime string) bool {
 	if json.Unmarshal(reply.Result, &list) != nil {
 		return false
 	}
-	for _, r := range list {
-		if runtime == "auto" && hostsetup.RuntimeCanRun(&r) {
+	for i := range list {
+		r := &list[i]
+		if runtime == "auto" && hostsetup.RuntimeCanRun(r) {
 			return true
 		}
 		if r.Runtime.ID == runtime && r.Availability.Available != nil {

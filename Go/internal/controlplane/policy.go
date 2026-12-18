@@ -302,8 +302,10 @@ func (s *Service) policyKept(kept keptPolicy) wire.PolicyKept {
 	if kept.rev != "" {
 		out.Rev = &kept.rev
 	}
-	for _, h := range s.records.Hosts() {
-		if v, ok := appliedPolicy(h); ok {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
+		if v, ok := appliedPolicy(*h); ok {
 			out.Machines[h.ID] = v
 		}
 	}

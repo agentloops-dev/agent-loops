@@ -1136,3 +1136,13 @@ func (s *Service) sweepEveryHour() {
 		}
 	}
 }
+
+// knownHosts is the id of each machine in rs, in lower case, as a sweep matches a store key.
+func knownHosts(rs *records.Records) map[string]bool {
+	hosts := rs.Hosts()
+	known := make(map[string]bool, len(hosts))
+	for i := range hosts {
+		known[strings.ToLower(hosts[i].ID)] = true
+	}
+	return known
+}

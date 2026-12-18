@@ -214,8 +214,9 @@ func (rt *readTokens) serve(w http.ResponseWriter, r *http.Request) {
 	case "jsonl":
 		w.Header().Set("Content-Type", "application/jsonl")
 		var b bytes.Buffer
-		for _, row := range report.Rows {
-			if line, err := json.Marshal(row); err == nil {
+		for i := range report.Rows {
+			row := &report.Rows[i]
+			if line, err := json.Marshal(*row); err == nil {
 				b.Write(line)
 				b.WriteByte('\n')
 			}
@@ -326,7 +327,8 @@ func (rt *readTokens) state(ctx context.Context) (wire.ReadAPI, error) {
 		return wire.ReadAPI{}, err
 	}
 	out := wire.ReadAPI{Tokens: []wire.ReadToken{}, URL: rt.url(), Otlp: rt.s.otlpState()}
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		out.Tokens = append(out.Tokens, t.onWire())
 	}
 	return out, nil
@@ -346,7 +348,8 @@ func (rt *readTokens) make(ctx context.Context, r wire.ReadTokenMake, actor wire
 		return wire.ReadTokenMade{}, err
 	}
 	live := 0
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		if t.Revoked == nil {
 			live++
 		}
@@ -411,14 +414,15 @@ func (rt *readTokens) revoke(ctx context.Context, id string, actor wire.AuditAct
 	if err != nil {
 		return err
 	}
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		if t.ID != id {
 			continue
 		}
 		if t.Revoked != nil {
 			return nil
 		}
-		revoked, err := rt.markRevoked(ctx, t, etags[t.ID], &wire.OrgRouteStamp{By: actor, At: wire.DateOf(time.Now())})
+		revoked, err := rt.markRevoked(ctx, *t, etags[t.ID], &wire.OrgRouteStamp{By: actor, At: wire.DateOf(time.Now())})
 		if err != nil {
 			return fail(storeUnavailable, "The token could not be revoked: %v", err)
 		}
