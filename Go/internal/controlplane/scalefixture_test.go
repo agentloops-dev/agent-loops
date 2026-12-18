@@ -137,7 +137,7 @@ func machinesThroughThePages(t *testing.T, list func(map[string]any) wire.Machin
 
 // assertLinuxAtTenFilter checks a page filtered by os=linux and version=0.10.0 has only those
 // machines, all of them, and counts that leave out only their own filter.
-func assertLinuxAtTenFilter(t *testing.T, page wire.MachineList) {
+func assertLinuxAtTenFilter(t *testing.T, page wire.MachineList) { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	t.Helper()
 	for i := range page.Machines {
 		m := &page.Machines[i]

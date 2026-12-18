@@ -105,7 +105,7 @@ func (p *mapOrderPage) next(shown int) int {
 // inventory and keeps its order for the scope; a later page uses the kept order (#9663).
 func (m *Methods) mapOrderPage(ctx context.Context, from Caller, scope string, filters *wire.MachineListQuery,
 	offset, limit int, first bool, now time.Time) (mapOrderPage, error) {
-	match := newMachineFilter(*filters)
+	match := newMachineFilter(filters)
 	if order, kept := m.mapOrders.order(scope, now); kept && !first {
 		page := mapOrderPage{total: len(order)}
 		offset = min(offset, page.total)
@@ -119,7 +119,7 @@ func (m *Methods) mapOrderPage(ctx context.Context, from Caller, scope string, f
 	}
 	all := facts[:0]
 	for i := range facts {
-		if match.matches(facts[i], "") {
+		if match.matches(&facts[i], "") {
 			all = append(all, facts[i])
 		}
 	}
@@ -155,10 +155,10 @@ func (m *Methods) orderedMachineFacts(from Caller, ids []string, offset int, mat
 		groupID := deref(h.Group)
 		name, cached := groupNames[groupID]
 		if !cached && groupID != "" {
-			name = m.machineGroupLabel(*h)
+			name = m.machineGroupLabel(h)
 			groupNames[groupID] = name
 		}
-		if fact := m.machineFactsOf(*h, name); match.matches(fact, "") {
+		if fact := m.machineFactsOf(h, name); match.matches(&fact, "") {
 			facts = append(facts, fact)
 			ends = append(ends, offset+i+1)
 		}
@@ -177,7 +177,7 @@ func (m *Methods) mapClients(from Caller) []wire.ClientRecord {
 	rows := make([]wire.ClientRecord, 0)
 	for _, id := range m.router.Connections() {
 		if client := m.records.Client(id); client != nil && m.s.PersonOf(id) == m.callerPerson(from) {
-			rows = append(rows, clientOnWire(*client))
+			rows = append(rows, clientOnWire(client))
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })

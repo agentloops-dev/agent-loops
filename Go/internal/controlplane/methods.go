@@ -692,7 +692,7 @@ func (m *Methods) ownClients(from Caller) []wire.ClientRecord {
 	for i := range clients {
 		c := &clients[i]
 		if m.s.PersonOf(c.ID) == m.callerPerson(from) {
-			out = append(out, clientOnWire(*c))
+			out = append(out, clientOnWire(c))
 		}
 	}
 	return out
@@ -851,7 +851,7 @@ func (m *Methods) setMachineLabels(ctx context.Context, params json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	answer, err := m.setLabels(ctx, request, from)
+	answer, err := m.setLabels(ctx, &request, from)
 	if answer.Changed > 0 {
 		for _, id := range request.Machines {
 			m.s.announce("hostEnrolled", string(id), from.Client)
@@ -989,7 +989,7 @@ func (m *Methods) deletePreview(ctx context.Context, params json.RawMessage, fro
 	if err := m.refuseControlCopy(ctx, host); err != nil {
 		return nil, err
 	}
-	return m.unpushedOn(*h, from), nil
+	return m.unpushedOn(h, from), nil
 }
 
 // machineLastHeard is machines/lastHeard: when the control plane last heard from a machine.
@@ -1177,7 +1177,7 @@ func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	return m.listMachines(rows, query)
+	return m.listMachines(rows, &query)
 }
 
 func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project *string) ([]machineFacts, error) {
@@ -1212,10 +1212,10 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 			groupID := deref(h.Group)
 			name, cached := groupNames[groupID]
 			if !cached && groupID != "" {
-				name = m.machineGroupLabel(*h)
+				name = m.machineGroupLabel(h)
 				groupNames[groupID] = name
 			}
-			rows = append(rows, m.machineFactsOf(*h, name))
+			rows = append(rows, m.machineFactsOf(h, name))
 		}
 	}
 	return rows, nil
@@ -1262,7 +1262,7 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 		if h.Name != "" {
 			name = h.Name
 		}
-		held = appliedOrgRoutes(*h)
+		held = appliedOrgRoutes(h)
 	}
 	gone, err := m.records.RemoveHostIf(ctx, host, still)
 	if err != nil || !gone {
@@ -1295,12 +1295,12 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 }
 
 // hostRow is one machines/list row, as it stands now.
-func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
+func (m *Methods) hostRow(h *records.MachineRecord) wire.ControlMachine {
 	automatic := autoLabels(h, m.machineGroupLabel(h))
 	return m.hostRowWithLabels(h, machineLabels(h, automatic), automatic)
 }
 
-func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic []string) wire.ControlMachine {
+func (m *Methods) hostRowWithLabels(h *records.MachineRecord, labels, automatic []string) wire.ControlMachine {
 	described := m.router.Described(h.ID)
 	state, _ := described["state"].(string)
 	row := wire.ControlMachine{ID: wire.MachineRef(h.ID), Name: h.Name, Platform: h.Platform, Version: h.Version, State: state,
@@ -1345,9 +1345,9 @@ func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic [
 }
 
 // machineRoles is a machine's roles as the wire says them: always set, agents when none.
-func machineRoles(h records.MachineRecord) []string {
+func machineRoles(h *records.MachineRecord) []string {
 	if h.ControlOnly() || len(h.Roles) > 0 {
-		return records.RolesOf(h)
+		return records.RolesOf(*h)
 	}
 	return []string{records.RoleAgents}
 }
@@ -1374,13 +1374,13 @@ func (m *Methods) forgotten(id string, after time.Duration) {
 // Admit is ControlMethods.admit: a client that has paired, saved over its tombstone when
 // the same id was forgotten. Only a client that is new or renamed is said (#172). One that
 // only connected again is NoteSeen's.
-func (m *Methods) Admit(ctx context.Context, client records.ClientRecord) error {
-	said, err := m.admitOnce(ctx, client)
+func (m *Methods) Admit(ctx context.Context, client *records.ClientRecord) error {
+	said, err := m.admitOnce(ctx, *client)
 	if err != nil {
 		if err := m.records.Load(ctx); err != nil {
 			return err
 		}
-		if said, err = m.admitOnce(ctx, client); err != nil {
+		if said, err = m.admitOnce(ctx, *client); err != nil {
 			return err
 		}
 	}
@@ -1415,7 +1415,7 @@ func (m *Methods) noteSeenOnce(ctx context.Context, id string) error {
 	})
 }
 
-func (m *Methods) admitOnce(ctx context.Context, client records.ClientRecord) (bool, error) {
+func (m *Methods) admitOnce(ctx context.Context, client records.ClientRecord) (bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	if m.records.Client(client.ID) != nil {
 		renamed := false
 		err := m.records.ChangeClient(ctx, client.ID, func(known *records.ClientRecord) bool {
@@ -1787,13 +1787,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		if err != nil {
 			return nil, err
 		}
-		return m.s.projectLeadTargets(ctx, host, request)
+		return m.s.projectLeadTargets(ctx, host, &request)
 	case wire.CallMachineSessionAdmission.Name:
 		request, err := require[sessionadmission.Request](params, "SessionAdmission")
 		if err != nil {
 			return nil, err
 		}
-		return m.s.projectAdmission(ctx, host, request)
+		return m.s.projectAdmission(ctx, host, &request)
 	case "machine/machines", "machine/status", "machine/installProgress":
 		return m.machineProviders(host, method, params)
 	case "backups/stored", "backups/upload", "backups/commit", "backups/download":
@@ -2046,7 +2046,7 @@ func (m *Methods) backupsSaid(host, method string, params json.RawMessage) (any,
 
 // hello is machine/hello: what the host says it is now, written only when it changed
 // something, and the home host settled.
-func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHello) error {
+func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHello) error { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	known := m.records.Host(host)
 	if err := m.s.refuseMovedHello(known, hello.MachineID); err != nil {
 		return err
@@ -2054,7 +2054,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 	changed := known == nil
 	if known == nil {
 		record := records.MachineRecord{ID: host, Name: host}
-		applyHello(&record, hello)
+		applyHello(&record, &hello)
 		if err := m.records.SaveHost(ctx, record); err != nil {
 			return err
 		}
@@ -2063,15 +2063,15 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 		// same moment is kept (#1763).
 		err := m.records.ChangeHost(ctx, host, func(record *records.MachineRecord) bool {
 			before := *record
-			applyHello(record, hello)
-			changed = !sameHost(before, *record)
+			applyHello(record, &hello)
+			changed = !sameHost(&before, record)
 			return changed
 		})
 		if err != nil {
 			return err
 		}
 	}
-	moved, err := m.settleHomeHost(ctx, host, hello)
+	moved, err := m.settleHomeHost(ctx, host, &hello)
 	if err != nil {
 		return err
 	}
@@ -2099,7 +2099,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 }
 
 // applyHello writes what a host's hello says onto its record.
-func applyHello(record *records.MachineRecord, hello wire.MachineHello) {
+func applyHello(record *records.MachineRecord, hello *wire.MachineHello) {
 	record.Version = hello.Version
 	record.Platform = hello.Platform
 	record.SetOSArch(hello.Os, hello.Arch)
@@ -2139,7 +2139,7 @@ func setHelloExtra(record *records.MachineRecord, key, value string) {
 // The home host is where a device's plain connection goes: the host on the control
 // plane's own machine, or, on a control plane with none, the first host to join until
 // one on its machine does.
-func (m *Methods) settleHomeHost(ctx context.Context, host string, hello wire.MachineHello) (bool, error) {
+func (m *Methods) settleHomeHost(ctx context.Context, host string, hello *wire.MachineHello) (bool, error) {
 	settings := m.records.Settings()
 	if settings == nil {
 		return false, nil
@@ -2186,9 +2186,9 @@ func (m *Methods) sendAtJoin(host string) {
 	}()
 }
 
-func sameHost(a, b records.MachineRecord) bool {
-	x, _ := records.Encode(a)
-	y, _ := records.Encode(b)
+func sameHost(a, b *records.MachineRecord) bool {
+	x, _ := records.Encode(*a)
+	y, _ := records.Encode(*b)
 	return bytes.Equal(x, y)
 }
 

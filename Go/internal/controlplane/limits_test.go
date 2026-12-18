@@ -238,7 +238,7 @@ func TestJoinPlacesAreFair(t *testing.T) {
 	ctx := context.Background()
 	public, _ := controllink.PublicKey(controllink.NewPrivateKey())
 	ask := func(from string, person *string) (*wire.MachineJoinTicket, error) {
-		return p.s.joins.ask(ctx, wire.MachineJoinAsk{Name: "Box", Platform: "linux", PublicKey: public, Person: person}, from)
+		return p.s.joins.ask(ctx, &wire.MachineJoinAsk{Name: "Box", Platform: "linux", PublicKey: public, Person: person}, from)
 	}
 	for i := range joinsOpen {
 		if _, err := ask(fmt.Sprintf("198.51.100.%d", i/joinsPerSource), nil); err != nil {

@@ -363,7 +363,7 @@ type Service struct {
 }
 
 // New makes a service; Start opens the store and listens.
-func New(cfg Config) (*Service, error) {
+func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	if cfg.ReleaseVersion != "" && !releaseVersionPattern.MatchString(cfg.ReleaseVersion) {
 		return nil, fmt.Errorf("host release version %q must be X.Y.Z", cfg.ReleaseVersion)
 	}
@@ -420,7 +420,7 @@ func New(cfg Config) (*Service, error) {
 	}}
 	s.signInApprovals = newSignInApprovals(s)
 	s.copies = newHostCopies(cfg.Store)
-	if s.users, err = openUserBook(cfg); err != nil {
+	if s.users, err = openUserBook(&cfg); err != nil {
 		return nil, err
 	}
 	s.locks = locks.New(cfg.Store)
@@ -434,11 +434,11 @@ func New(cfg Config) (*Service, error) {
 	}
 	// Tunnels belong to a single copy: its ssh is the person's on this machine.
 	if cfg.PeerURL == "" && !cfg.Hosted {
-		s.tunnels = s.newTunnels(cfg)
+		s.tunnels = s.newTunnels(&cfg)
 	}
 	s.router.SetCopier(s.copies.take)
-	s.releases = newReleaseFiles(cfg)
-	s.installer = s.newInstaller(cfg)
+	s.releases = newReleaseFiles(&cfg)
+	s.installer = s.newInstaller(&cfg)
 	if cfg.ProviderHome != "" && s.mesh == nil {
 		// A command provider runs in it, also when the store keeps their secrets (#3113).
 		if err := os.MkdirAll(cfg.ProviderHome, 0o700); err != nil {
@@ -448,13 +448,13 @@ func New(cfg Config) (*Service, error) {
 		s.groupSource, s.groupHistory, s.groupInstaller = s.providers, s.providers, s.providers
 	}
 	if cfg.PublicWeb != "" {
-		s.openPage(cfg)
+		s.openPage(&cfg)
 	}
 	return s, nil
 }
 
 // withDefaults is cfg with a value for each optional field left empty.
-func withDefaults(cfg Config) Config {
+func withDefaults(cfg Config) Config { //nolint:gocritic // hugeParam: it changes its own copy
 	if cfg.Log == nil {
 		cfg.Log = func(string) {}
 	}
@@ -471,7 +471,7 @@ func withDefaults(cfg Config) Config {
 }
 
 // newTunnels makes the ssh tunnels to this copy's hosts.
-func (s *Service) newTunnels(cfg Config) *hosttunnels.Tunnels {
+func (s *Service) newTunnels(cfg *Config) *hosttunnels.Tunnels {
 	return hosttunnels.New(hosttunnels.Config{Store: cfg.Store, Port: cfg.Port, Log: s.log,
 		Prepare: s.prepareSSH,
 		Hosts:   func(context.Context) []records.MachineRecord { return s.records.Hosts() },
@@ -488,7 +488,7 @@ func (s *Service) newTunnels(cfg Config) *hosttunnels.Tunnels {
 
 // newInstaller makes the installer of the server on a host, through the tunnels when
 // this copy has them.
-func (s *Service) newInstaller(cfg Config) *hostinstall.Installer {
+func (s *Service) newInstaller(cfg *Config) *hostinstall.Installer {
 	var tunnels hostinstall.Tunnels
 	if s.tunnels != nil {
 		tunnels = s.tunnels
@@ -515,7 +515,7 @@ func (s *Service) newInstaller(cfg Config) *hostinstall.Installer {
 
 // openPage opens the web page at this copy's own origin. A build that doesn't match its
 // manifest leaves the page off and says so; hosts and clients carry on (071 R3).
-func (s *Service) openPage(cfg Config) {
+func (s *Service) openPage(cfg *Config) {
 	var err error
 	if s.page, err = web.NewPublic(cfg.PublicWeb, cfg.URL, cfg.PublicViews); err != nil {
 		s.log(fmt.Sprintf("web: not serving the page at %s: %v", cfg.URL, err))
@@ -1142,7 +1142,7 @@ func (s *Service) deliver(need notices.AttentionNeed, owner, host string) {
 		s.log(fmt.Sprintf("notice: %s sent to no device: it is watched, at the Mac, or sent already", needID))
 	}
 	for _, delivery := range deliveries {
-		s.sendDelivery(delivery, host, kinds)
+		s.sendDelivery(&delivery, host, kinds)
 	}
 }
 
@@ -1157,7 +1157,7 @@ func (s *Service) noticeDevices(owner string) []notices.Device {
 		if owner != "" && s.PersonOf(c.ID) != owner {
 			continue
 		}
-		if d, ok := s.noticeDeviceOf(*c, flags); ok {
+		if d, ok := s.noticeDeviceOf(c, flags); ok {
 			devices = append(devices, d)
 		}
 	}
@@ -1165,7 +1165,7 @@ func (s *Service) noticeDevices(owner string) []notices.Device {
 }
 
 // noticeDeviceOf is the client as a device a notice can go to, or false when it can't.
-func (s *Service) noticeDeviceOf(c records.ClientRecord, flags map[string]bool) (notices.Device, bool) {
+func (s *Service) noticeDeviceOf(c *records.ClientRecord, flags map[string]bool) (notices.Device, bool) {
 	// A browser goes by Web Push (#1486): only one that subscribed, which says it may
 	// be notified.
 	if c.Kind == records.KindBrowser {
@@ -1202,7 +1202,7 @@ func (s *Service) noticeDeviceOf(c records.ClientRecord, flags map[string]bool) 
 
 // sendDelivery sends or withdraws one notice on one device, by Web Push or through APNs,
 // and tells the host where a notice went.
-func (s *Service) sendDelivery(delivery notices.RelayDelivery, host string, kinds map[string]string) {
+func (s *Service) sendDelivery(delivery *notices.RelayDelivery, host string, kinds map[string]string) {
 	did := "sent"
 	if delivery.Headline == nil {
 		did = "withdrew"
@@ -1493,7 +1493,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 	defer settle(false)
 	serverNonce := controllink.Nonce()
 	keys := s.currentKeys()
-	hello := s.helloWith(keys, serverNonce)
+	hello := s.helloWith(&keys, serverNonce)
 	// why says more of a refusal in the log, where the reason alone says too little.
 	why := ""
 	refuse := func(err error) {
@@ -1532,7 +1532,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		refuse(err)
 		return
 	}
-	p, err := s.proveKey(auth, serverNonce, bound, keys)
+	p, err := s.proveKey(auth, serverNonce, bound, &keys)
 	if err != nil {
 		why = hostRefusalWhy(p.id, err)
 		refuse(err)
@@ -1577,7 +1577,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		refuse(controllink.Refuse(controllink.BadMessage))
 		return
 	}
-	if err := s.sendOK(conn, p, auth); err != nil {
+	if err := s.sendOK(conn, &p, auth); err != nil {
 		conn.Close()
 		return
 	}
@@ -1612,7 +1612,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 
 // helloWith is the server's hello: this control plane's key, and the one before a
 // rotation when there is one, and the nonce the peer must prove a key over.
-func (s *Service) helloWith(keys controlKeys, serverNonce []byte) controllink.Hello {
+func (s *Service) helloWith(keys *controlKeys, serverNonce []byte) controllink.Hello {
 	hello := controllink.Hello{V: int64(controllink.Version), Name: s.cfg.Name, Control: controllink.B64URL(keys.public),
 		Nonce: controllink.B64URL(serverNonce), Copy: s.copyID}
 	if keys.previousPublic != nil {
@@ -1657,7 +1657,7 @@ type keyProof struct {
 // proveKey verifies the auth line with the control plane's key. A member that still
 // trusts the key before a rotation proves itself with it (#997), and is given the new one
 // in ok.
-func (s *Service) proveKey(auth *controllink.Auth, serverNonce []byte, bound []string, keys controlKeys) (keyProof, error) {
+func (s *Service) proveKey(auth *controllink.Auth, serverNonce []byte, bound []string, keys *controlKeys) (keyProof, error) {
 	var p keyProof
 	var shared []byte
 	verify := func(private []byte) (controllink.Identity, []byte, error) {
@@ -1738,7 +1738,7 @@ func (s *Service) carriedPageOrigin(id controllink.Identity, auth *controllink.A
 
 // sendOK sends the ok. Once a list has been announced, every member is given it (R16). A
 // member that says an epoch keeps a list, and takes the one just given.
-func (s *Service) sendOK(conn *Conn, p keyProof, auth *controllink.Auth) error {
+func (s *Service) sendOK(conn *Conn, p *keyProof, auth *controllink.Auth) error {
 	settings := s.records.Settings()
 	ok2 := controllink.OK{Mac: controllink.B64URL(p.mac), Host: optional(wire.MachineRef(p.host)), NewKey: p.offer}
 	if settings != nil && settings.Epoch != nil {
@@ -2252,7 +2252,7 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 		}
 		record.Owner = &person
 	}
-	if err := s.methods.Admit(ctx, record); err != nil {
+	if err := s.methods.Admit(ctx, &record); err != nil {
 		return nil, err
 	}
 	s.log(name + " paired (" + a.Kind + ")")
@@ -2303,7 +2303,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 			return nil, err
 		}
 	}
-	want := s.joiningHostID(stored, a)
+	want := s.joiningHostID(stored, &a)
 	if controlOnly && stored.MadeHost == "" {
 		// Never the home host's id, mac: the control plane's own machine is not this one.
 		want = records.NewHostID()
@@ -2320,7 +2320,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 	// The same join again (#212): it enrolled, and could not keep it.
 	if old := s.records.Host(host); sp.replayed && old != nil && bytes.Equal(old.PublicKey, a.PublicKey) {
 		s.log("host " + a.Name + " enrolled again as " + host + " with the code it spent")
-		result.Environment = new(s.machineEnvironment(*old))
+		result.Environment = new(s.machineEnvironment(old))
 		return result, nil
 	}
 	mid := a.MachineID
@@ -2332,14 +2332,14 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 		impl, _ := json.Marshal(*a.Implementation)
 		record.Extra = records.Extra{"implementation": impl}
 	}
-	host, err = s.addJoiningHost(ctx, id, a, record)
+	host, err = s.addJoiningHost(ctx, id, &a, record)
 	if err != nil {
 		return nil, err
 	}
 	result.Host = new(wire.MachineRef(host))
 	s.hostEnrolled(ctx, id, stored, host, a.Name)
 	if enrolled := s.records.Host(host); enrolled != nil {
-		result.Environment = new(s.machineEnvironment(*enrolled))
+		result.Environment = new(s.machineEnvironment(enrolled))
 	}
 	return result, nil
 }
@@ -2347,7 +2347,7 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 // joiningHostID is the id a joining host asks for: the host its set-up is kept for, when
 // the control plane made the machine (#5765); mac, for the host on the control plane's own
 // machine, its home host, as a moved set-up's is (data-model.md); else a new id.
-func (s *Service) joiningHostID(stored *storedCode, a wire.MachineAnnounce) string {
+func (s *Service) joiningHostID(stored *storedCode, a *wire.MachineAnnounce) string {
 	home := s.cfg.MachineID != "" && a.MachineID == s.cfg.MachineID && s.macFree()
 	want := records.NewHostID()
 	if stored.MadeHost != "" {
@@ -2361,7 +2361,7 @@ func (s *Service) joiningHostID(stored *storedCode, a wire.MachineAnnounce) stri
 // addJoiningHost adds the record of a host that spent its code, and says the id it
 // enrolled as. Only ever a new record (#1996): another host's, or its key, is never
 // written over.
-func (s *Service) addJoiningHost(ctx context.Context, id string, a wire.MachineAnnounce, record records.MachineRecord) (string, error) {
+func (s *Service) addJoiningHost(ctx context.Context, id string, a *wire.MachineAnnounce, record records.MachineRecord) (string, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	host := record.ID
 	err := s.records.AddHost(ctx, record)
 	if errors.Is(err, records.ErrHostTaken) {
@@ -2391,7 +2391,7 @@ func (s *Service) addJoiningHost(ctx context.Context, id string, a wire.MachineA
 	if err != nil {
 		return "", err
 	}
-	s.mergeControlMachine(ctx, host, record)
+	s.mergeControlMachine(ctx, host, &record)
 	return host, nil
 }
 

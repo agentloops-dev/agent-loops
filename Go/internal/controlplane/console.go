@@ -136,7 +136,7 @@ func (m *Methods) fleet(ctx context.Context) wire.FleetBoard {
 	for k := range hosts {
 		h := &hosts[k]
 		owner := m.s.ownerOf(h.ID)
-		machine := wire.FleetMachine{Host: m.hostRow(*h), OwnerName: m.s.personName(owner), Bot: m.s.isBot(owner)}
+		machine := wire.FleetMachine{Host: m.hostRow(h), OwnerName: m.s.personName(owner), Bot: m.s.isBot(owner)}
 		// As the audit names them (actorFor).
 		if owner == m.s.localOwner() {
 			machine.OwnerName = audit.LocalOwnerName

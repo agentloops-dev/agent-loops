@@ -69,7 +69,7 @@ func TestEligibleReasons(t *testing.T) {
 		f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.41.0"}, singleUser: true,
 			usage: goodUsage(), planeVersion: "0.41.0"}
 		c.change(&f)
-		reasons := eligibleReasons(f)
+		reasons := eligibleReasons(&f)
 		got := make([]wire.ControlIneligibility, 0, len(reasons))
 		for _, r := range reasons {
 			got = append(got, r.Reason)
@@ -102,7 +102,7 @@ func TestReleaseVersion(t *testing.T) {
 	}
 	f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.19.1-dev.801+g58c77f9db"}, singleUser: true,
 		usage: goodUsage(), planeVersion: "0.20.0-dev.3+gabc"}
-	reasons := eligibleReasons(f)
+	reasons := eligibleReasons(&f)
 	if len(reasons) != 1 || reasons[0].Text != "It runs version 0.19.1, older than this control plane (0.20.0). Update it first." {
 		t.Errorf("reasons = %+v", reasons)
 	}
@@ -293,12 +293,12 @@ func TestValidControlAddress(t *testing.T) {
 func TestEligibleAnswerSaysTheMachine(t *testing.T) {
 	usage := goodUsage()
 	usage.Disks = append(usage.Disks, wire.DiskAlarm{Reading: wire.DiskReading{Mount: "/data", FreeBytes: 30_000_000_000}, Level: wire.DiskLevelOk})
-	got := eligibleAnswer(eligibleFacts{address: "ams3-1.example.dev", usage: usage}, nil)
+	got := eligibleAnswer(&eligibleFacts{address: "ams3-1.example.dev", usage: usage}, nil)
 	if !got.Ok || got.Address == nil || *got.Address != "ams3-1.example.dev" ||
 		got.MemoryBytes == nil || *got.MemoryBytes != 2_000_000_000 || got.DiskFreeBytes == nil || *got.DiskFreeBytes != 30_000_000_000 {
 		t.Fatalf("%+v", got)
 	}
-	if got := eligibleAnswer(eligibleFacts{unreachable: "It is offline."}, []wire.ControlEligibleReason{{}}); got.Ok || got.Address != nil || got.MemoryBytes != nil || got.DiskFreeBytes != nil {
+	if got := eligibleAnswer(&eligibleFacts{unreachable: "It is offline."}, []wire.ControlEligibleReason{{}}); got.Ok || got.Address != nil || got.MemoryBytes != nil || got.DiskFreeBytes != nil {
 		t.Fatalf("%+v", got)
 	}
 }

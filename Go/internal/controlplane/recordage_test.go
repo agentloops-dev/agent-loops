@@ -146,11 +146,11 @@ func TestGovernanceAgesOutRequestsAndNotApprovals(t *testing.T) {
 	now := time.Now()
 	user := p.s.localOwner()
 	a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", User: &user, By: "admin", At: dateOf(now.Add(-400 * ageDay))}
-	must(t, p.s.keepApproval(t.Context(), a))
+	must(t, p.s.keepApproval(t.Context(), &a))
 	must(t, p.s.sweepApprovals(t.Context()))
 	keptKeys(t, st, map[string]bool{governanceApprovalKey(a.Kind, a.Name, "", user): true})
 	a.Name, a.By = "large", strings.Repeat("x", governanceRecordBytes)
-	if err := p.s.keepApproval(t.Context(), a); err == nil || !strings.Contains(err.Error(), "too large") {
+	if err := p.s.keepApproval(t.Context(), &a); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatal(err)
 	}
 	for id, age := range map[string]time.Duration{"old": 91 * ageDay, "new": 89 * ageDay} {

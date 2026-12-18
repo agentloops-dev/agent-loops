@@ -28,7 +28,7 @@ type MachineGroupInstaller interface {
 	InstallGroupMember(ctx context.Context, owner string, provider wire.ProviderID, destination, name, code string, noRuntimes bool) error
 }
 
-func groupSummary(g records.MachineGroupRecord) wire.MachineGroupSummary {
+func groupSummary(g *records.MachineGroupRecord) wire.MachineGroupSummary {
 	summary := wire.MachineGroupSummary{
 		ID: g.ID, Name: g.Name, Provider: g.Provider, ProviderGroup: g.ProviderGroup,
 		Owner: g.Owner, Environment: g.Environment, Install: g.Install, Rev: g.Rev,
@@ -43,15 +43,15 @@ func groupSummary(g records.MachineGroupRecord) wire.MachineGroupSummary {
 	return summary
 }
 
-func (s *Service) canSeeMachineGroup(person string, group records.MachineGroupRecord) bool {
+func (s *Service) canSeeMachineGroup(person string, group *records.MachineGroupRecord) bool {
 	return group.Owner == person || s.isAdmin(person)
 }
 
-func (s *Service) machineGroupChanged(group records.MachineGroupRecord) {
+func (s *Service) machineGroupChanged(group records.MachineGroupRecord) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	s.setGroupView(group)
-	summary := groupSummary(group)
+	summary := groupSummary(&group)
 	s.router.BroadcastControlEach(wire.NotifyControlMachineGroupChanged.Name, func(person string) any {
-		if s.canSeeMachineGroup(person, group) {
+		if s.canSeeMachineGroup(person, &group) {
 			return summary
 		}
 		return nil
@@ -69,10 +69,10 @@ func (m *Methods) listMachineGroups(ctx context.Context, query wire.MachineGroup
 	out := make([]wire.MachineGroupSummary, 0, len(groups))
 	for i := range groups {
 		group := &groups[i]
-		if m.s.canSeeMachineGroup(person, *group) &&
+		if m.s.canSeeMachineGroup(person, group) &&
 			(query.Provider == nil || group.Provider == *query.Provider) &&
 			(query.Environment == nil || group.Environment == *query.Environment) {
-			out = append(out, groupSummary(*group))
+			out = append(out, groupSummary(group))
 		}
 	}
 	return out, nil
@@ -83,7 +83,7 @@ func (m *Methods) machineGroupFor(ctx context.Context, id, person string) (*reco
 	if err != nil {
 		return nil, fail(storeUnavailable, "The machine group could not be read.")
 	}
-	if group == nil || !m.s.canSeeMachineGroup(person, *group) {
+	if group == nil || !m.s.canSeeMachineGroup(person, group) {
 		return nil, fail(invalidParams, "There is no machine group with that ID.")
 	}
 	return group, nil
@@ -93,7 +93,7 @@ func (m *Methods) machineGroupFor(ctx context.Context, id, person string) (*reco
 // says it on the Mac and the web: a member with a machine is installed, else its install's
 // state, else what it waits for. A possible match is the client's to see, and counts as what
 // it waits for.
-func memberInstallState(member wire.MachineGroupMember, approved bool) wire.MachineGroupInstallState {
+func memberInstallState(member *wire.MachineGroupMember, approved bool) wire.MachineGroupInstallState {
 	if member.Machine != nil {
 		return wire.MachineGroupInstallStateInstalled
 	}
@@ -148,7 +148,7 @@ func newMachineGroupFilter(query wire.MachineGroupGet) (machineGroupFilter, erro
 
 // machineGroupPage is one page of a group's members that match the filter, with every member's
 // install state counted and how many matched, so a page of hundreds says how an install goes.
-func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64, filter machineGroupFilter) (wire.MachineGroup, error) {
+func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64, filter machineGroupFilter) (wire.MachineGroup, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	const maxPage = 100
 	size := maxPage
 	if limit != nil {
@@ -165,7 +165,7 @@ func machineGroupPage(group wire.MachineGroup, cursor *string, limit *int64, fil
 	var counts wire.MachineGroupInstallCounts
 	matched := make([]wire.MachineGroupMember, 0, len(group.Members))
 	for _, member := range group.Members {
-		state := memberInstallState(member, approved)
+		state := memberInstallState(&member, approved)
 		switch state {
 		case wire.MachineGroupInstallStateInstalled:
 			counts.Installed++
@@ -328,7 +328,7 @@ func (m *Methods) setMachineGroup(ctx context.Context, request wire.MachineGroup
 	return saved.MachineGroup, nil
 }
 
-func (m *Methods) machineGroupLabel(host records.MachineRecord) string {
+func (m *Methods) machineGroupLabel(host *records.MachineRecord) string {
 	if host.Group == nil {
 		return ""
 	}

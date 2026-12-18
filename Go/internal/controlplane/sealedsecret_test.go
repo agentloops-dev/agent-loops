@@ -29,7 +29,7 @@ func sealedSecretEntries(t *testing.T, window *controllink.Session) ([]wire.Audi
 
 // openSealed is what the person's client does with user/sealedSecret's answer: it opens its
 // own copy with its own key.
-func openSealed(t *testing.T, user string, member *controllink.ClientMembership, got wire.UserSealedSecret) string {
+func openSealed(t *testing.T, user string, member *controllink.ClientMembership, got *wire.UserSealedSecret) string {
 	t.Helper()
 	ad := controllink.UserSecretADAsk(user, controllink.ClientRecipient(member.Client), string(got.Name), got.Version, deref(got.NeedsApproval))
 	plain, err := controllink.Open(member.Private, controllink.UserSecretPurpose, ad, got.Sealed)
@@ -56,14 +56,14 @@ func TestAPersonsClientGetsItsOwnCopyOfASecretWithAnAuditEntry(t *testing.T) {
 	var got wire.UserSealedSecret
 	must(t, json.Unmarshal(call(t, window, "", "user/sealedSecret",
 		wire.UserSealedSecretRequest{Name: "GITHUB_TOKEN", Purpose: wire.UserSealedSecretPurposeReveal}), &got))
-	if got.Name != "GITHUB_TOKEN" || got.Version != 1 || openSealed(t, alex.id, member, got) != value {
+	if got.Name != "GITHUB_TOKEN" || got.Version != 1 || openSealed(t, alex.id, member, &got) != value {
 		t.Fatalf("%+v", got)
 	}
 	got = wire.UserSealedSecret{}
 	must(t, json.Unmarshal(call(t, window, "", "user/sealedSecret", wire.UserSealedSecretRequest{Name: "GITHUB_TOKEN",
 		Purpose: wire.UserSealedSecretPurposeCopy,
 		Account: &wire.UserSealedSecretAccount{Service: "gitlab.com", Address: new("agentloops@example.com")}}), &got))
-	if openSealed(t, alex.id, member, got) != value {
+	if openSealed(t, alex.id, member, &got) != value {
 		t.Fatalf("%+v", got)
 	}
 
@@ -151,7 +151,7 @@ func TestACardsPartsSayWhichInTheAudit(t *testing.T) {
 
 	var got wire.UserSealedSecret
 	must(t, json.Unmarshal(call(t, window, "", "user/sealedSecret", wire.UserSealedSecretRequest{Name: "SHOP_CARD", Purpose: wire.UserSealedSecretPurposeReveal}), &got))
-	if deref(got.Kind) != card || !deref(got.NeedsApproval) || openSealed(t, user, member, got) != value {
+	if deref(got.Kind) != card || !deref(got.NeedsApproval) || openSealed(t, user, member, &got) != value {
 		t.Fatalf("%+v", got)
 	}
 	cvc := wire.UserSealedSecretPartCvc

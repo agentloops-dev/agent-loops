@@ -246,7 +246,7 @@ type hostState struct {
 	Reason string
 }
 
-func (s hostState) online() bool { return s.State == "online" }
+func (s hostState) online() bool { return s.State == "online" } //nolint:gocritic // hugeParam: called on the map's values, which cannot be addressed
 
 func NewRouter(h Handler, log func(string)) *Router {
 	if log == nil {
@@ -302,7 +302,7 @@ func (r *Router) KnownHosts() []string {
 }
 
 // describe is ControlRouter.describe: a host's state as control/hostChanged says it.
-func describe(host string, s hostState) map[string]any {
+func describe(host string, s *hostState) map[string]any {
 	params := map[string]any{"host": host, "state": s.State}
 	switch s.State {
 	case "offline":
@@ -343,7 +343,7 @@ func (r *Router) describedLocked(host string) map[string]any {
 	if !ok {
 		s = hostState{State: "offline", Since: time.Now()}
 	}
-	out := providers.Overlay(describe(host, s), s.online(), r.workspaces[host])
+	out := providers.Overlay(describe(host, &s), s.online(), r.workspaces[host])
 	out["seq"], out["seqFrom"] = r.seq, r.seqFrom
 	return out
 }
@@ -436,12 +436,12 @@ func (r *Router) HasSession(session string) bool {
 	return r.clients[session] != nil
 }
 
-func (r *Router) setStateLocked(host string, s hostState) {
+func (r *Router) setStateLocked(host string, s *hostState) {
 	if old, ok := r.states[host]; ok && old.State == s.State && old.Reason == s.Reason && old.From == s.From &&
 		old.To == s.To && old.Since.Equal(s.Since) {
 		return
 	}
-	r.states[host] = s
+	r.states[host] = *s
 	r.hostChangedLocked(host, nil)
 }
 
@@ -558,7 +558,7 @@ func (r *Router) attachHost(host string, conn Uplink, local bool) {
 	gen := r.generation
 	r.hosts[host] = &hostSession{conn: conn, next: 1, channels: map[int]target{}, gen: gen, local: local, attachedAt: time.Now(),
 		proxied: map[string]int{}}
-	r.setStateLocked(host, hostState{State: "online"})
+	r.setStateLocked(host, &hostState{State: "online"})
 	for id := range r.clients {
 		r.openChannelLocked(id, host)
 	}
@@ -612,7 +612,7 @@ func (r *Router) offlineUnlessBack(host string, grace time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.hosts[host] == nil && r.known[host] && r.states[host].online() {
-		r.setStateLocked(host, hostState{State: "offline", Since: time.Now()})
+		r.setStateLocked(host, &hostState{State: "offline", Since: time.Now()})
 	}
 }
 
@@ -896,7 +896,7 @@ func (r *Router) dropHostLocked(host string, gen int64, newState *hostState) {
 		}
 	}
 	if newState != nil {
-		r.setStateLocked(host, *newState)
+		r.setStateLocked(host, newState)
 	}
 	for _, id := range bareGone {
 		r.detachLocked(id, 0)
@@ -1324,11 +1324,11 @@ func (r *Router) DeliverKept(method string, params any, client, kind, host strin
 
 // DeliverSigned is DeliverKept for a request its sender signed (#3492): a client's kept
 // request, or a machine's call to another machine. It goes as it was signed.
-func (r *Router) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *message {
+func (r *Router) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *message { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	if !fastjson.Valid([]byte(d.Params)) {
 		return nil
 	}
-	return r.deliver(func(id string) string { return signedRequest(id, d) }, client, kind, host, patience)
+	return r.deliver(func(id string) string { return signedRequest(id, &d) }, client, kind, host, patience)
 }
 
 func (r *Router) deliver(line func(id string) string, client, kind, host string, patience time.Duration) *message {

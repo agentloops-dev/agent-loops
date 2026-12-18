@@ -238,7 +238,7 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 		tokens.add(float64(r.CachedReadTokens), "kind", "cachedRead", "runtime", rt)
 		tokens.add(float64(r.CachedWriteTokens), "kind", "cachedWrite", "runtime", rt)
 		turns.add(float64(r.Turns), "runtime", rt)
-		usage.add(*r)
+		usage.add(r)
 		seconds.add(r.WorkingSeconds, "state", "working", "runtime", rt)
 		seconds.add(r.WaitingSeconds, "state", "waiting", "runtime", rt)
 		if c := r.Counts; c != nil {
@@ -345,7 +345,7 @@ type genAIPoint struct {
 // genAIUsage is the points of gen_ai.client.token.usage, by runtime and token type.
 type genAIUsage map[[2]string]*genAIPoint
 
-func (u genAIUsage) add(r wire.ReportRow) {
+func (u genAIUsage) add(r *wire.ReportRow) {
 	for _, kind := range []struct {
 		tokenType string
 		tokens    int64

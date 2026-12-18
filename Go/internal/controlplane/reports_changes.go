@@ -134,7 +134,7 @@ func (s *Service) changesReport(ctx context.Context, q wire.ReportChangesQuery, 
 	}
 	nodes = s.projectNodes(ctx, nodes, scope)
 	rows := nodeRowsTouched(nodes, q.Kind, touched)
-	return changesPageCut(rows, q, page, limit), nil
+	return changesPageCut(rows, q, &page, limit), nil
 }
 
 // changesPageOf is what this read sends: from the page cursor, else what moved between the
@@ -178,7 +178,7 @@ func changesPageOf(q wire.ReportChangesQuery, now changesState) (changesPage, er
 
 // changesPageCut filters rows by repo, orders them by ref, and cuts the page after the page
 // cursor's ref. The last page carries the cursor for next time.
-func changesPageCut(rows []wire.ReportNode, q wire.ReportChangesQuery, page changesPage, limit int) wire.ReportChanges {
+func changesPageCut(rows []wire.ReportNode, q wire.ReportChangesQuery, page *changesPage, limit int) wire.ReportChanges {
 	kept := rows[:0]
 	for k := range rows {
 		r := &rows[k]
@@ -194,7 +194,7 @@ func changesPageCut(rows []wire.ReportNode, q wire.ReportChangesQuery, page chan
 	out := wire.ReportChanges{Nodes: []wire.ReportNode{}, Reset: page.Reset}
 	if len(kept) > limit {
 		kept = kept[:limit]
-		next := page
+		next := *page
 		next.After = kept[len(kept)-1].Node.Ref
 		cursor := encodeCursor(next)
 		out.NextPageCursor = &cursor

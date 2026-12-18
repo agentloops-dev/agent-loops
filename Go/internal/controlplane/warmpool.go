@@ -940,7 +940,7 @@ func (w *warmPools) list(ctx context.Context, person string) (wire.WarmPools, er
 	return out, nil
 }
 
-func validatePoolSet(set wire.WarmPoolSet) error {
+func validatePoolSet(set *wire.WarmPoolSet) error {
 	if strings.TrimSpace(set.Name) == "" {
 		return fail(invalidParams, "A warm pool needs a name.")
 	}
@@ -981,7 +981,7 @@ func validatePoolSet(set wire.WarmPoolSet) error {
 }
 
 // set is pool/set: it makes a pool or changes the person's own, and runs a pass at once.
-func (w *warmPools) set(ctx context.Context, person string, set wire.WarmPoolSet) (wire.WarmPool, error) {
+func (w *warmPools) set(ctx context.Context, person string, set *wire.WarmPoolSet) (wire.WarmPool, error) {
 	if err := validatePoolSet(set); err != nil {
 		return wire.WarmPool{}, err
 	}
@@ -1171,7 +1171,7 @@ func (w *warmPools) claimProjects(ctx context.Context, pool *storedPool) ([]stri
 
 // claimFrom gives the person the oldest ready machine of one pool that answers, or says
 // it had none. Each pass takes or deletes one machine, so the pool's size bounds the passes.
-func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match storedPool, started time.Time) (claimed, bool, error) {
+func (w *warmPools) claimFrom(ctx context.Context, person string, c claim, match *storedPool, started time.Time) (claimed, bool, error) {
 	for pass := 0; pass <= len(match.Machines); pass++ {
 		p, m := w.oldestReady(ctx, match.ID)
 		if m == nil {
@@ -1253,7 +1253,7 @@ func (w *warmPools) claim(ctx context.Context, person string, c claim) (claimed,
 	matches := matchPools(pools, c, ready)
 	for i := range matches {
 		match := &matches[i]
-		got, ok, err := w.claimFrom(ctx, person, c, *match, started)
+		got, ok, err := w.claimFrom(ctx, person, c, match, started)
 		if err != nil || ok {
 			return got, err
 		}

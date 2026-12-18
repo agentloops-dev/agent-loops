@@ -54,7 +54,7 @@ type eligibleFacts struct {
 
 // eligibleReasons is each reason the machine cannot take the control role, in the order a
 // person reads them.
-func eligibleReasons(f eligibleFacts) []wire.ControlEligibleReason {
+func eligibleReasons(f *eligibleFacts) []wire.ControlEligibleReason {
 	out := []wire.ControlEligibleReason{}
 	add := func(reason wire.ControlIneligibility, format string, args ...any) {
 		out = append(out, wire.ControlEligibleReason{Reason: reason, Text: fmt.Sprintf(format, args...)})
@@ -85,7 +85,7 @@ func eligibleReasons(f eligibleFacts) []wire.ControlEligibleReason {
 }
 
 // belowFloor is how the machine is below the floor, or near or at its capacity.
-func belowFloor(f eligibleFacts) []string {
+func belowFloor(f *eligibleFacts) []string {
 	if f.usage == nil {
 		// A machine that cannot be reached says nothing: that is the reason, not its floor.
 		if f.unreachable != "" {
@@ -177,8 +177,8 @@ func (m *Methods) controlEligible(ctx context.Context, params json.RawMessage, f
 		return answer, nil
 	}
 	facts := m.s.eligibleFacts(ctx, *h, allowSleep)
-	reasons := eligibleReasons(facts)
-	return eligibleAnswer(facts, reasons), nil
+	reasons := eligibleReasons(&facts)
+	return eligibleAnswer(&facts, reasons), nil
 }
 
 // peerEligible is control/eligible's ask of the copy that holds the machine.
@@ -220,12 +220,12 @@ func eligibleForPeer(ctx context.Context, s *Service, host string, params json.R
 		return nil, false
 	}
 	facts := s.eligibleFacts(ctx, *h, p.AllowSleep)
-	return eligibleAnswer(facts, eligibleReasons(facts)), true
+	return eligibleAnswer(&facts, eligibleReasons(&facts)), true
 }
 
 // eligibleAnswer is control/eligible's answer: the reasons, and what the screen shows of the
 // machine (#7313): where it was reached, its memory and the free space on its fullest disk.
-func eligibleAnswer(f eligibleFacts, reasons []wire.ControlEligibleReason) wire.ControlEligible {
+func eligibleAnswer(f *eligibleFacts, reasons []wire.ControlEligibleReason) wire.ControlEligible {
 	out := wire.ControlEligible{Ok: len(reasons) == 0, Reasons: reasons,
 		FrozenSeconds: new(frozenSeconds(f.storeRecords, f.storeBytes))}
 	if f.address != "" {
@@ -243,7 +243,7 @@ func eligibleAnswer(f eligibleFacts, reasons []wire.ControlEligibleReason) wire.
 }
 
 // eligibleFacts reads what control/eligible judges h by.
-func (s *Service) eligibleFacts(ctx context.Context, h records.MachineRecord, allowSleep bool) eligibleFacts {
+func (s *Service) eligibleFacts(ctx context.Context, h records.MachineRecord, allowSleep bool) eligibleFacts { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	f := eligibleFacts{record: h, singleUser: !s.isTeam(), allowSleep: allowSleep, planeVersion: s.cfg.Version}
 	f.storeRecords, f.storeBytes = s.metrics.storeSize()
 	if n, ok := s.capacityOf(h.ID); ok {
@@ -424,7 +424,7 @@ func publicAddress(addr netip.Addr) bool { return controllink.PublicAddress(addr
 func (m *Methods) helloAnswer(host string) wire.MachineHelloAnswer {
 	answer := wire.MachineHelloAnswer{Capabilities: capabilities()}
 	if machine := m.records.Host(host); machine != nil {
-		answer.Environment = new(m.s.machineEnvironment(*machine))
+		answer.Environment = new(m.s.machineEnvironment(machine))
 	}
 	if from, ok := m.router.UplinkAddress(host); ok {
 		if addr, err := netip.ParseAddr(from); err == nil && publicAddress(addr) {

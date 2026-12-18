@@ -124,7 +124,7 @@ func play(t *testing.T, base, token, file string) map[string]string {
 		if step.Save != "" {
 			ids[step.Save], _ = out["id"].(string)
 		}
-		assertSCIMStepExpects(t, file, step, out)
+		assertSCIMStepExpects(t, file, &step, out)
 	}
 	return ids
 }
@@ -144,7 +144,7 @@ type scimStep struct {
 
 // assertSCIMStepExpects checks the answer to a step has the fields, the count of members and
 // the absence of members that the step expects.
-func assertSCIMStepExpects(t *testing.T, file string, step scimStep, out map[string]any) {
+func assertSCIMStepExpects(t *testing.T, file string, step *scimStep, out map[string]any) {
 	t.Helper()
 	for k, want := range step.Expect {
 		if got := out[k]; got != want && !(isNumber(got) && isNumber(want) && toFloat(got) == toFloat(want)) {

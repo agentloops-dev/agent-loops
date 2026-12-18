@@ -46,10 +46,10 @@ func (m *Methods) artifactDocument(ctx context.Context, host string, params json
 		ask.Mode != artifacts.Owned && ask.Mode != artifacts.Tracked {
 		return nil, fail(invalidParams, "Use a relative path and a valid document mode.")
 	}
-	return m.readOrCaptureDocument(ctx, ask, source, host, person)
+	return m.readOrCaptureDocument(ctx, &ask, source, host, person)
 }
 
-func (m *Methods) readOrCaptureDocument(ctx context.Context, ask wire.ArtifactDocumentAsk, source artifacts.Source, host, person string) (wire.ArtifactDocumentState, error) {
+func (m *Methods) readOrCaptureDocument(ctx context.Context, ask *wire.ArtifactDocumentAsk, source artifacts.Source, host, person string) (wire.ArtifactDocumentState, error) {
 	rec, err := m.artifacts.Record(ctx, ask.Topic, ask.ID)
 	if err != nil && !errors.Is(err, artifacts.ErrNotFound) {
 		return wire.ArtifactDocumentState{}, artifactFailure(err)
@@ -75,7 +75,7 @@ func (m *Methods) readOrCaptureDocument(ctx context.Context, ask wire.ArtifactDo
 	if len(version.Layers) != 1 {
 		return wire.ArtifactDocumentState{}, fail(invalidParams, "A bound document has one file.")
 	}
-	out := documentState(version, len(state.Heads) > 1)
+	out := documentState(&version, len(state.Heads) > 1)
 	if !out.Diverged && (ask.Mode == artifacts.Owned || version.Restored) && out.Content != deref(ask.KnownContent) {
 		data, err := m.artifacts.Content(ctx, version)
 		if err != nil {
@@ -86,11 +86,11 @@ func (m *Methods) readOrCaptureDocument(ctx context.Context, ask wire.ArtifactDo
 	return out, nil
 }
 
-func documentState(version artifacts.Version, diverged bool) wire.ArtifactDocumentState {
+func documentState(version *artifacts.Version, diverged bool) wire.ArtifactDocumentState {
 	return wire.ArtifactDocumentState{Head: string(version.Digest), Content: version.Layers[0].Digest.String(), Diverged: diverged, Restore: new(version.Restored)}
 }
 
-func (m *Methods) captureDocument(ctx context.Context, ask wire.ArtifactDocumentAsk, source artifacts.Source, host, person string, head artifacts.BranchHeads) (wire.ArtifactDocumentState, error) {
+func (m *Methods) captureDocument(ctx context.Context, ask *wire.ArtifactDocumentAsk, source artifacts.Source, host, person string, head artifacts.BranchHeads) (wire.ArtifactDocumentState, error) {
 	author := deref(ask.Author)
 	switch {
 	case author == "person:"+person:
@@ -119,14 +119,14 @@ func (m *Methods) captureDocument(ctx context.Context, ask wire.ArtifactDocument
 		}
 		put.Parents = []blobstore.Digest{version.Digest}
 		if len(version.Layers) == 1 && version.Layers[0].Digest.String() == string(blobstore.Of(ask.Layer.Data)) {
-			return documentState(version, len(head.Heads) > 1), nil
+			return documentState(&version, len(head.Heads) > 1), nil
 		}
 	}
 	_, version, diverged, err := m.artifacts.Put(ctx, put)
 	if err != nil {
 		return wire.ArtifactDocumentState{}, artifactFailure(err)
 	}
-	return documentState(version, diverged), nil
+	return documentState(&version, diverged), nil
 }
 
 func (m *Methods) ownedDocuments(ctx context.Context, project, cursor string) (wire.ArtifactDocumentState, error) {

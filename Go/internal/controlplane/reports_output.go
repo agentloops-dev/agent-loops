@@ -75,7 +75,7 @@ func (s *Service) outputReport(ctx context.Context, q wire.OutputQuery, user str
 	if holderOrg {
 		rows = slices.DeleteFunc(rows, func(row wire.ReportRow) bool {
 			return row.Charge != nil && row.Charge.Method == wire.ChargeMethodUnassigned ||
-				held[rowCentre(resolve, row)].ID == ""
+				held[rowCentre(resolve, &row)].ID == ""
 		})
 	}
 	nodes, err := s.scopeLineage(ctx, keep)
@@ -96,7 +96,7 @@ type outputBucket struct {
 	seen   map[wire.LineageNode]bool
 }
 
-func (b *outputBucket) add(node wire.LineageNode, share wire.ReportRow) {
+func (b *outputBucket) add(node wire.LineageNode, share *wire.ReportRow) {
 	pr := node.Kind == lineage.KindPR
 	if !b.seen[node] {
 		b.seen[node] = true
@@ -151,7 +151,7 @@ func makeOutputGroup(name, centre string, baselines map[string]wire.OutputBaseli
 	return g
 }
 
-func (g outputGroup) add(node wire.LineageNode, share wire.ReportRow, day, first, end string) {
+func (g outputGroup) add(node wire.LineageNode, share *wire.ReportRow, day, first, end string) {
 	if day >= first && day < end {
 		g.current.add(node, share)
 	}
@@ -181,7 +181,7 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 	groups := map[string]outputGroup{}
 	for i := range rows {
 		share := &rows[i]
-		centre := rowCentre(resolve, *share)
+		centre := rowCentre(resolve, share)
 		if q.Centre != nil && selected != centre {
 			continue
 		}
@@ -197,11 +197,11 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 			}
 			continue
 		}
-		total.add(node, *share, day, start, end)
+		total.add(node, share, day, start, end)
 		if bucket := months[day[:7]]; bucket != nil {
-			bucket.add(node, *share)
+			bucket.add(node, share)
 		}
-		key, name := outputGroupName(q.By, *share, centre, centres, projects, epics)
+		key, name := outputGroupName(q.By, share, centre, centres, projects, epics)
 		baselineID := selected
 		if q.By == "centre" {
 			baselineID = key
@@ -214,7 +214,7 @@ func outputOf(q wire.OutputQuery, month time.Time, rows []wire.ReportRow, nodes 
 		if !ok {
 			g = makeOutputGroup(name, baselineID, baselines)
 		}
-		g.add(node, *share, day, start, end)
+		g.add(node, share, day, start, end)
 		groups[key] = g
 	}
 	for _, key := range slices.Sorted(maps.Keys(months)) {
@@ -233,7 +233,7 @@ func outputNodeDetails(nodes []wire.LineageCostNode) (map[wire.LineageNode]strin
 	epics := map[string]string{}
 	for i := range nodes {
 		n := &nodes[i]
-		if done := outputEnd(*n); done != nil {
+		if done := outputEnd(n); done != nil {
 			dates[n.Node] = done.Time().UTC().Format(time.DateOnly)
 		}
 		if n.Resolved != nil {
@@ -243,7 +243,7 @@ func outputNodeDetails(nodes []wire.LineageCostNode) (map[wire.LineageNode]strin
 	return dates, epics
 }
 
-func outputGroupName(by string, share wire.ReportRow, centre string, centres, projects, epics map[string]string) (key, name string) {
+func outputGroupName(by string, share *wire.ReportRow, centre string, centres, projects, epics map[string]string) (key, name string) {
 	switch by {
 	case "project":
 		key = deref(share.Project)
@@ -271,7 +271,7 @@ func outputGroupName(by string, share wire.ReportRow, centre string, centres, pr
 	return key, name
 }
 
-func outputEnd(n wire.LineageCostNode) *wire.Date {
+func outputEnd(n *wire.LineageCostNode) *wire.Date {
 	state := ""
 	if n.Resolved != nil {
 		state = deref(n.Resolved.State)

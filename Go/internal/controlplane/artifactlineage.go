@@ -33,7 +33,7 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 		}
 		ref = artifacts.VersionRef(ref.Topic, version.Digest)
 		node.Ref = ref.String()
-		links, err = m.subjectLinks(ctx, node, ref, version)
+		links, err = m.subjectLinks(ctx, node, ref, &version)
 		if err != nil {
 			return node, artifactFailure(err)
 		}
@@ -57,7 +57,7 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 	return node, nil
 }
 
-func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref artifacts.Ref, version artifacts.Version) ([]wire.LineageLink, error) {
+func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref artifacts.Ref, version *artifacts.Version) ([]wire.LineageLink, error) {
 	var links []wire.LineageLink
 	if version.Subject != nil {
 		subject := artifacts.VersionRef(ref.Topic, blobstore.Digest(version.Subject.Digest))

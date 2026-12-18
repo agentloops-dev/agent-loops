@@ -58,16 +58,16 @@ type scimTokenRecord struct {
 	Revoked  *wire.OrgRouteStamp `json:"revoked,omitempty"`
 }
 
-func (t scimTokenRecord) live(now time.Time) bool {
+func (t *scimTokenRecord) live(now time.Time) bool {
 	return t.Revoked == nil && (t.Ends == nil || now.Before(t.Ends.Time()))
 }
 
 // deadSince says it was revoked or ended before then.
-func (t scimTokenRecord) deadSince(then time.Time) bool {
+func (t *scimTokenRecord) deadSince(then time.Time) bool {
 	return t.Revoked != nil && t.Revoked.At.Time().Before(then) || t.Ends != nil && t.Ends.Time().Before(then)
 }
 
-func (t scimTokenRecord) onWire() wire.SCIMToken {
+func (t *scimTokenRecord) onWire() wire.SCIMToken {
 	return wire.SCIMToken{ID: t.ID, Provider: t.Provider, Name: t.Name, Made: t.Made, Ends: t.Ends, LastUse: t.LastUse, Revoked: t.Revoked}
 }
 

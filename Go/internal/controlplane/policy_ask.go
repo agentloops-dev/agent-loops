@@ -69,7 +69,7 @@ func budgetAskID(day, budget, user string) string {
 
 // requestLive says whether a request can still be answered and is kept: a person's of today,
 // a budget's until its period ends.
-func requestLive(r wire.BudgetRequest, now time.Time) bool {
+func requestLive(r *wire.BudgetRequest, now time.Time) bool {
 	if r.Budget != nil {
 		return r.Until != nil && now.Before(r.Until.Time())
 	}
@@ -95,7 +95,7 @@ func (s *Service) budgetRequests(ctx context.Context, now time.Time) ([]wire.Bud
 		if object == nil || json.Unmarshal(object.Data, &r) != nil {
 			continue
 		}
-		if p := s.records.Person(r.User); !requestLive(r, now) || p != nil && p.IsRemoved() {
+		if p := s.records.Person(r.User); !requestLive(&r, now) || p != nil && p.IsRemoved() {
 			_ = s.cfg.Store.Delete(ctx, k.Key)
 			continue
 		}
@@ -186,11 +186,11 @@ func (s *Service) askForMoreOf(ctx context.Context, actor wire.AuditActor, ask w
 	if len(all) >= policyRequestsMost {
 		return wire.BudgetRequest{}, fail(invalidParams, "Too many requests wait for an answer. Try again later.")
 	}
-	_, until := budgetPeriod(b, now)
+	_, until := budgetPeriod(&b, now)
 	untilDate := wire.DateOf(until)
 	r := wire.BudgetRequest{ID: id, User: actor.User, UserName: s.shownPerson(actor.User), Day: day, At: dateOf(now),
 		Why: cutOptional(ask.Why, governanceWhyMost), State: wire.BudgetRequestStateWaiting,
-		Budget: optional(b.ID), BudgetName: optional(cut(s.budgetName(b, centres), governanceNameMost)), Currency: optional(b.Currency),
+		Budget: optional(b.ID), BudgetName: optional(cut(s.budgetName(&b, centres), governanceNameMost)), Currency: optional(b.Currency),
 		Amount: optional(amount), Until: &untilDate}
 	data, err := boundedBudgetRequest(&r)
 	if err != nil {
@@ -202,13 +202,13 @@ func (s *Service) askForMoreOf(ctx context.Context, actor wire.AuditActor, ask w
 		}
 		return wire.BudgetRequest{}, fail(storeUnavailable, "The request could not be kept: %v", err)
 	}
-	s.tellAnswerers(r, policy, centres)
-	s.auditAs(actor, "policy/askedForMore", askTarget(r, amount))
+	s.tellAnswerers(&r, policy, centres)
+	s.auditAs(actor, "policy/askedForMore", askTarget(&r, amount))
 	return r, nil
 }
 
 // askTarget is a budget request in the audit: "$500 more of Platform's budget for Sam".
-func askTarget(r wire.BudgetRequest, amount float64) string {
+func askTarget(r *wire.BudgetRequest, amount float64) string {
 	return moneyWords(amount, deref(r.Currency)) + " more of " + deref(r.BudgetName) + "'s budget for " + r.UserName
 }
 
@@ -235,7 +235,7 @@ func budgetAnswerers(budget string, policy wire.ReportPolicy, centres wire.CostC
 
 // canAnswer says whether a person answers a request: an admin a person's budget a day; a
 // budget's holders theirs, and the admins those with no holder who is still here.
-func (s *Service) canAnswer(user string, r wire.BudgetRequest, policy wire.ReportPolicy, centres wire.CostCentres) bool {
+func (s *Service) canAnswer(user string, r *wire.BudgetRequest, policy wire.ReportPolicy, centres wire.CostCentres) bool {
 	if r.Budget == nil {
 		return s.isAdmin(user)
 	}
@@ -256,17 +256,17 @@ func (s *Service) liveHolders(holders []string) []string {
 
 // tellAnswerers tells who answers a request that it was asked or answered: the admins for a
 // person's budget a day or a budget with no holder, else the budget's holders.
-func (s *Service) tellAnswerers(r wire.BudgetRequest, policy wire.ReportPolicy, centres wire.CostCentres) {
+func (s *Service) tellAnswerers(r *wire.BudgetRequest, policy wire.ReportPolicy, centres wire.CostCentres) {
 	var holders []string
 	if r.Budget != nil {
 		holders = s.liveHolders(budgetAnswerers(*r.Budget, policy, centres))
 	}
 	if len(holders) == 0 {
-		s.tellAdmins(wire.NotifyControlBudgetRequested.Name, r)
+		s.tellAdmins(wire.NotifyControlBudgetRequested.Name, *r)
 		return
 	}
 	for _, h := range holders {
-		s.router.TellPerson(h, wire.NotifyControlBudgetRequested.Name, r)
+		s.router.TellPerson(h, wire.NotifyControlBudgetRequested.Name, *r)
 	}
 }
 
@@ -288,7 +288,7 @@ func (s *Service) budgetRaised(ctx context.Context, budgets []wire.Budget, now t
 			continue
 		}
 		// Only for the period it was asked in: a period that ended took it with it.
-		if _, until := budgetPeriod(budgets[i], now); r.Until != nil && r.Until.Time().Equal(until) && deref(r.Currency) == budgets[i].Currency {
+		if _, until := budgetPeriod(&budgets[i], now); r.Until != nil && r.Until.Time().Equal(until) && deref(r.Currency) == budgets[i].Currency {
 			out[*r.Budget] += *r.Granted
 		}
 	}
@@ -335,7 +335,7 @@ func (s *Service) settleRequest(ctx context.Context, actor wire.AuditActor, id s
 		return wire.BudgetRequest{}, fail(storeUnavailable, "The request could not be read: %v", err)
 	}
 	var r wire.BudgetRequest
-	if object == nil || json.Unmarshal(object.Data, &r) != nil || !requestLive(r, now) {
+	if object == nil || json.Unmarshal(object.Data, &r) != nil || !requestLive(&r, now) {
 		return wire.BudgetRequest{}, fail(invalidParams, "There is no such request now.")
 	}
 	if r.State != wire.BudgetRequestStateWaiting {
@@ -363,7 +363,7 @@ func (s *Service) settleRequest(ctx context.Context, actor wire.AuditActor, id s
 		s.tellAdmins(wire.NotifyControlBudgetRequested.Name, r)
 	} else if policy, err := s.reportPolicy(ctx); err == nil {
 		if centres, err := s.costCentres(ctx); err == nil {
-			s.tellAnswerers(r, policy, centres)
+			s.tellAnswerers(&r, policy, centres)
 		}
 	}
 	s.router.TellPerson(r.User, wire.NotifyControlBudgetRequested.Name, r)
@@ -389,7 +389,7 @@ func (s *Service) answerBudgetAsk(ctx context.Context, actor wire.AuditActor, id
 	if err != nil {
 		return wire.BudgetRequest{}, err
 	}
-	if !s.canAnswer(actor.User, r, policy, centres) {
+	if !s.canAnswer(actor.User, &r, policy, centres) {
 		return wire.BudgetRequest{}, fail(notPermitted, "Only the budget's holder can answer this request.")
 	}
 	if amount != nil && (math.IsNaN(*amount) || *amount <= 0 || *amount > mostBudgetUSD) {
@@ -405,20 +405,20 @@ func (s *Service) answerBudgetAsk(ctx context.Context, actor wire.AuditActor, id
 		return r, err
 	}
 	if amount != nil {
-		s.auditAs(actor, "policy/raisedMore", askTarget(r, *amount))
+		s.auditAs(actor, "policy/raisedMore", askTarget(&r, *amount))
 		s.checkBudgets(ctx, now)
 	} else {
-		s.auditAs(actor, "policy/refusedMore", askTarget(r, deref(r.Amount)))
+		s.auditAs(actor, "policy/refusedMore", askTarget(&r, deref(r.Amount)))
 	}
 	return r, nil
 }
 
 // raisedFor answers a person's waiting request of today with the raise just kept, whether
 // the admin raised it from Requests or from elsewhere.
-func (s *Service) raisedFor(ctx context.Context, actor wire.AuditActor, raise wire.BudgetRaise, now time.Time) {
+func (s *Service) raisedFor(ctx context.Context, actor wire.AuditActor, raise *wire.BudgetRaise, now time.Time) {
 	r, err := s.budgetRequest(ctx, budgetRequestID(raise.Day, raise.User))
 	if err == nil && r.State == wire.BudgetRequestStateWaiting {
-		_, _ = s.answerBudgetRequest(ctx, actor, r.ID, &raise, now)
+		_, _ = s.answerBudgetRequest(ctx, actor, r.ID, raise, now)
 	}
 }
 
@@ -454,7 +454,7 @@ func (m *Methods) policyAskMethod(ctx context.Context, method string, params jso
 		out := wire.BudgetRequestList{Requests: []wire.BudgetRequest{}}
 		for i := range all {
 			r := &all[i]
-			if r.User == actor.User || r.State == wire.BudgetRequestStateWaiting && m.s.canAnswer(actor.User, *r, policy, centres) {
+			if r.User == actor.User || r.State == wire.BudgetRequestStateWaiting && m.s.canAnswer(actor.User, r, policy, centres) {
 				out.Requests = append(out.Requests, *r)
 			}
 		}

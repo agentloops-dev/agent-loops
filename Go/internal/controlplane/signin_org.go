@@ -182,14 +182,14 @@ type binding struct {
 }
 
 // to is the binding for a flow that comes back to returnTo.
-func (b binding) to(returnTo string) binding {
+func (b *binding) to(returnTo string) *binding {
 	if returnTo != string(wire.SignInOrgReturnWeb) || b.client == "" {
-		return binding{hello: b.hello, session: b.session, person: b.person}
+		return &binding{hello: b.hello, session: b.session, person: b.person}
 	}
-	return binding{client: strings.ToUpper(b.client), public: b.public, person: b.person}
+	return &binding{client: strings.ToUpper(b.client), public: b.public, person: b.person}
 }
 
-func (b binding) hash() string {
+func (b *binding) hash() string {
 	h := sha256.New()
 	switch {
 	case b.client != "" && b.public != nil:
@@ -334,7 +334,7 @@ func isOrgProvider(provider string) bool {
 
 // checker is the ID-token checker of an org provider, kept while its issuer, client and
 // JWKS stay the same.
-func (si *signIns) checker(p wire.OrgProvider, d *signin.Discovery) *signin.OIDC {
+func (si *signIns) checker(p *wire.OrgProvider, d *signin.Discovery) *signin.OIDC {
 	si.org.mu.Lock()
 	defer si.org.mu.Unlock()
 	if si.org.checkers == nil {
@@ -350,7 +350,7 @@ func (si *signIns) checker(p wire.OrgProvider, d *signin.Discovery) *signin.OIDC
 	return o
 }
 
-func (si *signIns) discovery(ctx context.Context, p wire.OrgProvider, again bool) (*signin.Discovery, error) {
+func (si *signIns) discovery(ctx context.Context, p *wire.OrgProvider, again bool) (*signin.Discovery, error) {
 	si.org.discoveries.HTTP = si.cfg.HTTP
 	return si.org.discoveries.Get(ctx, p.Issuer, p.Name, again)
 }
@@ -421,7 +421,7 @@ func orgIDFrom(name string) string {
 }
 
 // cleanOrgProvider checks and fills what an admin sent (data-model.md).
-func cleanOrgProvider(p wire.OrgProvider) (wire.OrgProvider, error) {
+func cleanOrgProvider(p wire.OrgProvider) (wire.OrgProvider, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	p.Name = strings.TrimSpace(p.Name)
 	if n := len([]rune(p.Name)); n < 1 || n > 40 {
 		return p, fail(invalidParams, "Name the provider in 1 to 40 characters.")
@@ -456,7 +456,7 @@ func cleanOrgProvider(p wire.OrgProvider) (wire.OrgProvider, error) {
 		return p, fail(invalidParams, "%q is not a claim's name.", claim)
 	}
 	p.AccountClaim = &claim
-	tenant, err := orgProviderTenant(p)
+	tenant, err := orgProviderTenant(&p)
 	if err != nil {
 		return p, err
 	}
@@ -486,7 +486,7 @@ func cleanOrgProvider(p wire.OrgProvider) (wire.OrgProvider, error) {
 
 // orgProviderTenant is the provider's tenant as kept: the one the admin said, the one an
 // Entra issuer names, or none.
-func orgProviderTenant(p wire.OrgProvider) (*string, error) {
+func orgProviderTenant(p *wire.OrgProvider) (*string, error) {
 	if tenant := strings.TrimSpace(deref(p.Tenant)); tenant != "" {
 		if !claimPattern.MatchString(tenant) {
 			return nil, fail(invalidParams, "%q is not a tenant id.", tenant)
@@ -528,7 +528,7 @@ func orgProviderScopes(in []string) ([]string, error) {
 }
 
 // setOrgProvider is signIn/orgProviders/set (FR-001 to FR-004).
-func (si *signIns) setOrgProvider(ctx context.Context, set wire.OrgProviderSet, actor wire.AuditActor) (wire.OrgProviderKept, error) {
+func (si *signIns) setOrgProvider(ctx context.Context, set wire.OrgProviderSet, actor wire.AuditActor) (wire.OrgProviderKept, error) { //nolint:gocritic // hugeParam: its result points into its copy
 	if !si.s.users.Sealing() {
 		return wire.OrgProviderKept{}, fail(orgProviderUnavailable, "An org provider needs a keeper for secrets on this control plane, to keep its client secret sealed.")
 	}
@@ -544,11 +544,11 @@ func (si *signIns) setOrgProvider(ctx context.Context, set wire.OrgProviderSet, 
 		return wire.OrgProviderKept{}, err
 	}
 	secret := strings.TrimSpace(deref(set.Secret))
-	if err := si.checkOrgProviderSet(ctx, set, p.ID, kept, secret); err != nil {
+	if err := si.checkOrgProviderSet(ctx, &set, p.ID, kept, secret); err != nil {
 		return wire.OrgProviderKept{}, err
 	}
 	// FR-004: the issuer must do the code flow with PKCE S256.
-	d, err := si.discovery(ctx, p, true)
+	d, err := si.discovery(ctx, &p, true)
 	if err != nil {
 		return wire.OrgProviderKept{}, fail(orgProviderUnavailable, "%s", err.Error())
 	}
@@ -606,7 +606,7 @@ func (si *signIns) setOrgProvider(ctx context.Context, set wire.OrgProviderSet, 
 	if kept != nil {
 		before = &kept.p
 	}
-	si.auditOrg(actor, "signIn/orgProviders/set", p.ID, providerChanges(before, p, secret))
+	si.auditOrg(actor, "signIn/orgProviders/set", p.ID, providerChanges(before, &p, secret))
 	si.s.log(fmt.Sprintf("org provider %s is now version %d", p.ID, deref(p.Version)))
 	si.s.peopleChanged("", false)
 	p.RedirectURI = new(si.redirectURI())
@@ -616,7 +616,7 @@ func (si *signIns) setOrgProvider(ctx context.Context, set wire.OrgProviderSet, 
 // checkOrgProviderSet refuses a set of an org provider that was removed or changed
 // elsewhere, a new one with no client secret or past the most there may be, and a secret
 // too long.
-func (si *signIns) checkOrgProviderSet(ctx context.Context, set wire.OrgProviderSet, id string, kept *keptProvider, secret string) error {
+func (si *signIns) checkOrgProviderSet(ctx context.Context, set *wire.OrgProviderSet, id string, kept *keptProvider, secret string) error {
 	switch {
 	case kept != nil && kept.removed:
 		return fail(invalidParams, "%q was a provider that was removed. Choose another id.", id)
@@ -688,7 +688,7 @@ func (si *signIns) sealOrgProviderSecret(ctx context.Context, id, secret string)
 
 // providerChanges says which fields an admin changed, for the audit: never the secret,
 // only that it was replaced and its fingerprint (FR-025).
-func providerChanges(before *wire.OrgProvider, after wire.OrgProvider, secret string) string {
+func providerChanges(before *wire.OrgProvider, after *wire.OrgProvider, secret string) string {
 	if before == nil {
 		return "added " + after.Name + " (" + after.Issuer + "), secret " + fingerprint(secret)
 	}
@@ -776,12 +776,12 @@ func (si *signIns) checkOrgProvider(ctx context.Context, r wire.OrgProviderReque
 		return wire.OrgProviderCheck{}, fail(invalidParams, "There is no org provider called %q.", r.ID)
 	}
 	out := wire.OrgProviderCheck{Missing: []string{}, RedirectURI: si.redirectURI()}
-	d, err := si.discovery(ctx, kept.p, true)
+	d, err := si.discovery(ctx, &kept.p, true)
 	if err != nil {
 		out.Missing = append(out.Missing, err.Error())
 	} else {
 		out.Missing = d.Missing(kept.p.Issuer)
-		n, err := si.checker(kept.p, d).Keys(ctx)
+		n, err := si.checker(&kept.p, d).Keys(ctx)
 		if err != nil {
 			out.Missing = append(out.Missing, err.Error())
 		}
@@ -816,7 +816,7 @@ func (si *signIns) listOrgProviders(ctx context.Context) (wire.OrgProviderList, 
 
 // orgStart is signIn/orgStart (FR-005): a state for this connection, and the address that
 // sends the browser to the provider.
-func (si *signIns) orgStart(ctx context.Context, start wire.SignInOrgStart, b binding) (wire.SignInOrgStarted, error) {
+func (si *signIns) orgStart(ctx context.Context, start wire.SignInOrgStart, b *binding) (wire.SignInOrgStarted, error) {
 	base, ok := si.httpsBase()
 	if !ok {
 		return wire.SignInOrgStarted{}, fail(orgProviderUnavailable, "An org provider needs this control plane's HTTPS address.")
@@ -835,7 +835,7 @@ func (si *signIns) orgStart(ctx context.Context, start wire.SignInOrgStart, b bi
 	if err != nil {
 		return wire.SignInOrgStarted{}, err
 	}
-	if _, err := si.discovery(ctx, *p, false); err != nil {
+	if _, err := si.discovery(ctx, p, false); err != nil {
 		return wire.SignInOrgStarted{}, signInFailure(err)
 	}
 	hint := strings.TrimSpace(deref(start.LoginHint))
@@ -899,7 +899,7 @@ func (si *signIns) readTicket(ctx context.Context, ticket string) (*orgTicket, s
 // takeTicket checks a ticket against the connection that holds it, and spends it. A
 // ticket shown on another connection, or late, is refused and not spent, so it pairs
 // nothing and writes nothing (SC-004).
-func (si *signIns) takeTicket(ctx context.Context, ticket string, b binding, purpose wire.SignInOrgPurpose, accept func(*orgTicket) error) (*orgTicket, error) {
+func (si *signIns) takeTicket(ctx context.Context, ticket string, b *binding, purpose wire.SignInOrgPurpose, accept func(*orgTicket) error) (*orgTicket, error) {
 	if len(ticket) < 16 || len(ticket) > 64 {
 		return nil, fail(notPermitted, "That sign-in is not known here. Sign in again.")
 	}
@@ -938,7 +938,7 @@ func (si *signIns) ticketPair(ctx context.Context, client string, public, helloN
 	if name == "" || len([]rune(name)) > 80 {
 		return nil, fail(invalidParams, "Say the client's name.")
 	}
-	t, err := si.takeTicket(ctx, r.Ticket, binding{hello: helloNonce, client: client, public: public}, wire.SignInOrgPurposePair, func(t *orgTicket) error {
+	t, err := si.takeTicket(ctx, r.Ticket, &binding{hello: helloNonce, client: client, public: public}, wire.SignInOrgPurposePair, func(t *orgTicket) error {
 		switch {
 		case kind == records.KindMac || kind == records.KindIPhone || kind == records.KindIPad:
 		case kind == records.KindBrowser && t.ReturnTo == string(wire.SignInOrgReturnWeb):
@@ -999,7 +999,7 @@ func (si *signIns) ticketPair(ctx context.Context, client string, public, helloN
 	owner := person.ID
 	record := records.ClientRecord{ID: client, Name: name, Kind: kind, PublicKey: public, Paired: records.Now(), Owner: &owner,
 		Expires: si.s.newExpiry()}
-	if err := si.s.methods.Admit(ctx, record); err != nil {
+	if err := si.s.methods.Admit(ctx, &record); err != nil {
 		return nil, err
 	}
 	what := "paired " + name
@@ -1049,7 +1049,7 @@ func (si *signIns) joinByOrg(ctx context.Context, t *orgTicket) (string, error) 
 // ticketAdd is signIn/ticket on a paired client's connection: the org sign-in becomes one
 // more of the caller's (US2 AS6).
 func (si *signIns) ticketAdd(ctx context.Context, r wire.SignInTicket, from Caller, user string) (*wire.SignInTicketResult, error) {
-	t, err := si.takeTicket(ctx, r.Ticket, binding{session: from.Session, person: user, client: from.Client}, wire.SignInOrgPurposeAddToMe, nil)
+	t, err := si.takeTicket(ctx, r.Ticket, &binding{session: from.Session, person: user, client: from.Client}, wire.SignInOrgPurposeAddToMe, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1135,7 +1135,7 @@ func (m *Methods) orgSignInMethod(ctx context.Context, method string, params jso
 		if err != nil {
 			return nil, err
 		}
-		return si.orgStart(ctx, o, binding{session: from.Session, person: user, client: from.Client})
+		return si.orgStart(ctx, o, &binding{session: from.Session, person: user, client: from.Client})
 	case "signIn/ticket":
 		t, err := require[wire.SignInTicket](params, "SignInTicket")
 		if err != nil {
@@ -1214,7 +1214,7 @@ func (si *signIns) domainMethod(ctx context.Context, method string, params json.
 		if k == nil {
 			return nil, fail(invalidParams, "%s is not claimed.", domain)
 		}
-		return si.checkClaim(ctx, *k, actor)
+		return si.checkClaim(ctx, k, actor)
 	case "signIn/domains/preview":
 		return si.previewDomain(ctx, r)
 	}

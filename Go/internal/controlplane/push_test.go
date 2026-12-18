@@ -25,7 +25,7 @@ type fakePusher struct {
 	answer error
 }
 
-func (f *fakePusher) Send(_ context.Context, p apns.Push) error {
+func (f *fakePusher) Send(_ context.Context, p apns.Push) error { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pushes = append(f.pushes, p)
@@ -55,7 +55,7 @@ func (p *plane) phoneWithToken() (*controllink.ClientMembership, *controllink.Se
 	return m, session
 }
 
-func openPush(t *testing.T, m *controllink.ClientMembership, push apns.Push) wire.ControlPushItem {
+func openPush(t *testing.T, m *controllink.ClientMembership, push *apns.Push) wire.ControlPushItem {
 	t.Helper()
 	key, err := ecdh.P256().NewPrivateKey(m.Private)
 	if err != nil {
@@ -98,7 +98,7 @@ func TestANeedIsPushedThroughAPNsWithNoRelay(t *testing.T) {
 	if body := string(push.Payload()); strings.Contains(body, "Fix the gallery") || strings.Contains(body, "E0000000") {
 		t.Fatal("legible:", body)
 	}
-	item := openPush(t, m, push)
+	item := openPush(t, m, &push)
 	if !item.Alert || item.Headline == nil || item.Headline.H2 != "Fix the gallery" || item.NeedID.Permission == nil {
 		t.Fatal(item)
 	}
@@ -119,7 +119,7 @@ func TestANeedIsPushedThroughAPNsWithNoRelay(t *testing.T) {
 	if withdrawal.Alert {
 		t.Fatal("a withdrawal buzzed")
 	}
-	if item := openPush(t, m, withdrawal); item.Headline != nil || item.Alert {
+	if item := openPush(t, m, &withdrawal); item.Headline != nil || item.Alert {
 		t.Fatal(item)
 	}
 	// The token is the device's alone: clients/list does not say it.
@@ -199,7 +199,7 @@ func TestAPushTooBigLosesItsButtonsFirst(t *testing.T) {
 	}
 	delivery := notices.RelayDelivery{NeedID: wire.NeedID{Permission: &id}, Device: "D0000000-0000-4000-8000-000000000001",
 		Headline: &wire.Headline{H1: "a", H2: "b", H3: "c", Answers: answers}, Alert: true}
-	push, err := sealPush(delivery, key.PublicKey().Bytes(), records.PushToken{Token: pushDeviceToken, Environment: "production"})
+	push, err := sealPush(&delivery, key.PublicKey().Bytes(), records.PushToken{Token: pushDeviceToken, Environment: "production"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestAfterAMoveANeedReachesALockedPhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved.waitFor(func() bool { return len(pusher.sent()) == 1 }, "a push to the locked phone")
-	if item := openPush(t, m, pusher.sent()[0]); !item.Alert || item.Headline == nil || item.Headline.H2 != "Fix the gallery" {
+	if item := openPush(t, m, &pusher.sent()[0]); !item.Alert || item.Headline == nil || item.Headline.H2 != "Fix the gallery" {
 		t.Fatal(item)
 	}
 	if _, err := moved.s.methods.HostSaid(host.member.Host, "attention/need", json.RawMessage(`{"withdraw":{"permission":"E0000000-0000-4000-8000-000000000005"}}`)); err != nil {
@@ -277,7 +277,7 @@ func TestAfterAMoveANeedReachesALockedPhone(t *testing.T) {
 	if n := len(pusher.sent()); n != 2 {
 		t.Fatal(n, "pushes: one arrived twice")
 	}
-	if item := openPush(t, m, pusher.sent()[1]); item.Headline != nil || item.Alert {
+	if item := openPush(t, m, &pusher.sent()[1]); item.Headline != nil || item.Alert {
 		t.Fatal(item)
 	}
 

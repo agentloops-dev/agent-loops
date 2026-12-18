@@ -72,7 +72,7 @@ func newPushes(s *Service, sender Pusher, activityEvery time.Duration, clock *ac
 
 // deliver seals one delivery to its device and queues it. A device with no token, or
 // whose push cannot be sealed, gets nothing, and the log says so without the words.
-func (p *pushes) deliver(d notices.RelayDelivery) {
+func (p *pushes) deliver(d *notices.RelayDelivery) {
 	client := p.s.records.Client(string(d.Device))
 	if client == nil || client.PushToken == nil {
 		p.s.log(fmt.Sprintf("notice: no push token for %s", d.Device))
@@ -95,7 +95,7 @@ func (p *pushes) deliver(d notices.RelayDelivery) {
 // (#4997): an update that comes sooner is held, a newer one takes its place, and the
 // newest goes when the interval ends. An end goes at once, and the update held goes with
 // nothing.
-func (p *pushes) queueActivity(push apns.Push, device string) {
+func (p *pushes) queueActivity(push apns.Push, device string) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
@@ -113,12 +113,12 @@ func (p *pushes) queueActivity(push apns.Push, device string) {
 			}
 			delete(p.activities, push.Token)
 		}
-		p.queueLocked(push, device)
+		p.queueLocked(&push, device)
 		return
 	}
 	if t == nil {
 		p.activities[push.Token] = &activityThrottle{last: now}
-		p.queueLocked(push, device)
+		p.queueLocked(&push, device)
 		return
 	}
 	t.held, t.device = &push, device
@@ -136,14 +136,14 @@ func (p *pushes) releaseHeld(token string, t *activityThrottle) {
 	}
 	push := *t.held
 	t.held, t.timer, t.last = nil, nil, p.now()
-	p.queueLocked(push, t.device)
+	p.queueLocked(&push, t.device)
 }
 
 // queueLocked puts a Live Activity's push in the line; p.mu is held, so pushes for one
 // activity go in the order they were let through.
-func (p *pushes) queueLocked(push apns.Push, device string) {
+func (p *pushes) queueLocked(push *apns.Push, device string) {
 	select {
-	case p.queue <- push:
+	case p.queue <- *push:
 	default:
 		p.s.log("live activity: the push queue is full; dropped one for " + device)
 	}
@@ -152,7 +152,7 @@ func (p *pushes) queueLocked(push apns.Push, device string) {
 // sealPush is a delivery as APNs carries it: the item sealed whole, so the need's id and
 // its words are legible only to the device. One too big for APNs loses its buttons, then
 // its words, before it is not sent.
-func sealPush(d notices.RelayDelivery, publicKey []byte, token records.PushToken) (apns.Push, error) {
+func sealPush(d *notices.RelayDelivery, publicKey []byte, token records.PushToken) (apns.Push, error) {
 	item := wire.ControlPushItem{NeedID: d.NeedID, Alert: d.Alert && d.Headline != nil}
 	var tries []*wire.Headline
 	if d.Headline != nil {
@@ -191,7 +191,7 @@ func (p *pushes) run() {
 	}
 }
 
-func (p *pushes) send(push apns.Push) {
+func (p *pushes) send(push apns.Push) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	err := p.sender.Send(ctx, push)

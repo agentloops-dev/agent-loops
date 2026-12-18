@@ -133,7 +133,7 @@ func TestReportsNodesFiltersSortsAndPages(t *testing.T) {
 		Banked: wire.LineageCost{Cost: map[string]float64{}}, LastAt: 1000})
 	page := func(q wire.ReportNodesQuery, order wire.ReportNodesSort, limit int) []wire.ReportNode {
 		t.Helper()
-		return everyNodesPage(t, nodes, q, order, limit)
+		return everyNodesPage(t, nodes, &q, order, limit)
 	}
 	all := page(wire.ReportNodesQuery{Kind: "issue"}, wire.ReportNodesSortNewest, nodesPageMost)
 	if len(all) != 251 || all[0].Node.Ref != "github:issue:o/rx#1" || all[1].Node.Ref != "github:issue:o/r#249" {
@@ -151,7 +151,7 @@ func TestReportsNodesFiltersSortsAndPages(t *testing.T) {
 	if got := page(open, wire.ReportNodesSortNewest, 50); len(got) != 125 {
 		t.Fatalf("state: %d", len(got))
 	}
-	if got := nodesPage(nodeRows(nodes, "issue"), open, wire.ReportNodesSortNewest, nil, 50); got.Unresolved != 126 {
+	if got := nodesPage(nodeRows(nodes, "issue"), &open, wire.ReportNodesSortNewest, nil, 50); got.Unresolved != 126 {
 		t.Fatalf("unresolved: %d", got.Unresolved)
 	}
 	if got := page(wire.ReportNodesQuery{Kind: "issue", Label: str("bug")}, wire.ReportNodesSortNewest, 50); len(got) != 125 {
@@ -171,7 +171,7 @@ func TestReportsNodesFiltersSortsAndPages(t *testing.T) {
 
 // everyNodesPage reads the nodes' rows page by page, following the cursor, and returns every
 // row.
-func everyNodesPage(t *testing.T, nodes []wire.LineageCostNode, q wire.ReportNodesQuery, order wire.ReportNodesSort, limit int) []wire.ReportNode {
+func everyNodesPage(t *testing.T, nodes []wire.LineageCostNode, q *wire.ReportNodesQuery, order wire.ReportNodesSort, limit int) []wire.ReportNode {
 	t.Helper()
 	var all []wire.ReportNode
 	var after *nodesCursor
@@ -236,7 +236,7 @@ func TestReportsNodesLeadTimeAndWasteSort(t *testing.T) {
 	nodes := []wire.LineageCostNode{pr("github:pr:o/r#1", "merged", 1, 0, 100), pr("github:pr:o/r#2", "merged", 2, 0, 50),
 		pr("github:pr:o/r#3", "closed", 5, 0, 10), pr("github:pr:o/r#4", "reverted", 1, 0, 20), open}
 	refs := func(order wire.ReportNodesSort) []string {
-		page := nodesPage(nodeRows(nodes, "pr"), wire.ReportNodesQuery{Kind: "pr"}, order, nil, 50).Nodes
+		page := nodesPage(nodeRows(nodes, "pr"), &wire.ReportNodesQuery{Kind: "pr"}, order, nil, 50).Nodes
 		out := make([]string, 0, len(page))
 		for _, r := range page {
 			out = append(out, r.Node.Ref)
@@ -249,7 +249,7 @@ func TestReportsNodesLeadTimeAndWasteSort(t *testing.T) {
 	if got := fmt.Sprint(refs(wire.ReportNodesSortWaste)); got != "[github:pr:o/r#3 github:pr:o/r#4 github:pr:o/r#1 github:pr:o/r#2 github:pr:o/r#9]" {
 		t.Fatal(got)
 	}
-	merged := nodesPage(nodeRows(nodes, "pr"), wire.ReportNodesQuery{Kind: "pr", State: str("merged")}, wire.ReportNodesSortNewest, nil, 50)
+	merged := nodesPage(nodeRows(nodes, "pr"), &wire.ReportNodesQuery{Kind: "pr", State: str("merged")}, wire.ReportNodesSortNewest, nil, 50)
 	if len(merged.Nodes) != 3 {
 		t.Fatalf("%+v", merged.Nodes)
 	}

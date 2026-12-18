@@ -157,7 +157,7 @@ func TestBudgets(t *testing.T) {
 	}, "told Platform's projects are stopped")
 	// Bea holds Platform: the refusal and the notice name her.
 	u, _ = users.of(host)
-	expectHolderNamed(t, u, "centre:platform:day", "Bea")
+	expectHolderNamed(t, &u, "centre:platform:day", "Bea")
 	call(t, admin, "", "reports/setCostCentres", wire.CostCentres{
 		Centres: []wire.CostCentre{{ID: "platform", Name: "Platform", Holders: []string{bea.id}}},
 		Rules: []wire.CostCentreRule{{From: today, Match: wire.CostCentreMatchProject, Value: shop.ID, Centre: "platform"},
@@ -184,11 +184,11 @@ func expectShopAndDocsNotices(t *testing.T, n []wire.BudgetNotice, shop, docs st
 }
 
 // expectHolderNamed checks that a Stop budget's refusal and its notice name its holder (#5523).
-func expectHolderNamed(t *testing.T, u wire.MachineUser, budget, holder string) {
+func expectHolderNamed(t *testing.T, u *wire.MachineUser, budget, holder string) {
 	t.Helper()
 	if len(u.BudgetStops) == 0 || !strings.HasSuffix(u.BudgetStops[0].Words, "Its holder is "+holder+".") ||
 		!slices.ContainsFunc(u.BudgetNotices, func(n wire.BudgetNotice) bool { return n.Budget == budget && deref(n.Holder) == holder }) {
-		t.Fatalf("%+v", u)
+		t.Fatalf("%+v", *u)
 	}
 }
 
@@ -197,33 +197,33 @@ func TestBudgetStateAndWords(t *testing.T) {
 	t.Parallel()
 	b := wire.Budget{Amount: 100, Currency: "USD", Period: wire.BudgetPeriodMonth}
 	for spent, want := range map[float64]wire.BudgetState{0: wire.BudgetStateUnder, 79.9: wire.BudgetStateUnder, 80: wire.BudgetStateWarning, 100: wire.BudgetStateReached} {
-		if got := budgetState(b, spent); got != want {
+		if got := budgetState(&b, spent); got != want {
 			t.Errorf("%v: %s, not %s", spent, got, want)
 		}
 	}
 	b.WarnAt = []int64{50}
-	if budgetState(b, 60) != wire.BudgetStateWarning || budgetState(b, 40) != wire.BudgetStateUnder {
+	if budgetState(&b, 60) != wire.BudgetStateWarning || budgetState(&b, 40) != wire.BudgetStateUnder {
 		t.Error("warnAt 50")
 	}
 	now := time.Date(2026, 12, 5, 13, 0, 0, 0, time.UTC)
-	from, until := budgetPeriod(b, now)
+	from, until := budgetPeriod(&b, now)
 	if from != time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) || until != time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC) {
 		t.Fatal(from, until)
 	}
 	b.Scope, b.Amount = wire.BudgetScopeCentre, 4000
 	st := wire.BudgetStatus{Budget: b, Name: "Platform", Until: wire.DateOf(until)}
-	if w := stopWords(st, "Bea"); w != "The cost centre Platform has used this month's budget of $4,000, so no new turn starts. It starts again on 1 January at 00:00 UTC. Its holder is Bea." {
+	if w := stopWords(&st, "Bea"); w != "The cost centre Platform has used this month's budget of $4,000, so no new turn starts. It starts again on 1 January at 00:00 UTC. Its holder is Bea." {
 		t.Fatal(w)
 	}
 	st.Spent, st.State = 3300, wire.BudgetStateWarning
-	if w := noticeWords(st, "Bea and Cal"); w != "The cost centre Platform has used 82% of this month's budget of $4,000. It starts again on 1 January at 00:00 UTC. Its holder is Bea and Cal." {
+	if w := noticeWords(&st, "Bea and Cal"); w != "The cost centre Platform has used 82% of this month's budget of $4,000. It starts again on 1 January at 00:00 UTC. Its holder is Bea and Cal." {
 		t.Fatal(w)
 	}
-	if w := noticeLine(st); w != "82% of this month's budget of $4,000 is used. It starts again on 1 January at 00:00 UTC." {
+	if w := noticeLine(&st); w != "82% of this month's budget of $4,000 is used. It starts again on 1 January at 00:00 UTC." {
 		t.Fatal(w)
 	}
 	st.Spent, st.State, st.Stopped, st.Budget.Period = 4100, wire.BudgetStateReached, true, wire.BudgetPeriodDay
-	if w := noticeLine(st); w != "Today's budget of $4,000 is used: no new turn starts until 00:00 UTC." {
+	if w := noticeLine(&st); w != "Today's budget of $4,000 is used: no new turn starts until 00:00 UTC." {
 		t.Fatal(w)
 	}
 	if w := andWords([]string{"Ann", "Bea", "Cal"}); w != "Ann, Bea and Cal" {

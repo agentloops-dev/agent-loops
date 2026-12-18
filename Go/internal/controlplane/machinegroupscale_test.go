@@ -177,7 +177,7 @@ func TestMachineGroupScaleInstall(t *testing.T) {
 				must(t, err)
 				done = true
 				for _, member := range now.Members {
-					done = done && installState(member) == memberInstallInstalled
+					done = done && installState(&member) == memberInstallInstalled
 				}
 			}
 			took := time.Since(start)

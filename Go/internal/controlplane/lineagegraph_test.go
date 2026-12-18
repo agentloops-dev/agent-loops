@@ -284,7 +284,7 @@ func TestLineageSyncWritesOnlyTheChange(t *testing.T) {
 		t.Helper()
 		counting.take()
 		// A timed write of the plane's between two changes is not a part of either (#6994).
-		p.s.keepControlCapacity(controlCapacity{at: time.Now()})
+		p.s.keepControlCapacity(&controlCapacity{at: time.Now()})
 		ended := linkTo(i)
 		end := wire.DateOf(now)
 		ended.EndedAt = &end

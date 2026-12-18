@@ -157,7 +157,7 @@ func (s *Service) startMove(ctx context.Context, machine, person string) (wire.C
 		Phase: wire.ControlMovePhaseChecking, StartedAt: dateOf(now), UpdatedAt: dateOf(now), By: person}
 	s.auditTo(s.personActor(person), wire.CallControlMove.Name, "Started a move of the control plane", move.ToName)
 	s.moveChanged(ctx, &move)
-	address, why := s.moveChecks(ctx, *h)
+	address, why := s.moveChecks(ctx, h)
 	if why != "" {
 		s.moveFailed(ctx, &move, why, false)
 		return move, fail(invalidParams, "%s", why)
@@ -168,9 +168,9 @@ func (s *Service) startMove(ctx context.Context, machine, person string) (wire.C
 
 // moveChecks is control/eligible's checks and what a move needs on top: an address that
 // clients reach, and a key to seal to. why is "" when the machine passes.
-func (s *Service) moveChecks(ctx context.Context, h records.MachineRecord) (address, why string) {
-	facts := s.eligibleFacts(ctx, h, false)
-	if reasons := eligibleReasons(facts); len(reasons) > 0 {
+func (s *Service) moveChecks(ctx context.Context, h *records.MachineRecord) (address, why string) {
+	facts := s.eligibleFacts(ctx, *h, false)
+	if reasons := eligibleReasons(&facts); len(reasons) > 0 {
 		words := make([]string, len(reasons))
 		for i, r := range reasons {
 			words[i] = r.Text
@@ -187,7 +187,7 @@ func (s *Service) moveChecks(ctx context.Context, h records.MachineRecord) (addr
 }
 
 // runMove is the move's steps, after its checks.
-func (s *Service) runMove(ctx context.Context, move wire.ControlMove, h records.MachineRecord, address string) {
+func (s *Service) runMove(ctx context.Context, move wire.ControlMove, h records.MachineRecord, address string) { //nolint:gocritic // hugeParam: it changes its own copy
 	defer s.moving.release()
 	step := func(phase wire.ControlMovePhase) {
 		move.Phase = phase
@@ -195,7 +195,7 @@ func (s *Service) runMove(ctx context.Context, move wire.ControlMove, h records.
 	}
 
 	step(wire.ControlMovePhaseReceiving)
-	endpoint, err := s.moveReceive(h, move.ID, address)
+	endpoint, err := s.moveReceive(&h, move.ID, address)
 	if err != nil {
 		s.moveFailed(ctx, &move, moveWords(err), false)
 		return
@@ -280,7 +280,7 @@ func (s *Service) runMove(ctx context.Context, move wire.ControlMove, h records.
 
 // moveReceive asks the machine to keep the control key, sealed to it, and to start its copy
 // empty, and says where that copy answers.
-func (s *Service) moveReceive(h records.MachineRecord, move, address string) (records.Endpoint, error) {
+func (s *Service) moveReceive(h *records.MachineRecord, move, address string) (records.Endpoint, error) {
 	public := s.publicKey()
 	sealed, err := controllink.Seal(h.PublicKey, controllink.ControlMoveInfo, controllink.ControlMoveAD(move, h.ID, public), s.privateKey())
 	if err != nil {
@@ -379,7 +379,7 @@ func (s *Service) moveFailed(ctx context.Context, move *wire.ControlMove, why st
 // moveChanged keeps the move as it stands now and tells the admins.
 func (s *Service) moveChanged(ctx context.Context, move *wire.ControlMove) {
 	move.UpdatedAt = dateOf(time.Now())
-	if err := s.putMove(ctx, *move); err != nil {
+	if err := s.putMove(ctx, move); err != nil {
 		s.log("the move's record could not be kept: " + err.Error())
 	}
 	s.tellAdmins(wire.NotifyControlMoveChanged.Name, *move)
@@ -415,8 +415,8 @@ func newMoveID() string {
 // putMove writes the move, then drops the moves past the newest movesKept and those that
 // started more than moveKeptFor ago. It writes the store itself: a frozen copy still says
 // how its move ends.
-func (s *Service) putMove(ctx context.Context, move wire.ControlMove) error {
-	data, err := json.Marshal(move)
+func (s *Service) putMove(ctx context.Context, move *wire.ControlMove) error {
+	data, err := json.Marshal(*move)
 	if err != nil {
 		return err
 	}
@@ -511,7 +511,7 @@ func (s *Service) keptMoves(ctx context.Context) ([]wire.ControlMove, error) {
 
 // leftMove is a move that has not ended and that this copy does not run: the copy that ran
 // it stopped during it.
-func (s *Service) leftMove(move wire.ControlMove) bool {
+func (s *Service) leftMove(move *wire.ControlMove) bool {
 	switch move.Phase {
 	case wire.ControlMovePhaseDone, wire.ControlMovePhaseFailed, wire.ControlMovePhaseForwarding:
 		return false
@@ -537,7 +537,7 @@ func (s *Service) listMoves(ctx context.Context) []wire.ControlMove {
 		s.log("the moves could not be read: " + err.Error())
 	}
 	for i := range moves {
-		if s.leftMove(moves[i]) {
+		if s.leftMove(&moves[i]) {
 			failedAt(&moves[i], leftMoveWhy)
 		}
 	}
@@ -556,7 +556,7 @@ func (s *Service) failLeftMoves(ctx context.Context) {
 		return
 	}
 	for i := range moves {
-		if s.leftMove(moves[i]) {
+		if s.leftMove(&moves[i]) {
 			s.moveFailed(ctx, &moves[i], leftMoveWhy, false)
 		}
 	}

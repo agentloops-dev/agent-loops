@@ -96,12 +96,12 @@ func (s *Service) charges(ctx context.Context, scope *wire.ReportScope, keep fun
 		if err != nil {
 			continue
 		}
-		out = appendRowCharges(out, *row, start, step, rowCentre(resolve, *row), currency)
+		out = appendRowCharges(out, row, start, step, rowCentre(resolve, row), currency)
 	}
 	return out, nil
 }
 
-func appendRowCharges(out []chargetransfer.Charge, row wire.ReportRow, start time.Time, step time.Duration, centre, currency string) []chargetransfer.Charge {
+func appendRowCharges(out []chargetransfer.Charge, row *wire.ReportRow, start time.Time, step time.Duration, centre, currency string) []chargetransfer.Charge {
 	line := chargetransfer.Charge{
 		PeriodStart: start, PeriodEnd: start.Add(step), Service: row.Runtime,
 		Tags: map[string]string{"x_Project": chargeTag(row.Project), "x_Epic": "", "x_Feature": "", "x_CostCentre": centre},

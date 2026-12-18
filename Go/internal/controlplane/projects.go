@@ -363,12 +363,12 @@ func (s *Service) projectList(user string, admin bool, joined map[string][]wire.
 	projects := s.records.Projects()
 	for i := range projects {
 		p := &projects[i]
-		out.Projects = append(out.Projects, projectOnWire(*p, byProject[p.ID], admin || p.Owner == user))
+		out.Projects = append(out.Projects, projectOnWire(p, byProject[p.ID], admin || p.Owner == user))
 	}
 	return out
 }
 
-func projectOnWire(p records.Project, folders []wire.ProjectFolder, mayChange bool) wire.Project {
+func projectOnWire(p *records.Project, folders []wire.ProjectFolder, mayChange bool) wire.Project {
 	if folders == nil {
 		folders = []wire.ProjectFolder{}
 	}
@@ -416,7 +416,7 @@ func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user 
 		return wire.Project{}, err
 	}
 	m.s.projectsChanged(id, false)
-	return projectOnWire(*kept, nil, admin || kept.Owner == user), nil
+	return projectOnWire(kept, nil, admin || kept.Owner == user), nil
 }
 
 func joinedProjectRepository(folder wire.JoinedFolder) *wire.ProjectRepository {
@@ -469,7 +469,7 @@ func (m *Methods) updateProject(ctx context.Context, id, user string, admin bool
 		return wire.Project{}, err
 	}
 	m.s.projectsChanged(id, false)
-	return projectOnWire(*kept, nil, true), nil
+	return projectOnWire(kept, nil, true), nil
 }
 
 func (m *Methods) removeProject(ctx context.Context, id, user string, admin bool) error {
@@ -844,5 +844,5 @@ func (m *Methods) setProjectSlot(ctx context.Context, request wire.ProjectSlotSe
 		return wire.Project{}, err
 	}
 	m.s.projectsChanged(request.ID, false)
-	return projectOnWire(*kept, nil, true), nil
+	return projectOnWire(kept, nil, true), nil
 }

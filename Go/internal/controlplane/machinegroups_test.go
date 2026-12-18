@@ -133,13 +133,13 @@ func TestMachineGroupPageCountsAndFilters(t *testing.T) {
 
 func TestMachineGroupMachineFiltersAndLabels(t *testing.T) {
 	t.Parallel()
-	filter := newMachineFilter(wire.MachineListQuery{Environment: new(wire.MachineEnvironmentDevelopment)})
-	if !filter.matches(machineFacts{}, "") {
+	filter := newMachineFilter(&wire.MachineListQuery{Environment: new(wire.MachineEnvironmentDevelopment)})
+	if !filter.matches(&machineFacts{}, "") {
 		t.Fatal("development filter omitted an older machine")
 	}
-	filter = newMachineFilter(wire.MachineListQuery{Group: new("group"), Environment: new(wire.MachineEnvironmentTest)})
+	filter = newMachineFilter(&wire.MachineListQuery{Group: new("group"), Environment: new(wire.MachineEnvironmentTest)})
 	host := records.MachineRecord{Group: new("group"), Environment: new(wire.MachineEnvironmentTest)}
-	if !filter.matches(machineFacts{record: host}, "") || filter.matches(machineFacts{}, "") {
+	if !filter.matches(&machineFacts{record: host}, "") || filter.matches(&machineFacts{}, "") {
 		t.Fatal("group and environment filters did not restrict the rows")
 	}
 	for _, label := range []string{"Group=mine", "environment=production"} {

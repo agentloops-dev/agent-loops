@@ -108,11 +108,11 @@ func (r *Router) SetNeedsUpdate(host, from, to string) {
 	}
 	if from == "" && to == "" {
 		if r.states[host].State == "needsUpdate" {
-			r.setStateLocked(host, hostState{State: "online"})
+			r.setStateLocked(host, &hostState{State: "online"})
 		}
 		return
 	}
-	r.setStateLocked(host, hostState{State: "needsUpdate", From: from, To: to})
+	r.setStateLocked(host, &hostState{State: "needsUpdate", From: from, To: to})
 }
 
 // updateTo is the control plane's version when a host's is older (#8172), for Update…:
@@ -130,7 +130,7 @@ func updateTo(host, plane string) *string {
 
 // hostCapabilities is the list a host said in its last machine/hello, kept beside the record's
 // own fields as its implementation is; nil for a host older than #1748.
-func hostCapabilities(h records.MachineRecord) []string {
+func hostCapabilities(h *records.MachineRecord) []string {
 	raw, ok := h.Extra["capabilities"]
 	if !ok {
 		return nil
@@ -144,7 +144,7 @@ func hostCapabilities(h records.MachineRecord) []string {
 
 // hostMaturity is the levels of a host's capabilities that are not GA, as it said them in its
 // last machine/hello (#6579); nil for a host older than that, so a client reads its own list.
-func hostMaturity(h records.MachineRecord) wire.Maturity {
+func hostMaturity(h *records.MachineRecord) wire.Maturity {
 	raw, ok := h.Extra["maturity"]
 	if !ok {
 		return nil
@@ -158,7 +158,7 @@ func hostMaturity(h records.MachineRecord) wire.Maturity {
 
 // withCapabilities is the record with the list and the levels a host said, or without each
 // one it said none of.
-func withCapabilities(h records.MachineRecord, list []string, levels wire.Maturity) records.MachineRecord {
+func withCapabilities(h records.MachineRecord, list []string, levels wire.Maturity) records.MachineRecord { //nolint:gocritic // hugeParam: it changes its own copy
 	extra := records.Extra{}
 	for k, v := range h.Extra {
 		if k != "capabilities" && k != "maturity" {
@@ -221,9 +221,9 @@ func (s *Service) noteTeam() {
 	for i := range hosts {
 		h := &hosts[i]
 		if was != team && s.router.Holds(h.ID) {
-			s.methods.noteCapabilities(h.ID, hostCapabilities(*h), h.Version)
+			s.methods.noteCapabilities(h.ID, hostCapabilities(h), h.Version)
 		} else {
-			s.router.SetHostCapabilities(h.ID, hostCapabilities(*h))
+			s.router.SetHostCapabilities(h.ID, hostCapabilities(h))
 		}
 	}
 	if was != team {

@@ -179,7 +179,7 @@ func TestTheSweepRemovesApprovalsOfPeopleAndGroupsThatAreGone(t *testing.T) {
 	}))
 	approve := func(group, user string) string {
 		a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", Group: optional(group), User: optional(user), By: "admin"}
-		if err := p.s.keepApproval(ctx, a); err != nil {
+		if err := p.s.keepApproval(ctx, &a); err != nil {
 			t.Fatal(err)
 		}
 		return governanceApprovalKey(a.Kind, a.Name, group, user)

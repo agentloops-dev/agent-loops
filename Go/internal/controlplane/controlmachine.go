@@ -84,7 +84,7 @@ func controlPlatform() string {
 // takeOverControlMachine is a host that joins from the machine the control plane runs on,
 // when that machine's record has only the control role: the record becomes the host's, with
 // both roles, so the machine stays one record. It says whether it did.
-func (s *Service) takeOverControlMachine(ctx context.Context, record records.MachineRecord) (bool, error) {
+func (s *Service) takeOverControlMachine(ctx context.Context, record records.MachineRecord) (bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	s.controlMu.Lock()
 	defer s.controlMu.Unlock()
 	old := s.records.Host(record.ID)
@@ -99,7 +99,7 @@ func (s *Service) takeOverControlMachine(ctx context.Context, record records.Mac
 // mergeControlMachine is for a host that enrolled under an id of its own on the machine the
 // control plane runs on: its record gets both roles and the control-only one is dropped, so
 // the machine is one record (#6609).
-func (s *Service) mergeControlMachine(ctx context.Context, host string, record records.MachineRecord) {
+func (s *Service) mergeControlMachine(ctx context.Context, host string, record *records.MachineRecord) {
 	// Only the home host (mac) takes the machine's record: one machine, one record.
 	mine := s.controlMachineID()
 	if host != "mac" || mine == "" || mine == host || record.MachineID == nil || s.cfg.MachineID == "" || *record.MachineID != s.cfg.MachineID {

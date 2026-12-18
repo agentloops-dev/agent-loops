@@ -66,7 +66,7 @@ type lockJoins struct {
 
 func newLockJoins(s *Service) *lockJoins { return &lockJoins{s: s, now: time.Now} }
 
-func (j *lockJoins) open(r lockJoinRecord) bool {
+func (j *lockJoins) open(r *lockJoinRecord) bool {
 	return r.Result == "" && j.now().Before(r.Expires.Time)
 }
 
@@ -105,15 +105,15 @@ func (j *lockJoins) all(ctx context.Context) ([]lockJoinRecord, error) {
 		out = append(out, *r)
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Created.Before(out[b].Created.Time) })
-	out = evictEnded(out, func(r lockJoinRecord) bool { return !j.open(r) }, func(r lockJoinRecord) {
+	out = evictEnded(out, func(r lockJoinRecord) bool { return !j.open(&r) }, func(r lockJoinRecord) {
 		// A key left is deleted by the next read.
 		_ = j.s.cfg.Store.Delete(ctx, lockJoinKey(r.ID))
 	})
 	return out, nil
 }
 
-func (j *lockJoins) write(ctx context.Context, r lockJoinRecord, condition store.Condition) error {
-	data, err := records.Encode(r)
+func (j *lockJoins) write(ctx context.Context, r *lockJoinRecord, condition store.Condition) error {
+	data, err := records.Encode(*r)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (j *lockJoins) write(ctx context.Context, r lockJoinRecord, condition store
 	return nil
 }
 
-func (j *lockJoins) row(r lockJoinRecord) wire.LockJoinRequest {
+func (j *lockJoins) row(r *lockJoinRecord) wire.LockJoinRequest {
 	row := wire.LockJoinRequest{Request: r.ID, Client: r.Client, Name: r.Name, Kind: wire.ClientKind(r.Kind), Key: r.Key,
 		Commitment: r.Commitment, Expires: dateOf(r.Expires.Time), Nonce: r.Nonce, AnsweredBy: optional(r.AnsweredBy), Reveal: r.Reveal}
 	if r.Machine {
@@ -155,15 +155,15 @@ func (j *lockJoins) compared(ctx context.Context, host string) {
 	}
 	for i := range all {
 		r := &all[i]
-		if r.Machine && r.Client == host && j.open(*r) {
-			j.changed(*r, host)
+		if r.Machine && r.Client == host && j.open(r) {
+			j.changed(r, host)
 		}
 	}
 }
 
 // tell is a request's change, to the person's clients here, and to the machine that asks
 // when it is held here.
-func (j *lockJoins) tell(r lockJoinRecord) {
+func (j *lockJoins) tell(r *lockJoinRecord) {
 	if r.Machine && r.Result == "" {
 		j.s.router.Tell(r.Client, wire.NotifyMachineLockJoinChanged.Name, j.row(r))
 	}
@@ -180,7 +180,7 @@ func (j *lockJoins) tell(r lockJoinRecord) {
 // held is a request the person's clients do not see yet (#8345): a machine approved without
 // its person whose compare step still runs. No client shows a card for it, and compared tells
 // it once that step ends. Model: tla/MachineLock.tla, config MachineLockFixed.
-func (j *lockJoins) held(r lockJoinRecord) bool {
+func (j *lockJoins) held(r *lockJoinRecord) bool {
 	if !r.Machine || !j.s.approvedWithoutPerson(context.Background(), r.Client) {
 		return false
 	}
@@ -189,7 +189,7 @@ func (j *lockJoins) held(r lockJoinRecord) bool {
 }
 
 // changed is a request written here: its person's clients here, and at every other copy.
-func (j *lockJoins) changed(r lockJoinRecord, by string) {
+func (j *lockJoins) changed(r *lockJoinRecord, by string) {
 	j.tell(r)
 	j.s.announce("lockJoinChanged", r.ID, by)
 }
@@ -198,7 +198,7 @@ func (j *lockJoins) changed(r lockJoinRecord, by string) {
 func (j *lockJoins) changedHere(id string) {
 	r, _, err := j.read(context.Background(), id)
 	if err == nil && r != nil {
-		j.tell(*r)
+		j.tell(r)
 	}
 }
 
@@ -211,7 +211,7 @@ func (j *lockJoins) mine(ctx context.Context, id, person string) (*lockJoinRecor
 	if r == nil || r.Person != person {
 		return nil, "", fail(invalidParams, "There is no such request.")
 	}
-	if !j.open(*r) {
+	if !j.open(r) {
 		return nil, "", fail(notPermitted, "That request has ended. The new device can ask again.")
 	}
 	return r, etag, nil
@@ -229,8 +229,8 @@ func (m *Methods) lockJoinMethod(ctx context.Context, method string, params json
 		out := []wire.LockJoinRequest{}
 		for i := range all {
 			r := &all[i]
-			if j.open(*r) && r.Person == person && !j.held(*r) {
-				out = append(out, j.row(*r))
+			if j.open(r) && r.Person == person && !j.held(r) {
+				out = append(out, j.row(r))
 			}
 		}
 		return out, nil
@@ -261,10 +261,10 @@ func (m *Methods) lockJoinMethod(ctx context.Context, method string, params json
 			return nil, err
 		}
 		r.Result = "denied"
-		if err := j.write(ctx, *r, store.Matching(etag)); err != nil {
+		if err := j.write(ctx, r, store.Matching(etag)); err != nil {
 			return nil, err
 		}
-		j.changed(*r, from.Client)
+		j.changed(r, from.Client)
 		if r.Client == from.Client {
 			m.s.log(r.Name + " stopped asking to join the lock")
 		} else {
@@ -307,10 +307,10 @@ func (j *lockJoins) nonce(ctx context.Context, person, from string, answer bool,
 		}
 		r.Reveal = request.Nonce
 	}
-	if err := j.write(ctx, *r, store.Matching(etag)); err != nil {
+	if err := j.write(ctx, r, store.Matching(etag)); err != nil {
 		return err
 	}
-	j.changed(*r, from)
+	j.changed(r, from)
 	return nil
 }
 
@@ -320,7 +320,7 @@ func (j *lockJoins) ask(ctx context.Context, person, client string, request wire
 	if record == nil {
 		return nil, fail(notPermitted, "This client is not paired.")
 	}
-	return j.open1(ctx, lockJoinRecord{Person: person, Client: client, Name: record.Name, Kind: record.Kind}, request)
+	return j.open1(ctx, &lockJoinRecord{Person: person, Client: client, Name: record.Name, Kind: record.Kind}, request)
 }
 
 // askMachine is machine/lockJoin: a machine of the person asks, as a client does (#3491).
@@ -334,12 +334,12 @@ func (j *lockJoins) askMachine(ctx context.Context, host string, request wire.Lo
 		// A machine asks with its own key, the one it joined with, and nothing else.
 		return nil, fail(invalidParams, "That is not this machine's key.")
 	}
-	return j.open1(ctx, lockJoinRecord{Person: person, Client: host, Machine: true, Name: cmpOr(record.Name, host),
+	return j.open1(ctx, &lockJoinRecord{Person: person, Client: host, Machine: true, Name: cmpOr(record.Name, host),
 		Kind: string(wire.ClientKindUnknown)}, request)
 }
 
 // open1 opens a request of the client or machine in r, in place of any it still has open.
-func (j *lockJoins) open1(ctx context.Context, asking lockJoinRecord, request wire.LockJoin) (any, error) {
+func (j *lockJoins) open1(ctx context.Context, asking *lockJoinRecord, request wire.LockJoin) (any, error) {
 	person, client := asking.Person, asking.Client
 	if _, err := ecdh.P256().NewPublicKey(request.Key); err != nil {
 		return nil, fail(invalidParams, "The key is not a P-256 key.")
@@ -368,14 +368,14 @@ func (j *lockJoins) open1(ctx context.Context, asking lockJoinRecord, request wi
 	waiting, forPerson := 0, 0
 	var ended []lockJoinRecord
 	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
-		if !j.open(r) {
+		if !j.open(&r) {
 			continue
 		}
 		if r.Client == client {
 			// Asking again ends the one before.
 			if _, etag, err := j.read(ctx, r.ID); err == nil {
 				r.Result = "expired"
-				if j.write(ctx, r, store.Matching(etag)) == nil {
+				if j.write(ctx, &r, store.Matching(etag)) == nil {
 					ended = append(ended, r)
 				}
 			}
@@ -388,19 +388,19 @@ func (j *lockJoins) open1(ctx context.Context, asking lockJoinRecord, request wi
 	}
 	for i := range ended {
 		r := &ended[i]
-		j.changed(*r, client)
+		j.changed(r, client)
 	}
 	if waiting >= lockJoinsOpen || forPerson >= lockJoinsPerPerson {
 		return nil, fail(notPermitted, "Too many devices are waiting to join. Try again in a few minutes.")
 	}
 	now := records.At(j.now())
-	r := asking
+	r := *asking
 	r.Name = cut(r.Name, requestNameMost)
 	r.ID, r.Key, r.Commitment, r.Created, r.Expires = newJoinID(), request.Key, request.Commitment, now, records.At(now.Add(joinLifetime))
-	if err := j.write(ctx, r, store.Absent); err != nil {
+	if err := j.write(ctx, &r, store.Absent); err != nil {
 		return nil, err
 	}
-	j.changed(r, client)
+	j.changed(&r, client)
 	j.s.log(r.Name + " asks to join its person's lock (request " + r.ID[:8] + ")")
 	return wire.LockJoinStarted{Request: r.ID, Expires: dateOf(r.Expires.Time)}, nil
 }
@@ -423,7 +423,7 @@ func (j *lockJoins) lockGrew(ctx context.Context, person string, by string) {
 		return
 	}
 	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
-		if r.Person != person || !j.open(r) {
+		if r.Person != person || !j.open(&r) {
 			continue
 		}
 		if member, ok := state.Member(r.Key); !ok || member.Client() == r.Machine {
@@ -434,8 +434,8 @@ func (j *lockJoins) lockGrew(ctx context.Context, person string, by string) {
 			continue
 		}
 		r.Result = "approved"
-		if j.write(ctx, r, store.Matching(etag)) == nil {
-			j.changed(r, by)
+		if j.write(ctx, &r, store.Matching(etag)) == nil {
+			j.changed(&r, by)
 			j.s.log(r.Name + " was added to the lock")
 		}
 	}
