@@ -79,7 +79,7 @@ func (d *Daemon) withdrawMeetingAction(meetingID, itemID wire.UUID) (wire.Meetin
 	if err != nil {
 		return item, err
 	}
-	switch item.State {
+	switch item.State { //nolint:exhaustive // the default takes the other values
 	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved:
 		item.State = wire.MeetingActionItemStateDismissed
 	case wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateFiled, wire.MeetingActionItemStateCanceling:
@@ -110,6 +110,8 @@ func (d *Daemon) editMeetingAction(r wire.MeetingSetActionItemRequest) (wire.Mee
 		if err != nil || item.FileAfter == nil {
 			return item, Invalid("The app manages filing for this action item.")
 		}
+	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved, wire.MeetingActionItemStateDismissed, wire.MeetingActionItemStateFiled:
+		// Nothing to do for these.
 	}
 	return d.meetings().SetActionItem(r.MeetingID, r.Item, r.BaseUpdatedAt, wire.MeetingAuthorPerson, nowFunc())
 }
@@ -162,7 +164,7 @@ func (d *Daemon) claimMeetingAction(meetingID, itemID wire.UUID, check int) (wir
 	if err != nil {
 		return skip, false, err
 	}
-	switch item.State {
+	switch item.State { //nolint:exhaustive // the default takes the other values
 	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling:
 	default:
 		return skip, false, nil
@@ -311,7 +313,7 @@ func (d *Daemon) limitedMeetingFiling(started wire.MeetingActionItem, create boo
 	if err != nil {
 		return
 	}
-	switch item.State {
+	switch item.State { //nolint:exhaustive // the default takes the other values
 	case wire.MeetingActionItemStateFiling:
 		item.State, item.FileAfter = wire.MeetingActionItemStateProposed, new(wire.DateOf(until))
 	case wire.MeetingActionItemStateCanceling:

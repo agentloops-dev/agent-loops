@@ -58,6 +58,8 @@ func (d *Daemon) hasEnded(a *wire.Agent) string {
 			return strings.ToLower(s)
 		}
 		return "stopped"
+	case wire.AgentStateFinished:
+		// Nothing to do for these.
 	}
 	l := d.live(a.ID)
 	l.mu.Lock()
@@ -479,6 +481,8 @@ func waitEndingHow(a *wire.Agent) *wire.WaitEndingHow {
 		return &wire.WaitEndingHow{Stopped: &wire.WaitEndingHowStopped{Value: a.EndedReason}}
 	case wire.AgentStateArchived:
 		return &wire.WaitEndingHow{Archived: &struct{}{}}
+	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateQueued:
+		// Nothing to do for these.
 	}
 	return nil
 }

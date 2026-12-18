@@ -370,7 +370,7 @@ func reviewAnswer(reviewers []wire.ForgeReviewer, login string) (string, bool) {
 		if !strings.EqualFold(rv.Login, login) {
 			continue
 		}
-		switch rv.State {
+		switch rv.State { //nolint:exhaustive // the default takes the other values
 		case wire.ForgeReviewerStateApproved:
 			return "approve", true
 		case wire.ForgeReviewerStateChangesRequested:

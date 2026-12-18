@@ -458,7 +458,7 @@ func (d *Daemon) autopilotLastLead(epic wire.ForgeItem) *wire.Agent {
 // autopilotStalled is whether a lead that is not archived has stopped or ended for
 // autopilotStalledFor. One a person stopped (EndedReasonCancelled) is not: the person meant it.
 func autopilotStalled(a wire.Agent, at wire.Date) bool {
-	switch a.State {
+	switch a.State { //nolint:exhaustive // the default takes the other values
 	case wire.AgentStateStopped:
 		if a.EndedReason != nil && *a.EndedReason == wire.EndedReasonCancelled {
 			return false

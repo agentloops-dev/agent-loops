@@ -218,6 +218,8 @@ func cantHonour(cells []wire.AutoMapping) string {
 			return "no " + levelWords[c.Level]
 		case wire.AutoMarkDropped:
 			return levelWords[c.Level] + " no longer offered"
+		case wire.AutoMarkAutoMapped, wire.AutoMarkNearestSafer, wire.AutoMarkYours:
+			// Nothing to do for these.
 		}
 	}
 	return ""

@@ -59,6 +59,8 @@ func (d *Daemon) computeHeld() string {
 		}
 		_, signal := capacityTarget(s)
 		return sentenceMachine() + " is " + words + " (" + signalWords(signal, s) + ")"
+	case wire.CapacityLevelOk:
+		// Nothing to do for these.
 	}
 	if d.capDraining {
 		return fmt.Sprintf("%s has capacity again, and its line is served one agent every %d seconds",

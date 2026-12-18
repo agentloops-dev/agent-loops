@@ -689,6 +689,8 @@ func (d *Daemon) registerGuarded() {
 			return d.readDeploy(ctx, store.FolderPath(r.Folder), r.Key)
 		case wire.ApprovalKindMcpServer:
 			return d.readConnectorApproval(store.FolderPath(r.Folder), r.Key)
+		case wire.ApprovalKindPlugin:
+			// Nothing to do for these.
 		}
 		return wire.GuardedChangeReading{}, Invalid("There is no such approval here.")
 	})
@@ -737,6 +739,8 @@ func (d *Daemon) answerApproval(ctx context.Context, r wire.ApprovalAnswer) (wir
 		return d.answerConnector(ctx, folder, r.Key, r.Digest, r.Action == wire.ApprovalActionApprove)
 	case wire.ApprovalKindArchive:
 		return d.answerArchiveApproval(folder, r)
+	case wire.ApprovalKindPlugin:
+		// Nothing to do for these.
 	}
 	return wire.FolderSummary{}, Invalid("There is no such approval here.")
 }

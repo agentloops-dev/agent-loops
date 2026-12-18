@@ -143,6 +143,8 @@ func (f forge) name() string {
 		return "Bitbucket"
 	case wire.ConnectionProviderAzuredevops:
 		return "Azure DevOps"
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return "GitHub"
 }
@@ -172,6 +174,8 @@ func (f forge) thing(kind wire.ConnectorSlotKind) string {
 		return forgejoSlotThing[kind]
 	case wire.ConnectionProviderAzuredevops:
 		return azureDevOpsSlotThing[kind]
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return slotThing[kind]
 }
@@ -187,6 +191,8 @@ func (f forge) ours() string {
 		return "agents/bitbucket"
 	case wire.ConnectionProviderAzuredevops:
 		return "agents/azuredevops"
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return "agents/github"
 }
@@ -636,6 +642,8 @@ func (d *Daemon) connectionFor(f forge) (connections.Connection, bool) {
 			return connections.Connection{}, false
 		}
 		return c, true
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return d.githubConnection()
 }
@@ -667,7 +675,7 @@ func (d *Daemon) slotSources(folder string, own forge, conn connections.Connecti
 func (d *Daemon) atConnectedRoot(f forge) forge {
 	var c connections.Connection
 	var ok bool
-	switch f.provider {
+	switch f.provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderGitlab:
 		c, ok = d.gitlabConnection()
 	case wire.ConnectionProviderForgejo:
@@ -1110,6 +1118,8 @@ func (d *Daemon) slotReader(f forge, conn connections.Connection, slot wire.Conn
 			wire.ConnectorSlotKindTasks: fromAzureDevOps(ado.NewestItem), wire.ConnectorSlotKindCodeReview: fromAzureDevOps(ado.NewestPull),
 			wire.ConnectorSlotKindCi: fromAzureDevOps(ado.LastChecks),
 		}[slot]
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	gh := d.setupReader(token)
 	return map[wire.ConnectorSlotKind]slotRead{

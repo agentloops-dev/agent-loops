@@ -174,6 +174,8 @@ func settledAfterKill(a *wire.Agent) bool {
 	switch a.State {
 	case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived:
 		return true
+	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateQueued:
+		// Nothing to do for these.
 	}
 	return false
 }

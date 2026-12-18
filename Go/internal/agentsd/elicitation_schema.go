@@ -538,6 +538,8 @@ func outcomeSummary(action wire.AnswerElicitationRequestAction) string {
 		return "You answered the agent's form"
 	case wire.AnswerElicitationRequestActionDecline:
 		return "You declined the agent's form"
+	case wire.AnswerElicitationRequestActionCancel:
+		// Nothing to do for these.
 	}
 	return "The form was closed"
 }
@@ -596,6 +598,8 @@ func askQuestionNote(action wire.AnswerElicitationRequestAction, said []wire.Eli
 			return "They declined: " + reason
 		}
 		return "They skipped the questions."
+	case wire.AnswerElicitationRequestActionCancel:
+		// Nothing to do for these.
 	}
 	if reason != "" {
 		return "They cancelled: " + reason

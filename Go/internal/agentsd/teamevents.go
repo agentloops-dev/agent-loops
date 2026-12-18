@@ -217,6 +217,8 @@ func (d *Daemon) teamFire(fr fireRequest, w wire.Workflow) bool {
 		if taken, ok := d.sendTrigger(fr, w); ok && taken {
 			return false
 		}
+	case scopeClaimed:
+		// Nothing to do for these.
 	}
 	return d.claimRun(fr.folder, fr.id, triggerID(fr, fr.event))
 }

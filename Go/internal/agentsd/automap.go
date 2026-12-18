@@ -251,6 +251,8 @@ func levelsOf(field wire.AutoField) []string {
 		return permissionLevels
 	case wire.AutoFieldPermissionRequests:
 		return requestLevels
+	case wire.AutoFieldSandbox:
+		// Nothing to do for these.
 	}
 	return sandboxLevels
 }

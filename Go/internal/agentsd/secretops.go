@@ -586,7 +586,7 @@ func secretOpEvent(op wire.SecretOperation, who string) wire.EventDraft {
 		where += ")"
 	}
 	draft := wire.EventDraft{At: op.At, Scope: macScope(), Details: details}
-	switch op.What {
+	switch op.What { //nolint:exhaustive // the default takes the other values
 	case wire.SecretOperationWhatRead:
 		draft.Name, draft.Sentence = "secret.read", who+" read "+op.Name+where+"."
 	case wire.SecretOperationWhatDenied:

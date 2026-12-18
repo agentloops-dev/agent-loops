@@ -361,6 +361,8 @@ func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) {
 		}
 		d.recordPolicyStop(l.id, err, "", words)
 		return option, true
+	case wire.ConnectorToolLevelAsk:
+		// Nothing to do for these.
 	}
 	return "", false
 }

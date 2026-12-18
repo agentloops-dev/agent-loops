@@ -117,6 +117,8 @@ func (d *Daemon) prCostCommentOf(folder string) wire.PRCostComment {
 		return wire.PRCostCommentTokens
 	case wire.PRCostCommentCost:
 		return wire.PRCostCommentCost
+	case wire.PRCostCommentOff:
+		// Nothing to do for these.
 	}
 	return wire.PRCostCommentOff
 }

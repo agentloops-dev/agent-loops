@@ -21,7 +21,7 @@ func handoffStatus(a *wire.Agent) wire.AllowanceHandoffStatus {
 }
 
 func handoffHolds(a *wire.Agent) bool {
-	switch handoffStatus(a) {
+	switch handoffStatus(a) { //nolint:exhaustive // the default takes the other values
 	case wire.AllowanceHandoffStatusPending, wire.AllowanceHandoffStatusReview, wire.AllowanceHandoffStatusAccepted:
 		return true
 	default:
@@ -408,6 +408,8 @@ func (d *Daemon) recoverAllowanceHandoffs() {
 			if next := d.Store.Agent(a.AllowanceHandoff.SuccessorID); next != nil {
 				d.finishAllowanceHandoff(&a, next)
 			}
+		case wire.AllowanceHandoffStatusFailed, wire.AllowanceHandoffStatusReview:
+			// Nothing to do for these.
 		}
 	}
 }

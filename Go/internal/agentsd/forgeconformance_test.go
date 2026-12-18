@@ -1114,6 +1114,8 @@ func conformEvents(t *testing.T, page *wire.ForgeItemDetail) {
 			if e.Source == nil {
 				t.Errorf("%v: event %d referenced names no source", page.Item.Node, n)
 			}
+		case wire.ForgeEventKindClosed, wire.ForgeEventKindReopened:
+			// Nothing to do for these.
 		}
 	}
 }

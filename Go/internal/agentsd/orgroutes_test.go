@@ -98,6 +98,8 @@ func testRoute(t *testing.T, public []byte, id string, version int64, kind wire.
 		r.Settings.Region = new("us-east-1")
 	case wire.OrgRouteKindVertex:
 		r.Settings.Project, r.Settings.Location = new("acme-proj"), new("us-east5")
+	case wire.OrgRouteKindKey, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	secrets = credentialsFor(t, secrets)
 	if _, ok := secrets["entraClientSecret"]; ok {
@@ -429,6 +431,8 @@ func TestTheOrgKeyLeaksNowhere(t *testing.T) {
 			switch kind {
 			case wire.OrgRouteKindVertex:
 				secrets = map[string]string{"googleToken": key}
+			case wire.OrgRouteKindKey, wire.OrgRouteKindBedrock, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL:
+				// Nothing to do for these.
 			}
 			routes = append(routes, testRoute(t, public, id, 1, kind, vendor, p.URL, secrets, runtime))
 			rows = append(rows, row{runtime, kind, vendor})

@@ -53,7 +53,7 @@ type recoveryState struct {
 // noteCutOff saves the recovery entry before the turn saves daemonGone. launchd can
 // kill the host before Shutdown finishes waiting for other jobs (#8255).
 func (d *Daemon) noteCutOff(id wire.UUID, was wire.AgentState) {
-	switch was {
+	switch was { //nolint:exhaustive // the default takes the other values
 	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 	case wire.AgentStateFinished:
 		// A wake can start a new turn while the saved state still says Finished.
@@ -140,6 +140,8 @@ func (d *Daemon) recoverLeftWorking() []leftAgent {
 		switch a.State {
 		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 			left = append(left, leftAgent{a: a, was: a.State})
+		case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived, wire.AgentStateQueued:
+			// Nothing to do for these.
 		}
 	}
 	return left

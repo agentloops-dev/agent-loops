@@ -107,6 +107,8 @@ func (d *Daemon) addSessionFigures(out *wire.LineageFigures, parts []wire.Lineag
 			switch a.State {
 			case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 				out.Running++
+			case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived, wire.AgentStateQueued:
+				// Nothing to do for these.
 			}
 		}
 	}
