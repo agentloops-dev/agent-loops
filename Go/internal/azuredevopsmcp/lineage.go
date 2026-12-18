@@ -36,7 +36,7 @@ func (f *RealAzureDevOps) Node(ctx context.Context, repo string, number int) (No
 	if p.Title == "" {
 		return Node{}, errors.New("Azure DevOps did not say its title")
 	}
-	return Node{Title: p.Title, State: f.item(repo, p).State, Labels: p.labels()}, nil
+	return Node{Title: p.Title, State: f.item(repo, &p).State, Labels: p.labels()}, nil
 }
 
 // fullSHA is a commit's whole id; any other ref is a tag.
@@ -167,7 +167,8 @@ func (f *RealAzureDevOps) markedComment(ctx context.Context, repo string, number
 		if t.IsDeleted || t.onALine() {
 			continue
 		}
-		for _, c := range t.Comments {
+		for k := range t.Comments {
+			c := &t.Comments[k]
 			if !c.IsDeleted && c.ParentCommentID == 0 && strings.HasPrefix(c.Content, mark) {
 				return fmt.Sprintf("%d/%d", t.ID, c.ID), nil
 			}

@@ -24,11 +24,7 @@ type PR struct {
 }
 
 func (p *PR) json() map[string]any {
-	j := map[string]any{"number": p.Number, "title": p.Title, "branch": p.Branch, "url": p.URL}
-	if len(p.Fixes) > 0 {
-		j["fixes"] = p.Fixes
-	}
-	return j
+	return mcpevents.PRJSON(p.Number, p.Title, p.Branch, p.URL, p.Fixes)
 }
 
 // closingPattern is GitHub's keywords that close an issue when the PR merges, then the
