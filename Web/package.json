@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "knip": "6.51.1",
+    "knip": "6.55.0",
     "terser": "5.51.4",
     "typescript": "7.0.2"
   }
