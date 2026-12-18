@@ -1,6 +1,7 @@
 package skillcatalog
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -32,7 +33,7 @@ func TestRecordLimitOfTheSidecar(t *testing.T) {
 	if err := put(n + 1); !errors.Is(err, store.ErrLimit) || !strings.Contains(err.Error(), "8192") {
 		t.Fatal(err)
 	}
-	if after, _ := os.ReadFile(path); string(after) != string(before) {
+	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
 		t.Fatal("a refused write changed the file")
 	}
 }
@@ -109,7 +110,7 @@ func TestTheLimitsOfTheMarketplaces(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if after, _ := os.ReadFile(path); string(after) != string(before) {
+	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
 		t.Fatal("a refused write changed the file")
 	}
 	// A file over its limits from before there were any can be made smaller.
@@ -143,7 +144,7 @@ func TestTheLimitsOfALock(t *testing.T) {
 		l.Upsert(strconv.Itoa(i), "o/r", "p", "h", now)
 	}
 	for i := range lockMost {
-		l.UpsertPersona(strconv.Itoa(i), PersonaEntry{Source: "o/r"}, now)
+		l.UpsertPersona(strconv.Itoa(i), &PersonaEntry{Source: "o/r"}, now)
 	}
 	must(t, l.Write())
 	before, err := os.ReadFile(path)
@@ -151,7 +152,7 @@ func TestTheLimitsOfALock(t *testing.T) {
 	for _, change := range []func(*Lock){
 		func(l *Lock) { l.Upsert("k", "o/r", strings.Repeat("p", n+1), "h", now) },
 		func(l *Lock) { l.Upsert("more", "o/r", "p", "h", now) },
-		func(l *Lock) { l.UpsertPersona("more", PersonaEntry{Source: "o/r"}, now) },
+		func(l *Lock) { l.UpsertPersona("more", &PersonaEntry{Source: "o/r"}, now) },
 	} {
 		l := lock()
 		change(l)
@@ -159,7 +160,7 @@ func TestTheLimitsOfALock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if after, _ := os.ReadFile(path); string(after) != string(before) {
+	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
 		t.Fatal("a refused write changed the file")
 	}
 	// The CLI may have put more in it: it can be made smaller, and what is over stays.
