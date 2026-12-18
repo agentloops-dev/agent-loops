@@ -96,7 +96,7 @@ type approveArgs struct {
 func headSha(sha string) (string, error) {
 	sha = strings.TrimSpace(sha)
 	if sha == "" {
-		return "", fmt.Errorf("sha is the head commit the person saw: read the pull request again")
+		return "", errors.New("sha is the head commit the person saw: read the pull request again")
 	}
 	return sha, nil
 }
@@ -188,7 +188,7 @@ func addPullRequestTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, ag
 				st = "open"
 			case "open", "closed", "all":
 			default:
-				return nil, fmt.Errorf("state is open, closed or all")
+				return nil, errors.New("state is open, closed or all")
 			}
 			path := fmt.Sprintf("%s/pulls?state=%s&sort=recentupdate&limit=%d", repoPath(repo), st, perPage)
 			if in.Label != "" {
@@ -203,7 +203,8 @@ func addPullRequestTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, ag
 				return nil, err
 			}
 			out := []any{}
-			for _, p := range list {
+			for i := range list {
+				p := &list[i]
 				if in.Branch == "" || p.Head.Ref == in.Branch {
 					out = append(out, prSummary(p))
 				}
@@ -224,7 +225,7 @@ func addPullRequestTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, ag
 			if err := f.get(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(repo), in.Number), false, &p); err != nil {
 				return nil, err
 			}
-			out := prSummary(p)
+			out := prSummary(&p)
 			out["description"] = clipDescription(p.Body)
 			out["labels"] = labelNames(p.Labels)
 			out["headSha"] = p.Head.SHA
@@ -253,7 +254,7 @@ func addRunTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents mcp
 			ref := in.Ref
 			if ref == "" {
 				if in.PR == 0 {
-					return nil, fmt.Errorf("ref or number is needed")
+					return nil, errors.New("ref or number is needed")
 				}
 				var p pullJSON
 				if err := f.get(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(repo), in.PR), false, &p); err != nil {
@@ -284,7 +285,7 @@ func addRunTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents mcp
 				return failed(err), nil, nil
 			}
 			if in.RunID <= 0 {
-				return failed(fmt.Errorf("runId is a Forgejo Actions run's number")), nil, nil
+				return failed(errors.New("runId is a Forgejo Actions run's number")), nil, nil
 			}
 			text, err := f.FailedLog(ctx, repo, in.RunID, in.Job)
 			if err != nil {
@@ -303,7 +304,7 @@ func addRunTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents mcp
 				return nil, err
 			}
 			if in.RunID <= 0 {
-				return nil, fmt.Errorf("runId is a Forgejo Actions run's number")
+				return nil, errors.New("runId is a Forgejo Actions run's number")
 			}
 			return f.RetryRun(ctx, repo, in.RunID)
 		})
@@ -326,7 +327,7 @@ func addIssueTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 				st = "open"
 			case "open", "closed", "all":
 			default:
-				return nil, fmt.Errorf("state is open, closed or all")
+				return nil, errors.New("state is open, closed or all")
 			}
 			path := fmt.Sprintf("%s/issues?type=issues&state=%s&limit=%d", repoPath(repo), st, perPage)
 			if in.Label != "" {
@@ -337,7 +338,8 @@ func addIssueTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 				return nil, err
 			}
 			out := []any{}
-			for _, i := range list {
+			for k := range list {
+				i := &list[k]
 				out = append(out, issueSummary(i))
 			}
 			return map[string]any{"repo": repo, "issues": out}, nil
@@ -360,10 +362,11 @@ func addIssueTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 			if err := f.get(ctx, fmt.Sprintf("%s/issues/%d/comments?limit=%d", repoPath(repo), in.Number, perPage), false, &comments); err != nil {
 				return nil, err
 			}
-			out := issueSummary(i)
+			out := issueSummary(&i)
 			out["description"] = clipDescription(i.Body)
 			list := []any{}
-			for _, c := range comments {
+			for i := range comments {
+				c := &comments[i]
 				list = append(list, map[string]any{"id": c.ID, "author": c.User.Login, "createdAt": c.CreatedAt,
 					"body": clipDescription(c.Body), "url": c.HTMLURL})
 			}
@@ -380,7 +383,7 @@ func addWriteTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 			return nil, err
 		}
 		if strings.TrimSpace(in.Body) == "" {
-			return nil, fmt.Errorf("body is empty")
+			return nil, errors.New("body is empty")
 		}
 		var c commentJSON
 		if err := f.send(ctx, http.MethodPost, fmt.Sprintf("%s/issues/%d/comments", repoPath(repo), in.Number),
@@ -403,7 +406,7 @@ func addWriteTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 				return nil, err
 			}
 			if strings.TrimSpace(in.Branch) == "" || strings.TrimSpace(in.Title) == "" {
-				return nil, fmt.Errorf("branch and title are needed")
+				return nil, errors.New("branch and title are needed")
 			}
 			target := in.Target
 			if target == "" {
@@ -416,7 +419,7 @@ func addWriteTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 				target = r.DefaultBranch
 			}
 			title := in.Title
-			if in.Draft && !(pullJSON{Title: title}).draft() {
+			if in.Draft && !(&pullJSON{Title: title}).draft() {
 				title = "WIP: " + title
 			}
 			var p pullJSON
@@ -424,7 +427,7 @@ func addWriteTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, agents m
 				map[string]any{"head": in.Branch, "base": target, "title": title, "body": in.Description}, &p); err != nil {
 				return nil, err
 			}
-			return prSummary(p), nil
+			return prSummary(&p), nil
 		})
 }
 
@@ -443,12 +446,13 @@ func addLineCommentTools(server *mcp.Server, f *RealForgejo, repoOf repoFunc, ag
 			if err := f.get(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(repo), in.Number), false, &p); err != nil {
 				return nil, err
 			}
-			comments, err := f.reviewComments(ctx, repo, p, "")
+			comments, err := f.reviewComments(ctx, repo, &p, "")
 			if err != nil {
 				return nil, err
 			}
 			list := []any{}
-			for _, c := range comments {
+			for i := range comments {
+				c := &comments[i]
 				author := ""
 				if c.User != nil {
 					author = c.User.Login
@@ -476,13 +480,13 @@ func replyToLineComment(ctx context.Context, f *RealForgejo, repoOf repoFunc, in
 		return nil, err
 	}
 	if strings.TrimSpace(in.Body) == "" {
-		return nil, fmt.Errorf("body is empty")
+		return nil, errors.New("body is empty")
 	}
 	var p pullJSON
 	if err := f.get(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(repo), in.Number), false, &p); err != nil {
 		return nil, err
 	}
-	comments, err := f.reviewComments(ctx, repo, p, "")
+	comments, err := f.reviewComments(ctx, repo, &p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -583,7 +587,7 @@ func (f *RealForgejo) labelID(ctx context.Context, repo, name string) (int, erro
 	return 0, fmt.Errorf("%s has no label %q", repo, name)
 }
 
-func prSummary(p pullJSON) map[string]any {
+func prSummary(p *pullJSON) map[string]any {
 	state := p.State
 	if p.Merged {
 		state = "merged"
@@ -592,7 +596,7 @@ func prSummary(p pullJSON) map[string]any {
 		"draft": p.draft(), "state": state, "mergeable": p.Mergeable, "fork": p.fork(), "url": p.HTMLURL, "updatedAt": p.UpdatedAt}
 }
 
-func issueSummary(i issueJSON) map[string]any {
+func issueSummary(i *issueJSON) map[string]any {
 	return map[string]any{"number": i.Number, "title": i.Title, "state": i.State, "author": i.User.Login,
 		"labels": labelNames(i.Labels), "assignees": i.issue().Assignees, "comments": i.Comments, "url": i.HTMLURL,
 		"createdAt": i.CreatedAt, "updatedAt": i.UpdatedAt}
