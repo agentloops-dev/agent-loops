@@ -48,7 +48,7 @@ var defaultWarnAt = []int64{80, 100}
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // budgetID is a budget's id: one budget for each scope, project or centre, and period.
-func budgetID(b wire.Budget) string {
+func budgetID(b *wire.Budget) string {
 	if b.Scope == wire.BudgetScopeOrg {
 		return "org:" + string(b.Period)
 	}
@@ -58,12 +58,12 @@ func budgetID(b wire.Budget) string {
 // orgMonthBudget is the organisation's monthly budget in US dollars, the one before #5522.
 func orgMonthBudget(usd float64) wire.Budget {
 	b := wire.Budget{Scope: wire.BudgetScopeOrg, Amount: usd, Currency: "USD", Period: wire.BudgetPeriodMonth, Mode: wire.BudgetModeWarn}
-	b.ID = budgetID(b)
+	b.ID = budgetID(&b)
 	return b
 }
 
 // cleanBudget checks one budget and fills its defaults: USD, Warn only, its id.
-func cleanBudget(b wire.Budget) (wire.Budget, error) {
+func cleanBudget(b wire.Budget) (wire.Budget, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	switch b.Scope {
 	case wire.BudgetScopeOrg:
 		b.Of = nil
@@ -115,7 +115,7 @@ func cleanBudget(b wire.Budget) (wire.Budget, error) {
 	} else {
 		b.Holder = &h
 	}
-	b.ID = budgetID(b)
+	b.ID = budgetID(&b)
 	return b, nil
 }
 
@@ -193,7 +193,7 @@ func withOldOrgBudget(kept []wire.Budget, usd float64) []wire.Budget {
 }
 
 // budgetPeriod is when a budget's period started and when it ends, UTC.
-func budgetPeriod(b wire.Budget, now time.Time) (from, until time.Time) {
+func budgetPeriod(b *wire.Budget, now time.Time) (from, until time.Time) {
 	y, m, d := now.UTC().Date()
 	if b.Period == wire.BudgetPeriodDay {
 		from = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -205,7 +205,7 @@ func budgetPeriod(b wire.Budget, now time.Time) (from, until time.Time) {
 
 // budgetState is where spent is against a budget: reached at 100%, a warning at a warnAt
 // below that.
-func budgetState(b wire.Budget, spent float64) wire.BudgetState {
+func budgetState(b *wire.Budget, spent float64) wire.BudgetState {
 	if spent >= b.Amount {
 		return wire.BudgetStateReached
 	}
@@ -245,12 +245,12 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 	centreOf := make([]string, len(rows))
 	for i := range rows {
 		row := &rows[i]
-		centreOf[i] = rowCentre(resolve, *row)
+		centreOf[i] = rowCentre(resolve, row)
 	}
 	out := make([]wire.BudgetStatus, 0, len(budgets))
 	for j := range budgets {
 		b := &budgets[j]
-		from, until := budgetPeriod(*b, now)
+		from, until := budgetPeriod(b, now)
 		day := from.Format(usageDayLayout)
 		spent := 0.0
 		for i := range rows {
@@ -274,8 +274,8 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 		// Ask for More's approved amounts count on top of the budget in this period (#5528).
 		counted := *b
 		counted.Amount += raised[b.ID]
-		state := budgetState(counted, spent)
-		status := wire.BudgetStatus{Budget: *b, Name: s.budgetName(*b, centres), Spent: spent, State: state,
+		state := budgetState(&counted, spent)
+		status := wire.BudgetStatus{Budget: *b, Name: s.budgetName(b, centres), Spent: spent, State: state,
 			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached}
 		if more := raised[b.ID]; more > 0 {
 			status.Raised = &more
@@ -286,7 +286,7 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 }
 
 // budgetName is what a budget is of, in words.
-func (s *Service) budgetName(b wire.Budget, centres wire.CostCentres) string {
+func (s *Service) budgetName(b *wire.Budget, centres wire.CostCentres) string {
 	switch b.Scope {
 	case wire.BudgetScopeProject:
 		if p := s.records.Project(deref(b.Of)); p != nil && p.Name != "" {
@@ -364,8 +364,8 @@ type budgetStop struct {
 func sameBudgetStops(x, y []budgetStop) bool {
 	return slices.EqualFunc(x, y, func(x, y budgetStop) bool {
 		return x.status.Budget.ID == y.status.Budget.ID && x.status.Until == y.status.Until && x.status.Name == y.status.Name &&
-			countedAmount(x.status) == countedAmount(y.status) && x.status.State == y.status.State &&
-			x.status.Stopped == y.status.Stopped && budgetPercent(x.status)/10 == budgetPercent(y.status)/10
+			countedAmount(&x.status) == countedAmount(&y.status) && x.status.State == y.status.State &&
+			x.status.Stopped == y.status.Stopped && budgetPercent(&x.status)/10 == budgetPercent(&y.status)/10
 	})
 }
 
@@ -440,7 +440,7 @@ func (s *Service) addBudgets(ctx context.Context, now time.Time) bool {
 			continue
 		}
 		notices = append(notices, budgetStop{status: *st})
-		if h := s.budgetHolders(st.Budget, centres); h != "" {
+		if h := s.budgetHolders(&st.Budget, centres); h != "" {
 			holders[st.Budget.ID] = h
 		}
 		if st.Stopped {
@@ -476,11 +476,11 @@ func (s *Service) budgetStopsFor(user string, now time.Time) []wire.BudgetStop {
 		if !now.Before(st.status.Until.Time()) {
 			continue
 		}
-		all, covered, noProject, ok := budgetCovers(st.status.Budget, user, resolve, projects, now)
+		all, covered, noProject, ok := budgetCovers(&st.status.Budget, user, resolve, projects, now)
 		if !ok {
 			continue
 		}
-		stop := wire.BudgetStop{Budget: st.status.Budget.ID, Words: stopWords(st.status, holders[st.status.Budget.ID]), Until: st.status.Until,
+		stop := wire.BudgetStop{Budget: st.status.Budget.ID, Words: stopWords(&st.status, holders[st.status.Budget.ID]), Until: st.status.Until,
 			Projects: covered}
 		if all {
 			stop.All = &all
@@ -515,7 +515,7 @@ func (s *Service) budgetsTold(now time.Time) (stops, notices []budgetStop, rules
 // projects, and their turns in no project. A cost centre covers the projects whose rule names it
 // today and, when the user's own rule names it, the user's turns in no project or in a project
 // with no rule. ok is false when it covers none of theirs.
-func budgetCovers(b wire.Budget, user string, resolve spendreport.Resolver, projects []records.Project, now time.Time) (all bool, covered []string, noProject, ok bool) {
+func budgetCovers(b *wire.Budget, user string, resolve spendreport.Resolver, projects []records.Project, now time.Time) (all bool, covered []string, noProject, ok bool) {
 	switch b.Scope {
 	case wire.BudgetScopeOrg:
 		return true, nil, false, true
@@ -554,13 +554,13 @@ func (s *Service) budgetNoticesFor(user string, now time.Time) []wire.BudgetNoti
 		if !now.Before(st.status.Until.Time()) {
 			continue
 		}
-		all, covered, noProject, ok := budgetCovers(st.status.Budget, user, resolve, projects, now)
+		all, covered, noProject, ok := budgetCovers(&st.status.Budget, user, resolve, projects, now)
 		if !ok {
 			continue
 		}
 		holder := holders[st.status.Budget.ID]
-		n := wire.BudgetNotice{Budget: st.status.Budget.ID, State: st.status.State, Percent: int64(budgetPercent(st.status)),
-			Words: noticeWords(st.status, holder), Line: noticeLine(st.status), Until: st.status.Until, Projects: covered}
+		n := wire.BudgetNotice{Budget: st.status.Budget.ID, State: st.status.State, Percent: int64(budgetPercent(&st.status)),
+			Words: noticeWords(&st.status, holder), Line: noticeLine(&st.status), Until: st.status.Until, Projects: covered}
 		if st.status.Stopped {
 			n.Stopped = new(st.status.Stopped)
 		}
@@ -579,12 +579,12 @@ func (s *Service) budgetNoticesFor(user string, now time.Time) []wire.BudgetNoti
 }
 
 // countedAmount is a budget's amount with what Ask for More approved for this period (#5528).
-func countedAmount(st wire.BudgetStatus) float64 {
+func countedAmount(st *wire.BudgetStatus) float64 {
 	return st.Budget.Amount + deref(st.Raised)
 }
 
 // budgetPercent is how much of a budget is used, in whole percent, at most 999.
-func budgetPercent(st wire.BudgetStatus) int {
+func budgetPercent(st *wire.BudgetStatus) int {
 	amount := countedAmount(st)
 	if amount <= 0 {
 		return 0
@@ -594,7 +594,7 @@ func budgetPercent(st wire.BudgetStatus) int {
 
 // budgetHolders is the names of who holds a budget: its own holder, else its cost centre's
 // holders. "" with none, or none with a name.
-func (s *Service) budgetHolders(b wire.Budget, centres wire.CostCentres) string {
+func (s *Service) budgetHolders(b *wire.Budget, centres wire.CostCentres) string {
 	ids := []string{}
 	if h := deref(b.Holder); h != "" {
 		ids = append(ids, h)
@@ -626,7 +626,7 @@ func andWords(names []string) string {
 }
 
 // budgetOfWords is what a budget is of, to start a sentence: "The project Shop".
-func budgetOfWords(st wire.BudgetStatus) string {
+func budgetOfWords(st *wire.BudgetStatus) string {
 	switch st.Budget.Scope {
 	case wire.BudgetScopeProject:
 		return "The project " + st.Name
@@ -639,7 +639,7 @@ func budgetOfWords(st wire.BudgetStatus) string {
 
 // budgetPeriodWords is the period and when it starts again: "this month's" and "on 1 January at
 // 00:00 UTC".
-func budgetPeriodWords(st wire.BudgetStatus) (period, when string) {
+func budgetPeriodWords(st *wire.BudgetStatus) (period, when string) {
 	if st.Budget.Period == wire.BudgetPeriodDay {
 		return "today's", "at 00:00 UTC"
 	}
@@ -660,7 +660,7 @@ func holderWords(holder string) string {
 }
 
 // noticeWords is the notice for a budget at a warning or reached (#5523).
-func noticeWords(st wire.BudgetStatus, holder string) string {
+func noticeWords(st *wire.BudgetStatus, holder string) string {
 	period, when := budgetPeriodWords(st)
 	words := fmt.Sprintf("%s has used %d%% of %s budget of %s.", budgetOfWords(st), budgetPercent(st), period, moneyWords(countedAmount(st), st.Budget.Currency))
 	if st.Stopped {
@@ -672,7 +672,7 @@ func noticeWords(st wire.BudgetStatus, holder string) string {
 }
 
 // noticeLine is New Session's short line for a budget at a warning or reached (#5523).
-func noticeLine(st wire.BudgetStatus) string {
+func noticeLine(st *wire.BudgetStatus) string {
 	period, when := budgetPeriodWords(st)
 	if st.Stopped {
 		return fmt.Sprintf("%s budget of %s is used: no new turn starts until %s.", upperFirst(period), moneyWords(countedAmount(st), st.Budget.Currency), untilWords(when))
@@ -689,7 +689,7 @@ func upperFirst(words string) string {
 }
 
 // stopWords is why a machine refuses a new turn at a Stop budget, and who holds it (#5523).
-func stopWords(st wire.BudgetStatus, holder string) string {
+func stopWords(st *wire.BudgetStatus, holder string) string {
 	period, when := budgetPeriodWords(st)
 	return fmt.Sprintf("%s has used %s budget of %s, so no new turn starts. It starts again %s. %s", budgetOfWords(st), period,
 		moneyWords(countedAmount(st), st.Budget.Currency), when, holderWords(holder))

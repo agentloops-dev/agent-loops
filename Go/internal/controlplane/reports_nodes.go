@@ -57,7 +57,7 @@ func decodeNodesCursor(s string) (nodesCursor, bool) {
 }
 
 // nodesReport is reports/nodes for the scope the caller asks for.
-func (s *Service) nodesReport(ctx context.Context, q wire.ReportNodesQuery, user string) (wire.ReportNodes, error) {
+func (s *Service) nodesReport(ctx context.Context, q *wire.ReportNodesQuery, user string) (wire.ReportNodes, error) {
 	switch q.Kind {
 	case lineage.KindIssue, lineage.KindPR, lineage.KindRelease:
 	default:
@@ -100,7 +100,7 @@ func (s *Service) nodesReport(ctx context.Context, q wire.ReportNodesQuery, user
 }
 
 // nodesPage filters rows, sorts them and cuts a page after the cursor.
-func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.ReportNodesSort, after *nodesCursor, limit int) wire.ReportNodes {
+func nodesPage(rows []wire.ReportNode, q *wire.ReportNodesQuery, order wire.ReportNodesSort, after *nodesCursor, limit int) wire.ReportNodes {
 	out := wire.ReportNodes{Nodes: []wire.ReportNode{}}
 	kept := rows[:0]
 	for k := range rows {
@@ -114,7 +114,7 @@ func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.Repor
 		if r.Resolved == nil {
 			out.Unresolved++
 		}
-		if q.State != nil && *q.State != "" && nodeState(*r) != *q.State {
+		if q.State != nil && *q.State != "" && nodeState(r) != *q.State {
 			continue
 		}
 		if q.Label != nil && *q.Label != "" && (r.Resolved == nil ||
@@ -124,21 +124,21 @@ func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.Repor
 		kept = append(kept, *r)
 	}
 	before := func(a, b wire.ReportNode) bool {
-		ka, kb := nodesKeyOf(a, order), nodesKeyOf(b, order)
+		ka, kb := nodesKeyOf(&a, order), nodesKeyOf(&b, order)
 		return nodesBefore(ka, a.Node.Ref, kb, b.Node.Ref)
 	}
 	sort.Slice(kept, func(i, j int) bool { return before(kept[i], kept[j]) })
 	start := 0
 	if after != nil {
 		start = sort.Search(len(kept), func(i int) bool {
-			return nodesBefore(after.Key, after.Ref, nodesKeyOf(kept[i], order), kept[i].Node.Ref)
+			return nodesBefore(after.Key, after.Ref, nodesKeyOf(&kept[i], order), kept[i].Node.Ref)
 		})
 	}
 	page := kept[start:]
 	if len(page) > limit {
 		page = page[:limit]
 		last := page[len(page)-1]
-		next := nodesCursor{Kind: q.Kind, Sort: order, Key: nodesKeyOf(last, order), Ref: last.Node.Ref}.encode()
+		next := nodesCursor{Kind: q.Kind, Sort: order, Key: nodesKeyOf(&last, order), Ref: last.Node.Ref}.encode()
 		out.Cursor, out.Limited = &next, true
 	}
 	out.Nodes = append(out.Nodes, page...)
@@ -159,7 +159,7 @@ func nodesBefore(a nodesKey, ra string, b nodesKey, rb string) bool {
 	return ra < rb
 }
 
-func nodesKeyOf(r wire.ReportNode, order wire.ReportNodesSort) nodesKey {
+func nodesKeyOf(r *wire.ReportNode, order wire.ReportNodesSort) nodesKey {
 	tokens := func(c wire.LineageCost) float64 { return float64(c.InputTokens + c.OutputTokens) }
 	switch order {
 	case wire.ReportNodesSortCost:
@@ -189,7 +189,7 @@ func inRepo(n wire.LineageNode, repo string) bool {
 
 // nodeState is a row's state: its resolved state, else a PR's outcome (a reverted PR was
 // merged), else none.
-func nodeState(r wire.ReportNode) string {
+func nodeState(r *wire.ReportNode) string {
 	if r.Resolved != nil && r.Resolved.State != nil {
 		return *r.Resolved.State
 	}

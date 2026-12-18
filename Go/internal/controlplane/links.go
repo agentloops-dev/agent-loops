@@ -217,7 +217,7 @@ func (l *links) ask(ctx context.Context, sender wire.ChannelSender) error {
 		if r.Channel == sender.Channel && r.Identity == sender.Identity && l.now().Before(r.Expires.Time) {
 			return nil
 		}
-		if l.open(*r) {
+		if l.open(r) {
 			waiting++
 		}
 	}
@@ -239,7 +239,7 @@ func (l *links) ask(ctx context.Context, sender wire.ChannelSender) error {
 		return err
 	}
 	l.readAgain()
-	l.tellRequested(r)
+	l.tellRequested(&r)
 	l.s.announce("linkRequested", r.ID, "")
 	l.s.log("a " + r.Channel + " identity asks to be linked (request " + r.ID[:8] + ")")
 	return nil
@@ -298,8 +298,8 @@ func (l *links) readRequest(ctx context.Context, id string) (*linkRequestRecord,
 	return &r, object.ETag, nil
 }
 
-func (l *links) writeRequest(ctx context.Context, r linkRequestRecord, etag string) error {
-	data, err := records.Encode(r)
+func (l *links) writeRequest(ctx context.Context, r *linkRequestRecord, etag string) error {
+	data, err := records.Encode(*r)
 	if err != nil {
 		return err
 	}
@@ -354,13 +354,13 @@ func (l *links) every(ctx context.Context) ([]linkRecord, error) {
 }
 
 // open says a request still waits.
-func (l *links) open(r linkRequestRecord) bool {
+func (l *links) open(r *linkRequestRecord) bool {
 	return r.Result == "" && l.now().Before(r.Expires.Time)
 }
 
 // mayDecide says a person may decide a request: the person named, or an admin when it
 // names nobody.
-func (l *links) mayDecide(r linkRequestRecord, user string) bool {
+func (l *links) mayDecide(r *linkRequestRecord, user string) bool {
 	if r.For != "" {
 		return r.For == user
 	}
@@ -368,7 +368,7 @@ func (l *links) mayDecide(r linkRequestRecord, user string) bool {
 }
 
 // row is a request as a client's card shows it.
-func (l *links) row(r linkRequestRecord) wire.ChannelLinkRequest {
+func (l *links) row(r *linkRequestRecord) wire.ChannelLinkRequest {
 	row := wire.ChannelLinkRequest{Request: r.ID, Channel: r.Channel, Identity: r.Identity, Name: optional(r.Name),
 		Email: optional(r.Email), For: optional(r.For), Expires: dateOf(r.Expires.Time)}
 	if name := l.s.personName(r.For); name != "" {
@@ -378,7 +378,7 @@ func (l *links) row(r linkRequestRecord) wire.ChannelLinkRequest {
 }
 
 // deciders is who decides a request: the person named, or every admin.
-func (l *links) deciders(r linkRequestRecord) []string {
+func (l *links) deciders(r *linkRequestRecord) []string {
 	if r.For != "" {
 		return []string{r.For}
 	}
@@ -397,14 +397,14 @@ func (l *links) deciders(r linkRequestRecord) []string {
 }
 
 // tellRequested shows a request's card to whoever decides it, at this copy.
-func (l *links) tellRequested(r linkRequestRecord) {
+func (l *links) tellRequested(r *linkRequestRecord) {
 	for _, user := range l.deciders(r) {
 		l.s.router.TellPerson(user, "control/linkRequested", l.row(r))
 	}
 }
 
 // tellDecided takes a request's card away from whoever was shown it, at this copy.
-func (l *links) tellDecided(r linkRequestRecord, result string, deciders []string) {
+func (l *links) tellDecided(r *linkRequestRecord, result string, deciders []string) {
 	for _, user := range deciders {
 		l.s.router.TellPerson(user, "control/linkDecided", wire.ChannelLinkDecided{Request: r.ID, Result: result})
 	}
@@ -419,8 +419,8 @@ func (l *links) requests(ctx context.Context, user string) ([]wire.ChannelLinkRe
 	out := []wire.ChannelLinkRequest{}
 	for i := range all {
 		r := &all[i]
-		if l.open(*r) && l.mayDecide(*r, user) {
-			out = append(out, l.row(*r))
+		if l.open(r) && l.mayDecide(r, user) {
+			out = append(out, l.row(r))
 		}
 	}
 	return out, nil
@@ -435,19 +435,19 @@ func (l *links) decide(ctx context.Context, request wire.ChannelLinkDecide, user
 	if err != nil {
 		return err
 	}
-	if r == nil || !l.mayDecide(*r, user) {
+	if r == nil || !l.mayDecide(r, user) {
 		return fail(invalidParams, "There is no such request to link.")
 	}
-	if !l.open(*r) {
+	if !l.open(r) {
 		return fail(notPermitted, "That request has ended. A new message from the sender asks again.")
 	}
-	before := l.deciders(*r)
+	before := l.deciders(r)
 	if !approve {
 		r.Result, r.By = "denied", user
-		if err := l.writeRequest(ctx, *r, etag); err != nil {
+		if err := l.writeRequest(ctx, r, etag); err != nil {
 			return err
 		}
-		l.tellDecided(*r, "denied", before)
+		l.tellDecided(r, "denied", before)
 		l.s.announce("linkDecided", r.ID, user)
 		l.s.log("a " + r.Channel + " identity was not linked")
 		return nil
@@ -463,11 +463,11 @@ func (l *links) decide(ctx context.Context, request wire.ChannelLinkDecide, user
 		r.For = to
 		if to != user {
 			// Sent on: the person approves it themselves.
-			if err := l.writeRequest(ctx, *r, etag); err != nil {
+			if err := l.writeRequest(ctx, r, etag); err != nil {
 				return err
 			}
-			l.tellDecided(*r, "sent", before)
-			l.tellRequested(*r)
+			l.tellDecided(r, "sent", before)
+			l.tellRequested(r)
 			l.s.announce("linkRequested", r.ID, user)
 			l.s.log("a " + r.Channel + " link request was sent to " + to)
 			return nil
@@ -485,13 +485,13 @@ func (l *links) decide(ctx context.Context, request wire.ChannelLinkDecide, user
 		return err
 	}
 	r.Result, r.By = "approved", user
-	if err := l.writeRequest(ctx, *r, etag); err != nil {
+	if err := l.writeRequest(ctx, r, etag); err != nil {
 		return err
 	}
 	if _, err := l.s.cfg.Store.Put(ctx, linkKey(link.Channel, link.Identity), data, store.Always); err != nil {
 		return err
 	}
-	l.tellDecided(*r, "approved", before)
+	l.tellDecided(r, "approved", before)
 	l.changed(link.User)
 	l.s.announce("linkDecided", r.ID, user)
 	l.s.log("a " + r.Channel + " identity was linked to " + link.User)
@@ -550,10 +550,10 @@ func (l *links) dropFor(ctx context.Context, user string) {
 	}
 	if all, err := l.all(ctx); err == nil {
 		for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
-			if r.For == user && l.open(r) {
+			if r.For == user && l.open(&r) {
 				if _, etag, err := l.readRequest(ctx, r.ID); err == nil {
 					r.Result, r.By = "denied", ""
-					if err := l.writeRequest(ctx, r, etag); err != nil {
+					if err := l.writeRequest(ctx, &r, etag); err != nil {
 						l.s.log("link request " + r.ID + ": could not be denied for a removed person: " + err.Error())
 					}
 				}
@@ -571,7 +571,7 @@ func (l *links) changed(user string) {
 
 func (l *links) tellChanged(user string) {
 	told := map[string]bool{}
-	for _, p := range append([]string{user}, l.deciders(linkRequestRecord{})...) {
+	for _, p := range append([]string{user}, l.deciders(&linkRequestRecord{})...) {
 		if !told[p] {
 			told[p] = true
 			l.s.router.TellPerson(p, "control/linksChanged", wire.Empty{})
@@ -587,16 +587,16 @@ func (l *links) heardFromCopy(kind, id string) {
 		return
 	}
 	switch {
-	case kind == "linkRequested" && l.open(*r):
-		l.tellRequested(*r)
+	case kind == "linkRequested" && l.open(r):
+		l.tellRequested(r)
 		if r.For != "" {
 			// Sent on: the admins' cards go.
-			admins := l.deciders(linkRequestRecord{})
-			l.tellDecided(*r, "sent", admins)
+			admins := l.deciders(&linkRequestRecord{})
+			l.tellDecided(r, "sent", admins)
 		}
 	case kind == "linkDecided":
-		everyone := append(l.deciders(linkRequestRecord{}), r.For)
-		l.tellDecided(*r, r.Result, everyone)
+		everyone := append(l.deciders(&linkRequestRecord{}), r.For)
+		l.tellDecided(r, r.Result, everyone)
 	}
 }
 

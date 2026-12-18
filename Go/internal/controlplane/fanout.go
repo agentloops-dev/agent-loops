@@ -70,7 +70,7 @@ func (m *Methods) fanHostsOf(user, capability string, in map[string]bool) (asked
 	hosts := m.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
-		if in != nil && !in[h.ID] || m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(*h), capability) {
+		if in != nil && !in[h.ID] || m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(h), capability) {
 			continue
 		}
 		asked = append(asked, h.ID)
@@ -326,7 +326,7 @@ func (m *Methods) docsListAll(request wire.DocsListAllRequest, user string, from
 		sources[host] = list.Sources
 		mu.Unlock()
 		return fanPage[wire.Doc]{Items: list.Docs, Next: deref(list.Cursor)}, true
-	}, func(a, b wire.Doc) bool { return docUpdated(a) > docUpdated(b) })
+	}, func(a, b wire.Doc) bool { return docUpdated(&a) > docUpdated(&b) })
 	out := wire.DocsListAll{Docs: []wire.MachineDoc{}, Sources: []wire.MachineDocsSource{}, NotAsked: int64(notAsked)}
 	if err != nil {
 		return out, err
@@ -346,7 +346,7 @@ func (m *Methods) docsListAll(request wire.DocsListAllRequest, user string, from
 	return out, nil
 }
 
-func docUpdated(d wire.Doc) float64 {
+func docUpdated(d *wire.Doc) float64 {
 	if d.Updated == nil {
 		return 0
 	}

@@ -137,7 +137,7 @@ var backupPatience = 30 * time.Minute
 // it is not here, or older than backups.
 func (s *Service) backUpBeforeDelete(host string, caller providers.Caller) (bool, error) {
 	record := s.records.Host(host)
-	if record == nil || !wire.Has(hostCapabilities(*record), wire.CapBackups1) {
+	if record == nil || !wire.Has(hostCapabilities(record), wire.CapBackups1) {
 		return false, nil
 	}
 	m := s.router.DeliverKept(wire.CallBackupsMake.Name, wire.BackupMakeRequest{Wait: new(true)}, caller.Client, caller.Kind, host, backupPatience)
@@ -189,7 +189,7 @@ func (a providerRouter) DeliverKept(method string, params json.RawMessage, clien
 	return providerReply(a.r.DeliverKept(method, params, client, kind, host, patience))
 }
 
-func (a providerRouter) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *providers.Reply {
+func (a providerRouter) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *providers.Reply { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	return providerReply(a.r.DeliverSigned(d, client, kind, host, patience))
 }
 
@@ -225,13 +225,13 @@ func (a providerRouter) Ask(host, method string, params any, patience time.Durat
 
 func (a providerRouter) HostCan(host, capability string) bool {
 	h := a.records.Host(host)
-	return h != nil && wire.Has(hostCapabilities(*h), capability)
+	return h != nil && wire.Has(hostCapabilities(h), capability)
 }
 
 // providerMethods is the methods as the providers see them (their Methods).
 type providerMethods struct{ m *Methods }
 
-func (a providerMethods) HostRow(h records.MachineRecord) any { return a.m.hostRow(h) }
+func (a providerMethods) HostRow(h records.MachineRecord) any { return a.m.hostRow(&h) } //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 
 func (a providerMethods) RemoveHost(host string, from providers.Caller) error {
 	_, err := a.m.Handle("machines/remove", rawOf(map[string]string{"host": host}),
@@ -266,7 +266,7 @@ func (s *Service) hostKey(host, destination, trust string) (string, string, erro
 // trusted at the install, whatever address the host has now (#1691); else the one trusted
 // when it was linked (#3379); else the person's own known_hosts (#965). With renewKey, the
 // key it is offered is taken and pinned again for its tunnel (#1701).
-func (s *Service) sshStart(host records.MachineRecord, destination string, renewKey bool) error {
+func (s *Service) sshStart(host records.MachineRecord, destination string, renewKey bool) error { //nolint:gocritic // hugeParam: used as a func value, whose type fixes the signature
 	known := ""
 	if s.tunnels != nil {
 		if _, keys, ok := s.tunnels.Installed(host.ID); ok {

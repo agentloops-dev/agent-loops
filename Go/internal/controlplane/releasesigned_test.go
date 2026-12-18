@@ -104,7 +104,7 @@ func TestAFilledFolderServesASignedRelease(t *testing.T) {
 			t.Setenv("AGENTS_RELEASE_KEY", "")
 			down := httptest.NewServer(http.NotFoundHandler())
 			down.Close()
-			rf := newReleaseFiles(Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: down.URL})
+			rf := newReleaseFiles(&Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: down.URL})
 			dir := filepath.Join(rf.folder, "0.12.0")
 			if err := os.MkdirAll(dir, 0o750); err != nil {
 				t.Fatal(err)
@@ -166,7 +166,7 @@ func changingReleases(t *testing.T) (*releaseFiles, map[string]string, *sync.Mut
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return newReleaseFiles(Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: srv.URL}), files, mu
+	return newReleaseFiles(&Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: srv.URL}), files, mu
 }
 
 // put makes the release of a tarball and a zip.

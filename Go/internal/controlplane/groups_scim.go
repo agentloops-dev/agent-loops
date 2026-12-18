@@ -22,14 +22,14 @@ func scimGroup(g *records.Group, provider string) bool {
 	return g != nil && !g.IsRemoved() && g.Source != nil && g.Source.SCIM == provider
 }
 
-func (d scimDirectory) groupOf(g records.Group) scim.Group {
+func (d scimDirectory) groupOf(g *records.Group) scim.Group {
 	out := groupValuesOf(g)
 	d.nameMembers(&out)
 	return out
 }
 
 // groupValuesOf is a group with its members' values and not their names.
-func groupValuesOf(g records.Group) scim.Group {
+func groupValuesOf(g *records.Group) scim.Group {
 	out := scim.Group{ID: g.ID, ExternalID: g.Source.ExternalID, DisplayName: g.Source.DisplayName}
 	for _, m := range g.Members {
 		out.Members = append(out.Members, scim.Member{Value: m})
@@ -52,7 +52,7 @@ func (d scimDirectory) Groups(ctx context.Context, provider string, keep func(sc
 			continue
 		}
 		// Named only once kept: a sync asks for one group by its name (#2430).
-		if sg := groupValuesOf(*g); keep(sg) {
+		if sg := groupValuesOf(g); keep(sg) {
 			d.nameMembers(&sg)
 			out = append(out, sg)
 		}
@@ -66,12 +66,12 @@ func (d scimDirectory) Group(ctx context.Context, provider, id string) (*scim.Gr
 	if !scimGroup(g, provider) {
 		return nil, nil
 	}
-	out := d.groupOf(*g)
+	out := d.groupOf(g)
 	return &out, nil
 }
 
 // members checks that each member is a user of the provider (FR-019).
-func (d scimDirectory) members(provider string, g scim.Group) ([]string, error) {
+func (d scimDirectory) members(provider string, g *scim.Group) ([]string, error) {
 	out := make([]string, 0, len(g.Members))
 	for _, m := range g.Members {
 		if !scimPerson(d.s.records.Person(m.Value), provider) {
@@ -94,11 +94,11 @@ func (d scimDirectory) sameName(provider, id, name string) error {
 	return nil
 }
 
-func (d scimDirectory) CreateGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) {
+func (d scimDirectory) CreateGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	if err := d.sameName(c.Provider, "", g.DisplayName); err != nil {
 		return nil, err
 	}
-	members, err := d.members(c.Provider, g)
+	members, err := d.members(c.Provider, &g)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (d scimDirectory) CreateGroup(ctx context.Context, c scim.Caller, g scim.Gr
 	}
 	d.s.auditAs(d.s.scimActor(c), "scim/group/create", g.DisplayName+", "+strconv.Itoa(len(members))+" members")
 	d.s.groupsChanged(id, false)
-	out := d.groupOf(*kept)
+	out := d.groupOf(kept)
 	return &out, nil
 }
 
@@ -132,11 +132,11 @@ func groupNameOf(displayName string) string {
 	return displayName
 }
 
-func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) {
+func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	if err := d.sameName(c.Provider, g.ID, g.DisplayName); err != nil {
 		return nil, err
 	}
-	members, err := d.members(c.Provider, g)
+	members, err := d.members(c.Provider, &g)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.G
 		next := *current
 		next.Name, next.Members = groupNameOf(g.DisplayName), members
 		next.Source = &records.GroupSource{SCIM: c.Provider, ExternalID: g.ExternalID, DisplayName: g.DisplayName}
-		if sameGroup(before, next) {
+		if sameGroup(&before, &next) {
 			unchanged = true
 			return nil, nil
 		}
@@ -164,7 +164,7 @@ func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.G
 	}
 	if unchanged {
 		// A sync sends every group again, mostly as it was: nothing is kept or told (#2424).
-		out := d.groupOf(*kept)
+		out := d.groupOf(kept)
 		return &out, nil
 	}
 	added, removed := memberChanges(before.Members, members)
@@ -177,12 +177,12 @@ func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.G
 		d.s.rolesFromGroups(ctx, c.Provider)
 	}
 	d.s.groupsChanged(g.ID, false)
-	out := d.groupOf(*kept)
+	out := d.groupOf(kept)
 	return &out, nil
 }
 
 // sameGroup says a SCIM write leaves a group as it was: its name, its members and its source.
-func sameGroup(before, after records.Group) bool {
+func sameGroup(before, after *records.Group) bool {
 	added, removed := memberChanges(before.Members, after.Members)
 	return added == 0 && removed == 0 && len(before.Members) == len(after.Members) && before.Name == after.Name &&
 		before.Source != nil && after.Source != nil && *before.Source == *after.Source
@@ -318,7 +318,7 @@ func (s *Service) adminGivers() map[string][]string {
 
 // roleFromGivers is p with the role the groups in from (sorted) give, and whether it changed:
 // admin while in one, and back to the role set by hand, or member, when in none.
-func roleFromGivers(p records.Person, from []string) (records.Person, bool) {
+func roleFromGivers(p records.Person, from []string) (records.Person, bool) { //nolint:gocritic // hugeParam: it changes its own copy
 	switch {
 	case len(from) > 0:
 		if len(p.RoleFrom) == 0 {
@@ -412,5 +412,5 @@ func (m *Methods) setGroupRole(ctx context.Context, r wire.GroupRoleSet, from Ca
 	m.s.auditAs(m.s.actorFor(from.Client), "groups/setRole", kept.Name+": "+what)
 	m.s.rolesFromGroups(ctx, provider)
 	m.s.groupsChanged(kept.ID, false)
-	return groupOnWire(*kept), nil
+	return groupOnWire(kept), nil
 }

@@ -170,7 +170,7 @@ func TestControlCapacityHasTheOneCopysOwnLook(t *testing.T) {
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, admin := p.client("Owner's window")
-	p.s.keepControlCapacity(controlCapacity{level: wire.CapacityLevelOk, at: time.Now()})
+	p.s.keepControlCapacity(&controlCapacity{level: wire.CapacityLevelOk, at: time.Now()})
 
 	var got wire.ControlCapacityBoard
 	must(t, json.Unmarshal(call(t, admin, "", "control/capacity", map[string]any{}), &got))
@@ -184,7 +184,7 @@ func TestKeptControlCapacityNamesItsMachine(t *testing.T) {
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	id := "control"
 	p.s.controlMachine.Store(&id)
-	got := p.s.keepControlCapacity(controlCapacity{level: wire.CapacityLevelNear, reason: "pressure_io", at: time.Now()})
+	got := p.s.keepControlCapacity(&controlCapacity{level: wire.CapacityLevelNear, reason: "pressure_io", at: time.Now()})
 	if got.Machine == nil || *got.Machine != "control" {
 		t.Fatalf("got %+v, want the machine control", got)
 	}
@@ -313,7 +313,7 @@ func TestAnAdminHearsAnotherCopysCapacityChange(t *testing.T) {
 	_, admin := a.client("Owner's window")
 	call(t, admin, "", "control/status", nil) // a window's first call: it then hears notices
 	want := wire.ControlCapacityCopy{Copy: b.s.copyID, Level: wire.CapacityLevelFull, Reason: "the control plane is at capacity: its memory is short", LoadPerCore: 3.1, At: wire.DateOf(time.Now())}
-	b.s.capacityChangedAdmins(want)
+	b.s.capacityChangedAdmins(&want)
 	deadline := time.After(5 * time.Second)
 	for {
 		select {

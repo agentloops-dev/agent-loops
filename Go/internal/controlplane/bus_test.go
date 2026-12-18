@@ -185,7 +185,7 @@ func TestBusMatches(t *testing.T) {
 		{wire.BusSubscription{ID: "s", Subject: e.Subject}, true},
 		{wire.BusSubscription{ID: "s", Subject: &other}, false},
 	} {
-		if got := busMatches(c.sub, e); got != c.want {
+		if got := busMatches(c.sub, &e); got != c.want {
 			t.Errorf("%+v: %v", c.sub, got)
 		}
 	}

@@ -63,7 +63,7 @@ func (p *plane) machine(who *person, name string) *fakeHost {
 }
 
 // machineSaying is machine, with its own hello.
-func (p *plane) machineSaying(who *person, hello controllink.MachineHello) *fakeHost {
+func (p *plane) machineSaying(who *person, hello controllink.MachineHello) *fakeHost { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	p.t.Helper()
 	var shown wire.ControlCodeShown
 	must(p.t, json.Unmarshal(call(p.t, who.window, "", "machines/startEnroll", nil), &shown))

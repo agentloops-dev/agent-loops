@@ -177,7 +177,7 @@ func holderRows(rows []wire.ReportRow, resolve spendreport.Resolver, held map[st
 		if row.Charge != nil && row.Charge.Method == wire.ChargeMethodUnassigned {
 			continue
 		}
-		centre, ok := held[rowCentre(resolve, row)]
+		centre, ok := held[rowCentre(resolve, &row)]
 		if !ok {
 			continue
 		}
@@ -191,7 +191,7 @@ func holderRows(rows []wire.ReportRow, resolve spendreport.Resolver, held map[st
 }
 
 // rowCentre is a report row's cost centre on its own day.
-func rowCentre(resolve spendreport.Resolver, row wire.ReportRow) string {
+func rowCentre(resolve spendreport.Resolver, row *wire.ReportRow) string {
 	project := ""
 	if row.Project != nil {
 		project = *row.Project

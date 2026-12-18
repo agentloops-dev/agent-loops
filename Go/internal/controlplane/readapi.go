@@ -53,7 +53,7 @@ type readTokenRecord struct {
 	Revoked *wire.OrgRouteStamp `json:"revoked,omitempty"`
 }
 
-func (t readTokenRecord) onWire() wire.ReadToken {
+func (t *readTokenRecord) onWire() wire.ReadToken {
 	return wire.ReadToken{ID: t.ID, Name: t.Name, Made: t.Made, LastUse: t.LastUse, Revoked: t.Revoked}
 }
 
@@ -441,7 +441,7 @@ func (rt *readTokens) revoke(ctx context.Context, id string, actor wire.AuditAct
 // markRevoked writes t revoked against etag. A conflict is most often noteUse's last-use
 // stamp landing in between (#2830), so it reads the token again and tries once more, a
 // few times; false when another revoke got there first.
-func (rt *readTokens) markRevoked(ctx context.Context, t readTokenRecord, etag string, stamp *wire.OrgRouteStamp) (bool, error) {
+func (rt *readTokens) markRevoked(ctx context.Context, t readTokenRecord, etag string, stamp *wire.OrgRouteStamp) (bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	key := readTokenKey(t.SHA256)
 	for try := 0; ; try++ {
 		t.Revoked = stamp

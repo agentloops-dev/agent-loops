@@ -352,7 +352,7 @@ func (m *Methods) poolMethod(ctx context.Context, method string, params json.Raw
 		if err != nil {
 			return nil, err
 		}
-		return m.s.pools.set(ctx, from.Person, set)
+		return m.s.pools.set(ctx, from.Person, &set)
 	default:
 		request, err := require[wire.WarmPoolRequest](params, "WarmPoolRequest")
 		if err != nil {

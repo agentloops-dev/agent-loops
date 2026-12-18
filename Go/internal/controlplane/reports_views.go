@@ -67,7 +67,7 @@ func (s *Service) keepReportViews(ctx context.Context, user string, views wire.R
 }
 
 // saveReportView is reports/saveView: a new view with no id, or the one with its id changed.
-func (s *Service) saveReportView(ctx context.Context, user string, v wire.ReportView) (wire.ReportViews, error) {
+func (s *Service) saveReportView(ctx context.Context, user string, v wire.ReportView) (wire.ReportViews, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	v.Name = strings.TrimSpace(v.Name)
 	if v.Name == "" || utf8.RuneCountInString(v.Name) > mostViewName {
 		return wire.ReportViews{}, fail(invalidParams, "Name the view in 1 to %d characters.", mostViewName)

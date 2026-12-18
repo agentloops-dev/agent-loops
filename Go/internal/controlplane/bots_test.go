@@ -172,7 +172,7 @@ func TestAHostInSetupCannotTakeASchedule(t *testing.T) {
 		t.Fatalf("the machine in set-up took the schedule: %+v, %v", got, err)
 	}
 	trigger := wire.TeamTrigger{Workflow: claim.Workflow, Trigger: claim.Trigger, DueAt: &due}
-	if ran, answered := p.s.fireOn(joining, trigger); ran || !answered {
+	if ran, answered := p.s.fireOn(joining, &trigger); ran || !answered {
 		t.Fatalf("the machine in set-up was offered the schedule: ran %v, answered %v", ran, answered)
 	}
 	if got, err := p.s.claimRun(ctx, ready, claim, now); err != nil || !got.Won {

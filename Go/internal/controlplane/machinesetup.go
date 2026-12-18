@@ -431,7 +431,7 @@ func (st *storedSetup) failed() bool {
 }
 
 // report applies one step's report at now and returns the duration of a step that is done.
-func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Duration, bool, error) {
+func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Duration, bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	if !knownStep(r.Step) {
 		return 0, false, fail(invalidParams, "There is no set-up step %q.", r.Step)
 	}
@@ -450,14 +450,14 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		// this step waits for a prerequisite to run again.
 		return 0, false, nil
 	}
-	if !st.acceptAttempt(step, r) {
+	if !st.acceptAttempt(step, &r) {
 		return 0, false, nil
 	}
 	// A report that changes nothing (a refused one is not written) is still word from the host.
 	step.Heard = new(now)
 	detail, problem := deref(r.Detail), deref(r.Error)
 	if step.State == r.State {
-		step.mark(r)
+		step.mark(&r)
 		// Said again, as a progress line. One with no words (the host says steps 1 and 2 are
 		// done when it has joined) keeps the words the step has.
 		if r.Detail != nil || r.Error != nil {
@@ -466,8 +466,8 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		}
 		return 0, false, nil
 	}
-	if step.runsAgain(r, now, detail, problem) {
-		step.mark(r)
+	if step.runsAgain(&r, now, detail, problem) {
+		step.mark(&r)
 		st.sayNotStarted()
 		return 0, false, nil
 	}
@@ -492,7 +492,7 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 			return 0, false, fail(invalidParams, "Step %s cannot be %s before the steps ahead of it are done.", r.Step, r.State)
 		}
 	}
-	step.mark(r)
+	step.mark(&r)
 	took, finished, ended := step.transition(r.State, detail, problem, now)
 	if ended {
 		// A retry asked while this attempt ran is still to run when the attempt fails (#9083).
@@ -534,7 +534,7 @@ func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, pr
 }
 
 // acceptAttempt keeps a replay from moving a finished step backwards.
-func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
+func (st *storedSetup) acceptAttempt(step *storedSetupStep, r *wire.MachineSetupReport) bool {
 	// A retry time comes from the host during an active attempt. Let numbered
 	// reports resume that attempt, and still reject reports from older attempts.
 	queuedRetry := step.Retry && (step.NextAttemptAt == nil || r.Attempt == nil)
@@ -555,7 +555,7 @@ func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupR
 
 // mark takes what a report says of the step beside its state: from a pool, the script's hash and
 // a warning, or the time of a scheduled retry.
-func (step *storedSetupStep) mark(r wire.MachineSetupReport) {
+func (step *storedSetupStep) mark(r *wire.MachineSetupReport) {
 	if r.State != wire.MachineSetupStateWaiting || r.NextAttemptAt == nil ||
 		step.NextAttemptAt == nil || wire.DateOf(*step.NextAttemptAt) != *r.NextAttemptAt {
 		step.RetryNow = false
@@ -577,7 +577,7 @@ func (step *storedSetupStep) mark(r wire.MachineSetupReport) {
 
 // runsAgain starts your set-up again when its host says it runs after it ended (#7155): Run
 // Again, Send Set-up or Try Again. A set-up that was ready stays ready while it runs.
-func (step *storedSetupStep) runsAgain(r wire.MachineSetupReport, now time.Time, detail, problem string) bool {
+func (step *storedSetupStep) runsAgain(r *wire.MachineSetupReport, now time.Time, detail, problem string) bool {
 	if r.Step != wire.MachineSetupStepIDUser || r.State != wire.MachineSetupStateRunning ||
 		step.State != wire.MachineSetupStateDone && step.State != wire.MachineSetupStateFailed {
 		return false
@@ -603,7 +603,7 @@ func (st *storedSetup) endWarned(now time.Time) {
 // compared is a done compare step as the control plane judges it (#5359): the digits the
 // host shows against the ones it made. They differ, or the host showed none: the machine is
 // not the one that was made, so the step fails, and the machine is kept for the person to see.
-func (st *storedSetup) compared(r wire.MachineSetupReport) wire.MachineSetupReport {
+func (st *storedSetup) compared(r wire.MachineSetupReport) wire.MachineSetupReport { //nolint:gocritic // hugeParam: it changes its own copy
 	shown := deref(r.Code)
 	if shown == st.Expect {
 		detail := "Both show " + shown
@@ -662,7 +662,7 @@ func (s *Service) madeMachineJoined(ctx context.Context, host, digits string) {
 
 // madeStep is the providers' SetupStep hook (#5765): a step of a machine the control plane is
 // making (1, create machine, and 2 until it joins), before the machine is a host.
-func (s *Service) madeStep(host string, report wire.MachineSetupReport) {
+func (s *Service) madeStep(host string, report wire.MachineSetupReport) { //nolint:gocritic // hugeParam: used as a func value, whose type fixes the signature
 	if err := s.setupStep(context.Background(), host, report); err != nil {
 		s.log("machine " + host + ": set-up step " + string(report.Step) + " could not be kept: " + err.Error())
 	}
@@ -700,7 +700,7 @@ func (s *Service) keepProjectPulls(host, person string, projects, clones []strin
 }
 
 // keepJoinWait stores the workspace and the join deadline on the machine's set-up.
-func (s *Service) keepJoinWait(wait providers.JoinWait) {
+func (s *Service) keepJoinWait(wait providers.JoinWait) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	_, err := s.changeMachineSetup(context.Background(), wait.Host, true, func(st *storedSetup) error {
 		if st.PendingJoin != nil && st.Workspace != "" && (st.Provider != wait.Provider || st.Workspace != wait.Workspace) {
 			return fail(invalidParams, "The pending setup already belongs to a different workspace.")
@@ -780,17 +780,17 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 			step.Warning && step.State == wire.MachineSetupStateDone) {
 			continue
 		}
-		if waitsOnChosen && signInWaits(*step) {
+		if waitsOnChosen && signInWaits(step) {
 			// Keep the cards until the host runs sign-in again after the earlier retry.
 			step.Retry, step.RetryKept = true, true
 			continue
 		}
-		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(*step),
+		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(step),
 			step.ID != wire.MachineSetupStepIDUser || step.Hash != "")
 		if !reset {
 			// Wake an attempt that is waiting to run. Keep a sign-in wait's reports and cards
 			// until the installer leaves the wait (#9006).
-			step.Retry, step.RetryKept = retry, signInWaits(*step)
+			step.Retry, step.RetryKept = retry, signInWaits(step)
 			step.RetryNow = step.RetryNow || wake
 			continue
 		}
@@ -802,7 +802,7 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 }
 
 // signInWaits says the sign-in step is in its wait for keys or for the person.
-func signInWaits(step storedSetupStep) bool {
+func signInWaits(step *storedSetupStep) bool {
 	return step.ID == wire.MachineSetupStepIDSignIn &&
 		(step.State == wire.MachineSetupStateRunning || step.State == wire.MachineSetupStateNeedsYou)
 }
@@ -1100,7 +1100,7 @@ type scriptOnlyKey struct{}
 // setupStep is machine/setupStep: a step the installer on the machine says. A machine whose
 // person pasted the installer has no set-up yet: its first report makes one. Your set-up or root
 // set-up said first, by a machine that no installer set up, makes one of those steps alone (#7155).
-func (s *Service) setupStep(ctx context.Context, host string, report wire.MachineSetupReport) error {
+func (s *Service) setupStep(ctx context.Context, host string, report wire.MachineSetupReport) error { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	if report.Step == wire.MachineSetupStepIDUser || report.Step == wire.MachineSetupStepIDRoot {
 		ctx = context.WithValue(ctx, scriptOnlyKey{}, true)
 	}
@@ -1289,7 +1289,7 @@ func (s *Service) setupWanted(ctx context.Context, host string) bool {
 	if sender == "" || sender == host {
 		return false
 	}
-	if h := s.records.Host(sender); h == nil || !wire.Has(hostCapabilities(*h), wire.CapHostMachineSetup2) {
+	if h := s.records.Host(sender); h == nil || !wire.Has(hostCapabilities(h), wire.CapHostMachineSetup2) {
 		return false
 	}
 	answer := s.router.Ask(sender, wire.CallSetupWanted.Name, wire.SetupWanted{Host: host}, setupWantedPatience)

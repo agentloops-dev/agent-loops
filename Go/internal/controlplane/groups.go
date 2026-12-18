@@ -44,7 +44,7 @@ func (s *Service) groupName(group string) string {
 	return ""
 }
 
-func groupOnWire(g records.Group) wire.Group {
+func groupOnWire(g *records.Group) wire.Group {
 	members := g.Members
 	if members == nil || g.Everyone {
 		members = []string{}
@@ -76,7 +76,7 @@ func (m *Methods) groupsMethod(ctx context.Context, method string, params json.R
 		for i := range groups {
 			g := &groups[i]
 			if admin || g.Has(user) {
-				out.Groups = append(out.Groups, groupOnWire(*g))
+				out.Groups = append(out.Groups, groupOnWire(g))
 			}
 		}
 		return out, nil
@@ -171,7 +171,7 @@ func (m *Methods) setGroup(ctx context.Context, request wire.GroupSet) (wire.Gro
 		return wire.Group{}, err
 	}
 	m.s.groupsChanged(id, false)
-	return groupOnWire(*kept), nil
+	return groupOnWire(kept), nil
 }
 
 // refuseTakenGroupName refuses a name another group than id has, in any case.

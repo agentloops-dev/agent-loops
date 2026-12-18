@@ -180,15 +180,15 @@ func TestPoolSetValidatesAndMakes(t *testing.T) {
 		{Name: " ", Provider: "do", MinReady: 1, MaxSize: 1},
 		{Name: "dev", Provider: "do", MinReady: -1, MaxSize: 1},
 	} {
-		if _, err := w.set(ctx, "alex", set); err == nil {
+		if _, err := w.set(ctx, "alex", &set); err == nil {
 			t.Fatalf("refused: %+v", set)
 		}
 	}
 	org := wire.WarmPoolScopeOrg
-	if _, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 1, Scope: &org}); err == nil {
+	if _, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 1, Scope: &org}); err == nil {
 		t.Fatal("only user is built")
 	}
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})
+	pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestPoolStopsAfterThreeFailedMakes(t *testing.T) {
 	w, f := testPools(t)
 	ctx := context.Background()
 	f.failMake = errors.New("DigitalOcean refused the size")
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})
+	pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestPoolStopsAfterThreeFailedMakes(t *testing.T) {
 	if strconv.Itoa(len(f.made)) != before {
 		t.Fatal("a stopped pool makes nothing")
 	}
-	pool, err = w.set(ctx, "alex", wire.WarmPoolSet{ID: &p.ID, Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})
+	pool, err = w.set(ctx, "alex", &wire.WarmPoolSet{ID: &p.ID, Name: "dev", Provider: "do", MinReady: 2, MaxSize: 3})
 	if err != nil || pool.State != wire.WarmPoolStateKeeping || len(f.made) != 2 {
 		t.Fatalf("a change starts it again: %v %+v", err, pool)
 	}
@@ -274,7 +274,7 @@ func TestClaimTakesOldestReadyAndReplacesIt(t *testing.T) {
 	t.Parallel()
 	w, f := testPools(t)
 	ctx := context.Background()
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4, Projects: []string{"p-dev"}})
+	pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4, Projects: []string{"p-dev"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func TestClaimBindsWithThePoolsProjects(t *testing.T) {
 	t.Parallel()
 	w, f := testPools(t)
 	ctx := context.Background()
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2,
+	pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2,
 		Projects: []string{"/Users/alex/Agents"}})
 	if err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestPoolCardHasMachinesAndClaims(t *testing.T) {
 	t.Parallel()
 	w, f := testPools(t)
 	ctx := context.Background()
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2, Projects: []string{"p-dev"}})
+	pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2, Projects: []string{"p-dev"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func TestAProviderHasTenPoolsAtMost(t *testing.T) {
 	ctx := context.Background()
 	var first wire.WarmPool
 	for i := range mostPoolsAProvider {
-		pool, err := w.set(ctx, []string{"alex", "sam"}[i%2], wire.WarmPoolSet{Name: fmt.Sprint("p", i), Provider: "do", MinReady: 0, MaxSize: 1})
+		pool, err := w.set(ctx, []string{"alex", "sam"}[i%2], &wire.WarmPoolSet{Name: fmt.Sprint("p", i), Provider: "do", MinReady: 0, MaxSize: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -391,24 +391,24 @@ func TestAProviderHasTenPoolsAtMost(t *testing.T) {
 		}
 	}
 	set := wire.WarmPoolSet{Name: "more", Provider: "do", MinReady: 0, MaxSize: 1}
-	if _, err := w.set(ctx, "alex", set); err == nil || !strings.Contains(err.Error(), "10 is the most") {
+	if _, err := w.set(ctx, "alex", &set); err == nil || !strings.Contains(err.Error(), "10 is the most") {
 		t.Fatalf("the 11th: %v", err)
 	}
 	set.ID = &first.ID
-	if _, err := w.set(ctx, "alex", set); err != nil {
+	if _, err := w.set(ctx, "alex", &set); err != nil {
 		t.Fatalf("a change of one that is there: %v", err)
 	}
 	set.Provider = "aws"
-	if _, err := w.set(ctx, "alex", set); err != nil {
+	if _, err := w.set(ctx, "alex", &set); err != nil {
 		t.Fatalf("a move to another provider: %v", err)
 	}
 	set.ID = nil
 	set.Provider = "do"
-	if _, err := w.set(ctx, "alex", set); err != nil {
+	if _, err := w.set(ctx, "alex", &set); err != nil {
 		t.Fatalf("the place it left: %v", err)
 	}
 	moved := wire.WarmPoolSet{ID: &first.ID, Name: "back", Provider: "do", MinReady: 0, MaxSize: 1}
-	if _, err := w.set(ctx, "alex", moved); err == nil {
+	if _, err := w.set(ctx, "alex", &moved); err == nil {
 		t.Fatal("a move to a full provider")
 	}
 }
@@ -420,7 +420,7 @@ func TestAPoolsRecordIsBounded(t *testing.T) {
 	w, f := testPools(t)
 	ctx := context.Background()
 	set := wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 0, MaxSize: 1, Projects: []string{strings.Repeat("x", warmPoolSetMost)}}
-	if _, err := w.set(ctx, "alex", set); err == nil || !strings.Contains(err.Error(), "32 KiB at most") {
+	if _, err := w.set(ctx, "alex", &set); err == nil || !strings.Contains(err.Error(), "32 KiB at most") {
 		t.Fatal(err)
 	}
 	if err := w.write(ctx, &storedPool{ID: "big", Name: strings.Repeat("x", warmPoolMost)}, ""); err == nil {
@@ -503,7 +503,7 @@ func TestAPoolWaitsForAReviewOfRootThenReplaces(t *testing.T) {
 	t.Parallel()
 	w, f := testPools(t)
 	ctx := context.Background()
-	pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4})
+	pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4})
 	if err != nil || len(f.made) != 2 {
 		t.Fatalf("%v %v", err, f.made)
 	}
@@ -536,7 +536,7 @@ func TestAPoolWaitsForAReviewOfRootThenReplaces(t *testing.T) {
 	}
 	// The yes: it makes again, and replaces the one it holds from before.
 	yes := true
-	q, err := w.set(ctx, "alex", wire.WarmPoolSet{ID: &pool.ID, Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4, Reviewed: &yes})
+	q, err := w.set(ctx, "alex", &wire.WarmPoolSet{ID: &pool.ID, Name: "dev", Provider: "do", MinReady: 2, MaxSize: 4, Reviewed: &yes})
 	if err != nil || q.State != wire.WarmPoolStateKeeping || q.Review != nil || len(f.made) != made+2 {
 		t.Fatalf("after the yes: %v %+v made %v", err, q, f.made)
 	}
@@ -554,7 +554,7 @@ func TestClaimRefusesPoolsWithoutPullableProjects(t *testing.T) {
 	for _, projects := range [][]string{nil, {"p-without-a-repository"}} {
 		w, f := testPools(t)
 		ctx := context.Background()
-		pool, err := w.set(ctx, "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2,
+		pool, err := w.set(ctx, "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2,
 			Projects: projects})
 		if err != nil {
 			t.Fatal(err)

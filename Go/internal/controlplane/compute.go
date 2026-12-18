@@ -273,7 +273,7 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 	return mergeComputeRows(rows)
 }
 
-func computeRow(folder string, charge wire.ChargeWork, currency string, amount float64) wire.UsageRollupRow {
+func computeRow(folder string, charge wire.ChargeWork, currency string, amount float64) wire.UsageRollupRow { //nolint:gocritic // hugeParam: its result points into its copy
 	return wire.UsageRollupRow{Folder: folder, Charge: &charge, Cost: map[string]float64{currency: amount}}
 }
 

@@ -368,7 +368,7 @@ func (s *Service) governanceDecide(ctx context.Context, actor wire.AuditActor, d
 		} else {
 			approval.User, approval.UserName = optional(r.User), optional(r.UserName)
 		}
-		if err := s.keepApproval(ctx, approval); err != nil {
+		if err := s.keepApproval(ctx, &approval); err != nil {
 			return wire.CatalogRequest{}, err
 		}
 	}
@@ -387,14 +387,14 @@ func (s *Service) governanceDecide(ctx context.Context, actor wire.AuditActor, d
 	s.auditAs(actor, method, governanceWords(r.Kind, r.Name)+" for "+r.UserName)
 	// The others of the group waiting for the same item are approved with it.
 	if d.Approve && group != "" {
-		s.approveWaiting(ctx, actor, r, group, now)
+		s.approveWaiting(ctx, actor, &r, group, now)
 	}
 	return r, nil
 }
 
 // approveWaiting approves the other requests waiting for the item from members of the
 // group just approved.
-func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, approved wire.CatalogRequest, group string, now time.Time) {
+func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, approved *wire.CatalogRequest, group string, now time.Time) {
 	all, err := s.governanceRequests(ctx, now)
 	if err != nil {
 		return
@@ -418,7 +418,7 @@ func (s *Service) approveWaiting(ctx context.Context, actor wire.AuditActor, app
 	}
 }
 
-func (s *Service) keepApproval(ctx context.Context, a wire.CatalogApproval) error {
+func (s *Service) keepApproval(ctx context.Context, a *wire.CatalogApproval) error {
 	key := governanceApprovalKey(a.Kind, a.Name, deref(a.Group), deref(a.User))
 	if there, err := s.cfg.Store.Get(ctx, key); err != nil {
 		return fail(storeUnavailable, "The approvals could not be read: %v", err)
@@ -432,7 +432,7 @@ func (s *Service) keepApproval(ctx context.Context, a wire.CatalogApproval) erro
 	if len(keys) >= governanceApprovalsMost {
 		return fail(invalidParams, "There are %d approvals already. Take back some first.", len(keys))
 	}
-	data, _ := json.Marshal(a)
+	data, _ := json.Marshal(*a)
 	if err := governanceFits(data, governanceRecordBytes, "This approval", "Give it a shorter name or source."); err != nil {
 		return err
 	}

@@ -45,7 +45,7 @@ type codeWorkspaceKey struct{}
 
 // withInstallWorkspace says which workspace a host code made under ctx is for: the one
 // machines/install names (Add as Machine…, #3871), if any.
-func withInstallWorkspace(ctx context.Context, request wire.MachineInstall) context.Context {
+func withInstallWorkspace(ctx context.Context, request wire.MachineInstall) context.Context { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	if request.Provider == nil || request.Workspace == nil || *request.Provider == "" || *request.Workspace == "" {
 		return ctx
 	}
@@ -358,7 +358,7 @@ func (m *Methods) peopleList(user string, admin bool) wire.PeopleList {
 		if !admin && p.ID != user {
 			continue
 		}
-		out.People = append(out.People, m.personRow(*p, user, clients[p.ID], machines[p.ID]))
+		out.People = append(out.People, m.personRow(p, user, clients[p.ID], machines[p.ID]))
 	}
 	return out
 }
@@ -391,7 +391,7 @@ func (m *Methods) machinesByPerson() map[string][]wire.PersonMachine {
 
 // personRow is one person's row in peopleList, as user sees it, with their clients and
 // machines.
-func (m *Methods) personRow(p records.Person, user string, clients []wire.PersonClient, machines []wire.PersonMachine) wire.PersonRow {
+func (m *Methods) personRow(p *records.Person, user string, clients []wire.PersonClient, machines []wire.PersonMachine) wire.PersonRow {
 	row := wire.PersonRow{ID: p.ID, Name: p.Name, Kind: kindOf(p), Role: wire.UserRole(p.RoleOrAdmin()),
 		SignIns: []wire.SignIn{}, Clients: clients, Machines: machines}
 	// A bot's group, caps and spend today (#1761).
@@ -465,7 +465,7 @@ func (m *Methods) peopleForViews(user string) wire.PeopleForViews {
 	out := wire.PeopleForViews{People: []wire.TeamPerson{}}
 	for i := range people {
 		p := &people[i]
-		row := wire.TeamPerson{ID: p.ID, Name: p.Name, Kind: kindOf(*p),
+		row := wire.TeamPerson{ID: p.ID, Name: p.Name, Kind: kindOf(p),
 			GithubLogin: optional(p.GitHubLogin), GitlabLogin: optional(p.GitLabLogin), LinearLogin: optional(p.LinearLogin),
 			JiraLogin: optional(p.JiraLogin), ForgejoLogin: optional(p.ForgejoLogin),
 			BitbucketLogin: optional(p.BitbucketLogin), AzureDevOpsLogin: optional(p.AzureDevOpsLogin)}
@@ -481,7 +481,7 @@ func (m *Methods) peopleForViews(user string) wire.PeopleForViews {
 	return out
 }
 
-func kindOf(p records.Person) string {
+func kindOf(p *records.Person) string {
 	if p.Kind == "" {
 		return records.KindPerson
 	}
@@ -611,7 +611,7 @@ func (m *Methods) removePreview(user string, from Caller) wire.PersonRemovePrevi
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			previews[i] = m.unpushedOn(started[i], from)
+			previews[i] = m.unpushedOn(&started[i], from)
 		}()
 	}
 	wg.Wait()
@@ -621,7 +621,7 @@ func (m *Methods) removePreview(user string, from Caller) wire.PersonRemovePrevi
 
 // unpushedOn asks a started machine for its worktrees, on a channel bound to the admin
 // who asked, and keeps those with work that is not pushed.
-func (m *Methods) unpushedOn(h records.MachineRecord, from Caller) wire.StartedMachinePreview {
+func (m *Methods) unpushedOn(h *records.MachineRecord, from Caller) wire.StartedMachinePreview {
 	state, _ := m.router.Described(h.ID)["state"].(string)
 	preview := wire.StartedMachinePreview{Host: wire.MachineRef(h.ID), Name: h.Name, State: state, Unpushed: []wire.UnpushedWork{}}
 	if s, ok := m.router.State(h.ID); !ok || !s.online() {

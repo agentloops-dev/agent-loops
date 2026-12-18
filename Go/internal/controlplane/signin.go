@@ -645,7 +645,7 @@ func (si *signIns) pairing(conn *Conn, client string, public, helloNonce []byte)
 		if !ok || !m.isRequest() {
 			return
 		}
-		if si.answerSignInLine(in, m) {
+		if si.answerSignInLine(&in, m) {
 			return
 		}
 	}
@@ -697,7 +697,7 @@ type signInLine struct {
 
 // answerSignInLine answers one request on a sign-in connection, and says true when the
 // connection is done with.
-func (si *signIns) answerSignInLine(in signInLine, m *message) bool {
+func (si *signIns) answerSignInLine(in *signInLine, m *message) bool {
 	conn := in.conn
 	switch m.Method {
 	case "signIn/providers":
@@ -732,7 +732,7 @@ func (si *signIns) answerSignInLine(in signInLine, m *message) bool {
 }
 
 // answerSignInPair answers signIn/pair: the client admitted, or the refusal, logged.
-func (si *signIns) answerSignInPair(in signInLine, m *message) {
+func (si *signIns) answerSignInPair(in *signInLine, m *message) {
 	conn := in.conn
 	p, err := require[wire.SignInPair](m.Params, "SignInPair")
 	if err == nil {
@@ -749,7 +749,7 @@ func (si *signIns) answerSignInPair(in signInLine, m *message) {
 
 // answerSignInAsk answers signIn/ask: a browser admitted by approval, or the refusal,
 // logged.
-func (si *signIns) answerSignInAsk(in signInLine, m *message) {
+func (si *signIns) answerSignInAsk(in *signInLine, m *message) {
 	conn := in.conn
 	a, err := require[wire.SignInAsk](m.Params, "SignInAsk")
 	if err == nil {
@@ -766,12 +766,12 @@ func (si *signIns) answerSignInAsk(in signInLine, m *message) {
 
 // answerSignInOrgStart answers signIn/orgStart. An org provider's flow (#1002): the
 // browser goes and comes back while this connection waits, then signIn/ticket pairs it.
-func (si *signIns) answerSignInOrgStart(in signInLine, m *message) {
+func (si *signIns) answerSignInOrgStart(in *signInLine, m *message) {
 	conn := in.conn
 	o, err := require[wire.SignInOrgStart](m.Params, "SignInOrgStart")
 	if err == nil {
 		var started wire.SignInOrgStarted
-		if started, err = si.orgStart(context.Background(), o, binding{hello: in.helloNonce, client: in.client, public: in.public}); err == nil {
+		if started, err = si.orgStart(context.Background(), o, &binding{hello: in.helloNonce, client: in.client, public: in.public}); err == nil {
 			conn.Reply(reply(m.ID, started))
 			return
 		}
@@ -781,7 +781,7 @@ func (si *signIns) answerSignInOrgStart(in signInLine, m *message) {
 
 // answerSignInTicket answers signIn/ticket: the org sign-in paired, or the refusal,
 // logged.
-func (si *signIns) answerSignInTicket(in signInLine, m *message) {
+func (si *signIns) answerSignInTicket(in *signInLine, m *message) {
 	conn := in.conn
 	t, err := require[wire.SignInTicket](m.Params, "SignInTicket")
 	if err == nil {
@@ -848,13 +848,13 @@ func (si *signIns) pair(ctx context.Context, conn *Conn, client string, public, 
 	if c.provider == signin.GitHub {
 		// A GitHub token carries no nonce, so it could have been passed on: another client of
 		// the person approves (R3).
-		return si.s.signInApprovals.wait(ctx, conn, signInAsk{client: client, public: public, name: name, kind: kind,
+		return si.s.signInApprovals.wait(ctx, conn, &signInAsk{client: client, public: public, name: name, kind: kind,
 			person: person.ID, login: c.login, provider: c.provider})
 	}
 	owner := person.ID
 	record := records.ClientRecord{ID: client, Name: name, Kind: kind, PublicKey: public, Paired: records.Now(), Owner: &owner,
 		Expires: si.s.newExpiry()}
-	if err := si.s.methods.Admit(ctx, record); err != nil {
+	if err := si.s.methods.Admit(ctx, &record); err != nil {
 		return nil, err
 	}
 	si.s.log(name + " paired (" + kind + ") by signing in with " + signin.Title(c.provider) + " as person " + owner)
@@ -885,7 +885,7 @@ func (si *signIns) ask(ctx context.Context, conn *Conn, client string, public []
 	if person != nil {
 		ask.person = person.ID
 	}
-	return si.s.signInApprovals.wait(ctx, conn, ask)
+	return si.s.signInApprovals.wait(ctx, conn, &ask)
 }
 
 // personWithAccount is the person one of whose outside sign-ins has this email or GitHub

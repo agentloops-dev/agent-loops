@@ -26,7 +26,7 @@ func lockKey(t *testing.T) *ecdsa.PrivateKey {
 }
 
 // signOnto signs body as the next entry of the lock s reads, and puts it there.
-func signOnto(t *testing.T, s *controllink.Session, signer *ecdsa.PrivateKey, body wire.LockBody) wire.LockHead {
+func signOnto(t *testing.T, s *controllink.Session, signer *ecdsa.PrivateKey, body wire.LockBody) wire.LockHead { //nolint:gocritic // hugeParam: it changes its own copy
 	t.Helper()
 	var lock wire.Lock
 	must(t, json.Unmarshal(call(t, s, "", "lock/get", nil), &lock))

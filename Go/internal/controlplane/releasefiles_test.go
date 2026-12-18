@@ -51,7 +51,7 @@ func releaseRig(t *testing.T, version string, files map[string]string, sumOf map
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	rf := newReleaseFiles(Config{Version: version, ReleaseFolder: t.TempDir(), ReleaseSource: srv.URL})
+	rf := newReleaseFiles(&Config{Version: version, ReleaseFolder: t.TempDir(), ReleaseSource: srv.URL})
 	return rf, &hits
 }
 

@@ -153,7 +153,7 @@ func TestARouteOverItsLargestIsRefused(t *testing.T) {
 		routes.Models[fmt.Sprintf("%03d%s", n, strings.Repeat("é", 190))] = strings.Repeat("語", 200)
 	}
 	p.host("BOX")
-	sealed := sealRoute(t, admin, routes, map[string]string{"apiKey": "k"}, 1)
+	sealed := sealRoute(t, admin, &routes, map[string]string{"apiKey": "k"}, 1)
 	_, err = p.s.setOrgRoute(ctx, wire.AuditActor{User: "a"}, "orgRoutes/set", routes, sealed, nil, false)
 	if err != nil {
 		t.Fatalf("the most models fit: %v", err)

@@ -69,7 +69,7 @@ func (m *Methods) secretReleaseMethod(ctx context.Context, host, method string, 
 		if err != nil {
 			return nil, err
 		}
-		key, err := m.s.releaseSecret(ctx, host, request, time.Now())
+		key, err := m.s.releaseSecret(ctx, host, &request, time.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -157,7 +157,7 @@ func (s *Service) releaseKeyRoom(ctx context.Context, sealed []byte) error {
 }
 
 // releaseSecret checks the person's signed approval and gives the key for one value's layer.
-func (s *Service) releaseSecret(ctx context.Context, host string, r wire.SecretRelease, now time.Time) ([]byte, error) {
+func (s *Service) releaseSecret(ctx context.Context, host string, r *wire.SecretRelease, now time.Time) ([]byte, error) {
 	refuse := func(why string) error {
 		s.log("refused a release for " + host + ": " + why)
 		return fail(notPermitted, "Nothing was released: %s.", why)

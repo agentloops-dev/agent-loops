@@ -130,7 +130,7 @@ type busPeer struct {
 }
 
 // checkBusEvent says what is wrong with an envelope a machine sent, if anything.
-func checkBusEvent(e wire.BusEvent) error {
+func checkBusEvent(e *wire.BusEvent) error {
 	switch {
 	case e.Specversion != "1.0":
 		return fmt.Errorf("specversion is %q, not 1.0", e.Specversion)
@@ -159,7 +159,7 @@ func checkBusEvent(e wire.BusEvent) error {
 		}
 		to[c.Machine] = true
 	}
-	body, err := json.Marshal(e)
+	body, err := json.Marshal(*e)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func checkBusEvent(e wire.BusEvent) error {
 }
 
 // busFor is e as it goes to host: with that machine's own sealed copy only, or none.
-func busFor(e wire.BusEvent, host string) wire.BusEvent {
+func busFor(e wire.BusEvent, host string) wire.BusEvent { //nolint:gocritic // hugeParam: it changes its own copy
 	sealed := e.Sealed
 	e.Sealed = nil
 	for _, c := range sealed {
@@ -194,7 +194,7 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 	}
 	for i := range p.Events {
 		e := &p.Events[i]
-		if err := checkBusEvent(*e); err != nil {
+		if err := checkBusEvent(e); err != nil {
 			return wire.BusPublished{}, fail(invalidParams, "An event: %v.", err)
 		}
 	}
@@ -203,7 +203,7 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 	out := wire.BusPublished{}
 	for i := range p.Events {
 		e := &p.Events[i]
-		isNew, err := s.busKeep(ctx, bus, *e, now)
+		isNew, err := s.busKeep(ctx, bus, e, now)
 		if err != nil {
 			return out, fail(storeUnavailable, "The bus could not be written: %v", err)
 		}
@@ -214,7 +214,7 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 			// The kept copy may have come from another poll: the machines that stand by on
 			// this one get it still (#4731). They drop one they have.
 			if e.Poll != nil {
-				s.busDeliverTo(person, host, *e, true)
+				s.busDeliverTo(person, host, e, true)
 				if s.mesh != nil {
 					s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e, PollOnly: true}))
 				}
@@ -224,7 +224,7 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 		out.Kept++
 		s.bus.kept.Add(1)
 		s.metrics.Bus("kept")
-		s.busDeliver(person, host, *e)
+		s.busDeliver(person, host, e)
 		if s.mesh != nil {
 			s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e}))
 		}
@@ -234,7 +234,7 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 
 // busKeep writes e on the bus, true when its id was not there: the id's file with a
 // create-if-absent write, then its place in the log, which no one else writes.
-func (s *Service) busKeep(ctx context.Context, bus string, e wire.BusEvent, now time.Time) (bool, error) {
+func (s *Service) busKeep(ctx context.Context, bus string, e *wire.BusEvent, now time.Time) (bool, error) {
 	hash := busIDHash(e.ID)
 	logKey := busLogKey(bus, now, hash)
 	mark, err := records.Encode(map[string]any{"id": e.ID, "log": logKey, "at": records.At(now)})
@@ -247,7 +247,7 @@ func (s *Service) busKeep(ctx context.Context, bus string, e wire.BusEvent, now 
 		}
 		return false, err
 	}
-	body, err := json.Marshal(e)
+	body, err := json.Marshal(*e)
 	if err != nil {
 		return true, err
 	}
@@ -311,7 +311,7 @@ func checkBusSubscription(sub wire.BusSubscription) error {
 
 // busMatches says whether a subscription takes an event: every field it has matches the
 // envelope.
-func busMatches(sub wire.BusSubscription, e wire.BusEvent) bool {
+func busMatches(sub wire.BusSubscription, e *wire.BusEvent) bool {
 	if sub.Provider != nil && *sub.Provider != "" && *sub.Provider != e.Provider {
 		return false
 	}
@@ -337,13 +337,13 @@ func busMatches(sub wire.BusSubscription, e wire.BusEvent) bool {
 // once, with the ones that do, or that stands by on the poll that made it (#4731), but the
 // machine that published it, which has it. A machine no longer held here loses its
 // subscriptions: it sends them again where it connects.
-func (s *Service) busDeliver(person, publisher string, e wire.BusEvent) {
+func (s *Service) busDeliver(person, publisher string, e *wire.BusEvent) {
 	s.busDeliverTo(person, publisher, e, false)
 }
 
 // busDeliverTo is busDeliver; pollOnly sends e only to the machines that stand by on its
 // poll.
-func (s *Service) busDeliverTo(person, publisher string, e wire.BusEvent, pollOnly bool) {
+func (s *Service) busDeliverTo(person, publisher string, e *wire.BusEvent, pollOnly bool) {
 	type delivery struct {
 		host string
 		subs []string
@@ -382,7 +382,7 @@ func (s *Service) busDeliverTo(person, publisher string, e wire.BusEvent, pollOn
 	}
 	s.bus.mu.Unlock()
 	for _, d := range out {
-		if s.router.Tell(d.host, wire.NotifyBusDeliver.Name, wire.BusDelivery{Event: busFor(e, d.host), Subscriptions: d.subs}) {
+		if s.router.Tell(d.host, wire.NotifyBusDeliver.Name, wire.BusDelivery{Event: busFor(*e, d.host), Subscriptions: d.subs}) {
 			s.bus.delivered.Add(1)
 			s.metrics.Bus("delivered")
 		}
@@ -392,10 +392,10 @@ func (s *Service) busDeliverTo(person, publisher string, e wire.BusEvent, pollOn
 // busFromPeer is a new event another copy took: for the machines held here.
 func (s *Service) busFromPeer(raw json.RawMessage) {
 	var p busPeer
-	if json.Unmarshal(raw, &p) != nil || p.Person == "" || checkBusEvent(p.Event) != nil {
+	if json.Unmarshal(raw, &p) != nil || p.Person == "" || checkBusEvent(&p.Event) != nil {
 		return
 	}
-	s.busDeliverTo(p.Person, "", p.Event, p.PollOnly)
+	s.busDeliverTo(p.Person, "", &p.Event, p.PollOnly)
 }
 
 // sweepBus applies the bus log's count, byte and age bounds, and deletes at most most
@@ -539,7 +539,7 @@ func (s *Service) busLog(ctx context.Context, person string, q wire.BusLogQuery)
 			return wire.BusLogPage{}, fail(storeUnavailable, "The bus log could not be read: %v", err)
 		}
 		var e wire.BusEvent
-		if obj == nil || json.Unmarshal(obj.Data, &e) != nil || !busMatches(match, e) {
+		if obj == nil || json.Unmarshal(obj.Data, &e) != nil || !busMatches(match, &e) {
 			continue
 		}
 		// The envelope only: the sealed data is each machine's to open, not the page's.

@@ -211,7 +211,7 @@ func (s *Service) reportBetween(ctx context.Context, prefix, first, end string, 
 		if json.Unmarshal(data, &stored) != nil {
 			continue
 		}
-		out = s.appendReportRows(out, stored, meta[i], projectOf[strings.ToLower(meta[i].host.ID)])
+		out = s.appendReportRows(out, stored, &meta[i], projectOf[strings.ToLower(meta[i].host.ID)])
 	}
 	sortReportRows(out)
 	return out, nil
@@ -263,7 +263,7 @@ func (s *Service) reportKeys(keys []store.Key, prefix, first, end string, keep f
 
 // appendReportRows adds to out a report row for each row of one stored object, with what its
 // key says; projects is its machine's folders' projects.
-func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w reportWanted, projects map[string]*records.Project) []wire.ReportRow {
+func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w *reportWanted, projects map[string]*records.Project) []wire.ReportRow {
 	at, person, host := w.at, w.person, w.host
 	// As the audit names them (actorFor).
 	name := s.personName(person)
@@ -405,7 +405,7 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 		if err != nil {
 			return nil, err
 		}
-		return m.s.nodesReport(ctx, request, user)
+		return m.s.nodesReport(ctx, &request, user)
 	}
 	request, err := require[wire.ReportQuery](params, "ReportQuery")
 	if err != nil {

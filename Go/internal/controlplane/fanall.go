@@ -135,7 +135,7 @@ func (m *Methods) fanAllMethod(_ context.Context, method string, params json.Raw
 
 // forgeListAll is forge/listAll: each machine's forge/issues or forge/pulls. With pages, only the
 // machines it names (of the caller's, with forge/1) are asked, each from its cursor.
-func (m *Methods) forgeListAll(request wire.ForgeListAllRequest, user string, from Caller) (wire.ForgeListAll, error) {
+func (m *Methods) forgeListAll(request wire.ForgeListAllRequest, user string, from Caller) (wire.ForgeListAll, error) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	method := wire.CallForgeIssues.Name
 	switch request.Kind {
 	case forgeKindIssues:
