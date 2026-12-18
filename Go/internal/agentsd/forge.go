@@ -853,6 +853,17 @@ func (d *Daemon) gitlabOf(ctx context.Context, method string, repo forgeRepo) (f
 	return d.forgeGitLab(root), project, folder, nil
 }
 
+func forgeEventOf(kind, actor, at, assignee, label, color string) wire.ForgeEvent {
+	event := wire.ForgeEvent{
+		Kind: wire.ForgeEventKind(kind), Actor: optional(actor),
+		At: forgeDate(at), Assignee: optional(assignee),
+	}
+	if label != "" {
+		event.Label = &wire.ForgeLabel{Name: label, Color: optional(color)}
+	}
+	return event
+}
+
 func forgeCommentOf(author, avatar, body, at, url string, bot bool) wire.ForgeComment {
 	c := wire.ForgeComment{Author: author, Avatar: optional(avatar), Body: body, At: forgeDate(at), URL: optional(url)}
 	if bot {

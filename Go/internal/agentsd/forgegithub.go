@@ -211,10 +211,7 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		out.Events = []wire.ForgeEvent{}
 		for i := range p.Events {
 			e := &p.Events[i]
-			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-			if e.Label != "" {
-				ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(e.LabelColor)}
-			}
+			ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, e.LabelColor)
 			if e.SourceRepo != "" {
 				repo := forgeRepo{"github", strings.ToLower(e.SourceRepo)}
 				ev.Source = new(map[bool]wire.LineageNode{false: repo.issue(e.SourceNumber), true: repo.pr(e.SourceNumber)}[e.SourcePR])
