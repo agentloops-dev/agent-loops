@@ -1,6 +1,7 @@
 package records
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -170,7 +171,7 @@ type personJSON struct {
 	AzureDevOpsLogin string      `json:"azureDevOpsLogin,omitempty"`
 }
 
-func (p Person) MarshalJSON() ([]byte, error) {
+func (p Person) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	return encodeKeeping(personJSON{p.ID, p.Name, p.Kind, p.Role, p.SignIns, p.Group, p.Caps, p.SCIM, p.Provisioned, p.Suspended,
 		p.RoleFrom, p.RoleByHand, p.LastNames, p.Rev, p.Removed, p.RemovedAt, p.GitHubLogin, p.GitLabLogin, p.LinearLogin,
 		p.JiraLogin, p.ForgejoLogin, p.BitbucketLogin, p.AzureDevOpsLogin}, p.Extra)
@@ -211,7 +212,7 @@ func (p *Person) IsRemoved() bool { return p.Removed != nil && *p.Removed }
 // Tombstone is the person removed at that time, with only what refuses their sign-ins
 // again (#3647): the id the audit names, the kind and role, and each sign-in's provider and
 // account. Their name, emails, logins, SCIM user and anything a newer version wrote go.
-func (p Person) Tombstone(at Stamp) Person {
+func (p Person) Tombstone(at Stamp) Person { //nolint:gocritic // hugeParam: a value receiver, so a person in a map (ChangePeople) can be tombstoned
 	yes := true
 	out := Person{ID: p.ID, Kind: p.Kind, Role: p.Role, Rev: p.Rev, Removed: &yes, RemovedAt: &at}
 	if p.RemovedAt != nil {
@@ -231,7 +232,7 @@ func (p *Person) IsTombstone() bool {
 	t := p.Tombstone(*p.RemovedAt)
 	b, _ := json.Marshal(t)
 	a, _ := json.Marshal(*p)
-	return string(a) == string(b)
+	return bytes.Equal(a, b)
 }
 
 // HasSignIn says the person signs in with that provider and account.
@@ -374,22 +375,22 @@ func (r *Records) Person(id string) *Person {
 
 // SavePerson makes a person, or changes one against the version read. One over a limit is
 // refused (PersonLimitError).
-func (r *Records) SavePerson(ctx context.Context, p Person) error {
+func (r *Records) SavePerson(ctx context.Context, p Person) error { //nolint:gocritic // hugeParam: callers keep their record; savePerson sets the revision on a copy
 	r.writing.Lock()
 	defer r.writing.Unlock()
-	return r.savePersonWithin(ctx, p)
+	return r.savePersonWithin(ctx, &p)
 }
 
-func (r *Records) savePersonWithin(ctx context.Context, p Person) error {
+func (r *Records) savePersonWithin(ctx context.Context, p *Person) error {
 	if err := r.personWithin(r.Person(p.ID), p); err != nil {
 		return err
 	}
-	return r.savePerson(ctx, p)
+	return r.savePerson(ctx, *p)
 }
 
 // savePerson writes with no limit: the local owner's record, or the control plane would not
 // start.
-func (r *Records) savePerson(ctx context.Context, p Person) error {
+func (r *Records) savePerson(ctx context.Context, p Person) error { //nolint:gocritic // hugeParam: it sets its own copy's revision
 	r.mu.Lock()
 	condition := store.Absent
 	if h, ok := r.people[p.ID]; ok {
@@ -403,7 +404,7 @@ func (r *Records) savePerson(ctx context.Context, p Person) error {
 	if err != nil {
 		return err
 	}
-	size, err := personSize(kept)
+	size, err := personSize(&kept)
 	if err != nil {
 		return err
 	}
@@ -433,8 +434,8 @@ func (r *Records) ChangePeople(ctx context.Context, change func(map[string]Perso
 	if err != nil {
 		return err
 	}
-	for _, p := range changed {
-		if err := r.savePersonWithin(ctx, p); err != nil {
+	for i := range changed {
+		if err := r.savePersonWithin(ctx, &changed[i]); err != nil {
 			return err
 		}
 	}
