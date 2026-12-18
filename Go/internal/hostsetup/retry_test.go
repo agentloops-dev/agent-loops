@@ -40,7 +40,7 @@ func TestRuntimeInstallRetriesOnlyTheDownloadThatFailed(t *testing.T) {
 		return json.Marshal(status)
 	}}
 	d.defaults()
-	must(t, installRuntimes(t.Context(), o, d, rep, func(string, ...any) {}))
+	must(t, installRuntimes(t.Context(), &o, &d, rep, func(string, ...any) {}))
 	checkSetupRetry(t, l, wire.MachineSetupStepIDRuntimes, "nodejs.org answered 503")
 	if calls != 2 {
 		t.Fatalf("install calls = %d", calls)
@@ -61,7 +61,7 @@ func TestSignInRetriesAClosedSocket(t *testing.T) {
 		}
 		return host.call(method, params)
 	}}
-	must(t, SignIn(t.Context(), o, d, rep, func(string, ...any) {}))
+	must(t, SignIn(t.Context(), &o, &d, rep, func(string, ...any) {}))
 	checkSetupRetry(t, l, wire.MachineSetupStepIDSignIn, "connection refused")
 }
 
@@ -72,7 +72,7 @@ func TestSignInPersonDeadlineKeepsInstructions(t *testing.T) {
 	must(t, err)
 	host := &smokeHost{}
 	d := Deps{Poll: time.Millisecond, KeyWait: time.Millisecond, personWait: time.Millisecond, Call: host.call}
-	if err := SignIn(t.Context(), o, d, rep, func(string, ...any) {}); err == nil ||
+	if err := SignIn(t.Context(), &o, &d, rep, func(string, ...any) {}); err == nil ||
 		!strings.Contains(err.Error(), "Waiting for you: claude") {
 		t.Fatalf("sign-in: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestSmokeRetriesModelNetworkErrorsAndStopsOnAuthErrors(t *testing.T) {
 			}}
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
-			err = Smoke(ctx, o, d, rep, func(string, ...any) {})
+			err = Smoke(ctx, &o, &d, rep, func(string, ...any) {})
 			if tc.retry {
 				must(t, err)
 				checkSetupRetry(t, l, wire.MachineSetupStepIDSmoke, tc.problem)

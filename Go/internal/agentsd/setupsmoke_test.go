@@ -71,7 +71,7 @@ func checkMachineSmoke(t *testing.T, unavailable bool, want []string) {
 		}
 		return raw, err
 	}}
-	if err := hostsetup.Smoke(t.Context(), hostsetup.Options{Home: home, Runtimes: []string{"claude", "codex"}}, deps, rep, t.Logf); err != nil {
+	if err := hostsetup.Smoke(t.Context(), &hostsetup.Options{Home: home, Runtimes: []string{"claude", "codex"}}, &deps, rep, t.Logf); err != nil {
 		t.Fatal(err)
 	}
 	picked := make([]string, 0, len(ids))
