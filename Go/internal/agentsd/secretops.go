@@ -608,7 +608,8 @@ func (d *Daemon) noteStartSecrets(agent wire.UUID, entries []sessionEntry) {
 	for _, n := range slices.Sorted(maps.Keys(d.sessionSecretValues(agent))) {
 		d.secretRead(agent, n, wire.SecretOperationUseEnv, secretSessionPlace)
 	}
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		var names []string
 		for _, m := range secretRef.FindAllStringSubmatch(string(e.raw), -1) {
 			if !slices.Contains(e.flagged, m[1]) && !slices.Contains(names, m[1]) {

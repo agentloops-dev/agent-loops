@@ -334,8 +334,8 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if !found.CanMake {
 		return "", Invalid("Nothing was made: %s can’t make machines.", found.Name)
 	}
-	for _, w := range found.Workspaces {
-		if name != "" && strings.EqualFold(w.Name, name) {
+	for i := range found.Workspaces {
+		if name != "" && strings.EqualFold(found.Workspaces[i].Name, name) {
 			return "", Invalid("Nothing was made: %s has a machine called %s already.", found.Name, name)
 		}
 	}

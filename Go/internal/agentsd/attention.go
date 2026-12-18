@@ -437,8 +437,8 @@ func (d *Daemon) needs() []wire.Need {
 	// What an agent told the person (#2805): posted as a need is, never a Needs you row.
 	notices := d.noticeNeedsLocked(c.at.Time())
 	c.found = append(c.found, notices...)
-	for _, n := range notices {
-		c.ids = append(c.ids, n.ID)
+	for i := range notices {
+		c.ids = append(c.ids, notices[i].ID)
 	}
 	// Forget the first-seen time of anything no longer outstanding.
 	live := map[string]bool{}
@@ -586,7 +586,8 @@ func (d *Daemon) attentionPending() wire.AttentionPending {
 	d.attentionMu.Lock()
 	defer d.attentionMu.Unlock()
 	out := wire.AttentionPending{Needs: d.needs(), Deliveries: []wire.AttentionDelivery{}}
-	for _, n := range out.Needs {
+	for i := range out.Needs {
+		n := &out.Needs[i]
 		if dv, ok := d.deliveries[token(n.ID)]; ok {
 			out.Deliveries = append(out.Deliveries, wire.AttentionDelivery{NeedID: n.ID, To: dv.To})
 		}
@@ -655,8 +656,8 @@ func (d *Daemon) reconsider() {
 	at := now().Time()
 	outstanding := d.needs()
 	live := map[string]bool{}
-	for _, n := range outstanding {
-		live[token(n.ID)] = true
+	for i := range outstanding {
+		live[token(outstanding[i].ID)] = true
 	}
 	r := &attentionRound{d: d, at: at, tell: d.tellControl.Load()}
 	r.dropMetLocked(live)

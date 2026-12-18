@@ -308,7 +308,8 @@ func (d *Daemon) checkCloudHosts() {
 
 func anyRunning(listed wire.AgentMachines) bool {
 	for _, p := range listed.Providers {
-		for _, w := range p.Workspaces {
+		for i := range p.Workspaces {
+			w := &p.Workspaces[i]
 			if w.State == "running" || w.HostState != nil && *w.HostState == "online" {
 				return true
 			}

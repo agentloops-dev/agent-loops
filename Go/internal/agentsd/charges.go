@@ -216,7 +216,7 @@ func (d *Daemon) initiativeCost(of wire.LineageNode) wire.LineageCostRollup {
 			continue
 		}
 		at, _ := time.Parse(time.DateOnly, day)
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // Read charge and cost from a single map lookup.
 			c := row.Charge
 			if c == nil || c.Node == nil {
 				continue

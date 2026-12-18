@@ -451,8 +451,8 @@ type sessionEntry struct {
 func (d *Daemon) sessionMCP(folder string) []sdk.McpServer {
 	entries := d.sessionEntries(folder, "")
 	out := make([]sdk.McpServer, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, e.server)
+	for i := range entries {
+		out = append(out, entries[i].server)
 	}
 	return out
 }

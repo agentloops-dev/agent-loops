@@ -100,7 +100,8 @@ func timelineSchedule(epics []timelineEpic, places int, now time.Time, incomplet
 func (e timelineEpic) started() (*wire.Date, *string) {
 	var at *wire.Date
 	var source string
-	for n, k := range e.wire.Children {
+	for n := range e.wire.Children {
+		k := &e.wire.Children[n]
 		if k.StartedAt != nil && (at == nil || *k.StartedAt < *at) {
 			at, source = k.StartedAt, e.startSources[n]
 		}

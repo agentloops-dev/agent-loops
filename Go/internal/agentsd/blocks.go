@@ -74,7 +74,8 @@ func (d *Daemon) hasEnded(a *wire.Agent) string {
 
 func agentListing(as []wire.Agent) string {
 	var each []string
-	for _, a := range as {
+	for i := range as {
+		a := &as[i]
 		each = append(each, string(a.ID)+": "+quotedTitle(a.Title))
 	}
 	return strings.Join(each, ", ")

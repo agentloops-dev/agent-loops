@@ -261,7 +261,8 @@ func (g githubForge) Releases(ctx context.Context, scope forgeScope, limit int) 
 		if err != nil {
 			return out, err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			out = append(out, forgeReleaseOf("github", repo, s.folderOf[repo], r.Tag, r.Name, r.Body, r.Draft, r.Prerelease,
 				r.CreatedAt, r.PublishedAt, r.Author, r.AuthorAvatar, r.Assets, r.URL))
 		}
@@ -295,7 +296,8 @@ func (g gitlabForge) Releases(ctx context.Context, scope forgeScope, limit int) 
 		if err != nil {
 			return out, err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			out = append(out, forgeReleaseOf("gitlab", project, s.folderOf[strings.ToLower(project)], r.Tag, r.Name, r.Body, false,
 				r.Prerelease, r.CreatedAt, r.ReleasedAt, r.Author, r.AuthorAvatar, r.Assets, r.URL))
 		}
@@ -336,7 +338,8 @@ func (g forgejoForge) Releases(ctx context.Context, scope forgeScope, limit int)
 		if err != nil {
 			return out, err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			out = append(out, forgeReleaseOf("forgejo", repo, s.folderOf[strings.ToLower(repo)], r.Tag, r.Name, r.Body, r.Draft,
 				r.Prerelease, r.CreatedAt, r.PublishedAt, r.Author, r.AuthorAvatar, r.Assets, r.URL))
 		}

@@ -191,10 +191,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 		out.Children = append(out.Children, wire.ForgeLinked{Node: jiraNode(c.Key), Title: c.Title, State: c.State, URL: optional(c.URL)})
 	}
 	for _, e := range p.Events {
-		ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-		if e.Label != "" {
-			ev.Label = &wire.ForgeLabel{Name: e.Label}
-		}
+		ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, "")
 		out.Events = append(out.Events, ev)
 	}
 	return out, nil

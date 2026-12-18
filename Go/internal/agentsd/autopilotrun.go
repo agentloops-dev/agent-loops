@@ -554,7 +554,8 @@ func (d *Daemon) autopilotRepair(folder string) {
 
 // autopilotLaneRef is the ref of the issue a lane works on, as its row names it; "" for none.
 func autopilotLaneRef(a *wire.Agent) string {
-	for _, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		if ref.Ref.Key.ItemKind == "issue" {
 			return refNode(ref.Ref).Ref
 		}

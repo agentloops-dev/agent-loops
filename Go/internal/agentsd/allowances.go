@@ -54,7 +54,8 @@ func (d *Daemon) allowancesLocked() map[string]wire.AllowanceState {
 		d.allowLow = map[string]map[string]bool{}
 		var list []storedAllowance
 		readStore(d.allowancesPath(), &list, "starting with every runtime available")
-		for _, record := range list {
+		for i := range list {
+			record := &list[i]
 			if s, ok := agedAllowance(record.AllowanceState, nowFunc()); ok {
 				d.allowances[s.CredentialKey] = s
 				d.allowLow[s.CredentialKey] = record.LowWindows

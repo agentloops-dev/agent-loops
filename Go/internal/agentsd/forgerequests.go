@@ -261,8 +261,8 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 	for _, repo := range repos {
 		for chunk := range slices.Chunk(byRepo[repo], githubmcp.BodiesMost) {
 			numbers := make([]int, len(chunk))
-			for n, it := range chunk {
-				numbers[n] = it.number
+			for n := range chunk {
+				numbers[n] = chunk[n].number
 			}
 			bodies, err := gh.Bodies(ctx, repo, numbers)
 			if err != nil {

@@ -75,8 +75,8 @@ func (d *Daemon) canCharge(a *wire.Agent) bool {
 			return false
 		}
 	}
-	for _, ref := range a.WorksOn {
-		node := refNode(ref.Ref)
+	for i := range a.WorksOn {
+		node := refNode(a.WorksOn[i].Ref)
 		if len(d.chargeIssues(node)) > 0 {
 			return false
 		}

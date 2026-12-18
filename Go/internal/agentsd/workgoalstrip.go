@@ -35,7 +35,8 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	members := map[string][]wire.LineageNode{}
 	blockers := map[wire.LineageNode][]wire.LineageNode{}
 	nodes := map[wire.LineageNode]bool{}
-	for _, goal := range goals {
+	for i := range goals {
+		goal := &goals[i]
 		for _, edge := range st.Reverse(wire.LineageNode{Kind: lineage.KindGoal, Ref: goal.Ref}) {
 			if edge.Rel != lineage.RelReferences || edge.EndedAt != nil || edge.From.Kind != lineage.KindIssue {
 				continue
@@ -233,7 +234,8 @@ func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
 				out[ref] = append(out[ref], session)
 			}
 		}
-		for _, ref := range a.WorksOn {
+		for i := range a.WorksOn {
+			ref := &a.WorksOn[i]
 			if ref.Ref.Key.ItemKind == "issue" {
 				add(refNode(ref.Ref).Ref)
 			}

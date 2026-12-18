@@ -236,8 +236,8 @@ pages:
 		if err != nil {
 			return "", err
 		}
-		for _, meeting := range page.Meetings {
-			day := meeting.StartedAt.Time().Local().Format(time.DateOnly)
+		for i := range page.Meetings {
+			day := page.Meetings[i].StartedAt.Time().Local().Format(time.DateOnly)
 			if day < date {
 				break pages
 			}

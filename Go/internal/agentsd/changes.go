@@ -987,8 +987,8 @@ const branchFilesNote = "The files stay as they are now."
 // list numbers them.
 func promptNumber(entries []wire.TranscriptEntry) int {
 	n := 0
-	for _, e := range entries {
-		if m := e.Kind.UserMessage; m != nil && (m.From == nil || *m.From == wire.PromptOriginPerson) {
+	for i := range entries {
+		if m := entries[i].Kind.UserMessage; m != nil && (m.From == nil || *m.From == wire.PromptOriginPerson) {
 			n++
 		}
 	}

@@ -90,7 +90,8 @@ func (d *Daemon) sendFolder(folder string) (wire.FolderSummary, error) {
 
 func titles(agents []wire.Agent) string {
 	var names []string
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.Title != nil && *a.Title != "" {
 			names = append(names, *a.Title)
 		} else {
@@ -162,7 +163,8 @@ func (d *Daemon) deleteFolder(folder string) error {
 	if len(working) > 0 {
 		return &Error{Code: wire.FailureDeleteRefused, Message: folderRefusal(working, "It is still working. Stop it first.")}
 	}
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.State != wire.AgentStateArchived {
 			if err := d.archive(a.ID); err != nil {
 				log.Printf("folders: could not archive %s: %v", a.ID, err)
@@ -658,7 +660,8 @@ func archiveApprovals(agents []wire.Agent) []wire.Approval {
 		return asking[i].ArchiveRequest.Requested.At < asking[j].ArchiveRequest.Requested.At
 	})
 	var out []wire.Approval
-	for _, a := range asking {
+	for i := range asking {
+		a := &asking[i]
 		title, id, at := "Untitled", a.ID, a.ArchiveRequest.Requested.At
 		if a.Title != nil {
 			title = *a.Title

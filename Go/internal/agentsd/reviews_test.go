@@ -19,7 +19,8 @@ func reviewsIn(t *testing.T, d *Daemon, c *conn, id int, repo string) []wire.Rev
 	t.Helper()
 	var listed []wire.FolderPins
 	mustUnmarshal(t, c.call(t, id, "pins/list", wire.Empty{}), &listed)
-	for _, pp := range listed {
+	for i := range listed {
+		pp := &listed[i]
 		if d.folderRepo(store.FolderPath(pp.Folder)).path == repo && len(pp.Reviews) > 0 {
 			return pp.Reviews
 		}
