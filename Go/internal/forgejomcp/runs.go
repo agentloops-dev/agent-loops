@@ -68,7 +68,7 @@ func first(s ...string) string {
 }
 
 // result is how it finished, or "" while it has not.
-func (r actionRunJSON) result() string {
+func (r *actionRunJSON) result() string {
 	if r.Status == "completed" {
 		return first(r.Conclusion, "completed")
 	}
@@ -80,12 +80,12 @@ func (r actionRunJSON) result() string {
 }
 
 // workflow is its workflow's file name: release.yml.
-func (r actionRunJSON) workflow() string {
+func (r *actionRunJSON) workflow() string {
 	p, _, _ := strings.Cut(first(r.WorkflowID, r.Path), "@")
 	return path.Base(p)
 }
 
-func (r actionRunJSON) branch() string {
+func (r *actionRunJSON) branch() string {
 	if b := first(r.HeadBranch, r.PrettyRef); b != "" {
 		return b
 	}
@@ -95,7 +95,7 @@ func (r actionRunJSON) branch() string {
 	return strings.TrimPrefix(r.Ref, "refs/heads/")
 }
 
-func (r actionRunJSON) by() *user {
+func (r *actionRunJSON) by() *user {
 	for _, u := range []*user{r.TriggerUser, r.TriggerActor, r.Actor} {
 		if u != nil && u.Login != "" {
 			return u
@@ -104,8 +104,8 @@ func (r actionRunJSON) by() *user {
 	return nil
 }
 
-func (r actionRunJSON) createdAt() string  { return first(r.Created, r.StartedAt, r.Started) }
-func (r actionRunJSON) finishedAt() string { return first(r.CompletedAt, r.Stopped) }
+func (r *actionRunJSON) createdAt() string  { return first(r.Created, r.StartedAt, r.Started) }
+func (r *actionRunJSON) finishedAt() string { return first(r.CompletedAt, r.Stopped) }
 
 // CompletedRun is an Actions run that finished, as run.completed sees it. Number is the run's
 // number (failed_log and retry_pipeline take it), Workflow its file, Result success, failure,
@@ -118,7 +118,7 @@ type CompletedRun struct {
 	Trusted                                 bool
 }
 
-func (c CompletedRun) data() map[string]any {
+func (c *CompletedRun) data() map[string]any {
 	return map[string]any{"run": map[string]any{"id": c.Number, "name": c.Name, "workflow": c.Workflow, "event": c.Event,
 		"branch": c.Branch, "headSha": c.SHA, "url": c.URL, "conclusion": c.Result, "actor": c.Actor},
 		"completedAt": c.At, "deploys": []string{}}
@@ -131,7 +131,7 @@ func (f *RealForgejo) CompletedRuns(ctx context.Context, repo, workflow, branch 
 	if t, ok := mcpevents.ParseTime(since); ok {
 		cutoff = mcpevents.TimeString(t.Add(-longestRun))
 	}
-	list := fmt.Sprintf("%s/actions/runs", repoPath(repo))
+	list := repoPath(repo) + "/actions/runs"
 	if run != 0 {
 		list += fmt.Sprintf("?run_number=%d", run)
 	}
@@ -140,7 +140,8 @@ func (f *RealForgejo) CompletedRuns(ctx context.Context, repo, workflow, branch 
 		return nil, Listed{}, err
 	}
 	var out []CompletedRun
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		at := mcpevents.Normalized(r.finishedAt())
 		if !r.finishedAs(at, workflow, branch, run, since) {
 			continue
@@ -171,12 +172,13 @@ func (f *RealForgejo) runsSince(ctx context.Context, list, cutoff string) ([]act
 			return nil, Listed{}, err
 		}
 		older := false
-		for _, r := range page.Runs {
+		for i := range page.Runs {
+			r := &page.Runs[i]
 			if cutoff != "" && r.createdAt() != "" && mcpevents.Before(r.createdAt(), cutoff) {
 				older = true
 				break
 			}
-			runs = append(runs, r)
+			runs = append(runs, *r)
 		}
 		if older || len(page.Runs) < perPage {
 			break
@@ -187,14 +189,14 @@ func (f *RealForgejo) runsSince(ctx context.Context, list, cutoff string) ([]act
 
 // finishedAs says whether r finished, at at, no earlier than since, and is the run, of the
 // workflow and on the branch asked for (each left out: any).
-func (r actionRunJSON) finishedAs(at, workflow, branch string, run int, since string) bool {
+func (r *actionRunJSON) finishedAs(at, workflow, branch string, run int, since string) bool {
 	return r.result() != "" && at != "" && !mcpevents.Before(at, since) && (run == 0 || r.number() == run) &&
 		(workflow == "" || strings.EqualFold(r.workflow(), workflow)) && (branch == "" || r.branch() == branch)
 }
 
 // completedRun is r as run.completed raises it, finished at at, trusted when a collaborator
 // with write access started it and it is not a fork's pull request's.
-func (f *RealForgejo) completedRun(ctx context.Context, repo string, r actionRunJSON, at string) (CompletedRun, error) {
+func (f *RealForgejo) completedRun(ctx context.Context, repo string, r *actionRunJSON, at string) (CompletedRun, error) {
 	u := r.by()
 	trusted := false
 	if !r.IsForkPR {
