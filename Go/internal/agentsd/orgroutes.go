@@ -263,13 +263,14 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 	again := false
 	next := map[string]heldRoute{}
 	waiting := map[string]wire.DeliveredRoute{}
-	for _, r := range delivery.Routes {
-		if d.settleDeliveredRouteLocked(id, held, r, delivery.At, next, waiting) {
+	for i := range delivery.Routes {
+		r := &delivery.Routes[i]
+		if d.settleDeliveredRouteLocked(id, held, *r, delivery.At, next, waiting) {
 			again = true
 		}
 	}
 	var gone []heldRoute
-	for routeID, h := range held {
+	for routeID, h := range held { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, ok := next[routeID]; !ok {
 			gone = append(gone, h)
 			os.Remove(filepath.Join(d.orgRoutesDir(), routeID+".json"))
@@ -277,8 +278,9 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 	}
 	d.orgRoutesHeld, d.orgRoutesWaiting = next, waiting
 	applied := wire.OrgRoutesApplied{Routes: []wire.OrgRouteVersion{}}
-	for _, h := range next {
-		applied.Routes = append(applied.Routes, wire.OrgRouteVersion{ID: h.route.ID, Version: h.route.Version})
+	for id := range next {
+		route := next[id].route
+		applied.Routes = append(applied.Routes, wire.OrgRouteVersion{ID: route.ID, Version: route.Version})
 	}
 	d.orgRouteMu.Unlock()
 	sort.Slice(applied.Routes, func(i, j int) bool { return applied.Routes[i].ID < applied.Routes[j].ID })
@@ -365,10 +367,13 @@ func (d *Daemon) keepOrgRoute(r wire.DeliveredRoute) error {
 // here, with a line in its chat; the session is kept (FR-018, US4).
 func (d *Daemon) stopRemovedOrgSessions(gone []heldRoute) {
 	names := map[string]string{}
-	for _, h := range gone {
+	for i := range gone {
+		h := &gone[i]
 		names[h.route.ID] = h.route.Name
 	}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		route := orgRouteOf(a.AccountID)
 		if route == "" || !holdsRuntime(a.State) {
 			continue
@@ -410,6 +415,8 @@ func routeServes(r wire.DeliveredRoute, runtimeID string) bool {
 	switch r.Kind {
 	case wire.OrgRouteKindKey, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL:
 		return r.Vendor != nil && slices.Contains(orgRouteVendors[runtimeID], *r.Vendor)
+	case wire.OrgRouteKindBedrock, wire.OrgRouteKindVertex:
+		// Nothing to do for these.
 	}
 	return true
 }
@@ -432,7 +439,7 @@ func (d *Daemon) orgAccounts() []wire.AccountProfile {
 	d.orgRouteMu.Lock()
 	held := d.orgRoutesLocked()
 	var out []wire.AccountProfile
-	for _, h := range held {
+	for _, h := range held { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		for _, runtimeID := range h.route.Runtimes {
 			if routeServes(h.route, runtimeID) {
 				out = append(out, orgAccountFor(h, runtimeID))
@@ -574,7 +581,7 @@ func (d *Daemon) defaultAccount(runtimeID string) *wire.AccountProfile {
 			return account
 		}
 	}
-	for _, a := range d.orgAccounts() {
+	for _, a := range d.orgAccounts() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		route, ok := d.heldOrgRoute(accountRoute(&a))
 		if a.RuntimeID == runtimeID && ok && slices.Contains(route.DefaultFor, runtimeID) && reachRefusal(p, runtimeID, &a, nil) == nil {
 			return &a
@@ -582,7 +589,7 @@ func (d *Daemon) defaultAccount(runtimeID string) *wire.AccountProfile {
 	}
 	// The own sign-in, or under "the org path only" any org account there is.
 	if reachRefusal(p, runtimeID, nil, nil) != nil {
-		for _, a := range d.orgAccounts() {
+		for _, a := range d.orgAccounts() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			if a.RuntimeID == runtimeID && reachRefusal(p, runtimeID, &a, nil) == nil {
 				return &a
 			}
@@ -659,7 +666,7 @@ func reachRefusal(p *wire.OrgPolicy, runtimeID string, account *wire.AccountProf
 // name, when there is one here (contract "Errors").
 func (d *Daemon) reachWordsFor(runtimeID string) *string {
 	p := d.orgPolicy()
-	for _, a := range d.orgAccounts() {
+	for _, a := range d.orgAccounts() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.RuntimeID == runtimeID && reachRefusal(p, runtimeID, &a, nil) == nil {
 			s := "Your organisation requires " + runtimeName(runtimeID) + " to use " + a.Name + "."
 			return &s
@@ -689,7 +696,7 @@ func (d *Daemon) waitingRouteFor(runtimeID string) string {
 	defer d.orgRouteMu.Unlock()
 	d.orgRoutesLocked()
 	var names []string
-	for _, r := range d.orgRoutesWaiting {
+	for _, r := range d.orgRoutesWaiting { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if routeServes(r, runtimeID) {
 			names = append(names, r.Name)
 		}
@@ -738,7 +745,8 @@ func withoutRuntimeVariables(env []string) []string {
 func (d *Daemon) markAccounts(list []wire.AccountProfile) []wire.AccountProfile {
 	p := d.orgPolicy()
 	defaults := map[string]string{}
-	for _, a := range list {
+	for i := range list {
+		a := &list[i]
 		if _, ok := defaults[a.RuntimeID]; !ok {
 			defaults[a.RuntimeID] = ""
 			if def := d.defaultAccount(a.RuntimeID); def != nil {

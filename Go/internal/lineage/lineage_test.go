@@ -1,7 +1,6 @@
 package lineage
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,7 +98,7 @@ func TestReadAgain(t *testing.T) {
 	f := openAt(t, path, t0)
 	link(t, f, session("a"), issue("1"), RelWorksOn, t0)
 	link(t, f, session("a"), pr("2"), RelOpens, t0.Add(time.Minute))
-	end(t, f, wire.LineageEndRequest{From: session("a"), To: issue("1"), Rel: RelWorksOn}, t0.Add(time.Hour))
+	end(t, f, &wire.LineageEndRequest{From: session("a"), To: issue("1"), Rel: RelWorksOn}, t0.Add(time.Hour))
 	want := f.Walk(session("a"), 1)
 	f.Close()
 
@@ -165,7 +164,7 @@ func TestEndedLinksGoAfterKeepEnded(t *testing.T) {
 	f := openAt(t, path, t0)
 	link(t, f, session("a"), issue("1"), RelWorksOn, t0)
 	link(t, f, session("b"), issue("1"), RelWorksOn, t0)
-	end(t, f, wire.LineageEndRequest{From: session("a"), To: issue("1"), Rel: RelWorksOn}, t0)
+	end(t, f, &wire.LineageEndRequest{From: session("a"), To: issue("1"), Rel: RelWorksOn}, t0)
 	f.Close()
 	later := openAt(t, path, t0.Add(KeepEnded+time.Hour))
 	got := later.Links(issue("1")).Links
@@ -206,7 +205,7 @@ func TestPruneDropsEndedLinksWhileOpen(t *testing.T) {
 	t.Cleanup(func() { f.Close() })
 	link(t, f, session("a"), issue("1"), RelWorksOn, t0)
 	link(t, f, session("b"), issue("1"), RelWorksOn, t0)
-	end(t, f, wire.LineageEndRequest{From: session("a"), To: issue("1"), Rel: RelWorksOn}, t0)
+	end(t, f, &wire.LineageEndRequest{From: session("a"), To: issue("1"), Rel: RelWorksOn}, t0)
 	if n := f.Prune(); n != 0 {
 		t.Fatalf("pruned %d before KeepEnded", n)
 	}
@@ -229,9 +228,9 @@ func TestTheStoreIsBounded(t *testing.T) {
 	f := openAt(t, path, t0)
 	ended := wire.LineageEndRequest{From: session("old"), To: issue("1"), Rel: RelWorksOn}
 	link(t, f, ended.From, ended.To, ended.Rel, t0)
-	end(t, f, ended, t0)
+	end(t, f, &ended, t0)
 	for i := range MostLinks + rewriteMargin {
-		link(t, f, session(fmt.Sprint(i)), pr("2"), RelOpens, t0)
+		link(t, f, session(strconv.Itoa(i)), pr("2"), RelOpens, t0)
 	}
 	f.mu.Lock()
 	n, lines := len(f.links), f.appended
@@ -376,9 +375,9 @@ func must(t testing.TB, err error) {
 }
 
 // end ends a link, and fails the test when it cannot.
-func end(t testing.TB, f *Files, r wire.LineageEndRequest, at time.Time) {
+func end(t testing.TB, f *Files, r *wire.LineageEndRequest, at time.Time) {
 	t.Helper()
-	if _, err := f.End(r, at); err != nil {
+	if _, err := f.End(*r, at); err != nil {
 		t.Fatal(err)
 	}
 }

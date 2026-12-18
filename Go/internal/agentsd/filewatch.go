@@ -141,7 +141,7 @@ func (d *Daemon) fileGlobs(folder string) []string {
 			}
 		}
 	}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if w := a.EventWait; w != nil && w.Ending == nil && folderPath(&a) == folder {
 			for _, p := range waitPatterns(w) {
 				add(p)
@@ -230,7 +230,9 @@ func (d *Daemon) kickFileWatches() {
 		d.fileMu.Lock()
 		d.fileKicked = false
 		d.fileMu.Unlock()
-		for _, p := range d.folders(false) {
+		list := d.folders(false)
+		for i := range list {
+			p := &list[i]
 			if p.Folder.ArchivedAt == nil {
 				d.followFileGlobs(store.FolderPath(p.Folder.Folder))
 			}

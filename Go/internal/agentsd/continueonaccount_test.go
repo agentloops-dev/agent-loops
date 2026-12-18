@@ -163,8 +163,8 @@ func TestMoveRuntimeFilesCodexKeepsItsDayFolder(t *testing.T) {
 // noteSaid is whether the chat has a runtime note with text.
 func noteSaid(d *Daemon, id wire.UUID, text string) bool {
 	entries, _, _ := d.Store.Transcript(id, 0)
-	for _, e := range entries {
-		if n := e.Kind.RuntimeNote; n != nil && n.Value == text {
+	for i := range entries {
+		if n := entries[i].Kind.RuntimeNote; n != nil && n.Value == text {
 			return true
 		}
 	}

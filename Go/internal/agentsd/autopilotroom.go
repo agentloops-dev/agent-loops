@@ -113,7 +113,8 @@ func autopilotBudgetOf(nodes []wire.LineageCostNode, epic wire.LineageNode) (wir
 	}
 	b := wire.AutopilotBudget{Currency: o.Currency, Spent: o.Spent, Estimate: o.Estimate, PauseAt: autopilotOverAt}
 	seconds := lineage.Rollup(nodes, epic).Total.WorkingSeconds
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		if n.Node.Kind == lineage.KindIssue && n.Parent != nil && *n.Parent == epic.Ref && n.Node != epic {
 			seconds += lineage.Rollup(nodes, n.Node).Total.WorkingSeconds
 		}

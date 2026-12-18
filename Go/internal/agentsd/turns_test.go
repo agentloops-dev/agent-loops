@@ -971,7 +971,7 @@ func TestATurnWithACard(t *testing.T) {
 	// The record's last line follows the agent/changed that says it ended.
 	waitFor(t, "the ending recorded", func() bool { k := kinds(d, id); return len(k) > 0 && k[len(k)-1] == "stateChanged" })
 	entries, _, _ := d.Store.Transcript(id, 0)
-	var kinds []string
+	kinds := make([]string, 0, len(entries))
 	for _, e := range entries {
 		b, _ := json.Marshal(e.Kind)
 		var k map[string]any

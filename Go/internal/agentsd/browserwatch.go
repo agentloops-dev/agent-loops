@@ -637,7 +637,7 @@ func (d *Daemon) browserChanged(running bool, endpoint string) {
 			d.followBrowserTabs(now)
 		}
 		w.mu.Lock()
-		var agents []wire.UUID
+		agents := make([]wire.UUID, 0, len(w.screens))
 		for agent := range w.screens {
 			agents = append(agents, agent)
 		}

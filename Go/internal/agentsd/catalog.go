@@ -160,7 +160,7 @@ func (d *Daemon) catalogSearch(ctx context.Context, r wire.CatalogSearchRequest)
 	}
 	var results []wire.CatalogResult
 	var err error
-	switch m.Format {
+	switch m.Format { //nolint:exhaustive // the default takes the other values
 	case wire.MarketplaceFormatGithubSkills:
 		owner, repo, ok := skillcatalog.GitHubSource(m.URL)
 		if !ok {

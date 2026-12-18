@@ -237,7 +237,7 @@ func (d *Daemon) askConnectors(ctx context.Context, cs []docsConnector, words st
 	out := make([]connectorAnswer, len(cs))
 	var wg sync.WaitGroup
 	asked := 0
-	for i, c := range cs {
+	for i, c := range cs { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		out[i].source = c.source()
 		if !c.mapped {
 			continue
@@ -402,9 +402,10 @@ func folderSource(f string) wire.DocsSource {
 }
 
 func connectorOf(cs []docsConnector, id string) docsConnector {
-	for _, c := range cs {
+	for i := range cs {
+		c := &cs[i]
 		if "mcp:"+c.name == id {
-			return c
+			return *c
 		}
 	}
 	return docsConnector{}
@@ -718,9 +719,10 @@ func connectorFor(cs []docsConnector, ref string) (docsConnector, string, bool) 
 		if !ok || id == "" {
 			return docsConnector{}, "", false
 		}
-		for _, c := range cs {
+		for i := range cs {
+			c := &cs[i]
 			if c.name == name {
-				return c, id, true
+				return *c, id, true
 			}
 		}
 	case "confluence", "notion", "gdrive":
@@ -732,12 +734,13 @@ func connectorFor(cs []docsConnector, ref string) (docsConnector, string, bool) 
 		}
 		// The first mapped connector of the kind, else the first of it.
 		var first *docsConnector
-		for i, c := range cs {
+		for i := range cs {
+			c := &cs[i]
 			if c.scheme != scheme {
 				continue
 			}
 			if c.mapped {
-				return c, id, true
+				return *c, id, true
 			}
 			if first == nil {
 				first = &cs[i]

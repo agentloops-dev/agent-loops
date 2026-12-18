@@ -143,6 +143,8 @@ func (f forge) name() string {
 		return "Bitbucket"
 	case wire.ConnectionProviderAzuredevops:
 		return "Azure DevOps"
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return "GitHub"
 }
@@ -172,6 +174,8 @@ func (f forge) thing(kind wire.ConnectorSlotKind) string {
 		return forgejoSlotThing[kind]
 	case wire.ConnectionProviderAzuredevops:
 		return azureDevOpsSlotThing[kind]
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return slotThing[kind]
 }
@@ -187,6 +191,8 @@ func (f forge) ours() string {
 		return "agents/bitbucket"
 	case wire.ConnectionProviderAzuredevops:
 		return "agents/azuredevops"
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return "agents/github"
 }
@@ -636,6 +642,8 @@ func (d *Daemon) connectionFor(f forge) (connections.Connection, bool) {
 			return connections.Connection{}, false
 		}
 		return c, true
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return d.githubConnection()
 }
@@ -667,7 +675,7 @@ func (d *Daemon) slotSources(folder string, own forge, conn connections.Connecti
 func (d *Daemon) atConnectedRoot(f forge) forge {
 	var c connections.Connection
 	var ok bool
-	switch f.provider {
+	switch f.provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderGitlab:
 		c, ok = d.gitlabConnection()
 	case wire.ConnectionProviderForgejo:
@@ -827,7 +835,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 	usable := connected && conn.Usable(time.Now())
 	sources := d.slotSources(folder, f, conn, connected, skipped)
 	readable := false
-	for kind, src := range sources {
+	for kind, src := range sources { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		readable = readable || (src.usable && src.f.repo != "" && !skipped[kind])
 	}
 	docsMaps := d.docsMaps(folder)
@@ -879,10 +887,11 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 			out.ProjectName = &tools.Name
 		}
 	}
-	out.Slots = append(out.Slots, docsSlot(rec.Slots[wire.ConnectorSlotKindDocs], skipped[wire.ConnectorSlotKindDocs], docsNames, docsWords, docsMaps))
-	out.Slots = append(out.Slots, messagingSlot(rec.Slots[wire.ConnectorSlotKindMessaging], skipped[wire.ConnectorSlotKindMessaging], messaging))
-	out.Slots = append(out.Slots, wire.ConnectorSlot{Slot: wire.ConnectorSlotKindWorkspace,
-		Choice: slotChoice[wire.ConnectorSlotKindWorkspace], State: wire.ConnectorSlotStateRead})
+	out.Slots = append(out.Slots,
+		docsSlot(rec.Slots[wire.ConnectorSlotKindDocs], skipped[wire.ConnectorSlotKindDocs], docsNames, docsWords, docsMaps),
+		messagingSlot(rec.Slots[wire.ConnectorSlotKindMessaging], skipped[wire.ConnectorSlotKindMessaging], messaging),
+		wire.ConnectorSlot{Slot: wire.ConnectorSlotKindWorkspace,
+			Choice: slotChoice[wire.ConnectorSlotKindWorkspace], State: wire.ConnectorSlotStateRead})
 	out.Done = connectorSlotsDone(out.Slots)
 	out.Events = d.setupEvents(ctx, f, folder, rec, out.Slots, reading != wire.ConnectorSetupReadingStored)
 	if reading != wire.ConnectorSetupReadingStored {
@@ -917,7 +926,8 @@ func connectorSetupHead(folder string, f *forge, conn connections.Connection, co
 // connectorSlotsDone is how many of the slots are read or skipped.
 func connectorSlotsDone(slots []wire.ConnectorSlot) int64 {
 	var done int64
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		if s.State == wire.ConnectorSlotStateRead || s.State == wire.ConnectorSlotStateSkipped {
 			done++
 		}
@@ -936,7 +946,7 @@ func setupSlotDue(reading wire.ConnectorSetupReading, rec *slotRecord, changed f
 
 // connectorSetupForgeSlots is the forge's slots of a connector setup, in their order.
 func connectorSetupForgeSlots(sources map[wire.ConnectorSlotKind]slotSource, skipped map[wire.ConnectorSlotKind]bool, rec *setupRecord) []wire.ConnectorSlot {
-	var slots []wire.ConnectorSlot
+	slots := make([]wire.ConnectorSlot, 0, len(forgeSlots))
 	for _, s := range forgeSlots {
 		src := sources[s]
 		slot := forgeSlot(src.f, s, src.usable, skipped[s], rec.readOf(s, src.f))
@@ -963,7 +973,8 @@ func (d *Daemon) nameBoardsProject(folder string, tasks slotSource, rec *setupRe
 		return
 	}
 	read := false
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		read = read || (s.Slot == wire.ConnectorSlotKindTasks && s.State == wire.ConnectorSlotStateRead)
 	}
 	org, rest, _ := strings.Cut(tasks.f.repo, "/")
@@ -1030,7 +1041,7 @@ func (d *Daemon) readSetup(ctx context.Context, own forge, ownUsable bool, ownTo
 	}
 	answers := make(chan answer, len(sources))
 	n := 0
-	for slot, src := range sources {
+	for slot, src := range sources { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		if skipped[slot] || !src.usable || src.f.repo == "" {
 			continue
 		}
@@ -1108,6 +1119,8 @@ func (d *Daemon) slotReader(f forge, conn connections.Connection, slot wire.Conn
 			wire.ConnectorSlotKindTasks: fromAzureDevOps(ado.NewestItem), wire.ConnectorSlotKindCodeReview: fromAzureDevOps(ado.NewestPull),
 			wire.ConnectorSlotKindCi: fromAzureDevOps(ado.LastChecks),
 		}[slot]
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	gh := d.setupReader(token)
 	return map[wire.ConnectorSlotKind]slotRead{
@@ -1293,7 +1306,8 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 	ev := wire.ConnectorEvents{State: wire.ConnectorEventsStateOff, Names: ours.Declares.Events, Workflows: []wire.ConnectorWorkflow{}}
 	server, taken := d.ourServerFor(folder, ours)
 	reads := false
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		reads = reads || (s.Slot != wire.ConnectorSlotKindWorkspace && s.Slot != wire.ConnectorSlotKindDocs &&
 			s.Slot != wire.ConnectorSlotKindMessaging && s.State == wire.ConnectorSlotStateRead)
 	}
@@ -1334,7 +1348,9 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 	if server != "" {
 		ev.Server = &server
 	}
-	for _, w := range d.workflowSummaries(folder) {
+	list := d.workflowSummaries(folder)
+	for i := range list {
+		w := &list[i]
 		if w.IsArchived || !hearsAny(w.Workflow, server, ev.Names) {
 			continue
 		}

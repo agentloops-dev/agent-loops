@@ -366,8 +366,9 @@ func toolNames(t *testing.T, s *Server) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
-	for _, tool := range result.(map[string]any)["tools"].([]any) {
+	tools := result.(map[string]any)["tools"].([]any)
+	names := make([]string, 0, len(tools))
+	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
 	return names
@@ -611,7 +612,7 @@ func (m *made) remove(name string) {
 func (m *made) list(sep string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var lines []string
+	lines := make([]string, 0, len(m.names))
 	for _, n := range m.names {
 		lines = append(lines, n+sep+n+sep+"off")
 	}

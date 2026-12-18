@@ -101,7 +101,9 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 			d.refreshOwnedDocuments(ctx, root)
 		}
 	}
-	for _, agent := range d.Store.LiveAgents() {
+	items := d.Store.LiveAgents()
+	for i := range items {
+		agent := &items[i]
 		if agent.Worktree != nil {
 			folder := store.FolderPath(agent.Worktree.Folder)
 			if _, ok := roots[folder]; ok {
@@ -112,10 +114,12 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 	d.sweepSessionDocuments()
 	active := make(map[string]bool)
 	for root, folder := range roots {
-		for _, doc := range d.boundDocuments(folder, root) {
+		list := d.boundDocuments(folder, root)
+		for i := range list {
+			doc := &list[i]
 			key := doc.key()
 			active[key] = true
-			if err := d.settleDocument(ctx, doc); err != nil {
+			if err := d.settleDocument(ctx, *doc); err != nil {
 				log.Printf("artifacts: %s: %v", doc.ask.ID, err)
 			}
 		}
@@ -456,7 +460,8 @@ func (d *Daemon) askDocument(ctx context.Context, ask wire.ArtifactDocumentAsk) 
 	if err != nil {
 		return state, err
 	}
-	return state, json.Unmarshal(raw, &state)
+	err = json.Unmarshal(raw, &state)
+	return state, err
 }
 
 func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) error {
@@ -472,7 +477,8 @@ func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) 
 		return err
 	}
 	defer root.Close()
-	for _, doc := range docs {
+	for i := range docs {
+		doc := &docs[i]
 		if changed != "" && filepath.Join(directory, doc.ask.Path) != changed {
 			continue
 		}
@@ -481,7 +487,7 @@ func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) 
 			return err
 		}
 		if initialized {
-			if err := d.queueDocument(root, doc, cursor, "checkpoint", author); err != nil {
+			if err := d.queueDocument(root, *doc, cursor, "checkpoint", author); err != nil {
 				return err
 			}
 		}
@@ -543,7 +549,9 @@ func (l *live) checkpointDocumentTool(call wire.ToolCall) {
 func (d *Daemon) documentFilesChanged(folder string, paths []string) {
 	d.documents.Lock()
 	defer d.documents.Unlock()
-	for _, doc := range d.boundDocuments(folder, folder) {
+	list := d.boundDocuments(folder, folder)
+	for i := range list {
+		doc := &list[i]
 		path := filepath.Join(folder, doc.ask.Path)
 		for _, changed := range paths {
 			if changed == path || inside(changed, path) {

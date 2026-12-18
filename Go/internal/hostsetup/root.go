@@ -90,7 +90,7 @@ var errRootFailed = errors.New("root set-up failed")
 // rootSetup is the Root set-up step. With no root.sh in folder it says nothing: no step. It
 // makes RootReadyFile, waits for root.exit (its last line of root.log as it runs), then for the
 // host to be running again after a restart of the user's manager, and says how it ended.
-func rootSetup(ctx context.Context, d Deps, l Layout, rep *Reporter) error {
+func rootSetup(ctx context.Context, d *Deps, l Layout, rep *Reporter) error {
 	folder := d.RootFolder
 	script, err := os.Stat(filepath.Join(folder, "root.sh"))
 	if err != nil {
@@ -165,10 +165,11 @@ func RootLog(folder string, most int64) (string, bool) {
 // RootAgain is the Root set-up step alone, read again inside the host (#7159): Check, after the
 // person ran the copied root command on a machine whose other steps are done. root is the host's
 // root. With no root.sh in d.RootFolder it says nothing.
-func RootAgain(ctx context.Context, d Deps, root string) error {
+func RootAgain(ctx context.Context, deps *Deps, root string) error {
+	d := *deps // RootAgain fills it in for itself.
 	d.defaults()
 	if d.Running == nil {
 		d.Running = func(string) bool { return true }
 	}
-	return rootSetup(ctx, d, Layout{Root: root}, moreReports(ctx, root))
+	return rootSetup(ctx, &d, Layout{Root: root}, moreReports(ctx, root))
 }

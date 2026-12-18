@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func TestApprovalsAreRefusedPastTheirLimits(t *testing.T) {
 
 	m := map[string]string{}
 	for i := range approvalsMost {
-		must(t, keepApproval(m, nil, "", fmt.Sprint(i), "x"))
+		must(t, keepApproval(m, nil, "", strconv.Itoa(i), "x"))
 	}
 	if err := keepApproval(m, nil, "", "more", "x"); err == nil || len(m) != approvalsMost {
 		t.Fatalf("%v, %d answers", err, len(m))
@@ -165,7 +166,7 @@ func TestAddedAccountsHaveALimit(t *testing.T) {
 	d.accountMu.Lock()
 	d.profilesLocked()
 	for i := range accountsMost {
-		d.profiles = append(d.profiles, wire.AccountProfile{ID: fmt.Sprint(i), RuntimeID: "claude", Name: fmt.Sprint("n", i)})
+		d.profiles = append(d.profiles, wire.AccountProfile{ID: strconv.Itoa(i), RuntimeID: "claude", Name: fmt.Sprint("n", i)})
 	}
 	d.accountMu.Unlock()
 	if _, err := d.addAccount(wire.AddAccountRequest{RuntimeID: "claude", Name: "one more"}); err == nil || !strings.Contains(err.Error(), "Remove one first") {

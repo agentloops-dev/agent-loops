@@ -513,7 +513,7 @@ func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UU
 	late.send(1, k.pending, map[string]any{})
 	read := late.wait(t, "the pending read", func(h cardLine) bool { return h.id == "1" })
 	if !strings.Contains(string(read.params), string(card)) {
-		var got []json.RawMessage
+		got := make([]json.RawMessage, 0, len(late.got))
 		late.mu.Lock()
 		for _, h := range late.got {
 			got = append(got, h.params)
@@ -526,7 +526,8 @@ func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UU
 		t.Fatal(err)
 	}
 	needs := 0
-	for _, n := range pending.Needs {
+	for i := range pending.Needs {
+		n := &pending.Needs[i]
 		if n.Kind == k.need && n.AgentID != nil && *n.AgentID == agent {
 			needs++
 		}
@@ -550,8 +551,8 @@ func (k cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent,
 	waitFor(t, "the turn's end", func() bool { return d.Store.Agent(agent).State == wire.AgentStateFinished })
 	entries, _, _ := d.Store.Transcript(agent, 0)
 	answers := 0
-	for _, e := range entries {
-		if k.answered(e.Kind) {
+	for i := range entries {
+		if k.answered(entries[i].Kind) {
 			answers++
 		}
 	}

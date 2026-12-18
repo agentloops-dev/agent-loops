@@ -8,7 +8,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func (s *Service) machineEnvironment(machine records.MachineRecord) wire.MachineEnvironment {
+func (s *Service) machineEnvironment(machine *records.MachineRecord) wire.MachineEnvironment {
 	if machine.Group != nil {
 		group, err := s.machineGroups.Get(context.Background(), *machine.Group)
 		if err == nil && group != nil && group.Owner == s.ownerOf(machine.ID) {
@@ -24,7 +24,7 @@ func (s *Service) sendMachineEnvironment(host string) {
 		return
 	}
 	s.router.Tell(host, wire.NotifyMachineEnvironment.Name, wire.MachineHelloAnswer{
-		Environment: new(s.machineEnvironment(*machine)),
+		Environment: new(s.machineEnvironment(machine)),
 	})
 }
 
@@ -35,7 +35,9 @@ func (s *Service) confirmGroupEnvironment(ctx context.Context, group string, con
 		return nil
 	}
 	var running int64
-	for _, machine := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		machine := &hosts[i]
 		if deref(machine.Group) == group {
 			if copy := s.copies.current(ctx, machine.ID); copy != nil && copy.Agents != nil {
 				running += runningInList(copy.Agents)
@@ -56,7 +58,9 @@ func (s *Service) updateMachineGroupEnvironment(ctx context.Context, group strin
 	if err != nil {
 		record = nil
 	}
-	for _, machine := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		machine := &hosts[i]
 		if deref(machine.Group) != group {
 			continue
 		}

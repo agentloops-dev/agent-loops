@@ -64,7 +64,7 @@ func meetingError(err error) error {
 	if !errors.As(err, &e) {
 		return err
 	}
-	switch e.Kind {
+	switch e.Kind { //nolint:exhaustive // the default takes the other values
 	case store.MeetingChanged:
 		return &Error{Code: wire.FailureChangedElsewhere, Message: e.Message}
 	case store.MeetingPersonEdited:
@@ -236,8 +236,8 @@ pages:
 		if err != nil {
 			return "", err
 		}
-		for _, meeting := range page.Meetings {
-			day := meeting.StartedAt.Time().Local().Format(time.DateOnly)
+		for i := range page.Meetings {
+			day := page.Meetings[i].StartedAt.Time().Local().Format(time.DateOnly)
 			if day < date {
 				break pages
 			}

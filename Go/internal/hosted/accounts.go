@@ -95,7 +95,7 @@ func gitHubSignIn(id int64, login string) SignIn {
 
 // who is the sign-in in a key: a GitHub user's id alone, as before #3386, so their
 // records are where they were; <provider>/<subject> for the others.
-func (si SignIn) who() string {
+func (si *SignIn) who() string {
 	if si.Provider == signin.GitHub {
 		return si.Subject
 	}
@@ -106,7 +106,7 @@ func (si SignIn) who() string {
 func (si SignIn) String() string { return si.Provider + ":" + si.Subject }
 
 // Shown is the sign-in as the account page says it: "GitHub as ana", or "Apple".
-func (si SignIn) Shown() string {
+func (si SignIn) Shown() string { //nolint:gocritic // the account page's template calls it on a SignIn value
 	if si.Login != "" {
 		return signin.Title(si.Provider) + " as " + si.Login
 	}
@@ -116,7 +116,7 @@ func (si SignIn) Shown() string {
 // valid says a sign-in can be a key: a provider this service knows, and a subject of
 // letters, digits, dots, hyphens and underscores (Apple's is 000123.abc….0123; GitHub's
 // is digits).
-func (si SignIn) valid() bool {
+func (si *SignIn) valid() bool {
 	if si.Provider != signin.Apple && si.Provider != signin.Google && si.Provider != signin.GitHub {
 		return false
 	}
@@ -165,7 +165,7 @@ const (
 func accountKey(id string) string { return accountsFolder + id + ".json" }
 // signInKey is a sign-in's link to its account: hosted/v1/github/<id>.json for a GitHub
 // user, as before #3386.
-func signInKey(si SignIn) string {
+func signInKey(si *SignIn) string {
 	return hostedPrefix + "v1/" + si.Provider + "/" + si.Subject + ".json"
 }
 func emailKey(mark string) string { return emailsFolder + mark + ".json" }
@@ -174,7 +174,7 @@ func accountStore(st store.Store, id string) *store.Prefixed {
 }
 
 // bySignIn is the account a sign-in signed up with, or nil.
-func (a *accounts) bySignIn(ctx context.Context, user SignIn) (*Account, error) {
+func (a *accounts) bySignIn(ctx context.Context, user *SignIn) (*Account, error) {
 	if !user.valid() {
 		return nil, nil
 	}
@@ -225,7 +225,7 @@ func (a *accounts) get(ctx context.Context, id string) (*Account, error) {
 }
 
 // make is a sign-up with no email: makeMarked with none.
-func (a *accounts) make(ctx context.Context, user SignIn) (*Account, bool, error) {
+func (a *accounts) make(ctx context.Context, user *SignIn) (*Account, bool, error) {
 	return a.makeMarked(ctx, user, "")
 }
 
@@ -233,10 +233,11 @@ func (a *accounts) make(ctx context.Context, user SignIn) (*Account, bool, error
 // written only if absent, so a person gets one account however many times they sign up at
 // once, and an email one however many providers it signs up with (#3388). It says whether
 // it was made.
-func (a *accounts) makeMarked(ctx context.Context, user SignIn, mark string) (*Account, bool, error) {
-	if !user.valid() {
-		return nil, false, fmt.Errorf("%s is not a sign-in", user)
+func (a *accounts) makeMarked(ctx context.Context, signIn *SignIn, mark string) (*Account, bool, error) {
+	if !signIn.valid() {
+		return nil, false, fmt.Errorf("%s is not a sign-in", *signIn)
 	}
+	user := *signIn
 	user.Email = ""
 	id, err := a.freeID(ctx)
 	if err != nil {
@@ -245,9 +246,9 @@ func (a *accounts) makeMarked(ctx context.Context, user SignIn, mark string) (*A
 	now := a.now().UTC()
 	acc := Account{ID: id, SignIn: user, EmailMark: mark, Created: now, LastUsed: dayOf(now)}
 	link, _ := json.Marshal(map[string]string{"account": acc.ID})
-	if _, err := a.store.Put(ctx, signInKey(user), link, store.Absent); err != nil {
+	if _, err := a.store.Put(ctx, signInKey(&user), link, store.Absent); err != nil {
 		if store.IsConflict(err) {
-			existing, err := a.bySignIn(ctx, user)
+			existing, err := a.bySignIn(ctx, &user)
 			return existing, false, err
 		}
 		return nil, false, err
@@ -255,7 +256,7 @@ func (a *accounts) makeMarked(ctx context.Context, user SignIn, mark string) (*A
 	if mark != "" {
 		if _, err := a.store.Put(ctx, emailKey(mark), link, store.Absent); err != nil {
 			// Another sign-in with the same email made its account first: that one is theirs.
-			_ = a.store.Delete(ctx, signInKey(user))
+			_ = a.store.Delete(ctx, signInKey(&user))
 			if store.IsConflict(err) {
 				existing, err := a.byEmail(ctx, mark)
 				return existing, false, err
@@ -346,7 +347,7 @@ func (a *accounts) remove(ctx context.Context, acc *Account) error {
 	if _, err := store.DeleteAll(ctx, accountStore(a.store, acc.ID)); err != nil {
 		return fmt.Errorf("its store: %w", err)
 	}
-	if err := a.removeInvites(ctx, acc.SignIn); err != nil {
+	if err := a.removeInvites(ctx, &acc.SignIn); err != nil {
 		return fmt.Errorf("its invites: %w", err)
 	}
 	if err := a.store.Delete(ctx, usageKey(acc.ID)); err != nil {
@@ -364,12 +365,12 @@ func (a *accounts) remove(ctx context.Context, acc *Account) error {
 	if err := a.store.Delete(ctx, accountKey(acc.ID)); err != nil {
 		return err
 	}
-	return a.store.Delete(ctx, signInKey(acc.SignIn))
+	return a.store.Delete(ctx, signInKey(&acc.SignIn))
 }
 
 // removeInvites deletes each invite that user used (#3672), so no record keeps who they
 // were. The sign-up gate refuses a deleted invite as used, so nobody can use it again.
-func (a *accounts) removeInvites(ctx context.Context, user SignIn) error {
+func (a *accounts) removeInvites(ctx context.Context, user *SignIn) error {
 	keys, err := a.store.List(ctx, invitesFolder)
 	if err != nil {
 		return err
@@ -392,7 +393,7 @@ func (a *accounts) removeInvites(ctx context.Context, user SignIn) error {
 
 // was says whether user used the invite: by their sign-in, or by their GitHub id before
 // #3386.
-func (u *Used) was(user SignIn) bool {
+func (u *Used) was(user *SignIn) bool {
 	if u == nil {
 		return false
 	}

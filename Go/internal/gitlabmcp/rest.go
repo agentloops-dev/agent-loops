@@ -358,7 +358,8 @@ func (g *RealGitLab) labelled(ctx context.Context, project, since string) ([]Iss
 		return nil, Listed{}, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for k := range items {
+		i := &items[k]
 		var events []struct {
 			ID        int    `json:"id"`
 			Action    string `json:"action"`
@@ -449,20 +450,20 @@ type mergeRequest struct {
 	} `json:"head_pipeline"`
 }
 
-func (m mergeRequest) mr() MR {
+func (m *mergeRequest) mr() MR {
 	return MR{Number: m.IID, Title: m.Title, Branch: m.SourceBranch, URL: m.WebURL, Fixes: closingRefs(m.Description),
 		Author: m.Author.Username}
 }
 
-func (m mergeRequest) draft() bool { return m.Draft || m.WorkInProgress }
+func (m *mergeRequest) draft() bool { return m.Draft || m.WorkInProgress }
 
 // personAsked says a person, not a bot, is a reviewer of it (#5803): it waits for them.
-func (m mergeRequest) personAsked() bool {
+func (m *mergeRequest) personAsked() bool {
 	return slices.ContainsFunc(m.Reviewers, func(u user) bool { return !u.Bot && u.Username != "" })
 }
 
 // conflicts says whether it conflicts with its target; nil while GitLab works it out.
-func (m mergeRequest) conflicts() *bool {
+func (m *mergeRequest) conflicts() *bool {
 	switch m.DetailedMergeStatus {
 	case "unchecked", "checking", "preparing", "approvals_syncing":
 		return nil
@@ -478,7 +479,7 @@ func (m mergeRequest) conflicts() *bool {
 
 // blocking is why it cannot merge until its author acts (#5321), as detailed_merge_status
 // says: one reason at a time, conflict first.
-func (m mergeRequest) blocking() mcpevents.Blocking {
+func (m *mergeRequest) blocking() mcpevents.Blocking {
 	b := mcpevents.Blocking{HeadSHA: m.SHA}
 	if c := m.conflicts(); c == nil {
 		b.Unknown = true
@@ -502,7 +503,7 @@ func (m mergeRequest) blocking() mcpevents.Blocking {
 	return b
 }
 
-func (m mergeRequest) mergeSHA() string {
+func (m *mergeRequest) mergeSHA() string {
 	for _, sha := range []string{m.MergeCommitSHA, m.SquashCommitSHA, m.SHA} {
 		if sha != "" {
 			return sha
@@ -528,7 +529,7 @@ type issueJSON struct {
 	UserNotesCount int `json:"user_notes_count"`
 }
 
-func (i issueJSON) issue() Issue {
+func (i *issueJSON) issue() Issue {
 	labels := append([]string{}, i.Labels...)
 	assignees := []string{}
 	for _, a := range i.Assignees {
@@ -583,7 +584,7 @@ func (g *RealGitLab) level(ctx context.Context, project string, id int) (int, er
 
 // trustedMR says whether a merge request is the project's own: its branch in the project, not
 // a fork, and its author one of the project's own.
-func (g *RealGitLab) trustedMR(ctx context.Context, project string, m mergeRequest) (bool, error) {
+func (g *RealGitLab) trustedMR(ctx context.Context, project string, m *mergeRequest) (bool, error) {
 	if m.SourceProjectID != m.TargetProjectID {
 		return false, nil
 	}
@@ -602,7 +603,8 @@ func (g *RealGitLab) OpenMRs(ctx context.Context, project string) ([]OpenMR, err
 		if err != nil {
 			return nil, err
 		}
-		for _, m := range list {
+		for i := range list {
+			m := &list[i]
 			trusted, err := g.trustedMR(ctx, project, m)
 			if err != nil {
 				return nil, err
@@ -642,13 +644,16 @@ func (g *RealGitLab) Yours(ctx context.Context, project string) (Yours, error) {
 	if err := g.get(ctx, issues, true, &assigned); err != nil {
 		return Yours{}, err
 	}
-	for _, m := range mine {
+	for x := range mine {
+		m := &mine[x]
 		y.MRs = append(y.MRs, m.IID)
 	}
-	for _, m := range reviews {
+	for n := range reviews {
+		m := &reviews[n]
 		y.Reviews = append(y.Reviews, OpenMR{MR: m.mr(), Author: m.Author.Username, Draft: m.draft()})
 	}
-	for _, i := range assigned {
+	for k := range assigned {
+		i := &assigned[k]
 		y.Assigned = append(y.Assigned, i.issue())
 	}
 	return y, nil
@@ -710,7 +715,8 @@ func (g *RealGitLab) ClosedMRs(ctx context.Context, project, since string) ([]Me
 		}
 		listed = listed.Saw(more.Newest)
 		listed.Truncated = listed.Truncated || more.Truncated
-		for _, m := range list {
+		for i := range list {
+			m := &list[i]
 			switch {
 			case st == "merged" && m.MergedAt != nil && !mcpevents.Before(*m.MergedAt, since):
 				trusted, err := g.trustedMR(ctx, project, m)
@@ -748,7 +754,7 @@ type pipelineJSON struct {
 	UpdatedAt  string `json:"updated_at"`
 }
 
-func (p pipelineJSON) pipeline() Pipeline {
+func (p *pipelineJSON) pipeline() Pipeline {
 	name := p.Name
 	if name == "" {
 		name = fmt.Sprintf("Pipeline #%d", p.ID)
@@ -777,7 +783,8 @@ func (g *RealGitLab) pipelinesOf(ctx context.Context, project, status, since str
 		return nil, Listed{}, err
 	}
 	out := make([]Pipeline, 0, len(list))
-	for _, p := range list {
+	for k := range list {
+		p := &list[k]
 		if p.Status == status {
 			out = append(out, p.pipeline())
 		}
@@ -796,6 +803,7 @@ type jobJSON struct {
 	FinishedAt   string `json:"finished_at"`
 }
 
+//nolint:gocritic // The GitLab interface accepts a value.
 func (g *RealGitLab) PipelineDetails(ctx context.Context, project string, p Pipeline) (*FailedPipelineData, error) {
 	number := p.MRNumber
 	if number == 0 {
@@ -804,7 +812,8 @@ func (g *RealGitLab) PipelineDetails(ctx context.Context, project string, p Pipe
 		if err := g.get(ctx, fmt.Sprintf("projects/%s/repository/commits/%s/merge_requests", pid(project), url.PathEscape(p.SHA)), false, &mrs); err != nil {
 			return nil, err
 		}
-		for _, m := range mrs {
+		for i := range mrs {
+			m := &mrs[i]
 			if m.SourceBranch == p.Ref && m.State == "opened" {
 				number = m.IID
 				break
@@ -818,11 +827,11 @@ func (g *RealGitLab) PipelineDetails(ctx context.Context, project string, p Pipe
 	if err := g.get(ctx, fmt.Sprintf("projects/%s/merge_requests/%d", pid(project), number), false, &m); err != nil {
 		return nil, err
 	}
-	failed, err := g.failedJobs(ctx, project, p)
+	failed, err := g.failedJobs(ctx, project, &p)
 	if err != nil {
 		return nil, err
 	}
-	trusted, err := g.trustedMR(ctx, project, m)
+	trusted, err := g.trustedMR(ctx, project, &m)
 	if err != nil {
 		return nil, err
 	}
@@ -834,7 +843,7 @@ func (g *RealGitLab) PipelineDetails(ctx context.Context, project string, p Pipe
 }
 
 // failedJobs are a failed pipeline's failed jobs that may not fail; none for one that passed.
-func (g *RealGitLab) failedJobs(ctx context.Context, project string, p Pipeline) ([]Job, error) {
+func (g *RealGitLab) failedJobs(ctx context.Context, project string, p *Pipeline) ([]Job, error) {
 	failed := []Job{}
 	if p.Status == "success" {
 		return failed, nil
@@ -852,7 +861,7 @@ func (g *RealGitLab) failedJobs(ctx context.Context, project string, p Pipeline)
 }
 
 func (g *RealGitLab) IssueActivity(ctx context.Context, project string, kind IssueKind, since string) ([]IssueActivity, Listed, error) {
-	switch kind {
+	switch kind { //nolint:exhaustive // IssueCommented and any other kind read the comments.
 	case IssueOpened:
 		return g.issuesOpened(ctx, project, since)
 	case IssueLabelled:
@@ -871,7 +880,8 @@ func (g *RealGitLab) issuesOpened(ctx context.Context, project, since string) ([
 		return nil, Listed{}, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for k := range items {
+		i := &items[k]
 		trusted, err := g.trusted(ctx, project, &i.Author)
 		if err != nil {
 			return nil, Listed{}, err
@@ -890,7 +900,8 @@ func (g *RealGitLab) issuesClosed(ctx context.Context, project, since string) ([
 		return nil, Listed{}, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for x := range items {
+		i := &items[x]
 		if i.ClosedAt == nil || mcpevents.Before(*i.ClosedAt, since) {
 			continue
 		}
@@ -918,7 +929,8 @@ func (g *RealGitLab) issuesCommented(ctx context.Context, project, since string)
 	// An issue is read once per poll, shared with other waits that saw the same newest comment
 	// on it (notes are newest first), so it is never older than that comment.
 	issues := map[int]issueJSON{}
-	for _, n := range notes {
+	for k := range notes {
+		n := &notes[k]
 		if n.NoteableType != "Issue" {
 			continue
 		}
@@ -957,7 +969,8 @@ func (g *RealGitLab) mrNotes(ctx context.Context, project, since string, onDiff 
 	var out []ReviewComment
 	// A merge request is read as an issue is in IssueActivity.
 	mrs := map[int]mergeRequest{}
-	for _, n := range notes {
+	for i := range notes {
+		n := &notes[i]
 		if n.NoteableType != "MergeRequest" || (n.Type == "DiffNote") != onDiff {
 			continue
 		}
@@ -1000,7 +1013,9 @@ func (g *RealGitLab) Reviews(ctx context.Context, project string) ([]Review, err
 		return nil, err
 	}
 	var out []Review
-	for _, m := range list[:min(len(list), maxReviewed)] {
+	list = list[:min(len(list), maxReviewed)]
+	for i := range list {
+		m := &list[i]
 		mrTrusted, err := g.trustedMR(ctx, project, m)
 		if err != nil {
 			return nil, err

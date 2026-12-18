@@ -75,8 +75,8 @@ func (d *Daemon) canCharge(a *wire.Agent) bool {
 			return false
 		}
 	}
-	for _, ref := range a.WorksOn {
-		node := refNode(ref.Ref)
+	for i := range a.WorksOn {
+		node := refNode(a.WorksOn[i].Ref)
 		if len(d.chargeIssues(node)) > 0 {
 			return false
 		}
@@ -169,7 +169,7 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 		if period < first || period > last {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			c := row.Charge
 			if c == nil || c.Method != wire.ChargeMethodUnassigned || c.Node == nil || *c.Node != session || c.Adjustment != nil {
 				continue

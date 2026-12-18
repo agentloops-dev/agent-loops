@@ -633,7 +633,7 @@ func (d *Daemon) registerUserScope() {
 func (d *Daemon) userPartHere(part wire.UserSettingsPartName) (wire.UserPartHere, error) {
 	out := wire.UserPartHere{Part: part}
 	home := d.personalHome()
-	switch part {
+	switch part { //nolint:exhaustive // the default takes the other values
 	case wire.UserSettingsPartNameMcpServers:
 		servers := json.RawMessage(`{}`)
 		if home != "" {

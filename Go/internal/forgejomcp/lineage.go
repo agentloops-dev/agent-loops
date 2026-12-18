@@ -109,7 +109,8 @@ func (f *RealForgejo) CostComment(ctx context.Context, repo string, number int, 
 		if err := f.get(ctx, query(fmt.Sprintf("%s/issues/%d/comments", repoPath(repo), number), page), false, &list); err != nil {
 			return "", err
 		}
-		for _, c := range list {
+		for i := range list {
+			c := &list[i]
 			if strings.HasPrefix(c.Body, mark) {
 				id = strconv.Itoa(c.ID)
 				break

@@ -124,7 +124,7 @@ type prState struct {
 
 // prStateOf reads a pull request's head's commit statuses and whether its diffstat has a
 // file in conflict.
-func (b *RealBitbucket) prStateOf(ctx context.Context, repo string, p pullJSON) prState {
+func (b *RealBitbucket) prStateOf(ctx context.Context, repo string, p *pullJSON) prState {
 	s := prState{checks: "none"}
 	if sha := p.Source.hash(); sha != "" {
 		statuses, err := b.statuses(ctx, repo, sha, false)
@@ -158,7 +158,7 @@ func failedRun(statuses []statusJSON) int {
 }
 
 // asksReview says whether me is one of a pull request's reviewers and has not approved it yet.
-func (p forgePullJSON) asksReview(me *user) bool {
+func (p *forgePullJSON) asksReview(me *user) bool {
 	if !slices.ContainsFunc(p.Reviewers, func(r user) bool { return r.same(me) }) {
 		return false
 	}
@@ -168,7 +168,7 @@ func (p forgePullJSON) asksReview(me *user) bool {
 // prSection is a pull request's section: Needs you when the viewer is a reviewer who has not
 // approved it, or when the viewer's own has failing checks, a conflict, or a reviewer who asked
 // for changes.
-func (b *RealBitbucket) prSection(ctx context.Context, repo string, p forgePullJSON, s prState, review string, me *user, people teamMeta) string {
+func (b *RealBitbucket) prSection(ctx context.Context, repo string, p *forgePullJSON, s prState, review string, me *user, people teamMeta) string {
 	mine := me != nil && p.Author.same(me)
 	switch {
 	case me != nil && p.asksReview(me):
@@ -207,19 +207,21 @@ func (b *RealBitbucket) Board(ctx context.Context, repo string, meta mcp.Meta) (
 	states := make([]prState, len(pulls))
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, boardReads)
-	for i, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		wg.Add(1)
 		gate <- struct{}{}
 		go func() {
 			defer func() { <-gate; wg.Done() }()
-			states[i] = b.prStateOf(ctx, repo, p.pullJSON)
+			states[i] = b.prStateOf(ctx, repo, &p.pullJSON)
 		}()
 	}
 	wg.Wait()
 	people := teamMetaOf(meta)
 	out := make([]any, len(pulls))
 	needsYou := 0
-	for i, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		s := states[i]
 		if s.err != nil {
 			return nil, s.err
@@ -274,7 +276,8 @@ func (b *RealBitbucket) OpenIssues(ctx context.Context, repo, label string, meta
 	people := teamMetaOf(meta)
 	out := make([]any, len(issues))
 	needsYou := 0
-	for n, i := range issues {
+	for n := range issues {
+		i := &issues[n]
 		j := issueSummary(i)
 		named(j, i.Reporter, people)
 		var section string

@@ -155,7 +155,7 @@ func (d *Daemon) saidSearch(r wire.SaidSearchRequest) wire.SaidSearchResult {
 		folders = d.projectFolders(p)
 	}
 	read := 0
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if r.Folder != nil && folderPath(&a) != store.FolderPath(*r.Folder) {
 			continue
 		}

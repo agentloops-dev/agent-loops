@@ -109,7 +109,7 @@ func TestAPromptForAStoppedHostIsKeptStartsItAndGoesOnceItConnects(t *testing.T)
 		t.Error("not said delivered")
 	}
 	// Sent as the client that asked.
-	if d := h.router.deliveries()[0]; d.client != strings.ToUpper(h.caller.Client) || d.kind != "mac" {
+	if d := h.router.deliveries()[0]; d.client != strings.ToUpper(h.caller.Client) || d.kind != "mac" { //nolint:gocritic // the client must be upper case, not any case
 		t.Errorf("%+v", d)
 	}
 }
@@ -146,7 +146,7 @@ func TestWhatIsKeptOutlivesARestartOfTheControlPlane(t *testing.T) {
 	time.Sleep(2 * time.Millisecond)
 	mustKeep(t, kept.Keep(devbox, MethodAgentsPrompt, promptParams("two"), h.caller, nil))
 	again := h.keeper()
-	var texts []string
+	texts := make([]string, 0, len(again.All()))
 	for _, k := range again.All() {
 		texts = append(texts, k.Text)
 	}
@@ -155,7 +155,7 @@ func TestWhatIsKeptOutlivesARestartOfTheControlPlane(t *testing.T) {
 	}
 	host := h.connectHost(again)
 	eventually(t, func() bool { return len(host.requests()) == 2 })
-	var sent []string
+	sent := make([]string, 0, len(host.requests()))
 	for _, r := range host.requests() {
 		var p map[string]any
 		must(t, json.Unmarshal(r.params, &p))

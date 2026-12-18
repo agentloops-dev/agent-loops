@@ -40,9 +40,10 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		return
 	}
 	var cands []wire.ForgeNextRow
-	for _, r := range next.Rows {
+	for i := range next.Rows {
+		r := &next.Rows[i]
 		if !r.OnHold && autopilotAllows(mode, ranks[r.Item.Node]) {
-			cands = append(cands, r)
+			cands = append(cands, *r)
 		}
 	}
 	if len(cands) == 0 {
@@ -52,7 +53,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	standing := d.autopilotStanding(ctx, folder)
 	var top *wire.ForgeNextRow
 	why := ""
-	for _, r := range cands {
+	for _, r := range cands { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if r.Item.Parent == nil {
 			if !slicesAny(standing, func(q wire.ForgeStanding) bool { return standingMatches(q, r.Item) }) {
 				top = &r
@@ -124,7 +125,8 @@ func (d *Daemon) autopilotStray(ctx context.Context, folder string, child wire.F
 // strayOf is true when child is the epic's only ready open child and blocks no other open child.
 func strayOf(children []planChild, child wire.LineageNode) bool {
 	ready, found := 0, false
-	for _, c := range children {
+	for i := range children {
+		c := &children[i]
 		if c.item.State != "open" {
 			continue
 		}
@@ -162,8 +164,9 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 		return nil
 	}
 	var out []wire.ForgeStanding
-	for _, e := range page.Items {
-		if !hasLabel(e, "epic") {
+	for i := range page.Items {
+		e := &page.Items[i]
+		if !hasLabel(*e, "epic") {
 			continue
 		}
 		detail, err := d.forgeItem(ctx, e.Node.Kind, wire.ForgeItemRequest{Node: e.Node})

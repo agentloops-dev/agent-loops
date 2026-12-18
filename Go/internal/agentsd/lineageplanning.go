@@ -83,14 +83,17 @@ func (d *Daemon) pollPlanningDocs(ctx context.Context, now time.Time) {
 }
 
 func (records planningRecords) save(st lineage.Store, now time.Time, complete bool) {
-	for ref, r := range records {
-		if r.snapshot.State == lineage.SnapshotOpen {
-			if old, ok := st.Snapshot(ref); !ok || !samePlanningDoc(old, r.snapshot) {
-				putPlanningDoc(st, r.snapshot, now)
+	for ref := range records {
+		snapshot := records[ref].snapshot
+		if snapshot.State == lineage.SnapshotOpen {
+			if old, ok := st.Snapshot(ref); !ok || !samePlanningDoc(old, snapshot) {
+				putPlanningDoc(st, snapshot, now)
 			}
 		}
 	}
-	for _, old := range st.Snapshots() {
+	list := st.Snapshots()
+	for i := range list {
+		old := &list[i]
 		if (old.Type != lineage.KindGoal && old.Type != lineage.KindLane) || old.State == lineage.SnapshotDeleted {
 			continue
 		}

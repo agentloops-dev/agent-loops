@@ -198,7 +198,7 @@ func (h *handEntry) envPairs(values []wire.MCPHandValue, secrets skillcatalog.Se
 func (h *handEntry) setURL(hand wire.MCPHandServer, secrets skillcatalog.Secrets) error {
 	u := strings.TrimSpace(hand.URL)
 	p, err := url.Parse(u)
-	if err != nil || (strings.ToLower(p.Scheme) != "http" && strings.ToLower(p.Scheme) != "https") || p.Host == "" {
+	if err != nil || (!strings.EqualFold(p.Scheme, "http") && !strings.EqualFold(p.Scheme, "https")) || p.Host == "" {
 		return invalid("A remote server's URL starts with https:// (or http://).")
 	}
 	pairs, err := h.headerPairs(hand.Headers, secrets)
@@ -434,7 +434,7 @@ func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MC
 	outcome.Answered = &wire.MCPVerifyOutcomeAnswered{ServerName: name, Version: version, Tools: tools}
 	id := store.NewUUID()
 	mcpVerifiedStore.Lock()
-	for k, v := range mcpVerifiedStore.m {
+	for k, v := range mcpVerifiedStore.m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if time.Now().After(v.until) {
 			delete(mcpVerifiedStore.m, k)
 		}

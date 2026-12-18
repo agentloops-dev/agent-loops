@@ -135,7 +135,7 @@ func (r *leaseQueueTrace) moveDeadline(resource wire.ResourceName, holder wire.U
 func (r *leaseQueueTrace) record(d *Daemon, action, agent, resource string, down bool) {
 	r.t.Helper()
 	book := r.book()
-	var held, lines []string
+	held, lines := make([]string, 0, 2), make([]string, 0, 2)
 	for _, name := range []wire.ResourceName{"x", "y"} {
 		var holders, line []string
 		if e := book.Entries[name]; e != nil {

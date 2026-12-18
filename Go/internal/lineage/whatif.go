@@ -34,23 +34,26 @@ func InFlight(nodes []wire.LineageCostNode, landings []Landing, repo string, now
 		}
 	}
 	landed := map[string]bool{}
-	for _, l := range landings {
+	for ix := range landings {
+		l := &landings[ix]
 		landed[l.Ref] = true
 		if !l.At.Before(since) {
 			add(landingStart(l), l.At)
 		}
 	}
 	parents := map[string]bool{}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Parent != nil {
 			parents[*n.Parent] = true
 		}
 	}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if landed[n.Node.Ref] || parents[n.Node.Ref] || !openWorkIn(n, repo) {
 			continue
 		}
-		if s := StartOf(n); s != nil && !n.LastAt.Time().Before(since) {
+		if s := StartOf(*n); s != nil && !n.LastAt.Time().Before(since) {
 			add(s.Time(), n.LastAt.Time())
 		}
 	}
@@ -59,7 +62,7 @@ func InFlight(nodes []wire.LineageCostNode, landings []Landing, repo string, now
 
 // landingStart is when a landed issue's work started: its lead time, else its cycle time,
 // before it landed, or its landing when it has neither.
-func landingStart(l Landing) time.Time {
+func landingStart(l *Landing) time.Time {
 	took := l.Lead
 	if took == nil {
 		took = l.Cycle
@@ -72,7 +75,7 @@ func landingStart(l Landing) time.Time {
 
 // openWorkIn says a node is an issue of repo (any repo for "") that is not an epic and not
 // closed.
-func openWorkIn(n wire.LineageCostNode, repo string) bool {
+func openWorkIn(n *wire.LineageCostNode, repo string) bool {
 	if n.Node.Kind != KindIssue || deref(n.Level) == "epic" {
 		return false
 	}
@@ -237,7 +240,7 @@ func (w WhatIf) Asked() bool { return w.Lanes >= 1 || len(w.Mix) > 0 }
 
 // BurnPace is how much faster than its last reading an allowance of runtime burns under f's
 // what-if: the lanes' pace times the runtime's share over the window's. 1 without a what-if.
-func BurnPace(f wire.LineageForecast, runtime string) float64 {
+func BurnPace(f wire.LineageForecast, runtime string) float64 { //nolint:gocritic // hugeParam: exported, and agentsd passes the forecast as a value
 	if f.WhatIf == nil {
 		return 1
 	}

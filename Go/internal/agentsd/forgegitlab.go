@@ -147,8 +147,9 @@ func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	}
 	page, err := gl.Search(ctx, projects, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
-		p.items = append(p.items, gitlabItemOf(i, s.folderOf[strings.ToLower(i.Project)]))
+	for j := range page.Items {
+		i := &page.Items[j]
+		p.items = append(p.items, gitlabItemOf(*i, s.folderOf[strings.ToLower(i.Project)]))
 	}
 	p.cursors, p.next, p.total = page.Cursors, page.Next, page.Total
 	return p, err
@@ -209,7 +210,7 @@ func (g gitlabForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 
 // gitlabLinkedOf are an issue's child work items or closing merge requests in the one model (#4626).
 func gitlabLinkedOf(ls []gitlabmcp.Linked) []wire.ForgeLinked {
-	out := []wire.ForgeLinked{}
+	out := make([]wire.ForgeLinked, 0, len(ls))
 	for _, l := range ls {
 		repo := forgeRepo{"gitlab", strings.ToLower(l.Project)}
 		node := repo.issue(l.Number)
@@ -249,7 +250,8 @@ func (g gitlabForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 		return forgePlanAnswer{}, err
 	}
 	out := forgePlanAnswer{epic: gitlabItemOf(p.Epic, folder)}
-	for _, c := range p.Children {
+	for i := range p.Children {
+		c := &p.Children[i]
 		child := forgeRepo{"gitlab", strings.ToLower(c.Project)}
 		pc := planChild{item: gitlabItemOf(c.Item, g.d.repoFolder(child))}
 		for _, b := range c.BlockedBy {

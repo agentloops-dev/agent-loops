@@ -85,7 +85,9 @@ func (d *Daemon) sweepRuntimeWorktrees(folder string) []string {
 func (d *Daemon) runtimeWorktreeInUse(root, runtimes string, list []worktreeEntry) string {
 	rel, _ := filepath.Rel(runtimes, root)
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if a.State == wire.AgentStateArchived {
 			continue
 		}

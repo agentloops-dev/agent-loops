@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -19,7 +19,7 @@ import (
 func ciStepRuns(end time.Time, before, after float64) []citimings.Run {
 	rng := rand.New(rand.NewPCG(1, 2))
 	start := end.Add(-199 * time.Hour)
-	var runs []citimings.Run
+	runs := make([]citimings.Run, 0, 200)
 	for i := range 200 {
 		ran := before
 		if i >= 120 {
@@ -38,9 +38,10 @@ func ciSlowedEvents(d *Daemon) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == ciSlowedName {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out

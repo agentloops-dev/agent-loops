@@ -1,6 +1,7 @@
 package hostinstall
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -179,7 +180,7 @@ func TestADestinationWithAPortIsWrittenForSSH(t *testing.T) {
 		"fe80::1":                "fe80::1",
 		"devbox:http":            "devbox:http",
 	} {
-		if got := (sshCommand{name: typed}).destination(); got != want {
+		if got := (&sshCommand{name: typed}).destination(); got != want {
 			t.Errorf("%s: %s", typed, got)
 		}
 	}
@@ -293,7 +294,7 @@ func TestATrustedKeyInstallsAndStartsTheHost(t *testing.T) {
 	}
 	installed, _ := os.ReadFile(f.server("bin/" + binaryName(f.sha)))
 	shipped, _ := os.ReadFile(filepath.Join(f.servers, "agentsd-linux-aarch64"))
-	if string(installed) != string(shipped) {
+	if !bytes.Equal(installed, shipped) {
 		t.Fatal("the copy is not the same bytes")
 	}
 	info, _ := os.Stat(f.server(""))

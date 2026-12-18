@@ -34,7 +34,7 @@ func leadAndHelper(t *testing.T, d *Daemon, mode string) (wire.Agent, wire.Agent
 // askCard opens a card on the helper in the background, and gives back the option chosen.
 func askCard(t *testing.T, l *live, kind sdk.ToolKind, title string, raw any, paths ...string) (wire.UUID, chan string) {
 	t.Helper()
-	var locs []sdk.ToolCallLocation
+	locs := make([]sdk.ToolCallLocation, 0, len(paths))
 	for _, p := range paths {
 		locs = append(locs, sdk.ToolCallLocation{Path: p})
 	}

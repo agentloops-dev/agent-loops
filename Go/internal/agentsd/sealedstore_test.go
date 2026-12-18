@@ -146,7 +146,7 @@ func TestAnUnreadableKeyGivesOneErrorForEverySecret(t *testing.T) {
 	}
 	d.HostKey = unreadableKey{}
 	f, _ := readSealedSecrets(home)
-	var messages []string
+	messages := make([]string, 0, 2)
 	for _, name := range []string{"PLAIN_TOKEN", "ASKED_TOKEN"} {
 		_, err := d.openSealedSecret(sealedLocal, name, f.Secrets[name])
 		var keyErr machineKeyError

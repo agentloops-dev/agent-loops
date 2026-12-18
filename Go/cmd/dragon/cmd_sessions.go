@@ -47,16 +47,16 @@ func init() {
 
 func (a *app) create(args []string) error {
 	if a.o.print || a.o.detach {
-		return printMode(a.ctx, a.out, a.o, args)
+		return printMode(a.ctx, a.out, &a.o, args)
 	}
-	return chat(a.ctx, a.o, chatArgs{text: strings.Join(args, " "), cont: a.o.cont, resume: a.o.resume})
+	return chat(a.ctx, &a.o, chatArgs{text: strings.Join(args, " "), cont: a.o.cont, resume: a.o.resume})
 }
 
 func (a *app) pick() error {
 	if a.o.noInput || !terminalAvailable() {
 		return errNoTerminal
 	}
-	return chat(a.ctx, a.o, chatArgs{pick: true})
+	return chat(a.ctx, &a.o, chatArgs{pick: true})
 }
 
 func (a *app) follow(args []string) error {
@@ -70,7 +70,7 @@ func (a *app) follow(args []string) error {
 	default:
 		return &exit{code: exitError, msg: "dragon sessions follow [<id>]"}
 	}
-	return chat(a.ctx, o, chatArgs{cont: o.cont, resume: o.resume})
+	return chat(a.ctx, &o, chatArgs{cont: o.cont, resume: o.resume})
 }
 
 func (a *app) list() error {
@@ -80,12 +80,12 @@ func (a *app) list() error {
 	}
 	defer s.Close()
 	if p.folder == "" {
-		return notInFolder(p)
+		return notInFolder(&p)
 	}
-	list, more, err := listSessions(a.ctx, s, p, a.o.all)
+	list, more, err := listSessions(a.ctx, s, &p, a.o.all)
 	if err != nil {
 		return err
 	}
-	printList(a.out, a.err, styleOf(a.out), p, list, more, a.o.all, time.Now())
+	printList(a.out, a.err, styleOf(a.out), &p, list, more, a.o.all, time.Now())
 	return nil
 }

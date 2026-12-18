@@ -237,7 +237,8 @@ func toldWhenItEnds(l wire.Lease, at wire.Date) bool {
 }
 
 func (d *Daemon) leaveNotice(n leaseNotice, agent wire.UUID) {
-	list := append(d.book.Notices[string(agent)], n)
+	list := d.book.Notices[string(agent)]
+	list = append(list, n)
 	d.book.Notices[string(agent)] = list[max(0, len(list)-leaseNoticesMost):]
 }
 
@@ -477,8 +478,7 @@ func (d *Daemon) passOnFailedWake(l wire.Lease, grant *waiter, reason string) {
 	held := e.Leases[i]
 	d.forgetUnused(l.Holder, l.Resource)
 	e.Leases = append(e.Leases[:i], e.Leases[i+1:]...)
-	events := []leaseEvent{{released: true, lease: held, ending: "couldNotStart"}}
-	events = append(events, d.handOn(l.Resource, e)...)
+	events := append([]leaseEvent{{released: true, lease: held, ending: "couldNotStart"}}, d.handOn(l.Resource, e)...)
 	d.store(l.Resource, e)
 	d.leasesChanged()
 	d.leaseMu.Unlock()
@@ -611,7 +611,7 @@ func (d *Daemon) leaseSnapshotRowLocked(name wire.ResourceName, kind wire.Resour
 // leaseLineMembersLocked is e's line for the snapshot: each place, and whether its wait
 // for lease.granted is open. Call it with leaseMu held.
 func (d *Daemon) leaseLineMembersLocked(name wire.ResourceName, e *leaseEntry) []wire.LineMember {
-	var line []wire.LineMember
+	line := make([]wire.LineMember, 0, len(e.Line))
 	for _, w := range e.Line {
 		// Open: its wait for lease.granted is open, so the event starts it (#2361).
 		open := false

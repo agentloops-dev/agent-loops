@@ -38,8 +38,9 @@ func (p *poller) poll() ([]string, map[string]any) {
 		p.t.Fatalf("poll %s: %v", p.name, err)
 	}
 	p.cursor = result["cursor"]
-	var ids []string
-	for _, e := range result["events"].([]any) {
+	events := result["events"].([]any)
+	ids := make([]string, 0, len(events))
+	for _, e := range events {
 		ids = append(ids, e.(map[string]any)["eventId"].(string))
 	}
 	p.now = p.now.Add(time.Minute)

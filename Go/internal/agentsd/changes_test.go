@@ -54,7 +54,7 @@ func TestChangesAreTheReportedAndTheSeen(t *testing.T) {
 	}
 	var detail wire.ChangedFileDetail
 	mustUnmarshal(t, c.call(t, 2, "changes/file", map[string]any{"agentID": a.ID, "path": path, "whole": true}), &detail)
-	var kinds []string
+	kinds := make([]string, 0, len(detail.Whole))
 	for _, l := range detail.Whole {
 		kinds = append(kinds, string(l.Kind)+":"+l.Text)
 	}
@@ -230,7 +230,7 @@ func TestChangesOfAWorktreeLeaveOutWhatMainBrought(t *testing.T) {
 		ctx, _ := d.gitContext(&a)
 		got, err := changedSince(ctx)
 		must(t, err)
-		var out []string
+		out := make([]string, 0, len(got))
 		for _, c := range got {
 			out = append(out, c.path)
 		}

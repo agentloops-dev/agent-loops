@@ -265,8 +265,9 @@ func (d *Daemon) guardedChangedLocked(folder, path string, s *guardedState, dige
 		if s.Pending == nil {
 			s.Pending = &guardedPending{Since: now(), ChangedByIDs: []wire.UUID{}, ChangedBy: []string{}}
 		}
-		for _, a := range working {
-			addGuardedChanger(s.Pending, a)
+		for i := range working {
+			a := &working[i]
+			addGuardedChanger(s.Pending, *a)
 		}
 		s.Pending.Digest = digest
 	case len(data) > guardedMostBytes:
@@ -357,9 +358,11 @@ func gitIndexLocked(folder string) bool {
 // agent whose turn just ended.
 func (d *Daemon) guardedWorkingAgents(folder string, ended *wire.UUID) []wire.Agent {
 	var working []wire.Agent
-	for _, a := range d.agentsOf(folder) {
+	list := d.agentsOf(folder)
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateRunning || a.State == wire.AgentStateWaitingOnUser || (ended != nil && a.ID == *ended) {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	return working
@@ -689,6 +692,8 @@ func (d *Daemon) registerGuarded() {
 			return d.readDeploy(ctx, store.FolderPath(r.Folder), r.Key)
 		case wire.ApprovalKindMcpServer:
 			return d.readConnectorApproval(store.FolderPath(r.Folder), r.Key)
+		case wire.ApprovalKindPlugin:
+			// Nothing to do for these.
 		}
 		return wire.GuardedChangeReading{}, Invalid("There is no such approval here.")
 	})
@@ -737,6 +742,8 @@ func (d *Daemon) answerApproval(ctx context.Context, r wire.ApprovalAnswer) (wir
 		return d.answerConnector(ctx, folder, r.Key, r.Digest, r.Action == wire.ApprovalActionApprove)
 	case wire.ApprovalKindArchive:
 		return d.answerArchiveApproval(folder, r)
+	case wire.ApprovalKindPlugin:
+		// Nothing to do for these.
 	}
 	return wire.FolderSummary{}, Invalid("There is no such approval here.")
 }

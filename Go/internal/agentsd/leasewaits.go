@@ -144,7 +144,9 @@ func (d *Daemon) leaveLine(agent wire.UUID, name wire.ResourceName) {
 func (d *Daemon) reconcileLineWaits() {
 	// The book is read on first use: only when some wait is for a line.
 	found := false
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if _, ok := lineWaitResource(a.EventWait, a.ID); ok && a.EventWait.Ending == nil {
 			found = true
 		}
@@ -162,7 +164,9 @@ func (d *Daemon) reconcileLineWaits() {
 	}
 	at := now()
 	var orphans []orphan
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		name, ok := lineWaitResource(a.EventWait, a.ID)
 		if !ok || a.EventWait.Ending != nil || a.State == wire.AgentStateArchived {
 			continue

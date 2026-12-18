@@ -92,7 +92,7 @@ func markReadyMadeRemoved(home, id string) error {
 		return nil
 	}
 	path := removedReadyMadePath(home)
-	var ids []string
+	ids := make([]string, 0, 1)
 	if data, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(data, &ids)
 	}

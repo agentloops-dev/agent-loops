@@ -102,7 +102,7 @@ func TestWaitingDeployIsAnApprovalAnsweredOnGitHub(t *testing.T) {
 	if err := json.Unmarshal(c.call(t, 1, "approvals/read", wire.ApprovalReadRequest{Folder: url, Kind: wire.ApprovalKindDeploy, Key: a.Key}), &reading); err != nil {
 		t.Fatal(err)
 	}
-	var texts []string
+	texts := make([]string, 0, len(reading.Lines))
 	for _, l := range reading.Lines {
 		texts = append(texts, string(l.Kind)+" "+l.Text)
 	}
@@ -226,7 +226,7 @@ func TestApprovalDeployIsAnsweredWithItsWorkflow(t *testing.T) {
 	if err := json.Unmarshal(c.call(t, 1, "approvals/read", wire.ApprovalReadRequest{Folder: url, Kind: wire.ApprovalKindDeploy, Key: a.Key}), &reading); err != nil {
 		t.Fatal(err)
 	}
-	var texts []string
+	texts := make([]string, 0, len(reading.Lines))
 	for _, l := range reading.Lines {
 		texts = append(texts, l.Text)
 	}

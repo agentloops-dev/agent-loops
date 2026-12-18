@@ -611,6 +611,8 @@ func kindName(k wire.OrgRouteKind) string {
 		return "Vertex AI"
 	case wire.OrgRouteKindAzure:
 		return "Azure"
+	case wire.OrgRouteKindKey, wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	return "model"
 }
@@ -680,6 +682,8 @@ func upstreamURL(r wire.DeliveredRoute, path string, query url.Values) (*url.URL
 		base, path = upstreamVertex(st, base, path)
 	case wire.OrgRouteKindAzure:
 		base, query = upstreamAzure(r, st, base, query)
+	case wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	if base == "" {
 		return nil, errors.New("The organisation's route says no address for this request.")
@@ -951,7 +955,7 @@ func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r wi
 }
 
 func setVendorKey(req *http.Request, vendor wire.OrgRouteVendor, key string) {
-	switch vendor {
+	switch vendor { //nolint:exhaustive // the default takes the other values
 	case wire.OrgRouteVendorAnthropic:
 		req.Header.Set("X-Api-Key", key)
 	default:

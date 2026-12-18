@@ -67,7 +67,7 @@ func TestReleaseVersionIsNamed(t *testing.T) {
 	if rec.Code != 200 || rec.Body.String() != "0.12.0\n" {
 		t.Fatalf("%d %q", rec.Code, rec.Body.String())
 	}
-	dev := newReleaseFiles(Config{Version: "0.12.0-dev"})
+	dev := newReleaseFiles(&Config{Version: "0.12.0-dev"})
 	rec = httptest.NewRecorder()
 	dev.serve(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/releases/VERSION", nil))
 	if rec.Code != 404 {
@@ -241,7 +241,7 @@ func fakeReleaseDownloads(name, sums, tarball, sig string) *httptest.Server {
 // controlWithNoServerFolder serves a control plane's releases with no server folder and no
 // release files of its own.
 func controlWithNoServerFolder() *httptest.Server {
-	rf := newReleaseFiles(Config{Version: "0.12.0"})
+	rf := newReleaseFiles(&Config{Version: "0.12.0"})
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/releases/") {
 			rf.serve(w, r)

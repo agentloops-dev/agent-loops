@@ -41,7 +41,7 @@ const (
 
 func (s *Staging) FolderFor(id wire.UUID) string { return filepath.Join(s.Root, string(id)) }
 
-func (s *Staging) Put(st Staged) {
+func (s *Staging) Put(st Staged) { //nolint:gocritic // hugeParam: exported, and agentsd passes a value
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.items == nil {
@@ -73,8 +73,8 @@ func (s *Staging) Take(id wire.UUID) (Staged, bool) {
 func (s *Staging) Discard(id wire.UUID) { os.RemoveAll(s.FolderFor(id)) }
 
 func (s *Staging) sweep(now time.Time) {
-	for id, st := range s.items {
-		if now.Sub(st.CreatedAt) > stagingLifetime {
+	for id := range s.items {
+		if now.Sub(s.items[id].CreatedAt) > stagingLifetime {
 			delete(s.items, id)
 			s.Discard(id)
 		}
@@ -82,9 +82,9 @@ func (s *Staging) sweep(now time.Time) {
 	for len(s.items) > stagingMost {
 		var oldest wire.UUID
 		var at time.Time
-		for id, st := range s.items {
-			if at.IsZero() || st.CreatedAt.Before(at) {
-				oldest, at = id, st.CreatedAt
+		for id := range s.items {
+			if created := s.items[id].CreatedAt; at.IsZero() || created.Before(at) {
+				oldest, at = id, created
 			}
 		}
 		delete(s.items, oldest)
@@ -107,7 +107,7 @@ const (
 
 // Stage fetches result at its repository's current commit into staging. The destination
 // state is left free: the caller works it out for the destination asked about.
-func (p Previewer) Stage(ctx context.Context, result wire.CatalogResult, staging string, id wire.UUID, now time.Time) (Staged, error) {
+func (p *Previewer) Stage(ctx context.Context, result wire.CatalogResult, staging string, id wire.UUID, now time.Time) (Staged, error) { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	owner, repo := result.Owner, result.Repo
 	if _, _, ok := GitHubSource(owner + "/" + repo); !ok || !plainName(result.SkillID) {
 		return Staged{}, CannotAdd([]wire.PreviewProblem{{NotFoundInRepo: &struct{}{}}})
@@ -124,29 +124,29 @@ func (p Previewer) Stage(ctx context.Context, result wire.CatalogResult, staging
 		return Staged{}, err
 	}
 
-	skillMD := p.findSkill(ctx, result, tree, head, unpacked)
+	skillMD := p.findSkill(ctx, &result, tree, head, unpacked)
 	if skillMD == "" {
-		return empty(result, id, head, []wire.PreviewProblem{{NotFoundInRepo: &struct{}{}}}, staging, now, "", nil), nil
+		return empty(&result, id, head, []wire.PreviewProblem{{NotFoundInRepo: &struct{}{}}}, staging, now, "", nil), nil
 	}
 	folderPath := strings.Trim(strings.TrimSuffix(skillMD, "SKILL.md"), "/")
 	wanted, skipped, declared := wantedFiles(tree, folderPath)
 	if len(wanted) > maxFiles || declared > maxBytes {
-		return empty(result, id, head, []wire.PreviewProblem{{TooLarge: &wire.PreviewProblemTooLarge{Bytes: declared, Files: int64(len(wanted))}}},
+		return empty(&result, id, head, []wire.PreviewProblem{{TooLarge: &wire.PreviewProblemTooLarge{Bytes: declared, Files: int64(len(wanted))}}},
 			staging, now, "", nil), nil
 	}
 
-	files, inMemory, total, err := p.fetchFiles(ctx, result, head, unpacked, wanted)
+	files, inMemory, total, err := p.fetchFiles(ctx, &result, head, unpacked, wanted)
 	if err != nil {
 		return Staged{}, err
 	}
 	if total > maxBytes {
-		return empty(result, id, head, []wire.PreviewProblem{{TooLarge: &wire.PreviewProblemTooLarge{Bytes: total, Files: int64(len(files))}}},
+		return empty(&result, id, head, []wire.PreviewProblem{{TooLarge: &wire.PreviewProblemTooLarge{Bytes: total, Files: int64(len(files))}}},
 			staging, now, "", nil), nil
 	}
 	markdown := skillMarkdown(inMemory)
 	front := ParseSkillFile(markdown)
 	if front.Name == "" || front.Description == "" {
-		return empty(result, id, head, []wire.PreviewProblem{{NoSkillFile: &struct{}{}}}, staging, now, markdown, files), nil
+		return empty(&result, id, head, []wire.PreviewProblem{{NoSkillFile: &struct{}{}}}, staging, now, markdown, files), nil
 	}
 	name := FolderName(front.Name)
 	folder := filepath.Join(staging, name)
@@ -179,7 +179,7 @@ type wantedFile struct {
 
 // stageTree is the repository's tree at commit: GitHub's tree, or, when that is rate
 // limited, the tarball's, unpacked into work (the folder it is unpacked in comes first).
-func (p Previewer) stageTree(ctx context.Context, owner, repo, commit, work string) (string, []TreeEntry, error) {
+func (p *Previewer) stageTree(ctx context.Context, owner, repo, commit, work string) (string, []TreeEntry, error) {
 	tree, err := p.GitHub.Tree(ctx, owner, repo, commit)
 	unpacked := ""
 	if errors.Is(err, ErrRateLimited) {
@@ -219,14 +219,15 @@ func wantedFiles(tree []TreeEntry, folderPath string) (wanted []wantedFile, skip
 // fetchFiles is the bytes of each wanted file, sorted by path: skills.sh's copy where each
 // file's blob matches the commit's, GitHub's own otherwise, and each file from GitHub
 // checked too. It sorts wanted in place, so wanted[i] is the entry of the i-th file.
-func (p Previewer) fetchFiles(ctx context.Context, result wire.CatalogResult, head Head, unpacked string, wanted []wantedFile) (files []wire.PreviewFile, inMemory []File, total int64, err error) {
+func (p *Previewer) fetchFiles(ctx context.Context, result *wire.CatalogResult, head Head, unpacked string, wanted []wantedFile) (files []wire.PreviewFile, inMemory []File, total int64, err error) {
 	var copies map[string][]byte
 	if unpacked == "" && p.Catalog != nil {
 		copies = p.Catalog.Snapshot(ctx, result.Owner, result.Repo, result.SkillID)
 	}
 	sort.Slice(wanted, func(i, j int) bool { return wanted[i].rel < wanted[j].rel })
 	files = []wire.PreviewFile{}
-	for _, w := range wanted {
+	for i := range wanted {
+		w := &wanted[i]
 		data, via, err := p.fileBytes(ctx, result, head, unpacked, copies, w)
 		if err != nil {
 			return nil, nil, 0, err
@@ -241,7 +242,7 @@ func (p Previewer) fetchFiles(ctx context.Context, result wire.CatalogResult, he
 
 // fileBytes is one wanted file's bytes and where they came from: the unpacked tarball,
 // skills.sh's snapshot when its blob matches, else GitHub, whose bytes must match the blob.
-func (p Previewer) fileBytes(ctx context.Context, result wire.CatalogResult, head Head, unpacked string, copies map[string][]byte, w wantedFile) ([]byte, string, error) {
+func (p *Previewer) fileBytes(ctx context.Context, result *wire.CatalogResult, head Head, unpacked string, copies map[string][]byte, w *wantedFile) ([]byte, string, error) {
 	if unpacked != "" {
 		data, err := os.ReadFile(filepath.Join(unpacked, w.entry.Path))
 		if err != nil {
@@ -326,7 +327,7 @@ func stagedTreeSHA(tree []TreeEntry, folderPath, folder string) (string, error) 
 // findSkill is which SKILL.md is the skill: the one the marketplace named, if it is still
 // there; else a folder named like the id, then one whose own name makes the same slug (the
 // CLI's rule), then a lone one at the top.
-func (p Previewer) findSkill(ctx context.Context, result wire.CatalogResult, tree []TreeEntry, head Head, unpacked string) string {
+func (p *Previewer) findSkill(ctx context.Context, result *wire.CatalogResult, tree []TreeEntry, head Head, unpacked string) string {
 	var entries []TreeEntry
 	for _, e := range tree {
 		if e.Type == "blob" && (e.Path == "SKILL.md" || strings.HasSuffix(e.Path, "/SKILL.md")) {
@@ -380,7 +381,7 @@ func IsSafe(rel string) bool {
 	return true
 }
 
-func empty(result wire.CatalogResult, id wire.UUID, head Head, problems []wire.PreviewProblem, staging string, now time.Time,
+func empty(result *wire.CatalogResult, id wire.UUID, head Head, problems []wire.PreviewProblem, staging string, now time.Time,
 	markdown string, files []wire.PreviewFile) Staged {
 	if files == nil {
 		files = []wire.PreviewFile{}
@@ -389,14 +390,14 @@ func empty(result wire.CatalogResult, id wire.UUID, head Head, problems []wire.P
 	for _, f := range files {
 		total += f.Bytes
 	}
-	preview := wire.SkillPreview{PreviewID: id, Result: result, Name: FolderName(result.SkillID), Commit: head.Commit,
+	preview := wire.SkillPreview{PreviewID: id, Result: *result, Name: FolderName(result.SkillID), Commit: head.Commit,
 		Files: files, SkillMarkdown: markdown, TotalBytes: total, Problems: problems,
 		DestinationState: wire.DestinationState{Free: &struct{}{}}}
 	return Staged{Preview: preview, Folder: filepath.Join(staging, "none"), LockKey: result.SkillID, CreatedAt: now}
 }
 
 // CanAdd is whether nothing but skipped files was found.
-func CanAdd(p wire.SkillPreview) bool {
+func CanAdd(p *wire.SkillPreview) bool {
 	for _, x := range p.Problems {
 		if x.Skipped == nil {
 			return false

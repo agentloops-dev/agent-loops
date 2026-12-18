@@ -133,7 +133,7 @@ func TestAutoPickOS(t *testing.T) {
 }
 
 func TestAutoOSInput(t *testing.T) {
-	for given, want := range map[string]string{"": "", "darwin": wire.OSDarwin, "macos": wire.OSDarwin, "macOS": wire.OSDarwin, " Linux ": wire.OSLinux, "windows": wire.OSWindows} {
+	for given, want := range map[string]string{"": "", "darwin": wire.OSDarwin, "macos": wire.OSDarwin, "macOS": wire.OSDarwin, " Linux ": wire.OSLinux, "windows": wire.OSWindows} { //nolint:gocritic // mapKey: the spaces are the input under test
 		got, err := autoOS(&given)
 		if err != nil || got != want {
 			t.Errorf("autoOS(%q) = %q, %v; want %q", given, got, err, want)

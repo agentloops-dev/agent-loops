@@ -163,7 +163,7 @@ func TestSearchMergesRepositoriesByTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	got := make([]string, 0, len(page.Items))
 	for _, i := range page.Items {
 		got = append(got, i.key())
 	}
@@ -178,7 +178,7 @@ func TestSearchMergesRepositoriesByTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = nil
+	got = make([]string, 0, len(next.Items))
 	for _, i := range next.Items {
 		got = append(got, i.key())
 	}
@@ -229,7 +229,7 @@ func TestSearchListsPullRequests(t *testing.T) {
 	if len(f.lists) != 1 {
 		t.Fatalf("a filter no pull request matches asks nothing: %v", f.lists)
 	}
-	if !strings.Contains(listPath("acme/app", SearchFilter{PRs: true, State: "closed"}, "", 5), "state=MERGED&state=DECLINED&state=SUPERSEDED") {
+	if !strings.Contains(listPath("acme/app", &SearchFilter{PRs: true, State: "closed"}, "", 5), "state=MERGED&state=DECLINED&state=SUPERSEDED") {
 		t.Fatal("closed pull requests are merged, declined and superseded")
 	}
 }
@@ -390,7 +390,7 @@ func TestPipelineRun(t *testing.T) {
 func TestIssueStateReason(t *testing.T) {
 	for state, want := range map[string]string{"resolved": "completed", "closed": "completed", "wontfix": "not_planned",
 		"invalid": "not_planned", "duplicate": "duplicate", "open": "", "on hold": ""} {
-		if got := (issueJSON{State: state}).forgeItem("w/r").StateReason; got != want {
+		if got := (&issueJSON{State: state}).forgeItem("w/r").StateReason; got != want {
 			t.Errorf("%s: %q, want %q", state, got, want)
 		}
 	}
@@ -421,7 +421,7 @@ func TestIssuePriorityAndHold(t *testing.T) {
 		{"on hold", "blocker", "urgent", true}, {"open", "critical", "high", false}, {"new", "major", "", false},
 		{"open", "minor", "low", false}, {"resolved", "trivial", "lowest", false},
 	} {
-		if got := (issueJSON{State: c.state, Priority: c.priority}).forgeItem("w/r"); got.Priority != c.want || got.OnHold != c.hold {
+		if got := (&issueJSON{State: c.state, Priority: c.priority}).forgeItem("w/r"); got.Priority != c.want || got.OnHold != c.hold {
 			t.Errorf("%s %s: %q %v", c.state, c.priority, got.Priority, got.OnHold)
 		}
 	}

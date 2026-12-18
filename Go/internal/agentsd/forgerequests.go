@@ -3,7 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+
 	"log"
 	"regexp"
 	"slices"
@@ -158,14 +158,15 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 		}
 		seen := map[string]bool{}
 		var changed []forgeRequestItem
-		for _, i := range list.Items {
+		for j := range list.Items {
+			i := &list.Items[j]
 			repo, number, ok := nodeOfRepo(i.Node)
 			if !ok || repo.forge != "github" || i.URL == nil || i.Folder == nil || i.State != "open" || i.Draft != nil && *i.Draft {
 				continue
 			}
 			seen[*i.URL] = true
-			if old, read := d.forgeRequestUnchanged(l, i); read {
-				changed = append(changed, forgeRequestItem{i, repo, number, old})
+			if old, read := d.forgeRequestUnchanged(l, *i); read {
+				changed = append(changed, forgeRequestItem{*i, repo, number, old})
 			}
 		}
 		d.forgeRequestsRead(ctx, l, changed)
@@ -174,9 +175,11 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 		if len(list.Errors) > 0 || list.Cursor != nil {
 			continue
 		}
-		for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+		items := d.listRequests(wire.RequestsListStateOpen, "")
+		for i := range items {
+			r := &items[i]
 			if l.of(r.Forge) && !seen[r.Forge.URL] {
-				d.forgeRequestGone(ctx, r)
+				d.forgeRequestGone(ctx, *r)
 			}
 		}
 	}
@@ -252,26 +255,28 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 	}
 	byRepo := map[string][]forgeRequestItem{}
 	var repos []string
-	for _, it := range items {
+	for i := range items {
+		it := &items[i]
 		if _, ok := byRepo[it.repo.path]; !ok {
 			repos = append(repos, it.repo.path)
 		}
-		byRepo[it.repo.path] = append(byRepo[it.repo.path], it)
+		byRepo[it.repo.path] = append(byRepo[it.repo.path], *it)
 	}
 	for _, repo := range repos {
 		for chunk := range slices.Chunk(byRepo[repo], githubmcp.BodiesMost) {
 			numbers := make([]int, len(chunk))
-			for n, it := range chunk {
-				numbers[n] = it.number
+			for n := range chunk {
+				numbers[n] = chunk[n].number
 			}
 			bodies, err := gh.Bodies(ctx, repo, numbers)
 			if err != nil {
 				log.Printf("requests: %s: %v", repo, err)
 				continue
 			}
-			for _, it := range chunk {
+			for i := range chunk {
+				it := &chunk[i]
 				if body, ok := bodies[it.number]; ok {
-					d.forgeRequestSeen(l, it, body)
+					d.forgeRequestSeen(l, *it, body)
 				}
 			}
 		}
@@ -370,7 +375,7 @@ func reviewAnswer(reviewers []wire.ForgeReviewer, login string) (string, bool) {
 		if !strings.EqualFold(rv.Login, login) {
 			continue
 		}
-		switch rv.State {
+		switch rv.State { //nolint:exhaustive // the default takes the other values
 		case wire.ForgeReviewerStateApproved:
 			return "approve", true
 		case wire.ForgeReviewerStateChangesRequested:
@@ -517,7 +522,9 @@ func (d *Daemon) addForgeRequestWaiter(item, number string, agent wire.UUID) {
 	if err != nil {
 		return
 	}
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.Forge != nil && r.Forge.Item == item && r.Forge.Number == n {
 			d.addRequestWaiter(r.ID, agent)
 		}
@@ -529,7 +536,7 @@ func forgeRequestDetails(r wire.Request, details map[string]string) {
 	if r.Forge == nil {
 		return
 	}
-	details[r.Forge.Item] = fmt.Sprint(r.Forge.Number)
+	details[r.Forge.Item] = strconv.FormatInt(r.Forge.Number, 10)
 	details["url"] = r.Forge.URL
 }
 

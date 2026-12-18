@@ -164,7 +164,9 @@ func (d *Daemon) sweepSessionDocuments() {
 // inventory.
 func (d *Daemon) sessionBindings(folder, root, topic string) []documentBinding {
 	var out []documentBinding
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.Worktree == nil || store.FolderPath(a.Worktree.Root) != root {
 			continue
 		}
@@ -188,7 +190,9 @@ func (d *Daemon) documentPlace(path string) (folder, root string, ok bool) {
 		}
 	}
 	holds := func(dir string) bool { return dir == path || inside(dir, path) }
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.Worktree == nil {
 			continue
 		}

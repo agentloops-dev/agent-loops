@@ -412,13 +412,14 @@ func (w *sweeper) list(ctx context.Context, s syncStream, f forgeFilter, limit i
 // take adds a read's items to the page, but those at the window's edge given already.
 func (w *sweeper) take(read []wire.ForgeItem) {
 	w.c.N += len(read)
-	for _, item := range read {
+	for i := range read {
+		item := &read[i]
 		at := float64(item.UpdatedAt)
 		if at == w.c.Before && slices.Contains(w.c.Seen, item.Node.Ref) {
 			continue
 		}
 		w.out.high = max(w.out.high, at)
-		w.out.items = append(w.out.items, item)
+		w.out.items = append(w.out.items, *item)
 	}
 }
 
@@ -435,7 +436,8 @@ func (w *sweeper) nextWindow(s syncStream, read []wire.ForgeItem, ended bool) bo
 		return false
 	}
 	var seen []string
-	for _, item := range read {
+	for i := range read {
+		item := &read[i]
 		if float64(item.UpdatedAt) == last {
 			seen = append(seen, item.Node.Ref)
 		}
@@ -454,7 +456,8 @@ func sinceBounded(p forgePage, f forgeFilter) (forgePage, bool) {
 	since, before := wire.DateOf(f.UpdatedSince), wire.DateOf(f.UpdatedBefore)
 	out := forgePage{forge: p.forge, next: p.next, err: p.err}
 	ended := false
-	for n, i := range p.items {
+	for n := range p.items {
+		i := &p.items[n]
 		if !f.UpdatedBefore.IsZero() && i.UpdatedAt > before {
 			continue
 		}
@@ -462,7 +465,7 @@ func sinceBounded(p forgePage, f forgeFilter) (forgePage, bool) {
 			out.next, ended = "", true
 			break
 		}
-		out.items = append(out.items, i)
+		out.items = append(out.items, *i)
 		if n < len(p.cursors) {
 			out.cursors = append(out.cursors, p.cursors[n])
 		}
@@ -678,7 +681,8 @@ func (d *Daemon) forgeIdsWithInventory(ctx context.Context, r wire.ForgeIdsReque
 	}
 	out := wire.ForgeIds{Nodes: []wire.LineageNode{}, At: wire.Date(c.Began)}
 	seen := map[wire.LineageNode]bool{}
-	for _, i := range page.items {
+	for j := range page.items {
+		i := &page.items[j]
 		if !seen[i.Node] {
 			seen[i.Node] = true
 			out.Nodes = append(out.Nodes, i.Node)
@@ -785,9 +789,10 @@ func (d *Daemon) listedChecks(ctx context.Context, s syncStream, numbers []int) 
 		if err != nil {
 			return nil, calls, err
 		}
-		for _, i := range p.items {
+		for j := range p.items {
+			i := &p.items[j]
 			if _, ref, ok := d.forgeOwning(i.Node); ok && slices.Contains(want, ref.Number) {
-				rows = append(rows, checksRow(i))
+				rows = append(rows, checksRow(*i))
 				want = slices.DeleteFunc(want, func(n int) bool { return n == ref.Number })
 			}
 		}

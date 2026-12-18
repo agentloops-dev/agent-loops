@@ -134,8 +134,8 @@ func TestWorkGoalIssuesFollowTheWorkOrder(t *testing.T) {
 	resolved[closed.Ref] = wire.LineageResolved{State: new(lineage.SnapshotClosed)}
 	// Plain waits for High, which is open; Small waits only for a closed issue (#8027).
 	blockers := map[wire.LineageNode][]wire.LineageNode{plain: {high}, small: {closed}}
-	var got []string
 	rows := goalIssues(st, []wire.LineageNode{low, plain, closed, small, high, low}, blockers, resolved)
+	got := make([]string, 0, len(rows))
 	for _, issue := range rows {
 		got = append(got, issue.Ref)
 	}

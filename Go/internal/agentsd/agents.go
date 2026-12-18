@@ -63,8 +63,9 @@ func (d *Daemon) registerAgents() {
 		return d.setLabels(r)
 	})
 	On(d, wire.CallAgentsLabelVocabulary, func(ctx context.Context, c *Client, r wire.LabelVocabularyRequest) ([]string, error) {
-		out := []string{}
-		for _, l := range vocabulary(store.FolderPath(r.Folder), d.Store.Agents()) {
+		labels := vocabulary(store.FolderPath(r.Folder), d.Store.Agents())
+		out := make([]string, 0, len(labels))
+		for _, l := range labels {
 			out = append(out, l.Value)
 		}
 		return out, nil
@@ -568,7 +569,7 @@ func addLabelsAs(actor wire.SessionLabelOwner, result []wire.SessionLabel, addin
 // once each.
 func vocabulary(folder string, agents []wire.Agent) []wire.SessionLabel {
 	var all []wire.SessionLabel
-	for _, a := range agents {
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if folderPath(&a) == folder {
 			all = append(all, a.Labels...)
 		}
@@ -769,7 +770,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 		}
 		seen[filepath.Clean(p)] = true
 	}
-	for _, e := range entries {
+	for _, e := range entries { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		var tc *wire.ToolCall
 		if e.Kind.ToolCall != nil {
 			tc = &e.Kind.ToolCall.Value
@@ -788,7 +789,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 			}
 		}
 	}
-	out := []string{}
+	out := make([]string, 0, len(seen))
 	for p := range seen {
 		out = append(out, p)
 	}
@@ -903,7 +904,9 @@ func (d *Daemon) answerContinuationRetry(r wire.ContinueInNewSessionRequest) (wi
 		return "", nil
 	}
 	var existing wire.UUID
-	for _, s := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		s := &list[i]
 		if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
 			existing = s.ID
 			break

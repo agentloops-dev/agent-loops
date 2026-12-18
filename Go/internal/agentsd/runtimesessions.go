@@ -55,7 +55,9 @@ func (d *Daemon) listRuntimeSessions(ctx context.Context, r wire.SessionsListReq
 		return nil, &Error{Code: CodeServer, Message: err.Error()}
 	}
 	held := map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if a.RuntimeID == r.RuntimeID && a.RuntimeSessionID != nil {
 			held[*a.RuntimeSessionID] = true
 		}
@@ -103,7 +105,9 @@ func (d *Daemon) deleteRuntimeSession(ctx context.Context, r wire.DeleteSessionR
 	if err := s.DeleteSession(ctx, r.SessionID); err != nil {
 		return &Error{Code: CodeServer, Message: err.Error()}
 	}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.RuntimeID == r.RuntimeID && a.RuntimeSessionID != nil && *a.RuntimeSessionID == r.SessionID {
 			d.change(a.ID, func(a *wire.Agent) { a.RuntimeSessionID = nil })
 			d.record(a.ID, runtimeNote("The runtime's copy of this conversation was deleted."))
@@ -115,7 +119,9 @@ func (d *Daemon) deleteRuntimeSession(ctx context.Context, r wire.DeleteSessionR
 // adoptSession is sessions/adopt: the conversation becomes an agent of the app's, finished,
 // its replay its transcript. One already taken over is the agent that took it.
 func (d *Daemon) adoptSession(ctx context.Context, r wire.AdoptRequest) (wire.UUID, error) {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.RuntimeID == r.RuntimeID && a.RuntimeSessionID != nil && *a.RuntimeSessionID == r.SessionID {
 			return a.ID, nil
 		}

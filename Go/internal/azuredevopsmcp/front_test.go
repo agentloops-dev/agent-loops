@@ -82,8 +82,9 @@ func (c *client) tool(name string, args map[string]any) (map[string]any, bool) {
 }
 
 func toolNames(c *client) []string {
-	var names []string
-	for _, t := range c.call("tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any) {
+	tools := c.call("tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any)
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
 		names = append(names, t.(map[string]any)["name"].(string))
 	}
 	return names

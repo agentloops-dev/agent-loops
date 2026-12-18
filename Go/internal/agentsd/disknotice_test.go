@@ -16,9 +16,10 @@ func diskNotices(t *testing.T, c *conn, id int) []wire.Need {
 		t.Fatal(err)
 	}
 	var out []wire.Need
-	for _, n := range pending.Needs {
+	for i := range pending.Needs {
+		n := &pending.Needs[i]
 		if n.Kind == wire.NeedKindNotice && n.ID.Notice != nil && strings.HasPrefix(*n.ID.Notice, diskNoticePrefix) {
-			out = append(out, n)
+			out = append(out, *n)
 		}
 	}
 	return out

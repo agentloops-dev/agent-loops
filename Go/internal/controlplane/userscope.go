@@ -432,7 +432,7 @@ func (s *Service) userChangedHere(user string, parts []wire.UserSettingsPartName
 // takesUserSettings says a machine writes machine/userSettings.
 func (s *Service) takesUserSettings(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && slices.Contains(hostCapabilities(*h), CapHostUserSettings)
+	return h != nil && slices.Contains(hostCapabilities(h), CapHostUserSettings)
 }
 
 // sendUserSettings sends a machine its person's settings and secrets, on its channel 0
@@ -466,7 +466,7 @@ func (s *Service) sendUserSettings(host string, always bool) {
 	// The part policy goes only to a machine that says host.policy-layers/1 (#2957,
 	// contracts/policy-layers-api.md): an older machine would keep a layer it has no
 	// resolver for.
-	if h := s.records.Host(host); h == nil || !slices.Contains(hostCapabilities(*h), wire.CapHostPolicyLayers1) {
+	if h := s.records.Host(host); h == nil || !slices.Contains(hostCapabilities(h), wire.CapHostPolicyLayers1) {
 		delivery.Settings.Policy = nil
 	}
 	var asks []string
@@ -554,7 +554,7 @@ func (s *Service) machineLeft(host, user, name string) {
 
 // openUserBook is the user scope over the store, with the keeper for secrets when one is
 // given. A keeper that does not open stops the start: secrets kept with it would not open.
-func openUserBook(cfg Config) (*usersettings.Book, error) {
+func openUserBook(cfg *Config) (*usersettings.Book, error) {
 	if cfg.SecretKeeper == "" {
 		return usersettings.New(cfg.Store, nil, ""), nil
 	}

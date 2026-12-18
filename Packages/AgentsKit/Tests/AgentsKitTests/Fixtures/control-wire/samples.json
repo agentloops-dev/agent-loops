@@ -326,12 +326,39 @@
     },
     "name": "name"
   },
+  "MachineImage": {
+    "id": "img-1", "provider": "digitalocean-x7k2", "region": "nyc3", "architecture": "x86_64",
+    "os": "ubuntu-24-04-x64", "setupFingerprint": "fp", "securityRevision": 1, "eligible": true, "state": "ready",
+    "generation": 2, "createdAt": 812345678.5, "verifiedAt": 812345678.5, "lastUsedAt": 812345678.5,
+    "failureCode": "verify_failed", "sizeGB": 2.5, "cleanupFailing": true
+  },
+  "MachineImageBuild": {
+    "id": "b-1", "imageId": "img-1", "generation": 2, "stage": "verify", "startedAt": 812345678.5,
+    "finishedAt": 812345678.5, "errorCode": "verify_failed"
+  },
+  "MachineImagePolicy": {
+    "version": 3, "desiredFingerprint": "fp", "minimumSecurityRevision": 1, "readyImageId": "img-1",
+    "cooldownUntil": 812345678.5, "refreshQueued": true
+  },
+  "MachineImages": {
+    "images": [{"id": "img-1", "provider": "digitalocean-x7k2", "region": "nyc3", "eligible": true, "state": "ready",
+                "generation": 2, "createdAt": 812345678.5}],
+    "builds": [{"id": "b-1", "imageId": "img-1", "generation": 2, "stage": "done", "startedAt": 812345678.5}],
+    "policy": {"version": 3, "desiredFingerprint": "fp", "minimumSecurityRevision": 1},
+    "updatedAt": 812345678.5
+  },
+  "MachineImagesList": {"provider": "digitalocean-x7k2", "region": "nyc3"},
+  "MachineImagesRefresh": {"provider": "digitalocean-x7k2", "region": "nyc3", "idempotencyKey": "k", "expectedVersion": 3},
+  "MachineImageRetire": {"provider": "digitalocean-x7k2", "region": "nyc3", "id": "img-1", "expectedVersion": 3},
+  "MachineImageState": "ready",
   "ProviderCreate": {
     "id": "digitalocean-x7k2",
     "name": "name",
     "options": {
       "k": "v"
     },
+    "imagePreference": "tested",
+    "imageId": "img-1",
     "clones": [
       "clones"
     ]
@@ -346,6 +373,8 @@
       "cost": "cost",
       "host": "box"
     },
+    "imageUsedId": "img-1",
+    "fallbackReason": "no_image",
     "joining": true
   },
   "MachineWorkspaceCall": {

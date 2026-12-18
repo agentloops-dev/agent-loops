@@ -199,7 +199,8 @@ func (m *machineSeen) provisional() bool {
 func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	out := map[string]machineSeen{}
 	for _, p := range listed.Providers {
-		for _, w := range p.Workspaces {
+		for i := range p.Workspaces {
+			w := &p.Workspaces[i]
 			out[string(p.ID)+"/"+w.ID] = machineSeen{id: w.ID, name: w.Name, provider: p.Name, state: w.State,
 				host: deref(w.Host), addresses: w.Addresses, setup: w.Setup, power: w.Power}
 		}
@@ -215,7 +216,7 @@ func machineInventory(listed wire.AgentMachines, last map[string]machineSeen) ma
 	for _, p := range listed.Providers {
 		confirmed[string(p.ID)] = p.InventoryConfirmed != nil && *p.InventoryConfirmed
 	}
-	for key, prior := range last {
+	for key, prior := range last { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		provider, _, _ := strings.Cut(key, "/")
 		current, visible := confirmed[provider]
 		if !visible {

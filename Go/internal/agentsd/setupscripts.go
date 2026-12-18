@@ -217,7 +217,7 @@ func inForce(a approvedScript, state *machinelock.State) []wire.LockRecord {
 	if state == nil {
 		return out
 	}
-	for _, r := range a.Approvals {
+	for _, r := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, err := machinelock.CheckRecord(state, r); err == nil {
 			out = append(out, r)
 		}
@@ -351,7 +351,7 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 		a.Approvals[r.Scope] = r
 	}
 	// Only the approvals of the lock held now stay.
-	for scope, had := range a.Approvals {
+	for scope, had := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, err := machinelock.CheckRecord(state, had); err != nil {
 			delete(a.Approvals, scope)
 		}
@@ -382,7 +382,7 @@ func keptAlready(a approvedScript, r wire.LockRecord, hash string, state *machin
 	if had, ok := a.Approvals[r.Scope]; !ok || !reflect.DeepEqual(had, r) {
 		return false
 	}
-	for _, had := range a.Approvals {
+	for _, had := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, err := machinelock.CheckRecord(state, had); err != nil {
 			return false
 		}

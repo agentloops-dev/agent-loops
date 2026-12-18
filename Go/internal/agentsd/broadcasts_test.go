@@ -247,9 +247,11 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 // lastRan is the newest workflow.ran on the log.
 func lastRan(t *testing.T, d *Daemon) wire.Event {
 	t.Helper()
-	for _, e := range logged(d) {
+	list := logged(d)
+	for i := range list {
+		e := &list[i]
 		if e.Name == "workflow.ran" {
-			return e
+			return *e
 		}
 	}
 	t.Fatal("no workflow.ran")

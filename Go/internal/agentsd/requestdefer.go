@@ -93,9 +93,10 @@ func (d *Daemon) bringBackRequests(due func(*wire.Request) bool, id *wire.UUID, 
 	if len(back) == 0 {
 		return
 	}
-	for _, c := range back {
-		tellRequestChanged(d, c)
-		d.raiseRequestEvent("request.opened", c, nil, by)
+	for i := range back {
+		c := &back[i]
+		tellRequestChanged(d, *c)
+		d.raiseRequestEvent("request.opened", *c, nil, by)
 	}
 	d.armRequestTimer()
 	d.reconsider() // a need again, first seen now: it alerts once

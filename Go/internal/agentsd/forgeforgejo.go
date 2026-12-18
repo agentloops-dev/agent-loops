@@ -215,8 +215,9 @@ func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter,
 	sf := forgejomcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
 	page, err := g.d.forgeForgejo(s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
-		p.items = append(p.items, forgejoItemOf(i, s.folderOf[strings.ToLower(i.Repo)]))
+	for j := range page.Items {
+		i := &page.Items[j]
+		p.items = append(p.items, forgejoItemOf(*i, s.folderOf[strings.ToLower(i.Repo)]))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
 	return p, err
@@ -250,11 +251,9 @@ func (g forgejoForge) Item(ctx context.Context, r forgeRef, cursor string) (wire
 		for _, l := range p.LinkedPulls {
 			out.LinkedPulls = append(out.LinkedPulls, wire.ForgeLinked{Node: forgejoNode(l.Repo, l.Number, true), Title: l.Title, State: l.State, URL: optional(l.URL)})
 		}
-		for _, e := range p.Events {
-			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-			if e.Label != "" {
-				ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(e.LabelColor)}
-			}
+		for i := range p.Events {
+			e := &p.Events[i]
+			ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, e.LabelColor)
 			if e.SourceNumber > 0 {
 				ev.Source = new(forgejoNode(e.SourceRepo, e.SourceNumber, e.SourcePR))
 			}
@@ -313,7 +312,8 @@ func (g forgejoForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, er
 	}
 	out := forgePlanAnswer{epic: forgejoItemOf(p.Epic, folder)}
 	done := 0
-	for _, c := range p.Children {
+	for i := range p.Children {
+		c := &p.Children[i]
 		item := forgejoItemOf(c.Item, g.d.forgejoFolder(ctx, c.Repo, named, folder))
 		item.Parent = new(out.epic.Node)
 		if item.State == "closed" {

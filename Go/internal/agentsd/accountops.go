@@ -105,6 +105,8 @@ func (d *Daemon) noteAccountOps(agent wire.UUID, ops []wire.AccountOperation) {
 				sentence = who + " changed the " + op.Service + " account."
 			case wire.AccountOperationWhatRemoved:
 				sentence = who + " removed the " + op.Service + " account."
+			case wire.AccountOperationWhatRead, wire.AccountOperationWhatAdded:
+				// Nothing to do for these.
 			}
 		}
 		d.raise(wire.EventDraft{Name: name, At: at, Scope: macScope(), Sentence: sentence, Details: details})

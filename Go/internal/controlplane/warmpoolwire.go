@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -49,7 +50,8 @@ func (b poolsBackend) Stage(provider, workspace string, madeAt, now time.Time) p
 	if stored.failed() {
 		return stageFailed
 	}
-	for _, step := range stored.Steps {
+	for i := range stored.Steps {
+		step := &stored.Steps[i]
 		if step.ID == wire.MachineSetupStepIDUser || step.ID == wire.MachineSetupStepIDSignIn || step.ID == wire.MachineSetupStepIDSmoke {
 			continue
 		}
@@ -75,7 +77,7 @@ func (b poolsBackend) Ping(provider, workspace string) bool {
 func (b poolsBackend) Bind(person, provider, workspace string, stopWhenIdle *int, projects []string) (string, error) {
 	host := b.s.providers.PoolHost(provider, workspace)
 	if host == nil {
-		return "", fmt.Errorf("the machine has not joined")
+		return "", errors.New("the machine has not joined")
 	}
 	// The set-up is marked not ready before the machine is the person's, so it takes none of
 	// their schedules while its claim's steps run (#7109).
@@ -115,7 +117,8 @@ func (b poolsBackend) Detail(provider, workspace string) string {
 	if err != nil || stored == nil {
 		return ""
 	}
-	for _, step := range stored.Steps {
+	for i := range stored.Steps {
+		step := &stored.Steps[i]
 		switch step.State {
 		case wire.MachineSetupStateFailed:
 			if step.Error != "" {
@@ -124,6 +127,7 @@ func (b poolsBackend) Detail(provider, workspace string) string {
 			return step.Detail
 		case wire.MachineSetupStateRunning:
 			return step.Detail
+		case wire.MachineSetupStateWaiting, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone:
 		}
 	}
 	return ""
@@ -348,7 +352,7 @@ func (m *Methods) poolMethod(ctx context.Context, method string, params json.Raw
 		if err != nil {
 			return nil, err
 		}
-		return m.s.pools.set(ctx, from.Person, set)
+		return m.s.pools.set(ctx, from.Person, &set)
 	default:
 		request, err := require[wire.WarmPoolRequest](params, "WarmPoolRequest")
 		if err != nil {
