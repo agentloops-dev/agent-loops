@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/blobstore"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -29,7 +30,7 @@ func (s *Store) sealRecord(rec *Record) error {
 	if s.controlKey == nil || s.folderLock == nil {
 		return nil
 	}
-	raw, err := recordPayload(*rec)
+	raw, err := recordPayload(rec)
 	if err != nil {
 		return err
 	}
@@ -42,12 +43,13 @@ func (s *Store) sealRecord(rec *Record) error {
 	return nil
 }
 
-func recordPayload(rec Record) ([]byte, error) {
-	rec.Seal = nil
-	return json.Marshal(rec)
+func recordPayload(rec *Record) ([]byte, error) {
+	unsealed := *rec
+	unsealed.Seal = nil
+	return json.Marshal(&unsealed)
 }
 
-func (s *Store) checkSeal(ctx context.Context, rec Record) error {
+func (s *Store) checkSeal(ctx context.Context, rec *Record) error {
 	if rec.Seal == nil {
 		if rec.ChainStart > 0 || rec.Last.Previous != "" {
 			return fmt.Errorf("%w: head signature is missing", ErrIntegrity)
@@ -116,13 +118,13 @@ func (s *Store) KeepPreviousSigner(ctx context.Context, previous, nextPrivate, n
 	return err
 }
 
-func entryDigest(e Entry) blobstore.Digest {
+func entryDigest(e *Entry) blobstore.Digest {
 	// Entry uses only JSON values with a defined encoding.
 	data, _ := json.Marshal(e)
 	return blobstore.Of(data)
 }
 
-func (s *Store) entryAt(ctx context.Context, rec Record, n int) (Entry, error) {
+func (s *Store) entryAt(ctx context.Context, rec *Record, n int) (Entry, error) {
 	o, err := s.records.Get(ctx, s.entryKey(rec.ID, n))
 	if err != nil {
 		return Entry{}, err
@@ -135,13 +137,13 @@ func (s *Store) entryAt(ctx context.Context, rec Record, n int) (Entry, error) {
 	if o == nil || len(o.Data) > maxEntryBytes || json.Unmarshal(o.Data, &e) != nil || e.Number != n {
 		return Entry{}, fmt.Errorf("%w: version log entry %d is missing or invalid", ErrIntegrity, n)
 	}
-	if n == rec.Last.Number && entryDigest(e) != entryDigest(rec.Last) {
+	if n == rec.Last.Number && entryDigest(&e) != entryDigest(&rec.Last) {
 		return Entry{}, fmt.Errorf("%w: version log entry %d differs from the head", ErrIntegrity, n)
 	}
 	return e, nil
 }
 
-func (s *Store) legacyDigest(ctx context.Context, rec Record, end int) (blobstore.Digest, error) {
+func (s *Store) legacyDigest(ctx context.Context, rec *Record, end int) (blobstore.Digest, error) {
 	var chain blobstore.Digest
 	for n := 1; n <= end; n++ {
 		e, err := s.entryAt(ctx, rec, n)
@@ -149,21 +151,21 @@ func (s *Store) legacyDigest(ctx context.Context, rec Record, end int) (blobstor
 			return "", err
 		}
 		e.Previous = chain
-		chain = entryDigest(e)
+		chain = entryDigest(&e)
 	}
 	return chain, nil
 }
 
 // walkLog checks the log from the signed head to the first entry.
-func (s *Store) walkLog(ctx context.Context, rec Record, visit func(Entry) error) error {
-	expected := entryDigest(rec.Last)
+func (s *Store) walkLog(ctx context.Context, rec *Record, visit func(Entry) error) error {
+	expected := entryDigest(&rec.Last)
 	for n := rec.Versions; n > 0; n-- {
 		e, err := s.entryAt(ctx, rec, n)
 		if err != nil {
 			return err
 		}
 		if rec.ChainStart > 0 && n >= rec.ChainStart {
-			if entryDigest(e) != expected {
+			if entryDigest(&e) != expected {
 				return fmt.Errorf("%w: version log entry %d does not match its digest", ErrIntegrity, n)
 			}
 			expected = e.Previous
@@ -208,19 +210,19 @@ func (s *Store) Verify(ctx context.Context, topic, id string) (resultErr error) 
 			return fmt.Errorf("%w: the latest log entry is missing; the signed head has a recovery copy", ErrIntegrity)
 		}
 	}
-	return s.walkLog(ctx, rec, func(e Entry) error {
+	return s.walkLog(ctx, &rec, func(e Entry) error {
 		m, err := s.manifest(ctx, e.Digest)
 		if err != nil {
 			return fmt.Errorf("%w: version %d manifest: %v", ErrIntegrity, e.Number, err)
 		}
-		if m.Annotations[annotationArtifact] != id || m.Annotations[annotationNumber] != fmt.Sprint(e.Number) {
+		if m.Annotations[annotationArtifact] != id || m.Annotations[annotationNumber] != strconv.Itoa(e.Number) {
 			return fmt.Errorf("%w: mismatched manifest for version %d", ErrIntegrity, e.Number)
 		}
 		return nil
 	})
 }
 
-func (s *Store) repairEntry(ctx context.Context, id string, e Entry, data []byte) error {
+func (s *Store) repairEntry(ctx context.Context, id string, e *Entry, data []byte) error {
 	o, err := s.records.Get(ctx, s.entryKey(id, e.Number))
 	if err != nil {
 		return err
