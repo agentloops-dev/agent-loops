@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +158,7 @@ func TestReviewDismissalsAgeOut(t *testing.T) {
 
 	must(t, d.dismissed.Update(func(m map[string]reviewMark) error {
 		for n := range reviewMarksMost + 5 {
-			m[fmt.Sprint(n)] = reviewMark{Folder: folder, At: wire.DateOf(nowFunc())}
+			m[strconv.Itoa(n)] = reviewMark{Folder: folder, At: wire.DateOf(nowFunc())}
 		}
 		return nil
 	}))

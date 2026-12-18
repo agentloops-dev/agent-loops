@@ -3,6 +3,7 @@ package agentsd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -112,7 +113,7 @@ func parsePasskeys(v string) (passkeySecret, error) {
 	}
 	var one webauthn.Credential
 	if err := json.Unmarshal([]byte(v), &one); err != nil || len(one.CredentialID) == 0 || len(one.PrivateKey) == 0 {
-		return passkeySecret{}, fmt.Errorf("not passkeys")
+		return passkeySecret{}, errors.New("not passkeys")
 	}
 	return passkeySecret{Site: one.RpID, Passkeys: []*webauthn.Credential{&one}}, nil
 }

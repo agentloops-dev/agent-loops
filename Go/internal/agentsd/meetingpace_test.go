@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,7 +20,7 @@ func TestMeetingPaceLaneKeepsUnderTheLimits(t *testing.T) {
 	lane := meetingPaceLane{gap: time.Second, perHour: 90}
 	var times []time.Time
 	for i := range 100 {
-		id := wire.UUID(fmt.Sprint(i))
+		id := wire.UUID(strconv.Itoa(i))
 		at := lane.slot(id, start)
 		if again := lane.slot(id, start.Add(time.Millisecond)); i > 0 && !again.Equal(at) {
 			t.Fatalf("item %d planned at %v, then %v", i, at, again)

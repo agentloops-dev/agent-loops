@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -113,7 +114,7 @@ func (d *Daemon) raiseFolderIdle(folder string, period *busyPeriod) {
 	details := map[string]string{}
 	var tally []string
 	for _, k := range keys {
-		details[k] = fmt.Sprint(counts[k])
+		details[k] = strconv.Itoa(counts[k])
 		if counts[k] > 0 {
 			tally = append(tally, fmt.Sprintf("%d %s", counts[k], strings.ReplaceAll(k, "_", " ")))
 		}
@@ -123,7 +124,7 @@ func (d *Daemon) raiseFolderIdle(folder string, period *busyPeriod) {
 		ids[i] = string(id)
 	}
 	n := len(period.worked)
-	details["agents"] = fmt.Sprint(n)
+	details["agents"] = strconv.Itoa(n)
 	details["since"] = period.since.UTC().Format(time.RFC3339)
 	details["ids"] = strings.Join(ids, ",")
 	d.raise(wire.EventDraft{Name: "folder.idle", At: now(), Scope: folderScope(folder),
