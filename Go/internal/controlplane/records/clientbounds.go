@@ -61,7 +61,7 @@ func (r *Records) clientsWithin(ctx context.Context, grow int) error {
 }
 
 // newClientWithin refuses a new client's record over either limit.
-func (r *Records) newClientWithin(ctx context.Context, c ClientRecord) error {
+func (r *Records) newClientWithin(ctx context.Context, c *ClientRecord) error {
 	size, err := encodedSize(c)
 	if err != nil {
 		return err
@@ -74,7 +74,7 @@ func (r *Records) newClientWithin(ctx context.Context, c ClientRecord) error {
 
 // changeWithin refuses a change that grows what a client says of itself, its name and its
 // push tokens, past ClientMostBytes or while the clients are at their limit.
-func (r *Records) changeWithin(ctx context.Context, before, after ClientRecord) error {
+func (r *Records) changeWithin(ctx context.Context, before, after *ClientRecord) error {
 	was, err := encodedSize(before)
 	if err != nil {
 		return err
@@ -100,9 +100,9 @@ func (r *Records) changeWithin(ctx context.Context, before, after ClientRecord) 
 }
 
 // saidGrew says whether a client's name and push tokens came to more.
-func saidGrew(before, after ClientRecord) (bool, error) {
-	said := func(c ClientRecord) (int, error) {
-		return encodedSize(ClientRecord{Name: c.Name, PushToken: c.PushToken, ActivityTokens: c.ActivityTokens, WebPush: c.WebPush})
+func saidGrew(before, after *ClientRecord) (bool, error) {
+	said := func(c *ClientRecord) (int, error) {
+		return encodedSize(&ClientRecord{Name: c.Name, PushToken: c.PushToken, ActivityTokens: c.ActivityTokens, WebPush: c.WebPush})
 	}
 	was, err := said(before)
 	if err != nil {
@@ -112,7 +112,7 @@ func saidGrew(before, after ClientRecord) (bool, error) {
 	return is > was, err
 }
 
-func encodedSize(c ClientRecord) (int, error) {
+func encodedSize(c *ClientRecord) (int, error) {
 	data, err := Encode(c)
 	return len(data), err
 }

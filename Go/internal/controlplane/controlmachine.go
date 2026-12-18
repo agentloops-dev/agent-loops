@@ -50,7 +50,7 @@ func (s *Service) ensureControlMachine(ctx context.Context) error {
 		if h.HasRole(records.RoleControl) {
 			return nil
 		}
-		h.Roles = records.NormalRoles(append(records.RolesOf(h), records.RoleControl))
+		h.Roles = records.NormalRoles(append(records.RolesOf(&h), records.RoleControl))
 		return s.records.SaveHost(ctx, h)
 	}
 	mid := s.cfg.MachineID

@@ -79,6 +79,8 @@ func (p *Problem) Error() string {
 		return fmt.Sprintf("diskFull(freeBytes: %d)", p.FreeBytes)
 	case UnsupportedSystem:
 		return fmt.Sprintf("unsupportedSystem(system: %q, architecture: %q)", p.System, p.Architecture)
+	case UnknownHost, LoginRefused, KeyLocked, HostKeyChanged, HostKeyUnknown, NoStreamLocalForwarding, Offline:
+		// The kind alone.
 	}
 	return string(p.Kind)
 }
@@ -108,6 +110,8 @@ func Say(p *Problem, keyGiven bool) string {
 			return "ssh failed without saying why."
 		}
 		return p.Words
+	case UnsupportedSystem, NoStreamLocalForwarding, DiskFull, Offline:
+		// Said as the case prints.
 	}
 	return p.Error()
 }
