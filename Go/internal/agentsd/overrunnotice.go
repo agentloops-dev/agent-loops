@@ -74,7 +74,8 @@ func (d *Daemon) overrunsLocked(work []wire.LineageNode) []overrunNotice {
 // postOverrunNotices posts each notice on a session of its epic that is not archived, and
 // keeps its threshold as told; one with no such session is not told yet.
 func (d *Daemon) postOverrunNotices(told []overrunNotice) {
-	for _, t := range told {
+	for i := range told {
+		t := &told[i]
 		agent, ok := d.overrunAgent(t.sessions)
 		if !ok {
 			continue
@@ -99,7 +100,7 @@ func (d *Daemon) postOverrunNotices(told []overrunNotice) {
 				kept = append(kept, n)
 			}
 		}
-		kept = append(kept, postedNotice{id: id, agentID: agent, raised: now(), h3: overrunWords(t)})
+		kept = append(kept, postedNotice{id: id, agentID: agent, raised: now(), h3: overrunWords(*t)})
 		d.notices = kept
 		d.attentionMu.Unlock()
 		d.reconsider()

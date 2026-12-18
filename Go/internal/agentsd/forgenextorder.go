@@ -57,10 +57,11 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 	st := d.lineage()
 	nodes := make(map[wire.LineageNode]*nextVertex, len(items))
 	vertices := make([]*nextVertex, 0, len(items))
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		node := st.Canon(item.Node)
 		if nodes[node] == nil {
-			v := &nextVertex{item: item, key: makeNextKey(item, st), readyRank: -1}
+			v := &nextVertex{item: *item, key: makeNextKey(*item, st), readyRank: -1}
 			nodes[node] = v
 			vertices = append(vertices, v)
 		}

@@ -102,9 +102,10 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 		}
 	}
 	var titled []wire.Agent
-	for _, a := range live {
+	for i := range live {
+		a := &live[i]
 		if a.Title != nil && *a.Title == value {
-			titled = append(titled, a)
+			titled = append(titled, *a)
 		}
 	}
 	switch {
@@ -173,8 +174,9 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	holding := d.listSessionsLeaseHolders()
 	lines := []string{"Sessions in " + scope + ", not archived first, most recent first. Read one with read_session, by id or exact title."}
-	for _, l := range page {
-		lines = append(lines, listSessionsLine(l, caller, folder, holding))
+	for i := range page {
+		l := &page[i]
+		lines = append(lines, listSessionsLine(*l, caller, folder, holding))
 	}
 	text := strings.Join(lines, "\n")
 	if rest := all[end:]; len(rest) > 0 {
@@ -217,14 +219,16 @@ func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []lis
 // part in its order.
 func listSessionsArchivedLast(sorted []listedSession) []listedSession {
 	var all []listedSession
-	for _, a := range sorted {
+	for i := range sorted {
+		a := &sorted[i]
 		if a.State != wire.AgentStateArchived {
-			all = append(all, a)
+			all = append(all, *a)
 		}
 	}
-	for _, a := range sorted {
+	for i := range sorted {
+		a := &sorted[i]
 		if a.State == wire.AgentStateArchived {
-			all = append(all, a)
+			all = append(all, *a)
 		}
 	}
 	return all
@@ -639,8 +643,9 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		start = read
 	}
 	b := historyBuilder{runtime: runtimeName(a.RuntimeID), suppressed: map[string]bool{}}
-	for _, e := range entries[:firstEnd] {
-		b.add(e)
+	for i := range entries[:firstEnd] {
+		e := &entries[:firstEnd][i]
+		b.add(*e)
 	}
 	b.replyOpen = false
 	b.close()
@@ -656,8 +661,9 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		b.add(entries[partial])
 		b.current = append(b.current, historyPiece{line: "*The start of this turn's work was left out to fit.*"})
 	}
-	for _, e := range entries[start:] {
-		b.add(e)
+	for i := range entries[start:] {
+		e := &entries[start:][i]
+		b.add(*e)
 	}
 	return b.document(header)
 }

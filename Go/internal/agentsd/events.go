@@ -308,9 +308,10 @@ func eventLatest(e wire.Event) time.Time {
 func (d *Daemon) pruneEventsLocked() {
 	cutoff := nowFunc().Add(-eventKeepFor)
 	kept := d.eventList[:0]
-	for _, e := range d.eventList {
-		if !eventLatest(e).Before(cutoff) {
-			kept = append(kept, e)
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		if !eventLatest(*e).Before(cutoff) {
+			kept = append(kept, *e)
 		}
 	}
 	gone := len(d.eventList) - len(kept)
@@ -391,8 +392,9 @@ func endsTorn(path string) bool {
 // appended as, written through a temporary file and a rename.
 func (d *Daemon) rewriteEventsLocked() {
 	var buf bytes.Buffer
-	for _, e := range d.eventList {
-		bare := e
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		bare := *e
 		bare.Consequences = []wire.Consequence{}
 		buf.Write(encodeEventLine(eventLine{Event: &bare}))
 		for _, c := range e.Consequences {
@@ -400,7 +402,7 @@ func (d *Daemon) rewriteEventsLocked() {
 			buf.Write(encodeEventLine(eventLine{Consequence: &c, Position: &p}))
 		}
 		if e.Count > 1 {
-			p, at, n := e.Position, wire.DateOf(eventLatest(e)), e.Count
+			p, at, n := e.Position, wire.DateOf(eventLatest(*e)), e.Count
 			buf.Write(encodeEventLine(eventLine{Repeat: &p, At: &at, Count: &n}))
 		}
 	}

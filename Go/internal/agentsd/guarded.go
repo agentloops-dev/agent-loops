@@ -265,8 +265,9 @@ func (d *Daemon) guardedChangedLocked(folder, path string, s *guardedState, dige
 		if s.Pending == nil {
 			s.Pending = &guardedPending{Since: now(), ChangedByIDs: []wire.UUID{}, ChangedBy: []string{}}
 		}
-		for _, a := range working {
-			addGuardedChanger(s.Pending, a)
+		for i := range working {
+			a := &working[i]
+			addGuardedChanger(s.Pending, *a)
 		}
 		s.Pending.Digest = digest
 	case len(data) > guardedMostBytes:

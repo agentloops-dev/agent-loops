@@ -163,7 +163,8 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 	sort.Slice(ended, func(i, j int) bool { return ended[i].StartedAt.Time().Before(ended[j].StartedAt.Time()) })
 	told := map[string]bool{}
 	released := map[string]bool{}
-	for _, b := range ended {
+	for i := range ended {
+		b := &ended[i]
 		by := ""
 		if b.EndedBy != nil {
 			by = *b.EndedBy
@@ -240,9 +241,10 @@ func (d *Daemon) scheduleBroadcastEnds() {
 		}
 	}
 	d.broadcastMu.Unlock()
-	for _, b := range active {
+	for i := range active {
+		b := &active[i]
 		if b.active(at) {
-			d.scheduleBroadcastEnd(b)
+			d.scheduleBroadcastEnd(*b)
 		}
 	}
 	if len(active) > 0 {

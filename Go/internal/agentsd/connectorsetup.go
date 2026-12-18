@@ -973,7 +973,8 @@ func (d *Daemon) nameBoardsProject(folder string, tasks slotSource, rec *setupRe
 		return
 	}
 	read := false
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		read = read || (s.Slot == wire.ConnectorSlotKindTasks && s.State == wire.ConnectorSlotStateRead)
 	}
 	org, rest, _ := strings.Cut(tasks.f.repo, "/")
@@ -1305,7 +1306,8 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 	ev := wire.ConnectorEvents{State: wire.ConnectorEventsStateOff, Names: ours.Declares.Events, Workflows: []wire.ConnectorWorkflow{}}
 	server, taken := d.ourServerFor(folder, ours)
 	reads := false
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		reads = reads || (s.Slot != wire.ConnectorSlotKindWorkspace && s.Slot != wire.ConnectorSlotKindDocs &&
 			s.Slot != wire.ConnectorSlotKindMessaging && s.State == wire.ConnectorSlotStateRead)
 	}

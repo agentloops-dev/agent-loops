@@ -1106,7 +1106,8 @@ func (d *Daemon) resolvedFromForgeLocked(items []wire.ForgeItem) (priorityChange
 	if d.resolveCache == nil {
 		d.resolveCache = map[wire.LineageNode]resolvedEntry{}
 	}
-	for _, i := range items {
+	for j := range items {
+		i := &items[j]
 		labels := make([]string, len(i.Labels))
 		for n, l := range i.Labels {
 			labels[n] = l.Name

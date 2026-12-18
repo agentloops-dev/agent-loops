@@ -776,8 +776,9 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 		reachable := reach(to)
 		summary.BroadcastReachable = &reachable
 	}
-	for _, b := range active {
-		summary.Broadcasts = append(summary.Broadcasts, status(b))
+	for i := range active {
+		b := &active[i]
+		summary.Broadcasts = append(summary.Broadcasts, status(*b))
 	}
 	if ended != nil {
 		s := status(*ended)

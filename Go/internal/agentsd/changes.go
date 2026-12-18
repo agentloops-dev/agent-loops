@@ -954,7 +954,8 @@ func (d *Daemon) branchFrom(r wire.BranchFromRequest) (wire.UUID, error) {
 		return "", err
 	}
 	at := -1
-	for i, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.ID == r.EntryID && e.Kind.UserMessage != nil {
 			at = i
 			break

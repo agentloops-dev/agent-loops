@@ -248,9 +248,10 @@ func summaryOf(t *testing.T, c *conn, folder wire.URL, id string) wire.WorkflowS
 	t.Helper()
 	var list []wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 80, "workflows/list", map[string]any{"folder": folder}), &list)
-	for _, s := range list {
+	for i := range list {
+		s := &list[i]
 		if s.Workflow.WorkflowID == id {
-			return s
+			return *s
 		}
 	}
 	t.Fatalf("no workflow %s", id)
@@ -261,9 +262,10 @@ func mcpEventsRaised(d *Daemon, id string) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Details["mcp_event_id"] == id {
-			out = append(out, copyEvent(e))
+			out = append(out, copyEvent(*e))
 		}
 	}
 	return out

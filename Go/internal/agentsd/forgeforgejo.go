@@ -215,8 +215,9 @@ func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter,
 	sf := forgejomcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
 	page, err := g.d.forgeForgejo(s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
-		p.items = append(p.items, forgejoItemOf(i, s.folderOf[strings.ToLower(i.Repo)]))
+	for j := range page.Items {
+		i := &page.Items[j]
+		p.items = append(p.items, forgejoItemOf(*i, s.folderOf[strings.ToLower(i.Repo)]))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
 	return p, err

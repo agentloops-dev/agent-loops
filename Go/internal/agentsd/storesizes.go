@@ -172,8 +172,9 @@ func (d *Daemon) listStoresTool(_ wire.UUID, args map[string]json.RawMessage) (s
 		Total  int64   `json:"total"`
 		Cursor *string `json:"cursor,omitempty"`
 	}{[]row{}, page.Total, page.Cursor}
-	for _, s := range page.Stores {
-		r := row{StoreSize: s}
+	for i := range page.Stores {
+		s := &page.Stores[i]
+		r := row{StoreSize: *s}
 		if s.MeasuredAt != nil {
 			r.MeasuredAt = s.MeasuredAt.Time().UTC().Format(time.RFC3339)
 		}

@@ -362,9 +362,10 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 	d.accountMu.Lock()
 	list := d.profilesLocked()
 	kept := list[:0:0]
-	for _, q := range list {
+	for i := range list {
+		q := &list[i]
 		if q.RuntimeID != r.RuntimeID || q.ID != r.AccountID {
-			kept = append(kept, q)
+			kept = append(kept, *q)
 		}
 	}
 	d.profiles = kept

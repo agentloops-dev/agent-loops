@@ -526,7 +526,8 @@ func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UU
 		t.Fatal(err)
 	}
 	needs := 0
-	for _, n := range pending.Needs {
+	for i := range pending.Needs {
+		n := &pending.Needs[i]
 		if n.Kind == k.need && n.AgentID != nil && *n.AgentID == agent {
 			needs++
 		}

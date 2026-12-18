@@ -177,8 +177,9 @@ func (d *Daemon) fireWorkflows(e wire.Event) {
 		}
 	}
 	d.workflowMu.Unlock()
-	for _, end := range ends {
-		d.endBroadcastsForEvent(end)
+	for i := range ends {
+		end := &ends[i]
+		d.endBroadcastsForEvent(*end)
 	}
 	for _, f := range fires {
 		f := f
@@ -1247,11 +1248,12 @@ func (d *Daemon) workflowTickAct(due workflowTickDue, alarms []onceFire, at time
 			d.releaseQueued(folder, id)
 		}
 	}
-	for _, fr := range due.missed {
+	for i := range due.missed {
+		fr := &due.missed[i]
 		d.workflowMu.Lock()
 		name := d.fileLocked(fr.folder, fr.id).wf.Name
 		d.workflowMu.Unlock()
-		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
+		d.recordOutcome(*fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{MissedWhileClosed: &struct{}{}}, At: now()}}, nil)
 	}
 	for _, fr := range due.fires {

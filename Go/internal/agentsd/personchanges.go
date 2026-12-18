@@ -136,9 +136,10 @@ func (d *Daemon) folderServer(dest wire.SkillDestination, name string) (wire.Fol
 	if err != nil {
 		return wire.FolderMCPServer{}, false
 	}
-	for _, s := range list.Servers {
+	for i := range list.Servers {
+		s := &list.Servers[i]
 		if s.Name == name {
-			return s, true
+			return *s, true
 		}
 	}
 	return wire.FolderMCPServer{}, false
@@ -166,8 +167,9 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 			return "This folder has no connectors. They live in .agents/mcp.json.", nil
 		}
 		lines := []string{}
-		for _, s := range list.Servers {
-			lines = append(lines, d.connectorLine(folder, s))
+		for i := range list.Servers {
+			s := &list.Servers[i]
+			lines = append(lines, d.connectorLine(folder, *s))
 		}
 		return strings.Join(lines, "\n"), nil
 	case "approve":

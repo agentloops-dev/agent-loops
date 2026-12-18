@@ -1660,7 +1660,8 @@ func (d *Daemon) recoverMCPDelivering(ctx context.Context, s *mcpSubscription) {
 	d.mcpEvMu.Unlock()
 	logged := map[string]bool{}
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Details["subscription"] == s.key && e.Details["mcp_event_id"] != "" {
 			logged[e.Details["mcp_event_id"]] = true
 		}

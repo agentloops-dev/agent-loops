@@ -92,7 +92,8 @@ func (d *Daemon) importLegacyLeads(scope admissionScope) bool {
 	slices.SortFunc(targets, func(a, b leadtargets.Target) int { return cmp.Compare(a.Ref, b.Ref) })
 	var entries []leadtargets.ImportEntry
 	for _, t := range targets {
-		for _, a := range byTarget[t] {
+		for i := range byTarget[t] {
+			a := &byTarget[t][i]
 			state, _ := d.localLeadState(a.ID)
 			entries = append(entries, leadtargets.ImportEntry{Target: t, Session: string(a.ID), State: state})
 		}
@@ -308,9 +309,10 @@ func (d *Daemon) autopilotTargets(folder string, next []wire.ForgeNextRow) (map[
 		}
 	}
 	out := make(map[string]leadtargets.Lead, len(answer.Leads))
-	for _, l := range answer.Leads {
+	for i := range answer.Leads {
+		l := &answer.Leads[i]
 		if l.Target.Kind == leadtargets.KindIssue {
-			out[l.Target.Ref] = l
+			out[l.Target.Ref] = *l
 		}
 	}
 	return out, true, nil

@@ -134,12 +134,13 @@ func releaseAt(r wire.ForgeRelease) wire.Date {
 // pre-release, as the forges' own Latest says it unless a person chose another.
 func markLatest(releases []wire.ForgeRelease) {
 	latest := map[string]int{}
-	for i, r := range releases {
+	for i := range releases {
+		r := &releases[i]
 		if r.Draft || r.Prerelease || r.PublishedAt == nil {
 			continue
 		}
 		repo := r.Forge + ":" + strings.ToLower(r.Repo)
-		if j, ok := latest[repo]; !ok || releaseAt(r) > releaseAt(releases[j]) {
+		if j, ok := latest[repo]; !ok || releaseAt(*r) > releaseAt(releases[j]) {
 			latest[repo] = i
 		}
 	}
@@ -186,9 +187,10 @@ func (d *Daemon) forgeRelease(ctx context.Context, r wire.ForgeReleaseRequest) (
 	}
 	// This repo's releases, newest first.
 	var mine []wire.ForgeRelease
-	for _, x := range list.Releases {
+	for i := range list.Releases {
+		x := &list.Releases[i]
 		if x.Forge == forge && strings.EqualFold(x.Repo, repo) {
-			mine = append(mine, x)
+			mine = append(mine, *x)
 		}
 	}
 	at := slices.IndexFunc(mine, func(x wire.ForgeRelease) bool { return x.Tag == tag })

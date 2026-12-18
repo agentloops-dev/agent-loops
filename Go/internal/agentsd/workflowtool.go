@@ -321,8 +321,9 @@ func (d *Daemon) workflowToolList(folder string) (string, error) {
 	if len(list) == 1 {
 		lines[0] = "1 workflow:"
 	}
-	for _, s := range list {
-		lines = append(lines, workflowToolListLine(s))
+	for i := range list {
+		s := &list[i]
+		lines = append(lines, workflowToolListLine(*s))
 	}
 	return strings.Join(lines, "\n"), nil
 }

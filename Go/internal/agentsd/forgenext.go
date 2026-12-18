@@ -184,11 +184,12 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	}
 	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, blocked[i.Node]) })
 	collectNextRanks(ranks, ready, blocked)
-	for n, i := range items {
+	for n := range items {
+		i := &items[n]
 		lane := lanes[i.Node]
 		aged := (lane.ref == "" || lane.filter.forgeNext) && n+1 < len(items) &&
-			lanes[items[n+1].Node].ref == lane.ref && nextKeys(i, items[n+1]) == 0
-		reasons := nextReasons(i, aged)
+			lanes[items[n+1].Node].ref == lane.ref && nextKeys(*i, items[n+1]) == 0
+		reasons := nextReasons(*i, aged)
 		if tree.heldByEpic[i.Node] {
 			reasons[0] = "epic on hold"
 		}
@@ -201,8 +202,8 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 			}
 			reasons = append(reasons, lane.title+" ("+order+")")
 		}
-		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i),
-			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(i, false)})
+		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: *i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(*i),
+			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(*i, false)})
 	}
 	return out, nil
 }
@@ -325,8 +326,9 @@ func (d *Daemon) forgeNextEpicTree(ctx context.Context, method, folder string, e
 		return tree, err
 	}
 	tree.all = all
-	for _, e := range all {
-		tree.epics[e.Node] = e
+	for i := range all {
+		e := &all[i]
+		tree.epics[e.Node] = *e
 	}
 	if epicsOnly {
 		// Only ancestors need a separate live read. The selected epics are confirmed with the row batch.
@@ -347,7 +349,8 @@ func (d *Daemon) forgeNextEpicTree(ctx context.Context, method, folder string, e
 			return tree, err
 		}
 		maps.Copy(tree.blocked, blocked)
-		for _, i := range page {
+		for j := range page {
+			i := &page[j]
 			tree.checked[i.Node] = true
 		}
 	}
@@ -450,9 +453,10 @@ func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, e
 				out.Errors = append(out.Errors, e)
 			}
 		}
-		for _, i := range page.Items {
-			if keep(i) {
-				all = append(all, i)
+		for j := range page.Items {
+			i := &page.Items[j]
+			if keep(*i) {
+				all = append(all, *i)
 			}
 		}
 		if page.Cursor == nil {
@@ -565,7 +569,8 @@ func (d *Daemon) forgeBlockers(ctx context.Context, method string, items []wire.
 	}
 	var names []string
 	groups := map[string]*group{}
-	for _, i := range items {
+	for j := range items {
+		i := &items[j]
 		f, ref, ok := d.forgeOwning(i.Node)
 		if !ok {
 			continue

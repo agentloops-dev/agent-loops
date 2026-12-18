@@ -21,12 +21,13 @@ func (d *Daemon) restoreMeetingActions() {
 	if err != nil {
 		log.Printf("restore meeting actions: %v", err)
 	}
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		var after time.Duration
 		if item.State == wire.MeetingActionItemStateProposed {
 			after = item.FileAfter.Time().Sub(nowFunc())
 		}
-		d.scheduleMeetingAction(item, after)
+		d.scheduleMeetingAction(*item, after)
 	}
 }
 

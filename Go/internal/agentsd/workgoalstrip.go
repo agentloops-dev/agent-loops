@@ -63,8 +63,9 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	out.Resolving = graph.Resolving != nil && *graph.Resolving
 	texts := d.planningTexts(project, lineage.KindGoal, st, goals)
 	sessions := d.issueSessions()
-	for _, goal := range goals {
-		summary := goalSummary(goal, members[goal.Ref], blockers, graph.Resolved)
+	for i := range goals {
+		goal := &goals[i]
+		summary := goalSummary(*goal, members[goal.Ref], blockers, graph.Resolved)
 		summary.Description, summary.Document, summary.DocRef = texts[goal.Ref].fields()
 		summary.Issues = withSessions(goalIssues(st, members[goal.Ref], blockers, graph.Resolved), sessions)
 		if summary.Unresolved == 0 {

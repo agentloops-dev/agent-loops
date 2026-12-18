@@ -130,8 +130,9 @@ func leadTimeTo(links []wire.LineageLink, release wire.LineageNode, parts []wire
 			at = &a
 		}
 	}
-	for _, p := range parts {
-		if s := lineage.StartOf(p); s != nil && (start == nil || *s < *start) {
+	for i := range parts {
+		p := &parts[i]
+		if s := lineage.StartOf(*p); s != nil && (start == nil || *s < *start) {
 			start = s
 		}
 	}

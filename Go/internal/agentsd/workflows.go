@@ -1204,9 +1204,10 @@ func (d *Daemon) deleteWorkflow(r wire.WorkflowRequest) error {
 	}
 	rec := d.recordsLocked()
 	kept := rec.States[:0]
-	for _, s := range rec.States {
+	for i := range rec.States {
+		s := &rec.States[i]
 		if !(store.FolderPath(s.Folder) == folder && s.WorkflowID == r.WorkflowID) {
-			kept = append(kept, s)
+			kept = append(kept, *s)
 		}
 	}
 	rec.States = kept

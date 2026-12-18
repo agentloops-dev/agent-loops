@@ -33,8 +33,9 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 		lanes, loaded := byRepo[repo]
 		if !loaded {
 			_, docs := d.issuePlanningDocs(repo, st)
-			for _, doc := range docs {
-				if filter, err := d.laneFilters.filter(doc); err == nil {
+			for i := range docs {
+				doc := &docs[i]
+				if filter, err := d.laneFilters.filter(*doc); err == nil {
 					lanes = append(lanes, nextLane{doc.Ref, doc.Title, filter})
 				}
 			}
@@ -61,9 +62,10 @@ func nextLaneSlots(items []wire.ForgeItem, membership map[wire.LineageNode]nextL
 		held bool
 	}
 	slots := map[laneSlots][]int{}
-	for i, item := range items {
+	for i := range items {
+		item := &items[i]
 		if lane, ok := membership[item.Node]; ok && !lane.filter.forgeNext {
-			key := laneSlots{lane.ref, onHold(item)}
+			key := laneSlots{lane.ref, onHold(*item)}
 			slots[key] = append(slots[key], i)
 		}
 	}

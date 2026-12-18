@@ -152,7 +152,8 @@ func (d *Daemon) mergeLineagePage(ctx context.Context, items []wire.ForgeItem, n
 	var changed []wire.ForgeItem
 	var blockersOf []forgeRef
 	var forge Forge
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if old, ok := st.Snapshot(st.Canon(item.Node).Ref); ok && old.UpdatedAt >= item.UpdatedAt {
 			continue
 		}
@@ -161,7 +162,7 @@ func (d *Daemon) mergeLineagePage(ctx context.Context, items []wire.ForgeItem, n
 			continue
 		}
 		forge = f // A poll page names one source, so every item has the same forge.
-		changed = append(changed, item)
+		changed = append(changed, *item)
 		if item.Node.Kind == lineage.KindIssue && f.Caps().BlockedBy {
 			blockersOf = append(blockersOf, ref)
 		}
@@ -174,7 +175,8 @@ func (d *Daemon) mergeLineagePage(ctx context.Context, items []wire.ForgeItem, n
 			return err
 		}
 	}
-	for _, item := range changed {
+	for i := range changed {
+		item := &changed[i]
 		ref, _ := forge.Owns(item.Node)
 		detail, err := forge.Item(ctx, ref, "")
 		if err != nil {
@@ -188,9 +190,9 @@ func (d *Daemon) mergeLineagePage(ctx context.Context, items []wire.ForgeItem, n
 			Title: item.Title, State: item.State, Labels: labels, UpdatedAt: item.UpdatedAt}
 		if item.Node.Kind == lineage.KindIssue {
 			snapshot.CreatedAt, snapshot.Priority = item.CreatedAt, deref(item.Priority)
-			snapshot.Size, snapshot.OnHold = itemSize(item), onHold(item)
+			snapshot.Size, snapshot.OnHold = itemSize(*item), onHold(*item)
 		}
-		if _, err := st.MergeSnapshot(snapshot, lineageForgeEdges(item, detail, blockers[ref]), now); err != nil {
+		if _, err := st.MergeSnapshot(snapshot, lineageForgeEdges(*item, detail, blockers[ref]), now); err != nil {
 			return err
 		}
 	}
@@ -262,12 +264,13 @@ func (d *Daemon) pollLineageIDs(ctx context.Context, source wire.ForgeSource, sn
 func (d *Daemon) reconcileLineageInventory(ctx context.Context, source wire.ForgeSource, snapshots []lineage.Snapshot, now time.Time, inventory *githubLineageInventory) error {
 	st := d.lineage()
 	missing := map[wire.LineageNode]lineage.Snapshot{}
-	for _, s := range snapshots {
+	for i := range snapshots {
+		s := &snapshots[i]
 		r, err := wire.ParseRef(s.Ref)
 		if err == nil && r.Provider == source.Forge && slices.Contains(source.Kinds, s.Type) &&
 			(source.Source == r.Provider || strings.EqualFold(source.Source, r.Provider+":"+r.Topic)) &&
 			s.State != lineage.SnapshotDeleted {
-			missing[wire.LineageNode{Kind: s.Type, Ref: s.Ref}] = s
+			missing[wire.LineageNode{Kind: s.Type, Ref: s.Ref}] = *s
 		}
 	}
 	r := wire.ForgeIdsRequest{Source: source.Source, Kinds: source.Kinds}

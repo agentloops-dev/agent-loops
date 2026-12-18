@@ -356,7 +356,8 @@ func (d *Daemon) reconcileLeadScope(scope admissionScope) (cutover bool) {
 	if err != nil {
 		return false
 	}
-	for _, lead := range answer.Leads {
+	for i := range answer.Leads {
+		lead := &answer.Leads[i]
 		id := wire.UUID(lead.Session)
 		if !lead.Live() || d.leads.isStarting(id) {
 			continue

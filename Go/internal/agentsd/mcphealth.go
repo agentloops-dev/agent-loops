@@ -118,7 +118,8 @@ func (d *Daemon) mcpHealthSnapshot() wire.MCPHealthSnapshot {
 func (d *Daemon) mcpHealthCheck(folder *string) wire.MCPHealthSnapshot {
 	snap, _ := d.mcpHealthPass()
 	d.healthMu.Lock()
-	for _, s := range snap.Servers {
+	for i := range snap.Servers {
+		s := &snap.Servers[i]
 		if !s.Hosted && ((folder == nil && s.Folder == nil) || (folder != nil && s.Folder != nil && *s.Folder == *folder)) {
 			d.forced[healthID(s.Folder, s.Name)] = true
 		}

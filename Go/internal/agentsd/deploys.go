@@ -104,7 +104,8 @@ func (d *Daemon) deployApprovals(folder string) []wire.Approval {
 	d.deployMu.Lock()
 	defer d.deployMu.Unlock()
 	out := make([]wire.Approval, 0, len(d.deploys[folder]))
-	for _, w := range d.deploys[folder] {
+	for i := range d.deploys[folder] {
+		w := &d.deploys[folder][i]
 		out = append(out, w.approval())
 	}
 	return out
@@ -114,9 +115,10 @@ func (d *Daemon) deployApprovals(folder string) []wire.Approval {
 func (d *Daemon) waitingDeployOf(folder, key string) (waitingDeploy, bool) {
 	d.deployMu.Lock()
 	defer d.deployMu.Unlock()
-	for _, w := range d.deploys[folder] {
+	for i := range d.deploys[folder] {
+		w := &d.deploys[folder][i]
 		if w.key() == key {
-			return w, true
+			return *w, true
 		}
 	}
 	return waitingDeploy{}, false
@@ -139,9 +141,10 @@ func (d *Daemon) readDeploys(ctx context.Context) {
 			kept = append(kept, folder)
 			continue
 		}
-		for _, w := range waiting {
+		for i := range waiting {
+			w := &waiting[i]
 			if w.CanApprove {
-				read[folder] = append(read[folder], waitingDeploy{repo: repo, WaitingDeploy: w})
+				read[folder] = append(read[folder], waitingDeploy{repo: repo, WaitingDeploy: *w})
 			}
 		}
 	}

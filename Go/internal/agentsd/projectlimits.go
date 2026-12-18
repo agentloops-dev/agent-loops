@@ -165,10 +165,11 @@ func (d *Daemon) countProject(folder string) {
 		for _, m := range unreached {
 			c.unreached = append(c.unreached, m.MachineName)
 		}
-		for _, s := range sessions {
+		for i := range sessions {
+			s := &sessions[i]
 			a := s.Session
 			if a.State != wire.AgentStateArchived && isLead(&a) {
-				c.leads = append(c.leads, s)
+				c.leads = append(c.leads, *s)
 			}
 			// Every session not archived counts in the total, a person's and a lead's too (#8784).
 			if a.State == wire.AgentStateArchived {
@@ -205,9 +206,10 @@ func (d *Daemon) projectSessionsElsewhere(caller wire.UUID, project string, incl
 		return nil, nil, &Error{Code: wire.FailureNotSupported, Message: "the control plane's answer could not be read"}
 	}
 	here := d.controlMachine()
-	for _, s := range listed.Sessions {
+	for i := range listed.Sessions {
+		s := &listed.Sessions[i]
 		if !strings.EqualFold(string(s.Machine), here) {
-			sessions = append(sessions, s)
+			sessions = append(sessions, *s)
 		}
 	}
 	for _, m := range listed.Unreached {

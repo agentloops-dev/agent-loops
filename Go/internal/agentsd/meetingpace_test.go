@@ -210,10 +210,11 @@ func mostInAMinute(times []time.Time) int {
 func checkMeetingFiled(t *testing.T, items []wire.MeetingActionItem, withdrawn wire.UUID) {
 	t.Helper()
 	numbers := map[int64]bool{}
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if item.ID == withdrawn {
 			if item.State != wire.MeetingActionItemStateDismissed || item.Issue != nil {
-				t.Fatalf("withdrawn item: %+v", item)
+				t.Fatalf("withdrawn item: %+v", *item)
 			}
 			continue
 		}

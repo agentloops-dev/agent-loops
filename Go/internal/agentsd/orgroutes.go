@@ -263,8 +263,9 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 	again := false
 	next := map[string]heldRoute{}
 	waiting := map[string]wire.DeliveredRoute{}
-	for _, r := range delivery.Routes {
-		if d.settleDeliveredRouteLocked(id, held, r, delivery.At, next, waiting) {
+	for i := range delivery.Routes {
+		r := &delivery.Routes[i]
+		if d.settleDeliveredRouteLocked(id, held, *r, delivery.At, next, waiting) {
 			again = true
 		}
 	}
