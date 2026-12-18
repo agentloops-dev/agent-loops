@@ -89,7 +89,9 @@ func goalIssues(edges []wire.LineageLink) []wire.LineageNode {
 
 func laneIssues(graph *Files) []wire.LineageNode {
 	var issues []wire.LineageNode
-	for _, node := range graph.Snapshots() {
+	nodes := graph.Snapshots()
+	for ix := range nodes {
+		node := &nodes[ix]
 		if node.Type == KindIssue && node.State == SnapshotOpen &&
 			slices.Contains(node.Labels, "feature:planning") && slices.Contains(node.Labels, "lane:0") {
 			issues = append(issues, wire.LineageNode{Kind: node.Type, Ref: node.Ref})
@@ -157,8 +159,8 @@ func BenchmarkLineageTraversals(b *testing.B) {
 	}
 	lane := laneIssues(graph)
 	costs := make(map[string]wire.LineageCost, benchNodeCount-benchGoalCount)
-	for ref, node := range graph.snapshots {
-		if node.Type == KindIssue {
+	for ref := range graph.snapshots {
+		if graph.snapshots[ref].Type == KindIssue {
 			costs[ref] = wire.LineageCost{Cost: map[string]float64{"USD": 0.25}}
 		}
 	}
