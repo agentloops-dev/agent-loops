@@ -78,7 +78,7 @@ type toolset struct {
 // a Node toolset: the shim's name in bin/, which discovery looks for (Toolset.shimName).
 var toolsetExecutables = map[string]string{"claude": "npx", "codex": "codex-acp"}
 
-func (t toolset) shimName() string {
+func (t *toolset) shimName() string {
 	if name, ok := toolsetExecutables[t.manifest.RuntimeID]; ok {
 		return name
 	}
@@ -87,7 +87,7 @@ func (t toolset) shimName() string {
 
 // shimLines is Toolset.shimLines: the pinned package run by the toolset's own Node,
 // whatever the shim is called. No line holds a single quote.
-func (t toolset) shimLines() []string {
+func (t *toolset) shimLines() []string {
 	forwards := ""
 	if t.manifest.ForwardsArguments != nil && *t.manifest.ForwardsArguments {
 		forwards = ` "$@"`
@@ -101,7 +101,7 @@ func (t toolset) shimLines() []string {
 
 // nodeTarball is Manifest.nodeTarball: Node's Linux tarball for an architecture's binary
 // suffix, relative to /dist/.
-func (m toolsetManifest) nodeTarball(arch string) string {
+func (m *toolsetManifest) nodeTarball(arch string) string {
 	var node string
 	switch arch {
 	case "x86_64":
@@ -230,7 +230,7 @@ func parseLibc(line string, f *facts) {
 
 // toolsetRefusal is ToolsetInstaller.refusal: why this server cannot have the toolset,
 // before anything is downloaded; nil when it can.
-func toolsetRefusal(f *facts, t toolset) *Problem {
+func toolsetRefusal(f *facts, t *toolset) *Problem {
 	name := runtimeName(t.manifest.RuntimeID)
 	switch {
 	case !f.canInstallToolsets():
@@ -258,7 +258,7 @@ func runtimeName(id string) string {
 
 // toolsetInstallScript is ToolsetInstaller.installScript (contracts/ssh.md § 2), with
 // Node's base address as dist. Exit 21: the download; 22: the checksum; 23: npm.
-func toolsetInstallScript(t toolset, f *facts, dist string) string {
+func toolsetInstallScript(t *toolset, f *facts, dist string) string {
 	m := t.manifest
 	arch := binarySuffix(f.architecture)
 	id := t.id
@@ -267,8 +267,9 @@ func toolsetInstallScript(t toolset, f *facts, dist string) string {
 	if f.downloader == "wget" {
 		fetch = `wget -qO- "$1"`
 	}
-	var shim []string
-	for _, l := range t.shimLines() {
+	body := t.shimLines()
+	shim := make([]string, 0, len(body))
+	for _, l := range body {
 		shim = append(shim, "'"+l+"'")
 	}
 	return `set -e; umask 077; T="$HOME/` + toolsetServerFolder(m.RuntimeID) + `"; P="$T/.part-` + id + `"; ` +
@@ -292,7 +293,7 @@ func toolsetInstallScript(t toolset, f *facts, dist string) string {
 
 // toolsetBundle is ToolsetInstaller.bundle: the three files as a tar, in folder, to
 // stream on stdin. node, when given, is Node unpacked to a plain tar, sent as node.tar.
-func toolsetBundle(t toolset, folder, node string) (string, error) {
+func toolsetBundle(t *toolset, folder, node string) (string, error) {
 	file := filepath.Join(folder, "toolset-"+t.manifest.RuntimeID+".tar")
 	// store-bounds: not a store: a tar in a temporary folder that the caller removes
 	out, err := os.OpenFile(file, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
@@ -338,7 +339,7 @@ func toolsetBundle(t toolset, folder, node string) (string, error) {
 // unpack Node itself (#1136): Node's .tar.xz, checked against the manifest's SHA-256 and
 // unpacked to a plain tar in folder, as ServerArchiveInstaller fetches an archive on the
 // Mac (049).
-func fetchNode(ctx context.Context, t toolset, f *facts, dist, folder string) (string, error) {
+func fetchNode(ctx context.Context, t *toolset, f *facts, dist, folder string) (string, error) {
 	arch := binarySuffix(f.architecture)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, dist+"/"+t.manifest.nodeTarball(arch), nil)
 	if err != nil {
@@ -429,7 +430,7 @@ func toolsetProblem(status int, stderr string) *Problem {
 // installToolset is ToolsetInstaller.install: the toolset beside whatever is there, then
 // current pointed at it (swap). A whole one with this id already there is not fetched
 // again. bundles is a folder for the tar, removed by the caller.
-func (i installer) installToolset(ctx context.Context, t toolset, f *facts, dist, bundles string) error {
+func (i *installer) installToolset(ctx context.Context, t *toolset, f *facts, dist, bundles string) error {
 	if refusal := toolsetRefusal(f, t); refusal != nil {
 		return refusal
 	}
@@ -461,7 +462,7 @@ func (i installer) installToolset(ctx context.Context, t toolset, f *facts, dist
 
 // toolsetInstalled is ToolsetInstaller.isInstalled: a whole toolset with this id is on
 // the server already.
-func (i installer) toolsetInstalled(ctx context.Context, t toolset) bool {
+func (i *installer) toolsetInstalled(ctx context.Context, t *toolset) bool {
 	out, err := i.run(ctx, `[ -f "$HOME/`+toolsetServerFolder(t.manifest.RuntimeID)+`/`+t.id+`/ok" ]`)
 	return err == nil && out.status == 0
 }

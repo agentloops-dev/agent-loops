@@ -242,7 +242,8 @@ func mergeMessagesPages(pages []messagesPage, from messagesCursor, limit int) (w
 	taken := make([]int, len(pages))
 	for len(out.Conversations) < limit {
 		best := -1
-		for n, p := range pages {
+		for n := range pages {
+			p := &pages[n]
 			if taken[n] < len(p.conversations) && (best < 0 ||
 				messagesNewer(p.conversations[taken[n]], pages[best].conversations[taken[best]])) {
 				best = n
@@ -264,7 +265,8 @@ func mergeMessagesPages(pages []messagesPage, from messagesCursor, limit int) (w
 		next[k] = v
 	}
 	more := false
-	for n, p := range pages {
+	for n := range pages {
+		p := &pages[n]
 		key := p.connector.key()
 		switch {
 		case p.err != nil:

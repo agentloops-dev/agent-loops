@@ -689,7 +689,7 @@ func (a lastHeardAllAnswer) has(host string) bool {
 }
 
 func (a lastHeardAllAnswer) hosts() []string {
-	var ids []string
+	ids := make([]string, 0, len(a.Heard))
 	for _, item := range a.Heard {
 		ids = append(ids, string(item["host"]))
 	}

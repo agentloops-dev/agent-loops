@@ -179,10 +179,11 @@ var conformGitLabItems = []gitlabmcp.Item{
 
 func (g conformGitLab) Search(_ context.Context, _ []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) {
 	var kept []gitlabmcp.Item
-	for _, i := range conformGitLabItems {
+	for j := range conformGitLabItems {
+		i := &conformGitLabItems[j]
 		open := i.State == "open"
 		if i.MR == sf.MRs && (sf.State == "all" || (sf.State == "closed") != open) {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -202,9 +203,10 @@ func (g conformGitLab) Search(_ context.Context, _ []string, sf gitlabmcp.Search
 }
 
 func (g conformGitLab) ItemPage(_ context.Context, _ string, number int, mr bool, _ string) (gitlabmcp.ItemDetail, error) {
-	for _, i := range conformGitLabItems {
+	for j := range conformGitLabItems {
+		i := &conformGitLabItems[j]
 		if i.Number == number && i.MR == mr {
-			d := gitlabmcp.ItemDetail{Item: i, Body: "The body.",
+			d := gitlabmcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread: []gitlabmcp.Comment{{Author: "kim", Avatar: "https://gitlab.com/uploads/-/system/user/avatar/7/avatar.png", Body: "A comment.", At: i.UpdatedAt}}}
 			if i.MR {
 				d.Head, d.Pipeline = "abc", 7
@@ -266,10 +268,11 @@ var conformForgejoItems = []forgejomcp.Item{
 
 func (g conformForgejo) Search(_ context.Context, _ []string, sf forgejomcp.SearchFilter, after string, first int) (forgejomcp.SearchPage, error) {
 	var kept []forgejomcp.Item
-	for _, i := range conformForgejoItems {
+	for j := range conformForgejoItems {
+		i := &conformForgejoItems[j]
 		open := i.State == "open"
 		if i.PR == sf.PRs && (sf.State == "all" || (sf.State == "closed") != open) {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -285,9 +288,10 @@ func (g conformForgejo) Search(_ context.Context, _ []string, sf forgejomcp.Sear
 }
 
 func (g conformForgejo) ItemPage(_ context.Context, _ string, number int, pr bool, _ string) (forgejomcp.ItemDetail, error) {
-	for _, i := range conformForgejoItems {
+	for j := range conformForgejoItems {
+		i := &conformForgejoItems[j]
 		if i.Number == number && i.PR == pr {
-			d := forgejomcp.ItemDetail{Item: i, Body: "The body.",
+			d := forgejomcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread: []forgejomcp.Comment{{Author: "kim", Avatar: "http://localhost:3753/avatars/k", Body: "A comment.", At: i.UpdatedAt}}}
 			if i.PR {
 				d.Head = "abc"
@@ -426,9 +430,10 @@ var conformAzureDevOpsItems = []azuredevopsmcp.Item{
 
 func (g conformAzureDevOps) Search(_ context.Context, _ []string, sf azuredevopsmcp.SearchFilter, after string, first int) (azuredevopsmcp.SearchPage, error) {
 	var kept []azuredevopsmcp.Item
-	for _, i := range conformAzureDevOpsItems {
+	for j := range conformAzureDevOpsItems {
+		i := &conformAzureDevOpsItems[j]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -492,9 +497,10 @@ var conformLinearItems = []linearmcp.Item{
 
 func (g conformLinear) Search(_ context.Context, _ []string, sf linearmcp.SearchFilter, after string, first int) (linearmcp.SearchPage, error) {
 	var kept []linearmcp.Item
-	for _, i := range conformLinearItems {
+	for j := range conformLinearItems {
+		i := &conformLinearItems[j]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -510,9 +516,10 @@ func (g conformLinear) Search(_ context.Context, _ []string, sf linearmcp.Search
 }
 
 func (g conformLinear) ItemPage(_ context.Context, identifier, _ string) (linearmcp.ItemDetail, error) {
-	for _, i := range conformLinearItems {
+	for j := range conformLinearItems {
+		i := &conformLinearItems[j]
 		if i.Identifier == identifier {
-			return linearmcp.ItemDetail{Item: i, Body: "The body.",
+			return linearmcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread:      []linearmcp.Comment{{Author: "kim", Avatar: "https://public.linear.app/k/avatar", Body: "A comment.", At: i.UpdatedAt}},
 				Children:    []linearmcp.Child{{Identifier: "ENG-2", Title: "Closed", State: "closed", URL: "https://linear.app/acme/issue/ENG-2"}},
 				LinkedPulls: []linearmcp.LinkedPull{{Forge: "github", Repo: "alexec/agents", Number: 4, Title: "Merged", State: "merged", URL: "https://github.com/alexec/agents/pull/4"}},
@@ -643,9 +650,10 @@ var conformBoardsItems = []azureboardsmcp.Item{
 
 func (g conformBoards) Search(_ context.Context, _ []string, sf azureboardsmcp.SearchFilter, after string, first int) (azureboardsmcp.SearchPage, error) {
 	var kept []azureboardsmcp.Item
-	for _, i := range conformBoardsItems {
+	for j := range conformBoardsItems {
+		i := &conformBoardsItems[j]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -661,9 +669,10 @@ func (g conformBoards) Search(_ context.Context, _ []string, sf azureboardsmcp.S
 }
 
 func (g conformBoards) ItemPage(_ context.Context, project string, id int, _ string) (azureboardsmcp.ItemDetail, error) {
-	for _, i := range conformBoardsItems {
+	for j := range conformBoardsItems {
+		i := &conformBoardsItems[j]
 		if i.ID == id && i.Project == project {
-			return azureboardsmcp.ItemDetail{Item: i, Body: "The description.",
+			return azureboardsmcp.ItemDetail{Item: *i, Body: "The description.",
 				Thread:      []azureboardsmcp.ForgeComment{{Author: "Kim", Avatar: "https://dev.azure.com/acme/_apis/GraphProfile/MemberAvatars/aad.aw0", Body: "A comment.", At: i.UpdatedAt}},
 				Transitions: []azureboardsmcp.Transition{{ID: "Done", Name: "Done", Category: "done"}},
 				Children:    []azureboardsmcp.Item{{ID: 2, Project: "acme/web", Title: "Closed", State: "closed", URL: "https://dev.azure.com/acme/web/_workitems/edit/2"}}}, nil
@@ -1114,6 +1123,8 @@ func conformEvents(t *testing.T, page *wire.ForgeItemDetail) {
 			if e.Source == nil {
 				t.Errorf("%v: event %d referenced names no source", page.Item.Node, n)
 			}
+		case wire.ForgeEventKindClosed, wire.ForgeEventKindReopened:
+			// Nothing to do for these.
 		}
 	}
 }
@@ -1271,8 +1282,9 @@ func conformItemActions(t *testing.T, caps forgeCaps, i wire.ForgeItem, actions 
 }
 
 func conformNodes(items []wire.ForgeItem) []string {
-	var out []string
-	for _, i := range items {
+	out := make([]string, 0, len(items))
+	for j := range items {
+		i := &items[j]
 		out = append(out, i.Node.Ref)
 	}
 	return out

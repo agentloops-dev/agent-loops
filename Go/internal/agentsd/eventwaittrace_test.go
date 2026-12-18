@@ -182,8 +182,8 @@ func (tr *eventWaitTrace) record(d *Daemon, action string) {
 	}
 	logged := 0
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
-		if e.Name == "machine.woke" {
+	for i := range d.eventList {
+		if d.eventList[i].Name == "machine.woke" {
 			logged++
 		}
 	}

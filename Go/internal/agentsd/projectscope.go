@@ -90,12 +90,13 @@ func (d *Daemon) elsewhereNamed(caller *wire.Agent, value string) (*startedThere
 		return nil, ""
 	}
 	var titled []wire.ProjectSession
-	for _, s := range sessions {
+	for i := range sessions {
+		s := &sessions[i]
 		if strings.EqualFold(string(s.Session.ID), value) {
-			return projectRecord(caller.ID, s), ""
+			return projectRecord(caller.ID, *s), ""
 		}
 		if s.Session.Title != nil && *s.Session.Title == value {
-			titled = append(titled, s)
+			titled = append(titled, *s)
 		}
 	}
 	switch len(titled) {

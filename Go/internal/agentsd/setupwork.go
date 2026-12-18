@@ -40,7 +40,8 @@ func (d *Daemon) askSetupWork(ctx context.Context) (wire.MachineSetupWork, error
 	if err != nil {
 		return work, err
 	}
-	return work, json.Unmarshal(raw, &work)
+	err = json.Unmarshal(raw, &work)
+	return work, err
 }
 
 // noSetupWork says err is from a control plane that has no machine/setupWork.

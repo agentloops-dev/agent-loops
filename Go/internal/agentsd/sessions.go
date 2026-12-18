@@ -102,9 +102,10 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 		}
 	}
 	var titled []wire.Agent
-	for _, a := range live {
+	for i := range live {
+		a := &live[i]
 		if a.Title != nil && *a.Title == value {
-			titled = append(titled, a)
+			titled = append(titled, *a)
 		}
 	}
 	switch {
@@ -155,9 +156,9 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 	all := listSessionsArchivedLast(sorted)
 	from := 0
 	if after != "" {
-		at := -1
-		for i, a := range all {
-			if string(a.ID) == strings.ToUpper(after) {
+		at, afterID := -1, strings.ToUpper(after)
+		for i := range all {
+			if string(all[i].ID) == afterID {
 				at = i
 			}
 		}
@@ -173,8 +174,9 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	holding := d.listSessionsLeaseHolders()
 	lines := []string{"Sessions in " + scope + ", not archived first, most recent first. Read one with read_session, by id or exact title."}
-	for _, l := range page {
-		lines = append(lines, listSessionsLine(l, caller, folder, holding))
+	for i := range page {
+		l := &page[i]
+		lines = append(lines, listSessionsLine(*l, caller, folder, holding))
 	}
 	text := strings.Join(lines, "\n")
 	if rest := all[end:]; len(rest) > 0 {
@@ -186,12 +188,14 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 // listSessionsGather is the project's sessions on this machine, then on the person's other
 // machines (#3277), most recent first, and the words for the machines it did not reach.
 func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []listedSession, notReached string) {
-	for _, a := range d.projectSessionsHere(folder) {
-		sorted = append(sorted, listedSession{Agent: a})
+	list := d.projectSessionsHere(folder)
+	for i := range list {
+		a := &list[i]
+		sorted = append(sorted, listedSession{Agent: *a})
 	}
 	elsewhere, unreached, asked, err := d.projectElsewhere(me, true)
-	for _, s := range elsewhere {
-		sorted = append(sorted, listedSession{Agent: s.Session, machine: s.MachineName})
+	for i := range elsewhere {
+		sorted = append(sorted, listedSession{Agent: elsewhere[i].Session, machine: elsewhere[i].MachineName})
 	}
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].LastActivityAt != sorted[j].LastActivityAt {
@@ -204,7 +208,7 @@ func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []lis
 		_, msg := errMessage(err)
 		notReached = "\n\nSessions on your other machines are not listed: " + strings.TrimSuffix(msg, ".") + "."
 	case len(unreached) > 0:
-		var names []string
+		names := make([]string, 0, len(unreached))
 		for _, m := range unreached {
 			names = append(names, m.MachineName)
 		}
@@ -217,14 +221,16 @@ func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []lis
 // part in its order.
 func listSessionsArchivedLast(sorted []listedSession) []listedSession {
 	var all []listedSession
-	for _, a := range sorted {
+	for i := range sorted {
+		a := &sorted[i]
 		if a.State != wire.AgentStateArchived {
-			all = append(all, a)
+			all = append(all, *a)
 		}
 	}
-	for _, a := range sorted {
+	for i := range sorted {
+		a := &sorted[i]
 		if a.State == wire.AgentStateArchived {
-			all = append(all, a)
+			all = append(all, *a)
 		}
 	}
 	return all
@@ -279,8 +285,8 @@ func listSessionsLine(l listedSession, caller wire.UUID, folder string, holding 
 // archived, and how to read the next page.
 func listSessionsMoreLine(rest, page []listedSession) string {
 	archived := 0
-	for _, a := range rest {
-		if a.State == wire.AgentStateArchived {
+	for i := range rest {
+		if rest[i].State == wire.AgentStateArchived {
 			archived++
 		}
 	}
@@ -391,6 +397,8 @@ func historyUserWho(e wire.TranscriptEntry) string {
 				name = e.Sender.Title
 			}
 			who = "“" + name + "”"
+		case wire.PromptOriginPerson:
+			// Nothing to do for these.
 		}
 	}
 	return who
@@ -600,8 +608,8 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 	// second request: the record can start with the daemon's notes before the first one
 	// (#8256).
 	firstEnd, asked := len(entries), false
-	for i, e := range entries {
-		if e.Kind.UserMessage == nil {
+	for i := range entries {
+		if entries[i].Kind.UserMessage == nil {
 			continue
 		}
 		if asked {
@@ -637,8 +645,9 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		start = read
 	}
 	b := historyBuilder{runtime: runtimeName(a.RuntimeID), suppressed: map[string]bool{}}
-	for _, e := range entries[:firstEnd] {
-		b.add(e)
+	for i := range entries[:firstEnd] {
+		e := &entries[:firstEnd][i]
+		b.add(*e)
 	}
 	b.replyOpen = false
 	b.close()
@@ -654,8 +663,9 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		b.add(entries[partial])
 		b.current = append(b.current, historyPiece{line: "*The start of this turn's work was left out to fit.*"})
 	}
-	for _, e := range entries[start:] {
-		b.add(e)
+	for i := range entries[start:] {
+		e := &entries[start:][i]
+		b.add(*e)
 	}
 	return b.document(header)
 }

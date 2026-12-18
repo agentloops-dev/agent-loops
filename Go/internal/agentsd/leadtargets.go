@@ -333,6 +333,8 @@ func (d *Daemon) localLeadState(id wire.UUID) (state string, there bool) {
 			return leadtargets.Ended, true
 		case wire.AgentStateQueued:
 			return leadtargets.Queued, true
+		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateFinished, wire.AgentStateStopped:
+			// Nothing to do for these.
 		}
 		return leadtargets.Active, true
 	}
@@ -354,7 +356,8 @@ func (d *Daemon) reconcileLeadScope(scope admissionScope) (cutover bool) {
 	if err != nil {
 		return false
 	}
-	for _, lead := range answer.Leads {
+	for i := range answer.Leads {
+		lead := &answer.Leads[i]
 		id := wire.UUID(lead.Session)
 		if !lead.Live() || d.leads.isStarting(id) {
 			continue

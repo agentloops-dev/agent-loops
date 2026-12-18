@@ -241,10 +241,7 @@ func (b bitbucketForge) Item(ctx context.Context, r forgeRef, cursor string) (wi
 		out.Start = bitbucketStart(out.Item, r.Number)
 		out.Events = []wire.ForgeEvent{}
 		for _, e := range p.Events {
-			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-			if e.Label != "" {
-				ev.Label = &wire.ForgeLabel{Name: e.Label}
-			}
+			ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, "")
 			out.Events = append(out.Events, ev)
 		}
 		return out, nil

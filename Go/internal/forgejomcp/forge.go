@@ -165,7 +165,7 @@ type forgeJSON struct {
 	} `json:"pull_request"`
 }
 
-func (j forgeJSON) item(repo string) Item {
+func (j *forgeJSON) item(repo string) Item {
 	i := Item{Repo: repo, Number: j.Number, PR: j.PullRequest != nil, Title: j.Title, URL: j.HTMLURL, Author: j.User.Login,
 		AuthorAvatar: j.User.AvatarURL,
 		UpdatedAt:    j.UpdatedAt, CreatedAt: j.CreatedAt, Comments: j.Comments, Assignees: []string{}, Labels: []string{}, LabelColors: map[string]string{}}
@@ -191,7 +191,7 @@ func (j forgeJSON) item(repo string) Item {
 		i.Milestone, i.MilestoneDue = j.Milestone.Title, j.Milestone.DueOn
 	}
 	if i.PR {
-		i.Draft = j.PullRequest.Draft || pullJSON{Title: j.Title}.draft()
+		i.Draft = j.PullRequest.Draft || (&pullJSON{Title: j.Title}).draft()
 		i.Mergeable = "unknown"
 	}
 	return i
@@ -226,21 +226,22 @@ func cursorOf(s string) (listCursor, error) {
 }
 
 // key is an item's name in a cursor's Seen: issues and pull requests share their numbers.
-func (i Item) key() string { return i.Repo + "#" + strconv.Itoa(i.Number) }
+func (i *Item) key() string { return i.Repo + "#" + strconv.Itoa(i.Number) }
 
-func updated(i Item) time.Time {
+func updated(i *Item) time.Time {
 	t, _ := mcpevents.ParseTime(i.UpdatedAt)
 	return t.Truncate(time.Second)
 }
 
 // after is the cursor after item i, given the cursor the page began at and the page to i.
-func (c listCursor) after(i Item, page []Item) listCursor {
+func (c listCursor) after(i *Item, page []Item) listCursor {
 	t := updated(i)
 	next := listCursor{Before: t.UTC().Format(time.RFC3339)}
 	if old, ok := mcpevents.ParseTime(c.Before); ok && old.Equal(t) {
 		next.Seen = append(next.Seen, c.Seen...)
 	}
-	for _, p := range page {
+	for k := range page {
+		p := &page[k]
 		if updated(p).Equal(t) && !slices.Contains(next.Seen, p.key()) {
 			next.Seen = append(next.Seen, p.key())
 		}
@@ -250,7 +251,7 @@ func (c listCursor) after(i Item, page []Item) listCursor {
 
 // labelsOf are the labels an item must have: Forgejo's labels filter is any of them, so it is
 // asked for the first, and the page keeps only the items with all.
-func labelsOf(f SearchFilter) []string {
+func labelsOf(f *SearchFilter) []string {
 	var labels []string
 	if f.Label != "" {
 		labels = append(labels, f.Label)
@@ -262,7 +263,7 @@ func labelsOf(f SearchFilter) []string {
 }
 
 // listPath is a repository's list, the last updated first, at or before before.
-func listPath(repo string, f SearchFilter, before string, first int) string {
+func listPath(repo string, f *SearchFilter, before string, first int) string {
 	state := f.State
 	if state == "" {
 		state = "open"
@@ -285,7 +286,7 @@ func listPath(repo string, f SearchFilter, before string, first int) string {
 }
 
 // hasAll says whether i has every one of labels.
-func hasAll(i Item, labels []string) bool {
+func hasAll(i *Item, labels []string) bool {
 	for _, l := range labels {
 		if !slices.ContainsFunc(i.Labels, func(n string) bool { return strings.EqualFold(n, l) }) {
 			return false
@@ -296,7 +297,7 @@ func hasAll(i Item, labels []string) bool {
 
 // Search is one page of the issues or pull requests of repos, at most first (1 to 50), after
 // the cursor after ("" for the first page): one call per repository.
-func (f *RealForgejo) Search(ctx context.Context, repos []string, filter SearchFilter, after string, first int) (SearchPage, error) {
+func (f *RealForgejo) Search(ctx context.Context, repos []string, filter SearchFilter, after string, first int) (SearchPage, error) { //nolint:gocritic // hugeParam: agentsd's forge interface takes the filter as a value
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	if len(repos) == 0 {
 		return page, nil
@@ -308,29 +309,31 @@ func (f *RealForgejo) Search(ctx context.Context, repos []string, filter SearchF
 	}
 	// Each repository gives enough that, with what was seen left out, first are new.
 	ask := min(perPage, first+len(c.Seen))
-	labels := labelsOf(filter)
+	labels := labelsOf(&filter)
 	var found []Item
 	more := false
 	for _, repo := range repos {
 		var list []forgeJSON
-		if err := f.get(ctx, listPath(repo, filter, c.Before, ask), false, &list); err != nil {
+		if err := f.get(ctx, listPath(repo, &filter, c.Before, ask), false, &list); err != nil {
 			return SearchPage{}, err
 		}
 		more = more || len(list) >= ask
-		for _, j := range list {
-			if i := j.item(repo); i.PR == filter.PRs && !slices.Contains(c.Seen, i.key()) && hasAll(i, labels) {
+		for k := range list {
+			j := &list[k]
+			if i := j.item(repo); i.PR == filter.PRs && !slices.Contains(c.Seen, i.key()) && hasAll(&i, labels) {
 				found = append(found, i)
 			}
 		}
 	}
 	slices.SortStableFunc(found, func(a, b Item) int {
-		return cmp.Or(updated(b).Compare(updated(a)), cmp.Compare(a.key(), b.key()))
+		return cmp.Or(updated(&b).Compare(updated(&a)), cmp.Compare(a.key(), b.key()))
 	})
 	if len(found) > first {
 		found, more = found[:first], true
 	}
-	for n, i := range found {
-		page.Items = append(page.Items, i)
+	for n := range found {
+		i := &found[n]
+		page.Items = append(page.Items, *i)
 		page.Cursors = append(page.Cursors, c.after(i, found[:n+1]).text())
 	}
 	if more && len(page.Items) > 0 {
@@ -386,7 +389,8 @@ func (f *RealForgejo) ItemPage(ctx context.Context, repo string, number int, pr 
 	if page > 1 {
 		d.Before = strconv.Itoa(page - 1)
 	}
-	for _, c := range comments {
+	for i := range comments {
+		c := &comments[i]
 		d.Thread = append(d.Thread, Comment{Author: c.User.Login, Avatar: c.User.AvatarURL, Body: c.Body, At: c.CreatedAt, URL: c.HTMLURL, Bot: isBot(c.User.Login, c.User.ID)})
 	}
 	if !pr {
@@ -476,7 +480,8 @@ func reviewersOf(requested []user, teams []string, reviews []reviewJSON) []Revie
 		}
 	}
 	newest := map[string]int{}
-	for _, r := range reviews {
+	for k := range reviews {
+		r := &reviews[k]
 		state := reviewStates[r.State]
 		if r.User == nil || r.User.Login == "" || seen[r.User.Login] || state == "" || r.Dismissed {
 			continue
@@ -518,7 +523,7 @@ type forgeTimelineJSON struct {
 // timelineOf is an issue's linked pull requests and events from its timeline, oldest first. An
 // entry of a kind the wire has no word for is left out.
 func timelineOf(repo string, timeline []forgeTimelineJSON) ([]Linked, []Event) {
-	pulls, events := []Linked{}, []Event{}
+	pulls, events := []Linked{}, make([]Event, 0, len(timeline))
 	seen := map[string]bool{}
 	for _, t := range timeline {
 		e := Event{At: t.CreatedAt}
@@ -572,7 +577,8 @@ func timelineOf(repo string, timeline []forgeTimelineJSON) ([]Linked, []Event) {
 func reviewOf(reviews []reviewJSON, requested bool) (string, int) {
 	last := map[string]string{}
 	threads := 0
-	for _, r := range reviews {
+	for i := range reviews {
+		r := &reviews[i]
 		threads += r.CommentsCount
 		if r.User == nil {
 			continue

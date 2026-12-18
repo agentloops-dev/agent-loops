@@ -136,8 +136,8 @@ func BenchmarkProjectNotifications(b *testing.B) {
 	d, setup := start(b, b.TempDir())
 	setup.drain()
 	const projects = 5
-	var ids []string
-	var dirs []string
+	ids := make([]string, 0, projects)
+	dirs := make([]string, 0, projects)
 	for i := range projects {
 		id, dir := wire.NewProjectID(), b.TempDir()
 		setup.call(b, i+1, "folders/add", map[string]any{"folder": store.FolderURL(dir), "project": id})
@@ -149,7 +149,7 @@ func BenchmarkProjectNotifications(b *testing.B) {
 	if err := d.Store.Save(a); err != nil {
 		b.Fatal(err)
 	}
-	var conns []*countingConn
+	conns := make([]*countingConn, 0, projects)
 	for i := range projects {
 		c := countOn(d)
 		b.Cleanup(func() { close(c.in); close(c.gone) })

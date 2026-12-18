@@ -473,7 +473,7 @@ func parsePattern(given string, filters map[string][]string) (waitPattern, strin
 // unknownEventWords says that name is not an event, and which events are.
 func unknownEventWords(name string) string {
 	kinds, _ := catalogue()
-	var names []string
+	names := make([]string, 0, len(kinds))
 	for _, k := range kinds {
 		names = append(names, k.Name)
 	}
@@ -603,7 +603,7 @@ func endedWaitWords(names []string, filters map[string][]string, wakeOn string) 
 // The wait on the agent's record, and its words.
 
 func waitPatterns(w *wire.EventWait) []waitPattern {
-	var out []waitPattern
+	out := make([]waitPattern, 0, len(w.Patterns))
 	for _, p := range w.Patterns {
 		out = append(out, patternOf(p))
 	}
@@ -854,6 +854,8 @@ func endedWords(w *wire.EventWait, by wire.EventWaitEndingCanceller) string {
 		return "You were archived, which ended your wait for " + l + "."
 	case "archiveRequested":
 		return "You asked to be archived, which ended your wait for " + l + "."
+	case wire.EventWaitEndingCancellerAgent:
+		// Nothing to do for these.
 	}
 	return "Stopped waiting for " + l + "."
 }
@@ -864,7 +866,7 @@ func (d *Daemon) waitStatus(a *wire.Agent) *wire.WaitStatus {
 	if w == nil || w.Ending != nil {
 		// A block on agents reads the same, and goes when the person prompts.
 		if isOpenBlock(a.Report) && a.Report.Block != nil && len(a.Report.Block.Waits) > 0 {
-			var names []string
+			names := make([]string, 0, len(a.Report.Block.Waits))
 			for _, w := range a.Report.Block.Waits {
 				names = append(names, "\u201C"+d.waitName(w)+"\u201D")
 			}
@@ -925,7 +927,7 @@ func (d *Daemon) waitingAgents() []wire.WaitingAgent {
 		rows = append(rows, row{wire.WaitingAgent{AgentID: a.ID, Title: title, Folder: store.FolderURL(folderPath(&a)), Status: *s}, since})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].since < rows[j].since })
-	out := []wire.WaitingAgent{}
+	out := make([]wire.WaitingAgent, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r.w)
 	}
@@ -995,9 +997,10 @@ func (d *Daemon) missedServerEvent(w *wire.EventWait, a *wire.Agent, floor int64
 		}
 		start--
 	}
-	for _, e := range d.eventList[start:] {
-		if e.Details["server"] != "" && d.inScope(e, a) && waitMatches(&back, e) {
-			c := copyEvent(e)
+	for i := range d.eventList[start:] {
+		e := &d.eventList[start:][i]
+		if e.Details["server"] != "" && d.inScope(*e, a) && waitMatches(&back, *e) {
+			c := copyEvent(*e)
 			return &c
 		}
 	}
@@ -1385,9 +1388,10 @@ func (d *Daemon) eventWaitHitNow(agent wire.UUID, a *wire.Agent, wait *wire.Even
 	floor := d.wokeAt[agent]
 	d.waitMu.Unlock()
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
-		if d.inScope(e, a) && waitMatches(wait, e) {
-			c := copyEvent(e)
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		if d.inScope(*e, a) && waitMatches(wait, *e) {
+			c := copyEvent(*e)
 			hit = &c
 			break
 		}
@@ -1735,7 +1739,9 @@ func (d *Daemon) armWaitTimer() {
 	// A wait that ended may have held a server's subscription (#577).
 	d.kickMCPEvents()
 	var next *time.Time
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil && w.Ending == nil && w.Deadline != nil {
 			t := w.Deadline.Time()
 			if next == nil || t.Before(*next) {
@@ -1757,7 +1763,9 @@ func (d *Daemon) armWaitTimer() {
 
 // waitDeadlineDue says an open wait's deadline has come by at.
 func (d *Daemon) waitDeadlineDue(at time.Time) bool {
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil && w.Ending == nil && w.Deadline != nil && !w.Deadline.Time().After(at) {
 			return true
 		}
@@ -1769,7 +1777,9 @@ func (d *Daemon) waitDeadlineDue(at time.Time) bool {
 // hears it, and an agent whose turn has ended is started again to be told.
 func (d *Daemon) waitDeadlinesPassed() {
 	at := now()
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		w := a.EventWait
 		if w == nil || w.Ending != nil || w.Deadline == nil || w.Deadline.Time().After(at.Time()) {
 			continue
@@ -1874,12 +1884,13 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 	}
 	var hits []wire.Event
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if w.Deadline != nil && e.At.Time().After(w.Deadline.Time()) {
 			continue
 		}
-		if d.wakesOn(a, w, e) {
-			hits = append(hits, copyEvent(e))
+		if d.wakesOn(a, w, *e) {
+			hits = append(hits, copyEvent(*e))
 		}
 	}
 	d.eventMu.Unlock()
@@ -1887,13 +1898,14 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 		return
 	}
 	d.wakeWait(*a, w, hits[0], "")
-	for _, e := range hits[1:] {
+	for i := range hits[1:] {
+		e := &hits[1:][i]
 		a := d.Store.Agent(id)
 		if a == nil || a.EventWait == nil || a.EventWait.ID != w.ID || a.EventWait.Ending == nil ||
 			a.EventWait.Ending.Matched == nil || a.EventWait.ResumePromptID == nil {
 			return
 		}
-		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, e)
+		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, *e)
 	}
 }
 

@@ -174,7 +174,9 @@ func (d *Daemon) sessionInProject(kind sessionKind, ask sessionAsk) error {
 			return folderInProject(ask.Project, store.FolderPath(ask.Cwd), "That folder")
 		}
 	case sessionPermission:
-		for _, p := range d.pendingPermissions() {
+		list := d.pendingPermissions()
+		for i := range list {
+			p := &list[i]
 			if p.ID == ask.PermissionID {
 				return d.agentInProject(ask.Project, p.AgentID)
 			}

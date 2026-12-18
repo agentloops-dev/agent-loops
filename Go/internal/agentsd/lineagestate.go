@@ -27,6 +27,8 @@ func sessionState(a *wire.Agent) wire.LineageSessionStateName {
 		return wire.LineageSessionStateNameWorking
 	case wire.AgentStateQueued:
 		return wire.LineageSessionStateNameWaiting
+	case wire.AgentStateFinished, wire.AgentStateStopped:
+		// Nothing to do for these.
 	}
 	if a.EventWait != nil || isOpenBlock(a.Report) {
 		return wire.LineageSessionStateNameWaiting

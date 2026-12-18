@@ -153,7 +153,8 @@ func (r *leaseRecoveryTrace) record(d *Daemon, action string) *leaseEntry {
 	}
 	var positions []string
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == "lease.granted" && e.Details["resource"] == string(r.resource) && e.Details["agent"] == string(r.waiter) {
 			positions = append(positions, strconv.FormatInt(e.Position, 10))
 		}

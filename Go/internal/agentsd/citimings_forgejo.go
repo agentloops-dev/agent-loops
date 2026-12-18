@@ -117,7 +117,8 @@ func (d *Daemon) ciForgejoBackfill(ctx context.Context, h ciRepoHere, key, def s
 			return err
 		}
 		oldest := now
-		for _, r := range runs {
+		for i := range runs {
+			r := &runs[i]
 			if t, ok := r.MadeAt(); ok && t.Before(oldest) {
 				oldest = t
 			}
@@ -181,7 +182,7 @@ func (d *Daemon) ciKeepForgejoRuns(ctx context.Context, h ciRepoHere, def string
 		if jobs, err = d.ciForgejoSteps(ctx, h, jobs); err != nil {
 			return added, err
 		}
-		got, err := citimings.FromForgejo(r, jobs, ref, onDefault, onTag)
+		got, err := citimings.FromForgejo(&r, jobs, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue
@@ -201,7 +202,8 @@ func (d *Daemon) ciKeepForgejoRuns(ctx context.Context, h ciRepoHere, def string
 // answer has none either: that Forgejo has no steps in its API.
 func (d *Daemon) ciForgejoSteps(ctx context.Context, h ciRepoHere, jobs []citimings.ForgejoJob) ([]citimings.ForgejoJob, error) {
 	reads := 0
-	for i, j := range jobs {
+	for i := range jobs {
+		j := &jobs[i]
 		if j.Timed() || j.ID == 0 || j.Status == "skipped" {
 			continue
 		}

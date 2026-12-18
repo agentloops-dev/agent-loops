@@ -235,8 +235,9 @@ func (d *Daemon) reportDirs() []string {
 // sweepAssessReports brings the reports under their bounds: in the hourly sweep, when an
 // assessment starts, and when one is scored.
 func (d *Daemon) sweepAssessReports(now time.Time) {
-	var all []reportDocuments
-	for _, dir := range d.reportDirs() {
+	dirs := d.reportDirs()
+	all := make([]reportDocuments, 0, len(dirs))
+	for _, dir := range dirs {
 		all = append(all, reportFiles{dir})
 	}
 	sweepReports(all, now)

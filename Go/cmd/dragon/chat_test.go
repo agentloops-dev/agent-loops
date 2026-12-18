@@ -189,19 +189,19 @@ func TestColourIsTheDesignTokensOnlyOnATerminalAndNeverWithNoColor(t *testing.T)
 
 func TestTheTranscriptStreamsAMessageUnderItsSpeakerAndShowsAnEntryOnce(t *testing.T) {
 	tr := newTranscript(plain)
-	msg := func(id, mid, text string) wire.TranscriptEntry {
-		return wire.TranscriptEntry{ID: wire.UUID(id), Kind: wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: ptr(mid), Text: text}}}
+	msg := func(id, mid, text string) *wire.TranscriptEntry {
+		return &wire.TranscriptEntry{ID: wire.UUID(id), Kind: wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: ptr(mid), Text: text}}}
 	}
-	var lines []string
-	lines = append(lines, tr.entry(wire.TranscriptEntry{ID: "1", Kind: wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "the test\nstill times out"}}})...)
+	lines := make([]string, 0, 6)
+	lines = append(lines, tr.entry(&wire.TranscriptEntry{ID: "1", Kind: wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "the test\nstill times out"}}})...)
 	lines = append(lines, tr.entry(msg("2", "m", "The stop waits"))...)
 	lines = append(lines, tr.entry(msg("3", "m", " on the list.\nI made"))...)
 	if tr.partial() != indent+"I made" {
 		t.Fatalf("the line not ended yet is partial: %q", tr.partial())
 	}
 	lines = append(lines, tr.entry(msg("3", "m", "again"))...)
-	lines = append(lines, tr.entry(wire.TranscriptEntry{ID: "4", Kind: wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: wire.ToolCall{Title: "Edit stop.go"}}}})...)
-	lines = append(lines, tr.entry(wire.TranscriptEntry{ID: "5", Kind: wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: wire.ToolCall{Title: "go test", Status: ptr("failed")}}}})...)
+	lines = append(lines, tr.entry(&wire.TranscriptEntry{ID: "4", Kind: wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: wire.ToolCall{Title: "Edit stop.go"}}}})...)
+	lines = append(lines, tr.entry(&wire.TranscriptEntry{ID: "5", Kind: wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: wire.ToolCall{Title: "go test", Status: ptr("failed")}}}})...)
 	want := []string{
 		"  you    the test",
 		"         still times out",
@@ -221,7 +221,7 @@ func TestTheTranscriptStreamsAMessageUnderItsSpeakerAndShowsAnEntryOnce(t *testi
 	tr.width = 0
 	tr.end()
 	tr.seenText = "and the docs"
-	if got := tr.entry(wire.TranscriptEntry{ID: "6", Kind: wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "and the docs"}}}); len(got) != 0 {
+	if got := tr.entry(&wire.TranscriptEntry{ID: "6", Kind: wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "and the docs"}}}); len(got) != 0 {
 		t.Fatalf("a prompt this terminal showed is not shown again: %q", got)
 	}
 }
@@ -366,7 +366,7 @@ func TestAPromptStartsASessionFromTheCLIAndAScriptFollowsItToTheEndOfItsTurn(t *
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{text: "update the parity table"}, terminal{out: out, st: plain})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{text: "update the parity table"}, terminal{out: out, st: plain})
 	}()
 	waitFor(t, "the start", func() bool { return len(f.called("presence/report")) == 1 })
 	start := f.called("agents/start")[0].(wire.StartRequest)
@@ -416,7 +416,7 @@ func TestFollowingAQueuedSessionWaitsForItsReply(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{resume: string(id)}, terminal{out: out, st: plain})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{resume: string(id)}, terminal{out: out, st: plain})
 	}()
 	waitFor(t, "the attach", func() bool { return strings.Contains(out.String(), "queued: it starts when a place is free") })
 	f.note("agent/changed", wire.Agent{ID: id, State: wire.AgentStateRunning})
@@ -461,7 +461,7 @@ func TestContinuingShowsTheLastEntriesAndAnswersAWaitingCardInTheTerminal(t *tes
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
 	}()
 	waitFor(t, "the card", func() bool { return strings.Contains(out.String(), "Allow once") })
 	keys <- key{kind: keyText, text: "1"}
@@ -508,7 +508,7 @@ func TestControlCStopsTheTurnAndASecondOneLeaves(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{text: "go"}, terminal{out: out, st: plain, keys: keys, raw: true})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{text: "go"}, terminal{out: out, st: plain, keys: keys, raw: true})
 	}()
 	keys <- key{kind: keyInterrupt}
 	waitFor(t, "the stop", func() bool { return len(f.called("agents/stop")) == 1 })
@@ -543,7 +543,7 @@ func TestWithNoTerminalAnIdleSessionPrintsItsLastEntriesAndEnds(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{}, terminal{out: out, st: plain})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{}, terminal{out: out, st: plain})
 	}()
 	select {
 	case err := <-done:
@@ -569,7 +569,7 @@ func TestResumingByAWholeIDIsOneRead(t *testing.T) {
 		return []wire.Agent{{ID: id, Title: ptr("Summarise CI"), State: wire.AgentStateFinished}}
 	}
 	f.answer["agents/transcript"] = func(any) any { return wire.TranscriptPage{} }
-	err := runChat(context.Background(), f, chatHere, options{}, chatArgs{resume: "b21e9061c89b45119842-7374c9fad876"}, terminal{out: &syncBuffer{}, st: plain})
+	err := runChat(context.Background(), f, &chatHere, &options{}, chatArgs{resume: "b21e9061c89b45119842-7374c9fad876"}, terminal{out: &syncBuffer{}, st: plain})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -605,7 +605,7 @@ func TestPickerNumberResumesThatSession(t *testing.T) {
 	keys <- key{kind: keyEnter}
 	keys <- key{kind: keyEOF}
 	out := &syncBuffer{}
-	if err := runChat(context.Background(), f, chatHere, options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
+	if err := runChat(context.Background(), f, &chatHere, &options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
@@ -633,7 +633,7 @@ func TestPickerEnterStartsANewSessionWhenTextIsTyped(t *testing.T) {
 	keys <- key{kind: keyEnter}
 	keys <- key{kind: keyEOF}
 	out := &syncBuffer{}
-	if err := runChat(context.Background(), f, chatHere, options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
+	if err := runChat(context.Background(), f, &chatHere, &options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
@@ -658,7 +658,7 @@ func TestPickerWithNoSessionsGoesStraightToTheNewSessionPrompt(t *testing.T) {
 	keys <- key{kind: keyEnter}
 	keys <- key{kind: keyEOF}
 	out := &syncBuffer{}
-	if err := runChat(context.Background(), f, chatHere, options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
+	if err := runChat(context.Background(), f, &chatHere, &options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
@@ -682,7 +682,7 @@ func TestPickerRejectsANumberOutsideTheList(t *testing.T) {
 	keys <- key{kind: keyEnter}
 	keys <- key{kind: keyEOF}
 	out := &syncBuffer{}
-	if err := runChat(context.Background(), f, chatHere, options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
+	if err := runChat(context.Background(), f, &chatHere, &options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
@@ -710,7 +710,7 @@ func TestPickerInterruptAndEOFLeaveWithTextTyped(t *testing.T) {
 			keys <- key{kind: keyText, text: "2"}
 			keys <- tc.key
 			out := &syncBuffer{}
-			if err := runChat(context.Background(), f, chatHere, options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
+			if err := runChat(context.Background(), f, &chatHere, &options{}, chatArgs{pick: true}, pickerTerminal(keys, out)); err != nil {
 				t.Fatal(err)
 			}
 			if len(f.called("agents/transcript")) != 0 || len(f.called("agents/start")) != 0 {

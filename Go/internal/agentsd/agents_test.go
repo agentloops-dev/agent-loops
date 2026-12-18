@@ -36,7 +36,8 @@ func seeded(t *testing.T, d *Daemon, cwd string, edit func(a *wire.Agent)) wire.
 func userMessages(d *Daemon, id wire.UUID) []string {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []string
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.UserMessage != nil {
 			out = append(out, e.Kind.UserMessage.Value)
 		}
@@ -236,7 +237,7 @@ func TestLinkLabelsHaveARoomOfTheirOwn(t *testing.T) {
 		err.(*Error).Message != "A session can have at most five labels, apart from links (#12, P#12) and merged, closed or archived. It has lane, a, b, c, d." {
 		t.Fatal(err)
 	}
-	var many []string
+	many := make([]string, 0, linkLabelCount)
 	for i := range linkLabelCount {
 		many = append(many, fmt.Sprintf("#%d", 100+i))
 	}

@@ -287,7 +287,8 @@ func (d *Daemon) dropUnnamedCopiesLocked() {
 		return
 	}
 	named := map[string]bool{}
-	for _, st := range d.workflowRecs.States {
+	for i := range d.workflowRecs.States {
+		st := &d.workflowRecs.States[i]
 		if st.ApprovedCopy != nil {
 			named[*st.ApprovedCopy] = true
 		}
@@ -581,7 +582,7 @@ func (d *Daemon) setWorkflowLimit(s wire.WorkflowLimitSettings) (wire.WorkflowLi
 func (d *Daemon) ceilingsLocked() map[string]wire.WorkflowLimit {
 	over := map[string]wire.WorkflowLimit{}
 	total := d.workflowTotal()
-	var folders []string
+	folders := make([]string, 0, len(d.workflowFiles))
 	for f := range d.workflowFiles {
 		folders = append(folders, f)
 	}
@@ -1203,9 +1204,10 @@ func (d *Daemon) deleteWorkflow(r wire.WorkflowRequest) error {
 	}
 	rec := d.recordsLocked()
 	kept := rec.States[:0]
-	for _, s := range rec.States {
+	for i := range rec.States {
+		s := &rec.States[i]
 		if !(store.FolderPath(s.Folder) == folder && s.WorkflowID == r.WorkflowID) {
-			kept = append(kept, s)
+			kept = append(kept, *s)
 		}
 	}
 	rec.States = kept
@@ -1299,7 +1301,7 @@ func workflowSettingsOptionsText(r wire.WorkflowSettingsRequest, old wire.Workfl
 	for id := range old.Settings.Options {
 		ids[id] = true
 	}
-	var sorted []string
+	sorted := make([]string, 0, len(ids))
 	for id := range ids {
 		sorted = append(sorted, id)
 	}

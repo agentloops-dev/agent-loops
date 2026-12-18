@@ -218,6 +218,8 @@ func cantHonour(cells []wire.AutoMapping) string {
 			return "no " + levelWords[c.Level]
 		case wire.AutoMarkDropped:
 			return levelWords[c.Level] + " no longer offered"
+		case wire.AutoMarkAutoMapped, wire.AutoMarkNearestSafer, wire.AutoMarkYours:
+			// Nothing to do for these.
 		}
 	}
 	return ""
@@ -769,7 +771,7 @@ func (d *Daemon) registerAuto() {
 // runtimes before it.
 func autoNote(p wire.AutoPick) string {
 	s := "Auto picked " + runtimeName(p.RuntimeID) + "."
-	var parts []string
+	parts := make([]string, 0, len(p.Skipped))
 	for _, k := range p.Skipped {
 		parts = append(parts, runtimeName(k.RuntimeID)+": "+k.Reason)
 	}

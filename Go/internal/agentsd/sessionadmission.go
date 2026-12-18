@@ -633,9 +633,11 @@ func (d *Daemon) admissionReleased(folder string, except wire.UUID) {
 	}
 	d.goAfterTurn("project admission released", func() {
 		scope := d.admissionScope(folder)
-		for _, pending := range d.admissionPendingStarts() {
+		list := d.admissionPendingStarts()
+		for i := range list {
+			pending := &list[i]
 			if d.admissionScope(store.FolderPath(pending.Request.Cwd)).key == scope.key {
-				_ = d.retryAdmissionStart(pending)
+				_ = d.retryAdmissionStart(*pending)
 			}
 		}
 		d.wakeAdmittedTurns(folder, except)
@@ -667,11 +669,13 @@ func (d *Daemon) syncAdmission() {
 		d.syncAdmissionFolder(folder)
 	}
 	d.sendAdmissionCancels()
-	for _, start := range d.admissionPendingStarts() {
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
 		if d.going() {
 			return
 		}
-		_ = d.retryAdmissionStart(start)
+		_ = d.retryAdmissionStart(*start)
 	}
 }
 

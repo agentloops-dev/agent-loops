@@ -7,7 +7,7 @@ import type { JoinRequest } from "../protocol/generated";
 import { codeLine, joinExplanation, joinWords, liveJoins } from "../model/people";
 import { ApprovalMark } from "./Approval";
 
-function JoinCard({ store, request, down }: { store: Store; request: JoinRequest; down: boolean }) {
+export function JoinCard({ store, request, down }: { store: Store; request: JoinRequest; down: boolean }) {
   const words = joinWords(request, store.person.value?.id);
   return (
     <li class="join-request" aria-label={`${request.name} ${words}`}>

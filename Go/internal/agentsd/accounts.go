@@ -279,10 +279,13 @@ func (d *Daemon) addAccount(r wire.AddAccountRequest) (wire.AccountProfile, erro
 		return wire.AccountProfile{}, Invalid("Make the name shorter: 40 letters at most.")
 	}
 	d.accountMu.Lock()
-	for _, p := range d.profilesLocked() {
+	list := d.profilesLocked()
+	for i := range list {
+		p := &list[i]
 		if p.RuntimeID == r.RuntimeID && strings.EqualFold(p.Name, name) {
+			taken := p.Name // read before the unlock: p points into the shared list
 			d.accountMu.Unlock()
-			return wire.AccountProfile{}, Invalid("%s already has an account called %s.", rt.Name, p.Name)
+			return wire.AccountProfile{}, Invalid("%s already has an account called %s.", rt.Name, taken)
 		}
 	}
 	if strings.EqualFold(name, "Default") {
@@ -332,7 +335,9 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 		return nil, Invalid("%s is from your organisation. Only your organisation can remove it.", p.Name)
 	}
 	stopped, onIt := []wire.UUID{}, []wire.UUID{}
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if a.RuntimeID != r.RuntimeID || a.AccountID == nil || *a.AccountID != r.AccountID {
 			continue
 		}
@@ -362,9 +367,10 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 	d.accountMu.Lock()
 	list := d.profilesLocked()
 	kept := list[:0:0]
-	for _, q := range list {
+	for i := range list {
+		q := &list[i]
 		if q.RuntimeID != r.RuntimeID || q.ID != r.AccountID {
-			kept = append(kept, q)
+			kept = append(kept, *q)
 		}
 	}
 	d.profiles = kept

@@ -415,7 +415,9 @@ func (d *Daemon) takeStartingPoint(id wire.UUID, cwd string) {
 
 func (d *Daemon) agentsIn(root string, nested []string) []wire.UUID {
 	var out []wire.Agent
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateArchived {
 			continue
 		}
@@ -428,13 +430,13 @@ func (d *Daemon) agentsIn(root string, nested []string) []wire.UUID {
 			deeper = deeper || (n != root && inside(root, n) && inside(n, cwd))
 		}
 		if !deeper {
-			out = append(out, a)
+			out = append(out, *a)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt < out[j].CreatedAt })
-	ids := []wire.UUID{}
-	for _, a := range out {
-		ids = append(ids, a.ID)
+	ids := make([]wire.UUID, 0, len(out))
+	for i := range out {
+		ids = append(ids, out[i].ID)
 	}
 	return ids
 }
@@ -830,7 +832,9 @@ func (d *Daemon) removeWorktree(r wire.WorktreeRemovalRequest) (wire.WorktreeRem
 // noteFolders is DaemonCore.noteFolder for every agent: missingFolder says whose folder
 // went, and whether its branch is still there to make it again.
 func (d *Daemon) noteFolders() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		d.noteFolder(a.ID)
 	}
 }
@@ -967,7 +971,9 @@ func (d *Daemon) registerWorktrees() {
 	On(d, wire.CallWorktreesAll, func(ctx context.Context, c *Client, r wire.ProjectScope) ([]wire.FolderWorktrees, error) {
 		out := []wire.FolderWorktrees{}
 		seen := map[string]bool{}
-		for _, p := range d.foldersOf(false, projectAsked(r.Project)) {
+		list := d.foldersOf(false, projectAsked(r.Project))
+		for i := range list {
+			p := &list[i]
 			folder := store.FolderPath(p.Folder.Folder)
 			if !isDir(folder) {
 				continue

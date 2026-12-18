@@ -53,7 +53,7 @@ type approvalPayload struct {
 	Actor    string `json:"actor"`
 }
 
-func (a approvalJSON) payload() approvalPayload {
+func (a *approvalJSON) payload() approvalPayload {
 	var p approvalPayload
 	raw := a.Payload
 	var text string
@@ -93,7 +93,8 @@ func (g *RealGitHub) approvalDeploys(ctx context.Context, repo, workflow, branch
 	}
 	oldest := mcpevents.Normalized(time.Now().Add(-approvalDays * 24 * time.Hour).UTC().Format(time.RFC3339))
 	var out []WaitingDeploy
-	for _, a := range page {
+	for i := range page {
+		a := &page[i]
 		p := a.payload()
 		if a.Task != ApprovalTask || !approvalWorkflow(p.Workflow) || (workflow != "" && p.Workflow != workflow) ||
 			mcpevents.Normalized(a.CreatedAt) < oldest {
@@ -133,6 +134,8 @@ func (g *RealGitHub) approvalDeploys(ctx context.Context, repo, workflow, branch
 // as the person, with comment as its status's description. Approve sets the status queued and
 // dispatches the approval's workflow at the Deployment's ref; when GitHub does not start it, the
 // status is pending again, so the approval waits as before.
+//
+//nolint:gocritic // The GitHub interface accepts a value.
 func (g *RealGitHub) AnswerApproval(ctx context.Context, repo string, a DeployApproval, approve bool, comment string) error {
 	if _, _, err := ownerName(repo); err != nil {
 		return err

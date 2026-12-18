@@ -157,7 +157,9 @@ func (d *Daemon) sweepHourly() {
 // that lost lines (its turns, what was said, the attachments it names) is made again.
 func (d *Daemon) trimConversations() {
 	trimmed := 0
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if d.ctx.Err() != nil {
 			return
 		}

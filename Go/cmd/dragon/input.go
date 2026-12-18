@@ -52,7 +52,8 @@ type keyReader struct {
 
 // feed is the keys in b, with what it holds of an escape not ended yet.
 func (k *keyReader) feed(b []byte) []key {
-	buf := append(k.pending, b...)
+	k.pending = append(k.pending, b...)
+	buf := k.pending
 	k.pending = nil
 	var out []key
 	text := func(s string) {
@@ -378,7 +379,7 @@ func (e *lineEditor) moveLine(dir int) {
 // apply edits the prompt for the keys that do, and says whether k was one of them. The
 // other keys (Enter, ^C, the background answer) are left to the caller.
 func (e *lineEditor) apply(k key) bool {
-	switch k.kind {
+	switch k.kind { //nolint:exhaustive // Enter, ^C and the background answer are the caller's
 	case keyText:
 		e.insert(k.text)
 	case keyNewline:

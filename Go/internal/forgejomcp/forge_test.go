@@ -146,7 +146,7 @@ func TestTheForgeListMergesReposByUpdatedAndGoesOnFromItsCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	got := make([]string, 0, len(page.Items))
 	for _, i := range page.Items {
 		got = append(got, i.key())
 	}
@@ -162,7 +162,7 @@ func TestTheForgeListMergesReposByUpdatedAndGoesOnFromItsCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = nil
+	got = make([]string, 0, len(next.Items))
 	for _, i := range next.Items {
 		got = append(got, i.key())
 	}
@@ -254,7 +254,7 @@ func TestTheForgeItemPageReadsAnIssuesTimeline(t *testing.T) {
 	if len(d.LinkedPulls) != 1 || d.LinkedPulls[0] != (Linked{Repo: "acme/app", Number: 8, Title: "WIP: Add hello", State: "merged", URL: "https://fj.test/acme/app/pulls/8"}) {
 		t.Fatalf("linked pulls: %+v", d.LinkedPulls)
 	}
-	var kinds []string
+	kinds := make([]string, 0, len(d.Events))
 	for _, e := range d.Events {
 		kinds = append(kinds, e.Kind)
 	}

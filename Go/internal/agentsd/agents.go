@@ -63,8 +63,9 @@ func (d *Daemon) registerAgents() {
 		return d.setLabels(r)
 	})
 	On(d, wire.CallAgentsLabelVocabulary, func(ctx context.Context, c *Client, r wire.LabelVocabularyRequest) ([]string, error) {
-		out := []string{}
-		for _, l := range vocabulary(store.FolderPath(r.Folder), d.Store.Agents()) {
+		labels := vocabulary(store.FolderPath(r.Folder), d.Store.Agents())
+		out := make([]string, 0, len(labels))
+		for _, l := range labels {
 			out = append(out, l.Value)
 		}
 		return out, nil
@@ -788,7 +789,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 			}
 		}
 	}
-	out := []string{}
+	out := make([]string, 0, len(seen))
 	for p := range seen {
 		out = append(out, p)
 	}
@@ -903,7 +904,9 @@ func (d *Daemon) answerContinuationRetry(r wire.ContinueInNewSessionRequest) (wi
 		return "", nil
 	}
 	var existing wire.UUID
-	for _, s := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		s := &list[i]
 		if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
 			existing = s.ID
 			break

@@ -220,6 +220,7 @@ func (s *Service) resumeHanding(ctx context.Context, mark handingMark) {
 		case settledRefused:
 			s.moveFailed(ctx, &move, "The new copy did not take over before this copy stopped.", true)
 			return
+		case settledTook:
 		}
 		s.tookOver(ctx, mark)
 	}

@@ -55,7 +55,7 @@ func DeployFiguresOf(deploys []DeployFact, since, at wire.Date) DeployFigures {
 	})
 	acc := deployAccumulator{ds: ds, since: since, at: at}
 	for _, d := range ds {
-		acc.add(d)
+		acc.add(&d)
 	}
 	out := acc.out
 	out.DeploymentFrequency = figureOf(acc.went, since, at, func(v []float64) float64 { return float64(len(v)) })
@@ -104,7 +104,7 @@ func (a *deployAccumulator) nextGood(t wire.Date) (wire.Date, bool) {
 
 // add counts one deploy: its end and failure, the recovery after it, and, for a success in
 // the range, the deploy and the lead time of its merges.
-func (a *deployAccumulator) add(d DeployFact) {
+func (a *deployAccumulator) add(d *DeployFact) {
 	if (d.State == wire.DeployStateSucceeded || d.State == wire.DeployStateFailed) && a.in(d.At) {
 		a.addEnded(d)
 	}
@@ -126,7 +126,7 @@ func (a *deployAccumulator) add(d DeployFact) {
 }
 
 // addEnded counts a deploy that ended in the range, and whether it failed or rolled back.
-func (a *deployAccumulator) addEnded(d DeployFact) {
+func (a *deployAccumulator) addEnded(d *DeployFact) {
 	a.out.Ended++
 	failed := d.State == wire.DeployStateFailed
 	if failed {
@@ -161,6 +161,8 @@ func DeliveryDays(r wire.ReportRange) int {
 		return 30
 	case wire.ReportRangeThreeMonths:
 		return 90
+	case wire.ReportRangeDay, wire.ReportRangeWeek:
+		return 7
 	}
 	return 7
 }
@@ -188,7 +190,8 @@ func DeploysDeliveryOf(facts []wire.DeployDeliveryFact, r wire.DeploysDeliveryRe
 		facts []DeployFact
 	}
 	targets := map[string]*target{}
-	for _, f := range facts {
+	for ix := range facts {
+		f := &facts[ix]
 		fact := DeployFact{State: f.State, At: f.At, Rollback: f.Rollback != nil && *f.Rollback, Merges: f.Merges, Health: f.Health}
 		for _, env := range f.Environments {
 			key := f.Component + "\x00" + env.Ref
@@ -226,21 +229,22 @@ func DeploysDeliveryOf(facts []wire.DeployDeliveryFact, r wire.DeploysDeliveryRe
 func DeployFactsOnce(facts []wire.DeployDeliveryFact) []wire.DeployDeliveryFact {
 	at := map[string]int{}
 	var out []wire.DeployDeliveryFact
-	for _, f := range facts {
+	for ix := range facts {
+		f := &facts[ix]
 		i, seen := at[f.Ref]
 		if !seen {
 			at[f.Ref] = len(out)
-			out = append(out, f)
+			out = append(out, *f)
 			continue
 		}
-		if factSaysMore(f, out[i]) {
-			out[i] = f
+		if factSaysMore(f, &out[i]) {
+			out[i] = *f
 		}
 	}
 	return out
 }
 
-func factSaysMore(a, b wire.DeployDeliveryFact) bool {
+func factSaysMore(a, b *wire.DeployDeliveryFact) bool {
 	ended := func(s wire.DeployState) bool {
 		return s == wire.DeployStateSucceeded || s == wire.DeployStateFailed || s == wire.DeployStateCancelled
 	}

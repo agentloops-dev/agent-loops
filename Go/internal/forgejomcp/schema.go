@@ -38,7 +38,7 @@ type args struct {
 }
 
 // wantsIssue is whether the issue numbered n is one asked for: any, when none is.
-func (a args) wantsIssue(n int) bool {
+func (a *args) wantsIssue(n int) bool {
 	if len(a.issues) == 0 {
 		return true
 	}
@@ -52,7 +52,7 @@ func (a args) wantsIssue(n int) bool {
 
 // closesOne is whether p's description closes one of the issues fixes asks for, "#12"
 // being the repository's own (#3797): any pull request, when fixes is not given.
-func (a args) closesOne(p PR) bool {
+func (a *args) closesOne(p *PR) bool {
 	if len(a.fixes) == 0 {
 		return true
 	}
@@ -74,7 +74,7 @@ func (a args) closesOne(p PR) bool {
 
 // byMe is whether p is the token's owner's, when mine asks for only theirs (#3797): one
 // of their open pull requests, or one they wrote, merged or closed now.
-func (a args) byMe(p PR, yours *Yours) bool {
+func (a *args) byMe(p *PR, yours *Yours) bool {
 	if !a.mine {
 		return true
 	}
@@ -94,4 +94,4 @@ func check(s schema, raw json.RawMessage) (args, *rpcError) {
 
 // wantsPR is whether the pull request numbered n is one pr asks for (#5436): any, when pr is
 // not given.
-func (a args) wantsPR(n int) bool { return mcpevents.Wants(a.prs, n) }
+func (a *args) wantsPR(n int) bool { return mcpevents.Wants(a.prs, n) }

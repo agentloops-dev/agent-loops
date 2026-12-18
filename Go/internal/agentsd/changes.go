@@ -255,9 +255,10 @@ func reportedFiles(f *reportedChanges, a *wire.Agent) []wire.ChangedFile {
 		base = store.FolderPath(a.StartingPoint.Repository)
 	}
 	base = changeKey(base)
-	var files []wire.ChangedFile
+	byFile := f.byFile()
+	files := make([]wire.ChangedFile, 0, len(byFile)+len(running))
 	listed := map[string]bool{}
-	for _, fe := range f.byFile() {
+	for _, fe := range byFile {
 		current, there := currentText(fe.path)
 		state := wire.ChangeStateModified
 		switch {
@@ -369,7 +370,9 @@ func (d *Daemon) ownsItsFolder(a *wire.Agent) bool {
 		return false
 	}
 	root := changeKey(store.FolderPath(a.Worktree.Root))
-	for _, o := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		o := &list[i]
 		if o.ID != a.ID && o.State != wire.AgentStateArchived && inside(root, changeKey(store.FolderPath(o.Cwd))) {
 			return false
 		}
@@ -708,7 +711,7 @@ func allLines(text string, kind wire.DiffLineKind) []wire.DiffLine {
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	out := []wire.DiffLine{}
+	out := make([]wire.DiffLine, 0, len(lines))
 	for i, l := range lines {
 		n := int64(i + 1)
 		out = append(out, wire.DiffLine{Kind: kind, Text: l, NewLine: &n})
@@ -901,8 +904,10 @@ func (d *Daemon) fork(ctx context.Context, id wire.UUID) (wire.UUID, error) {
 		return "", err
 	}
 	entries, _, _ := d.Store.Transcript(a.ID, 0)
-	for _, e := range entries[:min(len(entries), 10000)] {
-		if _, err := d.Store.Append(b.ID, e); err != nil {
+	list := entries[:min(len(entries), 10000)]
+	for i := range list {
+		e := &list[i]
+		if _, err := d.Store.Append(b.ID, *e); err != nil {
 			log.Printf("fork: could not copy the transcript to %s: %v", b.ID, err)
 			break
 		}
@@ -953,7 +958,8 @@ func (d *Daemon) branchFrom(r wire.BranchFromRequest) (wire.UUID, error) {
 		return "", err
 	}
 	at := -1
-	for i, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.ID == r.EntryID && e.Kind.UserMessage != nil {
 			at = i
 			break
@@ -987,8 +993,8 @@ const branchFilesNote = "The files stay as they are now."
 // list numbers them.
 func promptNumber(entries []wire.TranscriptEntry) int {
 	n := 0
-	for _, e := range entries {
-		if m := e.Kind.UserMessage; m != nil && (m.From == nil || *m.From == wire.PromptOriginPerson) {
+	for i := range entries {
+		if m := entries[i].Kind.UserMessage; m != nil && (m.From == nil || *m.From == wire.PromptOriginPerson) {
 			n++
 		}
 	}

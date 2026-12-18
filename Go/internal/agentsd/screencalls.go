@@ -3,6 +3,7 @@ package agentsd
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -157,7 +158,7 @@ func (d *Daemon) screenDriveFor(agent wire.UUID) (*driveProcess, error) {
 	}
 	helper := driveHelper()
 	if fi, err := os.Stat(helper); helper == "" || err != nil || fi.Mode()&0o111 == 0 {
-		return nil, fmt.Errorf("agents-drive is not beside this host")
+		return nil, errors.New("agents-drive is not beside this host")
 	}
 	cmd := exec.Command(helper)
 	stdin, err := cmd.StdinPipe()

@@ -109,7 +109,9 @@ func (d *Daemon) syncFolderWatches() {
 	d.pwSyncMu.Lock()
 	defer d.pwSyncMu.Unlock()
 	live := map[string]bool{}
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		if folder := store.FolderPath(p.Folder.Folder); p.Folder.ArchivedAt == nil && isDir(folder) {
 			live[folder] = true
 		}

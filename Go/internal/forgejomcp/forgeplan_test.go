@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,7 +23,7 @@ type planFake struct {
 }
 
 func dep(repo string, number int, state string, pr bool) obj {
-	o := obj{"number": number, "title": fmt.Sprintf("Issue %d", number), "state": state, "html_url": "https://fj.test/" + repo + "/issues/" + fmt.Sprint(number),
+	o := obj{"number": number, "title": fmt.Sprintf("Issue %d", number), "state": state, "html_url": "https://fj.test/" + repo + "/issues/" + strconv.Itoa(number),
 		"user": alex, "labels": []obj{}, "updated_at": at(1), "repository": obj{"full_name": repo}}
 	if pr {
 		o["pull_request"] = obj{"merged": false}
@@ -88,13 +89,14 @@ func TestAPlanIsTheIssuesAnEpicDependsOn(t *testing.T) {
 	if p.Epic.Number != 1 || p.Epic.Labels[1] != "feature:export" || p.Epic.LabelColors["feature:export"] != "#5319e7" {
 		t.Fatalf("epic: %+v", p.Epic)
 	}
-	var got []string
+	got := make([]string, 0, len(p.Children))
 	for _, c := range p.Children {
-		line := fmt.Sprintf("%s#%d %s:", c.Repo, c.Number, c.State)
+		var line strings.Builder
+		fmt.Fprintf(&line, "%s#%d %s:", c.Repo, c.Number, c.State)
 		for _, b := range c.BlockedBy {
-			line += fmt.Sprintf(" %s#%d open=%v", b.Repo, b.Number, b.Open)
+			fmt.Fprintf(&line, " %s#%d open=%v", b.Repo, b.Number, b.Open)
 		}
-		got = append(got, line)
+		got = append(got, line.String())
 	}
 	want := []string{"acme/app#2 open: acme/app#3 open=false acme/lib#4 open=true", "acme/app#3 closed:", "acme/lib#4 open: acme/other#9 open=true"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

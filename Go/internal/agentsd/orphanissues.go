@@ -55,8 +55,9 @@ func (d *Daemon) sweepRepoOrphans(ctx context.Context, gh githubIssueWalker, rep
 }
 
 func (c *laneFilterCache) issueHasLane(issue issueLaneInput, body string, lanes []lineage.Snapshot) bool {
-	for _, lane := range lanes {
-		if match, _ := c.matchIssueLane(issue, lane); match {
+	for i := range lanes {
+		lane := &lanes[i]
+		if match, _ := c.matchIssueLane(issue, *lane); match {
 			return true
 		}
 	}

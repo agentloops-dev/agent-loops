@@ -67,7 +67,7 @@ func (d *Daemon) failureOf(w wire.Workflow, last *wire.WorkflowOutcome) (workflo
 
 // runFailure is WorkflowFailure.runFailure: how a run's agent ended, when it failed. A question is the agent's own row in Needs You, not a failure.
 func runFailure(a *wire.Agent) (string, bool) {
-	switch a.State {
+	switch a.State { //nolint:exhaustive // the other values need nothing here
 	case wire.AgentStateStopped:
 		if Group(a) != "needsAttention" {
 			return "", false

@@ -1,7 +1,8 @@
 package agentsd
 
 import (
-	"fmt"
+	"errors"
+
 	"log"
 	"os"
 	"path/filepath"
@@ -56,7 +57,7 @@ func (d *Daemon) registerSelfUpdate() {
 	u.asLinux(current, linuxArch(goruntime.GOARCH))
 	u.restart = func() error {
 		if d.Quit == nil {
-			return fmt.Errorf("this host cannot stop itself")
+			return errors.New("this host cannot stop itself")
 		}
 		d.restart.Store(true)
 		d.Quit()

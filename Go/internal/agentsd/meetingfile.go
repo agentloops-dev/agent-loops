@@ -115,7 +115,8 @@ func meetingFileText(m wire.Meeting, notes *wire.MeetingNotes, items []wire.Meet
 	}
 	b.WriteString("## Issues\n\n")
 	seen := map[wire.URL]bool{}
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if item.Issue == nil || item.Issue.URL == "" || seen[item.Issue.URL] {
 			continue
 		}
@@ -145,8 +146,8 @@ func (d *Daemon) writeMeetingFile(id wire.UUID) {
 	}
 	m := r.Meeting
 	hasIssue := false
-	for _, item := range r.ActionItems {
-		hasIssue = hasIssue || item.Issue != nil
+	for i := range r.ActionItems {
+		hasIssue = hasIssue || r.ActionItems[i].Issue != nil
 	}
 	if m.NotesFile == nil && !hasIssue && (r.Notes == nil || strings.TrimSpace(r.Notes.Markdown) == "") {
 		return

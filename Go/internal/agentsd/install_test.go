@@ -553,7 +553,7 @@ func TestTheBundlesNodeToolsetsPinOneVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"claude", "codex"} {
-		dir := filepath.Join("../../../App/Resources/toolsets", id)
+		dir := filepath.Join("..", "..", "..", "App", "Resources", "toolsets", id)
 		var manifest struct{ Package, PackageVersion string }
 		var pkg struct{ Dependencies map[string]string }
 		var lock struct {

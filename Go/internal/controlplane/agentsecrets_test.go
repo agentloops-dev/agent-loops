@@ -56,7 +56,7 @@ func offerDescribed(t *testing.T, box *fakeHost, offer, name, value, description
 
 // takeOffer is what the person's Mac window or web page does with an offer: it opens its own
 // copy and sets the secret as Add a Secret does, sealed to every machine and client.
-func takeOffer(t *testing.T, who *person, row wire.SecretOffer, user string, version int64) string {
+func takeOffer(t *testing.T, who *person, row *wire.SecretOffer, user string, version int64) string {
 	t.Helper()
 	set, plain := offerSet(t, who, row, user, version)
 	call(t, who.window, "", "user/setSecret", set)
@@ -64,10 +64,10 @@ func takeOffer(t *testing.T, who *person, row wire.SecretOffer, user string, ver
 }
 
 // offerSet is the user/setSecret that takes row, sealed as the person's client seals it.
-func offerSet(t *testing.T, who *person, row wire.SecretOffer, user string, version int64) (wire.UserSecretSet, string) {
+func offerSet(t *testing.T, who *person, row *wire.SecretOffer, user string, version int64) (wire.UserSecretSet, string) {
 	t.Helper()
 	if row.Mine == nil {
-		t.Fatalf("no copy for this client: %+v", row)
+		t.Fatalf("no copy for this client: %+v", *row)
 	}
 	ad := controllink.AgentSecretAD(user, string(row.Machine), controllink.ClientRecipient(who.member.Client), string(row.Name),
 		string(row.Offer), deref(row.NeedsApproval))
@@ -108,8 +108,9 @@ func auditActions(t *testing.T, window *controllink.Session) (map[string]wire.Au
 		t.Fatal(err)
 	}
 	out := map[string]wire.AuditEntry{}
-	for _, e := range list.Entries {
-		out[e.Action] = e
+	for i := range list.Entries {
+		e := &list.Entries[i]
+		out[e.Action] = *e
 	}
 	return out, string(raw)
 }
@@ -156,16 +157,16 @@ func TestAnAgentsSecretBecomesThePersonsThroughTheirClient(t *testing.T) {
 
 	// The window takes it: the secret is the person's, on both machines, and says where it
 	// came from.
-	if got := takeOffer(t, alex, row, alex.id, time.Now().UnixMilli()); got != value {
+	if got := takeOffer(t, alex, &row, alex.id, time.Now().UnixMilli()); got != value {
 		t.Fatalf("opened %q", got)
 	}
 	if left := offersOf(t, window); len(left.Offers) != 0 {
 		t.Fatalf("%+v", left)
 	}
-	told.waitTold(t, other.member.Host, func(u wire.MachineUserSettings) bool { return secretsOf(other, u)["GITLAB_TOKEN"] == value },
+	told.waitTold(t, other.member.Host, func(u wire.MachineUserSettings) bool { return secretsOf(other, &u)["GITLAB_TOKEN"] == value },
 		"the other machine has the token")
 	told.waitTold(t, devbox.member.Host, func(u wire.MachineUserSettings) bool {
-		return secretsOf(devbox, u)["GITLAB_TOKEN"] == value && len(u.OffersWaiting) == 0
+		return secretsOf(devbox, &u)["GITLAB_TOKEN"] == value && len(u.OffersWaiting) == 0
 	}, "devbox has the person's copy, and no offer waits")
 	var names wire.UserSecretNames
 	if err := json.Unmarshal(call(t, window, "", "user/secretNames", nil), &names); err != nil {
@@ -189,10 +190,10 @@ func TestAnAgentsSecretBecomesThePersonsThroughTheirClient(t *testing.T) {
 	}
 	// An app that takes it as a new name, not as Use the Agent's at the kept version plus one, is
 	// refused: the person's value is never replaced on its own.
-	had := refuseTakingOverYours(t, alex, offers.Offers[0], &names)
+	had := refuseTakingOverYours(t, alex, &offers.Offers[0], &names)
 	// Use the Agent's, at the kept version plus one: the agent's value, and the person's own
 	// description, which the agent's offer did not give.
-	takeOffer(t, alex, offers.Offers[0], alex.id, had+1)
+	takeOffer(t, alex, &offers.Offers[0], alex.id, had+1)
 	if err := json.Unmarshal(call(t, window, "", "user/secretNames", nil), &names); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func TestAnAgentsSecretBecomesThePersonsThroughTheirClient(t *testing.T) {
 		t.Fatalf("%+v", names.Secrets[0])
 	}
 	told.waitTold(t, other.member.Host, func(u wire.MachineUserSettings) bool {
-		return secretsOf(other, u)["GITLAB_TOKEN"] == "glpat-a-machine-taken-over"
+		return secretsOf(other, &u)["GITLAB_TOKEN"] == "glpat-a-machine-taken-over"
 	}, "the other machine has the agent's value")
 	offerFrom(t, devbox, "0FFE0000-0000-4000-8000-000000000004", "GITLAB_TOKEN", "glpat-again")
 	offers = offersOf(t, window)
@@ -212,7 +213,7 @@ func TestAnAgentsSecretBecomesThePersonsThroughTheirClient(t *testing.T) {
 	if e := callError(t, window, "", wire.CallUserDropSecretOffer.Name, wire.SecretOfferRequest{Offer: "0FFE0000-0000-4000-8000-000000000004"}); !strings.Contains(e, "-32107") {
 		t.Fatal(e)
 	}
-	if u, _ := told.last(other.member.Host); secretsOf(other, u)["GITLAB_TOKEN"] != "glpat-a-machine-taken-over" {
+	if u, _ := told.last(other.member.Host); secretsOf(other, &u)["GITLAB_TOKEN"] != "glpat-a-machine-taken-over" {
 		t.Fatalf("%+v", u)
 	}
 
@@ -261,7 +262,7 @@ func machineRecipientOf(t *testing.T, window *controllink.Session, host string) 
 // refuseTakingOverYours checks that an offer for a name the person has is refused at any
 // version other than the kept one plus one, and returns the kept version. It reads the
 // names into the caller's names, as the test did before.
-func refuseTakingOverYours(t *testing.T, alex *person, offer wire.SecretOffer, names *wire.UserSecretNames) int64 {
+func refuseTakingOverYours(t *testing.T, alex *person, offer *wire.SecretOffer, names *wire.UserSecretNames) int64 {
 	t.Helper()
 	if err := json.Unmarshal(call(t, alex.window, "", "user/secretNames", nil), names); err != nil {
 		t.Fatal(err)

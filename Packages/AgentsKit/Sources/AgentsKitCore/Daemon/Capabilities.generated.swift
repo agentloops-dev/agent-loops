@@ -180,6 +180,7 @@ public enum Capability {
     public static let lockReset1 = "lock-reset/1"
     public static let lock1 = "lock/1"
     public static let mac1 = "mac/1"
+    public static let machineImages1 = "machine-images/1"
     public static let machineAccounts1 = "machine.accounts/1"
     public static let machineAccounts2 = "machine.accounts/2"
     public static let machineAgentSecrets1 = "machine.agent-secrets/1"
@@ -243,6 +244,7 @@ public enum Capability {
     public static let providersCarry4 = "providers.carry/4"
     public static let providersCarry5 = "providers.carry/5"
     public static let providersCarry6 = "providers.carry/6"
+    public static let providersCarry7 = "providers.carry/7"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
@@ -648,7 +650,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
-        "providers/carry": "providers.carry/5",
+        "providers/carry": "providers.carry/7",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/3",
@@ -990,6 +992,9 @@ public enum Capability {
         "machineGroups/remove": "machineGroups/1",
         "machineGroups/set": "machineGroups/1",
         "machineGroups/stopInstall": "machineGroups/1",
+        "machineImages/list": "machine-images/1",
+        "machineImages/refresh": "machine-images/1",
+        "machineImages/retire": "machine-images/1",
         "machines/agents": "machines/1",
         "machines/agentsChanges": "machines/1",
         "machines/announce": "machines/1",
@@ -1530,6 +1535,7 @@ public enum Capability {
         "control": [
             "user/8",
             "machines.setup-step-retry/1",
+            "machine-images/1",
             "providers.projects/1",
             "machine.setup-attempt/1",
             "attention/1",
@@ -1565,6 +1571,7 @@ public enum Capability {
             "auto.continuation/1",
             "auto.weights/1",
             "host.user-parts/1",
+            "providers.carry/5",
             "providers.carry/4",
             "providers.carry/2",
             "project.scope/1",

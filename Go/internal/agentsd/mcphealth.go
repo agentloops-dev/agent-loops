@@ -118,7 +118,8 @@ func (d *Daemon) mcpHealthSnapshot() wire.MCPHealthSnapshot {
 func (d *Daemon) mcpHealthCheck(folder *string) wire.MCPHealthSnapshot {
 	snap, _ := d.mcpHealthPass()
 	d.healthMu.Lock()
-	for _, s := range snap.Servers {
+	for i := range snap.Servers {
+		s := &snap.Servers[i]
 		if !s.Hosted && ((folder == nil && s.Folder == nil) || (folder != nil && s.Folder != nil && *s.Folder == *folder)) {
 			d.forced[healthID(s.Folder, s.Name)] = true
 		}
@@ -268,7 +269,9 @@ func (d *Daemon) mcpHealthPass() (wire.MCPHealthSnapshot, []mcpDue) {
 		}
 	}
 	var folders []string
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		if p.Folder.ArchivedAt == nil {
 			folders = append(folders, store.FolderPath(p.Folder.Folder))
 		}
@@ -332,7 +335,8 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 		if waiting || len(gone) > 0 {
 			return h, nil
 		}
-		return h, d.mcpHealthHostedLocked(&h, e, id, cwd, filled, at)
+		err := d.mcpHealthHostedLocked(&h, e, id, cwd, filled, at)
+		return h, err
 	case e.kind == wire.MCPTransportNameSse:
 		h.Check = wire.MCPCheckStateOldTransport
 	case waiting:
@@ -340,7 +344,8 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 	case len(gone) > 0:
 		h.Check = wire.MCPCheckStateMissingSecret
 	default:
-		return h, d.mcpHealthCheckedLocked(&h, e, id, cwd, filled, at)
+		err := d.mcpHealthCheckedLocked(&h, e, id, cwd, filled, at)
+		return h, err
 	}
 	return h, nil
 }

@@ -104,7 +104,9 @@ func (d *Daemon) checkStalls(at time.Time) {
 // subscriptions have all been quiet for waitStallAfter.
 func (d *Daemon) serverWaitStalls(at time.Time) []stall {
 	var out []stall
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		w := a.EventWait
 		if w == nil || w.Ending != nil || len(w.ServerEvents) == 0 || a.State == wire.AgentStateArchived {
 			continue
@@ -171,16 +173,16 @@ func (d *Daemon) serverTroubleWords(w *wire.EventWait) string {
 		}
 	}
 	sort.Strings(ids)
-	var words string
+	var words strings.Builder
 	for _, id := range ids {
 		l := d.mcpLives[id]
 		if l.failure == nil || l.state == wire.MCPTriggerStatusStateActive {
 			continue
 		}
-		words += " " + d.mcpSubs[id].server + " could not be polled since " + clock(l.failure.Since) + ": " +
-			strings.TrimSpace(l.failure.Message) + " An event may have come that this wait did not hear."
+		words.WriteString(" " + d.mcpSubs[id].server + " could not be polled since " + clock(l.failure.Since) + ": " +
+			strings.TrimSpace(l.failure.Message) + " An event may have come that this wait did not hear.")
 	}
-	return words
+	return words.String()
 }
 
 // leaseLineStalls is each place in a lease's line whose line has not moved for

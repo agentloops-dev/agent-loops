@@ -112,7 +112,7 @@ type clientJSON struct {
 }
 
 // MarshalJSON writes the record's known fields, and anything else it held back unchanged.
-func (c ClientRecord) MarshalJSON() ([]byte, error) {
+func (c ClientRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	return encodeKeeping(clientJSON{c.ID, c.Name, c.Kind, c.PublicKey, c.Paired, c.LastSeen, c.MayNotify,
 		c.Owner, c.Rev, c.Forgotten, c.ForgottenAt, c.KnownEpoch, c.PushToken, c.ActivityTokens, c.Expires, c.WebPush}, c.Extra)
 }
@@ -178,7 +178,7 @@ type MachineRecord struct {
 
 // OSArch is the machine's os and arch (#8195): what its host said, else what its platform
 // says, so a record from before #8195 needs no rewrite. "" is not known.
-func (h MachineRecord) OSArch() (string, string) {
+func (h *MachineRecord) OSArch() (string, string) {
 	os, arch := wire.MachineOSArch(h.OS, h.Arch, h.Platform)
 	return string(os), string(arch)
 }
@@ -206,7 +206,7 @@ const (
 )
 
 // HasRole says whether the machine has that role; a record with no roles runs agents.
-func (h MachineRecord) HasRole(role string) bool {
+func (h *MachineRecord) HasRole(role string) bool {
 	if len(h.Roles) == 0 {
 		return role == RoleAgents
 	}
@@ -218,7 +218,7 @@ func (h MachineRecord) HasRole(role string) bool {
 const SSHPublicKeyExtra = "sshPublicKey"
 
 // SSHPublicKey is the ssh public key the machine said in its last hello, or "" (#8093).
-func (h MachineRecord) SSHPublicKey() string {
+func (h *MachineRecord) SSHPublicKey() string {
 	var key string
 	if raw, ok := h.Extra[SSHPublicKeyExtra]; !ok || json.Unmarshal(raw, &key) != nil {
 		return ""
@@ -228,11 +228,11 @@ func (h MachineRecord) SSHPublicKey() string {
 
 // ControlOnly says the machine runs the control plane and no agents. Its host, when one
 // joined with the control role alone (#7314), links only for the store copy and the handover.
-func (h MachineRecord) ControlOnly() bool { return !h.HasRole(RoleAgents) }
+func (h *MachineRecord) ControlOnly() bool { return !h.HasRole(RoleAgents) }
 
 // ControlOnlyRefusal is why a control-only machine is not removed or changed, in the words
 // a person reads; "" for a machine that runs agents.
-func (h MachineRecord) ControlOnlyRefusal() string {
+func (h *MachineRecord) ControlOnlyRefusal() string {
 	if !h.ControlOnly() {
 		return ""
 	}
@@ -240,7 +240,7 @@ func (h MachineRecord) ControlOnlyRefusal() string {
 }
 
 // RolesOf is the machine's roles, agents when it has none.
-func RolesOf(h MachineRecord) []string {
+func RolesOf(h *MachineRecord) []string {
 	if len(h.Roles) == 0 {
 		return []string{RoleAgents}
 	}
@@ -292,7 +292,7 @@ type hostJSON struct {
 // says anything else is read as one that dials out.
 var dialOut = json.RawMessage(`{"dialOut":{}}`)
 
-func (h MachineRecord) MarshalJSON() ([]byte, error) {
+func (h MachineRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	return encodeKeeping(hostJSON{h.ID, h.Name, h.PublicKey, dialOut, h.Platform, h.Version, h.Installed, h.MachineID,
 		nil, h.Owner, h.Rev, h.Forgotten, h.ForgottenAt, h.KnownEpoch,
 		h.Workspace, h.Expires, h.Labels, NormalRoles(h.Roles), h.Group, h.Environment, h.OS, h.Arch}, h.Extra)
@@ -373,7 +373,7 @@ type settingsJSON struct {
 	RotatedAt       *Stamp          `json:"rotatedAt,omitempty"`
 }
 
-func (s Settings) MarshalJSON() ([]byte, error) {
+func (s Settings) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	return encodeKeeping(settingsJSON{s.Name, s.Port, s.HomeHost, s.MachineID, s.URL, s.Pin, s.Endpoints, s.Epoch,
 		s.ControlKey, s.Owner, s.Created, s.Rev, s.FolderDetection, s.Channels, s.AuditDays, s.AuditDaysBefore, s.AuditShortened, s.PreviousKey, s.RotatedAt}, s.Extra)
 }

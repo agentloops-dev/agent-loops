@@ -136,7 +136,8 @@ func workRefsLine(a *wire.Agent) string {
 		return ""
 	}
 	refs := make([]string, 0, len(a.WorksOn))
-	for _, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		key := ref.Ref.Key
 		refs = append(refs, key.Provider+" "+key.Instance+" "+key.ScopeKind+" "+key.ScopeID+" "+
 			key.ItemKind+" "+key.ItemID+" ("+string(ref.Owner)+")")
@@ -189,7 +190,8 @@ func (d *Daemon) hasWorkRef(a *wire.Agent, node wire.LineageNode) bool {
 
 func personWorkRefs(a *wire.Agent) []wire.SessionRefInput {
 	var out []wire.SessionRefInput
-	for _, work := range a.WorksOn {
+	for i := range a.WorksOn {
+		work := &a.WorksOn[i]
 		if work.Owner == wire.SessionLabelOwnerPerson {
 			out = append(out, work.Ref)
 		}

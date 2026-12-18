@@ -72,12 +72,12 @@ func TestAccountHomesAgeOut(t *testing.T) {
 	}
 	gone = append(gone, rollout(20, "{}"))
 
-	kept := []string{
+	kept := append(make([]string, 0, 19),
 		chat(2, 89*accountTestDay), chat(3, old), chat(5, old),
 		// A helper of the session that is not archived, and one whose first line is not all there.
 		rollout(21, `{"payload":{"parent_thread_id":"`+needed+`"}}`),
 		writeAged(t, filepath.Join(codex, "archived_sessions", "rollout-2026-08-01T06-00-00-"+conversationID(22)+".jsonl"), string(bytes.Repeat([]byte("x"), rolloutHeadBytes+1)), 0, at, old),
-	}
+	)
 	for _, p := range []string{".claude.json", ".credentials.json", "settings.json", "history.jsonl",
 		"projects/-w/memory/MEMORY.md", "projects/-w/notes.jsonl", "plugins/p/x", "skills/" + conversationID(1) + ".jsonl"} {
 		kept = append(kept, writeAged(t, filepath.Join(home, p), "", 0, at, old))

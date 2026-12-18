@@ -59,8 +59,8 @@ func (s *Service) readScheduledRun(ctx context.Context, key string) (scheduledRu
 	return run, store.Matching(object.ETag), err
 }
 
-func (s *Service) writeScheduledRun(ctx context.Context, key string, run scheduledRun, when store.Condition) error {
-	data, err := records.Encode(run)
+func (s *Service) writeScheduledRun(ctx context.Context, key string, run *scheduledRun, when store.Condition) error {
+	data, err := records.Encode(*run)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Service) claimScheduledRun(ctx context.Context, host string, claim wire
 	}
 	stamp := records.At(now)
 	run.Machine, run.Workflow, run.Trigger, run.ClaimedAt = host, claim.Workflow, claim.Trigger, &stamp
-	if err := s.writeScheduledRun(ctx, key, run, when); err != nil {
+	if err := s.writeScheduledRun(ctx, key, &run, when); err != nil {
 		if store.IsConflict(err) {
 			return out, nil
 		}
@@ -131,7 +131,7 @@ func (s *Service) reserveNextSchedule(ctx context.Context, owner, host, workflow
 	}
 	key := scheduledRunKey(owner, workflow, next)
 	run := scheduledRun{Machine: host, Workflow: workflow, Trigger: wire.ScheduleTriggerID(next), Reserved: true}
-	if err := s.writeScheduledRun(ctx, key, run, store.Absent); err != nil {
+	if err := s.writeScheduledRun(ctx, key, &run, store.Absent); err != nil {
 		return nil
 	}
 	return new(true)
@@ -139,7 +139,7 @@ func (s *Service) reserveNextSchedule(ctx context.Context, owner, host, workflow
 
 // updateScheduleDispatch creates, binds or clears an offer. An unanswered offer
 // stays bound to its host. A different offer can never replace a reservation.
-func (s *Service) updateScheduleDispatch(ctx context.Context, owner, host string, t wire.TeamTrigger, begin bool, now time.Time) (bool, error) {
+func (s *Service) updateScheduleDispatch(ctx context.Context, owner, host string, t *wire.TeamTrigger, begin bool, now time.Time) (bool, error) {
 	key := scheduledRunKey(owner, t.Workflow, t.DueAt.Time())
 	run, when, err := s.readScheduledRun(ctx, key)
 	if err != nil || run.Reserved || run.ClaimedAt != nil {
@@ -166,7 +166,7 @@ func (s *Service) updateScheduleDispatch(ctx context.Context, owner, host string
 			run.Dispatch = ""
 		}
 	}
-	if err := s.writeScheduledRun(ctx, key, run, when); err != nil {
+	if err := s.writeScheduledRun(ctx, key, &run, when); err != nil {
 		if store.IsConflict(err) {
 			return false, nil
 		}

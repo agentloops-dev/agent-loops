@@ -652,7 +652,7 @@ func TestRemovingAnAccountAsksForThePersons(t *testing.T) {
 	services := func() []string {
 		mu.Lock()
 		defer mu.Unlock()
-		var out []string
+		out := make([]string, 0, len(accounts))
 		for _, h := range accounts {
 			out = append(out, h.Service)
 		}
