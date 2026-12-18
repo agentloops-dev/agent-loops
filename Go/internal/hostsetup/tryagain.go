@@ -13,7 +13,8 @@ import (
 
 // RetryStep runs one step in the host. The installer lock also covers a manual install
 // that is still running. In that case the request stays on the control plane.
-func RetryStep(ctx context.Context, o Options, d Deps, root string, step wire.MachineSetupStepID) error {
+func RetryStep(ctx context.Context, opts *Options, deps *Deps, root string, step wire.MachineSetupStepID) error {
+	o, d := *opts, *deps // RetryStep fills in both for itself.
 	lock, err := lockInstaller(root)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return nil
@@ -45,8 +46,8 @@ func RetryStep(ctx context.Context, o Options, d Deps, root string, step wire.Ma
 		}
 		previous.Code = running.Code
 	}
-	rep.say(running)
-	if err := retryStep(ctx, o, d, rep, previous, step); err != nil {
+	rep.say(&running)
+	if err := retryStep(ctx, &o, &d, rep, &previous, step); err != nil {
 		if errors.Is(err, errSignInYielded) {
 			return nil
 		}
@@ -59,7 +60,7 @@ func RetryStep(ctx context.Context, o Options, d Deps, root string, step wire.Ma
 	return nil
 }
 
-func retryStep(ctx context.Context, o Options, d Deps, rep *Reporter, previous queuedReport, step wire.MachineSetupStepID) error {
+func retryStep(ctx context.Context, o *Options, d *Deps, rep *Reporter, previous *queuedReport, step wire.MachineSetupStepID) error {
 	say := func(string, ...any) {}
 	switch step {
 	case wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects,
@@ -68,6 +69,9 @@ func retryStep(ctx context.Context, o Options, d Deps, rep *Reporter, previous q
 			rep.Say(step, wire.MachineSetupStateDone, controlOnlyStep, "")
 			return nil
 		}
+	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDInstall,
+		wire.MachineSetupStepIDCompare, wire.MachineSetupStepIDRoot, wire.MachineSetupStepIDUser:
+		// These steps run on a control-only machine too.
 	}
 	if !o.Smoke && (step == wire.MachineSetupStepIDSignIn || step == wire.MachineSetupStepIDSmoke) {
 		rep.Say(step, wire.MachineSetupStateDone, "Skipped by the installer options", "")
@@ -95,12 +99,14 @@ func retryStep(ctx context.Context, o Options, d Deps, rep *Reporter, previous q
 	case wire.MachineSetupStepIDRuntimes:
 		return installRuntimes(ctx, o, d, rep, say)
 	case wire.MachineSetupStepIDProjects:
-		_, err := prepareProjects(ctx, &o, d, filepath.Join(rep.root, "logs"), rep, say)
+		_, err := prepareProjects(ctx, o, d, filepath.Join(rep.root, "logs"), rep, say)
 		return err
 	case wire.MachineSetupStepIDSignIn:
 		return SignIn(ctx, o, d, rep, say)
 	case wire.MachineSetupStepIDSmoke:
 		return Smoke(ctx, o, d, rep, say)
+	case wire.MachineSetupStepIDUser:
+		return fmt.Errorf("the host cannot run set-up step %s again", step)
 	default:
 		return fmt.Errorf("the host cannot run set-up step %s again", step)
 	}
