@@ -1072,8 +1072,8 @@ func (p *Providers) answerKeep(params json.RawMessage, caller Caller) (any, erro
 
 // MARK: Providers
 
-// Summaries is WorkspaceProviders.summaries: every provider for the Providers page, by name.
-func (p *Providers) Summaries() []ProviderSummary {
+// linkedHosts is each linked workspace's host id, by "provider/workspace".
+func (p *Providers) linkedHosts() map[string]string {
 	linked := map[string]string{}
 	hs := p.records.Hosts()
 	for i := range hs {
@@ -1082,6 +1082,12 @@ func (p *Providers) Summaries() []ProviderSummary {
 			linked[link.Provider+"/"+link.Workspace] = h.ID
 		}
 	}
+	return linked
+}
+
+// Summaries is WorkspaceProviders.summaries: every provider for the Providers page, by name.
+func (p *Providers) Summaries() []ProviderSummary {
+	linked := p.linkedHosts()
 	p.mu.Lock()
 	held := make([]heldProvider, 0, len(p.providers))
 	for _, h := range p.providers { //nolint:gocritic // a map's values cannot be addressed
@@ -3319,14 +3325,7 @@ type PricedMachine struct {
 // Priced is every linked workspace whose provider's last list was good and gave it a
 // price, by host.
 func (p *Providers) Priced() []PricedMachine {
-	linked := map[string]string{}
-	hs := p.records.Hosts()
-	for i := range hs {
-		h := &hs[i]
-		if link := LinkOf(h); link != nil {
-			linked[link.Provider+"/"+link.Workspace] = h.ID
-		}
-	}
+	linked := p.linkedHosts()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var out []PricedMachine
