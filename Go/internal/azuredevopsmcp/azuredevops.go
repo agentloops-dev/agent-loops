@@ -25,7 +25,7 @@ type PR struct {
 	AuthorID string
 }
 
-func (p PR) json() map[string]any {
+func (p *PR) json() map[string]any {
 	j := map[string]any{"number": p.Number, "title": p.Title, "branch": p.Branch, "url": p.URL}
 	if len(p.Fixes) > 0 {
 		j["fixes"] = p.Fixes
@@ -94,7 +94,7 @@ type Vote struct {
 
 // blocking is why it cannot merge until its author acts (pr.blocked, #5321): a conflict not
 // yet worked out keeps the state it had.
-func (o OpenPR) blocking() mcpevents.Blocking {
+func (o *OpenPR) blocking() mcpevents.Blocking {
 	b := mcpevents.Blocking{HeadSHA: o.HeadSHA, ChangesRequested: o.ChangesRequested, ChecksRunning: o.ChecksRunning, FailedChecks: o.FailedChecks}
 	if o.Conflicts == nil {
 		b.Unknown = true
@@ -142,7 +142,7 @@ type FailedChecks struct {
 	Trusted bool
 }
 
-func (d FailedChecks) json() map[string]any {
+func (d *FailedChecks) json() map[string]any {
 	jobs := make([]any, len(d.Failed))
 	for i, j := range d.Failed {
 		jobs[i] = map[string]any{"name": j.Name, "url": j.URL}
@@ -167,7 +167,7 @@ type PassedCheck struct {
 	Trusted bool
 }
 
-func (d PassedCheck) json() map[string]any {
+func (d *PassedCheck) json() map[string]any {
 	return map[string]any{"pr": d.PR.json(), "headSha": d.HeadSHA,
 		"run": map[string]any{"id": d.RunID, "name": d.RunName, "url": d.RunURL}}
 }
@@ -186,7 +186,7 @@ type CompletedBuild struct {
 }
 
 // data is run.completed's payload; deploys are what the build says it deployed (#3820).
-func (b CompletedBuild) data(deploys []string) map[string]any {
+func (b *CompletedBuild) data(deploys []string) map[string]any {
 	if deploys == nil {
 		deploys = []string{}
 	}
@@ -212,14 +212,14 @@ type ReviewComment struct {
 	Trusted  bool
 }
 
-func (c ReviewComment) data() map[string]any {
+func (c *ReviewComment) data() map[string]any {
 	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
 		"comment": map[string]any{"id": c.ID, "threadId": c.ThreadID, "author": c.Author, "path": c.Path, "line": c.Line,
 			"body": c.Body, "url": c.URL}}
 }
 
 // prData is pr.commented's payload, the github server's with the thread to answer in (#6295).
-func (c ReviewComment) prData() map[string]any {
+func (c *ReviewComment) prData() map[string]any {
 	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
 		"comment": map[string]any{"author": c.Author, "url": c.URL, "body": c.Body, "threadId": c.ThreadID}}
 }
@@ -320,7 +320,7 @@ var botName = regexp.MustCompile(`build service|[-_ ]bot$|\[bot\]$`)
 
 // isBot says whether an identity is a bot: one named as one, a build service's (Build\…), or
 // a service or a group, whose descriptors start svc., s2s. or vssgp..
-func isBot(i identity) bool {
+func isBot(i *identity) bool {
 	unique, descriptor := strings.ToLower(i.UniqueName), strings.ToLower(i.Descriptor)
 	return i.IsContainer || strings.HasPrefix(unique, `build\`) || strings.HasPrefix(descriptor, "svc.") ||
 		strings.HasPrefix(descriptor, "s2s.") || strings.HasPrefix(descriptor, "vssgp.") ||

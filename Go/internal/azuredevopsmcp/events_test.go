@@ -364,7 +364,7 @@ func TestDeployWaitingIsABuildHeldByAnApproval(t *testing.T) {
 	other := branchBuild(73, "main", "sha73", "release", "", 0)
 	other["repository"] = obj{"id": "another-repo"}
 	approval := func(id string, build, created int, permissions any, approvers ...obj) obj {
-		steps := []any{}
+		steps := make([]any, 0, len(approvers))
 		for _, a := range approvers {
 			steps = append(steps, obj{"status": "pending", "assignedApprover": a})
 		}
@@ -559,11 +559,11 @@ func TestBuildServicesAndGroupsAreBots(t *testing.T) {
 		{DisplayName: "dependabot[bot]"},
 		{DisplayName: "x", Descriptor: "s2s.abc"},
 	} {
-		if !isBot(i) {
+		if !isBot(&i) {
 			t.Errorf("%+v is not a bot", i)
 		}
 	}
-	if isBot(identity{DisplayName: "Robot Smith", UniqueName: "robot@acme.test", Descriptor: "aad.x"}) {
+	if isBot(&identity{DisplayName: "Robot Smith", UniqueName: "robot@acme.test", Descriptor: "aad.x"}) {
 		t.Error("a person is a bot")
 	}
 }

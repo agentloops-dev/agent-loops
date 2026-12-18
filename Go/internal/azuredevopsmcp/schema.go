@@ -39,7 +39,7 @@ var workItemRefPattern = regexp.MustCompile(`^#[1-9][0-9]*$`)
 
 // closesOne is whether m's description closes one of the work items fixes asks for (#3797):
 // any pull request, when fixes is not given.
-func (a args) closesOne(m PR) bool {
+func (a *args) closesOne(m *PR) bool {
 	if len(a.fixes) == 0 {
 		return true
 	}
@@ -53,7 +53,7 @@ func (a args) closesOne(m PR) bool {
 
 // byMe is whether m is the token's owner's, when mine asks for only theirs (#3797): one of
 // their active pull requests, or one they opened, completed or abandoned now.
-func (a args) byMe(m PR, yours *Yours) bool {
+func (a *args) byMe(m *PR, yours *Yours) bool {
 	if !a.mine {
 		return true
 	}
@@ -74,4 +74,4 @@ func check(s schema, raw json.RawMessage) (args, *rpcError) {
 
 // wantsPR is whether the pull request numbered n is one pr asks for (#5436): any, when pr is
 // not given.
-func (a args) wantsPR(n int) bool { return mcpevents.Wants(a.prs, n) }
+func (a *args) wantsPR(n int) bool { return mcpevents.Wants(a.prs, n) }
