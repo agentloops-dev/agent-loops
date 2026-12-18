@@ -147,8 +147,9 @@ func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	}
 	page, err := gl.Search(ctx, projects, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
-		p.items = append(p.items, gitlabItemOf(i, s.folderOf[strings.ToLower(i.Project)]))
+	for j := range page.Items {
+		i := &page.Items[j]
+		p.items = append(p.items, gitlabItemOf(*i, s.folderOf[strings.ToLower(i.Project)]))
 	}
 	p.cursors, p.next, p.total = page.Cursors, page.Next, page.Total
 	return p, err

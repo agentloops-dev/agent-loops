@@ -50,8 +50,9 @@ func (d *Daemon) reconcileRefLinks(a wire.Agent) {
 	st := d.lineage()
 	wanted := make(map[wire.LineageNode]wire.SessionWorkRef)
 	if a.State != wire.AgentStateArchived {
-		for _, ref := range a.WorksOn {
-			wanted[st.Canon(refNode(ref.Ref))] = ref
+		for i := range a.WorksOn {
+			ref := &a.WorksOn[i]
+			wanted[st.Canon(refNode(ref.Ref))] = *ref
 		}
 	}
 	removed := make(map[wire.LineageNode]bool)

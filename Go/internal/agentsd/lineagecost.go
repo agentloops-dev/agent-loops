@@ -863,7 +863,8 @@ func (d *Daemon) lineageEstimate(ctx context.Context, r wire.LineageEstimateRequ
 		return e, nil
 	}
 	children := make([]lineage.EpicChild, 0, len(plan.Children))
-	for _, c := range plan.Children {
+	for i := range plan.Children {
+		c := &plan.Children[i]
 		children = append(children, lineage.EpicChild{Node: c.Item.Node, Labels: forgeLabelNames(c.Item.Labels), Step: c.Step,
 			Open: c.Item.State != "closed" && c.Item.State != "merged"})
 	}
@@ -896,8 +897,9 @@ func (d *Daemon) keptEpic(history []lineage.Past, nodes []wire.LineageCostNode, 
 		in[c.Node] = true
 	}
 	var start *wire.Date
-	for _, n := range nodes {
-		if s := lineage.StartOf(n); in[n.Node] && s != nil && (start == nil || *s < *start) {
+	for i := range nodes {
+		n := &nodes[i]
+		if s := lineage.StartOf(*n); in[n.Node] && s != nil && (start == nil || *s < *start) {
 			start = s
 		}
 	}

@@ -167,9 +167,10 @@ func (d *Daemon) waitTargetByTitle(name string, folder string, caller *wire.Agen
 		return &matches[0], nil
 	case 0:
 		var known []wire.Agent
-		for _, a := range here {
+		for i := range here {
+			a := &here[i]
 			if a.ID != caller.ID {
-				known = append(known, a)
+				known = append(known, *a)
 			}
 		}
 		if len(known) == 0 {

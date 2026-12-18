@@ -40,9 +40,10 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		return
 	}
 	var cands []wire.ForgeNextRow
-	for _, r := range next.Rows {
+	for i := range next.Rows {
+		r := &next.Rows[i]
 		if !r.OnHold && autopilotAllows(mode, ranks[r.Item.Node]) {
-			cands = append(cands, r)
+			cands = append(cands, *r)
 		}
 	}
 	if len(cands) == 0 {
@@ -163,8 +164,9 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 		return nil
 	}
 	var out []wire.ForgeStanding
-	for _, e := range page.Items {
-		if !hasLabel(e, "epic") {
+	for i := range page.Items {
+		e := &page.Items[i]
+		if !hasLabel(*e, "epic") {
 			continue
 		}
 		detail, err := d.forgeItem(ctx, e.Node.Kind, wire.ForgeItemRequest{Node: e.Node})

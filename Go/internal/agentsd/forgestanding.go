@@ -232,9 +232,10 @@ func (d *Daemon) standingCandidates(ctx context.Context, method string, epic wir
 		if err != nil {
 			return wire.ForgeStanding{}, nil, Invalid("%s: %v", method, strings.TrimPrefix(err.Error(), "forge/issues: "))
 		}
-		for _, i := range page.Items {
-			if refSource(i.Node.Ref) == source && i.Node != epic.Node && standingMatches(q, i) {
-				items = append(items, i)
+		for j := range page.Items {
+			i := &page.Items[j]
+			if refSource(i.Node.Ref) == source && i.Node != epic.Node && standingMatches(q, *i) {
+				items = append(items, *i)
 			}
 		}
 		if page.Cursor == nil {
@@ -259,9 +260,10 @@ func (d *Daemon) standingParentless(ctx context.Context, method string, epic wir
 		if err := d.standingParents(ctx, method, epic, page); err != nil {
 			return nil, err
 		}
-		for _, i := range page {
+		for j := range page {
+			i := &page[j]
 			if i.Parent == nil {
-				out = append(out, i)
+				out = append(out, *i)
 			}
 		}
 	}

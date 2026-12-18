@@ -191,9 +191,10 @@ func (r *workflowRecords) evictGone(n int) bool {
 	}
 	// A new slice: a caller may hold a pointer into the old one.
 	kept := make([]workflowState, 0, len(r.States)-over+n)
-	for i, st := range r.States {
+	for i := range r.States {
+		st := &r.States[i]
 		if !drop[i] {
-			kept = append(kept, st)
+			kept = append(kept, *st)
 		}
 	}
 	r.States = kept

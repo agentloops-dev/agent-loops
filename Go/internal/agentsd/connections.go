@@ -416,8 +416,9 @@ func (d *Daemon) connectionsList() (wire.ConnectionsList, error) {
 		return wire.ConnectionsList{}, err
 	}
 	out := wire.ConnectionsList{Connections: []wire.Connection{}, Providers: slices.Clone(hostProviders)}
-	for _, c := range all {
-		out.Connections = append(out.Connections, wireConnection(c))
+	for i := range all {
+		c := &all[i]
+		out.Connections = append(out.Connections, wireConnection(*c))
 	}
 	return out, nil
 }

@@ -862,8 +862,9 @@ func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 	if len(p.Workspaces) == 0 {
 		lines = append(lines, "  no machines")
 	}
-	for _, w := range p.Workspaces {
-		lines = append(lines, workspacesNoteMachine(w))
+	for i := range p.Workspaces {
+		w := &p.Workspaces[i]
+		lines = append(lines, workspacesNoteMachine(*w))
 	}
 	if p.CanMake && p.Options != nil {
 		if b, err := json.Marshal(p.Options); err == nil && string(b) != "null" {

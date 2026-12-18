@@ -119,9 +119,10 @@ func checkBuildLineCallOpen(t *testing.T, c *conn) {
 	t.Helper()
 	var snap wire.LeaseSnapshot
 	mustUnmarshal(t, c.call(t, 1, "resources/snapshot", nil), &snap)
-	for _, r := range snap.Resources {
+	for i := range snap.Resources {
+		r := &snap.Resources[i]
 		if r.Name == "build" && (len(r.Line) != 1 || !r.Line[0].IsCallOpen) {
-			t.Fatalf("%+v", r)
+			t.Fatalf("%+v", *r)
 		}
 	}
 }

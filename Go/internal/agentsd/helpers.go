@@ -46,9 +46,10 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	if c, ok := d.projectCountOf(folder); ok {
 		// The count can be up to projectCountFresh old: a session this machine keeps as archived
 		// is left out of it (#8555), and heardThere forgets one heard archived there.
-		for _, a := range c.helpers {
+		for i := range c.helpers {
+			a := &c.helpers[i]
 			if !archivedHere(d.Store.Agent(a.ID)) {
-				out = append(out, a)
+				out = append(out, *a)
 			}
 		}
 	}

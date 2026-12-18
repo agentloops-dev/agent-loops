@@ -473,7 +473,8 @@ func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) 
 		return err
 	}
 	defer root.Close()
-	for _, doc := range docs {
+	for i := range docs {
+		doc := &docs[i]
 		if changed != "" && filepath.Join(directory, doc.ask.Path) != changed {
 			continue
 		}
@@ -482,7 +483,7 @@ func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) 
 			return err
 		}
 		if initialized {
-			if err := d.queueDocument(root, doc, cursor, "checkpoint", author); err != nil {
+			if err := d.queueDocument(root, *doc, cursor, "checkpoint", author); err != nil {
 				return err
 			}
 		}

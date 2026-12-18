@@ -16,9 +16,10 @@ func budgetNoticeNeeds(t *testing.T, c *conn, id int) []wire.Need {
 	var pending wire.AttentionPending
 	must(t, json.Unmarshal(c.call(t, id, "attention/pending", nil), &pending))
 	var out []wire.Need
-	for _, n := range pending.Needs {
+	for i := range pending.Needs {
+		n := &pending.Needs[i]
 		if n.Kind == wire.NeedKindNotice && n.ID.Notice != nil && strings.HasPrefix(*n.ID.Notice, budgetNoticePrefix) {
-			out = append(out, n)
+			out = append(out, *n)
 		}
 	}
 	return out

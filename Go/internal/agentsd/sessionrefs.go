@@ -305,9 +305,10 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool) (bool, error) {
 	refs := slices.Clone(a.WorksOn)
 	var added, removed []string
-	for _, ref := range a.WorksOn {
-		if !remove[workRefKey(ref)] {
-			delete(add, workRefKey(ref))
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
+		if !remove[workRefKey(*ref)] {
+			delete(add, workRefKey(*ref))
 			continue
 		}
 		if actor == wire.SessionLabelOwnerAgent && ref.Owner == wire.SessionLabelOwnerPerson {
@@ -470,7 +471,8 @@ func syncRefLabels(a *wire.Agent, labels []wire.SessionLabel, actor wire.Session
 		byLabel[labelKey(label.Value)] = label
 	}
 	taken := make(map[wire.SessionRefKey]bool)
-	for i, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		if ref.LegacyLabel == nil {
 			continue
 		}
@@ -479,7 +481,7 @@ func syncRefLabels(a *wire.Agent, labels []wire.SessionLabel, actor wire.Session
 			if actor == wire.SessionLabelOwnerAgent && ref.Owner == wire.SessionLabelOwnerPerson {
 				return Invalid("An agent cannot remove a work ref that belongs to the person.")
 			}
-			taken[workRefKey(ref)] = true
+			taken[workRefKey(*ref)] = true
 		} else if label.Owner == wire.SessionLabelOwnerPerson {
 			a.WorksOn[i].Owner = label.Owner
 		}

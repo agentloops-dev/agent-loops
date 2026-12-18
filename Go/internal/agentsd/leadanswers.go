@@ -119,9 +119,10 @@ func pickRequest(waiting []wire.PermissionRequest, want wire.UUID, name string) 
 		}
 		return wire.PermissionRequest{}, Invalid("Nothing was answered: %s waits on %d cards; name one in request: %s.", name, len(waiting), strings.Join(lines, "; "))
 	}
-	for _, r := range waiting {
+	for i := range waiting {
+		r := &waiting[i]
 		if r.ID == want {
-			return r, nil
+			return *r, nil
 		}
 	}
 	return wire.PermissionRequest{}, Invalid("Nothing was answered: %s has no card %s waiting; it was answered or ended.", name, want)

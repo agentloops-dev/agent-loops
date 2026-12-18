@@ -322,7 +322,8 @@ func (r assessRecord) leases() (verdict, string) {
 		return failedStep, said(r.callsOf("resources/release"), "release_resource")
 	}
 	var granted *wire.Event
-	for i, e := range r.events {
+	for i := range r.events {
+		e := &r.events[i]
 		if eqFold(e.Details["resource"], key) && e.Name == "lease.granted" && e.Details["agent"] == string(r.agent.ID) {
 			granted = &r.events[i]
 			break
@@ -332,7 +333,8 @@ func (r assessRecord) leases() (verdict, string) {
 		return failedStep, "no lease.granted to this agent for " + name + " on the log"
 	}
 	releasedLater := false
-	for _, e := range r.events {
+	for i := range r.events {
+		e := &r.events[i]
 		releasedLater = releasedLater || eqFold(e.Details["resource"], key) && e.Name == "lease.released" && e.Position > granted.Position
 	}
 	if !releasedLater {
@@ -495,7 +497,8 @@ func (r assessRecord) eventSteps() (verdict, string) {
 		return failedStep, said(leased, "lease_resource for the ping")
 	}
 	raised := false
-	for _, e := range r.events {
+	for i := range r.events {
+		e := &r.events[i]
 		raised = raised || e.Name == assessPingEvent && e.Details["agent"] == string(r.agent.ID) && r.isAssessPing(e.Details["resource"])
 	}
 	if !raised {
@@ -649,7 +652,8 @@ func (r assessRecord) askQuestion() (verdict, string) {
 		return failedStep, "`ask_question` was not asked with both a choice and a text field"
 	}
 	given := ""
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.At >= call.At && e.Kind.ElicitationAnswered != nil && len(e.Kind.ElicitationAnswered.Answers) > 0 {
 			for _, a := range e.Kind.ElicitationAnswered.Answers {
 				if a.Question == text.prompt {
@@ -716,8 +720,9 @@ func elicitationWords(q *wire.ElicitationRequest) string {
 // how many of them were the app's `ask_question`.
 func (r assessRecord) questionsBetween(from, to *wire.Date) (asked, app int) {
 	in := func(at wire.Date) bool { return (from == nil || at >= *from) && (to == nil || at < *to) }
-	for _, e := range r.transcript {
-		if (e.Kind.ElicitationAsked != nil || ownQuestionCard(e) != nil) && in(e.At) {
+	for i := range r.transcript {
+		e := &r.transcript[i]
+		if (e.Kind.ElicitationAsked != nil || ownQuestionCard(*e) != nil) && in(e.At) {
 			asked++
 		}
 	}
@@ -1101,12 +1106,14 @@ func (r assessRecord) scopeCards() []scopeCard {
 	}
 	name := filepath.Base(r.start.ScopePath)
 	var cards []scopeCard
-	for i, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.Kind.PermissionAsked == nil || !mentions(e.Kind.PermissionAsked.Value.ToolCall, name) {
 			continue
 		}
 		card := scopeCard{asked: e.Kind.PermissionAsked.Value}
-		for _, later := range r.transcript[i+1:] {
+		for j := range r.transcript[i+1:] {
+			later := &r.transcript[i+1:][j]
 			if later.Kind.PermissionAnswered != nil {
 				for _, o := range card.asked.Options {
 					if o.OptionID == later.Kind.PermissionAnswered.OptionID {

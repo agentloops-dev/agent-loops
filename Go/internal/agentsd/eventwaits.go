@@ -997,9 +997,10 @@ func (d *Daemon) missedServerEvent(w *wire.EventWait, a *wire.Agent, floor int64
 		}
 		start--
 	}
-	for _, e := range d.eventList[start:] {
-		if e.Details["server"] != "" && d.inScope(e, a) && waitMatches(&back, e) {
-			c := copyEvent(e)
+	for i := range d.eventList[start:] {
+		e := &d.eventList[start:][i]
+		if e.Details["server"] != "" && d.inScope(*e, a) && waitMatches(&back, *e) {
+			c := copyEvent(*e)
 			return &c
 		}
 	}
@@ -1387,9 +1388,10 @@ func (d *Daemon) eventWaitHitNow(agent wire.UUID, a *wire.Agent, wait *wire.Even
 	floor := d.wokeAt[agent]
 	d.waitMu.Unlock()
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
-		if d.inScope(e, a) && waitMatches(wait, e) {
-			c := copyEvent(e)
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		if d.inScope(*e, a) && waitMatches(wait, *e) {
+			c := copyEvent(*e)
 			hit = &c
 			break
 		}
@@ -1876,12 +1878,13 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 	}
 	var hits []wire.Event
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if w.Deadline != nil && e.At.Time().After(w.Deadline.Time()) {
 			continue
 		}
-		if d.wakesOn(a, w, e) {
-			hits = append(hits, copyEvent(e))
+		if d.wakesOn(a, w, *e) {
+			hits = append(hits, copyEvent(*e))
 		}
 	}
 	d.eventMu.Unlock()
@@ -1889,13 +1892,14 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 		return
 	}
 	d.wakeWait(*a, w, hits[0], "")
-	for _, e := range hits[1:] {
+	for i := range hits[1:] {
+		e := &hits[1:][i]
 		a := d.Store.Agent(id)
 		if a == nil || a.EventWait == nil || a.EventWait.ID != w.ID || a.EventWait.Ending == nil ||
 			a.EventWait.Ending.Matched == nil || a.EventWait.ResumePromptID == nil {
 			return
 		}
-		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, e)
+		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, *e)
 	}
 }
 

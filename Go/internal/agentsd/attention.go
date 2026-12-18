@@ -662,8 +662,9 @@ func (d *Daemon) reconsider() {
 	r := &attentionRound{d: d, at: at, tell: d.tellControl.Load()}
 	r.dropMetLocked(live)
 	here := d.macHereLocked(at)
-	for _, n := range outstanding {
-		r.considerLocked(n, here)
+	for i := range outstanding {
+		n := &outstanding[i]
+		r.considerLocked(*n, here)
 	}
 	// Each recent turn that moved, for its Live Activity (#1744).
 	var turns []wire.AttentionTurn

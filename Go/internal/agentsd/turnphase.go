@@ -28,7 +28,8 @@ var pausingReasons = map[wire.EndedReason]bool{
 func turnPhase(a wire.Agent, needs []wire.Need) wire.AttentionTurn {
 	turn := wire.AttentionTurn{AgentID: a.ID}
 	var newest *wire.Need
-	for i, n := range needs {
+	for i := range needs {
+		n := &needs[i]
 		if n.AgentID != nil && *n.AgentID == a.ID && n.Kind != wire.NeedKindReport &&
 			(newest == nil || n.RaisedAt > newest.RaisedAt) {
 			newest = &needs[i]

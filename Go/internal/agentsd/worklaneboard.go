@@ -147,11 +147,12 @@ func canCountAsReady(row wire.WorkLaneIssue) bool {
 
 func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool) []boardLane {
 	var lanes []boardLane
-	for _, s := range snapshots {
+	for i := range snapshots {
+		s := &snapshots[i]
 		if s.Type != lineage.KindLane || s.State != lineage.SnapshotOpen || !scopes[planningScope(s.Ref)] {
 			continue
 		}
-		filter, err := d.laneFilters.filter(s)
+		filter, err := d.laneFilters.filter(*s)
 		if err == nil {
 			lanes = append(lanes, boardLane{wire.WorkLaneColumn{Ref: s.Ref, Title: s.Title, Issues: []wire.WorkLaneIssue{}}, filter})
 		}
@@ -168,15 +169,16 @@ func matchBoardIssues(st lineage.Store, lanes []boardLane, snapshots []lineage.S
 		issues[lanes[i].filter.topic] = nil
 	}
 	known := map[string]lineage.Snapshot{}
-	for _, s := range snapshots {
+	for i := range snapshots {
+		s := &snapshots[i]
 		if s.Type != lineage.KindIssue {
 			continue
 		}
-		known[s.Ref] = s
+		known[s.Ref] = *s
 		ref, err := wire.ParseRef(s.Ref)
 		if err == nil && ref.Provider == "github" && s.State != lineage.SnapshotDeleted {
 			if _, relevant := issues[ref.Topic]; relevant {
-				issues[ref.Topic] = append(issues[ref.Topic], s)
+				issues[ref.Topic] = append(issues[ref.Topic], *s)
 			}
 		}
 	}
@@ -231,8 +233,9 @@ func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
 		items = append(items, item)
 	}
 	nextOrder(items)
-	for _, item := range items {
-		lane.Issues = append(lane.Issues, laneIssueOf(item))
+	for i := range items {
+		item := &items[i]
+		lane.Issues = append(lane.Issues, laneIssueOf(*item))
 	}
 }
 

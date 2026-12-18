@@ -409,9 +409,10 @@ func (d *Daemon) attentionPendingOf(project string) wire.AttentionPending {
 	}
 	out := wire.AttentionPending{Needs: []wire.Need{}, Deliveries: []wire.AttentionDelivery{}}
 	kept := map[wire.NeedID]bool{}
-	for _, n := range all.Needs {
+	for i := range all.Needs {
+		n := &all.Needs[i]
 		if projectOfFolder(store.FolderPath(n.Folder)) == project {
-			out.Needs = append(out.Needs, n)
+			out.Needs = append(out.Needs, *n)
 			kept[n.ID] = true
 		}
 	}

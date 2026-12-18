@@ -79,8 +79,9 @@ func gitFolder(t *testing.T, remote string) string {
 
 func slotsByKind(s wire.ConnectorSetup) map[wire.ConnectorSlotKind]wire.ConnectorSlot {
 	out := map[wire.ConnectorSlotKind]wire.ConnectorSlot{}
-	for _, slot := range s.Slots {
-		out[slot.Slot] = slot
+	for i := range s.Slots {
+		slot := &s.Slots[i]
+		out[slot.Slot] = *slot
 	}
 	return out
 }

@@ -130,8 +130,9 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	var epics []autopilotEpic
 	at := now()
 	restarts := d.autopilotRestarts(folder, at)
-	for _, r := range next.Rows {
-		if e, ok := d.autopilotEpicFor(folder, r, targets, cut, ledger, restarts, at); ok {
+	for i := range next.Rows {
+		r := &next.Rows[i]
+		if e, ok := d.autopilotEpicFor(folder, *r, targets, cut, ledger, restarts, at); ok {
 			if l := leadElsewhereOf(r.Item, elsewhere); !e.led && l != nil {
 				e.led, e.lead = true, l
 			}
@@ -146,7 +147,8 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	plan := autopilotLeadPlan(epics, mode, room)
 	started := false
 	failed := ""
-	for _, o := range plan {
+	for i := range plan {
+		o := &plan[i]
 		if o.over {
 			d.autopilotPause(folder, o.epic.Node.Ref, wire.AutopilotRowKindLead, o.why, o.lead)
 			continue
@@ -159,7 +161,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		// the other pause path, and it records its own line.
 		pausing := o.paused && d.autopilotRowState(folder, o.epic.Node.Ref) != wire.AutopilotRowStatePaused
 		if o.start {
-			switch d.autopilotStartRow(folder, o, cut, at, &row) {
+			switch d.autopilotStartRow(folder, *o, cut, at, &row) {
 			case autopilotLedFirst:
 				continue
 			case autopilotLeadStarted:

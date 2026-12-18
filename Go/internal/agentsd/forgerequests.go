@@ -158,14 +158,15 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 		}
 		seen := map[string]bool{}
 		var changed []forgeRequestItem
-		for _, i := range list.Items {
+		for j := range list.Items {
+			i := &list.Items[j]
 			repo, number, ok := nodeOfRepo(i.Node)
 			if !ok || repo.forge != "github" || i.URL == nil || i.Folder == nil || i.State != "open" || i.Draft != nil && *i.Draft {
 				continue
 			}
 			seen[*i.URL] = true
-			if old, read := d.forgeRequestUnchanged(l, i); read {
-				changed = append(changed, forgeRequestItem{i, repo, number, old})
+			if old, read := d.forgeRequestUnchanged(l, *i); read {
+				changed = append(changed, forgeRequestItem{*i, repo, number, old})
 			}
 		}
 		d.forgeRequestsRead(ctx, l, changed)
@@ -252,11 +253,12 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 	}
 	byRepo := map[string][]forgeRequestItem{}
 	var repos []string
-	for _, it := range items {
+	for i := range items {
+		it := &items[i]
 		if _, ok := byRepo[it.repo.path]; !ok {
 			repos = append(repos, it.repo.path)
 		}
-		byRepo[it.repo.path] = append(byRepo[it.repo.path], it)
+		byRepo[it.repo.path] = append(byRepo[it.repo.path], *it)
 	}
 	for _, repo := range repos {
 		for chunk := range slices.Chunk(byRepo[repo], githubmcp.BodiesMost) {
@@ -269,9 +271,10 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 				log.Printf("requests: %s: %v", repo, err)
 				continue
 			}
-			for _, it := range chunk {
+			for i := range chunk {
+				it := &chunk[i]
 				if body, ok := bodies[it.number]; ok {
-					d.forgeRequestSeen(l, it, body)
+					d.forgeRequestSeen(l, *it, body)
 				}
 			}
 		}

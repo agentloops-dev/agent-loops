@@ -506,8 +506,9 @@ func accountsNote(all []wire.OutsideAccount, service, project string) string {
 		return b.String() + "There are no accounts."
 	}
 	fmt.Fprintf(&b, "%d accounts (get one with its id for the rest):\n", len(rows))
-	for _, a := range rows {
-		row := accountLine{ID: accountID(a), Service: a.Service, Description: noDescription, Asks: accountAsks(a)}
+	for i := range rows {
+		a := &rows[i]
+		row := accountLine{ID: accountID(*a), Service: a.Service, Description: noDescription, Asks: accountAsks(*a)}
 		if a.Description != nil && strings.TrimSpace(*a.Description) != "" {
 			row.Description = *a.Description
 		}
@@ -520,8 +521,9 @@ func accountsNote(all []wire.OutsideAccount, service, project string) string {
 
 // accountNote is the account with the id, in full, with its id.
 func accountNote(all []wire.OutsideAccount, id string) (string, error) {
-	for _, a := range all {
-		if accountID(a) != strings.ToLower(id) {
+	for i := range all {
+		a := &all[i]
+		if accountID(*a) != strings.ToLower(id) {
 			continue
 		}
 		raw, err := json.Marshal(a)
@@ -532,7 +534,7 @@ func accountNote(all []wire.OutsideAccount, id string) (string, error) {
 		if err := json.Unmarshal(raw, &full); err != nil {
 			return "", err
 		}
-		full["id"] = accountID(a)
+		full["id"] = accountID(*a)
 		line, err := json.Marshal(full)
 		return string(line), err
 	}

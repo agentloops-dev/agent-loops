@@ -592,7 +592,8 @@ func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs 
 		if err := d.ciTimings().Put(repo, got...); err != nil {
 			return added, err
 		}
-		for _, run := range got {
+		for i := range got {
+			run := &got[i]
 			d.noteCIDays(repo, citimings.DayOf(run.MadeAt()))
 		}
 		added++

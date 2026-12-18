@@ -416,9 +416,10 @@ func (d *Daemon) assessment(id wire.UUID) (wire.RuntimeAssessmentScore, error) {
 	rec := assessRecord{agent: *a, calls: d.appToolCalls(id), escalation: escalationTools[a.RuntimeID]}
 	rec.transcript, _, _ = d.Store.Transcript(id, 0)
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.At >= a.CreatedAt {
-			rec.events = append(rec.events, copyEvent(e))
+			rec.events = append(rec.events, copyEvent(*e))
 		}
 	}
 	d.eventMu.Unlock()

@@ -21,9 +21,10 @@ import (
 func nextRows(t *testing.T, next wire.ForgeNext) []string {
 	t.Helper()
 	out := make([]string, 0, len(next.Rows))
-	for n, r := range next.Rows {
+	for n := range next.Rows {
+		r := &next.Rows[n]
 		if r.Place != int64(n+1) || r.OnHold != onHold(r.Item) {
-			t.Errorf("row %d: %+v", n, r)
+			t.Errorf("row %d: %+v", n, *r)
 		}
 		out = append(out, fmt.Sprintf("%d: %s", refNumber(r.Item.Node.Ref), strings.Join(r.Reasons, "; ")))
 	}

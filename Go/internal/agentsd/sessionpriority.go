@@ -107,8 +107,9 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 			}
 		}
 	}
-	for _, ref := range a.WorksOn {
-		if n, ok := d.workRefCacheNode(folder, ref); ok {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
+		if n, ok := d.workRefCacheNode(folder, *ref); ok {
 			add(n)
 		}
 	}

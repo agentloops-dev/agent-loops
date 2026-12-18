@@ -65,10 +65,11 @@ func workflowLimitsCheckOneOver(t *testing.T, c *conn, dir string, id int) {
 		t.Fatalf("got %d workflows", len(summaries))
 	}
 	over := 0
-	for _, s := range summaries {
+	for i := range summaries {
+		s := &summaries[i]
 		if s.OverLimit != nil {
 			if *s.OverLimit != wire.WorkflowLimitFolder || s.TotalLimit == nil || *s.TotalLimit != 20 {
-				t.Fatalf("unexpected limit: %+v", s)
+				t.Fatalf("unexpected limit: %+v", *s)
 			}
 			over++
 		}
@@ -86,13 +87,14 @@ func workflowLimitsApproveWaiting(t *testing.T, c *conn, dir string) int {
 	var summaries []wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 202, "workflows/list", map[string]any{"folder": store.FolderURL(dir)}), &summaries)
 	waiting := 0
-	for _, s := range summaries {
+	for i := range summaries {
+		s := &summaries[i]
 		if s.AwaitingApproval == nil {
 			continue
 		}
 		waiting++
 		if s.OverLimit != nil {
-			t.Fatalf("pending workflow was marked over limit: %+v", s)
+			t.Fatalf("pending workflow was marked over limit: %+v", *s)
 		}
 		var approved wire.WorkflowSummary
 		mustUnmarshal(t, c.call(t, 203+waiting, "workflows/approve", map[string]any{

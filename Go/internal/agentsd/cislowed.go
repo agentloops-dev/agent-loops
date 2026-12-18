@@ -82,15 +82,16 @@ func (d *Daemon) ciSendSlowed(repo citimings.Repo) {
 			delete(st.Slowed, id)
 		}
 	}
-	for _, c := range changes {
-		if !c.Slower() || now.Sub(c.FirstSlow.MadeAt()) > ciSlowedRecent || ciSlowedHas(st.Slowed, c) {
+	for i := range changes {
+		c := &changes[i]
+		if !c.Slower() || now.Sub(c.FirstSlow.MadeAt()) > ciSlowedRecent || ciSlowedHas(st.Slowed, *c) {
 			continue
 		}
 		if st.Slowed == nil {
 			st.Slowed = map[string]ciSlowedSent{}
 		}
-		st.Slowed[ciSlowedKey(c)] = ciSlowedSent{Workflow: cutJSON(c.Workflow, ciNameBytes), Job: cutJSON(c.Job, ciNameBytes), Made: c.FirstSlow.Made, At: now}
-		send = append(send, c)
+		st.Slowed[ciSlowedKey(*c)] = ciSlowedSent{Workflow: cutJSON(c.Workflow, ciNameBytes), Job: cutJSON(c.Job, ciNameBytes), Made: c.FirstSlow.Made, At: now}
+		send = append(send, *c)
 	}
 	if len(send) > 0 {
 		d.saveCIFileLocked()
@@ -100,9 +101,10 @@ func (d *Daemon) ciSendSlowed(repo citimings.Repo) {
 		return
 	}
 	folders := d.ciFoldersOf(repo)
-	for _, c := range send {
+	for i := range send {
+		c := &send[i]
 		for _, f := range folders {
-			d.raise(ciSlowedDraft(repo, branch, c, f))
+			d.raise(ciSlowedDraft(repo, branch, *c, f))
 		}
 	}
 }

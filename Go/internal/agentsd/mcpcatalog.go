@@ -814,7 +814,8 @@ func (d *Daemon) mcpRemove(r wire.MCPRemoveRequest) (wire.MCPRemoveAnswer, error
 func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool {
 	folders := d.folders(true)
 	paths := make([]string, 0, len(folders)+2)
-	for _, p := range folders {
+	for i := range folders {
+		p := &folders[i]
 		paths = append(paths, mcpcatalog.FolderFile(store.FolderPath(p.Folder.Folder)))
 	}
 	paths = append(paths, mcpcatalog.PersonalFile(home), dropping)

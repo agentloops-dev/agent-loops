@@ -155,9 +155,10 @@ func (d *Daemon) deleteFolder(folder string) error {
 	}
 	agents := d.agentsOf(folder)
 	var working []wire.Agent
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if holdsRuntime(a.State) || a.State == wire.AgentStateQueued {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	if len(working) > 0 {
@@ -187,7 +188,8 @@ func (d *Daemon) deleteFolder(folder string) error {
 // folderRefusal is DeletionWords.folderRefusal.
 func folderRefusal(agents []wire.Agent, because string) string {
 	var named []string
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.Title != nil && strings.TrimSpace(*a.Title) != "" {
 			named = append(named, "“"+strings.TrimSpace(*a.Title)+"”")
 		} else {
@@ -651,9 +653,10 @@ func (d *Daemon) approvedConfig(folder string) (map[string]any, error) {
 // archiveApprovals is the sessions of a folder's agents asking to be archived, oldest first.
 func archiveApprovals(agents []wire.Agent) []wire.Approval {
 	var asking []wire.Agent
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.ArchiveRequest != nil && a.ArchiveRequest.Requested != nil && a.State != wire.AgentStateArchived {
-			asking = append(asking, a)
+			asking = append(asking, *a)
 		}
 	}
 	sort.Slice(asking, func(i, j int) bool {

@@ -175,8 +175,9 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 				candidates, err = d.standingParentless(ctx, method, epic, candidates, len(candidates))
 			}
 			children = make([]planChild, 0, len(candidates))
-			for _, item := range candidates {
-				children = append(children, planChild{item: item})
+			for i := range candidates {
+				item := &candidates[i]
+				children = append(children, planChild{item: *item})
 			}
 			return epic, children, &q, err
 		}
@@ -239,11 +240,12 @@ func planSteps(children []planChild, in map[wire.LineageNode]int) []int {
 	step := make([]int, len(children))
 	for left := len(children); left > 0; {
 		placed := 0
-		for n, c := range children {
+		for n := range children {
+			c := &children[n]
 			if step[n] > 0 {
 				continue
 			}
-			if s, ready := planStepOf(n, c, in, step); ready {
+			if s, ready := planStepOf(n, *c, in, step); ready {
 				step[n] = s
 				placed++
 			}

@@ -38,9 +38,10 @@ func ciSlowedEvents(d *Daemon) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == ciSlowedName {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out

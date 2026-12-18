@@ -65,7 +65,8 @@ func historyBigTurn(last string) []wire.TranscriptEntry {
 
 func historySize(entries []wire.TranscriptEntry) int {
 	size := 0
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		b, _ := json.Marshal(e)
 		size += len(b)
 	}

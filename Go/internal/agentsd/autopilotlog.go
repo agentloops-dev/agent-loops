@@ -139,7 +139,8 @@ func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string
 		break
 	}
 	if why == "" {
-		for _, o := range outcomes {
+		for i := range outcomes {
+			o := &outcomes[i]
 			if o.over && o.why != "" {
 				why = o.why
 				break
