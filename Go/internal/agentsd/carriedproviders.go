@@ -371,7 +371,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 				values[k] = v
 			}
 		}
-		made, err := providers.NewConnection(record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
+		made, err := providers.NewConnection(&record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
 		return made, true, err
 	}
 	c.mu.Lock()
@@ -385,7 +385,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 	if held != nil {
 		held.connection.End()
 	}
-	made, err := providers.NewConnection(record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
+	made, err := providers.NewConnection(&record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
 		providers.CommandProvider(), logf)
 	if err != nil {
 		return nil, false, err

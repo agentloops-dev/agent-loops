@@ -347,7 +347,7 @@ type Providers struct {
 }
 
 // NewProviders is WorkspaceProviders.init.
-func NewProviders(cfg Config) *Providers {
+func NewProviders(cfg Config) *Providers { //nolint:gocritic // it fills in the defaults on its own copy of the config
 	if cfg.Log == nil {
 		cfg.Log = func(string) {}
 	}
@@ -419,8 +419,10 @@ func (p *Providers) BusyHost(provider, workspace string) string {
 	if provider == "" {
 		return ""
 	}
-	for _, h := range p.records.Hosts() {
-		link := LinkOf(&h)
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		link := LinkOf(h)
 		if link == nil || link.Provider != provider || link.Workspace != workspace {
 			continue
 		}
@@ -652,7 +654,9 @@ func (p *Providers) retrySetup(from, agent string, given map[string]any) (any, e
 func (p *Providers) agentHost(given map[string]any, person string) error {
 	if named, ok := str(given["host"]); ok && p.records.Host(named) == nil {
 		found := ""
-		for _, h := range p.records.Hosts() {
+		hs := p.records.Hosts()
+		for i := range hs {
+			h := &hs[i]
 			if strings.EqualFold(h.Name, named) {
 				found = h.ID
 				break
@@ -692,7 +696,7 @@ func (p *Providers) agentProvider(given map[string]any) error {
 	_, known := p.providers[named]
 	found := ""
 	if !known {
-		for _, held := range p.providers {
+		for _, held := range p.providers { //nolint:gocritic // a map's values cannot be addressed
 			if strings.EqualFold(held.record.Name, named) {
 				found = held.record.ID
 				break
@@ -719,7 +723,8 @@ func (p *Providers) agentSees(person string, given map[string]any) bool {
 		if string(provider.ID) != id {
 			continue
 		}
-		for _, w := range provider.Workspaces {
+		for i := range provider.Workspaces {
+			w := &provider.Workspaces[i]
 			if w.ID == workspace && w.Host == nil {
 				return true
 			}
@@ -735,7 +740,9 @@ func (p *Providers) agentSees(person string, given map[string]any) bool {
 func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 	hosts := p.records.Hosts()
 	out := AgentMachines{Providers: []AgentProvider{}}
-	for _, summary := range p.SummariesFor(person) {
+	summarys := p.SummariesFor(person)
+	for i := range summarys {
+		summary := &summarys[i]
 		// Only the providers its user may start machines from (#1761).
 		if summary.MayUse != nil && !*summary.MayUse {
 			continue
@@ -746,7 +753,8 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 			options = p.agentOptions(string(summary.ID))
 		}
 		workspaces := []AgentWorkspace{}
-		for _, w := range summary.Workspaces {
+		for i := range summary.Workspaces {
+			w := &summary.Workspaces[i]
 			aw := p.agentWorkspace(w, hosts)
 			aw.Power = p.powerOf(string(summary.ID), w.ID)
 			workspaces = append(workspaces, aw)
@@ -757,7 +765,8 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 	}
 	// Every machine of the person's, made by a provider or not, for start_session (#2887).
 	out.Hosts = []AgentHost{}
-	for _, h := range hosts {
+	for i := range hosts {
+		h := &hosts[i]
 		if p.hooks.OwnerOf(h.ID) == person {
 			host := AgentHost{Name: h.Name, State: p.router.HostState(h.ID)}
 			if h.Platform != "" {
@@ -776,13 +785,14 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 
 // agentWorkspace is one workspace as an agent is shown it, with its host's name and state,
 // and how its set-up stands (#8710): once it joined, its set-up is its machine's (#6073).
-func (p *Providers) agentWorkspace(w MachineInfo, hosts []records.MachineRecord) AgentWorkspace {
+func (p *Providers) agentWorkspace(w *MachineInfo, hosts []records.MachineRecord) AgentWorkspace {
 	aw := AgentWorkspace{ID: w.ID, Name: w.Name, State: w.State, Cost: w.Cost, Reason: w.Reason, Addresses: w.Addresses,
 		Setup: w.Setup}
 	if w.Host == nil || *w.Host == "" {
 		return aw
 	}
-	for _, h := range hosts {
+	for i := range hosts {
+		h := &hosts[i]
 		if h.ID == string(*w.Host) {
 			aw.Host = &h.Name
 			aw.HostState = new(p.router.HostState(h.ID))
@@ -941,7 +951,7 @@ func (p *Providers) answerSave(params json.RawMessage, updating bool, caller Cal
 	if !knownKind(request.Kind) {
 		return nil, invalid("Those parameters are not a ProviderAdd.")
 	}
-	return p.save(request, updating, caller)
+	return p.save(&request, updating, caller)
 }
 
 // answerProviderID reads a ProviderRequest that must name a provider, and does work on it.
@@ -1065,14 +1075,16 @@ func (p *Providers) answerKeep(params json.RawMessage, caller Caller) (any, erro
 // Summaries is WorkspaceProviders.summaries: every provider for the Providers page, by name.
 func (p *Providers) Summaries() []ProviderSummary {
 	linked := map[string]string{}
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil {
 			linked[link.Provider+"/"+link.Workspace] = h.ID
 		}
 	}
 	p.mu.Lock()
 	held := make([]heldProvider, 0, len(p.providers))
-	for _, h := range p.providers {
+	for _, h := range p.providers { //nolint:gocritic // a map's values cannot be addressed
 		held = append(held, h)
 	}
 	lists := map[string]listed{}
@@ -1098,8 +1110,9 @@ func (p *Providers) Summaries() []ProviderSummary {
 	}
 	p.mu.Unlock()
 	sort.Slice(held, func(i, j int) bool { return held[i].record.Name < held[j].record.Name })
-	out := []ProviderSummary{}
-	for _, h := range held {
+	out := make([]ProviderSummary, 0, len(held))
+	for i := range held {
+		h := &held[i]
 		r := h.record
 		l, ok := lists[r.ID]
 		if !ok {
@@ -1110,12 +1123,13 @@ func (p *Providers) Summaries() []ProviderSummary {
 			workspaces = append(workspaces, MachineInfo{ID: "making-" + m.name, Name: m.name, State: "starting",
 				Joining: new(true), Setup: p.hooks.Setup(m.host)})
 		}
-		for _, f := range failed[r.ID] {
+		for i := range failed[r.ID] {
+			f := &failed[r.ID][i]
 			if !f.old(time.Now()) {
 				workspaces = append(workspaces, f.info)
 			}
 		}
-		out = append(out, p.summary(r, l, workspaces))
+		out = append(out, p.summary(&r, &l, workspaces))
 	}
 	return out
 }
@@ -1125,8 +1139,9 @@ func (p *Providers) Summaries() []ProviderSummary {
 // set-up stands while it waits (#6073).
 func summaryWorkspaces(provider string, listed []MachineInfo, linked map[string]string, joiningNow map[string]string,
 	notJoinedNow map[string]string, setup func(host string) *wire.MachineSetup) []MachineInfo {
-	workspaces := []MachineInfo{}
-	for _, w := range listed {
+	workspaces := make([]MachineInfo, 0, len(listed))
+	for i := range listed {
+		w := listed[i] // a copy: the caller's listed rows stay as they are
 		key := provider + "/" + w.ID
 		w.Host = optional(wire.MachineRef(linked[key]))
 		if w.Host == nil {
@@ -1146,7 +1161,7 @@ func summaryWorkspaces(provider string, listed []MachineInfo, linked map[string]
 }
 
 // summary is one provider's row for the Providers page.
-func (p *Providers) summary(r ProviderRecord, l listed, workspaces []MachineInfo) ProviderSummary {
+func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineInfo) ProviderSummary {
 	// Its machine keeps each one it was given (#3398).
 	secrets := map[string]bool{}
 	for _, name := range r.SecretNames {
@@ -1183,8 +1198,8 @@ func (p *Providers) summary(r ProviderRecord, l listed, workspaces []MachineInfo
 
 // save adds or changes a provider: connected, checked and listed before it is kept
 // (US2 AS1–2).
-func (p *Providers) save(request ProviderAdd, updating bool, caller Caller) (ProviderSummary, error) {
-	return p.saveConnected(request, updating, caller, nil)
+func (p *Providers) save(request *ProviderAdd, updating bool, caller Caller) (ProviderSummary, error) {
+	return p.saveConnected(*request, updating, caller, nil)
 }
 
 // connectedSave is what an OAuth connection (#6072) adds to a save: the secrets its
@@ -1199,8 +1214,8 @@ type connectedSave struct {
 
 // saveConnected is save, for a provider whose machine keeps an OAuth connection's tokens
 // already when connected is not nil.
-func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Caller, connected *connectedSave) (ProviderSummary, error) {
-	id, etag, heldBefore, err := p.saving(request, updating)
+func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Caller, connected *connectedSave) (ProviderSummary, error) { //nolint:gocritic // it changes its own copy of the request
+	id, etag, heldBefore, err := p.saving(&request, updating)
 	if err != nil {
 		return ProviderSummary{}, err
 	}
@@ -1215,14 +1230,14 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	var machine string
 	if connected != nil {
 		machine = connected.machine
-	} else if machine, err = p.carrier(request, heldBefore, caller); err != nil {
+	} else if machine, err = p.carrier(&request, heldBefore, caller); err != nil {
 		return ProviderSummary{}, err
 	}
 	// An update keeps the commands it leaves out, as it keeps the secrets.
 	if heldBefore != nil && request.Kind == heldBefore.Kind && request.Commands == nil {
 		request.Commands = jsonValue(heldBefore.Commands)
 	}
-	given, names, err := savedSecrets(request, heldBefore, machine)
+	given, names, err := savedSecrets(&request, heldBefore, machine)
 	if err != nil {
 		return ProviderSummary{}, err
 	}
@@ -1232,7 +1247,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	case connected != nil:
 		record.OAuth = connected.oauth
 		record.SecretNames = unionSorted(names, connected.names)
-	case heldBefore != nil && heldBefore.OAuth != nil && !pastesToken(request):
+	case heldBefore != nil && heldBefore.OAuth != nil && !pastesToken(&request):
 		record.OAuth = heldBefore.OAuth
 	case heldBefore != nil && heldBefore.OAuth != nil:
 		// A pasted token replaces the connection: its machine forgets the rest of it.
@@ -1269,7 +1284,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	} else {
 		record.AddedAt = new(records.Now())
 	}
-	data, err := encodeWithin(record, heldBefore)
+	data, err := encodeWithin(&record, heldBefore)
 	if err != nil {
 		return ProviderSummary{}, err
 	}
@@ -1288,7 +1303,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 		return ProviderSummary{}, err
 	}
 	if heldBefore != nil && deref(heldBefore.Machine) != "" && deref(heldBefore.Machine) != machine {
-		p.forget(*heldBefore)
+		p.forget(heldBefore)
 	}
 	connection, err := p.hooks.Connect(record, nil)
 	if err != nil {
@@ -1306,16 +1321,18 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 		old.End()
 	}
 	p.seePower(id, checked.Workspaces, now)
-	p.logSaved(record, updating, len(checked.Workspaces))
+	p.logSaved(&record, updating, len(checked.Workspaces))
 	p.changed()
 	return p.savedSummary(id)
 }
 
 // savedSummary is the summary of the provider that was just kept.
 func (p *Providers) savedSummary(id string) (ProviderSummary, error) {
-	for _, s := range p.Summaries() {
+	ss := p.Summaries()
+	for i := range ss {
+		s := &ss[i]
 		if string(s.ID) == id {
-			return s, nil
+			return *s, nil
 		}
 	}
 	return ProviderSummary{}, invalid("There is no such provider.")
@@ -1323,7 +1340,7 @@ func (p *Providers) savedSummary(id string) (ProviderSummary, error) {
 
 // saving is the id of the provider that request adds or changes, and, when it changes
 // one, its etag and record as they are kept. A name another provider has is refused.
-func (p *Providers) saving(request ProviderAdd, updating bool) (id, etag string, heldBefore *ProviderRecord, err error) {
+func (p *Providers) saving(request *ProviderAdd, updating bool) (id, etag string, heldBefore *ProviderRecord, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if updating {
@@ -1337,7 +1354,7 @@ func (p *Providers) saving(request ProviderAdd, updating bool) (id, etag string,
 	} else {
 		id = MakeProviderID(request.Name)
 	}
-	for _, h := range p.providers {
+	for _, h := range p.providers { //nolint:gocritic // a map's values cannot be addressed
 		if h.record.ID != id && h.record.Name == trimSpaces(request.Name) {
 			return "", "", nil, invalid("There is already a provider called %s.", request.Name)
 		}
@@ -1348,7 +1365,7 @@ func (p *Providers) saving(request ProviderAdd, updating bool) (id, etag string,
 // savedSecrets is the secrets request gives, which go on to its machine, and the names of
 // all its secrets, which the control plane keeps. A provider that moves to another machine
 // must be given each of its secrets again.
-func savedSecrets(request ProviderAdd, before *ProviderRecord, machine string) (map[string]string, []string, error) {
+func savedSecrets(request *ProviderAdd, before *ProviderRecord, machine string) (map[string]string, []string, error) {
 	given := map[string]string{}
 	named := map[string]bool{}
 	for k, v := range request.Secrets {
@@ -1375,7 +1392,7 @@ func savedSecrets(request ProviderAdd, before *ProviderRecord, machine string) (
 }
 
 // logSaved logs a provider that was added or changed.
-func (p *Providers) logSaved(record ProviderRecord, updating bool, workspaces int) {
+func (p *Providers) logSaved(record *ProviderRecord, updating bool, workspaces int) {
 	verb := "added"
 	if updating {
 		verb = "changed"
@@ -1416,13 +1433,15 @@ func (p *Providers) remove(id string) error {
 	if connection != nil {
 		connection.End()
 	}
-	p.forget(held.record)
+	p.forget(&held.record)
 	p.forgetFailed(id)
 	p.forgetPower(id)
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil && link.Provider == id {
-			setLink(&h, nil)
-			if err := p.records.SaveHost(context.Background(), h); err != nil {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil && link.Provider == id {
+			setLink(h, nil)
+			if err := p.records.SaveHost(context.Background(), *h); err != nil {
 				p.log("provider " + id + ": " + h.Name + " could not be unlinked: " + err.Error())
 			}
 		}
@@ -1538,14 +1557,16 @@ func (p *Providers) bringBack() {
 		destination string
 	}
 	var all []due
-	for _, h := range p.records.Hosts() {
-		link := LinkOf(&h)
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		link := LinkOf(h)
 		if link == nil {
 			continue
 		}
 		p.mu.Lock()
 		held, known := p.providers[link.Provider]
-		w := p.workspaceLocked(*link)
+		w := p.workspaceLocked(link)
 		busy := p.activities[h.ID] != nil
 		if !known || !startsNoHost(held.record.preset()) || w == nil {
 			p.mu.Unlock()
@@ -1561,19 +1582,20 @@ func (p *Providers) bringBack() {
 		if tried || busy || p.router.Online(h.ID) || p.suspendedOwner(h.ID) {
 			continue
 		}
-		destination := p.sshDestination(*link, h.ID)
+		destination := p.sshDestination(link, h.ID)
 		if destination == "" {
 			continue
 		}
 		p.mu.Lock()
 		p.broughtBack[h.ID] = true
 		p.mu.Unlock()
-		all = append(all, due{h, *link, destination})
+		all = append(all, due{*h, *link, destination})
 	}
-	for _, d := range all {
+	for i := range all {
+		d := &all[i]
 		go func() {
 			p.hooks.OpenTunnel(d.host.ID)
-			if err := p.sshStart(d.host, d.link, d.destination, false); err != nil {
+			if err := p.sshStart(&d.host, &d.link, d.destination, false); err != nil {
 				p.log(fmt.Sprintf("workspace: ssh start %s, running with its host offline: failed: %s", d.host.Name, errorWords(err)))
 				return
 			}
@@ -1629,17 +1651,22 @@ func (p *Providers) mayLink(person, provider, workspace string) bool {
 	if p.isAdmin(person) || p.hooks.OwnerOf == nil {
 		return true
 	}
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil && link.Provider == provider && link.Workspace == workspace &&
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil && link.Provider == provider && link.Workspace == workspace &&
 			p.hooks.OwnerOf(h.ID) != person {
 			return false
 		}
 	}
-	for _, s := range p.SummariesFor(person) {
+	ss := p.SummariesFor(person)
+	for i := range ss {
+		s := &ss[i]
 		if string(s.ID) != provider {
 			continue
 		}
-		for _, w := range s.Workspaces {
+		for i := range s.Workspaces {
+			w := &s.Workspaces[i]
 			if w.ID == workspace {
 				return true
 			}
@@ -1665,18 +1692,20 @@ func (p *Providers) linkKeying(request MachineLink, keyed bool) (any, error) {
 	knownHosts := ""
 	if keyed {
 		var err error
-		knownHosts, err = p.linkHostKey(host, WorkspaceLink{Provider: provider, Workspace: request.Workspace}, deref(request.Trust))
+		knownHosts, err = p.linkHostKey(host, &WorkspaceLink{Provider: provider, Workspace: request.Workspace}, deref(request.Trust))
 		if err != nil {
 			return nil, err
 		}
 	}
 	p.forgetNotJoined(provider, request.Workspace)
 	// One host per workspace: linking moves the link.
-	for _, other := range p.records.Hosts() {
-		link := LinkOf(&other)
+	others := p.records.Hosts()
+	for i := range others {
+		other := &others[i]
+		link := LinkOf(other)
 		if other.ID != host && link != nil && link.Provider == provider && link.Workspace == request.Workspace {
-			setLink(&other, nil)
-			if err := p.records.SaveHost(context.Background(), other); err != nil {
+			setLink(other, nil)
+			if err := p.records.SaveHost(context.Background(), *other); err != nil {
 				return nil, err
 			}
 		}
@@ -1726,7 +1755,7 @@ func (p *Providers) linkKeying(request MachineLink, keyed bool) (any, error) {
 // its ssh start would fail. A new key is refused hostKeyToTrust, with its fingerprint, until
 // trust is that one. A workspace that gives no ssh destination, or that can't be reached
 // now, keeps none: its ssh start checks as before.
-func (p *Providers) linkHostKey(host string, link WorkspaceLink, trust string) (string, error) {
+func (p *Providers) linkHostKey(host string, link *WorkspaceLink, trust string) (string, error) {
 	if p.hooks.HostKey == nil {
 		return "", nil
 	}
@@ -1794,7 +1823,7 @@ func (p *Providers) Keepable(host string) string {
 	if !known || p.router.Online(host) || (a != nil && a.kind == stopping) {
 		return ""
 	}
-	if shown := p.overlay(*record); shown != nil && (deref(shown.HostState) == "stopped" || deref(shown.HostState) == "starting") {
+	if shown := p.overlay(record); shown != nil && (deref(shown.HostState) == "stopped" || deref(shown.HostState) == "starting") {
 		return record.Name
 	}
 	return ""
@@ -1815,8 +1844,10 @@ func (p *Providers) StopFor(person, who string) {
 	if p.hooks.OwnerOf == nil {
 		return
 	}
-	for _, h := range p.records.Hosts() {
-		if LinkOf(&h) == nil || p.hooks.OwnerOf(h.ID) != person {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if LinkOf(h) == nil || p.hooks.OwnerOf(h.ID) != person {
 			continue
 		}
 		if shown := p.overlay(h); shown != nil && deref(shown.HostState) == "stopped" && !p.router.Online(h.ID) {
@@ -1904,14 +1935,16 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 				by = optional("person")
 			}
 			change = p.callPower(link.Provider, link.Workspace, -1, by)
+		case deleting:
+			// A delete's backup is no power change.
 		}
 		row = withPowerChange(row, change)
-		go p.run(kind, host, *link, who, change)
+		go p.run(kind, host, link, who, change)
 	}
 	return row, nil
 }
 
-func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who string, change int64) {
+func (p *Providers) run(kind activityKind, host string, link *WorkspaceLink, who string, change int64) {
 	began := time.Now()
 	name := host
 	if h := p.records.Host(host); h != nil {
@@ -1983,7 +2016,7 @@ func (p *Providers) stopped(host, who string) {
 
 // waitToConnect ends a start that the provider did: now its agentsd has to connect (US1
 // AS2), and, when it does not, it is started over ssh once.
-func (p *Providers) waitToConnect(host string, link WorkspaceLink, name, what, who string, began time.Time) {
+func (p *Providers) waitToConnect(host string, link *WorkspaceLink, name, what, who string, began time.Time) {
 	p.setPhase(host, "connecting")
 	p.hooks.OpenTunnel(host)
 	sshTried := false
@@ -2014,7 +2047,7 @@ func (p *Providers) waitToConnect(host string, link WorkspaceLink, name, what, w
 // startOverSSH starts the agentsd of a started workspace that did not connect over ssh,
 // when the provider gives a destination. tried says whether it did; ok is false when the
 // start failed, and then the start has ended with why (#960).
-func (p *Providers) startOverSSH(host string, link WorkspaceLink, name, what, who string) (tried, ok bool) {
+func (p *Providers) startOverSSH(host string, link *WorkspaceLink, name, what, who string) (tried, ok bool) {
 	record := p.records.Host(host)
 	if record == nil {
 		return false, true
@@ -2026,7 +2059,7 @@ func (p *Providers) startOverSSH(host string, link WorkspaceLink, name, what, wh
 	p.setPhase(host, "sshStart")
 	w := p.workspace(link)
 	renew := w != nil && w.HostKeyRenews != nil && *w.HostKeyRenews
-	if err := p.sshStart(*record, link, destination, renew); err != nil {
+	if err := p.sshStart(record, link, destination, renew); err != nil {
 		// Nothing else will bring it online, so the start ends now, with why (#960).
 		reason := errorWords(err)
 		p.log(fmt.Sprintf("workspace: ssh start %s: failed: %s", name, reason))
@@ -2039,7 +2072,7 @@ func (p *Providers) startOverSSH(host string, link WorkspaceLink, name, what, wh
 }
 
 // didntConnect ends a start whose agentsd did not connect in time.
-func (p *Providers) didntConnect(host string, link WorkspaceLink, name, what, who string) {
+func (p *Providers) didntConnect(host string, link *WorkspaceLink, name, what, who string) {
 	minutes := durationWords(p.timing.GiveUp)
 	var problem string
 	if p.sshDestination(link, host) == "" {
@@ -2062,7 +2095,7 @@ var hostNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,62}$`)
 //
 // With no provider, name or options, it takes the person's default provider, the next
 // machine-N and the provider's defaults (#3972). A make that fails stays as a failed row.
-func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (any, error) {
+func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (any, error) { //nolint:gocritic // it changes its own copy of the request
 	person := ""
 	if caller != nil {
 		person = caller.Person
@@ -2240,7 +2273,9 @@ func (p *Providers) newMachineName(given, person, provider string) (string, erro
 	if !hostNamePattern.MatchString(name) {
 		return "", invalid("A workspace’s name is letters, digits and dashes, and starts with a letter.")
 	}
-	for _, h := range p.records.Hosts() {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
 		if h.Name == name {
 			return "", invalid("There is already a host called %s.", name)
 		}
@@ -2388,13 +2423,15 @@ func (p *Providers) linkWhenJoined(name string) {
 			p.setupStep(wanted.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
 				"Started "+name+"; installing Dragon Rider on it, then it joins", "")
 		}
-		for _, h := range p.records.Hosts() {
+		hs := p.records.Hosts()
+		for i := range hs {
+			h := &hs[i]
 			ours := h.ID == wanted.host || !wanted.tracked && h.Name == name
 			if !ours {
 				continue
 			}
 			// Linked to this workspace already: by its code, as it joined (#6075).
-			link := LinkOf(&h)
+			link := LinkOf(h)
 			if link != nil && (link.Provider != wanted.provider || link.Workspace != wanted.workspace) {
 				continue
 			}
@@ -2440,7 +2477,8 @@ func (p *Providers) listedState(provider, workspace string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if l, ok := p.listed[provider]; ok {
-		for _, w := range l.workspaces {
+		for i := range l.workspaces {
+			w := &l.workspaces[i]
 			if w.ID == workspace {
 				return w.State
 			}
@@ -2451,14 +2489,14 @@ func (p *Providers) listedState(provider, workspace string) string {
 
 // setupStep says one step of a made machine's set-up (#5765), when it has a host id.
 func (p *Providers) setupStep(host string, step wire.MachineSetupStepID, state wire.MachineSetupState, detail, problem string) {
-	p.saySetupStep(host, wire.MachineSetupReport{Step: step, State: state, Detail: optional(detail), Error: optional(problem)})
+	p.saySetupStep(host, &wire.MachineSetupReport{Step: step, State: state, Detail: optional(detail), Error: optional(problem)})
 }
 
-func (p *Providers) saySetupStep(host string, report wire.MachineSetupReport) {
+func (p *Providers) saySetupStep(host string, report *wire.MachineSetupReport) {
 	if host == "" {
 		return
 	}
-	p.hooks.SetupStep(host, report)
+	p.hooks.SetupStep(host, *report)
 	// A machine being made has no row of its own yet: its provider's row shows the step (#6073).
 	if p.records.Host(host) == nil {
 		p.changed()
@@ -2529,7 +2567,7 @@ func (p *Providers) dropMaking(provider, name string) {
 // so until it is deleted or a host is linked to it.
 func (p *Providers) gaveUp(provider, workspace, name, reason, host string) {
 	p.mu.Lock()
-	kept := append(p.notJoined, notJoinedMake{provider: provider, workspace: workspace, name: name, reason: reason, host: host})
+	kept := append(p.notJoined, notJoinedMake{provider: provider, workspace: workspace, name: name, reason: reason, host: host}) //nolint:gocritic // kept replaces p.notJoined below, under the lock
 	if len(kept) > keptNotJoined {
 		kept = kept[len(kept)-keptNotJoined:]
 	}
@@ -2561,8 +2599,10 @@ func (p *Providers) deleteWorkspace(id, workspace, who, person string) error {
 	if !ok {
 		return invalid("There is no such provider.")
 	}
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil && link.Provider == id && link.Workspace == workspace {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil && link.Provider == id && link.Workspace == workspace {
 			return invalid("%s is the machine %s. Delete the machine instead.", workspace, h.Name)
 		}
 	}
@@ -2635,7 +2675,7 @@ func (p *Providers) deleteMachine(host, who string, caller Caller) error {
 			if !made {
 				p.log(fmt.Sprintf("workspace: delete %s by %s: no backup, the host can't make one", what, who))
 			}
-			if err := p.removeWorkspace(host, *link, what, who, caller); err != nil {
+			if err := p.removeWorkspace(host, link, what, who, caller); err != nil {
 				p.finish(host, "Couldn’t delete "+record.Name+": "+errorWords(err))
 				return
 			}
@@ -2646,14 +2686,14 @@ func (p *Providers) deleteMachine(host, who string, caller Caller) error {
 	if p.hooks.BackUp != nil {
 		p.log(fmt.Sprintf("workspace: delete %s by %s: offline, so no backup first", what, who))
 	}
-	return p.removeWorkspace(host, *link, what, who, caller)
+	return p.removeWorkspace(host, link, what, who, caller)
 }
 
 // DeleteForRemoval deletes a removed person's started machine through its provider
 // (FR-029). There is no backup first: the admin was shown its unpushed work before they
 // confirmed. The host's record is the caller's to remove, at once; this may take a while,
 // so the caller runs it in the background.
-func (p *Providers) DeleteForRemoval(link WorkspaceLink, what, who string) error {
+func (p *Providers) DeleteForRemoval(link *WorkspaceLink, what, who string) error {
 	if err := p.deleteAt(link.Provider, link.Workspace, what, who); err != nil {
 		p.log(fmt.Sprintf("workspace: delete %s (%s/%s), as %s was removed: failed: %s", what, link.Provider, link.Workspace, who, errorWords(err)))
 		return err
@@ -2664,7 +2704,7 @@ func (p *Providers) DeleteForRemoval(link WorkspaceLink, what, who string) error
 }
 
 // removeWorkspace is the delete itself: the provider's, then the host's record.
-func (p *Providers) removeWorkspace(host string, link WorkspaceLink, what, who string, caller Caller) error {
+func (p *Providers) removeWorkspace(host string, link *WorkspaceLink, what, who string, caller Caller) error {
 	if err := p.deleteAt(link.Provider, link.Workspace, what, who); err != nil {
 		p.log(fmt.Sprintf("workspace: delete %s by %s: failed: %s", what, who, errorWords(err)))
 		return err
@@ -2734,9 +2774,10 @@ func (p *Providers) leaveOutDeletedLocked(provider string, workspaces []MachineI
 // without is a new list of the workspaces but the one with this id.
 func without(workspaces []MachineInfo, id string) []MachineInfo {
 	kept := make([]MachineInfo, 0, len(workspaces))
-	for _, w := range workspaces {
+	for i := range workspaces {
+		w := &workspaces[i]
 		if w.ID != id {
-			kept = append(kept, w)
+			kept = append(kept, *w)
 		}
 	}
 	return kept
@@ -2763,7 +2804,7 @@ func (p *Providers) providerCall(id string, work func(Provider) (any, error)) (a
 // MayRetryJoin checks the original provider and the owner's current access.
 func (p *Providers) MayRetryJoin(person, id string) bool {
 	record, ok := p.record(id)
-	return ok && p.MayUse(person, record) && record.preset() == "digitalocean-api"
+	return ok && p.MayUse(person, &record) && record.preset() == "digitalocean-api"
 }
 
 func (p *Providers) JoinMarker(provider, workspace, marker string, remove bool) error {
@@ -2890,7 +2931,7 @@ func (p *Providers) idleFor(host string, minutes int, timer *time.Timer) {
 	}
 	// Its next scheduled workflow is due within its idle time, or it was started for it: it
 	// stays up for the run, and counts again (#1004 FR-005).
-	if keptUp(*link, p.timing.IdleMinute*time.Duration(minutes), time.Now()) && link.Schedule != nil && link.Schedule.At != nil {
+	if keptUp(link, p.timing.IdleMinute*time.Duration(minutes), time.Now()) && link.Schedule != nil && link.Schedule.At != nil {
 		workflow := link.Schedule.Workflow
 		if workflow == "" {
 			workflow = "a workflow"
@@ -2915,7 +2956,7 @@ func (p *Providers) idleFor(host string, minutes int, timer *time.Timer) {
 
 // lead is WorkspaceProviders.lead: how long before a due time a stopped workspace is
 // started, its last measured start and 2 minutes, or 5 minutes when none was measured.
-func lead(link WorkspaceLink) time.Duration {
+func lead(link *WorkspaceLink) time.Duration {
 	if link.MeasuredStartSeconds != nil {
 		return time.Duration(*link.MeasuredStartSeconds+120) * time.Second
 	}
@@ -2924,7 +2965,7 @@ func lead(link WorkspaceLink) time.Duration {
 
 // keptUp is WorkspaceProviders.keptUp: whether its next scheduled workflow keeps it up
 // though it is idle (FR-005).
-func keptUp(link WorkspaceLink, idleFor time.Duration, now time.Time) bool {
+func keptUp(link *WorkspaceLink, idleFor time.Duration, now time.Time) bool {
 	if link.Schedule == nil || link.Schedule.At == nil || !link.Schedule.At.After(now) {
 		return false
 	}
@@ -2935,7 +2976,7 @@ func keptUp(link WorkspaceLink, idleFor time.Duration, now time.Time) bool {
 // wakeAt is WorkspaceProviders.wakeAt: when a wake-up call would start it for its next
 // scheduled workflow, with the switch on and a due time still to come that it was not
 // already started for.
-func wakeAt(link WorkspaceLink, now time.Time) *time.Time {
+func wakeAt(link *WorkspaceLink, now time.Time) *time.Time {
 	if (link.StartForSchedules != nil && !*link.StartForSchedules) || link.Schedule == nil || link.Schedule.At == nil ||
 		!link.Schedule.At.After(now) || sameTime(link.WokeFor, link.Schedule.At) {
 		return nil
@@ -2946,8 +2987,10 @@ func wakeAt(link WorkspaceLink, now time.Time) *time.Time {
 
 // wakeUps starts each stopped workspace whose wake-up call is due (FR-004, FR-006).
 func (p *Providers) wakeUps(now time.Time) {
-	for _, h := range p.records.Hosts() {
-		link := LinkOf(&h)
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		link := LinkOf(h)
 		if link == nil {
 			continue
 		}
@@ -2955,7 +2998,7 @@ func (p *Providers) wakeUps(now time.Time) {
 		_, known := p.providers[link.Provider]
 		busy := p.activities[h.ID] != nil
 		p.mu.Unlock()
-		wake := wakeAt(*link, now)
+		wake := wakeAt(link, now)
 		if !known || wake == nil || wake.After(now) || busy {
 			continue
 		}
@@ -3043,7 +3086,7 @@ func (p *Providers) Asleep(host string) bool {
 	}
 	p.mu.Lock()
 	a := p.activities[host]
-	found := p.workspaceLocked(*link)
+	found := p.workspaceLocked(link)
 	p.mu.Unlock()
 	if a != nil {
 		// One being backed up to be deleted is awake: its backup goes over its link.
@@ -3064,7 +3107,7 @@ func (p *Providers) Listed(host string) string {
 	if link == nil {
 		return ""
 	}
-	if w := p.workspace(*link); w != nil && deref(w.SSH) != "" {
+	if w := p.workspace(link); w != nil && deref(w.SSH) != "" {
 		return SSHDestination(*w.SSH)
 	}
 	return ""
@@ -3072,20 +3115,20 @@ func (p *Providers) Listed(host string) string {
 
 // sshDestination is where agentsd is started over ssh: the provider's destination, or the
 // one the host was installed over (#965).
-func (p *Providers) sshDestination(link WorkspaceLink, host string) string {
+func (p *Providers) sshDestination(link *WorkspaceLink, host string) string {
 	if w := p.workspace(link); w != nil && deref(w.SSH) != "" {
 		return *w.SSH
 	}
 	return p.hooks.InstalledOver(host)
 }
 
-func (p *Providers) workspace(link WorkspaceLink) *MachineInfo {
+func (p *Providers) workspace(link *WorkspaceLink) *MachineInfo {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.workspaceLocked(link)
 }
 
-func (p *Providers) workspaceLocked(link WorkspaceLink) *MachineInfo {
+func (p *Providers) workspaceLocked(link *WorkspaceLink) *MachineInfo {
 	l := p.listed[link.Provider]
 	if l == nil {
 		return nil
@@ -3105,7 +3148,9 @@ func (p *Providers) workspaceLocked(link WorkspaceLink) *MachineInfo {
 func (p *Providers) changed() {
 	p.publishing.Lock()
 	defer p.publishing.Unlock()
-	for _, h := range p.records.Hosts() {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
 		p.router.SetWorkspace(h.ID, p.overlay(h))
 	}
 	p.tellProviders()
@@ -3114,14 +3159,14 @@ func (p *Providers) changed() {
 // Workspace is a host's workspace as it is laid over its state now, or nil.
 func (p *Providers) Workspace(host string) *MachineWorkspace {
 	if h := p.records.Host(host); h != nil {
-		return p.overlay(*h)
+		return p.overlay(h)
 	}
 	return nil
 }
 
 // overlay is WorkspaceProviders.overlay.
-func (p *Providers) overlay(record records.MachineRecord) *MachineWorkspace {
-	link := LinkOf(&record)
+func (p *Providers) overlay(record *records.MachineRecord) *MachineWorkspace {
+	link := LinkOf(record)
 	if link == nil {
 		return nil
 	}
@@ -3132,7 +3177,7 @@ func (p *Providers) overlay(record records.MachineRecord) *MachineWorkspace {
 		return nil
 	}
 	l := p.listed[link.Provider]
-	found := p.workspaceLocked(*link)
+	found := p.workspaceLocked(link)
 	state := "unknown"
 	if found != nil {
 		state = found.State
@@ -3179,7 +3224,7 @@ func (p *Providers) overlay(record records.MachineRecord) *MachineWorkspace {
 		ws.NextWorkflowAt = dateOf(*s.At)
 	}
 	// Also while it runs, so Stop's confirmation can say when it starts next (FR-010).
-	if wake := wakeAt(*link, now); wake != nil {
+	if wake := wakeAt(link, now); wake != nil {
 		ws.WakeAt = dateOf(*wake)
 	}
 	return ws
@@ -3275,8 +3320,10 @@ type PricedMachine struct {
 // price, by host.
 func (p *Providers) Priced() []PricedMachine {
 	linked := map[string]string{}
-	for _, h := range p.records.Hosts() {
-		if link := LinkOf(&h); link != nil {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
+		if link := LinkOf(h); link != nil {
 			linked[link.Provider+"/"+link.Workspace] = h.ID
 		}
 	}
@@ -3287,7 +3334,8 @@ func (p *Providers) Priced() []PricedMachine {
 		if !l.current || l.listedAt == nil {
 			continue
 		}
-		for _, w := range l.workspaces {
+		for i := range l.workspaces {
+			w := &l.workspaces[i]
 			host := linked[id+"/"+w.ID]
 			if w.Price == nil || host == "" {
 				continue
