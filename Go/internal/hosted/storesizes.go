@@ -14,7 +14,8 @@ func (a Admin) StoreSizes(ctx context.Context, backupParent string) (wire.StoreS
 	now := a.now()
 	rows := storesizes.Catalogue(storesizes.OwnerHosted)
 	measured := make(map[string]storesizes.Measure, len(rows))
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		if err := ctx.Err(); err != nil {
 			return wire.StoreSizes{}, err
 		}

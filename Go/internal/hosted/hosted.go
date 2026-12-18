@@ -155,7 +155,7 @@ type Service struct {
 
 // New makes the service: its session key comes from its own key, sealed in the store
 // under hosted/ by the keeper, made the first time.
-func New(ctx context.Context, cfg Config) (*Service, error) {
+func New(ctx context.Context, cfg Config) (*Service, error) { //nolint:gocritic // New sets defaults on its own copy and keeps it; cmd/agents-hosted passes a value
 	if cfg.Store == nil || cfg.Keeper == "" || cfg.Domain == "" {
 		return nil, errors.New("the hosted service needs a store, a keeper and a domain")
 	}
@@ -338,8 +338,8 @@ func (s *Service) newCertificate(ctx context.Context, id string) bool {
 		if err != nil {
 			return false
 		}
-		for _, acc := range list {
-			if acc.Certificate != nil {
+		for i := range list {
+			if acc := &list[i]; acc.Certificate != nil {
 				c.times = append(c.times, *acc.Certificate)
 			}
 		}
