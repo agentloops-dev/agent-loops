@@ -99,7 +99,7 @@ func parseValue(dec *json.Decoder) (Value, error) {
 }
 
 // Get is an object's value for key.
-func (v Value) Get(key string) (Value, bool) {
+func (v Value) Get(key string) (Value, bool) { //nolint:gocritic // hugeParam: called on values that functions return, such as l.skills().Get
 	for _, p := range v.Pairs {
 		if p.Key == key {
 			return p.Value, true
@@ -109,7 +109,7 @@ func (v Value) Get(key string) (Value, bool) {
 }
 
 // Str is the string at key, or "".
-func (v Value) Str(key string) (string, bool) {
+func (v Value) Str(key string) (string, bool) { //nolint:gocritic // hugeParam: called on values that functions return, such as l.skills().Get
 	x, ok := v.Get(key)
 	if !ok || x.Kind != 's' {
 		return "", false
@@ -119,7 +119,7 @@ func (v Value) Str(key string) (string, bool) {
 
 // Set puts key at the end, or in its place when it is there (a later duplicate wins, as
 // JSON.parse has it).
-func (v *Value) Set(key string, x Value) {
+func (v *Value) Set(key string, x Value) { //nolint:gocritic // hugeParam: exported, and callers pass composite literals
 	for i := range v.Pairs {
 		if v.Pairs[i].Key == key {
 			v.Pairs[i].Value = x
@@ -139,13 +139,13 @@ func (v *Value) Remove(key string) {
 }
 
 // Stringified is `JSON.stringify(value, null, 2)`.
-func (v Value) Stringified() string {
+func (v Value) Stringified() string { //nolint:gocritic // hugeParam: called on values that functions return, such as l.skills().Get
 	var b strings.Builder
 	v.write(&b, "")
 	return b.String()
 }
 
-func (v Value) write(b *strings.Builder, indent string) {
+func (v *Value) write(b *strings.Builder, indent string) {
 	switch v.Kind {
 	case 'o':
 		if len(v.Pairs) == 0 {
