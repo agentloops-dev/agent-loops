@@ -81,7 +81,7 @@ final class FirstOpen {
     func waitForApproval(pair: @escaping (ControlCode) async throws -> Void) async {
         while needsApproval, !Task.isCancelled {
             try? await Task.sleep(for: .seconds(2))
-            if host.loginItemsAllowed { await run(pair: pair) }
+            if await host.loginItemsAllowed() { await run(pair: pair) }
         }
     }
 

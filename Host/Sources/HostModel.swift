@@ -43,8 +43,11 @@ final class HostModel {
     private(set) var daemonJob: LaunchJobState?
     private(set) var controlLogin: LoginItemStatus?
     private(set) var daemonLogin: LoginItemStatus?
-    /// Other copies of Agents Host on this Mac, which share these login items.
+    /// Other copies of Agents Host on this Mac, which share these login items. Looked for
+    /// once a launch, off the main thread (#9817): a LaunchServices search can take seconds,
+    /// and a second copy almost never comes during a run. Copy Diagnostics looks again.
     private(set) var otherCopies: [URL] = []
+    private var lookedForOtherCopies = false
     /// What the last Repair came to, in words.
     private(set) var repaired: String?
     /// The last repair failure, shared by the offline notices and Settings.
@@ -138,9 +141,13 @@ final class HostModel {
         let daemonState = await services.state(.daemon)
         controlJob = controlState
         daemonJob = daemonState
-        controlLogin = services.loginStatus(.control)
-        daemonLogin = services.loginStatus(.daemon)
-        if !paths.scratch { otherCopies = HostDiagnostics.otherCopies() }
+        let logins = await services.loginStatuses()
+        controlLogin = logins.control
+        daemonLogin = logins.daemon
+        if !paths.scratch, !lookedForOtherCopies {
+            lookedForOtherCopies = true
+            otherCopies = await LocalServices.offMain { HostDiagnostics.otherCopies() }
+        }
         let control = controlState.running ? controlState.pid : nil
         controlRunning = control != nil
         let daemon = daemonState.running ? daemonState.pid : nil
@@ -296,7 +303,8 @@ final class HostModel {
         await refresh()
         guard canRepair else { return }
         let jobs: [LocalServices.Job] = repairsControl ? [.control, .daemon] : [.daemon]
-        guard jobs.allSatisfy({ services.loginStatus($0) != .requiresApproval }) else {
+        let logins = await services.loginStatuses()
+        guard !(logins.daemon == .requiresApproval || (jobs.contains(.control) && logins.control == .requiresApproval)) else {
             problem = "Allow Dragon Rider in System Settings ▸ General ▸ Login Items."
             await refresh()
             return
@@ -779,8 +787,10 @@ final class HostModel {
     }
 
     /// Login Items no longer waits for the person on either job (#4226).
-    var loginItemsAllowed: Bool {
-        [LocalServices.Job.control, .daemon].allSatisfy { services.loginStatus($0) != .requiresApproval }
+    /// Read off the main thread (#9817): First Open asks every 2 seconds while it waits.
+    func loginItemsAllowed() async -> Bool {
+        let logins = await services.loginStatuses()
+        return logins.control != .requiresApproval && logins.daemon != .requiresApproval
     }
 
     private func start(_ job: LocalServices.Job) async -> Bool {
