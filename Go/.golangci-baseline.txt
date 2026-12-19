@@ -1636,4 +1636,3 @@ Go/internal/workspacecommands/workspacecommands_test.go: G301: Expect directory 
 Go/internal/workspacecommands/workspacecommands_test.go: G306: Expect WriteFile permissions to be 0600 or less (gosec)
 Go/wire/project.go: QF1001: could apply De Morgan's law (staticcheck)
 Go/wire/roundtrip_test.go: G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal (gosec)
-Go/wire/setupwork.go: hugeParam: w is heavy (152 bytes); consider passing it by pointer (gocritic)
