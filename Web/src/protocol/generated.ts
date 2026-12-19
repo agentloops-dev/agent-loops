@@ -15940,9 +15940,13 @@ export interface ProviderCarried {
    * finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the
    * text a client of their lock approved for new machines, so the make stopped), needs_permission
    * (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration
-   * first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment).
+   * first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment),
+   * api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932:
+   * Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no
+   * billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing
+   * is a token without the compute scope.
    */
-  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable";
+  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable" | "api_disabled" | "permission_denied" | "billing_disabled";
 }
 
 /**
@@ -16011,9 +16015,24 @@ export interface ProviderCoder {
   expiresAt?: WireDate;
 }
 
-/** One way to connect a Coder deployment (#9829), as its discovery found it. */
+/**
+ * One way to connect a Coder deployment (#9829), or a Google Compute Engine provider (#9932), as
+ * its discovery found it.
+ */
 export interface ProviderConnectMethod {
-  method: "oauth" | "token" | "session" | "cli";
+  /**
+   * attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute
+   * Engine VM that carries the provider, which keeps no secret, and a service account's JSON key,
+   * which the carrier keeps.
+   */
+  method: "oauth" | "token" | "session" | "cli" | "attached" | "serviceAccountKey";
+  /** attached (#9932): the email of the service account attached to the carrier. */
+  account?: string;
+  /**
+   * attached (#9932): the carrier's own Google Cloud project id, to suggest as the provider's
+   * project.
+   */
+  project?: string;
   available: boolean;
   /** Why it is not available, or what an admin must do first, in words for the person. */
   reason?: string;
@@ -16078,12 +16097,45 @@ export interface ProviderCreated {
 }
 
 /**
+ * How a provider is connected (#9932, specs/7796-gce-guided-setup §3.1): the method, whose account,
+ * and whether the connection still works. Never a secret: the machine that carries the provider
+ * keeps it, or (attached) there is none.
+ */
+export interface ProviderCredential {
+  /**
+   * oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute
+   * Engine VM that carries it. federation: a workload identity federation credential configuration.
+   * serviceAccountKey: a service account's JSON key.
+   */
+  method: "oauth" | "attached" | "federation" | "serviceAccountKey";
+  /**
+   * oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent
+   * when it is not known, as for a key given before #9932.
+   */
+  account?: string;
+  /** oauth: the team the person chose on DigitalOcean's consent page. */
+  team?: string;
+  /**
+   * From its last call. disconnected: the provider refused the credential (revoked, expired or
+   * deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's
+   * access scopes leave out compute). api_disabled: the Compute Engine API is off in the project.
+   * permission_denied: the account's roles refuse the call. billing_disabled: the project has no
+   * billing account. Check Again after an admin's fix.
+   */
+  state: "connected" | "disconnected" | "scope_missing" | "api_disabled" | "permission_denied" | "billing_disabled";
+  /** When its state was last known: its last list, or when it was connected. */
+  checkedAt?: WireDate;
+}
+
+/**
  * providers/discover (#9829): the machine that will carry the provider reads a Coder deployment's
- * sign-in methods, its OAuth server and its scopes. No credential.
+ * sign-in methods, its OAuth server and its scopes, or (gcp-compute-api, #9932) whether it has an
+ * attached Google identity. No credential.
  */
 export interface ProviderDiscover {
-  preset: "coder-api";
-  deployment: string;
+  preset: "coder-api" | "gcp-compute-api";
+  /** coder-api: the deployment's address. Required for coder-api; gcp-compute-api takes none. */
+  deployment?: string;
   /** Give the scope set that makes workspaces from templates too. */
   create?: boolean;
   machine?: MachineRef;
@@ -16091,7 +16143,8 @@ export interface ProviderDiscover {
 
 /**
  * providers/discover's result (#9829): the deployment's normalized address and version, and each
- * way to connect it, in the order to offer them.
+ * way to connect it, in the order to offer them. For gcp-compute-api (#9932), deployment is the
+ * Compute Engine API's address.
  */
 export interface ProviderDiscovered {
   deployment: string;
@@ -16475,6 +16528,12 @@ export interface ProviderSummary {
    * by hand.
    */
   coder?: ProviderCoder;
+  /**
+   * How it is connected (#9932): the method, the account and the state. Present for an OAuth
+   * connection (oauth stays beside it for older clients) and for every gcp-compute-api provider;
+   * absent for any other.
+   */
+  credential?: ProviderCredential;
   /**
    * The ssh public key of the machine that carries it, as that machine said in its last hello
    * (#8093): its machine groups' member installs sign in with it, so the pool template must let it
@@ -24876,10 +24935,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
   ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets", "staged"] },
   ProviderCoder: { required: ["deployment", "userId", "method", "state"], optional: ["username", "name", "scopes", "capabilities", "checkedAt", "expiresAt"] },
-  ProviderConnectMethod: { required: ["method", "available"], optional: ["reason", "scopes", "page", "command", "callback"] },
+  ProviderConnectMethod: { required: ["method", "available"], optional: ["account", "project", "reason", "scopes", "page", "command", "callback"] },
   ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository", "imagePreference", "imageId", "operation", "coder"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: ["imageUsedId", "fallbackReason", "operation"] },
-  ProviderDiscover: { required: ["preset", "deployment"], optional: ["create", "machine"] },
+  ProviderCredential: { required: ["method", "state"], optional: ["account", "team", "checkedAt"] },
+  ProviderDiscover: { required: ["preset"], optional: ["deployment", "create", "machine"] },
   ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName"] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
@@ -24902,7 +24962,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: ["staged"] },
   ProviderStage: { required: ["preset", "deployment", "method"], optional: ["token", "create", "machine", "id"] },
   ProviderStaged: { required: ["staged", "machine", "coder"], optional: ["machineName"] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "aws", "coder", "machineSSHPublicKey"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "aws", "coder", "credential", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },

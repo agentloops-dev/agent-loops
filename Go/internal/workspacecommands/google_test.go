@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeGoogle is a token endpoint and a Compute Engine zone's instances.
@@ -31,6 +32,12 @@ type fakeGoogle struct {
 	requests  []string
 	made      map[string]any
 	badSigner bool
+	// The metadata server of a Compute Engine VM (#9932): the tokens it gave, its access
+	// scopes, and a refusal for each Compute Engine call.
+	metadataTokens int
+	scopes         string
+	refuse         int
+	refusal        string
 }
 
 func (f *fakeGoogle) serve(t *testing.T) *httptest.Server {
@@ -62,7 +69,9 @@ func (f *fakeGoogle) serve(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, `{"access_token":"ya29.fake","expires_in":3599,"token_type":"Bearer"}`)
 			return
 		}
-		f.requests = append(f.requests, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()))
+		if f.answeredFirst(w, r) {
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer ya29.fake" {
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"error":{"code":401,"message":"Request had invalid authentication credentials."}}`)
@@ -105,6 +114,44 @@ func (f *fakeGoogle) serve(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// answeredFirst answers the metadata server's asks, and keeps a Compute Engine ask, which
+// it refuses when the test says (#9932). f.mu is held.
+func (f *fakeGoogle) answeredFirst(w http.ResponseWriter, r *http.Request) bool {
+	if strings.HasPrefix(r.URL.Path, "/computeMetadata/v1/") {
+		f.metadata(w, r)
+		return true
+	}
+	f.requests = append(f.requests, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()))
+	if f.refuse == 0 {
+		return false
+	}
+	w.WriteHeader(f.refuse)
+	fmt.Fprint(w, f.refusal)
+	return true
+}
+
+// metadata answers as a Compute Engine VM's metadata server (#9932). f.mu is held.
+func (f *fakeGoogle) metadata(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Metadata-Flavor") != "Google" {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Metadata-Flavor", "Google")
+	switch strings.TrimPrefix(r.URL.Path, "/computeMetadata/v1/") {
+	case "instance/service-accounts/default/token":
+		f.metadataTokens++
+		fmt.Fprint(w, `{"access_token":"ya29.fake","expires_in":3599,"token_type":"Bearer"}`)
+	case "instance/service-accounts/default/email":
+		fmt.Fprint(w, "carrier@p.iam.gserviceaccount.com")
+	case "project/project-id":
+		fmt.Fprint(w, "p")
+	case "instance/service-accounts/default/scopes":
+		fmt.Fprint(w, f.scopes)
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
 }
 
 // gcpProvider is the preset's provider at a fake Google, with a key made for the test.
@@ -219,4 +266,109 @@ func TestComputeChecksItsNames(t *testing.T) {
 	refused(t, `{"preset":"gcp-compute-api","project":"p"}`, "the gcp-compute-api preset needs a zone")
 	refused(t, `{"preset":"gcp-compute-api","project":"p/../x","zone":"z"}`, "the gcp-compute-api preset's project is lower-case letters, digits and dashes")
 	refused(t, `{"list":{"url":"https://x/y","googleAuth":{}},"json":{"id":"id"},"start":"a","stop":"b"}`, "list.googleAuth needs a scope")
+}
+
+// attachedProvider is the preset's provider with the identity attached to the VM that
+// carries it (#9932): the fake Google is its metadata server too, and it has no secret.
+func attachedProvider(t *testing.T, f *fakeGoogle) (*Provider, *httptest.Server) {
+	t.Helper()
+	s := f.serve(t)
+	p, _ := apiProvider(t, fmt.Sprintf(`{"preset":"gcp-compute-api","project":"p","zone":"us-west1-b","credential":"attached","api":%q,"metadata":%q}`,
+		s.URL, s.URL), "", "")
+	return p, s
+}
+
+func TestComputeListsWithTheAttachedIdentityAndNoSecret(t *testing.T) {
+	f := &fakeGoogle{states: map[string]string{"vm-b": "RUNNING"}}
+	p, _ := attachedProvider(t, f)
+	if all, err := p.List(); err != nil || len(all) != 1 {
+		t.Fatalf("%v %+v", err, all)
+	}
+	// The token is kept, and no key was asked for or signed.
+	if _, err := p.List(); err != nil || f.metadataTokens != 1 || f.tokens != 0 {
+		t.Errorf("%v metadata tokens %d, key tokens %d", err, f.metadataTokens, f.tokens)
+	}
+	if w, err := p.Start("vm-b"); err != nil || w.State != Running {
+		t.Errorf("%v %+v", err, w)
+	}
+}
+
+func TestTheAttachedIdentityIsFoundOnlyOnAComputeEngineVM(t *testing.T) {
+	f := &fakeGoogle{states: map[string]string{}, scopes: googleComputeScope + "\nhttps://www.googleapis.com/auth/logging.write\n"}
+	s := f.serve(t)
+	identity, ok := AttachedGoogle(s.URL, nil, 2*time.Second)
+	if !ok || identity.Account != "carrier@p.iam.gserviceaccount.com" || identity.Project != "p" ||
+		len(identity.Scopes) != 2 || !GoogleScopesAllowCompute(identity.Scopes) {
+		t.Errorf("%v %+v", ok, identity)
+	}
+	if GoogleScopesAllowCompute([]string{"https://www.googleapis.com/auth/devstorage.read_only"}) {
+		t.Error("read-only storage lets it use Compute Engine")
+	}
+	// A server that does not answer as Google's metadata server does is not one.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "x@y") }))
+	t.Cleanup(other.Close)
+	if _, ok := AttachedGoogle(other.URL, nil, 2*time.Second); ok {
+		t.Error("a server with no Metadata-Flavor answer is a metadata server")
+	}
+	other.Close()
+	if _, ok := AttachedGoogle(other.URL, nil, 2*time.Second); ok {
+		t.Error("no server is a metadata server")
+	}
+}
+
+func TestTheAttachedTokenIsSaidWhenItCannotBeGot(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	t.Cleanup(other.Close)
+	p, _ := apiProvider(t, fmt.Sprintf(`{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"attached","api":%q,"metadata":%q}`,
+		other.URL, other.URL), "", "")
+	_, err := p.List()
+	if err == nil || !strings.HasPrefix(err.Error(), "It can't get a token from this machine's Compute Engine metadata server: the metadata server answered 404") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestTheAttachedIdentityChecksItsOptions(t *testing.T) {
+	refused(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"password"}`,
+		"the gcp-compute-api preset's credential is serviceAccountKey or attached")
+	// Its token goes to Google only, unless a test gives the metadata server too.
+	refused(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"attached","api":"https://evil.example"}`,
+		"the gcp-compute-api preset's api needs a metadata address too with credential attached: this machine's Google token goes only to Google")
+	refused(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"attached","metadata":"file:///x"}`,
+		"the gcp-compute-api preset's metadata must be a web address, http://…")
+	if _, err := From(j(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"serviceAccountKey"}`)); err != nil {
+		t.Error(err)
+	}
+}
+
+// Google's refusals in words, as a list says them, are the credential states of
+// specs/7796-gce-guided-setup §3.4 (#9932).
+func TestGoogleRefusalsAreCredentialStates(t *testing.T) {
+	for _, c := range []struct {
+		status     int
+		body, want string
+	}{
+		{403, `{"error":{"code":403,"message":"Compute Engine API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/compute.googleapis.com/overview?project=123 then retry.","errors":[{"reason":"accessNotConfigured"}]}}`, "api_disabled"},
+		{403, `{"error":{"code":403,"message":"Required 'compute.instances.list' permission for 'projects/p'"}}`, "permission_denied"},
+		{403, `{"error":{"code":403,"message":"Request had insufficient authentication scopes."}}`, "scope_missing"},
+		{400, `{"error":{"code":400,"message":"Billing account for project '123' is not found. Billing must be enabled for activation of service(s) 'compute.googleapis.com' to proceed."}}`, "billing_disabled"},
+		{401, `{"error":{"code":401,"message":"Request had invalid authentication credentials."}}`, "disconnected"},
+		{404, `{"error":{"code":404,"message":"The resource 'projects/billing-x' was not found"}}`, ""},
+	} {
+		f := &fakeGoogle{states: map[string]string{}, refuse: c.status, refusal: c.body}
+		p, _ := attachedProvider(t, f)
+		_, err := p.List()
+		if err == nil || GoogleRefusalCode(err.Error()) != c.want {
+			t.Errorf("%d %s: %v is %q, want %q", c.status, c.body, err, GoogleRefusalCode(fmt.Sprint(err)), c.want)
+		}
+	}
+	if GoogleRefusalCode("It can't get a token: oauth2.googleapis.com answered invalid_grant: Invalid JWT Signature.") != "disconnected" {
+		t.Error("a refused key is not disconnected")
+	}
+}
+
+func TestAKeyNamesItsAccount(t *testing.T) {
+	if GoogleKeyAccount(`{"type":"service_account","client_email":"walker@p.iam.gserviceaccount.com"}`) != "walker@p.iam.gserviceaccount.com" ||
+		GoogleKeyAccount("not a key") != "" {
+		t.Error("the key's account")
+	}
 }

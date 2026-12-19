@@ -239,6 +239,7 @@ const CapProvidersAws1 = "providers.aws/1"
 const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry10 = "providers.carry/10"
 const CapProvidersCarry11 = "providers.carry/11"
+const CapProvidersCarry12 = "providers.carry/12"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
@@ -249,6 +250,7 @@ const CapProvidersCarry8 = "providers.carry/8"
 const CapProvidersCarry9 = "providers.carry/9"
 const CapProvidersCoder1 = "providers.coder/1"
 const CapProvidersCoder2 = "providers.coder/2"
+const CapProvidersGoogle1 = "providers.google/1"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersOauth2 = "providers.oauth/2"
 const CapProvidersProjects1 = "providers.projects/1"
@@ -1365,6 +1367,7 @@ var DeclaredCapabilities = map[string][]string{
 		"machines.setup-step-retry/1",
 		"machine-images/1",
 		"providers.projects/1",
+		"providers.google/1",
 		"machine.setup-attempt/1",
 		"attention/1",
 		"folders.send-seed/1",
@@ -1403,6 +1406,7 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/7",
 		"providers.carry/9",
 		"providers.carry/3",
+		"providers.carry/12",
 		"providers.carry/4",
 		"providers.carry/2",
 		"project.scope/1",

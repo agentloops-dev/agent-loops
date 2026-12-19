@@ -538,8 +538,9 @@ wait
 `
 
 // gcpComputeAPI is Compute Engine VMs with a label, in one project and zone, through the
-// Compute Engine API with a service account's key in GOOGLE_SERVICE_ACCOUNT_KEY (#1346):
-// nothing to install. Each is reached by plain ssh to its external address. New Machine…
+// Compute Engine API with a service account's key in GOOGLE_SERVICE_ACCOUNT_KEY (#1346), or
+// with credential "attached" (#9932), the service account attached to the Compute Engine VM
+// that carries it, through its metadata server, with no secret: nothing to install. Each is reached by plain ssh to its external address. New Machine…
 // makes a VM with the label whose startup script installs Agents once, reachable as agents
 // with the keys in sshKeys (public key lines); Delete deletes it.
 // Only labelled VMs are listed, so a VM without the label is never started, stopped or
@@ -569,7 +570,10 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 		user = "agents"
 	}
 	tunnel, _ := o["tunnel"].(bool)
-	auth := &GoogleAuth{Scope: "https://www.googleapis.com/auth/compute"}
+	auth, err := gcpAuth(o)
+	if err != nil {
+		return Config{}, err
+	}
 	instances := base + "/compute/v1/projects/" + project + "/zones/" + zone + "/instances"
 	metadata := []any{map[string]any{"key": "startup-script", "value": gcpStartup}}
 	if keys := strings_(o["sshKeys"]); len(keys) > 0 {
@@ -606,4 +610,37 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 			"diskSizeGb": text("Disk (GB)", "20", "The boot disk's size."),
 		}},
 	}), nil
+}
+
+// GCPCredentialAttached is the gcp-compute-api preset's credential for the identity attached
+// to the Compute Engine VM that carries it (#9932).
+const GCPCredentialAttached = "attached"
+
+// gcpAuth is how the gcp-compute-api preset signs in (#9932): with the key, or as the VM's
+// attached service account. The attached account's token goes to Google only: an api given
+// for a test needs a metadata server given too.
+func gcpAuth(o map[string]any) (*GoogleAuth, error) {
+	auth := &GoogleAuth{Scope: googleComputeScope}
+	credential, _ := o["credential"].(string)
+	switch credential {
+	case "", "serviceAccountKey":
+		return auth, nil
+	case GCPCredentialAttached:
+	default:
+		return nil, ConfigError("the gcp-compute-api preset's credential is serviceAccountKey or attached")
+	}
+	auth.Attached = true
+	metadata := nonEmpty(o["metadata"])
+	if metadata == nil {
+		if o["api"] != nil {
+			return nil, ConfigError("the gcp-compute-api preset's api needs a metadata address too with credential attached: this machine's Google token goes only to Google")
+		}
+		return auth, nil
+	}
+	parsed, err := url.Parse(*metadata)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return nil, ConfigError("the gcp-compute-api preset's metadata must be a web address, http://…")
+	}
+	auth.Metadata = strings.TrimRight(*metadata, "/")
+	return auth, nil
 }
