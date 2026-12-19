@@ -77,8 +77,10 @@ type botStart struct {
 func (s *Service) botNamed(runsOn []string) string {
 	for _, label := range runsOn {
 		label = strings.ToLower(strings.TrimSpace(label))
-		for _, p := range s.records.People() {
-			if p.IsBot() && !p.IsRemoved() && strings.ToLower(p.Name) == label {
+		people := s.records.People()
+		for i := range people {
+			p := &people[i]
+			if p.IsBot() && !p.IsRemoved() && strings.EqualFold(p.Name, label) {
 				return p.ID
 			}
 		}
@@ -91,7 +93,7 @@ func (s *Service) botNamed(runsOn []string) string {
 // machine hears from a server or a schedule: the event is cut to a server event's details,
 // its sender is the person the control plane's own links name, and the trigger is the one
 // its event or due time names (teamTriggerChecked).
-func (s *Service) teamTrigger(ctx context.Context, host string, t wire.TeamTrigger, now time.Time) (wire.TeamTriggerSent, error) {
+func (s *Service) teamTrigger(ctx context.Context, host string, t wire.TeamTrigger, now time.Time) (wire.TeamTriggerSent, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	bot := s.botNamed(t.RunsOn)
 	if bot == "" {
 		return wire.TeamTriggerSent{Taken: false}, nil
@@ -100,18 +102,18 @@ func (s *Service) teamTrigger(ctx context.Context, host string, t wire.TeamTrigg
 	if p := s.records.Person(bot); sender != bot && !s.inGroup(sender, p.Group) && !s.isAdmin(sender) {
 		return wire.TeamTriggerSent{}, fail(notPermitted, "Only %s's group may send it a trigger.", p.Name)
 	}
-	t, err := s.teamTriggerChecked(ctx, t, now)
+	t, err := s.teamTriggerChecked(ctx, &t, now)
 	if err != nil {
 		return wire.TeamTriggerSent{}, err
 	}
 	if t.DueAt != nil {
 		t.Dispatch = new(records.NewUUID())
-		won, err := s.updateScheduleDispatch(ctx, bot, "", t, true, now)
+		won, err := s.updateScheduleDispatch(ctx, bot, "", &t, true, now)
 		if err != nil {
 			return wire.TeamTriggerSent{}, err
 		}
 		if won {
-			safe.Go("team schedule", func() { s.sendTrigger(bot, t) })
+			safe.Go("team schedule", func() { s.sendTrigger(bot, &t) })
 		}
 		return wire.TeamTriggerSent{Taken: true}, nil
 	}
@@ -121,7 +123,7 @@ func (s *Service) teamTrigger(ctx context.Context, host string, t wire.TeamTrigg
 		return wire.TeamTriggerSent{}, err
 	}
 	if claimed.Won {
-		safe.Go("team trigger", func() { s.sendTrigger(bot, t) })
+		safe.Go("team trigger", func() { s.sendTrigger(bot, &t) })
 	}
 	return wire.TeamTriggerSent{Taken: true}, nil
 }
@@ -140,7 +142,7 @@ var serverEventKeys = []string{"server", "event", "subscription", "mcp_event_id"
 
 // teamTriggerChecked is a sent trigger as the control plane sends it on: a schedule's due
 // time, or a server's event, and the trigger id they make. Anything else is refused.
-func (s *Service) teamTriggerChecked(ctx context.Context, t wire.TeamTrigger, now time.Time) (wire.TeamTrigger, error) {
+func (s *Service) teamTriggerChecked(ctx context.Context, t *wire.TeamTrigger, now time.Time) (wire.TeamTrigger, error) {
 	out := wire.TeamTrigger{Workflow: t.Workflow, RunsOn: t.RunsOn}
 	switch {
 	case t.DueAt != nil && t.Event == nil:
@@ -150,7 +152,7 @@ func (s *Service) teamTriggerChecked(ctx context.Context, t wire.TeamTrigger, no
 		}
 		out.DueAt, out.Trigger = t.DueAt, wire.ScheduleTriggerID(due)
 	case t.Event != nil && t.DueAt == nil:
-		e, err := s.serverEventChecked(ctx, *t.Event)
+		e, err := s.serverEventChecked(ctx, t.Event)
 		if err != nil {
 			return out, err
 		}
@@ -166,7 +168,7 @@ func (s *Service) teamTriggerChecked(ctx context.Context, t wire.TeamTrigger, no
 
 // serverEventChecked is a server's event made again from its details: its name, server, id
 // and what the server said, with the sender the control plane's own links name.
-func (s *Service) serverEventChecked(ctx context.Context, in wire.Event) (wire.Event, error) {
+func (s *Service) serverEventChecked(ctx context.Context, in *wire.Event) (wire.Event, error) {
 	d := in.Details
 	if d["server"] == "" || d["mcp_event_id"] == "" || d["subscription"] == "" || d["event"] != in.Name || in.Name == "" {
 		return wire.Event{}, fail(invalidParams, "Only a server's event may be sent.")
@@ -206,7 +208,7 @@ func (s *Service) serverEventChecked(ctx context.Context, in wire.Event) (wire.E
 // keepEnvelope keeps a server's event's envelope (#4728) as the machine that heard it sent
 // it: its id, type, provider, topic, subject, source, time, producer and data. A type that is
 // not the event's name, or a subject that is not a ref, is dropped with the rest of it.
-func keepEnvelope(out *wire.Event, in wire.Event) {
+func keepEnvelope(out *wire.Event, in *wire.Event) {
 	if in.ID == nil || in.Type == nil || *in.Type != in.Name || in.Subject != nil && in.Subject.Check() != nil {
 		return
 	}
@@ -218,7 +220,7 @@ func keepEnvelope(out *wire.Event, in wire.Event) {
 // one takes it. True when one did. A trigger every machine said no to, and none waits for,
 // is unclaimed, so the same trigger sent again is not refused; one a machine did not answer
 // may have run there, and stays claimed.
-func (s *Service) sendTrigger(bot string, t wire.TeamTrigger) bool {
+func (s *Service) sendTrigger(bot string, t *wire.TeamTrigger) bool {
 	allSaidNo := true
 	for _, host := range s.botMachinesHere(bot) {
 		ran, answered := s.fireOn(host, t)
@@ -239,7 +241,7 @@ func (s *Service) sendTrigger(bot string, t wire.TeamTrigger) bool {
 }
 
 // unclaim takes back the claim of a trigger no machine ran.
-func (s *Service) unclaim(bot string, t wire.TeamTrigger) {
+func (s *Service) unclaim(bot string, t *wire.TeamTrigger) {
 	if t.Dispatch != nil {
 		_, _ = s.updateScheduleDispatch(context.Background(), bot, "", t, false, time.Now())
 		return
@@ -250,7 +252,7 @@ func (s *Service) unclaim(bot string, t wire.TeamTrigger) {
 // startFor keeps a trigger no machine took and starts one of the bot's machines for it,
 // or joins the start under way: true when it is kept. One that cannot be kept is said and
 // dropped.
-func (s *Service) startFor(bot string, t wire.TeamTrigger, now time.Time) bool {
+func (s *Service) startFor(bot string, t *wire.TeamTrigger, now time.Time) bool {
 	name := s.personName(bot)
 	s.starts.mu.Lock()
 	if s.starts.byBot == nil {
@@ -268,7 +270,7 @@ func (s *Service) startFor(bot string, t wire.TeamTrigger, now time.Time) bool {
 			s.log(fmt.Sprintf("%s for %s is dropped: %d triggers already wait for %s's machine", t.Workflow, t.Trigger, waitingMost, name))
 			return false
 		}
-		under.waiting = append(under.waiting, t)
+		under.waiting = append(under.waiting, *t)
 		s.starts.mu.Unlock()
 		return true
 	}
@@ -280,12 +282,12 @@ func (s *Service) startFor(bot string, t wire.TeamTrigger, now time.Time) bool {
 	host := s.stoppedMachineOf(bot)
 	start := &botStart{host: host, at: now}
 	if host != "" {
-		start.waiting = []wire.TeamTrigger{t}
+		start.waiting = []wire.TeamTrigger{*t}
 	}
 	s.starts.byBot[bot] = start
 	s.starts.mu.Unlock()
 	for _, d := range dropped {
-		s.unclaim(bot, d)
+		s.unclaim(bot, &d)
 	}
 	if host == "" {
 		s.log(fmt.Sprintf("no machine of %s is here to take %s for %s, and none can be started", name, t.Workflow, t.Trigger))
@@ -304,7 +306,9 @@ func (s *Service) stoppedMachineOf(bot string) string {
 		return ""
 	}
 	var ok []string
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if s.ownerOf(h.ID) == bot && starter.MayStartFor(bot, h.ID) {
 			ok = append(ok, h.ID)
 		}
@@ -337,7 +341,7 @@ func (s *Service) botMachineJoined(host string) {
 	}
 	s.starts.mu.Unlock()
 	for _, t := range waiting {
-		s.sendTrigger(bot, t)
+		s.sendTrigger(bot, &t)
 	}
 }
 
@@ -355,7 +359,7 @@ func (s *Service) botMachinesHere(bot string) []string {
 
 // fireOn is workflows/fire to one machine: whether it took the trigger, and whether it
 // answered at all.
-func (s *Service) fireOn(host string, t wire.TeamTrigger) (ran, answered bool) {
+func (s *Service) fireOn(host string, t *wire.TeamTrigger) (ran, answered bool) {
 	if t.DueAt != nil {
 		ready, err := s.readyForSchedule(context.Background(), host)
 		if err != nil || !ready {
@@ -368,7 +372,7 @@ func (s *Service) fireOn(host string, t wire.TeamTrigger) (ran, answered bool) {
 			}
 		}
 	}
-	answer := s.router.Ask(host, wire.CallWorkflowsFire.Name, t, fireTimeout)
+	answer := s.router.Ask(host, wire.CallWorkflowsFire.Name, *t, fireTimeout)
 	if answer == nil || len(answer.Error) > 0 {
 		return false, false
 	}

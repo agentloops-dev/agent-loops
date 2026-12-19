@@ -306,7 +306,7 @@ func addChildNotice(a *wire.Agent, oldLead wire.UUID, hadOld bool, newLead wire.
 	} else {
 		notice.Change, notice.About = wire.ParentNoticeChangeNoParent, was
 	}
-	pushNotice(n, notice)
+	pushNotice(n, &notice)
 }
 
 // addLeadNotice keeps a lead's notice about one child: the latest change wins, and a joined
@@ -324,12 +324,12 @@ func addLeadNotice(a *wire.Agent, child wire.UUID, change wire.ParentNoticeChang
 		}
 		break
 	}
-	pushNotice(n, wire.ParentNotice{ID: store.NewUUID(), About: child, Change: change, At: t})
+	pushNotice(n, &wire.ParentNotice{ID: store.NewUUID(), About: child, Change: change, At: t})
 }
 
 // pushNotice adds one, dropping the oldest past parentNoticesMost as "and N more".
-func pushNotice(n *wire.ParentNotices, p wire.ParentNotice) {
-	n.Pending = append(n.Pending, p)
+func pushNotice(n *wire.ParentNotices, p *wire.ParentNotice) {
+	n.Pending = append(n.Pending, *p)
 	if over := len(n.Pending) - parentNoticesMost; over > 0 {
 		n.Pending = append([]wire.ParentNotice{}, n.Pending[over:]...)
 		more := int64(over)
@@ -387,19 +387,22 @@ func (d *Daemon) clearSentNotices(id, turnEntry wire.UUID) {
 // host cut off. When a runtime entry follows the turn's prompt, the runtime had them and
 // they are cleared; else they go with the next turn, said again.
 func (d *Daemon) recoverNotices() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for j := range list {
+		a := &list[j]
 		if a.ParentNotices == nil || a.ParentNotices.SentWith == nil {
 			continue
 		}
 		turn := *a.ParentNotices.SentWith
 		entries, _, _ := d.Store.Transcript(a.ID, 0)
 		found, answered := false, false
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			if e.ID == turn {
 				found = true
 				continue
 			}
-			if found && runtimeEntry(e.Kind) {
+			if found && runtimeEntry(&e.Kind) {
 				answered = true
 				break
 			}
@@ -424,7 +427,7 @@ func (d *Daemon) recoverNotices() {
 }
 
 // runtimeEntry is whether an entry is the runtime's own answer to a prompt.
-func runtimeEntry(k wire.TranscriptEntryKind) bool {
+func runtimeEntry(k *wire.TranscriptEntryKind) bool {
 	return k.AgentMessage != nil || k.AgentThought != nil || k.ToolCall != nil || k.ToolCallUpdate != nil ||
 		k.PlanUpdated != nil || k.PermissionAsked != nil || k.ElicitationAsked != nil || k.UsageRecorded != nil
 }
@@ -433,7 +436,7 @@ func runtimeEntry(k wire.TranscriptEntryKind) bool {
 func (d *Daemon) noticeText(to wire.UUID, notices []wire.ParentNotice, more int64) string {
 	var lines []string
 	for _, n := range notices {
-		if line := d.noticeLine(to, n); line != "" {
+		if line := d.noticeLine(to, &n); line != "" {
 			if n.Again != nil && *n.Again {
 				line += " (Said again after a restart.)"
 			}
@@ -472,7 +475,7 @@ func (d *Daemon) titleOf(id wire.UUID) string {
 	return agentName(t)
 }
 
-func (d *Daemon) noticeLine(to wire.UUID, n wire.ParentNotice) string {
+func (d *Daemon) noticeLine(to wire.UUID, n *wire.ParentNotice) string {
 	switch n.Change {
 	case wire.ParentNoticeChangeReplaced:
 		return replacementNotice(n.About, n.ID, deref(n.RuntimeID))

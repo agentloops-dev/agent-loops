@@ -196,7 +196,7 @@ func (d *Daemon) registerAgentCalls() {
 	})
 
 	On(d, wire.CallAgentsList, func(ctx context.Context, c *Client, r wire.ListRequest) ([]wire.Agent, error) {
-		return d.agentsList(r)
+		return d.agentsList(&r)
 	})
 	On(d, wire.CallAgentsStart, func(ctx context.Context, c *Client, r wire.StartRequest) (wire.UUID, error) {
 		// An agent on another machine asked for it (#2887): its labels are an agent's, and
@@ -210,7 +210,7 @@ func (d *Daemon) registerAgentCalls() {
 			}
 			return id, err
 		}
-		return d.startAs(r, c.actor())
+		return d.startAs(&r, c.actor())
 	})
 	On(d, wire.CallAgentsStartAutopilotLead, func(_ context.Context, _ *Client, r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) {
 		return d.receiveAutopilotLead(r)
@@ -427,7 +427,8 @@ func summary(folder string, records map[string]wire.Folder, agents []wire.Agent,
 		if archived.Count > 0 {
 			p.AddedAt = archived.FirstCreatedAt
 		}
-		for i, a := range agents {
+		for i := range agents {
+			a := &agents[i]
 			if i == 0 && archived.Count == 0 || a.CreatedAt < p.AddedAt {
 				p.AddedAt = a.CreatedAt
 			}
@@ -445,7 +446,7 @@ func summary(folder string, records map[string]wire.Folder, agents []wire.Agent,
 	for cur, v := range archived.CostToDate {
 		cost[cur] += v
 	}
-	for _, a := range agents {
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.LastActivityAt > newest {
 			newest = a.LastActivityAt
 		}
@@ -510,7 +511,9 @@ func (d *Daemon) addFolderOf(folder wire.URL, project bool, pick string) (wire.F
 		d.ensureProject(path)
 	}
 	d.sendJoinedSoon()
-	for _, s := range d.folders(true) {
+	items := d.folders(true)
+	for i := range items {
+		s := &items[i]
 		if store.FolderPath(s.Folder.Folder) == path {
 			tellFolderChanged(d, s)
 			// A pins.json already in the folder is said now (#1622): a client reads pins/list only
@@ -519,7 +522,7 @@ func (d *Daemon) addFolderOf(folder wire.URL, project bool, pick string) (wire.F
 				BroadcastIn(d, projectOfFolder(path), wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
 					Sessions: pp.Sessions, Workflows: pp.Workflows})
 			}
-			return s, nil
+			return *s, nil
 		}
 	}
 	return wire.FolderSummary{}, &Error{Code: CodeNoSuchFolder, Message: path + " could not be added."}
@@ -650,11 +653,11 @@ func archivedOrder(a *wire.Agent) wire.Date {
 
 // agentsList is agents/list: a point the store cannot vouch for is refused (#4785), and the
 // client asks for the whole list.
-func (d *Daemon) agentsList(r wire.ListRequest) ([]wire.Agent, error) {
+func (d *Daemon) agentsList(r *wire.ListRequest) ([]wire.Agent, error) {
 	if r.ChangedSince != nil && !d.Store.Vouches(*r.ChangedSince) {
 		return nil, &Error{Code: wire.FailureRevisionGone, Message: "This host cannot say what changed since then. Ask for the whole list."}
 	}
-	return d.listAgents(r), nil
+	return d.listAgents(*r), nil
 }
 
 // listAgents is agents/list: newest activity first, a page after a cursor. An archived-only
@@ -687,19 +690,19 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 	read := 0
 	issue := d.issueSearchOf(query)
 	projects := projectsOfFolders{}
-	agents := d.listAgentsRecords(r)
-	for _, a := range agents {
-		if !listAgentsKeeps(&a, r, after, projects) {
+	agents := d.listAgentsRecords(&r)
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
+		if !listAgentsKeeps(&a, &r, after, projects) {
 			continue
 		}
 		// A search (#165) asks for the sessions it matches; what was said is read for the
 		// most recently active saidSessions only (#1585).
 		if issue != nil {
-			if !issue.matches(a) {
+			if !issue.matches(&a) {
 				continue
 			}
 		} else if query != "" {
-			if read++; read > saidSessions && !d.titleMatches(a, query) || read <= saidSessions && !d.queryMatches(a, query) {
+			if read++; read > saidSessions && !d.titleMatches(&a, query) || read <= saidSessions && !d.queryMatches(&a, query) {
 				continue
 			}
 		}
@@ -713,7 +716,7 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 
 // listAgentsRecords is the records agents/list reads, archived-only ones newest archived
 // first.
-func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
+func (d *Daemon) listAgentsRecords(r *wire.ListRequest) []wire.Agent {
 	var agents []wire.Agent
 	switch {
 	// Only what changed since (#4785), every one and archived ones too, whatever the list
@@ -739,7 +742,9 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 	}
 	if !r.ArchivedOnly && r.ChangedSince == nil {
 		changed := false
-		for _, pending := range d.admissionPendingStarts() {
+		items := d.admissionPendingStarts()
+		for i := range items {
+			pending := &items[i]
 			if d.Store.Agent(pending.ID) == nil {
 				agents = append(agents, pending.compatibilityRow())
 				changed = true
@@ -762,7 +767,7 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 
 // listAgentsKeeps is whether agents/list keeps a by the request's archived, folder, workflow
 // and project, and is after the page's cursor. The search is not checked here.
-func listAgentsKeeps(a *wire.Agent, r wire.ListRequest, after *wire.ListCursor, projects projectsOfFolders) bool {
+func listAgentsKeeps(a *wire.Agent, r *wire.ListRequest, after *wire.ListCursor, projects projectsOfFolders) bool {
 	archived := a.State == wire.AgentStateArchived
 	if r.ChangedSince == nil && (archived && !r.IncludeArchived && !r.ArchivedOnly || r.ArchivedOnly && !archived) {
 		return false

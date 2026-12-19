@@ -59,7 +59,7 @@ func onMergedBranch(a *wire.Agent) bool {
 func (d *Daemon) mergeArchiveFolders() []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !onMergedBranch(&a) {
 			continue
 		}
@@ -92,7 +92,7 @@ func (d *Daemon) addMergeArchives(wanted map[string]*mcpSubscription, servers fu
 			if f.problem != "" {
 				continue
 			}
-			for _, def := range d.mcpEventListing(f.server).events {
+			for _, def := range d.mcpEventListing(&f.server).events {
 				if def.Name != mergedEventName || !def.offersPoll() {
 					continue
 				}
@@ -135,7 +135,7 @@ func (d *Daemon) archiveMergedSessions(e wire.Event) {
 	if !d.archivesWhenMerged(folder) {
 		return
 	}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if onMergedBranch(&a) && *a.Worktree.Branch == p.PR.Branch && folderPath(&a) == folder {
 			d.settleMerged(a, p.PR.Number)
 		}

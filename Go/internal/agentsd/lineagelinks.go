@@ -696,16 +696,16 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) {
 		was = *before
 	}
 	added, removed := sessionLabelChanges(was.Labels, a.Labels)
-	refsChanged := refRevision(a) != refRevision(was)
+	refsChanged := refRevision(&a) != refRevision(&was)
 	if refsChanged || was.State != a.State && (was.State == wire.AgentStateArchived || a.State == wire.AgentStateArchived) {
 		d.reconcileRefLinks(a)
 	}
 	// The ref projection owns links for exact compatibility labels.
 	added = slices.DeleteFunc(added, func(label wire.SessionLabel) bool {
-		return mappedRefLabel(a, label.Value) || a.RefsRevision != nil && refLabel(label.Value)
+		return mappedRefLabel(&a, label.Value) || a.RefsRevision != nil && refLabel(label.Value)
 	})
 	removed = slices.DeleteFunc(removed, func(label string) bool {
-		return mappedRefLabel(was, label) || slices.ContainsFunc(was.UnresolvedRefs, func(ref wire.UnresolvedSessionRef) bool {
+		return mappedRefLabel(&was, label) || slices.ContainsFunc(was.UnresolvedRefs, func(ref wire.UnresolvedSessionRef) bool {
 			return labelKey(ref.Label) == labelKey(label)
 		}) || slices.ContainsFunc(a.RemovedWorkRefs, func(ref wire.SessionWorkRef) bool {
 			return ref.LegacyLabel != nil && labelKey(*ref.LegacyLabel) == labelKey(label)
@@ -838,7 +838,7 @@ type prEventPayload struct {
 }
 
 // eventPRURL returns the PR that an active PR or checks event concerns.
-func eventPRURL(e wire.Event) string {
+func eventPRURL(e *wire.Event) string {
 	if e.Name == "pr.merged" || e.Name == "pr.closed" ||
 		!strings.HasPrefix(e.Name, "pr.") && !strings.HasPrefix(e.Name, "checks.") {
 		return ""
@@ -866,7 +866,7 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 		d.kickCITimings()
 	case "deploy.waiting", "deploy.started", "deploy.succeeded", "deploy.failed":
 		// deploy.waiting makes a node only when it carries its deploy (#5246).
-		d.lineageDeployEvent(e)
+		d.lineageDeployEvent(&e)
 		return
 	case "health.issue_new", "health.issue_regressed":
 		d.lineageHealthEvent(e)
@@ -875,7 +875,7 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 		d.lineageIncidentEvent(e)
 		return
 	case "review.requested", "pr.reviewed", "pr.commented":
-		d.lineageApprovalEvent(e)
+		d.lineageApprovalEvent(&e)
 		return
 	}
 	switch e.Name {
@@ -931,12 +931,12 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 			return
 		}
 		d.endLinks(pr, func(l wire.LineageLink) bool {
-			return d.endsWithPR(l, pr, e.Name == "pr.closed")
+			return d.endsWithPR(&l, pr, e.Name == "pr.closed")
 		})
 	})
 }
 
-func (d *Daemon) endsWithPR(link wire.LineageLink, pr wire.LineageNode, closed bool) bool {
+func (d *Daemon) endsWithPR(link *wire.LineageLink, pr wire.LineageNode, closed bool) bool {
 	if closed && link.From == pr && link.Rel == lineage.RelFixes {
 		return true
 	}
@@ -955,7 +955,9 @@ func (d *Daemon) endsWithPR(link wire.LineageLink, pr wire.LineageNode, closed b
 // prBranchSessions gives the sessions, not helpers, whose worktree is on branch.
 func (d *Daemon) prBranchSessions(branch string) []wire.UUID {
 	var sessions []wire.UUID
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.Worktree != nil && a.Worktree.Branch != nil && *a.Worktree.Branch == branch && a.Purpose == nil {
 			sessions = append(sessions, a.ID)
 		}

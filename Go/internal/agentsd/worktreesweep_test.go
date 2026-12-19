@@ -218,7 +218,7 @@ func TestAnAgentUnarchivedBeforeTheSweepKeepsItsWorktree(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	dir := repo(t)
 	a, root := laneWorktree(t, d, dir, "back")
-	if _, kept := d.sweepWorktree(a, sweepArchived); kept != "no longer archived" || !isDir(root) {
+	if _, kept := d.sweepWorktree(&a, sweepArchived); kept != "no longer archived" || !isDir(root) {
 		t.Fatal(kept)
 	}
 }

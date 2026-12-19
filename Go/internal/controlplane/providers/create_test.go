@@ -79,6 +79,7 @@ func checkCreateRetry(t *testing.T, known bool, wantMakes, wantLists int) {
 			if report.NextAttemptAt != nil || due == nil || time.Since(due.Time()).Abs() > time.Microsecond {
 				t.Fatalf("resumed at %v after scheduled retry %v, report: %+v", time.Now(), due, report)
 			}
+		case wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone, wire.MachineSetupStateFailed:
 		}
 		say(host, report)
 	}

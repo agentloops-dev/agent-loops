@@ -22,7 +22,8 @@ func approveAll(t *testing.T, c *conn, folder wire.URL) {
 	t.Helper()
 	var list []wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 90, "workflows/list", map[string]any{"folder": folder}), &list)
-	for i, s := range list {
+	for i := range list {
+		s := &list[i]
 		if s.AwaitingApproval != nil {
 			c.call(t, 91+i, "workflows/approve", map[string]any{"folder": folder, "workflowID": s.Workflow.WorkflowID, "digest": s.AwaitingApproval.Digest})
 		}
@@ -216,7 +217,7 @@ func TestRunEndingBeforeAgentAttachmentReleasesRun(t *testing.T) {
 	if !d.runningOf(dir, "early") {
 		t.Fatal("the setup did not leave an unattached run")
 	}
-	d.attachRunAgent(fireRequest{folder: dir, id: "early", byHand: true}, run, w, agent.ID)
+	d.attachRunAgent(&fireRequest{folder: dir, id: "early", byHand: true}, &run, w, agent.ID)
 	if d.runningOf(dir, "early") {
 		t.Fatal("the completed agent left its run in flight")
 	}

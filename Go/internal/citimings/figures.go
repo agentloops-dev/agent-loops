@@ -23,16 +23,16 @@ type Shape struct {
 }
 
 // done is a job that ran: started, ended, and not skipped.
-func (j Job) done() bool {
+func (j *Job) done() bool {
 	return j.Conclusion != "skipped" && j.Ended > j.Started && j.Started >= 0
 }
 
 // RunTime is a job's start to its end; RunnerWait its made time to its start.
-func (j Job) RunTime() float64    { return j.Ended - j.Started }
-func (j Job) RunnerWait() float64 { return math.Max(0, j.Started-j.Made) }
+func (j *Job) RunTime() float64    { return j.Ended - j.Started }
+func (j *Job) RunnerWait() float64 { return math.Max(0, j.Started-j.Made) }
 
 // Shape is the run's time figures; not ok when no job ran.
-func (r Run) Shape() (Shape, bool) {
+func (r *Run) Shape() (Shape, bool) {
 	type span struct{ a, b float64 }
 	var spans []span
 	firstMade, end := math.Inf(1), 0.0
@@ -64,13 +64,13 @@ func (r Run) Shape() (Shape, bool) {
 }
 
 // Turn is the run's wait for its turn: its made time to its first job's made time.
-func (r Run) Turn() float64 {
+func (r *Run) Turn() float64 {
 	s, _ := r.Shape()
 	return s.Turn
 }
 
 // Job is the run's job of that name, the last of them when it has several.
-func (r Run) Job(name string) (Job, bool) {
+func (r *Run) Job(name string) (Job, bool) {
 	for i := len(r.Jobs) - 1; i >= 0; i-- {
 		if r.Jobs[i].Name == name {
 			return r.Jobs[i], true
@@ -87,7 +87,7 @@ type Filter struct {
 }
 
 // Match says whether r is one of f's runs, its job aside.
-func (f Filter) Match(r Run) bool {
+func (f Filter) Match(r *Run) bool {
 	if f.Workflow != "" && r.Workflow != f.Workflow {
 		return false
 	}
@@ -102,7 +102,7 @@ func (f Filter) Match(r Run) bool {
 
 // shapeOf is r's time figures under f: the whole run's, or its job's when f names one. Not ok
 // when r did not pass (or its job did not), or did not run it.
-func (f Filter) shapeOf(r Run) (Shape, bool) {
+func (f Filter) shapeOf(r *Run) (Shape, bool) {
 	whole, ok := r.Shape()
 	if !ok || r.Conclusion != "success" {
 		return Shape{}, false
@@ -158,7 +158,7 @@ type values struct {
 	toGreen, run, runner, turn []float64
 }
 
-func (v *values) add(f Filter, r Run) {
+func (v *values) add(f Filter, r *Run) {
 	if f.Job != "" {
 		if _, ok := r.Job(f.Job); !ok {
 			return
@@ -178,7 +178,7 @@ func (v *values) add(f Filter, r Run) {
 	v.runner, v.turn = append(v.runner, s.Runner), append(v.turn, s.Turn)
 }
 
-func (v values) figures() Figures {
+func (v *values) figures() Figures {
 	return Figures{Runs: v.runs, Green: v.green, Reruns: v.reruns, ToGreen: StatOf(v.toGreen), Run: StatOf(v.run),
 		Runner: StatOf(v.runner), Turn: StatOf(v.turn)}
 }
@@ -188,7 +188,8 @@ func Trend(runs []Run, f Filter, loc *time.Location) (Figures, []Day) {
 	var all values
 	byDay := map[string]*values{}
 	var days []string
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if !f.Match(r) {
 			continue
 		}
@@ -219,7 +220,8 @@ func Names(runs []Run) (workflows, jobs, branches []string) {
 			*list = append(*list, name)
 		}
 	}
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		add(&workflows, "w", r.Workflow)
 		add(&branches, "b", r.Branch)
 		for _, j := range r.Jobs {
@@ -244,13 +246,14 @@ type RunnerWait struct {
 func LongestRunnerWait(runs []Run, f Filter) (RunnerWait, bool) {
 	var best RunnerWait
 	found := false
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if !f.Match(r) || r.Attempt > 1 || r.Conclusion != "success" {
 			continue
 		}
 		for _, j := range r.Jobs {
 			if j.done() && (f.Job == "" || j.Name == f.Job) && (!found || j.RunnerWait() > best.Wait) {
-				best, found = RunnerWait{Run: r, Job: j.Name, Wait: j.RunnerWait(), Ran: j.RunTime()}, true
+				best, found = RunnerWait{Run: *r, Job: j.Name, Wait: j.RunnerWait(), Ran: j.RunTime()}, true
 			}
 		}
 	}
@@ -259,7 +262,7 @@ func LongestRunnerWait(runs []Run, f Filter) (RunnerWait, bool) {
 
 // Before is the run to compare r with (board 3): the newest first attempt of the same workflow
 // made before r on r's branch that passed, or on the default branch when its branch has none.
-func Before(runs []Run, r Run) (Run, bool) {
+func Before(runs []Run, r *Run) (Run, bool) {
 	var onBranch, onDefault *Run
 	for i := range runs {
 		k := &runs[i]

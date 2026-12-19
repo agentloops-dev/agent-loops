@@ -37,7 +37,7 @@ func (d *Daemon) answerHeldWaits() {
 // goes on alone, and fills the listing cache for the next call.
 func (d *Daemon) checkEventWaitServersWithin(limit time.Duration, serverNames []string, req eventWaitRequest, folder string, appTaken map[string]bool) (mcpWaitCheck, string, error) {
 	if len(serverNames) == 0 {
-		return d.checkEventWaitServers(serverNames, req, folder, appTaken)
+		return d.checkEventWaitServers(serverNames, &req, folder, appTaken)
 	}
 	type checked struct {
 		servers mcpWaitCheck
@@ -47,7 +47,7 @@ func (d *Daemon) checkEventWaitServersWithin(limit time.Duration, serverNames []
 	done := make(chan checked, 1)
 	// Counted, so Shutdown waits for it: stopping ends the connections it may wait on.
 	d.goJob("wait's servers", func() {
-		servers, warning, err := d.checkEventWaitServers(serverNames, req, folder, appTaken)
+		servers, warning, err := d.checkEventWaitServers(serverNames, &req, folder, appTaken)
 		done <- checked{servers, warning, err}
 	})
 	timer := time.NewTimer(limit)

@@ -27,12 +27,12 @@ func TestEachMergeRequestIsInTheFirstSectionThatFits(t *testing.T) {
 		{"a bot account's", mergeRequest{Author: user{ID: 6, Username: "renovate", Bot: true}}, "none", false, sectionTeam},
 		{"an outsider's", mergeRequest{Author: user{ID: 3, Username: "stranger"}}, "none", false, sectionOthers},
 	} {
-		if got := mrSection(c.mr, c.checks, "alex", c.team, nil); got != c.want {
+		if got := mrSection(&c.mr, c.checks, "alex", c.team, nil); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
 	// No viewer: nobody's is mine.
-	if got := mrSection(mergeRequest{}, "failing", "", false, nil); got != sectionOthers {
+	if got := mrSection(&mergeRequest{}, "failing", "", false, nil); got != sectionOthers {
 		t.Errorf("no viewer: %s", got)
 	}
 }
@@ -57,7 +57,7 @@ func TestEachIssueIsInTheFirstSectionThatFits(t *testing.T) {
 		{"a Developer's", issue("kim"), true, sectionTeam},
 		{"a Reporter's", issue("guest"), false, sectionOthers},
 	} {
-		if got := issueSection(c.issue, "alex", c.team, nil); got != c.want {
+		if got := issueSection(&c.issue, "alex", c.team, nil); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}

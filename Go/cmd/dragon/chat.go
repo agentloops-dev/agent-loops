@@ -58,9 +58,9 @@ var errNoTerminal = &exit{code: exitError, msg: `dragon needs a terminal to choo
 const pickerPrompt = "Resume a session by its number, or press Enter for a new one: "
 
 // chat is dragon, dragon "…", dragon -c and dragon -r (wireframes 1 to 3).
-func chat(ctx context.Context, o options, a chatArgs) error {
+func chat(ctx context.Context, o *options, a chatArgs) error {
 	showStatus(statusWriter(), "Connecting to the control plane…")
-	s, p, err := connect(ctx, &o)
+	s, p, err := connect(ctx, o)
 	clearStatus()
 	if err != nil {
 		return err
@@ -68,14 +68,14 @@ func chat(ctx context.Context, o options, a chatArgs) error {
 	l := newLink(s, o)
 	defer l.Close()
 	if p.folder == "" && a.resume == "" {
-		return notInFolder(p)
+		return notInFolder(&p)
 	}
 	t, restore, err := openTerminal()
 	if err != nil {
 		return err
 	}
 	defer restore()
-	err = runChat(ctx, l, p, o, a, t)
+	err = runChat(ctx, l, &p, o, a, t)
 	if t.raw {
 		_, _ = io.WriteString(t.out, "\x1b[?2004l")
 	}
@@ -118,7 +118,7 @@ func openTerminal() (terminal, func(), error) {
 		}
 	}()
 	t.keys = keys
-	_, _ = io.WriteString(os.Stdout, "\x1b[?2004h")
+	_, _ = os.Stdout.WriteString("\x1b[?2004h")
 	return t, func() { _ = term.Restore(int(os.Stdin.Fd()), old) }, nil
 }
 
@@ -147,8 +147,8 @@ type live struct {
 	settings    map[string]string
 }
 
-func runChat(ctx context.Context, c noter, p place, o options, a chatArgs, t terminal) error {
-	f := &live{c: c, p: p, o: o, t: t, sc: &screen{w: t.out, raw: t.raw, width: t.width}}
+func runChat(ctx context.Context, c noter, p *place, o *options, a chatArgs, t terminal) error {
+	f := &live{c: c, p: *p, o: *o, t: t, sc: &screen{w: t.out, raw: t.raw, width: t.width}}
 	if t.askTheme {
 		f.askTheme(ctx)
 	}
@@ -163,7 +163,7 @@ func runChat(ctx context.Context, c noter, p place, o options, a chatArgs, t ter
 	}
 	switch {
 	case target != nil:
-		if err := f.attach(ctx, *target, others); err != nil {
+		if err := f.attach(ctx, target, others); err != nil {
 			return err
 		}
 		// With no terminal to type in and nothing to send, an idle session has nothing more
@@ -182,7 +182,7 @@ func runChat(ctx context.Context, c noter, p place, o options, a chatArgs, t ter
 		}
 	case a.pick:
 	case t.keys == nil:
-		return &exit{code: exitError, msg: fmt.Sprintf("%s has no sessions yet, and there is nothing to send.\nStart one: dragon \"what this folder needs\"", p.folderName())}
+		return &exit{code: exitError, msg: p.folderName() + " has no sessions yet, and there is nothing to send.\nStart one: dragon \"what this folder needs\""}
 	default:
 		f.print(fmt.Sprintf("%s · %s · %s", f.t.st.bold(f.t.st.paint(roleBrand, "Dragon Rider")), p.folderName(), p.machineName()),
 			f.t.st.paint(roleQuiet, "No sessions here yet. Type what this one should do."), "")
@@ -220,7 +220,7 @@ func (f *live) pick(ctx context.Context, a chatArgs) (*wire.Agent, int, error) {
 	if a.text != "" && !a.cont {
 		return nil, 0, nil
 	}
-	list, more, err := listSessions(ctx, f.c, f.p, false)
+	list, more, err := listSessions(ctx, f.c, &f.p, false)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -234,7 +234,7 @@ func (f *live) pick(ctx context.Context, a chatArgs) (*wire.Agent, int, error) {
 }
 
 func (f *live) pickRecent(ctx context.Context) (*wire.Agent, int, error) {
-	list, err := recentSessions(ctx, f.c, f.p)
+	list, err := recentSessions(ctx, f.c, &f.p)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -243,7 +243,7 @@ func (f *live) pickRecent(ctx context.Context) (*wire.Agent, int, error) {
 		return nil, 0, nil
 	}
 	var b strings.Builder
-	printRecent(&b, f.t.st, f.p, list, time.Now())
+	printRecent(&b, f.t.st, &f.p, list, time.Now())
 	lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
 	f.sc.prefix = pickerPrompt
 	f.sc.input.set("")
@@ -261,7 +261,7 @@ func (f *live) pickRecent(ctx context.Context) (*wire.Agent, int, error) {
 			if !ok {
 				return nil, 0, errLeave
 			}
-			switch k.kind {
+			switch k.kind { //nolint:exhaustive // the other keys edit the number typed
 			case keyInterrupt, keyEOF:
 				return nil, 0, errLeave
 			case keyBackground:
@@ -346,20 +346,23 @@ func wholeID(want string) (wire.UUID, bool) {
 func match(list []wire.Agent, want string) (*wire.Agent, error) {
 	key := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(want, "s_"), "-", ""))
 	var hits []int
-	for i, a := range list {
+	for i := range list {
+		a := &list[i]
 		if key != "" && strings.HasPrefix(strings.ToLower(strings.ReplaceAll(string(a.ID), "-", "")), key) {
 			hits = append(hits, i)
 		}
 	}
 	if len(hits) == 0 {
-		for i, a := range list {
+		for i := range list {
+			a := &list[i]
 			if a.Title != nil && strings.EqualFold(oneLine(*a.Title), oneLine(want)) {
 				hits = append(hits, i)
 			}
 		}
 	}
 	if len(hits) == 0 {
-		for i, a := range list {
+		for i := range list {
+			a := &list[i]
 			if a.Title != nil && strings.Contains(strings.ToLower(*a.Title), strings.ToLower(oneLine(want))) {
 				hits = append(hits, i)
 			}
@@ -374,7 +377,7 @@ func match(list []wire.Agent, want string) (*wire.Agent, error) {
 		ids := shortIDs(list)
 		var names []string
 		for _, i := range hits[:min(len(hits), 5)] {
-			names = append(names, fmt.Sprintf("  %s  %s", ids[i], titleOf(list[i])))
+			names = append(names, fmt.Sprintf("  %s  %s", ids[i], titleOf(&list[i])))
 		}
 		return nil, &exit{code: exitError, msg: fmt.Sprintf("%d sessions match %q; name one by its id:\n%s", len(hits), want, strings.Join(names, "\n"))}
 	}
@@ -393,7 +396,7 @@ func (f *live) show(ctx context.Context) error {
 }
 
 // attach is wireframe 1: the header, the last entries, the cards that wait.
-func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
+func (f *live) attach(ctx context.Context, a *wire.Agent, others int) error {
 	f.id, f.state, f.title = a.ID, a.State, titleOf(a)
 	f.offers, f.commands = a.AdvertisedOptions, a.AvailableCommands
 	f.settings = map[string]string{"runtime": runtimeOf(a)}
@@ -410,7 +413,7 @@ func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
 		head += " · " + m
 	}
 	line := fmt.Sprintf("Continuing %q · %s %s", f.title, stateWord(a.State), strings.TrimSuffix(ago(time.Now(), a.LastActivityAt.Time()), " ago"))
-	switch a.State {
+	switch a.State { //nolint:exhaustive // the other states keep the line above
 	case wire.AgentStateRunning, wire.AgentStateStarting:
 		line = fmt.Sprintf("Continuing %q · working", f.title)
 	case wire.AgentStateQueued:
@@ -438,8 +441,8 @@ func (f *live) attach(ctx context.Context, a wire.Agent, others int) error {
 		f.print(st.paint(roleQuiet, fmt.Sprintf("  … %d earlier entries", page.FirstIndex)))
 	}
 	f.next = page.FirstIndex + int64(len(page.Entries))
-	for _, e := range page.Entries {
-		f.print(f.tr.entry(e)...)
+	for i := range page.Entries {
+		f.print(f.tr.entry(&page.Entries[i])...)
 	}
 	f.print(f.tr.end()...)
 	f.pending(ctx)
@@ -489,7 +492,7 @@ func (f *live) pending(ctx context.Context) (waiting map[wire.UUID]bool, all boo
 func sameUUID(a, b wire.UUID) bool { return strings.EqualFold(string(a), string(b)) }
 
 // modelOf is the model the session's start chose, when it says one.
-func modelOf(a wire.Agent) string {
+func modelOf(a *wire.Agent) string {
 	raw, ok := a.StartOptions.Values["model"]
 	if !ok {
 		return ""
@@ -800,7 +803,7 @@ func (f *live) key(ctx context.Context, k key) error {
 		return nil
 	}
 	f.pruneAttachments()
-	switch k.kind {
+	switch k.kind { //nolint:exhaustive // the other keys edited the prompt above
 	case keyInterrupt:
 		return f.interrupt(ctx)
 	case keyEnter:
@@ -875,7 +878,7 @@ func (f *live) note(n controllink.Note) bool {
 		if e.Index != nil {
 			f.next = max(f.next, *e.Index+1)
 		}
-		f.print(f.tr.entry(e.Entry)...)
+		f.print(f.tr.entry(&e.Entry)...)
 	case wire.NotifyAgentPermission.Name:
 		var p wire.PermissionNotification
 		if json.Unmarshal(n.Params, &p) != nil || !sameUUID(p.AgentID, f.id) {
@@ -901,13 +904,13 @@ func (f *live) note(n controllink.Note) bool {
 		if json.Unmarshal(n.Params, &a) != nil || !sameUUID(a.ID, f.id) {
 			return false
 		}
-		return f.changed(a)
+		return f.changed(&a)
 	}
 	return false
 }
 
 // changed is the session's new state: a turn that began, or one that ended.
-func (f *live) changed(a wire.Agent) bool {
+func (f *live) changed(a *wire.Agent) bool {
 	f.state = a.State
 	if a.AvailableCommands != nil {
 		f.commands = a.AvailableCommands
@@ -915,7 +918,7 @@ func (f *live) changed(a wire.Agent) bool {
 	if a.Title != nil {
 		f.title = titleOf(a)
 	}
-	switch a.State {
+	switch a.State { //nolint:exhaustive // a card that waits on the person is not a turn that began or ended
 	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateQueued:
 		if !f.sent {
 			f.since = time.Now()
@@ -957,7 +960,7 @@ func (f *live) relink(ctx context.Context) (ended bool, err error) {
 		// The host joins the control plane again after it, so it may be offline a while.
 		hctx, cancel := context.WithTimeout(ctx, relinkFor)
 		id := f.id
-		err := waitHost(hctx, f.c, f.host(), wire.PresenceReport{Active: true, Showing: &id})
+		err := waitHost(hctx, f.c, f.host(), &wire.PresenceReport{Active: true, Showing: &id})
 		cancel()
 		if lost(err) || hostOffline(err) {
 			return false, lostForGood(f.p.machineName(), relinkFor, f.short(), err)
@@ -977,8 +980,8 @@ func (f *live) catchUp(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, unreachable(f.p.machineName(), err)
 		}
-		for _, e := range page.Entries {
-			f.print(f.tr.entry(e)...)
+		for i := range page.Entries {
+			f.print(f.tr.entry(&page.Entries[i])...)
 		}
 		f.next = page.FirstIndex + int64(len(page.Entries))
 		if len(page.Entries) == 0 || f.next >= page.Total {
@@ -1002,9 +1005,9 @@ func (f *live) catchUp(ctx context.Context) (bool, error) {
 	if err := json.Unmarshal(r, &list); err != nil {
 		return false, err
 	}
-	for _, a := range list {
-		if sameUUID(a.ID, f.id) {
-			return f.changed(a), nil
+	for i := range list {
+		if sameUUID(list[i].ID, f.id) {
+			return f.changed(&list[i]), nil
 		}
 	}
 	return false, nil

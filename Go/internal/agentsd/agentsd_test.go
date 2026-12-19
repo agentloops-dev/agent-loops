@@ -70,7 +70,7 @@ func (c *conn) call(t testing.TB, id int, method string, params any) json.RawMes
 			var m message
 			mustUnmarshal(t, []byte(line), &m)
 			if string(m.ID) != strings.TrimSpace(string(mustJSON(id))) {
-				c.keep(m) // a notification, or another call's answer
+				c.keep(&m) // a notification, or another call's answer
 				continue
 			}
 			if m.Error != nil {
@@ -97,11 +97,11 @@ func (c *conn) forget() {
 	}
 }
 
-func (c *conn) keep(m message) {
+func (c *conn) keep(m *message) {
 	c.heardMu.Lock()
 	defer c.heardMu.Unlock()
 	if m.Method != "" {
-		c.heard = append(c.heard, m)
+		c.heard = append(c.heard, *m)
 	}
 }
 
@@ -317,6 +317,7 @@ func TestASwiftRootIsServed(t *testing.T) {
 	defer d.Shutdown()
 	var agents []wire.Agent
 	mustUnmarshal(t, c.call(t, 1, "agents/list", map[string]any{"includeArchived": true}), &agents)
+	//nolint:gocritic // equalFold: the ID must be upper case, not only the same in any case.
 	if len(agents) != 1 || string(agents[0].ID) != strings.ToUpper(head.ID) {
 		t.Fatalf("agents %v", agents)
 	}

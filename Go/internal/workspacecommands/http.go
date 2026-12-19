@@ -39,10 +39,10 @@ type Request struct {
 }
 
 // Said is the request as a log or an error says it: its method and its URL as written.
-func (r Request) Said() string { return r.Method + " " + r.URL }
+func (r *Request) Said() string { return r.Method + " " + r.URL }
 
 // needs is the secrets its headers name: the ${NAME}s that are not values.
-func (r Request) needs(values map[string]string) []string {
+func (r *Request) needs(values map[string]string) []string {
 	var names []string
 	for _, header := range r.Headers {
 		rest := header
@@ -88,7 +88,7 @@ type Environment func(string) (string, bool)
 
 // call does the request with the values filled in, and answers its body when the provider
 // said yes. doing is what the person reads in a failure, such as "starting devbox".
-func (p *Provider) call(r Request, values map[string]string, deadline time.Duration, doing string) ([]byte, error) {
+func (p *Provider) call(r *Request, values map[string]string, deadline time.Duration, doing string) ([]byte, error) {
 	lookup := p.Env
 	if lookup == nil {
 		lookup = os.LookupEnv
@@ -193,7 +193,7 @@ func retryAfter(header http.Header, now time.Time) time.Duration {
 }
 
 // value is an answer read as the request says: JSON, or XML.
-func (r Request) value(answer []byte) (any, error) {
+func (r *Request) value(answer []byte) (any, error) {
 	if r.Answer == "xml" {
 		return xmlValue(answer)
 	}

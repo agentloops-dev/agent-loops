@@ -274,8 +274,8 @@ func systemPromptOf(meta any) string {
 // send is a session/update to the daemon. A failed one is said on stderr and the fake
 // goes on: the daemon has ended the connection, and the test that reads the transcript
 // says what did not come (#6318).
-func (f *fakeRuntime) send(ctx context.Context, n sdk.SessionNotification) {
-	if err := f.conn.SessionUpdate(ctx, n); err != nil {
+func (f *fakeRuntime) send(ctx context.Context, n *sdk.SessionNotification) {
+	if err := f.conn.SessionUpdate(ctx, *n); err != nil {
 		fmt.Fprintf(os.Stderr, "fake runtime: session/update: %v\n", err)
 	}
 }
@@ -342,7 +342,7 @@ func (f *fakeRuntime) LoadSession(ctx context.Context, r sdk.LoadSessionRequest)
 	}
 	<-f.ready
 	for _, u := range []sdk.SessionUpdate{sdk.UpdateUserMessageText("What is "), sdk.UpdateUserMessageText("two and two?"), sdk.UpdateAgentMessageText("Four.")} {
-		f.send(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: u})
+		f.send(ctx, &sdk.SessionNotification{SessionId: r.SessionId, Update: u})
 	}
 	return sdk.LoadSessionResponse{}, nil
 }
@@ -427,7 +427,7 @@ func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sd
 			fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
 			return
 		}
-		f.send(context.Background(), sdk.SessionNotification{SessionId: "fake-session", Update: u})
+		f.send(context.Background(), &sdk.SessionNotification{SessionId: "fake-session", Update: u})
 	}()
 	return out, nil
 }
@@ -456,7 +456,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	// The person's words are the last text: ours (a preface, the brief) go before them.
 	text, before := fakePromptWords(p.Prompt)
 	say := func(s string) {
-		f.send(ctx, sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.UpdateAgentMessageText(s)})
+		f.send(ctx, &sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.UpdateAgentMessageText(s)})
 	}
 	if text == hostsetup.SmokePrompt {
 		if f.getenv("AGENTS_FAKE_SMOKE_SPENT") == "1" {
@@ -532,7 +532,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	}
 	if strings.Contains(text, "sandbox fails") && !f.sandboxOff {
 		// A command whose sandbox could not be set up, as Claude's Bash says it.
-		f.send(ctx, sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.StartToolCall("call_s", "Run make",
+		f.send(ctx, &sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.StartToolCall("call_s", "Run make",
 			sdk.WithStartKind(sdk.ToolKindExecute), sdk.WithStartStatus(sdk.ToolCallStatusCompleted),
 			sdk.WithStartContent([]sdk.ToolCallContent{sdk.ToolContent(sdk.TextBlock("sandbox_apply: Operation not permitted"))}))})
 		say("The command could not run.")
@@ -560,7 +560,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	if _, path, ok := strings.Cut(text, "write the file "); ok {
 		return f.promptWriteFile(ctx, p.SessionId, path, say)
 	}
-	f.send(ctx, sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.StartToolCall("call_1", "Write hi.txt",
+	f.send(ctx, &sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.StartToolCall("call_1", "Write hi.txt",
 		sdk.WithStartKind(sdk.ToolKindEdit), sdk.WithStartStatus(sdk.ToolCallStatusPending))})
 	// The restart's words (wordsAboutTheRestart) say the question went: with
 	// AGENTS_FAKE_ASK_AGAIN=1 it asks again, as a runtime that still needs it does (#6188).
@@ -570,7 +570,7 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 			return r, nil
 		}
 	}
-	f.send(ctx, sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.UpdateToolCall("call_1",
+	f.send(ctx, &sdk.SessionNotification{SessionId: p.SessionId, Update: sdk.UpdateToolCall("call_1",
 		sdk.WithUpdateStatus(sdk.ToolCallStatusCompleted))})
 	say("I wrote hi.txt. ")
 	say("Anything else?")
@@ -641,7 +641,7 @@ func (f *fakeRuntime) promptTypedLimit(ctx context.Context, session sdk.SessionI
 	if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":10,"size":100,"_meta":{"_claude/rateLimit":`+w+`}}`), &u); err != nil {
 		return sdk.PromptResponse{}, err
 	}
-	f.send(ctx, sdk.SessionNotification{SessionId: session, Update: u})
+	f.send(ctx, &sdk.SessionNotification{SessionId: session, Update: u})
 	if strings.Contains(text, "pay extra") {
 		say("Done, on extra usage.")
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
@@ -663,7 +663,7 @@ func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, path string, 
 			return
 		case <-answered:
 		}
-		f.send(bg, sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("The build finished. ")})
+		f.send(bg, &sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("The build finished. ")})
 		// The poll of a file the test makes, not a wait for a time: it ends with the
 		// connection too, so no goroutine outlives the run in the test's process.
 		tick := time.NewTicker(20 * time.Millisecond)
@@ -678,13 +678,13 @@ func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, path string, 
 			case <-tick.C:
 			}
 		}
-		f.send(bg, sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("All done.")})
+		f.send(bg, &sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("All done.")})
 		var u sdk.SessionUpdate
 		if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":10,"size":100,"_meta":{"_claude/origin":{"kind":"task-notification"}}}`), &u); err != nil {
 			fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
 			return
 		}
-		f.send(bg, sdk.SessionNotification{SessionId: session, Update: u})
+		f.send(bg, &sdk.SessionNotification{SessionId: session, Update: u})
 	}()
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 }
@@ -692,13 +692,13 @@ func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, path string, 
 // promptDenyQuietly answers as Copilot on a refused card (#3722): the call fails and the
 // turn ends, with no word.
 func (f *fakeRuntime) promptDenyQuietly(ctx context.Context, session sdk.SessionId, say func(string)) (sdk.PromptResponse, error) {
-	f.send(ctx, sdk.SessionNotification{SessionId: session, Update: sdk.StartToolCall("call_d", "Write /tmp/out.txt",
+	f.send(ctx, &sdk.SessionNotification{SessionId: session, Update: sdk.StartToolCall("call_d", "Write /tmp/out.txt",
 		sdk.WithStartKind(sdk.ToolKindEdit), sdk.WithStartStatus(sdk.ToolCallStatusPending))})
 	r, _ := f.conn.RequestPermission(ctx, sdk.RequestPermissionRequest{SessionId: session,
 		ToolCall: sdk.ToolCallUpdate{ToolCallId: "call_d", Title: sdk.Ptr("Write /tmp/out.txt")},
 		Options: []sdk.PermissionOption{{Kind: sdk.PermissionOptionKindAllowOnce, Name: "Allow", OptionId: "allow"},
 			{Kind: sdk.PermissionOptionKindRejectOnce, Name: "Reject", OptionId: "reject"}}})
-	f.send(ctx, sdk.SessionNotification{SessionId: session, Update: sdk.UpdateToolCall("call_d",
+	f.send(ctx, &sdk.SessionNotification{SessionId: session, Update: sdk.UpdateToolCall("call_d",
 		sdk.WithUpdateStatus(sdk.ToolCallStatusFailed))})
 	if r.Outcome.Selected != nil && r.Outcome.Selected.OptionId == "allow" {
 		say("Written.")
@@ -720,7 +720,7 @@ func (f *fakeRuntime) promptWriteFile(ctx context.Context, session sdk.SessionId
 	if err := os.WriteFile(path, []byte("agent's\n"), 0o644); err != nil { //nolint:gosec // G306: the mode this file always had; only its error is new
 		return sdk.PromptResponse{}, err
 	}
-	f.send(ctx, sdk.SessionNotification{SessionId: session, Update: sdk.StartToolCall("call_w", "Write "+filepath.Base(path),
+	f.send(ctx, &sdk.SessionNotification{SessionId: session, Update: sdk.StartToolCall("call_w", "Write "+filepath.Base(path),
 		sdk.WithStartKind(sdk.ToolKindEdit), sdk.WithStartStatus(sdk.ToolCallStatusCompleted),
 		sdk.WithStartContent([]sdk.ToolCallContent{sdk.ToolDiffContent(path, "agent's\n", old...)}))})
 	say("Written.")
@@ -806,10 +806,10 @@ func fakeRuntimeProcesses(t testing.TB) {
 // attachFakeRuntime is a fake runtime in the test's process, with the launch's environment.
 // Its end closes both pipes, as a process's exit does.
 func attachFakeRuntime(l acp.Launch) (acp.Attached, error) {
-	return attachObservedFakeRuntime(l, nil)
+	return attachObservedFakeRuntime(&l, nil)
 }
 
-func attachObservedFakeRuntime(l acp.Launch, onPrompt func(sdk.PromptRequest)) (acp.Attached, error) {
+func attachObservedFakeRuntime(l *acp.Launch, onPrompt func(sdk.PromptRequest)) (acp.Attached, error) {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	f := &fakeRuntime{ready: make(chan struct{}), env: l.Env, onPrompt: onPrompt}
@@ -893,7 +893,7 @@ func TestOpenCodeEndTurnWithoutReply(t *testing.T) {
 			fakeRuntimes(t)
 			testHooksOf(t).change(func(h *testHooks) {
 				h.opts.attach = func(launch acp.Launch) (acp.Attached, error) {
-					return attachFakeOpenCodeWithLog(t, launch, tc.log)
+					return attachFakeOpenCodeWithLog(t, &launch, tc.log)
 				}
 			})
 			d, c := start(t, t.TempDir())
@@ -921,9 +921,9 @@ func TestOpenCodeEndTurnWithoutReply(t *testing.T) {
 	}
 }
 
-func attachFakeOpenCodeWithLog(t *testing.T, launch acp.Launch, line string) (acp.Attached, error) {
+func attachFakeOpenCodeWithLog(t *testing.T, launch *acp.Launch, line string) (acp.Attached, error) {
 	if line == "" {
-		return attachFakeRuntime(launch)
+		return attachFakeRuntime(*launch)
 	}
 	f := fakeRuntime{env: launch.Env}
 	dir := openCodeLogDir(f.getenv)
@@ -971,7 +971,7 @@ func TestATurnWithACard(t *testing.T) {
 	// The record's last line follows the agent/changed that says it ended.
 	waitFor(t, "the ending recorded", func() bool { k := kinds(d, id); return len(k) > 0 && k[len(k)-1] == "stateChanged" })
 	entries, _, _ := d.Store.Transcript(id, 0)
-	var kinds []string
+	kinds := make([]string, 0, len(entries))
 	for _, e := range entries {
 		b, _ := json.Marshal(e.Kind)
 		var k map[string]any

@@ -208,7 +208,9 @@ func (d *Daemon) needUserHelp(id wire.UUID, args map[string]json.RawMessage) (st
 // helpAlreadyOpen is whether this agent has an open request with this title and question:
 // a retry of a need_user_help call, also after the host restarted.
 func (d *Daemon) helpAlreadyOpen(id wire.UUID, title, prompt string) bool {
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		e := r.Detail.Elicitation
 		if r.AskedBy == nil || *r.AskedBy != id || e == nil || e.Message == nil || *e.Message != title || e.Mode.Form == nil {
 			continue

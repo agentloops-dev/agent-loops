@@ -49,11 +49,11 @@ func (g *RealGitLab) viewer(ctx context.Context) (string, error) {
 }
 
 // autoMerge says whether it merges once its pipeline succeeds.
-func (m mergeRequest) autoMerge() bool { return m.MergeWhenPipelineSucceeds }
+func (m *mergeRequest) autoMerge() bool { return m.MergeWhenPipelineSucceeds }
 
 // review is changes_requested, review_required or "": GitLab's merge status says whether a
 // reviewer asked for changes or approvals are missing.
-func (m mergeRequest) review() string {
+func (m *mergeRequest) review() string {
 	switch {
 	case m.changesRequested():
 		return "changes_requested"
@@ -64,7 +64,7 @@ func (m mergeRequest) review() string {
 }
 
 // changesRequested says a reviewer asked for changes, which blocks the merge.
-func (m mergeRequest) changesRequested() bool { return m.DetailedMergeStatus == "requested_changes" }
+func (m *mergeRequest) changesRequested() bool { return m.DetailedMergeStatus == "requested_changes" }
 
 // Board is the open merge requests, newest created first, each with its head commit's
 // pipeline and its section for who is signed in (#2952).
@@ -85,7 +85,8 @@ func (g *RealGitLab) Board(ctx context.Context, project string, meta mcp.Meta) (
 		return nil, err
 	}
 	authors := make([]user, len(mrs))
-	for i, m := range mrs {
+	for i := range mrs {
+		m := &mrs[i]
 		authors[i] = m.Author
 	}
 	team := g.developers(ctx, project, authors)
@@ -93,7 +94,8 @@ func (g *RealGitLab) Board(ctx context.Context, project string, meta mcp.Meta) (
 	people := teamMetaOf(meta, "gitlab")
 	out := make([]any, len(mrs))
 	needsYou := 0
-	for i, m := range mrs {
+	for i := range mrs {
+		m := &mrs[i]
 		j := boardRow(m, bySHA)
 		section := mrSection(m, j["checks"].(string), viewer, team[m.Author.ID], people)
 		j["section"] = section
@@ -120,9 +122,10 @@ func (g *RealGitLab) Board(ctx context.Context, project string, meta mcp.Meta) (
 // newestPipelineBySHA is each commit's newest pipeline, from pipelines newest first.
 func newestPipelineBySHA(pipelines []pipelineJSON) map[string]pipelineJSON {
 	bySHA := map[string]pipelineJSON{}
-	for _, p := range pipelines {
+	for i := range pipelines {
+		p := &pipelines[i]
 		if _, ok := bySHA[p.SHA]; !ok {
-			bySHA[p.SHA] = p
+			bySHA[p.SHA] = *p
 		}
 	}
 	return bySHA
@@ -130,8 +133,9 @@ func newestPipelineBySHA(pipelines []pipelineJSON) map[string]pipelineJSON {
 
 // boardRow is a merge request's row on the board, before its section: its head commit's
 // pipeline (from bySHA), conflicts, review and whether a bot wrote it.
-func boardRow(m mergeRequest, bySHA map[string]pipelineJSON) map[string]any {
-	j := m.mr().json()
+func boardRow(m *mergeRequest, bySHA map[string]pipelineJSON) map[string]any {
+	mr := m.mr()
+	j := mr.json()
 	j["base"], j["author"], j["updatedAt"], j["draft"], j["autoMerge"], j["checks"] =
 		m.TargetBranch, m.Author.Username, m.UpdatedAt, m.draft(), m.autoMerge(), "none"
 	if p, ok := bySHA[m.SHA]; ok {
@@ -168,7 +172,8 @@ func (g *RealGitLab) OpenIssues(ctx context.Context, project, label string, meta
 	// Without the viewer the list still shows, as Team and Others only.
 	viewer, _ := g.viewer(ctx)
 	authors := make([]user, len(list))
-	for i, is := range list {
+	for i := range list {
+		is := &list[i]
 		authors[i] = is.Author
 	}
 	team := g.developers(ctx, project, authors)
@@ -176,8 +181,10 @@ func (g *RealGitLab) OpenIssues(ctx context.Context, project, label string, meta
 	people := teamMetaOf(meta, "gitlab")
 	out := make([]any, len(list))
 	needsYou := 0
-	for i, is := range list {
-		j := is.issue().json()
+	for i := range list {
+		is := &list[i]
+		issue := is.issue()
+		j := issue.json()
 		j["comments"], j["updatedAt"] = is.UserNotesCount, is.UpdatedAt
 		if isBot(is.Author.Username, is.Author.Bot) {
 			j["authorBot"] = true
@@ -227,7 +234,7 @@ func (g *RealGitLab) discussions(ctx context.Context, project string, number int
 	return all, nil
 }
 
-func (n noteJSON) json(base string) map[string]any {
+func (n *noteJSON) json(base string) map[string]any {
 	j := map[string]any{"author": n.Author.Username, "bot": isBot(n.Author.Username, n.Author.Bot), "body": n.Body, "at": n.CreatedAt,
 		"url": fmt.Sprintf("%s#note_%d", base, n.ID), "id": n.ID}
 	return j
@@ -446,7 +453,7 @@ func (g *RealGitLab) MRDiff(ctx context.Context, project string, number int) (ma
 const logLines = 300
 
 var (
-	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
+	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)") //nolint:gocritic // ANSI CSI uses every intermediate byte from space through slash.
 	controls = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]")
 	// sections are GitLab's collapsible-section marks in a job's log.
 	sections = regexp.MustCompile(`section_(start|end):[0-9]+:[A-Za-z0-9_.-]+(\[[^\]]*\])?\r?`)
@@ -545,7 +552,8 @@ func conversationAndThreads(discussions []discussionJSON, webURL string) (conver
 		}
 		first := d.Notes[0]
 		comments := make([]any, 0, len(d.Notes))
-		for _, n := range d.Notes {
+		for k := range d.Notes {
+			n := &d.Notes[k]
 			if !n.System {
 				comments = append(comments, n.json(webURL))
 			}
@@ -554,7 +562,7 @@ func conversationAndThreads(discussions []discussionJSON, webURL string) (conver
 			conversation = append(conversation, comments...)
 			continue
 		}
-		threads = append(threads, lineThread(first, comments))
+		threads = append(threads, lineThread(&first, comments))
 	}
 	sort.SliceStable(conversation, func(i, j int) bool {
 		return mcpevents.Before(conversation[i].(map[string]any)["at"].(string), conversation[j].(map[string]any)["at"].(string))
@@ -564,7 +572,7 @@ func conversationAndThreads(discussions []discussionJSON, webURL string) (conver
 
 // lineThread is a thread on a line, from its first note: the new line, or the old one when
 // the line was deleted.
-func lineThread(first noteJSON, comments []any) map[string]any {
+func lineThread(first *noteJSON, comments []any) map[string]any {
 	j := map[string]any{"path": "", "resolved": first.Resolved, "outdated": false, "comments": comments}
 	if p := first.Position; p != nil {
 		j["path"], j["line"] = p.NewPath, p.NewLine

@@ -8,6 +8,7 @@ import (
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -133,7 +134,7 @@ func memberDestination(ssh wire.MachineGroupSSH, address string) string {
 	if ssh.Port == nil || *ssh.Port == 22 {
 		return ssh.User + "@" + address
 	}
-	return fmt.Sprintf("ssh://%s@%s", ssh.User, net.JoinHostPort(address, fmt.Sprint(*ssh.Port)))
+	return fmt.Sprintf("ssh://%s@%s", ssh.User, net.JoinHostPort(address, strconv.FormatInt(*ssh.Port, 10)))
 }
 
 // sameApproval says whether two approvals are the same one.
@@ -190,7 +191,7 @@ func (m *Methods) approveMachineGroupInstall(ctx context.Context, request wire.M
 	stamp := wire.DateOf(m.s.now())
 	for i := range group.Members {
 		member := &group.Members[i]
-		if member.Machine == nil && member.MissingSince == nil && installState(*member) != memberInstallInstalled {
+		if member.Machine == nil && member.MissingSince == nil && installState(member) != memberInstallInstalled {
 			member.Install = &wire.MachineGroupMemberInstall{State: memberInstallWaiting, At: stamp}
 		}
 	}
@@ -223,7 +224,7 @@ func (m *Methods) stopMachineGroupInstall(ctx context.Context, request wire.Mach
 	m.s.applyInstallSteps(group)
 	group.Install = nil
 	for i := range group.Members {
-		if state := installState(group.Members[i]); state != "" && state != memberInstallInstalled {
+		if state := installState(&group.Members[i]); state != "" && state != memberInstallInstalled {
 			group.Members[i].Install = nil
 		}
 	}
@@ -295,7 +296,7 @@ func (m *Methods) installMachineGroupMemberAgain(ctx context.Context, request wi
 	return map[string]any{}, nil
 }
 
-func installState(member wire.MachineGroupMember) string {
+func installState(member *wire.MachineGroupMember) string {
 	if member.Install == nil {
 		return ""
 	}
@@ -315,7 +316,7 @@ func (s *Service) voidGroupRuns(ctx context.Context, group string) {
 // wantsInstall says whether the approval installs on the member now: a member with no
 // machine that is not gone, which the approval named, or which joined later when it takes
 // new members, and whose failed tries are not used up.
-func wantsInstall(approval wire.MachineGroupInstallApproval, member wire.MachineGroupMember, run groupRun) bool {
+func wantsInstall(approval wire.MachineGroupInstallApproval, member *wire.MachineGroupMember, run groupRun) bool {
 	if member.Machine != nil || member.MissingSince != nil || run.running {
 		return false
 	}
@@ -361,10 +362,10 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 	for i := range group.Members {
 		member := &group.Members[i]
 		run := s.groupRuns.run(group.ID, member.ProviderId)
-		if !wantsInstall(approval, *member, *run) {
+		if !wantsInstall(approval, member, *run) {
 			continue
 		}
-		if installState(*member) != memberInstallWaiting {
+		if installState(member) != memberInstallWaiting {
 			member.Install = &wire.MachineGroupMemberInstall{State: memberInstallWaiting, At: stamp}
 			changed = true
 		}
@@ -386,7 +387,8 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 	if err != nil {
 		// The next list queues them again.
 		s.groupRuns.mu.Lock()
-		for _, start := range starts {
+		for j := range starts {
+			start := &starts[j]
 			s.groupRuns.run(id, start.member.ProviderId).running = false
 		}
 		s.groupRuns.mu.Unlock()
@@ -397,15 +399,15 @@ func (s *Service) queueGroupInstalls(ctx context.Context, id string) {
 		s.machineGroupChanged(*saved)
 	}
 	carrier := s.groupRuns.carrier(s.groupInstaller.GroupCarrier(saved.Provider))
-	for _, start := range starts {
+	for i := range starts {
 		// A try outlives the call that queued it.
-		go s.runGroupInstall(context.WithoutCancel(ctx), *saved, start, carrier)
+		go s.runGroupInstall(context.WithoutCancel(ctx), *saved, starts[i], carrier)
 	}
 }
 
 // runGroupInstall is one try of one member's install, in one of its carrying machine's
 // slots, kept only while the approval it started under holds.
-func (s *Service) runGroupInstall(ctx context.Context, group records.MachineGroupRecord, start groupInstall, carrier chan struct{}) {
+func (s *Service) runGroupInstall(ctx context.Context, group records.MachineGroupRecord, start groupInstall, carrier chan struct{}) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	member := start.member.ProviderId
 	defer func() {
 		s.groupRuns.mu.Lock()
@@ -419,7 +421,7 @@ func (s *Service) runGroupInstall(ctx context.Context, group records.MachineGrou
 		return
 	}
 	defer func() { <-carrier }()
-	if !s.keepGroupInstall(ctx, group.ID, start, memberInstallInstalling, "") {
+	if !s.keepGroupInstall(ctx, group.ID, &start, memberInstallInstalling, "") {
 		return
 	}
 	codeCtx := withGroupMember(withCodeOwner(ctx, group.Owner), group.ID, member)
@@ -449,10 +451,10 @@ func (s *Service) runGroupInstall(ctx context.Context, group records.MachineGrou
 	}
 	s.groupRuns.mu.Unlock()
 	if err != nil {
-		s.keepGroupInstall(ctx, group.ID, start, memberInstallFailed, lastLines(failureWords(err), groupInstallFailureLines))
+		s.keepGroupInstall(ctx, group.ID, &start, memberInstallFailed, lastLines(failureWords(err), groupInstallFailureLines))
 		return
 	}
-	s.keepGroupInstall(ctx, group.ID, start, memberInstallInstalled, "")
+	s.keepGroupInstall(ctx, group.ID, &start, memberInstallInstalled, "")
 }
 
 // sessionsRunIn says whether the organisation's sessionEnvironments lets sessions run in
@@ -479,7 +481,7 @@ func (s *Service) sessionsRunIn(ctx context.Context, environment wire.MachineEnv
 // keepGroupInstall keeps a member's install state for the next batch (#8126), while the
 // approval the try started under is still the group's and the member still wants it; false
 // when it is not. It reads no group: see machinegroupbatch.go.
-func (s *Service) keepGroupInstall(ctx context.Context, id string, start groupInstall, state, failure string) bool {
+func (s *Service) keepGroupInstall(ctx context.Context, id string, start *groupInstall, state, failure string) bool {
 	s.groupSync.Lock()
 	defer s.groupSync.Unlock()
 	step := wire.MachineGroupMemberInstall{State: state, At: wire.DateOf(s.now())}

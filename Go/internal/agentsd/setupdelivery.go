@@ -26,15 +26,15 @@ var errNotFromAMachine = errors.New("a set-up script comes signed by one of your
 // checkSetupDelivery checks a delivery of script with text and its approval, from the request a
 // handler answers (ctx), and gives back the client that approved it. It notes nothing.
 func (d *Daemon) checkSetupDelivery(ctx context.Context, script, text string, approval wire.LockRecord, made bool) (machinelock.Member, error) {
-	return d.setupDelivery(ctx, script, text, approval, made, false)
+	return d.setupDelivery(ctx, script, text, &approval, made, false)
 }
 
 // takeSetupDelivery is checkSetupDelivery, and notes the approval's number before it answers.
-func (d *Daemon) takeSetupDelivery(ctx context.Context, script, text string, approval wire.LockRecord, made bool) (machinelock.Member, error) {
+func (d *Daemon) takeSetupDelivery(ctx context.Context, script, text string, approval *wire.LockRecord, made bool) (machinelock.Member, error) {
 	return d.setupDelivery(ctx, script, text, approval, made, true)
 }
 
-func (d *Daemon) setupDelivery(ctx context.Context, script, text string, approval wire.LockRecord, made, take bool) (machinelock.Member, error) {
+func (d *Daemon) setupDelivery(ctx context.Context, script, text string, approval *wire.LockRecord, made, take bool) (machinelock.Member, error) {
 	signer, ok := requestSignerOf(ctx)
 	if !ok || signer.member.Kind != wire.LockEntryKindAddMachine || signer.to == "" || signer.to != d.ownHostID() {
 		return machinelock.Member{}, notInLock(errNotFromAMachine.Error())
@@ -44,14 +44,14 @@ func (d *Daemon) setupDelivery(ctx context.Context, script, text string, approva
 
 // The stored delivery carries the client's durable signature. Direct sends
 // also check the machine's short-lived request signature above.
-func (d *Daemon) checkSetupApproval(script, text string, approval wire.LockRecord, made, take bool) (machinelock.Member, error) {
+func (d *Daemon) checkSetupApproval(script, text string, approval *wire.LockRecord, made, take bool) (machinelock.Member, error) {
 	file, most, known := setupScriptFile(script)
 	switch {
 	case !known:
 		return machinelock.Member{}, Invalid("There is no set-up script %q.", script)
 	case int64(len(text)) > most || text == "":
 		return machinelock.Member{}, Invalid("%s is empty or over %d KiB.", file, most>>10)
-	case approval.Kind != machinelock.KindSetupScript || approval.Subject != script || machinelock.Removed(approval):
+	case approval.Kind != machinelock.KindSetupScript || approval.Subject != script || machinelock.Removed(*approval):
 		return machinelock.Member{}, notInLock("the approval is not of " + file)
 	}
 	a, err := machinelock.SetupScriptOf(approval.Content)
@@ -63,7 +63,7 @@ func (d *Daemon) checkSetupApproval(script, text string, approval wire.LockRecor
 	}
 	var client machinelock.Member
 	if take {
-		client, err = d.takeRecord(approval, made)
+		client, err = d.takeRecord(*approval, made)
 	} else {
 		client, err = d.checkRecord(approval, made)
 	}

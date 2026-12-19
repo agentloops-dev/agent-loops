@@ -226,7 +226,7 @@ func (d *Daemon) releaseProducerLeases(ctx context.Context) {
 
 // busPollOf is the poll of an event this machine's poll raised, for its envelope on the
 // bus; "" for any other.
-func (d *Daemon) busPollOf(e wire.Event) string {
+func (d *Daemon) busPollOf(e *wire.Event) string {
 	if e.Details["mcp_event_id"] == "" || e.Details["subscription"] == "" || e.Scope.Folder == nil || !d.leasesOn() {
 		return ""
 	}
@@ -250,7 +250,7 @@ func (d *Daemon) takeStandbyDelivery(e wire.BusEvent) bool {
 	d.mcpLeases.mu.Unlock()
 	sort.Strings(ids)
 	// Its data, when the holder sealed a copy to this machine (#4825).
-	data := d.openBusDelivery(e)
+	data := d.openBusDelivery(&e)
 	e.Sealed = nil
 	took := false
 	for _, id := range ids {
@@ -277,7 +277,7 @@ func (d *Daemon) takeStandbyDelivery(e wire.BusEvent) bool {
 		if t, err := time.Parse(time.RFC3339Nano, e.Time); err == nil {
 			at = wire.DateOf(t)
 		}
-		raised := d.raiseEnveloped(wire.EventDraft{Name: s.event, At: at, Scope: folderScope(s.folder), Sentence: sentence,
+		raised := d.raiseEnveloped(&wire.EventDraft{Name: s.event, At: at, Scope: folderScope(s.folder), Sentence: sentence,
 			Details: details}, nil, &serverEnvelope{bus: &e, busData: data})
 		d.lineageEvent(raised)
 		log.Printf("mcp events: %s %s from the bus (position %d), polled by %s", s.server, s.event, raised.Position, from)

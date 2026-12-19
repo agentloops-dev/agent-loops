@@ -69,7 +69,7 @@ type ciAzure struct {
 	repo, key string
 }
 
-func (a ciAzure) store() citimings.Repo {
+func (a *ciAzure) store() citimings.Repo {
 	return citimings.Repo{Forge: a.h.repo.forge, Path: a.h.repo.path}
 }
 
@@ -115,7 +115,7 @@ func (a ciAzure) defaultBranch(ctx context.Context) (string, error) {
 	return def, nil
 }
 
-func (a ciAzure) list(ctx context.Context, order azuredevopsmcp.TimingsOrder, from, to time.Time) ([]citimings.AzureBuild, error) {
+func (a *ciAzure) list(ctx context.Context, order azuredevopsmcp.TimingsOrder, from, to time.Time) ([]citimings.AzureBuild, error) {
 	a.count()
 	raw, err := a.ado.TimingBuilds(ctx, a.repo, order, from, to)
 	if err != nil {
@@ -219,7 +219,7 @@ func (a ciAzure) backfill(ctx context.Context, def string) error {
 func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureBuild, now time.Time) (int, error) {
 	repo := a.store()
 	added := 0
-	for _, b := range builds {
+	for _, b := range builds { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}
@@ -255,7 +255,7 @@ func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureB
 			}
 			earlier[id] = old
 		}
-		got, err := citimings.FromAzureDevOps(b, raw, earlier, ref, onDefault, onTag)
+		got, err := citimings.FromAzureDevOps(&b, raw, earlier, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", a.h.repo.path, err)
 			continue
@@ -280,7 +280,8 @@ func (a ciAzure) has(repo citimings.Repo, ref string, made, finished time.Time) 
 		return false
 	}
 	ended := finished.Sub(made).Seconds()
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if r.Ref == ref && r.Ended >= ended-1 {
 			return true
 		}

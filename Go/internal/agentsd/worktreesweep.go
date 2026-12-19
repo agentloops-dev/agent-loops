@@ -38,7 +38,7 @@ func (d *Daemon) sweepWorktreeSoon(a wire.Agent, why worktreeSweep) {
 		defer d.sweeps.Done()
 		d.sweepMu.Lock()
 		defer d.sweepMu.Unlock()
-		said, err := d.sweepWorktree(a, why)
+		said, err := d.sweepWorktree(&a, why)
 		if err != "" {
 			log.Printf("worktree sweep: %s kept: %s", a.ID, err)
 			return
@@ -52,7 +52,7 @@ func (d *Daemon) sweepWorktreeSoon(a wire.Agent, why worktreeSweep) {
 
 // sweepWorktree removes a's worktree, and its branch when merged, saying what it did; or
 // says why it kept it.
-func (d *Daemon) sweepWorktree(a wire.Agent, why worktreeSweep) (said, kept string) {
+func (d *Daemon) sweepWorktree(a *wire.Agent, why worktreeSweep) (said, kept string) {
 	wt := *a.Worktree
 	if why != sweepDeleted {
 		if now := d.Store.Agent(a.ID); now == nil || now.State != wire.AgentStateArchived {
@@ -107,7 +107,9 @@ func (d *Daemon) sweepWorktree(a wire.Agent, why worktreeSweep) (said, kept stri
 // their worktree. An archived agent's record does not keep a worktree (#3877).
 func (d *Daemon) othersIn(root string, id wire.UUID) []wire.UUID {
 	var out []wire.UUID
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.ID == id || a.State == wire.AgentStateArchived {
 			continue
 		}

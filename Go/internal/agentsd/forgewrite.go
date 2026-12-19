@@ -114,10 +114,10 @@ func (d *Daemon) registerForgeWrites() {
 		return d.forgeComment(ctx, r)
 	})
 	On(d, wire.CallForgeLabel, func(ctx context.Context, _ *Client, r wire.ForgeLabelRequest) (wire.ForgeDone, error) {
-		return d.forgeLabel(ctx, r)
+		return d.forgeLabel(ctx, &r)
 	})
 	On(d, wire.CallForgeAssign, func(ctx context.Context, _ *Client, r wire.ForgeAssignRequest) (wire.ForgeDone, error) {
-		return d.forgeAssign(ctx, r)
+		return d.forgeAssign(ctx, &r)
 	})
 	On(d, wire.CallForgeLabels, func(ctx context.Context, _ *Client, r wire.ForgeNodeRequest) (wire.ForgeLabels, error) {
 		return d.forgeLabels(ctx, r)
@@ -227,7 +227,7 @@ func labelNames(method, what string, names []string) ([]string, error) {
 	return out, nil
 }
 
-func (d *Daemon) forgeLabel(ctx context.Context, r wire.ForgeLabelRequest) (wire.ForgeDone, error) {
+func (d *Daemon) forgeLabel(ctx context.Context, r *wire.ForgeLabelRequest) (wire.ForgeDone, error) {
 	const method = "forge/label"
 	add, err := labelNames(method, "add", r.Add)
 	if err != nil {
@@ -264,7 +264,7 @@ func assigneeLogins(method, what string, logins []string) ([]string, error) {
 	return out, nil
 }
 
-func (d *Daemon) forgeAssign(ctx context.Context, r wire.ForgeAssignRequest) (wire.ForgeDone, error) {
+func (d *Daemon) forgeAssign(ctx context.Context, r *wire.ForgeAssignRequest) (wire.ForgeDone, error) {
 	const method = "forge/assign"
 	add, err := assigneeLogins(method, "assign", r.Add)
 	if err != nil {
@@ -472,7 +472,7 @@ func diffOf(out map[string]any) (wire.ForgeDiff, error) {
 
 // mergeMethodsOf are the forge's merge methods on the wire, the default first.
 func mergeMethodsOf(methods []string) []wire.ForgeMergeMethod {
-	out := []wire.ForgeMergeMethod{}
+	out := make([]wire.ForgeMergeMethod, 0, len(methods))
 	for _, m := range methods {
 		out = append(out, wire.ForgeMergeMethod(m))
 	}

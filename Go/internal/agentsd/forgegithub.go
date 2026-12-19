@@ -126,7 +126,7 @@ func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 }
 
 // idPage reads item numbers from one repository and makes Lineage nodes from them.
-func (g githubForge) idPage(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, bool, error) {
+func (g githubForge) idPage(ctx context.Context, scope forgeScope, f *forgeFilter, cursor string, limit int) (forgePage, bool, error) {
 	gh, err := g.d.forgeGitHub()
 	if err != nil {
 		return forgePage{}, true, err
@@ -206,14 +206,12 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 				}
 			}
 		}
-		out.Start = githubStart(out.Item)
+		out.Start = githubStart(&out.Item)
 		out.Children, out.LinkedPulls = githubLinkedOf(p.Children), githubLinkedOf(p.LinkedPulls)
 		out.Events = []wire.ForgeEvent{}
-		for _, e := range p.Events {
-			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-			if e.Label != "" {
-				ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(e.LabelColor)}
-			}
+		for i := range p.Events {
+			e := &p.Events[i]
+			ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, e.LabelColor)
 			if e.SourceRepo != "" {
 				repo := forgeRepo{"github", strings.ToLower(e.SourceRepo)}
 				ev.Source = new(map[bool]wire.LineageNode{false: repo.issue(e.SourceNumber), true: repo.pr(e.SourceNumber)}[e.SourcePR])
@@ -226,7 +224,7 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 
 // githubLinkedOf are an issue's sub-issues or closing pull requests in the one model (#4373).
 func githubLinkedOf(ls []githubmcp.Linked) []wire.ForgeLinked {
-	out := []wire.ForgeLinked{}
+	out := make([]wire.ForgeLinked, 0, len(ls))
 	for _, l := range ls {
 		repo := forgeRepo{"github", strings.ToLower(l.Repo)}
 		node := repo.issue(l.Number)
@@ -581,7 +579,7 @@ func (g githubForge) SetBlockedBy(ctx context.Context, r, blocker forgeRef, bloc
 
 // githubStart is the new-agent form for a GitHub issue (Start Agent), as the GitHub issues view
 // fills it (#834): the prompt names the issue and how to read it, and the session is labelled with it.
-func githubStart(i wire.ForgeItem) *wire.ForgeStart {
+func githubStart(i *wire.ForgeItem) *wire.ForgeStart {
 	repo, n, ok := nodeOfRepo(i.Node)
 	if !ok {
 		return nil

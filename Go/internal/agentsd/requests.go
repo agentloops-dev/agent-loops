@@ -96,7 +96,9 @@ func (d *Daemon) expireRequests(at time.Time) {
 		}
 	}
 	d.requests.mu.Unlock()
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if at.Sub(r.AskedAt.Time()) < requestMaxAge {
 			return // the oldest first
 		}
@@ -104,7 +106,7 @@ func (d *Daemon) expireRequests(at time.Time) {
 	}
 }
 
-func (d *Daemon) expireRequest(r wire.Request) {
+func (d *Daemon) expireRequest(r *wire.Request) {
 	var l *live
 	var pe *pendingElicitation
 	for _, each := range d.everyLive() {
@@ -205,7 +207,9 @@ func (d *Daemon) formRefused(req *wire.ElicitationRequest) error {
 
 // dropGoneAskers drops the open requests whose asker has gone.
 func (d *Daemon) dropGoneAskers() {
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.AskedBy == nil {
 			continue
 		}
@@ -303,7 +307,9 @@ func (d *Daemon) listRequests(state wire.RequestsListState, folder string) []wir
 // agent set, it lists only that session's forms. Oldest first.
 func (d *Daemon) lostForms(agent wire.UUID) []wire.ElicitationRequest {
 	out := []wire.ElicitationRequest{}
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.Detail.Elicitation == nil || r.AskedBy == nil || agent != "" && *r.AskedBy != agent {
 			continue
 		}
@@ -324,7 +330,9 @@ func keepsFormOnArchive(req *wire.ElicitationRequest) bool {
 
 // dropRequestsOf drops requests that are tied to a session as it is archived.
 func (d *Daemon) dropRequestsOf(agent wire.UUID, why wire.RequestEndedWhy) {
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.AskedBy == nil || *r.AskedBy != agent || keepsFormOnArchive(r.Detail.Elicitation) {
 			continue
 		}
@@ -426,7 +434,7 @@ func (d *Daemon) requestOpened(opened wire.Request) {
 	if cur := d.request(opened.ID); cur != nil {
 		c = *cur
 	}
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	d.raiseRequestEvent("request.opened", opened, nil, nil)
 }
 
@@ -452,7 +460,7 @@ func (d *Daemon) addRequestWaiter(id, agent wire.UUID) {
 	d.saveRequestLocked(r)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 }
 
 // endRequest answers or drops an open request, once: its end raises the event that wakes
@@ -531,7 +539,7 @@ func (d *Daemon) endRequestKept(id wire.UUID, state wire.RequestState, answer *s
 	delete(d.requests.held, id)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	if state == wire.RequestStateAnswered {
 		d.raiseRequestEvent("request.answered", c, map[string]string{"answer": deref(answer), "answered_by": actorName(by)}, by)
 	} else {
@@ -558,7 +566,7 @@ func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string
 	if r.AskedBy != nil {
 		details["agent"] = string(*r.AskedBy)
 	}
-	forgeRequestDetails(r, details)
+	forgeRequestDetails(&r, details)
 	for k, v := range extra {
 		if v != "" {
 			details[k] = v
@@ -566,14 +574,14 @@ func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string
 	}
 	sentence := map[string]string{"request.opened": "A request was opened: ", "request.answered": "A request was answered: ",
 		"request.dropped": "A request was dropped: ", "request.deferred": "A request was deferred: "}[name] + r.Title
-	d.raiseAs(wire.EventDraft{Name: name, At: now(), Scope: folderScope(store.FolderPath(wire.URL(r.Folder))), Sentence: sentence, Details: details}, by)
+	d.raiseAs(&wire.EventDraft{Name: name, At: now(), Scope: folderScope(store.FolderPath(wire.URL(r.Folder))), Sentence: sentence, Details: details}, by)
 }
 
 // formAnswerSummary is the answer's summary on the record: never a secret's value.
 func formAnswerSummary(action wire.AnswerElicitationRequestAction, said []wire.ElicitationAnswer) *string {
 	s := answeredSummary(action)
 	if len(said) > 0 {
-		var parts []string
+		parts := make([]string, 0, len(said))
 		for _, a := range said {
 			parts = append(parts, a.Answer)
 		}
@@ -755,7 +763,7 @@ func (d *Daemon) registerRequests() {
 	})
 	On(d, wire.CallRequestsAnswer, func(ctx context.Context, c *Client, r wire.RequestsAnswer) (wire.RequestUpdate, error) {
 		if rec := d.request(r.ID); rec != nil && rec.Forge != nil && rec.State == wire.RequestStateOpen {
-			return d.answerForgeRequest(ctx, *rec, r.Answer, c.actor())
+			return d.answerForgeRequest(ctx, rec, r.Answer, c.actor())
 		}
 		if rec := d.request(r.ID); rec != nil && rec.Detail.SecretUse != nil && rec.State == wire.RequestStateOpen {
 			if !askBeforeUseAllowed(c) {

@@ -67,7 +67,9 @@ func firstCardOnANewAgent(t *testing.T, runtimeID string) {
 		assertNoClaudeSignInLeak(t, []string{d.Store.Loc.Root, home}, d.claudeSignInFile())
 	}
 	waitFor(t, "the first turn", func() bool { return len(d.Store.Agent(id).QueuedPrompts) == 0 })
-	for _, e := range transcriptOf(d, id) {
+	list := transcriptOf(d, id)
+	for i := range list {
+		e := &list[i]
 		if n := e.Kind.Notice; n != nil && n.Value.Detail != nil && strings.Contains(*n.Value.Detail, "needs a key") {
 			t.Fatalf("refused: %+v", n.Value)
 		}
@@ -90,7 +92,9 @@ func signInFromTheCard(t *testing.T, d *Daemon, answer wire.RequestsAnswer) {
 // waitingNotes counts the agent's notes that say its turn waits for a sign-in.
 func waitingNotes(d *Daemon, id wire.UUID) int {
 	n := 0
-	for _, e := range transcriptOf(d, id) {
+	list := transcriptOf(d, id)
+	for i := range list {
+		e := &list[i]
 		if v := e.Kind.Notice; v != nil && strings.Contains(v.Value.Title, "is not signed in on") {
 			n++
 		}

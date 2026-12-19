@@ -58,7 +58,7 @@ func isNull(raw json.RawMessage) bool {
 }
 
 // shapeCandidates is every reading of call against servers, best first.
-func shapeCandidates(call wire.ToolCall, servers []string) []shapeCandidate {
+func shapeCandidates(call *wire.ToolCall, servers []string) []shapeCandidate {
 	known := map[string]bool{}
 	for _, s := range servers {
 		known[s] = true
@@ -143,7 +143,7 @@ func textResult(text string, isError bool) json.RawMessage {
 
 // shapeResultOf is the result of a finished call, from whichever shape the runtime gave it
 // in; false while the call runs, or when it gave nothing usable.
-func shapeResultOf(call wire.ToolCall) (shapeResult, bool) {
+func shapeResultOf(call *wire.ToolCall) (shapeResult, bool) {
 	status := ""
 	if call.Status != nil {
 		status = *call.Status

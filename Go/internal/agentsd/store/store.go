@@ -340,7 +340,7 @@ func finishDeleting(loc Locations) {
 }
 
 // Save writes a record whole, refusing one the rules forbid, as AgentStore.save does.
-func (s *Store) Save(a wire.Agent) error {
+func (s *Store) Save(a wire.Agent) error { //nolint:gocritic // hugeParam: internal/agentsd (#9334's lane) calls it with values
 	if err := refusal(&a); err != nil {
 		log.Print(err)
 		return err
@@ -627,7 +627,7 @@ func (s *Store) Visited() int64 { return s.visited.Load() }
 
 // Append adds an entry to an agent's transcript and says its index: the line it is.
 // The entry is redacted as AppendMany does it; AppendOne also gives it back.
-func (s *Store) Append(id wire.UUID, e wire.TranscriptEntry) (int, error) {
+func (s *Store) Append(id wire.UUID, e wire.TranscriptEntry) (int, error) { //nolint:gocritic // hugeParam: internal/agentsd (#9334's lane) calls it with values
 	n, _, err := s.AppendOne(id, e)
 	return n, err
 }
@@ -638,7 +638,7 @@ func (s *Store) Append(id wire.UUID, e wire.TranscriptEntry) (int, error) {
 // A line the disk refuses is held (held.go, #3245): the index and the entry are given back
 // with an error that is ErrHeld, and the line is written ahead of the next one, or at the
 // next WriteHeld. A line past the hold's bound is let go, with an error that is not.
-func (s *Store) AppendOne(id wire.UUID, e wire.TranscriptEntry) (int, wire.TranscriptEntry, error) {
+func (s *Store) AppendOne(id wire.UUID, e wire.TranscriptEntry) (int, wire.TranscriptEntry, error) { //nolint:gocritic // hugeParam: internal/agentsd (#9334's lane) calls it with values
 	es := []wire.TranscriptEntry{e}
 	n, err := s.appendEntries(id, es, true)
 	return n, es[0], err
@@ -665,8 +665,8 @@ func (s *Store) AppendMany(id wire.UUID, es []wire.TranscriptEntry) (int, error)
 
 func (s *Store) appendEntries(id wire.UUID, es []wire.TranscriptEntry, hold bool) (int, error) {
 	var buf []byte
-	for i, e := range es {
-		b, err := diskjson.Marshal(e)
+	for i := range es {
+		b, err := diskjson.Marshal(&es[i])
 		if err != nil {
 			return 0, err
 		}

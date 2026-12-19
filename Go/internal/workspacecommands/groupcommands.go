@@ -7,11 +7,11 @@ type groupCommand struct {
 	next    string
 }
 
-func commandGroupTools(o map[string]any, config Config) (Config, error) {
+func commandGroupTools(o map[string]any, config *Config) (Config, error) {
 	_, groups := o["groups"]
 	_, members := o["members"]
 	if !groups && !members {
-		return config, nil
+		return *config, nil
 	}
 	if !groups || !members {
 		return Config{}, ConfigError("groups and members must be configured together")
@@ -33,7 +33,7 @@ func commandGroupTools(o map[string]any, config Config) (Config, error) {
 		}
 		return memberList.call(p, "members", id, cursor)
 	}
-	return config, nil
+	return *config, nil
 }
 
 func readGroupCommand(value any, key string) (groupCommand, error) {
@@ -66,24 +66,24 @@ func readGroupCommand(value any, key string) (groupCommand, error) {
 	return groupCommand{Listing{Command: command, Request: request, Shape: shape}, next}, nil
 }
 
-func (c groupCommand) call(p *Provider, key, id, cursor string) (map[string]any, error) {
+func (c *groupCommand) call(p *Provider, key, id, cursor string) (map[string]any, error) {
 	values := map[string]string{"id": id, "cursor": cursor}
 	listing := c.listing
 	listing.Command = Fill(listing.Command, values, true)
-	output, read, err := p.runListingWithValues(listing, values)
+	output, read, err := p.runListingWithValues(&listing, values)
 	if err != nil {
 		return nil, err
 	}
 	value, err := read(output.Output)
 	items, ok := PathValue(listing.Shape.Items, value).([]any)
 	if err != nil || !ok || len(items) > ListLimit {
-		return nil, notAnArray(listing)
+		return nil, notAnArray(&listing)
 	}
 	rows := make([]any, 0, len(items))
 	seen := map[string]bool{}
 	for _, item := range items {
 		fields := jsonRow(listing.Shape, item)
-		workspace, ok := p.listedWorkspace(listing, fields)
+		workspace, ok := p.listedWorkspace(&listing, fields)
 		if !ok || seen[workspace.ID] {
 			return nil, Failure{Reason: "The group command returned missing or duplicate IDs."}
 		}

@@ -25,7 +25,8 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 	st := d.lineage()
 	byRepo := map[forgeRepo][]nextLane{}
 	membership := map[wire.LineageNode]nextLane{}
-	for _, item := range items {
+	for j := range items {
+		item := &items[j]
 		repo, _, ok := nodeOfRepo(item.Node)
 		if !ok || repo.forge != "github" {
 			continue
@@ -33,7 +34,8 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 		lanes, loaded := byRepo[repo]
 		if !loaded {
 			_, docs := d.issuePlanningDocs(repo, st)
-			for _, doc := range docs {
+			for i := range docs {
+				doc := &docs[i]
 				if filter, err := d.laneFilters.filter(doc); err == nil {
 					lanes = append(lanes, nextLane{doc.Ref, doc.Title, filter})
 				}
@@ -53,7 +55,7 @@ func nextLaneSlots(items []wire.ForgeItem, membership map[wire.LineageNode]nextL
 	// Start with the legacy slot order, with unassigned issues last among
 	// issues with the same hold status.
 	slices.SortStableFunc(items, func(a, b wire.ForgeItem) int {
-		return cmp.Or(cmp.Compare(boolRank(onHold(a)), boolRank(onHold(b))),
+		return cmp.Or(cmp.Compare(boolRank(onHold(&a)), boolRank(onHold(&b))),
 			cmp.Compare(boolRank(membership[a.Node].ref == ""), boolRank(membership[b.Node].ref == "")))
 	})
 	type laneSlots struct {
@@ -61,7 +63,8 @@ func nextLaneSlots(items []wire.ForgeItem, membership map[wire.LineageNode]nextL
 		held bool
 	}
 	slots := map[laneSlots][]int{}
-	for i, item := range items {
+	for i := range items {
+		item := &items[i]
 		if lane, ok := membership[item.Node]; ok && !lane.filter.forgeNext {
 			key := laneSlots{lane.ref, onHold(item)}
 			slots[key] = append(slots[key], i)
@@ -88,7 +91,7 @@ func nextLaneSlots(items []wire.ForgeItem, membership map[wire.LineageNode]nextL
 	}
 }
 
-func nextLaneOf(st lineage.Store, item wire.ForgeItem, repo forgeRepo, lanes []nextLane) nextLane {
+func nextLaneOf(st lineage.Store, item *wire.ForgeItem, repo forgeRepo, lanes []nextLane) nextLane {
 	if len(lanes) == 0 {
 		return nextLane{}
 	}

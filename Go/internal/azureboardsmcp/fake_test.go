@@ -313,7 +313,7 @@ func (f *fakeBoards) postComment(it *fakeItem, r *http.Request) obj {
 func (f *fakeBoards) wiql(query string, top int) []obj {
 	var ids []int
 	for id, it := range f.items {
-		if m := sinceWIQL.FindStringSubmatch(query); m != nil && mcpevents.Normalized(it.fields[m[1]].(string)) < m[2] {
+		if m := sinceWIQL.FindStringSubmatch(query); len(m) > 2 && mcpevents.Normalized(it.fields[m[1]].(string)) < m[2] {
 			continue
 		}
 		kept := true
@@ -326,7 +326,7 @@ func (f *fakeBoards) wiql(query string, top int) []obj {
 			continue
 		}
 		tag, _ := it.fields[fieldTags].(string)
-		if m := typeWIQL.FindStringSubmatch(query); m != nil && it.fields[fieldType] != m[1] && !containsFold(tags(tag), m[2]) {
+		if m := typeWIQL.FindStringSubmatch(query); len(m) > 2 && it.fields[fieldType] != m[1] && !containsFold(tags(tag), m[2]) {
 			continue
 		}
 		if m := tagWIQL.FindStringSubmatch(typeWIQL.ReplaceAllString(query, "")); m != nil {
@@ -349,7 +349,7 @@ func (f *fakeBoards) wiql(query string, top int) []obj {
 		}
 		return a > b
 	})
-	out := []obj{}
+	out := make([]obj, 0, min(top, len(ids)))
 	for _, id := range ids[:min(top, len(ids))] {
 		out = append(out, obj{"id": id, "url": f.server.URL + "/_apis/wit/workItems/" + strconv.Itoa(id)})
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -97,11 +98,11 @@ func tool[In any](server *mcp.Server, t *mcp.Tool, f func(context.Context, In) (
 func checkTo(to, replyTo string) (string, string, error) {
 	to = strings.NewReplacer("+", "", " ", "", "-", "").Replace(strings.TrimSpace(to))
 	if !numberRule.MatchString(to) {
-		return "", "", fmt.Errorf("to must be a number in international form, digits only, such as 15551234567")
+		return "", "", errors.New("to must be a number in international form, digits only, such as 15551234567")
 	}
 	replyTo = strings.TrimSpace(replyTo)
 	if replyTo != "" && !messageRule.MatchString(replyTo) {
-		return "", "", fmt.Errorf("reply_to must be a message's id, wamid.…, as an event gives it")
+		return "", "", errors.New("reply_to must be a message's id, wamid.…, as an event gives it")
 	}
 	return to, replyTo, nil
 }
@@ -153,7 +154,7 @@ func AddTools(server *mcp.Server, m *Meta, inbox *Inbox) {
 			"to a person who is not at the app. Like send_message, only within 24 hours of the person's last message.",
 		Annotations: sends},
 		func(ctx context.Context, in askArgs) (*mcp.CallToolResult, error) {
-			return askQuestion(ctx, m, inbox, in)
+			return askQuestion(ctx, m, inbox, &in)
 		})
 
 	tool(server, &mcp.Tool{Name: "send_template", Title: "Send a template",
@@ -188,7 +189,7 @@ func sendMessage(ctx context.Context, m *Meta, inbox *Inbox, in sendArgs) (*mcp.
 
 // askQuestion is ask_question: a question with its options as buttons or a list, kept in
 // the inbox's store with its options' labels.
-func askQuestion(ctx context.Context, m *Meta, inbox *Inbox, in askArgs) (*mcp.CallToolResult, error) {
+func askQuestion(ctx context.Context, m *Meta, inbox *Inbox, in *askArgs) (*mcp.CallToolResult, error) {
 	to, replyTo, err := checkTo(in.To, in.ReplyTo)
 	if err != nil {
 		return nil, err
@@ -249,7 +250,7 @@ func questionID(given string) (string, error) {
 		return newID(), nil
 	}
 	if !idRule.MatchString(id) {
-		return "", fmt.Errorf("id must be 1 to 64 letters, digits, _ . : -")
+		return "", errors.New("id must be 1 to 64 letters, digits, _ . : -")
 	}
 	return id, nil
 }
@@ -263,7 +264,7 @@ func sendTemplate(ctx context.Context, m *Meta, inbox *Inbox, in templateArgs) (
 	}
 	name := strings.TrimSpace(in.Template)
 	if !templateRule.MatchString(name) {
-		return nil, fmt.Errorf("template must be a template's name: lower-case letters, digits and _")
+		return nil, errors.New("template must be a template's name: lower-case letters, digits and _")
 	}
 	content, err := templateContent(name, in.Language, in.Parameters)
 	if err != nil {
@@ -289,7 +290,7 @@ func templateContent(name, language string, parameters []string) (map[string]any
 		language = "en_US"
 	}
 	if !languageRule.MatchString(language) {
-		return nil, fmt.Errorf("language must be a code such as en_US or de")
+		return nil, errors.New("language must be a code such as en_US or de")
 	}
 	content := map[string]any{"name": name, "language": map[string]any{"code": language}}
 	if len(parameters) == 0 {

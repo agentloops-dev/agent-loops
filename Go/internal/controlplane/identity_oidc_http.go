@@ -105,7 +105,7 @@ func (si *signIns) serveStart(ctx context.Context, w http.ResponseWriter, r *htt
 		page(w, http.StatusBadRequest, asRPC(err).Message)
 		return
 	}
-	d, err := si.discovery(ctx, *p, false)
+	d, err := si.discovery(ctx, p, false)
 	if err != nil {
 		page(w, http.StatusServiceUnavailable, err.Error())
 		return
@@ -244,7 +244,7 @@ func (si *signIns) finishCallback(ctx context.Context, s *orgState, key string, 
 	if err != nil {
 		return nil, &signin.Unavailable{Reason: "This control plane cannot open its secrets."}
 	}
-	d, err := si.discovery(ctx, *p, false)
+	d, err := si.discovery(ctx, p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +256,7 @@ func (si *signIns) finishCallback(ctx context.Context, s *orgState, key string, 
 	if err != nil {
 		return nil, err
 	}
-	claims, err := si.checker(*p, d).Check(ctx, tokens.IDToken, secrets.Nonce)
+	claims, err := si.checker(p, d).Check(ctx, tokens.IDToken, secrets.Nonce)
 	if err != nil {
 		return nil, err
 	}

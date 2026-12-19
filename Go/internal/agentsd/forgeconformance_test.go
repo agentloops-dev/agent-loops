@@ -179,10 +179,11 @@ var conformGitLabItems = []gitlabmcp.Item{
 
 func (g conformGitLab) Search(_ context.Context, _ []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) {
 	var kept []gitlabmcp.Item
-	for _, i := range conformGitLabItems {
+	for j := range conformGitLabItems {
+		i := &conformGitLabItems[j]
 		open := i.State == "open"
 		if i.MR == sf.MRs && (sf.State == "all" || (sf.State == "closed") != open) {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -202,9 +203,10 @@ func (g conformGitLab) Search(_ context.Context, _ []string, sf gitlabmcp.Search
 }
 
 func (g conformGitLab) ItemPage(_ context.Context, _ string, number int, mr bool, _ string) (gitlabmcp.ItemDetail, error) {
-	for _, i := range conformGitLabItems {
+	for j := range conformGitLabItems {
+		i := &conformGitLabItems[j]
 		if i.Number == number && i.MR == mr {
-			d := gitlabmcp.ItemDetail{Item: i, Body: "The body.",
+			d := gitlabmcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread: []gitlabmcp.Comment{{Author: "kim", Avatar: "https://gitlab.com/uploads/-/system/user/avatar/7/avatar.png", Body: "A comment.", At: i.UpdatedAt}}}
 			if i.MR {
 				d.Head, d.Pipeline = "abc", 7
@@ -266,10 +268,11 @@ var conformForgejoItems = []forgejomcp.Item{
 
 func (g conformForgejo) Search(_ context.Context, _ []string, sf forgejomcp.SearchFilter, after string, first int) (forgejomcp.SearchPage, error) {
 	var kept []forgejomcp.Item
-	for _, i := range conformForgejoItems {
+	for j := range conformForgejoItems {
+		i := &conformForgejoItems[j]
 		open := i.State == "open"
 		if i.PR == sf.PRs && (sf.State == "all" || (sf.State == "closed") != open) {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -285,9 +288,10 @@ func (g conformForgejo) Search(_ context.Context, _ []string, sf forgejomcp.Sear
 }
 
 func (g conformForgejo) ItemPage(_ context.Context, _ string, number int, pr bool, _ string) (forgejomcp.ItemDetail, error) {
-	for _, i := range conformForgejoItems {
+	for j := range conformForgejoItems {
+		i := &conformForgejoItems[j]
 		if i.Number == number && i.PR == pr {
-			d := forgejomcp.ItemDetail{Item: i, Body: "The body.",
+			d := forgejomcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread: []forgejomcp.Comment{{Author: "kim", Avatar: "http://localhost:3753/avatars/k", Body: "A comment.", At: i.UpdatedAt}}}
 			if i.PR {
 				d.Head = "abc"
@@ -426,9 +430,10 @@ var conformAzureDevOpsItems = []azuredevopsmcp.Item{
 
 func (g conformAzureDevOps) Search(_ context.Context, _ []string, sf azuredevopsmcp.SearchFilter, after string, first int) (azuredevopsmcp.SearchPage, error) {
 	var kept []azuredevopsmcp.Item
-	for _, i := range conformAzureDevOpsItems {
+	for j := range conformAzureDevOpsItems {
+		i := &conformAzureDevOpsItems[j]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -444,7 +449,7 @@ func (g conformAzureDevOps) Search(_ context.Context, _ []string, sf azuredevops
 }
 
 func (g conformAzureDevOps) ItemPage(_ context.Context, _ string, number int, _ string) (azuredevopsmcp.ItemDetail, error) {
-	for _, i := range conformAzureDevOpsItems {
+	for _, i := range conformAzureDevOpsItems { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if i.Number == number {
 			// The count is only on the page (commentCount detail).
 			i.Comments = 1
@@ -492,9 +497,10 @@ var conformLinearItems = []linearmcp.Item{
 
 func (g conformLinear) Search(_ context.Context, _ []string, sf linearmcp.SearchFilter, after string, first int) (linearmcp.SearchPage, error) {
 	var kept []linearmcp.Item
-	for _, i := range conformLinearItems {
+	for j := range conformLinearItems {
+		i := &conformLinearItems[j]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -510,9 +516,10 @@ func (g conformLinear) Search(_ context.Context, _ []string, sf linearmcp.Search
 }
 
 func (g conformLinear) ItemPage(_ context.Context, identifier, _ string) (linearmcp.ItemDetail, error) {
-	for _, i := range conformLinearItems {
+	for j := range conformLinearItems {
+		i := &conformLinearItems[j]
 		if i.Identifier == identifier {
-			return linearmcp.ItemDetail{Item: i, Body: "The body.",
+			return linearmcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread:      []linearmcp.Comment{{Author: "kim", Avatar: "https://public.linear.app/k/avatar", Body: "A comment.", At: i.UpdatedAt}},
 				Children:    []linearmcp.Child{{Identifier: "ENG-2", Title: "Closed", State: "closed", URL: "https://linear.app/acme/issue/ENG-2"}},
 				LinkedPulls: []linearmcp.LinkedPull{{Forge: "github", Repo: "alexec/agents", Number: 4, Title: "Merged", State: "merged", URL: "https://github.com/alexec/agents/pull/4"}},
@@ -643,9 +650,10 @@ var conformBoardsItems = []azureboardsmcp.Item{
 
 func (g conformBoards) Search(_ context.Context, _ []string, sf azureboardsmcp.SearchFilter, after string, first int) (azureboardsmcp.SearchPage, error) {
 	var kept []azureboardsmcp.Item
-	for _, i := range conformBoardsItems {
+	for j := range conformBoardsItems {
+		i := &conformBoardsItems[j]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -661,9 +669,10 @@ func (g conformBoards) Search(_ context.Context, _ []string, sf azureboardsmcp.S
 }
 
 func (g conformBoards) ItemPage(_ context.Context, project string, id int, _ string) (azureboardsmcp.ItemDetail, error) {
-	for _, i := range conformBoardsItems {
+	for j := range conformBoardsItems {
+		i := &conformBoardsItems[j]
 		if i.ID == id && i.Project == project {
-			return azureboardsmcp.ItemDetail{Item: i, Body: "The description.",
+			return azureboardsmcp.ItemDetail{Item: *i, Body: "The description.",
 				Thread:      []azureboardsmcp.ForgeComment{{Author: "Kim", Avatar: "https://dev.azure.com/acme/_apis/GraphProfile/MemberAvatars/aad.aw0", Body: "A comment.", At: i.UpdatedAt}},
 				Transitions: []azureboardsmcp.Transition{{ID: "Done", Name: "Done", Category: "done"}},
 				Children:    []azureboardsmcp.Item{{ID: 2, Project: "acme/web", Title: "Closed", State: "closed", URL: "https://dev.azure.com/acme/web/_workitems/edit/2"}}}, nil
@@ -735,20 +744,20 @@ func TestForgeConformance(t *testing.T) {
 			caps := f.Caps()
 			ctx := context.Background()
 
-			all := conformListsPage(t, d, c, caps)
-			conformListCaps(t, c, f, caps, all)
+			all := conformListsPage(t, d, c, &caps)
+			conformListCaps(t, c, f, &caps, all)
 
 			refs := map[string]forgeRef{}
 			for prs, items := range all {
 				for _, i := range items {
-					refs[i.Node.Kind+" "+i.State] = conformItem(t, ctx, d, c, f, caps, prs, i)
+					refs[i.Node.Kind+" "+i.State] = conformItem(t, ctx, d, c, f, &caps, prs, &i)
 				}
 			}
 
-			conformLabelsColors(t, ctx, f, caps, refs)
-			conformCapsWrites(t, ctx, f, caps, refs)
-			conformCapsPlan(t, ctx, f, caps, refs)
-			conformReleases(t, ctx, d, f, caps)
+			conformLabelsColors(t, ctx, f, &caps, refs)
+			conformCapsWrites(t, ctx, f, &caps, refs)
+			conformCapsPlan(t, ctx, f, &caps, refs)
+			conformReleases(t, ctx, d, f, &caps)
 		})
 	}
 }
@@ -770,7 +779,7 @@ func conformForgeNamed(t *testing.T, d *Daemon, name string) Forge {
 
 // conformListsPage reads the issues and the pull requests, and checks that the lists
 // page (4) and say their totals (5).
-func conformListsPage(t *testing.T, d *Daemon, c *conn, caps forgeCaps) map[bool][]wire.ForgeItem {
+func conformListsPage(t *testing.T, d *Daemon, c *conn, caps *forgeCaps) map[bool][]wire.ForgeItem {
 	t.Helper()
 	all := map[bool][]wire.ForgeItem{}
 	for _, prs := range []bool{false, true} {
@@ -789,7 +798,7 @@ func conformListsPage(t *testing.T, d *Daemon, c *conn, caps forgeCaps) map[bool
 
 // conformTotals checks the total (#4396): a forge that counts says the whole list's on every
 // page; one that does not says none, unless its list ends on its first page.
-func conformTotals(t *testing.T, method string, caps forgeCaps, totals []*int64, count int) {
+func conformTotals(t *testing.T, method string, caps *forgeCaps, totals []*int64, count int) {
 	t.Helper()
 	for n, total := range totals {
 		counts := caps.Total || count <= 1
@@ -805,7 +814,7 @@ func conformTotals(t *testing.T, method string, caps forgeCaps, totals []*int64,
 
 // conformListCaps checks that the list says the forge's capabilities (#4361), and that
 // Issues and PRs agree with the kinds that List returns.
-func conformListCaps(t *testing.T, c *conn, f Forge, caps forgeCaps, all map[bool][]wire.ForgeItem) {
+func conformListCaps(t *testing.T, c *conn, f Forge, caps *forgeCaps, all map[bool][]wire.ForgeItem) {
 	t.Helper()
 	var page wire.ForgeList
 	method := map[bool]string{false: "forge/issues", true: "forge/pulls"}[caps.PRs && !caps.Issues]
@@ -822,7 +831,7 @@ func conformListCaps(t *testing.T, c *conn, f Forge, caps forgeCaps, all map[boo
 
 // conformItem checks one listed item: its node (1), its model (3) and its page (5). It
 // gives the item's ref.
-func conformItem(t *testing.T, ctx context.Context, d *Daemon, c *conn, f Forge, caps forgeCaps, prs bool, i wire.ForgeItem) forgeRef {
+func conformItem(t *testing.T, ctx context.Context, d *Daemon, c *conn, f Forge, caps *forgeCaps, prs bool, i *wire.ForgeItem) forgeRef {
 	t.Helper()
 	// 1. The node goes round, and no other forge owns it.
 	r, ok := f.Owns(i.Node)
@@ -842,8 +851,9 @@ func conformItem(t *testing.T, ctx context.Context, d *Daemon, c *conn, f Forge,
 		t.Fatalf("Item(%v) = %v, %v", i.Node, detail.Item.Node, err)
 	}
 	// 3. The model is filled.
-	for _, m := range []wire.ForgeItem{i, detail.Item} {
-		conformModel(t, d, caps, m)
+	models := []wire.ForgeItem{*i, detail.Item}
+	for j := range models {
+		conformModel(t, d, caps, &models[j])
 	}
 	// 5. actions follows the state, on the item's page.
 	var page wire.ForgeItemDetail
@@ -852,14 +862,14 @@ func conformItem(t *testing.T, ctx context.Context, d *Daemon, c *conn, f Forge,
 	}
 	conformItemActions(t, caps, i, page.Actions)
 	conformComments(t, caps, i, page)
-	conformAvatars(t, d, caps, page)
+	conformAvatars(t, d, caps, &page)
 	conformLinks(t, d, f, caps, page)
 	conformPull(t, d, f, caps, i, page)
 	return r
 }
 
 // conformLabelsColors checks that forge/labels gives the colours as the lists do (#4362).
-func conformLabelsColors(t *testing.T, ctx context.Context, f Forge, caps forgeCaps, refs map[string]forgeRef) {
+func conformLabelsColors(t *testing.T, ctx context.Context, f Forge, caps *forgeCaps, refs map[string]forgeRef) {
 	t.Helper()
 	for _, kind := range []string{lineage.KindIssue, lineage.KindPR} {
 		r, ok := refs[kind+" open"]
@@ -881,7 +891,7 @@ func conformLabelsColors(t *testing.T, ctx context.Context, f Forge, caps forgeC
 }
 
 // conformCapsWrites checks that Caps agrees with the write methods (2).
-func conformCapsWrites(t *testing.T, ctx context.Context, f Forge, caps forgeCaps, refs map[string]forgeRef) {
+func conformCapsWrites(t *testing.T, ctx context.Context, f Forge, caps *forgeCaps, refs map[string]forgeRef) {
 	t.Helper()
 	for kind, actions := range map[string]forgeActions{lineage.KindIssue: caps.Issue, lineage.KindPR: caps.PR} {
 		r, ok := refs[kind+" open"]
@@ -911,7 +921,7 @@ func conformCapsWrite(t *testing.T, f Forge, kind, name string, on bool, err err
 }
 
 // conformCapsPlan checks that Caps agrees with the plan methods on an open issue.
-func conformCapsPlan(t *testing.T, ctx context.Context, f Forge, caps forgeCaps, refs map[string]forgeRef) {
+func conformCapsPlan(t *testing.T, ctx context.Context, f Forge, caps *forgeCaps, refs map[string]forgeRef) {
 	t.Helper()
 	r, ok := refs[lineage.KindIssue+" open"]
 	if !ok {
@@ -934,7 +944,7 @@ func conformCapsPlan(t *testing.T, ctx context.Context, f Forge, caps forgeCaps,
 }
 
 // conformReleases checks that Releases agrees with Caps (6, #4426): a forge with none says why.
-func conformReleases(t *testing.T, ctx context.Context, d *Daemon, f Forge, caps forgeCaps) {
+func conformReleases(t *testing.T, ctx context.Context, d *Daemon, f Forge, caps *forgeCaps) {
 	t.Helper()
 	s, _ := f.Sources(ctx, d.folderPaths(), caps.PRs && !caps.Issues)
 	if _, err := f.Releases(ctx, s, 1); errors.Is(err, errForgeCannot) == caps.Releases {
@@ -972,7 +982,7 @@ func conformActions(f Forge, r forgeRef) map[string]func(context.Context) error 
 
 // conformLabelColors: each label has a #rrggbb colour when the forge says LabelColors, and none when
 // it does not (#4362).
-func conformLabelColors(t *testing.T, where string, caps forgeCaps, labels []wire.ForgeLabel) {
+func conformLabelColors(t *testing.T, where string, caps *forgeCaps, labels []wire.ForgeLabel) {
 	t.Helper()
 	for _, l := range labels {
 		switch {
@@ -984,7 +994,7 @@ func conformLabelColors(t *testing.T, where string, caps forgeCaps, labels []wir
 	}
 }
 
-func conformModel(t *testing.T, d *Daemon, caps forgeCaps, i wire.ForgeItem) {
+func conformModel(t *testing.T, d *Daemon, caps *forgeCaps, i *wire.ForgeItem) {
 	t.Helper()
 	if i.Labels == nil || i.Assignees == nil {
 		t.Errorf("%v: labels %v, assignees %v", i.Node, i.Labels, i.Assignees)
@@ -1033,7 +1043,7 @@ func conformModel(t *testing.T, d *Daemon, caps forgeCaps, i wire.ForgeItem) {
 // list's count is the page's; capped, it is the page's up to commentsMost; detail, the list has
 // none, or the page's, as Bitbucket's pull requests have. The page's count is never less than the
 // comments it holds.
-func conformComments(t *testing.T, caps forgeCaps, listed wire.ForgeItem, page wire.ForgeItemDetail) {
+func conformComments(t *testing.T, caps *forgeCaps, listed *wire.ForgeItem, page wire.ForgeItemDetail) {
 	t.Helper()
 	counted, held := page.Item.Comments, int64(len(page.Comments))
 	switch {
@@ -1064,7 +1074,7 @@ func conformComments(t *testing.T, caps forgeCaps, listed wire.ForgeItem, page w
 // where the forge says it has them, absent elsewhere; each child is an issue and each linked pull
 // request a pull request of this forge (of any forge for a tracker with none, as Linear's
 // attachments name GitHub's, #4626), and each event of a kind the wire has.
-func conformLinks(t *testing.T, d *Daemon, f Forge, caps forgeCaps, page wire.ForgeItemDetail) {
+func conformLinks(t *testing.T, d *Daemon, f Forge, caps *forgeCaps, page wire.ForgeItemDetail) {
 	t.Helper()
 	issue := page.Item.Node.Kind == lineage.KindIssue
 	for _, l := range []struct {
@@ -1114,6 +1124,8 @@ func conformEvents(t *testing.T, page *wire.ForgeItemDetail) {
 			if e.Source == nil {
 				t.Errorf("%v: event %d referenced names no source", page.Item.Node, n)
 			}
+		case wire.ForgeEventKindClosed, wire.ForgeEventKindReopened:
+			// Nothing to do for these.
 		}
 	}
 }
@@ -1122,7 +1134,7 @@ func conformEvents(t *testing.T, page *wire.ForgeItemDetail) {
 // its page (and the same on its row, where the list says them), who merged it and its merge commit
 // on a merged one only, its size, reviewers and the issues it closes on its page, and its checks'
 // times; an issue has none of them.
-func conformPull(t *testing.T, d *Daemon, f Forge, caps forgeCaps, listed wire.ForgeItem, page wire.ForgeItemDetail) {
+func conformPull(t *testing.T, d *Daemon, f Forge, caps *forgeCaps, listed *wire.ForgeItem, page wire.ForgeItemDetail) {
 	t.Helper()
 	i, node := page.Item, page.Item.Node
 	pr, merged := node.Kind == lineage.KindPR, i.State == "merged"
@@ -1169,7 +1181,7 @@ func conformPull(t *testing.T, d *Daemon, f Forge, caps forgeCaps, listed wire.F
 
 // conformPullReviewers checks that each reviewer has a login, once, a known state, and an
 // avatar that forge/image reads when the forge gives avatars.
-func conformPullReviewers(t *testing.T, d *Daemon, caps forgeCaps, node wire.LineageNode, reviewers []wire.ForgeReviewer) {
+func conformPullReviewers(t *testing.T, d *Daemon, caps *forgeCaps, node wire.LineageNode, reviewers []wire.ForgeReviewer) {
 	t.Helper()
 	states := []wire.ForgeReviewerState{wire.ForgeReviewerStateApproved, wire.ForgeReviewerStateChangesRequested, wire.ForgeReviewerStateCommented, wire.ForgeReviewerStatePending}
 	seen := map[string]bool{}
@@ -1185,7 +1197,7 @@ func conformPullReviewers(t *testing.T, d *Daemon, caps forgeCaps, node wire.Lin
 }
 
 // conformPullChecks checks a pull request's checks' times against checkTimes.
-func conformPullChecks(t *testing.T, caps forgeCaps, pr bool, node wire.LineageNode, checks []wire.ForgeCheck) {
+func conformPullChecks(t *testing.T, caps *forgeCaps, pr bool, node wire.LineageNode, checks []wire.ForgeCheck) {
 	t.Helper()
 	// A forge that gives check times gives them on its page: the fixtures have a check that started.
 	if caps.CheckTimes && pr && !slices.ContainsFunc(checks, func(c wire.ForgeCheck) bool { return c.StartedAt != nil }) {
@@ -1203,7 +1215,7 @@ func conformPullChecks(t *testing.T, caps forgeCaps, pr bool, node wire.LineageN
 
 // conformAvatars checks that each comment on an item's page has an avatar that forge/image
 // reads, when the forge says it gives avatars.
-func conformAvatars(t *testing.T, d *Daemon, caps forgeCaps, page wire.ForgeItemDetail) {
+func conformAvatars(t *testing.T, d *Daemon, caps *forgeCaps, page *wire.ForgeItemDetail) {
 	t.Helper()
 	if !caps.Avatars {
 		return
@@ -1229,7 +1241,7 @@ func conformAvatar(t *testing.T, d *Daemon, what string, avatar *string) {
 // conformItemActions checks an item page's actions against caps and the item's state: a merged
 // pull request has no merge and no reopen, a closed item has reopen and not close, and an open
 // one the reverse.
-func conformItemActions(t *testing.T, caps forgeCaps, i wire.ForgeItem, actions []wire.ForgeAction) {
+func conformItemActions(t *testing.T, caps *forgeCaps, i *wire.ForgeItem, actions []wire.ForgeAction) {
 	t.Helper()
 	if actions == nil {
 		t.Errorf("%v: no actions", i.Node)
@@ -1271,8 +1283,9 @@ func conformItemActions(t *testing.T, caps forgeCaps, i wire.ForgeItem, actions 
 }
 
 func conformNodes(items []wire.ForgeItem) []string {
-	var out []string
-	for _, i := range items {
+	out := make([]string, 0, len(items))
+	for j := range items {
+		i := &items[j]
 		out = append(out, i.Node.Ref)
 	}
 	return out

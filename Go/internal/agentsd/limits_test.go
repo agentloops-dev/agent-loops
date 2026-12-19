@@ -116,7 +116,8 @@ func TestATypedFailureAndAPlanWindow(t *testing.T) {
 
 func saidIn(d *Daemon, id wire.UUID) (users, notes []string) {
 	entries, _, _ := d.Store.Transcript(id, 0)
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.UserMessage != nil {
 			users = append(users, e.Kind.UserMessage.Value)
 		}

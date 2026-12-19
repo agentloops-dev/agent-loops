@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestSecretFileRefusesAndOpensOverItsLimits(t *testing.T) {
 		if strings.Contains(err.Error(), "KEY") || strings.Contains(err.Error(), "xxxx") {
 			t.Fatal("a refusal holds a name or a value")
 		}
-		if after, _ := os.ReadFile(path); string(after) != string(before) {
+		if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
 			t.Fatal("a refused write changed the file")
 		}
 	}

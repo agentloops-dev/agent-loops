@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,21 +16,21 @@ import (
 // the end.
 
 // historyEntry is one transcript entry of kind k.
-func historyEntry(k wire.TranscriptEntryKind) wire.TranscriptEntry {
-	return wire.TranscriptEntry{Kind: k}
+func historyEntry(k *wire.TranscriptEntryKind) wire.TranscriptEntry {
+	return wire.TranscriptEntry{Kind: *k}
 }
 
 func historyNote(s string) wire.TranscriptEntry {
-	return historyEntry(wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: s}})
+	return historyEntry(&wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: s}})
 }
 
 func historyRequest(s string) wire.TranscriptEntry {
 	person := wire.PromptOriginPerson
-	return historyEntry(wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: s, From: &person}})
+	return historyEntry(&wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: s, From: &person}})
 }
 
 func historyState(s wire.AgentState, reason *wire.EndedReason) wire.TranscriptEntry {
-	return historyEntry(wire.TranscriptEntryKind{StateChanged: &wire.TranscriptEntryKindStateChanged{Value: s, Reason: reason}})
+	return historyEntry(&wire.TranscriptEntryKind{StateChanged: &wire.TranscriptEntryKindStateChanged{Value: s, Reason: reason}})
 }
 
 // historyChunkedWork is one stretch of agent work as Grok records it: many thought
@@ -38,18 +39,18 @@ func historyChunkedWork(n int, words string) []wire.TranscriptEntry {
 	var out []wire.TranscriptEntry
 	thought := fmt.Sprintf("t%d", n)
 	for i := 0; i < 10; i++ {
-		out = append(out, historyEntry(wire.TranscriptEntryKind{AgentThought: &wire.TranscriptEntryKindAgentThought{
+		out = append(out, historyEntry(&wire.TranscriptEntryKind{AgentThought: &wire.TranscriptEntryKindAgentThought{
 			MessageID: &thought, Text: strings.Repeat("thinking about the restart ", 80)}}))
 	}
 	msg := fmt.Sprintf("m%d", n)
 	for _, w := range strings.Fields(words) {
-		out = append(out, historyEntry(wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: w + " "}}))
+		out = append(out, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: w + " "}}))
 	}
 	call := fmt.Sprintf("c%d", n)
 	pending, done := "pending", "completed"
 	out = append(out,
-		historyEntry(wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: wire.ToolCall{ToolCallID: &call, Title: fmt.Sprintf("Read file %d", n), Status: &pending}}}),
-		historyEntry(wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: wire.ToolCall{ToolCallID: &call, Status: &done}}}))
+		historyEntry(&wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: wire.ToolCall{ToolCallID: &call, Title: fmt.Sprintf("Read file %d", n), Status: &pending}}}),
+		historyEntry(&wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: wire.ToolCall{ToolCallID: &call, Status: &done}}}))
 	return out
 }
 
@@ -64,7 +65,8 @@ func historyBigTurn(last string) []wire.TranscriptEntry {
 
 func historySize(entries []wire.TranscriptEntry) int {
 	size := 0
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		b, _ := json.Marshal(e)
 		size += len(b)
 	}
@@ -76,14 +78,12 @@ func TestReadSessionOfALongArchivedTurnThatRanOutOfAllowance(t *testing.T) {
 	title, by, at := "Restart sessions", wire.AgentArchivedReasonByUser, now()
 	a := &wire.Agent{ID: "S1", Title: &title, RuntimeID: "grok", State: wire.AgentStateArchived, ArchivedReason: &by, ArchivedAt: &at}
 	spent := wire.EndedReasonAllowanceSpent
-	entries := []wire.TranscriptEntry{
+	entries := slices.Concat([]wire.TranscriptEntry{
 		historyNote("Auto chose this Mac: least busy."),
 		historyNote("Starting Grok…"),
 		historyRequest("Find why stopped sessions do not restart."),
 		historyState(wire.AgentStateRunning, nil),
-	}
-	entries = append(entries, historyBigTurn("I ran out of allowance before the fix.")...)
-	entries = append(entries, historyState(wire.AgentStateStopped, &spent))
+	}, historyBigTurn("I ran out of allowance before the fix."), []wire.TranscriptEntry{historyState(wire.AgentStateStopped, &spent)})
 	if s := historySize(entries); s <= historyBytes {
 		t.Fatalf("the record is %d bytes, not more than %d", s, historyBytes)
 	}
@@ -105,8 +105,8 @@ func TestReadSessionOfALongArchivedTurnThatRanOutOfAllowance(t *testing.T) {
 func TestReadSessionInItsFirstTurn(t *testing.T) {
 	t.Parallel()
 	a := &wire.Agent{ID: "S2", RuntimeID: "grok", State: wire.AgentStateRunning}
-	entries := []wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("Tidy the docs."), historyState(wire.AgentStateRunning, nil)}
-	entries = append(entries, historyChunkedWork(0, "Tidying the first page.")...)
+	entries := slices.Concat([]wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("Tidy the docs."), historyState(wire.AgentStateRunning, nil)},
+		historyChunkedWork(0, "Tidying the first page."))
 
 	text := history(a, entries, "")
 	if !strings.Contains(text, "**The person:** Tidy the docs.\n**Grok:** Tidying the first page.") {
@@ -119,10 +119,8 @@ func TestReadSessionInItsFirstTurn(t *testing.T) {
 func TestReadSessionWithALatestTurnLargerThanTheBytesRead(t *testing.T) {
 	t.Parallel()
 	a := &wire.Agent{ID: "S3", RuntimeID: "grok", State: wire.AgentStateFinished}
-	entries := []wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("First, read the code.")}
-	entries = append(entries, historyChunkedWork(0, "I read it.")...)
-	entries = append(entries, historyRequest("Now fix the bug."))
-	entries = append(entries, historyBigTurn("The bug is fixed.")...)
+	entries := slices.Concat([]wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("First, read the code.")},
+		historyChunkedWork(0, "I read it."), []wire.TranscriptEntry{historyRequest("Now fix the bug.")}, historyBigTurn("The bug is fixed."))
 
 	text := history(a, entries, "")
 	if !strings.Contains(text, "**The person:** First, read the code.\n**Grok:** I read it.") ||
@@ -144,10 +142,10 @@ func TestReadSessionWithATurnOfLongReplies(t *testing.T) {
 	entries := []wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("Write it all down.")}
 	msg := "m"
 	for i := 0; i < 2_000; i++ {
-		entries = append(entries, historyEntry(wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{
+		entries = append(entries, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{
 			MessageID: &msg, Text: strings.Repeat("words ", 20)}}))
 	}
-	entries = append(entries, historyEntry(wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: "The end."}}))
+	entries = append(entries, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: "The end."}}))
 	entries = append(entries, historyRequest("Thanks."))
 
 	text := history(a, entries, "")

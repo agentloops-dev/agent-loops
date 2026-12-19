@@ -54,7 +54,7 @@ type busPending struct {
 }
 
 // busEventOf is an event's envelope as the bus takes it; false for one with none.
-func busEventOf(e wire.Event) (wire.BusEvent, bool) {
+func busEventOf(e *wire.Event) (wire.BusEvent, bool) {
 	if e.ID == nil || e.Type == nil || e.Specversion == nil || e.Provider == nil {
 		return wire.BusEvent{}, false
 	}
@@ -73,11 +73,11 @@ func (d *Daemon) publishSoon(e wire.Event) {
 	if d.askControl.Load() == nil || !d.controlHas(wire.CapEventsBus1) {
 		return
 	}
-	b, ok := busEventOf(e)
+	b, ok := busEventOf(&e)
 	if !ok {
 		return
 	}
-	if poll := d.busPollOf(e); poll != "" {
+	if poll := d.busPollOf(&e); poll != "" {
 		b.Poll = &poll
 	}
 	d.busMu.Lock()
@@ -169,9 +169,9 @@ func (d *Daemon) toldBusDelivery(params json.RawMessage) {
 	if t, err := time.Parse(time.RFC3339Nano, e.Time); err == nil {
 		at = wire.DateOf(t)
 	}
-	data := d.openBusDelivery(e)
+	data := d.openBusDelivery(&e)
 	e.Sealed = nil
-	d.raiseEnveloped(wire.EventDraft{Name: e.Type, At: at, Scope: macScope(), Sentence: sentence, Details: details},
+	d.raiseEnveloped(&wire.EventDraft{Name: e.Type, At: at, Scope: macScope(), Sentence: sentence, Details: details},
 		nil, &serverEnvelope{bus: &e, busData: data})
 }
 

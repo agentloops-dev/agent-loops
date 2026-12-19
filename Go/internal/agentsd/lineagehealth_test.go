@@ -240,7 +240,7 @@ func TestLineageIncidentSeenInTheReleaseOut(t *testing.T) {
 
 	// A workflow run it started links health started session, as a Sentry issue's does.
 	e := incidentEvent("health.incident_started", folder, "2026-11-04T10:00:00Z")
-	if n, ok := healthNode(e); !ok || n != health {
+	if n, ok := healthNode(&e); !ok || n != health {
 		t.Fatalf("%v %v", n, ok)
 	}
 }

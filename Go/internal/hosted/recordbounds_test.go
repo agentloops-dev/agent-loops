@@ -49,14 +49,14 @@ func TestTheRecordsSweepAgesOutInvitesAllowsAndTheWaitlist(t *testing.T) {
 	must(t, admin.Allow(ctx, "ana"))
 	must(t, admin.Allow(ctx, "kept"))
 	waiter, late := gitHubSignIn(7, "sam"), SignIn{Provider: "apple", Subject: "a.1"}
-	if res := s.wait(ctx, "addr", waiter, whyNoInvite, false, false); res.place != 1 {
+	if res := s.wait(ctx, "addr", &waiter, whyNoInvite, false, false); res.place != 1 {
 		t.Fatalf("%+v", res)
 	}
 	orphan := waitlistKey(fmt.Sprintf("a%020d-abc", start.UnixNano()))
 	put(t, st, orphan, waitlistLink{})
 	_, err = admin.Block(ctx, "github:99", "spam")
 	must(t, err)
-	acc, _, err := admin.accounts().make(ctx, gitHubSignIn(5, "ana"))
+	acc, _, err := admin.accounts().make(ctx, new(gitHubSignIn(5, "ana")))
 	must(t, err)
 	// Unreadable, or with no time: kept.
 	put(t, st, allowKey("odd"), map[string]any{})
@@ -64,7 +64,7 @@ func TestTheRecordsSweepAgesOutInvitesAllowsAndTheWaitlist(t *testing.T) {
 	// At 14 days the invite is expired; the rest stay.
 	now = start.Add(InviteLife)
 	must(t, sweepRecords(ctx, st, now))
-	if has(t, st, invite) || !has(t, st, allowKey("ana")) || !has(t, st, waitingKey(waiter)) || !has(t, st, orphan) {
+	if has(t, st, invite) || !has(t, st, allowKey("ana")) || !has(t, st, waitingKey(&waiter)) || !has(t, st, orphan) {
 		t.Fatal("14 days")
 	}
 	var long Invite
@@ -74,31 +74,31 @@ func TestTheRecordsSweepAgesOutInvitesAllowsAndTheWaitlist(t *testing.T) {
 	}
 	// Allowed again, so its 90 days start again; another person joins the waitlist.
 	must(t, admin.Allow(ctx, "kept"))
-	s.wait(ctx, "addr", late, whyNoInvite, false, false)
+	s.wait(ctx, "addr", &late, whyNoInvite, false, false)
 
 	now = start.Add(recordLife)
 	must(t, sweepRecords(ctx, st, now))
-	if !has(t, st, allowKey("ana")) || !has(t, st, waitingKey(waiter)) {
+	if !has(t, st, allowKey("ana")) || !has(t, st, waitingKey(&waiter)) {
 		t.Fatal("at 90 days they are still there")
 	}
 	now = now.Add(time.Second)
 	must(t, sweepRecords(ctx, st, now))
-	if has(t, st, allowKey("ana")) || has(t, st, waitingKey(waiter)) || has(t, st, orphan) {
+	if has(t, st, allowKey("ana")) || has(t, st, waitingKey(&waiter)) || has(t, st, orphan) {
 		t.Fatal("past 90 days")
 	}
 	if list, _ := admin.Waitlist(ctx); len(list) != 1 || list[0].SignIn != late {
 		t.Fatalf("%+v", list)
 	}
 	// Someone who aged out joins again, at the back.
-	if res := s.wait(ctx, "addr", waiter, whyNoInvite, false, false); res.place != 2 {
+	if res := s.wait(ctx, "addr", &waiter, whyNoInvite, false, false); res.place != 2 {
 		t.Fatalf("%+v", res)
 	}
 	now = now.Add(1000 * 24 * time.Hour)
 	must(t, sweepRecords(ctx, st, now))
-	if got, _ := admin.accounts().get(ctx, acc.ID); got == nil || !has(t, st, blockedKey(gitHubSignIn(99, ""))) || !has(t, st, allowKey("odd")) {
+	if got, _ := admin.accounts().get(ctx, acc.ID); got == nil || !has(t, st, blockedKey(new(gitHubSignIn(99, "")))) || !has(t, st, allowKey("odd")) {
 		t.Fatal("an account, a block or a record with no time went")
 	}
-	if has(t, st, allowKey("kept")) || has(t, st, inviteKey("long")) || has(t, st, waitingKey(late)) {
+	if has(t, st, allowKey("kept")) || has(t, st, inviteKey("long")) || has(t, st, waitingKey(&late)) {
 		t.Fatal("the rest are still there")
 	}
 }

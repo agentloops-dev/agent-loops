@@ -198,7 +198,7 @@ func TestBackupsKeepTheNewestOfEachHost(t *testing.T) {
 		t.Fatalf("kept %v and %v", mine, others)
 	}
 	keys, _ := st.List(context.Background(), b.hostFolder(owner, "a"))
-	var names []string
+	names := make([]string, 0, len(keys))
 	for _, k := range keys {
 		names = append(names, strings.TrimPrefix(k.Key, b.hostFolder(owner, "a")))
 	}
@@ -326,8 +326,9 @@ func TestBackupsKeepToTheQuotaAndNoNameAhead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var mine []string
-	for _, l := range storedList(t, b, "a") {
+	list := storedList(t, b, "a")
+	mine := make([]string, 0, len(list))
+	for _, l := range list {
 		mine = append(mine, l.ID)
 	}
 	if strings.Join(mine, " ") != "a/20261019T030000Z a/20261019T020000Z" {

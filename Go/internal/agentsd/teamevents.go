@@ -33,7 +33,7 @@ const (
 )
 
 // scopeOf is the scope of the trigger a fire answers.
-func scopeOf(fr fireRequest) triggerScope {
+func scopeOf(fr *fireRequest) triggerScope {
 	if fr.dueAt != nil {
 		return scopeTeam
 	}
@@ -61,7 +61,7 @@ func (d *Daemon) sendTrigger(fr fireRequest, w wire.Workflow) (taken, ok bool) {
 	if ask == nil {
 		return false, false
 	}
-	t := wire.TeamTrigger{Workflow: workflowName(fr.folder, fr.id), Trigger: triggerID(fr, fr.event), RunsOn: w.RunsOn, Event: fr.event}
+	t := wire.TeamTrigger{Workflow: workflowName(fr.folder, fr.id), Trigger: triggerID(&fr, fr.event), RunsOn: w.RunsOn, Event: fr.event}
 	if fr.dueAt != nil {
 		due := wire.DateOf(*fr.dueAt)
 		t.DueAt = &due
@@ -136,10 +136,10 @@ func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
 	var workflow wire.Workflow
 	for _, folder := range folders {
 		w := d.workflowFiles[folder][id].wf
-		if !d.runsHere(w) || w.Problem != nil || isArchived(w) {
+		if !d.runsHere(&w) || w.Problem != nil || isArchived(&w) {
 			continue
 		}
-		if f, matched := matchTeamTrigger(folder, id, w, t, time.Now()); matched {
+		if f, matched := matchTeamTrigger(folder, id, &w, &t, time.Now()); matched {
 			fr = &f
 			workflow = w
 			break
@@ -151,10 +151,10 @@ func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
 		return false
 	}
 	f := *fr
-	if f.dueAt != nil && t.Dispatch != nil && !d.claimSchedule(f.folder, f, workflow, t.Dispatch) {
+	if f.dueAt != nil && t.Dispatch != nil && !d.claimSchedule(f.folder, &f, workflow, t.Dispatch) {
 		return false
 	}
-	return d.goAfterTurn("workflow fire", func() { d.fire(f) })
+	return d.goAfterTurn("workflow fire", func() { d.fire(&f) })
 }
 
 // matchTeamTrigger is the fire for a trigger sent by the control plane: a due time of one
@@ -162,7 +162,7 @@ func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
 // folder made this machine's own folder. Only what a machine may send is run: no app event,
 // no time its schedules are not due here, and only the trigger id its event or due time
 // names.
-func matchTeamTrigger(folder, id string, w wire.Workflow, t wire.TeamTrigger, now time.Time) (fireRequest, bool) {
+func matchTeamTrigger(folder, id string, w *wire.Workflow, t *wire.TeamTrigger, now time.Time) (fireRequest, bool) {
 	fr := fireRequest{folder: folder, id: id, fromControl: true}
 	if t.DueAt != nil {
 		due := t.DueAt.Time()
@@ -174,7 +174,7 @@ func matchTeamTrigger(folder, id string, w wire.Workflow, t wire.TeamTrigger, no
 			if trig.Schedule == nil {
 				continue
 			}
-			if next, ok := nextDue(trig.Schedule.Value, due.Add(-time.Second)); ok && next.Equal(due) {
+			if next, ok := nextDue(&trig.Schedule.Value, due.Add(-time.Second)); ok && next.Equal(due) {
 				fr.trigger, fr.dueAt = trig, &due
 				return fr, true
 			}
@@ -185,12 +185,12 @@ func matchTeamTrigger(folder, id string, w wire.Workflow, t wire.TeamTrigger, no
 		return fr, false
 	}
 	e := *t.Event
-	if e.Details["server"] == "" || e.Details["event"] != e.Name || !isServerEventName(e.Name) || t.Trigger != triggerID(fireRequest{}, &e) {
+	if e.Details["server"] == "" || e.Details["event"] != e.Name || !isServerEventName(e.Name) || t.Trigger != triggerID(&fireRequest{}, &e) {
 		return fr, false
 	}
 	e.Scope, e.ChainDepth = folderScope(folder), 0
 	for _, trig := range w.Triggers {
-		if mt, isServer := serverTrigger(trig); isServer && mt.matches(e) {
+		if mt, isServer := serverTrigger(trig); isServer && mt.matches(&e) {
 			fr.trigger, fr.event = trig, &e
 			return fr, true
 		}
@@ -208,38 +208,40 @@ func (d *Daemon) teamFire(fr fireRequest, w wire.Workflow) bool {
 				return false
 			}
 		}
-		return d.claimSchedule(fr.folder, fr, w, nil)
+		return d.claimSchedule(fr.folder, &fr, w, nil)
 	}
-	switch scopeOf(fr) {
+	switch scopeOf(&fr) {
 	case scopeMachine:
 		return true
 	case scopeTeam:
 		if taken, ok := d.sendTrigger(fr, w); ok && taken {
 			return false
 		}
+	case scopeClaimed:
+		// Nothing to do for these.
 	}
-	return d.claimRun(fr.folder, fr.id, triggerID(fr, fr.event))
+	return d.claimRun(fr.folder, fr.id, triggerID(&fr, fr.event))
 }
 
 // sendOthers sends the control plane a schedule of a runs-on: workflow that does not run
 // here (#2011, FR-034): when it names a bot of this machine's user's group, the control
 // plane sends it once, starting a machine of the bot's if none is online.
-func (d *Daemon) sendOthers(fr fireRequest) {
+func (d *Daemon) sendOthers(fr *fireRequest) {
 	d.workflowMu.Lock()
 	f := d.fileLocked(fr.folder, fr.id)
 	d.workflowMu.Unlock()
 	if f == nil || d.askControl.Load() == nil {
 		return
 	}
-	d.sendTrigger(fr, f.wf)
+	d.sendTrigger(*fr, f.wf)
 }
 
 // heardForBotLocked is the trigger a server's event makes of a bot's workflow heard here
 // (#2027): on, approved here, and one of its server triggers matches. It is only ever sent
 // to the control plane.
-func (d *Daemon) heardForBotLocked(folder, id string, f *workflowFile, e wire.Event) (fireRequest, bool) {
+func (d *Daemon) heardForBotLocked(folder, id string, f *workflowFile, e *wire.Event) (fireRequest, bool) {
 	w := f.wf
-	if isOff(w) || d.hearsFor(w) == "" || e.Details["server"] == "" || !isServerEventName(e.Name) {
+	if isOff(&w) || d.hearsFor(&w) == "" || e.Details["server"] == "" || !isServerEventName(e.Name) {
 		return fireRequest{}, false
 	}
 	if awaiting, denied := d.approvalOf(folder, id, f); awaiting != nil || denied != nil {
@@ -247,7 +249,7 @@ func (d *Daemon) heardForBotLocked(folder, id string, f *workflowFile, e wire.Ev
 	}
 	for _, t := range w.Triggers {
 		if mt, ok := serverTrigger(t); ok && mt.matches(e) {
-			ev := e
+			ev := *e
 			return fireRequest{folder: folder, id: id, trigger: t, event: &ev, depth: e.ChainDepth}, true
 		}
 	}

@@ -64,7 +64,7 @@ type forgeOwn struct{ priority, hold bool }
 func withPlanLabels(i *wire.ForgeItem, own forgeOwn) {
 	if !own.priority && i.Priority == nil {
 		for _, p := range planPriorities {
-			if hasLabel(*i, "priority:"+p) {
+			if hasLabel(i, "priority:"+p) {
 				i.Priority = &p
 				break
 			}
@@ -107,10 +107,10 @@ func (d *Daemon) forgePlan(ctx context.Context, r wire.ForgePlanRequest) (wire.F
 	if err != nil {
 		return wire.ForgePlan{}, err
 	}
-	if typed && !forgeItemMatchesRef(epic, r.Node) {
+	if typed && !forgeItemMatchesRef(&epic, r.Node) {
 		return wire.ForgePlan{}, Invalid("The forge did not confirm this work ref.")
 	}
-	out := planOf(epic, children, standing != nil)
+	out := planOf(&epic, children, standing != nil)
 	out.Standing = standing
 	// The lead is this machine's, read each time: it starts and ends more often than a plan changes.
 	out.Lead = d.leadOf(epic)
@@ -170,26 +170,27 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 	// no "done of total".
 	if epic.Standing != nil && *epic.Standing {
 		if forNext {
-			q, candidates, err := d.standingCandidates(ctx, method, epic)
+			q, candidates, err := d.standingCandidates(ctx, method, &epic)
 			if err == nil && q.Parent != nil {
-				candidates, err = d.standingParentless(ctx, method, epic, candidates, len(candidates))
+				candidates, err = d.standingParentless(ctx, method, &epic, candidates, len(candidates))
 			}
 			children = make([]planChild, 0, len(candidates))
-			for _, item := range candidates {
-				children = append(children, planChild{item: item})
+			for i := range candidates {
+				item := &candidates[i]
+				children = append(children, planChild{item: *item})
 			}
 			return epic, children, &q, err
 		}
 		var q wire.ForgeStanding
-		if q, children, err = d.standingPlan(ctx, method, epic); err != nil {
+		if q, children, err = d.standingPlan(ctx, method, &epic); err != nil {
 			return wire.ForgeItem{}, nil, nil, err
 		}
 		standing, epic.Progress = &q, nil
 	}
 	d.forgeRemember(key, forgeAnswer{plan: &forgePlanAnswer{epic: epic, children: children, standing: standing}})
 	items := []wire.ForgeItem{epic}
-	for _, c := range children {
-		items = append(items, c.item)
+	for i := range children {
+		items = append(items, children[i].item)
 	}
 	d.resolvedFromForge(items)
 	return epic, children, standing, nil
@@ -200,16 +201,17 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 // but an open one is said. Children in a loop, and those after them, share the step after the
 // rest, so a loop in the forge's links still shows every child. A standing epic's plan is one
 // step (#3661, #4200): each child is in step 1, and each open blocker is said, in the plan or not.
-func planOf(epic wire.ForgeItem, children []planChild, oneStep bool) wire.ForgePlan {
+func planOf(epic *wire.ForgeItem, children []planChild, oneStep bool) wire.ForgePlan {
 	in := map[wire.LineageNode]int{}
-	for n, c := range children {
+	for n := range children {
 		if !oneStep {
-			in[c.item.Node] = n
+			in[children[n].item.Node] = n
 		}
 	}
 	step := planSteps(children, in)
-	out := wire.ForgePlan{Item: epic, Children: []wire.ForgePlanChild{}, Steps: []wire.ForgePlanStep{}}
-	for n, c := range children {
+	out := wire.ForgePlan{Item: *epic, Children: []wire.ForgePlanChild{}, Steps: []wire.ForgePlanStep{}}
+	for n := range children {
+		c := &children[n]
 		child := wire.ForgePlanChild{Item: c.item, BlockedBy: []wire.LineageNode{}, Step: int64(step[n])}
 		for _, b := range c.blockedBy {
 			child.BlockedBy = append(child.BlockedBy, b.node)
@@ -220,7 +222,8 @@ func planOf(epic wire.ForgeItem, children []planChild, oneStep bool) wire.ForgeP
 		out.Children = append(out.Children, child)
 	}
 	slices.SortStableFunc(out.Children, func(a, b wire.ForgePlanChild) int { return cmp.Compare(a.Step, b.Step) })
-	for _, c := range out.Children {
+	for i := range out.Children {
+		c := &out.Children[i]
 		if len(out.Steps) == 0 || out.Steps[len(out.Steps)-1].Step != c.Step {
 			out.Steps = append(out.Steps, wire.ForgePlanStep{Step: c.Step, Nodes: []wire.LineageNode{}})
 		}
@@ -237,7 +240,8 @@ func planSteps(children []planChild, in map[wire.LineageNode]int) []int {
 	step := make([]int, len(children))
 	for left := len(children); left > 0; {
 		placed := 0
-		for n, c := range children {
+		for n := range children {
+			c := &children[n]
 			if step[n] > 0 {
 				continue
 			}
@@ -262,7 +266,7 @@ func planSteps(children []planChild, in map[wire.LineageNode]int) []int {
 
 // planStepOf is the step of child n, c, from the steps of its blockers in the
 // plan. ready is false while one of those blockers has no step yet.
-func planStepOf(n int, c planChild, in map[wire.LineageNode]int, step []int) (int, bool) {
+func planStepOf(n int, c *planChild, in map[wire.LineageNode]int, step []int) (int, bool) {
 	s := 1
 	for _, b := range c.blockedBy {
 		if m, ok := in[b.node]; ok && m != n {

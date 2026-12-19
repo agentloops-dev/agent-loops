@@ -21,7 +21,7 @@ import (
 // one without the person's yes: a persona sets the permission mode and the runtime.
 
 // PersonaFolder is where the destination's personas are: beside its skills.
-func (p Place) PersonaFolder() string { return filepath.Join(filepath.Dir(p.Skills), "personas") }
+func (p *Place) PersonaFolder() string { return filepath.Join(filepath.Dir(p.Skills), "personas") }
 
 // MaxPersonaBytes is the most a persona file can be, as the editor allows (savePersonaFile).
 const MaxPersonaBytes = 256 << 10
@@ -51,12 +51,12 @@ func personaID(path string) (string, bool) {
 
 // SearchPersonas is every persona in the repository whose id holds the query; an empty
 // query lists them all. The tree is read as GitHubSkills reads it, kept ten minutes.
-func (g GitHubSkills) SearchPersonas(ctx context.Context, query string) ([]wire.CatalogResult, error) {
+func (g GitHubSkills) SearchPersonas(ctx context.Context, query string) ([]wire.CatalogResult, error) { //nolint:gocritic // hugeParam: agentsd calls it on a composite literal, which has no address
 	head, err := g.GitHub.Head(ctx, g.Owner, g.Repo)
 	if err != nil {
 		return nil, err
 	}
-	tree, err := personaTrees.get(ctx, g.GitHub, g.Owner, g.Repo, head.Commit)
+	tree, err := personaTrees.get(ctx, &g.GitHub, g.Owner, g.Repo, head.Commit)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ type treeHit struct {
 	tree []TreeEntry
 }
 
-func (c *treeCache) get(ctx context.Context, g GitHub, owner, repo, commit string) ([]TreeEntry, error) {
+func (c *treeCache) get(ctx context.Context, g *GitHub, owner, repo, commit string) ([]TreeEntry, error) {
 	key := owner + "/" + repo + "@" + commit
 	c.Lock()
 	hit, ok := c.m[key]
@@ -125,7 +125,7 @@ type PersonaStaging struct {
 	items map[wire.UUID]StagedPersona
 }
 
-func (s *PersonaStaging) Put(st StagedPersona) {
+func (s *PersonaStaging) Put(st StagedPersona) { //nolint:gocritic // hugeParam: exported, and agentsd passes a value
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.items == nil {
@@ -146,17 +146,17 @@ func (s *PersonaStaging) Take(id wire.UUID) (StagedPersona, bool) {
 }
 
 func (s *PersonaStaging) sweep(now time.Time) {
-	for id, st := range s.items {
-		if now.Sub(st.CreatedAt) > stagingLifetime {
+	for id := range s.items {
+		if now.Sub(s.items[id].CreatedAt) > stagingLifetime {
 			delete(s.items, id)
 		}
 	}
 	for len(s.items) > stagingMost {
 		var oldest wire.UUID
 		var at time.Time
-		for id, st := range s.items {
-			if at.IsZero() || st.CreatedAt.Before(at) {
-				oldest, at = id, st.CreatedAt
+		for id := range s.items {
+			if created := s.items[id].CreatedAt; at.IsZero() || created.Before(at) {
+				oldest, at = id, created
 			}
 		}
 		delete(s.items, oldest)
@@ -165,7 +165,7 @@ func (s *PersonaStaging) sweep(now time.Time) {
 
 // StagePersona fetches result's persona file at its repository's current commit and checks
 // it against the commit's blob. parse reads it as the start form will.
-func StagePersona(ctx context.Context, g GitHub, result wire.CatalogResult, id wire.UUID, origin wire.PersonaOrigin,
+func StagePersona(ctx context.Context, g GitHub, result wire.CatalogResult, id wire.UUID, origin wire.PersonaOrigin, //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	parse func(text, id, origin string) wire.Persona, now time.Time) (StagedPersona, error) {
 	owner, repo := result.Owner, result.Repo
 	path := "personas/" + result.SkillID + ".md"
@@ -180,7 +180,7 @@ func StagePersona(ctx context.Context, g GitHub, result wire.CatalogResult, id w
 	if err != nil {
 		return StagedPersona{}, err
 	}
-	tree, err := personaTrees.get(ctx, g, owner, repo, head.Commit)
+	tree, err := personaTrees.get(ctx, &g, owner, repo, head.Commit)
 	if err != nil {
 		return StagedPersona{}, err
 	}
@@ -224,7 +224,7 @@ func StagePersona(ctx context.Context, g GitHub, result wire.CatalogResult, id w
 type PersonaInstaller struct{}
 
 // Managed is every persona at place a lock names whose file is there, by id.
-func (PersonaInstaller) Managed(place Place) map[string]wire.ManagedPersona {
+func (PersonaInstaller) Managed(place Place) map[string]wire.ManagedPersona { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	out := map[string]wire.ManagedPersona{}
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
@@ -246,7 +246,7 @@ func (PersonaInstaller) Managed(place Place) map[string]wire.ManagedPersona {
 }
 
 // State is what is at the destination already, for the persona a preview is of.
-func (PersonaInstaller) State(p wire.PersonaPreview, place Place) wire.DestinationState {
+func (PersonaInstaller) State(p wire.PersonaPreview, place Place) wire.DestinationState { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
 		return wire.DestinationState{Unavailable: &wire.DestinationStateUnavailable{Value: why(err)}}
@@ -267,7 +267,7 @@ func (PersonaInstaller) State(p wire.PersonaPreview, place Place) wire.Destinati
 
 // Add writes a staged persona, in full or not at all: the old file to the Trash, the new
 // one written, the lock written; a step that fails undoes the ones before it.
-func (in PersonaInstaller) Add(st StagedPersona, place Place, replace bool, now time.Time) (wire.ManagedPersona, error) {
+func (in PersonaInstaller) Add(st StagedPersona, place Place, replace bool, now time.Time) (wire.ManagedPersona, error) { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	p := st.Preview
 	if p.Persona.Problem != nil {
 		return wire.ManagedPersona{}, Failed("its metadata can't be read: " + *p.Persona.Problem)
@@ -320,7 +320,7 @@ func (in PersonaInstaller) Add(st StagedPersona, place Place, replace bool, now 
 		return wire.ManagedPersona{}, Failed("could not write " + id + ".md")
 	}
 	source := p.Result.Owner + "/" + p.Result.Repo
-	lock.UpsertPersona(id, PersonaEntry{Source: source, Path: p.Path, Commit: p.Commit, BlobSHA: p.BlobSHA}, now)
+	lock.UpsertPersona(id, &PersonaEntry{Source: source, Path: p.Path, Commit: p.Commit, BlobSHA: p.BlobSHA}, now)
 	if err := lock.Write(); err != nil {
 		putBack()
 		return wire.ManagedPersona{}, lock.writeFailed(err)
@@ -331,7 +331,7 @@ func (in PersonaInstaller) Add(st StagedPersona, place Place, replace bool, now 
 
 // Remove takes out a persona a lock names: its file to the Trash, then its lock entry. A
 // file no lock names is refused and left as it is.
-func (PersonaInstaller) Remove(id string, place Place, now time.Time) (string, error) {
+func (PersonaInstaller) Remove(id string, place Place, now time.Time) (string, error) { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
 		return "", err
@@ -364,7 +364,7 @@ func (PersonaInstaller) Remove(id string, place Place, now time.Time) (string, e
 // CheckPersonas is the update state of each managed persona, by id: per repository at most
 // once an hour, as Check does for skills and with the same answers. A persona whose file
 // has the same blob at the new HEAD is current.
-func (u Updates) CheckPersonas(ctx context.Context, managed map[string]wire.ManagedPersona, place Place, now time.Time) map[string]wire.UpdateState {
+func (u *Updates) CheckPersonas(ctx context.Context, managed map[string]wire.ManagedPersona, place Place, now time.Time) map[string]wire.UpdateState { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	out := map[string]wire.UpdateState{}
 	lock, err := LoadLock(place.LockKind, place.Lock)
 	if err != nil {
@@ -399,7 +399,7 @@ func (u Updates) CheckPersonas(ctx context.Context, managed map[string]wire.Mana
 // personaAnswer is source's answer for personas: the cached HEAD if it is under an hour
 // old, else its HEAD now; and, when a persona is not at that HEAD, each file's blob SHA
 // there, read once. It is false when the HEAD cannot be read.
-func (u Updates) personaAnswer(ctx context.Context, source, owner, repo string, personas []wire.ManagedPersona, now time.Time) (updateAnswer, bool) {
+func (u *Updates) personaAnswer(ctx context.Context, source, owner, repo string, personas []wire.ManagedPersona, now time.Time) (updateAnswer, bool) {
 	answer, had := u.Cache.cached(source)
 	if !had || now.Sub(answer.at) > updateInterval {
 		head, err := u.GitHub.Head(ctx, owner, repo)
@@ -460,7 +460,7 @@ func personaUpdateStates(personas []wire.ManagedPersona, answer updateAnswer, lo
 			// The file is the same at the new HEAD: the next check needs no tree.
 			out[p.ID] = wire.UpdateState{Current: &struct{}{}}
 			e.Commit = answer.head
-			lock.UpsertPersona(p.ID, e, now)
+			lock.UpsertPersona(p.ID, &e, now)
 			written = true
 		default:
 			out[p.ID] = wire.UpdateState{Available: &wire.UpdateStateAvailable{Commit: answer.head}}
@@ -471,7 +471,7 @@ func personaUpdateStates(personas []wire.ManagedPersona, answer updateAnswer, lo
 
 // PersonaSettingChanges is each of runtime and permission-mode that differs between the
 // installed persona and the one an update brings, for the warning above the diff.
-func PersonaSettingChanges(was, now wire.WorkflowSettings) []wire.PersonaSettingChange {
+func PersonaSettingChanges(was, now wire.WorkflowSettings) []wire.PersonaSettingChange { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	out := []wire.PersonaSettingChange{}
 	for _, k := range []struct {
 		key      string

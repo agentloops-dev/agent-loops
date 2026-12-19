@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -150,7 +151,7 @@ func TestAnUnreadPinIsKept(t *testing.T) {
 		t.Fatalf("%+v %v", f, err)
 	}
 	b, _ := f.data()
-	if !strings.Contains(string(b), `"future" : {`) || strings.Index(string(b), `"a.md"`) > strings.Index(string(b), `"future"`) {
+	if !strings.Contains(string(b), `"future" : {`) || bytes.Index(b, []byte(`"a.md"`)) > bytes.Index(b, []byte(`"future"`)) {
 		t.Fatalf("%s", b)
 	}
 }
@@ -174,7 +175,7 @@ func TestPinsAreBounded(t *testing.T) {
 	}
 
 	big := pinsFile{unread: []json.RawMessage{json.RawMessage(`{"later":"` + strings.Repeat("x", pinsFileMost) + `"}`)}}
-	if err := d.writePins(big, dir); err == nil || !strings.Contains(err.Error(), "at most 128 KB") {
+	if err := d.writePins(&big, dir); err == nil || !strings.Contains(err.Error(), "at most 128 KB") {
 		t.Fatal(err)
 	}
 	big.hiddenViews = []string{"ui://ci/a", "ui://ci/b"}
@@ -183,11 +184,11 @@ func TestPinsAreBounded(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(dir, ".agents"), 0o755)) //nolint:gosec // G301: the mode the folder has
 	must(t, os.WriteFile(pinsFileOf(dir), b, 0o644))           //nolint:gosec // G306: the mode the file has
 	big.hiddenViews = big.hiddenViews[:1]
-	must(t, d.writePins(big, dir))
+	must(t, d.writePins(&big, dir))
 	big.hiddenViews = nil
 	big.unread = nil
 	big.sessions = []sessionPin{{Session: store.NewUUID(), PinnedBy: thePerson()}}
-	must(t, d.writePins(big, dir))
+	must(t, d.writePins(&big, dir))
 }
 
 func TestSessionPinsAndArchive(t *testing.T) {
@@ -262,7 +263,7 @@ func TestPersonas(t *testing.T) {
 	var ps []wire.Persona
 	mustUnmarshal(t, c.call(t, 1, "personas/list", map[string]any{"folder": store.FolderURL(dir)}), &ps)
 	byID := map[string]wire.Persona{}
-	var names []string
+	names := make([]string, 0, len(ps))
 	for _, p := range ps {
 		byID[p.ID] = p
 		names = append(names, p.Name)

@@ -42,7 +42,7 @@ var ownConnection = []string{"-o", "ControlMaster=no", "-o", "ControlPath=none"}
 
 // destination is SSHCommand.destination: user@host:port is written ssh://user@host:port,
 // which ssh reads. An alias, or anything else, goes as typed.
-func (s sshCommand) destination() string {
+func (s *sshCommand) destination() string {
 	name := s.name
 	colon := strings.LastIndex(name, ":")
 	if strings.HasPrefix(name, "ssh://") || colon < 0 {
@@ -57,11 +57,11 @@ func (s sshCommand) destination() string {
 
 // resolveArguments is SSHCommand.resolveArguments: what the config says about this
 // name, with no network.
-func (s sshCommand) resolveArguments() []string { return []string{"-G", "--", s.destination()} }
+func (s *sshCommand) resolveArguments() []string { return []string{"-G", "--", s.destination()} }
 
 // keyFetchArguments is SSHCommand.keyFetchArguments: connect only far enough to learn
 // the host key, offering no credentials, into knownHosts alone.
-func (s sshCommand) keyFetchArguments(knownHosts string) []string {
+func (s *sshCommand) keyFetchArguments(knownHosts string) []string {
 	args := join(batch, quiet, ownConnection, []string{
 		"-o", "StrictHostKeyChecking=accept-new",
 		"-o", "UserKnownHostsFile=" + knownHosts,
@@ -73,7 +73,7 @@ func (s sshCommand) keyFetchArguments(knownHosts string) []string {
 
 // runArguments is SSHCommand.runArguments: a shell command on the server, over a
 // connection of its own (#610).
-func (s sshCommand) runArguments(remote string) []string {
+func (s *sshCommand) runArguments(remote string) []string {
 	return join(batch, s.options, quiet, ownConnection, []string{"--", s.destination(), remote})
 }
 
@@ -96,7 +96,7 @@ type output struct {
 // file handed to ssh as its standard input, so a binary is streamed and not held. A
 // program left running in the background can hold a pipe open, so the pipes are
 // waited for only a few seconds past the exit.
-func (s sshCommand) run(ctx context.Context, args []string, stdin string) (output, error) {
+func (s *sshCommand) run(ctx context.Context, args []string, stdin string) (output, error) {
 	cmd := exec.CommandContext(ctx, s.executable, args...)
 	cmd.Env = s.env
 	if stdin != "" {

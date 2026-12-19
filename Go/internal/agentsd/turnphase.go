@@ -28,7 +28,8 @@ var pausingReasons = map[wire.EndedReason]bool{
 func turnPhase(a wire.Agent, needs []wire.Need) wire.AttentionTurn {
 	turn := wire.AttentionTurn{AgentID: a.ID}
 	var newest *wire.Need
-	for i, n := range needs {
+	for i := range needs {
+		n := &needs[i]
 		if n.AgentID != nil && *n.AgentID == a.ID && n.Kind != wire.NeedKindReport &&
 			(newest == nil || n.RaisedAt > newest.RaisedAt) {
 			newest = &needs[i]
@@ -73,13 +74,15 @@ func (d *Daemon) turnsMoved(needs []wire.Need, at time.Time) []wire.AttentionTur
 	since := wire.DateOf(at.Add(-turnWindow))
 	var moved []wire.AttentionTurn
 	here := map[wire.UUID]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		here[a.ID] = true
 		if a.LastActivityAt < since {
 			delete(d.toldTurns, a.ID)
 			continue
 		}
-		turn := turnPhase(a, needs)
+		turn := turnPhase(*a, needs)
 		if told, ok := d.toldTurns[a.ID]; ok && told == turn.Phase {
 			continue
 		}

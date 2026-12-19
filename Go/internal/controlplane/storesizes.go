@@ -124,7 +124,9 @@ func (s *Service) measureStores(ctx context.Context, now time.Time) error {
 	}
 	record := storeSizesRecord{Stores: map[string]storesizes.Measure{}}
 	pace := &sizesPace{s: s}
-	for _, r := range storesizes.Catalogue(wire.StoreOwnerControlPlane) {
+	catalogue := storesizes.Catalogue(wire.StoreOwnerControlPlane)
+	for i := range catalogue {
+		r := &catalogue[i]
 		select {
 		case <-s.stop:
 			return nil
@@ -290,7 +292,9 @@ func checkClientStoreSizes(sent wire.ClientStoreSizes) (map[string]bool, error) 
 		return nil, fail(invalidParams, "Send at most %d stores.", storesizes.MostPage)
 	}
 	declared := map[string]bool{}
-	for _, r := range storesizes.Catalogue(wire.StoreOwnerClient) {
+	catalogue := storesizes.Catalogue(wire.StoreOwnerClient)
+	for i := range catalogue {
+		r := &catalogue[i]
 		declared[r.ID] = true
 	}
 	for _, c := range sent.Stores {

@@ -228,7 +228,7 @@ func connect(ctx context.Context, o *options) (*controllink.Session, place, erro
 		s.Close()
 		return nil, place{}, err
 	}
-	p, err := locate(ctx, s, *o, dir)
+	p, err := locate(ctx, s, o, dir)
 	if err != nil {
 		s.Close()
 		return nil, place{}, err

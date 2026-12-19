@@ -46,14 +46,14 @@ func TestAutopilotLeadPlacement(t *testing.T) {
 		{name: "project at cap", local: wire.CapacityLevelFull, capped: true, wantWait: autopilotLimitRunning},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			testAutopilotLeadPlacement(t, tt)
+			testAutopilotLeadPlacement(t, &tt)
 		})
 	}
 }
 
 const leadPlacementProject = "p-leads"
 
-func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
+func testAutopilotLeadPlacement(t *testing.T, tt *leadPlacementCase) {
 	t.Helper()
 	fakeRuntimes(t)
 	dispatch, client, gh, _ := forgeDaemon(t)

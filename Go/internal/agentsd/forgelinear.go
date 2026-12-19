@@ -136,7 +136,7 @@ func (l linearForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 		if !named {
 			folder = home
 		}
-		p.items = append(p.items, linearItemOf(*i, folder))
+		p.items = append(p.items, linearItemOf(i, folder))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
 	return p, err
@@ -161,9 +161,9 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 	if err != nil {
 		return wire.ForgeItemDetail{}, linearNotFound(method, err)
 	}
-	out := wire.ForgeItemDetail{Item: linearItemOf(p.Item, l.d.linearFolder(p.Team)), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
+	out := wire.ForgeItemDetail{Item: linearItemOf(&p.Item, l.d.linearFolder(p.Team)), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
 	out.PriorityOptions = priorityChoices(map[string]string{"urgent": "Urgent", "high": "High", "medium": "Medium", "": "No priority", "low": "Low"})
-	out.Start = linearStart(out.Item)
+	out.Start = linearStart(&out.Item)
 	out.Children = []wire.ForgeLinked{}
 	for _, c := range p.Children {
 		out.Children = append(out.Children, wire.ForgeLinked{Node: linearNode(c.Identifier),
@@ -177,10 +177,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 	}
 	out.Events = []wire.ForgeEvent{}
 	for _, e := range p.Events {
-		ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-		if e.Label != "" {
-			ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(forgeLabelColor(e.LabelColor))}
-		}
+		ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, forgeLabelColor(e.LabelColor))
 		out.Events = append(out.Events, ev)
 	}
 	for _, c := range p.Thread {
@@ -212,10 +209,10 @@ func (l linearForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 	if err != nil {
 		return forgePlanAnswer{}, linearNotFound("forge/plan", err)
 	}
-	out := forgePlanAnswer{epic: linearItemOf(p.Epic, l.d.linearFolder(p.Epic.Team))}
+	out := forgePlanAnswer{epic: linearItemOf(&p.Epic, l.d.linearFolder(p.Epic.Team))}
 	for index := range p.Children {
 		c := &p.Children[index]
-		pc := planChild{item: linearItemOf(c.Item, l.d.linearFolder(c.Team))}
+		pc := planChild{item: linearItemOf(&c.Item, l.d.linearFolder(c.Team))}
 		for _, b := range c.BlockedBy {
 			pc.blockedBy = append(pc.blockedBy, planRef{node: linearNode(b.Identifier), open: b.Open})
 		}
@@ -312,7 +309,7 @@ func linearNode(identifier string) wire.LineageNode {
 }
 
 // linearStart is the new-agent form for a Linear issue, labelled with its identifier (ENG-12).
-func linearStart(i wire.ForgeItem) *wire.ForgeStart {
+func linearStart(i *wire.ForgeItem) *wire.ForgeStart {
 	identifier, _ := keyOfIssue(i.Node, "linear")
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("%s: %s\n\nWork on this Linear issue: %s", identifier, i.Title, deref(i.URL)),
 		Labels: []string{identifier}, Worktree: optional(identifier + " " + i.Title)}

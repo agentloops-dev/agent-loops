@@ -26,7 +26,7 @@ func blankCounts() *wire.ReportCounts {
 	return &wire.ReportCounts{WaitBuckets: make([]int64, len(waitBounds)+1)}
 }
 
-func addCounts(r *wire.ReportCounts, o wire.ReportCounts) {
+func addCounts(r *wire.ReportCounts, o *wire.ReportCounts) {
 	r.Sessions += o.Sessions
 	r.FailedSessions += o.FailedSessions
 	r.WorkflowRuns += o.WorkflowRuns
@@ -67,7 +67,7 @@ type prPayload struct {
 }
 
 // eventFolder is an event's folder as the reports name it: its folder's name.
-func eventFolder(e wire.Event) string {
+func eventFolder(e *wire.Event) string {
 	if e.Scope.Folder == nil {
 		return ""
 	}
@@ -79,7 +79,7 @@ func eventFolder(e wire.Event) string {
 }
 
 // eventProject is the project of an event's folder, or "" (#9460).
-func eventProject(e wire.Event) string {
+func eventProject(e *wire.Event) string {
 	if e.Scope.Folder == nil {
 		return ""
 	}
@@ -97,12 +97,13 @@ func (d *Daemon) countReportEvents() {
 	}
 	var adds []reportEventAdd
 	var branches map[string]*wire.Agent
-	for _, e := range list {
+	for i := range list {
+		e := &list[i]
 		switch e.Name {
 		case "agent.started", "agent.failed":
-			adds = append(adds, d.reportEventAddOfAgent(e))
+			adds = append(adds, d.reportEventAddOfAgent(*e))
 		case "workflow.ran":
-			adds = append(adds, d.reportEventAddOfWorkflowRan(e))
+			adds = append(adds, d.reportEventAddOfWorkflowRan(*e))
 		case "pr.opened", "pr.merged":
 			if add, ok := d.reportEventAddOfPR(e, &branches); ok {
 				adds = append(adds, add)
@@ -142,9 +143,10 @@ func (d *Daemon) reportEventsAfter(seen int64) []wire.Event {
 		seen = 0
 	}
 	var list []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Position > seen {
-			list = append(list, e)
+			list = append(list, *e)
 		}
 	}
 	return list
@@ -165,7 +167,7 @@ func (d *Daemon) reportEventAddOfAgent(e wire.Event) reportEventAdd {
 			c.WorkflowFailures = 1
 		}
 	}
-	return reportEventAdd{eventFolder(e), e.Details["runtime"], workflow, utcHour(e.At.Time()), c, eventProject(e)}
+	return reportEventAdd{eventFolder(&e), e.Details["runtime"], workflow, utcHour(e.At.Time()), c, eventProject(&e)}
 }
 
 // reportEventAddOfWorkflowRan is the counts of a workflow.ran event.
@@ -176,12 +178,12 @@ func (d *Daemon) reportEventAddOfWorkflowRan(e wire.Event) reportEventAdd {
 	if a := d.Store.Agent(wire.UUID(e.Details["agent"])); a != nil {
 		runtime = a.RuntimeID
 	}
-	return reportEventAdd{eventFolder(e), runtime, e.Details["workflow"], utcHour(e.At.Time()), c, eventProject(e)}
+	return reportEventAdd{eventFolder(&e), runtime, e.Details["workflow"], utcHour(e.At.Time()), c, eventProject(&e)}
 }
 
 // reportEventAddOfPR is the counts of a pr.opened or pr.merged event, when its branch is an
 // agent's. It reads the agents' branches into *branches the first time it needs them.
-func (d *Daemon) reportEventAddOfPR(e wire.Event, branches *map[string]*wire.Agent) (reportEventAdd, bool) {
+func (d *Daemon) reportEventAddOfPR(e *wire.Event, branches *map[string]*wire.Agent) (reportEventAdd, bool) {
 	var p prPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.PR.Branch == "" {
 		return reportEventAdd{}, false
@@ -219,7 +221,7 @@ func (d *Daemon) reportEventAddOfPR(e wire.Event, branches *map[string]*wire.Age
 // agentBranches is each branch an agent here works in, the newest agent's.
 func (d *Daemon) agentBranches() map[string]*wire.Agent {
 	out := map[string]*wire.Agent{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.Worktree == nil || a.Worktree.Branch == nil || *a.Worktree.Branch == "" {
 			continue
 		}

@@ -94,7 +94,7 @@ func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
 		}
 		return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"claude", "codex", "grok"}})
 	}}
-	if got, err := runtimeIDs(Options{}, d); err != nil || strings.Join(got, ",") != "claude,codex,grok" {
+	if got, err := runtimeIDs(&Options{}, &d); err != nil || strings.Join(got, ",") != "claude,codex,grok" {
 		t.Fatalf("default = %v %v", got, err)
 	}
 	if calls != 1 {
@@ -106,33 +106,33 @@ func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
 		}
 		return json.Marshal(wire.MachineSetupWork{Runtimes: []string{"grok"}})
 	}}
-	if got, err := runtimeIDs(Options{}, only); err != nil || strings.Join(got, ",") != "grok" {
+	if got, err := runtimeIDs(&Options{}, &only); err != nil || strings.Join(got, ",") != "grok" {
 		t.Fatalf("only the working runtime = %v %v", got, err)
 	}
 	none := Deps{Call: func(string, any) (json.RawMessage, error) {
 		return []byte(`{"pool":false,"claimed":false,"done":true,"runtimes":[]}`), nil
 	}}
-	if got, err := runtimeIDs(Options{}, none); err != nil || len(got) != 0 {
+	if got, err := runtimeIDs(&Options{}, &none); err != nil || len(got) != 0 {
 		t.Fatalf("empty list = %v %v", got, err)
 	}
 	named := Deps{Call: func(string, any) (json.RawMessage, error) {
 		t.Fatal("a named list asked for the default")
 		return nil, nil
 	}}
-	if got, err := runtimeIDs(Options{Runtimes: []string{"claude"}}, named); err != nil || strings.Join(got, ",") != "claude" {
+	if got, err := runtimeIDs(&Options{Runtimes: []string{"claude"}}, &named); err != nil || strings.Join(got, ",") != "claude" {
 		t.Fatalf("named = %v %v", got, err)
 	}
 	down := Deps{Call: func(string, any) (json.RawMessage, error) {
 		return nil, errors.New("the control plane did not answer")
 	}}
-	if got, err := runtimeIDs(Options{}, down); err != nil || strings.Join(got, ",") != "claude,codex" {
+	if got, err := runtimeIDs(&Options{}, &down); err != nil || strings.Join(got, ",") != "claude,codex" {
 		t.Fatalf("fallback = %v %v", got, err)
 	}
 	problem := "Your Mac “studio-mac” did not answer with the runtimes it has, so this machine installed none. Try Again asks your Mac again."
 	chosen := Deps{Call: func(string, any) (json.RawMessage, error) {
 		return json.Marshal(wire.MachineSetupWork{RuntimesProblem: &problem})
 	}}
-	if got, err := runtimeIDs(Options{}, chosen); err == nil || got != nil || !strings.Contains(err.Error(), problem) {
+	if got, err := runtimeIDs(&Options{}, &chosen); err == nil || got != nil || !strings.Contains(err.Error(), problem) {
 		t.Fatalf("runtime choice problem = %v %v", got, err)
 	}
 }
@@ -165,7 +165,7 @@ func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
 		return nil, nil
 	}}
 	d.defaults()
-	must(t, installRuntimes(t.Context(), o, d, rep, func(string, ...any) {}))
+	must(t, installRuntimes(t.Context(), &o, &d, rep, func(string, ...any) {}))
 	if got := *lastOf(reports(t, l), wire.MachineSetupStepIDRuntimes).Detail; got != "claude 1.2.claude · codex 1.2.codex · grok 1.2.grok" {
 		t.Fatalf("detail = %q", got)
 	}
@@ -196,7 +196,7 @@ func TestInstallRuntimesNamesEveryRuntimeWithItsVersion(t *testing.T) {
 		return nil, nil
 	}}
 	d.defaults()
-	must(t, installRuntimes(t.Context(), o, d, rep, func(string, ...any) {}))
+	must(t, installRuntimes(t.Context(), &o, &d, rep, func(string, ...any) {}))
 	want := "claude 1.2.claude · codex 1.2.codex · grok 0.9 · gemini not installed"
 	if got := *lastOf(reports(t, l), wire.MachineSetupStepIDRuntimes).Detail; got != want {
 		t.Fatalf("detail = %q, want %q", got, want)
@@ -217,7 +217,7 @@ func TestRunWithAnAlreadyJoinedHostSetsUpAndIsSafeToRunAgain(t *testing.T) {
 	deps.Out = &out
 
 	for run := 0; run < 2; run++ {
-		if err := Run(context.Background(), o, deps); err != nil {
+		if err := Run(context.Background(), &o, &deps); err != nil {
 			t.Fatalf("run %d: %v\n%s", run, err, out.String())
 		}
 		rs := reports(t, l)
@@ -242,7 +242,7 @@ func TestRunWithAnAlreadyJoinedHostSetsUpAndIsSafeToRunAgain(t *testing.T) {
 func TestInstallRefusesWhatIsNotAHostCode(t *testing.T) {
 	o, l := options(t)
 	started := 0
-	err := Run(context.Background(), o, fakeHost(t, l, &started))
+	err := Run(context.Background(), &o, new(fakeHost(t, l, &started)))
 	if err == nil || !strings.Contains(err.Error(), "not a host code") {
 		t.Fatalf("err = %v", err)
 	}
@@ -269,7 +269,7 @@ func TestInstallReportsAnExpiredJoinCode(t *testing.T) {
 		},
 		Running: func(string) bool { return false },
 	}
-	if err := Run(t.Context(), o, d); err == nil || !strings.Contains(err.Error(), "join code expired") {
+	if err := Run(t.Context(), &o, &d); err == nil || !strings.Contains(err.Error(), "join code expired") {
 		t.Fatalf("install = %v", err)
 	}
 	r := lastOf(reports(t, l), wire.MachineSetupStepIDInstall)
@@ -287,7 +287,7 @@ func TestAFailedScriptFailsStepSixWithItsLastLinesAndStepFiveStillRuns(t *testin
 	must(t, os.WriteFile(filepath.Join(bad, SetupScript), []byte("echo one\nfalse\necho never\n"), 0o600))
 	o.Projects = []string{bad, filepath.Join(t.TempDir(), "missing")}
 	started := 1
-	err := Run(context.Background(), o, fakeHost(t, l, &started))
+	err := Run(context.Background(), &o, new(fakeHost(t, l, &started)))
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -349,7 +349,7 @@ func TestCompareSaysTheDigitsOfTheJoinCode(t *testing.T) {
 	code := &controllink.Code{Host: true, ControlKey: public, Secret: secret, URL: "https://cp.example", Name: "cp"}
 	o.Join = code.Text()
 	started := 0
-	if err := Run(context.Background(), o, fakeHost(t, l, &started)); err != nil {
+	if err := Run(context.Background(), &o, new(fakeHost(t, l, &started))); err != nil {
 		t.Fatal(err)
 	}
 	r := lastOf(reports(t, l), wire.MachineSetupStepIDCompare)
@@ -419,7 +419,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 		}
 		return base(method, params)
 	}
-	if err := Run(context.Background(), o, deps); err == nil {
+	if err := Run(context.Background(), &o, &deps); err == nil {
 		t.Fatal("no projects, and the set-up went on")
 	}
 	if r := lastOf(reports(t, l), wire.MachineSetupStepIDProjects); r.State != wire.MachineSetupStateFailed || *r.Error != problem {
@@ -433,7 +433,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(stage, "pull-in-progress"), nil, 0o600))
 	must(t, os.WriteFile(filepath.Join(stage, "repository", "partial"), nil, 0o600))
 	waitUser = true
-	if err := Run(context.Background(), o, deps); err != nil {
+	if err := Run(context.Background(), &o, &deps); err != nil {
 		t.Fatal(err)
 	}
 	rs := reports(t, l)
@@ -453,7 +453,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(project, "local.txt"), []byte("keep"), 0o600))
 	o.FromPool = true
 	answer.Claimed = true
-	if err := Continue(context.Background(), o, deps, l.Root, wire.MachineSetupStepIDProjects); err != nil {
+	if err := Continue(context.Background(), &o, &deps, l.Root, wire.MachineSetupStepIDProjects); err != nil {
 		t.Fatal(err)
 	}
 	after := reports(t, l)
@@ -474,7 +474,7 @@ func TestAPoolMachineStopsAfterItsProjectsAndAClaimGoesOn(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	said := len(reports(t, l))
-	_ = Continue(ctx, o, deps, l.Root, wire.MachineSetupStepIDProjects)
+	_ = Continue(ctx, &o, &deps, l.Root, wire.MachineSetupStepIDProjects)
 	if len(reports(t, l)) != said {
 		t.Fatal("a host that stopped said a step")
 	}
@@ -546,7 +546,7 @@ func TestAControlOnlyMachineJoinsAndInstallsNoAgents(t *testing.T) {
 		t.Fatalf("a control-only machine asked its host %s", method)
 		return nil, nil
 	}
-	if err := Run(context.Background(), o, deps); err != nil {
+	if err := Run(context.Background(), &o, &deps); err != nil {
 		t.Fatal(err)
 	}
 	if !controllink.ControlOnly(l.Root) || started != 1 {
@@ -580,7 +580,7 @@ func TestANoRuntimesMachineInstallsNoRuntime(t *testing.T) {
 		asked = append(asked, method)
 		return call(method, params)
 	}
-	if err := Run(context.Background(), o, deps); err != nil {
+	if err := Run(context.Background(), &o, &deps); err != nil {
 		t.Fatal(err)
 	}
 	for _, method := range asked {
@@ -637,7 +637,7 @@ func TestInstallRuntimesStopsOnTheRuntimeChoiceProblem(t *testing.T) {
 		return json.Marshal(wire.MachineSetupWork{RuntimesProblem: &problem})
 	}}
 	d.defaults()
-	err = installRuntimes(t.Context(), o, d, rep, func(string, ...any) {})
+	err = installRuntimes(t.Context(), &o, &d, rep, func(string, ...any) {})
 	if err == nil || err.Error() != problem {
 		t.Fatalf("error = %v", err)
 	}

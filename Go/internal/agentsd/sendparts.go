@@ -52,7 +52,7 @@ func sendStopped() error {
 
 // sendPartStep is one machines/sendFolder that carries a part; me asks. The host that stops
 // sends no more parts, and waits for none (#6001): Shutdown waits for this job.
-func (d *Daemon) sendPartStep(ctx context.Context, me *wire.Agent, step wire.MachineFolderSend) (wire.MachineFolderSent, error) {
+func (d *Daemon) sendPartStep(ctx context.Context, me *wire.Agent, step *wire.MachineFolderSend) (wire.MachineFolderSent, error) {
 	var sent wire.MachineFolderSent
 	err := d.askSendCtx(ctx, me, step, &sent)
 	if d.hostCtx().Err() != nil {

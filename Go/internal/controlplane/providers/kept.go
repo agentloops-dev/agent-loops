@@ -91,7 +91,7 @@ type keptRecord struct {
 	Signed *wire.LockDelivery `json:"signed,omitempty"`
 }
 
-func (r keptRecord) kind() string {
+func (r *keptRecord) kind() string {
 	if r.Method == MethodAgentsStart {
 		return "start"
 	}
@@ -248,7 +248,7 @@ func (k *Kept) Keep(host, method string, params json.RawMessage, caller Caller, 
 		go k.Attached(host)
 	}
 	f := fail(CodeKept, "%s is starting. This is sent when it connects.", name)
-	f.Data = rawOf(summary(record))
+	f.Data = rawOf(summary(&record))
 	return f
 }
 
@@ -271,7 +271,8 @@ func (k *Kept) Attached(host string) {
 	for {
 		k.mu.Lock()
 		var next *keptRecord
-		for _, e := range k.kept[host] {
+		for i := range k.kept[host] {
+			e := &k.kept[host][i]
 			if e.record.Failed == "" {
 				r := e.record
 				next = &r
@@ -346,8 +347,9 @@ func (k *Kept) listLocked(shown func(host string) bool) []KeptRequest {
 	sort.Strings(hosts)
 	out := []KeptRequest{}
 	for _, h := range hosts {
-		for _, e := range k.kept[h] {
-			out = append(out, summary(e.record))
+		for i := range k.kept[h] {
+			e := &k.kept[h][i]
+			out = append(out, summary(&e.record))
 		}
 	}
 	return out
@@ -383,7 +385,8 @@ func (k *Kept) Answer(method string, params json.RawMessage, person string) (any
 		}
 		k.mu.Lock()
 		index := -1
-		for i, e := range k.kept[host] {
+		for i := range k.kept[host] {
+			e := &k.kept[host][i]
 			if e.record.ID == string(which.ID) {
 				index = i
 			}
@@ -431,7 +434,8 @@ func (k *Kept) Forget(host string) {
 	entries := k.kept[host]
 	delete(k.kept, host)
 	k.mu.Unlock()
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		k.forget(e.key)
 	}
 	k.changed()
@@ -457,7 +461,8 @@ func (k *Kept) markNotSent(host, reason string, now records.Stamp, pick func(kep
 		}
 	}
 	k.mu.Unlock()
-	for _, e := range writes {
+	for i := range writes {
+		e := &writes[i]
 		if data, err := records.Encode(e.record); err == nil {
 			if _, err := k.store.Put(context.Background(), e.key, data, store.Always); err != nil {
 				k.log("kept request " + e.key + ": could not be written: " + err.Error())
@@ -478,7 +483,8 @@ func (k *Kept) Expire(now time.Time) int {
 	held := map[string]bool{}
 	for h, entries := range k.kept {
 		hosts = append(hosts, h)
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			held[e.key] = true
 		}
 	}
@@ -527,7 +533,8 @@ func (k *Kept) Expire(now time.Time) int {
 
 func keptBytes(entries []keptEntry) int {
 	used := 0
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		data, err := records.Encode(e.record)
 		if err == nil {
 			used += len(data)
@@ -565,7 +572,8 @@ func (k *Kept) remove(host, id string) {
 	k.mu.Lock()
 	entries := k.kept[host]
 	key := ""
-	for i, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.record.ID == id {
 			key = e.key
 			entries = append(entries[:i:i], entries[i+1:]...)
@@ -622,7 +630,7 @@ func once(method string, params json.RawMessage) json.RawMessage {
 }
 
 // summary is KeptRequests.summary.
-func summary(r keptRecord) KeptRequest {
+func summary(r *keptRecord) KeptRequest {
 	var object map[string]any
 	// Params that do not read are a summary with no fields.
 	_ = decodeJSON(r.Params, &object)

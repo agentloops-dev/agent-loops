@@ -27,8 +27,8 @@ func sharedHome(t *testing.T) string {
 	put(".agents/skills/linked/SKILL.md", "---\nname: linked\n---\n")
 	put(".agents/skills/clashing/SKILL.md", "---\nname: clashing\n---\n")
 	put(".claude/skills/clashing/SKILL.md", "theirs\n")
-	must(t, os.Symlink("../../.agents/skills/linked", filepath.Join(home, ".claude/skills/linked")))
-	must(t, os.Symlink("../.agents/AGENTS.md", filepath.Join(home, ".claude/CLAUDE.md")))
+	must(t, os.Symlink("../../.agents/skills/linked", filepath.Join(home, ".claude", "skills", "linked")))
+	must(t, os.Symlink("../.agents/AGENTS.md", filepath.Join(home, ".claude", "CLAUDE.md")))
 	put(".codex/AGENTS.md", "codex's own\n")
 	put(".agents/mcp.json", `{"mcpServers": {
 		"github": {"command": "npx", "args": ["-y", "server", "--token=abc123", "fourth"], "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"}},
@@ -75,7 +75,7 @@ func TestSharedSnapshotSaysWhoGetsWhat(t *testing.T) {
 	}
 	in := s.Instructions
 	if !in.Exists || reachText(t, in.Reach["claude"]) != `{"gets":"~/.claude/CLAUDE.md → link"}` ||
-		reachText(t, in.Reach["codex"]) != `{"ownCopy":"`+filepath.Join(home, ".codex/AGENTS.md")+`"}` ||
+		reachText(t, in.Reach["codex"]) != `{"ownCopy":"`+filepath.Join(home, ".codex", "AGENTS.md")+`"}` ||
 		reachText(t, in.Reach["copilot"]) != `{"gets":"~/.copilot/copilot-instructions.md, linked before its next agent starts"}` {
 		t.Fatalf("instructions: %+v", in.Reach)
 	}
@@ -102,8 +102,8 @@ func TestSharedSnapshotSaysWhoGetsWhat(t *testing.T) {
 		t.Fatalf("github: %+v", github)
 	}
 	if docs.Summary != "https://docs.example.com/mcp" || strings.Join(docs.HeaderNames, ",") != "X-Key" ||
-		docs.Clash["codex"] != filepath.Join(home, ".codex/config.toml") ||
-		reachText(t, docs.Reach["codex"]) != `{"ownCopy":"`+filepath.Join(home, ".codex/config.toml")+`"}` ||
+		docs.Clash["codex"] != filepath.Join(home, ".codex", "config.toml") ||
+		reachText(t, docs.Reach["codex"]) != `{"ownCopy":"`+filepath.Join(home, ".codex", "config.toml")+`"}` ||
 		reachText(t, docs.Reach["claude"]) != `{"gets":"sent at start"}` {
 		t.Fatalf("docs: %+v", docs)
 	}
@@ -125,7 +125,7 @@ func TestSharedSnapshotSaysWhoGetsWhat(t *testing.T) {
 		t.Fatalf("plugin: %+v", p)
 	}
 
-	var other []string
+	other := make([]string, 0, len(s.OtherFiles))
 	for _, f := range s.OtherFiles {
 		other = append(other, f.Path+":"+string(f.Kind))
 	}
@@ -133,7 +133,7 @@ func TestSharedSnapshotSaysWhoGetsWhat(t *testing.T) {
 		t.Fatalf("other files: %v", other)
 	}
 
-	var looks []string
+	looks := make([]string, 0, len(s.NeedsALook))
 	for _, l := range s.NeedsALook {
 		looks = append(looks, string(l.Kind)+"/"+string(l.Page)+"/"+l.Item)
 	}

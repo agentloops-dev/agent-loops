@@ -17,7 +17,7 @@ import (
 var warmT0 = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 
 func released(rs []warmRelease) []string {
-	var out []string
+	out := make([]string, 0, len(rs))
 	for _, r := range rs {
 		out = append(out, string(r.id))
 	}
@@ -314,7 +314,7 @@ func TestPrewarmStartsTheRuntimeQuietly(t *testing.T) {
 // releaseAfterMinutes is how long an idle runtime stays (#4513): 0 releases none for being
 // idle, and the cap still holds; a kept runtime neither counts against the cap nor goes.
 func TestWarmPoolReleaseAfterMinutes(t *testing.T) {
-	es := []warmEntry{idleFor("a", 30*time.Minute), idleFor("b", 5*time.Minute), idleFor("c", time.Minute)}
+	es := append(make([]warmEntry, 0, 4), idleFor("a", 30*time.Minute), idleFor("b", 5*time.Minute), idleFor("c", time.Minute))
 	if got := released(warmDecide(es, warmT0, 3, 4, 20*time.Minute)); !slices.Equal(got, []string{"a"}) {
 		t.Fatalf("released %v at 20 minutes", got)
 	}

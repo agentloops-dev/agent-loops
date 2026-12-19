@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -30,7 +31,7 @@ func refusedWhole(t *testing.T, file string, limit int, write func() error) {
 	if !errors.Is(err, ErrLimit) && !errors.As(err, &l) {
 		t.Fatalf("not refused as over the limit: %v", err)
 	}
-	if said := err.Error(); !strings.Contains(said, fmt.Sprint(limit)) {
+	if said := err.Error(); !strings.Contains(said, strconv.Itoa(limit)) {
 		t.Fatalf("the refusal does not say the limit of %d: %s", limit, said)
 	}
 	if after, _ := os.ReadFile(file); !bytes.Equal(before, after) {
@@ -106,7 +107,7 @@ func TestRecordLimitOfAnUpdateKeepingAll(t *testing.T) {
 	f, file, _ := testJSONFile(t, Refuse)
 	if err := f.UpdateKeepingAll(func(m map[string]jsonEntry) error {
 		for n := range 3 {
-			m[fmt.Sprint(n)] = jsonEntry{Text: fmt.Sprintf("%0200d", n)}
+			m[strconv.Itoa(n)] = jsonEntry{Text: fmt.Sprintf("%0200d", n)}
 		}
 		return nil
 	}); err != nil {

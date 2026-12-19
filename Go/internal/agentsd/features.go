@@ -97,7 +97,7 @@ func (d *Daemon) countCall(c *Client, method string) {
 // (a device this Mac paired), a browser (any other device, or the page this host
 // carries), else the Mac's own window.
 func (d *Daemon) featureClient(c *Client) string {
-	switch c.Role {
+	switch c.Role { //nolint:exhaustive // the default takes the other values
 	case RoleAgent:
 		return featureAgent
 	case RoleControl, RoleDevice:

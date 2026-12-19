@@ -68,7 +68,8 @@ func (s *Service) keepWork(ctx context.Context, host string, work []wire.Lineage
 		// What cannot be read starts again from what was sent.
 		_ = json.Unmarshal(object.Data, &kept)
 	}
-	for _, n := range work {
+	for j := range work {
+		n := &work[j]
 		if n.Node.Kind == "" || n.Node.Ref == "" {
 			return fail(invalidParams, "A lineage node needs a kind and a ref.")
 		}
@@ -77,18 +78,18 @@ func (s *Service) keepWork(ctx context.Context, host string, work []wire.Lineage
 	// a copy kept from before it holds it. What is sent now names a session first.
 	var names lineage.Names
 	work = slices.Clone(work)
-	for i, n := range work {
-		work[i] = lineage.FullCostNode(n, nil)
+	for i := range work {
+		work[i] = lineage.FullCostNode(work[i], nil)
 		work[i].Node = names.Name(work[i].Node)
 	}
 	byKey := map[wire.LineageNode]wire.LineageCostNode{}
-	for _, n := range kept.Nodes {
+	for _, n := range kept.Nodes { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		n = lineage.FullCostNode(n, nil)
 		n.Node = names.Name(n.Node)
 		byKey[n.Node] = n
 	}
 	large := 0
-	for _, n := range work {
+	for _, n := range work { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		n.LastAt = min(n.LastAt, wire.DateOf(now))
 		if data, err := json.Marshal(n); err != nil || len(data) > lineageNodeBytes {
 			large++
@@ -125,11 +126,12 @@ func boundLineage(nodes []wire.LineageCostNode, now time.Time) ([]wire.LineageCo
 	})
 	kept := make([]wire.LineageCostNode, 0, min(len(nodes), lineageNodesKept))
 	size, large := 0, 0
-	for _, n := range nodes {
+	for k := range nodes {
+		n := &nodes[k]
 		if n.LastAt < oldest || len(kept) == lineageNodesKept {
 			break
 		}
-		data, err := json.Marshal(n)
+		data, err := json.Marshal(*n)
 		if err != nil || len(data) > lineageNodeBytes {
 			large++
 			continue
@@ -137,7 +139,7 @@ func boundLineage(nodes []wire.LineageCostNode, now time.Time) ([]wire.LineageCo
 		if size += len(data) + 1; size > lineageBytes {
 			break
 		}
-		kept = append(kept, n)
+		kept = append(kept, *n)
 	}
 	return kept, large
 }
@@ -150,10 +152,7 @@ func sweepLineage(ctx context.Context, st store.Store, rs *records.Records, now 
 	if err != nil {
 		return 0, err
 	}
-	known := map[string]bool{}
-	for _, h := range rs.Hosts() {
-		known[strings.ToLower(h.ID)] = true
-	}
+	known := knownHosts(rs)
 	n := 0
 	for _, k := range keys {
 		if n >= most {

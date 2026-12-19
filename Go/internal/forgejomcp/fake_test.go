@@ -454,7 +454,7 @@ func (p *poller) poll() ([]string, map[string]any) {
 	}
 	p.cursor = result["cursor"]
 	*p.clock = p.clock.Add(time.Minute)
-	var ids []string
+	var ids []string //nolint:prealloc // nil when none: the tests compare with []string(nil)
 	for _, e := range result["events"].([]any) {
 		ids = append(ids, e.(map[string]any)["eventId"].(string))
 	}

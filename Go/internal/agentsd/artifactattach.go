@@ -164,7 +164,9 @@ func (d *Daemon) sweepSessionDocuments() {
 // inventory.
 func (d *Daemon) sessionBindings(folder, root, topic string) []documentBinding {
 	var out []documentBinding
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.Worktree == nil || store.FolderPath(a.Worktree.Root) != root {
 			continue
 		}
@@ -188,7 +190,9 @@ func (d *Daemon) documentPlace(path string) (folder, root string, ok bool) {
 		}
 	}
 	holds := func(dir string) bool { return dir == path || inside(dir, path) }
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.Worktree == nil {
 			continue
 		}
@@ -248,7 +252,7 @@ func (d *Daemon) ownedDocumentList(r wire.OwnedDocumentsAsk) wire.OwnedDocumentL
 }
 
 // documentRef is the artifact a prompt attachment names, when it names one.
-func documentRef(attachment wire.Attachment) (artifacts.Ref, bool) {
+func documentRef(attachment *wire.Attachment) (artifacts.Ref, bool) {
 	block := attachment.Block
 	if block.Type != "resource_link" || block.URI == nil {
 		return artifacts.Ref{}, false
@@ -265,7 +269,7 @@ func documentRef(attachment wire.Attachment) (artifacts.Ref, bool) {
 
 // attachAgentDocuments is attachDocuments for a running session.
 func (d *Daemon) attachAgentDocuments(ctx context.Context, a *wire.Agent, attachments []wire.Attachment) ([]wire.Attachment, []string, error) {
-	if !slices.ContainsFunc(attachments, func(at wire.Attachment) bool { _, ok := documentRef(at); return ok }) {
+	if !slices.ContainsFunc(attachments, func(at wire.Attachment) bool { _, ok := documentRef(&at); return ok }) {
 		return attachments, nil, nil
 	}
 	folder, root, _ := d.agentDocumentPlace(a)
@@ -281,7 +285,7 @@ func (d *Daemon) attachDocuments(ctx context.Context, id wire.UUID, folder, root
 	out := slices.Clone(attachments)
 	var lines []string
 	for i, attachment := range attachments {
-		ref, ok := documentRef(attachment)
+		ref, ok := documentRef(&attachment)
 		if !ok {
 			continue
 		}
@@ -362,7 +366,7 @@ func (d *Daemon) checkOutDocument(ctx context.Context, doc documentCheckout) err
 		known := string(blobstore.Of(data))
 		ask.KnownContent = &known
 	}
-	state, err := d.askDocument(ctx, ask)
+	state, err := d.askDocument(ctx, &ask)
 	if err != nil {
 		var refused *controllink.AskError
 		if errors.As(err, &refused) && (refused.Code == CodeNotSupported || refused.Code == CodeNotPermitted) {
@@ -394,7 +398,7 @@ func (d *Daemon) checkOutDocument(ctx context.Context, doc documentCheckout) err
 	case state.Layer == nil:
 		return documentProblem("The document has no version to check out.")
 	default:
-		if err := installSyncedDocument(dir, doc, nil, "", state); err != nil {
+		if err := installSyncedDocument(dir, &doc, nil, "", state); err != nil {
 			return documentProblem(fmt.Sprintf("The file was not written: %v.", err))
 		}
 		if err := d.keepDocumentCursor(key, documentCursor{Head: state.Head, Content: state.Content, Accepted: cursor.Accepted}); err != nil {

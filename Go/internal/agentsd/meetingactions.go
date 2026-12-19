@@ -21,7 +21,8 @@ func (d *Daemon) restoreMeetingActions() {
 	if err != nil {
 		log.Printf("restore meeting actions: %v", err)
 	}
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		var after time.Duration
 		if item.State == wire.MeetingActionItemStateProposed {
 			after = item.FileAfter.Time().Sub(nowFunc())
@@ -30,8 +31,8 @@ func (d *Daemon) restoreMeetingActions() {
 	}
 }
 
-func (d *Daemon) scheduleMeetingAction(item wire.MeetingActionItem, after time.Duration) {
-	d.scheduleMeetingActionCheck(item, after, 0)
+func (d *Daemon) scheduleMeetingAction(item *wire.MeetingActionItem, after time.Duration) {
+	d.scheduleMeetingActionCheck(*item, after, 0)
 }
 
 func (d *Daemon) scheduleMeetingActionCheck(item wire.MeetingActionItem, after time.Duration, check int) {
@@ -79,7 +80,7 @@ func (d *Daemon) withdrawMeetingAction(meetingID, itemID wire.UUID) (wire.Meetin
 	if err != nil {
 		return item, err
 	}
-	switch item.State {
+	switch item.State { //nolint:exhaustive // the default takes the other values
 	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved:
 		item.State = wire.MeetingActionItemStateDismissed
 	case wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateFiled, wire.MeetingActionItemStateCanceling:
@@ -93,7 +94,7 @@ func (d *Daemon) withdrawMeetingAction(meetingID, itemID wire.UUID) (wire.Meetin
 	item.FilingError = nil
 	item, err = d.saveMeetingFiling(item)
 	if err == nil && item.State == wire.MeetingActionItemStateCanceling {
-		d.scheduleMeetingAction(item, 0)
+		d.scheduleMeetingAction(&item, 0)
 	}
 	return item, err
 }
@@ -110,6 +111,8 @@ func (d *Daemon) editMeetingAction(r wire.MeetingSetActionItemRequest) (wire.Mee
 		if err != nil || item.FileAfter == nil {
 			return item, Invalid("The app manages filing for this action item.")
 		}
+	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved, wire.MeetingActionItemStateDismissed, wire.MeetingActionItemStateFiled:
+		// Nothing to do for these.
 	}
 	return d.meetings().SetActionItem(r.MeetingID, r.Item, r.BaseUpdatedAt, wire.MeetingAuthorPerson, nowFunc())
 }
@@ -137,13 +140,13 @@ func (d *Daemon) runMeetingAction(meetingID, itemID wire.UUID, check int) {
 	issue := item.Issue
 	if issue == nil {
 		var limited time.Duration
-		issue, limited = d.findOrCreateMeetingIssue(ctx, item, create)
+		issue, limited = d.findOrCreateMeetingIssue(ctx, &item, create)
 		if limited > 0 {
-			d.limitedMeetingFiling(item, create, check, limited)
+			d.limitedMeetingFiling(&item, create, check, limited)
 			return
 		}
 	}
-	d.finishMeetingFiling(ctx, item, issue)
+	d.finishMeetingFiling(ctx, &item, issue)
 	// A GitHub search may be empty while the new issue is still being indexed, so a POST
 	// with no answer is looked for 30 and 90 seconds later, not at once. The durable
 	// filing state prevents another POST.
@@ -162,13 +165,13 @@ func (d *Daemon) claimMeetingAction(meetingID, itemID wire.UUID, check int) (wir
 	if err != nil {
 		return skip, false, err
 	}
-	switch item.State {
+	switch item.State { //nolint:exhaustive // the default takes the other values
 	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling:
 	default:
 		return skip, false, nil
 	}
 	if !d.meetingModeOn() {
-		d.scheduleMeetingAction(item, time.Minute)
+		d.scheduleMeetingAction(&item, time.Minute)
 		return skip, false, nil
 	}
 	create := item.State == wire.MeetingActionItemStateProposed
@@ -177,7 +180,7 @@ func (d *Daemon) claimMeetingAction(meetingID, itemID wire.UUID, check int) (wir
 			return skip, false, nil
 		}
 		if wait := item.FileAfter.Time().Sub(nowFunc()); wait > 0 {
-			d.scheduleMeetingAction(item, wait)
+			d.scheduleMeetingAction(&item, wait)
 			return skip, false, nil
 		}
 		m, err := d.meetings().Meeting(meetingID)
@@ -196,7 +199,7 @@ func (d *Daemon) claimMeetingAction(meetingID, itemID wire.UUID, check int) (wir
 			return skip, false, err
 		}
 		if at := d.meetingPaced().writes.slot(item.ID, nowFunc()); at.After(nowFunc()) {
-			d.scheduleMeetingAction(item, at.Sub(nowFunc()))
+			d.scheduleMeetingAction(&item, at.Sub(nowFunc()))
 			return skip, false, nil
 		}
 		// Save the intent before POST. A restart may search for this issue, but
@@ -207,7 +210,7 @@ func (d *Daemon) claimMeetingAction(meetingID, itemID wire.UUID, check int) (wir
 		if err != nil {
 			return skip, false, err
 		}
-	} else if lane := d.meetingPacedLane(item); lane != nil {
+	} else if lane := d.meetingPacedLane(&item); lane != nil {
 		if at := lane.slot(item.ID, nowFunc()); at.After(nowFunc()) {
 			d.scheduleMeetingActionCheck(item, at.Sub(nowFunc()), check)
 			return skip, false, nil
@@ -222,7 +225,7 @@ func (d *Daemon) claimMeetingAction(meetingID, itemID wire.UUID, check int) (wir
 
 // meetingPacedLane is the lane of the call item makes when it is not a new issue's POST: a
 // search for the issue a POST may have made, or the close of a withdrawn one.
-func (d *Daemon) meetingPacedLane(item wire.MeetingActionItem) *meetingPaceLane {
+func (d *Daemon) meetingPacedLane(item *wire.MeetingActionItem) *meetingPaceLane {
 	switch {
 	case item.Issue == nil:
 		return &d.meetingPaced().reads
@@ -236,7 +239,7 @@ func (d *Daemon) meetingPacedLane(item wire.MeetingActionItem) *meetingPaceLane 
 // create, it POSTs the issue and does not look for it: GitHub's search does not have a new
 // issue at once. limited is the wait GitHub gave when it refused the call for its rate limit,
 // so the call made nothing and can go again.
-func (d *Daemon) findOrCreateMeetingIssue(ctx context.Context, item wire.MeetingActionItem, create bool) (issue *wire.MeetingActionItemIssue, limited time.Duration) {
+func (d *Daemon) findOrCreateMeetingIssue(ctx context.Context, item *wire.MeetingActionItem, create bool) (issue *wire.MeetingActionItemIssue, limited time.Duration) {
 	// The kept client keeps GitHub's rate limit gates from call to call (#6163): while a
 	// limit is used up, a call fails at once and sends nothing.
 	gh, err := d.forgeGitHubKept()
@@ -294,7 +297,7 @@ func meetingRateLimited(err error) time.Duration {
 // nothing: the lane closes until GitHub's reset, and the call goes again then. A refused
 // POST makes the item proposed again, due at the reset, so a restart POSTs it once; a
 // withdrawal during that POST dismisses it, as there is no issue to close.
-func (d *Daemon) limitedMeetingFiling(started wire.MeetingActionItem, create bool, check int, wait time.Duration) {
+func (d *Daemon) limitedMeetingFiling(started *wire.MeetingActionItem, create bool, check int, wait time.Duration) {
 	d.meetingActionMu.Lock()
 	defer d.meetingActionMu.Unlock()
 	delete(d.meetingActionActive, started.ID)
@@ -303,7 +306,7 @@ func (d *Daemon) limitedMeetingFiling(started wire.MeetingActionItem, create boo
 		if lane := d.meetingPacedLane(started); lane != nil {
 			lane.close(until)
 		}
-		d.scheduleMeetingActionCheck(started, wait, check)
+		d.scheduleMeetingActionCheck(*started, wait, check)
 		return
 	}
 	d.meetingPaced().writes.close(until)
@@ -311,7 +314,7 @@ func (d *Daemon) limitedMeetingFiling(started wire.MeetingActionItem, create boo
 	if err != nil {
 		return
 	}
-	switch item.State {
+	switch item.State { //nolint:exhaustive // the default takes the other values
 	case wire.MeetingActionItemStateFiling:
 		item.State, item.FileAfter = wire.MeetingActionItemStateProposed, new(wire.DateOf(until))
 	case wire.MeetingActionItemStateCanceling:
@@ -326,11 +329,11 @@ func (d *Daemon) limitedMeetingFiling(started wire.MeetingActionItem, create boo
 		return
 	}
 	if item.State == wire.MeetingActionItemStateProposed {
-		d.scheduleMeetingAction(item, wait)
+		d.scheduleMeetingAction(&item, wait)
 	}
 }
 
-func (d *Daemon) finishMeetingFiling(ctx context.Context, started wire.MeetingActionItem, issue *wire.MeetingActionItemIssue) {
+func (d *Daemon) finishMeetingFiling(ctx context.Context, started *wire.MeetingActionItem, issue *wire.MeetingActionItemIssue) {
 	d.meetingActionMu.Lock()
 	item, err := d.meetingAction(started.MeetingID, started.ID)
 	if err != nil {

@@ -24,14 +24,14 @@ type workflowFailure struct {
 
 // refusalNeedsAPerson is WorkflowRefusal.needsAPerson, less waiting for an OK, which is
 // listed as an approval of its own.
-func refusalNeedsAPerson(r wire.WorkflowRefusal) bool {
+func refusalNeedsAPerson(r *wire.WorkflowRefusal) bool {
 	return r.ChainTooDeep != nil || r.Unreadable != nil || r.FolderGone != nil || r.OverLimit != nil || r.SettingRefused != nil
 }
 
 // failureOf is WorkflowFailure.of: from the workflow, its last outcome and that outcome's
 // agent, with no file read. False when nothing is wrong that a person must fix.
 func (d *Daemon) failureOf(w wire.Workflow, last *wire.WorkflowOutcome) (workflowFailure, bool) {
-	if isArchived(w) {
+	if isArchived(&w) {
 		return workflowFailure{}, false
 	}
 	if w.Problem != nil && w.Problem.Unreadable != nil {
@@ -40,13 +40,13 @@ func (d *Daemon) failureOf(w wire.Workflow, last *wire.WorkflowOutcome) (workflo
 	}
 	switch {
 	case last == nil:
-	case last.Refused != nil && refusalNeedsAPerson(last.Refused.Value):
+	case last.Refused != nil && refusalNeedsAPerson(&last.Refused.Value):
 		// The file read well again since: a refusal for it is history now.
 		if last.Refused.Value.Unreadable != nil && w.Problem == nil {
 			return workflowFailure{}, false
 		}
 		at := last.Refused.At
-		return workflowFailure{key: "refused:" + refusalCode(last.Refused.Value), line: outcomeWords(*last), since: &at}, true
+		return workflowFailure{key: "refused:" + refusalCode(&last.Refused.Value), line: outcomeWords(*last), since: &at}, true
 	case last.Ran != nil:
 		a := d.Store.Agent(last.Ran.AgentID)
 		if a == nil {
@@ -67,7 +67,7 @@ func (d *Daemon) failureOf(w wire.Workflow, last *wire.WorkflowOutcome) (workflo
 
 // runFailure is WorkflowFailure.runFailure: how a run's agent ended, when it failed. A question is the agent's own row in Needs You, not a failure.
 func runFailure(a *wire.Agent) (string, bool) {
-	switch a.State {
+	switch a.State { //nolint:exhaustive // the other values need nothing here
 	case wire.AgentStateStopped:
 		if Group(a) != "needsAttention" {
 			return "", false
@@ -101,7 +101,7 @@ func (d *Daemon) workflowFailures(folder string) []wire.Approval {
 	var out []wire.Approval
 	for _, id := range ids {
 		f := ws[id]
-		if !d.runsHere(f.wf) {
+		if !d.runsHere(&f.wf) {
 			continue
 		}
 		st := d.stateLocked(folder, id, false)

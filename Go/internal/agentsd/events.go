@@ -164,7 +164,7 @@ func (d *Daemon) applyEventLineLocked(line eventLine) bool {
 			e.Consequences = []wire.Consequence{}
 		}
 		d.envelopeOld(&e)
-		d.insertEvent(e)
+		d.insertEvent(&e)
 	case line.Consequence != nil && line.Position != nil:
 		d.addConsequenceLocked(*line.Consequence, *line.Position)
 	case line.Repeat != nil && line.At != nil && line.Count != nil:
@@ -240,12 +240,12 @@ func (d *Daemon) eventIndex(position int64) int {
 	return -1
 }
 
-func (d *Daemon) insertEvent(e wire.Event) {
+func (d *Daemon) insertEvent(e *wire.Event) {
 	if i := d.eventIndex(e.Position); i >= 0 {
-		d.eventList[i] = e
+		d.eventList[i] = *e
 		return
 	}
-	d.eventList = append(d.eventList, e)
+	d.eventList = append(d.eventList, *e)
 	if n := len(d.eventList); n > 1 && d.eventList[n-2].Position > e.Position {
 		sort.Slice(d.eventList, func(i, j int) bool { return d.eventList[i].Position < d.eventList[j].Position })
 	}
@@ -296,7 +296,7 @@ func copyEvent(e wire.Event) wire.Event {
 	return e
 }
 
-func eventLatest(e wire.Event) time.Time {
+func eventLatest(e *wire.Event) time.Time {
 	if e.LastAt != nil {
 		return e.LastAt.Time()
 	}
@@ -308,9 +308,10 @@ func eventLatest(e wire.Event) time.Time {
 func (d *Daemon) pruneEventsLocked() {
 	cutoff := nowFunc().Add(-eventKeepFor)
 	kept := d.eventList[:0]
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if !eventLatest(e).Before(cutoff) {
-			kept = append(kept, e)
+			kept = append(kept, *e)
 		}
 	}
 	gone := len(d.eventList) - len(kept)
@@ -355,7 +356,7 @@ func (d *Daemon) appendEventLocked(l eventLine) {
 			return
 		}
 		if endsTorn(path) {
-			if _, err := f.Write([]byte("\n")); err != nil {
+			if _, err := f.WriteString("\n"); err != nil {
 				log.Printf("events.jsonl: could not end the torn line: %v", err)
 			}
 		}
@@ -391,8 +392,9 @@ func endsTorn(path string) bool {
 // appended as, written through a temporary file and a rename.
 func (d *Daemon) rewriteEventsLocked() {
 	var buf bytes.Buffer
-	for _, e := range d.eventList {
-		bare := e
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		bare := *e
 		bare.Consequences = []wire.Consequence{}
 		buf.Write(encodeEventLine(eventLine{Event: &bare}))
 		for _, c := range e.Consequences {
@@ -527,25 +529,25 @@ func sameMessage(a, b *string) bool {
 
 // raise is DaemonCore.raise: the event its place (or folded into the last when it is the
 // same again within a minute), written down, then told.
-func (d *Daemon) raise(draft wire.EventDraft) wire.Event { return d.raiseAs(draft, nil) }
+func (d *Daemon) raise(draft wire.EventDraft) wire.Event { return d.raiseAs(&draft, nil) }
 
 // raiseAs is raise for an event a person's call raised: it carries their actor (#1751).
-func (d *Daemon) raiseAs(draft wire.EventDraft, actor *wire.AuditActor) wire.Event {
+func (d *Daemon) raiseAs(draft *wire.EventDraft, actor *wire.AuditActor) wire.Event {
 	return d.raiseEnveloped(draft, actor, nil)
 }
 
 // raiseEnveloped is raiseAs for a server's event, with what its server said of its
 // envelope (#4728); nil for the app's own.
-func (d *Daemon) raiseEnveloped(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) wire.Event {
-	e, publish := d.logEvent(draft, actor, server)
+func (d *Daemon) raiseEnveloped(draft *wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) wire.Event {
+	e, publish := d.logEvent(*draft, actor, server)
 	if publish {
 		d.publishSoon(e)
 	}
-	d.noteSecretRead(e)
+	d.noteSecretRead(&e)
 	d.tellEvents(&e)
-	d.matchWaits(e)
+	d.matchWaits(&e)
 	d.fireWorkflows(e)
-	d.autopilotHear(e)
+	d.autopilotHear(&e)
 	if got := d.event(e.Position); got != nil {
 		return *got
 	}
@@ -567,7 +569,7 @@ func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server 
 	t := nowFunc()
 	var e wire.Event
 	publish := false
-	if n := len(d.eventList); n > 0 && d.isRepeat(draft, actor, d.eventList[n-1], t) {
+	if n := len(d.eventList); n > 0 && d.isRepeat(&draft, actor, d.eventList[n-1], t) {
 		last := &d.eventList[n-1]
 		last.Count++
 		at := wire.DateOf(t)
@@ -603,10 +605,10 @@ func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server 
 	return e, publish
 }
 
-func (d *Daemon) isRepeat(draft wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool {
+func (d *Daemon) isRepeat(draft *wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool {
 	return last.Name == draft.Name && sameScope(last.Scope, draft.Scope) && sameDetails(last.Details, draft.Details) &&
 		sameActor(last.Actor, actor) &&
-		last.Publisher == nil && sameMessage(last.Message, draft.Message) && t.Sub(eventLatest(last)) < eventRepeatWindow
+		last.Publisher == nil && sameMessage(last.Message, draft.Message) && t.Sub(eventLatest(&last)) < eventRepeatWindow
 }
 
 // addConsequence writes down what came of an event, and tells the windows.
@@ -661,7 +663,7 @@ func eventGroup(name string) (wire.EventGroup, bool) {
 
 // eventsPage is EventLog.query: newest first, narrowed to a scope and groups, a page back
 // from a position the reader has.
-func (d *Daemon) eventsPage(r wire.EventsListRequest) wire.EventsPage {
+func (d *Daemon) eventsPage(r *wire.EventsListRequest) wire.EventsPage {
 	limit := int(r.Limit)
 	if limit == 0 {
 		limit = eventPageLimit
@@ -716,7 +718,7 @@ var eventNameShape = regexp.MustCompile(`^[a-z][a-z_]*\.[a-z][a-z0-9_]*$`)
 var serverNameShape = regexp.MustCompile(`^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`)
 
 // draftProblem is EventDraft.problem: why a draft cannot be recorded, or "".
-func draftProblem(d wire.EventDraft) string {
+func draftProblem(d *wire.EventDraft) string {
 	if !eventNameShape.MatchString(d.Name) {
 		return `"` + d.Name + `" is not an event name: it is lowercase words joined by a dot, like branch.moved.`
 	}
@@ -730,7 +732,7 @@ func draftProblem(d wire.EventDraft) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		if len([]rune(d.Details[k])) > maximumEventDetailLength {
-			return fmt.Sprintf(`The detail "%s" is longer than %d characters.`, k, maximumEventDetailLength)
+			return fmt.Sprintf(`The detail %q is longer than %d characters.`, k, maximumEventDetailLength)
 		}
 	}
 	if d.Message != nil && len([]rune(*d.Message)) > maximumEventMessage {
@@ -788,7 +790,7 @@ func (d *Daemon) raiseAbout(a *wire.Agent, name, sentence string, extra map[stri
 	if personMade(name, details) {
 		actor = d.takeActor(a.ID)
 	}
-	d.raiseAs(wire.EventDraft{Name: name, At: now(), Scope: folderScope(folderPath(a)),
+	d.raiseAs(&wire.EventDraft{Name: name, At: now(), Scope: folderScope(folderPath(a)),
 		Sentence: agentName(a.Title) + " " + sentence, Details: details, ChainDepth: d.chainDepth(a)}, actor)
 }
 
@@ -928,7 +930,7 @@ func endedHow(a *wire.Agent, next wire.AgentState, why *wire.EndedReason) string
 
 // raiseLeaseEvent is lease.granted and lease.released, on the host's log: the event raised,
 // or nil.
-func (d *Daemon) raiseLeaseEvent(e leaseEvent) *wire.Event {
+func (d *Daemon) raiseLeaseEvent(e *leaseEvent) *wire.Event {
 	l := e.lease
 	switch {
 	case e.granted:
@@ -994,27 +996,27 @@ func withNoticed(details, noticed map[string]string) map[string]string {
 }
 
 // raiseDiskLow and raiseDiskOK are machine.disk_low and machine.disk_ok.
-func (d *Daemon) raiseDiskLow(a wire.DiskAlarm, noticed map[string]string) {
+func (d *Daemon) raiseDiskLow(a *wire.DiskAlarm, noticed map[string]string) {
 	r := a.Reading
 	sentence := r.Volume + " is running low: " + diskWords(r.FreeBytes) + " free."
 	if a.Level == wire.DiskLevelCritical {
 		sentence = r.Volume + " is almost full: " + diskWords(r.FreeBytes) + " free."
 	}
 	d.raise(wire.EventDraft{Name: "machine.disk_low", At: now(), Scope: macScope(), Sentence: sentence,
-		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": fmt.Sprint(r.FreeBytes), "free_percent": fmt.Sprint(freePercent(r)),
-			"level": string(a.Level), "threshold": fmt.Sprint(a.Threshold)}, noticed)})
+		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": strconv.FormatInt(r.FreeBytes, 10), "free_percent": strconv.FormatInt(freePercent(r), 10),
+			"level": string(a.Level), "threshold": strconv.FormatInt(a.Threshold, 10)}, noticed)})
 }
 
 func (d *Daemon) raiseDiskOK(r wire.DiskReading, threshold int64, noticed map[string]string) {
 	d.raise(wire.EventDraft{Name: "machine.disk_ok", At: now(), Scope: macScope(),
 		Sentence: r.Volume + " has " + diskWords(r.FreeBytes) + " free again.",
-		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": fmt.Sprint(r.FreeBytes), "free_percent": fmt.Sprint(freePercent(r)),
-			"threshold": fmt.Sprint(threshold)}, noticed)})
+		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": strconv.FormatInt(r.FreeBytes, 10), "free_percent": strconv.FormatInt(freePercent(r), 10),
+			"threshold": strconv.FormatInt(threshold, 10)}, noticed)})
 }
 
 func (d *Daemon) registerEvents() {
 	On(d, wire.CallEventsList, func(ctx context.Context, c *Client, r wire.EventsListRequest) (wire.EventsPage, error) {
-		return d.eventsPage(r), nil
+		return d.eventsPage(&r), nil
 	})
 	// events/raise: an unreleased build on a scratch root raising an event by hand, so the
 	// page can be seen before anything real raises one; never on the ordinary root.
@@ -1022,10 +1024,10 @@ func (d *Daemon) registerEvents() {
 		if !d.RaiseByHand {
 			return wire.Event{}, eventRefused("Events are raised by hand only in a debug build, on a scratch root.")
 		}
-		if p := draftProblem(r.Draft); p != "" {
+		if p := draftProblem(&r.Draft); p != "" {
 			return wire.Event{}, eventRefused(p)
 		}
-		e := d.raiseAs(r.Draft, c.actor())
+		e := d.raiseAs(&r.Draft, c.actor())
 		for _, c := range r.Consequences {
 			d.addConsequence(c, e.Position)
 		}
@@ -1047,7 +1049,7 @@ func (d *Daemon) registerEvents() {
 		if r.Online {
 			name, sentence = "server.online", server+" came back."
 		}
-		return d.raiseAs(wire.EventDraft{Name: name, At: now(), Scope: macScope(), Sentence: sentence,
+		return d.raiseAs(&wire.EventDraft{Name: name, At: now(), Scope: macScope(), Sentence: sentence,
 			Details: map[string]string{"server": server}}, c.actor()), nil
 	})
 }

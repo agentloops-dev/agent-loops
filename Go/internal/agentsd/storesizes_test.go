@@ -22,11 +22,12 @@ func askStores(t *testing.T, c *conn) map[string]wire.StoreSize {
 		if err := json.Unmarshal(c.call(t, id, "stores/list", q), &page); err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range page.Stores {
+		for i := range page.Stores {
+			s := &page.Stores[i]
 			if _, twice := out[s.ID]; twice {
 				t.Errorf("%s is listed twice", s.ID)
 			}
-			out[s.ID] = s
+			out[s.ID] = *s
 		}
 		if page.Cursor == nil {
 			if int(page.Total) != len(out) {

@@ -25,7 +25,7 @@ type MR struct {
 	Author string
 }
 
-func (m MR) json() map[string]any {
+func (m *MR) json() map[string]any {
 	j := map[string]any{"number": m.Number, "title": m.Title, "branch": m.Branch, "url": m.URL}
 	if len(m.Fixes) > 0 {
 		j["fixes"] = m.Fixes
@@ -119,7 +119,7 @@ type FailedPipelineData struct {
 	Trusted    bool
 }
 
-func (d FailedPipelineData) json() map[string]any {
+func (d *FailedPipelineData) json() map[string]any {
 	jobs := make([]any, len(d.FailedJobs))
 	for i, j := range d.FailedJobs {
 		jobs[i] = map[string]any{"name": j.Name, "url": j.URL}
@@ -133,7 +133,7 @@ func (d FailedPipelineData) json() map[string]any {
 
 // passedJSON is checks.passed's data (#6296), the github server's shape: completedAt is when
 // GitLab last updated the pipeline, which is when it finished.
-func (d FailedPipelineData) passedJSON() map[string]any {
+func (d *FailedPipelineData) passedJSON() map[string]any {
 	return map[string]any{
 		"pr": d.MR.json(), "headSha": d.Pipeline.SHA,
 		"run":         map[string]any{"id": d.Pipeline.ID, "name": d.Pipeline.Name, "url": d.Pipeline.URL},
@@ -151,7 +151,7 @@ type Issue struct {
 	Assignees []string
 }
 
-func (i Issue) json() map[string]any {
+func (i *Issue) json() map[string]any {
 	labels, assignees := i.Labels, i.Assignees
 	if labels == nil {
 		labels = []string{}
@@ -187,7 +187,7 @@ type IssueActivity struct {
 	Trusted bool
 }
 
-func (a IssueActivity) data() map[string]any {
+func (a *IssueActivity) data() map[string]any {
 	d := map[string]any{"issue": a.Issue.json()}
 	switch a.Kind {
 	case IssueOpened:
@@ -217,13 +217,13 @@ type ReviewComment struct {
 	Trusted bool
 }
 
-func (c ReviewComment) data() map[string]any {
+func (c *ReviewComment) data() map[string]any {
 	return map[string]any{"pr": c.MR.json(), "commentedAt": c.At,
 		"comment": map[string]any{"id": c.ID, "author": c.Author, "path": c.Path, "line": c.Line, "body": c.Body, "url": c.URL}}
 }
 
 // prData is pr.commented's payload, the github server's with the note's id (#6296).
-func (c ReviewComment) prData() map[string]any {
+func (c *ReviewComment) prData() map[string]any {
 	return map[string]any{"pr": c.MR.json(), "commentedAt": c.At,
 		"comment": map[string]any{"id": c.ID, "author": c.Author, "url": c.URL, "body": c.Body}}
 }
@@ -298,7 +298,7 @@ type Yours struct {
 	Assigned []Issue
 }
 
-func (y Yours) owns(mr int) bool {
+func (y *Yours) owns(mr int) bool {
 	for _, n := range y.MRs {
 		if n == mr {
 			return true

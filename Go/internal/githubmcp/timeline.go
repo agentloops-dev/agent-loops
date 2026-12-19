@@ -169,6 +169,8 @@ func (g *RealGitHub) Timeline(ctx context.Context, repo, since, from string, ski
 }
 
 // TimelineRest is t with the epics of its Rest read too (#7027). t is not changed.
+//
+//nolint:gocritic // The forge interface accepts a value.
 func (g *RealGitHub) TimelineRest(ctx context.Context, repo string, t Timeline) (Timeline, error) {
 	rest, err := g.timelineEpics(ctx, repo, t.Rest)
 	if err != nil {
@@ -190,7 +192,7 @@ func (g *RealGitHub) timelineEpics(ctx context.Context, repo string, ids []strin
 			if e == nil || e.Number < 1 {
 				continue
 			}
-			out = append(out, timelineEpicOf(*e, repo))
+			out = append(out, timelineEpicOf(e, repo))
 		}
 	}
 	return out, nil
@@ -289,12 +291,13 @@ func firstError(errs []error) error {
 }
 
 // timelineEpicOf is an epic and its sub-issues from what timelineEpicsQuery gives.
-func timelineEpicOf(e timelineNode, repo string) TimelineEpic {
+func timelineEpicOf(e *timelineNode, repo string) TimelineEpic {
 	epic := TimelineEpic{Item: e.item(), StateReason: strings.ToLower(e.StateReason), Children: []TimelineChild{}}
 	if epic.Repo == "" {
 		epic.Repo = repo
 	}
-	for _, c := range e.SubIssues.Nodes {
+	for i := range e.SubIssues.Nodes {
+		c := &e.SubIssues.Nodes[i]
 		if c.Number < 1 || c.Repository.NameWithOwner == "" {
 			continue
 		}

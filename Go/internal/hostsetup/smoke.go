@@ -99,13 +99,14 @@ func smokeModel(options []wire.ConfigOption, provider string) *string {
 	return nil
 }
 
-func call[T any](d Deps, method string, params any) (T, error) {
+func call[T any](d *Deps, method string, params any) (T, error) {
 	var out T
 	raw, err := d.Call(method, params)
 	if err != nil {
 		return out, err
 	}
-	return out, json.Unmarshal(raw, &out)
+	err = json.Unmarshal(raw, &out)
+	return out, err
 }
 
 // ScratchProjectOf is the folder the smoke session runs in when the machine has no project:
@@ -125,7 +126,7 @@ func makeScratchProject(home string) (string, error) {
 }
 
 // smokeFolder is the first project, else a scratch project that cleanup removes.
-func smokeFolder(o Options) (folder string, cleanup func(), err error) {
+func smokeFolder(o *Options) (folder string, cleanup func(), err error) {
 	if len(o.Projects) > 0 {
 		return o.Projects[0], func() {}, nil
 	}
@@ -137,7 +138,8 @@ func smokeFolder(o Options) (folder string, cleanup func(), err error) {
 }
 
 // Smoke starts an Auto session on this machine. All attempts share one timeout.
-func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
+func Smoke(ctx context.Context, o *Options, deps *Deps, rep *Reporter, say func(string, ...any)) error {
+	d := *deps // Smoke fills it in for itself.
 	d.defaults()
 	step := wire.MachineSetupStepIDSmoke
 	fail := func(err error) error {
@@ -193,7 +195,7 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 		}
 		return true
 	}
-	result := runSmokeAttempts(ctx, d, folder, rep.retryWake(step), func(detail string) {
+	result := runSmokeAttempts(ctx, &d, folder, rep.retryWake(step), func(detail string) {
 		report(func() { rep.Say(step, wire.MachineSetupStateRunning, detail, "") })
 	}, func(detail string) {
 		if complete(nil, detail) {
@@ -216,7 +218,7 @@ func Smoke(ctx context.Context, o Options, d Deps, rep *Reporter, say func(strin
 }
 
 // runSmokeAttempts retries only a spent allowance or a transient runtime failure.
-func runSmokeAttempts(ctx context.Context, d Deps, folder string, wake func(time.Time) bool,
+func runSmokeAttempts(ctx context.Context, d *Deps, folder string, wake func(time.Time) bool,
 	progress, done func(string), remember func(error), reportRetry func(time.Time, string)) error {
 	began := time.Now()
 	retry := setupRetry{wake: wake}
@@ -261,7 +263,7 @@ type smokeModelError string
 
 func (e smokeModelError) Error() string { return string(e) }
 
-func smokeAttempt(ctx context.Context, d Deps, folder string, began time.Time, progress, done func(string)) error {
+func smokeAttempt(ctx context.Context, d *Deps, folder string, began time.Time, progress, done func(string)) error {
 	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
 	start := wire.StartRequest{RuntimeID: "auto", Cwd: cwd, Prompt: SmokePrompt,
 		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
@@ -312,6 +314,8 @@ func smokeAttempt(ctx context.Context, d Deps, folder string, began time.Time, p
 			return nil
 		case wire.AgentStateWaitingOnUser:
 			return errors.New("the session stopped to ask a question; it was told to only say hello")
+		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateQueued:
+			// Still going: look again.
 		}
 		select {
 		case <-ctx.Done():
@@ -344,6 +348,12 @@ func smokeFailure(entries []wire.TranscriptEntry, reason *wire.EndedReason) erro
 				return smokeModelError(note.Value)
 			}
 		}
+	case wire.EndedReasonEndTurn, wire.EndedReasonMaxTokens, wire.EndedReasonMaxTurnRequests,
+		wire.EndedReasonRefusal, wire.EndedReasonCancelled, wire.EndedReasonDaemonGone,
+		wire.EndedReasonCostLimit, wire.EndedReasonUnrecognised, wire.EndedReasonStoppedByAgent,
+		wire.EndedReasonSignInRefused, wire.EndedReasonAllowanceSpent, wire.EndedReasonSandboxFailed,
+		wire.EndedReasonImported, wire.EndedReasonStoppedByAdmin:
+		// Said below.
 	}
 	return fmt.Errorf("the session ended without completing the turn (%s)", *reason)
 }
@@ -361,8 +371,8 @@ func findAgent(agents []wire.Agent, id wire.UUID) *wire.Agent {
 
 // smokeReplied reports whether the transcript has an answer with words.
 func smokeReplied(entries []wire.TranscriptEntry) bool {
-	for _, e := range entries {
-		if m := e.Kind.AgentMessage; m != nil && strings.TrimSpace(m.Text) != "" {
+	for i := range entries {
+		if m := entries[i].Kind.AgentMessage; m != nil && strings.TrimSpace(m.Text) != "" {
 			return true
 		}
 	}

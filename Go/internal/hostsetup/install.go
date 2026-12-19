@@ -136,7 +136,8 @@ func (l Layout) joined() bool {
 // Run does steps 3 to 6, with Root set-up after 4 when the first boot runs root.sh, then 8 when o.Smoke, and says each. It returns the first step's error of those that
 // failed, or nil when all four are done. A step that failed does not stop the one beside it
 // (5 and 6 run together), but steps 5 and 6 do not start when 3 or 4 failed.
-func Run(ctx context.Context, o Options, d Deps) error {
+func Run(ctx context.Context, opts *Options, deps *Deps) error {
+	o, d := *opts, *deps // Run fills in both for itself.
 	d.defaults()
 	l := LayoutOf(o.Home)
 	if o.Name == "" {
@@ -162,7 +163,7 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		return err
 	}
 	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Checking this machine", "")
-	detail, err := installAgents(ctx, o, d, l, rep)
+	detail, err := installAgents(ctx, &o, &d, l, rep)
 	if err != nil {
 		rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateFailed, "", err.Error())
 		err = fmt.Errorf("install: %w", err)
@@ -176,7 +177,7 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		done := func(step wire.MachineSetupStepID) bool {
 			return step == wire.MachineSetupStepIDSmoke && state.Steps[step].State == wire.MachineSetupStateDone
 		}
-		err = runAfterInstall(ctx, o, d, l, rep, winningJoinDigits(l.Root, digits), done, false)
+		err = runAfterInstall(ctx, &o, &d, l, rep, winningJoinDigits(l.Root, digits), done, false)
 	}
 	if errors.Is(err, errSignInYielded) {
 		err = nil // The host takes the queued retry once the lock is free.
@@ -201,7 +202,7 @@ func winningJoinDigits(root, original string) string {
 	return original
 }
 
-func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Reporter, digits string, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) error {
+func runAfterInstall(ctx context.Context, o *Options, d *Deps, l Layout, rep *Reporter, digits string, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) error {
 	var outMu sync.Mutex
 	say := func(format string, a ...any) {
 		outMu.Lock()
@@ -233,7 +234,7 @@ func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Repo
 			return fmt.Errorf("%s: %w", wire.MachineSetupStepIDRoot, err)
 		}
 	}
-	pool, first := runtimesAndProjects(ctx, &o, d, l.Logs, rep, say, failed, done, projectsFromPool)
+	pool, first := runtimesAndProjects(ctx, o, d, l.Logs, rep, say, failed, done, projectsFromPool)
 	if first != nil || !o.Smoke || pool || o.NoRuntimes {
 		return first
 	}
@@ -249,7 +250,7 @@ func runAfterInstall(ctx context.Context, o Options, d Deps, l Layout, rep *Repo
 }
 
 // runtimesAndProjects runs the two independent parts of set-up together.
-func runtimesAndProjects(ctx context.Context, o *Options, d Deps, logs string, rep *Reporter, say func(string, ...any),
+func runtimesAndProjects(ctx context.Context, o *Options, d *Deps, logs string, rep *Reporter, say func(string, ...any),
 	failed func(wire.MachineSetupStepID, error) error, done func(wire.MachineSetupStepID) bool, projectsFromPool bool) (bool, error) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -274,7 +275,7 @@ func runtimesAndProjects(ctx context.Context, o *Options, d Deps, logs string, r
 			say("%s", noRuntimesStep)
 			return
 		}
-		if err := installRuntimes(ctx, *o, d, rep, say); err != nil {
+		if err := installRuntimes(ctx, o, d, rep, say); err != nil {
 			keep(failed(wire.MachineSetupStepIDRuntimes, err))
 		}
 	}()
@@ -303,7 +304,8 @@ const noRuntimesStep = "None: sessions do not run in this machine's environment"
 // Continue runs the set-up from step from (root, projects, sign-in or smoke) to the end, inside the
 // host: on a machine that a person claimed from a warm pool (#6896), or after Try Again on a
 // failed Root set-up (#7159). root is the host's root.
-func Continue(ctx context.Context, o Options, d Deps, root string, from wire.MachineSetupStepID) (err error) {
+func Continue(ctx context.Context, opts *Options, deps *Deps, root string, from wire.MachineSetupStepID) (err error) {
+	o, d := *opts, *deps // Continue fills in both for itself.
 	lock, err := lockInstaller(root)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return nil
@@ -335,25 +337,25 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 			// Inside the host: it is running.
 			d.Running = func(string) bool { return true }
 		}
-		if err := rootSetup(ctx, d, Layout{Root: root}, rep); err != nil {
+		if err := rootSetup(ctx, &d, Layout{Root: root}, rep); err != nil {
 			return err
 		}
 		failed := func(step wire.MachineSetupStepID, err error) error {
 			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 			return fmt.Errorf("%s: %w", step, err)
 		}
-		if _, err := runtimesAndProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say, failed, func(wire.MachineSetupStepID) bool { return false }, false); err != nil {
+		if _, err := runtimesAndProjects(ctx, &o, &d, filepath.Join(root, "logs"), rep, say, failed, func(wire.MachineSetupStepID) bool { return false }, false); err != nil {
 			return err
 		}
 		if !o.Smoke || o.NoRuntimes {
 			return nil
 		}
-		if err := SignIn(ctx, o, d, rep, say); err != nil {
+		if err := SignIn(ctx, &o, &d, rep, say); err != nil {
 			return err
 		}
-		return Smoke(ctx, o, d, rep, say)
+		return Smoke(ctx, &o, &d, rep, say)
 	case wire.MachineSetupStepIDProjects:
-		if _, err := prepareProjects(ctx, &o, d, filepath.Join(root, "logs"), rep, say); err != nil {
+		if _, err := prepareProjects(ctx, &o, &d, filepath.Join(root, "logs"), rep, say); err != nil {
 			rep.Say(wire.MachineSetupStepIDProjects, wire.MachineSetupStateFailed, "", err.Error())
 			return err
 		}
@@ -362,19 +364,22 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 		}
 		fallthrough
 	case wire.MachineSetupStepIDSignIn:
-		if err := SignIn(ctx, o, d, rep, say); err != nil {
+		if err := SignIn(ctx, &o, &d, rep, say); err != nil {
 			return err
 		}
 		fallthrough
 	case wire.MachineSetupStepIDSmoke:
-		return Smoke(ctx, o, d, rep, say)
+		return Smoke(ctx, &o, &d, rep, say)
+	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDInstall,
+		wire.MachineSetupStepIDCompare, wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDUser:
+		// Set-up does not go on from these.
 	}
 	return fmt.Errorf("set-up does not go on from step %s", from)
 }
 
 // installAgents is step 3. The host is this program's own copy, placed in ~/.agents-server/bin
 // at its checksum, and started with the code, unless it is running and has joined already.
-func installAgents(ctx context.Context, o Options, d Deps, l Layout, rep *Reporter) (string, error) {
+func installAgents(ctx context.Context, o *Options, d *Deps, l Layout, rep *Reporter) (string, error) {
 	if l.joined() && d.Running(l.Root) {
 		return "Agents is installed and running here already", nil
 	}
@@ -467,7 +472,7 @@ func placeBinary(exe string, l Layout) (string, error) {
 // and Codex are the list when that call fails or the field is absent (#8247). A problem in
 // that answer is an error: the machine must not install the default when a Mac of the
 // person is online but did not answer with its runtimes (#9560).
-func runtimeIDs(o Options, d Deps) ([]string, error) {
+func runtimeIDs(o *Options, d *Deps) ([]string, error) {
 	if len(o.Runtimes) > 0 {
 		out := make([]string, len(o.Runtimes))
 		copy(out, o.Runtimes)
@@ -496,7 +501,7 @@ func runtimeIDs(o Options, d Deps) ([]string, error) {
 
 // installRuntimes is step 5: each runtime through the host's own runtimes/install, which
 // installs from the pinned toolsets, all at once, until each says it is available.
-func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
+func installRuntimes(ctx context.Context, o *Options, d *Deps, rep *Reporter, say func(string, ...any)) error {
 	ids, err := runtimeIDs(o, d)
 	if err != nil {
 		return err
@@ -612,7 +617,7 @@ func runtimesDetail(line string, installed, problems, others []string) string {
 // otherRuntimes names each runtime the host knows that step 5 did not install, with its
 // version, or "not installed" (#8553): the machine page shows every runtime, not only the
 // ones set-up installs. It is empty when the host does not answer.
-func otherRuntimes(d Deps, installed []string) []string {
+func otherRuntimes(d *Deps, installed []string) []string {
 	if d.Call == nil {
 		return nil
 	}
@@ -625,7 +630,8 @@ func otherRuntimes(d Deps, installed []string) []string {
 		return nil
 	}
 	var out []string
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Runtime.ID == "" || slices.Contains(installed, r.Runtime.ID) {
 			continue
 		}
@@ -649,7 +655,7 @@ func runtimesWarning(installed, problems []string) string {
 }
 
 // installRuntimeWithRetry asks for only the runtime that failed.
-func installRuntimeWithRetry(ctx context.Context, d Deps, id string, wake func(time.Time) bool, progress func(string), report func(time.Time, string)) (string, error) {
+func installRuntimeWithRetry(ctx context.Context, d *Deps, id string, wake func(time.Time) bool, progress func(string), report func(time.Time, string)) (string, error) {
 	retry := setupRetry{wake: wake}
 	for {
 		attemptCtx, cancel := retry.attemptContext(ctx)
@@ -667,14 +673,15 @@ func installRuntimeWithRetry(ctx context.Context, d Deps, id string, wake func(t
 
 // installRuntime asks the host to install one runtime and waits until it says it is
 // available, or why not. It returns the version, "" when the runtime does not say.
-func installRuntime(ctx context.Context, d Deps, id string, progress func(string)) (string, error) {
+func installRuntime(ctx context.Context, d *Deps, id string, progress func(string)) (string, error) {
 	status := func(method string, params any) (wire.RuntimeStatus, error) {
 		raw, err := d.Call(method, params)
 		if err != nil {
 			return wire.RuntimeStatus{}, err
 		}
 		var s wire.RuntimeStatus
-		return s, json.Unmarshal(raw, &s)
+		err = json.Unmarshal(raw, &s)
+		return s, err
 	}
 	s, err := status(wire.CallRuntimesInstall.Name, wire.RuntimeRequest{RuntimeID: id})
 	if err != nil {
@@ -693,7 +700,7 @@ func installRuntime(ctx context.Context, d Deps, id string, progress func(string
 		case a.InstallFailed != nil:
 			return "", fmt.Errorf("%s", a.InstallFailed.Reason)
 		case a.Failed != nil:
-			return "", fmt.Errorf("it did not start after it was installed")
+			return "", errors.New("it did not start after it was installed")
 		case a.Installing != nil && a.Installing.Progress != nil:
 			progress(*a.Installing.Progress)
 		}
@@ -713,23 +720,23 @@ func installRuntime(ctx context.Context, d Deps, id string, progress func(string
 		if err := json.Unmarshal(raw, &all); err != nil {
 			return "", err
 		}
-		for _, r := range all {
-			if r.Runtime.ID == id {
-				s = r
+		for i := range all {
+			if all[i].Runtime.ID == id {
+				s = all[i]
 			}
 		}
 	}
 }
 
 // prepareProjects pulls the repositories before running their local setup scripts.
-func prepareProjects(ctx context.Context, o *Options, d Deps, logs string, rep *Reporter, say func(string, ...any)) (bool, error) {
+func prepareProjects(ctx context.Context, o *Options, d *Deps, logs string, rep *Reporter, say func(string, ...any)) (bool, error) {
 	step := wire.MachineSetupStepIDProjects
 	work, err := waitForPullWork(ctx, d)
 	pool := work.Pool && !work.Claimed
 	if err != nil {
 		return pool, err
 	}
-	folders, problems := pullProjects(ctx, *o, d, rep, work)
+	folders, problems := pullProjects(ctx, o, d, rep, &work)
 	o.Projects = append(o.Projects, folders...)
 	if len(o.Projects) == 0 && len(problems) == 0 {
 		rep.projectsDone("No projects to prepare", pool)

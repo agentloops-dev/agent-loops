@@ -157,7 +157,7 @@ func TestFirstDoc(t *testing.T) {
 			problem: "Its map's results.title is not in the first doc the search found."},
 		{name: "a long title", raw: text(`[{"title":"` + strings.Repeat("a", 200) + `"}]`), title: strings.Repeat("a", 119) + "…"},
 	} {
-		p, err := firstDoc(json.RawMessage(tc.raw), tc.r)
+		p, err := firstDoc(json.RawMessage(tc.raw), &tc.r)
 		switch {
 		case tc.problem != "":
 			if err == nil || err.Error() != tc.problem {
