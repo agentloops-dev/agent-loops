@@ -221,6 +221,7 @@ func partKind(part wire.UserSettingsPartName) (string, bool) {
 		wire.UserSettingsPartNameAccounts, wire.UserSettingsPartNameTimeZone, wire.UserSettingsPartNameEnvironment,
 		wire.UserSettingsPartNamePerson, wire.UserSettingsPartNameAuto, wire.UserSettingsPartNameRetention, wire.UserSettingsPartNameArtifactFeatures:
 		return "{", true
+	case wire.UserSettingsPartNamePolicy: // signed by the host, set by SetPolicy
 	}
 	return "", false
 }
@@ -300,7 +301,7 @@ func (b *Book) setPartRevision(ctx context.Context, user string, part wire.UserS
 		changed = true
 		at := b.stamp()
 		s.Updated = &at
-		return encodeSettings(s, raw)
+		return encodeSettings(&s, raw)
 	})
 	return changed, saved, err
 }
@@ -324,7 +325,7 @@ func checkPartValue(part wire.UserSettingsPartName, kind string, value json.RawM
 	if !strings.HasPrefix(string(value), kind) || !json.Valid(value) {
 		return fmt.Errorf("%w: %s must be a JSON %s", ErrInvalid, part, map[string]string{"{": "object", "[": "list"}[kind])
 	}
-	switch part {
+	switch part { //nolint:exhaustive // only accounts and environment hold more than a JSON kind to check
 	case wire.UserSettingsPartNameAccounts:
 		return checkAccounts(value)
 	case wire.UserSettingsPartNameEnvironment:
@@ -389,6 +390,7 @@ func partOf(s *wire.UserSettings, part wire.UserSettingsPartName) *wire.JSONValu
 		return &s.Retention
 	case wire.UserSettingsPartNameArtifactFeatures:
 		return &s.ArtifactFeatures
+	case wire.UserSettingsPartNamePolicy: // signed by the host, set by SetPolicy
 	}
 	return nil
 }
@@ -424,7 +426,7 @@ func (b *Book) change(ctx context.Context, key string, edit func(raw []byte) ([]
 // The control plane can read the layer (no secret in it) but does not sign or change it;
 // only HostSaid's caller check (the sender is the layer's own keeper) guards who may call
 // this. It says whether anything changed.
-func (b *Book) SetPolicy(ctx context.Context, user string, signed wire.SignedYourPolicy) (bool, error) {
+func (b *Book) SetPolicy(ctx context.Context, user string, signed wire.SignedYourPolicy) (bool, error) { //nolint:gocritic // hugeParam: internal/controlplane passes it by value; scope of #9360 is this package
 	if err := checkUser(user); err != nil {
 		return false, err
 	}
@@ -469,7 +471,7 @@ func (b *Book) SetPolicy(ctx context.Context, user string, signed wire.SignedYou
 		changed = true
 		at := b.stamp()
 		s.Updated = &at
-		return encodeSettings(s, raw)
+		return encodeSettings(&s, raw)
 	})
 	return changed, err
 }
@@ -584,11 +586,11 @@ func (b *Book) SetSecretFrom(ctx context.Context, user string, set wire.UserSecr
 		if r.Going {
 			return nil, fmt.Errorf("%w: the removed secret with this name is being deleted; try again in a minute", ErrInvalid)
 		}
-		next, err := b.nextSecret(r, set, sealed, &description, savedBy)
+		next, err := b.nextSecret(&r, set, sealed, &description, savedBy)
 		if err != nil {
 			return nil, err
 		}
-		return encodeSecret(next, raw)
+		return encodeSecret(&next, raw)
 	})
 }
 
@@ -620,16 +622,16 @@ func sealedFor(values map[string]wire.SealedEnvelope, allowed map[string]bool) m
 
 // nextSecret is the record that set makes of r, the record kept now, or why it is refused.
 // For an agent's offer (savedBy not nil) with no description, *description takes r's.
-func (b *Book) nextSecret(r secretRecord, set wire.UserSecretSet, sealed map[string]wire.SealedEnvelope, description *string,
+func (b *Book) nextSecret(r *secretRecord, set wire.UserSecretSet, sealed map[string]wire.SealedEnvelope, description *string,
 	savedBy *wire.SecretSavedBy) (secretRecord, error) {
 	if set.Version <= r.Version {
-		return r, fmt.Errorf("%w: the secret changed in another app; load it again, then set it", ErrInvalid)
+		return *r, fmt.Errorf("%w: the secret changed in another app; load it again, then set it", ErrInvalid)
 	}
 	// An agent's secret never replaces one of the person's on its own (#5308): over a name
 	// the person has, an offer is taken only by Use the Agent's, at the version the person
 	// saw plus one. An app that takes it as a new name is refused.
 	if savedBy != nil && r.Sealed != nil && set.Version != r.Version+1 {
-		return r, fmt.Errorf("%w: you have a secret with this name; choose Keep Yours or Use the Agent's", ErrInvalid)
+		return *r, fmt.Errorf("%w: you have a secret with this name; choose Keep Yours or Use the Agent's", ErrInvalid)
 	}
 	if savedBy != nil && *description == "" {
 		// Use the Agent's changes the value; the person's own description stays.
@@ -688,7 +690,7 @@ func (b *Book) AddSealed(ctx context.Context, user, name string, version int64, 
 			return nil, fmt.Errorf("%w: a secret is sealed to at most %d machines and apps", ErrInvalid, MaxRecipients)
 		}
 		r.Sealed = next
-		return encodeSecret(r, raw)
+		return encodeSecret(&r, raw)
 	})
 	return added, err
 }
@@ -755,7 +757,8 @@ func (b *Book) liveNames(ctx context.Context, user string) ([]string, error) {
 		return nil, err
 	}
 	var names []string
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Sealed != nil {
 			names = append(names, r.Name)
 		}
@@ -821,8 +824,8 @@ func (b *Book) secretRoom(ctx context.Context, user, name string) error {
 
 // encodeSettings is the record as it is kept, indented; one over MaxSettings is refused,
 // unless it is no larger than raw, the one there.
-func encodeSettings(s wire.UserSettings, raw []byte) ([]byte, error) {
-	data, err := records.Encode(s)
+func encodeSettings(s *wire.UserSettings, raw []byte) ([]byte, error) {
+	data, err := records.Encode(*s)
 	if err == nil && len(data) > MaxSettings && len(data) > len(raw) {
 		return nil, fmt.Errorf("%w: your settings are over %d MB; remove something first", ErrInvalid, MaxSettings>>20)
 	}
@@ -831,8 +834,8 @@ func encodeSettings(s wire.UserSettings, raw []byte) ([]byte, error) {
 
 // encodeSecret is the record as it is kept; one over MaxSecretRecord is refused, unless it is
 // no larger than raw, the one there.
-func encodeSecret(r secretRecord, raw []byte) ([]byte, error) {
-	data, err := records.Encode(r)
+func encodeSecret(r *secretRecord, raw []byte) ([]byte, error) {
+	data, err := records.Encode(*r)
 	if err == nil && len(data) > MaxSecretRecord && len(data) > len(raw) {
 		return nil, fmt.Errorf("%w: a secret, sealed to every machine and app, is over %d MB", ErrInvalid, MaxSecretRecord>>20)
 	}
@@ -909,7 +912,8 @@ func (b *Book) Names(ctx context.Context, user string, machines []string) ([]wir
 		return nil, err
 	}
 	rows := []wire.UserSecretRow{}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Sealed == nil {
 			continue
 		}
@@ -959,7 +963,8 @@ func (b *Book) Work(ctx context.Context, user, client string, recipients []wire.
 	}
 	var items []wire.SealingItem
 	var lacks []string
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Sealed == nil {
 			continue
 		}
@@ -1044,7 +1049,8 @@ func (b *Book) Delivery(ctx context.Context, user, recipient string) (out wire.M
 	if err != nil {
 		return out, nil, err
 	}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Sealed == nil {
 			continue
 		}
@@ -1109,7 +1115,8 @@ func (b *Book) Left(ctx context.Context, user, host, hostName string) ([]string,
 		return nil, err
 	}
 	var had []string
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if !slices.Contains(r.Machines, host) {
 			continue
 		}
