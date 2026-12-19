@@ -16107,9 +16107,10 @@ export interface ProviderConnectMethod {
   /**
    * attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute
    * Engine VM that carries the provider, which keeps no secret, and a service account's JSON key,
-   * which the carrier keeps.
+   * which the carrier keeps. gcp-compute-api's oauth is a Google sign-in, and federation an
+   * external_account credential configuration file (#9935).
    */
-  method: "oauth" | "token" | "session" | "cli" | "attached" | "serviceAccountKey";
+  method: "oauth" | "token" | "session" | "cli" | "attached" | "federation" | "serviceAccountKey";
   /** attached (#9932): the email of the service account attached to the carrier. */
   account?: string;
   /**
@@ -16378,7 +16379,12 @@ export interface ProviderOAuthFinish {
  * by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
  */
 export interface ProviderOAuthStart {
-  preset: "digitalocean-api" | "coder-api";
+  preset: "digitalocean-api" | "coder-api" | "gcp-compute-api";
+  /**
+   * gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not
+   * the default). The provider's own when id is given.
+   */
+  commands?: JSONValue;
   /** coder-api: the Coder deployment's address. */
   deployment?: string;
   /**
@@ -25054,7 +25060,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames", "coder", "discovered", "staged"] },
   ProviderOAuthCarry: { required: ["op", "preset"], optional: ["deployment", "clientId", "clientSecret", "create", "method", "token", "provider", "origin", "state", "code", "error"] },
   ProviderOAuthFinish: { required: [], optional: ["state", "code", "error", "name"] },
-  ProviderOAuthStart: { required: ["preset"], optional: ["deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
+  ProviderOAuthStart: { required: ["preset"], optional: ["commands", "deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name", "coder", "aws"] },
   ProviderRequest: { required: [], optional: ["id", "cursor", "templateCursor", "organization", "template", "preset"] },

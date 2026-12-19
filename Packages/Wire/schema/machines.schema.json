@@ -6431,9 +6431,10 @@
             "session",
             "cli",
             "attached",
+            "federation",
             "serviceAccountKey"
           ],
-          "description": "attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute Engine VM that carries the provider, which keeps no secret, and a service account's JSON key, which the carrier keeps."
+          "description": "attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute Engine VM that carries the provider, which keeps no secret, and a service account's JSON key, which the carrier keeps. gcp-compute-api's oauth is a Google sign-in, and federation an external_account credential configuration file (#9935)."
         },
         "account": {
           "type": "string",
@@ -6938,8 +6939,13 @@
           "type": "string",
           "enum": [
             "digitalocean-api",
-            "coder-api"
+            "coder-api",
+            "gcp-compute-api"
           ]
+        },
+        "commands": {
+          "$ref": "core.schema.json#/definitions/JSONValue",
+          "description": "gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not the default). The provider's own when id is given."
         },
         "deployment": {
           "type": "string",

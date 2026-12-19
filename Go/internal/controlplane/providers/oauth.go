@@ -32,7 +32,9 @@ type oauthStarted struct {
 	machine, person, preset, provider string
 	// deployment is a coder-api start's (#9829).
 	deployment string
-	until      time.Time
+	// commands are a new gcp-compute-api provider's (#9935): its project and zone.
+	commands map[string]any
+	until    time.Time
 }
 
 type oauthStarts struct {
@@ -66,14 +68,15 @@ func (o *oauthStarts) take(state string) (oauthStarted, bool) {
 }
 
 // oauthFlows are the presets that connect with OAuth, by preset.
-var oauthFlows = map[string]*provideroauth.Flow{"digitalocean-api": provideroauth.DigitalOcean()}
+var oauthFlows = map[string]*provideroauth.Flow{"digitalocean-api": provideroauth.DigitalOcean(),
+	GooglePreset: provideroauth.Google()}
 
 func coded(code, words string) *ProviderFailure { return &ProviderFailure{Words: words, Code: code} }
 
 // oauthStart is providers/oauthStart: the machine that will carry the provider (the one an
 // existing provider has, else the one named, else the caller's first online one) starts the
 // connection and gives the address to open.
-func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (wire.ProviderOAuthStarted, error) {
+func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (wire.ProviderOAuthStarted, error) { //nolint:gocritic // hugeParam: as the other answers take it
 	preset := string(request.Preset)
 	if preset == coderconnect.Preset {
 		return p.coderOAuthStart(request, caller)
@@ -100,6 +103,12 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 	if err != nil {
 		return wire.ProviderOAuthStarted{}, err
 	}
+	var commands map[string]any
+	if preset == GooglePreset {
+		if commands, err = p.googleOAuthStart(&request, before, machine); err != nil {
+			return wire.ProviderOAuthStarted{}, err
+		}
+	}
 	if !p.router.HostCan(machine, wire.CapProvidersCarry3) {
 		return wire.ProviderOAuthStarted{}, invalid("%s can’t keep a %s connection: update Dragon Rider on it first, or give a token.",
 			p.hostName(machine), flow.Name)
@@ -117,7 +126,7 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 		return wire.ProviderOAuthStarted{}, providerFailure("%s answered with something this control plane can’t read.", p.hostName(machine))
 	}
 	p.oauth.put(*started.State, &oauthStarted{machine: machine, person: caller.Person, preset: preset, provider: provider,
-		until: time.Now().Add(oauthLife)})
+		commands: commands, until: time.Now().Add(oauthLife)})
 	return wire.ProviderOAuthStarted{URL: *started.URL, State: *started.State, Machine: wire.MachineRef(machine),
 		MachineName: optional(p.hostName(machine))}, nil
 }
@@ -146,8 +155,11 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 			return ProviderSummary{}, invalid("There is no such provider.")
 		}
 		id := wire.ProviderID(before.ID)
-		request2.ID, request2.Name, request2.Commands = &id, before.Name, jsonValue(before.Commands)
+		request2.ID, request2.Name, request2.Commands = &id, before.Name, jsonValue(googleOAuthCommands(started.preset, before.Commands))
 	} else {
+		if started.commands != nil {
+			request2.Commands = jsonValue(googleOAuthCommands(started.preset, started.commands))
+		}
 		// Before the machine spends the code: one more would be refused after it.
 		if err := p.room(); err != nil {
 			return ProviderSummary{}, err

@@ -612,12 +612,22 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 	}), nil
 }
 
-// GCPCredentialAttached is the gcp-compute-api preset's credential for the identity attached
-// to the Compute Engine VM that carries it (#9932).
-const GCPCredentialAttached = "attached"
+// GCPPreset is the Compute Engine preset (#1346).
+const GCPPreset = "gcp-compute-api"
+
+// The gcp-compute-api preset's credentials besides a service account key: the identity
+// attached to the Compute Engine VM that carries it (#9932), a Google sign-in whose access
+// token is GOOGLE_OAUTH_ACCESS_TOKEN (#9935), and a workload identity federation credential
+// configuration in GOOGLE_CREDENTIAL_CONFIG (#9935).
+const (
+	GCPCredentialAttached   = "attached"
+	GCPCredentialOAuth      = "oauth"
+	GCPCredentialFederation = "federation"
+)
 
 // gcpAuth is how the gcp-compute-api preset signs in (#9932): with the key, or as the VM's
-// attached service account. The attached account's token goes to Google only: an api given
+// attached service account, or (#9935) with a Google sign-in's token or a credential
+// configuration. The attached account's token goes to Google only: an api given
 // for a test needs a metadata server given too.
 func gcpAuth(o map[string]any) (*GoogleAuth, error) {
 	auth := &GoogleAuth{Scope: googleComputeScope}
@@ -625,9 +635,14 @@ func gcpAuth(o map[string]any) (*GoogleAuth, error) {
 	switch credential {
 	case "", "serviceAccountKey":
 		return auth, nil
+	case GCPCredentialOAuth:
+		auth.OAuth = true
+		return auth, nil
+	case GCPCredentialFederation:
+		return federationAuth(auth, o)
 	case GCPCredentialAttached:
 	default:
-		return nil, ConfigError("the gcp-compute-api preset's credential is serviceAccountKey or attached")
+		return nil, ConfigError("the gcp-compute-api preset's credential is serviceAccountKey, attached, oauth or federation")
 	}
 	auth.Attached = true
 	metadata := nonEmpty(o["metadata"])
@@ -642,5 +657,26 @@ func gcpAuth(o map[string]any) (*GoogleAuth, error) {
 		return nil, ConfigError("the gcp-compute-api preset's metadata must be a web address, http://…")
 	}
 	auth.Metadata = strings.TrimRight(*metadata, "/")
+	return auth, nil
+}
+
+// federationAuth is credential federation (#9935): the token comes from Google's STS for the
+// subject token the credential configuration names. The configuration is checked to send it
+// only to Google: an api given for a test needs an sts address too, which the
+// configuration's token_url and service_account_impersonation_url must then start with.
+func federationAuth(auth *GoogleAuth, o map[string]any) (*GoogleAuth, error) {
+	auth.Federation = true
+	sts := nonEmpty(o["sts"])
+	if sts == nil {
+		if o["api"] != nil {
+			return nil, ConfigError("the gcp-compute-api preset's api needs an sts address too with credential federation: the subject token goes only to Google")
+		}
+		return auth, nil
+	}
+	parsed, err := url.Parse(*sts)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return nil, ConfigError("the gcp-compute-api preset's sts must be a web address, http://…")
+	}
+	auth.STS = strings.TrimRight(*sts, "/")
 	return auth, nil
 }

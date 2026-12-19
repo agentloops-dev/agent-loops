@@ -98,8 +98,8 @@ func (p *Provider) call(r *Request, values map[string]string, deadline time.Dura
 	if r.Sign != nil {
 		needed = append(needed, AWSKeySecret, AWSSecretSecret)
 	}
-	if r.Google != nil && !r.Google.Attached {
-		needed = append(needed, GoogleSecret)
+	if r.Google != nil && r.Google.Secret() != "" {
+		needed = append(needed, r.Google.Secret())
 	}
 	for _, name := range needed {
 		value, ok := lookup(name)
@@ -134,7 +134,7 @@ func (p *Provider) call(r *Request, values map[string]string, deadline time.Dura
 		request.Header.Set(name, Fill(Fill(template, secrets, false), values, false))
 	}
 	if r.Google != nil {
-		token, err := p.googleAuthToken(r.Google, secrets[GoogleSecret], deadline)
+		token, err := p.googleAuthToken(r.Google, secrets[r.Google.Secret()], deadline)
 		if err != nil {
 			return nil, err
 		}

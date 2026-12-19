@@ -47,12 +47,19 @@ if ! command -v go >/dev/null 2>&1; then
 	exit 1
 fi
 
+# The Google sign-in's OAuth client (#9935): build values, never in the repo. Unset, the
+# build has no Google sign-in and the Connect step offers the other ways.
+google_ldflags=""
+if [ -n "${AGENTS_GOOGLE_OAUTH_CLIENT_ID:-}" ]; then
+	google_ldflags=" -X github.com/agentloops-dev/agent-loops/Go/internal/provideroauth.GoogleClientID=$AGENTS_GOOGLE_OAUTH_CLIENT_ID -X github.com/agentloops-dev/agent-loops/Go/internal/provideroauth.GoogleClientSecret=${AGENTS_GOOGLE_OAUTH_CLIENT_SECRET:-}"
+fi
+
 mkdir -p "$root/Go/out/helpers"
 tmp=$(mktemp -d "$root/Go/out/helpers/.build.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 for arch in arm64 amd64; do
 	if ! GOOS=darwin GOARCH=$arch "$root/Go/scripts/go.sh" build -trimpath \
-		-ldflags "-s -w -X github.com/agentloops-dev/agent-loops/Go/internal/buildinfo.Version=$version" \
+		-ldflags "-s -w -X github.com/agentloops-dev/agent-loops/Go/internal/buildinfo.Version=$version$google_ldflags" \
 		-o "out/helpers/$(basename "$tmp")/agentsd-$arch" ./cmd/agentsd; then
 		echo "error: go-agentsd.sh: agentsd did not build for $arch." >&2
 		exit 1

@@ -7,6 +7,8 @@
 //
 // The first provider is DigitalOcean's API preset, digitalocean-api. Its access token goes
 // in DIGITALOCEAN_API_TOKEN, the secret a pasted token goes in, so the preset reads either.
+// The second is Google Compute Engine's, gcp-compute-api (#9935): its access token goes in
+// GOOGLE_OAUTH_ACCESS_TOKEN, which the preset reads with credential oauth.
 package provideroauth
 
 import (
@@ -56,6 +58,20 @@ type Flow struct {
 	// Name is the provider in words: DigitalOcean.
 	Name     string
 	ClientID string
+	// ClientSecret is sent with the code and the refresh token when it is not "" (Google's
+	// Desktop client has one, which Google says is not confidential). DigitalOcean has none,
+	// and refreshes with the refresh token alone.
+	ClientSecret string
+	// NotSet is what Start says when ClientID is "": this build has no client for it.
+	NotSet string
+	// Extra are more parameters for the consent page, such as Google's access_type.
+	Extra url.Values
+	// UserInfo is the OpenID Connect userinfo address that says the account's email, when
+	// the token answer does not (Google).
+	UserInfo string
+	// RevokeGrant says a revoke of the refresh token ends the whole grant (Google), so the
+	// access token is not revoked after it.
+	RevokeGrant bool
 	// RedirectURI is the hand-back page (connections.HandBackURL).
 	RedirectURI string
 	// Scopes are asked for; Needs are the ones a connection is refused without.
@@ -97,6 +113,55 @@ func DigitalOcean() *Flow {
 		API:          "https://api.digitalocean.com",
 		AccessSecret: workspacecommands.DigitalOceanSecret, RefreshSecret: "DIGITALOCEAN_OAUTH_REFRESH_TOKEN",
 		ExpiresSecret: "DIGITALOCEAN_OAUTH_EXPIRES_AT", ScopeSecret: "DIGITALOCEAN_OAUTH_SCOPE"}
+}
+
+// GoogleClientID and GoogleClientSecret are the Agent Loops OAuth client on Google (#9935,
+// specs/7796-gce-guided-setup §2): a Desktop client with the hand-back page and the
+// loopback as redirects, in the agents' Google Cloud project. Google says a Desktop client's
+// secret is not confidential, but it is a build value, set with
+// -ldflags "-X …/provideroauth.GoogleClientID=… -X …/provideroauth.GoogleClientSecret=…",
+// not in the repo. When it is not set, this build has no Google sign-in: discovery says so,
+// and the Connect step offers the other ways. The client stays unverified in the MVP
+// (Alex, 2026-12-05, #8534): Google shows a warning on its consent page.
+var GoogleClientID, GoogleClientSecret string
+
+// The Google scopes (spec §2): Compute Engine, the project list, and the account's email.
+// Never cloud-platform.
+const (
+	GoogleComputeScope  = "https://www.googleapis.com/auth/compute"
+	GoogleProjectsScope = "https://www.googleapis.com/auth/cloudplatformprojects.readonly"
+)
+
+// GoogleScopes are asked for. Only GoogleComputeScope is needed: a person can type a
+// project's id when the project list is not given.
+var GoogleScopes = []string{GoogleComputeScope, GoogleProjectsScope, "openid", "email"}
+
+// Google is the flow for the gcp-compute-api preset (#9935). access_type=offline and
+// prompt=consent make Google give a refresh token each time.
+func Google() *Flow {
+	return &Flow{Preset: workspacecommands.GCPPreset, Name: "Google", ClientID: GoogleClientID, ClientSecret: GoogleClientSecret, //nolint:gosec // G101: secret names and a build value, not credentials
+		NotSet:      "This build of Dragon Rider has no Google sign-in yet: use this machine’s identity, a credential configuration file or a service account key.",
+		RedirectURI: connections.HandBackURL, Scopes: GoogleScopes, Needs: []string{GoogleComputeScope},
+		Extra:        url.Values{"access_type": {"offline"}, "prompt": {"consent"}},
+		Authorize:    "https://accounts.google.com/o/oauth2/v2/auth",
+		Token:        "https://oauth2.googleapis.com/token",
+		Revoke:       "https://oauth2.googleapis.com/revoke",
+		UserInfo:     "https://openidconnect.googleapis.com/v1/userinfo",
+		RevokeGrant:  true,
+		AccessSecret: workspacecommands.GoogleOAuthSecret, RefreshSecret: "GOOGLE_OAUTH_REFRESH_TOKEN",
+		ExpiresSecret: "GOOGLE_OAUTH_EXPIRES_AT", ScopeSecret: "GOOGLE_OAUTH_SCOPE"}
+}
+
+// Ready says the flow has a client in this build: nil, or the words to show instead.
+func (f *Flow) Ready() error {
+	if f.ClientID != "" {
+		return nil
+	}
+	words := f.NotSet
+	if words == "" {
+		words = "This build of Dragon Rider has no " + f.Name + " sign-in: give its token instead."
+	}
+	return errors.New(words)
 }
 
 // SecretNames are the names of the secrets a connection keeps.
@@ -141,8 +206,9 @@ type Carrier struct {
 
 // NewCarrier is the connections kept in store, for every preset that has a flow.
 func NewCarrier(store Store) *Carrier {
-	do := DigitalOcean()
-	return &Carrier{Store: store, Flows: map[string]*Flow{do.Preset: do}, HTTP: &http.Client{Timeout: 30 * time.Second}}
+	do, google := DigitalOcean(), Google()
+	return &Carrier{Store: store, Flows: map[string]*Flow{do.Preset: do, google.Preset: google},
+		HTTP: &http.Client{Timeout: 30 * time.Second}}
 }
 
 func (c *Carrier) now() time.Time {
@@ -154,14 +220,15 @@ func (c *Carrier) now() time.Time {
 
 func (c *Carrier) flow(preset string) (*Flow, error) {
 	if f := c.Flows[preset]; f != nil {
-		return f, nil
+		err := f.Ready()
+		return f, err
 	}
 	return nil, fmt.Errorf("%s can't be connected with a sign-in: give its token instead", preset)
 }
 
 func (c *Carrier) codeFlow(f *Flow) *connections.CodeFlow {
 	return &connections.CodeFlow{ClientID: f.ClientID, RedirectURI: f.RedirectURI, Scopes: strings.Join(f.Scopes, " "),
-		Authorize: f.Authorize, Token: f.Token, Name: f.Name, HTTP: c.HTTP, Now: c.Now}
+		Authorize: f.Authorize, Token: f.Token, Name: f.Name, HTTP: c.HTTP, Now: c.Now, Extra: f.Extra}
 }
 
 // Start makes a verifier and a state, keeps the verifier here for ten minutes, and gives
@@ -234,6 +301,10 @@ func (c *Carrier) Finish(ctx context.Context, provider, state, code, providerErr
 		return Connected{}, failure(ScopeMissing, "%s gave Dragon Rider less than it needs (no %s): connect again and allow all of it.",
 			f.Name, strings.Join(missing, ", "))
 	}
+	if answer.Info.Email == "" && f.UserInfo != "" {
+		// A name for the card only: a connection whose email can't be read still works.
+		answer.Info.Email, _ = c.userEmail(ctx, f, answer.AccessToken)
+	}
 	if status, words, err := c.accountStatus(ctx, f, answer.AccessToken); err == nil && status != "" && status != "active" {
 		_ = c.revoke(ctx, f, answer.AccessToken, answer.RefreshToken) // A refused grant is revoked when it can be; the refusal is what is said.
 		if words == "" {
@@ -268,7 +339,7 @@ type tokenAnswer struct {
 }
 
 func (f *Flow) oauthConfig() oauth2.Config {
-	return oauth2.Config{ClientID: f.ClientID, RedirectURL: f.RedirectURI,
+	return oauth2.Config{ClientID: f.ClientID, ClientSecret: f.ClientSecret, RedirectURL: f.RedirectURI,
 		Endpoint: oauth2.Endpoint{TokenURL: f.Token, AuthStyle: oauth2.AuthStyleInParams}}
 }
 
@@ -302,8 +373,33 @@ func (c *Carrier) exchange(ctx context.Context, f *Flow, code, verifier string) 
 	return a, nil
 }
 
-// accountStatus is /v2/account's status and status_message.
+// userEmail is the account's email from the OpenID Connect userinfo address (Google).
+func (c *Carrier) userEmail(ctx context.Context, f *Flow, access string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.UserInfo, http.NoBody)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+access)
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	var info struct {
+		Email string `json:"email"`
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&info) != nil {
+		return "", fmt.Errorf("%s answered %d for the account", f.Name, res.StatusCode)
+	}
+	return info.Email, nil
+}
+
+// accountStatus is /v2/account's status and status_message (DigitalOcean); none when the
+// flow has no API.
 func (c *Carrier) accountStatus(ctx context.Context, f *Flow, access string) (status, words string, err error) {
+	if f.API == "" {
+		return "", "", nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.API+"/v2/account", nil)
 	if err != nil {
 		return "", "", err
@@ -387,8 +483,11 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 	refresh := values[f.RefreshSecret]
 	var response oauthhttp.Response
 	config := f.oauthConfig()
-	// DigitalOcean's existing public-client refresh uses just the refresh token.
-	config.ClientID = ""
+	if f.ClientSecret == "" {
+		// DigitalOcean's existing public-client refresh uses just the refresh token. Google's
+		// needs the client too.
+		config.ClientID = ""
+	}
 	tok, err := config.TokenSource(oauthhttp.Context(ctx, c.HTTP, &response, false, false), &oauth2.Token{RefreshToken: refresh}).Token()
 	a, err := f.tokenAnswer(tok, err, response.Status)
 	if err == nil {
@@ -445,6 +544,10 @@ func (c *Carrier) revoke(ctx context.Context, f *Flow, access, refresh string) e
 	var first error
 	if refresh != "" {
 		first = c.revokeToken(ctx, f, access, refresh)
+		if f.RevokeGrant {
+			// The grant is gone with it, and the access token too.
+			return first
+		}
 	}
 	if err := c.revokeToken(ctx, f, access, access); err != nil && first == nil {
 		first = err

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -329,7 +330,7 @@ func TestTheAttachedTokenIsSaidWhenItCannotBeGot(t *testing.T) {
 
 func TestTheAttachedIdentityChecksItsOptions(t *testing.T) {
 	refused(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"password"}`,
-		"the gcp-compute-api preset's credential is serviceAccountKey or attached")
+		"the gcp-compute-api preset's credential is serviceAccountKey, attached, oauth or federation")
 	// Its token goes to Google only, unless a test gives the metadata server too.
 	refused(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"attached","api":"https://evil.example"}`,
 		"the gcp-compute-api preset's api needs a metadata address too with credential attached: this machine's Google token goes only to Google")
@@ -370,5 +371,151 @@ func TestAKeyNamesItsAccount(t *testing.T) {
 	if GoogleKeyAccount(`{"type":"service_account","client_email":"walker@p.iam.gserviceaccount.com"}`) != "walker@p.iam.gserviceaccount.com" ||
 		GoogleKeyAccount("not a key") != "" {
 		t.Error("the key's account")
+	}
+}
+
+// fakeSTS is Google's STS and IAM credentials for workload identity federation (#9935): it
+// trades the subject token for a federated token, and the federated token for the service
+// account's, which the fake Compute Engine takes.
+type fakeSTS struct {
+	mu        sync.Mutex
+	exchanges int
+	asked     []string
+}
+
+func (s *fakeSTS) serve(t *testing.T) *httptest.Server {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.asked = append(s.asked, r.URL.Path)
+		switch {
+		case r.URL.Path == "/v1/token":
+			_ = r.ParseForm()
+			if r.Form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:token-exchange" ||
+				r.Form.Get("subject_token") != "subject-1" || !strings.Contains(r.Form.Get("audience"), "workloadIdentityPools/pool") {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, `{"error":"invalid_grant","error_description":"The subject token is not valid."}`)
+				return
+			}
+			s.exchanges++
+			token := "ya29.fake"
+			if strings.Contains(r.Form.Get("scope"), "cloud-platform") {
+				token = "federated" // impersonation follows
+			}
+			fmt.Fprintf(w, `{"access_token":%q,"issued_token_type":"urn:ietf:params:oauth:token-type:access_token","token_type":"Bearer","expires_in":3600}`, token)
+		case strings.HasSuffix(r.URL.Path, "/serviceAccounts/fed@p.iam.gserviceaccount.com:generateAccessToken"):
+			if r.Header.Get("Authorization") != "Bearer federated" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			fmt.Fprintf(w, `{"accessToken":"ya29.fake","expireTime":%q}`, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// federationConfig is a credential configuration file whose subject token is in a file.
+func federationConfig(t *testing.T, sts string, impersonate bool) string {
+	t.Helper()
+	subject := t.TempDir() + "/subject"
+	if err := os.WriteFile(subject, []byte("subject-1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := map[string]any{"type": "external_account", //nolint:gosec // G101: a test file, no secret
+		"audience":           "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/pool/providers/github",
+		"subject_token_type": "urn:ietf:params:oauth:token-type:jwt", "token_url": sts + "/v1/token",
+		"credential_source": map[string]any{"file": subject}}
+	if impersonate {
+		c["service_account_impersonation_url"] = sts + "/v1/projects/-/serviceAccounts/fed@p.iam.gserviceaccount.com:generateAccessToken"
+	}
+	out, _ := json.Marshal(c)
+	return string(out)
+}
+
+// A credential configuration file lists VMs with a token from Google's STS, by Google's own
+// external_account flow, with and without a service account to impersonate; the token is
+// kept (#9935).
+func TestComputeListsWithACredentialConfiguration(t *testing.T) {
+	for _, impersonate := range []bool{false, true} {
+		f := &fakeGoogle{states: map[string]string{"vm-b": "RUNNING"}}
+		api := f.serve(t)
+		sts := &fakeSTS{}
+		stsServer := sts.serve(t)
+		config := federationConfig(t, stsServer.URL, impersonate)
+		p, _ := apiProvider(t, fmt.Sprintf(`{"preset":"gcp-compute-api","project":"p","zone":"us-west1-b","credential":"federation","api":%q,"sts":%q}`,
+			api.URL, stsServer.URL), GoogleCredentialConfigSecret, config)
+		for range 2 {
+			if all, err := p.List(); err != nil || len(all) != 1 {
+				t.Fatalf("impersonate %v: %v %+v", impersonate, err, all)
+			}
+		}
+		if sts.exchanges != 1 || f.tokens != 0 {
+			t.Errorf("impersonate %v: STS exchanges %d, key tokens %d (%v)", impersonate, sts.exchanges, f.tokens, sts.asked)
+		}
+		account, err := GoogleFederationAccount(config, stsServer.URL)
+		want := "workloadIdentityPools/pool/providers/github"
+		if impersonate {
+			want = "fed@p.iam.gserviceaccount.com"
+		}
+		if err != nil || account != want {
+			t.Errorf("impersonate %v: account %q, %v", impersonate, account, err)
+		}
+	}
+}
+
+// A refused subject token is said in Google's words, which read as disconnected.
+func TestARefusedSubjectTokenIsDisconnected(t *testing.T) {
+	f := &fakeGoogle{states: map[string]string{}}
+	api := f.serve(t)
+	stsServer := (&fakeSTS{}).serve(t)
+	config := strings.Replace(federationConfig(t, stsServer.URL, false), "pool/providers", "other/providers", 1)
+	config = strings.Replace(config, "workloadIdentityPools/other", "workloadIdentityPools/x", 1)
+	p, _ := apiProvider(t, fmt.Sprintf(`{"preset":"gcp-compute-api","project":"p","zone":"us-west1-b","credential":"federation","api":%q,"sts":%q}`,
+		api.URL, stsServer.URL), GoogleCredentialConfigSecret, config)
+	_, err := p.List()
+	if err == nil || !strings.HasPrefix(err.Error(), "It can't get a token from Google's STS") || GoogleRefusalCode(err.Error()) != "disconnected" {
+		t.Fatalf("List = %v (%q)", err, GoogleRefusalCode(fmt.Sprint(err)))
+	}
+}
+
+// A credential configuration sends its subject token only to Google, and runs no program.
+func TestACredentialConfigurationIsChecked(t *testing.T) {
+	good := `{"type":"external_account","audience":"//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/providers/q","credential_source":{"file":"/x"}`
+	for config, want := range map[string]string{
+		`{"type":"service_account"}`: "isn't a credential configuration file",
+		good + `}`:                   "",
+		good + `,"token_url":"https://sts.googleapis.com/v1/token","service_account_impersonation_url":"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/a@b.iam.gserviceaccount.com:generateAccessToken"}`: "",
+		good + `,"token_url":"https://evil.example/v1/token"}`:                                                "not to Google's STS",
+		good + `,"service_account_impersonation_url":"https://evil.example/x"}`:                               "not Google",
+		good + `,"universe_domain":"example.com"}`:                                                            "another Google universe",
+		`{"type":"external_account","audience":"a","credential_source":{"executable":{"command":"/bin/sh"}}}`: "runs a program",
+		`{"type":"external_account","audience":"a","credential_source":{}}`:                                   "names no source",
+		`{"type":"external_account","credential_source":{"file":"/x"}}`:                                       "has no audience",
+	} {
+		_, err := GoogleFederationAccount(config, "")
+		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v, want %q", config, err, want)
+		}
+	}
+	// Its subject token goes to Google only, unless a test gives the STS too.
+	refused(t, `{"preset":"gcp-compute-api","project":"p","zone":"z","credential":"federation","api":"http://127.0.0.1:1"}`,
+		"the gcp-compute-api preset's api needs an sts address too with credential federation: the subject token goes only to Google")
+}
+
+// A Google sign-in's access token is sent as it is: the carrier keeps it fresh (#9935).
+func TestComputeListsWithASignInsToken(t *testing.T) {
+	f := &fakeGoogle{states: map[string]string{"vm-b": "RUNNING"}}
+	s := f.serve(t)
+	p, _ := apiProvider(t, fmt.Sprintf(`{"preset":"gcp-compute-api","project":"p","zone":"us-west1-b","credential":"oauth","api":%q}`, s.URL),
+		GoogleOAuthSecret, "ya29.fake")
+	if all, err := p.List(); err != nil || len(all) != 1 || f.tokens != 0 {
+		t.Fatalf("%v %+v, key tokens %d", err, all, f.tokens)
+	}
+	none, _ := apiProvider(t, fmt.Sprintf(`{"preset":"gcp-compute-api","project":"p","zone":"us-west1-b","credential":"oauth","api":%q}`, s.URL), "", "")
+	if _, err := none.List(); err == nil || !strings.Contains(err.Error(), "GOOGLE_OAUTH_ACCESS_TOKEN") {
+		t.Errorf("with no token: %v", err)
 	}
 }

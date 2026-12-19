@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/provideroauth"
 	"github.com/agentloops-dev/agent-loops/Go/internal/workspacecommands"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -15,13 +16,12 @@ import (
 // Compute Engine VM, its name does not resolve, or nothing answers.
 const googleMetadataWait = 3 * time.Second
 
-// connectGoogle is providers/oauth for gcp-compute-api (#9932, providers.carry/12):
-// discover says whether this machine is a Compute Engine VM with an attached service
-// account, then the key. Nothing is kept.
-func (c *carriedProviders) connectGoogle(request *wire.ProviderOAuthCarry) wire.ProviderCarried {
-	if request.Op != "discover" {
-		return carriedError("Google Compute Engine connects with a service account key or this machine’s identity here.")
-	}
+// connectGoogle is providers/oauth's discover for gcp-compute-api (#9932, providers.carry/12;
+// #9935, providers.carry/13): the ways to connect it here, in the order Connect shows them
+// (spec §2): this machine's attached identity when it is a Compute Engine VM with a service
+// account, a Google sign-in (unavailable when this build has no Google client), a credential
+// configuration file, then the key. Nothing is kept. start and finish are the OAuth flow's.
+func (c *carriedProviders) connectGoogle() wire.ProviderCarried {
 	methods := []wire.ProviderConnectMethod{}
 	if identity, ok := workspacecommands.AttachedGoogle(c.googleMetadata, nil, googleMetadataWait); ok {
 		attached := wire.ProviderConnectMethod{Method: providers.CredentialAttached, Available: true,
@@ -33,8 +33,16 @@ func (c *carriedProviders) connectGoogle(request *wire.ProviderOAuthCarry) wire.
 		methods = append(methods, attached)
 		log.Printf("providers: this machine has an attached Google identity (compute allowed %v)", attached.Available)
 	}
-	methods = append(methods, wire.ProviderConnectMethod{Method: providers.CredentialServiceAccountKey, Available: true,
-		Page: optionalString("https://console.cloud.google.com/iam-admin/serviceaccounts")})
+	signIn := wire.ProviderConnectMethod{Method: providers.CredentialOAuth, Available: true, Scopes: provideroauth.GoogleScopes}
+	if flow := c.oauth.Flows[providers.GooglePreset]; flow == nil || flow.Ready() != nil {
+		signIn.Available = false
+		signIn.Reason = optionalString(provideroauth.Google().NotSet)
+	}
+	methods = append(methods, signIn,
+		wire.ProviderConnectMethod{Method: providers.CredentialFederation, Available: true,
+			Page: optionalString("https://console.cloud.google.com/iam-admin/workload-identity-pools")},
+		wire.ProviderConnectMethod{Method: providers.CredentialServiceAccountKey, Available: true,
+			Page: optionalString("https://console.cloud.google.com/iam-admin/serviceaccounts")})
 	return carriedResult(wire.ProviderOAuthCarried{Discovered: &wire.ProviderDiscovered{
 		Deployment: "https://compute.googleapis.com", Methods: methods}}, nil)
 }

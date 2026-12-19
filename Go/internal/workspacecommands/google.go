@@ -1,23 +1,39 @@
 package workspacecommands
 
 import (
+	"bytes"
 	"context"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 )
 
 // GoogleSecret is the secret a Google Cloud request reads (#1346): a service account's
 // whole JSON key.
 const GoogleSecret = "GOOGLE_SERVICE_ACCOUNT_KEY"
+
+// GoogleOAuthSecret is a Google sign-in's access token (#9935), which the machine that
+// carries the provider refreshes before a call (provideroauth).
+const GoogleOAuthSecret = "GOOGLE_OAUTH_ACCESS_TOKEN" //nolint:gosec // G101: a secret's name
+
+// GoogleCredentialConfigSecret is a workload identity federation credential configuration
+// (#9935): an external_account JSON file. It holds no secret, but it is kept with the rest.
+const GoogleCredentialConfigSecret = "GOOGLE_CREDENTIAL_CONFIG" //nolint:gosec // G101: a secret's name
 
 // GoogleMetadata is the Compute Engine metadata server (#9932): on a Compute Engine VM it
 // gives the attached service account's email and tokens, with no secret.
@@ -32,6 +48,27 @@ type GoogleAuth struct {
 	Attached bool
 	// Metadata is the metadata server's address; GoogleMetadata when "".
 	Metadata string
+	// OAuth (#9935): the token is a Google sign-in's, GoogleOAuthSecret, which the carrier
+	// keeps fresh.
+	OAuth bool
+	// Federation (#9935): the token comes from Google's STS for the subject token that the
+	// credential configuration in GoogleCredentialConfigSecret names.
+	Federation bool
+	// STS is a test's address for Google's STS and IAM credentials; Google's when "".
+	STS string
+}
+
+// Secret is the secret auth reads, or "" for none (attached).
+func (a *GoogleAuth) Secret() string {
+	switch {
+	case a.Attached:
+		return ""
+	case a.OAuth:
+		return GoogleOAuthSecret
+	case a.Federation:
+		return GoogleCredentialConfigSecret
+	}
+	return GoogleSecret
 }
 
 // The scopes that let a token use Compute Engine (#9932).
@@ -129,12 +166,143 @@ func GoogleRefusalCode(words string) string {
 	}
 }
 
-// googleAuthToken is the token for a request's GoogleAuth: the attached account's, or the key's.
-func (p *Provider) googleAuthToken(auth *GoogleAuth, key string, deadline time.Duration) (string, error) {
-	if auth.Attached {
+// googleAuthToken is the token for a request's GoogleAuth: the attached account's, a
+// sign-in's, one from a credential configuration, or the key's. secret is auth.Secret()'s value.
+func (p *Provider) googleAuthToken(auth *GoogleAuth, secret string, deadline time.Duration) (string, error) {
+	switch {
+	case auth.Attached:
 		return p.attachedToken(auth, deadline)
+	case auth.OAuth:
+		return secret, nil
+	case auth.Federation:
+		return p.federationToken(auth, secret, deadline)
 	}
-	return p.googleToken(key, auth.Scope, deadline)
+	return p.googleToken(secret, auth.Scope, deadline)
+}
+
+// credentialConfig is what a credential configuration file says that is checked here.
+type credentialConfig struct {
+	Type           string `json:"type"`
+	Audience       string `json:"audience"`
+	TokenURL       string `json:"token_url"`
+	Impersonation  string `json:"service_account_impersonation_url"`
+	UniverseDomain string `json:"universe_domain"`
+	Source         *struct {
+		File          string          `json:"file"`
+		URL           string          `json:"url"`
+		EnvironmentID string          `json:"environment_id"`
+		Executable    json.RawMessage `json:"executable"`
+	} `json:"credential_source"`
+}
+
+// The Google addresses a credential configuration may send its subject token to.
+const (
+	googleSTS         = "https://sts.googleapis.com/"
+	googleCredentials = "https://iamcredentials.googleapis.com/" //nolint:gosec // G101: an address, not a credential
+)
+
+var impersonatedAccount = regexp.MustCompile(`/serviceAccounts/([^/:]+):generateAccessToken$`)
+
+// GoogleFederationAccount checks a credential configuration file (#9935) and gives whose it
+// is: the service account it impersonates, else its pool and provider. sts is a test's
+// address for Google's ("" for Google's own). The file must be external_account, send the
+// subject token only to Google's STS (and the service account's token to Google's IAM
+// credentials), and not run a program: a file is data, and Dragon Rider runs no command it names.
+func GoogleFederationAccount(config, sts string) (string, error) {
+	var c credentialConfig
+	if json.Unmarshal([]byte(config), &c) != nil || c.Type != "external_account" {
+		return "", errors.New("isn't a credential configuration file (type external_account)")
+	}
+	if c.Audience == "" || c.Source == nil {
+		return "", errors.New("has no audience or no credential_source: download it again from Google Cloud")
+	}
+	if len(c.Source.Executable) > 0 && string(c.Source.Executable) != "null" {
+		return "", errors.New("runs a program for its subject token, which Dragon Rider doesn't do: use a file, a URL or AWS as its source")
+	}
+	if c.Source.File == "" && c.Source.URL == "" && c.Source.EnvironmentID == "" {
+		return "", errors.New("names no source for its subject token: a file, a URL or AWS")
+	}
+	if c.UniverseDomain != "" && c.UniverseDomain != "googleapis.com" {
+		return "", errors.New("is for another Google universe than googleapis.com")
+	}
+	allowed := func(address, google string) bool {
+		if sts != "" {
+			return strings.HasPrefix(address, strings.TrimRight(sts, "/")+"/")
+		}
+		return strings.HasPrefix(address, google)
+	}
+	if c.TokenURL != "" && !allowed(c.TokenURL, googleSTS) {
+		return "", errors.New("sends its subject token to " + c.TokenURL + ", not to Google's STS")
+	}
+	if c.Impersonation != "" && !allowed(c.Impersonation, googleCredentials) {
+		return "", errors.New("asks " + c.Impersonation + " for its service account's token, not Google")
+	}
+	if m := impersonatedAccount.FindStringSubmatch(c.Impersonation); m != nil {
+		return m[1], nil
+	}
+	for _, pool := range []string{"workloadIdentityPools/", "workforcePools/"} {
+		if i := strings.Index(c.Audience, pool); i >= 0 {
+			return c.Audience[i:], nil
+		}
+	}
+	return c.Audience, nil
+}
+
+// federationToken is an access token for a credential configuration (#9935), by Google's own
+// external_account flow (golang.org/x/oauth2/google): it reads the subject token from the
+// source the file names, trades it at Google's STS, and impersonates the service account
+// when the file says so. The one kept, or a new one.
+func (p *Provider) federationToken(auth *GoogleAuth, config string, deadline time.Duration) (string, error) {
+	if _, err := GoogleFederationAccount(config, auth.STS); err != nil {
+		return "", Failure{Reason: "Its " + GoogleCredentialConfigSecret + " secret " + err.Error() + "."}
+	}
+	sum := sha256.Sum256([]byte(config))
+	id := "federation " + hex.EncodeToString(sum[:8]) + " " + auth.Scope
+	if kept, ok := p.google.get(id); ok {
+		return kept, nil
+	}
+	fetch := p.Fetch
+	if fetch == nil {
+		fetch = Fetch
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+	defer cancel()
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Transport: fetchTransport{fetch: fetch, deadline: deadline}})
+	credentials, err := google.CredentialsFromJSONWithTypeAndParams(ctx, []byte(config), google.ExternalAccount,
+		google.CredentialsParams{Scopes: []string{auth.Scope}})
+	if err != nil {
+		return "", Failure{Reason: "Its credential configuration can't be used: " + err.Error()}
+	}
+	token, err := credentials.TokenSource.Token()
+	if err != nil {
+		return "", Failure{Reason: "It can't get a token from Google's STS: " + err.Error()}
+	}
+	life := time.Until(token.Expiry)
+	if token.Expiry.IsZero() || life <= 0 {
+		life = time.Hour
+	}
+	if life > time.Minute {
+		p.google.put(id, token.AccessToken, life)
+	}
+	return token.AccessToken, nil
+}
+
+// fetchTransport sends the library's requests through Fetch, as the preset's own are sent.
+type fetchTransport struct {
+	fetch    func(*http.Request, time.Duration) (int, http.Header, []byte, error)
+	deadline time.Duration
+}
+
+func (t fetchTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	status, header, body, err := t.fetch(request, t.deadline)
+	if err != nil {
+		return nil, err
+	}
+	if header == nil {
+		header = http.Header{}
+	}
+	return &http.Response{StatusCode: status, Status: http.StatusText(status), Header: header,
+		Body: io.NopCloser(bytes.NewReader(body)), ContentLength: int64(len(body)), Request: request}, nil
 }
 
 // attachedToken is an access token of the service account attached to this VM, from its
