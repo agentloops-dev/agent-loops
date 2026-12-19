@@ -25,14 +25,14 @@ var errMany = errors.New("too many files")
 
 // Files measures a store of files in bases, the folders its Base is here. It reads a JSON file
 // to count its entries only when the files changed since before, and never follows a link.
-func (r Row) Files(bases []string, before Measure, now time.Time) Measure {
+func (r *Row) Files(bases []string, before Measure, now time.Time) Measure {
 	if len(bases) == 0 {
 		if r.At.Base == "folders" {
 			return newTally().measure(now, r.At.Count != "", r.LimitPer != "")
 		}
 		return Unmeasured(now, "It has no place on this machine.")
 	}
-	l := look{row: r, tally: newTally(), stamp: fnv.New64a()}
+	l := look{row: *r, tally: newTally(), stamp: fnv.New64a()}
 	for _, base := range bases {
 		for _, glob := range r.At.Files {
 			switch err := l.match(base, glob); {
@@ -122,7 +122,7 @@ func (l *look) walk(part, path string) error {
 }
 
 // count adds the entries of the JSON files, and says whether it could.
-func (r Row) count(t *tally, paths []string) bool {
+func (r *Row) count(t *tally, paths []string) bool {
 	how, names, _ := strings.Cut(r.At.Count, ":")
 	for _, path := range paths {
 		info, err := os.Lstat(path)
