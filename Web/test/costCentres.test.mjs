@@ -106,7 +106,7 @@ test("Charge to names the centre of the feature, else the project, from its day 
 test("Charge to shows the chosen issue, else the centre, else Unassigned (#8970)", async () => {
   const s = await load("src/model/sessionCharge.ts");
   const ref = { key: { provider: "github", instance: "github.com", scopeKind: "repository", scopeID: "o/r", itemKind: "issue", itemID: "42" } };
-  assert.equal(s.chargePreview([ref], [], "", "Platform"), "#42");
-  assert.equal(s.chargePreview(undefined, [], "", "Platform"), "Platform");
-  assert.equal(s.chargePreview(undefined, [], "", null), "Unassigned");
+  assert.equal(s.chargePreview([ref], "", "Platform"), "#42");
+  assert.equal(s.chargePreview(undefined, "", "Platform"), "Platform");
+  assert.equal(s.chargePreview(undefined, "", null), "Unassigned");
 });

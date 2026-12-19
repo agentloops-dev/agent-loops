@@ -23,20 +23,6 @@ test("a persona naming nothing changes nothing", () => {
   assert.deepEqual(p.personaChoices({ ...reviewer, settings: { options: {}, labels: [] } }, advertised), {});
 });
 
-test("its labels go beside those already there, each once", () => {
-  assert.deepEqual(p.withPersonaLabels(["bugs"], undefined, reviewer), ["bugs", "review"]);
-});
-
-const engineer = { ...reviewer, id: "engineer", name: "Engineer", settings: { options: {}, labels: ["code", "bugs"] } };
-
-test("switching persona takes the last one's labels away, keeping those both name (#2649)", () => {
-  assert.deepEqual(p.withPersonaLabels(["mine", "review", "Bugs"], reviewer, engineer), ["mine", "Bugs", "code"]);
-});
-
-test("no persona takes the last one's labels away and keeps the person's", () => {
-  assert.deepEqual(p.withPersonaLabels(["mine", "review", "Bugs"], reviewer, undefined), ["mine"]);
-});
-
 // Auto (#4559), held to PersonaAutoPickTests.
 const persona = (id, name, keywords) => ({ id, name, origin: "folder", settings: { options: {}, labels: [] }, keywords });
 const all = [

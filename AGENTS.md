@@ -88,4 +88,4 @@ Alex decides, by a form: anything hard to undo (deleting data, rewriting history
 - **Every issue gets its own agent, worktree and PR (#2504).** No path is locked to a lane; the second to land rebases. A follow-up to a running lane's work waits until that lane's PR has auto-merge on, then a new agent starts. Never message a running lane to take another issue. A stack is one agent per PR. Land a change across many files when no other lane is active.
 - **Re-arm auto-merge after a base change (#1741):** run `scripts/rearm-automerge.sh <pr>`; a lane waiting on PRs runs `scripts/rearm-automerge.sh --stalled` each time it wakes, and waits on `checks.passed` too.
 - **A stacked PR gets auto-merge only once its base is main (#1777):** when the PR below lands, `git rebase --onto origin/main <old base>`, set the base to main, then turn on auto-merge.
-- **Label your session** with `set_session_labels`: `#<n>` for the issue, `P#<n>` for the PR, `merged` once it lands.
+- **Link your session to its work** with `set_session_refs` (#9845): the issue, then the PR, as full forge refs. Do not label sessions.

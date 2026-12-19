@@ -91,7 +91,8 @@ calendar day in America/Los_Angeles, not 24 hours since the tag.
    version. If it says nothing merged since the last tag, end with `nothing_to_do`.
    Otherwise label this session with that version, `v<next>` (`set_session_labels`), so the
    release's cost goes on its release node (#4524). If step 6 picks another version, change
-   the label to it.
+   the label to it. This is the one session label left (#9845): a ref names only an issue or
+   a pull request, not a release.
 3. No milestone holds the release (#3760). Only for 1.0.0, which Alex's prompt names:
    when `1.0 Public release` has an open issue
    (`gh issue list --milestone "1.0 Public release" --state open`), end with `nothing_to_do`

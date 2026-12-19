@@ -91,6 +91,10 @@ public extension DaemonAPI.Method {
     static let providersOAuthStart = "providers/oauthStart"
     /// `ProviderOAuthFinish` → `ProviderSummary` (#6072): what the hand-back page gave.
     static let providersOAuthFinish = "providers/oauthFinish"
+    /// `ProviderDiscover` → `ProviderDiscovered` (#9829): a Coder deployment's ways to connect.
+    static let providersDiscover = "providers/discover"
+    /// `ProviderStage` → `ProviderStaged` (#9829): a Coder token checked and kept on its carrier.
+    static let providersStage = "providers/stage"
     /// `{id?}`: list again, said as `control/providersChanged`.
     static let providersRefresh = "providers/refresh"
     /// `MachineLink` → `ControlMachine`. A workspace linked to another host moves here.
