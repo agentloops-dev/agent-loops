@@ -6660,6 +6660,32 @@
       }
     },
     {
+      "name": "providers/discover",
+      "x-capability": "providers.coder/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9829): the machine that will carry a Coder provider reads the deployment's sign-in methods (OAuth, a scoped token, a session token, the Coder CLI), the scopes to give and the pages to open. No credential.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderDiscover"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderDiscovered"
+        }
+      }
+    },
+    {
       "name": "providers/list",
       "x-capability": "providers/1",
       "tags": [
@@ -6738,13 +6764,13 @@
     },
     {
       "name": "providers/oauthStart",
-      "x-capability": "providers.oauth/1",
+      "x-capability": "providers.oauth/2",
       "tags": [
         {
           "name": "web"
         }
       ],
-      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none).",
+      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none). providers.oauth/2 (#9829) adds the preset coder-api, with its deployment and client.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -6859,6 +6885,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "providers/stage",
+      "x-capability": "providers.coder/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9829): give a Coder token to the machine that will carry the provider, which checks it with the deployment and keeps it for 10 minutes; providers/add or providers/update then names it by `staged`. A failure a client can act on has data.reason: disconnected, expired, scope_missing, needs_permission or unreachable.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderStage"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderStaged"
         }
       }
     },

@@ -173,15 +173,76 @@ restart_host_jobs() {
   return $ok
 }
 
+open_app() { $CLEAN open "$1" }
+notify_failed() { # message
+  osascript -e "display notification \"$1\" with title \"Agent Loops did not restart from the installed app\"" 2>/dev/null
+}
+
+# One restart at a time (#9735): a second one waits until the first ends. A lock whose
+# restart is not running any more is stale. Waits up to 10 minutes.
+RESTART_LOCK=$HOME/Applications/AgentsLive/.restart.lock
+take_restart_lock() {
+  local i holder
+  mkdir -p ${RESTART_LOCK:h}
+  for i in {1..300}; do
+    if mkdir $RESTART_LOCK 2>/dev/null; then echo $$ > $RESTART_LOCK/pid; return 0; fi
+    holder=$(cat $RESTART_LOCK/pid 2>/dev/null)
+    if [[ -n $holder ]] && ! kill -0 $holder 2>/dev/null; then
+      echo "removing the stale restart lock of $holder"; rm -rf $RESTART_LOCK; continue
+    fi
+    # No pid yet: the holder is between mkdir and its write, or died there.
+    if [[ -z $holder && -n $(find $RESTART_LOCK -maxdepth 0 -mmin +1 2>/dev/null) ]]; then
+      rm -rf $RESTART_LOCK; continue
+    fi
+    (( i == 1 )) && echo "$(date) waiting for the restart of ${holder:-another ship} to end"
+    sleep "${LOCK_STEP:-2}"
+  done
+  return 1
+}
+release_restart_lock() {
+  [[ $(cat $RESTART_LOCK/pid 2>/dev/null) == $$ ]] && rm -rf $RESTART_LOCK
+}
+
+# Copies moved aside for the install, as pairs of where each was and where it is now.
+typeset -a REPLACED
+# The copies moved aside go back to where they were, when an install move fails (#9735).
+# What the failed move left at the old place goes aside next to it, and is not deleted.
+restore_replaced() {
+  local i was now
+  for (( i = 1; i < ${#REPLACED}; i += 2 )); do
+    was=${REPLACED[i]} now=${REPLACED[i+1]}
+    if [[ -e $was ]]; then
+      mv "$was" "$was.failed-$$" && echo "moved the failed install aside to $was.failed-$$"
+    fi
+    if mv "$now" "$was"; then echo "put back $was"
+    else echo "could not put back $was (it is at $now)"; fi
+  done
+  REPLACED=()
+}
+
 restart() { # live-folder sha delay
   local LIVE=$1 SHA=$2 DELAY=${3:-20}
-  exec >> /tmp/main-restart-all-$SHA.log 2>&1
+  exec >> ${RESTART_LOG:-/tmp/main-restart-all-$SHA.log} 2>&1
   echo "$(date) start"
   sleep $DELAY
   local -a CLEAN
   CLEAN=(env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh TMPDIR="$TMPDIR"
     PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin LANG=en_US.UTF-8)
   local pid cmd j
+
+  if ! take_restart_lock; then
+    echo "$(date) FAILED: another restart held the lock for 10 minutes; the installed app is left as it is"
+    exit 1
+  fi
+  trap release_restart_lock EXIT
+
+  # The staged bundle must be whole before the app quits or moves (#9735). A second restart
+  # of the same staged folder finds it already used: the installed app stays as it is.
+  local STAGED="$LIVE/Dragon Rider.app"
+  if [[ ! -f $STAGED/Contents/Info.plist || ! -x $STAGED/Contents/MacOS/"Agents Host" ]]; then
+    echo "$(date) FAILED: no staged bundle at $STAGED (used already?); the installed app is left as it is"
+    exit 1
+  fi
 
   # Agent Loops: the new bundle in place of the old, then launchd starts each job again from
   # it, and the window opens on the new build. A copy under an old name (Agents.app, Agents
@@ -194,11 +255,21 @@ restart() { # live-folder sha delay
     echo "quitting Agent Loops $pid"; kill -TERM $pid
   done
   mkdir -p $HOME/Applications/AgentsLive
-  local before
+  local before aside failed=0
   for before in $HOSTAPP_AT $OLD_HOSTAPPS_AT; do
-    [[ -d $before ]] && mv "$before" "$HOME/Applications/AgentsLive/host-before-$SHA-$(date +%H%M%S)-${before:t:r:gs/ /-/}.app"
+    [[ -d $before ]] || continue
+    aside="$HOME/Applications/AgentsLive/host-before-$SHA-$(date +%H%M%S)-$$-${before:t:r:gs/ /-/}.app"
+    if mv "$before" "$aside"; then REPLACED+=("$before" "$aside")
+    else echo "could not move aside $before"; failed=1; break; fi
   done
-  mv "$LIVE/Dragon Rider.app" "$HOSTAPP_AT"
+  if (( failed )) || ! mv "$STAGED" "$HOSTAPP_AT"; then
+    echo "$(date) FAILED: could not install $STAGED at $HOSTAPP_AT; putting the old copies back"
+    restore_replaced
+    [[ -d $HOSTAPP_AT ]] && open_app "$HOSTAPP_AT"
+    notify_failed "The install move failed; the old copy is back. See ${RESTART_LOG:-/tmp/main-restart-all-$SHA.log}"
+    exit 1
+  fi
+  REPLACED=()
   echo "$(date) Agent Loops $SHA at $HOSTAPP_AT"
   only_installed_host
   restart_host_jobs
@@ -209,9 +280,9 @@ restart() { # live-folder sha delay
     for i in {1..50}; do kill -0 $pid 2>/dev/null || break; sleep 0.2; done
   done
   echo "$(date) opening Agent Loops $SHA"
-  $CLEAN open "$HOSTAPP_AT"
+  open_app "$HOSTAPP_AT"
 
-  sleep 8
+  sleep "${SETTLE:-8}"
   local wrong=0
   if ! wait_host_jobs_installed; then
     # Something registered another copy again while this ran: once more, then give up.
@@ -235,7 +306,7 @@ restart() { # live-folder sha delay
   done
   if (( wrong )); then
     echo "$(date) FAILED: Agent Loops' jobs do not run from $HOSTAPP_AT (#3451); see ship.sh --check-host"
-    osascript -e 'display notification "Its jobs run from another copy. See /tmp/main-restart-all-'$SHA'.log" with title "Agent Loops did not restart from the installed app"' 2>/dev/null
+    notify_failed "Its jobs run from another copy. See ${RESTART_LOG:-/tmp/main-restart-all-$SHA.log}"
     exit 1
   fi
   echo "$(date) done"

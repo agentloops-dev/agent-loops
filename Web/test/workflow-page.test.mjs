@@ -27,9 +27,8 @@ test("running links to the agent it ran", () => {
   assert.equal(lines.find((l) => l.text === "Running now").agentID, "A");
 });
 
-test("agent mode, labels and unknown keys are said in the window's words", () => {
+test("agent mode and unknown keys are said in the window's words", () => {
   assert.equal(w.agentModeWords("standing"), "Sends each run to its standing agent");
-  assert.equal(w.labelsNote({ ...input.workflow, mode: "new", settings: { options: {}, labels: ["a"] } }), "Each run's new agent gets these labels.");
   assert.deepEqual(w.unknownLines({ ...input.workflow, unknownFields: { notify: "slack", retry: { times: 2 } } }),
     ["notify: slack", 'retry: {"times":2}']);
 });

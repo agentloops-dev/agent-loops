@@ -263,7 +263,7 @@ func TestForgeNextOfEpicsAndOfAnEpic(t *testing.T) {
 	folder := agentsFolder(t, d)
 	gh.epics = []githubmcp.Item{planIssue(40, "open", "epic"), planIssue(41, "open", "epic", "priority:high"),
 		planIssue(42, "open", "epic", "on-hold"), planIssue(43, "open", "epic")}
-	seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("#43", "lead"); a.State = wire.AgentStateFinished })
+	seeded(t, d, folder, func(a *wire.Agent) { a.Labels, a.Persona = labelled("#43"), new(leadPersona); a.State = wire.AgentStateFinished })
 	var next wire.ForgeNext
 	if err := json.Unmarshal(c.call(t, 1, "forge/next", wire.ForgeNextRequest{Folder: folder, Level: new("epic")}), &next); err != nil {
 		t.Fatal(err)
