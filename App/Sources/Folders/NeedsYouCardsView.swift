@@ -39,7 +39,8 @@ struct NeedsYouCardsView: View {
         let lines = settled.shown(at: .now)
         let ids = model.accountCards(showsOffer: showsOffer)
         Group {
-            if NeedsYouCards.isEmpty(cards: cards.count, settled: lines.count, rowsWait: rowsWait) {
+            // Quiet rows (#9968): Needs you is not a group, so no line says it is empty.
+            if !dotRows, NeedsYouCards.isEmpty(cards: cards.count, settled: lines.count, rowsWait: rowsWait) {
                 quietLine
             }
             if !dotRows, !accounts.isEmpty {

@@ -14,6 +14,10 @@ import Foundation
 /// you, or is pinned, also has a row of its own in that band, with no tree under it, unless it
 /// is under a row of that band already.
 ///
+/// With quiet rows (#9968, flag `dot-rows`), `waitsFirst` is false: there is no band for the
+/// sessions that need you. A pinned one is in its pins and every other one is in `recent`, so
+/// the list has two groups, Pinned and Recent, and each session is in it once.
+///
 /// Worked out here, not in the view, so the Remote (#9120) can take the same rule.
 @MainActor
 public struct SessionsRailList: Equatable {
@@ -56,8 +60,10 @@ public struct SessionsRailList: Equatable {
     /// `isOpen` says whether a lead's fold shows the sessions under it (`SidebarFolds`).
     /// `made` are folds a caller has already made for the same words, open (#9327): one that
     /// is there is taken, not made again; one for other words is not.
+    /// `waitsFirst`: the sessions that need you are a band at the top (#9214); false for the
+    /// two groups of quiet rows (#9968).
     public init(_ folders: [FolderKey], labels: [FolderKey: String] = [:], in work: AgentsModel, query: String = "",
-                made: [SidebarFolderFold] = [], isOpen: (UUID) -> Bool = { _ in false }) {
+                made: [SidebarFolderFold] = [], waitsFirst: Bool = true, isOpen: (UUID) -> Bool = { _ in false }) {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         self.query = words
         var seen = Set<UUID>()
@@ -71,6 +77,7 @@ public struct SessionsRailList: Equatable {
             // A search for an epic puts what it found under each issue (#3900): no groups here.
             let found = fold.issueGroups.flatMap(\.sessions)
             folds.append((key, fold, found))
+            guard waitsFirst else { continue }
             let askers = SidebarSmartRow.askers(in: work, key)
             live += (fold.pinned + fold.sessions + found)
                 .filter { $0.state != .archived && Self.needsYou($0, askers: askers, in: work) }

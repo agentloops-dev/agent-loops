@@ -46,6 +46,39 @@ struct SessionsRailListTests {
         #expect(list.count == 6)
     }
 
+    /// Quiet rows (#9968): Pinned and Recent only. A session that needs you, works or is unread
+    /// stays in its group, in that group's order, and each session is listed once.
+    @Test func quietRowsHaveOnlyPinnedAndRecent() {
+        let model = AgentsModel()
+        let busy = agent(api, .running, "busy", started: 1, active: 90)
+        let askedLong = agent(api, .waitingOnUser, "asked long ago", started: 2, active: 10)
+        let askedNow = agent(web, .waitingOnUser, "asked now", started: 3, active: 50)
+        let pinnedAsking = agent(api, .waitingOnUser, "pinned asking", started: 4, active: 30)
+        var unread = agent(api, .finished, "unread", started: 5, active: 5)
+        unread.isUnread = true
+        let pinnedBusy = agent(api, .running, "pinned busy", started: 6, active: 60)
+        let gone = agent(api, .archived, "gone", started: 7, active: 99)
+        model.replaceAgents([busy, askedLong, askedNow, pinnedAsking, unread, pinnedBusy, gone])
+        model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinnedBusy.id, pinnedAsking.id])])
+
+        let list = SessionsRailList(keys, in: model, waitsFirst: false)
+        #expect(list.waiting.isEmpty)
+        #expect(list.waitingRows.isEmpty)
+        // The pins in their own order, the one that asks too.
+        #expect(list.pinned == [.init(folder: FolderKey(host: .mac, folder: api), ids: [pinnedBusy.id, pinnedAsking.id])])
+        // Every other live session by creation, newest first, whatever its state.
+        #expect(list.recent == [unread.id, askedNow.id, askedLong.id, busy.id])
+        let ids = list.pinned.flatMap(\.ids) + list.recent
+        #expect(Set(ids).count == ids.count)
+        #expect(list.count == 6)
+
+        // A search keeps the two groups.
+        let searched = SessionsRailList(keys, in: model, query: "asked", waitsFirst: false)
+        #expect(searched.waiting.isEmpty)
+        #expect(searched.pinned.isEmpty)
+        #expect(searched.recent == [askedNow.id, askedLong.id])
+    }
+
     @Test func flatListKeepsOnlySessionsInTheProject() {
         let model = AgentsModel()
         let waiting = agent(api, .waitingOnUser, "Ask", started: 1, active: 1)

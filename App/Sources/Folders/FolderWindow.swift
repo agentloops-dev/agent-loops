@@ -979,11 +979,13 @@ private struct FolderWindowSidebar: View {
     private func sessions(made: [SidebarFolderFold] = []) -> some View {
         List(selection: $picked) {
             if hasRail {
-                // Needs you at the top of Sessions (#8566), with no header (#9131).
-                SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
-                          cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
+                // Needs you at the top of Sessions (#8566), with no header (#9131). With quiet rows
+                // (#9968), its rows are in Recent, the list's second group.
+                let waits = SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
+                                      cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
+                if !dotRowsOn { waits }
                 RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds,
-                                made: made, showsOffer: showsOffer)
+                                made: made, waits: dotRowsOn ? waits : nil, showsOffer: showsOffer)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in

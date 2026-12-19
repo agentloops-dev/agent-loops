@@ -226,7 +226,11 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
     sessions that need you, newest first, pinned or not (#9214); then the pinned sessions in
     their own order; then every other session by creation time, newest first, so a row does not
-    move when its session writes a line (#9217). No smart groups, no folder groups, no page rows. When the project has more than
+    move when its session writes a line (#9217). No smart groups, no folder groups, no page rows. With quiet rows
+    (`dot-rows`, #9968) the list has two headed groups only: **Pinned** (the pinned sessions in
+    their order) and **Recent** (the Needs you cards and request rows, then every other session,
+    the ones that need you too, newest created first); each session is in it once, and no line
+    says "Nothing needs you now". When the project has more than
     one folder, a row's second line starts with its folder ("api · …"). A row that waits on
     you says so on its second line.
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
