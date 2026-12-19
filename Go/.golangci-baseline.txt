@@ -1608,8 +1608,6 @@ Go/internal/machinelock/strict.go: non-wrapping format verb for fmt.Errorf. Use 
 Go/internal/mcpevents/front.go: comparing with != will fail on wrapped errors. Use errors.Is to check for a specific error (errorlint)
 Go/internal/orgtoken/orgtoken.go: G101: Potential hardcoded credentials (gosec)
 Go/internal/orgtoken/orgtoken.go: G104: Errors unhandled (gosec)
-Go/internal/orgtoken/orgtoken.go: missing cases in expression switch: wire.OrgRouteKindBedrock, wire.OrgRouteKindVertex, wire.OrgRouteKindAzure (exhaustive)
-Go/internal/orgtoken/orgtoken.go: missing cases in expression switch: wire.OrgRouteVendorOpenai, wire.OrgRouteVendorXai (exhaustive)
 Go/internal/procgroup/procgroup_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/procgroup/procgroup_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/richtext/html.go: missing cases in expression switch: html.ErrorNode, html.DocumentNode, html.CommentNode, html.DoctypeNode, html.RawNode (exhaustive)

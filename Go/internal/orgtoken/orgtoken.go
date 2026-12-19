@@ -341,6 +341,9 @@ func Check(ctx context.Context, e *Endpoints, r Route, values map[string]string)
 		address = e.Vendor[deref(r.Vendor)]
 	case wire.OrgRouteKindBaseURL:
 		address = deref(deref(r.Settings).Address)
+	case wire.OrgRouteKindBedrock, wire.OrgRouteKindVertex, wire.OrgRouteKindAzure:
+		// A cloud route with no credential to make a token with (Field is ""): as an unknown kind.
+		fallthrough
 	default:
 		return wire.OrgRouteCheck{Words: "This route can be checked only by starting a session on it."}
 	}
@@ -381,6 +384,8 @@ func VendorKeyHeader(vendor wire.OrgRouteVendor, key string) (string, string) {
 	switch vendor {
 	case wire.OrgRouteVendorAnthropic:
 		return "x-api-key", key
+	case wire.OrgRouteVendorOpenai, wire.OrgRouteVendorXai:
+		return "Authorization", "Bearer " + key
 	}
-	return "Authorization", "Bearer " + key
+	return "Authorization", "Bearer " + key // a route with no vendor, such as a base URL
 }
