@@ -96,6 +96,7 @@ extension AppModel {
     /// when the page closes.
     @discardableResult
     func searchArchived(in key: FolderKey, words: String) async -> Bool {
+        guard SessionSearch.allowsHostList(words) else { return false }
         let request = DaemonAPI.ListRequest(archivedOnly: true, folder: key.folder, limit: Self.searchShown,
                                             lean: true, query: words)
         guard let listed = try? await client(for: key.host).call(DaemonAPI.Method.agentsList, request,

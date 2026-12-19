@@ -826,8 +826,6 @@ struct WorkflowPage: View {
                     .disabled(workflow.mode == .triggering || workflow.settingsLocked)
                     refusals(summary, runtime: runtime)
                 }
-                labelsRow(summary)
-                    .disabled(workflow.settingsLocked)
             }
         }
         // Asked again when the runtime or the folder changes, and not otherwise: the
@@ -882,30 +880,6 @@ struct WorkflowPage: View {
         }
     }
 
-    /// The labels each run's new agent gets, in the tag input sessions use (#50): a
-    /// comma adds one, Delete takes one away, and each change writes `labels:` in the
-    /// file through the daemon, as the other settings do.
-    private func labelsRow(_ summary: WorkflowSummary) -> some View {
-        let labels = summary.workflow.settings.labels
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(icon: "tag")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                LabelTagField(labels: labels.map { SessionLabel(value: $0, owner: .person) },
-                              suggestions: model.labelSuggestions(in: summary.folder, on: place.host),
-                              add: { values in setLabels(summary, labels + values) },
-                              remove: { value in
-                                  setLabels(summary, labels.filter { SessionLabelPolicy.key($0) != SessionLabelPolicy.key(value) })
-                              })
-                .task(id: FolderKey(host: place.host, folder: summary.folder)) {
-                    await model.loadLabelVocabulary(in: summary.folder, on: place.host)
-                }
-            }
-            note(summary.workflow.labelsNote)
-        }
-    }
-
     /// Which computers run it (#317). The names are the ones already on screen.
     private func hostsSection(_ summary: WorkflowSummary) -> some View {
         WorkflowHostsSection(choices: model.workflowHostChoices,
@@ -914,10 +888,6 @@ struct WorkflowPage: View {
                              locked: summary.workflow.settingsLocked) { next in
             Task { await model.setWorkflowSettings(summary, summary.workflow.settings, runsOn: next) }
         }
-    }
-
-    private func setLabels(_ summary: WorkflowSummary, _ labels: [String]) {
-        Task { await model.setWorkflowSettings(summary, summary.workflow.settings, labels: labels) }
     }
 
     // MARK: The rest of the file (#142)

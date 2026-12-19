@@ -28,7 +28,7 @@ struct ArchivedSessionsPage: View {
 
     var body: some View {
         let held = model.work.agents(in: folder, group: .archived)
-        let shown = words.isEmpty ? held : held.filter(SessionLabelQuery(words).matches)
+        let shown = words.isEmpty ? held : held.filter(SessionQuery(words).matches)
         let state = ArchivedPage.state(held: shown.count, filtering: !words.isEmpty,
                                        answered: words.isEmpty ? answered : searched,
                                        hostOffline: model.hostUnreachable(folder.host))
@@ -126,7 +126,7 @@ struct ArchivedWorkflowsPage: View {
         @Bindable var model = model
         let held = model.workflows(in: folder.folder).filter(\.isArchived)
             .sorted { $0.workflow.name.localizedStandardCompare($1.workflow.name) == .orderedAscending }
-        let shown = words.isEmpty ? held : held.filter(SessionLabelQuery(words).matches)
+        let shown = words.isEmpty ? held : held.filter(SessionQuery(words).matches)
         let state = ArchivedPage.state(held: shown.count, filtering: !words.isEmpty, answered: true,
                                        hostOffline: model.hostUnreachable(folder.host))
         VStack(spacing: 0) {

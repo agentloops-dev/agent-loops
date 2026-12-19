@@ -2200,7 +2200,7 @@ final class AppModel {
     /// `nil`, the file's is left as it is. `hours` is the file's `hours:` (#4820), one that
     /// limits nothing to remove it; left `nil`, left alone.
     func setWorkflowSettings(_ summary: WorkflowSummary, _ settings: WorkflowSettings,
-                             cooldown: String? = nil, hours: WorkflowHours? = nil, labels: [String]? = nil,
+                             cooldown: String? = nil, hours: WorkflowHours? = nil,
                              runsOn: [String]? = nil, whenDone: String? = nil,
                              continueWhenBack: Bool? = nil, priority: String? = nil) async {
         let host = selectedFolderHost
@@ -2210,7 +2210,7 @@ final class AppModel {
                 DaemonAPI.WorkflowSettingsRequest(folder: summary.folder,
                                                   workflowID: summary.workflowID,
                                                   settings: settings, cooldown: cooldown, hours: hours,
-                                                  labels: labels, runsOn: runsOn, whenDone: whenDone,
+                                                  runsOn: runsOn, whenDone: whenDone,
                                                   continueWhenBack: continueWhenBack, priority: priority),
                 returning: WorkflowSummary.self)
             keepWorkflow(updated, on: host)
@@ -5395,44 +5395,6 @@ final class AppModel {
         }
     }
 
-    func setLabels(on id: UUID, add: [String] = [], remove: [String] = [], offeringUndo: Bool = true) async {
-        let undo = offeringUndo ? work.agent(id).flatMap { SessionUndo.labels($0, add: add, remove: remove) } : nil
-        let sent = await optimistic(.labels(add: add, remove: remove), on: id) {
-            await attempt(on: work.agent(id)?.host ?? .mac) {
-                try await self.client(forAgent: id).call(
-                    DaemonAPI.Method.agentsSetLabels,
-                    DaemonAPI.SetLabelsRequest(agentID: id, add: add, remove: remove))
-            }
-        }
-        if sent { offer(undo) }
-    }
-
-    /// A folder's labels as its host keeps them, archived sessions' included, read when
-    /// a label input appears and when its session's labels change (#213). Not worked out here from the
-    /// agents held: that was a pass over every one of them on each redraw of the chat,
-    /// and it missed what only archived sessions carry.
-    func labelSuggestions(in folder: URL, on host: MachineRef) -> [String] {
-        labelVocabularies[FolderKey(host: host, folder: Folder.standardize(folder))] ?? []
-    }
-
-    /// Each folder's label vocabulary, by host and folder, as last read.
-    private(set) var labelVocabularies: [FolderKey: [String]] = [:]
-
-    func loadLabelVocabulary(in folder: URL, on host: MachineRef) async {
-        let key = FolderKey(host: host, folder: Folder.standardize(folder))
-        let values: [String]
-        if let read = try? await client(for: host).call(
-            DaemonAPI.Method.agentsLabelVocabulary, DaemonAPI.LabelVocabularyRequest(folder: key.folder),
-            returning: [String].self) {
-            values = read
-        } else {
-            // A host too old to say: once from what is held, not once per redraw.
-            values = SessionLabelPolicy.vocabulary(
-                in: key.folder, agents: AgentGroup.allCases.flatMap { work.agents(in: key, group: $0) }).map(\.value)
-        }
-        if labelVocabularies[key] != values { labelVocabularies[key] = values }
-    }
-
     /// Which runtime a new agent gets: the most recently active agent's runtime on this
     /// folder's host, then the kept form choice, then the first available (#264).
     var defaultRuntimeID: String? {
@@ -5722,7 +5684,6 @@ final class AppModel {
         switch undo.inverse {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
-        case .labels(let id, let add, let remove): await setLabels(on: id, add: add, remove: remove, offeringUndo: false)
         case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
         case .bringBack(let request): await undeferRequest(request)
         case .parent(let id, let placement): await setParent(id, placement, offeringUndo: false)

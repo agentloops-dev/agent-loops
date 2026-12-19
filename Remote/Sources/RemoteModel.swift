@@ -29,7 +29,6 @@ final class RemoteModel {
         return try? WorkCache(file: caches.appendingPathComponent("work-cache.sqlite"), bounds: .remote)
     }()
     @ObservationIgnored let workSavesStore = WorkSaves()
-    var labelVocabularies: [URL: [String]] = [:]
     /// The Secrets (#5257), Accounts (#5258) and Environment (#5260) pages' selected items, so a link from one, or from
     /// the ⌘K menu (#5261), opens an item on another.
     var secretsSelection: String?
@@ -940,7 +939,6 @@ final class RemoteModel {
     /// set as it leaves `reachableHosts`, cleared as it comes back.
     var hostDownSince: [MachineRef: Date] = [:]
 
-    @ObservationIgnored var labelsReloading: Set<URL> = []
 
     @ObservationIgnored var runtimesReloading = false
     /// A runtime/changed heard while a read was on its way: one more read follows it (#8012).

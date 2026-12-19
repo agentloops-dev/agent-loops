@@ -252,9 +252,6 @@ struct RemoteView: View {
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
         .environment(\.usesPadMenu, sizeClass == .regular)
-        // A label's chip, in a card or the chat, filters the sidebar by it (#3898). The
-        // chat stays open; on a phone, Back shows the list it filtered.
-        .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { model.sidebarSearch = $0 })
         // A folder shown alone on an iPhone (#1089), and over either the browser or a
         // simulator taken over (#4141).
         .modifier(PhoneFolderCover())
@@ -274,9 +271,6 @@ struct RemoteView: View {
         .onChange(of: model.defaultNewSessionFolder) { model.startPagesMoved() }
         .onChange(of: compactColumn) { _, column in
             if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
-        }
-        .task(id: model.selectedFolder) {
-            if let folder = model.selectedFolder { await model.loadLabelVocabulary(in: folder) }
         }
         .sheet(isPresented: $showsFolderTerminal) {
             if let folder = model.selectedFolder {

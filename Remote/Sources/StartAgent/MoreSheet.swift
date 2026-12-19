@@ -2,35 +2,21 @@ import AgentsKitCore
 import SwiftUI
 
 /// What the ⋯ chip opens (#4556): the start's rarer choices, which a chip has no room
-/// for — the runtime's own options, Permission requests and Labels. Half the
+/// for: the runtime's own options and Permission requests. Half the
 /// height, with the whole of it for a long list; a change here shows on ⋯ at once.
 struct MoreSheet: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let folder: URL
-    @Binding var labels: [String]
-    /// Opened from a label's tag: scrolled to Labels.
-    let atLabels: Bool
 
     @State private var confirmingAlwaysApprove = false
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                Form {
-                    // The runtime's own choices; none on Auto, which has no runtime yet (#2658).
-                    if !model.isAutoStart {
-                        ownSection
-                    }
-                    permissionSection
-                    labelsSection
-                        .id(Self.labelsID)
-                }
-                .paperForm()
-                .onAppear {
-                    if atLabels { proxy.scrollTo(Self.labelsID, anchor: .top) }
-                }
+            Form {
+                ownSection
+                permissionSection
             }
+            .paperForm()
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -42,8 +28,6 @@ struct MoreSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
-
-    private static let labelsID = "labels"
 
     private var runtimeName: String {
         model.startRuntime?.runtime.name ?? PromptControlsState.unnamedRuntime
@@ -136,18 +120,6 @@ struct MoreSheet: View {
             }
             .paperListRow()
         }
-    }
-
-    private var labelsSection: some View {
-        Section("Labels") {
-            LabelTagField(labels: labels.map { SessionLabel(value: $0, owner: .person) },
-                          suggestions: model.labelSuggestions(in: folder),
-                          add: { labels += $0 },
-                          remove: { value in
-                              labels.removeAll { SessionLabelPolicy.key($0) == SessionLabelPolicy.key(value) }
-                          })
-        }
-        .paperListRow()
     }
 
     @ViewBuilder

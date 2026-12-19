@@ -129,10 +129,10 @@ struct PendingWritesTests {
         let held = agent(state: .finished)
         model.upsert(held)
         let mute = model.beginWrite(.mute(true), on: held.id)
-        _ = model.beginWrite(.labels(add: ["bug"], remove: []), on: held.id)
+        _ = model.beginWrite(.rename("New title"), on: held.id)
         model.settleWrite(mute, on: held.id, failed: true)
         #expect(model.agent(held.id)?.isMuted == false)
-        #expect(model.agent(held.id)?.labels.map(\.value) == ["bug"])
+        #expect(model.agent(held.id)?.title == "New title")
     }
 
     @Test func anArchivedSessionLeavesItsGroupAtOnce() {

@@ -12,7 +12,6 @@ public enum AgentWrite: Sendable, Hashable {
     case stop
     /// The person's title; empty gives the runtime's title back.
     case rename(String)
-    case labels(add: [String], remove: [String])
     case mute(Bool)
     case unread(Bool)
     /// A queued prompt sent into the running turn, by its id.
@@ -33,7 +32,6 @@ public enum AgentWrite: Sendable, Hashable {
         case .unarchive: return "unarchive"
         case .stop: return "stop"
         case .rename: return "rename"
-        case .labels: return "change the labels"
         case .mute(let muted): return muted ? "mute" : "unmute"
         case .unread(let unread): return unread ? "mark as unread" : "mark as read"
         case .sendNow: return "send now"
@@ -87,12 +85,6 @@ public enum AgentWrite: Sendable, Hashable {
                 agent.title = title
                 agent.titleIsPersons = true
             }
-        case .labels(let add, let remove):
-            let gone = Set(remove.map(SessionLabelPolicy.key))
-            agent.labels.removeAll { gone.contains($0.normalizedValue) }
-            for value in add where !agent.labels.contains(where: { $0.normalizedValue == SessionLabelPolicy.key(value) }) {
-                agent.labels.append(SessionLabel(value: value, owner: .person, addedAt: now))
-            }
         case .mute(let muted):
             agent.isMuted = muted
         case .unread(let unread):
@@ -123,10 +115,6 @@ public enum AgentWrite: Sendable, Hashable {
         case .rename(let title):
             let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             return title.isEmpty ? !agent.titleIsPersons : agent.titleIsPersons && agent.title == title
-        case .labels(let add, let remove):
-            let held = Set(agent.labels.map(\.normalizedValue))
-            return add.allSatisfy { held.contains(SessionLabelPolicy.key($0)) }
-                && remove.allSatisfy { !held.contains(SessionLabelPolicy.key($0)) }
         case .mute(let muted): return agent.isMuted == muted
         case .unread(let unread): return agent.isUnread == unread && (unread || agent.fileToSee == nil)
         case .sendNow(let promptID): return !agent.queuedPrompts.contains { $0.id == promptID }

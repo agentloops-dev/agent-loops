@@ -189,7 +189,6 @@ extension RemoteModel {
     func letGoOfFolders(keeping folder: URL?) {
         work.forget(archivedToLetGo(work.agents, folders: folder.map { [Folder.standardize($0)] } ?? [], chat: selection)
             .filter { !searched.contains($0) })
-        labelVocabularies = labelVocabularies.filter { $0.key == folder.map(Folder.standardize) }
         if let folder { Task { await fillFolder(folder) } }
     }
 

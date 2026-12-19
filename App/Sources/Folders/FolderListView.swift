@@ -314,7 +314,7 @@ struct FolderListView: View {
         .environment(\.sidebarRowSize, .small)
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
-        .searchable(text: Bindable(model).sidebarSearch, placement: .sidebar, prompt: SessionSearchWords.prompt)
+        .searchable(text: Bindable(model).sidebarSearch, placement: .sidebar, prompt: "Search")
         // After a pause in the typing (#176): the folds filter what is held, and the
         // archived sessions that match are the hosts' to find, a capped page each (#165).
         .task(id: query) {

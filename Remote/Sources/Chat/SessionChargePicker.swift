@@ -8,8 +8,8 @@ struct SessionChargePicker: View {
     var body: some View {
         let key = FolderKey(host: agent.host, folder: agent.folderPath)
         let project = agent.project ?? model.autoMachineProject(key)
-        let centre = model.costCentres?.chargeName(project: project, labels: agent.labels.map(\.value))
-        let title = SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref), labels: agent.labels.map(\.value),
+        let centre = model.costCentres?.chargeName(project: project, labels: [])
+        let title = SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref), labels: [],
                                                   prompt: "", costCentre: centre)
         ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true, costCentre: title,
                      current: agent.chargeAssignment?.target,

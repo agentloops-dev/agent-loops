@@ -9,15 +9,6 @@ import UIKit
 extension RemoteModel {
     // MARK: Beside the notification loop (#175)
 
-    /// One reload per folder at a time; a change while one is under way is in its answer.
-    func reloadLabelVocabulary(in folder: URL) {
-        guard labelsReloading.insert(folder).inserted else { return }
-        Task {
-            await loadLabelVocabulary(in: folder)
-            labelsReloading.remove(folder)
-        }
-    }
-
     func reloadRuntimes() {
         // One read at a time, and one more after it for a change heard while it was on its
         // way: dropped, the last runtime/changed of an install was lost, and the machine's
