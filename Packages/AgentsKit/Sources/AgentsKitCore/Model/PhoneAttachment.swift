@@ -16,6 +16,8 @@ import UniformTypeIdentifiers
 public enum PhoneAttachment {
     /// A picture's longest side, once shrunk. Enough to read a screenshot by.
     public static let longestEdge = 2048
+    /// A shrunk picture's JPEG quality.
+    public static let pictureQuality = 0.8
     /// Everything attached by value to one prompt, under 1 MB.
     public static let limit = 900_000
 
@@ -104,7 +106,7 @@ public enum PhoneAttachment {
         let out = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)
         else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: pictureQuality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return out as Data
     }
