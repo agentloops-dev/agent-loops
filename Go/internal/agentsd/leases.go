@@ -105,6 +105,8 @@ type leaseNotice struct {
 	DisplayName string            `json:"displayName"`
 	Kind        noticeKind        `json:"kind"`
 	At          wire.Date         `json:"at"`
+	// KeptUntil is when an expired lease's kept place ends; none is leaseKeptWindow after At.
+	KeptUntil *wire.Date `json:"keptUntil,omitempty"`
 }
 
 type noticeKind struct {
@@ -314,10 +316,18 @@ func (d *Daemon) lapse(at time.Time) []leaseEvent {
 		var kept []wire.Lease
 		for _, l := range e.Leases {
 			if !l.ExpiresAt.Time().After(at) {
+				// It keeps its place for a while, as of when it ran out (#4041). One that came
+				// from the line and ran out before its holder had a turn keeps the place it had
+				// in the line, for the lease's length (#9745).
+				kept := keptPlace{Resource: name, AskedAt: l.ExpiresAt, Until: wire.DateOf(at.Add(leaseKeptWindow))}
+				if w := d.unused[l.Holder][name]; w != nil {
+					kept.AskedAt = w.AskedAt
+					kept.Until = wire.DateOf(at.Add(max(leaseKeptWindow, l.ExpiresAt.Time().Sub(l.GrantedAt.Time()))))
+				}
 				d.forgetUnused(l.Holder, name)
-				// It keeps its place for a while, as of when it ran out (#4041).
-				d.keepPlace(l.Holder, keptPlace{Resource: name, AskedAt: l.ExpiresAt, Until: wire.DateOf(at.Add(leaseKeptWindow))})
-				d.leaveNotice(leaseNotice{Resource: name, DisplayName: l.DisplayName, Kind: noticeKind{Expired: &struct{}{}}, At: wire.DateOf(at)}, l.Holder)
+				d.keepPlace(l.Holder, kept)
+				d.leaveNotice(leaseNotice{Resource: name, DisplayName: l.DisplayName, Kind: noticeKind{Expired: &struct{}{}},
+					At: wire.DateOf(at), KeptUntil: &kept.Until}, l.Holder)
 				events = append(events, leaseEvent{released: true, lease: l, ending: "expired"})
 				continue
 			}
@@ -413,6 +423,9 @@ func (d *Daemon) settle(events []leaseEvent) {
 		if e.granted {
 			d.watchSimulator(l)
 		}
+		if waited {
+			d.usedInTurn(l, e.waiter)
+		}
 		switch {
 		case e.granted && e.waiter != nil && !waited && raised != nil:
 			d.record(l.Holder, runtimeNote("Leased "+l.DisplayName+" until "+clock(l.ExpiresAt)+"."))
@@ -446,10 +459,11 @@ func (d *Daemon) settle(events []leaseEvent) {
 	}
 }
 
-// heldNowWords is what a woken holder is told after the event: how long it is its.
+// heldNowWords is what a woken holder is told after the event: how long it is its. Its time
+// starts when the woken turn starts (#9745), not when the words were written.
 func heldNowWords(l wire.Lease) string {
-	return fmt.Sprintf("You hold %s until %s (%d minutes). Carry on with what you needed it for, and release it with "+
-		"release_resource when you are done.", l.DisplayName, clock(l.ExpiresAt), leaseMinutes(l.GrantedAt, l.ExpiresAt))
+	return fmt.Sprintf("You hold %s for %d minutes from the start of this turn. Carry on with what you needed it for, and release it with "+
+		"release_resource when you are done.", l.DisplayName, leaseMinutes(l.GrantedAt, l.ExpiresAt))
 }
 
 // wake starts an agent whose turn came while nothing waited for it, with the event as a
