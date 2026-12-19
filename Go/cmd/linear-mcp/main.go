@@ -38,6 +38,15 @@ func main() {
 		fmt.Println("linear-mcp " + buildinfo.String())
 		return
 	}
+	if err := serve(); err != nil {
+		fmt.Fprintln(os.Stderr, "linear-mcp:", err)
+		os.Exit(1)
+	}
+}
+
+// serve runs the server on stdio until stdin ends. main exits after it returns, so that
+// the signal context's stop runs first.
+func serve() error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -70,8 +79,5 @@ func main() {
 		os.Exit(0)
 	}()
 	fmt.Fprintf(os.Stderr, "linear-mcp %s on stdio\n", buildinfo.String())
-	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "linear-mcp:", err)
-		os.Exit(1)
-	}
+	return front.Serve(ctx, os.Stdin, os.Stdout)
 }
