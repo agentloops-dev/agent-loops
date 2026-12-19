@@ -67,7 +67,7 @@ func TestOversizedUpdateLeavesOldRecord(t *testing.T) {
 	if _, err := m.Evaluate(ctx, "voice/1", 1, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Complete(ctx, "voice/1", Completion{ID: "source-1", Actor: ActorOther, ActorRef: "person-1", Session: "session-1", Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
+	if _, err := m.Complete(ctx, "voice/1", &Completion{ID: "source-1", Actor: ActorOther, ActorRef: "person-1", Session: "session-1", Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
 		t.Fatal(err)
 	}
 	_, err := m.update(ctx, "voice/1", "", now.Add(time.Minute), func(r *Record) error { r.Agent.Build = string(make([]byte, MaxBytes)); return nil })
@@ -104,10 +104,10 @@ func TestConcurrentUpdatesAndRetry(t *testing.T) {
 	const workers = 24
 	var wg sync.WaitGroup
 	first := Completion{ID: "completion-0", Actor: ActorOther, ActorRef: "person-1", Session: "session-0", Build: "build-1", Success: true, Completed: true, Eligible: true}
-	if _, err := m.Complete(ctx, "chat/1", first, now); err != nil {
+	if _, err := m.Complete(ctx, "chat/1", &first, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Complete(ctx, "chat/1", first, now.Add(time.Second)); err != nil {
+	if _, err := m.Complete(ctx, "chat/1", &first, now.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	errCh := make(chan error, workers-1)
@@ -116,7 +116,7 @@ func TestConcurrentUpdatesAndRetry(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			id := fmt.Sprintf("completion-%d", i)
-			_, err := m.Complete(ctx, "chat/1", Completion{ID: id, Actor: ActorOther, ActorRef: "person-1", Session: id, Build: "build-1", Success: true, Completed: true, Eligible: true}, now)
+			_, err := m.Complete(ctx, "chat/1", &Completion{ID: id, Actor: ActorOther, ActorRef: "person-1", Session: id, Build: "build-1", Success: true, Completed: true, Eligible: true}, now)
 			errCh <- err
 		}(i)
 	}
@@ -130,7 +130,7 @@ func TestConcurrentUpdatesAndRetry(t *testing.T) {
 	// The source operation's identity and state reject an older retry after later
 	// completions. No attempt history is needed in the maturity record.
 	first.Eligible = false
-	if _, err := m.Complete(ctx, "chat/1", first, now.Add(time.Minute)); !errors.Is(err, ErrNotCompleted) {
+	if _, err := m.Complete(ctx, "chat/1", &first, now.Add(time.Minute)); !errors.Is(err, ErrNotCompleted) {
 		t.Fatalf("older completion retry error = %v", err)
 	}
 	r, err := m.Read(ctx, "chat/1")
@@ -168,7 +168,7 @@ func TestBackgroundRefreshCannotCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = m.Complete(ctx, "chat/1", Completion{ID: "refresh-1", Actor: ActorOther, ActorRef: "person-1", Session: "session-1", Build: "build-1", Success: true, Completed: true, Eligible: true, BackgroundRefresh: true}, time.Now())
+	_, err = m.Complete(ctx, "chat/1", &Completion{ID: "refresh-1", Actor: ActorOther, ActorRef: "person-1", Session: "session-1", Build: "build-1", Success: true, Completed: true, Eligible: true, BackgroundRefresh: true}, time.Now())
 	if !errors.Is(err, ErrNotCompleted) {
 		t.Fatalf("background refresh error = %v", err)
 	}
@@ -176,7 +176,7 @@ func TestBackgroundRefreshCannotCount(t *testing.T) {
 	if err != nil || r != nil {
 		t.Fatalf("refresh created maturity record: %#v, err = %v", r, err)
 	}
-	_, err = m.Complete(ctx, "chat/1", Completion{ID: "old-completion", Actor: ActorOther, ActorRef: "person-1", Session: "session-1", Build: "build-1", Success: true, Completed: true}, time.Now())
+	_, err = m.Complete(ctx, "chat/1", &Completion{ID: "old-completion", Actor: ActorOther, ActorRef: "person-1", Session: "session-1", Build: "build-1", Success: true, Completed: true}, time.Now())
 	if !errors.Is(err, ErrNotCompleted) {
 		t.Fatalf("ineligible source retry error = %v", err)
 	}
@@ -191,23 +191,23 @@ func TestEvidenceSlotsStayBounded(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 23, 23, 0, 0, 0, time.FixedZone("UTC+2", 2*60*60))
 	for i := 0; i < 3; i++ {
-		if _, err := m.Complete(ctx, "chat/1", Completion{ID: fmt.Sprintf("beta-%d", i), Actor: ActorAlex, Session: fmt.Sprintf("session-%d", i), Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(time.Duration(i)*24*time.Hour)); err != nil {
+		if _, err := m.Complete(ctx, "chat/1", &Completion{ID: fmt.Sprintf("beta-%d", i), Actor: ActorAlex, Session: fmt.Sprintf("session-%d", i), Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(time.Duration(i)*24*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := m.Complete(ctx, "chat/1", Completion{ID: "beta-0", Actor: ActorAlex, Session: "session-0", Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
+	if _, err := m.Complete(ctx, "chat/1", &Completion{ID: "beta-0", Actor: ActorAlex, Session: "session-0", Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
 		t.Fatalf("duplicate beta session: %v", err)
 	}
-	if _, err := m.Complete(ctx, "chat/1", Completion{ID: "beta-3", Actor: ActorAlex, Session: "session-3", Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(4*24*time.Hour)); !errors.Is(err, ErrEvidenceFull) {
+	if _, err := m.Complete(ctx, "chat/1", &Completion{ID: "beta-3", Actor: ActorAlex, Session: "session-3", Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(4*24*time.Hour)); !errors.Is(err, ErrEvidenceFull) {
 		t.Fatalf("fourth beta session error = %v", err)
 	}
-	if _, err := m.Complete(ctx, "chat/1", Completion{ID: "ga-1", Actor: ActorOther, ActorRef: "person-1", Session: "ga-session-1", Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
+	if _, err := m.Complete(ctx, "chat/1", &Completion{ID: "ga-1", Actor: ActorOther, ActorRef: "person-1", Session: "ga-session-1", Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Complete(ctx, "chat/1", Completion{ID: "ga-2", Actor: ActorOther, ActorRef: "person-1", Session: "ga-session-2", Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(24*time.Hour)); err != nil {
+	if _, err := m.Complete(ctx, "chat/1", &Completion{ID: "ga-2", Actor: ActorOther, ActorRef: "person-1", Session: "ga-session-2", Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Complete(ctx, "chat/1", Completion{ID: "ga-3", Actor: ActorOther, ActorRef: "person-2", Session: "ga-session-3", Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(48*time.Hour)); !errors.Is(err, ErrEvidenceFull) {
+	if _, err := m.Complete(ctx, "chat/1", &Completion{ID: "ga-3", Actor: ActorOther, ActorRef: "person-2", Session: "ga-session-3", Build: "build-1", Success: true, Completed: true, Eligible: true}, now.Add(48*time.Hour)); !errors.Is(err, ErrEvidenceFull) {
 		t.Fatalf("second GA person error = %v", err)
 	}
 	if _, err := m.SetSupportedClients(ctx, "chat/1", ClientSet{Mac: true, Remote: true, Web: true}, now); err != nil {
@@ -238,7 +238,7 @@ func TestEncodedRecordWithinLimit(t *testing.T) {
 func TestRatingGatesAndMissingEvidence(t *testing.T) {
 	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	r := Record{StartedAt: day, Agent: SuccessProof{Source: "agent-completion", Build: "build-a", Date: day}}
-	if got := RatingFor(r); got != "alpha" {
+	if got := RatingFor(&r); got != "alpha" {
 		t.Fatalf("alpha rating = %q", got)
 	}
 	r.Beta = [3]BetaProof{
@@ -246,46 +246,46 @@ func TestRatingGatesAndMissingEvidence(t *testing.T) {
 		{Session: "alex-2", Date: day, Build: "build-a"},
 		{Session: "alex-3", Date: day.Add(24 * time.Hour), Build: "build-a"},
 	}
-	if got := RatingFor(r); got != "beta" {
+	if got := RatingFor(&r); got != "beta" {
 		t.Fatalf("beta rating = %q", got)
 	}
 	r.GA = GAProof{Person: "person-1", Dates: [2]time.Time{day, day.Add(24 * time.Hour)}, Sessions: [2]string{"session-1", "session-2"}, Source: [2]string{"completion-1", "completion-2"}, Builds: [2]string{"build-a", "build-a"}}
-	if got := RatingFor(r); got != "beta" {
+	if got := RatingFor(&r); got != "beta" {
 		t.Fatalf("rating without client walks = %q", got)
 	}
 	r.Clients = ClientProof{Configured: true, Supported: ClientSet{Mac: true, Remote: true, Web: true}, Mac: true, Remote: true, Web: true, MacWalk: WalkProof{Build: "build-a", Date: day}, RemoteWalk: WalkProof{Build: "build-a", Date: day}, WebWalk: WalkProof{Build: "build-a", Date: day}}
-	if got := RatingFor(r); got != "ga" {
+	if got := RatingFor(&r); got != "ga" {
 		t.Fatalf("GA rating = %q", got)
 	}
 	r.GA.Dates[1] = day
-	if got := RatingFor(r); got != "beta" {
+	if got := RatingFor(&r); got != "beta" {
 		t.Fatalf("same-day GA evidence rating = %q", got)
 	}
 }
 
 func TestRatingDistinguishesUnmeasuredMeasuredZeroAndIncompleteEvidence(t *testing.T) {
-	if got := RatingFor(Record{}); got != "unmeasured" {
+	if got := RatingFor(&Record{}); got != "unmeasured" {
 		t.Fatalf("empty record rating = %q", got)
 	}
 	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	measuredZero := Record{StartedAt: day}
-	if got := RatingFor(measuredZero); got != "pending" {
+	if got := RatingFor(&measuredZero); got != "pending" {
 		t.Fatalf("measured zero rating = %q", got)
 	}
 	saturatedWithoutAgentProof := Record{StartedAt: day, Successes: math.MaxUint64, Failures: math.MaxUint64}
-	if got := RatingFor(saturatedWithoutAgentProof); got != "pending" {
+	if got := RatingFor(&saturatedWithoutAgentProof); got != "pending" {
 		t.Fatalf("saturated counters without agent proof rating = %q", got)
 	}
 	alexOnly := Record{StartedAt: day, Beta: [3]BetaProof{{Session: "alex-1", Date: day, Build: "build-1"}}}
-	if got := RatingFor(alexOnly); got != "pending" {
+	if got := RatingFor(&alexOnly); got != "pending" {
 		t.Fatalf("Alex evidence without an agent success rating = %q", got)
 	}
 	missingAgentDate := Record{StartedAt: day, Agent: SuccessProof{Source: "completion-1", Build: "build-1"}}
-	if got := RatingFor(missingAgentDate); got != "pending" {
+	if got := RatingFor(&missingAgentDate); got != "pending" {
 		t.Fatalf("agent proof without date rating = %q", got)
 	}
 	missingAgentSource := Record{StartedAt: day, Agent: SuccessProof{Build: "build-1", Date: day}}
-	if got := RatingFor(missingAgentSource); got != "pending" {
+	if got := RatingFor(&missingAgentSource); got != "pending" {
 		t.Fatalf("agent proof without source rating = %q", got)
 	}
 	missingBetaDate := Record{
@@ -297,7 +297,7 @@ func TestRatingDistinguishesUnmeasuredMeasuredZeroAndIncompleteEvidence(t *testi
 			{Session: "session-3", Date: day.Add(24 * time.Hour), Build: "build-1"},
 		},
 	}
-	if got := RatingFor(missingBetaDate); got != "alpha" {
+	if got := RatingFor(&missingBetaDate); got != "alpha" {
 		t.Fatalf("beta proof missing date rating = %q", got)
 	}
 }
@@ -345,11 +345,11 @@ func TestGARequiresOnlyConfiguredSupportedClientWalks(t *testing.T) {
 		Clients: ClientProof{Configured: true, Supported: ClientSet{Mac: true, Web: true},
 			Mac: true, Web: true, MacWalk: WalkProof{Build: "build-1", Date: day}, WebWalk: WalkProof{Build: "build-1", Date: day}},
 	}
-	if got := RatingFor(r); got != "ga" {
+	if got := RatingFor(&r); got != "ga" {
 		t.Fatalf("GA with supported Mac and web walks = %q", got)
 	}
 	r.Clients.Supported.Remote = true
-	if got := RatingFor(r); got != "beta" {
+	if got := RatingFor(&r); got != "beta" {
 		t.Fatalf("GA without supported Remote walk = %q", got)
 	}
 }
@@ -374,7 +374,7 @@ func TestBlockerSuspendsUntilSamePathFixedBuildRecovery(t *testing.T) {
 	if _, err := m.Evaluate(ctx, "feature", 1, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Complete(ctx, "feature", Completion{ID: "agent-1", Actor: ActorAgent, Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
+	if _, err := m.Complete(ctx, "feature", &Completion{ID: "agent-1", Actor: ActorAgent, Build: "build-1", Success: true, Completed: true, Eligible: true}, now); err != nil {
 		t.Fatal(err)
 	}
 	r, err := m.Read(ctx, "feature")
@@ -385,14 +385,14 @@ func TestBlockerSuspendsUntilSamePathFixedBuildRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err = m.Read(ctx, "feature")
-	if err != nil || !r.Blocked || RatingFor(*r) != "pending" {
+	if err != nil || !r.Blocked || RatingFor(r) != "pending" {
 		t.Fatalf("blocked record = %#v, err=%v", r, err)
 	}
 	recovery := Completion{ID: "completion-1", Actor: ActorAlex, ActorRef: "alex", Session: "session-1", Build: "build-fixed", Success: true, Completed: true, Eligible: true}
-	if _, err := m.RecoverBlocker(ctx, "feature", "other/path", recovery, now.Add(time.Hour)); !errors.Is(err, ErrInvalid) {
+	if _, err := m.RecoverBlocker(ctx, "feature", "other/path", &recovery, now.Add(time.Hour)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("wrong-path recovery error = %v", err)
 	}
-	if _, err := m.RecoverBlocker(ctx, "feature", "settings/save", recovery, now.Add(time.Hour)); err != nil {
+	if _, err := m.RecoverBlocker(ctx, "feature", "settings/save", &recovery, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	r, err = m.Read(ctx, "feature")
