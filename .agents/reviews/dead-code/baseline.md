@@ -281,3 +281,21 @@ Added 2026-12-15 (`2026-12-15.md`).
   `openAutopilotLog` through `sweep`. It moves records from the single
   activity log into per-folder files and can retry after an interrupted
   move. Keep it while a host can still have the single-file log.
+- `Go/internal/agentsd/leadmigrate.go` `legacyLeadLabel`, `isLegacyLeadLabel`,
+  `leadStartTarget`, and the label in `autopilotlead.go` and `leadtargets.go`: the `lead`
+  label that named a lead before the Lead persona did (#9857). An older client still tells
+  a lead by it, and #9848 removes it. Live in v0.x (added 2026-12-19).
+- `Go/internal/leadtargets/request.go` `applyMigration`: the move of old leads and
+  Autopilot into the ledger (#8108). It is an operation that hosts call, not a
+  reader of an old file format (added 2026-12-19).
+- `Web/src/model/store/sessionSearch.ts` "Older hosts treat label: as a filter" and
+  `Web/src/model/labels.ts` "legacy label policy": a host of another version, and the
+  label limits that start requests still have. Live in v0.x (added 2026-12-19).
+- `Go/internal/controlplane/machinesetup.go` `InstallFirst` and `readable` ("a record from
+  before it"): a field with no value in an older set-up record. It is not a
+  reader that only an old build needs (added 2026-12-19).
+- Coder's "compatibility option" (`App/Sources/Control/CoderConnect.swift`,
+  `Go/internal/coderconnect/discover.go`), Coder's `Deprecated` templates
+  (`coderconnect/workspaces.go`), and `incompatible` and `retired` images
+  (`controlplane/machineimages.go`, `providers/images.go`): these are words from outside
+  APIs and the product, not code for old builds (added 2026-12-19).
