@@ -21,7 +21,6 @@ import (
 
 // Daemon is one host: its root, the clients connected to it, and what it serves them.
 type Daemon struct {
-	localMachineMap
 	// turnGoesRunning, when set, runs as a turn is about to go running, after its last look
 	// for a stop: a test's archive in that window (#8388).
 	turnGoesRunning func(wire.UUID)
@@ -411,7 +410,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.scheduleBroadcastEnds()
 	// The machine's capacity, ok, near or full (#4578).
 	d.watchCapacity()
-	d.goLoop("machine/mapReport", d.watchMachineMap)
 	// The person's machines made, ready, started, stopped and deleted elsewhere (#8710).
 	d.watchMachines()
 	// Autopilot starts a lead for the top epic with no lead (#5899).

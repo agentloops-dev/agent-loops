@@ -48,8 +48,6 @@ type Methods struct {
 	web *web.Status
 	// Frozen for a handover (R16): records are not to change until it is done.
 	frozen bool
-	// The order of each Machines map scope's first page, for its later pages (#9663).
-	mapOrders mapOrders
 }
 
 func newMethods(s *Service) *Methods {
@@ -172,7 +170,6 @@ var own = methodSet(
 	"machines/lastHeard",
 	"machines/lastHeardAll",
 	"machines/list",
-	"machines/map",
 	"messages/conversationsAll",
 	"lineage/forecastAll",
 	"reports/featuresAll",
@@ -453,8 +450,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(ctx, from, params)
-	case wire.CallMachinesMap.Name:
-		return m.machinesMap(ctx, from, params)
 	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/search", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":

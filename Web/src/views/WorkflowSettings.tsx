@@ -1,7 +1,6 @@
 // A workflow's settings on its page (#162; the window's WorkflowPage form and the Remote's): the
 // runtime a run will use and why (#2764), the permission mode on the left and the model, effort and the runtime's other options
-// on the right, as the prompt's menus are laid out; then its labels, in the tag input sessions
-// use; and, under the triggers, its cooldown, its hours (#4820) what a run may do when done (#433) and the priority of the sessions it starts (#8048). Each control writes its one key in the file through
+// on the right, as in the prompt menu, and, under the triggers, its cooldown, its hours (#4820) what a run may do when done (#433) and the priority of the sessions it starts (#8048). Each control writes its one key in the file through
 // the daemon (`workflows/settings`) and is drawn from what the file says, so a refusal leaves the
 // menu where the file is and the daemon's sentence beside it.
 //
@@ -22,10 +21,8 @@ import {
   admits, chosenHours, clockText, dayName, endingAt, halfHours, hoursChoice, hoursChoiceTitles, hoursWindow, hoursZones, inZone, shownDays,
   startingAt, toggling, type HoursChoice,
 } from "../model/workflowHours";
-import { labelKey } from "../model/labels";
 import { workflowPriorityChoices, workflowPriorityTitle, type WorkflowPriorityChoice } from "../model/sessionPriority";
 import { OptionControl } from "./PromptMenus";
-import { LabelField } from "./Labels";
 import { Icon } from "./Icon";
 
 type Change = Parameters<Store["setWorkflowSettings"]>[2];
@@ -42,7 +39,7 @@ function without(s: WorkflowSettings, key: "permissionMode" | "model" | "effort"
   return (value === undefined ? rest : { ...rest, [key]: value }) as WorkflowSettings;
 }
 
-/** The menus, the labels and what went wrong, for one workflow. */
+/** The menus and what went wrong, for one workflow. */
 export function WorkflowSettingsForm({ store, host, summary, disabled, problem, change }: {
   store: Store; host: string; summary: WorkflowSummary; disabled: boolean;
   problem: string | null; change: (change: Change) => void;
@@ -106,11 +103,6 @@ export function WorkflowSettingsForm({ store, host, summary, disabled, problem, 
       {(!mode || !model) && notKnownYet}
       {marks.map((line) => <p key={line} class="marked small"><Icon name="triangle-alert" /> {line}</p>)}
       </>}
-      <LabelField store={store} host={host} folder={workflow.folder} disabled={disabled}
-        listID={`workflow-labels-${workflow.workflowID}`}
-        labels={settings.labels.map((value) => ({ value, owner: "person" as const }))}
-        add={(values) => change({ labels: (held) => [...held, ...values.filter((v) => !held.some((l) => labelKey(l) === labelKey(v)))] })}
-        remove={(value) => change({ labels: (held) => held.filter((l) => labelKey(l) !== labelKey(value)) })} />
       {problem && <p class="marked small" role="alert"><Icon name="triangle-alert" /> {problem}</p>}
     </div>
   );

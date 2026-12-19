@@ -193,7 +193,8 @@ func adminWaitlist(ctx context.Context, a hosted.Admin, out io.Writer) error {
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "PLACE\tSIGN-IN\tLOGIN\tSINCE\tWHY")
-	for i, w := range list {
+	for i := range list {
+		w := &list[i]
 		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", i+1, w.SignIn, w.SignIn.Login, w.At.Format(time.RFC3339), w.Why)
 	}
 	return tw.Flush()
@@ -207,7 +208,8 @@ func adminAccounts(ctx context.Context, a hosted.Admin, out io.Writer) error {
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "ACCOUNT\tSIGN-IN\tLOGIN\tPLAN\tSTATE\tCREATED\tLAST USED")
-	for _, acc := range list {
+	for i := range list {
+		acc := &list[i]
 		plan, state := acc.Plan, "active"
 		if plan == "" {
 			plan = "free"

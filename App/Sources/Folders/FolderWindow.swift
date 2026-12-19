@@ -810,7 +810,7 @@ struct FolderWindowColumns: View {
         case .review(let id, let key):
             ReviewDestination(id: id, folder: key).paperGround()
         case .machine, .allMachines:
-            MachinesOverview(selection: window.pick) { window.pick = .machine($0) }
+            MachinesListPage { window.pick = .machine($0) }
         case let pick? where hasRail && SectionPageDetail.shows(pick):
             // A page from the rail's Work, Machines, Reports or Status list (#8564).
             SectionPageDetail(pick: pick, window: window)

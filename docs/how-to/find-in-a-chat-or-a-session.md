@@ -72,8 +72,7 @@ long chat or remember a session's title.
    **More matches…** at the end of the list.
 5. Clear the field to see the whole sidebar again.
 
-To find a label, type `label:` and its name, for example `label:review`. See
-[Label a session](label-a-session.md#find-a-session).
+To find a label, type `label:` and its name, for example `label:review`.
 
 **What it finds**
 
@@ -86,7 +85,7 @@ To find a label, type `label:` and its name, for example `label:review`. See
 
 ## See also
 
-- [Label a session](label-a-session.md)
+- [Rename a session](rename-a-session.md)
 - [Read a chat](read-a-chat.md)
 - [Keyboard shortcuts](../reference/keyboard-shortcuts.md)
 - [Stop and archive agents](archive-and-stop.md)

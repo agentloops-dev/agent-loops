@@ -85,8 +85,7 @@ public enum HostChange {
 public struct HostRowNotes: Sendable {
     public struct Mark: Equatable, Sendable {
         public var generation: Int
-        public var state: String
-        public var removed: Bool { state == "removed" }
+        public var removed: Bool
     }
 
     public private(set) var generation = 0
@@ -105,7 +104,7 @@ public struct HostRowNotes: Sendable {
             seqs[host] = seq
         }
         generation += 1
-        marks[host] = Mark(generation: generation, state: state)
+        marks[host] = Mark(generation: generation, removed: state == "removed")
         return true
     }
 
@@ -113,12 +112,6 @@ public struct HostRowNotes: Sendable {
     @discardableResult
     public mutating func heard(_ note: HostChange.Note) -> Bool {
         heard(host: note.host, state: note.state, seq: note.seq)
-    }
-
-    /// The latest accepted state for a host, when it changed after this read began.
-    public func state(of host: MachineRef, after asked: Int) -> String? {
-        guard let mark = marks[host], mark.generation > asked else { return nil }
-        return mark.state
     }
 
     /// Whether `machines/start`'s row, asked at `asked`, is still the newest word.
