@@ -158,11 +158,10 @@ struct SessionRefsSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             SelectGroupHeading(title: SessionWorkRefs.unresolvedHeading)
             ForEach(unresolved, id: \.label) { label in
-                let kept = current.kept.contains(label.label)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(label.label).monospaced()
-                        Text(kept ? "To keep as a label when saved" : label.reason)
+                        Text(label.reason)
                             .appText(.fine).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
@@ -171,9 +170,6 @@ struct SessionRefsSheet: View {
                         findFocused = true
                     }
                     .buttonStyle(.paper)
-                    Button(SessionWorkRefs.keepAsLabel) { update { $0.keepAsLabel(label.label) } }
-                        .buttonStyle(.paper)
-                        .disabled(kept)
                 }
             }
         }

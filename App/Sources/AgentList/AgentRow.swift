@@ -297,23 +297,14 @@ struct AgentRow: View {
                 }
 
                 // In the sidebar the row is the title and that one line (#587): what it
-                // holds, waits on, runs or is labelled with is the chat's to say, where
+                // holds, waits on or runs is the chat's to say, where
                 // the prompt bar and the wait lines carry it, and Carry on with it.
                 if !isCompact {
                     // Working in a worktree (030): named, because with two agents in one
                     // folder the worktree is how you tell whose changes are whose. On this
                     // line, not the title's, so a long branch never cuts the title short (#68).
-                    // Labels are shown here and changed over the chat.
-                    if agent.worktree != nil || !agent.labels.isEmpty {
-                        WrappingHStack(spacing: 5) {
-                            if let worktree = agent.worktree {
-                                // Gone is the daemon's mark on the record, which it keeps by a stat on
-                                // its heartbeat and when it removes a worktree: the row asks nothing
-                                // of the host itself, so a long list costs no folder listings (#176).
-                                WorktreeBadge(worktree: worktree, isGone: agent.missingFolder != nil)
-                            }
-                            ForEach(agent.labels, id: \.normalizedValue) { LabelChip(label: $0) }
-                        }
+                    if let worktree = agent.worktree {
+                        WorktreeBadge(worktree: worktree, isGone: agent.missingFolder != nil)
                     }
 
                     // What it holds (036), so an idle agent still holding the simulator can be

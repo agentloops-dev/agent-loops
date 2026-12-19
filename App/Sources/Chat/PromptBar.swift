@@ -40,7 +40,6 @@ struct PromptBar: View {
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
     @State private var pickingCharge = false
-    @State private var draftLabels: [String] = []
     @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
     /// The walk for the term typed so far. Each keystroke cancels the last.
@@ -125,17 +124,14 @@ struct PromptBar: View {
     private func takeFocusIfAsked() {
         guard requests.wantsPromptFocus, folderIsFixed else { return }
         requests.wantsPromptFocus = false
-        // At once (#5845): a new window's first focus is the first field of its key view
-        // loop, the labels field above this one, and what is typed before the focus moves
-        // goes there. Where the bar is already in place (the background window, a page
-        // with no chat on it), this takes it before the first key.
+        // Take focus before the first key if the prompt is already on screen (#5845).
         focused = true
         // And again after the page has settled: from inside a chat, this bar is already there
         // under the chat, and focus asked for before the chat has popped off it lands nowhere.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true }
     }
 
-    /// A new agent a view filled in (#834): the prompt in the field, its labels on the form
+    /// A new agent a view filled in (#834): the prompt in the field
     /// and its worktree chosen, on this folder's page only. Taken after the page has
     /// settled, since adopting the folder clears the worktree and a kept draft comes back
     /// on appear; starting it is still the person's move.
@@ -147,7 +143,6 @@ struct PromptBar: View {
             text = offered.start.prompt
             draftWorkRefs = offered.start.worksOn
             // Held to what a session takes, as a label typed here is.
-            draftLabels += SessionLabelPolicy.accepted(offered.start.labels, existing: draftLabels)
             // Kept only if the folder turns out to be a repository (`loadDraftWorktrees`).
             if let choice = offered.start.worktreeChoice { model.chooseWorktree(choice) }
             focused = true
@@ -262,8 +257,6 @@ struct PromptBar: View {
         // and unsent, the same as a suggestion taken with Tab.
         .onChange(of: model.offeredStart, initial: true) { takeOfferedStart() }
         .onChange(of: model.draftCwd) { takeOfferedStart() }
-        // A persona is picked on the page's heading (#913); its labels go here.
-        .onChange(of: model.draftPersona) { old, new in switchLabels(fromPersona: old, to: new) }
         // And a quote from a reply (#1553). One modifier for both: the chain is at the
         // type checker's limit. From the start too (#1739): Clean up worktrees offers its
         // words in the same update that makes the folder page, and this bar with it.
@@ -360,14 +353,11 @@ struct PromptBar: View {
         HStack(alignment: agent == nil ? .center : .top, spacing: 12) {
             if let agent {
                 VStack(alignment: .leading, spacing: 8) {
-                    // Where it works, and the way to move it (053), with its labels
-                    // beside it, as a new session has them beside its folder and reach.
+                    // Where it works and the way to move it (053).
                     HStack(alignment: .top, spacing: 12) {
                         if let place = agentPlace(agent) {
                             place
                         }
-                        SessionLabelEditor(agent: agent)
-                            .fixedSize(horizontal: true, vertical: false)
                         // Its lead, said as the runtime is: it changes in the sidebar (#7539).
                         if let lead = model.lead(of: agent) {
                             Text(SessionParents.under(SessionParents.title(lead)))
@@ -397,8 +387,6 @@ struct PromptBar: View {
                 leadChooser
                 reachButton
                 draftCharge
-                labelDraft
-                    .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 8)
 
@@ -1411,9 +1399,9 @@ struct PromptBar: View {
     private var draftCharge: some View {
         VStack(alignment: .leading, spacing: 2) {
             SelectCapsule(name: "Charge to",
-                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text,
+                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: [], prompt: text,
                                                                costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
-                                                                                                         labels: draftLabels))) { dismiss in
+                                                                                                         labels: []))) { dismiss in
                 SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
                     dismiss()
                     // After the popover has closed: a sheet does not open over one closing.
@@ -1439,30 +1427,16 @@ struct PromptBar: View {
         }
     }
 
-    private var labelDraft: some View {
-        LabelTagField(labels: draftLabels.map { SessionLabel(value: $0, owner: .person) },
-                      suggestions: model.draftCwd.map { model.labelSuggestions(in: $0, on: folderHost) } ?? [],
-                      add: { draftLabels += $0 },
-                      remove: { value in draftLabels.removeAll { SessionLabelPolicy.key($0) == SessionLabelPolicy.key(value) } })
-            // Held with the words while they start, so the caret the prompt field gives
-            // up does not fall into it (#650).
-            .disabled(model.isStarting)
-            .task(id: model.draftCwd.map { FolderKey(host: folderHost, folder: $0) }) {
-                if let folder = model.draftCwd { await model.loadLabelVocabulary(in: folder, on: folderHost) }
-            }
-    }
-
     /// Words from voice mode: to this chat, or the start of a new session with this bar's
-    /// labels (#2375). Says which chat took them.
+    /// settings (#2375). Says which chat took the words.
     private func sendSpoken(_ words: String, _ stopping: UUID?) async -> UUID? {
         if let agent {
             if let stopping { await model.stop(stopping) }
             return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
         }
         var started: UUID?
-        guard await model.startDraft(prompt: words, labels: draftLabels, worksOn: draftWorkRefs,
+        guard await model.startDraft(prompt: words, worksOn: draftWorkRefs,
                                      voice: true, started: { started = $0 }) else { return nil }
-        draftLabels = []
         draftWorkRefs = nil
         return started
     }
@@ -1479,7 +1453,6 @@ struct PromptBar: View {
         dictation.stop()
         let outgoing = text
         let going = attachments
-        let labels = draftLabels
         let worksOn = draftWorkRefs
         let starting = agent == nil
         // Read now: once started, this bar is the new agent's.
@@ -1513,10 +1486,9 @@ struct PromptBar: View {
                 // The field was held while it started, and gave up the caret; it
                 // takes it back, started or not, once the page has settled (#650).
                 defer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
-                guard await model.startDraft(prompt: outgoing, attachments: going, labels: labels, worksOn: worksOn) else { return }
+                guard await model.startDraft(prompt: outgoing, attachments: going, worksOn: worksOn) else { return }
                 if text == outgoing { text = "" }
                 attachments = []
-                draftLabels = []
                 draftWorkRefs = nil
                 DraftKeeper.shared.clear(key)
                 return
@@ -1641,16 +1613,6 @@ struct PromptBar: View {
         }
         if model.draftCwd != nil { Task { await model.loadDraftWorktrees() } }
         if model.draftCwd != nil, model.draftPersonas.isEmpty { Task { await model.loadDraftPersonas() } }
-    }
-
-    // MARK: A kind of session (#760)
-
-    /// The picked persona's labels, beside any already there, in place of the last one's (#2649).
-    private func switchLabels(fromPersona old: String?, to new: String?) {
-        guard isNew else { return }
-        draftLabels = Persona.labels(draftLabels,
-                                     switchingFrom: model.draftPersonas.first { $0.id == old },
-                                     to: model.draftPersonas.first { $0.id == new })
     }
 
     // MARK: Under a lead (#7539)

@@ -235,7 +235,7 @@ struct SectionSearchField: View {
     @FocusState private var focused: Bool
 
     private var prompt: String {
-        placeholder ?? (section == .sessions ? SessionSearchWords.prompt : SectionSearch.prompt(section))
+        placeholder ?? (section == .sessions ? "Search" : SectionSearch.prompt(section))
     }
 
     var body: some View {

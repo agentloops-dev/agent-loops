@@ -27,15 +27,13 @@ struct StartAgentView: View {
     @State private var selection: TextSelection?
     /// Said instead of typed, as in the chat's bar (#2300).
     @State private var dictation = Dictation()
-    @State private var draftLabels: [String] = []
     @State private var draftWorkRefs: [SessionRefInput]?
     /// The live pick (#4559, #4721): always on for a new page, until a segment is picked by
     /// hand, and the pick it made from the prompt.
     @State private var personaAuto = true
     @State private var autoPick: Persona.AutoPick?
-    /// More is open (#4556); `moreAtLabels` opens it at Labels, from a label's tag.
+    /// More is open (#4556).
     @State private var showingMore = false
-    @State private var moreAtLabels = false
     /// Why something picked could not be attached, or that a kept picture was too big
     /// to keep and needs picking again.
     @State private var attachNote: String?
@@ -176,7 +174,7 @@ struct StartAgentView: View {
                              draft: $model.keptStartFolders)
         }
         .sheet(isPresented: $showingMore) {
-            MoreSheet(folder: folder, labels: $draftLabels, atLabels: moreAtLabels)
+            MoreSheet()
                 .environment(model)
         }
     }
@@ -223,13 +221,9 @@ struct StartAgentView: View {
         }
     }
 
-    /// Every setting the persona names, and its labels beside any already there, in place
-    /// of the last one's (#2649).
     /// A pick by hand sticks for this page (#4559): typing no longer moves it.
     private func pickPersona(_ persona: Persona?, auto: Bool = false) {
         if !auto { personaAuto = false }
-        let last = model.startPersonas.first { $0.id == model.startPersona }
-        draftLabels = Persona.labels(draftLabels, switchingFrom: last, to: persona)
         Task { await model.choosePersona(persona) }
     }
 
@@ -241,18 +235,11 @@ struct StartAgentView: View {
         if pick?.persona.id != model.startPersona { pickPersona(pick?.persona, auto: true) }
     }
 
-    /// What a view filled the page with (#834): its prompt in the field, unsent, and its
-    /// labels beside any already there. Its worktree is the model's to choose.
+    /// Fill the draft with the prompt and work refs from the view (#834).
     private func takeOffer() {
         guard let start = model.takeOfferedStart(in: key) else { return }
-        fill(prompt: start.prompt, labels: start.labels, worksOn: start.worksOn)
-    }
-
-    private func fill(prompt: String, labels: [String], worksOn: [SessionRefInput]?) {
-        text = prompt
-        draftWorkRefs = worksOn
-        // Held to what a session takes, as a label typed here is.
-        draftLabels += SessionLabelPolicy.accepted(labels, existing: draftLabels)
+        text = start.prompt
+        draftWorkRefs = start.worksOn
         focused = true
     }
 
@@ -375,22 +362,21 @@ struct StartAgentView: View {
     }
 
     private var costCentre: String? {
-        model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: draftLabels)
+        model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: [])
     }
 
     private var choices: some View {
-        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels,
+        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: [],
                                                   prompt: text, costCentre: costCentre)
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
         let reach = folders.isEmpty ? "This folder" : ReachWords.pillTitle(folders: folders.count, servers: 0)
-        return ChoiceChips(labels: draftLabels, charge: title, reach: reach, pickCharge: {
+        return ChoiceChips(charge: title, reach: reach, pickCharge: {
             focused = false
             pickingCharge = true
         }, pickReach: {
             focused = false
             showingReach = true
-        }) { atLabels in
-            moreAtLabels = atLabels
+        }) {
             showingMore = true
         }
         .disabled(model.isStarting || hostOff)
@@ -429,7 +415,7 @@ struct StartAgentView: View {
         let words = text
         let attached = attachments
         Task {
-            _ = await model.startAgent(prompt: words, attachments: attached, labels: draftLabels,
+            _ = await model.startAgent(prompt: words, attachments: attached,
                                        worksOn: draftWorkRefs, in: key, page: page)
         }
     }
@@ -445,7 +431,7 @@ struct StartAgentView: View {
     /// say which it is, so voice mode goes on in its chat (#2375).
     private func sendSpoken(_ words: String, _ stopping: UUID?) async -> UUID? {
         var started: UUID?
-        guard await model.startAgent(prompt: words, labels: draftLabels, worksOn: draftWorkRefs, in: key, page: page, voice: true,
+        guard await model.startAgent(prompt: words, worksOn: draftWorkRefs, in: key, page: page, voice: true,
                                      started: { started = $0 }) else { return nil }
         return started
     }

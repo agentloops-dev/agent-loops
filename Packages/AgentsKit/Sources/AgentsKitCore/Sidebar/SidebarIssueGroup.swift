@@ -25,7 +25,7 @@ public struct SidebarIssueGroup: Identifiable, Equatable, Sendable {
     /// Whether the search names an epic: an issue the hosts said has sub-issues.
     @MainActor
     public static func isOn(query: String, in work: AgentsModel) -> Bool {
-        work.finds(for: query).issueHeadings.count > 1 && SessionLabelQuery.issue(in: query) != nil
+        work.finds(for: query).issueHeadings.count > 1 && SessionQuery.issue(in: query) != nil
     }
 
     /// The sessions under their issues' headings, the headings with none left out.

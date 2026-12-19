@@ -721,11 +721,6 @@ extension RemoteModel {
             receivedBrowser(notification.method, notification.params, from: .mac)
             return
         }
-        var updated: Agent?
-        if case .agentChanged(let agent)? = update { updated = agent }
-        let previousLabels = updated.flatMap { self.work.agent($0.id)?.labels }
-        var removedFolder: URL?
-        if case .agentRemoved(let removed)? = update { removedFolder = self.work.agent(removed.agentID)?.folderPath }
         // Anything the shared model does not claim is the Mac's own — shells,
         // terminals — and a remote has no business with it.
         if let update {
@@ -737,13 +732,6 @@ extension RemoteModel {
         }
         // Nothing below waits on the network: one slow answer would hold every
         // notification after it (#175). What needs asking is asked beside the loop.
-        if let updated, previousLabels != updated.labels,
-           self.labelVocabularies[updated.folderPath] != nil {
-            self.reloadLabelVocabulary(in: updated.folderPath)
-        }
-        if let removedFolder, self.labelVocabularies[removedFolder] != nil {
-            self.reloadLabelVocabulary(in: removedFolder)
-        }
         if notification.method == DaemonAPI.Notification.moveChanged,
            let change = try? notification.params?.decode(DaemonAPI.MoveNotification.self) {
             moveChanged(change)

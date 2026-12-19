@@ -147,10 +147,10 @@ public final class AgentsModel {
     }
 
     /// The matcher for a search's words, with what the hosts found for them; nil for no words.
-    public func searchMatcher(for words: String) -> SessionLabelQuery? {
+    public func searchMatcher(for words: String) -> SessionQuery? {
         guard !words.isEmpty else { return nil }
         let found = finds(for: words)
-        return SessionLabelQuery(words, said: found.saidLines, found: found.found, onIssue: found.issueSessions)
+        return SessionQuery(words, said: found.saidLines, found: found.found, onIssue: found.issueSessions)
     }
 
     /// Takes in a host's answer to `lineage/sessions` for `words` (#3899, #3900).

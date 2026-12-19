@@ -1,49 +1,6 @@
 import AgentsKitCore
 import SwiftUI
 
-struct RemoteSessionLabels: View {
-    @Environment(RemoteModel.self) private var model
-    let agent: Agent
-    let compact: Bool
-
-    var body: some View {
-        if compact {
-            RemoteCompactLabelRow(labels: agent.labels)
-        } else {
-            // As on the Mac: a comma adds one, Delete takes away the one at the cursor.
-            LabelTagField(labels: agent.labels,
-                          suggestions: model.labelSuggestions(in: agent.folderPath),
-                          add: { values in Task { _ = await model.setLabels(on: agent.id, add: values) } },
-                          remove: { value in Task { _ = await model.setLabels(on: agent.id, remove: [value]) } })
-        }
-    }
-}
-
-struct RemoteCompactLabelRow: View {
-    let labels: [SessionLabel]
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                ForEach(labels.prefix(2), id: \.normalizedValue) { label in
-                    LabelChip(label: label)
-                }
-                if labels.count > 2 { count(labels.count - 2) }
-            }
-            HStack(spacing: 5) {
-                if let first = labels.first { LabelChip(label: first) }
-                if labels.count > 1 { count(labels.count - 1) }
-            }
-        }
-    }
-
-    private func count(_ amount: Int) -> some View {
-        Text("+\(amount)")
-            .appText(.fine)
-            .accessibilityLabel("\(amount) more labels")
-    }
-}
-
 /// One agent, as a card you can go into.
 ///
 /// The whole card is the control, which is why it is a paper row rather than a
@@ -168,9 +125,6 @@ struct AgentCard: View {
                             .foregroundStyle(Paper.secondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !agent.labels.isEmpty {
-                        RemoteSessionLabels(agent: agent, compact: true)
                     }
                     if let running = BackgroundWords.mark(agent.background) {
                         Label(running, icon: "apple.terminal")

@@ -2,7 +2,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : true,
       "text" : ""
     },
@@ -59,7 +58,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : true,
       "text" : "login"
     },
@@ -116,7 +114,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : true,
       "text" : "LOGINS"
     },
@@ -173,9 +170,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "bug",
-      "matches" : true,
-      "text" : ""
+      "matches" : false,
+      "text" : "label:bug"
     },
     "input" : {
       "agent" : {
@@ -230,9 +226,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "BUG",
-      "matches" : true,
-      "text" : "login"
+      "matches" : false,
+      "text" : "label:BUG login"
     },
     "input" : {
       "agent" : {
@@ -287,9 +282,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "web ui",
-      "matches" : true,
-      "text" : ""
+      "matches" : false,
+      "text" : "label:\"web ui\""
     },
     "input" : {
       "agent" : {
@@ -344,9 +338,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "web",
       "matches" : false,
-      "text" : ""
+      "text" : "label:web"
     },
     "input" : {
       "agent" : {
@@ -401,9 +394,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "",
       "matches" : false,
-      "text" : ""
+      "text" : "label:"
     },
     "input" : {
       "agent" : {
@@ -458,7 +450,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : false,
       "text" : "nothing here"
     },
@@ -515,9 +506,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "bug",
       "matches" : false,
-      "text" : "nothing"
+      "text" : "label:bug nothing"
     },
     "input" : {
       "agent" : {
@@ -572,8 +562,7 @@
   {
     "expected" : {
       "issue" : 12,
-      "label" : null,
-      "matches" : true,
+      "matches" : false,
       "text" : ""
     },
     "input" : {
@@ -629,8 +618,7 @@
   {
     "expected" : {
       "issue" : 12,
-      "label" : null,
-      "matches" : true,
+      "matches" : false,
       "text" : ""
     },
     "input" : {
@@ -686,8 +674,7 @@
   {
     "expected" : {
       "issue" : 12,
-      "label" : null,
-      "matches" : true,
+      "matches" : false,
       "text" : "login"
     },
     "input" : {
@@ -743,7 +730,6 @@
   {
     "expected" : {
       "issue" : 1,
-      "label" : null,
       "matches" : false,
       "text" : ""
     },
@@ -800,7 +786,6 @@
   {
     "expected" : {
       "issue" : 12,
-      "label" : null,
       "matches" : false,
       "text" : "nothing"
     },
@@ -857,7 +842,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : false,
       "text" : "P#12"
     },
@@ -914,7 +898,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : false,
       "text" : "a#12"
     },
@@ -971,7 +954,6 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : null,
       "matches" : false,
       "text" : "#12a"
     },
@@ -1028,9 +1010,8 @@
   {
     "expected" : {
       "issue" : null,
-      "label" : "#12",
-      "matches" : true,
-      "text" : ""
+      "matches" : false,
+      "text" : "label:#12"
     },
     "input" : {
       "agent" : {
@@ -1085,9 +1066,8 @@
   {
     "expected" : {
       "issue" : 12,
-      "label" : "bug",
-      "matches" : true,
-      "text" : ""
+      "matches" : false,
+      "text" : "label:bug"
     },
     "input" : {
       "agent" : {
@@ -1142,7 +1122,6 @@
   {
     "expected" : {
       "issue" : 3465,
-      "label" : null,
       "matches" : true,
       "text" : ""
     },
@@ -1180,7 +1159,6 @@
   {
     "expected" : {
       "issue" : 346,
-      "label" : null,
       "matches" : false,
       "text" : ""
     },
@@ -1218,7 +1196,6 @@
   {
     "expected" : {
       "issue" : 9,
-      "label" : null,
       "matches" : true,
       "text" : ""
     },
@@ -1256,7 +1233,6 @@
   {
     "expected" : {
       "issue" : 9,
-      "label" : null,
       "matches" : false,
       "text" : ""
     },
