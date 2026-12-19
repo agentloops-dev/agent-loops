@@ -157,9 +157,9 @@ func said(err error) error {
 	case "missing_scope":
 		return fmt.Errorf("slack: the app is missing the scope %s; add it under OAuth & Permissions and reinstall the app", e.Detail)
 	case "channel_not_found":
-		return fmt.Errorf("slack: no such channel, or the bot cannot see it: list_conversations lists the ones it is in")
+		return errors.New("slack: no such channel, or the bot cannot see it: list_conversations lists the ones it is in")
 	case "not_in_channel":
-		return fmt.Errorf("slack: the bot is not in that channel: invite it with /invite @<the app>")
+		return errors.New("slack: the bot is not in that channel: invite it with /invite @<the app>")
 	case "thread_not_found", "message_not_found":
 		return fmt.Errorf("slack: no such message in that channel (%s)", e.Code)
 	}
