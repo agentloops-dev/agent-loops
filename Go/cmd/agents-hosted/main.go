@@ -125,7 +125,7 @@ func serve() error {
 		return err
 	}
 	defer service.Stop()
-	return listen(ctx, service, cfg, logf)
+	return listen(ctx, service, &cfg, logf)
 }
 
 // hostedConfig is the service's configuration, from the environment.
@@ -196,7 +196,7 @@ func hostedLimits(cfg *hosted.Config, where string) error {
 }
 
 // listen serves the service, and its metrics on a port of their own, until ctx ends.
-func listen(ctx context.Context, service *hosted.Service, cfg hosted.Config, logf func(string)) error {
+func listen(ctx context.Context, service *hosted.Service, cfg *hosted.Config, logf func(string)) error {
 	port := os.Getenv("AGENTS_HOSTED_PORT")
 	if port == "" {
 		port = "8795"
