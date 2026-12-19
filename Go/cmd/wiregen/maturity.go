@@ -121,7 +121,7 @@ export const earlyFeatures: readonly EarlyFeatureInfo[] = [
 		clients := ""
 		if len(e.Clients) > 0 {
 			q, _ := json.Marshal(e.Clients)
-			clients = fmt.Sprintf(", clients: %s", strings.ReplaceAll(string(q), ",", ", "))
+			clients = ", clients: " + strings.ReplaceAll(string(q), ",", ", ")
 		}
 		fmt.Fprintf(&b, "  { capability: %q, level: %q, title: %q, issue: %d%s },\n", e.Capability, e.Level, e.Title, e.Issue, clients)
 	}
