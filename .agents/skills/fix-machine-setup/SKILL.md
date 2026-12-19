@@ -1,18 +1,18 @@
 ---
 name: fix-machine-setup
-description: Fix a machine whose set-up failed (#8711) - read the failed step and its error, fix a cause an agent can fix (a full disk, a step that broke for a passing reason), run the step again once with retry_machine_setup, wait for machine.ready or machine.setup_failed, and when it fails again or the cause needs a person (a sign-in, the person's set-up script, a join that did not happen), call need_user_help and end. Never a third try. Use when the Fix machine set-up workflow runs on machine.setup_failed, or when Alex asks to fix a machine's set-up.
+description: Fix a machine whose set-up failed or is stuck (#8711, #9026) - read the failed or stuck step and its error, fix a cause an agent can fix (a full disk, a step that broke for a passing reason), run the step again once with retry_machine_setup, wait for machine.ready or machine.setup_failed, and when it fails again or the cause needs a person (a sign-in, the person's set-up script, a join that did not happen), call need_user_help and end. Never a third try. Use when the Fix machine set-up workflow runs on machine.setup_failed or machine.stuck, or when Alex asks to fix a machine's set-up.
 ---
 
 # Fix machine set-up
 
 This is the method of the Fix machine set-up workflow
 (`.agents/workflows/fix-machine-setup.md`). The workflow starts it on `machine.setup_failed`
-([Events](../../../docs/reference/events.md#machine-lifecycle)). A person or an agent can
+or `machine.stuck` ([Events](../../../docs/reference/events.md#machine-lifecycle)). A person or an agent can
 also follow it by hand.
 
 ## Rules for the whole run
 
-- **One retry per failure, never a third try.** You run a failed step again at most once.
+- **One retry per failure, never a third try.** You run a failed or stuck step again at most once.
   When that try fails too, you ask for help. One bad image or one wrong script must not loop
   and spend tokens (Decided in #8711).
 - **Change nothing on the person's account.** Never `make_machine`, `delete_machine` or
@@ -34,7 +34,9 @@ by hand), start from `list_machines`.
 
 Run `list_machines`. A machine whose set-up has a failed step says
 `set-up failed at <step>: <error>`; one that already waits for a retry says
-`set-up trying <step> again`. Make a list of every machine with a failed step: the
+`set-up trying <step> again`; one with a stuck step says
+`set-up stuck at <step> (<reason> since <time>): <detail>`. Make a list of every machine with a
+failed or stuck step: the
 workflow's cooldown holds the failures of other machines, so this run is for all of them.
 A machine that is ready, or that already tries again, is not on the list.
 
@@ -67,6 +69,34 @@ Read the step and its error. The step ids and what fails them:
 temporary failure, `429`, `502`, `503`, `504`, or that a lock is held. When the error is none
 of these, or you cannot tell, do not guess: ask for help (step 5).
 
+A **stuck** step (`machine.stuck`, or `set-up stuck at` in `list_machines`) has no error.
+Go to step 2a for it.
+
+## 2a. A stuck step: why it does not move
+
+`machine.stuck` says `step`, `state`, `reason`, `since` and `detail` (#9026). A stuck step is
+not a failure: a later report can still move it on. Find why it does not move before you do
+anything:
+
+- **On the machine** (only with an address in `list_machines`; read only), look at the host's
+  log and its set-up state:
+
+  ```sh
+  ssh <user>@<address> 'tail -n 200 "${XDG_STATE_HOME:-$HOME/.local/state}/agents/logs/daemon.log"; find "$HOME" -maxdepth 3 -name setup-state.json -exec cat {} +; df -h / "$HOME"'
+  ```
+
+  `daemon.log` is the host's log; `setup-state.json`, in the Agents root, holds the set-up's
+  checkpoint and the reports it has not sent yet. When the log shows the step still works (a download that
+  moves, a clone that goes on), leave it: say so in the report (step 6) and do not retry.
+- **By reason:**
+
+  | `reason` | What it means | What you do |
+  | --- | --- | --- |
+  | `silent` | A running step said nothing for 30 minutes: its installer may hang, or it did not go on after a restart. | Disk full: step 3, then step 4. A hang or a passing error in the log: step 4. Otherwise step 5. |
+  | `slower` | A running step is past 3 times its usual time. | When the log shows it still moves, leave it. Disk full: step 3. A hang or a passing error: step 4. Otherwise step 5. |
+  | `needs-you` | The step waits for the person, such as `signIn` ("Waiting for you: Claude, Codex, Grok") or `compare`. | You cannot do it for them. Check that the person can see the step's card on the machine's set-up (#9006), then go to step 5 and tell them, in the words of `detail`, what to do. Do not retry. |
+  | `waiting` | The steps before it are done, and it did not start: no retry is due or queued. | Step 4 once (`retry_machine_setup` with the step). When it refuses, step 5. |
+
 ## 3. Disk full: free space on the machine
 
 Only when the machine has an address in `list_machines`. Connect with the Dragon Rider key
@@ -95,7 +125,7 @@ retry_machine_setup(host: <machine>, step: <step>, description: "…")
 Then check the result on that machine. Use the machine name from `list_machines`:
 
 ```text
-wait_for_event(events: ["machine.ready", "machine.setup_failed"],
+wait_for_event(events: ["machine.ready", "machine.setup_failed", "machine.stuck"],
                where: {"machine": "<machine>"}, check_machine_setup: true,
                until_minutes: 60)
 ```
@@ -107,6 +137,7 @@ arrived while the wait needed permission.
   or step 6.
 - Current state is failed, or `machine.setup_failed` arrives: go to step 5 once.
   Use the reported step and error. Do not retry.
+- `machine.stuck` arrives for the same step again: go to step 5 once. Do not retry.
 - No event in 60 minutes: call the same wait once more. It checks the state again
   before it waits. If it times out again, check `list_machines` and report the
   current state. Ask for help only if set-up failed.
