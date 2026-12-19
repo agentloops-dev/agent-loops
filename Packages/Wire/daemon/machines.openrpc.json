@@ -433,27 +433,6 @@
       }
     },
     {
-      "name": "machine/map",
-      "x-capability": "machines-map.local/1",
-      "description": "Read this machine\u2019s live map on an authorized direct local connection.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": false,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineMapQuery"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/MachineMapPage"
-        }
-      }
-    },
-    {
       "name": "machine/usage",
       "x-capability": "machine.usage/1",
       "description": "A machine's page (#3626): its CPU and memory now, and every disk its agents write to with its level. Asked while the page is open; nothing is kept between asks but the machine's last CPU time.",

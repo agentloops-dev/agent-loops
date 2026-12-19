@@ -191,8 +191,6 @@ public enum Capability {
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
-    public static let machinesMapLocal1 = "machines-map.local/1"
-    public static let machinesMap1 = "machines-map/1"
     public static let machinesAll1 = "machines.all/1"
     public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
@@ -573,7 +571,6 @@ public enum Capability {
         "mac/open": "mac/1",
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
-        "machine/map": "machines-map.local/1",
         "machine/usage": "machine.usage/1",
         "mailbox/carry": "mailbox/1",
         "marketplaces/add": "marketplaces/1",
@@ -968,7 +965,6 @@ public enum Capability {
         "machine/lockJoin": "host.lock/2",
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
-        "machine/mapReport": "machines-map/1",
         "machine/offerSecret": "machine.agent-secrets/1",
         "machine/orgRouteCheck": "host.org-routes/2",
         "machine/orgRoutesAgain": "host.org-routes/2",
@@ -1020,7 +1016,6 @@ public enum Capability {
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",
-        "machines/map": "machines-map/1",
         "machines/previewStart": "auto-machine/1",
         "machines/projectFolders": "sessions.project/1",
         "machines/projectSessions": "sessions.project/1",

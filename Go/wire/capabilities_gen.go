@@ -190,8 +190,6 @@ const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
-const CapMachinesMapLocal1 = "machines-map.local/1"
-const CapMachinesMap1 = "machines-map/1"
 const CapMachinesAll1 = "machines.all/1"
 const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
@@ -572,7 +570,6 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/open", "mac/1"},
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
-	{"machine/map", "machines-map.local/1"},
 	{"machine/usage", "machine.usage/1"},
 	{"mailbox/carry", "mailbox/1"},
 	{"marketplaces/add", "marketplaces/1"},
@@ -1029,7 +1026,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoin", "host.lock/2"},
 	{"machine/lockJoinReveal", "host.lock/2"},
 	{"machine/machines", "machine/1"},
-	{"machine/mapReport", "machines-map/1"},
 	{"machine/offerSecret", "machine.agent-secrets/1"},
 	{"machine/orgRouteCheck", "host.org-routes/2"},
 	{"machine/orgRoutesAgain", "host.org-routes/2"},
@@ -1081,7 +1077,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},
-	{"machines/map", "machines-map/1"},
 	{"machines/previewStart", "auto-machine/1"},
 	{"machines/projectFolders", "sessions.project/1"},
 	{"machines/projectSessions", "sessions.project/1"},
