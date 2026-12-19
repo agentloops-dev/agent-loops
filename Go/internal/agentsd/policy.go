@@ -1826,7 +1826,8 @@ func (d *Daemon) effectiveForClient(folder string) wire.EffectivePolicy {
 	if folder != "" {
 		above = append(above, policylayers.Layer{Ref: youLayerRef(), Rules: d.yourPolicyRules()})
 	}
-	eff := policylayers.WithCaps(d.effective(folder), above)
+	resolved := d.effective(folder)
+	eff := policylayers.WithCaps(&resolved, above)
 	if folder == "" {
 		eff.FoldersWithRules = d.foldersWithRules()
 	}

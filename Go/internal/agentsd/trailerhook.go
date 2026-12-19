@@ -266,7 +266,8 @@ func (d *Daemon) serveTrailers(w http.ResponseWriter, r *http.Request) {
 	}
 	answer := trailersAnswer{Lines: block.Lines, Off: []string{}}
 	if a := d.Store.Agent(agent); a != nil {
-		on := policylayers.TrailersOn(d.effective(folderPath(a)))
+		eff := d.effective(folderPath(a))
+		on := policylayers.TrailersOn(&eff)
 		for _, t := range policylayers.Trailers {
 			if !on[t.Key] {
 				answer.Off = append(answer.Off, t.Key)

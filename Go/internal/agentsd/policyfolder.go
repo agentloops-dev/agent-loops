@@ -75,7 +75,7 @@ func (d *Daemon) checkFolderPolicyGuarded(folder string) {
 			approved, _ = policylayers.Validate(s.ApprovedContent)
 		}
 		next, err := policylayers.Validate(data)
-		if err == nil && len(data) <= guardedMostBytes && !policylayers.Looser(approved, next) {
+		if err == nil && len(data) <= guardedMostBytes && !policylayers.Looser(&approved, &next) {
 			s.ApprovedDigest, s.ApprovedContent, s.Pending = digest, data, nil
 			tightened, moved = true, true
 		} else {
@@ -115,7 +115,7 @@ func folderPolicyChange(folder string, approvedContent []byte) *wire.GuardedChan
 				Words: "This is not a valid policy, so the last approved rules apply: " + err.Error()}
 		}
 	}
-	looser := policylayers.LooserRules(approved, next)
+	looser := policylayers.LooserRules(&approved, &next)
 	was := policylayers.Resolve([]policylayers.Layer{{Ref: folderLayerRef(folder), Rules: approved}})
 	is := policylayers.Resolve([]policylayers.Layer{{Ref: folderLayerRef(folder), Rules: next}})
 	words := make([]string, 0, len(looser))

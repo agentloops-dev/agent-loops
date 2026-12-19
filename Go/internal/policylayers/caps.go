@@ -7,25 +7,26 @@ import "github.com/agentloops-dev/agent-loops/Go/wire"
 // the layers above it, and the line that names the layer deciding it, such as "Acme: at
 // most Approve for me". A client dims what is looser than the cap (FR-019); the machine
 // still decides (research R12). above is the layers over the edited one, top down.
-func WithCaps(eff wire.EffectivePolicy, above []Layer) wire.EffectivePolicy {
+func WithCaps(eff *wire.EffectivePolicy, above []Layer) wire.EffectivePolicy {
+	out := *eff
 	if len(above) == 0 {
-		return eff
+		return out
 	}
 	capped := Resolve(above)
-	for i := range eff.Rules {
+	for i := range out.Rules {
 		for _, c := range capped.Rules {
-			if c.Rule != eff.Rules[i].Rule || c.Decides == nil {
+			if c.Rule != out.Rules[i].Rule || c.Decides == nil {
 				continue
 			}
 			if t, ok := trailerForRule(c.Rule); ok && !trailerCapBinds(t, c.Words) {
 				continue
 			}
 			line := CapLine(c.Rule, *c.Decides, c.Words)
-			eff.Rules[i].Cap = c.Value
-			eff.Rules[i].CapLine = &line
+			out.Rules[i].Cap = c.Value
+			out.Rules[i].CapLine = &line
 		}
 	}
-	return eff
+	return out
 }
 
 // CapLine is a capped row's line in the clients' words (contracts/policy-layers-api.md,
@@ -47,7 +48,7 @@ func LayerName(layer wire.PolicyLayerRef) string {
 }
 
 func capPhrase(rule wire.PolicyRuleName, words string) string {
-	switch rule {
+	switch rule { //nolint:exhaustive // every other rule is a cap: "at most"
 	case wire.PolicyRuleNameRuntimes, wire.PolicyRuleNameMarketplacesAllowed, wire.PolicyRuleNameEnvironment:
 		return "only " + words
 	case wire.PolicyRuleNameArchiveMyChats, wire.PolicyRuleNameMarketplacesCustomServers, wire.PolicyRuleNameConnectorTools:
