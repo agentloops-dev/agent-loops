@@ -247,8 +247,8 @@ func (s *Records) RecordBlocker(ctx context.Context, id, path string, now time.T
 }
 
 // RecoverBlocker stores a successful retry on the fixed build for the same path.
-func (s *Records) RecoverBlocker(ctx context.Context, id, path string, completion Completion, now time.Time) (*Record, error) {
-	if !validReference(path) || !completion.Completed || !completion.Eligible || completion.BackgroundRefresh || !completion.Success || !validActor(completion.Actor) || !validReference(completion.ActorRef) || !validReference(completion.ID) || !validReference(completion.Build) {
+func (s *Records) RecoverBlocker(ctx context.Context, id, path string, completion *Completion, now time.Time) (*Record, error) {
+	if completion == nil || !validReference(path) || !completion.Completed || !completion.Eligible || completion.BackgroundRefresh || !completion.Success || !validActor(completion.Actor) || !validReference(completion.ActorRef) || !validReference(completion.ID) || !validReference(completion.Build) {
 		return nil, ErrInvalid
 	}
 	return s.update(ctx, id, "", now, func(r *Record) error {
@@ -267,7 +267,7 @@ func (s *Records) RecoverBlocker(ctx context.Context, id, path string, completio
 // RatingFor evaluates fixed gate evidence in order. An untouched record is
 // unmeasured; a measured record with missing evidence stays pending. A blocker
 // always suspends the rating until its recovery evidence is recorded.
-func RatingFor(r Record) string {
+func RatingFor(r *Record) string {
 	if !hasMeasurement(r) {
 		return "unmeasured"
 	}
@@ -302,7 +302,7 @@ func RatingFor(r Record) string {
 // hasMeasurement keeps an untouched record distinct from a measured feature
 // with zero successful or failed outcomes. Evidence also makes a record measured
 // when it came from an older writer that did not set StartedAt.
-func hasMeasurement(r Record) bool {
+func hasMeasurement(r *Record) bool {
 	if !r.StartedAt.IsZero() || r.Successes > 0 || r.Failures > 0 || r.Blocked ||
 		r.Agent.Source != "" || r.Agent.Build != "" || !r.Agent.Date.IsZero() ||
 		r.Blocker.Path != "" || r.Blocker.FixedBuild != "" || r.Blocker.RecoveryCompletion != "" ||
@@ -340,7 +340,7 @@ func (s *Records) room(ctx context.Context) error {
 }
 
 // encode is a record as it is stored, refused over MaxBytes.
-func encode(r Record) ([]byte, error) {
+func encode(r *Record) ([]byte, error) {
 	data, err := json.Marshal(r)
 	if err == nil && len(data) > MaxBytes {
 		err = ErrTooLarge
@@ -384,12 +384,12 @@ func (s *Records) update(ctx context.Context, id, completionID string, now time.
 		if err := change(&r); err != nil {
 			return nil, err
 		}
-		r.Rating = RatingFor(r)
+		r.Rating = RatingFor(&r)
 		if completionID != "" {
 			r.CompletionID = completionID
 		}
 		r.UpdatedAt = now.UTC()
-		data, err := encode(r)
+		data, err := encode(&r)
 		if err != nil {
 			return nil, err
 		}
@@ -404,8 +404,8 @@ func (s *Records) update(ctx context.Context, id, completionID string, now time.
 
 // Complete applies one eligible source completion to its feature aggregate.
 // Background refreshes and operations that are not complete cannot count.
-func (s *Records) Complete(ctx context.Context, id string, completion Completion, now time.Time) (*Record, error) {
-	if !completion.Completed || !completion.Eligible || completion.BackgroundRefresh || completion.ID == "" || !validActor(completion.Actor) || !validReference(completion.Build) {
+func (s *Records) Complete(ctx context.Context, id string, completion *Completion, now time.Time) (*Record, error) {
+	if completion == nil || !completion.Completed || !completion.Eligible || completion.BackgroundRefresh || completion.ID == "" || !validActor(completion.Actor) || !validReference(completion.Build) {
 		return nil, ErrNotCompleted
 	}
 	return s.update(ctx, id, completion.ID, now, func(r *Record) error {
@@ -417,7 +417,7 @@ func (s *Records) Complete(ctx context.Context, id string, completion Completion
 	})
 }
 
-func addCompletionEvidence(r *Record, completion Completion, now time.Time) error {
+func addCompletionEvidence(r *Record, completion *Completion, now time.Time) error {
 	if !completion.Success {
 		return nil
 	}
@@ -432,7 +432,7 @@ func addCompletionEvidence(r *Record, completion Completion, now time.Time) erro
 	return nil
 }
 
-func addAlexEvidence(r *Record, completion Completion, now time.Time) error {
+func addAlexEvidence(r *Record, completion *Completion, now time.Time) error {
 	if !validReference(completion.Session) {
 		return ErrInvalid
 	}
@@ -450,7 +450,7 @@ func addAlexEvidence(r *Record, completion Completion, now time.Time) error {
 	return ErrEvidenceFull
 }
 
-func addOtherEvidence(r *Record, completion Completion, now time.Time) error {
+func addOtherEvidence(r *Record, completion *Completion, now time.Time) error {
 	if !validReference(completion.ActorRef) || !validReference(completion.Session) {
 		return ErrInvalid
 	}
