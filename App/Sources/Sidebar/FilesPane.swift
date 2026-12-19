@@ -277,7 +277,9 @@ struct FilesPane: View {
         case .openOutside(let url):
             // The person's own click, so the Browser pane may go there (FR-035 is about
             // the agent driving it, which this is not); mail and the rest go to their app.
-            if BrowserPolicy.decide(url).isAllowed, ["http", "https"].contains(url.scheme?.lowercased()) {
+            // A server on another machine's session is that machine's (#8881): `openURL` knows.
+            let onItsMachine = LoopbackLink.isLoopback(url) && model.host(ofAgent: agent.id) != .mac
+            if !onItsMachine, BrowserPolicy.decide(url).isAllowed, ["http", "https"].contains(url.scheme?.lowercased()) {
                 state.browserURL = url
                 holders.holder(for: agent.id).load(url)
                 frame.pane = .browser

@@ -13,6 +13,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
 import { editCommand, fitted, keyInput, modifiers, otherHolder, pagePoint, stopped, touchTyped, words } from "../model/machineBrowser";
 import { openAgentLink } from "../model/agentLink";
+import { replace, route } from "../route";
 
 /** A Mac, iPhone or iPad: its shortcuts are ⌘, not Ctrl. */
 const mac = /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
@@ -20,7 +21,11 @@ const mac = /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(naviga
 /** A key event with no name the page can take: the field's input event says what it typed. */
 const unnamed = (e: KeyboardEvent) => e.isComposing || e.key === "Unidentified" || e.keyCode === 229;
 
-export function AgentBrowserPane({ store, host, session }: { store: Store; host: string; session: string }) {
+export function AgentBrowserPane({ store, host, session, address }: {
+  store: Store; host: string; session: string;
+  /** A link to a server on the session's machine (#8881): the browser goes there once. */
+  address?: string | undefined;
+}) {
   const area = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   // A temporary translation of the current JPEG in page pixels.
@@ -192,6 +197,15 @@ export function AgentBrowserPane({ store, host, session }: { store: Store; host:
       problem.value = describe(error);
     }
   };
+
+  // The host takes an address for the watcher's own session, so a link's address goes only after the
+  // watch has answered (#8881), and leaves the tab's address, so a reload does not go there again.
+  useEffect(() => {
+    if (!address || !answered.value) return;
+    void navigate("go", address);
+    const r = route.peek();
+    if (r.address === address) replace({ ...r, address: undefined });
+  }, [address, answered.value]);
 
   const at = (e: MouseEvent): { x: number; y: number } | null => {
     const el = area.current;

@@ -214,6 +214,7 @@ private struct PhoneTerminalView: UIViewRepresentable {
 
     func updateUIView(_ view: TerminalView, context: Context) {
         context.coordinator.client = client
+        context.coordinator.openLink = context.environment.openURL
         Self.paint(view)
         if !isEnabled, view.isFirstResponder { _ = view.resignFirstResponder() }
         (view as? FocusReportingTerminal)?.acceptsTyping = isEnabled
@@ -233,6 +234,9 @@ private struct PhoneTerminalView: UIViewRepresentable {
         var client: ShellClient
         let onSize: (Int, Int) -> Void
         let onFocus: (Bool) -> Void
+        /// The pane's way to open a link: one to a server on the session's machine goes to
+        /// that machine's browser (#8881).
+        var openLink: OpenURLAction?
         private var lastReported: (rows: Int, cols: Int) = (0, 0)
 
         init(client: ShellClient, onSize: @escaping (Int, Int) -> Void, onFocus: @escaping (Bool) -> Void) {
@@ -293,10 +297,11 @@ private struct PhoneTerminalView: UIViewRepresentable {
         }
 
         nonisolated func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
-            // A link in a terminal is the person's to follow, in their own browser.
+            // A link in a terminal is the person's to follow, in their own browser; one to a
+            // server on the session's machine, in that machine's (#8881).
             Task { @MainActor in
                 guard let url = URL(string: link), url.scheme == "http" || url.scheme == "https" else { return }
-                await UIApplication.shared.open(url)
+                if let openLink { openLink(url) } else { await UIApplication.shared.open(url) }
             }
         }
     }

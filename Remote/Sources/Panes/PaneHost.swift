@@ -24,17 +24,27 @@ struct PaneHost<Chat: View>: View {
     }
 
     var body: some View {
-        if sizeClass == .compact {
-            chat.sheet(isPresented: isOpen) {
-                NavigationStack {
-                    PaneView(agent: agent, isColumn: false, isPhoneSheet: true)
+        Group {
+            if sizeClass == .compact {
+                chat.sheet(isPresented: isOpen) {
+                    NavigationStack {
+                        PaneView(agent: agent, isColumn: false, isPhoneSheet: true)
+                    }
+                    .machineLinks(open: openOnMachine)
+                    .paperSheet(.question)
+                    .presentationDragIndicator(.visible)
                 }
-                .paperSheet(.question)
-                .presentationDragIndicator(.visible)
+            } else {
+                padChat
             }
-        } else {
-            padChat
         }
+        // A link in a pane (a page, a file, the terminal) to a server on the session's
+        // machine opens in the Browser pane (#8881); the chat says the same of its own.
+        .machineLinks(open: openOnMachine)
+    }
+
+    private var openOnMachine: (URL) -> Void {
+        { [model, agent] url in model.openOnMachine(url, for: agent.id) }
     }
 
     private var isOpen: Binding<Bool> {
@@ -161,7 +171,8 @@ struct PaneView: View {
 
     private var phoneMore: [Pane] {
         let panes: [Pane] = model.macLacksPanes ? [.exchanged, .background] : Pane.phoneMore
-        return panes.filter { $0 != .page || state.pagePath != nil }
+        // Browser is in the phone's menu only while a link has it open (#8881).
+        return panes.filter { $0 != .page || state.pagePath != nil } + (state.pane == .browser ? [.browser] : [])
     }
 
     private var selected: Pane { state.pane ?? .tasks }

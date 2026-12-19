@@ -767,6 +767,7 @@ struct FolderWindowColumns: View {
                 let inspectorWidth = SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8
                 HStack(spacing: 0) {
                     ChatView()
+                        .sessionMachineLinks(chat.id)
                         .frame(maxWidth: .infinity)
                     // From 1060 pt the chat leaves the inspector its room.
                     if showsInspector, !overChat {
@@ -783,6 +784,7 @@ struct FolderWindowColumns: View {
                     if showsInspector {
                         AboveAppKit {
                             SidebarView(windowWidth: width)
+                                .sessionMachineLinks(chat.id)
                         }
                         .frame(width: inspectorWidth)
                         .background {

@@ -66,6 +66,7 @@ struct TerminalHostView: NSViewRepresentable {
 
     func updateNSView(_ view: TerminalView, context: Context) {
         context.coordinator.client = client
+        context.coordinator.openLink = context.environment.openURL
         if let view = view as? KeyedTerminalView {
             view.newTab = newTab
             view.closeTab = closeTab
@@ -98,6 +99,9 @@ struct TerminalHostView: NSViewRepresentable {
         var client: ShellClient
         let onSize: (Int, Int) -> Void
         weak var view: TerminalView?
+        /// The pane's way to open a link: one to a server on another machine's session goes
+        /// to that machine's browser (#8881).
+        var openLink: OpenURLAction?
         private var lastReported: (rows: Int, cols: Int) = (0, 0)
 
         init(client: ShellClient, onSize: @escaping (Int, Int) -> Void) {
@@ -154,10 +158,11 @@ struct TerminalHostView: NSViewRepresentable {
 
         nonisolated func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
             // A link in a terminal is the user's to follow, and it goes to their real
-            // browser. The pane's browser is for what they type into it (FR-035).
+            // browser. The pane's browser is for what they type into it (FR-035). One to a
+            // server on another machine's session goes to that machine's browser (#8881).
             Task { @MainActor in
                 guard let url = URL(string: link), url.scheme == "http" || url.scheme == "https" else { return }
-                NSWorkspace.shared.open(url)
+                if let openLink { openLink(url) } else { NSWorkspace.shared.open(url) }
             }
         }
 

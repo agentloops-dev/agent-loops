@@ -34,7 +34,7 @@ export function App({ session, store }: { session: Session; store: Store }) {
       const r = route.value;
       if (r.takeOver && r.host && r.session) {
         return <TakeOverPage key={`${r.host}|${r.session}|${r.takeOver}`} store={store} host={r.host} session={r.session}
-          source={r.takeOver} down={state.kind === "down"} />;
+          source={r.takeOver} address={r.address} down={state.kind === "down"} />;
       }
       return <>
         <Columns session={session} store={store} />

@@ -13,8 +13,8 @@ import { AgentBrowserPane } from "./AgentBrowserPane";
 import { SimulatorPane } from "./SimulatorPane";
 import { useWaitingCards } from "./Cards";
 
-export function TakeOverPage({ store, host, session, source, down }: {
-  store: Store; host: string; session: string; source: TakeOver; down: boolean;
+export function TakeOverPage({ store, host, session, source, address, down }: {
+  store: Store; host: string; session: string; source: TakeOver; address?: string | undefined; down: boolean;
 }) {
   const agent = store.agent(host, session);
   const kind = source === "browser" ? tileBrowser : tileSimulator;
@@ -26,7 +26,7 @@ export function TakeOverPage({ store, host, session, source, down }: {
       </header>
       {source === "browser"
         ? (store.has(host, Capability.browser1)
-          ? <BrowserTakeOver store={store} host={host} session={session} down={down} />
+          ? <BrowserTakeOver store={store} host={host} session={session} address={address} down={down} />
           : <p class="hint take-over-page">{hostNeedsUpdate}</p>)
         : <div class="take-over-page">
           {store.has(host, Capability.simulators1)
@@ -38,7 +38,9 @@ export function TakeOverPage({ store, host, session, source, down }: {
 }
 
 /** The agent browser, with the session's hand-off above it: the page is open, so no Open the page. */
-function BrowserTakeOver({ store, host, session, down }: { store: Store; host: string; session: string; down: boolean }) {
+function BrowserTakeOver({ store, host, session, address, down }: {
+  store: Store; host: string; session: string; address?: string | undefined; down: boolean;
+}) {
   const handOffs = useWaitingCards({ store, host, session, down, handOffsOnly: true });
   return (
     <>
@@ -48,7 +50,7 @@ function BrowserTakeOver({ store, host, session, down }: { store: Store; host: s
         </div>
       )}
       <div class="take-over-page">
-        <AgentBrowserPane key={session} store={store} host={host} session={session} />
+        <AgentBrowserPane key={session} store={store} host={host} session={session} address={address} />
       </div>
     </>
   );

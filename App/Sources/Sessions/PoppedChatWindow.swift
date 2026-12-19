@@ -28,6 +28,7 @@ struct PoppedChatWindow: View {
             if let chat, agent != nil {
                 VStack(spacing: 0) {
                     ChatView()
+                        .sessionMachineLinks(chat.id)
                 }
                 .environment(\.poppedChat, chat)
                 .environment(\.windowHasInspector, false)
