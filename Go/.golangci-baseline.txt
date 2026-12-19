@@ -1335,7 +1335,6 @@ Go/internal/controlsetup/page_test.go: net/http.Get must not be called. use net/
 Go/internal/controlsetup/receive.go: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
 Go/internal/controlsetup/receive.go: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
 Go/internal/emailmcp/fake_test.go: net.Listen must not be called. use (*net.ListenConfig).Listen (noctx)
-Go/internal/emailmcp/walk/main.go: exitAfterDefer: log.Fatal will exit, and `defer c.Close()` will not run (gocritic)
 Go/internal/emailmcp/walk/main.go: net.Listen must not be called. use (*net.ListenConfig).Listen (noctx)
 Go/internal/execfile/execfile_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/execfile/execfile_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
