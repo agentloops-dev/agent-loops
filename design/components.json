@@ -78,7 +78,7 @@
       "need": "A question or an approval.",
       "states": ["waiting", "answered", "inert"],
       "tier": "core",
-      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."},
+      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). In Mac project Sessions with `dot-rows`, Needs you uses a `PaperRow` with the title and a yellow dot on the right. The row opens the card, and its context menu has the actions. Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."},
       "web": {"symbol": "Ask", "file": "Web/src/views/Ask.tsx", "note": "See the question and approval cards in `Cards.tsx`."}
     },
     {
