@@ -74,25 +74,33 @@ func main() {
 	select {}
 }
 
+// deliver puts one message into a folder, and stops the program when it cannot.
 func deliver(address, folder, from, subject, body string) {
+	if err := appendMessage(address, folder, from, subject, body); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// appendMessage returns its error, and does not stop the program, so that its connection closes
+// before deliver stops the program.
+func appendMessage(address, folder, from, subject, body string) error {
 	c, err := imapclient.DialInsecure(address, nil)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer c.Close()
 	if err := c.Login(user, password).Wait(); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	raw := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-Id: <%d@walk.example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n",
 		from, user, subject, time.Now().Format(time.RFC1123Z), time.Now().UnixNano(), body)
 	cmd := c.Append(folder, int64(len(raw)), nil)
 	if _, err := cmd.Write([]byte(raw)); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	if err := cmd.Close(); err != nil {
-		log.Fatal(err)
+		return err
 	}
-	if _, err := cmd.Wait(); err != nil {
-		log.Fatal(err)
-	}
+	_, err = cmd.Wait()
+	return err
 }
