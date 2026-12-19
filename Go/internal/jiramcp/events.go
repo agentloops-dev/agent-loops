@@ -93,7 +93,7 @@ var events = func() []event {
 			"An issue moved to a status of the category done (Done, Closed, Won't do…) from one that is not, read from the issue's history: moving it back and closing it again is a new event. A move from one done status to another is not.",
 			"Only issues with this label.", map[string]any{"status": str, "by": str, "closedAt": str}, "Only issues closed by"},
 	}
-	out := make([]event, len(kinds))
+	out := make([]event, len(kinds), len(kinds)+1)
 	for i, k := range kinds {
 		label := property{Name: "label", Kind: "string", Description: k.label}
 		input := schema{projectProperty, label, issueProperty, anyoneProperty}
@@ -181,7 +181,7 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	}
 	now := s.now()
 	return polls.Poll(e.Name, p, func() string { return mcpevents.TimeString(now) }, func(since string) ([]mcpevents.Candidate, mcpevents.Listed, error) {
-		found, truncated, err := s.candidates(ctx, e, a, since)
+		found, truncated, err := s.candidates(ctx, &e, a, since)
 		list := make([]mcpevents.Candidate, len(found))
 		for i, c := range found {
 			list[i] = mcpevents.Candidate{EventID: c.eventID, Time: c.time, Data: mcpevents.Data(c.data), Subject: c.subject, Key: c.key}
@@ -191,13 +191,14 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 }
 
 // candidates finds what e may raise at or after since, filtered by a.
-func (s *Events) candidates(ctx context.Context, e event, a args, since string) ([]candidate, bool, error) {
+func (s *Events) candidates(ctx context.Context, e *event, a args, since string) ([]candidate, bool, error) {
 	items, truncated, err := s.Jira.Activity(ctx, e.kind, a.project, since)
 	if err != nil {
 		return nil, false, err
 	}
 	var list []candidate
-	for _, it := range items {
+	for index := range items {
+		it := &items[index]
 		if a.project != "" && !strings.EqualFold(it.Issue.Project, a.project) {
 			continue
 		}
@@ -256,6 +257,7 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: l.Message, Data: map[string]any{"retryAfterMs": l.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check project", l.Message)
+	case Failed: // the generic error below
 	}
 	return &rpcError{Code: -32603, Message: l.Message}
 }

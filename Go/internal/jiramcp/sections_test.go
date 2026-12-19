@@ -26,7 +26,7 @@ func TestAnIssuesSection(t *testing.T) {
 		{"no viewer: not Needs you", Issue{AssigneeID: "u1", Creator: alex}, nil, sectionTeam},
 		{"an app with no id is not the viewer", Issue{Creator: &Person{Name: "app", App: true}}, &Person{Name: "app"}, sectionTeam},
 	} {
-		if got := issueSection(c.issue, c.viewer, nil); got != c.want {
+		if got := issueSection(&c.issue, c.viewer, nil); got != c.want {
 			t.Errorf("%s: %s, want %s", c.what, got, c.want)
 		}
 	}
@@ -51,7 +51,7 @@ func TestTeamIsTheControlPlanesPeopleWhenGiven(t *testing.T) {
 		{"by account id", Issue{Creator: &Person{ID: "557058:kim"}}, sectionTeam},
 		{"by display name, any case", Issue{Creator: &Person{ID: "u4", Name: "Sam Collins"}}, sectionTeam},
 	} {
-		if got := issueSection(c.issue, viewer, people); got != c.want {
+		if got := issueSection(&c.issue, viewer, people); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}

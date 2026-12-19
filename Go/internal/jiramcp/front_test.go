@@ -99,7 +99,7 @@ func TestTheFrontOffersEventsAndTheIssuesView(t *testing.T) {
 	shown := call(4, "tools/call", map[string]any{"name": "show_issues", "arguments": map[string]any{"project": "ENG"}})["result"].(map[string]any)
 	issues := shown["structuredContent"].(map[string]any)["issues"].([]any)
 	equal(t, issues[0].(map[string]any)["key"], "ENG-5", "the listed issue")
-	sections := []any{}
+	sections := make([]any, 0, len(issues))
 	for _, issue := range issues {
 		sections = append(sections, issue.(map[string]any)["section"])
 	}
