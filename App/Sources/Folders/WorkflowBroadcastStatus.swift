@@ -4,9 +4,8 @@ import SwiftUI
 enum WorkflowBroadcastWords {
     static func heading(_ workflow: Workflow) -> String {
         let triggers = workflow.triggers.map(\.summary).joined(separator: ", ")
-        let labels = workflow.to?.labels.formatted(.list(type: .and)) ?? ""
         let when = triggers.isEmpty ? "Run by hand" : triggers
-        return "\(when) · Messages sessions with \(labels)"
+        return "\(when) · Messages \(workflow.to?.recipients ?? "the sessions it matches")"
     }
 
     static func active(_ broadcast: WorkflowBroadcastStatus) -> String {

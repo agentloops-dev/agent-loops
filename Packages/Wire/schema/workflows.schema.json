@@ -4139,17 +4139,10 @@
           "additionalProperties": {
             "type": "string"
           }
-        },
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
-        "options",
-        "labels"
+        "options"
       ],
       "additionalProperties": false
     },
@@ -4175,12 +4168,6 @@
         "hours": {
           "$ref": "#/definitions/WorkflowHours",
           "description": "The hours: to write (#4820): between:, days: and time-zone:. With no between: and no days: it takes hours: out, so the workflow may start at any time. Left out means left alone, as the cooldown is."
-        },
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "whenDone": {
           "type": "string"
@@ -4356,22 +4343,8 @@
     },
     "WorkflowTo": {
       "type": "object",
-      "description": "to: (#6954, the spike #6952): a session matches when it is in the workflow's folder, has every label of labels, none of notLabels, and the runtime and account when they are given.",
+      "description": "to: (#6954, the spike #6952): a session matches when it is in the workflow's folder and has the runtime and account when they are given. Its labels and not-labels were removed with session labels (#9859); a workflow that uses them is refused.",
       "properties": {
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Session labels that the session must have. At least one unless eventCredential is true."
-        },
-        "notLabels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "not-labels: a session with any of them does not match."
-        },
         "runtime": {
           "type": "string",
           "description": "The runtime that ran the session, also when Auto chose it."
@@ -4385,9 +4358,6 @@
           "description": "When true, the event gives the runtime and account of the recipients."
         }
       },
-      "required": [
-        "labels"
-      ],
       "additionalProperties": false
     },
     "WorkflowTrigger": {

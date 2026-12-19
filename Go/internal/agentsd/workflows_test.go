@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -232,6 +233,14 @@ func TestWorkflowsWaitForThePersonsOK(t *testing.T) {
 	b, _ = os.ReadFile(filepath.Join(workflowsFolder(dir), "nightly.md"))
 	if !strings.Contains(string(b), "model: opus\ncooldown: 2h\n---") {
 		t.Fatalf("%s", b)
+	}
+	// A client from before #9859 that sends a workflow's labels is told they were removed.
+	for _, old := range []map[string]any{{"labels": []string{"review"}}, {"settings": map[string]any{"options": map[string]any{}, "labels": []string{"review"}}}} {
+		r := map[string]any{"folder": folder, "workflowID": "nightly", "settings": map[string]any{"options": map[string]any{}}}
+		maps.Copy(r, old)
+		if e := c.callError(t, 8, "workflows/settings", r); !strings.HasPrefix(e.Message, "A workflow's labels were removed") {
+			t.Fatal(e.Message)
+		}
 	}
 	c.call(t, 9, "workflows/delete", map[string]any{"folder": folder, "workflowID": "added"})
 	list = nil

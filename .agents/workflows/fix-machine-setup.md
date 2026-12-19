@@ -5,7 +5,6 @@ on:
   - machine.stuck
 agent: new
 cooldown: 1h
-labels: [machine-setup]
 when-done: archive
 permission-mode: approve-for-me
 ---

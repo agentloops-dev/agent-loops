@@ -110,7 +110,6 @@ on:
       server: googlechat
       direct: "true"
 agent: new
-labels: [googlechat]
 when-done: archive
 ---
 

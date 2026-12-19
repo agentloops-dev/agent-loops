@@ -8644,11 +8644,9 @@ type ForgeStanding struct {
 	Error *string `json:"error,omitzero"`
 }
 
-// The new-agent form for an issue (#3130, Start Agent), as a view's agents/start-agent fills it (#834): the prompt, the session's labels, and a new worktree's name.
+// The new-agent form for an issue (#3130, Start Agent), as a view's agents/start-agent fills it (#834): the prompt, the work refs, and a new worktree's name. Its labels were removed with session labels (#9859).
 type ForgeStart struct {
 	Prompt string `json:"prompt"`
-
-	Labels []string `json:"labels"`
 
 	Worktree *string `json:"worktree,omitzero"`
 
@@ -22785,8 +22783,6 @@ type WorkflowSettings struct {
 	Sandbox *string `json:"sandbox,omitzero"`
 
 	Options map[string]string `json:"options"`
-
-	Labels []string `json:"labels"`
 }
 
 type WorkflowSettingsRequest struct {
@@ -22803,8 +22799,6 @@ type WorkflowSettingsRequest struct {
 
 	// The hours: to write (#4820): between:, days: and time-zone:. With no between: and no days: it takes hours: out, so the workflow may start at any time. Left out means left alone, as the cooldown is.
 	Hours *WorkflowHours `json:"hours,omitzero"`
-
-	Labels []string `json:"labels,omitzero"`
 
 	WhenDone *string `json:"whenDone,omitzero"`
 
@@ -22907,14 +22901,8 @@ func (v *WorkflowSummary) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// to: (#6954, the spike #6952): a session matches when it is in the workflow's folder, has every label of labels, none of notLabels, and the runtime and account when they are given.
+// to: (#6954, the spike #6952): a session matches when it is in the workflow's folder and has the runtime and account when they are given. Its labels and not-labels were removed with session labels (#9859); a workflow that uses them is refused.
 type WorkflowTo struct {
-	// Session labels that the session must have. At least one unless eventCredential is true.
-	Labels []string `json:"labels"`
-
-	// not-labels: a session with any of them does not match.
-	NotLabels []string `json:"notLabels,omitzero"`
-
 	// The runtime that ran the session, also when Auto chose it.
 	Runtime *string `json:"runtime,omitzero"`
 

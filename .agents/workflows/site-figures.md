@@ -7,7 +7,6 @@ on:
       days: [mon]
 cooldown: 144h
 agent: new
-labels: [site, figures]
 when-done: archive
 permission-mode: approve-for-me
 ---

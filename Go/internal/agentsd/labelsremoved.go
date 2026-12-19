@@ -47,3 +47,27 @@ func (d *Daemon) refuseStartLabels() {
 		return next(ctx, c, raw)
 	}
 }
+
+// refuseWorkflowSettingsLabels wraps workflows/settings: a client from before the workflow's
+// labels were removed (#9859) that sends some is told they were removed. Empty labels, which
+// such a client sends with every other change, go on as before.
+func (d *Daemon) refuseWorkflowSettingsLabels() {
+	name := wire.CallWorkflowsSettings.Name
+	next := d.handlers[name]
+	d.handlers[name] = func(ctx context.Context, c *Client, raw json.RawMessage) (any, error) {
+		var old struct {
+			Labels   []string `json:"labels"`
+			Settings struct {
+				Labels []string `json:"labels"`
+			} `json:"settings"`
+		}
+		if json.Unmarshal(raw, &old) == nil && (len(old.Labels) > 0 || len(old.Settings.Labels) > 0) {
+			return nil, workflowLabelsRemoved()
+		}
+		return next(ctx, c, raw)
+	}
+}
+
+func workflowLabelsRemoved() *Error {
+	return Invalid("A workflow's labels were removed with session labels. A session it starts links to its work by work refs.")
+}

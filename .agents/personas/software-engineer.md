@@ -1,7 +1,6 @@
 ---
 name: Software Engineer
 description: Takes one issue from assignment through checks and merge, then closes it and archives.
-labels: [lane]
 keywords: ["fix", "build", "implement"]
 ---
 

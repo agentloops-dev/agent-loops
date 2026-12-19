@@ -216,7 +216,7 @@ func TestForgeReadsABitbucketIssueAndPullRequest(t *testing.T) {
 	var issue wire.ForgeItemDetail
 	mustUnmarshal(t, c.call(t, 1, "forge/issue", wire.ForgeItemRequest{Node: wire.LineageNode{Kind: "issue", Ref: "bitbucket:issue:walkalex/app#7"}}), &issue)
 	if issue.Body != "The body." || deref(issue.Cursor) != "2" || len(issue.Comments) != 1 || issue.Start == nil ||
-		!strings.Contains(issue.Start.Prompt, "Work on this Bitbucket issue: https://bitbucket.org/walkalex/App/issues/7") || issue.Start.Labels[0] != "#7" {
+		!strings.Contains(issue.Start.Prompt, "Work on this Bitbucket issue: https://bitbucket.org/walkalex/App/issues/7") || len(issue.Start.WorksOn) != 1 {
 		t.Fatalf("issue: %+v", issue)
 	}
 	var pr wire.ForgeItemDetail

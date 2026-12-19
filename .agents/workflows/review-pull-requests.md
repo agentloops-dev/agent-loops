@@ -3,7 +3,6 @@ name: Review pull requests
 on:
   - pr.opened
 agent: new
-labels: [review]
 when-done: archive
 enabled: false
 model: smart

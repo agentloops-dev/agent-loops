@@ -2013,16 +2013,10 @@
     },
     "ForgeStart": {
       "type": "object",
-      "description": "The new-agent form for an issue (#3130, Start Agent), as a view's agents/start-agent fills it (#834): the prompt, the session's labels, and a new worktree's name.",
+      "description": "The new-agent form for an issue (#3130, Start Agent), as a view's agents/start-agent fills it (#834): the prompt, the work refs, and a new worktree's name. Its labels were removed with session labels (#9859).",
       "properties": {
         "prompt": {
           "type": "string"
-        },
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "worktree": {
           "type": "string"
@@ -2035,8 +2029,7 @@
         }
       },
       "required": [
-        "prompt",
-        "labels"
+        "prompt"
       ],
       "additionalProperties": false
     },

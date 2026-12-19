@@ -12,7 +12,7 @@ const advertised = [
 ];
 const reviewer = {
   id: "reviewer", name: "Reviewer", origin: "folder",
-  settings: { permissionMode: "plan", model: "sonnet", options: { fast: "true" }, labels: ["review", "Bugs"] },
+  settings: { permissionMode: "plan", model: "sonnet", options: { fast: "true" } },
 };
 
 test("each key the runtime offers applies on its own; one it lacks is left alone", () => {
@@ -20,11 +20,11 @@ test("each key the runtime offers applies on its own; one it lacks is left alone
 });
 
 test("a persona naming nothing changes nothing", () => {
-  assert.deepEqual(p.personaChoices({ ...reviewer, settings: { options: {}, labels: [] } }, advertised), {});
+  assert.deepEqual(p.personaChoices({ ...reviewer, settings: { options: {} } }, advertised), {});
 });
 
 // Auto (#4559), held to PersonaAutoPickTests.
-const persona = (id, name, keywords) => ({ id, name, origin: "folder", settings: { options: {}, labels: [] }, keywords });
+const persona = (id, name, keywords) => ({ id, name, origin: "folder", settings: { options: {} }, keywords });
 const all = [
   persona("product-owner", "Product Owner", ["what about", "idea", "should we", "file an issue"]),
   persona("scrum-master", "Scrum Master", ["lanes", "land", "PRs", "merge"]),

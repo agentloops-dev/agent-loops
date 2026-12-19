@@ -3145,13 +3145,9 @@ public enum DaemonAPI {
         /// `between:` and no `days:` the key comes out (Any time). Left out means left alone,
         /// as the cooldown is.
         public var hours: WorkflowHours?
-        /// The `labels:` to write (#142), or empty to take the line out. Left out means
-        /// left alone, as the cooldown is, so a phone or page from before the labels
-        /// field cannot remove them by saving a mode.
-        public var labels: [String]?
         /// The `runs-on:` to write (#1761, was `hosts:`, #317): labels, such as machine ids,
         /// or empty to take the line out so every machine runs it. Left out means left alone,
-        /// as the labels are.
+        /// as the cooldown is.
         public var runsOn: [String]?
         /// The `when-done:` to write (#433): `keep`, `archive-allowed` or `archive`, and
         /// `keep` or empty takes the line out. Left out means left alone, as the hosts are.
@@ -3163,7 +3159,7 @@ public enum DaemonAPI {
         /// takes the line out. Left out means left alone, as `whenDone` is.
         public var priority: String?
         public init(folder: URL, workflowID: String, settings: WorkflowSettings, cooldown: String? = nil,
-                    hours: WorkflowHours? = nil, labels: [String]? = nil, runsOn: [String]? = nil,
+                    hours: WorkflowHours? = nil, runsOn: [String]? = nil,
                     whenDone: String? = nil, continueWhenBack: Bool? = nil, priority: String? = nil) {
             self.priority = priority
             self.hours = hours
@@ -3173,7 +3169,6 @@ public enum DaemonAPI {
             self.workflowID = workflowID
             self.settings = settings
             self.cooldown = cooldown
-            self.labels = labels
             self.runsOn = runsOn
         }
     }

@@ -479,10 +479,10 @@ func mergeMethodsOf(methods []string) []wire.ForgeMergeMethod {
 	return out
 }
 
-// numberedStart is the new-agent form for an issue a forge numbers (#12), with its prompt: the
-// session is labelled with the number (#834).
+// numberedStart is the new-agent form for an issue a forge numbers (#12), with its prompt and a
+// worktree named by the number (#834); the forge's read adds the issue as a work ref.
 func numberedStart(prompt string, n int, title string) *wire.ForgeStart {
-	return &wire.ForgeStart{Prompt: prompt, Labels: []string{"#" + strconv.Itoa(n)}, Worktree: optional(strconv.Itoa(n) + " " + title)}
+	return &wire.ForgeStart{Prompt: prompt, Worktree: optional(strconv.Itoa(n) + " " + title)}
 }
 
 func optionalTrue(b bool) *bool {

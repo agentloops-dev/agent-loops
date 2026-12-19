@@ -24,7 +24,7 @@ test("an event trigger uses the catalogue meaning and includes its filters", () 
   assert.equal(w.triggerSummary(trigger), "A branch an agent works on moved; never the default branch (branch main)");
   assert.equal(w.triggerSummary({ unrecognised: { name: "agent.finished", keys: {} } }),
     "An agent in this folder ended a turn having done its work");
-  assert.equal(w.canFire({ triggers: [trigger], mode: "new", settings: { options: {}, labels: [] } }), true);
+  assert.equal(w.canFire({ triggers: [trigger], mode: "new", settings: { options: {} } }), true);
 });
 
 test("the status mark follows WorkflowStatusIcon's order", () => {

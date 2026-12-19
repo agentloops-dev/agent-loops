@@ -113,7 +113,6 @@ on:
       server: whatsapp
       text: "start *"
 agent: new
-labels: [whatsapp]
 when-done: archive
 ---
 

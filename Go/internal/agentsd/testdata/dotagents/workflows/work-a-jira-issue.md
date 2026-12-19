@@ -5,7 +5,6 @@ on:
       server: jira
       label: agent
 agent: new
-labels: [jira]
 permission-mode: approve-for-me
 enabled: false
 when-done: park

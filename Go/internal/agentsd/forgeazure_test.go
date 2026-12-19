@@ -200,7 +200,7 @@ func TestForgeReadsAnAzureBoardsWorkItem(t *testing.T) {
 	if len(i.Transitions) != 2 || i.Transitions[0].ID != "Active" || deref(i.Transitions[1].Category) != "done" {
 		t.Fatalf("transitions: %+v", i.Transitions)
 	}
-	if i.Start == nil || !slices.Equal(i.Start.Labels, []string{"AB#12"}) ||
+	if i.Start == nil || deref(i.Start.Worktree) != "12 Export the invoices" ||
 		!strings.Contains(i.Start.Prompt, "Work on this Azure Boards work item: https://dev.azure.com/acme/web%20app/_workitems/edit/12") {
 		t.Fatalf("start: %+v", i.Start)
 	}

@@ -8531,11 +8531,11 @@ export interface ForgeStanding {
 
 /**
  * The new-agent form for an issue (#3130, Start Agent), as a view's agents/start-agent fills it
- * (#834): the prompt, the session's labels, and a new worktree's name.
+ * (#834): the prompt, the work refs, and a new worktree's name. Its labels were removed with
+ * session labels (#9859).
  */
 export interface ForgeStart {
   prompt: string;
-  labels: string[];
   worktree?: string;
   worksOn?: SessionRefInput[];
 }
@@ -22305,7 +22305,6 @@ export interface WorkflowSettings {
   /** sandbox: default, runtime or none (#2658). */
   sandbox?: string;
   options: Record<string, string>;
-  labels: string[];
 }
 
 export interface WorkflowSettingsRequest {
@@ -22325,7 +22324,6 @@ export interface WorkflowSettingsRequest {
    * cooldown is.
    */
   hours?: WorkflowHours;
-  labels?: string[];
   whenDone?: string;
   continueWhenBack?: boolean;
   /**
@@ -22415,14 +22413,11 @@ export interface WorkflowSummary {
 }
 
 /**
- * to: (#6954, the spike #6952): a session matches when it is in the workflow's folder, has every
- * label of labels, none of notLabels, and the runtime and account when they are given.
+ * to: (#6954, the spike #6952): a session matches when it is in the workflow's folder and has the
+ * runtime and account when they are given. Its labels and not-labels were removed with session
+ * labels (#9859); a workflow that uses them is refused.
  */
 export interface WorkflowTo {
-  /** Session labels that the session must have. At least one unless eventCredential is true. */
-  labels: string[];
-  /** not-labels: a session with any of them does not match. */
-  notLabels?: string[];
   /** The runtime that ran the session, also when Auto chose it. */
   runtime?: string;
   /** An account profile's id, or default for the runtime's own sign-in. */
@@ -24089,7 +24084,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeSource: { required: ["source", "forge", "kinds"], optional: ["folder"] },
   ForgeSources: { required: ["sources"], optional: ["errors"] },
   ForgeStanding: { required: ["labels", "any", "not", "lanes"], optional: ["milestone", "parent", "error"] },
-  ForgeStart: { required: ["prompt", "labels"], optional: ["worktree", "worksOn"] },
+  ForgeStart: { required: ["prompt"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
   GitTrailers: { required: ["lines"], optional: [] },
@@ -25081,10 +25076,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowRemovedNotification: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowRequest: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
-  WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
-  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["project", "cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
+  WorkflowSettings: { required: ["options"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
+  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["project", "cooldown", "hours", "whenDone", "continueWhenBack", "priority", "runsOn"] },
   WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["project", "scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
-  WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
+  WorkflowTo: { required: [], optional: ["runtime", "account", "eventCredential"] },
   WorkflowWriteRequest: { required: ["workflowID", "content"], optional: ["project"] },
   WorkflowsListRequest: { required: [], optional: ["project", "folder", "scope", "workflowID"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: ["project"] },

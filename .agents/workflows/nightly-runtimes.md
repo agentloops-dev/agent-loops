@@ -9,7 +9,6 @@ cooldown: 60h
 agent: new
 runtime: claude
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
-labels: [release, runtimes]
 when-done: archive
 permission-mode: auto
 ---

@@ -9,7 +9,7 @@ const { CallFailed } = await load("src/wire/link.ts");
 const preview = (destinationState) => ({
   previewID: "p", path: "personas/reviewer.md", commit: "abcdef0123", blobSHA: "b", markdown: "---\n---\n",
   result: { id: "r", name: "reviewer", owner: "acme", repo: "kit", skillID: "reviewer", installs: 0, known: false },
-  persona: { id: "reviewer", name: "Reviewer", origin: "personal", settings: { options: {}, labels: [] } },
+  persona: { id: "reviewer", name: "Reviewer", origin: "personal", settings: { options: {} } },
   destinationState,
 });
 

@@ -244,20 +244,31 @@ public struct Workflow: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// A labelled workflow's `to:` (#6954): the runtime and account of the sessions it goes to.
+/// Its labels went with session labels (#9859).
 public struct WorkflowTo: Codable, Hashable, Sendable {
-    public var labels: [String]
-    public var notLabels: [String]?
     public var runtime: String?
     public var account: String?
     public var eventCredential: Bool?
 
+    public init(runtime: String? = nil, account: String? = nil, eventCredential: Bool? = nil) {
+        self.runtime = runtime
+        self.account = account
+        self.eventCredential = eventCredential
+    }
+
     /// Who a labelled workflow's message goes to, as its row says it (#7889):
-    /// `to sessions labelled ops and oncall, not labelled bot`.
-    public var summary: String {
-        var words = labels.isEmpty ? "to the sessions it matches"
-            : "to sessions labelled \(labels.formatted(.list(type: .and)))"
-        if let notLabels, !notLabels.isEmpty {
-            words += ", not labelled \(notLabels.formatted(.list(type: .or)))"
+    /// `to the sessions it matches, on claude, account work`.
+    public var summary: String { "to " + recipients }
+
+    /// The sessions it goes to: `the sessions it matches, on claude`.
+    public var recipients: String {
+        var words = "the sessions it matches"
+        if let runtime {
+            words += ", on \(runtime)"
+        }
+        if let account {
+            words += ", account \(account)"
         }
         return words
     }

@@ -4,7 +4,6 @@ on:
   - health.issue_new
   - health.issue_regressed
 agent: new
-labels: [health]
 permission-mode: approve-for-me
 enabled: false
 when-done: archive

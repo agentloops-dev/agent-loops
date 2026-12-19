@@ -3,7 +3,6 @@ enabled: false
 name: Security review
 on: manual
 agent: new
-labels: [review, security]
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
 when-done: archive
 permission-mode: approve-for-me

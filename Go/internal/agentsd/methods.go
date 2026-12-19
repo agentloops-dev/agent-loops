@@ -137,6 +137,7 @@ func (d *Daemon) register() {
 	d.registerQuestionsAndRuntimes()
 	d.registerAgentCalls()
 	d.refuseStartLabels()
+	d.refuseWorkflowSettingsLabels()
 	// Last: it wraps the handlers above of the methods that name a record (#8959).
 	d.checkRecordsInProject()
 	// And of the methods that name a session (#8958).

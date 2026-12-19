@@ -78,7 +78,7 @@ func TestTheAgentConfigEditorRefusesFrontMatterItCannotRead(t *testing.T) {
 	for i, f := range []struct{ kind, path, content string }{
 		{"personas", "broken.md", "---\nname: broken\nlabels: [\n---\nBody.\n"},
 		{"personas", "open.md", "---\nname: open\nBody.\n"},
-		{"personas", "labels.md", "---\nlabels:\n  nested: map\n---\nBody.\n"},
+		{"personas", "options.md", "---\noptions: [fast]\n---\nBody.\n"},
 		{"skills", "lint/SKILL.md", "---\nname: lint\ndescription: [\n---\nRun it.\n"},
 	} {
 		msg := c.callErr(t, 1+i, "agentConfig/editorSave", map[string]any{"folder": url, "kind": f.kind, "path": f.path, "content": f.content})

@@ -5,7 +5,6 @@ on:
       by: provider
 agent: new
 cooldown: 15m
-labels: [machine-recovery]
 when-done: archive
 permission-mode: approve-for-me
 ---

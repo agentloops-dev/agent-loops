@@ -326,7 +326,7 @@ func TestForgeIssueBringsStartAgent(t *testing.T) {
 	var got wire.ForgeItemDetail
 	mustUnmarshal(t, c.call(t, 1, "forge/issue", wire.ForgeItemRequest{Node: ghIssue}), &got)
 	s := got.Start
-	if s == nil || !strings.Contains(s.Prompt, "gh issue view 7 --repo alexec/agents") || !slices.Equal(s.Labels, []string{"#7"}) ||
+	if s == nil || !strings.Contains(s.Prompt, "gh issue view 7 --repo alexec/agents") || len(s.WorksOn) != 1 ||
 		deref(s.Worktree) != "7 Forge reads" {
 		t.Fatalf("start: %+v", s)
 	}

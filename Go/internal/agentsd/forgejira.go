@@ -295,7 +295,7 @@ func jiraNode(key string) wire.LineageNode {
 func jiraStart(i *wire.ForgeItem) *wire.ForgeStart {
 	key, _ := keyOfIssue(i.Node, "jira")
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("%s: %s\n\nWork on this Jira issue: %s", key, i.Title, deref(i.URL)),
-		Labels: []string{key}, Worktree: optional(key + " " + i.Title)}
+		Worktree: optional(key + " " + i.Title)}
 }
 
 // jiraHoldLabel is the label a Jira issue is put on hold by where its workflow has no status

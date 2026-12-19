@@ -317,10 +317,12 @@ const CapWorkGoalStrip1 = "work.goal-strip/1"
 const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkLeadMigration1 = "work.lead-migration/1"
 const CapWorkLeadTargets1 = "work.lead-targets/1"
+const CapWorkLeadTargets2 = "work.lead-targets/2"
 const CapWorkTimeline1 = "work.timeline/1"
 const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
 const CapWorkflow1 = "workflow/1"
 const CapWorkflows1 = "workflows/1"
+const CapWorkflows2 = "workflows/2"
 const CapWorktrees1 = "worktrees/1"
 
 // HostCapabilities is the capability of each method and notification in daemon.openrpc.json.
@@ -765,7 +767,7 @@ var HostCapabilities = pairs([][2]string{
 	{"work/lane-board", "work.lane-board/1"},
 	{"work/lead", "work.lead-targets/1"},
 	{"work/set-issue-lead-autopilot", "work.lead-migration/1"},
-	{"work/start-lead", "work.lead-targets/1"},
+	{"work/start-lead", "work.lead-targets/2"},
 	{"work/timeline", "work.timeline/1"},
 	{"workflows/approve", "workflows/1"},
 	{"workflows/archive", "workflows/1"},
@@ -781,7 +783,7 @@ var HostCapabilities = pairs([][2]string{
 	{"workflows/run", "workflows/1"},
 	{"workflows/setLimit", "workflows/1"},
 	{"workflows/setMuted", "mute/1"},
-	{"workflows/settings", "workflows/1"},
+	{"workflows/settings", "workflows/2"},
 	{"workflows/write", "workflows/1"},
 	{"worktrees/all", "worktrees/1"},
 	{"worktrees/check", "worktrees/1"},

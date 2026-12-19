@@ -1,7 +1,6 @@
 ---
 name: Lead
 description: Leads one epic from its first lane to its close. Starts a lane for each child that is ready, keeps the plan true and reports in short tables. Writes no code and decides no features.
-labels: [lead]
 keywords: ["lead", "epic"]
 ---
 

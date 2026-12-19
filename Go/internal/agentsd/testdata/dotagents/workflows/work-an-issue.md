@@ -5,7 +5,6 @@ on:
       server: [github, gitlab]
       label: agent
 agent: new
-labels: [dev-loop]
 permission-mode: ask
 enabled: false
 when-done: park

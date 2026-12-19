@@ -534,7 +534,7 @@ func bitbucketFailedRuns(ctx context.Context, bb forgeBitbucket, repo string, nu
 // bitbucketStart is the new-agent form's prompt for a Bitbucket issue.
 func bitbucketStart(i *wire.ForgeItem, n int) *wire.ForgeStart {
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("#%d: %s\n\nWork on this Bitbucket issue: %s", n, i.Title, deref(i.URL)),
-		Labels: []string{"#" + strconv.Itoa(n)}, Worktree: optional(strconv.Itoa(n) + " " + i.Title)}
+		Worktree: optional(strconv.Itoa(n) + " " + i.Title)}
 }
 
 // SetPriority is the issue's priority field, and SetHold its state on hold (#6091): Bitbucket's

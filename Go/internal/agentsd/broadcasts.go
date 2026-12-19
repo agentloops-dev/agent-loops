@@ -57,7 +57,7 @@ type broadcast struct {
 	EndText    string               `json:"endText,omitzero"`
 	Level      *string              `json:"level,omitzero"`
 	Revision   int64                `json:"revision"`
-	To         wire.WorkflowTo      `json:"to"`
+	To         broadcastRecipients  `json:"to"`
 	Deliver    wire.WorkflowDeliver `json:"deliver"`
 	StartedAt  wire.Date            `json:"startedAt"`
 	StartedBy  string               `json:"startedBy"`
@@ -75,6 +75,18 @@ type broadcast struct {
 	StartedWithTriggersOff bool   `json:"startedWithTriggersOff,omitzero"`
 	// Unreached is the sessions not told because 200 had read it.
 	Unreached int64 `json:"unreached,omitzero"`
+}
+
+// broadcastRecipients is a broadcast's to: as stored. Labels and NotLabels are only read: a broadcast
+// stored with them, from before session labels were removed (#9848, #9859), reaches no session.
+type broadcastRecipients struct {
+	wire.WorkflowTo
+	Labels    []string `json:"labels,omitzero"`
+	NotLabels []string `json:"notLabels,omitzero"`
+}
+
+func (t *broadcastRecipients) matches(folder string, a *wire.Agent) bool {
+	return len(t.Labels) == 0 && len(t.NotLabels) == 0 && broadcastMatches(t.WorkflowTo, folder, a)
 }
 
 func (b *broadcast) active(at time.Time) bool { return b.EndedAt == nil && at.Before(b.EndsAt.Time()) }
@@ -180,10 +192,9 @@ func deliverOf(w *wire.Workflow) wire.WorkflowDeliver {
 }
 
 // broadcastMatches is to: against a session (the spike #6952): its folder, the runtime that ran
-// it (also on Auto), and its account (default is none). A to: with labels, from before session
-// labels were removed (#9848), matches none.
+// it (also on Auto), and its account (default is none).
 func broadcastMatches(to wire.WorkflowTo, folder string, a *wire.Agent) bool {
-	if a == nil || a.State == wire.AgentStateArchived || folderPath(a) != folder || len(to.Labels) > 0 || len(to.NotLabels) > 0 {
+	if a == nil || a.State == wire.AgentStateArchived || folderPath(a) != folder {
 		return false
 	}
 	if to.Runtime != nil && !strings.EqualFold(*to.Runtime, a.RuntimeID) {
@@ -285,7 +296,7 @@ func (d *Daemon) startBroadcast(fr *fireRequest, w wire.Workflow, text string) (
 		by = "agent"
 	}
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
-		EndText: broadcastEndText(&w), To: *w.To, Deliver: deliverOf(&w), StartedAt: wire.DateOf(at), StartedBy: by,
+		EndText: broadcastEndText(&w), To: broadcastRecipients{WorkflowTo: *w.To}, Deliver: deliverOf(&w), StartedAt: wire.DateOf(at), StartedBy: by,
 		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
 		HoldStarts:             w.HoldStarts != nil && *w.HoldStarts,
 		HoldStartsExceptHigh:   w.HoldStartsExceptHigh != nil && *w.HoldStartsExceptHigh,
@@ -363,7 +374,7 @@ type broadcastNotTold struct {
 func (d *Daemon) deliverBroadcast(b *broadcast) (told []wire.UUID, later int, notTold []broadcastNotTold) {
 	var matching []wire.Agent
 	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
-		if broadcastMatches(b.To, b.Folder, &a) {
+		if b.To.matches(b.Folder, &a) {
 			matching = append(matching, a)
 		}
 	}
@@ -554,7 +565,7 @@ func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast,
 
 // broadcastHistory is the run's history: the sentence and the details of workflow.ran.
 func (d *Daemon) broadcastHistory(w *wire.Workflow, b *broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
-	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To) + " ("
+	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To.WorkflowTo) + " ("
 	switch b.Deliver { //nolint:exhaustive // the default takes the other values
 	case wire.WorkflowDeliverNextTurn:
 		sentence += fmt.Sprintf("%d hear them at their next turn", later)
@@ -602,7 +613,7 @@ func (d *Daemon) broadcastTurnText(id wire.UUID) string {
 	d.broadcastMu.Lock()
 	var due [][2]string
 	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
-		if b.endDue(id, at) || b.active(at) && !b.readBy(id) && broadcastMatches(b.To, folder, a) {
+		if b.endDue(id, at) || b.active(at) && !b.readBy(id) && b.To.matches(folder, a) {
 			due = append(due, [2]string{b.Folder, b.WorkflowID})
 		}
 	}
@@ -652,7 +663,7 @@ func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at tim
 		switch {
 		case b.endDue(a.ID, at):
 			ended = append(ended, b)
-		case b.active(at) && !b.readBy(a.ID) && broadcastMatches(b.To, folder, a):
+		case b.active(at) && !b.readBy(a.ID) && b.To.matches(folder, a):
 			due = append(due, b)
 		}
 	}
@@ -721,10 +732,10 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 	active = active[:min(len(active), broadcastsListed)]
 
 	agents := d.Store.LiveAgentsIn(folder)
-	reach := func(target wire.WorkflowTo) int64 {
+	reach := func(target broadcastRecipients) int64 {
 		var count int64
 		for i := range agents {
-			if broadcastMatches(target, folder, &agents[i]) {
+			if target.matches(folder, &agents[i]) {
 				count++
 			}
 		}
@@ -750,7 +761,7 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 	readAt := wire.DateOf(at)
 	summary.BroadcastsReadAt = &readAt
 	if to.EventCredential == nil || !*to.EventCredential {
-		reachable := reach(to)
+		reachable := reach(broadcastRecipients{WorkflowTo: to})
 		summary.BroadcastReachable = &reachable
 	}
 	for i := range active {

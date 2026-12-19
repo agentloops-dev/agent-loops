@@ -7,7 +7,6 @@ on:
       days: [tue, thu, sat]
 cooldown: 40h
 agent: new
-labels: [review, dead-code]
 when-done: archive
 permission-mode: approve-for-me
 ---

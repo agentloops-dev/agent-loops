@@ -8,7 +8,6 @@ on:
       conclusion: [failure, timed_out]
       anyone: true
 agent: standing
-labels: [fix-main, ci]
 when-done: archive
 permission-mode: approve-for-me
 priority: high

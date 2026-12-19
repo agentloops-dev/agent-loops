@@ -312,7 +312,7 @@ func linearNode(identifier string) wire.LineageNode {
 func linearStart(i *wire.ForgeItem) *wire.ForgeStart {
 	identifier, _ := keyOfIssue(i.Node, "linear")
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("%s: %s\n\nWork on this Linear issue: %s", identifier, i.Title, deref(i.URL)),
-		Labels: []string{identifier}, Worktree: optional(identifier + " " + i.Title)}
+		Worktree: optional(identifier + " " + i.Title)}
 }
 
 // SetPriority is Linear's own priority; SetHold the label on hold, as Linear has no hold state
