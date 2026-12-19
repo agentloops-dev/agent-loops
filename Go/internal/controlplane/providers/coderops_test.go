@@ -27,9 +27,10 @@ type coderCarrierFake struct {
 	// hold, when set, holds coder_create until it is closed.
 	hold chan struct{}
 	// ready and install answer coder_ready and coder_install (#9831); holdReady holds
-	// coder_ready until it is closed.
+	// coder_ready until it is closed, and holdInstall coder_install.
 	ready, install coderconnect.SetupResult
 	holdReady      chan struct{}
+	holdInstall    chan struct{}
 	setups         []string
 	setupAsks      []coderconnect.SetupAsk
 }
@@ -77,11 +78,9 @@ func addGuidedCoder(t *testing.T, h *harness) (string, *coderCarrierFake) {
 			_ = json.Unmarshal(carry.Options, &ask)
 			f.setups = append(f.setups, carry.Call)
 			f.setupAsks = append(f.setupAsks, ask)
-			answer, hold := f.install, f.holdReady
+			answer, hold := f.install, f.holdInstall
 			if carry.Call == "coder_ready" {
-				answer = f.ready
-			} else {
-				hold = nil
+				answer, hold = f.ready, f.holdReady
 			}
 			f.mu.Unlock()
 			if hold != nil {
