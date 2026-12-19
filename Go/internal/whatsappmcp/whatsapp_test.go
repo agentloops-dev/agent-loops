@@ -95,7 +95,7 @@ func poll(t *testing.T, e *Events, name string, args map[string]any, cursor any)
 	if err != nil {
 		t.Fatalf("poll %s: %v", name, err)
 	}
-	out := []map[string]any{}
+	out := make([]map[string]any, 0, len(result["events"].([]any)))
 	for _, ev := range result["events"].([]any) {
 		data, _ := json.Marshal(ev)
 		var m map[string]any
@@ -354,7 +354,7 @@ func checkTheFrontsLists(t *testing.T, c *frontClient) {
 	c.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
 
 	listed := c.rpc(2, "events/list", map[string]any{})["result"].(map[string]any)["events"].([]any)
-	var events []string
+	events := make([]string, 0, len(listed))
 	for _, ev := range listed {
 		events = append(events, ev.(map[string]any)["name"].(string))
 	}
@@ -363,7 +363,7 @@ func checkTheFrontsLists(t *testing.T, c *frontClient) {
 	}
 
 	tools := c.rpc(3, "tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any)
-	var names []string
+	names := make([]string, 0, len(tools))
 	for _, tl := range tools {
 		names = append(names, tl.(map[string]any)["name"].(string))
 	}
@@ -392,7 +392,7 @@ func checkEveryKindIsSent(t *testing.T, c *frontClient, f *fakeMeta) {
 	if asked["question"] != "s-42" || asked["message"] != "wamid.SENT2" {
 		t.Fatalf("ask_question: %v", asked)
 	}
-	many := []any{}
+	many := make([]any, 0, 4)
 	for _, id := range []string{"a", "b", "c", "d"} {
 		many = append(many, map[string]any{"id": id, "label": "Option " + id + " is longer"})
 	}

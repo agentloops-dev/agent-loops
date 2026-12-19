@@ -147,8 +147,8 @@ func parse(body []byte, phoneNumberID string) []Item {
 			for _, contact := range c.Value.Contacts {
 				names[contact.WaID] = contact.Profile.Name
 			}
-			for _, m := range c.Value.Messages {
-				if it, ok := item(m, names); ok {
+			for i := range c.Value.Messages {
+				if it, ok := item(&c.Value.Messages[i], names); ok {
 					out = append(out, it)
 				}
 			}
@@ -157,7 +157,7 @@ func parse(body []byte, phoneNumberID string) []Item {
 	return out
 }
 
-func item(m incoming, names map[string]string) (Item, bool) {
+func item(m *incoming, names map[string]string) (Item, bool) {
 	if m.ID == "" || m.From == "" {
 		return Item{}, false
 	}
@@ -340,7 +340,8 @@ func (in *Inbox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (in *Inbox) keep(number string, got []Item) {
 	kept := []Item{}
 	in.mu.Lock()
-	for _, it := range got {
+	for i := range got {
+		it := got[i] // a copy: Seq is set on the inbox's copy, not the caller's
 		if in.has(it.ID) || it.Kind == Answer && in.answered(it.Question) {
 			continue
 		}
@@ -353,7 +354,8 @@ func (in *Inbox) keep(number string, got []Item) {
 	ctx := in.ctx
 	in.mu.Unlock()
 	stored := make([]Stored, 0, len(kept))
-	for _, it := range kept {
+	for i := range kept {
+		it := &kept[i]
 		stored = append(stored, Stored{ID: it.ID, Person: it.From.WaID, Name: it.From.Name, At: it.At, Text: it.Text, ReplyTo: it.ReplyTo})
 	}
 	if err := in.Store.Add(number, stored...); err != nil && in.Logger != nil {
@@ -362,7 +364,8 @@ func (in *Inbox) keep(number string, got []Item) {
 	if in.Seen == nil {
 		return
 	}
-	for _, it := range kept {
+	for i := range kept {
+		it := kept[i]
 		go func() {
 			c, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
@@ -373,8 +376,8 @@ func (in *Inbox) keep(number string, got []Item) {
 
 // has is true when the inbox holds the message already (Meta sent the call again).
 func (in *Inbox) has(id string) bool {
-	for _, it := range in.items {
-		if it.ID == id {
+	for i := range in.items {
+		if in.items[i].ID == id {
 			return true
 		}
 	}
@@ -384,8 +387,8 @@ func (in *Inbox) has(id string) bool {
 // answered is true when the inbox holds an answer to the question already: only the first
 // press counts, as WhatsApp keeps the buttons after a press.
 func (in *Inbox) answered(question string) bool {
-	for _, it := range in.items {
-		if it.Kind == Answer && it.Question == question {
+	for i := range in.items {
+		if it := &in.items[i]; it.Kind == Answer && it.Question == question {
 			return true
 		}
 	}
@@ -421,14 +424,14 @@ func (in *Inbox) After(seq uint64, limit int) ([]Item, bool, error) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	out := []Item{}
-	for _, it := range in.items {
-		if it.Seq <= seq {
+	for i := range in.items {
+		if in.items[i].Seq <= seq {
 			continue
 		}
 		if len(out) == limit {
 			return out, true, in.failure
 		}
-		out = append(out, it)
+		out = append(out, in.items[i])
 	}
 	return out, false, in.failure
 }
