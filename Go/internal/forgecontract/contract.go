@@ -178,7 +178,7 @@ type Server struct {
 var bugRef = regexp.MustCompile(`#[0-9]+`)
 
 // Run runs the contract against s: what s declares, then the sequence.
-func Run(t *testing.T, s Server) {
+func Run(t *testing.T, s Server) { //nolint:gocritic // hugeParam: called once per test with a composite literal; a pointer would make every forge's test write &Server{}
 	t.Helper()
 	t.Run("declares", func(t *testing.T) { Declares(t, s) })
 	t.Run("sequence", func(t *testing.T) { Sequence(t, s) })
@@ -186,7 +186,7 @@ func Run(t *testing.T, s Server) {
 
 // Declares checks that each of the contract's events is offered by s or named in its Missing
 // with a bug, and not both.
-func Declares(t *testing.T, s Server) {
+func Declares(t *testing.T, s Server) { //nolint:gocritic // hugeParam: called once per test with a composite literal; a pointer would make every forge's test write &Server{}
 	t.Helper()
 	for _, name := range Events(s.Kind) {
 		why, missing := s.Missing[name]
@@ -220,7 +220,7 @@ func Declares(t *testing.T, s Server) {
 
 // expected is what step must raise of what s gives: the events s offers, and of pr.blocked
 // the reasons s reads.
-func (s Server) expected(step Step, watched []string) []string {
+func (s *Server) expected(step Step, watched []string) []string {
 	var want []string
 	for _, e := range step.Expects {
 		if !slices.Contains(watched, e.Event) {
@@ -241,7 +241,7 @@ func (s Server) expected(step Step, watched []string) []string {
 }
 
 // watched are the contract's events s offers.
-func (s Server) watched() []string {
+func (s *Server) watched() []string {
 	var out []string
 	for _, name := range Events(s.Kind) {
 		if slices.Contains(s.Offered, name) {
@@ -260,7 +260,7 @@ type raised struct {
 	Data  map[string]any
 }
 
-func (s Server) poll(ctx context.Context, name string, c cursors) ([]raised, error) {
+func (s *Server) poll(ctx context.Context, name string, c cursors) ([]raised, error) {
 	var args map[string]any
 	if s.Args != nil {
 		args = s.Args(name)
@@ -284,7 +284,7 @@ func (s Server) poll(ctx context.Context, name string, c cursors) ([]raised, err
 // Sequence runs s's steps: a first poll of each event s offers, then each step and a poll of
 // every one. Each step must raise what it expects of the events s offers, pr.blocked with the
 // same reasons, and nothing else; a refused step must make every poll an error.
-func Sequence(t *testing.T, s Server) {
+func Sequence(t *testing.T, s Server) { //nolint:gocritic // hugeParam: called once per test with a composite literal; a pointer would make every forge's test write &Server{}
 	t.Helper()
 	ctx := context.Background()
 	watched := s.watched()
@@ -312,7 +312,7 @@ func Sequence(t *testing.T, s Server) {
 
 // refused checks that each poll of a refused step is an error. It polls with copies of the
 // cursors, so the step after starts where the step before left.
-func (s Server) refused(ctx context.Context, t *testing.T, step Step, watched []string, c cursors) {
+func (s *Server) refused(ctx context.Context, t *testing.T, step Step, watched []string, c cursors) {
 	t.Helper()
 	for _, name := range watched {
 		if got, err := s.poll(ctx, name, cursors{name: c[name]}); err == nil {
@@ -323,7 +323,7 @@ func (s Server) refused(ctx context.Context, t *testing.T, step Step, watched []
 
 // raisedBy polls every watched event after step, and again after Settle when s has one, and
 // gives what the polls raised.
-func (s Server) raisedBy(ctx context.Context, t *testing.T, step Step, watched []string, c cursors) []string {
+func (s *Server) raisedBy(ctx context.Context, t *testing.T, step Step, watched []string, c cursors) []string {
 	t.Helper()
 	var got []string
 	rounds := 1
@@ -369,7 +369,7 @@ func describeExpect(e Expect) string {
 // Live runs the contract's reads against a real account (-tags live): what s declares, and two
 // polls of every contract event s offers, which must answer, not fail, so a changed field or a
 // token at its end shows. When s has a Do, it runs the whole sequence on the account instead.
-func Live(t *testing.T, s Server) {
+func Live(t *testing.T, s Server) { //nolint:gocritic // hugeParam: called once per test with a composite literal; a pointer would make every forge's test write &Server{}
 	t.Helper()
 	Declares(t, s)
 	if s.Do != nil {
