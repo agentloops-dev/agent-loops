@@ -31,11 +31,16 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run serves until stdin ends, and gives the exit code: main's os.Exit would skip a defer here.
+func run() int {
 	version := flag.Bool("version", false, "say the version")
 	flag.Parse()
 	if *version {
 		fmt.Println("googlechat-mcp " + buildinfo.String())
-		return
+		return 0
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,6 +63,7 @@ func main() {
 	fmt.Fprintf(os.Stderr, "googlechat-mcp %s on stdio\n", buildinfo.String())
 	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "googlechat-mcp:", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

@@ -62,7 +62,6 @@ Go/cmd/email-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` 
 Go/cmd/forgejo-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/github-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/gitlab-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
-Go/cmd/googlechat-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/jira-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/linear-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/release-sign/main_test.go: concat-loop: string concatenation in a loop (perfsprint)
