@@ -27,6 +27,10 @@ type AWSSetupUpdate struct {
 	Start, Cancel, JoinCode             bool
 }
 
+func (link *awsLink) setupRunning() bool {
+	return link.Running && time.Since(link.At) < awsSetupAttempt
+}
+
 func (p *Providers) awsSetupRecord(ask *wire.MachineAWSSetupRequest, person string) (ProviderRecord, error) {
 	r, err := p.guidedAWSRecord(string(ask.Provider))
 	if err != nil {
@@ -62,7 +66,8 @@ func readAWSLink(st store.Store, key string) (awsLink, store.Condition, error) {
 	if err != nil || obj == nil {
 		return link, store.Absent, err
 	}
-	return link, store.Matching(obj.ETag), json.Unmarshal(obj.Data, &link)
+	err = json.Unmarshal(obj.Data, &link)
+	return link, store.Matching(obj.ETag), err
 }
 
 func (p *Providers) putAWSSetup(key string, link *awsLink, when store.Condition) error {
@@ -103,10 +108,10 @@ func (p *Providers) beginAWSSetup(ask *wire.MachineAWSSetupRequest, person, retr
 		if retry != "" && (link.Host != retry || link.Provider != r.ID || link.Generation != r.AWS.Generation) {
 			return empty, invalid("That set-up no longer belongs to this AWS connection.")
 		}
-		if link.Cancelled && retry == "" && (!link.Running || time.Since(link.At) >= awsSetupAttempt) {
+		if link.Cancelled && retry == "" && !link.setupRunning() {
 			link.Host, link.Cancelled = records.NewHostID(), false
 			link.Provider, link.Generation = r.ID, r.AWS.Generation
-		} else if retry == "" || link.Cancelled || time.Since(link.At) < awsSetupAttempt && link.Running {
+		} else if retry == "" || link.Cancelled || link.setupRunning() {
 			return p.awsSetupResult(link.Host), nil
 		}
 	case retry != "":
@@ -129,24 +134,36 @@ func (p *Providers) beginAWSSetup(ask *wire.MachineAWSSetupRequest, person, retr
 		p.LinkPreparedJoin(h.ID, link.Provider, link.Instance)
 		return p.awsSetupResult(h.ID), nil
 	}
-	link.At, link.Running = time.Now().UTC(), true
-	if err := p.putAWSSetup(key, &link, when); err != nil {
-		if store.IsConflict(err) {
-			current, _, readErr := readAWSLink(p.store, key)
-			if readErr == nil && current.Generation != 0 && current.Host != "" {
-				return p.awsSetupResult(current.Host), nil
-			}
-		}
+	held, err := p.reserveAWSRun(key, &link, when)
+	if err != nil {
 		return empty, err
 	}
-	meta := &wire.MachineAWSSetup{OperationId: link.Host, Provider: wire.ProviderID(link.Provider), InstanceId: id,
-		Partition: link.Partition, Account: link.Account, Region: link.Region, Generation: int64(link.Generation)}
-	if _, err := p.hooks.AWSSetup(link.Host, person, &AWSSetupUpdate{Setup: meta}); err != nil {
-		p.finishAWSRun(key, &link)
-		return empty, err
+	if held != "" {
+		return p.awsSetupResult(held), nil
 	}
 	go p.runAWSSetup(key, &link, &r, deref(ask.Start), trust)
 	return p.awsSetupResult(link.Host), nil
+}
+
+// reserveAWSRun gives one submit the worker. A concurrent submit gets its operation ID.
+func (p *Providers) reserveAWSRun(key string, link *awsLink, when store.Condition) (string, error) {
+	link.At, link.Running = time.Now().UTC(), true
+	if err := p.putAWSSetup(key, link, when); err != nil {
+		if store.IsConflict(err) {
+			current, _, readErr := readAWSLink(p.store, key)
+			if readErr == nil && current.Generation != 0 && current.Host != "" {
+				return current.Host, nil
+			}
+		}
+		return "", err
+	}
+	meta := &wire.MachineAWSSetup{OperationId: link.Host, Provider: wire.ProviderID(link.Provider), InstanceId: link.Instance,
+		Partition: link.Partition, Account: link.Account, Region: link.Region, Generation: int64(link.Generation)}
+	if _, err := p.hooks.AWSSetup(link.Host, link.Person, &AWSSetupUpdate{Setup: meta}); err != nil {
+		p.finishAWSRun(key, link)
+		return "", err
+	}
+	return "", nil
 }
 
 func (p *Providers) finishAWSRun(key string, run *awsLink) {
@@ -333,7 +350,7 @@ func (p *Providers) readyAWSSetup(r *ProviderRecord, run *awsLink, start bool, a
 				return err
 			}
 			started = true
-		case in.State != "pending" && !(started && in.State == "stopped"):
+		case in.State != "pending" && (!started || in.State != "stopped"):
 			return coded(awsconnect.WrongState, "Wait for the instance to be running or stopped, then refresh.")
 		}
 		if time.Now().After(deadline) {
@@ -367,9 +384,10 @@ func (p *Providers) awsSetupRows(person string) map[string][]MachineInfo {
 			continue
 		}
 		row := MachineInfo{ID: link.Instance, Name: link.Instance, State: "unknown", Setup: setup, SetupId: &link.Host}
-		row.Joining = optional(link.Running && !link.Cancelled && time.Since(link.At) < awsSetupAttempt)
+		row.Joining = optional(link.setupRunning() && !link.Cancelled)
 		if row.Joining == nil && !link.Cancelled {
-			for _, step := range setup.Steps {
+			for i := range setup.Steps {
+				step := &setup.Steps[i]
 				if step.State == wire.MachineSetupStateFailed {
 					row.NotJoined = step.Error
 					break

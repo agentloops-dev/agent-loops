@@ -660,7 +660,8 @@ func (i *Installer) CheckLogin(ctx context.Context, destination, knownHosts stri
 	if err == nil && out.status != 0 {
 		err = orFailed(classify(out.status, out.stderr, true), out.stderr)
 	}
-	if problem, ok := err.(*Problem); ok {
+	var problem *Problem
+	if errors.As(err, &problem) {
 		return errors.New(Say(problem, false))
 	}
 	return err
@@ -736,8 +737,9 @@ func (i *Installer) HostKey(ctx context.Context, destination, trust string) (kno
 	fetching.options = config
 	file, fingerprint, err := fetchHostKey(ctx, &fetching, folder)
 	if err != nil {
-		if p, ok := err.(*Problem); ok {
-			return "", "", errors.New(Say(p, false))
+		var problem *Problem
+		if errors.As(err, &problem) {
+			return "", "", errors.New(Say(problem, false))
 		}
 		return "", "", err
 	}

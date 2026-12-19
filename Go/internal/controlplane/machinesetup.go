@@ -908,7 +908,8 @@ func (s *Service) readMachineSetup(ctx context.Context, host string) (*storedSet
 		return nil, "", err
 	}
 	var stored storedSetup
-	if json.Unmarshal(object.Data, &stored) != nil || !stored.readable() {
+	decoded := json.Unmarshal(object.Data, &stored) == nil
+	if !decoded || !stored.readable() {
 		return nil, object.ETag, nil
 	}
 	return &stored, object.ETag, nil

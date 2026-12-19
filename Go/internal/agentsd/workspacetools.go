@@ -223,7 +223,8 @@ func (d *Daemon) currentMachineSetupResult(agent wire.UUID, name string) (string
 	if machine.Setup.ReadyAt != nil {
 		return "The current set-up state of " + machine.Name + " is ready (machine.ready).", nil
 	}
-	for _, step := range machine.Setup.Steps {
+	for i := range machine.Setup.Steps {
+		step := &machine.Setup.Steps[i]
 		if step.RetryQueued != nil && *step.RetryQueued {
 			return "", nil
 		}
@@ -914,7 +915,8 @@ func setupNote(setup *wire.MachineSetup) string {
 	if setup == nil || setup.ReadyAt != nil {
 		return ""
 	}
-	for _, step := range setup.Steps {
+	for i := range setup.Steps {
+		step := &setup.Steps[i]
 		if step.RetryQueued != nil && *step.RetryQueued {
 			return ", set-up trying " + string(step.ID) + " again"
 		}

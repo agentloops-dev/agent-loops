@@ -105,7 +105,8 @@ func (p *Providers) showPendingJoin(provider, person string, row *MachineInfo) {
 		return
 	}
 	row.SetupId = &host
-	for _, step := range setup.Steps {
+	for i := range setup.Steps {
+		step := &setup.Steps[i]
 		if step.ID == wire.MachineSetupStepIDJoin {
 			if step.State == wire.MachineSetupStateFailed {
 				row.NotJoined = step.Error
