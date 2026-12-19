@@ -97,10 +97,8 @@ func chargeWorkflow(a *wire.Agent) string {
 	if a == nil || workflow != "" {
 		return workflow
 	}
-	for _, label := range a.Labels {
-		if label.Value == "lead" {
-			return "lead"
-		}
+	if isLead(a) {
+		return "lead"
 	}
 	switch role := deref(a.Persona); role {
 	case "lead", "merge-wave", "fix-failed-checks":
