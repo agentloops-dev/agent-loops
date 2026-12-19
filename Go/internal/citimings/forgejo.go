@@ -87,15 +87,15 @@ func forgeTime(s string) (time.Time, bool) {
 }
 
 // Number is the run's number in its repository.
-func (r ForgejoRun) Number() int { return max(r.IndexInRepo, r.RunNumber) }
+func (r *ForgejoRun) Number() int { return max(r.IndexInRepo, r.RunNumber) }
 
 // MadeAt is when the run was made.
-func (r ForgejoRun) MadeAt() (time.Time, bool) {
+func (r *ForgejoRun) MadeAt() (time.Time, bool) {
 	return forgeTime(firstOf(r.Created, r.CreatedAt, r.Started, r.StartedAt))
 }
 
 // Result is how the run finished, or "" while it has not.
-func (r ForgejoRun) Result() string {
+func (r *ForgejoRun) Result() string {
 	if r.Status == "completed" {
 		return forgejoConclusion(firstOf(r.Conclusion, "success"))
 	}
@@ -107,7 +107,7 @@ func (r ForgejoRun) Result() string {
 }
 
 // Workflow is its workflow's file name: ci.yml.
-func (r ForgejoRun) Workflow() string {
+func (r *ForgejoRun) Workflow() string {
 	p, _, _ := strings.Cut(firstOf(r.WorkflowID, r.Path), "@")
 	if p == "" {
 		return "actions"
@@ -126,7 +126,7 @@ type forgejoPayload struct {
 }
 
 // PR is the run's pull request number, 0 for none.
-func (r ForgejoRun) PR() int {
+func (r *ForgejoRun) PR() int {
 	if len(r.PullRequests) > 0 {
 		return r.PullRequests[0].Number
 	}
@@ -141,7 +141,7 @@ func (r ForgejoRun) PR() int {
 }
 
 // Branch is the run's branch (a pull request's head branch) or tag.
-func (r ForgejoRun) Branch() string {
+func (r *ForgejoRun) Branch() string {
 	if r.HeadBranch != "" {
 		return r.HeadBranch
 	}
@@ -183,7 +183,7 @@ type ForgejoJob struct {
 }
 
 // Timed says the job says its own times, or its steps': it needs no further read.
-func (j ForgejoJob) Timed() bool {
+func (j *ForgejoJob) Timed() bool {
 	if _, ok := forgeTime(j.StartedAt); ok {
 		return true
 	}
@@ -217,7 +217,7 @@ func forgejoConclusion(s string) string {
 
 // FromForgejo is run's lines, from its jobs: ref is its ci-run ref; onDefault and onTag say
 // what its branch is.
-func FromForgejo(run ForgejoRun, jobs []ForgejoJob, ref string, onDefault, onTag bool) ([]Run, error) {
+func FromForgejo(run *ForgejoRun, jobs []ForgejoJob, ref string, onDefault, onTag bool) ([]Run, error) {
 	made, ok := run.MadeAt()
 	if !ok {
 		return nil, fmt.Errorf("run %d: no made time", run.Number())
@@ -230,7 +230,8 @@ func FromForgejo(run ForgejoRun, jobs []ForgejoJob, ref string, onDefault, onTag
 		out.ID = run.ID
 	}
 	needs := make([]bool, len(jobs))
-	for i, j := range jobs {
+	for i := range jobs {
+		j := &jobs[i]
 		out.Attempt = max(out.Attempt, j.Attempt, j.RunAttempt)
 		var job Job
 		job, needs[i] = forgejoJobOf(j, since)
@@ -244,12 +245,12 @@ func FromForgejo(run ForgejoRun, jobs []ForgejoJob, ref string, onDefault, onTag
 	if out.Attempt == 1 {
 		return []Run{out}, nil
 	}
-	return []Run{forgejoFirstAttempt(out, jobs), out}, nil
+	return []Run{forgejoFirstAttempt(&out, jobs), out}, nil
 }
 
 // forgejoJobOf is a job as a run's line has it; needs says it is a Forgejo job, timed by its
 // steps, that needs others.
-func forgejoJobOf(j ForgejoJob, since sinceFn) (job Job, needs bool) {
+func forgejoJobOf(j *ForgejoJob, since sinceFn) (job Job, needs bool) {
 	job = Job{Name: j.Name, Conclusion: forgejoConclusion(firstOf(j.Conclusion, j.Status))}
 	if job.Conclusion == "completed" {
 		job.Conclusion = "success"
@@ -278,7 +279,7 @@ func forgejoJobOf(j ForgejoJob, since sinceFn) (job Job, needs bool) {
 
 // forgejoSteps is j's steps that say both times, with the first start and the last end of
 // them (+Inf and -Inf for none).
-func forgejoSteps(j ForgejoJob, since sinceFn) (steps []Step, started, ended float64) {
+func forgejoSteps(j *ForgejoJob, since sinceFn) (steps []Step, started, ended float64) {
 	started, ended = math.Inf(1), math.Inf(-1)
 	for _, s := range j.Steps {
 		a, okA := since(firstOf(s.StartedAt, s.Started))
@@ -310,7 +311,7 @@ func madeAfterNeeds(jobs []Job, needs []bool) {
 
 // setForgejoRunTimes gives out its start (the run's, else its first job's) and its end (its
 // last job's, else the run's).
-func setForgejoRunTimes(out *Run, run ForgejoRun, since sinceFn) {
+func setForgejoRunTimes(out *Run, run *ForgejoRun, since sinceFn) {
 	earliest, last := math.Inf(1), 0.0
 	for _, j := range out.Jobs {
 		if j.Ended > 0 {
@@ -331,12 +332,12 @@ func setForgejoRunTimes(out *Run, run ForgejoRun, since sinceFn) {
 
 // forgejoFirstAttempt is attempt 1 of a run that a job was run again in: it did not pass, and
 // each job that was run again has no time in it.
-func forgejoFirstAttempt(out Run, jobs []ForgejoJob) Run {
-	one := out
+func forgejoFirstAttempt(out *Run, jobs []ForgejoJob) Run {
+	one := *out
 	one.Attempt, one.Conclusion, one.Jobs = 1, "failure", make([]Job, 0, len(out.Jobs))
-	for i, j := range jobs {
+	for i := range jobs {
 		job := out.Jobs[i]
-		if max(j.Attempt, j.RunAttempt) > 1 {
+		if max(jobs[i].Attempt, jobs[i].RunAttempt) > 1 {
 			job = Job{Name: job.Name, Conclusion: "failure", Runner: job.Runner}
 		}
 		one.Jobs = append(one.Jobs, job)

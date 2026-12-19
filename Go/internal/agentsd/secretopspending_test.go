@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -153,7 +154,7 @@ func TestThePendingSecretOpsAreBounded(t *testing.T) {
 	// Past the count, the sweep takes the oldest.
 	d.secretOps.mu.Lock()
 	for i := range secretOpsPendingMost {
-		id := fmt.Sprint(i)
+		id := strconv.Itoa(i)
 		d.secretOps.unsaved[id] = wire.SecretOperation{ID: &id, Name: "MORE", What: wire.SecretOperationWhatAdded, At: wire.DateOf(nowFunc().Add(time.Second))}
 	}
 	clock.add(time.Minute)

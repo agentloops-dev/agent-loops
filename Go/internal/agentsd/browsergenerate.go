@@ -111,18 +111,18 @@ func parsePasswordRules(text string, pinLength int) (passwordRules, error) {
 		key, value = strings.ToLower(strings.TrimSpace(key)), strings.TrimSpace(value)
 		switch key {
 		case "required", "allowed":
-			set := ""
+			var set strings.Builder
 			for _, c := range splitClasses(value) {
 				chars, err := rulesClass(c)
 				if err != nil {
 					return r, err
 				}
-				set += chars
+				set.WriteString(chars)
 			}
 			if key == "required" {
-				r.required = append(r.required, set)
+				r.required = append(r.required, set.String())
 			} else {
-				r.allowed += set
+				r.allowed += set.String()
 			}
 		case "minlength", "maxlength", "max-consecutive":
 			n, err := strconv.Atoi(value)
@@ -195,10 +195,7 @@ func generatePassword(r passwordRules) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	all := r.allowed
-	for _, set := range r.required {
-		all += set
-	}
+	all := r.allowed + strings.Join(r.required, "")
 	// A few tries meet max-consecutive and the field's pattern; a rule no try meets is
 	// most likely one no password can.
 	for range 200 {
@@ -316,7 +313,7 @@ func (d *Daemon) generateSecret(ctx context.Context, drive *browserDrive, args m
 	if err := d.saveAgentSecret("", name, value, true); err != nil {
 		return fillWords("Nothing was made: " + err.Error() + ".")
 	}
-	_, isError, note := d.fillSecret(ctx, drive, secretFill{label: name, value: value, hide: map[string]string{name: value}}, args)
+	_, isError, note := d.fillSecret(ctx, drive, &secretFill{label: name, value: value, hide: map[string]string{name: value}}, args)
 	if isError {
 		msg := name + " was made and saved, but not filled: " + strings.TrimPrefix(note, "Nothing was filled: ") + " Fill it with fill_secret."
 		return fillWords(msg)

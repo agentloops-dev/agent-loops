@@ -3,6 +3,21 @@ import Testing
 @testable import Agents
 
 struct MachinesMapCacheTests {
+    @Test func linkBytesUseBinaryUnits() {
+        let cases: [(Int64, String)] = [
+            (0, "0 B"),
+            (1_023, "\(1_023.formatted()) B"),
+            (1_024, "1 KiB"),
+            (262_144, "256 KiB"),
+            (1_048_575, "\(1_023.99.formatted()) KiB"),
+            (1_048_576, "1 MiB"),
+        ]
+        for (count, expected) in cases {
+            let metrics = MachinesMapMachine.Metrics(calls: nil, sentBytes: nil, receivedBytes: count, socketObserved: nil)
+            #expect(metrics.words == "Calls unavailable · Sent bytes unavailable · Received: \(expected)")
+        }
+    }
+
     @Test func optionalMetricsAndFreshness() throws {
         let page = try decode("""
         {

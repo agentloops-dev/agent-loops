@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -246,7 +247,7 @@ func (d *Daemon) closeDraft(draft wire.UUID) bool {
 func sameJSON(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
-	return string(x) == string(y)
+	return bytes.Equal(x, y)
 }
 
 // whatItOffers is offersNow for a caller that wants only what is said in commandsWait.
@@ -322,7 +323,7 @@ type probe struct {
 	commands chan []wire.SlashCommand
 }
 
-func (p *probe) Update(n sdk.SessionNotification) {
+func (p *probe) Update(n sdk.SessionNotification) { //nolint:gocritic // hugeParam: the interface sets this signature
 	u := n.Update
 	switch {
 	case u.ConfigOptionUpdate != nil:

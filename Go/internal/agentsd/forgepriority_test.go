@@ -37,7 +37,7 @@ func TestForgePriorityFromLabels(t *testing.T) {
 func TestForgePriorityFromFields(t *testing.T) {
 	t.Parallel()
 
-	if got := linearItemOf(linearmcp.Item{Identifier: "ENG-1", Priority: "urgent", PriorityName: "Urgent", MilestoneDue: "2026-12-01"}, ""); deref(got.Priority) != "urgent" || deref(got.PriorityName) != "Urgent" || got.MilestoneDue == nil {
+	if got := linearItemOf(&linearmcp.Item{Identifier: "ENG-1", Priority: "urgent", PriorityName: "Urgent", MilestoneDue: "2026-12-01"}, ""); deref(got.Priority) != "urgent" || deref(got.PriorityName) != "Urgent" || got.MilestoneDue == nil {
 		t.Errorf("linear: %+v", got)
 	}
 	if got := jiraItemOf(&jiramcp.Item{Key: "P-1", Priority: "lowest", PriorityName: "Trivial"}, ""); deref(got.Priority) != "lowest" || deref(got.PriorityName) != "Trivial" || got.MilestoneDue != nil {
@@ -62,9 +62,9 @@ func TestForgePriorityAndHoldFromEachForge(t *testing.T) {
 		{"github field", forgeItemOf(&githubmcp.Item{Repo: "a/b", Number: 1, State: "open", Labels: []string{"priority:high"}, Priority: "low", PriorityField: true}, ""), "low", false},
 		{"github field empty", forgeItemOf(&githubmcp.Item{Repo: "a/b", Number: 1, State: "open", Labels: []string{"priority:high"}, PriorityField: true}, ""), "", false},
 		{"github pull", forgeItemOf(&githubmcp.Item{Repo: "a/b", Number: 2, PR: true, State: "open", Labels: []string{"priority:low", "on hold"}}, ""), "low", true},
-		{"gitlab", gitlabItemOf(gitlabmcp.Item{Project: "a/b", Number: 1, State: "open", Labels: []string{"Priority:Medium", "ON HOLD"}}, ""), "medium", true},
-		{"forgejo", forgejoItemOf(forgejomcp.Item{Repo: "a/b", Number: 1, State: "open", Labels: []string{"priority:low", "on_hold"}}, ""), "low", true},
-		{"linear none", linearItemOf(linearmcp.Item{Identifier: "ENG-1", Labels: []string{"priority:high", "on hold"}}, ""), "", true},
+		{"gitlab", gitlabItemOf(&gitlabmcp.Item{Project: "a/b", Number: 1, State: "open", Labels: []string{"Priority:Medium", "ON HOLD"}}, ""), "medium", true},
+		{"forgejo", forgejoItemOf(&forgejomcp.Item{Repo: "a/b", Number: 1, State: "open", Labels: []string{"priority:low", "on_hold"}}, ""), "low", true},
+		{"linear none", linearItemOf(&linearmcp.Item{Identifier: "ENG-1", Labels: []string{"priority:high", "on hold"}}, ""), "", true},
 		{"jira field", jiraItemOf(&jiramcp.Item{Key: "P-1", Labels: []string{"priority:low"}, Priority: "high", PriorityField: true}, ""), "high", false},
 		{"jira no field", jiraItemOf(&jiramcp.Item{Key: "P-1", Labels: []string{"priority:low"}}, ""), "low", false},
 		{"jira status", jiraItemOf(&jiramcp.Item{Key: "P-1", Status: "On Hold", PriorityField: true}, ""), "", true},

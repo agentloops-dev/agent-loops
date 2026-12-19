@@ -39,7 +39,7 @@ func (d *Daemon) openRemovedConnectors() *store.JSONFile[removedConnector] {
 }
 
 // keepRemovedConnector keeps a copy of an entry about to be removed.
-func (d *Daemon) keepRemovedConnector(name string, entry skillcatalog.Value) error {
+func (d *Daemon) keepRemovedConnector(name string, entry skillcatalog.Value) error { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if err := d.carryRemovedConnectors(); err != nil {
 		return err
 	}

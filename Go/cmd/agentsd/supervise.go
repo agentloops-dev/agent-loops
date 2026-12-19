@@ -2,13 +2,13 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -47,7 +47,7 @@ func supervise(args []string) {
 	}
 	lock := filepath.Join(root, "supervise.lock")
 	// store-bounds: not a store: a lock file that holds the pid of the supervisor.
-	if err := os.WriteFile(lock, []byte(fmt.Sprint(os.Getpid())), 0o600); err != nil {
+	if err := os.WriteFile(lock, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		log.Printf("supervise: %v", err)
 	}
 	defer os.Remove(lock)
@@ -82,7 +82,8 @@ func supervise(args []string) {
 		cmd.Stdout, cmd.Stderr = w, w
 		if err := cmd.Start(); err != nil {
 			log.Printf("supervise: could not start agentsd: %v", err)
-			os.Exit(1)
+			_ = os.Remove(lock)
+			os.Exit(1) //nolint:gocritic // exitAfterDefer: the deferred remove of the lock is done by hand on the line above
 		}
 		starts++
 		log.Printf("supervise: agentsd pid %d (start %d)", cmd.Process.Pid, starts)
@@ -113,7 +114,7 @@ func supervise(args []string) {
 			err := syscall.Exec(current, append([]string{current, "supervise"}, args...), os.Environ()) //nolint:gosec // G204: this host's own bin/current
 			log.Printf("supervise: could not start again from %s: %v", current, err)
 			// store-bounds: not a store: a lock file that holds the pid of the supervisor.
-			_ = os.WriteFile(lock, []byte(fmt.Sprint(os.Getpid())), 0o600)
+			_ = os.WriteFile(lock, []byte(strconv.Itoa(os.Getpid())), 0o600)
 			signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
 			what = "a restart for its update"
 		} else if errors.As(err, &ee) {

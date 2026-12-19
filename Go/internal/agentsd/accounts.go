@@ -98,7 +98,7 @@ func (d *Daemon) accountProfile(runtimeID, id string) *wire.AccountProfile {
 	}
 	d.accountMu.Lock()
 	defer d.accountMu.Unlock()
-	for _, p := range d.profilesLocked() {
+	for _, p := range d.profilesLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if p.RuntimeID == runtimeID && p.ID == id {
 			return &p
 		}
@@ -140,7 +140,7 @@ func (d *Daemon) tellAccountProfiles() {
 	Broadcast(d, wire.NotifyRuntimesAccountProfilesChanged, d.accountProfiles())
 }
 
-func accountFolder(p wire.AccountProfile) string {
+func accountFolder(p *wire.AccountProfile) string {
 	if p.Reach.SignIn == nil {
 		return ""
 	}
@@ -149,7 +149,7 @@ func accountFolder(p wire.AccountProfile) string {
 
 // readSignIn fills in whether the folder holds a sign-in, and who it is.
 func (d *Daemon) readSignIn(p *wire.AccountProfile) {
-	folder := accountFolder(*p)
+	folder := accountFolder(p)
 	p.SignedIn, p.SignedInAs, p.SignInCommand = false, nil, nil
 	var r signIn
 	switch p.RuntimeID {
@@ -279,10 +279,13 @@ func (d *Daemon) addAccount(r wire.AddAccountRequest) (wire.AccountProfile, erro
 		return wire.AccountProfile{}, Invalid("Make the name shorter: 40 letters at most.")
 	}
 	d.accountMu.Lock()
-	for _, p := range d.profilesLocked() {
+	list := d.profilesLocked()
+	for i := range list {
+		p := &list[i]
 		if p.RuntimeID == r.RuntimeID && strings.EqualFold(p.Name, name) {
+			taken := p.Name // read before the unlock: p points into the shared list
 			d.accountMu.Unlock()
-			return wire.AccountProfile{}, Invalid("%s already has an account called %s.", rt.Name, p.Name)
+			return wire.AccountProfile{}, Invalid("%s already has an account called %s.", rt.Name, taken)
 		}
 	}
 	if strings.EqualFold(name, "Default") {
@@ -332,7 +335,9 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 		return nil, Invalid("%s is from your organisation. Only your organisation can remove it.", p.Name)
 	}
 	stopped, onIt := []wire.UUID{}, []wire.UUID{}
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if a.RuntimeID != r.RuntimeID || a.AccountID == nil || *a.AccountID != r.AccountID {
 			continue
 		}
@@ -362,9 +367,10 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 	d.accountMu.Lock()
 	list := d.profilesLocked()
 	kept := list[:0:0]
-	for _, q := range list {
+	for i := range list {
+		q := &list[i]
 		if q.RuntimeID != r.RuntimeID || q.ID != r.AccountID {
-			kept = append(kept, q)
+			kept = append(kept, *q)
 		}
 	}
 	d.profiles = kept
@@ -378,7 +384,7 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 	d.endRuntimesOf(onIt)
 	// Only a folder of the app's own is deleted.
 	var removeErr error
-	if folder := accountFolder(*p); strings.HasPrefix(folder, filepath.Join(d.Store.Loc.Root, "runtimes", "accounts")+string(filepath.Separator)) {
+	if folder := accountFolder(p); strings.HasPrefix(folder, filepath.Join(d.Store.Loc.Root, "runtimes", "accounts")+string(filepath.Separator)) {
 		if err := removeFolder(folder); err != nil {
 			log.Printf("runtimes/removeAccount: %s %s: could not delete its folder: %v", r.RuntimeID, r.AccountID, err)
 			removeErr = &Error{Code: CodeServer, Message: fmt.Sprintf("%s is removed, but its folder %s, with its sign-in, "+
@@ -456,9 +462,9 @@ func removeFolder(folder string) error {
 // linkShared links the person's own settings into an account's folder, where the folder
 // has none of its own: so a second Claude has the person's skills and CLAUDE.md, and only
 // its sign-in is its own. Done on every launch, so one added later is found too.
-func (d *Daemon) linkShared(p wire.AccountProfile) {
+func (d *Daemon) linkShared(p wire.AccountProfile) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	kind, ok := accountKinds[p.RuntimeID]
-	folder := accountFolder(p)
+	folder := accountFolder(&p)
 	home := d.personalHome()
 	if !ok || folder == "" || home == "" {
 		return
@@ -488,11 +494,11 @@ func withAccount(env []string, p *wire.AccountProfile) []string {
 		return env
 	}
 	kind, ok := accountKinds[p.RuntimeID]
-	if !ok || accountFolder(*p) == "" {
+	if !ok || accountFolder(p) == "" {
 		return env
 	}
 	env = without(env, append([]string{kind.variable}, kind.cleared...)...)
-	return append(env, kind.variable+"="+accountFolder(*p))
+	return append(env, kind.variable+"="+accountFolder(p))
 }
 
 // accountKey is the credential an account's allowance is kept under: the runtime's own
@@ -538,7 +544,7 @@ func (d *Daemon) credentialName(key string) string {
 
 // accountUnusable is why an added account cannot be used now, or nil; installed is as
 // for unusable.
-func (d *Daemon) accountUnusable(p wire.AccountProfile, installed map[string]bool) *string {
+func (d *Daemon) accountUnusable(p *wire.AccountProfile, installed map[string]bool) *string {
 	if runtimeByID(p.RuntimeID) == nil {
 		s := "not a runtime this app knows"
 		return &s

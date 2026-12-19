@@ -70,13 +70,13 @@ func mustOurs(b []byte) []Ours {
 }
 
 // NameHere is the name its entry takes in an mcp.json: github, gitlab.
-func (o Ours) NameHere() string { return slug(o.Title) }
+func (o Ours) NameHere() string { return slug(o.Title) } //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 
 // OursByID is the connector with this catalogue id.
 func OursByID(id string) (Ours, bool) {
-	for _, o := range Made {
-		if o.ID == id {
-			return o, true
+	for i := range Made {
+		if Made[i].ID == id {
+			return Made[i], true
 		}
 	}
 	return Ours{}, false
@@ -86,16 +86,16 @@ func OursByID(id string) (Ours, bool) {
 // command's base name.
 func OursByCommand(command string) (Ours, bool) {
 	base := filepath.Base(strings.TrimSpace(command))
-	for _, o := range Made {
-		if o.Command == base {
-			return o, true
+	for i := range Made {
+		if Made[i].Command == base {
+			return Made[i], true
 		}
 	}
 	return Ours{}, false
 }
 
 // OursResult is the connector as a row of the Agents marketplace, with the levels it declares.
-func OursResult(o Ours, declared Declared) wire.MCPCatalogResult {
+func OursResult(o Ours, declared Declared) wire.MCPCatalogResult { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	levels := Levels(declared, o.Tested != "")
 	market := AgentsMarketplace
 	return wire.MCPCatalogResult{ID: o.ID, Title: o.Title, Description: o.Description, Version: "",
@@ -104,7 +104,7 @@ func OursResult(o Ours, declared Declared) wire.MCPCatalogResult {
 }
 
 // BuildOurs is the mcp.json entry for one of ours: its command, hosted, and its secrets by name.
-func BuildOurs(o Ours, alreadySet func(string) bool) Built {
+func BuildOurs(o Ours, alreadySet func(string) bool) Built { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	entry := skillcatalog.Object(skillcatalog.Pair{Key: "command", Value: skillcatalog.String(o.Command)},
 		skillcatalog.Pair{Key: "hosted", Value: skillcatalog.Value{Kind: 'b', Bool: true}})
 	vars := []wire.MCPVariable{}

@@ -106,7 +106,7 @@ func near(a, b wire.LineageEstimateRange) bool {
 // #3559: an epic adds up its open children, takes the longest child per step for its time, says
 // what its closed children spent, and gives the same answer each time.
 func TestEstimateEpic(t *testing.T) {
-	var h []Past
+	h := make([]Past, 0, 6)
 	for i := range 6 {
 		h = append(h, past(i, "enhancement", "story", 2, 100))
 	}
@@ -146,7 +146,7 @@ func TestEstimateEpic(t *testing.T) {
 // medians; an epic's counts every child as open. #4525: it keeps the P10 to P90 of each figure,
 // the cycle time and landsAt too.
 func TestKeepAtTheStart(t *testing.T) {
-	var h []Past
+	h := make([]Past, 0, 7)
 	for i := range 6 {
 		p := past(i, "enhancement", "task", float64(i+1), 1)
 		p.Merged = 100

@@ -163,13 +163,13 @@ func (s *Service) noteVersion(ctx context.Context, host, version string, now tim
 	}
 	observation := observedDeploy(host, version, time.Time{}, now)
 	if machine := s.records.Host(host); machine != nil && (machine.Group != nil || machine.Environment != nil) {
-		environment := s.machineEnvironment(*machine)
+		environment := s.machineEnvironment(machine)
 		observation.Target.Environment.Name = string(environment)
 		observation.Target.Environment.Tier = wire.EnvironmentTier(environment)
 		if environment == wire.MachineEnvironmentTest {
 			observation.Target.Environment.Tier = wire.EnvironmentTierTesting
 		}
-		if group := s.methods.machineGroupLabel(*machine); group != "" {
+		if group := s.methods.machineGroupLabel(machine); group != "" {
 			observation.Target.Labels["group"] = group
 		}
 	}

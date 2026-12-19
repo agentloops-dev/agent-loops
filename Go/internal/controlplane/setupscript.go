@@ -38,8 +38,8 @@ type storedSetupScript struct {
 func setupScriptKey(person string) string   { return setupUsers + person + "/setup-script.json" }
 func setupSendsPrefix(person string) string { return setupUsers + person + "/setup-sends/" }
 
-func setupScriptID(r wire.LockRecord) string {
-	return machinelock.ContentHash(machinelock.RecordData(r))
+func setupScriptID(r *wire.LockRecord) string {
+	return machinelock.ContentHash(machinelock.RecordData(*r))
 }
 
 func (s *Service) setupScriptMember(state *machinelock.State, host string) bool {
@@ -110,7 +110,7 @@ func readSetupScriptObject[T any](ctx context.Context, st store.Store, key strin
 	return &value, when, json.Unmarshal(obj.Data, &value)
 }
 
-func checkStoredSetupScript(state *machinelock.State, delivery wire.SetupDeliver) error {
+func checkStoredSetupScript(state *machinelock.State, delivery *wire.SetupDeliver) error {
 	r := delivery.Approval
 	if delivery.Script != "setup" || r.Subject != "setup" || r.Kind != machinelock.KindSetupScript {
 		return fail(invalidParams, "The approval must be for setup.sh.")
@@ -130,7 +130,7 @@ func checkStoredSetupScript(state *machinelock.State, delivery wire.SetupDeliver
 }
 
 // store-bounds: kind=document; count=100 live sends per person; size=512KiB each; age=7d; applied=on write, acknowledgement and hourly sweep
-func (s *Service) storeSetupScript(ctx context.Context, host string, delivery wire.SetupScriptDelivery) error {
+func (s *Service) storeSetupScript(ctx context.Context, host string, delivery wire.SetupScriptDelivery) error { //nolint:gocritic // hugeParam: it changes its own copy
 	person, state, err := s.setupScriptLock(ctx, host)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func (s *Service) storeSetupScript(ctx context.Context, host string, delivery wi
 	if err != nil || sender.ID != host {
 		return fail(notPermitted, "The machine that signed this setup.sh must store it.")
 	}
-	if err := checkStoredSetupScript(state, delivery.Setup); err != nil {
+	if err := checkStoredSetupScript(state, &delivery.Setup); err != nil {
 		return err
 	}
 	delivery.Setup.Made = nil // The scope in the signed approval decides this.
@@ -157,10 +157,10 @@ func (s *Service) storeSetupScript(ctx context.Context, host string, delivery wi
 		key = setupSendsPrefix(person) + target + ".json"
 		now := time.Now()
 		r := delivery.Setup.Approval
-		slot := setupSendSlot{ID: setupScriptID(r), Root: r.Root, Seq: r.Seq, Expires: now.Add(setupSendAge)}
+		slot := setupSendSlot{ID: setupScriptID(&r), Root: r.Root, Seq: r.Seq, Expires: now.Add(setupSendAge)}
 		if old, _, err := readSetupScriptObject[storedSetupScript](ctx, s.cfg.Store, key); err != nil {
 			return err
-		} else if old != nil && setupScriptID(old.Delivery.Setup.Approval) == slot.ID {
+		} else if old != nil && setupScriptID(&old.Delivery.Setup.Approval) == slot.ID {
 			return nil
 		}
 		if err := reserveSetupSend(ctx, s.cfg.Store, person, target, slot, now); err != nil {
@@ -171,7 +171,7 @@ func (s *Service) storeSetupScript(ctx context.Context, host string, delivery wi
 	return editSetupScript(ctx, s.cfg.Store, key, func(had *storedSetupScript) (bool, error) {
 		before, after := had.Delivery.Setup.Approval, next.Delivery.Setup.Approval
 		if bytes.Equal(before.Root, after.Root) && before.Seq >= after.Seq {
-			if setupScriptID(before) == setupScriptID(after) {
+			if setupScriptID(&before) == setupScriptID(&after) {
 				return false, nil
 			}
 			return false, fail(changedElsewhere, "A newer approval of setup.sh was stored. Review it and approve it again.")
@@ -240,7 +240,7 @@ func (s *Service) setupScript(ctx context.Context, host string, p wire.MachineSe
 		return out, err
 	}
 	if pending != nil && !pending.Accepted && pending.Expires != nil && time.Now().Before(*pending.Expires) {
-		id := setupScriptID(pending.Delivery.Setup.Approval)
+		id := setupScriptID(&pending.Delivery.Setup.Approval)
 		slots, _, err := readSetupScriptObject[map[string]setupSendSlot](ctx, s.cfg.Store, setupSendsPrefix(person)+"index")
 		if err != nil {
 			return out, err
@@ -272,7 +272,7 @@ func (s *Service) setupScript(ctx context.Context, host string, p wire.MachineSe
 func acceptSetupSend(ctx context.Context, st store.Store, key, id string, now time.Time) error {
 	return editSetupScript(ctx, st, key, func(had *storedSetupScript) (bool, error) {
 		if had.Accepted || had.Expires == nil || (id == "" && now.Before(*had.Expires)) ||
-			(id != "" && setupScriptID(had.Delivery.Setup.Approval) != id) {
+			(id != "" && setupScriptID(&had.Delivery.Setup.Approval) != id) {
 			return false, nil
 		}
 		had.Accepted = true
@@ -291,7 +291,7 @@ func (s *Service) approvedSetupScript(ctx context.Context, person string) (*stor
 
 func (s *Service) pullsSetupScript(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && wire.Has(hostCapabilities(*h), wire.CapHostSetupScriptPull1)
+	return h != nil && wire.Has(hostCapabilities(h), wire.CapHostSetupScriptPull1)
 }
 
 // prepareSetupScript decides whether projects must wait, before returning pull
@@ -320,7 +320,7 @@ func (s *Service) prepareSetupScript(ctx context.Context, host string, st *store
 	if approved == nil && made != nil && s.providers != nil {
 		sender := s.providers.CarrierOf(made.Provider)
 		h := s.records.Host(sender)
-		legacyUnknown = h != nil && sender != host && wire.Has(hostCapabilities(*h), wire.CapHostMachineSetup2) && !s.pullsSetupScript(sender)
+		legacyUnknown = h != nil && sender != host && wire.Has(hostCapabilities(h), wire.CapHostMachineSetup2) && !s.pullsSetupScript(sender)
 	}
 	updated, err := s.changeMachineSetup(ctx, host, false, func(next *storedSetup) error {
 		if next.UserAsked {

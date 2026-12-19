@@ -169,7 +169,9 @@ func TestDockerCopiesRootBootInAndRunsItAsRootDetachedBeforeTheInstall(t *testin
 			return 0, m.list("\t")
 		case strings.HasPrefix(line, "docker run"):
 			m.add("build-2")
-			seen.look(line[strings.Index(line, "docker cp "):], "docker cp ")
+			if _, cp, found := strings.Cut(line, "docker cp "); found {
+				seen.look("docker cp "+cp, "docker cp ")
+			}
 		}
 		return 0, ""
 	}}

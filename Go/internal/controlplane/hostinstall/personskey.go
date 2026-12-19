@@ -18,7 +18,7 @@ import (
 // does, so the tunnel and the ssh start check it whatever address the server has at a
 // later start. ssh is the command the install logged in with; config is the ssh config
 // alone, to fetch the key with.
-func personsKey(ctx context.Context, ssh sshCommand, config []string, folder string) string {
+func personsKey(ctx context.Context, ssh *sshCommand, config []string, folder string) string {
 	out, err := ssh.run(ctx, join(ssh.options, ssh.resolveArguments()), "")
 	if err != nil || out.status != 0 {
 		return ""
@@ -31,9 +31,9 @@ func personsKey(ctx context.Context, ssh sshCommand, config []string, folder str
 	if err != nil {
 		return ""
 	}
-	fetching := ssh
+	fetching := *ssh
 	fetching.options = config
-	file, _, err := fetchHostKey(ctx, fetching, folder)
+	file, _, err := fetchHostKey(ctx, &fetching, folder)
 	if err != nil {
 		return ""
 	}

@@ -178,7 +178,7 @@ func deployNotice(notice string) (env string, a wire.DeployArtifact, ok bool) {
 var runOfJob = regexp.MustCompile(`/actions/runs/([0-9]+)(/|$)`)
 
 // lineageDeployEvent keeps a deploy.* event's deploy and links its nodes.
-func (d *Daemon) lineageDeployEvent(e wire.Event) {
+func (d *Daemon) lineageDeployEvent(e *wire.Event) {
 	var p deployEventPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.Deploy.Ref == nil {
 		return
@@ -204,10 +204,10 @@ func (d *Daemon) lineageDeployEvent(e wire.Event) {
 	var version wire.LineageNode
 	if v := rec.Deploy.Version; v.Name != nil && *v.Name != "" {
 		version = repo.release(*v.Name)
-	} else if sha := deploySHA(rec.Deploy); sha != "" {
+	} else if sha := deploySHA(&rec.Deploy); sha != "" {
 		version = repo.node(lineage.KindCommit, "commit", sha)
 	}
-	run := deployRunNode(repo, rec.Deploy)
+	run := deployRunNode(repo, &rec.Deploy)
 	d.lineageDo(func() {
 		if version.Ref != "" {
 			d.linkAt(deploy, version, lineage.RelDeploys, lineage.SourceForge, at)
@@ -260,7 +260,7 @@ func deployNoticeEnvironments(repo forgeRepo, p *deployEventPayload) ([]string, 
 	return envs, refs
 }
 
-func addDeployArtifact(version *wire.DeployVersion, a wire.DeployArtifact) {
+func addDeployArtifact(version *wire.DeployVersion, a wire.DeployArtifact) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if a.Ref != nil && !slices.ContainsFunc(version.Artifacts, func(x wire.DeployArtifact) bool { return x.Ref != nil && *x.Ref == *a.Ref }) {
 		version.Artifacts = append(version.Artifacts, a)
 	}
@@ -298,7 +298,7 @@ func keepDeployPins(rec *deployRecord, ref string, kept map[string]deployRecord)
 	}
 	release := deployReleaseKey(ref, rec.Deploy.Version)
 	prior := map[string]wire.DeployArtifact{}
-	for key, old := range kept {
+	for key, old := range kept { //nolint:gocritic // Read each map entry once because its value has no address.
 		if key != ref && (release == "" || release != deployReleaseKey(key, old.Deploy.Version)) {
 			continue
 		}
@@ -342,7 +342,7 @@ func deployReleaseKey(deployRef string, version wire.DeployVersion) string {
 }
 
 // deployRunNode is the Actions run of dep's job url, or the zero node when the url names no run.
-func deployRunNode(repo forgeRepo, dep wire.Deploy) wire.LineageNode {
+func deployRunNode(repo forgeRepo, dep *wire.Deploy) wire.LineageNode {
 	if dep.URL == nil {
 		return wire.LineageNode{}
 	}
@@ -360,7 +360,7 @@ func deployRunNode(repo forgeRepo, dep wire.Deploy) wire.LineageNode {
 // keepDeploy keeps rec as ref's last event, and says the record kept: an event that comes
 // after the deploy's end (a started polled late) does not take back its state, its artifacts
 // or the environments its job's notices named.
-func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord {
+func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.deployBookMu.Lock()
 	defer d.deployBookMu.Unlock()
 	err := d.deployStore.Update(func(m map[string]deployRecord) error {
@@ -394,7 +394,7 @@ func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord {
 }
 
 // deployTime is when a deploy happened: its end, else its start, else when it was seen.
-func deployTime(rec deployRecord) time.Time {
+func deployTime(rec deployRecord) time.Time { //nolint:gocritic // hugeParam: callers pass values that have no address
 	switch {
 	case rec.Deploy.Finished != nil:
 		return rec.Deploy.Finished.Time()
@@ -405,7 +405,7 @@ func deployTime(rec deployRecord) time.Time {
 }
 
 // deployStart is when a deploy began, for "the deploy before it": its start, else its end.
-func deployStart(rec deployRecord) time.Time {
+func deployStart(rec deployRecord) time.Time { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if rec.Deploy.Started != nil {
 		return rec.Deploy.Started.Time()
 	}
@@ -413,7 +413,7 @@ func deployStart(rec deployRecord) time.Time {
 }
 
 // deploySHA is the commit a deploy puts out: its version's commit artifact.
-func deploySHA(dep wire.Deploy) string {
+func deploySHA(dep *wire.Deploy) string {
 	for _, a := range dep.Version.Artifacts {
 		if a.Kind == "commit" {
 			return a.ID
@@ -424,11 +424,11 @@ func deploySHA(dep wire.Deploy) string {
 
 // deployBeforeLocked is the last deploy that succeeded in one of rec's environments before rec
 // began, and its ref; ok is false when there is none.
-func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, deployRecord, bool) {
+func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, deployRecord, bool) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	start := deployStart(rec)
 	var best string
 	var bestRec deployRecord
-	for k, o := range f.Deploys {
+	for k, o := range f.Deploys { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if k == ref || o.Deploy.State != wire.DeployStateSucceeded || !deployTime(o).Before(start) ||
 			!slices.ContainsFunc(o.Environments, func(e string) bool { return slices.Contains(rec.Environments, e) }) {
 			continue
@@ -442,7 +442,7 @@ func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, d
 
 // replacedLocked is whether a succeeded deploy is live in none of its environments: a newer
 // one took all of its target's traffic (#5246).
-func replacedLocked(f *deploysFile, ref string, rec deployRecord) bool {
+func replacedLocked(f *deploysFile, ref string, rec *deployRecord) bool {
 	if rec.Deploy.State != wire.DeployStateSucceeded || len(rec.Environments) == 0 {
 		return false
 	}
@@ -451,10 +451,12 @@ func replacedLocked(f *deploysFile, ref string, rec deployRecord) bool {
 
 // liveShareLocked is the share of the traffic that ref has where it is live, in per cent, the
 // most of its environments'; nil when it is live in none.
-func liveShareLocked(f *deploysFile, ref string, rec deployRecord) *float64 {
+func liveShareLocked(f *deploysFile, ref string, rec *deployRecord) *float64 {
 	var most *float64
 	for _, env := range rec.Environments {
-		for _, l := range liveLocked(f, env) {
+		list := liveLocked(f, env)
+		for i := range list {
+			l := &list[i]
 			if l.ref == ref && (most == nil || l.share > *most) {
 				most = new(l.share)
 			}
@@ -465,14 +467,14 @@ func liveShareLocked(f *deploysFile, ref string, rec deployRecord) *float64 {
 
 // rollbackLocked is whether rec is a rollback: its system says so, or it succeeded with a
 // release older than the one it replaced.
-func rollbackLocked(f *deploysFile, ref string, rec deployRecord) bool {
+func rollbackLocked(f *deploysFile, ref string, rec *deployRecord) bool {
 	if rec.Deploy.Rollback != nil {
 		return *rec.Deploy.Rollback
 	}
 	if rec.Deploy.State != wire.DeployStateSucceeded || rec.Deploy.Version.Name == nil {
 		return false
 	}
-	_, before, ok := deployBeforeLocked(f, ref, rec)
+	_, before, ok := deployBeforeLocked(f, ref, *rec)
 	if !ok || before.Deploy.Version.Name == nil {
 		return false
 	}
@@ -484,11 +486,11 @@ func rollbackLocked(f *deploysFile, ref string, rec deployRecord) bool {
 // title, its state (replaced for a succeeded deploy a newer one replaced), rollback as a label,
 // share:<per cent> as a label when it is live with less than all the traffic, its start, and the
 // deploy itself, for the Work pages' Deployed and Live in rows (#5243).
-func deployResolvedLocked(f *deploysFile, ref string, rec deployRecord) wire.LineageResolved {
+func deployResolvedLocked(f *deploysFile, ref string, rec *deployRecord) wire.LineageResolved {
 	what := ""
 	if v := rec.Deploy.Version; v.Name != nil {
 		what = *v.Name
-	} else if sha := deploySHA(rec.Deploy); sha != "" {
+	} else if sha := deploySHA(&rec.Deploy); sha != "" {
 		what = sha[:min(len(sha), 7)]
 	}
 	var where []string
@@ -517,7 +519,7 @@ func deployResolvedLocked(f *deploysFile, ref string, rec deployRecord) wire.Lin
 // and each environment's live and next deploys as live and next links (#5246).
 // A deploy whose brings the cache lacks, or holds for another deploy before it, or past
 // resolveRecheck, is worked out in the background, and resolving says some are still to come.
-func (d *Daemon) deployGraph(g wire.LineageGraph) wire.LineageGraph {
+func (d *Daemon) deployGraph(g wire.LineageGraph) wire.LineageGraph { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	var asks []deployBringsAsk
 	pending := false
 	now := nowFunc()
@@ -542,17 +544,17 @@ func (d *Daemon) deployGraph(g wire.LineageGraph) wire.LineageGraph {
 		if g.Resolved == nil {
 			g.Resolved = map[string]wire.LineageResolved{}
 		}
-		g.Resolved[n.Ref] = deployResolvedLocked(f, n.Ref, rec)
+		g.Resolved[n.Ref] = deployResolvedLocked(f, n.Ref, &rec)
 		prev, before, ok := deployBeforeLocked(f, n.Ref, rec)
 		r, err := wire.ParseRef(n.Ref)
-		base, head := deploySHA(before.Deploy), deploySHA(rec.Deploy)
+		base, head := deploySHA(&before.Deploy), deploySHA(&rec.Deploy)
 		if !ok || err != nil || base == "" || head == "" || base == head {
 			continue
 		}
 		repo := forgeRepo{r.Provider, r.Topic}
 		e, cached := d.brings[n.Ref]
 		if cached && e.prev == prev && e.ok {
-			deployGraphAddBrings(&g, in, n, repo, e, deployTime(rec))
+			deployGraphAddBrings(&g, in, n, repo, &e, deployTime(rec))
 		}
 		if cached && e.prev == prev && now.Sub(e.at) < resolveRecheck {
 			continue
@@ -592,7 +594,9 @@ func deployGraphAddLiveAndNextLocked(f *deploysFile, g *wire.LineageGraph, in ma
 		}
 		g.Links = append(g.Links, wire.LineageLink{From: env, To: dep, Rel: rel, Source: lineage.SourceComputed, At: wire.DateOf(at)})
 	}
-	for _, l := range liveLocked(f, env.Ref) {
+	list := liveLocked(f, env.Ref)
+	for i := range list {
+		l := &list[i]
 		add(l.ref, lineage.RelLive, l.since)
 	}
 	for _, k := range nextLocked(f, env.Ref) {
@@ -602,7 +606,7 @@ func deployGraphAddLiveAndNextLocked(f *deploysFile, g *wire.LineageGraph, in ma
 
 // deployGraphAddBrings adds to g the PRs that the cached entry e says the deploy n brings,
 // at most mostBroughtShown of them, as brings links at the time at.
-func deployGraphAddBrings(g *wire.LineageGraph, in map[wire.LineageNode]bool, n wire.LineageNode, repo forgeRepo, e bringsEntry, at time.Time) {
+func deployGraphAddBrings(g *wire.LineageGraph, in map[wire.LineageNode]bool, n wire.LineageNode, repo forgeRepo, e *bringsEntry, at time.Time) {
 	date := wire.DateOf(at)
 	shown := e.prs[:min(len(e.prs), mostBroughtShown)]
 	if len(shown) < len(e.prs) {
@@ -752,7 +756,7 @@ type liveVersion struct {
 
 // targetLabels is a deploy's target labels as one string, to tell the targets of one
 // environment node apart.
-func targetLabels(dep wire.Deploy) string {
+func targetLabels(dep wire.Deploy) string { //nolint:gocritic // hugeParam: callers pass values that have no address
 	keys := slices.Sorted(maps.Keys(dep.Target.Labels))
 	var b strings.Builder
 	for _, k := range keys {
@@ -763,7 +767,7 @@ func targetLabels(dep wire.Deploy) string {
 
 // deployVersionKey is what tells two versions apart: the name, else the commit, else the
 // artifacts' ids.
-func deployVersionKey(dep wire.Deploy) string {
+func deployVersionKey(dep *wire.Deploy) string {
 	if v := dep.Version.Name; v != nil && *v != "" {
 		return "name:" + *v
 	}
@@ -781,9 +785,9 @@ func deployVersionKey(dep wire.Deploy) string {
 // deployTime, then by ref so the order is stable).
 func targetDeploysLocked(f *deploysFile, env string) map[string][]string {
 	out := map[string][]string{}
-	for k, o := range f.Deploys {
-		if slices.Contains(o.Environments, env) {
-			t := targetLabels(o.Deploy)
+	for k := range f.Deploys {
+		if slices.Contains(f.Deploys[k].Environments, env) {
+			t := targetLabels(f.Deploys[k].Deploy)
 			out[t] = append(out[t], k)
 		}
 	}
@@ -809,7 +813,7 @@ func liveOfTargetLocked(f *deploysFile, refs []string) []liveVersion {
 		if o.Deploy.State != wire.DeployStateSucceeded {
 			continue
 		}
-		v := deployVersionKey(o.Deploy)
+		v := deployVersionKey(&o.Deploy)
 		if i, ok := at[v]; ok {
 			live[i].since = deployTime(o)
 			continue
@@ -832,7 +836,7 @@ func liveOfTargetLocked(f *deploysFile, refs []string) []liveVersion {
 
 // liveLocked is the versions live in env now, in each of its targets.
 func liveLocked(f *deploysFile, env string) []liveVersion {
-	var out []liveVersion
+	var out []liveVersion //nolint:prealloc // each target adds any number of versions
 	for _, refs := range targetDeploysLocked(f, env) {
 		out = append(out, liveOfTargetLocked(f, refs)...)
 	}

@@ -75,7 +75,7 @@ func (r *deviceRecord) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (r deviceRecord) MarshalJSON() ([]byte, error) {
+func (r deviceRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	b, err := json.Marshal(r.Device)
 	if err != nil || len(r.extra) == 0 {
 		return b, err
@@ -146,11 +146,11 @@ func (d *Daemon) writeDevices() error {
 
 // deviceLimit is why r, at i in the list (-1 for a new device), is past a limit, or nil. A
 // record already over, as a later build wrote it, can still be saved when it does not grow.
-func (d *Daemon) deviceLimit(r deviceRecord, i int) error {
+func (d *Daemon) deviceLimit(r *deviceRecord, i int) error {
 	if i < 0 && len(d.devRecords) >= devicesMost {
 		return &Error{Code: wire.FailureNotPermitted, Message: fmt.Sprintf("This Mac has %d paired devices, the most it keeps. Forget one in its Settings first.", devicesMost)}
 	}
-	b, err := storeJSON(r)
+	b, err := storeJSON(*r)
 	if err != nil || len(b) <= deviceMost {
 		return err
 	}
@@ -165,15 +165,15 @@ func (d *Daemon) deviceLimit(r deviceRecord, i int) error {
 	return Invalid("A device's name and key are at most 4 KB.")
 }
 
-func (d *Daemon) saveDevice(r deviceRecord) error {
+func (d *Daemon) saveDevice(r *deviceRecord) error {
 	i := d.findDevice(r.ID)
 	if err := d.deviceLimit(r, i); err != nil {
 		return err
 	}
 	if i >= 0 {
-		d.devRecords[i] = r
+		d.devRecords[i] = *r
 	} else {
-		d.devRecords = append(d.devRecords, r)
+		d.devRecords = append(d.devRecords, *r)
 	}
 	if err := d.writeDevices(); err != nil {
 		return &Error{Code: wire.FailureCouldNotSave, Message: "devices.json: " + err.Error()}
@@ -265,7 +265,7 @@ func (d *Daemon) announce(c *Client, a wire.DeviceAnnouncement) (wire.AnnounceRe
 		t := now()
 		r = deviceRecord{Device: wire.Device{ID: a.ID, PublicKey: a.PublicKey, Name: a.Name, Kind: a.Kind, AnnouncedAt: t, LastSeenAt: &t}}
 	}
-	if err := d.saveDevice(r); err != nil {
+	if err := d.saveDevice(&r); err != nil {
 		return wire.AnnounceReply{}, err
 	}
 	if i < 0 {

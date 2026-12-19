@@ -140,7 +140,9 @@ func (p *Providers) sessionEnded(fromName string, params json.RawMessage, caller
 		return nil, err
 	}
 	host := ""
-	for _, h := range p.records.Hosts() {
+	hs := p.records.Hosts()
+	for i := range hs {
+		h := &hs[i]
 		if h.ID == ended.Machine || strings.EqualFold(h.Name, ended.Machine) {
 			host = h.ID
 			break

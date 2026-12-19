@@ -31,7 +31,7 @@ func (f *fakeForgeAzureDevOps) note(to *[]string, s string) {
 	*to = append(*to, s)
 }
 
-func (f *fakeForgeAzureDevOps) Search(_ context.Context, repos []string, sf azuredevopsmcp.SearchFilter, after string, first int) (azuredevopsmcp.SearchPage, error) {
+func (f *fakeForgeAzureDevOps) Search(_ context.Context, repos []string, sf azuredevopsmcp.SearchFilter, after string, first int) (azuredevopsmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.note(&f.searches, fmt.Sprintf("%v state=%s label=%s after=%s first=%d", repos, sf.State, sf.Label, after, first))
 	page := azuredevopsmcp.SearchPage{}
 	for _, repo := range repos {

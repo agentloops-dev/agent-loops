@@ -33,8 +33,9 @@ func (p *poller) poll(maxEvents int) ([]string, map[string]any) {
 		p.t.Fatalf("poll %s: %v", p.name, err)
 	}
 	p.cursor = result["cursor"]
-	var ids []string
-	for _, e := range result["events"].([]any) {
+	events := result["events"].([]any)
+	ids := make([]string, 0, len(events))
+	for _, e := range events {
 		ids = append(ids, e.(map[string]any)["eventId"].(string))
 	}
 	return ids, result
@@ -51,8 +52,9 @@ func (p *poller) try(maxEvents int) (map[string]any, *rpcError) {
 
 // data is the data of the poll's events.
 func data(result map[string]any) []map[string]any {
-	var out []map[string]any
-	for _, e := range result["events"].([]any) {
+	events := result["events"].([]any)
+	out := make([]map[string]any, 0, len(events))
+	for _, e := range events {
 		out = append(out, e.(map[string]any)["data"].(map[string]any))
 	}
 	return out
@@ -306,8 +308,9 @@ func TestNoTokenASignInPageAndALimitAreTheDraftsCodes(t *testing.T) {
 }
 
 func TestEventsListOffersTheFive(t *testing.T) {
-	var names []string
-	for _, e := range eventsList()["events"].([]any) {
+	listed := eventsList()["events"].([]any)
+	names := make([]string, 0, len(listed))
+	for _, e := range listed {
 		m := e.(map[string]any)
 		names = append(names, m["name"].(string))
 		if _, err := json.Marshal(m); err != nil {

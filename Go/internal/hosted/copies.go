@@ -273,7 +273,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request, c *copyRunning) 
 		s.mu.Unlock()
 		if full {
 			w.Header().Set("Agents-Refusal", "limit")
-			plain(w, http.StatusTooManyRequests, connectionsRefusal(c.limits, p).Error()+"\n")
+			plain(w, http.StatusTooManyRequests, connectionsRefusal(c.limits, &p).Error()+"\n")
 			return
 		}
 	}
@@ -283,7 +283,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request, c *copyRunning) 
 		if c.sockets >= p.Connections {
 			s.mu.Unlock()
 			w.Header().Set("Agents-Refusal", "limit")
-			plain(w, http.StatusTooManyRequests, c.limits.refuse(p, "connections", connectionsAllowed(p), "Close one").Error()+"\n")
+			plain(w, http.StatusTooManyRequests, c.limits.refuse(&p, "connections", connectionsAllowed(&p), "Close one").Error()+"\n")
 			return
 		}
 		c.sockets++
@@ -298,14 +298,14 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request, c *copyRunning) 
 }
 
 // connectionsAllowed is what a plan's connections limit allows, as its refusal says it.
-func connectionsAllowed(p Plan) string {
+func connectionsAllowed(p *Plan) string {
 	return plural(p.Connections, "connection", "connections") + " at once"
 }
 
 // connectionsRefusal is the connections refusal's line, read back without counting a
 // second refusal.
-func connectionsRefusal(l *limitedStore, p Plan) *LimitError {
-	return &LimitError{Plan: p, Limit: "connections", Allows: connectionsAllowed(p), Do: "Close one", Account: l.account}
+func connectionsRefusal(l *limitedStore, p *Plan) *LimitError {
+	return &LimitError{Plan: *p, Limit: "connections", Allows: connectionsAllowed(p), Do: "Close one", Account: l.account}
 }
 
 // inUse is an account's copy when it is running, in use until done is called with it.
@@ -438,9 +438,9 @@ func (s *Service) sweepAccounts(ctx context.Context) {
 		if acc.LastUsed < dayOf(now) && c.service != nil && attached(c.service.Router()) {
 			s.markUsed(ctx, id)
 		}
-		c.limits.setPlan(PlanOf(acc))
+		c.limits.setPlan(new(PlanOf(acc)))
 		if c.agents != nil {
-			c.agents.setPlan(PlanOf(acc))
+			c.agents.setPlan(new(PlanOf(acc)))
 		}
 		s.keepUsage(ctx, id, c.limits)
 		s.mu.Lock()

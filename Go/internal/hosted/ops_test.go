@@ -32,7 +32,7 @@ func TestMetrics(t *testing.T) {
 		MetricsFrom: []netip.Prefix{netip.MustParsePrefix("172.30.62.1/32")}})
 	b := newBrowser()
 	b.signIn("good")
-	acc, _ := s.accounts.bySignIn(context.Background(), gitHubSignIn(42, ""))
+	acc, _ := s.accounts.bySignIn(context.Background(), new(gitHubSignIn(42, "")))
 	if err := (Admin{Store: st}).Suspend(context.Background(), acc.ID, "spam"); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestPruneBackupsKeepsTheNewest(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewMemory()
 	a := Admin{Store: st}
-	if _, _, err := a.accounts().make(ctx, gitHubSignIn(1, "ana")); err != nil {
+	if _, _, err := a.accounts().make(ctx, new(gitHubSignIn(1, "ana"))); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
@@ -117,8 +117,8 @@ func TestPruneBackupsKeepsTheNewest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var left []string
 	entries, _ := os.ReadDir(root)
+	left := make([]string, 0, len(entries))
 	for _, e := range entries {
 		left = append(left, e.Name())
 	}
@@ -148,9 +148,9 @@ func TestPruneBackupsByAgeKeepsEachAccountsNewest(t *testing.T) {
 	now := time.Now()
 	st := store.NewMemory()
 	a := Admin{Store: st, Now: func() time.Time { return now }}
-	ana, _, _ := a.accounts().make(ctx, gitHubSignIn(1, "ana"))
-	bo, _, _ := a.accounts().make(ctx, gitHubSignIn(2, "bo"))
-	cy, _, _ := a.accounts().make(ctx, gitHubSignIn(3, "cy"))
+	ana, _, _ := a.accounts().make(ctx, new(gitHubSignIn(1, "ana")))
+	bo, _, _ := a.accounts().make(ctx, new(gitHubSignIn(2, "bo")))
+	cy, _, _ := a.accounts().make(ctx, new(gitHubSignIn(3, "cy")))
 	root := t.TempDir()
 	first, second := filepath.Join(root, "2026-01-01"), filepath.Join(root, "2026-01-02")
 	for _, dir := range []string{first, second} {
@@ -237,8 +237,8 @@ func TestBackupAndRestoreOneAccount(t *testing.T) {
 func backUpTwoAccounts(t *testing.T, a Admin, st store.Store) (ana, bo *Account, dir string) {
 	t.Helper()
 	ctx := context.Background()
-	ana, _, _ = a.accounts().make(ctx, gitHubSignIn(1, "ana"))
-	bo, _, _ = a.accounts().make(ctx, gitHubSignIn(2, "bo"))
+	ana, _, _ = a.accounts().make(ctx, new(gitHubSignIn(1, "ana")))
+	bo, _, _ = a.accounts().make(ctx, new(gitHubSignIn(2, "bo")))
 	for _, id := range []string{ana.ID, bo.ID} {
 		for _, k := range []string{"v1/hosts/a.json", "v1/clients/b.json", "v1/keys/control.sealed"} {
 			if _, err := accountStore(st, id).Put(ctx, k, []byte(id+k), store.Absent); err != nil {
@@ -298,12 +298,12 @@ func deletedAccountComesBack(t *testing.T, a Admin, st store.Store, dir string, 
 	if _, err := a.Restore(ctx, dir, bo.ID); err != nil {
 		t.Fatal(err)
 	}
-	if acc, _ := a.accounts().bySignIn(ctx, gitHubSignIn(2, "")); acc == nil || acc.ID != bo.ID {
+	if acc, _ := a.accounts().bySignIn(ctx, new(gitHubSignIn(2, ""))); acc == nil || acc.ID != bo.ID {
 		t.Fatal("the deleted account did not come back", acc)
 	}
 	recordIs(t, st, bo.ID, "v1/hosts/a.json", bo.ID+"v1/hosts/a.json")
 	_ = a.accounts().remove(ctx, bo)
-	again, _, _ := a.accounts().make(ctx, gitHubSignIn(2, "bo"))
+	again, _, _ := a.accounts().make(ctx, new(gitHubSignIn(2, "bo")))
 	if _, err := a.Restore(ctx, dir, bo.ID); err == nil || !strings.Contains(err.Error(), again.ID) {
 		t.Fatal("restored over the user's new account:", err)
 	}
@@ -330,7 +330,7 @@ func operatorDeletesSuspendedOnly(t *testing.T, a Admin, st store.Store, acc *Ac
 	if keys, _ := accountStore(st, acc.ID).List(ctx, ""); len(keys) != 0 {
 		t.Fatal("records left:", keys)
 	}
-	if got, _ := a.accounts().bySignIn(ctx, gitHubSignIn(2, "")); got != nil {
+	if got, _ := a.accounts().bySignIn(ctx, new(gitHubSignIn(2, ""))); got != nil {
 		t.Fatal("the account is still there")
 	}
 }
@@ -343,7 +343,7 @@ func TestMetricsReadNoStorePerScrape(t *testing.T) {
 	clk := &clock{now: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)}
 	s, _ := startWith(t, Config{Store: st, SignUp: SignUpOpen, Now: clk.Now})
 	for i := range 3 {
-		if _, _, err := s.accounts.make(ctx, gitHubSignIn(int64(600 + i), "u")); err != nil {
+		if _, _, err := s.accounts.make(ctx, new(gitHubSignIn(int64(600+i), "u"))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -363,7 +363,7 @@ func TestMetricsReadNoStorePerScrape(t *testing.T) {
 		t.Fatalf("scrapes read the store: %d gets, %d lists", st.gets.Load()-gets, st.lists.Load()-lists)
 	}
 
-	if _, _, err := s.accounts.make(ctx, gitHubSignIn(700, "u")); err != nil {
+	if _, _, err := s.accounts.make(ctx, new(gitHubSignIn(700, "u"))); err != nil {
 		t.Fatal(err)
 	}
 	s.sweepCounts(ctx)
@@ -371,7 +371,7 @@ func TestMetricsReadNoStorePerScrape(t *testing.T) {
 	accounts(text, 4)
 
 	// No sweep for countsLife: the scrape counts itself.
-	if _, _, err := s.accounts.make(ctx, gitHubSignIn(701, "u")); err != nil {
+	if _, _, err := s.accounts.make(ctx, new(gitHubSignIn(701, "u"))); err != nil {
 		t.Fatal(err)
 	}
 	clk.add(countsLife)
@@ -384,7 +384,7 @@ func TestAnAccountsRecordHasALargestSize(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewMemory()
 	accs := &accounts{store: st, now: time.Now}
-	acc, _, err := accs.make(ctx, gitHubSignIn(7, "ana"))
+	acc, _, err := accs.make(ctx, new(gitHubSignIn(7, "ana")))
 	if err != nil {
 		t.Fatal(err)
 	}

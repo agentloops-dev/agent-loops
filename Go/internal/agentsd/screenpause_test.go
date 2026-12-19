@@ -139,7 +139,7 @@ func pauseNotice(d *Daemon, id wire.UUID) *wire.Need {
 	d.attentionMu.Lock()
 	needs := d.needs()
 	d.attentionMu.Unlock()
-	for _, n := range needs {
+	for _, n := range needs { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if n.ID.Notice != nil && *n.ID.Notice == pauseNoticePrefix+string(id) {
 			return &n
 		}

@@ -75,7 +75,7 @@ func (d *Daemon) sweepSmallStores(now time.Time) {
 
 // smallFile opens a small file (store.JSONFile) that the hourly sweep holds to its limits. Only
 // newWith opens one.
-func smallFile[T any](d *Daemon, spec store.Spec, path func() string, at func(*T) *wire.Date) *store.JSONFile[T] {
+func smallFile[T any](d *Daemon, spec store.Spec, path func() string, at func(*T) *wire.Date) *store.JSONFile[T] { //nolint:gocritic // hugeParam: a generic function keeps its signature
 	f := store.OpenJSONFile(spec, path, at, func() time.Time { return nowFunc() })
 	d.smallFiles = append(d.smallFiles, f)
 	return f
@@ -116,7 +116,7 @@ func (d *Daemon) sweepGoneWorkflowStates(now time.Time) {
 	}
 	changed := false
 	kept := r.States[:0]
-	for _, st := range r.States {
+	for _, st := range r.States { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		there := d.workflowFiles[store.FolderPath(st.Folder)][st.WorkflowID] != nil
 		switch {
 		case there:

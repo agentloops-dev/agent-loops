@@ -39,11 +39,11 @@ func approvalsOf(person string) string {
 	return approvalsPrefix + hex.EncodeToString(sum[:16]) + "/"
 }
 
-func approvalKey(person string, a wire.PersonApproval) string {
+func approvalKey(person string, a wire.PersonApproval) string { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	return approvalsOf(person) + a.Kind + "-" + a.Digest + ".json"
 }
 
-func checkPersonApproval(a wire.PersonApproval) error {
+func checkPersonApproval(a *wire.PersonApproval) error {
 	switch {
 	case a.Kind != "workflow" && a.Kind != "connector":
 		return fail(invalidParams, "An approval is of a workflow or a connector.")
@@ -70,7 +70,7 @@ func (s *Service) listApprovals(ctx context.Context, person string) (wire.Person
 			return out, fail(storeUnavailable, "The approvals could not be read: %v", err)
 		}
 		var a wire.PersonApproval
-		if o == nil || json.Unmarshal(o.Data, &a) != nil || checkPersonApproval(a) != nil || !strings.HasSuffix(k.Key, a.Kind+"-"+a.Digest+".json") {
+		if o == nil || json.Unmarshal(o.Data, &a) != nil || checkPersonApproval(&a) != nil || !strings.HasSuffix(k.Key, a.Kind+"-"+a.Digest+".json") {
 			continue
 		}
 		out.Approvals = append(out.Approvals, a)
@@ -89,7 +89,7 @@ func (s *Service) putApprovals(ctx context.Context, host string, p wire.PersonAp
 	person := s.ownerOf(host)
 	fresh := map[string][]byte{}
 	for _, a := range p.Approvals {
-		if err := checkPersonApproval(a); err != nil {
+		if err := checkPersonApproval(&a); err != nil {
 			return wire.PersonApprovals{}, err
 		}
 		key := approvalKey(person, a)
@@ -161,7 +161,9 @@ func sweepApprovalsOfGone(ctx context.Context, rs *records.Records, _ time.Time,
 			add(person)
 		}
 	}
-	for _, p := range rs.People() {
+	people := rs.People()
+	for j := range people {
+		p := &people[j]
 		add(p.ID)
 	}
 	for _, k := range keys {

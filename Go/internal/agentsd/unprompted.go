@@ -29,7 +29,7 @@ var promptAnswered atomic.Pointer[func(*live)]
 
 // beginsWork is whether an update between turns is the runtime working: words, a thought or
 // a new tool call. A late tool_call_update or a usage count is not.
-func beginsWork(u sdk.SessionUpdate) bool {
+func beginsWork(u *sdk.SessionUpdate) bool {
 	return u.AgentMessageChunk != nil || u.AgentThoughtChunk != nil || u.ToolCall != nil
 }
 

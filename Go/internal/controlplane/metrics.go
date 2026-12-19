@@ -223,13 +223,13 @@ type gauges struct {
 // write writes every metric in the Prometheus text format (version 0.0.4). The text is made
 // under m.mu and written after it is let go: a scraper that stops reading must not hold up
 // every request, event and store operation, which count under the same lock (#2249).
-func (m *Metrics) write(w io.Writer, g gauges) {
+func (m *Metrics) write(w io.Writer, g gauges) { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	var b bytes.Buffer
-	m.text(&b, g)
+	m.text(&b, &g)
 	_, _ = w.Write(b.Bytes()) // a scraper that went is not ours to answer
 }
 
-func (m *Metrics) text(w *bytes.Buffer, g gauges) {
+func (m *Metrics) text(w *bytes.Buffer, g *gauges) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := map[string][]string{}
@@ -304,9 +304,9 @@ func (m *Metrics) text(w *bytes.Buffer, g gauges) {
 	}
 }
 
-func (m *Metrics) setCapacity(c controlCapacity) {
+func (m *Metrics) setCapacity(c *controlCapacity) {
 	m.mu.Lock()
-	m.capacity = c
+	m.capacity = *c
 	m.mu.Unlock()
 }
 

@@ -11269,6 +11269,112 @@ export interface MachineHelloAnswer {
 }
 
 /**
+ * One tested machine image in the person's provider account (#9619, design #9622). It holds no
+ * secret, path, repository or host identity; the provider's image ID is never taken from a client.
+ */
+export interface MachineImage {
+  /** The catalog's own opaque ID. */
+  id: string;
+  provider: ProviderID;
+  region: string;
+  architecture?: string;
+  /** The base image it was built from, such as ubuntu-24-04-x64. */
+  os?: string;
+  /** What it was built with: region, architecture, base, set-up and security revision. */
+  setupFingerprint?: string;
+  securityRevision?: number;
+  /**
+   * Ready, compatible with the current set-up and at or above the security floor: New Machine may
+   * use it.
+   */
+  eligible: boolean;
+  state: MachineImageState;
+  generation: number;
+  createdAt: WireDate;
+  verifiedAt?: WireDate;
+  lastUsedAt?: WireDate;
+  /**
+   * A bounded code for why it failed: build_timeout, builder_failed, snapshot_timeout,
+   * snapshot_failed, verify_failed, verify_timeout, check_failed, superseded.
+   */
+  failureCode?: string;
+  sizeGB?: number;
+  /** Its snapshot could not be deleted for 24 hours: the reconciler keeps trying. */
+  cleanupFailing?: boolean;
+}
+
+/** One build of a tested image (#9619). */
+export interface MachineImageBuild {
+  id: string;
+  imageId: string;
+  generation: number;
+  stage: "builder" | "snapshot" | "verify" | "done" | "failed";
+  startedAt: WireDate;
+  finishedAt?: WireDate;
+  errorCode?: string;
+}
+
+/** A person's image policy for one provider and region (#9619). */
+export interface MachineImagePolicy {
+  /** Changes on each write: a refresh or retire may name the version it saw. */
+  version: number;
+  desiredFingerprint: string;
+  minimumSecurityRevision: number;
+  readyImageId?: string;
+  cooldownUntil?: WireDate;
+  /** A refresh waits for the cooldown or the running build. */
+  refreshQueued?: boolean;
+}
+
+/** machineImages/retire: stop using an image and delete its snapshot. */
+export interface MachineImageRetire {
+  provider: ProviderID;
+  region: string;
+  id: string;
+  expectedVersion?: number;
+}
+
+/**
+ * A tested image's state (#9619): building (the builder runs), verifying (a separate machine boots
+ * it), ready (it passed and may be used), failed (it failed; its snapshot is deleted), retiring
+ * (replaced or retired; its snapshot is being deleted).
+ */
+export type MachineImageState =
+  | "building"
+  | "verifying"
+  | "ready"
+  | "failed"
+  | "retiring";
+
+/**
+ * The tested images of one provider and region, newest first, with the builds and the policy. At
+ * most 20 of each: one page.
+ */
+export interface MachineImages {
+  images: MachineImage[];
+  builds: MachineImageBuild[];
+  policy: MachineImagePolicy;
+  updatedAt?: WireDate;
+}
+
+/** machineImages/list: the person's tested images for one provider and region. */
+export interface MachineImagesList {
+  provider: ProviderID;
+  region: string;
+}
+
+/**
+ * machineImages/refresh: build a tested image now, or queue one. A second request while a build
+ * runs returns it; one in the cooldown queues one build.
+ */
+export interface MachineImagesRefresh {
+  provider: ProviderID;
+  region: string;
+  idempotencyKey?: string;
+  expectedVersion?: number;
+}
+
+/**
  * One workspace, as its provider last listed it. `state` is running, starting, stopping, stopped or
  * unknown; or failed, for a make that failed, with the provider's `reason` (#3972). `joining` while
  * New Machine waits for it to join the control plane, and `notJoined` once the control plane gave
@@ -15506,8 +15612,11 @@ export interface ProviderCarried {
 export interface ProviderCarry {
   provider: ProviderID;
   record: JSONValue;
-  /** The three group calls require providers.carry/5. */
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history";
+  /**
+   * The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one
+   * step of a tested machine image, its arguments in `options`.
+   */
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image";
   /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
@@ -15538,12 +15647,25 @@ export interface ProviderCreate {
    * clone it after Your set-up, before the other raw clone addresses.
    */
   repository?: string;
+  /**
+   * #9619, with machine-images/1: fresh (or none) sets up from scratch; tested uses the eligible
+   * tested image and fails with reason image_unavailable when there is none or the provider no
+   * longer has it; auto uses it when it can and sets up from scratch otherwise, saying why in
+   * fallbackReason.
+   */
+  imagePreference?: "fresh" | "tested" | "auto";
+  /** The catalog ID of the tested image the person chose; the ready one when absent. */
+  imageId?: string;
 }
 
 /** What providers/create made. */
 export interface ProviderCreated {
   workspace: MachineInfo;
   joining: boolean;
+  /** The tested image the machine was made from (#9619). */
+  imageUsedId?: string;
+  /** Why an auto create set up from scratch (#9619). */
+  fallbackReason?: "no_image" | "incompatible" | "image_unavailable" | "not_supported";
 }
 
 /**
@@ -23891,6 +24013,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
+  MachineImage: { required: ["id", "provider", "region", "eligible", "state", "generation", "createdAt"], optional: ["architecture", "os", "setupFingerprint", "securityRevision", "verifiedAt", "lastUsedAt", "failureCode", "sizeGB", "cleanupFailing"] },
+  MachineImageBuild: { required: ["id", "imageId", "generation", "stage", "startedAt"], optional: ["finishedAt", "errorCode"] },
+  MachineImagePolicy: { required: ["version", "desiredFingerprint", "minimumSecurityRevision"], optional: ["readyImageId", "cooldownUntil", "refreshQueued"] },
+  MachineImageRetire: { required: ["provider", "region", "id"], optional: ["expectedVersion"] },
+  MachineImages: { required: ["images", "builds", "policy"], optional: ["updatedAt"] },
+  MachineImagesList: { required: ["provider", "region"], optional: [] },
+  MachineImagesRefresh: { required: ["provider", "region"], optional: ["idempotencyKey", "expectedVersion"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "price", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
@@ -24203,8 +24332,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
   ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets"] },
-  ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository"] },
-  ProviderCreated: { required: ["workspace", "joining"], optional: [] },
+  ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository", "imagePreference", "imageId"] },
+  ProviderCreated: { required: ["workspace", "joining"], optional: ["imageUsedId", "fallbackReason"] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
   ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },

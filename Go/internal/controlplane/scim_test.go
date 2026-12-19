@@ -124,7 +124,7 @@ func play(t *testing.T, base, token, file string) map[string]string {
 		if step.Save != "" {
 			ids[step.Save], _ = out["id"].(string)
 		}
-		assertSCIMStepExpects(t, file, step, out)
+		assertSCIMStepExpects(t, file, &step, out)
 	}
 	return ids
 }
@@ -144,7 +144,7 @@ type scimStep struct {
 
 // assertSCIMStepExpects checks the answer to a step has the fields, the count of members and
 // the absence of members that the step expects.
-func assertSCIMStepExpects(t *testing.T, file string, step scimStep, out map[string]any) {
+func assertSCIMStepExpects(t *testing.T, file string, step *scimStep, out map[string]any) {
 	t.Helper()
 	for k, want := range step.Expect {
 		if got := out[k]; got != want && !(isNumber(got) && isNumber(want) && toFloat(got) == toFloat(want)) {
@@ -422,8 +422,8 @@ func TestSCIMSuspensionOnTwoCopies(t *testing.T) {
 	_, kim := scimDo(t, base, token, "POST", "/Users", newUser("kim@acme.test", "00u-kim"))
 	id := kim["id"].(string)
 	prov.SignInAs(signintest.Claims{"sub": "00u-kim", "email": "kim@acme.test", "name": "Kim"})
-	var sessions []*controllink.Session
-	var memberships []*controllink.ClientMembership
+	sessions := make([]*controllink.Session, 0, 3)
+	memberships := make([]*controllink.ClientMembership, 0, 3)
 	for i, at := range []*plane{a, b, a} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		m, err := controllink.SignInOrg(ctx, at.url, "", nil, "Kim's device "+strconv.Itoa(i), records.KindIPhone, "acme-okta", (&browser{prov: prov}).ticket(t))
@@ -757,7 +757,7 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, map[string]in
 	// one, which is the clock's, not the requests' (#7347).
 	p.s.scimTokens.lastUseEvery = time.Hour
 	ctx := context.Background()
-	var ids []string
+	ids := make([]string, 0, users)
 	for i := range users {
 		id := records.NewPersonID()
 		now := records.Now()
@@ -794,7 +794,7 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, map[string]in
 	settle(t, st, st.now().Events)
 	before := st.now()
 	st.mark()
-	var took []time.Duration
+	took := make([]time.Duration, 0, 200)
 	for i := range 200 {
 		start := time.Now()
 		var status int
@@ -947,7 +947,7 @@ func TestAFirstSyncListsNoPeoplePerUser(t *testing.T) {
 	d := scimDirectory{p.s}
 	ctx := context.Background()
 	c := scim.Caller{Provider: "acme-okta"}
-	var took []time.Duration
+	took := make([]time.Duration, 0, n)
 	before := counted.lists.Load()
 	for i := range n {
 		userName := fmt.Sprintf("user%05d@acme.example", i)

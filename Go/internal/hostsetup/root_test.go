@@ -33,7 +33,7 @@ func rootRun(t *testing.T, log, exit string, deps func(*Deps)) ([]wire.MachineSe
 	if deps != nil {
 		deps(&d)
 	}
-	err := Run(context.Background(), o, d)
+	err := Run(context.Background(), &o, &d)
 	return reports(t, l), l, err
 }
 
@@ -52,7 +52,7 @@ func TestNoRootScriptIsNoRootStep(t *testing.T) {
 	must(t, os.MkdirAll(l.Root, 0o700))
 	must(t, os.WriteFile(filepath.Join(l.Root, "control-host.json"), []byte("{}"), 0o600))
 	started := 1
-	if err := Run(context.Background(), o, fakeHost(t, l, &started)); err != nil {
+	if err := Run(context.Background(), &o, new(fakeHost(t, l, &started))); err != nil {
 		t.Fatal(err)
 	}
 	rs := reports(t, l)
@@ -140,7 +140,7 @@ func TestTheRootStepSaysTheLastLineAsItRunsAndWaitsForTheResult(t *testing.T) {
 	var runErr error
 	go func() {
 		defer close(done)
-		runErr = rootSetup(ctx, d, l, rep)
+		runErr = rootSetup(ctx, &d, l, rep)
 	}()
 	defer func() {
 		cancel()
@@ -185,7 +185,7 @@ func TestTryAgainReadsRootShsNewResultThenRunsTheStepsAfterIt(t *testing.T) {
 	o, _ := options(t)
 	o.Smoke = false
 	d.Running = nil
-	if err := Continue(context.Background(), o, d, l.Root, wire.MachineSetupStepIDRoot); err != nil {
+	if err := Continue(context.Background(), &o, &d, l.Root, wire.MachineSetupStepIDRoot); err != nil {
 		t.Fatal(err)
 	}
 	rs = reports(t, l)
@@ -200,7 +200,7 @@ func TestTryAgainOnAStillFailedRootShRunsNothingAfterIt(t *testing.T) {
 	var d Deps
 	_, l, _ := rootRun(t, "E: no package\n", "100\n", func(deps *Deps) { d = *deps })
 	o, _ := options(t)
-	if err := Continue(context.Background(), o, d, l.Root, wire.MachineSetupStepIDRoot); err == nil {
+	if err := Continue(context.Background(), &o, &d, l.Root, wire.MachineSetupStepIDRoot); err == nil {
 		t.Fatal("no error")
 	}
 	rs := reports(t, l)

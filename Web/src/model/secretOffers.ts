@@ -19,7 +19,6 @@ export function offerLine(offer: Pick<SecretOffer, "machineName" | "conflict">):
 
 export const keepYours = "Keep Yours";
 export const useTheAgents = "Use the Agent's";
-export const offersLabel = "Secrets saved by agents";
 
 /**
  * The card that shows an offer (#6626): its machine and name, not its id, so a new offer of the same name keeps the

@@ -69,7 +69,7 @@ func (d *Daemon) azureDevOpsCommitPR(ctx context.Context, _ string, repo forgeRe
 
 // azureDevOpsCostComment posts the cost comment, or edits the one r.ID names or the one the
 // pull request already has, and says its id (thread/comment).
-func (d *Daemon) azureDevOpsCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) {
+func (d *Daemon) azureDevOpsCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	ado, named, _, err := d.azureDevOpsOf(ctx, "lineage", r.Path)
 	if err != nil {
 		return "", err

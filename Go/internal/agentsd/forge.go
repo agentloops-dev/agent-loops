@@ -210,7 +210,7 @@ type forgeBook struct {
 func (d *Daemon) registerForge() {
 	list := func(prs bool) func(context.Context, *Client, wire.ForgeListRequest) (wire.ForgeList, error) {
 		return func(ctx context.Context, _ *Client, r wire.ForgeListRequest) (wire.ForgeList, error) {
-			return d.forgeList(ctx, prs, r)
+			return d.forgeList(ctx, prs, &r)
 		}
 	}
 	item := func(kind string) func(context.Context, *Client, wire.ForgeItemRequest) (wire.ForgeItemDetail, error) {
@@ -316,19 +316,19 @@ func cursorOf(s *string) (forgeCursor, error) {
 }
 
 // forgeList is a page of the issues or pull requests of r.folder, or of every folder.
-func (d *Daemon) forgeList(ctx context.Context, prs bool, r wire.ForgeListRequest) (wire.ForgeList, error) {
-	return d.forgeListAsked(ctx, prs, r, "")
+func (d *Daemon) forgeList(ctx context.Context, prs bool, r *wire.ForgeListRequest) (wire.ForgeList, error) {
+	return d.forgeListAsked(ctx, prs, *r, "")
 }
 
 // forgeListAsked is forgeList of the pull requests with a review requested from reviewer
 // (#5803), on GitHub; of every item for "".
-func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListRequest, reviewer string) (wire.ForgeList, error) {
+func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListRequest, reviewer string) (wire.ForgeList, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	method := map[bool]string{false: "forge/issues", true: "forge/pulls"}[prs]
-	limit, state, cursor, err := forgeListChecked(method, r)
+	limit, state, cursor, err := forgeListChecked(method, &r)
 	if err != nil {
 		return wire.ForgeList{}, err
 	}
-	folders, board, ok, err := d.forgeListFolders(method, prs, r)
+	folders, board, ok, err := d.forgeListFolders(method, prs, &r)
 	if err != nil {
 		return wire.ForgeList{}, err
 	}
@@ -367,11 +367,11 @@ func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListR
 }
 
 // forgeListRead reads a page of a list from each forge, merges them, and keeps the answer under key.
-func (d *Daemon) forgeListRead(ctx context.Context, moved []forgeListScoped, cursor forgeCursor, filter forgeFilter, limit int,
+func (d *Daemon) forgeListRead(ctx context.Context, moved []forgeListScoped, cursor forgeCursor, filter forgeFilter, limit int, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	key string) wire.ForgeList {
 	// When the forges were read, for a client's "Last update" (#6642): a kept answer keeps it.
 	out := wire.ForgeList{Items: []wire.ForgeItem{}, ReadAt: new(wire.DateOf(nowFunc()))}
-	pages := forgeListPages(ctx, moved, cursor, filter, limit)
+	pages := forgeListPages(ctx, moved, cursor, &filter, limit)
 	var more bool
 	totals := listTotals(cursor, pages)
 	out.Items, cursor, more = mergeForgePagesBy(pages, cursor, limit, filter.Sort == forgeSortPriority)
@@ -395,7 +395,7 @@ func (d *Daemon) forgeListRead(ctx context.Context, moved []forgeListScoped, cur
 
 // forgeListChecked reads a list request's limit, state and cursor, and says
 // which one is not valid.
-func forgeListChecked(method string, r wire.ForgeListRequest) (int, string, forgeCursor, error) {
+func forgeListChecked(method string, r *wire.ForgeListRequest) (int, string, forgeCursor, error) {
 	limit := forgeListDefault
 	if r.Limit != nil {
 		if *r.Limit < 1 || *r.Limit > forgeListMost {
@@ -419,7 +419,7 @@ func forgeListChecked(method string, r wire.ForgeListRequest) (int, string, forg
 
 // forgeListFolders is the folders a list request is of, and its board when it
 // names one. ok is false when the board is in none of the folders: the list is empty.
-func (d *Daemon) forgeListFolders(method string, prs bool, r wire.ForgeListRequest) ([]string, *forgeBoard, bool, error) {
+func (d *Daemon) forgeListFolders(method string, prs bool, r *wire.ForgeListRequest) ([]string, *forgeBoard, bool, error) {
 	folders := d.folderPaths()
 	if f := deref(r.Folder); f != "" {
 		if !slices.Contains(folders, f) {
@@ -501,7 +501,7 @@ func forgeListScopeNames(moved []forgeListScoped) []string {
 }
 
 // forgeListPages reads one page from each forge that the cursor has not done.
-func forgeListPages(ctx context.Context, moved []forgeListScoped, cursor forgeCursor, filter forgeFilter, limit int) []forgePage {
+func forgeListPages(ctx context.Context, moved []forgeListScoped, cursor forgeCursor, filter *forgeFilter, limit int) []forgePage {
 	var pages []forgePage
 	for _, m := range moved {
 		name := m.forge.Name()
@@ -510,8 +510,8 @@ func forgeListPages(ctx context.Context, moved []forgeListScoped, cursor forgeCu
 		}
 		p := forgePage{err: m.err}
 		if p.err == nil {
-			p, p.err = m.forge.List(ctx, m.scope, filter, cursor.At[name], limit)
-			p, _ = sinceBounded(p, filter)
+			p, p.err = m.forge.List(ctx, m.scope, *filter, cursor.At[name], limit)
+			p, _ = sinceBounded(&p, *filter)
 		}
 		p.forge = name
 		pages = append(pages, p)
@@ -601,7 +601,7 @@ func mergeForgePagesBy(pages []forgePage, from forgeCursor, limit int, byPriorit
 	taken := make([]int, len(pages))
 	before := func(a, b wire.ForgeItem) bool {
 		if byPriority {
-			if ra, rb := standingRank(a), standingRank(b); ra != rb {
+			if ra, rb := standingRank(&a), standingRank(&b); ra != rb {
 				return ra < rb
 			}
 		}
@@ -716,7 +716,7 @@ func (d *Daemon) linearHome() string {
 	for _, f := range folders {
 		for _, name := range d.viewServerNames(f) {
 			if s, problem := d.viewServerFor(name, f); problem == 0 {
-				if ours, ok := oursForServer(s); ok && ours.ID == "agents/linear" {
+				if ours, ok := oursForServer(&s); ok && ours.ID == "agents/linear" {
 					return f
 				}
 			}
@@ -780,7 +780,7 @@ func (d *Daemon) forgeItem(ctx context.Context, kind string, r wire.ForgeItemReq
 		return wire.ForgeItemDetail{}, forgeCannotErr(method, f, err)
 	}
 	if out.Start != nil {
-		out.Start.WorksOn = forgeWorkRefs(out.Item)
+		out.Start.WorksOn = forgeWorkRefs(&out.Item)
 	}
 	out.Actions = f.Caps().itemActions(out)
 	if slices.Contains(out.Actions, wire.ForgeActionPriority) && out.PriorityOptions == nil {
@@ -851,6 +851,17 @@ func (d *Daemon) gitlabOf(ctx context.Context, method string, repo forgeRepo) (f
 		return nil, "", "", Invalid("%s: %s is not on the connected GitLab, %s", method, repo.path, root)
 	}
 	return d.forgeGitLab(root), project, folder, nil
+}
+
+func forgeEventOf(kind, actor, at, assignee, label, color string) wire.ForgeEvent {
+	event := wire.ForgeEvent{
+		Kind: wire.ForgeEventKind(kind), Actor: optional(actor),
+		At: forgeDate(at), Assignee: optional(assignee),
+	}
+	if label != "" {
+		event.Label = &wire.ForgeLabel{Name: label, Color: optional(color)}
+	}
+	return event
 }
 
 func forgeCommentOf(author, avatar, body, at, url string, bot bool) wire.ForgeComment {
@@ -986,7 +997,7 @@ func forgeItemOf(i *githubmcp.Item, folder string) wire.ForgeItem {
 }
 
 // gitlabItemOf is a GitLab item in the one model, from folder.
-func gitlabItemOf(i gitlabmcp.Item, folder string) wire.ForgeItem {
+func gitlabItemOf(i *gitlabmcp.Item, folder string) wire.ForgeItem {
 	repo := forgeRepo{"gitlab", strings.ToLower(i.Project)}
 	node := repo.issue(i.Number)
 	if i.MR {
@@ -1016,7 +1027,7 @@ func gitlabItemOf(i gitlabmcp.Item, folder string) wire.ForgeItem {
 }
 
 // linearItemOf is a Linear issue in the one model, from folder.
-func linearItemOf(i linearmcp.Item, folder string) wire.ForgeItem {
+func linearItemOf(i *linearmcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: linearNode(i.Identifier), Title: i.Title, State: i.State,
 		URL: optional(i.URL), Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, i.LabelColors), Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), StateReason: optional(i.StateReason),
 		Assignees: i.Assignees, Milestone: optional(i.Milestone), UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt), Comments: int64(i.Comments),
@@ -1060,7 +1071,7 @@ func jiraItemOf(i *jiramcp.Item, folder string) wire.ForgeItem {
 // #, or in capitals, is put right here; a colour that is not six hex digits (a name) is left out,
 // and the client draws a neutral chip.
 func forgeLabelsOf(names []string, colors map[string]string) []wire.ForgeLabel {
-	out := []wire.ForgeLabel{}
+	out := make([]wire.ForgeLabel, 0, len(names))
 	for _, name := range names {
 		out = append(out, wire.ForgeLabel{Name: name, Color: optional(forgeLabelColor(colors[name]))})
 	}
@@ -1095,7 +1106,8 @@ func (d *Daemon) resolvedFromForgeLocked(items []wire.ForgeItem) (priorityChange
 	if d.resolveCache == nil {
 		d.resolveCache = map[wire.LineageNode]resolvedEntry{}
 	}
-	for _, i := range items {
+	for j := range items {
+		i := &items[j]
 		labels := make([]string, len(i.Labels))
 		for n, l := range i.Labels {
 			labels[n] = l.Name
@@ -1136,7 +1148,7 @@ func (d *Daemon) forgeCached(key string) (forgeAnswer, bool) {
 
 // forgeRemember keeps an answer for forgeCacheFor; an answer with an error is not kept, so
 // the next ask tries again.
-func (d *Daemon) forgeRemember(key string, a forgeAnswer) {
+func (d *Daemon) forgeRemember(key string, a forgeAnswer) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if a.list != nil && len(a.list.Errors) > 0 || a.releases != nil && len(a.releases.Errors) > 0 {
 		return
 	}

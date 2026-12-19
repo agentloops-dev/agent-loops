@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -73,7 +74,7 @@ func (f *ciFakeAzure) TimingTimeline(_ context.Context, _ string, build int64, t
 		return []byte(`{"records":[` + stage + job("job-p", "", 1, "succeeded", -30*time.Minute+10*time.Second, "") + `]}`), nil
 	}
 	f.t.Errorf("read the timeline %d/%s", build, timeline)
-	return nil, fmt.Errorf("no timeline")
+	return nil, errors.New("no timeline")
 }
 
 func TestCITimingsReadAzureDevOps(t *testing.T) {

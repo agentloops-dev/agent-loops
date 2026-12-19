@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"os"
@@ -75,7 +76,7 @@ func writeOrgFile(file string, contents []byte) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	if b, err := os.ReadFile(file); err == nil && string(b) == string(contents) {
+	if b, err := os.ReadFile(file); err == nil && bytes.Equal(b, contents) {
 		return nil
 	}
 	// store-bounds: not a store: a launch file, written again at each launch of an org account.
@@ -90,7 +91,7 @@ func tomlString(s string) string { return strconv.Quote(s) }
 func (d *Daemon) withOrgAccount(env []string, runtimeID string, account *wire.AccountProfile, agent wire.UUID) ([]string, error) {
 	routeID := accountRoute(account)
 	r, ok := d.heldOrgRoute(routeID)
-	if !ok || !routeServes(r, runtimeID) {
+	if !ok || !routeServes(&r, runtimeID) {
 		return nil, &Error{Code: wire.FailureOrgRouteRemoved,
 			Message: "Your organisation removed " + account.Name + ". Continue in New to move this session to another account."}
 	}
@@ -112,7 +113,7 @@ func (d *Daemon) withOrgAccount(env []string, runtimeID string, account *wire.Ac
 			return nil, err
 		}
 		set("CLAUDE_CONFIG_DIR="+folder, "NODE_EXTRA_CA_CERTS="+rl.caFile)
-		set(orgClaudeRouteVariables(r, base, pathBase, token)...)
+		set(orgClaudeRouteVariables(&r, base, pathBase, token)...)
 	case "codex":
 		folder, err := d.orgAccountFolder(runtimeID, r.ID)
 		if err != nil {
@@ -149,14 +150,14 @@ func (d *Daemon) withOrgAccount(env []string, runtimeID string, account *wire.Ac
 
 // orgClaudeRouteVariables are Claude's variables for the route's kind: the cloud that it
 // reaches through the relay, or the relay as Anthropic's address.
-func orgClaudeRouteVariables(r wire.DeliveredRoute, base, pathBase, token string) []string {
+func orgClaudeRouteVariables(r *wire.DeliveredRoute, base, pathBase, token string) []string {
 	st := wire.OrgRouteSettings{}
 	if r.Settings != nil {
 		st = *r.Settings
 	}
 	var vars []string
 	set := func(kv ...string) { vars = append(vars, kv...) }
-	switch r.Kind {
+	switch r.Kind { //nolint:exhaustive // the default takes the other values
 	case wire.OrgRouteKindBedrock:
 		set("CLAUDE_CODE_USE_BEDROCK=1", "ANTHROPIC_BEDROCK_BASE_URL="+pathBase, "CLAUDE_CODE_SKIP_BEDROCK_AUTH=1")
 		if region := deref(st.Region); region != "" {
@@ -222,7 +223,9 @@ func (d *Daemon) sweepOrgAccountFolders() {
 // orgRouteInUse says a session on a route's account holds its runtime, or a runtime of it
 // is still running.
 func (d *Daemon) orgRouteInUse(route string) bool {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if orgRouteOf(a.AccountID) != route {
 			continue
 		}

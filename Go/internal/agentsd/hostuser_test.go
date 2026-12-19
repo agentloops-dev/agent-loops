@@ -61,7 +61,7 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 		t.Fatal("a shared schedule ran without ownership")
 	}
 	w := wire.Workflow{RunsOn: []string{"review-bot"}}
-	if !d.claimsRuns(w) || d.claimsRuns(wire.Workflow{}) {
+	if !d.claimsRuns(&w) || d.claimsRuns(&wire.Workflow{}) {
 		t.Fatal("which workflows claim")
 	}
 	var asked []wire.WorkflowClaim
@@ -76,14 +76,14 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	d.SetControlAsk(ask)
 	e := wire.Event{Name: "pr.opened", Details: map[string]string{"pr": "412", "repo": "a/b"}}
 	same := wire.Event{Name: "pr.opened", Details: map[string]string{"repo": "a/b", "pr": "412"}, Position: 99}
-	if triggerID(fireRequest{}, &e) != triggerID(fireRequest{}, &same) || triggerID(fireRequest{}, nil) != "" {
+	if triggerID(&fireRequest{}, &e) != triggerID(&fireRequest{}, &same) || triggerID(&fireRequest{}, nil) != "" {
 		t.Fatal("a trigger's id is its event's name and details only")
 	}
-	if d.claimRun("/work/app", "review", triggerID(fireRequest{}, &e)) {
+	if d.claimRun("/work/app", "review", triggerID(&fireRequest{}, &e)) {
 		t.Fatal("a lost claim ran")
 	}
 	won = true
-	if !d.claimRun("/Users/b/src/app", "review", triggerID(fireRequest{}, &e)) || len(asked) != 2 || asked[0] != asked[1] {
+	if !d.claimRun("/Users/b/src/app", "review", triggerID(&fireRequest{}, &e)) || len(asked) != 2 || asked[0] != asked[1] {
 		t.Fatalf("%+v", asked)
 	}
 

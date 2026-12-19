@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -87,7 +88,7 @@ func (d *Daemon) broadcastStartHold(folder string, highPriority bool) string {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	var hold *broadcast
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if b.HoldStartsExceptHigh && highPriority {
 			continue
 		}
@@ -159,7 +160,7 @@ func (d *Daemon) updateBroadcastsLocked(change func(map[string]broadcast) error)
 	if err == nil {
 		d.broadcastWrites++
 		d.broadcastCopy = make(map[string]broadcast, len(kept))
-		for k, v := range kept {
+		for k, v := range kept { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			d.broadcastCopy[k] = v
 		}
 	} else {
@@ -169,9 +170,9 @@ func (d *Daemon) updateBroadcastsLocked(change func(map[string]broadcast) error)
 }
 
 // isLabelled says whether a workflow is agent: labelled: it is the one with to:.
-func isLabelled(w wire.Workflow) bool { return w.To != nil }
+func isLabelled(w *wire.Workflow) bool { return w.To != nil }
 
-func deliverOf(w wire.Workflow) wire.WorkflowDeliver {
+func deliverOf(w *wire.Workflow) wire.WorkflowDeliver {
 	if w.Deliver == nil {
 		return wire.WorkflowDeliverNextTurn
 	}
@@ -233,7 +234,7 @@ func toWords(to wire.WorkflowTo) string {
 }
 
 // broadcastText is what the sessions are told: who sent it and why, then the file's words.
-func (d *Daemon) broadcastText(w wire.Workflow, fr fireRequest) string {
+func (d *Daemon) broadcastText(w *wire.Workflow, fr *fireRequest) string {
 	why := ""
 	var e *wire.Event
 	if fr.causingEvent != nil {
@@ -241,7 +242,7 @@ func (d *Daemon) broadcastText(w wire.Workflow, fr fireRequest) string {
 	}
 	switch {
 	case e != nil:
-		why = " because of the event " + e.Name + ": " + e.Sentence + eventDetails(*e)
+		why = " because of the event " + e.Name + ": " + e.Sentence + eventDetails(e)
 	case fr.byAgent != nil:
 		why = " because the agent " + d.agentWords(*fr.byAgent) + " ran it"
 	case fr.byHand:
@@ -255,9 +256,9 @@ func (d *Daemon) broadcastText(w wire.Workflow, fr fireRequest) string {
 
 // fireBroadcast is a labelled workflow's run, once fire has weighed it: a broadcast, and the
 // sessions told at once for steer and wake.
-func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
+func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	refuse := func(why string) {
-		d.recordOutcome(fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
+		d.recordOutcome(&fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: why}}, At: now()}}, nil)
 	}
 	if fr.event == nil && fr.causingEvent != nil {
@@ -276,28 +277,28 @@ func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 		to.Runtime, to.Account, to.EventCredential = &runtime, &account, nil
 		w.To = &to
 	}
-	text := d.broadcastText(w, fr)
+	text := d.broadcastText(&w, &fr)
 	if n := utf8.RuneCountInString(text); n > broadcastTextMost {
 		refuse(fmt.Sprintf("its words are %d characters, and a labelled workflow sends at most %d", n, broadcastTextMost))
 		return
 	}
-	b, raised, why := d.startBroadcast(fr, w, text)
+	b, raised, why := d.startBroadcast(&fr, w, text)
 	if why != "" {
 		refuse(why)
 		return
 	}
 	if !raised {
-		d.scheduleBroadcastEnd(b)
+		d.scheduleBroadcastEnd(&b)
 		// An until: of a server's event is subscribed to now that it is active.
 		d.kickMCPEvents()
 	}
-	told, later, notTold := d.deliverBroadcast(b)
-	d.noteBroadcastRan(fr, w, b, told, later, notTold)
+	told, later, notTold := d.deliverBroadcast(&b)
+	d.noteBroadcastRan(&fr, w, b, told, later, notTold)
 }
 
 // startBroadcast keeps a new broadcast, or says why it cannot. A start of an active one with
 // a worse level replaces its words, so its readers read it again: raised.
-func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b broadcast, raised bool, why string) {
+func (d *Daemon) startBroadcast(fr *fireRequest, w wire.Workflow, text string) (b broadcast, raised bool, why string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	at := nowFunc()
 	by := "person"
 	if !fr.byHand {
@@ -307,11 +308,11 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 		by = "agent"
 	}
 	b = broadcast{ID: store.NewUUID(), Folder: fr.folder, WorkflowID: fr.id, Name: w.Name, Text: text, Revision: 1,
-		EndText: broadcastEndText(w), To: *w.To, Deliver: deliverOf(w), StartedAt: wire.DateOf(at), StartedBy: by,
+		EndText: broadcastEndText(&w), To: *w.To, Deliver: deliverOf(&w), StartedAt: wire.DateOf(at), StartedBy: by,
 		EndsAt: wire.DateOf(at.Add(broadcastForOf(w))), Reads: []broadcastRead{}, HasUntil: len(w.Until) > 0,
 		HoldStarts:             w.HoldStarts != nil && *w.HoldStarts,
 		HoldStartsExceptHigh:   w.HoldStartsExceptHigh != nil && *w.HoldStartsExceptHigh,
-		StartedWithTriggersOff: isOff(w)}
+		StartedWithTriggersOff: isOff(&w)}
 	if fr.event != nil {
 		b.MatchKey, b.StartEvent, b.Volume = broadcastMatchKey(w.Match, fr.event), fr.event.Name, fr.event.Details["volume"]
 		if l := fr.event.Details["level"]; l != "" {
@@ -322,7 +323,7 @@ func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b
 	defer d.broadcastMu.Unlock()
 	err := d.updateBroadcastsLocked(func(m map[string]broadcast) error {
 		dropEndedBroadcasts(m, at)
-		for k, o := range m {
+		for k, o := range m { //nolint:gocritic // rangeValCopy: the body changes its own copy
 			if o.Folder != b.Folder || o.WorkflowID != b.WorkflowID || o.MatchKey != b.MatchKey || !o.active(at) {
 				continue
 			}
@@ -352,7 +353,7 @@ var errBroadcastRefused = &Error{Code: CodeNotSupported, Message: "refused"}
 // dropEndedBroadcasts drops each broadcast that ended a day ago. One whose time is up is
 // ended by endDueBroadcasts, which says so on the log.
 func dropEndedBroadcasts(m map[string]broadcast, at time.Time) {
-	for k, b := range m {
+	for k, b := range m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt != nil && at.Sub(b.EndedAt.Time()) >= broadcastKeptEnded {
 			delete(m, k)
 		}
@@ -362,7 +363,7 @@ func dropEndedBroadcasts(m map[string]broadcast, at time.Time) {
 // evictEndedBroadcast drops the broadcast that ended first, to make room.
 func evictEndedBroadcast(m map[string]broadcast) bool {
 	key := ""
-	for k, b := range m {
+	for k, b := range m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt != nil && (key == "" || b.EndedAt.Time().Before(m[key].EndedAt.Time())) {
 			key = k
 		}
@@ -382,9 +383,9 @@ type broadcastNotTold struct {
 
 // deliverBroadcast tells the matching sessions at once, for steer and wake. It is the
 // sessions told, those that hear it at their next turn, and those not told now and why.
-func (d *Daemon) deliverBroadcast(b broadcast) (told []wire.UUID, later int, notTold []broadcastNotTold) {
+func (d *Daemon) deliverBroadcast(b *broadcast) (told []wire.UUID, later int, notTold []broadcastNotTold) {
 	var matching []wire.Agent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if broadcastMatches(b.To, b.Folder, &a) {
 			matching = append(matching, a)
 		}
@@ -409,7 +410,7 @@ func (d *Daemon) deliverBroadcast(b broadcast) (told []wire.UUID, later int, not
 
 // broadcastNowRefusal is why a session is not told at once: "next-turn" when it hears it at
 // its next turn as asked, else the reason, which it also hears then.
-func (d *Daemon) broadcastNowRefusal(b broadcast, a *wire.Agent, sent int) string {
+func (d *Daemon) broadcastNowRefusal(b *broadcast, a *wire.Agent, sent int) string {
 	switch {
 	case b.Deliver == wire.WorkflowDeliverNextTurn:
 		return "next-turn"
@@ -428,7 +429,7 @@ func (d *Daemon) broadcastNowRefusal(b broadcast, a *wire.Agent, sent int) strin
 // sendBroadcastNow tells one session at once: into its running turn, or, for wake, as a new
 // turn of an idle session. It marks the read first, so the turn's start does not tell it
 // again, and takes it back when the words did not go. It is "" when told, else why not.
-func (d *Daemon) sendBroadcastNow(b broadcast, a *wire.Agent) string {
+func (d *Daemon) sendBroadcastNow(b *broadcast, a *wire.Agent) string {
 	// A session that cannot take the words now is not marked, so the store is not written
 	// twice for nothing (#7887). sendBroadcastWords checks again after the mark, for a turn
 	// that started or ended in between.
@@ -449,7 +450,7 @@ func (d *Daemon) sendBroadcastNow(b broadcast, a *wire.Agent) string {
 // broadcastNotReady is why the session cannot take the words now, from its live state and
 // with no write: "" when it is in a turn that can be steered, or idle and the broadcast
 // wakes it. It gives the same reasons as sendBroadcastWords.
-func (d *Daemon) broadcastNotReady(b broadcast, id wire.UUID) string {
+func (d *Daemon) broadcastNotReady(b *broadcast, id wire.UUID) string {
 	l := d.live(id)
 	l.mu.Lock()
 	s, inTurn := l.session, l.inTurn
@@ -465,7 +466,7 @@ func (d *Daemon) broadcastNotReady(b broadcast, id wire.UUID) string {
 	return ""
 }
 
-func (d *Daemon) sendBroadcastWords(b broadcast, a *wire.Agent) string {
+func (d *Daemon) sendBroadcastWords(b *broadcast, a *wire.Agent) string {
 	l := d.live(a.ID)
 	l.mu.Lock()
 	s, inTurn := l.session, l.inTurn
@@ -551,7 +552,7 @@ func (d *Daemon) unmarkBroadcastRead(id, session wire.UUID, was int64) {
 
 // noteBroadcastRan keeps the fire as the workflow's last, so its cooldown counts from it, and
 // says on the log who got it and who did not and why.
-func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) {
+func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.workflowMu.Lock()
 	st := d.stateLocked(fr.folder, fr.id, true)
 	t := now()
@@ -564,7 +565,7 @@ func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, 
 	st.LastOutcome, st.LastCausingEvent, st.DismissedFailure = nil, fr.causingEvent, nil
 	d.saveRecordsLocked(false)
 	d.workflowMu.Unlock()
-	sentence, details := d.broadcastHistory(w, b, told, later, notTold)
+	sentence, details := d.broadcastHistory(&w, &b, told, later, notTold)
 	details["workflow"] = fr.id
 	d.raise(wire.EventDraft{Name: "workflow.ran", At: now(), Scope: folderScope(fr.folder), Sentence: sentence,
 		Details: details, ChainDepth: fr.depth + 1})
@@ -575,16 +576,17 @@ func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, 
 }
 
 // broadcastHistory is the run's history: the sentence and the details of workflow.ran.
-func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
+func (d *Daemon) broadcastHistory(w *wire.Workflow, b *broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
 	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To) + " ("
-	switch b.Deliver {
+	switch b.Deliver { //nolint:exhaustive // the default takes the other values
 	case wire.WorkflowDeliverNextTurn:
 		sentence += fmt.Sprintf("%d hear them at their next turn", later)
 	default:
 		sentence += fmt.Sprintf("%d told now, %d at their next turn", len(told), later)
 	}
 	sentence += ", until " + clock(b.EndsAt) + ")."
-	var ids, reasons []string
+	ids := make([]string, 0, len(told))
+	var reasons []string
 	for _, id := range told {
 		ids = append(ids, string(id))
 	}
@@ -598,8 +600,8 @@ func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID
 	if len(reasons) > 0 {
 		sentence += " Not told now: " + strings.Join(reasons, "; ") + "."
 	}
-	details := map[string]string{"broadcast": string(b.ID), "deliver": string(b.Deliver), "told": fmt.Sprint(len(told)),
-		"next_turn": fmt.Sprint(later), "ends_at": b.EndsAt.Time().UTC().Format(time.RFC3339)}
+	details := map[string]string{"broadcast": string(b.ID), "deliver": string(b.Deliver), "told": strconv.Itoa(len(told)),
+		"next_turn": strconv.Itoa(later), "ends_at": b.EndsAt.Time().UTC().Format(time.RFC3339)}
 	if len(ids) > 0 {
 		details["told_sessions"] = strings.Join(ids, ",")
 	}
@@ -622,7 +624,7 @@ func (d *Daemon) broadcastTurnText(id wire.UUID) string {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	var due [][2]string
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.endDue(id, at) || b.active(at) && !b.readBy(id) && broadcastMatches(b.To, folder, a) {
 			due = append(due, [2]string{b.Folder, b.WorkflowID})
 		}
@@ -669,7 +671,7 @@ func (d *Daemon) queueBroadcastReadUpdatesLocked(due [][2]string) {
 // end words of each that ended after a read it, once, then the words of each active one.
 func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at time.Time) []string {
 	var due, ended []broadcast
-	for _, b := range m {
+	for _, b := range m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		switch {
 		case b.endDue(a.ID, at):
 			ended = append(ended, b)
@@ -683,7 +685,7 @@ func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at tim
 	sort.Slice(ended, oldest(ended))
 	sort.Slice(due, oldest(due))
 	var texts []string
-	for _, b := range ended {
+	for _, b := range ended { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		for i := range b.Reads {
 			if b.Reads[i].SessionID == a.ID {
 				told := wire.DateOf(at)
@@ -695,7 +697,7 @@ func takeBroadcasts(m map[string]broadcast, a *wire.Agent, folder string, at tim
 		}
 		m[string(b.ID)] = b
 	}
-	for _, b := range due {
+	for _, b := range due { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if i := readIndex(b.Reads, a.ID); i >= 0 {
 			// A worse level replaced the words: it reads the new revision.
 			b.Reads[i].Revision, b.Reads[i].ReadAt = b.Revision, wire.DateOf(at)
@@ -727,7 +729,7 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 	d.broadcastMu.Lock()
 	var active []broadcast
 	var ended *broadcast
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if b.Folder != folder || b.WorkflowID != workflowID {
 			continue
 		}
@@ -774,8 +776,9 @@ func (d *Daemon) setBroadcastStatuses(summary *wire.WorkflowSummary, folder, wor
 		reachable := reach(to)
 		summary.BroadcastReachable = &reachable
 	}
-	for _, b := range active {
-		summary.Broadcasts = append(summary.Broadcasts, status(b))
+	for i := range active {
+		b := &active[i]
+		summary.Broadcasts = append(summary.Broadcasts, status(*b))
 	}
 	if ended != nil {
 		s := status(*ended)
@@ -795,7 +798,7 @@ func (d *Daemon) sweepBroadcasts(at time.Time) {
 	defer d.broadcastMu.Unlock()
 	_ = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
 		dropEndedBroadcasts(m, at)
-		for k, b := range m {
+		for k, b := range m { //nolint:gocritic // rangeValCopy: the body changes its own copy
 			kept := b.Reads[:0]
 			for _, r := range b.Reads {
 				if d.Store.Agent(r.SessionID) != nil {

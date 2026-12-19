@@ -60,7 +60,7 @@ func methodSet(names []string) map[string]bool {
 
 // Allows says whether a connection of this role may call method.
 func (r Role) Allows(method string) bool {
-	switch r {
+	switch r { //nolint:exhaustive // the default takes the other values
 	case RoleControl, RoleDevice:
 		return true
 	case RoleAgent:

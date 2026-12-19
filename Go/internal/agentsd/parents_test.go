@@ -175,7 +175,7 @@ func TestSetParentDepthAndChildLimits(t *testing.T) {
 		t.Fatalf("101st: %v", err)
 	}
 	// A new session under it is refused the same way.
-	if _, err := d.start(wire.StartRequest{RuntimeID: "claude", Cwd: store.FolderURL(dir), Prompt: "hi", Attachments: []wire.Attachment{},
+	if _, err := d.start(&wire.StartRequest{RuntimeID: "claude", Cwd: store.FolderURL(dir), Prompt: "hi", Attachments: []wire.Attachment{},
 		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, Labels: []string{}, ParentID: &full.ID}); err == nil || err.(*Error).Code != wire.FailureParentFull {
 		t.Fatalf("start under a full lead: %v", err)
 	}
@@ -301,7 +301,7 @@ func TestParentNoticesAcrossARestart(t *testing.T) {
 	for _, id := range []wire.UUID{answered.ID, cutOff.ID} {
 		entry := store.NewUUID()
 		d.change(id, func(a *wire.Agent) { takeNotices(a, entry) })
-		d.recordEntry(id, entry, wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "go"}}, nil)
+		d.recordEntry(id, entry, &wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "go"}}, nil)
 		if id == answered.ID {
 			d.record(id, wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{Text: "ok"}})
 		}

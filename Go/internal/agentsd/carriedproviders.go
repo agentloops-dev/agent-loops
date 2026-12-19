@@ -109,7 +109,7 @@ func (d *Daemon) askedProvider(method string, params json.RawMessage) (any, bool
 		if err := json.Unmarshal(params, &request); err != nil {
 			return carriedError("The control plane's request was not understood."), true
 		}
-		return c.ssh(request, d.installProgress), true
+		return c.ssh(&request, d.installProgress), true
 	}
 	return nil, false
 }
@@ -163,7 +163,7 @@ func carriedResult(v any, err error) wire.ProviderCarried {
 // carry is providers/carry: the call, on the provider's server here. What it answers goes
 // back with every secret's value taken out, so none reaches the
 // control plane from here.
-func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarried {
+func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarried { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	provider := string(request.Provider)
 	if len(request.Secrets) == 0 {
 		// An OAuth connection's token is refreshed first, when it is near its end (#6072):
@@ -173,7 +173,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		cancel()
 		if err != nil {
 			out := redacted(providers.NewRedaction(c.store.Values(provider)), carriedFailure(err))
-			logCarried(request, out)
+			logCarried(&request, out)
 			return out
 		}
 		if refreshed {
@@ -186,14 +186,14 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 			values[k] = v
 		}
 	}
-	out := c.call(request)
+	out := c.call(&request)
 	if out.Error != nil && c.oauth.Connected(values) && strings.Contains(*out.Error, " answered 401") {
 		// The token was refused although it is fresh: the person removed Dragon Rider there.
 		code := provideroauth.Disconnected
 		out.Code = &code
 	}
 	out = redacted(providers.NewRedaction(values), out)
-	logCarried(request, out)
+	logCarried(&request, out)
 	return out
 }
 
@@ -237,7 +237,7 @@ func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.Pr
 // machine that carries the provider (#4706): the control plane's copy of a failed make's
 // reason went with a redeploy, and this log had only "providers: create <id>". The reason
 // is the redacted one, as the control plane gets it.
-func logCarried(request wire.ProviderCarry, out wire.ProviderCarried) {
+func logCarried(request *wire.ProviderCarry, out wire.ProviderCarried) {
 	name := ""
 	if request.Name != nil && *request.Name != "" {
 		name = " " + *request.Name
@@ -266,7 +266,7 @@ func redacted(r providers.Redaction, out wire.ProviderCarried) wire.ProviderCarr
 	return out
 }
 
-func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried {
+func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarried {
 	var record providers.ProviderRecord
 	if err := json.Unmarshal(request.Record, &record); err != nil || record.ID != string(request.Provider) {
 		return carriedError("The control plane sent no provider record this machine can read.")
@@ -295,6 +295,8 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 			return carriedError("The group page options are not valid.")
 		}
 		return carriedResult(connection.GroupPage(request.Call, workspace, deref(options.Cursor)))
+	case "image":
+		return carriedImage(connection, request.Options)
 	case "start":
 		return carriedResult(connection.Start(workspace))
 	case "stop":
@@ -345,9 +347,18 @@ func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried
 	return carriedError("No provider call is called " + request.Call + ".")
 }
 
+// carriedImage is one step of a tested machine image (#9619), its arguments in options.
+func carriedImage(connection *providers.Connection, options json.RawMessage) wire.ProviderCarried {
+	var args providers.ImageArgs
+	if len(options) == 0 || json.Unmarshal(options, &args) != nil {
+		return carriedError("The image step's arguments are not valid.")
+	}
+	return carriedResult(connection.Image(&args))
+}
+
 // connection is the provider's server as record says, made again when the record
 // changed. With the secrets an add or an update checks with, a new one that is not kept: true.
-func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byte, checking map[string]string) (*providers.Connection, bool, error) {
+func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byte, checking map[string]string) (*providers.Connection, bool, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folder := filepath.Join(c.home, ".agents", "providers")
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return nil, false, err
@@ -360,7 +371,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 				values[k] = v
 			}
 		}
-		made, err := providers.NewConnection(record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
+		made, err := providers.NewConnection(&record, values, folder, c.dataDir, providers.StandardCalls, providers.CommandProvider(), logf)
 		return made, true, err
 	}
 	c.mu.Lock()
@@ -374,7 +385,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 	if held != nil {
 		held.connection.End()
 	}
-	made, err := providers.NewConnection(record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
+	made, err := providers.NewConnection(&record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
 		providers.CommandProvider(), logf)
 	if err != nil {
 		return nil, false, err
@@ -444,7 +455,7 @@ func (d *Daemon) installProgress(name, step string) {
 // ssh is providers/ssh: a codespace reached through gh with the provider's token, which
 // stays here (#3347), or a machine group's member over this machine's own ssh (#7971).
 // progress says an install's steps.
-func (c *carriedProviders) ssh(request wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
+func (c *carriedProviders) ssh(request *wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
 	if request.Op == "installMember" {
 		return c.installMember(request, progress)
 	}

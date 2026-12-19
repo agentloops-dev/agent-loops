@@ -72,7 +72,7 @@ func TestBusDeliveryOpensOnlyItsOwnSignedCopy(t *testing.T) {
 			Time: "2026-11-11T17:02:11Z", Producer: "agents:machine:#h-2", Sealed: sealed}
 		raw, _ := json.Marshal(wire.BusDelivery{Event: bus, Subscriptions: []string{"w1"}})
 		d.Told(wire.NotifyBusDeliver.Name, raw)
-		for _, ev := range d.eventsPage(wire.EventsListRequest{Limit: 200}).Events {
+		for _, ev := range d.eventsPage(&wire.EventsListRequest{Limit: 200}).Events {
 			if ev.ID != nil && *ev.ID == bus.ID {
 				return &ev
 			}

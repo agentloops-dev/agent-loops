@@ -67,8 +67,8 @@ func (d *Daemon) deployTargetsOf(repos repoSet) wire.DeployTargets {
 	defer d.deployBookMu.Unlock()
 	f := d.deploysFileLocked()
 	envs := map[string]bool{}
-	for _, o := range f.Deploys {
-		for _, e := range o.Environments {
+	for i := range f.Deploys {
+		for _, e := range f.Deploys[i].Environments {
 			envs[e] = true
 		}
 	}
@@ -121,7 +121,8 @@ func targetNowLocked(f *deploysFile, env string, refs []string) wire.DeployTarge
 	now := wire.DeployTargetNow{Target: target, Live: []wire.DeployOnTarget{}, Next: []wire.DeployOnTarget{}}
 	live := liveOfTargetLocked(f, refs)
 	sort.SliceStable(live, func(i, j int) bool { return live[i].share > live[j].share })
-	for _, l := range live {
+	for i := range live {
+		l := &live[i]
 		on := deployOnTargetLocked(f, l.ref, l.rec)
 		on.Since = new(wire.DateOf(l.since))
 		on.Share = new(l.share)
@@ -143,9 +144,9 @@ func targetNowLocked(f *deploysFile, env string, refs []string) wire.DeployTarge
 
 // deployOnTargetLocked is a kept deploy as the page says it: rollback set when it is one, and
 // its release's lineage ref when a v* tag names its version.
-func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.DeployOnTarget {
+func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.DeployOnTarget { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	dep := rec.Deploy
-	if rollbackLocked(f, ref, rec) {
+	if rollbackLocked(f, ref, &rec) {
 		dep.Rollback = new(true)
 	}
 	on := wire.DeployOnTarget{Deploy: dep}
@@ -165,8 +166,8 @@ func failedOfTargetLocked(f *deploysFile, refs []string, live []liveVersion) str
 		return ""
 	}
 	newest := f.Deploys[refs[0]]
-	for _, l := range live {
-		if !deployStart(newest).After(deployStart(l.rec)) {
+	for i := range live {
+		if !deployStart(newest).After(deployStart(live[i].rec)) {
 			return ""
 		}
 	}

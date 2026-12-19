@@ -21,7 +21,7 @@ import (
 
 func (d *Daemon) registerProjectUsage() {
 	On(d, wire.CallUsageProject, func(_ context.Context, _ *Client, r wire.ProjectUsageRequest) (wire.ProjectUsage, error) {
-		return d.projectUsage(r, time.Now())
+		return d.projectUsage(&r, time.Now())
 	})
 }
 
@@ -66,7 +66,7 @@ func (d *Daemon) projectFolderNames(project string, more []string) map[string]bo
 // says first, as spend charged to another project is that project's; then the project the
 // row was added for. Only a row with neither, from before #9460 or of a folder in no
 // project, counts by its folder name.
-func projectRowMatches(row wire.UsageRollupRow, project string, names map[string]bool) bool {
+func projectRowMatches(row *wire.UsageRollupRow, project string, names map[string]bool) bool {
 	if c := row.Charge; c != nil && c.Project != "" {
 		return c.Project == project
 	}
@@ -76,7 +76,7 @@ func projectRowMatches(row wire.UsageRollupRow, project string, names map[string
 	return names[row.Folder]
 }
 
-func addProjectPeriod(p *wire.ProjectUsagePeriod, row wire.UsageRollupRow) {
+func addProjectPeriod(p *wire.ProjectUsagePeriod, row *wire.UsageRollupRow) {
 	if p.Cost == nil {
 		p.Cost = map[string]float64{}
 	}
@@ -120,14 +120,14 @@ type projectTally struct {
 	export            *csv.Writer
 }
 
-func (t *projectTally) matches(row wire.UsageRollupRow) bool {
-	return projectRowMatches(row, t.project, t.names)
+func (t *projectTally) matches(row wire.UsageRollupRow) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	return projectRowMatches(&row, t.project, t.names)
 }
 
 // kept adds every kept day, for All time, its first day and the folders the filter offers.
 func (t *projectTally) kept(days map[string]map[string]wire.UsageRollupRow) {
 	for day, rows := range days {
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if !t.matches(row) {
 				continue
 			}
@@ -149,9 +149,9 @@ func (t *projectTally) today(hours map[string]map[string]wire.UsageRollupRow, si
 		if hour < since {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			if t.matches(row) && t.filtered(&row) {
-				addProjectPeriod(&t.out.Today, row)
+				addProjectPeriod(&t.out.Today, &row)
 			}
 		}
 	}
@@ -166,7 +166,7 @@ func (t *projectTally) filtered(row *wire.UsageRollupRow) bool {
 func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) {
 	p := wire.ProjectUsagePeriod{At: at, Cost: map[string]float64{}}
 	used := false
-	for _, row := range rows(ledger) {
+	for _, row := range rows(ledger) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !t.matches(row) {
 			continue
 		}
@@ -175,7 +175,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 			continue
 		}
 		used = true
-		addProjectPeriod(&p, row)
+		addProjectPeriod(&p, &row)
 		t.spend.Add(row.Runtime, t.project, row.Charge, row.Cost)
 		if len(row.Cost) > 0 {
 			if t.byFolder[row.Folder] == nil {
@@ -183,7 +183,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 			}
 			addCost(t.byFolder[row.Folder], row.Cost)
 		}
-		t.write(at, row)
+		t.write(at, &row)
 	}
 	if used {
 		t.out.Periods = append(t.out.Periods, p)
@@ -191,7 +191,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 }
 
 // write is a row's lines of the CSV, one per currency, when it is asked for.
-func (t *projectTally) write(at string, row wire.UsageRollupRow) {
+func (t *projectTally) write(at string, row *wire.UsageRollupRow) {
 	if t.export == nil {
 		return
 	}
@@ -219,7 +219,7 @@ func (t *projectTally) answer() wire.ProjectUsage {
 	return t.out
 }
 
-func (d *Daemon) projectUsage(r wire.ProjectUsageRequest, now time.Time) (wire.ProjectUsage, error) {
+func (d *Daemon) projectUsage(r *wire.ProjectUsageRequest, now time.Time) (wire.ProjectUsage, error) {
 	first, hours, ok := spendreport.Span(r.Range, now)
 	if !ok {
 		return wire.ProjectUsage{}, Invalid("usage/project: unknown range.")

@@ -12,8 +12,9 @@ import (
 func TestWithCapsNamesTheLayerAbove(t *testing.T) {
 	org := Layer{Ref: orgRef, Rules: wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelApproveForMe)}}
 	you := Layer{Ref: youRef, Rules: wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelBypassPermissions)}}
-	eff := WithCaps(Resolve([]Layer{org, you}), []Layer{org})
-	r := ruleOf(eff, wire.PolicyRuleNamePermissionMode)
+	resolved := Resolve([]Layer{org, you})
+	eff := WithCaps(&resolved, []Layer{org})
+	r := ruleOf(&eff, wire.PolicyRuleNamePermissionMode)
 	if r.CapLine == nil || *r.CapLine != "Acme: at most Approve for me" {
 		t.Fatalf("capLine = %v", r.CapLine)
 	}
@@ -32,8 +33,9 @@ func TestWithCapsForAFolderNamesYourPolicy(t *testing.T) {
 	org := Layer{Ref: orgRef, Rules: wire.PolicyRules{}}
 	you := Layer{Ref: youRef, Rules: wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(40)}}}
 	folder := Layer{Ref: folderRef, Rules: wire.PolicyRules{}}
-	eff := WithCaps(Resolve([]Layer{org, you, folder}), []Layer{org, you})
-	r := ruleOf(eff, wire.PolicyRuleNameBudgetsDaily)
+	resolved := Resolve([]Layer{org, you, folder})
+	eff := WithCaps(&resolved, []Layer{org, you})
+	r := ruleOf(&eff, wire.PolicyRuleNameBudgetsDaily)
 	if r.CapLine == nil || *r.CapLine != "Your policy: at most $40.00 a day" {
 		t.Fatalf("capLine = %v", r.CapLine)
 	}
@@ -43,7 +45,8 @@ func TestWithCapsForAFolderNamesYourPolicy(t *testing.T) {
 func TestWithCapsLeavesAnUncappedRuleAlone(t *testing.T) {
 	org := Layer{Ref: orgRef}
 	you := Layer{Ref: youRef, Rules: wire.PolicyRules{ArchiveMyChats: boolp(false)}}
-	eff := WithCaps(Resolve([]Layer{org, you}), []Layer{org})
+	resolved := Resolve([]Layer{org, you})
+	eff := WithCaps(&resolved, []Layer{org})
 	for _, r := range eff.Rules {
 		if r.Cap != nil || r.CapLine != nil {
 			t.Fatalf("%s capped with nothing above", r.Rule)

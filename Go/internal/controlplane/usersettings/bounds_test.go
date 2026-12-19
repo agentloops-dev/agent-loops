@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func TestAPartOverItsLargest(t *testing.T) {
 		}
 	}
 	// The whole record, which is indented: many short items take more there.
-	if _, err := encodeSettings(wire.UserSettings{Auto: wire.JSONValue("[" + strings.Repeat("1,", 1<<20) + "1]")}, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := encodeSettings(&wire.UserSettings{Auto: wire.JSONValue("[" + strings.Repeat("1,", 1<<20) + "1]")}, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("%v", err)
 	}
 	over := json.RawMessage(`{"a":"` + strings.Repeat("x", MaxSmallPart+100) + `"}`)
@@ -103,10 +104,10 @@ func TestSecretsHaveALimit(t *testing.T) {
 	}
 	// The record's own limit, over and not growing.
 	big := secretRecord{Name: "X", Description: strings.Repeat("x", MaxSecretRecord)}
-	if _, err := encodeSecret(big, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := encodeSecret(&big, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("%v", err)
 	}
-	if _, err := encodeSecret(big, make([]byte, MaxSecretRecord+1000)); err != nil {
+	if _, err := encodeSecret(&big, make([]byte, MaxSecretRecord+1000)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Offer(ctx, "bea", "box", "Box", wire.AgentSecretOffer{Offer: "E621E1F8-C36C-495A-93FC-000000000001", Name: "O",
@@ -117,7 +118,7 @@ func TestSecretsHaveALimit(t *testing.T) {
 	// The machines it was left on: the newest.
 	left := secretRecord{Name: "LEFT", Version: 1, Sealed: map[string]wire.SealedEnvelope{"m:A": envelope(20)}, Machines: []string{"new"}}
 	for n := range MaxLeftOn {
-		left.LeftOn = append(left.LeftOn, wire.SecretLeftOn{Host: wire.MachineRef(fmt.Sprint(n))})
+		left.LeftOn = append(left.LeftOn, wire.SecretLeftOn{Host: wire.MachineRef(strconv.Itoa(n))})
 	}
 	keepRecord(t, s, secretKey("cas", "LEFT"), left)
 	_, err = b.Left(ctx, "cas", "new", strings.Repeat("é", 500))

@@ -49,7 +49,7 @@ func TestStampIssuePlanning(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			issue := issueLaneInput{repo: forgeRepo{"github", "alexec/agents"}, state: lineage.SnapshotOpen,
 				labels: test.labels, labelsTruncated: test.truncated}
-			body, reason, err := cache.stampIssuePlanning("Issue text.", []string{ship, speed, ship}, test.explicit, issue, lanes)
+			body, reason, err := cache.stampIssuePlanning("Issue text.", []string{ship, speed, ship}, test.explicit, &issue, lanes)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ func TestStampIssuePlanning(t *testing.T) {
 func TestStampIssuePlanningRejectsWrongRefKind(t *testing.T) {
 	var cache laneFilterCache
 	const body = "Issue text."
-	stamped, _, err := cache.stampIssuePlanning(body, nil, "github:goal:alexec/agents#ship", issueLaneInput{}, nil)
+	stamped, _, err := cache.stampIssuePlanning(body, nil, "github:goal:alexec/agents#ship", &issueLaneInput{}, nil)
 	if err == nil || stamped != body {
 		t.Fatalf("body = %q, error = %v", stamped, err)
 	}

@@ -25,7 +25,7 @@ const logLines = 300
 const logBytes = 4 << 20
 
 var (
-	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
+	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[\\x20-\\x2f]*[\\x40-\\x7e]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
 	controls = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]")
 )
 

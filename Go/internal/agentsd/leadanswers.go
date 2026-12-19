@@ -61,12 +61,12 @@ func (d *Daemon) answerPermission(caller wire.UUID, args map[string]json.RawMess
 	if err != nil {
 		return "", err
 	}
-	if why := hardToUndo(req.ToolCall, store.FolderPath(helper.Cwd)); why != "" {
+	if why := hardToUndo(&req.ToolCall, store.FolderPath(helper.Cwd)); why != "" {
 		return "", Invalid("Nothing was answered: %s, which is hard to undo, so it stays with the person on %s's card. Do not ask them for it again: they see it already.", why, name)
 	}
 	option := ""
 	if answer == "allow" {
-		if why := d.leadMayNotAllow(lead, helper, req.ToolCall); why != "" {
+		if why := d.leadMayNotAllow(lead, helper, &req.ToolCall); why != "" {
 			return "", Invalid("Nothing was answered: %s. The person answers %s's card; you can still deny it.", why, name)
 		}
 		option = optionOfKind(req.Options, wire.PermissionOptionKindAllowOnce)
@@ -113,14 +113,16 @@ func pickRequest(waiting []wire.PermissionRequest, want wire.UUID, name string) 
 			return waiting[0], nil
 		}
 		var lines []string
-		for _, r := range waiting {
+		for i := range waiting {
+			r := &waiting[i]
 			lines = append(lines, string(r.ID)+": “"+r.ToolCall.Title+"”")
 		}
 		return wire.PermissionRequest{}, Invalid("Nothing was answered: %s waits on %d cards; name one in request: %s.", name, len(waiting), strings.Join(lines, "; "))
 	}
-	for _, r := range waiting {
+	for i := range waiting {
+		r := &waiting[i]
 		if r.ID == want {
-			return r, nil
+			return *r, nil
 		}
 	}
 	return wire.PermissionRequest{}, Invalid("Nothing was answered: %s has no card %s waiting; it was answered or ended.", name, want)
@@ -139,7 +141,7 @@ func optionOfKind(options []wire.PermissionOption, kinds ...wire.PermissionOptio
 
 // leadMayNotAllow is why the lead may not allow this tool call, or "": the policy asks the
 // person for each request, the lead's mode is not known, or its mode would ask for it too.
-func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call wire.ToolCall) string {
+func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call *wire.ToolCall) string {
 	if yr := d.yourPolicyRules().PermissionRequests; yr != nil && *yr == wire.ClientPermissionModeDefault {
 		return "your policy says Ask me for every permission request (Policy ▸ Permission requests)"
 	}
@@ -177,7 +179,7 @@ func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call wire.ToolCall) s
 // hardToUndo is why a tool call is a step only the person answers, or "" (#5440): a delete,
 // a file outside the helper's folder, a force push or a deleted branch or tag, a hard reset
 // or clean, an rm, a publish, a write to an outside service, or a payment.
-func hardToUndo(call wire.ToolCall, folder string) string {
+func hardToUndo(call *wire.ToolCall, folder string) string {
 	if call.Kind != nil && *call.Kind == "delete" {
 		return "it deletes"
 	}
@@ -251,7 +253,7 @@ var hardCommands = []hardCommand{
 
 // noteLeadAnswered is the record of a lead's answer (#5440): agent.permission_answered, by
 // the lead's name, beside the tool call in the app-tool log.
-func (d *Daemon) noteLeadAnswered(helper wire.UUID, req wire.PermissionRequest, option string, by permissionAnswerer) {
+func (d *Daemon) noteLeadAnswered(helper wire.UUID, req *wire.PermissionRequest, option string, by permissionAnswerer) {
 	answer := "allow"
 	for _, o := range req.Options {
 		if o.OptionID == option && (o.Kind == wire.PermissionOptionKindRejectOnce || o.Kind == wire.PermissionOptionKindRejectAlways) {

@@ -324,7 +324,7 @@ type identity struct {
 }
 
 // name is how an identity is named: its sign-in name, else its display name.
-func (i identity) name() string {
+func (i *identity) name() string {
 	if i.UniqueName != "" && !strings.Contains(i.UniqueName, `\`) {
 		return i.UniqueName
 	}
@@ -379,14 +379,14 @@ type pullJSON struct {
 // branch is a ref's branch: refs/heads/feature is feature.
 func branch(ref string) string { return strings.TrimPrefix(ref, "refs/heads/") }
 
-func (p pullJSON) head() string {
+func (p *pullJSON) head() string {
 	if p.LastMergeSourceCommit == nil {
 		return ""
 	}
 	return p.LastMergeSourceCommit.CommitID
 }
 
-func (p pullJSON) labels() []string {
+func (p *pullJSON) labels() []string {
 	out := []string{}
 	for _, l := range p.Labels {
 		if l.Active == nil || *l.Active {
@@ -398,19 +398,19 @@ func (p pullJSON) labels() []string {
 
 // personAsked says a person, not a group, is a reviewer who has not voted (#5803): it waits
 // for them.
-func (p pullJSON) personAsked() bool {
+func (p *pullJSON) personAsked() bool {
 	return slices.ContainsFunc(p.Reviewers, func(r reviewerJSON) bool { return !r.IsContainer && r.Vote == 0 && !r.HasDeclined })
 }
 
 // changesRequested: a reviewer voted waiting for author (-5) or rejected (-10).
-func (p pullJSON) changesRequested() bool {
+func (p *pullJSON) changesRequested() bool {
 	return slices.ContainsFunc(p.Reviewers, func(r reviewerJSON) bool { return r.Vote <= -5 })
 }
 
 // votes are its reviewers' answers (#6295): approved (10) or approved with suggestions (5) is
 // approved; waiting for author (-5) or rejected (-10) is changes_requested; no vote is none.
-func (p pullJSON) votes() []Vote {
-	var out []Vote
+func (p *pullJSON) votes() []Vote {
+	var out []Vote //nolint:prealloc // No votes is nil, as before; most reviewers have not voted.
 	for _, r := range p.Reviewers {
 		state := ""
 		switch {
@@ -421,26 +421,26 @@ func (p pullJSON) votes() []Vote {
 		default:
 			continue
 		}
-		out = append(out, Vote{Author: r.name(), State: state, Trusted: !isBot(r.identity)})
+		out = append(out, Vote{Author: r.name(), State: state, Trusted: !isBot(&r.identity)})
 	}
 	return out
 }
 
 // fork says whether its branch is in another repository.
-func (p pullJSON) fork() bool { return p.ForkSource != nil }
+func (p *pullJSON) fork() bool { return p.ForkSource != nil }
 
 func (f *RealAzureDevOps) prURL(repo string, number int) string {
 	return fmt.Sprintf("%s/pullrequest/%d", f.webURL(repo), number)
 }
 
-func (f *RealAzureDevOps) pr(repo string, p pullJSON) PR {
+func (f *RealAzureDevOps) pr(repo string, p *pullJSON) PR {
 	return PR{Number: p.ID, Title: p.Title, Branch: branch(p.SourceRefName), URL: f.prURL(repo, p.ID), Fixes: closingRefs(p.Description),
 		AuthorID: p.CreatedBy.ID}
 }
 
 // trustedPR says whether a pull request is the repository's own: its branch in the
 // repository, not a fork, and its author not a bot. Only a project's members can open one.
-func trustedPR(p pullJSON) bool { return !p.fork() && !isBot(p.CreatedBy) }
+func trustedPR(p *pullJSON) bool { return !p.fork() && !isBot(&p.CreatedBy) }
 
 type threadJSON struct {
 	ID              int    `json:"id"`
@@ -471,17 +471,17 @@ type threadCommentJSON struct {
 }
 
 // onALine says whether a thread is on a line of the diff: a file and a line.
-func (t threadJSON) onALine() bool {
+func (t *threadJSON) onALine() bool {
 	return !t.IsDeleted && t.ThreadContext != nil && t.ThreadContext.FilePath != "" && t.line() > 0
 }
 
 // onThePR says whether a thread is on the pull request itself, not on a file of its diff (#6295).
-func (t threadJSON) onThePR() bool {
+func (t *threadJSON) onThePR() bool {
 	return !t.IsDeleted && (t.ThreadContext == nil || t.ThreadContext.FilePath == "")
 }
 
 // line is the line a thread is on: the new file's, else the old file's.
-func (t threadJSON) line() int {
+func (t *threadJSON) line() int {
 	if c := t.ThreadContext; c != nil {
 		if c.RightFileStart != nil && c.RightFileStart.Line > 0 {
 			return c.RightFileStart.Line
@@ -494,7 +494,7 @@ func (t threadJSON) line() int {
 }
 
 // resolved says whether a thread's status is one of the closed ones.
-func (t threadJSON) resolved() bool {
+func (t *threadJSON) resolved() bool {
 	switch t.Status {
 	case "fixed", "wontFix", "closed", "byDesign":
 		return true
@@ -503,7 +503,7 @@ func (t threadJSON) resolved() bool {
 }
 
 // path is the thread's file without its leading slash.
-func (t threadJSON) path() string { return strings.TrimPrefix(t.ThreadContext.FilePath, "/") }
+func (t *threadJSON) path() string { return strings.TrimPrefix(t.ThreadContext.FilePath, "/") }
 
 type buildJSON struct {
 	ID           int               `json:"id"`
@@ -533,7 +533,7 @@ type buildJSON struct {
 }
 
 // prNumber is the pull request a build is of, from its trigger or its refs/pull/12/merge; 0 for none.
-func (b buildJSON) prNumber() int {
+func (b *buildJSON) prNumber() int {
 	if n, err := strconv.Atoi(b.TriggerInfo["pr.number"]); err == nil {
 		return n
 	}
@@ -546,7 +546,7 @@ func (b buildJSON) prNumber() int {
 }
 
 // ref is a build's branch or tag, with no refs/heads/ or refs/tags/: main, v0.16.0.
-func (b buildJSON) ref() string {
+func (b *buildJSON) ref() string {
 	if tag, ok := strings.CutPrefix(b.SourceBranch, "refs/tags/"); ok {
 		return tag
 	}
@@ -554,7 +554,7 @@ func (b buildJSON) ref() string {
 }
 
 // fromFork says whether a build is of a pull request from a fork.
-func (b buildJSON) fromFork() bool { return strings.EqualFold(b.TriggerInfo["pr.isFork"], "true") }
+func (b *buildJSON) fromFork() bool { return strings.EqualFold(b.TriggerInfo["pr.isFork"], "true") }
 
 // buildPassed says whether a build's result passed, and done whether it passed or failed: a
 // build canceled, or partly succeeded, is neither.
@@ -578,7 +578,7 @@ type statusJSON struct {
 }
 
 // name is a status's context, genre/name.
-func (s statusJSON) name() string {
+func (s *statusJSON) name() string {
 	if s.Context.Genre != "" {
 		return s.Context.Genre + "/" + s.Context.Name
 	}
@@ -586,7 +586,7 @@ func (s statusJSON) name() string {
 }
 
 // at is when a status was set: its update, else its creation.
-func (s statusJSON) at() string {
+func (s *statusJSON) at() string {
 	if s.UpdatedDate != "" {
 		return s.UpdatedDate
 	}
@@ -631,7 +631,7 @@ func (f *RealAzureDevOps) openPulls(ctx context.Context, repo string) ([]pullJSO
 
 // conflicts says whether an active pull request conflicts with its target; nil while Azure
 // DevOps is still working it out.
-func conflicts(p pullJSON) *bool {
+func conflicts(p *pullJSON) *bool {
 	switch p.MergeStatus {
 	case "conflicts":
 		return new(true)
@@ -653,7 +653,8 @@ func (f *RealAzureDevOps) OpenPRs(ctx context.Context, repo string, checks bool)
 		}
 	}
 	out := make([]OpenPR, 0, len(list))
-	for _, p := range list {
+	for k := range list {
+		p := &list[k]
 		h := heads[p.ID]
 		out = append(out, OpenPR{PR: f.pr(repo, p), Author: p.CreatedBy.name(), Draft: p.IsDraft, Conflicts: conflicts(p),
 			HeadSHA: p.head(), Trusted: trustedPR(p),
@@ -692,7 +693,8 @@ func (f *RealAzureDevOps) Yours(ctx context.Context, repo string) (Yours, error)
 	if err != nil {
 		return Yours{}, err
 	}
-	for _, p := range pulls {
+	for k := range pulls {
+		p := &pulls[k]
 		if strings.EqualFold(p.CreatedBy.ID, id) {
 			y.PRs = append(y.PRs, p.ID)
 		}
@@ -715,13 +717,14 @@ func (f *RealAzureDevOps) closedPulls(ctx context.Context, repo, since string) (
 	}
 	listed := Listed{Truncated: truncated}
 	var out []pullJSON
-	for _, p := range list {
+	for k := range list {
+		p := &list[k]
 		if p.Status == "active" || p.ClosedDate == "" {
 			continue
 		}
 		listed = listed.Saw(p.ClosedDate)
 		if !mcpevents.Before(p.ClosedDate, since) {
-			out = append(out, p)
+			out = append(out, *p)
 		}
 	}
 	return out, listed, nil
@@ -734,7 +737,8 @@ func (f *RealAzureDevOps) ClosedPRs(ctx context.Context, repo, since string) ([]
 	}
 	var merged []MergedPR
 	var closed []ClosedPR
-	for _, p := range list {
+	for k := range list {
+		p := &list[k]
 		switch p.Status {
 		case "completed":
 			sha := ""
@@ -836,7 +840,9 @@ func (f *RealAzureDevOps) headChecks(ctx context.Context, repo, since string) ([
 	}
 	listed := Listed{Truncated: truncated}
 	out, listed := buildChecks(builds, indexPulls(pulls), since, listed)
-	for _, p := range pulls[:min(maxChecked, len(pulls))] {
+	checked := pulls[:min(maxChecked, len(pulls))]
+	for k := range checked {
+		p := &checked[k]
 		var checks []headCheck
 		if checks, listed, err = f.statusChecks(ctx, repo, p, since, listed); err != nil {
 			return nil, Listed{}, err
@@ -855,11 +861,12 @@ type pullIndex struct {
 
 func indexPulls(pulls []pullJSON) pullIndex {
 	ix := pullIndex{byNumber: map[int]pullJSON{}, byBranch: map[string][]pullJSON{}}
-	for _, p := range pulls {
-		ix.byNumber[p.ID] = p
+	for k := range pulls {
+		p := &pulls[k]
+		ix.byNumber[p.ID] = *p
 		// A fork's branch is not in this repository, so this repository's builds are not its.
 		if !p.fork() {
-			ix.byBranch[p.SourceRefName] = append(ix.byBranch[p.SourceRefName], p)
+			ix.byBranch[p.SourceRefName] = append(ix.byBranch[p.SourceRefName], *p)
 		}
 	}
 	return ix
@@ -867,7 +874,7 @@ func indexPulls(pulls []pullJSON) pullIndex {
 
 // headsOf are the pull requests whose head commit build b built: its own pull request's,
 // or a push's build of a pull request's branch, as a CI trigger starts it.
-func (ix pullIndex) headsOf(b buildJSON) []pullJSON {
+func (ix pullIndex) headsOf(b *buildJSON) []pullJSON {
 	var of []pullJSON
 	if n := b.prNumber(); n != 0 {
 		p, ok := ix.byNumber[n]
@@ -877,9 +884,11 @@ func (ix pullIndex) headsOf(b buildJSON) []pullJSON {
 		}
 		return of
 	}
-	for _, p := range ix.byBranch[b.SourceBranch] {
+	on := ix.byBranch[b.SourceBranch]
+	for k := range on {
+		p := &on[k]
 		if p.head() != "" && strings.EqualFold(b.SourceVer, p.head()) {
-			of = append(of, p)
+			of = append(of, *p)
 		}
 	}
 	return of
@@ -896,8 +905,10 @@ func buildChecks(builds []buildJSON, ix pullIndex, since string, listed Listed) 
 		if !done || mcpevents.Before(b.FinishTime, since) {
 			continue
 		}
-		for _, p := range ix.headsOf(b) {
-			out = append(out, headCheck{pr: p, at: mcpevents.Normalized(b.FinishTime), check: Check{Name: b.Definition.Name, URL: b.Links.Web.Href},
+		heads := ix.headsOf(&b)
+		for j := range heads {
+			p := &heads[j]
+			out = append(out, headCheck{pr: *p, at: mcpevents.Normalized(b.FinishTime), check: Check{Name: b.Definition.Name, URL: b.Links.Web.Href},
 				runID: b.ID, key: fmt.Sprintf("build:%d", b.ID), passed: passed})
 		}
 	}
@@ -907,9 +918,10 @@ func buildChecks(builds []buildJSON, ix pullIndex, since string, listed Listed) 
 // newestStatuses are a pull request's newest status of each context, by context's name.
 func newestStatuses(statuses []statusJSON) map[string]statusJSON {
 	newest := map[string]statusJSON{}
-	for _, s := range statuses {
+	for k := range statuses {
+		s := &statuses[k]
 		if had, ok := newest[s.name()]; !ok || s.ID > had.ID {
-			newest[s.name()] = s
+			newest[s.name()] = *s
 		}
 	}
 	return newest
@@ -918,7 +930,7 @@ func newestStatuses(statuses []statusJSON) map[string]statusJSON {
 // headStatuses are the newest status of each context of pull request p, by context's name,
 // that keep takes and that are of its newest iteration (or of no iteration). keep sees every
 // newest status first, so only one it takes reads the iterations.
-func (f *RealAzureDevOps) headStatuses(ctx context.Context, repo string, p pullJSON, keep func(statusJSON) bool) ([]statusJSON, error) {
+func (f *RealAzureDevOps) headStatuses(ctx context.Context, repo string, p *pullJSON, keep func(statusJSON) bool) ([]statusJSON, error) {
 	statuses, err := f.statuses(ctx, repo, p.ID, true)
 	if err != nil {
 		return nil, err
@@ -954,7 +966,7 @@ func (f *RealAzureDevOps) headStatuses(ctx context.Context, repo string, p pullJ
 
 // statusChecks are the newest statuses of each context of pull request p that passed or
 // failed at or after since, at its newest iteration, by context's name.
-func (f *RealAzureDevOps) statusChecks(ctx context.Context, repo string, p pullJSON, since string, listed Listed) ([]headCheck, Listed, error) {
+func (f *RealAzureDevOps) statusChecks(ctx context.Context, repo string, p *pullJSON, since string, listed Listed) ([]headCheck, Listed, error) {
 	statuses, err := f.headStatuses(ctx, repo, p, func(s statusJSON) bool {
 		listed = listed.Saw(s.at())
 		_, done := statusPassed(s.State)
@@ -964,9 +976,10 @@ func (f *RealAzureDevOps) statusChecks(ctx context.Context, repo string, p pullJ
 		return nil, listed, err
 	}
 	out := make([]headCheck, 0, len(statuses))
-	for _, s := range statuses {
+	for k := range statuses {
+		s := &statuses[k]
 		passed, _ := statusPassed(s.State)
-		out = append(out, headCheck{pr: p, at: mcpevents.Normalized(s.at()), check: Check{Name: s.name(), URL: s.TargetURL},
+		out = append(out, headCheck{pr: *p, at: mcpevents.Normalized(s.at()), check: Check{Name: s.name(), URL: s.TargetURL},
 			key: fmt.Sprintf("status:%d", s.ID), passed: passed})
 	}
 	return out, listed, nil
@@ -993,8 +1006,11 @@ func (f *RealAzureDevOps) headStates(ctx context.Context, repo string, pulls []p
 	ix := indexPulls(pulls)
 	type pipeline struct{ pr, definition int }
 	seen := map[pipeline]bool{}
-	for _, b := range builds { // newest first: the first of a pipeline at a head is its state
-		for _, p := range ix.headsOf(b) {
+	for k := range builds { // newest first: the first of a pipeline at a head is its state
+		b := &builds[k]
+		heads := ix.headsOf(b)
+		for j := range heads {
+			p := &heads[j]
 			k := pipeline{p.ID, b.Definition.ID}
 			if seen[k] {
 				continue
@@ -1009,7 +1025,8 @@ func (f *RealAzureDevOps) headStates(ctx context.Context, repo string, pulls []p
 			out[p.ID] = h
 		}
 	}
-	for _, p := range pulls {
+	for k := range pulls {
+		p := &pulls[k]
 		statuses, err := f.headStatuses(ctx, repo, p, func(s statusJSON) bool {
 			_, done := statusPassed(s.State)
 			return s.State == "pending" || done
@@ -1018,7 +1035,8 @@ func (f *RealAzureDevOps) headStates(ctx context.Context, repo string, pulls []p
 			return nil, err
 		}
 		h := out[p.ID]
-		for _, s := range statuses {
+		for k := range statuses {
+			s := &statuses[k]
 			if s.State == "pending" {
 				h.running = true
 			} else if passed, _ := statusPassed(s.State); !passed {
@@ -1039,13 +1057,14 @@ func (f *RealAzureDevOps) FailedChecks(ctx context.Context, repo, since string) 
 	}
 	byPR := map[int]*FailedChecks{}
 	var order []int
-	for _, c := range checks {
+	for k := range checks {
+		c := &checks[k]
 		if c.passed {
 			continue
 		}
 		d, ok := byPR[c.pr.ID]
 		if !ok {
-			d = &FailedChecks{PR: f.pr(repo, c.pr), HeadSHA: c.pr.head(), Failed: []Check{}, Trusted: trustedPR(c.pr)}
+			d = &FailedChecks{PR: f.pr(repo, &c.pr), HeadSHA: c.pr.head(), Failed: []Check{}, Trusted: trustedPR(&c.pr)}
 			byPR[c.pr.ID] = d
 			order = append(order, c.pr.ID)
 		}
@@ -1073,10 +1092,11 @@ func (f *RealAzureDevOps) PassedChecks(ctx context.Context, repo, since string) 
 		return nil, Listed{}, err
 	}
 	var out []PassedCheck
-	for _, c := range checks {
+	for k := range checks {
+		c := &checks[k]
 		if c.passed {
-			out = append(out, PassedCheck{PR: f.pr(repo, c.pr), HeadSHA: c.pr.head(), At: c.at, Key: c.key,
-				RunID: c.runID, RunName: c.check.Name, RunURL: c.check.URL, Trusted: trustedPR(c.pr)})
+			out = append(out, PassedCheck{PR: f.pr(repo, &c.pr), HeadSHA: c.pr.head(), At: c.at, Key: c.key,
+				RunID: c.runID, RunName: c.check.Name, RunURL: c.check.URL, Trusted: trustedPR(&c.pr)})
 		}
 	}
 	return out, listed, nil
@@ -1107,7 +1127,8 @@ func (f *RealAzureDevOps) CompletedBuilds(ctx context.Context, repo, pipeline, b
 		}
 	}
 	var out []CompletedBuild
-	for _, b := range builds {
+	for k := range builds {
+		b := &builds[k]
 		listed = listed.Saw(b.FinishTime)
 		if b.Status != "completed" || mcpevents.Before(b.FinishTime, since) ||
 			(pipeline != "" && !strings.EqualFold(b.Definition.Name, pipeline)) ||
@@ -1120,14 +1141,14 @@ func (f *RealAzureDevOps) CompletedBuilds(ctx context.Context, repo, pipeline, b
 }
 
 // completed is a build as run.completed and deploy.waiting give it.
-func completed(b buildJSON) CompletedBuild {
+func completed(b *buildJSON) CompletedBuild {
 	head := b.SourceVer
 	if sha := b.TriggerInfo["pr.sourceSha"]; sha != "" {
 		head = sha
 	}
 	return CompletedBuild{ID: b.ID, Name: b.Definition.Name, Number: b.BuildNumber, Reason: b.Reason, Branch: b.ref(),
 		HeadSHA: head, URL: b.Links.Web.Href, Result: b.Result, Actor: b.RequestedFor.name(), At: mcpevents.Normalized(b.FinishTime),
-		Trusted: !b.fromFork() && b.RequestedFor.ID != "" && !isBot(b.RequestedFor)}
+		Trusted: !b.fromFork() && b.RequestedFor.ID != "" && !isBot(&b.RequestedFor)}
 }
 
 // threads are a pull request's threads, shared as listings are.
@@ -1143,8 +1164,8 @@ func (f *RealAzureDevOps) threads(ctx context.Context, repo string, number int, 
 // in the threads that take takes, of the maxChecked newest active pull requests and of those
 // closed since: Azure DevOps has no list of a repository's comments, nor a pull request's
 // time of its last change.
-func (f *RealAzureDevOps) eachComment(ctx context.Context, repo, since string, takes func(threadJSON) bool,
-	fn func(p pullJSON, t threadJSON, c threadCommentJSON)) (Listed, error) {
+func (f *RealAzureDevOps) eachComment(ctx context.Context, repo, since string, takes func(*threadJSON) bool,
+	fn func(p *pullJSON, t *threadJSON, c *threadCommentJSON)) (Listed, error) {
 	pulls, err := f.openPulls(ctx, repo)
 	if err != nil {
 		return Listed{}, err
@@ -1155,22 +1176,25 @@ func (f *RealAzureDevOps) eachComment(ctx context.Context, repo, since string, t
 		return Listed{}, err
 	}
 	var listed Listed
-	for _, p := range append(pulls, closed...) {
+	all := slices.Concat(pulls, closed)
+	for k := range all {
+		p := &all[k]
 		threads, err := f.threads(ctx, repo, p.ID, true)
 		if err != nil {
 			return Listed{}, err
 		}
 		for _, t := range threads {
-			if !takes(t) {
+			if !takes(&t) {
 				continue
 			}
-			for _, c := range t.Comments {
+			for k := range t.Comments {
+				c := &t.Comments[k]
 				if c.IsDeleted || c.CommentType == "system" {
 					continue
 				}
 				listed = listed.Saw(c.PublishedDate)
 				if !mcpevents.Before(c.PublishedDate, since) {
-					fn(p, t, c)
+					fn(p, &t, c)
 				}
 			}
 		}
@@ -1179,17 +1203,17 @@ func (f *RealAzureDevOps) eachComment(ctx context.Context, repo, since string, t
 }
 
 // threadURL is a thread's page: its pull request's, opened at the thread.
-func (f *RealAzureDevOps) threadURL(repo string, p pullJSON, t threadJSON) string {
+func (f *RealAzureDevOps) threadURL(repo string, p *pullJSON, t *threadJSON) string {
 	return fmt.Sprintf("%s?discussionId=%d", f.prURL(repo, p.ID), t.ID)
 }
 
 // ReviewComments reads the comments on lines of pull requests' diffs (eachComment).
 func (f *RealAzureDevOps) ReviewComments(ctx context.Context, repo, since string) ([]ReviewComment, Listed, error) {
 	var out []ReviewComment
-	listed, err := f.eachComment(ctx, repo, since, threadJSON.onALine, func(p pullJSON, t threadJSON, c threadCommentJSON) {
+	listed, err := f.eachComment(ctx, repo, since, (*threadJSON).onALine, func(p *pullJSON, t *threadJSON, c *threadCommentJSON) {
 		out = append(out, ReviewComment{ID: c.ID, ThreadID: t.ID, At: c.PublishedDate, PR: f.pr(repo, p), Author: c.Author.name(),
 			Path: t.path(), Line: t.line(), Body: clip(c.Content), URL: f.threadURL(repo, p, t),
-			Trusted: !p.fork() && !isBot(c.Author)})
+			Trusted: !p.fork() && !isBot(&c.Author)})
 	})
 	if err != nil {
 		return nil, Listed{}, err
@@ -1201,12 +1225,12 @@ func (f *RealAzureDevOps) ReviewComments(ctx context.Context, repo, since string
 // no file. A comment with no words is not one.
 func (f *RealAzureDevOps) PRComments(ctx context.Context, repo, since string) ([]ReviewComment, Listed, error) {
 	var out []ReviewComment
-	listed, err := f.eachComment(ctx, repo, since, threadJSON.onThePR, func(p pullJSON, t threadJSON, c threadCommentJSON) {
+	listed, err := f.eachComment(ctx, repo, since, (*threadJSON).onThePR, func(p *pullJSON, t *threadJSON, c *threadCommentJSON) {
 		if strings.TrimSpace(c.Content) == "" {
 			return
 		}
 		out = append(out, ReviewComment{ID: c.ID, ThreadID: t.ID, At: c.PublishedDate, PR: f.pr(repo, p), Author: c.Author.name(),
-			Body: clip(c.Content), URL: f.threadURL(repo, p, t), Trusted: !p.fork() && !isBot(c.Author)})
+			Body: clip(c.Content), URL: f.threadURL(repo, p, t), Trusted: !p.fork() && !isBot(&c.Author)})
 	})
 	if err != nil {
 		return nil, Listed{}, err

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -70,20 +71,20 @@ func TestALockJoinRequestAtItsLargestIsAnswered(t *testing.T) {
 	if base := len(must1(records.Encode(r))); base < requestCreateBytes {
 		r.Name += strings.Repeat("n", requestCreateBytes-base)
 	}
-	must(t, j.write(t.Context(), r, store.Absent))
+	must(t, j.write(t.Context(), &r, store.Absent))
 	if n := sizeOf(t, st, lockJoinKey(r.ID)); n != requestCreateBytes {
 		t.Fatalf("%d bytes", n)
 	}
 	over := r
 	over.ID, over.Name = newJoinID(), r.Name+"n"
-	if err := j.write(t.Context(), over, store.Absent); err == nil || sizeOf(t, st, lockJoinKey(over.ID)) != 0 {
+	if err := j.write(t.Context(), &over, store.Absent); err == nil || sizeOf(t, st, lockJoinKey(over.ID)) != 0 {
 		t.Fatalf("kept: %v", err)
 	}
 	kept, etag, err := j.read(t.Context(), r.ID)
 	must(t, err)
 	kept.Nonce, kept.Reveal = make([]byte, machinelock.NonceSize), make([]byte, machinelock.NonceSize)
 	kept.AnsweredBy, kept.Result = strings.Repeat("A", 36), "approved"
-	must(t, j.write(t.Context(), *kept, store.Matching(etag)))
+	must(t, j.write(t.Context(), kept, store.Matching(etag)))
 	if n := sizeOf(t, st, lockJoinKey(r.ID)); n > requestMostBytes {
 		t.Fatalf("%d bytes answered", n)
 	}
@@ -97,7 +98,7 @@ func TestALockJoinRequestAtItsLargestIsAnswered(t *testing.T) {
 	kept, etag, err = j.read(t.Context(), old.ID)
 	must(t, err)
 	kept.Result = "denied"
-	must(t, j.write(t.Context(), *kept, store.Matching(etag)))
+	must(t, j.write(t.Context(), kept, store.Matching(etag)))
 }
 
 func must1[T any](v T, err error) T {
@@ -121,8 +122,8 @@ func TestTheOldestEndedRequestsGoOverTheCount(t *testing.T) {
 		if i == 0 {
 			result = "" // the oldest, which waits
 		}
-		must(t, p.s.lockJoins.write(t.Context(), lockJoinRecord{ID: ids[i], Result: result, Created: at, Expires: records.At(now.Add(time.Minute))}, store.Absent))
-		must(t, p.s.signInApprovals.write(t.Context(), signInRequest{ID: ids[i], Result: result, Created: at, Expires: records.At(now.Add(time.Minute))}, store.Absent))
+		must(t, p.s.lockJoins.write(t.Context(), &lockJoinRecord{ID: ids[i], Result: result, Created: at, Expires: records.At(now.Add(time.Minute))}, store.Absent))
+		must(t, p.s.signInApprovals.write(t.Context(), &signInRequest{ID: ids[i], Result: result, Created: at, Expires: records.At(now.Add(time.Minute))}, store.Absent))
 	}
 	joins, err := p.s.lockJoins.all(t.Context())
 	must(t, err)
@@ -258,7 +259,7 @@ func TestTheApprovalsTakenAreCounted(t *testing.T) {
 	now := time.Now()
 	put := func(i int, at time.Time) {
 		data, _ := json.Marshal(releaseSeen{At: at.Unix()})
-		_, err := p.store.Put(t.Context(), releaseSeenPrefix("BOX")+fmt.Sprint(i)+".json", data, store.Absent)
+		_, err := p.store.Put(t.Context(), releaseSeenPrefix("BOX")+strconv.Itoa(i)+".json", data, store.Absent)
 		must(t, err)
 		if len(data) > 64 {
 			t.Fatalf("a mark is %d bytes", len(data))

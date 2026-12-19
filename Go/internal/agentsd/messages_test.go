@@ -83,7 +83,7 @@ func fakeMessagingTools(source string) []any {
 
 // fakeMessagingCall is a fake messaging server's result for a call to its tool name. False
 // for a tool it does not have.
-func fakeMessagingCall(source, name string, a fakeMessagingArgs, conversations []wire.MessagingConversation, marks []*fakeMarks) (any, bool) {
+func fakeMessagingCall(source, name string, a fakeMessagingArgs, conversations []wire.MessagingConversation, marks []*fakeMarks) (any, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	switch name {
 	case "list_conversations":
 		from, _ := strconv.Atoi(a.Cursor)
@@ -166,13 +166,14 @@ func pageMergedConversations(t *testing.T, c *conn, folder string) []string {
 		if len(page.Errors) != 1 || page.Errors[0].Server != "gmail" || page.Errors[0].Folder != folder || page.Errors[0].Message == "" {
 			t.Fatalf("page %d's errors: %+v", id, page.Errors)
 		}
-		for _, m := range page.Conversations {
+		for i := range page.Conversations {
+			m := &page.Conversations[i]
 			if m.Folder != folder || m.Server != m.Conversation.Source {
-				t.Fatalf("conversation: %+v", m)
+				t.Fatalf("conversation: %+v", *m)
 			}
 			// Only the connector with a reply tool says who a reply goes as (#4345).
 			if (m.Server == "slack") != (m.ReplyAs != nil) || m.ReplyAs != nil && *m.ReplyAs != "the Slack bot @agents" {
-				t.Fatalf("replyAs: %+v", m)
+				t.Fatalf("replyAs: %+v", *m)
 			}
 			ids = append(ids, m.Conversation.ID)
 		}

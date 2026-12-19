@@ -16,9 +16,9 @@ import (
 func TestTheStoreKeepsTheNewestWithinItsLimits(t *testing.T) {
 	now := time.Now()
 	at := func(ago time.Duration) time.Time { return now.Add(-ago) }
-	var msgs []Stored
+	msgs := make([]Stored, 0, maxStored+10)
 	for i := range maxStored + 10 {
-		msgs = append(msgs, Stored{ID: fmt.Sprint(i), At: at(time.Duration(maxStored+10-i) * time.Second), Text: "x"})
+		msgs = append(msgs, Stored{ID: strconv.Itoa(i), At: at(time.Duration(maxStored+10-i) * time.Second), Text: "x"})
 	}
 	if kept := bound(msgs, now); len(kept) != maxStored || kept[0].ID != "10" {
 		t.Fatalf("by count: %d, from %s", len(kept), kept[0].ID)
@@ -121,8 +121,8 @@ func TestTheConversationsArePagedNewestFirst(t *testing.T) {
 func deliverFivePeople(t *testing.T, inbox *Inbox) {
 	t.Helper()
 	start := time.Now().Add(-time.Hour).Unix()
-	var people []map[string]any
-	var msgs []map[string]any
+	people := make([]map[string]any, 0, 5)
+	msgs := make([]map[string]any, 0, 26)
 	for i := range 5 {
 		number := "4477009001" + strconv.Itoa(10+i)
 		people = append(people, map[string]any{"wa_id": number, "name": "Person " + strconv.Itoa(i)})
@@ -180,7 +180,7 @@ func (c toolClient) call(name string, args map[string]any) (map[string]any, stri
 
 // ids is each item's key in list, joined with spaces.
 func ids(list any, key string) string {
-	var out []string
+	out := make([]string, 0, len(list.([]any)))
 	for _, it := range list.([]any) {
 		out = append(out, it.(map[string]any)[key].(string))
 	}

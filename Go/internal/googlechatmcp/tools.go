@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -81,7 +82,7 @@ func tool[In any](server *mcp.Server, t *mcp.Tool, f func(context.Context, In) (
 func checkPlace(space, thread string) (string, string, error) {
 	space, thread = strings.TrimSpace(space), strings.TrimSpace(thread)
 	if !spaceRule.MatchString(space) {
-		return "", "", fmt.Errorf("space must be a space's name, such as spaces/AAAAbcd, as list_spaces gives it")
+		return "", "", errors.New("space must be a space's name, such as spaces/AAAAbcd, as list_spaces gives it")
 	}
 	if thread != "" && (!threadRule.MatchString(thread) || !strings.HasPrefix(thread, space+"/")) {
 		return "", "", fmt.Errorf("thread must be a thread of that space: %s/threads/…", space)
@@ -234,7 +235,7 @@ func questionID(given string) (string, error) {
 		return newID(), nil
 	}
 	if !idRule.MatchString(id) {
-		return "", fmt.Errorf("id must be 1 to 64 letters, digits, _ . : -")
+		return "", errors.New("id must be 1 to 64 letters, digits, _ . : -")
 	}
 	return id, nil
 }
@@ -275,7 +276,7 @@ func questionCard(id, title, question string, options []choice) *chat.CardWithId
 }
 
 // answeredCard is the question once answered: no buttons, and who chose what.
-func answeredCard(it Item) *chat.CardWithId {
+func answeredCard(it *Item) *chat.CardWithId {
 	who := it.From.DisplayName
 	if who == "" {
 		who = "Someone"
@@ -299,7 +300,7 @@ func MarkAnswered(g *Google, logger *slog.Logger) func(context.Context, Item) {
 		if it.Message == "" {
 			return
 		}
-		err := g.Edit(ctx, it.Message, &chat.Message{CardsV2: []*chat.CardWithId{answeredCard(it)}}, "cardsV2")
+		err := g.Edit(ctx, it.Message, &chat.Message{CardsV2: []*chat.CardWithId{answeredCard(&it)}}, "cardsV2")
 		if err != nil && logger != nil {
 			logger.Warn("googlechat-mcp: mark a question answered", "err", err)
 		}

@@ -5,6 +5,7 @@ struct MachinesOverview: View {
     @Environment(AppModel.self) private var model
     @Environment(\.windowFolder) private var windowFolder
 
+    let selection: SidebarItem?
     let openMachine: (MachineRef) -> Void
 
     private var project: String? {
@@ -12,10 +13,25 @@ struct MachinesOverview: View {
         return id
     }
 
+    private var selectedMachine: MachineRef? {
+        guard case .machine(let host) = selection else { return nil }
+        return host
+    }
+
     var body: some View {
+        let host = selectedMachine
         if model.flags.isOn(.machinesMap) {
-            MachinesTrafficPage(project: project, openMachine: openMachine)
-                .id(Scope(project: project, link: model.controlLink.map(ObjectIdentifier.init)))
+            // Keep the same scroll view and loaded pages while a machine's details cover them.
+            ZStack {
+                MachinesTrafficPage(project: project, visible: host == nil, openMachine: openMachine)
+                    .id(Scope(project: project, link: model.controlLink.map(ObjectIdentifier.init)))
+                    .opacity(host == nil ? 1 : 0)
+                    .disabled(host != nil)
+                    .accessibilityHidden(host != nil)
+                if let host { MachineDestination(host: host) }
+            }
+        } else if let host {
+            MachineDestination(host: host)
         } else {
             MachinesListPage(openMachine: openMachine)
         }
@@ -32,6 +48,7 @@ private struct MachinesTrafficPage: View {
     @Environment(\.openSettings) private var openSettings
 
     let project: String?
+    let visible: Bool
     let openMachine: (MachineRef) -> Void
 
     @State private var cache = MachinesMapCache()
@@ -42,6 +59,7 @@ private struct MachinesTrafficPage: View {
     @State private var problem: String?
     @State private var updating = false
     @State private var request = Request()
+    @State private var completedRequest: UUID?
 
     private enum Mode { case map, list }
     private enum Page { case first, machines, clients }
@@ -53,38 +71,51 @@ private struct MachinesTrafficPage: View {
 
     private struct ReadKey: Equatable {
         let request: Request
-        let onlineOnly: Bool
-        let reachable: Bool
         let managing: Bool
+        let visible: Bool
     }
 
     var body: some View {
         Group {
             if unavailable {
-                MachinesListPage(openMachine: openMachine)
+                if visible { MachinesListPage(openMachine: openMachine) }
             } else if managing {
                 VStack(alignment: .leading, spacing: 0) {
                     Button("Back to Machines") { managing = false }
                         .paperLink()
                         .padding([.top, .leading], Paper.Space.xxl)
-                    MachinesListPage(openMachine: openMachine)
+                    if visible {
+                        MachinesListPage { host in
+                            managing = false
+                            openMachine(host)
+                        }
+                    }
                 }
             } else {
                 page
             }
         }
-        .task(id: ReadKey(request: request, onlineOnly: onlineOnly,
-                          reachable: model.controlPlaneReachable, managing: managing)) {
-            guard !managing, !unavailable else { return }
+        .task(id: ReadKey(request: request, managing: managing, visible: visible)) {
+            guard visible, !managing, !unavailable else {
+                updating = false
+                return
+            }
             let next = request.page
             let filters = MachinesMapQuery.Filters(project: project, state: onlineOnly ? "online" : nil)
-            await read(next, filters: filters)
+            if request.id != completedRequest {
+                let id = request.id
+                await read(next, filters: filters)
+                guard !Task.isCancelled else { return }
+                completedRequest = id
+            }
             while !Task.isCancelled, !unavailable {
                 do { try await Task.sleep(for: .seconds(20)) } catch { return }
                 await read(.first, filters: filters)
             }
         }
-        .task {
+        .task(id: visible) {
+            guard visible else { return }
+            cache.expire(at: .now)
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 cache.expire(at: .now)
@@ -93,6 +124,8 @@ private struct MachinesTrafficPage: View {
         .onChange(of: model.hostNotes.generation) { before, _ in
             if applyHostChanges(to: &cache, since: before) { load(.first) }
         }
+        .onChange(of: model.controlPlaneReachable) { load(.first) }
+        .onChange(of: managing) { if !managing { load(.first) } }
         .onChange(of: onlineOnly) {
             cache = MachinesMapCache()
             problem = nil
@@ -151,7 +184,7 @@ private struct MachinesTrafficPage: View {
                 GeometryReader { pane in
                     ScrollView {
                         if mode == .map {
-                            MachinesTopology(cache: cache, wide: pane.size.width >= 740,
+                            MachinesTopology(cache: cache, wide: pane.size.width >= 740, visible: visible,
                                              openMachine: openMachine, showList: { mode = .list },
                                              moreClients: { load(.clients) }, updating: updating)
                         } else {

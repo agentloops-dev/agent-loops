@@ -69,7 +69,7 @@ func runSmoke(t *testing.T, h *smokeHost, wait time.Duration) (error, *wire.Mach
 		t.Fatal(err)
 	}
 	d := Deps{Call: h.call, Poll: time.Millisecond, SmokeWait: wait}
-	err = Smoke(context.Background(), o, d, rep, func(string, ...any) {})
+	err = Smoke(context.Background(), &o, &d, rep, func(string, ...any) {})
 	return err, lastOf(reports(t, l), wire.MachineSetupStepIDSmoke), l
 }
 
@@ -151,7 +151,7 @@ func TestSmokeReportsTimeoutWhileStartIsStillInProgress(t *testing.T) {
 		}
 		return h.call(method, params)
 	}}
-	go func() { done <- Smoke(t.Context(), o, deps, rep, func(string, ...any) {}) }()
+	go func() { done <- Smoke(t.Context(), &o, &deps, rep, func(string, ...any) {}) }()
 	select {
 	case <-started:
 	case err := <-done:
@@ -246,7 +246,7 @@ func TestSignInWaitsForTheClientThenNeedsYouThenIsDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := Deps{Call: signInAfterAsked(t, h, l, 0), Poll: time.Millisecond, KeyWait: 5 * time.Millisecond}
-	if err := SignIn(signInContext(t), o, d, rep, func(string, ...any) {}); err != nil {
+	if err := SignIn(signInContext(t), &o, &d, rep, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
 	want := []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone}
@@ -265,7 +265,7 @@ func TestSignInKeepsWaitingForThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := Deps{Call: signInAfterAsked(t, h, l, 50*time.Millisecond), Poll: time.Millisecond, KeyWait: time.Millisecond}
-	if err := SignIn(signInContext(t), o, d, rep, func(string, ...any) {}); err != nil {
+	if err := SignIn(signInContext(t), &o, &d, rep, func(string, ...any) {}); err != nil {
 		t.Fatalf("a delayed sign-in did not finish step 7: %v", err)
 	}
 	want := []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone}
@@ -287,7 +287,7 @@ func TestSignInSaysFailedWhenTheInstallerStops(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 	d := Deps{Call: h.call, Poll: time.Millisecond, KeyWait: time.Millisecond}
-	if err := SignIn(ctx, o, d, rep, func(string, ...any) {}); err == nil {
+	if err := SignIn(ctx, &o, &d, rep, func(string, ...any) {}); err == nil {
 		t.Fatal("a stopped installer passed step 7")
 	}
 	r := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn)
@@ -312,7 +312,7 @@ func TestSignInSaysEachStateInOrderWhenTheDaemonIsSlow(t *testing.T) {
 		return later(method, params)
 	}
 	d := Deps{Call: slow, Poll: time.Millisecond, KeyWait: time.Millisecond}
-	if err := SignIn(signInContext(t), o, d, rep, func(string, ...any) {}); err != nil {
+	if err := SignIn(signInContext(t), &o, &d, rep, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
 	want := []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone}

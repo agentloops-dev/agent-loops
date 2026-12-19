@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,10 +20,11 @@ import (
 // nextRows are a forge/next answer's rows as "number: reason; reason", in order.
 func nextRows(t *testing.T, next wire.ForgeNext) []string {
 	t.Helper()
-	var out []string
-	for n, r := range next.Rows {
-		if r.Place != int64(n+1) || r.OnHold != onHold(r.Item) {
-			t.Errorf("row %d: %+v", n, r)
+	out := make([]string, 0, len(next.Rows))
+	for n := range next.Rows {
+		r := &next.Rows[n]
+		if r.Place != int64(n+1) || r.OnHold != onHold(&r.Item) {
+			t.Errorf("row %d: %+v", n, *r)
 		}
 		out = append(out, fmt.Sprintf("%d: %s", refNumber(r.Item.Node.Ref), strings.Join(r.Reasons, "; ")))
 	}
@@ -50,7 +52,7 @@ func TestNextCompare(t *testing.T) {
 		return new(wire.DateOf(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, len(s))))
 	}
 	sized := func(sizes ...string) []wire.ForgeLabel {
-		var out []wire.ForgeLabel
+		out := make([]wire.ForgeLabel, 0, len(sizes))
 		for _, s := range sizes {
 			out = append(out, wire.ForgeLabel{Name: s})
 		}
@@ -78,9 +80,9 @@ func TestNextCompare(t *testing.T) {
 		item(12, func(i *wire.ForgeItem) { i.Labels = sized("size:XS") }),
 	}
 	nextOrder(items)
-	var got []string
+	got := make([]string, 0, len(items))
 	for _, i := range items {
-		got = append(got, fmt.Sprint(refNumber(i.Node.Ref)))
+		got = append(got, strconv.Itoa(refNumber(i.Node.Ref)))
 	}
 	if strings.Join(got, " ") != "8 7 10 5 6 9 4 12 3 2 1 11" {
 		t.Fatalf("order: %v", got)
@@ -88,10 +90,10 @@ func TestNextCompare(t *testing.T) {
 	due := wire.DateOf(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
 	i := wire.ForgeItem{Milestone: new("Work"), MilestoneDue: &due, Priority: new("high"), OnHold: new(true),
 		Labels: sized("size:S")}
-	if r := strings.Join(nextReasons(i, true), "; "); r != "on hold; priority high; size S; oldest" {
+	if r := strings.Join(nextReasons(&i, true), "; "); r != "on hold; priority high; size S; oldest" {
 		t.Errorf("reasons: %q", r)
 	}
-	if r := strings.Join(nextReasons(wire.ForgeItem{Milestone: new("Later"), Labels: sized("size:huge")}, false), "; "); r != "no priority; no size" {
+	if r := strings.Join(nextReasons(&wire.ForgeItem{Milestone: new("Later"), Labels: sized("size:huge")}, false), "; "); r != "no priority; no size" {
 		t.Errorf("reasons: %q", r)
 	}
 }

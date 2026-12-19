@@ -36,7 +36,7 @@ func (d *Daemon) projectSessionsHere(folder string) []wire.Agent {
 	}
 	projects := projectsOfFolders{folder: project}
 	var out []wire.Agent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); f == folder || projects.of(&a) == project {
 			out = append(out, a)
 		}
@@ -90,29 +90,30 @@ func (d *Daemon) elsewhereNamed(caller *wire.Agent, value string) (*startedThere
 		return nil, ""
 	}
 	var titled []wire.ProjectSession
-	for _, s := range sessions {
+	for i := range sessions {
+		s := &sessions[i]
 		if strings.EqualFold(string(s.Session.ID), value) {
 			return projectRecord(caller.ID, s), ""
 		}
 		if s.Session.Title != nil && *s.Session.Title == value {
-			titled = append(titled, s)
+			titled = append(titled, *s)
 		}
 	}
 	switch len(titled) {
 	case 0:
 		return nil, ""
 	case 1:
-		return projectRecord(caller.ID, titled[0]), ""
+		return projectRecord(caller.ID, &titled[0]), ""
 	}
 	var matches []string
-	for _, s := range titled {
+	for _, s := range titled { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		matches = append(matches, string(s.Session.ID)+" on "+s.MachineName+", "+sessionStatus(&s.Session)+", "+isoWhen(s.Session.LastActivityAt))
 	}
 	return nil, "More than one session is named “" + value + "”: " + strings.Join(matches, "; ") + ". Read one by id."
 }
 
 // projectRecord is a session of the project on another machine as a record of elsewhere.go.
-func projectRecord(caller wire.UUID, s wire.ProjectSession) *startedThere {
+func projectRecord(caller wire.UUID, s *wire.ProjectSession) *startedThere {
 	title := "Untitled"
 	if s.Session.Title != nil {
 		title = *s.Session.Title
@@ -122,7 +123,7 @@ func projectRecord(caller wire.UUID, s wire.ProjectSession) *startedThere {
 }
 
 // callMember is callThere for a session of caller's project it may not have started.
-func (d *Daemon) callMember(caller *wire.Agent, s *startedThere, call wire.SessionCall) (wire.SessionCallReply, error) {
+func (d *Daemon) callMember(caller *wire.Agent, s *startedThere, call wire.SessionCall) (wire.SessionCallReply, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	project := projectOfFolder(folderPath(caller))
 	call.Project = &project
 	return d.callThere(caller.ID, s, call, 0)

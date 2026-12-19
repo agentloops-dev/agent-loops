@@ -101,7 +101,9 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 			d.refreshOwnedDocuments(ctx, root)
 		}
 	}
-	for _, agent := range d.Store.LiveAgents() {
+	items := d.Store.LiveAgents()
+	for i := range items {
+		agent := &items[i]
 		if agent.Worktree != nil {
 			folder := store.FolderPath(agent.Worktree.Folder)
 			if _, ok := roots[folder]; ok {
@@ -112,7 +114,9 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 	d.sweepSessionDocuments()
 	active := make(map[string]bool)
 	for root, folder := range roots {
-		for _, doc := range d.boundDocuments(folder, root) {
+		list := d.boundDocuments(folder, root)
+		for i := range list {
+			doc := &list[i]
 			key := doc.key()
 			active[key] = true
 			if err := d.settleDocument(ctx, doc); err != nil {
@@ -153,7 +157,7 @@ func (d *Daemon) refreshOwnedDocuments(ctx context.Context, folder string) {
 	if d.documents.inventories == nil {
 		d.documents.inventories = make(map[string]documentInventory)
 	}
-	state, err := d.askDocument(ctx, wire.ArtifactDocumentAsk{
+	state, err := d.askDocument(ctx, &wire.ArtifactDocumentAsk{
 		Folder: store.FolderURL(folder), Topic: topic, Cursor: &inventory.cursor,
 	})
 	if err != nil {
@@ -252,7 +256,7 @@ func (d *Daemon) boundDocuments(folder, directory string) []documentCheckout {
 	return docs
 }
 
-func (doc documentCheckout) key() string {
+func (doc *documentCheckout) key() string {
 	raw, _ := json.Marshal([]string{doc.root, string(doc.ask.Folder), doc.ask.Topic, doc.ask.ID, doc.ask.Path, doc.ask.Mode, deref(doc.ask.Branch)})
 	return strings.TrimPrefix(string(blobstore.Of(raw)), "sha256:")
 }
@@ -282,7 +286,7 @@ func sameDocumentFile(before, after os.FileInfo) bool {
 		os.SameFile(before, after) && before.Size() == after.Size() && before.ModTime().Equal(after.ModTime())
 }
 
-func (d *Daemon) settleDocument(ctx context.Context, doc documentCheckout) error {
+func (d *Daemon) settleDocument(ctx context.Context, doc *documentCheckout) error {
 	root, err := os.OpenRoot(doc.root)
 	if err != nil {
 		return err
@@ -324,10 +328,10 @@ func (d *Daemon) settleDocument(ctx context.Context, doc documentCheckout) error
 		return nil
 	}
 	c.nextSync[key] = now.Add(documentSyncInterval)
-	return d.syncDocument(ctx, root, doc, cursor, initialized)
+	return d.syncDocument(ctx, root, *doc, cursor, initialized)
 }
 
-func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCheckout, cursor documentCursor, initialized bool) error {
+func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCheckout, cursor documentCursor, initialized bool) error { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	key := doc.key()
 	pending, err := d.pendingDocument(key)
 	if err != nil || pending != nil {
@@ -343,7 +347,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		digest = string(blobstore.Of(data))
 		ask.KnownContent = &digest
 	}
-	state, err := d.askDocument(ctx, ask)
+	state, err := d.askDocument(ctx, &ask)
 	if err != nil {
 		return err
 	}
@@ -354,7 +358,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 	if initialized && cursor.Content != digest && info != nil {
 		// A local edit arrived before or during the read. Queue it against the
 		// saved base, even if the server now has a different head.
-		return d.queueDocument(root, doc, cursor, "settled", "unknown")
+		return d.queueDocument(root, &doc, cursor, "settled", "unknown")
 	}
 	switch {
 	case state.Diverged:
@@ -367,10 +371,10 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		// change this worktree or its base.
 		return nil
 	case state.Layer != nil && (info == nil || initialized):
-		if ask.Mode == artifacts.Tracked && !cleanTrackedCheckout(doc) {
+		if ask.Mode == artifacts.Tracked && !cleanTrackedCheckout(&doc) {
 			return nil
 		}
-		if err := installSyncedDocument(root, doc, info, digest, state); err != nil {
+		if err := installSyncedDocument(root, &doc, info, digest, state); err != nil {
 			return err
 		}
 		digest = state.Content
@@ -381,7 +385,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		if err := d.keepDocumentCursor(key, cursor); err != nil {
 			return err
 		}
-		return d.queueDocument(root, doc, cursor, "settled", "unknown")
+		return d.queueDocument(root, &doc, cursor, "settled", "unknown")
 	}
 	if cursor.Head == state.Head && cursor.Content == digest && initialized {
 		return nil
@@ -389,18 +393,18 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 	return d.keepDocumentCursor(key, documentCursor{Head: state.Head, Content: digest, Accepted: cursor.Accepted})
 }
 
-func installSyncedDocument(root *os.Root, doc documentCheckout, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error {
+func installSyncedDocument(root *os.Root, doc *documentCheckout, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if doc.ask.Mode == artifacts.Owned {
 		if err := excludeOwnedDocuments(doc.root, store.FolderPath(doc.ask.Folder)); err != nil {
 			return err
 		}
 	}
-	return installDocument(root, doc.ask.Path, info, digest, state)
+	return installDocument(root, doc.ask.Path, info, digest, &state)
 }
 
 // A saved snapshot can match the sync cursor while the working file still has
 // uncommitted edits. Check Git before applying an explicit restore.
-func cleanTrackedCheckout(doc documentCheckout) bool {
+func cleanTrackedCheckout(doc *documentCheckout) bool {
 	branch, err := git(doc.root, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil || branch != deref(doc.ask.Branch) {
 		return false
@@ -409,7 +413,7 @@ func cleanTrackedCheckout(doc documentCheckout) bool {
 	return err == nil && status == ""
 }
 
-func installDocument(root *os.Root, path string, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error {
+func installDocument(root *os.Root, path string, info os.FileInfo, digest string, state *wire.ArtifactDocumentState) error {
 	if state.Content != string(blobstore.Of(state.Layer.Data)) {
 		return errors.New("checkout bytes do not match their digest")
 	}
@@ -440,7 +444,7 @@ func installDocument(root *os.Root, path string, info os.FileInfo, digest string
 	return root.Rename(temp, path)
 }
 
-func (d *Daemon) askDocument(ctx context.Context, ask wire.ArtifactDocumentAsk) (wire.ArtifactDocumentState, error) {
+func (d *Daemon) askDocument(ctx context.Context, ask *wire.ArtifactDocumentAsk) (wire.ArtifactDocumentState, error) {
 	var state wire.ArtifactDocumentState
 	call := d.askControl.Load()
 	if call == nil || !d.controlHas(wire.CapArtifactsDocument1) {
@@ -451,12 +455,13 @@ func (d *Daemon) askDocument(ctx context.Context, ask wire.ArtifactDocumentAsk) 
 	// The capture loop is the only network consumer. Checkpoints may write to
 	// the outbox while it waits for an answer.
 	d.documents.Unlock()
-	raw, err := (*call)(ctx, wire.CallArtifactsDocument.Name, ask)
+	raw, err := (*call)(ctx, wire.CallArtifactsDocument.Name, *ask)
 	d.documents.Lock()
 	if err != nil {
 		return state, err
 	}
-	return state, json.Unmarshal(raw, &state)
+	err = json.Unmarshal(raw, &state)
+	return state, err
 }
 
 func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) error {
@@ -472,7 +477,8 @@ func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) 
 		return err
 	}
 	defer root.Close()
-	for _, doc := range docs {
+	for i := range docs {
+		doc := &docs[i]
 		if changed != "" && filepath.Join(directory, doc.ask.Path) != changed {
 			continue
 		}
@@ -512,7 +518,7 @@ func documentMediaType(path string) string {
 }
 
 // Only completed edit calls with explicit locations establish a session author.
-func (l *live) checkpointDocumentTool(call wire.ToolCall) {
+func (l *live) checkpointDocumentTool(call *wire.ToolCall) {
 	if call.ToolCallID == nil {
 		return
 	}
@@ -543,7 +549,9 @@ func (l *live) checkpointDocumentTool(call wire.ToolCall) {
 func (d *Daemon) documentFilesChanged(folder string, paths []string) {
 	d.documents.Lock()
 	defer d.documents.Unlock()
-	for _, doc := range d.boundDocuments(folder, folder) {
+	list := d.boundDocuments(folder, folder)
+	for i := range list {
+		doc := &list[i]
 		path := filepath.Join(folder, doc.ask.Path)
 		for _, changed := range paths {
 			if changed == path || inside(changed, path) {

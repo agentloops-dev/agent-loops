@@ -3,6 +3,7 @@ package slackmcp
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -117,7 +118,7 @@ func (w *Workspace) readMessages(ctx context.Context, in readArgs) (*mcp.CallToo
 	}
 	conversation := cmp.Or(strings.TrimSpace(in.Conversation), strings.TrimSpace(in.Channel))
 	if conversation == "" {
-		return nil, fmt.Errorf("conversation is the conversation's id, as list_conversations gives it")
+		return nil, errors.New("conversation is the conversation's id, as list_conversations gives it")
 	}
 	cursor := strings.TrimSpace(in.Cursor)
 	if cursor != "" && !tsCursor.MatchString(cursor) {

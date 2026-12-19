@@ -52,7 +52,8 @@ type Merge struct {
 // works-on link, so lineage cannot tell it apart.
 func Merges(nodes []wire.LineageCostNode, since wire.Date) map[wire.LineageNode]Merge {
 	out := map[wire.LineageNode]Merge{}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind != KindPR || n.Outcome == nil || n.EndedAt == nil || *n.EndedAt < since || len(n.Sessions) == 0 {
 			continue
 		}

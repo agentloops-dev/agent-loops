@@ -76,7 +76,7 @@ type notingStore struct {
 	state func(wire.LineageStateChange)
 }
 
-func (s notingStore) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink, error) {
+func (s notingStore) Link(r wire.LineageLinkRequest, at time.Time) (wire.LineageLink, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	l, err := s.Store.Link(r, at)
 	// An active link is the answer unchanged, and was noted when it started.
 	if err == nil && l.At == wire.DateOf(at).Millis() {
@@ -85,7 +85,7 @@ func (s notingStore) Link(r wire.LineageLinkRequest, at time.Time) (wire.Lineage
 	return l, err
 }
 
-func (s notingStore) End(r wire.LineageEndRequest, at time.Time) ([]wire.LineageLink, error) {
+func (s notingStore) End(r wire.LineageEndRequest, at time.Time) ([]wire.LineageLink, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	ended, err := s.Store.End(r, at)
 	for _, l := range ended {
 		s.link(l)
@@ -101,7 +101,7 @@ func (s notingStore) SetState(n wire.LineageNode, state wire.LineageSessionState
 	return moved, err
 }
 
-func (s notingStore) MergeSnapshot(n lineage.Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error) {
+func (s notingStore) MergeSnapshot(n lineage.Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	changed, err := s.Store.MergeSnapshot(n, edges, at)
 	for _, l := range changed {
 		s.link(l)
@@ -112,7 +112,7 @@ func (s notingStore) MergeSnapshot(n lineage.Snapshot, edges []wire.LineageLinkR
 // lineageSyncKey is a link apart from its end. Its start is to the millisecond, as the file
 // keeps it: a key of the exact time was not the key of the link read back, so after a restart
 // a link that was sent was never dropped, and went again without end (#7052).
-func lineageSyncKey(l wire.LineageLink) string {
+func lineageSyncKey(l *wire.LineageLink) string {
 	return l.From.Kind + "\t" + l.From.Ref + "\t" + l.To.Kind + "\t" + l.To.Ref + "\t" + l.Rel + "\t" +
 		strconv.FormatInt(int64(math.Round(float64(l.At)*1000)), 10)
 }
@@ -146,7 +146,7 @@ func (d *Daemon) syncLocked() *lineageSyncFile {
 func linksByKey(links map[string]wire.LineageLink) map[string]wire.LineageLink {
 	out := make(map[string]wire.LineageLink, len(links))
 	for _, l := range links {
-		k := lineageSyncKey(l)
+		k := lineageSyncKey(&l)
 		if l.EndedAt != nil || !hasLink(out, k) {
 			out[k] = l
 		}
@@ -155,10 +155,10 @@ func linksByKey(links map[string]wire.LineageLink) map[string]wire.LineageLink {
 }
 
 // noteLinkChanged keeps l for the next send.
-func (d *Daemon) noteLinkChanged(l wire.LineageLink) {
+func (d *Daemon) noteLinkChanged(l wire.LineageLink) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	d.syncMu.Lock()
 	if f := d.syncLocked(); !f.Full {
-		f.Links[lineageSyncKey(l)] = l
+		f.Links[lineageSyncKey(&l)] = l
 	}
 	d.syncMu.Unlock()
 	d.lineageSyncSoon()
@@ -244,7 +244,7 @@ func (d *Daemon) unsentLineage() (wire.LineageSync, int, bool) {
 		links, states := d.lineage().All()
 		d.syncMu.Lock()
 		for _, l := range links {
-			if k := lineageSyncKey(l); !hasLink(f.Links, k) {
+			if k := lineageSyncKey(&l); !hasLink(f.Links, k) {
 				f.Links[k] = l
 			}
 		}
@@ -267,7 +267,7 @@ func (d *Daemon) unsentLineage() (wire.LineageSync, int, bool) {
 		if links[i].At != links[j].At {
 			return links[i].At < links[j].At
 		}
-		return lineageSyncKey(links[i]) < lineageSyncKey(links[j])
+		return lineageSyncKey(&links[i]) < lineageSyncKey(&links[j])
 	})
 	send.Links = links[:min(len(links), lineageSyncLinks)]
 	send.States = append([]wire.LineageStateChange(nil), f.States[:min(len(f.States), lineageSyncStates)]...)
@@ -294,8 +294,8 @@ func (d *Daemon) lineageSent(send wire.LineageSync, gen int, full bool) {
 		f.Reset = false
 	}
 	for _, l := range send.Links {
-		k := lineageSyncKey(l)
-		if now, ok := f.Links[k]; ok && sameLink(now, l) {
+		k := lineageSyncKey(&l)
+		if now, ok := f.Links[k]; ok && sameLink(&now, &l) {
 			delete(f.Links, k)
 		}
 	}
@@ -306,7 +306,7 @@ func hasLink(links map[string]wire.LineageLink, k string) bool {
 	return ok
 }
 
-func sameLink(a, b wire.LineageLink) bool {
+func sameLink(a, b *wire.LineageLink) bool {
 	if (a.EndedAt == nil) != (b.EndedAt == nil) || a.EndedAt != nil && *a.EndedAt != *b.EndedAt {
 		return false
 	}

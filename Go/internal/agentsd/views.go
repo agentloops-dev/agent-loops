@@ -70,14 +70,14 @@ func (d *Daemon) registerViews() {
 		return d.readView(ctx, r)
 	})
 	On(d, wire.CallViewsCall, func(ctx context.Context, c *Client, r wire.ViewCallRequest) (wire.JSONValue, error) {
-		return d.callFromView(ctx, r)
+		return d.callFromView(ctx, &r)
 	})
 	On(d, wire.CallViewsLog, func(ctx context.Context, c *Client, r wire.ViewLogRequest) (wire.Empty, error) {
 		d.logFromView(r)
 		return wire.Empty{}, nil
 	})
 	On(d, wire.CallViewsContext, func(ctx context.Context, c *Client, r wire.ViewContextRequest) (wire.Empty, error) {
-		return wire.Empty{}, d.keepViewContext(r)
+		return wire.Empty{}, d.keepViewContext(&r)
 	})
 	On(d, wire.CallViewsShow, func(ctx context.Context, c *Client, r wire.ViewShowRequest) (wire.Empty, error) {
 		return wire.Empty{}, d.answerViewShow(r)
@@ -104,7 +104,7 @@ func (d *Daemon) viewToolCall(r wire.ViewToolCallRequest) (wire.JSONValue, error
 // noteViewToolCall is a tool call from the runtime: if it is a call of a person's server's
 // tool with a view, its appView entry, written as it starts (when the runtime named the
 // server outright) and again when it is answered. The app never calls the tool itself.
-func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wire.ToolCall) {
+func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wire.ToolCall) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if incoming.ToolCallID == nil {
 		return
 	}
@@ -118,7 +118,7 @@ func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wir
 		if len(names) == 0 {
 			return
 		}
-		candidates := shapeCandidates(incoming, names)
+		candidates := shapeCandidates(&incoming, names)
 		if len(candidates) == 0 {
 			return
 		}
@@ -134,7 +134,7 @@ func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wir
 	calls = d.viewCalls[agentID]
 	if held := calls[id]; held != nil {
 		known = held
-		known.call = mergedCall(known.call, incoming)
+		known.call = mergedCall(&known.call, &incoming)
 	}
 	if len(known.candidates) == 0 {
 		d.viewMu.Unlock()
@@ -157,15 +157,15 @@ func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wir
 }
 
 // noteAgentViewCall is noteViewToolCall for a call in agentID's turn, in its folder.
-func (d *Daemon) noteAgentViewCall(agentID wire.UUID, call wire.ToolCall) {
+func (d *Daemon) noteAgentViewCall(agentID wire.UUID, call *wire.ToolCall) {
 	if a := d.Store.Agent(agentID); a != nil {
-		d.noteViewToolCall(agentID, folderPath(a), call)
+		d.noteViewToolCall(agentID, folderPath(a), *call)
 	}
 }
 
 // mergedCall is the later update over the earlier: a field it leaves out keeps what was there.
-func mergedCall(old, upd wire.ToolCall) wire.ToolCall {
-	call := old
+func mergedCall(old, upd *wire.ToolCall) wire.ToolCall {
+	call := *old
 	if upd.Title != "Tool call" {
 		call.Title = upd.Title
 	}
@@ -203,7 +203,7 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 		if problem != 0 {
 			continue
 		}
-		catalog := d.loadViewCatalog(context.Background(), s)
+		catalog := d.loadViewCatalog(context.Background(), &s)
 		if catalog == nil {
 			continue
 		}
@@ -235,7 +235,7 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 			view.Pinnable = &yes
 		}
 	}
-	if result, ok := shapeResultOf(latest.call); ok {
+	if result, ok := shapeResultOf(&latest.call); ok {
 		// A text-only result is not drawn in the chat (Q7); a call already shown running
 		// still gets its answer.
 		if !result.drawable && latest.view == nil {
@@ -251,7 +251,7 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 		d.viewMu.Unlock()
 		return
 	}
-	if latest.view != nil && (latest.view.State == wire.AppViewCallStateDone || sameView(*latest.view, view)) {
+	if latest.view != nil && (latest.view.State == wire.AppViewCallStateDone || sameView(latest.view, &view)) {
 		d.viewMu.Unlock()
 		return
 	}
@@ -263,9 +263,9 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 	d.viewMu.Unlock()
 }
 
-func sameView(a, b wire.AppViewCall) bool {
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
+func sameView(a, b *wire.AppViewCall) bool {
+	x, _ := json.Marshal(*a)
+	y, _ := json.Marshal(*b)
 	return bytes.Equal(x, y)
 }
 
@@ -348,7 +348,7 @@ func (d *Daemon) readyViewServer(name, folder string) (viewServer, error) {
 }
 
 // onViewServer runs body on the server, in words for the person when it fails.
-func onViewServer(ctx context.Context, s viewServer, body func(*viewSession) error) error {
+func onViewServer(ctx context.Context, s *viewServer, body func(*viewSession) error) error {
 	err := withViewSession(ctx, s, body)
 	if err == nil {
 		return nil
@@ -389,7 +389,7 @@ func (d *Daemon) readView(ctx context.Context, r wire.ViewReadRequest) (wire.Vie
 		return wire.ViewResource{}, viewRefused("Only a ui:// view can be drawn.")
 	}
 	var contents []map[string]json.RawMessage
-	if err := onViewServer(ctx, s, func(m *viewSession) error {
+	if err := onViewServer(ctx, &s, func(m *viewSession) error {
 		raw, err := m.call("resources/read", map[string]any{"uri": r.URI})
 		if err != nil {
 			return err
@@ -500,7 +500,7 @@ func (d *Daemon) viewAnswer(scope, server, uri, hash string) (string, bool) {
 }
 
 // answerViewShow is the person's Show or Don't Show, for this version of the view.
-func (d *Daemon) answerViewShow(r wire.ViewShowRequest) error {
+func (d *Daemon) answerViewShow(r wire.ViewShowRequest) error { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	folder, err := d.viewFolder(r.AgentID, r.Folder)
 	if err != nil {
 		return err
@@ -528,7 +528,7 @@ func (d *Daemon) answerViewShow(r wire.ViewShowRequest) error {
 
 // callFromView is a view's tools/call: passed through only to the server whose view it is,
 // and only for a tool its catalog says a view may call.
-func (d *Daemon) callFromView(ctx context.Context, r wire.ViewCallRequest) (wire.JSONValue, error) {
+func (d *Daemon) callFromView(ctx context.Context, r *wire.ViewCallRequest) (wire.JSONValue, error) {
 	if r.Server == nil || *r.Server == appServerName {
 		return nil, d.refuseAppServerViewCall(r)
 	}
@@ -548,7 +548,7 @@ func (d *Daemon) callFromView(ctx context.Context, r wire.ViewCallRequest) (wire
 	if err != nil {
 		return nil, err
 	}
-	if err := d.checkViewToolCall(ctx, s, r, name); err != nil {
+	if err := d.checkViewToolCall(ctx, &s, r, name); err != nil {
 		return nil, err
 	}
 	args := json.RawMessage("{}")
@@ -564,7 +564,7 @@ func (d *Daemon) callFromView(ctx context.Context, r wire.ViewCallRequest) (wire
 		}
 	}
 	var result json.RawMessage
-	if err := onViewServer(ctx, s, func(m *viewSession) error {
+	if err := onViewServer(ctx, &s, func(m *viewSession) error {
 		var err error
 		result, err = m.call("tools/call", call)
 		return err
@@ -577,7 +577,7 @@ func (d *Daemon) callFromView(ctx context.Context, r wire.ViewCallRequest) (wire
 
 // refuseAppServerViewCall gives the error for a view's call to the app's own server: a
 // view may call none of its tools.
-func (d *Daemon) refuseAppServerViewCall(r wire.ViewCallRequest) error {
+func (d *Daemon) refuseAppServerViewCall(r *wire.ViewCallRequest) error {
 	if d.Store.Agent(r.AgentID) != nil {
 		if other := d.viewServerOf(r.ViewID, r.AgentID); other != "" {
 			log.Printf("view %s of %s asked for the %s server's %s: refused", r.ViewID, other, appServerName, r.Name)
@@ -593,7 +593,7 @@ func (d *Daemon) refuseAppServerViewCall(r wire.ViewCallRequest) error {
 
 // viewIsOfServer says whether the view is of the server name: as the host wrote it, the
 // folder pinned it or the server shows it (#2032), not as the request says.
-func (d *Daemon) viewIsOfServer(r wire.ViewCallRequest, folder, name string) bool {
+func (d *Daemon) viewIsOfServer(r *wire.ViewCallRequest, folder, name string) bool {
 	if d.Store.Agent(r.AgentID) != nil {
 		return d.viewServerOf(r.ViewID, r.AgentID) == name
 	}
@@ -605,7 +605,9 @@ func (d *Daemon) viewIsOfServer(r wire.ViewCallRequest, folder, name string) boo
 		}
 	}
 	// Or a server's list view, shown without a pin (#2032).
-	for _, v := range d.serverViews(folder, f) {
+	items := d.serverViews(folder, f)
+	for i := range items {
+		v := &items[i]
 		own = own || v.View.Server == name
 	}
 	return own
@@ -613,7 +615,7 @@ func (d *Daemon) viewIsOfServer(r wire.ViewCallRequest, folder, name string) boo
 
 // checkViewToolCall gives an error when the server's catalog does not let a view call the
 // tool, or when the tool cannot feed a pinned view that asks to be fed by it.
-func (d *Daemon) checkViewToolCall(ctx context.Context, s viewServer, r wire.ViewCallRequest, name string) error {
+func (d *Daemon) checkViewToolCall(ctx context.Context, s *viewServer, r *wire.ViewCallRequest, name string) error {
 	catalog := d.loadViewCatalog(ctx, s)
 	if catalog != nil && !catalog.appTool(r.Name) {
 		catalog = d.refreshViewCatalog(ctx, s)
@@ -655,7 +657,7 @@ func (d *Daemon) logFromView(r wire.ViewLogRequest) {
 
 // keepViewContext is a view's ui/update-model-context: the last one of each view is told
 // to the agent with the person's next message, before their words (takeViewContext).
-func (d *Daemon) keepViewContext(r wire.ViewContextRequest) error {
+func (d *Daemon) keepViewContext(r *wire.ViewContextRequest) error {
 	if d.Store.Agent(r.AgentID) == nil {
 		// A folder's page (a pin) has no agent to tell (#189).
 		log.Printf("view %s on a folder page asked to update the model's context: refused", r.ViewID)
@@ -716,7 +718,7 @@ func (d *Daemon) takeViewContext(agentID wire.UUID) string {
 		keys = append(keys, string(k))
 	}
 	sort.Strings(keys)
-	var out []string
+	out := make([]string, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, kept[wire.UUID(k)])
 	}
@@ -725,7 +727,7 @@ func (d *Daemon) takeViewContext(agentID wire.UUID) string {
 
 // withViewContext puts what a view asked the agent to know before the person's next
 // message, and not in their bubble.
-func (d *Daemon) withViewContext(agentID wire.UUID, q wire.QueuedPrompt) wire.QueuedPrompt {
+func (d *Daemon) withViewContext(agentID wire.UUID, q wire.QueuedPrompt) wire.QueuedPrompt { //nolint:gocritic // hugeParam: the body changes its own copy
 	if q.From != wire.PromptOriginPerson {
 		return q
 	}
@@ -755,7 +757,7 @@ func (d *Daemon) viewPinRefusal(v wire.ViewPin, folder string) string {
 	if problem != 0 {
 		return problem.words(v.Server)
 	}
-	catalog := d.cachedViewCatalog(s)
+	catalog := d.cachedViewCatalog(&s)
 	if catalog == nil {
 		return "the app hasn't read " + v.Server + "'s views yet. Show one in a chat first."
 	}
@@ -779,7 +781,7 @@ func (d *Daemon) viewPinMissing(v wire.ViewPin, folder string) string {
 	if problem != 0 {
 		return problem.pinReason()
 	}
-	catalog := d.cachedViewCatalog(s)
+	catalog := d.cachedViewCatalog(&s)
 	if catalog == nil {
 		return ""
 	}
@@ -796,7 +798,7 @@ func (d *Daemon) viewPinTitle(v wire.ViewPin, folder string) *string {
 	if problem != 0 {
 		return nil
 	}
-	catalog := d.cachedViewCatalog(s)
+	catalog := d.cachedViewCatalog(&s)
 	if catalog == nil {
 		return nil
 	}
@@ -916,7 +918,7 @@ func policyOriginLabel(label string) bool {
 }
 
 // policyLogLine is AppViewPolicy.logLine: what this view may reach.
-func policyLogLine(p wire.AppViewPolicy) string {
+func policyLogLine(p wire.AppViewPolicy) string { //nolint:gocritic // hugeParam: callers pass values that have no address
 	var parts []string
 	for _, x := range []struct {
 		word string

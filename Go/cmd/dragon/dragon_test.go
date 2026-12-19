@@ -49,9 +49,9 @@ func TestHostsKeepsOnePairingPerControlPlaneInAFileOnlyItsOwnerReads(t *testing.
 	if err != nil || len(h.Hosts) != 0 {
 		t.Fatalf("no file is no pairing: %+v %v", h, err)
 	}
-	h.put(controllink.ClientMembership{Client: "A", URL: "wss://one.example"})
-	h.put(controllink.ClientMembership{Client: "B", URL: "wss://two.example"})
-	h.put(controllink.ClientMembership{Client: "C", URL: "wss://one.example"})
+	h.put(&controllink.ClientMembership{Client: "A", URL: "wss://one.example"})
+	h.put(&controllink.ClientMembership{Client: "B", URL: "wss://two.example"})
+	h.put(&controllink.ClientMembership{Client: "C", URL: "wss://one.example"})
 	if err := h.write(); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestHostsRefusesAControlPlaneOverTheLimit(t *testing.T) {
 		if err := h.room("code", u); err != nil {
 			t.Fatalf("%d: %v", i, err)
 		}
-		h.put(controllink.ClientMembership{Client: "A", URL: u})
+		h.put(&controllink.ClientMembership{Client: "A", URL: u})
 	}
 	if err := h.room("code", "wss://more.example"); codeOf(err) != exitError || !strings.Contains(err.Error(), "dragon auth logout --control c0.example") {
 		t.Fatalf("one more: %v", err)
@@ -164,13 +164,13 @@ func TestLocateFindsTheNearestFolderInOneCall(t *testing.T) {
 	var asked []string
 	f.answer["folders/find"] = func(host string, params any) (any, error) {
 		asked = params.(wire.FoldersFindRequest).Folders
-		out := []wire.FoundFolder{}
+		out := make([]wire.FoundFolder, 0, len(asked))
 		for _, p := range asked {
 			out = append(out, wire.FoundFolder{Folder: wire.URL("file://" + p), IsFolder: p == "/src/agent-loops" || p == "/src"})
 		}
 		return out, nil
 	}
-	p, err := locate(context.Background(), f, options{}, "/src/agent-loops/Go/internal")
+	p, err := locate(context.Background(), f, &options{}, "/src/agent-loops/Go/internal")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,11 +184,11 @@ func TestLocateFindsTheNearestFolderInOneCall(t *testing.T) {
 	f.answer["folders/find"] = func(string, any) (any, error) {
 		return []wire.FoundFolder{{Folder: "file:///tmp", IsFolder: false}}, nil
 	}
-	p, err = locate(context.Background(), f, options{}, "/tmp")
+	p, err = locate(context.Background(), f, &options{}, "/tmp")
 	if err != nil || p.folder != "" {
 		t.Fatalf("not in a folder: %+v %v", p, err)
 	}
-	err = notInFolder(p)
+	err = notInFolder(&p)
 	want := "/tmp is not in a folder on Alex's MacBook Pro.\nAdd it: dragon folders add"
 	if codeOf(err) != exitNoFolder || err.Error() != want {
 		t.Fatalf("state 6: got %q, want %q", err.Error(), want)
@@ -206,14 +206,14 @@ func TestLocateByFolderName(t *testing.T) {
 			{Name: "site", Folder: wire.Folder{Folder: "file:///old/site"}},
 		}, nil
 	}
-	p, err := locate(context.Background(), f, options{folder: "agent-loops"}, "/anywhere")
+	p, err := locate(context.Background(), f, &options{folder: "agent-loops"}, "/anywhere")
 	if err != nil || p.folder != "file:///src/agent-loops" {
 		t.Fatalf("by name: %+v %v", p, err)
 	}
-	if _, err := locate(context.Background(), f, options{folder: "site"}, "/anywhere"); codeOf(err) != exitError {
+	if _, err := locate(context.Background(), f, &options{folder: "site"}, "/anywhere"); codeOf(err) != exitError {
 		t.Fatalf("two of that name: %v", err)
 	}
-	if _, err := locate(context.Background(), f, options{folder: "nope"}, "/anywhere"); codeOf(err) != exitNoFolder {
+	if _, err := locate(context.Background(), f, &options{folder: "nope"}, "/anywhere"); codeOf(err) != exitNoFolder {
 		t.Fatalf("none of that name: %v", err)
 	}
 }
@@ -246,12 +246,12 @@ func TestListSessionsPagesOnlyWithAll(t *testing.T) {
 		return all[start:min(start+int(*r.Limit), len(all))], nil
 	}
 	p := place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/x"}
-	list, more, err := listSessions(context.Background(), f, p, false)
+	list, more, err := listSessions(context.Background(), f, &p, false)
 	if err != nil || len(list) != 20 || !more || len(reqs) != 1 || *reqs[0].Folder != p.folder || reqs[0].IncludeArchived {
 		t.Fatalf("one page of 20: %d %v %v %+v", len(list), more, err, reqs)
 	}
 	reqs = nil
-	list, more, err = listSessions(context.Background(), f, p, true)
+	list, more, err = listSessions(context.Background(), f, &p, true)
 	if err != nil || len(list) != 45 || more || len(reqs) != 3 || !reqs[0].IncludeArchived || reqs[2].After.ID != all[39].ID {
 		t.Fatalf("--all reads every page: %d %v %v", len(list), more, err)
 	}
@@ -267,7 +267,7 @@ func TestRecentSessionsReadsOneBoundedPage(t *testing.T) {
 		return all, nil
 	}
 	p := place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/agent-loops"}
-	list, err := recentSessions(context.Background(), f, p)
+	list, err := recentSessions(context.Background(), f, &p)
 	if err != nil || len(list) != recentLimit || len(reqs) != 1 || strings.Join(f.calls, ",") != "h1 agents/list" {
 		t.Fatalf("one bounded page: %d %v %v %v", len(list), len(reqs), err, f.calls)
 	}
@@ -291,7 +291,7 @@ func TestPrintRecentIsANumberedTableWithoutAFolderColumn(t *testing.T) {
 	}
 	p := place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/agent-loops"}
 	var out bytes.Buffer
-	printRecent(&out, plain, p, list, now)
+	printRecent(&out, plain, &p, list, now)
 	want := `Recent sessions in agent-loops
   1  Update the parity table  waiting  opencode  2 min ago
   2  Fix the flaky stop test  working  claude    now
@@ -318,7 +318,7 @@ func TestPrintList(t *testing.T) {
 	}
 	p := place{machine: wire.ControlMachine{ID: "h1", Name: "Alex's MacBook Pro"}, folder: "file:///src/agent-loops"}
 	var out, errOut bytes.Buffer
-	printList(&out, &errOut, plain, p, list, false, false, now)
+	printList(&out, &errOut, plain, &p, list, false, false, now)
 	want := `ID      TITLE                                STATE    RUNTIME   FOLDER       UPDATED
 7f3a2c  Update the parity table for the CLI  waiting  opencode  agent-loops  2 min ago
 91be04  Split wiregen functions              working  claude    agent-loops  now
@@ -333,7 +333,7 @@ c40d11  Fix the flaky stop test              idle     opencode  agent-loops  12 
 	}
 	out.Reset()
 	errOut.Reset()
-	printList(&out, &errOut, plain, place{machine: wire.ControlMachine{ID: "h1", Name: "Alex's MacBook Pro"}, folder: "file:///src/new-thing"}, nil, false, false, now)
+	printList(&out, &errOut, plain, &place{machine: wire.ControlMachine{ID: "h1", Name: "Alex's MacBook Pro"}, folder: "file:///src/new-thing"}, nil, false, false, now)
 	if out.String() != "" || errOut.String() != "No sessions in new-thing.\nStart one: dragon \"what this folder needs\"\n" {
 		t.Fatalf("state 5: %q %q", out.String(), errOut.String())
 	}
@@ -342,7 +342,7 @@ c40d11  Fix the flaky stop test              idle     opencode  agent-loops  12 
 func TestSessionsListPageCutHintGoesToStderr(t *testing.T) {
 	now := time.Now()
 	var out, errOut bytes.Buffer
-	printList(&out, &errOut, plain, place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/x"}, agents(pageSize+2, now), true, false, now)
+	printList(&out, &errOut, plain, &place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/x"}, agents(pageSize+2, now), true, false, now)
 	if got := errOut.String(); got != "22 of many · dragon sessions list --all\n" {
 		t.Fatalf("page cut: %q", got)
 	}
