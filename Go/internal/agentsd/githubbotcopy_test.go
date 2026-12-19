@@ -40,9 +40,11 @@ func rawKey(k *ecdsa.PrivateKey) []byte { return k.D.FillBytes(make([]byte, 32))
 
 func memberOf(t *testing.T, state *machinelock.State, id string) machinelock.Member {
 	t.Helper()
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID == id {
-			return m
+			return *m
 		}
 	}
 	t.Fatalf("no machine %s in the lock", id)

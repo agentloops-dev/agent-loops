@@ -23,7 +23,7 @@ func (d *Daemon) promptChargeRefs(prompt string, labels []string) []wire.Session
 		if !ok || node.Kind != lineage.KindIssue {
 			continue
 		}
-		for _, ref := range forgeWorkRefs(wire.ForgeItem{Node: node, URL: &raw}) {
+		for _, ref := range forgeWorkRefs(&wire.ForgeItem{Node: node, URL: &raw}) {
 			if ref, err := normalizedRef(ref); err == nil {
 				return []wire.SessionRefInput{ref}
 			}
@@ -75,8 +75,8 @@ func (d *Daemon) canCharge(a *wire.Agent) bool {
 			return false
 		}
 	}
-	for _, ref := range a.WorksOn {
-		node := refNode(ref.Ref)
+	for i := range a.WorksOn {
+		node := refNode(&a.WorksOn[i].Ref)
 		if len(d.chargeIssues(node)) > 0 {
 			return false
 		}
@@ -100,7 +100,7 @@ func (d *Daemon) chargeAssignment(ctx context.Context, a *wire.Agent, node wire.
 		}
 		assignment.Epic, assignment.Feature = d.chargeInitiative(node)
 	case lineage.KindFeature:
-		list, err := d.forgeList(ctx, false, wire.ForgeListRequest{
+		list, err := d.forgeList(ctx, false, &wire.ForgeListRequest{
 			Folder: new(folderPath(a)), State: new("open"), Feature: &node.Ref, Limit: new(int64(1)),
 		})
 		if err != nil {
@@ -127,7 +127,7 @@ func chargeFeature(a *wire.Agent) *string {
 	return nil
 }
 
-func assignedCharge(base wire.ChargeWork, a *wire.ChargeAssignment) wire.ChargeWork {
+func assignedCharge(base wire.ChargeWork, a *wire.ChargeAssignment) wire.ChargeWork { //nolint:gocritic // hugeParam: the body changes its own copy
 	base.Method = wire.ChargeMethodDirect
 	base.Node, base.Epic, base.Feature = &a.Target, a.Epic, a.Feature
 	return base
@@ -169,12 +169,12 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 		if period < first || period > last {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			c := row.Charge
 			if c == nil || c.Method != wire.ChargeMethodUnassigned || c.Node == nil || *c.Node != session || c.Adjustment != nil {
 				continue
 			}
-			if !addChargeCorrection(rows, row, a, regular, most) {
+			if !addChargeCorrection(rows, &row, a, regular, most) {
 				continue
 			}
 			f.Seq++
@@ -187,7 +187,7 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 
 // Check room for both rows before adding either. This keeps the period total
 // intact and leaves the original row in place.
-func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRollupRow,
+func addChargeCorrection(rows map[string]wire.UsageRollupRow, row *wire.UsageRollupRow,
 	a *wire.ChargeAssignment, regular, most int) bool {
 	debit := *row.Charge
 	debit.Adjustment = new(true)
@@ -213,11 +213,11 @@ func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRoll
 	if len(cost) == 0 {
 		return false
 	}
-	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
+	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, &wire.UsageRollupRow{
 		Charge: &debit, Cost: cost, EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, -1),
 		Project: row.Project,
 	}, regular, most)
-	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
+	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, &wire.UsageRollupRow{
 		Charge: &credit, Cost: remainingCharge(row.Cost, previous.Cost, 1),
 		EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, 1),
 		Project:       row.Project,

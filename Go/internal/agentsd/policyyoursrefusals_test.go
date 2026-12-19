@@ -20,7 +20,7 @@ import (
 
 // setYourRules replaces your layer's rules directly (bypassing policy/setYours's own
 // caller and revision checks, which policy_test.go covers on their own).
-func setYourRules(t testing.TB, d *Daemon, rules wire.PolicyRules) {
+func setYourRules(t testing.TB, d *Daemon, rules wire.PolicyRules) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	t.Helper()
 	if err := d.editYoursLocked(func(r *wire.PolicyRules) error { *r = rules; return nil }); err != nil {
 		t.Fatal(err)

@@ -100,7 +100,7 @@ func PublicKey(key *ecdsa.PrivateKey) []byte {
 func NewKey() (*ecdsa.PrivateKey, error) { return ecdsa.GenerateKey(elliptic.P256(), rand.Reader) }
 
 // Sign makes an entry of body, signed with key: it sets v and signer.
-func Sign(key *ecdsa.PrivateKey, body wire.LockBody) (wire.LockEntry, error) {
+func Sign(key *ecdsa.PrivateKey, body wire.LockBody) (wire.LockEntry, error) { //nolint:gocritic // hugeParam: Sign sets v and signer on its own copy, not the caller's
 	body.V = Version
 	body.Signer = PublicKey(key)
 	b, err := json.Marshal(body)
@@ -155,7 +155,7 @@ type Member struct {
 }
 
 // Client says the member is a client, so a signer.
-func (m Member) Client() bool {
+func (m *Member) Client() bool {
 	return m.Kind == wire.LockEntryKindRoot || m.Kind == wire.LockEntryKindAddClient
 }
 
@@ -208,8 +208,8 @@ func (s *State) Signer(key []byte) bool {
 // Members are the lock's members of a kind, in the order they were added.
 func (s *State) Members(kind wire.LockEntryKind) []Member {
 	var out []Member
-	for _, m := range s.members {
-		if m.Kind == kind || kind == wire.LockEntryKindAddClient && m.Kind == wire.LockEntryKindRoot {
+	for key := range s.members {
+		if m := s.members[key]; m.Kind == kind || kind == wire.LockEntryKindAddClient && m.Kind == wire.LockEntryKindRoot {
 			out = append(out, m)
 		}
 	}
@@ -254,7 +254,7 @@ func (s *State) Add(e wire.LockEntry) error {
 		return checkErr(i, ErrInvalid, "its key is not a P-256 key")
 	}
 	if i == 0 {
-		return s.addRoot(e, body)
+		return s.addRoot(e, &body)
 	}
 	if body.Person != s.Person {
 		return checkErr(i, ErrForged, "it names the person %q, not %q", body.Person, s.Person)
@@ -262,11 +262,11 @@ func (s *State) Add(e wire.LockEntry) error {
 	if head := s.Head(); !bytes.Equal(body.Previous, head[:]) {
 		return checkErr(i, ErrOutOfOrder, "it follows %x, not the head %s", body.Previous, head.Short())
 	}
-	spent, err := s.authorise(body, i)
+	spent, err := s.authorise(&body, i)
 	if err != nil {
 		return err
 	}
-	if err := s.apply(body, i); err != nil {
+	if err := s.apply(&body, i); err != nil {
 		return err
 	}
 	if spent != "" {
@@ -282,7 +282,7 @@ func checkErr(i int, err error, format string, args ...any) error {
 }
 
 // addRoot checks and takes the first entry, the root.
-func (s *State) addRoot(e wire.LockEntry, body wire.LockBody) error {
+func (s *State) addRoot(e wire.LockEntry, body *wire.LockBody) error {
 	if body.Kind != wire.LockEntryKindRoot {
 		return checkErr(0, ErrOutOfOrder, "the first entry is %s, not root", body.Kind)
 	}
@@ -306,7 +306,7 @@ func (s *State) addRoot(e wire.LockEntry, body wire.LockBody) error {
 // authorise checks the entry's kind and its signer, and gives the invite it
 // spends, if any. An invite signs one addMachine, and is spent once that entry
 // is taken.
-func (s *State) authorise(body wire.LockBody, i int) (spent string, err error) {
+func (s *State) authorise(body *wire.LockBody, i int) (spent string, err error) {
 	signer := s.Signer(body.Signer)
 	switch body.Kind {
 	case wire.LockEntryKindRoot:
@@ -337,7 +337,7 @@ func (s *State) authorise(body wire.LockBody, i int) (spent string, err error) {
 }
 
 // apply changes the members for an entry that authorise passed.
-func (s *State) apply(body wire.LockBody, i int) error {
+func (s *State) apply(body *wire.LockBody, i int) error {
 	switch body.Kind {
 	case wire.LockEntryKindRemove:
 		if _, ok := s.members[keyID(body.Key)]; !ok {
@@ -350,6 +350,8 @@ func (s *State) apply(body wire.LockBody, i int) error {
 		}
 		s.recovery = slices.Clone(body.Key)
 		s.recoverySealed = slices.Clone(body.Sealed)
+	case wire.LockEntryKindRoot, wire.LockEntryKindAddClient, wire.LockEntryKindAddMachine, wire.LockEntryKindInvite:
+		fallthrough
 	default:
 		if _, ok := s.members[keyID(body.Key)]; ok || bytes.Equal(body.Key, s.recovery) {
 			return checkErr(i, ErrInvalid, "its key is in the lock already")
@@ -359,7 +361,7 @@ func (s *State) apply(body wire.LockBody, i int) error {
 	return nil
 }
 
-func (s *State) add(body wire.LockBody, i int) {
+func (s *State) add(body *wire.LockBody, i int) {
 	m := Member{Kind: body.Kind, Key: slices.Clone(body.Key), SealingKey: slices.Clone(body.SealingKey), Entry: i}
 	if body.ID != nil {
 		m.ID = *body.ID

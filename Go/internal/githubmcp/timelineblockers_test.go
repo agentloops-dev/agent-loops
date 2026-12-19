@@ -18,7 +18,7 @@ func TestTimelineEpicBlockersAndMore(t *testing.T) {
 	  {"number":0,"state":"OPEN","repository":{"nameWithOwner":""},"labels":{"nodes":[]}}]}}`), &n); err != nil {
 		t.Fatal(err)
 	}
-	e := timelineEpicOf(n, "o/r")
+	e := timelineEpicOf(&n, "o/r")
 	if len(e.BlockedBy) != 2 || e.More {
 		t.Fatalf("blockers %+v, more %v", e.BlockedBy, e.More)
 	}
@@ -29,7 +29,7 @@ func TestTimelineEpicBlockersAndMore(t *testing.T) {
 		t.Errorf("second blocker %+v", b)
 	}
 	n.SubIssues.TotalCount = 101
-	if !timelineEpicOf(n, "o/r").More {
+	if !timelineEpicOf(&n, "o/r").More {
 		t.Error("more sub-issues than read: More is false")
 	}
 	if !strings.Contains(timelineEpicsQuery, "blockedBy(first: 10)") {
@@ -43,11 +43,11 @@ func TestTimelineEpicBlockersAndMore(t *testing.T) {
 		n.BlockedBy.Nodes = append(n.BlockedBy.Nodes, blocker)
 	}
 	n.BlockedBy.TotalCount = 10
-	if e := timelineEpicOf(n, "o/r"); len(e.BlockedBy) != 10 || e.More {
+	if e := timelineEpicOf(&n, "o/r"); len(e.BlockedBy) != 10 || e.More {
 		t.Errorf("at the limit: got %d blockers and More = %v", len(e.BlockedBy), e.More)
 	}
 	n.BlockedBy.TotalCount = 11
-	if !timelineEpicOf(n, "o/r").More {
+	if !timelineEpicOf(&n, "o/r").More {
 		t.Error("more blockers than read: More is false")
 	}
 }

@@ -271,7 +271,7 @@ func (d *Daemon) registerShells() {
 	})
 }
 
-func (d *Daemon) shellInput(ctx context.Context, _ *Client, r wire.ShellInputRequest) (wire.Empty, error) {
+func (d *Daemon) shellInput(ctx context.Context, _ *Client, r wire.ShellInputRequest) (wire.Empty, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	s := d.shellFor(r.AgentID, number(r.Shell))
 	if s == nil || !s.isLive() {
 		return wire.Empty{}, &Error{Code: wire.FailureShellNotLive, Message: "That shell is not running."}

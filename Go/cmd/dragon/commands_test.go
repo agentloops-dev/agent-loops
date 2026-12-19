@@ -46,7 +46,7 @@ func TestLoopsSlashCommandsBesideTheRuntimes(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
 	}()
 	send := func(text string) {
 		keys <- key{kind: keyText, text: text}
@@ -140,7 +140,7 @@ func TestNewAndResumeFromThePrompt(t *testing.T) {
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
 	}()
 	send := func(text string) {
 		keys <- key{kind: keyText, text: text}
@@ -181,7 +181,7 @@ func TestCliCommandsNeedASessionExceptHelpAndExit(t *testing.T) {
 	keys := make(chan key, 16)
 	done := make(chan error, 1)
 	go func() {
-		done <- runChat(context.Background(), f, chatHere, options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
+		done <- runChat(context.Background(), f, &chatHere, &options{}, chatArgs{}, terminal{out: out, st: plain, keys: keys, raw: true, width: func() int { return 80 }})
 	}()
 	for _, text := range []string{"/help", "/mode ask", "/model fast", "/effort high", "/status", "/rename X", "/stop", "/resume"} {
 		keys <- key{kind: keyText, text: text}

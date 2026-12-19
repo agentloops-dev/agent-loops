@@ -22,7 +22,7 @@ const (
 // apps; Others is guests and an issue with no creator (a deleted user). With control-plane
 // people, Team is the people and bots on this control plane instead, by their Linear email,
 // as the issue's part 4 asks.
-func issueSection(i Issue, viewer *Person, people teamMeta) string {
+func issueSection(i *Issue, viewer *Person, people teamMeta) string {
 	switch {
 	case viewer != nil && viewer.ID != "" && i.AssigneeID == viewer.ID:
 		return sectionNeedsYou

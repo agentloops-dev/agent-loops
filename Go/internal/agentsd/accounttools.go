@@ -153,9 +153,10 @@ func (d *Daemon) removeAccounts(agent wire.UUID, args map[string]json.RawMessage
 		}
 	}
 	remove := func() (string, error) {
-		var keys []wire.AccountKey
+		keys := make([]wire.AccountKey, 0, len(gone))
 		var ops []wire.AccountOperation
-		for _, a := range gone {
+		for i := range gone {
+			a := &gone[i]
 			keys = append(keys, wire.AccountKey{Service: a.Service, Address: a.Address})
 			ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatRemoved, Service: a.Service, Address: a.Address})
 		}
@@ -191,7 +192,8 @@ func removeQuestion(gone []wire.OutsideAccount) string {
 		fmt.Fprintf(&b, "Remove these %d accounts from Status ▸ Accounts?", len(gone))
 	}
 	b.WriteString(" The account on the service stays; only its record goes.\n")
-	for _, a := range gone {
+	for i := range gone {
+		a := &gone[i]
 		b.WriteString("\n- " + a.Service)
 		if a.Address != nil && *a.Address != "" {
 			b.WriteString(" (" + *a.Address + ")")
@@ -211,8 +213,8 @@ func removeQuestion(gone []wire.OutsideAccount) string {
 func (d *Daemon) addAccounts(agent wire.UUID, have wire.OutsideAccounts, plan accountsPlan, replace bool, args map[string]json.RawMessage) (string, error) {
 	send := plan.added
 	if replace {
-		for _, c := range plan.changed {
-			send = append(send, c.to)
+		for i := range plan.changed {
+			send = append(send, plan.changed[i].to)
 		}
 	}
 	listed := have
@@ -242,7 +244,7 @@ type accountChange struct {
 
 func planAccounts(have, add []wire.OutsideAccount) accountsPlan {
 	var plan accountsPlan
-	for _, a := range add {
+	for _, a := range add { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		i := slices.IndexFunc(have, func(h wire.OutsideAccount) bool {
 			return strings.EqualFold(h.Service, a.Service) && strings.EqualFold(deref(h.Address), deref(a.Address))
 		})
@@ -251,7 +253,7 @@ func planAccounts(have, add []wire.OutsideAccount) accountsPlan {
 			continue
 		}
 		a.AskBeforeUse = have[i].AskBeforeUse
-		if fields := accountFields(have[i], a); len(fields) > 0 {
+		if fields := accountFields(&have[i], &a); len(fields) > 0 {
 			plan.changed = append(plan.changed, accountChange{from: have[i], to: a, fields: fields})
 		} else {
 			plan.same++
@@ -261,14 +263,14 @@ func planAccounts(have, add []wire.OutsideAccount) accountsPlan {
 }
 
 // accountFields is each field that differs, as "name: old → new", "(none)" for an absent value.
-func accountFields(from, to wire.OutsideAccount) []string {
+func accountFields(from, to *wire.OutsideAccount) []string {
 	fields := func(a wire.OutsideAccount) map[string]any {
 		var m map[string]any
 		raw, _ := json.Marshal(a)
 		_ = json.Unmarshal(raw, &m)
 		return m
 	}
-	old, now := fields(from), fields(to)
+	old, now := fields(*from), fields(*to)
 	show := func(v any) string {
 		switch v := v.(type) {
 		case nil:
@@ -297,7 +299,8 @@ func replaceQuestion(changed []accountChange) string {
 	} else {
 		fmt.Fprintf(&b, "these %d accounts?", len(changed))
 	}
-	for _, c := range changed {
+	for i := range changed {
+		c := &changed[i]
 		b.WriteString("\n\n" + c.from.Service)
 		if c.from.Address != nil {
 			b.WriteString(" (" + *c.from.Address + ")")
@@ -312,11 +315,13 @@ func replaceQuestion(changed []accountChange) string {
 // ops are the operations an add or import did: each new account, and each replaced one.
 func (p accountsPlan) ops(replaced bool) []wire.AccountOperation {
 	var ops []wire.AccountOperation
-	for _, a := range p.added {
+	for i := range p.added {
+		a := &p.added[i]
 		ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatAdded, Service: a.Service, Address: a.Address})
 	}
 	if replaced {
-		for _, c := range p.changed {
+		for i := range p.changed {
+			c := &p.changed[i]
 			ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatEdited, Service: c.to.Service, Address: c.to.Address})
 		}
 	}
@@ -332,8 +337,9 @@ func byAgent(agent wire.UUID, ops []wire.AccountOperation) []wire.AccountOperati
 }
 
 func readOps(accounts []wire.OutsideAccount) []wire.AccountOperation {
-	var ops []wire.AccountOperation
-	for _, a := range accounts {
+	ops := make([]wire.AccountOperation, 0, len(accounts))
+	for i := range accounts {
+		a := &accounts[i]
 		ops = append(ops, wire.AccountOperation{What: wire.AccountOperationWhatRead, Service: a.Service, Address: a.Address})
 	}
 	return ops
@@ -356,7 +362,7 @@ func (d *Daemon) accountsDone(agent wire.UUID, ops []wire.AccountOperation) {
 func (d *Daemon) withLastOps(all []wire.OutsideAccount) []wire.OutsideAccount {
 	out, last := slices.Clone(all), d.readAccountOps()
 	for i := range out {
-		out[i].LastOp = accountLastOp(last, out[i])
+		out[i].LastOp = accountLastOp(last, &out[i])
 	}
 	return out
 }
@@ -452,7 +458,7 @@ func fromOld(old map[string]any) wire.OutsideAccount {
 
 // accountID is an account's id (#4164): from its service and address, which name it on the control
 // plane too (usersettings.accountIndex), so it needs no field of its own and does not show the address.
-func accountID(a wire.OutsideAccount) string {
+func accountID(a wire.OutsideAccount) string { //nolint:gocritic // hugeParam: callers pass values that have no address
 	address := ""
 	if a.Address != nil {
 		address = *a.Address
@@ -476,14 +482,15 @@ const noDescription = "No description"
 func accountsOf(all []wire.OutsideAccount, service, project string) []wire.OutsideAccount {
 	service, project = strings.TrimSpace(service), strings.TrimSpace(project)
 	var rows []wire.OutsideAccount
-	for _, a := range all {
+	for i := range all {
+		a := &all[i]
 		if service != "" && !strings.Contains(strings.ToLower(a.Service), strings.ToLower(service)) {
 			continue
 		}
 		if project != "" && len(a.Projects) > 0 && !slices.ContainsFunc(a.Projects, func(p string) bool { return strings.EqualFold(p, project) }) {
 			continue
 		}
-		rows = append(rows, a)
+		rows = append(rows, *a)
 	}
 	return rows
 }
@@ -500,8 +507,9 @@ func accountsNote(all []wire.OutsideAccount, service, project string) string {
 		return b.String() + "There are no accounts."
 	}
 	fmt.Fprintf(&b, "%d accounts (get one with its id for the rest):\n", len(rows))
-	for _, a := range rows {
-		row := accountLine{ID: accountID(a), Service: a.Service, Description: noDescription, Asks: accountAsks(a)}
+	for i := range rows {
+		a := &rows[i]
+		row := accountLine{ID: accountID(*a), Service: a.Service, Description: noDescription, Asks: accountAsks(*a)}
 		if a.Description != nil && strings.TrimSpace(*a.Description) != "" {
 			row.Description = *a.Description
 		}
@@ -514,8 +522,9 @@ func accountsNote(all []wire.OutsideAccount, service, project string) string {
 
 // accountNote is the account with the id, in full, with its id.
 func accountNote(all []wire.OutsideAccount, id string) (string, error) {
-	for _, a := range all {
-		if accountID(a) != strings.ToLower(id) {
+	for i := range all {
+		a := &all[i]
+		if accountID(*a) != strings.ToLower(id) {
 			continue
 		}
 		raw, err := json.Marshal(a)
@@ -526,7 +535,7 @@ func accountNote(all []wire.OutsideAccount, id string) (string, error) {
 		if err := json.Unmarshal(raw, &full); err != nil {
 			return "", err
 		}
-		full["id"] = accountID(a)
+		full["id"] = accountID(*a)
 		line, err := json.Marshal(full)
 		return string(line), err
 	}

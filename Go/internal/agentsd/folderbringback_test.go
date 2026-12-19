@@ -76,7 +76,7 @@ func (p *bringBackPeer) ask(ctx context.Context, _ string, params any) (json.Raw
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, err
 	}
-	out, step, err := p.step(ctx, s)
+	out, step, err := p.step(ctx, &s)
 	p.mu.Lock()
 	p.steps = append(p.steps, step)
 	p.mu.Unlock()
@@ -89,7 +89,7 @@ func (p *bringBackPeer) ask(ctx context.Context, _ string, params any) (json.Raw
 }
 
 // step does one step of the bring-back on this host, and says its name.
-func (p *bringBackPeer) step(ctx context.Context, s wire.MachineFolderSend) (wire.MachineFolderSent, string, error) {
+func (p *bringBackPeer) step(ctx context.Context, s *wire.MachineFolderSend) (wire.MachineFolderSent, string, error) {
 	var out wire.MachineFolderSent
 	var err error
 	step := ""
@@ -100,7 +100,7 @@ func (p *bringBackPeer) step(ctx context.Context, s wire.MachineFolderSend) (wir
 		out.Facts, err = &f, e
 	case s.Pack != nil:
 		step = "pack"
-		pk, e := p.d.sendPack(*s.Pack)
+		pk, e := p.d.sendPack(s.Pack)
 		out.Pack, err = &pk, e
 	case s.Read != nil:
 		step = "read"

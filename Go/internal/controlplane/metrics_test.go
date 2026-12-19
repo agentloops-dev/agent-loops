@@ -170,7 +170,7 @@ func TestMetricsMethodsAreBounded(t *testing.T) {
 
 func TestCapacityMetricsAreGauges(t *testing.T) {
 	m := newMetrics()
-	m.setCapacity(controlCapacity{level: "near", reason: "pressure_io", load1: 2.1, load5: 1.5,
+	m.setCapacity(&controlCapacity{level: "near", reason: "pressure_io", load1: 2.1, load5: 1.5,
 		pressureMemory: 5.1, pressureIO: 10.1, memoryAvailable: 123, swapUsed: 4, heapInuse: 456,
 		goroutines: 7, openFiles: 8, pressureMemoryMeasured: true, pressureIOMeasured: true, openFilesMeasured: true})
 	m.setStoreSize(9, 1000)
@@ -192,7 +192,7 @@ func TestCapacityMetricsAreGauges(t *testing.T) {
 // them out rather than say 0.
 func TestUnmeasuredCapacityMetricsAreLeftOut(t *testing.T) {
 	m := newMetrics()
-	m.setCapacity(controlCapacity{level: "ok", load1: 0.5})
+	m.setCapacity(&controlCapacity{level: "ok", load1: 0.5})
 	var b strings.Builder
 	m.write(&b, gauges{phase: phaseServing})
 	for _, name := range []string{"agents_control_pressure_memory_full_avg60 ", "agents_control_pressure_io_full_avg60 ", "agents_control_open_files "} {

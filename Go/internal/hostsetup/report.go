@@ -140,7 +140,7 @@ func (r *Reporter) SayScript(step wire.MachineSetupStepID, state wire.MachineSet
 	if hash != "" {
 		report.Hash = &hash
 	}
-	r.say(report)
+	r.say(&report)
 }
 
 // Say records one step's state. The same words said twice in a row are said once.
@@ -153,7 +153,7 @@ func (r *Reporter) Say(step wire.MachineSetupStepID, state wire.MachineSetupStat
 	if problem != "" {
 		report.Error = &problem
 	}
-	r.say(report)
+	r.say(&report)
 }
 
 func (r *Reporter) projectsDone(detail string, pool bool) {
@@ -162,13 +162,13 @@ func (r *Reporter) projectsDone(detail string, pool bool) {
 	if pool {
 		report.FromPool = &pool
 	}
-	r.say(report)
+	r.say(&report)
 }
 
 // ranRuntimes says step 5 is done. warned is a step that installed some runtimes and not
 // others (#8307); it is said either way, so a retry that installs them all clears it.
 func (r *Reporter) ranRuntimes(detail string, warned bool) {
-	r.say(wire.MachineSetupReport{Step: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone,
+	r.say(&wire.MachineSetupReport{Step: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone,
 		Detail: new(cut(detail, detailMost)), Warning: &warned})
 }
 
@@ -180,14 +180,14 @@ func (r *Reporter) Compared(detail, digits string) {
 	if digits != "" {
 		report.Code = &digits
 	}
-	r.say(report)
+	r.say(&report)
 }
 
-func (r *Reporter) say(report wire.MachineSetupReport) {
+func (r *Reporter) say(report *wire.MachineSetupReport) {
 	r.sayAt(report, nil)
 }
 
-func (r *Reporter) sayAt(report wire.MachineSetupReport, next *time.Time) {
+func (r *Reporter) sayAt(report *wire.MachineSetupReport, next *time.Time) {
 	if r.ctx != nil && r.ctx.Err() != nil {
 		return
 	}

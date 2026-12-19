@@ -94,8 +94,8 @@ func (c *Client) send(v any) {
 
 // answer sends a reply, with the channel's MAC when a client opened one, so the control
 // plane cannot forge what this machine said.
-func (c *Client) answer(m message) {
-	b, err := json.Marshal(m)
+func (c *Client) answer(m *message) {
+	b, err := json.Marshal(*m)
 	if err != nil {
 		log.Printf("encode: %v", err)
 		return
@@ -105,13 +105,13 @@ func (c *Client) answer(m message) {
 
 // answerBulk is answer for a part of a file (#7120): the link's other lines go before it.
 // With a channel's MAC every line keeps its place, so it goes as any other.
-func (c *Client) answerBulk(m message) {
+func (c *Client) answerBulk(m *message) {
 	bulk, ok := c.conn.(controllink.BulkConn)
 	if !ok || c.lock.get() != nil {
 		c.answer(m)
 		return
 	}
-	b, err := json.Marshal(m)
+	b, err := json.Marshal(*m)
 	if err != nil {
 		log.Printf("encode: %v", err)
 		return
@@ -184,7 +184,7 @@ func (d *Daemon) Accept(conn controllink.Conn) {
 	}
 }
 
-func (d *Daemon) dispatch(c *Client, m message) {
+func (d *Daemon) dispatch(c *Client, m message) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	h := d.handlers[m.Method]
 	var result any
 	var err error
@@ -208,19 +208,19 @@ func (d *Daemon) dispatch(c *Client, m message) {
 		if !errors.As(err, &re) {
 			re = &Error{Code: CodeServer, Message: err.Error()}
 		}
-		c.answer(message{JSONRPC: "2.0", ID: m.ID, Error: re})
+		c.answer(&message{JSONRPC: "2.0", ID: m.ID, Error: re})
 		return
 	}
 	b, merr := json.Marshal(result)
 	if merr != nil {
-		c.answer(message{JSONRPC: "2.0", ID: m.ID, Error: &Error{Code: CodeInternal, Message: merr.Error()}})
+		c.answer(&message{JSONRPC: "2.0", ID: m.ID, Error: &Error{Code: CodeInternal, Message: merr.Error()}})
 		return
 	}
 	if _, part := result.(wire.SendRead); part {
-		c.answerBulk(message{JSONRPC: "2.0", ID: m.ID, Result: b})
+		c.answerBulk(&message{JSONRPC: "2.0", ID: m.ID, Result: b})
 		return
 	}
-	c.answer(message{JSONRPC: "2.0", ID: m.ID, Result: b})
+	c.answer(&message{JSONRPC: "2.0", ID: m.ID, Result: b})
 }
 
 func (d *Daemon) logUnknown(method string) {

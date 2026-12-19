@@ -157,7 +157,7 @@ func TestAMadeMachineTakesOneAutomaticSendAndARunGoesOnAfterARestart(t *testing.
 	// The host stopped while it ran: it runs again at the next start.
 	u, _ := d.readUserSetup()
 	u.Running = true
-	must(t, d.keepUserSetup(u))
+	must(t, d.keepUserSetup(&u))
 	d.resumeUserSetup()
 	if u := userSetupEnded(t, d); u.Running {
 		t.Fatalf("%+v", u)
@@ -174,19 +174,19 @@ func TestSendSetUpNeedsAnApprovalForThatMachine(t *testing.T) {
 	t.Parallel()
 	const text = "#!/bin/bash\nbrew install jq\n"
 	d, phone, _, state, write := senderWith(t, text)
-	if err := d.sendSetup(context.Background(), wire.SetupSend{Host: "h-2", Approval: approvalOf(t, phone, state, "setup", "m:h-3", 1, text)}); codeOf(err) != CodeInvalidParams {
+	if err := d.sendSetup(context.Background(), &wire.SetupSend{Host: "h-2", Approval: approvalOf(t, phone, state, "setup", "m:h-3", 1, text)}); codeOf(err) != CodeInvalidParams {
 		t.Fatalf("an approval for another machine: %v", err)
 	}
-	if err := d.sendSetup(context.Background(), wire.SetupSend{Host: "h-1", Approval: approvalOf(t, phone, state, "setup", "m:h-1", 1, text)}); codeOf(err) != CodeInvalidParams {
+	if err := d.sendSetup(context.Background(), &wire.SetupSend{Host: "h-1", Approval: approvalOf(t, phone, state, "setup", "m:h-1", 1, text)}); codeOf(err) != CodeInvalidParams {
 		t.Fatalf("sent to itself: %v", err)
 	}
 	write("echo changed\n")
-	if err := d.sendSetup(context.Background(), wire.SetupSend{Host: "h-2", Approval: approvalOf(t, phone, state, "setup", "m:h-2", 1, text)}); codeOf(err) != wire.FailureSetupScriptChanged {
+	if err := d.sendSetup(context.Background(), &wire.SetupSend{Host: "h-2", Approval: approvalOf(t, phone, state, "setup", "m:h-2", 1, text)}); codeOf(err) != wire.FailureSetupScriptChanged {
 		t.Fatalf("a changed file: %v", err)
 	}
 	write(text)
 	// With no control plane it is approved, then cannot go.
-	if err := d.sendSetup(context.Background(), wire.SetupSend{Host: "h-2", Approval: approvalOf(t, phone, state, "setup", "m:h-2", 2, text)}); codeOf(err) != wire.FailureNotSupported {
+	if err := d.sendSetup(context.Background(), &wire.SetupSend{Host: "h-2", Approval: approvalOf(t, phone, state, "setup", "m:h-2", 2, text)}); codeOf(err) != wire.FailureNotSupported {
 		t.Fatalf("with no control plane: %v", err)
 	}
 	if _, r, err := d.approvedSetupScript("setup", "m:h-2"); err != nil || r.Seq != 2 {
@@ -203,7 +203,7 @@ func TestSetupWantedSaysWhetherItSends(t *testing.T) {
 	if d.setupWanted("h-2") {
 		t.Fatal("it sends with no approval for made machines")
 	}
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "setup", Approval: approvalOf(t, phone, state, "setup", machinelock.ScopeMade, 1, text)}); err != nil {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "setup", Approval: approvalOf(t, phone, state, "setup", machinelock.ScopeMade, 1, text)}); err != nil {
 		t.Fatal(err)
 	}
 	if !d.setupWanted("h-2") {
@@ -234,12 +234,12 @@ func TestTheLastTryOfASetupDeliverSaysItIsTheLast(t *testing.T) {
 	})
 	d.askControl.Store(&ask)
 	approval := approvalOf(t, phone, state, "setup", machinelock.ScopeMade, 1, text)
-	if err := d.deliverSetup(context.Background(), "h-2", text, approval, true, 1); codeOf(err) != wire.FailureSetupScriptChanged {
+	if err := d.deliverSetup(context.Background(), "h-2", text, &approval, true, 1); codeOf(err) != wire.FailureSetupScriptChanged {
 		t.Fatalf("one try: %v", err)
 	}
 	// A refusal that is not "not in the lock" is not tried again: the control plane fails the
 	// step for it whatever last says.
-	if err := d.deliverSetup(context.Background(), "h-2", text, approval, true, setupDeliverTries); codeOf(err) != wire.FailureSetupScriptChanged {
+	if err := d.deliverSetup(context.Background(), "h-2", text, &approval, true, setupDeliverTries); codeOf(err) != wire.FailureSetupScriptChanged {
 		t.Fatalf("twelve tries: %v", err)
 	}
 	mu.Lock()
@@ -258,7 +258,7 @@ func TestPulledSetupScriptRunsOnceWhenAcknowledgementIsLost(t *testing.T) {
 	approval := approvalOf(t, phone, state, "setup", machinelock.ScopeOf("h-1"), 1, text)
 	delivery, err := machinelock.SignSetupDelivery(peer, wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
 	must(t, err)
-	id := setupApprovalID(approval)
+	id := setupApprovalID(&approval)
 	acknowledgements := 0
 	ask := func(_ context.Context, method string, params any) (json.RawMessage, error) {
 		p := params.(wire.MachineSetupScriptRead)

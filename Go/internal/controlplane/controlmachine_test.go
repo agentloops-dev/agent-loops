@@ -24,7 +24,7 @@ func TestRolesOfARecord(t *testing.T) {
 		t.Fatal("control only")
 	}
 	data, err := json.Marshal(records.MachineRecord{ID: "a", Roles: []string{"agents"}})
-	if err != nil || string(data) == "" {
+	if err != nil || len(data) == 0 {
 		t.Fatal(err)
 	}
 	var back records.MachineRecord

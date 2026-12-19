@@ -238,7 +238,7 @@ type gqlIssue struct {
 	BotActor *gqlBot    `json:"botActor"`
 }
 
-func (g gqlIssue) issue() Issue {
+func (g *gqlIssue) issue() Issue {
 	i := Issue{ID: g.ID, Identifier: g.Identifier, Title: g.Title, URL: g.URL, CreatedAt: g.CreatedAt,
 		Creator: person(g.Creator, g.BotActor), Labels: []string{}}
 	if g.Team != nil {
@@ -276,6 +276,7 @@ func (l *RealLinear) Activity(ctx context.Context, kind Kind, team, since string
 		return l.opened(ctx, team, since)
 	case Commented:
 		return l.commented(ctx, team, since)
+	case Labelled, Closed, Assigned: // the history read below
 	}
 	return l.changed(ctx, kind, team, since)
 }
@@ -298,8 +299,8 @@ func (l *RealLinear) opened(ctx context.Context, team, since string) ([]Activity
 		return nil, false, err
 	}
 	var items []Activity
-	for _, n := range out.Issues.Nodes {
-		i := n.issue()
+	for index := range out.Issues.Nodes {
+		i := out.Issues.Nodes[index].issue()
 		items = append(items, Activity{ID: i.ID, At: i.CreatedAt, Issue: i, Kind: Opened, By: i.Creator})
 	}
 	return items, out.Issues.PageInfo.HasNextPage, nil
@@ -402,7 +403,8 @@ func (l *RealLinear) changed(ctx context.Context, kind Kind, team, since string)
 		return nil, false, err
 	}
 	var items []Activity
-	for _, n := range out.Issues.Nodes {
+	for index := range out.Issues.Nodes {
+		n := &out.Issues.Nodes[index]
 		i := n.gqlIssue.issue()
 		for _, h := range n.History.Nodes {
 			if !mcpevents.Before(h.CreatedAt, since) {
@@ -422,6 +424,7 @@ func (l *RealLinear) changed(ctx context.Context, kind Kind, team, since string)
 					if h.ToAssignee != nil && h.ToAssignee.ID != "" && h.ToAssignee.ID == out.Viewer.ID {
 						items = append(items, Activity{ID: h.ID, At: h.CreatedAt, Issue: i, Kind: Assigned, By: by})
 					}
+				case Opened, Commented: // read by opened and commented, not from the history
 				}
 			}
 		}

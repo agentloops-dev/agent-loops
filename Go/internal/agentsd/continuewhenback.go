@@ -130,7 +130,7 @@ func (d *Daemon) continueNow(id wire.UUID, expected *wire.ContinueWhenBack) {
 // allowanceBack sends on every chat waiting for this credential's allowance, its runtime
 // and account (a turn that worked, or the person marking it available).
 func (d *Daemon) allowanceBack(key string) {
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.ContinueWhenBack != nil && agentKey(&a) == key {
 			d.continueNow(a.ID, nil)
 		}
@@ -139,7 +139,7 @@ func (d *Daemon) allowanceBack(key string) {
 
 // resumeContinues arms every wait kept on a record over a restart; one already due goes now.
 func (d *Daemon) resumeContinues() {
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if w := a.ContinueWhenBack; w != nil {
 			d.armContinue(a.ID, *w)
 		} else if pausedBySpentAllowance(&a) && !handoffHolds(&a) && len(a.QueuedPrompts) > 0 && sentToContinue(&a.QueuedPrompts[0]) {

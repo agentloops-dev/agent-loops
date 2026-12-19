@@ -778,7 +778,7 @@ struct SectionPageDetail: View {
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
         switch pick {
-        case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus, .allMachines,
+        case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
              .spending, .tokens, .time, .velocity, .cycletime, .achievements, .work, .docs, .messages:
             true
         default:
@@ -795,7 +795,6 @@ struct SectionPageDetail: View {
             case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
-            case .allMachines: MachinesOverview { window?.pick = .machine($0) }
             case .spending, .tokens, .time:
                 // A project's window shows only its project (#8772); Welcome the app-wide Cost.
                 if let window { ProjectCostView(window: window) } else { CostView() }

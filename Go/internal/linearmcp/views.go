@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -64,7 +65,7 @@ type ListedIssue struct {
 	Comments  int
 }
 
-func (l ListedIssue) json() map[string]any {
+func (l *ListedIssue) json() map[string]any {
 	d := l.Issue.json()
 	d["stateType"], d["priority"], d["updatedAt"], d["comments"] = l.StateType, l.Priority, l.UpdatedAt, l.Comments
 	if l.Creator != nil && l.Creator.App {
@@ -123,7 +124,7 @@ func AddViews(server *mcp.Server, linear Views) {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}, Meta: uiMeta("", "model", "app")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in issueDetailsArgs) (*mcp.CallToolResult, any, error) {
 			if strings.TrimSpace(in.Identifier) == "" {
-				return failed(fmt.Errorf("issue identifier is required")), nil, nil
+				return failed(errors.New("issue identifier is required")), nil, nil
 			}
 			details, err := linear.IssueDetails(ctx, in.Identifier)
 			if err != nil {
@@ -174,9 +175,10 @@ func issueRows(meta mcp.Meta, list []ListedIssue, viewer *Person) ([]any, int) {
 	people := teamMetaOf(meta, "linear")
 	issues := make([]any, len(list))
 	needsYou := 0
-	for i, l := range list {
+	for i := range list {
+		l := &list[i]
 		j := l.json()
-		section := issueSection(l.Issue, viewer, people)
+		section := issueSection(&l.Issue, viewer, people)
 		j["section"] = section
 		if l.Creator != nil {
 			if tp, on := people[strings.ToLower(l.Creator.Email)]; on {
@@ -261,7 +263,8 @@ func (l *RealLinear) OpenIssues(ctx context.Context, team, stateType, label stri
 		return nil, nil, err
 	}
 	list := make([]ListedIssue, 0, len(out.Issues.Nodes))
-	for _, n := range out.Issues.Nodes {
+	for index := range out.Issues.Nodes {
+		n := &out.Issues.Nodes[index]
 		list = append(list, ListedIssue{Issue: n.issue(), Priority: priorityName(n.Priority), UpdatedAt: n.UpdatedAt,
 			Comments: len(n.Comments.Nodes)})
 	}

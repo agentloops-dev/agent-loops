@@ -109,7 +109,7 @@ var folderCache = struct {
 
 // Search is every skill whose folder name holds the query, in the repository's order, at
 // most a hundred; an empty query lists them all.
-func (g GitHubSkills) Search(ctx context.Context, query string) ([]wire.CatalogResult, error) {
+func (g GitHubSkills) Search(ctx context.Context, query string) ([]wire.CatalogResult, error) { //nolint:gocritic // hugeParam: agentsd calls it on a composite literal, which has no address
 	want := strings.ToLower(strings.TrimSpace(query))
 	key := g.Owner + "/" + g.Repo
 	folderCache.Lock()

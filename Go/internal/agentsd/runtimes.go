@@ -196,8 +196,8 @@ func searchPathsContext(ctx context.Context) []string {
 		dirs = slices.Clone(shellPath.dirs)
 	}
 	shellPath.Unlock()
-	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local/bin"), filepath.Join(home, ".grok/bin"),
-		filepath.Join(home, ".bun/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin")
+	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, ".grok", "bin"),
+		filepath.Join(home, ".bun", "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	seen := map[string]bool{}
 	var out []string
 	for _, d := range dirs {
@@ -309,7 +309,7 @@ func loginCommand(env []string, name string, args ...string) *exec.Cmd {
 }
 
 func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
-	out := []wire.RuntimeStatus{}
+	out := make([]wire.RuntimeStatus, 0, len(catalog))
 	for i := range catalog {
 		r := &catalog[i]
 		path, _, looked := d.locate(r)
@@ -325,7 +325,7 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 		d.overlay(&s)
 		if s.Availability.Available != nil {
 			s.SignIn = d.runtimeSignIn(r.ID)
-			if allowance, _ := d.credentialState(r.ID); isOutState(allowance) {
+			if allowance, _ := d.credentialState(r.ID); isOutState(&allowance) {
 				s.IsOut = new(true)
 			}
 		}
@@ -621,7 +621,7 @@ var toolPolicyVars = map[string]map[string]string{
 
 // withToolPolicy is the launch with the runtime's tool policy in its arguments and
 // environment.
-func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
+func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch { //nolint:gocritic // hugeParam: the body changes its own copy
 	l.Args = append(slices.Clone(l.Args), toolPolicyArgs[runtimeID]...)
 	for k, v := range toolPolicyEnv[runtimeID] {
 		b, _ := json.Marshal(v)

@@ -80,14 +80,14 @@ func TestPlanReadsWorkItemsAndLinks(t *testing.T) {
 
 // #3267: GitLab's labels are all of them, by commas: a label and a feature.
 func TestListPathFeature(t *testing.T) {
-	if p := listPath("group/app", SearchFilter{Label: "bug", Feature: "work"}, "opened", "", 20); !strings.Contains(p, "labels=bug%2Cfeature%3Awork") {
+	if p := listPath("group/app", &SearchFilter{Label: "bug", Feature: "work"}, "opened", "", 20); !strings.Contains(p, "labels=bug%2Cfeature%3Awork") {
 		t.Fatalf("path: %s", p)
 	}
 }
 
 // #3282: a group board's scope is labels and a milestone, beside the list's own label.
 func TestListPathBoard(t *testing.T) {
-	p := listPath("group/app", SearchFilter{Label: "bug", Board: BoardScope{Labels: []string{"team-a"}, Milestone: "0.17"}}, "opened", "", 20)
+	p := listPath("group/app", &SearchFilter{Label: "bug", Board: BoardScope{Labels: []string{"team-a"}, Milestone: "0.17"}}, "opened", "", 20)
 	if !strings.Contains(p, "labels=bug%2Cteam-a") || !strings.Contains(p, "milestone=0.17") {
 		t.Fatalf("path: %s", p)
 	}
@@ -160,10 +160,10 @@ func TestParentsReadManyWorkItems(t *testing.T) {
 // #6349: a changed-since list is GitLab's updated_after, in one call per project for every state.
 func TestListPathUpdatedAfter(t *testing.T) {
 	f := SearchFilter{State: "all", UpdatedAfter: "2026-11-19T10:00:00Z"}
-	if p := listPath("group/app", f, "all", "", 100); !strings.Contains(p, "updated_after=2026-11-19T10%3A00%3A00Z") {
+	if p := listPath("group/app", &f, "all", "", 100); !strings.Contains(p, "updated_after=2026-11-19T10%3A00%3A00Z") {
 		t.Fatalf("path: %s", p)
 	}
-	if states := listStates(f); len(states) != 1 || states[0] != "all" {
+	if states := listStates(&f); len(states) != 1 || states[0] != "all" {
 		t.Fatalf("states: %q", states)
 	}
 }

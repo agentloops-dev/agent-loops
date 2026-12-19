@@ -66,7 +66,7 @@ func parseBudgetTime(s *string) (time.Time, bool) {
 }
 
 // keepMCPBudgets keeps the budgets a poll of s carried, the newest for its entry.
-func (d *Daemon) keepMCPBudgets(s eventServer, polled []mcpPolledBudget) {
+func (d *Daemon) keepMCPBudgets(s *eventServer, polled []mcpPolledBudget) {
 	budgets := mcpBudgetsOf(polled, time.Now())
 	if len(budgets) == 0 {
 		return

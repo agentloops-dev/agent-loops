@@ -243,7 +243,7 @@ func elicitationTitle(r *wire.ElicitationRequest) string {
 	return "The agent wants you to open a page"
 }
 
-func propertyName(p wire.ElicitationSchemaProperty) string {
+func propertyName(p *wire.ElicitationSchemaProperty) string {
 	if p.Title != nil {
 		return *p.Title
 	}
@@ -269,7 +269,7 @@ func formatNumber(f float64) string {
 }
 
 // problem is Property.problem(with:): why this value will not do, or "".
-func problem(p wire.ElicitationSchemaProperty, raw wire.JSONValue) string {
+func problem(p *wire.ElicitationSchemaProperty, raw wire.JSONValue) string {
 	v := value(raw)
 	if elicitationMissing(v) {
 		if p.IsRequired {
@@ -414,7 +414,7 @@ func timestamp(s string) bool {
 func problems(s wire.ElicitationSchema, content map[string]wire.JSONValue) []string {
 	var out []string
 	for _, p := range s.Properties {
-		if why := problem(p, content[p.Name]); why != "" {
+		if why := problem(&p, content[p.Name]); why != "" {
 			out = append(out, why)
 		}
 	}
@@ -423,7 +423,7 @@ func problems(s wire.ElicitationSchema, content map[string]wire.JSONValue) []str
 
 // isNote is Property.isNote(on:): the free-text box belonging to the question before it
 // (question_0_custom beside question_0).
-func isNote(p, previous wire.ElicitationSchemaProperty) bool {
+func isNote(p, previous *wire.ElicitationSchemaProperty) bool {
 	k := p.Kind.String
 	return !p.IsRequired && strings.HasPrefix(p.Name, previous.Name+"_") && k != nil &&
 		k.Format == nil && k.MinLength == nil && k.MaxLength == nil && k.Choices == nil
@@ -432,7 +432,7 @@ func isNote(p, previous wire.ElicitationSchemaProperty) bool {
 func pages(s wire.ElicitationSchema) [][]wire.ElicitationSchemaProperty {
 	var out [][]wire.ElicitationSchemaProperty
 	for _, p := range s.Properties {
-		if n := len(out); n > 0 && isNote(p, out[n-1][len(out[n-1])-1]) {
+		if n := len(out); n > 0 && isNote(&p, &out[n-1][len(out[n-1])-1]) {
 			out[n-1] = append(out[n-1], p)
 		} else {
 			out = append(out, []wire.ElicitationSchemaProperty{p})
@@ -442,7 +442,7 @@ func pages(s wire.ElicitationSchema) [][]wire.ElicitationSchemaProperty {
 }
 
 // words is the value as the card drew it: a choice's title, Yes or No.
-func words(p wire.ElicitationSchemaProperty, raw wire.JSONValue) []string {
+func words(p *wire.ElicitationSchemaProperty, raw wire.JSONValue) []string {
 	v := value(raw)
 	if v == nil {
 		return nil
@@ -510,7 +510,7 @@ func answers(s wire.ElicitationSchema, content map[string]wire.JSONValue, messag
 	for _, page := range ps {
 		var said []string
 		for _, p := range page {
-			said = append(said, words(p, content[p.Name])...)
+			said = append(said, words(&p, content[p.Name])...)
 		}
 		if len(said) == 0 {
 			continue
@@ -538,6 +538,8 @@ func outcomeSummary(action wire.AnswerElicitationRequestAction) string {
 		return "You answered the agent's form"
 	case wire.AnswerElicitationRequestActionDecline:
 		return "You declined the agent's form"
+	case wire.AnswerElicitationRequestActionCancel:
+		// Nothing to do for these.
 	}
 	return "The form was closed"
 }
@@ -596,6 +598,8 @@ func askQuestionNote(action wire.AnswerElicitationRequestAction, said []wire.Eli
 			return "They declined: " + reason
 		}
 		return "They skipped the questions."
+	case wire.AnswerElicitationRequestActionCancel:
+		// Nothing to do for these.
 	}
 	if reason != "" {
 		return "They cancelled: " + reason

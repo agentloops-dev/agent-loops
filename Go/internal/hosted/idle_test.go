@@ -66,9 +66,9 @@ func idleService(t *testing.T, n int) (*Service, *countingStore, *clock, []strin
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Stop)
-	var ids []string
+	ids := make([]string, 0, n)
 	for i := range n {
-		acc, _, err := s.accounts.make(context.Background(), gitHubSignIn(int64(1000+i), "user"))
+		acc, _, err := s.accounts.make(context.Background(), new(gitHubSignIn(int64(1000+i), "user")))
 		if err != nil {
 			t.Fatal(err)
 		}

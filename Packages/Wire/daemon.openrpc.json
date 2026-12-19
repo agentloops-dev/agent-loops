@@ -127,6 +127,11 @@
       "description": "The host keeps the parts person, auto and retention of machine/userSettings (#5573) as person/set, auto/set and a confirmed retention/set do. The Mac window sends them to a host that does not say it itself, one call each, as before. Declared: machine/userSettings is the control plane's (control.openrpc.json)."
     },
     {
+      "name": "providers.carry/5",
+      "by": "host",
+      "description": "The host accepts providers/carry's group reads (groups_list, group_members, group_history). providers.carry/7 (#9619) adds image: one step of a tested machine image."
+    },
+    {
       "name": "providers.carry/4",
       "by": "host",
       "description": "The host accepts the original providers/carry calls, including joinMarker. Group reads require providers.carry/5."

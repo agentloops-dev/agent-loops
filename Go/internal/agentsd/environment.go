@@ -238,7 +238,7 @@ func (d *Daemon) yoursEnvChangedByHand() bool {
 // ~/.agents/env. A file changed by hand since the last write is kept, so this machine goes on
 // using it, until the person keeps it for all machines or discards it. It says whether the file
 // changed. Called with userScopeMu held.
-func (d *Daemon) writeYoursEnvLocked(home string, part wire.JSONValue, before userSettingsSyncState, mark *userSettingsSyncState) (bool, error) {
+func (d *Daemon) writeYoursEnvLocked(home string, part wire.JSONValue, before *userSettingsSyncState, mark *userSettingsSyncState) (bool, error) {
 	mark.EnvDigest, mark.EnvText = before.EnvDigest, before.EnvText
 	if home == "" {
 		return false, nil

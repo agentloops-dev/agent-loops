@@ -20,7 +20,7 @@ func TestEstimateWordsSaysTheEstimateAgainstTheActual(t *testing.T) {
 		Kept:   &wire.LineageEstimateKept{Matches: 12, Cost: map[string]float64{"USD": 5.57}, WorkingSeconds: &work},
 		Actual: &wire.LineageCost{Cost: map[string]float64{"USD": 6.17}, WorkingSeconds: 2*3600 + 40*60},
 	}
-	got := estimateWords(e)
+	got := estimateWords(&e)
 	for _, want := range []string{
 		"github:issue:alexec/agents#3557 (epic)",
 		"Children: 0 open, 3 closed.",
@@ -43,7 +43,7 @@ func TestEstimateWordsSaysTheFigures(t *testing.T) {
 		Cost:           map[string]wire.LineageEstimateRange{"USD": {Median: 3.2, P10: 1.1, P90: 9.8}},
 		WorkingSeconds: &wire.LineageEstimateRange{Median: 7800, P10: 1800, P90: 21600},
 	}
-	got := estimateWords(e)
+	got := estimateWords(&e)
 	for _, want := range []string{"from 31 closed issues (matched by the same type and level)", "- Cost: $3.20 ($1.10 to $9.80)", "- Agents' work: 2h 10m (30m to 6h 0m)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
@@ -53,7 +53,7 @@ func TestEstimateWordsSaysTheFigures(t *testing.T) {
 		t.Errorf("an open issue says it is closed:\n%s", got)
 	}
 	e.Cost, e.WorkingSeconds = nil, nil
-	if got := estimateWords(e); !strings.Contains(got, "Not enough past work to estimate") {
+	if got := estimateWords(&e); !strings.Contains(got, "Not enough past work to estimate") {
 		t.Errorf("%s", got)
 	}
 }

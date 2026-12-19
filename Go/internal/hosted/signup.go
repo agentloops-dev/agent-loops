@@ -67,8 +67,8 @@ func allowKey(login string) string {
 	return allowFolder + strings.ToLower(login) + ".json"
 }
 func inviteKey(code string) string { return invitesFolder + code + ".json" }
-func waitingKey(user SignIn) string { return waitingFolder + user.who() + ".json" }
-func blockedKey(user SignIn) string { return blockedFolder + user.who() + ".json" }
+func waitingKey(user *SignIn) string { return waitingFolder + user.who() + ".json" }
+func blockedKey(user *SignIn) string { return blockedFolder + user.who() + ".json" }
 func blockedEmailKey(mark string) string {
 	return blockedEmailFolder + mark + ".json"
 }
@@ -200,7 +200,7 @@ type signUpResult struct {
 }
 
 // gate decides what a sign-in with no account gets.
-func (s *Service) gate(ctx context.Context, from string, user SignIn, invite string) signUpResult {
+func (s *Service) gate(ctx context.Context, from string, user *SignIn, invite string) signUpResult {
 	if !user.valid() {
 		return unreadable(fmt.Errorf("%s is not a sign-in", user))
 	}
@@ -242,7 +242,7 @@ func (s *Service) gate(ctx context.Context, from string, user SignIn, invite str
 
 // blockedOrKnown gives the result for a sign-in that is blocked, by its own key or its
 // email's, or whose email has an account already; done is false for any other.
-func (s *Service) blockedOrKnown(ctx context.Context, user SignIn, mark string) (res signUpResult, done bool) {
+func (s *Service) blockedOrKnown(ctx context.Context, user *SignIn, mark string) (res signUpResult, done bool) {
 	st := s.cfg.Store
 	blocked := signUpResult{refused: "Sign-up is not open to this " + signin.Title(user.Provider) + " account.", status: http.StatusForbidden, kind: "blocked"}
 	if o, err := st.Get(ctx, blockedKey(user)); err != nil {
@@ -270,7 +270,7 @@ func (s *Service) blockedOrKnown(ctx context.Context, user SignIn, mark string) 
 }
 
 // allowListed says whether a GitHub sign-in's login is on the allow list.
-func (s *Service) allowListed(ctx context.Context, user SignIn) (bool, error) {
+func (s *Service) allowListed(ctx context.Context, user *SignIn) (bool, error) {
 	if user.Provider != signin.GitHub || !validLogin(user.Login) {
 		return false, nil
 	}
@@ -296,7 +296,7 @@ func (s *Service) unusedInvite(ctx context.Context, invite string) (*store.Objec
 
 // whyWait gives why a sign-in goes on the waitlist, or "" when it may sign up now.
 // ageChecked says its GitHub account's age counts.
-func (s *Service) whyWait(ctx context.Context, user SignIn, invite string, allowed, ageChecked bool) (string, error) {
+func (s *Service) whyWait(ctx context.Context, user *SignIn, invite string, allowed, ageChecked bool) (string, error) {
 	switch {
 	case !allowed && invite != "":
 		return whyInviteUsed, nil
@@ -325,7 +325,7 @@ func (s *Service) whyWait(ctx context.Context, user SignIn, invite string, allow
 
 // admit makes the account of a sign-in that may sign up, using its invite (inv) when it
 // came by one.
-func (s *Service) admit(ctx context.Context, from string, user SignIn, mark, invite string, inv *store.Object) signUpResult {
+func (s *Service) admit(ctx context.Context, from string, user *SignIn, mark, invite string, inv *store.Object) signUpResult {
 	if !s.rates.allow(from, s.cfg.Now(), s.cfg.SignUpsPerAddress, s.cfg.SignUpsPerHour) {
 		return tooMany()
 	}
@@ -354,7 +354,7 @@ func (s *Service) admit(ctx context.Context, from string, user SignIn, mark, inv
 // wait puts a sign-in on the waitlist, at the front for one who may sign up once there is
 // room, or gives their place when they are on it already. counted says the rates have
 // counted this sign-up already.
-func (s *Service) wait(ctx context.Context, from string, user SignIn, why string, front, counted bool) signUpResult {
+func (s *Service) wait(ctx context.Context, from string, user *SignIn, why string, front, counted bool) signUpResult {
 	st := s.cfg.Store
 	o, err := st.Get(ctx, waitingKey(user))
 	if err != nil {
@@ -362,7 +362,7 @@ func (s *Service) wait(ctx context.Context, from string, user SignIn, why string
 	}
 	var entry Waiting
 	if o != nil && json.Unmarshal(o.Data, &entry) == nil {
-		return s.placeOf(ctx, entry)
+		return s.placeOf(ctx, &entry)
 	}
 	if !counted && !s.rates.allow(from, s.cfg.Now(), s.cfg.SignUpsPerAddress, s.cfg.SignUpsPerHour) {
 		return tooMany()
@@ -399,11 +399,11 @@ func (s *Service) wait(ctx context.Context, from string, user SignIn, why string
 	}
 	s.metrics.signedUp("waitlist")
 	s.log(fmt.Sprintf("waitlist: %s (%s)", user, why))
-	return s.placeOf(ctx, entry)
+	return s.placeOf(ctx, &entry)
 }
 
 // placeOf is a waitlist entry's place, from one.
-func (s *Service) placeOf(ctx context.Context, entry Waiting) signUpResult {
+func (s *Service) placeOf(ctx context.Context, entry *Waiting) signUpResult {
 	keys, err := s.cfg.Store.List(ctx, waitlistFolder)
 	if err != nil {
 		return unreadable(err)
@@ -413,11 +413,11 @@ func (s *Service) placeOf(ctx context.Context, entry Waiting) signUpResult {
 }
 
 // leaveWaitlist takes a sign-in off the waitlist, once they have an account or are blocked.
-func (s *Service) leaveWaitlist(ctx context.Context, user SignIn) {
+func (s *Service) leaveWaitlist(ctx context.Context, user *SignIn) {
 	leaveWaitlist(ctx, s.cfg.Store, user)
 }
 
-func leaveWaitlist(ctx context.Context, st store.Store, user SignIn) {
+func leaveWaitlist(ctx context.Context, st store.Store, user *SignIn) {
 	o, err := st.Get(ctx, waitingKey(user))
 	if err != nil || o == nil {
 		return

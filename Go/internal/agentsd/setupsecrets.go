@@ -102,7 +102,7 @@ func (d *Daemon) setupSecretsState(names []string) (problem string, waiting []st
 	var asks, missing []string
 	for _, n := range names {
 		// The person's current setting counts, not only this copy's (#8298).
-		if s, held := here[n]; secretIsSet(home, n) && secretAsks(n, s, held, mark, unread) {
+		if s, held := here[n]; secretIsSet(home, n) && secretAsks(n, &s, held, &mark, unread) {
 			asks = append(asks, n)
 			continue
 		}

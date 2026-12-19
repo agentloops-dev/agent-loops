@@ -96,6 +96,9 @@ func WakeScheduledRetry(root string, step wire.MachineSetupStepID, at wire.Date)
 		wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke:
 		// store-bounds: not a store: one fixed-size marker per retrying step, overwritten in place.
 		return store.WriteAtomically(retryMarker(root, step), strconv.AppendFloat(nil, float64(at), 'f', -1, 64), 0o600)
+	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDInstall,
+		wire.MachineSetupStepIDCompare, wire.MachineSetupStepIDRoot, wire.MachineSetupStepIDUser:
+		return nil // No retry waits on these.
 	default:
 		return nil
 	}
@@ -146,6 +149,6 @@ func setupNetworkError(err error) bool {
 }
 
 func (r *Reporter) retry(step wire.MachineSetupStepID, next time.Time, detail string) {
-	r.sayAt(wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateWaiting,
+	r.sayAt(&wire.MachineSetupReport{Step: step, State: wire.MachineSetupStateWaiting,
 		Detail: new(cut(detail, detailMost))}, &next)
 }

@@ -61,7 +61,8 @@ func (d *Daemon) lineageFigures(of wire.LineageNode) wire.LineageFigures {
 func (d *Daemon) releaseTimes(nodes []wire.LineageCostNode, repo string) map[string]wire.Date {
 	out := map[string]wire.Date{}
 	seen := map[string]bool{}
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		for _, ref := range n.PartOf {
 			if seen[ref] || !lineage.IsReleaseRef(ref) {
 				continue
@@ -87,7 +88,8 @@ func (d *Daemon) releaseTimes(nodes []wire.LineageCostNode, repo string) map[str
 func (d *Daemon) addSessionFigures(out *wire.LineageFigures, parts []wire.LineageCostNode) {
 	seen := map[string]bool{}
 	byRuntime := map[string]int64{}
-	for _, p := range parts {
+	for i := range parts {
+		p := &parts[i]
 		for _, ref := range p.Sessions {
 			id, ok := lineage.SessionID(ref)
 			if !ok || seen[id] {
@@ -105,6 +107,8 @@ func (d *Daemon) addSessionFigures(out *wire.LineageFigures, parts []wire.Lineag
 			switch a.State {
 			case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 				out.Running++
+			case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived, wire.AgentStateQueued:
+				// Nothing to do for these.
 			}
 		}
 	}
@@ -126,8 +130,9 @@ func leadTimeTo(links []wire.LineageLink, release wire.LineageNode, parts []wire
 			at = &a
 		}
 	}
-	for _, p := range parts {
-		if s := lineage.StartOf(p); s != nil && (start == nil || *s < *start) {
+	for i := range parts {
+		p := &parts[i]
+		if s := lineage.StartOf(*p); s != nil && (start == nil || *s < *start) {
 			start = s
 		}
 	}

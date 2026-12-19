@@ -29,7 +29,7 @@ func TestProjectUsageCountsOnlyTheProject(t *testing.T) {
 		Charge: &wire.ChargeWork{Project: "ops", Method: wire.ChargeMethodOverhead}})
 	d.reportMu.Unlock()
 
-	got, err := d.projectUsage(wire.ProjectUsageRequest{Project: "shop", Folders: []string{"web"}, Range: wire.ReportRangeWeek}, now)
+	got, err := d.projectUsage(&wire.ProjectUsageRequest{Project: "shop", Folders: []string{"web"}, Range: wire.ReportRangeWeek}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestProjectUsageCountsOnlyTheProject(t *testing.T) {
 		t.Fatalf("by folder: %+v", got.ByFolder)
 	}
 
-	filtered, err := d.projectUsage(wire.ProjectUsageRequest{Project: "shop", Folders: []string{"web"},
+	filtered, err := d.projectUsage(&wire.ProjectUsageRequest{Project: "shop", Folders: []string{"web"},
 		Range: wire.ReportRangeDay, Runtime: new("codex"), ExportCSV: new(true)}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -60,12 +60,12 @@ func TestProjectUsageCountsOnlyTheProject(t *testing.T) {
 		t.Fatalf("csv: %v", filtered.Csv)
 	}
 
-	empty, err := d.projectUsage(wire.ProjectUsageRequest{Project: "none", Range: wire.ReportRangeWeek}, now)
+	empty, err := d.projectUsage(&wire.ProjectUsageRequest{Project: "none", Range: wire.ReportRangeWeek}, now)
 	if err != nil || empty.Folders == nil || empty.Runtimes == nil || empty.ByFolder == nil || empty.Periods == nil {
 		t.Fatalf("an empty answer has lists, not null: %+v, %v", empty, err)
 	}
 
-	if _, err := d.projectUsage(wire.ProjectUsageRequest{Range: wire.ReportRangeWeek}, now); err == nil {
+	if _, err := d.projectUsage(&wire.ProjectUsageRequest{Range: wire.ReportRangeWeek}, now); err == nil {
 		t.Fatal("no project: want an error")
 	}
 }
@@ -109,7 +109,7 @@ func TestProjectUsageKeepsFoldersWithOneNameApart(t *testing.T) {
 		usd     float64
 		tokens  int64
 	}{{"proj-1", 3, 100}, {"proj-2", 47, 7000}} {
-		got, err := d.projectUsage(wire.ProjectUsageRequest{Project: c.project, Range: wire.ReportRangeWeek}, at)
+		got, err := d.projectUsage(&wire.ProjectUsageRequest{Project: c.project, Range: wire.ReportRangeWeek}, at)
 		if err != nil {
 			t.Fatal(err)
 		}

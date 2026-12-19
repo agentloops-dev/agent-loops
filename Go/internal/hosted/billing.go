@@ -122,7 +122,7 @@ func (s *Service) webhook(w http.ResponseWriter, r *http.Request) {
 		plain(w, http.StatusServiceUnavailable, "Try again.\n")
 		return
 	}
-	if err := s.actOn(ctx, event); err != nil {
+	if err := s.actOn(ctx, &event); err != nil {
 		_ = s.cfg.Store.Delete(ctx, stripeEventKey(event.ID))
 		s.log("stripe " + event.ID + ": " + err.Error())
 		plain(w, http.StatusServiceUnavailable, "Try again.\n")
@@ -133,7 +133,7 @@ func (s *Service) webhook(w http.ResponseWriter, r *http.Request) {
 
 // actOn changes the account's plan for an event: Pro when a Checkout is done, Pro or Free
 // as a subscription's status says, Free when it ends. Nothing is deleted (FR-023).
-func (s *Service) actOn(ctx context.Context, e billing.Event) error {
+func (s *Service) actOn(ctx context.Context, e *billing.Event) error {
 	o := e.Data.Object
 	var account string
 	var change func(*Account)
@@ -203,9 +203,9 @@ func (s *Service) byCustomer(ctx context.Context, customer string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	for _, acc := range list {
-		if acc.StripeCustomer == customer {
-			return acc.ID, nil
+	for i := range list {
+		if list[i].StripeCustomer == customer {
+			return list[i].ID, nil
 		}
 	}
 	return "", nil
@@ -217,7 +217,7 @@ func (s *Service) planChanged(acc *Account) {
 	c := s.copies[acc.ID]
 	s.mu.Unlock()
 	if c != nil && c.limits != nil {
-		c.limits.setPlan(PlanOf(acc))
+		c.limits.setPlan(new(PlanOf(acc)))
 	}
 }
 

@@ -47,7 +47,7 @@ func TestAProviderPastTheMostIsRefused(t *testing.T) {
 // gives it back.
 func TestAProviderBeingAddedHasItsPlace(t *testing.T) {
 	h := newHarness(t)
-	var releases []func()
+	releases := make([]func(), 0, mostProviders)
 	for n := range mostProviders {
 		release, err := h.providers.reserve(fmt.Sprintf("p%d", n), false)
 		must(t, err)
@@ -79,11 +79,11 @@ func TestAProviderOverTheLargestIsRefused(t *testing.T) {
 	before := ProviderRecord{ID: "p", Name: "Big one", Kind: KindCommands, Commands: big}
 	after := before
 	after.Name = "Big"
-	if _, err := encodeWithin(after, &before); err != nil {
+	if _, err := encodeWithin(&after, &before); err != nil {
 		t.Fatal(err)
 	}
 	after.Name = "A bigger one"
-	if _, err := encodeWithin(after, &before); err == nil {
+	if _, err := encodeWithin(&after, &before); err == nil {
 		t.Fatal("one over the largest grew")
 	}
 }

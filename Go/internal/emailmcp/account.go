@@ -7,7 +7,6 @@ package emailmcp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"strings"
@@ -58,7 +57,7 @@ func ParseServer(raw string) (address string, security Security, err error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || (u.Path != "" && u.Path != "/") || u.User != nil || u.RawQuery != "" {
-		return "", "", fmt.Errorf("the IMAP server must look like imaps://imap.example.com")
+		return "", "", errors.New("the IMAP server must look like imaps://imap.example.com")
 	}
 	port := u.Port()
 	switch u.Scheme {
@@ -68,11 +67,11 @@ func ParseServer(raw string) (address string, security Security, err error) {
 		security, port = StartTLS, orDefault(port, "143")
 	case "imap+insecure":
 		if !isLoopback(u.Hostname()) || port == "" {
-			return "", "", fmt.Errorf("imap+insecure is for a server on this machine, with its port, only")
+			return "", "", errors.New("imap+insecure is for a server on this machine, with its port, only")
 		}
 		security = Insecure
 	default:
-		return "", "", fmt.Errorf("the IMAP server must start imaps:// or imap://")
+		return "", "", errors.New("the IMAP server must start imaps:// or imap://")
 	}
 	return net.JoinHostPort(u.Hostname(), port), security, nil
 }
@@ -84,6 +83,7 @@ func ServerURL(address string, security Security) string {
 		return "imap://" + address
 	case Insecure:
 		return "imap+insecure://" + address
+	case TLS:
 	}
 	return "imaps://" + address
 }

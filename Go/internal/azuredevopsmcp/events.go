@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -230,15 +231,15 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	if bad := s.defaultRepo(ctx, &a); bad != nil {
 		return nil, bad
 	}
-	yours, bad := s.yoursFor(ctx, e.Name, a)
+	yours, bad := s.yoursFor(ctx, e.Name, &a)
 	if bad != nil {
 		return nil, bad
 	}
-	if key, states := s.prStates(ctx, e.Name, a, p, yours); states != nil {
-		return s.pollDiff(e.Name, key, a, p, states)
+	if key, states := s.prStates(ctx, e.Name, &a, p, yours); states != nil {
+		return s.pollDiff(e.Name, key, &a, p, states)
 	}
-	return s.poll(e, p, func(since string) ([]candidate, Listed, error) {
-		return candidates(ctx, s.AzureDevOps, e.Name, a, yours, since)
+	return s.poll(&e, p, func(since string) ([]candidate, Listed, error) {
+		return candidates(ctx, s.AzureDevOps, e.Name, &a, yours, since)
 	})
 }
 
@@ -261,7 +262,7 @@ func (s *Events) defaultRepo(ctx context.Context, a *args) *rpcError {
 
 // yoursFor is the token's owner's own open pull requests, asked once a poll (#2034), when
 // the event needs them (mine, or review.requested); else nil.
-func (s *Events) yoursFor(ctx context.Context, name string, a args) (*Yours, *rpcError) {
+func (s *Events) yoursFor(ctx context.Context, name string, a *args) (*Yours, *rpcError) {
 	if !a.mine && name != "review.requested" {
 		return nil, nil
 	}
@@ -274,7 +275,7 @@ func (s *Events) yoursFor(ctx context.Context, name string, a args) (*Yours, *rp
 
 // prStates is how an event that diffs pull requests' states reads them, with the name of
 // the time its data has; nil for an event that does not.
-func (s *Events) prStates(ctx context.Context, name string, a args, p pollParams, yours *Yours) (string, func() ([]state, error)) {
+func (s *Events) prStates(ctx context.Context, name string, a *args, p pollParams, yours *Yours) (string, func() ([]state, error)) {
 	switch name {
 	case "review.requested":
 		return "requestedAt", func() ([]state, error) { return requestedStates(yours), nil }
@@ -293,8 +294,9 @@ func (s *Events) prStates(ctx context.Context, name string, a args, p pollParams
 
 // requestedStates are the pull requests whose review the token's owner was asked for.
 func requestedStates(yours *Yours) []state {
-	var out []state
-	for _, r := range yours.Reviews {
+	out := make([]state, 0, len(yours.Reviews))
+	for k := range yours.Reviews {
+		r := &yours.Reviews[k]
 		j := r.PR.json()
 		j["author"] = r.Author
 		out = append(out, state{mr: r.PR, on: new(true), json: j})
@@ -304,11 +306,12 @@ func requestedStates(yours *Yours) []state {
 
 // blockedStates are the open pull requests and whether each is blocked; was are the ids
 // the cursor had.
-func (s *Events) blockedStates(ctx context.Context, name string, a args, yours *Yours, was []string) ([]state, error) {
+func (s *Events) blockedStates(ctx context.Context, name string, a *args, yours *Yours, was []string) ([]state, error) {
 	prs, err := s.AzureDevOps.OpenPRs(ctx, a.repo, true)
 	var out []state
-	for _, m := range prs {
-		if m.SkipsBlocked || (a.mine && !a.byMe(m.PR, yours)) || (!a.mine && !a.anyone && !m.Trusted) {
+	for k := range prs {
+		m := &prs[k]
+		if m.SkipsBlocked || (a.mine && !a.byMe(&m.PR, yours)) || (!a.mine && !a.anyone && !m.Trusted) {
 			continue
 		}
 		bs := mcpevents.Blocked(fmt.Sprintf("%s:%s:%d", name, a.repo, m.PR.Number), m.blocking(), was)
@@ -318,12 +321,13 @@ func (s *Events) blockedStates(ctx context.Context, name string, a args, yours *
 }
 
 // conflictedStates are the open pull requests and whether each is in conflict.
-func (s *Events) conflictedStates(ctx context.Context, a args, yours *Yours) ([]state, error) {
+func (s *Events) conflictedStates(ctx context.Context, a *args, yours *Yours) ([]state, error) {
 	prs, err := s.AzureDevOps.OpenPRs(ctx, a.repo, false)
 	var out []state
-	for _, m := range prs {
+	for k := range prs {
+		m := &prs[k]
 		if a.mine {
-			if a.byMe(m.PR, yours) {
+			if a.byMe(&m.PR, yours) {
 				out = append(out, state{mr: m.PR, on: m.Conflicts, json: m.PR.json()})
 			}
 		} else if a.anyone || m.Trusted {
@@ -334,10 +338,11 @@ func (s *Events) conflictedStates(ctx context.Context, a args, yours *Yours) ([]
 }
 
 // openedStates are the open pull requests and whether each is ready (not a draft).
-func (s *Events) openedStates(ctx context.Context, a args) ([]state, error) {
+func (s *Events) openedStates(ctx context.Context, a *args) ([]state, error) {
 	prs, err := s.AzureDevOps.OpenPRs(ctx, a.repo, false)
 	var out []state
-	for _, m := range prs {
+	for k := range prs {
+		m := &prs[k]
 		if !a.anyone && !m.Trusted {
 			continue
 		}
@@ -351,11 +356,12 @@ func (s *Events) openedStates(ctx context.Context, a args) ([]state, error) {
 
 // reviewedStates are pr.reviewed's (#6295): each vote on an active pull request the poll
 // wants, on while it stands, keyed by its reviewer and state.
-func (s *Events) reviewedStates(ctx context.Context, a args, yours *Yours) ([]state, error) {
+func (s *Events) reviewedStates(ctx context.Context, a *args, yours *Yours) ([]state, error) {
 	prs, err := s.AzureDevOps.OpenPRs(ctx, a.repo, false)
 	wanted := wantedPR(a, yours)
 	var out []state
-	for _, m := range prs {
+	for k := range prs {
+		m := &prs[k]
 		if !wanted(m.PR, m.Trusted) {
 			continue
 		}
@@ -370,7 +376,7 @@ func (s *Events) reviewedStates(ctx context.Context, a args, yours *Yours) ([]st
 	return out, err
 }
 
-func (s *Events) poll(e event, p pollParams, find func(since string) ([]candidate, Listed, error)) (map[string]any, *rpcError) {
+func (s *Events) poll(e *event, p pollParams, find func(since string) ([]candidate, Listed, error)) (map[string]any, *rpcError) {
 	return polls.Poll(e.Name, p, func() string { return mcpevents.TimeString(s.now().Truncate(time.Second)) },
 		func(since string) ([]candidate, mcpevents.Listed, error) {
 			found, listed, err := find(since)
@@ -392,7 +398,7 @@ type state struct {
 	extra map[string]any
 }
 
-func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() ([]state, error)) (map[string]any, *rpcError) {
+func (s *Events) pollDiff(name, key string, a *args, p pollParams, states func() ([]state, error)) (map[string]any, *rpcError) {
 	root := "pr"
 	if strings.HasPrefix(name, "issue.") {
 		root = "issue" // issue.assigned (#2034)
@@ -400,8 +406,9 @@ func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() 
 	return polls.Diff(name, key, p, func() string { return mcpevents.TimeString(s.now()) }, func() ([]mcpevents.State, error) {
 		all, err := states()
 		var out []mcpevents.State
-		for _, st := range all {
-			if !a.wantsPR(st.mr.Number) || (a.branch != "" && st.mr.Branch != a.branch) || !a.closesOne(st.mr) {
+		for k := range all {
+			st := &all[k]
+			if !a.wantsPR(st.mr.Number) || (a.branch != "" && st.mr.Branch != a.branch) || !a.closesOne(&st.mr) {
 				continue
 			}
 			id := fmt.Sprintf("%s:%s:%d", name, a.repo, st.mr.Number)
@@ -421,17 +428,17 @@ func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() 
 
 // The refs of what azuredevops's events happen to (#4728, spec 4724-event-bus, "A ref").
 func prRef(repo string, n int) wire.Ref {
-	return mcpevents.Ref("azuredevops", "pr", repo, fmt.Sprint(n))
+	return mcpevents.Ref("azuredevops", "pr", repo, strconv.Itoa(n))
 }
 func runRef(repo string, id int) wire.Ref {
-	return mcpevents.Ref("azuredevops", "run", repo, fmt.Sprint(id))
+	return mcpevents.Ref("azuredevops", "run", repo, strconv.Itoa(id))
 }
 
 // diffRef is a state's subject: its pull request (no work item state is diffed here).
 func diffRef(_ string, repo string, n int) wire.Ref { return prRef(repo, n) }
 
 // candidates finds what an event may raise at or after since.
-func candidates(ctx context.Context, f AzureDevOps, name string, a args, yours *Yours, since string) ([]candidate, Listed, error) {
+func candidates(ctx context.Context, f AzureDevOps, name string, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
 	if mcpevents.IsDeployEvent(name) {
 		list, err := deployCandidates(ctx, f, name, a)
 		return list, Listed{}, err
@@ -455,15 +462,15 @@ func candidates(ctx context.Context, f AzureDevOps, name string, a args, yours *
 // wantedPR says whether an event of a pull request is wanted. mine: the owner's own pull
 // request, active or completed or abandoned, trusted or not; else the trust filter (#728,
 // #3797). fixes narrows every one by the work items it closes.
-func wantedPR(a args, yours *Yours) func(m PR, trusted bool) bool {
+func wantedPR(a *args, yours *Yours) func(m PR, trusted bool) bool {
 	return func(m PR, trusted bool) bool {
-		return a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) && a.closesOne(m) &&
-			(a.mine && a.byMe(m, yours) || !a.mine && (a.anyone || trusted))
+		return a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) && a.closesOne(&m) &&
+			(a.mine && a.byMe(&m, yours) || !a.mine && (a.anyone || trusted))
 	}
 }
 
 // runCandidates are the builds that completed at or after since.
-func runCandidates(ctx context.Context, f AzureDevOps, a args, since string) ([]candidate, Listed, error) {
+func runCandidates(ctx context.Context, f AzureDevOps, a *args, since string) ([]candidate, Listed, error) {
 	repo := a.repo
 	builds, listed, err := f.CompletedBuilds(ctx, repo, a.pipeline, a.branch, a.run, since)
 	if err != nil {
@@ -471,7 +478,8 @@ func runCandidates(ctx context.Context, f AzureDevOps, a args, since string) ([]
 	}
 	// Its finish time in the id: a build run again (its failed jobs) is a new event.
 	var list []candidate
-	for _, b := range builds {
+	for k := range builds {
+		b := &builds[k]
 		if b.At != "" && (a.anyone || b.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("run.completed:%s:%d:%s", repo, b.ID, b.At), Time: b.At,
 				Subject: runRef(repo, b.ID), Key: b.At,
@@ -488,18 +496,19 @@ func runCandidates(ctx context.Context, f AzureDevOps, a args, since string) ([]
 }
 
 // waitingCandidates are the builds that wait for an approval.
-func waitingCandidates(ctx context.Context, f AzureDevOps, a args) ([]candidate, error) {
+func waitingCandidates(ctx context.Context, f AzureDevOps, a *args) ([]candidate, error) {
 	repo := a.repo
 	waiting, err := f.WaitingDeploys(ctx, repo, a.pipeline, a.branch)
 	if err != nil {
 		return nil, err
 	}
 	var list []candidate
-	for _, w := range waiting {
+	for k := range waiting {
+		w := &waiting[k]
 		if w.Since != "" && (a.anyone || w.Build.Trusted) {
 			list = append(list, candidate{EventID: "deploy.waiting:" + repo + ":" + w.key(), Time: w.Since,
 				Data:    func() (map[string]any, error) { return w.data(), nil },
-				Subject: runRef(repo, w.Build.ID), Key: strings.TrimPrefix(w.key(), fmt.Sprint(w.Build.ID)+":")})
+				Subject: runRef(repo, w.Build.ID), Key: strings.TrimPrefix(w.key(), strconv.Itoa(w.Build.ID)+":")})
 		}
 	}
 	return list, nil
@@ -507,20 +516,21 @@ func waitingCandidates(ctx context.Context, f AzureDevOps, a args) ([]candidate,
 
 // commentCandidates are review.comment's comments on lines, or pr.commented's on the pull
 // requests themselves (#6295), made at or after since.
-func commentCandidates(ctx context.Context, f AzureDevOps, name string, a args, yours *Yours, since string) ([]candidate, Listed, error) {
+func commentCandidates(ctx context.Context, f AzureDevOps, name string, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
 	repo := a.repo
-	read, data := f.ReviewComments, ReviewComment.data
+	read, data := f.ReviewComments, (*ReviewComment).data
 	if name == "pr.commented" {
-		read, data = f.PRComments, ReviewComment.prData
+		read, data = f.PRComments, (*ReviewComment).prData
 	}
 	comments, listed, err := read(ctx, repo, since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, c := range comments {
+	for k := range comments {
+		c := &comments[k]
 		// Trust is the commenter's; mine only narrows the pull request (#3797).
-		m := c.PR
+		m := &c.PR
 		if at := mcpevents.Normalized(c.At); at != "" && a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) &&
 			a.closesOne(m) && a.byMe(m, yours) && (a.anyone || c.Trusted) &&
 			(name != "pr.commented" || !mcpevents.ByAgent(c.Body)) {
@@ -533,7 +543,7 @@ func commentCandidates(ctx context.Context, f AzureDevOps, name string, a args, 
 }
 
 // failedCandidates are the pull requests whose checks failed at or after since.
-func failedCandidates(ctx context.Context, f AzureDevOps, a args, wanted func(PR, bool) bool, since string) ([]candidate, Listed, error) {
+func failedCandidates(ctx context.Context, f AzureDevOps, a *args, wanted func(PR, bool) bool, since string) ([]candidate, Listed, error) {
 	repo := a.repo
 	failed, listed, err := f.FailedChecks(ctx, repo, since)
 	if err != nil {
@@ -541,7 +551,8 @@ func failedCandidates(ctx context.Context, f AzureDevOps, a args, wanted func(PR
 	}
 	// The newest failed build's time is in its id: run again and failed again, it is new.
 	var list []candidate
-	for _, d := range failed {
+	for k := range failed {
+		d := &failed[k]
 		if at := mcpevents.Normalized(d.At); at != "" && wanted(d.PR, d.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("checks.failed:%s:%s:%s", repo, d.HeadSHA, at), Time: at,
 				Data:    func() (map[string]any, error) { return d.json(), nil },
@@ -552,7 +563,7 @@ func failedCandidates(ctx context.Context, f AzureDevOps, a args, wanted func(PR
 }
 
 // passedCandidates are the pull requests' builds and statuses that passed at or after since.
-func passedCandidates(ctx context.Context, f AzureDevOps, a args, wanted func(PR, bool) bool, since string) ([]candidate, Listed, error) {
+func passedCandidates(ctx context.Context, f AzureDevOps, a *args, wanted func(PR, bool) bool, since string) ([]candidate, Listed, error) {
 	repo := a.repo
 	passed, listed, err := f.PassedChecks(ctx, repo, since)
 	if err != nil {
@@ -560,7 +571,8 @@ func passedCandidates(ctx context.Context, f AzureDevOps, a args, wanted func(PR
 	}
 	// One a build or a status, at its time: a build run again that passes again is a new one.
 	var list []candidate
-	for _, d := range passed {
+	for k := range passed {
+		d := &passed[k]
 		if at := mcpevents.Normalized(d.At); at != "" && wanted(d.PR, d.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("checks.passed:%s:%s:%s:%s", repo, d.HeadSHA, d.Key, at), Time: at,
 				Data:    func() (map[string]any, error) { return d.json(), nil },
@@ -571,7 +583,7 @@ func passedCandidates(ctx context.Context, f AzureDevOps, a args, wanted func(PR
 }
 
 // closedCandidates are the pull requests merged (pr.merged) or else closed at or after since.
-func closedCandidates(ctx context.Context, f AzureDevOps, name string, a args, wanted func(PR, bool) bool, since string) ([]candidate, Listed, error) {
+func closedCandidates(ctx context.Context, f AzureDevOps, name string, a *args, wanted func(PR, bool) bool, since string) ([]candidate, Listed, error) {
 	repo := a.repo
 	merged, closed, listed, err := f.ClosedPRs(ctx, repo, since)
 	if err != nil {
@@ -579,7 +591,8 @@ func closedCandidates(ctx context.Context, f AzureDevOps, name string, a args, w
 	}
 	var list []candidate
 	if name == "pr.merged" {
-		for _, m := range merged {
+		for k := range merged {
+			m := &merged[k]
 			if at := mcpevents.Normalized(m.MergedAt); wanted(m.PR, m.Trusted) && at != "" {
 				list = append(list, candidate{EventID: fmt.Sprintf("pr.merged:%s:%d", repo, m.PR.Number), Time: at,
 					Subject: prRef(repo, m.PR.Number),
@@ -620,6 +633,8 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: fe.Message, Data: map[string]any{"retryAfterMs": fe.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check repo", fe.Message)
+	case Failed:
+		// Any other failure is an internal error, below.
 	}
 	return &rpcError{Code: -32603, Message: fe.Message}
 }

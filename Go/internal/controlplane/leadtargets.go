@@ -17,7 +17,7 @@ const leadTargetsPrefix = "v1/leadTargets/"
 // folder of the project, on any of the person's machines, reserves its targets here, so two
 // starts of one target give one lead. The scope is the person and the project, as project
 // admission's is.
-func (s *Service) projectLeadTargets(ctx context.Context, host string, request leadtargets.Request) (leadtargets.Answer, error) {
+func (s *Service) projectLeadTargets(ctx context.Context, host string, request *leadtargets.Request) (leadtargets.Answer, error) {
 	if !wire.ValidProjectID(request.Project) {
 		return leadtargets.Answer{}, fail(wire.FailureNotAllowed, "The project ID is invalid.")
 	}
@@ -51,5 +51,5 @@ func (s *Service) projectLeadTargets(ctx context.Context, host string, request l
 	}
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := leadtargets.Ledger{Store: s.cfg.Store, Key: leadTargetsPrefix + hex.EncodeToString(scope[:]) + ".json", Machines: machines}
-	return ledger.Apply(ctx, host, request)
+	return ledger.Apply(ctx, host, *request)
 }

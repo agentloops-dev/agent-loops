@@ -110,6 +110,8 @@ func (d *Daemon) secretNote(agent wire.UUID, name string, action wire.AnswerElic
 			return "They chose not to give " + name + ", and said: " + reason
 		}
 		return "They chose not to give " + name + ". Carry on without it, or say what you cannot do without it."
+	case wire.AnswerElicitationRequestActionCancel:
+		// Nothing to do for these.
 	}
 	if reason != "" {
 		return "They cancelled, gave no " + name + ", and said: " + reason

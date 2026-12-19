@@ -2,6 +2,7 @@ package policylayers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -75,7 +76,7 @@ func Validate(raw []byte) (wire.PolicyRules, error) {
 	if err := json.Unmarshal(raw, &rules); err != nil {
 		return rules, fmt.Errorf("policylayers: %w", err)
 	}
-	if err := validateRules(rules); err != nil {
+	if err := validateRules(&rules); err != nil {
 		return rules, err
 	}
 	return rules, nil
@@ -83,7 +84,7 @@ func Validate(raw []byte) (wire.PolicyRules, error) {
 
 // validateRules checks each rule of a layer, in this order: the enums, the counts, the lists
 // of names, the connector tools, the commit trailers, then the runtimes. The first error found is returned.
-func validateRules(r wire.PolicyRules) error {
+func validateRules(r *wire.PolicyRules) error {
 	if err := validateEnums(r); err != nil {
 		return err
 	}
@@ -106,20 +107,20 @@ func validateRules(r wire.PolicyRules) error {
 // ValidateSessionEnvironments checks the same names in every policy layer.
 func ValidateSessionEnvironments(environments []wire.MachineEnvironment) error {
 	if len(environments) > 4 {
-		return fmt.Errorf("choose at most four session environments")
+		return errors.New("choose at most four session environments")
 	}
 	for _, environment := range environments {
 		switch environment {
 		case wire.MachineEnvironmentDevelopment, wire.MachineEnvironmentTest,
 			wire.MachineEnvironmentStaging, wire.MachineEnvironmentProduction:
 		default:
-			return fmt.Errorf("choose development, test, staging or production for session environments")
+			return errors.New("choose development, test, staging or production for session environments")
 		}
 	}
 	return nil
 }
 
-func validateEnums(r wire.PolicyRules) error {
+func validateEnums(r *wire.PolicyRules) error {
 	if err := ValidateSessionEnvironments(r.SessionEnvironments); err != nil {
 		return err
 	}
@@ -135,7 +136,7 @@ func validateEnums(r wire.PolicyRules) error {
 }
 
 // validateCounts checks that each budget, helper, workflow and notice limit is in its range.
-func validateCounts(r wire.PolicyRules) error {
+func validateCounts(r *wire.PolicyRules) error {
 	if r.Budgets != nil {
 		if err := atLeastOne("budgets.perAgentTokens", r.Budgets.PerAgentTokens); err != nil {
 			return err
@@ -166,7 +167,7 @@ func validateCounts(r wire.PolicyRules) error {
 }
 
 // validateNames checks that the marketplace and environment lists have no empty name.
-func validateNames(r wire.PolicyRules) error {
+func validateNames(r *wire.PolicyRules) error {
 	if r.Marketplaces != nil {
 		if err := noEmptyName("marketplaces.allowed", r.Marketplaces.Allowed); err != nil {
 			return err
@@ -184,7 +185,7 @@ func validateNames(r wire.PolicyRules) error {
 func validateRuntimes(runtimes map[string]wire.PolicyRuntimeRule) error {
 	for id, rule := range runtimes {
 		if id == "" {
-			return fmt.Errorf("policylayers: runtimes has an empty name")
+			return errors.New("policylayers: runtimes has an empty name")
 		}
 		if err := noEmptyName("runtimes."+id+".models", rule.Models); err != nil {
 			return err

@@ -43,7 +43,7 @@ func (d *Daemon) setEpicEstimate(ctx context.Context, c *Client, r wire.LineageS
 	d.costChangedLocked()
 	d.workMu.Unlock()
 
-	d.raiseAs(wire.EventDraft{
+	d.raiseAs(&wire.EventDraft{
 		Name: epicEstimateChanged, At: kept.At, Scope: macScope(),
 		Details: map[string]string{"ref": epic.Ref}, Sentence: "Set the estimate for " + issueWords(epic.Ref) + ".",
 	}, c.actor())

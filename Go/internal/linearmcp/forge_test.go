@@ -100,7 +100,7 @@ func TestForgeSearchListsManyTeamsInOneQuery(t *testing.T) {
 	if b := p.Items[1]; b.State != "closed" || b.Author != "GitHub" || b.Assignees == nil {
 		t.Fatalf("second: %+v", b)
 	}
-	if open := SearchFilterOf([]string{"ENG"}, SearchFilter{}); open["state"] == nil {
+	if open := SearchFilterOf([]string{"ENG"}, &SearchFilter{}); open["state"] == nil {
 		t.Fatalf("open has no state: %v", open)
 	}
 }
@@ -201,7 +201,7 @@ func TestForgeItemPageLinksAndEvents(t *testing.T) {
 
 // #6349: a changed-since list is a filter on updatedAt.
 func TestSearchFilterOfUpdatedSince(t *testing.T) {
-	f := SearchFilterOf([]string{"ENG"}, SearchFilter{State: "all", UpdatedSince: "2026-11-19T10:00:00Z"})
+	f := SearchFilterOf([]string{"ENG"}, &SearchFilter{State: "all", UpdatedSince: "2026-11-19T10:00:00Z"})
 	if !reflect.DeepEqual(f["updatedAt"], map[string]any{"gte": "2026-11-19T10:00:00Z"}) || f["state"] != nil {
 		t.Fatalf("filter: %v", f)
 	}
@@ -212,7 +212,7 @@ func TestForgePriorityExtremes(t *testing.T) {
 		native      int
 		level, name string
 	}{{1, "urgent", "Urgent"}, {4, "low", "Low"}, {0, "", "No priority"}} {
-		item := (forgeNode{Priority: test.native}).item()
+		item := (&forgeNode{Priority: test.native}).item()
 		if item.Priority != test.level || item.PriorityName != test.name {
 			t.Errorf("native %d: got %q (%q)", test.native, item.Priority, item.PriorityName)
 		}

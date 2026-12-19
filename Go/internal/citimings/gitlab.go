@@ -38,7 +38,7 @@ type GitLabPipeline struct {
 var mergeRequestRef = regexp.MustCompile(`^refs/merge-requests/(\d+)/`)
 
 // Finished says a pipeline status is one that is done.
-func (p GitLabPipeline) Finished() bool {
+func (p *GitLabPipeline) Finished() bool {
 	switch p.Status {
 	case "success", "failed", "canceled", "skipped":
 		return true
@@ -77,7 +77,7 @@ func gitLabConclusion(status string) string {
 // FromGitLab is each attempt of p, from its jobs answer (every page joined into one array): ref
 // is its ci-run ref; onDefault and onTag say what its ref is. A job that never ran has no time
 // of its own and is made, started and ended when its pipeline was made.
-func FromGitLab(p GitLabPipeline, jobsRaw []byte, ref string, onDefault, onTag bool) ([]Run, error) {
+func FromGitLab(p *GitLabPipeline, jobsRaw []byte, ref string, onDefault, onTag bool) ([]Run, error) {
 	made, err := time.Parse(time.RFC3339, p.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("pipeline %d: no made time", p.ID)
@@ -89,17 +89,18 @@ func FromGitLab(p GitLabPipeline, jobsRaw []byte, ref string, onDefault, onTag b
 	// The oldest try of a name first: GitLab numbers its jobs as it makes them.
 	sort.SliceStable(jobs, func(a, b int) bool { return jobs[a].ID < jobs[b].ID })
 	since := sinceMade(made, parseRFC3339)
-	attempts := newAttempts(gitLabBase(p, jobs, ref, onDefault, onTag, made))
+	base := gitLabBase(p, jobs, ref, onDefault, onTag, made)
+	attempts := newAttempts(&base)
 	tries := map[string]int{}
 	firstMade := map[int]float64{}
 	for _, j := range jobs {
 		tries[j.Name]++
 		n := tries[j.Name]
-		job, ran := gitLabJobOf(j, since)
+		job, ran := gitLabJobOf(&j, since)
 		if f, ok := firstMade[n]; ran && (!ok || job.Made < f) {
 			firstMade[n] = job.Made
 		}
-		attempts.addJob(n, job)
+		attempts.addJob(n, &job)
 	}
 	last := 1
 	for n := range attempts.byN {
@@ -113,7 +114,7 @@ func FromGitLab(p GitLabPipeline, jobsRaw []byte, ref string, onDefault, onTag b
 }
 
 // gitLabBase is what each attempt of p has in common; a job of a tag makes it a tag's.
-func gitLabBase(p GitLabPipeline, jobs []gitLabJob, ref string, onDefault, onTag bool, made time.Time) Run {
+func gitLabBase(p *GitLabPipeline, jobs []gitLabJob, ref string, onDefault, onTag bool, made time.Time) Run {
 	base := Run{Ref: ref, ID: p.ID, Workflow: p.Name, Event: p.Source, Branch: p.Ref, HeadSHA: p.SHA, Default: onDefault,
 		URL: p.WebURL, Made: made.Unix()}
 	if base.Workflow == "" {
@@ -130,7 +131,7 @@ func gitLabBase(p GitLabPipeline, jobs []gitLabJob, ref string, onDefault, onTag
 }
 
 // gitLabJobOf is a job of the jobs answer; ran says a runner started it.
-func gitLabJobOf(j gitLabJob, since sinceFn) (Job, bool) {
+func gitLabJobOf(j *gitLabJob, since sinceFn) (Job, bool) {
 	job := Job{Name: j.Name, Conclusion: gitLabConclusion(j.Status)}
 	if j.Runner != nil {
 		job.Runner = j.Runner.Description
@@ -162,7 +163,7 @@ func gitLabJobOf(j gitLabJob, since sinceFn) (Job, bool) {
 
 // finishGitLabAttempt gives an attempt its start, its end and its conclusion: the last the
 // pipeline's, an earlier one its jobs'.
-func finishGitLabAttempt(r *Run, firstMade float64, last bool, p GitLabPipeline, since sinceFn) {
+func finishGitLabAttempt(r *Run, firstMade float64, last bool, p *GitLabPipeline, since sinceFn) {
 	s := summarize(r.Jobs, "failure")
 	r.Started = firstMade
 	if r.Ended = s.ended; r.Ended == 0 {

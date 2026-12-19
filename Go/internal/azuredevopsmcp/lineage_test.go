@@ -3,6 +3,7 @@ package azuredevopsmcp
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestLineageAsks(t *testing.T) {
 			pull(3, "b", alex, obj{"status": "abandoned"}), pull(4, "c", alex, nil)}
 		for i := range 130 {
 			sha := fmt.Sprintf("%040x", 200-i)
-			f.commits = append(f.commits, obj{"commitId": sha, "comment": "Commit " + fmt.Sprint(i), "committer": obj{"date": "2026-11-07T13:17:47Z"}})
+			f.commits = append(f.commits, obj{"commitId": sha, "comment": "Commit " + strconv.Itoa(i), "committer": obj{"date": "2026-11-07T13:17:47Z"}})
 		}
 		f.commits[0]["comment"] = "Merged PR 2: Add a"
 		f.commits[1]["comment"] = "Fix b"

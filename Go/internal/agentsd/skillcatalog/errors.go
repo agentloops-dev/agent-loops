@@ -42,7 +42,7 @@ func Failed(why string) *Error {
 
 // Sentence is a refusal in a sentence, for the log and for a client that shows only the
 // message (CatalogWords).
-func Sentence(e wire.CatalogError) string {
+func Sentence(e wire.CatalogError) string { //nolint:gocritic // hugeParam: exported, and agentsd passes a value
 	switch {
 	case e.Unreachable != nil:
 		return "Can't reach " + e.Unreachable.Host + "."

@@ -1,6 +1,7 @@
 package linearmcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -51,7 +52,7 @@ func TestTheViewListsOpenIssues(t *testing.T) {
 	if list[1].Priority != "" || list[1].Assignee != "alex" || list[1].AssigneeID != "u1" || list[1].Creator.ID != "u1" {
 		t.Fatalf("no priority is none: %+v", list[1])
 	}
-	if issueSection(list[1].Issue, viewer, nil) != sectionNeedsYou || issueSection(list[0].Issue, viewer, nil) != sectionTeam {
+	if issueSection(&list[1].Issue, viewer, nil) != sectionNeedsYou || issueSection(&list[0].Issue, viewer, nil) != sectionTeam {
 		t.Fatal("ENG-5 is assigned to the viewer; ENG-7 is by sam, a member")
 	}
 }
@@ -86,7 +87,7 @@ func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(ours) != string(theirs) {
+		if !bytes.Equal(ours, theirs) {
 			t.Errorf("pages/%s is not the github server's: copy it again", name)
 		}
 	}

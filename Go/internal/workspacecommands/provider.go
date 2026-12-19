@@ -71,7 +71,7 @@ type Workspace struct {
 }
 
 // SSH is how to reach it, or nil when its line has a value nothing filled in.
-func (w Workspace) SSH() *string {
+func (w *Workspace) SSH() *string {
 	if w.Commands.SSH == nil {
 		return nil
 	}
@@ -84,7 +84,7 @@ func (w Workspace) SSH() *string {
 
 // Addresses are its public addresses, IPv4 then IPv6, as its listing gave them (#7466):
 // the ip and ip6 values.
-func (w Workspace) Addresses() []any {
+func (w *Workspace) Addresses() []any {
 	var out []any
 	for _, key := range []string{"ip", "ip6"} {
 		if v := strings.TrimSpace(w.Values[key]); v != "" {
@@ -96,7 +96,7 @@ func (w Workspace) Addresses() []any {
 
 // Price is the workspace's structured list price (#5525), or nil when its listing gave no
 // amount, or one that is not a positive number.
-func (w Workspace) Price() map[string]any {
+func (w *Workspace) Price() map[string]any {
 	p := w.Commands.Price
 	if p == nil {
 		return nil
@@ -109,7 +109,7 @@ func (w Workspace) Price() map[string]any {
 }
 
 // JSON is the workspace as the contract gives it.
-func (w Workspace) JSON() map[string]any {
+func (w *Workspace) JSON() map[string]any {
 	o := map[string]any{"id": w.ID, "name": w.Name, "state": string(w.State), "tunnel": w.Commands.Tunnel}
 	if ssh := w.SSH(); ssh != nil {
 		o["ssh"] = *ssh
@@ -191,7 +191,7 @@ func (p *Provider) setLeft(id string, s State, ok bool) {
 // List is every workspace.
 func (p *Provider) List() ([]Workspace, error) {
 	if p.Config.Listing != nil {
-		return p.listed(*p.Config.Listing)
+		return p.listed(p.Config.Listing)
 	}
 	entries := p.Config.Workspaces
 	if len(entries) > ListLimit {
@@ -199,11 +199,11 @@ func (p *Provider) List() ([]Workspace, error) {
 	}
 	found := make([]Workspace, len(entries))
 	var wg sync.WaitGroup
-	for i, entry := range entries {
+	for i := range entries {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			found[i] = p.written(entry)
+			found[i] = p.written(&entries[i])
 		}()
 	}
 	wg.Wait()
@@ -211,7 +211,7 @@ func (p *Provider) List() ([]Workspace, error) {
 }
 
 // written is a workspace written out, with its state from its status command if it has one.
-func (p *Provider) written(entry Entry) Workspace {
+func (p *Provider) written(entry *Entry) Workspace {
 	values := map[string]string{"id": entry.ID, "name": entry.Name}
 	state, ok := p.leftState(entry.ID)
 	if !ok {
@@ -228,7 +228,7 @@ func (p *Provider) written(entry Entry) Workspace {
 	return Workspace{ID: entry.ID, Name: entry.Name, State: state, Values: values, Commands: entry.Commands}
 }
 
-func (p *Provider) listed(listing Listing) ([]Workspace, error) {
+func (p *Provider) listed(listing *Listing) ([]Workspace, error) {
 	outcome, read, err := p.runListing(listing)
 	if err != nil {
 		return nil, err
@@ -256,13 +256,13 @@ func (p *Provider) listed(listing Listing) ([]Workspace, error) {
 
 // runListing runs a listing's request or command, and gives its outcome and the
 // function that reads the output into a value.
-func (p *Provider) runListing(listing Listing) (Outcome, func([]byte) (any, error), error) {
+func (p *Provider) runListing(listing *Listing) (Outcome, func([]byte) (any, error), error) {
 	return p.runListingWithValues(listing, nil)
 }
 
-func (p *Provider) runListingWithValues(listing Listing, values map[string]string) (Outcome, func([]byte) (any, error), error) {
+func (p *Provider) runListingWithValues(listing *Listing, values map[string]string) (Outcome, func([]byte) (any, error), error) {
 	if listing.Request != nil {
-		answer, err := p.call(*listing.Request, values, p.Timing.Quick, "listing workspaces")
+		answer, err := p.call(listing.Request, values, p.Timing.Quick, "listing workspaces")
 		if err != nil {
 			return Outcome{}, nil, err
 		}
@@ -270,7 +270,7 @@ func (p *Provider) runListingWithValues(listing Listing, values map[string]strin
 	}
 	outcome := p.Run(listing.Command, p.Timing.Quick)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return Outcome{}, nil, Failure{Reason: reason(outcome, listing.Command, "listing workspaces", p.Timing.Quick), Again: outcome.TimedOut}
+		return Outcome{}, nil, Failure{Reason: reason(&outcome, listing.Command, "listing workspaces", p.Timing.Quick), Again: outcome.TimedOut}
 	}
 	return outcome, decode, nil
 }
@@ -296,7 +296,7 @@ func columnRows(text string, columns []string) []map[string]string {
 
 // jsonRows reads the array at the listing's items path into rows, a value for each of
 // its json fields.
-func jsonRows(listing Listing, output []byte, read func([]byte) (any, error)) ([]map[string]string, error) {
+func jsonRows(listing *Listing, output []byte, read func([]byte) (any, error)) ([]map[string]string, error) {
 	value, err := read(output)
 	found := PathValue(listing.Shape.Items, value)
 	array, ok := found.([]any)
@@ -325,7 +325,7 @@ func jsonRow(shape Shape, item any) map[string]string {
 }
 
 // notAnArray is the failure when a listing's output has no array at its items path.
-func notAnArray(listing Listing) Failure {
+func notAnArray(listing *Listing) Failure {
 	at := listing.Shape.Items
 	if at == "" {
 		at = "its top"
@@ -343,7 +343,7 @@ func notAnArray(listing Listing) Failure {
 
 // listedWorkspace is the workspace a row names, with the listing's defaults under the
 // row's values; false when the row has no id.
-func (p *Provider) listedWorkspace(listing Listing, row map[string]string) (Workspace, bool) {
+func (p *Provider) listedWorkspace(listing *Listing, row map[string]string) (Workspace, bool) {
 	id, ok := row["id"]
 	if !ok {
 		return Workspace{}, false
@@ -401,8 +401,8 @@ func splitColumns(line string, maxSplits int) []string {
 
 func (p *Provider) find(id string) (Workspace, error) {
 	if p.Config.Listing == nil {
-		for _, entry := range p.Config.Workspaces {
-			if entry.ID == id {
+		for i := range p.Config.Workspaces {
+			if entry := &p.Config.Workspaces[i]; entry.ID == id {
 				return p.written(entry), nil
 			}
 		}
@@ -411,16 +411,16 @@ func (p *Provider) find(id string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
-	for _, w := range all {
-		if w.ID == id {
-			return w, nil
+	for i := range all {
+		if all[i].ID == id {
+			return all[i], nil
 		}
 	}
 	return Workspace{}, Failure{Reason: "There is no workspace " + id + "."}
 }
 
 // canAsk is whether anything but our own memory can say how the workspace stands.
-func (p *Provider) canAsk(w Workspace) bool {
+func (p *Provider) canAsk(w *Workspace) bool {
 	return p.Config.Listing != nil || w.Commands.Status != ""
 }
 
@@ -450,7 +450,7 @@ func (p *Provider) act(start bool, id string) (Workspace, error) {
 	if err := p.do(template, request, workspace.Values, action+" "+workspace.Name, doing+" "+workspace.Name); err != nil {
 		return Workspace{}, err
 	}
-	if !p.canAsk(workspace) {
+	if !p.canAsk(&workspace) {
 		p.setLeft(id, target, true)
 		workspace.State = target
 		return workspace, nil
@@ -507,13 +507,13 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	for _, w := range all {
-		if w.Name == name || w.ID == name {
+	for i := range all {
+		if all[i].Name == name || all[i].ID == name {
 			return Workspace{}, nil, Failure{Reason: "There is already a workspace called " + name + "."}
 		}
 	}
 	values := map[string]string{"name": name, "firstBoot": firstBoot, "rootBoot": rootBoot}
-	removeRootBoot, err := putRootBootFile(making, values)
+	removeRootBoot, err := putRootBootFile(&making, values)
 	if err != nil {
 		return Workspace{}, nil, err
 	}
@@ -559,9 +559,9 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 func (p *Provider) findCreatedWorkspace(name, createdID string, said []string) (Workspace, []string, error) {
 	all, err := p.List()
 	if createdID != "" {
-		for _, w := range all {
-			if w.ID == createdID {
-				return w, said, nil
+		for i := range all {
+			if all[i].ID == createdID {
+				return all[i], said, nil
 			}
 		}
 		// The create response is authoritative even before the list contains the Droplet.
@@ -575,9 +575,9 @@ func (p *Provider) findCreatedWorkspace(name, createdID string, said []string) (
 		}
 		return Workspace{}, said, Failure{Reason: err.Error(), CreateAccepted: true}
 	}
-	for _, w := range all {
-		if w.Name == name || w.ID == name {
-			return w, said, nil
+	for i := range all {
+		if all[i].Name == name || all[i].ID == name {
+			return all[i], said, nil
 		}
 	}
 	return Workspace{}, said, Failure{Reason: name + " was made, but the list doesn't show it yet.", Again: true, CreateAccepted: true}
@@ -700,18 +700,18 @@ func (p *Provider) do(template string, request *Request, values map[string]strin
 func (p *Provider) doResult(template string, request *Request, values map[string]string, what, doing string) ([]byte, error) {
 	if request != nil {
 		p.log(fmt.Sprintf("workspace-commands: %s: %s", what, request.Said()))
-		return p.call(*request, values, p.Timing.Long, doing)
+		return p.call(request, values, p.Timing.Long, doing)
 	}
 	p.log(fmt.Sprintf("workspace-commands: %s: %s", what, template))
 	outcome := p.Run(Fill(template, values, true), p.Timing.Long)
 	if outcome.Status != 0 || outcome.TimedOut {
-		return nil, Failure{Reason: reason(outcome, template, doing, p.Timing.Long), Again: outcome.TimedOut}
+		return nil, Failure{Reason: reason(&outcome, template, doing, p.Timing.Long), Again: outcome.TimedOut}
 	}
 	return nil, nil
 }
 
 // reason is why a command failed: its own last lines, or that its CLI isn't there.
-func reason(outcome Outcome, line, doing string, deadline time.Duration) string {
+func reason(outcome *Outcome, line, doing string, deadline time.Duration) string {
 	if outcome.TimedOut {
 		return strings.ToUpper(doing[:1]) + doing[1:] + " took longer than " + words(deadline) + "."
 	}
@@ -770,7 +770,7 @@ func putChoices(values map[string]string, chosen map[string]any) {
 		case int:
 			values[key] = strconv.Itoa(v)
 		case bool:
-			values[key] = fmt.Sprint(v)
+			values[key] = strconv.FormatBool(v)
 		}
 	}
 }

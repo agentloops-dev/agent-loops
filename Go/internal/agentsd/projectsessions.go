@@ -140,7 +140,7 @@ func (d *Daemon) checkSessionsInProject() {
 		d.handlers[method] = func(ctx context.Context, c *Client, raw json.RawMessage) (any, error) {
 			var ask sessionAsk
 			if len(raw) > 0 && json.Unmarshal(raw, &ask) == nil {
-				if err := d.sessionInProject(kind, ask); err != nil {
+				if err := d.sessionInProject(kind, &ask); err != nil {
 					return nil, err
 				}
 			}
@@ -150,7 +150,7 @@ func (d *Daemon) checkSessionsInProject() {
 }
 
 // sessionInProject checks that the session a call names is in the project it names.
-func (d *Daemon) sessionInProject(kind sessionKind, ask sessionAsk) error {
+func (d *Daemon) sessionInProject(kind sessionKind, ask *sessionAsk) error {
 	id, err := askedProject(ask.Project)
 	if err != nil || id == "" {
 		return err
@@ -174,7 +174,9 @@ func (d *Daemon) sessionInProject(kind sessionKind, ask sessionAsk) error {
 			return folderInProject(ask.Project, store.FolderPath(ask.Cwd), "That folder")
 		}
 	case sessionPermission:
-		for _, p := range d.pendingPermissions() {
+		list := d.pendingPermissions()
+		for i := range list {
+			p := &list[i]
 			if p.ID == ask.PermissionID {
 				return d.agentInProject(ask.Project, p.AgentID)
 			}

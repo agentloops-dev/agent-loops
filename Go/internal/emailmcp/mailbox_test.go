@@ -59,8 +59,8 @@ func TestListSearchReadMarkAndMove(t *testing.T) {
 
 	checkInboxAndArchive(ctx, t, m)
 	code := checkListAndSearch(ctx, t, m)
-	checkReadAndMark(ctx, t, m, code)
-	checkMove(ctx, t, m, code)
+	checkReadAndMark(ctx, t, m, &code)
+	checkMove(ctx, t, m, &code)
 }
 
 // checkInboxAndArchive checks the fake's two folders, with two unread mail in INBOX.
@@ -98,18 +98,18 @@ func checkListAndSearch(ctx context.Context, t *testing.T, m *Mailbox) Summary {
 		t.Fatalf("limit 1: %+v", one)
 	}
 
-	found, err := m.Search(ctx, "INBOX", Query{From: "gitlab.com"}, 0)
+	found, err := m.Search(ctx, "INBOX", &Query{From: "gitlab.com"}, 0)
 	if err != nil || len(found) != 1 || found[0].ID != code.ID {
 		t.Fatalf("search from: %+v %v", found, err)
 	}
-	if found, _ := m.Search(ctx, "INBOX", Query{Text: "482913"}, 0); len(found) != 1 {
+	if found, _ := m.Search(ctx, "INBOX", &Query{Text: "482913"}, 0); len(found) != 1 {
 		t.Fatalf("search text: %+v", found)
 	}
 	return code
 }
 
 // checkReadAndMark reads code, which leaves it unread, then marks it read and unread.
-func checkReadAndMark(ctx context.Context, t *testing.T, m *Mailbox, code Summary) {
+func checkReadAndMark(ctx context.Context, t *testing.T, m *Mailbox, code *Summary) {
 	t.Helper()
 	msg, err := m.Read(ctx, code.ID)
 	if err != nil {
@@ -137,7 +137,7 @@ func checkReadAndMark(ctx context.Context, t *testing.T, m *Mailbox, code Summar
 }
 
 // checkMove moves code to Archive, where it has a new id, and fails on a folder that is not.
-func checkMove(ctx context.Context, t *testing.T, m *Mailbox, code Summary) {
+func checkMove(ctx context.Context, t *testing.T, m *Mailbox, code *Summary) {
 	t.Helper()
 	moved, err := m.Move(ctx, code.ID, "Archive")
 	if err != nil {
@@ -305,14 +305,14 @@ func fetchOnlyTheNewest(t *testing.T, caps imap.CapSet) {
 	}
 
 	// Only the oldest matches: the windows go on down to it.
-	found, err := m.Search(ctx, "INBOX", Query{Subject: "Message 1"}, 5)
+	found, err := m.Search(ctx, "INBOX", &Query{Subject: "Message 1"}, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found) != 5 || found[0].Subject != "Message 199" {
 		t.Fatalf("search: %+v", found)
 	}
-	found, err = m.Search(ctx, "INBOX", Query{Subject: "Message 2"}, 100)
+	found, err = m.Search(ctx, "INBOX", &Query{Subject: "Message 2"}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,14 +22,14 @@ func scimGroup(g *records.Group, provider string) bool {
 	return g != nil && !g.IsRemoved() && g.Source != nil && g.Source.SCIM == provider
 }
 
-func (d scimDirectory) groupOf(g records.Group) scim.Group {
+func (d scimDirectory) groupOf(g *records.Group) scim.Group {
 	out := groupValuesOf(g)
 	d.nameMembers(&out)
 	return out
 }
 
 // groupValuesOf is a group with its members' values and not their names.
-func groupValuesOf(g records.Group) scim.Group {
+func groupValuesOf(g *records.Group) scim.Group {
 	out := scim.Group{ID: g.ID, ExternalID: g.Source.ExternalID, DisplayName: g.Source.DisplayName}
 	for _, m := range g.Members {
 		out.Members = append(out.Members, scim.Member{Value: m})
@@ -45,8 +45,10 @@ func (d scimDirectory) nameMembers(g *scim.Group) {
 
 func (d scimDirectory) Groups(ctx context.Context, provider string, keep func(scim.Group) bool) ([]scim.Group, error) {
 	var out []scim.Group
-	for _, g := range d.s.records.Groups() {
-		if !scimGroup(&g, provider) {
+	groups := d.s.records.Groups()
+	for i := range groups {
+		g := &groups[i]
+		if !scimGroup(g, provider) {
 			continue
 		}
 		// Named only once kept: a sync asks for one group by its name (#2430).
@@ -64,12 +66,12 @@ func (d scimDirectory) Group(ctx context.Context, provider, id string) (*scim.Gr
 	if !scimGroup(g, provider) {
 		return nil, nil
 	}
-	out := d.groupOf(*g)
+	out := d.groupOf(g)
 	return &out, nil
 }
 
 // members checks that each member is a user of the provider (FR-019).
-func (d scimDirectory) members(provider string, g scim.Group) ([]string, error) {
+func (d scimDirectory) members(provider string, g *scim.Group) ([]string, error) {
 	out := make([]string, 0, len(g.Members))
 	for _, m := range g.Members {
 		if !scimPerson(d.s.records.Person(m.Value), provider) {
@@ -82,19 +84,21 @@ func (d scimDirectory) members(provider string, g scim.Group) ([]string, error) 
 
 // sameName refuses a second group of the provider with one displayName.
 func (d scimDirectory) sameName(provider, id, name string) error {
-	for _, g := range d.s.records.Groups() {
-		if g.ID != id && scimGroup(&g, provider) && strings.EqualFold(g.Source.DisplayName, name) {
+	groups := d.s.records.Groups()
+	for i := range groups {
+		g := &groups[i]
+		if g.ID != id && scimGroup(g, provider) && strings.EqualFold(g.Source.DisplayName, name) {
 			return scim.Uniqueness("Another group has the displayName %q.", name)
 		}
 	}
 	return nil
 }
 
-func (d scimDirectory) CreateGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) {
+func (d scimDirectory) CreateGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	if err := d.sameName(c.Provider, "", g.DisplayName); err != nil {
 		return nil, err
 	}
-	members, err := d.members(c.Provider, g)
+	members, err := d.members(c.Provider, &g)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +120,7 @@ func (d scimDirectory) CreateGroup(ctx context.Context, c scim.Caller, g scim.Gr
 	}
 	d.s.auditAs(d.s.scimActor(c), "scim/group/create", g.DisplayName+", "+strconv.Itoa(len(members))+" members")
 	d.s.groupsChanged(id, false)
-	out := d.groupOf(*kept)
+	out := d.groupOf(kept)
 	return &out, nil
 }
 
@@ -128,11 +132,11 @@ func groupNameOf(displayName string) string {
 	return displayName
 }
 
-func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) {
+func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.Group) (*scim.Group, error) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	if err := d.sameName(c.Provider, g.ID, g.DisplayName); err != nil {
 		return nil, err
 	}
-	members, err := d.members(c.Provider, g)
+	members, err := d.members(c.Provider, &g)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +150,7 @@ func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.G
 		next := *current
 		next.Name, next.Members = groupNameOf(g.DisplayName), members
 		next.Source = &records.GroupSource{SCIM: c.Provider, ExternalID: g.ExternalID, DisplayName: g.DisplayName}
-		if sameGroup(before, next) {
+		if sameGroup(&before, &next) {
 			unchanged = true
 			return nil, nil
 		}
@@ -160,7 +164,7 @@ func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.G
 	}
 	if unchanged {
 		// A sync sends every group again, mostly as it was: nothing is kept or told (#2424).
-		out := d.groupOf(*kept)
+		out := d.groupOf(kept)
 		return &out, nil
 	}
 	added, removed := memberChanges(before.Members, members)
@@ -173,12 +177,12 @@ func (d scimDirectory) ReplaceGroup(ctx context.Context, c scim.Caller, g scim.G
 		d.s.rolesFromGroups(ctx, c.Provider)
 	}
 	d.s.groupsChanged(g.ID, false)
-	out := d.groupOf(*kept)
+	out := d.groupOf(kept)
 	return &out, nil
 }
 
 // sameGroup says a SCIM write leaves a group as it was: its name, its members and its source.
-func sameGroup(before, after records.Group) bool {
+func sameGroup(before, after *records.Group) bool {
 	added, removed := memberChanges(before.Members, after.Members)
 	return added == 0 && removed == 0 && len(before.Members) == len(after.Members) && before.Name == after.Name &&
 		before.Source != nil && after.Source != nil && *before.Source == *after.Source
@@ -251,7 +255,9 @@ func (s *Service) groupShares(id string) []string {
 			out = append(out, provider)
 		}
 	}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsBot() && p.Group == id {
 			out = append(out, "the bot "+p.Name)
 		}
@@ -268,7 +274,7 @@ func (s *Service) rolesFromGroups(ctx context.Context, provider string) {
 		kept = nil
 		givers := s.adminGivers()
 		next := map[string]records.Person{}
-		for id, p := range all {
+		for id, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if p.IsRemoved() || p.IsBot() {
 				continue
 			}
@@ -280,7 +286,7 @@ func (s *Service) rolesFromGroups(ctx context.Context, provider string) {
 		}
 		kept = keepLastAdmins(all, next)
 		out := make([]records.Person, 0, len(next))
-		for _, p := range next {
+		for _, p := range next { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			out = append(out, p)
 		}
 		return out, nil
@@ -298,7 +304,9 @@ func (s *Service) rolesFromGroups(ctx context.Context, provider string) {
 // adminGivers is, for each person, the provider's groups they are in that give the admin role.
 func (s *Service) adminGivers() map[string][]string {
 	givers := map[string][]string{}
-	for _, g := range s.records.Groups() {
+	groups := s.records.Groups()
+	for i := range groups {
+		g := &groups[i]
 		if g.Role == records.RoleAdmin && g.Source != nil {
 			for _, m := range g.Members {
 				givers[m] = append(givers[m], g.ID)
@@ -310,7 +318,7 @@ func (s *Service) adminGivers() map[string][]string {
 
 // roleFromGivers is p with the role the groups in from (sorted) give, and whether it changed:
 // admin while in one, and back to the role set by hand, or member, when in none.
-func roleFromGivers(p records.Person, from []string) (records.Person, bool) {
+func roleFromGivers(p records.Person, from []string) (records.Person, bool) { //nolint:gocritic // hugeParam: it changes its own copy
 	switch {
 	case len(from) > 0:
 		if len(p.RoleFrom) == 0 {
@@ -336,10 +344,10 @@ func roleFromGivers(p records.Person, from []string) (records.Person, bool) {
 // changes would leave no admin, and is the names of the admins kept.
 func keepLastAdmins(all, next map[string]records.Person) []string {
 	after := map[string]records.Person{}
-	for id, p := range all {
+	for id, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		after[id] = p
 	}
-	for id, p := range next {
+	for id, p := range next { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		after[id] = p
 	}
 	if admins(after) != 0 {
@@ -347,7 +355,7 @@ func keepLastAdmins(all, next map[string]records.Person) []string {
 	}
 	// The last admins stay admins, still set by the groups they left.
 	var kept []string
-	for id, p := range next {
+	for id, p := range next { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		was := all[id]
 		if was.IsAdmin() && !p.IsAdmin() {
 			delete(next, id)
@@ -404,5 +412,5 @@ func (m *Methods) setGroupRole(ctx context.Context, r wire.GroupRoleSet, from Ca
 	m.s.auditAs(m.s.actorFor(from.Client), "groups/setRole", kept.Name+": "+what)
 	m.s.rolesFromGroups(ctx, provider)
 	m.s.groupsChanged(kept.ID, false)
-	return groupOnWire(*kept), nil
+	return groupOnWire(kept), nil
 }

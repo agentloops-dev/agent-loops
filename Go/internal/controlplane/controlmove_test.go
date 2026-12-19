@@ -303,16 +303,16 @@ func TestControlMovesAreBounded(t *testing.T) {
 	st := &movesStore{Store: store.NewMemory()}
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	ctx := context.Background()
-	must(t, p.s.putMove(ctx, wire.ControlMove{ID: "0000000000001-aa", Phase: wire.ControlMovePhaseDone, UpdatedAt: dateOf(time.Now())}))
+	must(t, p.s.putMove(ctx, &wire.ControlMove{ID: "0000000000001-aa", Phase: wire.ControlMovePhaseDone, UpdatedAt: dateOf(time.Now())}))
 	if keys, err := p.store.List(ctx, movesPrefix); err != nil || len(keys) != 0 {
 		t.Fatal("a move that started 90 days ago is kept", keys, err)
 	}
 	for i := range 22 {
-		must(t, p.s.putMove(ctx, wire.ControlMove{ID: newMoveID(), Phase: wire.ControlMovePhaseDone, UpdatedAt: dateOf(time.Now()), By: itoa(i)}))
+		must(t, p.s.putMove(ctx, &wire.ControlMove{ID: newMoveID(), Phase: wire.ControlMovePhaseDone, UpdatedAt: dateOf(time.Now()), By: itoa(i)}))
 		time.Sleep(2 * time.Millisecond)
 	}
 	stuck := wire.ControlMove{ID: newMoveID(), Phase: wire.ControlMovePhaseCopying, UpdatedAt: dateOf(time.Now())}
-	must(t, p.s.putMove(ctx, stuck))
+	must(t, p.s.putMove(ctx, &stuck))
 	keys, err := p.store.List(ctx, movesPrefix)
 	must(t, err)
 	if len(keys) != movesKept {

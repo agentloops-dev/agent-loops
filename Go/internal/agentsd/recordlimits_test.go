@@ -57,7 +57,7 @@ func TestTooManyRemovedConnectorsToCarryOverAreNotLost(t *testing.T) {
 	personalHomeFor(t, home)
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	var old []string
+	old := make([]string, 0, 101)
 	for i := range 101 {
 		old = append(old, fmt.Sprintf(`"c%d": {"command": "a"}`, i))
 	}

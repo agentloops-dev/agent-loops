@@ -44,7 +44,7 @@ func init() {
 			Short: "forget the pairing, here and on the control plane",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return authLogout(a.ctx, os.Stderr, a.o)
+				return authLogout(a.ctx, os.Stderr, &a.o)
 			},
 		})
 		auth.AddCommand(&cobra.Command{
@@ -52,7 +52,7 @@ func init() {
 			Short: "the pairing, this machine and the folder here",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return authStatus(a.ctx, a.out, a.o)
+				return authStatus(a.ctx, a.out, &a.o)
 			},
 		})
 		root.AddCommand(auth)
@@ -99,13 +99,14 @@ func keepPairing(ctx context.Context, say io.Writer, h *hosts, m *controllink.Cl
 		_ = controllink.ForgetSelf(ctx, m) // best effort: its Devices list shows one that stays
 		return &exit{code: exitError, msg: fmt.Sprintf("The pairing with %s is not kept: %v.", hostOf(code.URL), err)}
 	}
-	for _, old := range h.Hosts {
+	for i := range h.Hosts {
+		old := &h.Hosts[i]
 		if old.URL == m.URL && old.Client != m.Client {
 			// The old pairing's key opens nothing now.
 			_ = lockKeys.remove(old.Client)
 		}
 	}
-	h.put(*m)
+	h.put(m)
 	// A new pairing may be another person's: its lock is pinned on first use again.
 	delete(h.LockPins, m.URL)
 	if err := h.write(); err != nil {
@@ -123,7 +124,7 @@ func keepPairing(ctx context.Context, say io.Writer, h *hosts, m *controllink.Cl
 	return nil
 }
 
-func authLogout(ctx context.Context, say io.Writer, o options) error {
+func authLogout(ctx context.Context, say io.Writer, o *options) error {
 	h, err := readHosts()
 	if err != nil {
 		return &exit{code: exitError, msg: err.Error()}
@@ -151,7 +152,7 @@ func authLogout(ctx context.Context, say io.Writer, o options) error {
 	return nil
 }
 
-func authStatus(ctx context.Context, out io.Writer, o options) error {
+func authStatus(ctx context.Context, out io.Writer, o *options) error {
 	h, err := readHosts()
 	if err != nil {
 		return &exit{code: exitError, msg: err.Error()}
@@ -160,7 +161,7 @@ func authStatus(ctx context.Context, out io.Writer, o options) error {
 	if m == nil {
 		return errNotPaired
 	}
-	s, p, err := connect(ctx, &o)
+	s, p, err := connect(ctx, o)
 	if err != nil {
 		return err
 	}

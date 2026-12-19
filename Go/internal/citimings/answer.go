@@ -23,7 +23,7 @@ type HistoryAsk struct {
 }
 
 // ReadHistoryAsk reads r, or says why it cannot.
-func ReadHistoryAsk(r wire.BuildsHistoryRequest) (HistoryAsk, error) {
+func ReadHistoryAsk(r *wire.BuildsHistoryRequest) (HistoryAsk, error) {
 	repo, err := ParseRepo(r.Repo)
 	if err != nil {
 		return HistoryAsk{}, err
@@ -52,13 +52,13 @@ func Reads(forge string) bool {
 // Agents does not read CI timings from.
 func EmptyHistory(repo Repo) wire.BuildsHistory {
 	return wire.BuildsHistory{Repo: repo.String(), Reader: "none", Workflows: []string{}, Jobs: []string{},
-		Branches: []string{}, Days: []wire.BuildsDay{}, Changes: []wire.BuildsChange{}, Total: FiguresToWire(Figures{})}
+		Branches: []string{}, Days: []wire.BuildsDay{}, Changes: []wire.BuildsChange{}, Total: FiguresToWire(&Figures{})}
 }
 
 // History fills out with the figures of runs (those made in the range) and the change points
 // in the range of changes (found over every run kept). mark, when not nil, adds to each change
 // point what only its answerer knows.
-func History(out wire.BuildsHistory, a HistoryAsk, runs []Run, changes []Change, mark func(Change, *wire.BuildsChange)) wire.BuildsHistory {
+func History(out *wire.BuildsHistory, a *HistoryAsk, runs []Run, changes []Change, mark func(Change, *wire.BuildsChange)) {
 	out.Workflows, out.Jobs, out.Branches = Names(runs)
 	for _, l := range []*[]string{&out.Workflows, &out.Jobs, &out.Branches} {
 		if *l == nil {
@@ -66,45 +66,46 @@ func History(out wire.BuildsHistory, a HistoryAsk, runs []Run, changes []Change,
 		}
 	}
 	total, days := Trend(runs, a.Filter, a.Loc)
-	out.Total = FiguresToWire(total)
+	out.Total = FiguresToWire(&total)
 	out.Days = []wire.BuildsDay{}
-	for _, day := range days {
-		out.Days = append(out.Days, wire.BuildsDay{Day: day.Day, Figures: FiguresToWire(day.Figures)})
+	for i := range days {
+		out.Days = append(out.Days, wire.BuildsDay{Day: days[i].Day, Figures: FiguresToWire(&days[i].Figures)})
 	}
 	if w, ok := LongestRunnerWait(runs, a.Filter); ok {
-		out.LongestRunnerWait = &wire.BuildsRunnerWait{Run: RunRefToWire(w.Run), Job: w.Job, Wait: w.Wait, Ran: w.Ran}
+		out.LongestRunnerWait = &wire.BuildsRunnerWait{Run: RunRefToWire(&w.Run), Job: w.Job, Wait: w.Wait, Ran: w.Ran}
 	}
 	out.Changes = []wire.BuildsChange{}
 	f := a.Filter
-	for _, c := range changes {
+	for i := range changes {
+		c := &changes[i]
 		at := c.FirstSlow.MadeAt()
 		if at.Before(a.From) || !at.Before(a.To) || f.Workflow != "" && c.Workflow != f.Workflow || f.Job != "" && c.Job != f.Job {
 			continue
 		}
 		w := ChangeToWire(c)
 		if mark != nil {
-			mark(c, &w)
+			mark(*c, &w)
 		}
 		out.Changes = append(out.Changes, w)
 	}
-	return out
 }
 
 // RunAnswer is builds/run's answer: the attempt want of attempts (every attempt of one ref),
 // with the run before it from near, the runs made in the StepDays before it. Not ok when
 // attempts has no attempt want.
 func RunAnswer(attempts []Run, want int, near func(Run) ([]Run, error)) (wire.BuildsRunAnswer, bool, error) {
-	for _, run := range attempts {
+	for i := range attempts {
+		run := &attempts[i]
 		if run.Attempt != want {
 			continue
 		}
 		out := wire.BuildsRunAnswer{Run: RunToWire(run), Attempts: int64(len(attempts))}
-		runs, err := near(run)
+		runs, err := near(*run)
 		if err != nil {
 			return out, true, err
 		}
 		if before, ok := Before(runs, run); ok {
-			b := RunToWire(before)
+			b := RunToWire(&before)
 			out.Before = &b
 		}
 		return out, true, nil
@@ -114,7 +115,7 @@ func RunAnswer(attempts []Run, want int, near func(Run) ([]Run, error)) (wire.Bu
 
 // NearFrom is where RunAnswer's near looks from: the run before is days old at most for a
 // pull request, and StepDays covers it.
-func NearFrom(r Run) (from, to time.Time) {
+func NearFrom(r *Run) (from, to time.Time) {
 	return r.MadeAt().AddDate(0, 0, -StepDays), r.MadeAt().Add(time.Second)
 }
 
@@ -123,13 +124,13 @@ func statToWire(s Stat) wire.BuildsStat {
 }
 
 // FiguresToWire is f on the wire.
-func FiguresToWire(f Figures) wire.BuildsFigures {
+func FiguresToWire(f *Figures) wire.BuildsFigures {
 	return wire.BuildsFigures{Runs: int64(f.Runs), Green: int64(f.Green), Reruns: int64(f.Reruns),
 		ToGreen: statToWire(f.ToGreen), Run: statToWire(f.Run), Runner: statToWire(f.Runner), Turn: statToWire(f.Turn)}
 }
 
 // RunRefToWire names r on the wire.
-func RunRefToWire(r Run) wire.BuildsRunRef {
+func RunRefToWire(r *Run) wire.BuildsRunRef {
 	out := wire.BuildsRunRef{Ref: r.Ref, ID: r.ID, Attempt: int64(r.Attempt), Made: wire.DateOf(r.MadeAt()),
 		URL: optional(r.URL), HeadSha: optional(r.HeadSHA), Branch: optional(r.Branch), Conclusion: optional(r.Conclusion)}
 	if r.PR > 0 {
@@ -139,26 +140,28 @@ func RunRefToWire(r Run) wire.BuildsRunRef {
 }
 
 // ChangeToWire is c on the wire.
-func ChangeToWire(c Change) wire.BuildsChange {
+func ChangeToWire(c *Change) wire.BuildsChange {
 	out := wire.BuildsChange{Workflow: c.Workflow, Job: c.Job, Slower: c.Slower(), At: wire.DateOf(c.FirstSlow.MadeAt()),
-		LastFast: RunRefToWire(c.LastFast), FirstSlow: RunRefToWire(c.FirstSlow), MedianBefore: c.MedianBefore,
+		LastFast: RunRefToWire(&c.LastFast), FirstSlow: RunRefToWire(&c.FirstSlow), MedianBefore: c.MedianBefore,
 		MedianAfter: c.MedianAfter, QueueBefore: c.QueueBefore, QueueAfter: c.QueueAfter, Score: c.Score,
 		Runner: optional(c.Runner), Between: []wire.BuildsBetween{}, Points: []wire.BuildsPoint{}}
-	for _, b := range c.Between {
-		w := wire.BuildsBetween{Run: RunRefToWire(b.Run), Ran: b.Ran}
+	for i := range c.Between {
+		b := &c.Between[i]
+		w := wire.BuildsBetween{Run: RunRefToWire(&b.Run), Ran: b.Ran}
 		if b.Ran {
 			w.JobRun = new(b.JobRun)
 		}
 		out.Between = append(out.Between, w)
 	}
-	for _, p := range c.Points {
+	for i := range c.Points {
+		p := &c.Points[i]
 		out.Points = append(out.Points, wire.BuildsPoint{Ref: p.Run.Ref, Made: wire.DateOf(p.Run.MadeAt()), Ran: p.Ran, Queue: p.Queue})
 	}
 	return out
 }
 
 // RunToWire is r on the wire, with its jobs and steps.
-func RunToWire(r Run) wire.BuildsRun {
+func RunToWire(r *Run) wire.BuildsRun {
 	out := wire.BuildsRun{Ref: r.Ref, ID: r.ID, Attempt: int64(r.Attempt), Workflow: r.Workflow, Event: optional(r.Event),
 		Branch: optional(r.Branch), HeadSha: optional(r.HeadSHA), URL: optional(r.URL), Made: wire.DateOf(r.MadeAt()),
 		Started: r.Started, Ended: r.Ended, Turn: r.Turn(), Conclusion: optional(r.Conclusion), Jobs: []wire.BuildsJob{}}
@@ -184,7 +187,7 @@ func RunToWire(r Run) wire.BuildsRun {
 }
 
 // RunFromWire is a run as RunToWire sent it; its turn is worked out again from its jobs.
-func RunFromWire(w wire.BuildsRun) Run {
+func RunFromWire(w *wire.BuildsRun) Run {
 	r := Run{Ref: w.Ref, ID: w.ID, Attempt: int(w.Attempt), Workflow: w.Workflow, Event: deref(w.Event), Branch: deref(w.Branch),
 		HeadSHA: deref(w.HeadSha), URL: deref(w.URL), Made: w.Made.Time().Round(time.Second).Unix(), Started: w.Started,
 		Ended: w.Ended, Conclusion: deref(w.Conclusion), Default: w.Default != nil && *w.Default, Tag: w.Tag != nil && *w.Tag,
@@ -207,10 +210,10 @@ func RunFromWire(w wire.BuildsRun) Run {
 func Once(runs []Run) []Run {
 	seen := make(map[string]bool, len(runs))
 	out := runs[:0:0]
-	for _, r := range runs {
-		if k := r.key(); !seen[k] {
+	for i := range runs {
+		if k := runs[i].key(); !seen[k] {
 			seen[k] = true
-			out = append(out, r)
+			out = append(out, runs[i])
 		}
 	}
 	sortRuns(out)

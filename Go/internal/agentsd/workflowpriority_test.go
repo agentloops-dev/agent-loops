@@ -45,26 +45,26 @@ func TestWorkflowSettingsWriteThePriority(t *testing.T) {
 
 	src := "---\nname: x\n---\nGo\n"
 	r := wire.WorkflowSettingsRequest{Priority: new("high")}
-	got, err := workflowSettingsText(r, wire.Workflow{}, src)
+	got, err := workflowSettingsText(&r, &wire.Workflow{}, src)
 	if err != nil || !strings.Contains(got, "priority: high\n---") {
 		t.Fatalf("%q %v", got, err)
 	}
 	for _, clear := range []string{"none", ""} {
 		r.Priority = new(clear)
-		if back, err := workflowSettingsText(r, wire.Workflow{}, got); err != nil || strings.Contains(back, "priority") {
+		if back, err := workflowSettingsText(&r, &wire.Workflow{}, got); err != nil || strings.Contains(back, "priority") {
 			t.Fatalf("%q: %q %v", clear, back, err)
 		}
 	}
 	r.Priority = new("urgent")
-	if urgent, err := workflowSettingsText(r, wire.Workflow{}, src); err != nil || !strings.Contains(urgent, "priority: urgent\n---") {
+	if urgent, err := workflowSettingsText(&r, &wire.Workflow{}, src); err != nil || !strings.Contains(urgent, "priority: urgent\n---") {
 		t.Fatalf("urgent: %q %v", urgent, err)
 	}
 	r.Priority = new("lowest")
-	if lowest, err := workflowSettingsText(r, wire.Workflow{}, src); err != nil || !strings.Contains(lowest, "priority: lowest\n---") {
+	if lowest, err := workflowSettingsText(&r, &wire.Workflow{}, src); err != nil || !strings.Contains(lowest, "priority: lowest\n---") {
 		t.Fatalf("lowest: %q %v", lowest, err)
 	}
 	// Left out, it is left alone.
-	if same, err := workflowSettingsText(wire.WorkflowSettingsRequest{}, wire.Workflow{}, got); err != nil || same != got {
+	if same, err := workflowSettingsText(&wire.WorkflowSettingsRequest{}, &wire.Workflow{}, got); err != nil || same != got {
 		t.Fatalf("%q %v", same, err)
 	}
 }

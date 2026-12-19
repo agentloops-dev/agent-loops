@@ -54,8 +54,8 @@ func (a Admin) Backup(ctx context.Context, dir string, ids []string) ([]AccountB
 		if err != nil {
 			return nil, err
 		}
-		for _, acc := range list {
-			ids = append(ids, acc.ID)
+		for i := range list {
+			ids = append(ids, list[i].ID)
 		}
 	}
 	var done []AccountBackup
@@ -97,8 +97,8 @@ func (a Admin) PruneBackups(ctx context.Context, dir string, keep int) ([]string
 		return nil, err
 	}
 	live := map[string]bool{}
-	for _, acc := range accounts {
-		live[acc.ID] = true
+	for i := range accounts {
+		live[accounts[i].ID] = true
 	}
 	parent, this := filepath.Dir(dir), filepath.Base(dir)
 	entries, err := os.ReadDir(parent)
@@ -312,7 +312,7 @@ func (a Admin) Restore(ctx context.Context, dir, id string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := a.checkRestorable(ctx, id, now, backed); err != nil {
+	if err := a.checkRestorable(ctx, id, now, &backed); err != nil {
 		return 0, err
 	}
 	n, err := a.putBackRecords(ctx, from, id)
@@ -324,7 +324,7 @@ func (a Admin) Restore(ctx context.Context, dir, id string) (int, error) {
 		return n, err
 	}
 	if now == nil {
-		if err := a.relinkDeleted(ctx, id, backed, data); err != nil {
+		if err := a.relinkDeleted(ctx, id, &backed, data); err != nil {
 			return n, err
 		}
 	}
@@ -346,7 +346,7 @@ func readBackedAccount(from, dir, id string) ([]byte, Account, error) {
 
 // checkRestorable refuses a restore over an account that runs, or may still run, and over
 // a deleted one whose sign-in has another account now.
-func (a Admin) checkRestorable(ctx context.Context, id string, now *Account, backed Account) error {
+func (a Admin) checkRestorable(ctx context.Context, id string, now, backed *Account) error {
 	if now != nil && now.Suspended == nil {
 		return fmt.Errorf("%s is running: suspend it first (agents-hosted admin suspend %s restoring), restore, then unsuspend it", id, id)
 	}
@@ -359,7 +359,7 @@ func (a Admin) checkRestorable(ctx context.Context, id string, now *Account, bac
 	}
 	// The person may have signed up again since: then this backup is not theirs to take
 	// back, and the operator decides.
-	o, err := a.Store.Get(ctx, signInKey(backed.SignIn))
+	o, err := a.Store.Get(ctx, signInKey(&backed.SignIn))
 	if err != nil {
 		return err
 	}
@@ -417,9 +417,9 @@ func (a Admin) putBackRecords(ctx context.Context, from, id string) (int, error)
 }
 
 // relinkDeleted brings back a deleted account's record and its sign-in's link.
-func (a Admin) relinkDeleted(ctx context.Context, id string, backed Account, data []byte) error {
+func (a Admin) relinkDeleted(ctx context.Context, id string, backed *Account, data []byte) error {
 	link, _ := json.Marshal(map[string]string{"account": id})
-	if _, err := a.Store.Put(ctx, signInKey(backed.SignIn), link, store.Absent); err != nil && !store.IsConflict(err) {
+	if _, err := a.Store.Put(ctx, signInKey(&backed.SignIn), link, store.Absent); err != nil && !store.IsConflict(err) {
 		return err
 	}
 	if _, err := a.Store.Put(ctx, accountKey(id), data, store.Absent); err != nil && !store.IsConflict(err) {

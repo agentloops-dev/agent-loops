@@ -21,7 +21,7 @@ func handoffStatus(a *wire.Agent) wire.AllowanceHandoffStatus {
 }
 
 func handoffHolds(a *wire.Agent) bool {
-	switch handoffStatus(a) {
+	switch handoffStatus(a) { //nolint:exhaustive // the default takes the other values
 	case wire.AllowanceHandoffStatusPending, wire.AllowanceHandoffStatusReview, wire.AllowanceHandoffStatusAccepted:
 		return true
 	default:
@@ -85,7 +85,7 @@ func (d *Daemon) allowanceStopPlan(a *wire.Agent, sent *wire.QueuedPrompt) (*wir
 
 // prepareAllowanceSuccessor copies session context and its first prompt before
 // the start is saved, so the first prompt and its ID survive a restart.
-func prepareAllowanceSuccessor(a, old *wire.Agent, r wire.StartRequest) {
+func prepareAllowanceSuccessor(a, old *wire.Agent, r *wire.StartRequest) {
 	a.ID = old.AllowanceHandoff.SuccessorID
 	a.PredecessorID = &old.ID
 	logical := logicalChild(old)
@@ -344,7 +344,7 @@ func (d *Daemon) noticeReplacement(parent, previous, next wire.UUID, runtimeID s
 		if len(p.HandoffNoticeIDs) > 128 {
 			p.HandoffNoticeIDs = p.HandoffNoticeIDs[1:]
 		}
-		pushNotice(noticesOf(p), wire.ParentNotice{ID: next, At: now(), About: previous,
+		pushNotice(noticesOf(p), &wire.ParentNotice{ID: next, At: now(), About: previous,
 			Change: wire.ParentNoticeChangeReplaced, RuntimeID: &runtimeID})
 	}) != nil
 }
@@ -374,7 +374,9 @@ func (d *Daemon) sendReplacementNotice(id wire.UUID) {
 }
 
 func (d *Daemon) resumeReplacementNotices() {
-	for _, a := range d.Store.PendingAllowanceHandoffs() {
+	list := d.Store.PendingAllowanceHandoffs()
+	for i := range list {
+		a := &list[i]
 		if a.AllowanceHandoff != nil && a.AllowanceHandoff.NoticePending != nil {
 			d.sendReplacementNotice(a.ID)
 		}
@@ -399,7 +401,7 @@ func (d *Daemon) transferWorkflowRun(from, to wire.UUID) {
 }
 
 func (d *Daemon) recoverAllowanceHandoffs() {
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		switch handoffStatus(&a) {
 		case wire.AllowanceHandoffStatusPending:
 			id := a.ID
@@ -408,6 +410,8 @@ func (d *Daemon) recoverAllowanceHandoffs() {
 			if next := d.Store.Agent(a.AllowanceHandoff.SuccessorID); next != nil {
 				d.finishAllowanceHandoff(&a, next)
 			}
+		case wire.AllowanceHandoffStatusFailed, wire.AllowanceHandoffStatusReview:
+			// Nothing to do for these.
 		}
 	}
 }

@@ -58,11 +58,11 @@ func (d *Daemon) envelope(e *wire.Event, server *serverEnvelope) {
 		provider, key = "server:"+server.server, server.eventID
 	case e.Name == ciSlowedName:
 		// The same id on every machine that finds the change (#5200), so the bus keeps one.
-		if s, k, ok := ciSlowedEnvelope(*e); ok {
+		if s, k, ok := ciSlowedEnvelope(e); ok {
 			topic, key, subject = s.Topic, k, &s
 			break
 		}
-		s := d.appSubject(*e)
+		s := d.appSubject(e)
 		topic, subject = s.Topic, &s
 	case isMachineLifecycle(e.Name) && e.Details["machine"] != "":
 		// The machine it is about, and a key from the change (#8710): the same id on the
@@ -70,7 +70,7 @@ func (d *Daemon) envelope(e *wire.Event, server *serverEnvelope) {
 		s := machineSubject(e.Details["machine"])
 		topic, key, subject = s.ID, e.Details["change"], &s
 	default:
-		s := d.appSubject(*e)
+		s := d.appSubject(e)
 		topic, subject = s.Topic, &s
 		if e.Scope.Mac != nil {
 			topic = d.envelopeMachine()
@@ -84,7 +84,7 @@ func (d *Daemon) envelope(e *wire.Event, server *serverEnvelope) {
 	if key != "" {
 		id += "/" + key
 	}
-	setEnvelope(e, id, provider, topic, subject, eventTime(*e), "agents:machine:#"+d.envelopeMachine(), eventData(*e))
+	setEnvelope(e, id, provider, topic, subject, eventTime(e), "agents:machine:#"+d.envelopeMachine(), eventData(e))
 }
 
 func setEnvelope(e *wire.Event, id, provider, topic string, subject *wire.Ref, at, producer string, data json.RawMessage) {
@@ -109,7 +109,7 @@ func (d *Daemon) envelopeOld(e *wire.Event) {
 // appSubject is the ref of what an app's own event happened to. Its topic is the folder's
 // project for an event in a folder; envelope puts the machine as the event's topic for one
 // on the Mac.
-func (d *Daemon) appSubject(e wire.Event) wire.Ref {
+func (d *Daemon) appSubject(e *wire.Event) wire.Ref {
 	noun, _, _ := strings.Cut(e.Name, ".")
 	if e.Scope.Mac != nil {
 		machine := d.envelopeMachine()
@@ -156,7 +156,7 @@ func refTopic(s string) string {
 }
 
 // eventTime is when the event happened, in RFC 3339: a server's own time when it said one.
-func eventTime(e wire.Event) string {
+func eventTime(e *wire.Event) string {
 	if s := e.Details["time"]; s != "" && e.Details["mcp_event_id"] != "" {
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
 			return t.UTC().Format(time.RFC3339Nano)
@@ -167,7 +167,7 @@ func eventTime(e wire.Event) string {
 
 // eventData is what the event carries: a server's event's data (none when it was cut, as
 // it is then not whole JSON), or the app's own event's details.
-func eventData(e wire.Event) json.RawMessage {
+func eventData(e *wire.Event) json.RawMessage {
 	if e.Details["mcp_event_id"] != "" {
 		p := e.Details["payload"]
 		if p == "" || e.Details["payload_cut"] == "true" || !json.Valid([]byte(p)) {

@@ -28,7 +28,9 @@ type hostStatusBook struct {
 // waiting on a person, no permission asked and no terminal or folder shell open.
 func (d *Daemon) hostStatus() wire.MachineStatus {
 	running := []string{}
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.State != wire.AgentStateStarting && a.State != wire.AgentStateRunning && a.State != wire.AgentStateWaitingOnUser {
 			continue
 		}
@@ -65,7 +67,7 @@ func (d *Daemon) nextScheduled() wire.MachineSchedule {
 	var name string
 	for folder, ws := range d.workflowFiles {
 		for id, f := range ws {
-			if folder != d.personalHome() && !d.listedHere(f.wf) {
+			if folder != d.personalHome() && !d.listedHere(&f.wf) {
 				continue
 			}
 			at := d.nextFireLocked(folder, id, f, over)

@@ -17,7 +17,7 @@ import (
 const entryByteLimit = 32 * 1024
 
 // leaned is Agent.leaned: the record without the lists only a page showing it draws.
-func leaned(a wire.Agent) wire.Agent {
+func leaned(a wire.Agent) wire.Agent { //nolint:gocritic // hugeParam: the body changes its own copy
 	t := true
 	a.AdvertisedOptions, a.AvailableCommands, a.Plans, a.ListsLeftOut = []wire.ConfigOption{}, []wire.SlashCommand{}, nil, &t
 	return a
@@ -47,7 +47,7 @@ func (d *Daemon) showers(id wire.UUID) map[int64]bool {
 // tellChanged sends agent/changed: whole to those showing the agent when its lists moved
 // (or it is new), lean to everyone else; lean to all when the lists did not move, as the
 // clients keep the lists they hold. A writer agent's record is never sent.
-func (d *Daemon) tellChanged(a wire.Agent, before *wire.Agent) {
+func (d *Daemon) tellChanged(a wire.Agent, before *wire.Agent) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.Purpose != nil {
 		return
 	}
@@ -72,7 +72,7 @@ func (d *Daemon) tellChanged(a wire.Agent, before *wire.Agent) {
 
 // tellEntry sends agent/entry to the connections showing the agent; an entry over the
 // limit goes as a stub that says where it is.
-func (d *Daemon) tellEntry(id wire.UUID, e wire.TranscriptEntry, index int) {
+func (d *Daemon) tellEntry(id wire.UUID, e wire.TranscriptEntry, index int) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	showers := d.showers(id)
 	if len(showers) == 0 {
 		return

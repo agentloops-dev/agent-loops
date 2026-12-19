@@ -112,7 +112,7 @@ func TestFilesIssue(t *testing.T) {
 		{wire.ToolCall{Title: "fj issue view 3"}, false},
 		{wire.ToolCall{Title: "Read", RawInput: json.RawMessage(`{"file_path":"/x/recreate_issues.md"}`)}, false},
 	} {
-		if got := filesIssue(c.call); got != c.want {
+		if got := filesIssue(&c.call); got != c.want {
 			t.Errorf("%+v: got %v, want %v", c.call, got, c.want)
 		}
 	}

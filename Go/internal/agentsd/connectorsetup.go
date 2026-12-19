@@ -143,6 +143,8 @@ func (f forge) name() string {
 		return "Bitbucket"
 	case wire.ConnectionProviderAzuredevops:
 		return "Azure DevOps"
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return "GitHub"
 }
@@ -172,6 +174,8 @@ func (f forge) thing(kind wire.ConnectorSlotKind) string {
 		return forgejoSlotThing[kind]
 	case wire.ConnectionProviderAzuredevops:
 		return azureDevOpsSlotThing[kind]
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return slotThing[kind]
 }
@@ -187,6 +191,8 @@ func (f forge) ours() string {
 		return "agents/bitbucket"
 	case wire.ConnectionProviderAzuredevops:
 		return "agents/azuredevops"
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return "agents/github"
 }
@@ -636,6 +642,8 @@ func (d *Daemon) connectionFor(f forge) (connections.Connection, bool) {
 			return connections.Connection{}, false
 		}
 		return c, true
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	return d.githubConnection()
 }
@@ -643,11 +651,11 @@ func (d *Daemon) connectionFor(f forge) (connections.Connection, bool) {
 // slotSources is what fills each of the forge's slots: the project's setting where its
 // project sets one (#2669), else the folder's own forge. A project's skip is the folder's
 // skip; a slot the project fills is not skipped by the folder's own.
-func (d *Daemon) slotSources(folder string, own forge, conn connections.Connection, connected bool, skipped map[wire.ConnectorSlotKind]bool) map[wire.ConnectorSlotKind]slotSource {
+func (d *Daemon) slotSources(folder string, own forge, conn *connections.Connection, connected bool, skipped map[wire.ConnectorSlotKind]bool) map[wire.ConnectorSlotKind]slotSource {
 	now := time.Now()
 	out := map[wire.ConnectorSlotKind]slotSource{}
 	for _, kind := range forgeSlots {
-		src := slotSource{f: own, conn: conn, usable: connected && conn.Usable(now)}
+		src := slotSource{f: own, conn: *conn, usable: connected && conn.Usable(now)}
 		if ps, set := d.projectSlot(folder, kind); set {
 			src.fromProject = true
 			skipped[kind] = ps.Skipped != nil && *ps.Skipped
@@ -667,7 +675,7 @@ func (d *Daemon) slotSources(folder string, own forge, conn connections.Connecti
 func (d *Daemon) atConnectedRoot(f forge) forge {
 	var c connections.Connection
 	var ok bool
-	switch f.provider {
+	switch f.provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderGitlab:
 		c, ok = d.gitlabConnection()
 	case wire.ConnectionProviderForgejo:
@@ -825,9 +833,9 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 	recForge := forgeName(f)
 	skipped := d.skippedSlots(folder)
 	usable := connected && conn.Usable(time.Now())
-	sources := d.slotSources(folder, f, conn, connected, skipped)
+	sources := d.slotSources(folder, f, &conn, connected, skipped)
 	readable := false
-	for kind, src := range sources {
+	for kind, src := range sources { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		readable = readable || (src.usable && src.f.repo != "" && !skipped[kind])
 	}
 	docsMaps := d.docsMaps(folder)
@@ -871,7 +879,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 		d.setupMu.Unlock()
 	}
 
-	out := connectorSetupHead(folder, &f, conn, connected, usable, rec)
+	out := connectorSetupHead(folder, &f, &conn, connected, usable, rec)
 	out.Slots = append(out.Slots, connectorSetupForgeSlots(sources, skipped, rec)...)
 	if id, tools, known := d.folderProject(folder); id != "" {
 		out.Project = &id
@@ -879,10 +887,11 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 			out.ProjectName = &tools.Name
 		}
 	}
-	out.Slots = append(out.Slots, docsSlot(rec.Slots[wire.ConnectorSlotKindDocs], skipped[wire.ConnectorSlotKindDocs], docsNames, docsWords, docsMaps))
-	out.Slots = append(out.Slots, messagingSlot(rec.Slots[wire.ConnectorSlotKindMessaging], skipped[wire.ConnectorSlotKindMessaging], messaging))
-	out.Slots = append(out.Slots, wire.ConnectorSlot{Slot: wire.ConnectorSlotKindWorkspace,
-		Choice: slotChoice[wire.ConnectorSlotKindWorkspace], State: wire.ConnectorSlotStateRead})
+	out.Slots = append(out.Slots,
+		docsSlot(rec.Slots[wire.ConnectorSlotKindDocs], skipped[wire.ConnectorSlotKindDocs], docsNames, docsWords, docsMaps),
+		messagingSlot(rec.Slots[wire.ConnectorSlotKindMessaging], skipped[wire.ConnectorSlotKindMessaging], messaging),
+		wire.ConnectorSlot{Slot: wire.ConnectorSlotKindWorkspace,
+			Choice: slotChoice[wire.ConnectorSlotKindWorkspace], State: wire.ConnectorSlotStateRead})
 	out.Done = connectorSlotsDone(out.Slots)
 	out.Events = d.setupEvents(ctx, f, folder, rec, out.Slots, reading != wire.ConnectorSetupReadingStored)
 	if reading != wire.ConnectorSetupReadingStored {
@@ -893,7 +902,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 
 // connectorSetupHead is a connector setup with its forge, repository and connection,
 // and no slots yet.
-func connectorSetupHead(folder string, f *forge, conn connections.Connection, connected, usable bool, rec *setupRecord) wire.ConnectorSetup {
+func connectorSetupHead(folder string, f *forge, conn *connections.Connection, connected, usable bool, rec *setupRecord) wire.ConnectorSetup {
 	out := wire.ConnectorSetup{Folder: folder, Slots: []wire.ConnectorSlot{}, Forge: &f.provider, Site: &f.site}
 	if f.provider == wire.ConnectionProviderGithub {
 		install := connections.GitHubInstallURL
@@ -905,7 +914,7 @@ func connectorSetupHead(folder string, f *forge, conn connections.Connection, co
 		out.RepositoryURL = &page
 	}
 	if connected {
-		w := wireConnection(conn)
+		w := wireConnection(*conn)
 		out.Connection = &w
 		if usable && f.repo != "" {
 			out.Installed, out.Repositories = rec.Installed, rec.Repositories
@@ -917,7 +926,8 @@ func connectorSetupHead(folder string, f *forge, conn connections.Connection, co
 // connectorSlotsDone is how many of the slots are read or skipped.
 func connectorSlotsDone(slots []wire.ConnectorSlot) int64 {
 	var done int64
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		if s.State == wire.ConnectorSlotStateRead || s.State == wire.ConnectorSlotStateSkipped {
 			done++
 		}
@@ -936,7 +946,7 @@ func setupSlotDue(reading wire.ConnectorSetupReading, rec *slotRecord, changed f
 
 // connectorSetupForgeSlots is the forge's slots of a connector setup, in their order.
 func connectorSetupForgeSlots(sources map[wire.ConnectorSlotKind]slotSource, skipped map[wire.ConnectorSlotKind]bool, rec *setupRecord) []wire.ConnectorSlot {
-	var slots []wire.ConnectorSlot
+	slots := make([]wire.ConnectorSlot, 0, len(forgeSlots))
 	for _, s := range forgeSlots {
 		src := sources[s]
 		slot := forgeSlot(src.f, s, src.usable, skipped[s], rec.readOf(s, src.f))
@@ -958,12 +968,13 @@ func connectorSetupForgeSlots(sources map[wire.ConnectorSlotKind]slotSource, ski
 // Tasks slot reads Azure Boards (#3816). Once only, and only where the folder names no tracker
 // (Azure Boards projects, Jira projects or Linear teams): a person who takes it out, or names
 // another, is not overruled.
-func (d *Daemon) nameBoardsProject(folder string, tasks slotSource, rec *setupRecord, slots []wire.ConnectorSlot) {
+func (d *Daemon) nameBoardsProject(folder string, tasks slotSource, rec *setupRecord, slots []wire.ConnectorSlot) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if tasks.f.provider != wire.ConnectionProviderAzuredevops || tasks.fromProject || rec.BoardsNamed {
 		return
 	}
 	read := false
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		read = read || (s.Slot == wire.ConnectorSlotKindTasks && s.State == wire.ConnectorSlotStateRead)
 	}
 	org, rest, _ := strings.Cut(tasks.f.repo, "/")
@@ -1030,11 +1041,11 @@ func (d *Daemon) readSetup(ctx context.Context, own forge, ownUsable bool, ownTo
 	}
 	answers := make(chan answer, len(sources))
 	n := 0
-	for slot, src := range sources {
+	for slot, src := range sources { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		if skipped[slot] || !src.usable || src.f.repo == "" {
 			continue
 		}
-		read := d.slotReader(src.f, src.conn, slot)
+		read := d.slotReader(src.f, &src.conn, slot)
 		n++
 		go func() {
 			newest, err := read(ctx, src.f.repo)
@@ -1081,7 +1092,7 @@ func (d *Daemon) readSetup(ctx context.Context, own forge, ownUsable bool, ownTo
 }
 
 // slotReader is the read that proves one slot on f's forge.
-func (d *Daemon) slotReader(f forge, conn connections.Connection, slot wire.ConnectorSlotKind) slotRead {
+func (d *Daemon) slotReader(f forge, conn *connections.Connection, slot wire.ConnectorSlotKind) slotRead {
 	token := conn.Access
 	switch f.provider {
 	case wire.ConnectionProviderGitlab:
@@ -1108,6 +1119,8 @@ func (d *Daemon) slotReader(f forge, conn connections.Connection, slot wire.Conn
 			wire.ConnectorSlotKindTasks: fromAzureDevOps(ado.NewestItem), wire.ConnectorSlotKindCodeReview: fromAzureDevOps(ado.NewestPull),
 			wire.ConnectorSlotKindCi: fromAzureDevOps(ado.LastChecks),
 		}[slot]
+	case wire.ConnectionProviderGithub, wire.ConnectionProviderLinear, wire.ConnectionProviderEmail, wire.ConnectionProviderAtlassian:
+		// Nothing to do for these.
 	}
 	gh := d.setupReader(token)
 	return map[wire.ConnectorSlotKind]slotRead{
@@ -1291,9 +1304,10 @@ func forgeSlot(f forge, kind wire.ConnectorSlotKind, connected, skipped bool, re
 func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *setupRecord, slots []wire.ConnectorSlot, turnOn bool) wire.ConnectorEvents {
 	ours, _ := mcpcatalog.OursByID(f.ours())
 	ev := wire.ConnectorEvents{State: wire.ConnectorEventsStateOff, Names: ours.Declares.Events, Workflows: []wire.ConnectorWorkflow{}}
-	server, taken := d.ourServerFor(folder, ours)
+	server, taken := d.ourServerFor(folder, &ours)
 	reads := false
-	for _, s := range slots {
+	for i := range slots {
+		s := &slots[i]
 		reads = reads || (s.Slot != wire.ConnectorSlotKindWorkspace && s.Slot != wire.ConnectorSlotKindDocs &&
 			s.Slot != wire.ConnectorSlotKindMessaging && s.State == wire.ConnectorSlotStateRead)
 	}
@@ -1305,7 +1319,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 		m := "A connector not made by Dragon Rider is already called " + ours.NameHere() + " in .agents/mcp.json, so it was left as it is."
 		ev.Message = &m
 	case turnOn && reads && !rec.EventsAdded:
-		if err := d.addOurConnector(ctx, folder, ours); err != nil {
+		if err := d.addOurConnector(ctx, folder, &ours); err != nil {
 			ev.State = wire.ConnectorEventsStateFailed
 			// The words alone: a person reads this, not the wire's error code.
 			why := err.Error()
@@ -1326,7 +1340,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 		}
 		d.saveSetupLocked()
 		d.setupMu.Unlock()
-		server, _ = d.ourServerFor(folder, ours)
+		server, _ = d.ourServerFor(folder, &ours)
 		if server != "" {
 			ev.State = wire.ConnectorEventsStateOn
 		}
@@ -1334,8 +1348,10 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 	if server != "" {
 		ev.Server = &server
 	}
-	for _, w := range d.workflowSummaries(folder) {
-		if w.IsArchived || !hearsAny(w.Workflow, server, ev.Names) {
+	list := d.workflowSummaries(folder)
+	for i := range list {
+		w := &list[i]
+		if w.IsArchived || !hearsAny(&w.Workflow, server, ev.Names) {
 			continue
 		}
 		ev.Workflows = append(ev.Workflows, wire.ConnectorWorkflow{ID: w.Workflow.WorkflowID, Name: w.Workflow.Name})
@@ -1345,7 +1361,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 
 // hearsAny is whether one of the workflow's server-event triggers hears one of names from
 // server ("" for any).
-func hearsAny(w wire.Workflow, server string, names []string) bool {
+func hearsAny(w *wire.Workflow, server string, names []string) bool {
 	for _, t := range w.Triggers {
 		mt, ok := serverTrigger(t)
 		if !ok || (server != "" && !mt.hears(server)) {
@@ -1362,7 +1378,7 @@ func hearsAny(w wire.Workflow, server string, names []string) bool {
 
 // ourServerFor is the name of the made-by-Agents connector ours (github's, gitlab's) that
 // reaches the folder (its own, then the person's), and whether its name is taken by another.
-func (d *Daemon) ourServerFor(folder string, ours mcpcatalog.Ours) (server string, taken bool) {
+func (d *Daemon) ourServerFor(folder string, ours *mcpcatalog.Ours) (server string, taken bool) {
 	entries, _ := readMCPFile(filepath.Join(folder, ".agents", "mcp.json"))
 	var personal []mcpEntry
 	if home := d.personalHome(); home != "" {
@@ -1386,9 +1402,9 @@ func (d *Daemon) ourServerFor(folder string, ours mcpcatalog.Ours) (server strin
 
 // addOurConnector adds the made-by-Agents connector ours to the folder, as Add Connector…
 // does: previewed, then added and approved as written.
-func (d *Daemon) addOurConnector(ctx context.Context, folder string, ours mcpcatalog.Ours) error {
+func (d *Daemon) addOurConnector(ctx context.Context, folder string, ours *mcpcatalog.Ours) error {
 	dest := wire.SkillDestination{Kind: wire.SkillDestinationKindFolder, Folder: &folder}
-	result := mcpcatalog.OursResult(ours, d.declaredBy(ours))
+	result := mcpcatalog.OursResult(*ours, d.declaredBy(*ours))
 	preview := d.mcpPreview(ctx, wire.MCPPreviewRequest{Result: result, Destination: dest})
 	if preview.Preview == nil {
 		return errors.New("its entry could not be prepared")

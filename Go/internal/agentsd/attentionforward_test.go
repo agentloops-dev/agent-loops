@@ -103,7 +103,7 @@ func TestADevicesPresenceIsNotTheMacs(t *testing.T) {
 	report := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
 		a.Report = &wire.WorkReport{Outcome: wire.WorkOutcomeNeedsAnswer, Message: "Which branch?", At: now()}
 	})
-	d.reportPresence(&Client{ID: 1 << 40, conn: deviceConn{newConn()}}, wire.PresenceReport{Active: true})
+	d.reportPresence(&Client{ID: 1 << 40, conn: deviceConn{newConn()}}, &wire.PresenceReport{Active: true})
 	control := &toldControl{}
 	d.SetControl(control.tell)
 	offered := func(m wire.AttentionNeed) bool {

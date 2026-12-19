@@ -70,9 +70,9 @@ func machineKeys(t *testing.T, root string) ([]byte, []byte) {
 
 // sealTo is an admin's client's seal of one of r's values for this machine (#3397): r is
 // as delivered, all but its sealed values.
-func sealTo(t *testing.T, public []byte, r wire.DeliveredRoute, host, field, value string) wire.SealedEnvelope {
+func sealTo(t *testing.T, public []byte, r *wire.DeliveredRoute, host, field, value string) wire.SealedEnvelope {
 	t.Helper()
-	e, err := controllink.Seal(public, orgRoutePurpose, controllink.DeliveredRouteAD(r, controllink.MachineRecipient(host), field), []byte(value))
+	e, err := controllink.Seal(public, orgRoutePurpose, controllink.DeliveredRouteAD(*r, controllink.MachineRecipient(host), field), []byte(value))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +98,8 @@ func testRoute(t *testing.T, public []byte, id string, version int64, kind wire.
 		r.Settings.Region = new("us-east-1")
 	case wire.OrgRouteKindVertex:
 		r.Settings.Project, r.Settings.Location = new("acme-proj"), new("us-east5")
+	case wire.OrgRouteKindKey, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	secrets = credentialsFor(t, secrets)
 	if _, ok := secrets["entraClientSecret"]; ok {
@@ -134,11 +136,11 @@ func credentialsFor(t *testing.T, secrets map[string]string) map[string]string {
 
 // sealed is r with secrets sealed to public, for r as it is now: a test that changes a
 // delivered route seals it again after.
-func sealed(t *testing.T, public []byte, r wire.DeliveredRoute, secrets map[string]string) wire.DeliveredRoute {
+func sealed(t *testing.T, public []byte, r wire.DeliveredRoute, secrets map[string]string) wire.DeliveredRoute { //nolint:gocritic // hugeParam: the body changes its own copy
 	t.Helper()
 	r.Sealed = map[string]wire.SealedEnvelope{}
 	for field, v := range credentialsFor(t, secrets) {
-		r.Sealed[field] = sealTo(t, public, r, orgTestHost, field, v)
+		r.Sealed[field] = sealTo(t, public, &r, orgTestHost, field, v)
 	}
 	return r
 }
@@ -429,6 +431,8 @@ func TestTheOrgKeyLeaksNowhere(t *testing.T) {
 			switch kind {
 			case wire.OrgRouteKindVertex:
 				secrets = map[string]string{"googleToken": key}
+			case wire.OrgRouteKindKey, wire.OrgRouteKindBedrock, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL:
+				// Nothing to do for these.
 			}
 			routes = append(routes, testRoute(t, public, id, 1, kind, vendor, p.URL, secrets, runtime))
 			rows = append(rows, row{runtime, kind, vendor})
@@ -506,7 +510,7 @@ func TestTheModelRelay(t *testing.T) {
 		{"azure-entra", wire.OrgRouteKindAzure, wire.OrgRouteVendorOpenai, map[string]string{"entraToken": "et"}, "Authorization", "Bearer et"},
 		{"gateway", wire.OrgRouteKindBaseURL, wire.OrgRouteVendorOpenai, map[string]string{"apiKey": "gw"}, "Authorization", "Bearer gw"},
 	}
-	var routes []wire.DeliveredRoute
+	routes := make([]wire.DeliveredRoute, 0, len(cases)+1+1)
 	for _, k := range cases {
 		routes = append(routes, testRoute(t, public, k.id, 1, k.kind, k.vendor, p.URL, k.secrets, "claude"))
 	}
@@ -742,7 +746,7 @@ func tlsTrusting(t *testing.T, caPEM []byte) *tls.Config {
 }
 
 func flatHeaders(h http.Header) []string {
-	var out []string
+	out := make([]string, 0, len(h))
 	for k, v := range h {
 		out = append(out, k+": "+strings.Join(v, ","))
 	}
@@ -1349,7 +1353,7 @@ func relayRouteRollupRow(d *Daemon) wire.UsageRollupRow {
 	defer d.reportMu.Unlock()
 	var row wire.UsageRollupRow
 	for _, rows := range d.reportLocked().Hours {
-		for k, v := range rows {
+		for k, v := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if strings.HasSuffix(k, "\troute:acme") {
 				row = v
 			}
@@ -1362,15 +1366,17 @@ func relayRouteRollupRow(d *Daemon) wire.UsageRollupRow {
 // today, and the own sign-in's row says none.
 func checkRelayAllowanceTokens(t *testing.T, d *Daemon) {
 	t.Helper()
-	for _, r := range d.runtimeAllowances().Rows {
+	list := d.runtimeAllowances().Rows
+	for i := range list {
+		r := &list[i]
 		switch r.CredentialKey {
 		case "claude:account:org:acme":
 			if r.TokensToday == nil || *r.TokensToday != 165 {
-				t.Fatalf("%+v", r)
+				t.Fatalf("%+v", *r)
 			}
 		case ownKey("claude"):
 			if r.TokensToday != nil {
-				t.Fatalf("%+v", r)
+				t.Fatalf("%+v", *r)
 			}
 		}
 	}
@@ -1435,7 +1441,7 @@ func TestTheRelayIsQuick(t *testing.T) {
 	direct := &http.Client{}
 	token := r.standInFor(standIn{route: "acme", runtime: "claude", account: "org:acme"})
 	p95 := func(c *http.Client, url, header string) time.Duration {
-		var took []time.Duration
+		took := make([]time.Duration, 0, 100)
 		for range 100 {
 			req, _ := http.NewRequest("POST", url, strings.NewReader(`{}`))
 			req.Header.Set("X-Api-Key", header)
@@ -1558,7 +1564,7 @@ func TestTheMachineMakesItsOwnTokens(t *testing.T) {
 	route := testRoute(t, public, "vertex", 1, wire.OrgRouteKindVertex, "", "", map[string]string{"googleToken": "ya29.made-here"}, "claude")
 	deliver(t, d, route)
 	r, _ := d.heldOrgRoute("vertex")
-	token := func() (string, error) { return d.routeToken(t.Context(), r, d.routeValues(r)) }
+	token := func() (string, error) { return d.routeToken(t.Context(), r, d.routeValues(&r)) }
 	for range 3 {
 		if got, err := token(); err != nil || got != "ya29.made-here" {
 			t.Fatal(got, err)

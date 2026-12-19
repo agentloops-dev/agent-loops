@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestStoreReadsAreReadOnceByTag(t *testing.T) {
 	ctx := context.Background()
 	st := &getCounting{Store: store.NewMemory()}
 	for i := range 30 {
-		if _, err := st.Put(ctx, fmt.Sprintf("v1/x/%02d.json", i), []byte(fmt.Sprint(i)), store.Always); err != nil {
+		if _, err := st.Put(ctx, fmt.Sprintf("v1/x/%02d.json", i), []byte(strconv.Itoa(i)), store.Always); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,12 +92,12 @@ func TestTeamWorkflowsCountsTheNewestRuns(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-3 * 24 * time.Hour)
 	for i := range most {
-		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "old", Trigger: fmt.Sprint(i)}, old); err != nil {
+		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "old", Trigger: strconv.Itoa(i)}, old); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for i := range 3 {
-		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "new", Trigger: fmt.Sprint(i)}, now); err != nil {
+		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "new", Trigger: strconv.Itoa(i)}, now); err != nil {
 			t.Fatal(err)
 		}
 	}

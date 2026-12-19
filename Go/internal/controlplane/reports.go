@@ -177,7 +177,8 @@ func (s *Service) monthSpentUSD(ctx context.Context, keep func(person string) bo
 		return 0, err
 	}
 	spent := 0.0
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		spent += row.Cost["USD"]
 	}
 	return spent, nil
@@ -210,7 +211,7 @@ func (s *Service) reportBetween(ctx context.Context, prefix, first, end string, 
 		if json.Unmarshal(data, &stored) != nil {
 			continue
 		}
-		out = s.appendReportRows(out, stored, meta[i], projectOf[strings.ToLower(meta[i].host.ID)])
+		out = s.appendReportRows(out, stored, &meta[i], projectOf[strings.ToLower(meta[i].host.ID)])
 	}
 	sortReportRows(out)
 	return out, nil
@@ -228,8 +229,10 @@ type reportWanted struct {
 // what each says.
 func (s *Service) reportKeys(keys []store.Key, prefix, first, end string, keep func(person string) bool) ([]store.Key, []reportWanted) {
 	hosts := map[string]records.MachineRecord{}
-	for _, h := range s.records.Hosts() {
-		hosts[strings.ToLower(h.ID)] = h
+	hostsList := s.records.Hosts()
+	for i := range hostsList {
+		h := &hostsList[i]
+		hosts[strings.ToLower(h.ID)] = *h
 	}
 	var read []store.Key
 	var meta []reportWanted
@@ -260,14 +263,15 @@ func (s *Service) reportKeys(keys []store.Key, prefix, first, end string, keep f
 
 // appendReportRows adds to out a report row for each row of one stored object, with what its
 // key says; projects is its machine's folders' projects.
-func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w reportWanted, projects map[string]*records.Project) []wire.ReportRow {
+func (s *Service) appendReportRows(out []wire.ReportRow, stored storedUsage, w *reportWanted, projects map[string]*records.Project) []wire.ReportRow {
 	at, person, host := w.at, w.person, w.host
 	// As the audit names them (actorFor).
 	name := s.personName(person)
 	if person != "" && person == s.localOwner() {
 		name = audit.LocalOwnerName
 	}
-	for _, row := range stored.Rows {
+	for i := range stored.Rows {
+		row := &stored.Rows[i]
 		cost := row.Cost
 		if cost == nil {
 			cost = map[string]float64{}
@@ -401,7 +405,7 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 		if err != nil {
 			return nil, err
 		}
-		return m.s.nodesReport(ctx, request, user)
+		return m.s.nodesReport(ctx, &request, user)
 	}
 	request, err := require[wire.ReportQuery](params, "ReportQuery")
 	if err != nil {
@@ -427,8 +431,9 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 		return wire.ReportExport{Text: reportCSV(rows), Count: int64(len(rows)), Format: format}, nil
 	case wire.ReportFormatJsonl:
 		var b bytes.Buffer
-		for _, r := range rows {
-			line, err := json.Marshal(r)
+		for i := range rows {
+			r := &rows[i]
+			line, err := json.Marshal(*r)
 			if err != nil {
 				continue
 			}
@@ -443,17 +448,19 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 // reportCSV is the rows as CSV, with a cost column for each currency that any row has.
 func reportCSV(rows []wire.ReportRow) string {
 	currencies := map[string]bool{}
-	for _, r := range rows {
+	for j := range rows {
+		r := &rows[j]
 		for c := range r.Cost {
 			currencies[c] = true
 		}
 	}
-	var codes []string
+	codes := make([]string, 0, len(currencies))
 	for c := range currencies {
 		codes = append(codes, c)
 	}
 	sort.Strings(codes)
-	header := []string{"at", "person", "personName", "host", "hostName", "folder", "project", "projectName", "runtime"}
+	header := make([]string, 0, 9+3*len(codes)+24)
+	header = append(header, "at", "person", "personName", "host", "hostName", "folder", "project", "projectName", "runtime")
 	for _, c := range codes {
 		header = append(header, "cost"+c)
 	}
@@ -472,7 +479,8 @@ func reportCSV(rows []wire.ReportRow) string {
 	_ = w.Write(header)
 	i := func(n int64) string { return strconv.FormatInt(n, 10) }
 	f := func(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
-	for _, r := range rows {
+	for j := range rows {
+		r := &rows[j]
 		project, projectName := "", ""
 		if r.Project != nil {
 			project = *r.Project

@@ -28,14 +28,14 @@ type place struct {
 	dir     string   // the directory the command looked from
 }
 
-func (p place) machineName() string {
+func (p *place) machineName() string {
 	if p.machine.Name != "" {
 		return p.machine.Name
 	}
 	return string(p.machine.ID)
 }
 
-func (p place) folderName() string { return filepath.Base(store.FolderPath(p.folder)) }
+func (p *place) folderName() string { return filepath.Base(store.FolderPath(p.folder)) }
 
 // machines is machines/list, which answers a list, or a page from a newer control plane.
 func machines(ctx context.Context, c caller) ([]wire.ControlMachine, error) {
@@ -62,22 +62,25 @@ func machines(ctx context.Context, c caller) ([]wire.ControlMachine, error) {
 // computer's host name.
 func pickMachine(list []wire.ControlMachine, want, here, hostname string) (wire.ControlMachine, error) {
 	if want != "" {
-		for _, m := range list {
+		for i := range list {
+			m := &list[i]
 			if strings.EqualFold(string(m.ID), want) || strings.EqualFold(m.Name, want) || m.MachineID != nil && strings.EqualFold(*m.MachineID, want) {
-				return m, nil
+				return *m, nil
 			}
 		}
 		return wire.ControlMachine{}, &exit{code: exitError, msg: fmt.Sprintf("No machine %q on this control plane.\nSee them: dragon auth status", want)}
 	}
-	for _, m := range list {
+	for i := range list {
+		m := &list[i]
 		if m.MachineID != nil && here != "" && strings.EqualFold(*m.MachineID, here) {
-			return m, nil
+			return *m, nil
 		}
 	}
 	short := strings.TrimSuffix(hostname, ".local")
-	for _, m := range list {
+	for i := range list {
+		m := &list[i]
 		if short != "" && strings.EqualFold(m.Name, short) {
-			return m, nil
+			return *m, nil
 		}
 	}
 	return wire.ControlMachine{}, &exit{code: exitError, msg: "This computer is not a machine of this control plane.\nName one: dragon --machine <name> …"}
@@ -111,7 +114,7 @@ func nearest(found []wire.FoundFolder) (wire.URL, bool) {
 
 // locate is the place of a command: the machine, then the folder of dir in one
 // folders/find with dir and its parents. --folder names a folder by its path or its name.
-func locate(ctx context.Context, c caller, o options, dir string) (place, error) {
+func locate(ctx context.Context, c caller, o *options, dir string) (place, error) {
 	list, err := machines(ctx, c)
 	if err != nil {
 		return place{}, unreachable(o.controlName, err)
@@ -163,7 +166,8 @@ func folderNamed(ctx context.Context, c caller, host, name string) (wire.URL, er
 		return "", err
 	}
 	var hits []wire.URL
-	for _, f := range list {
+	for i := range list {
+		f := &list[i]
 		if strings.EqualFold(f.Name, name) || strings.EqualFold(filepath.Base(store.FolderPath(f.Folder.Folder)), name) {
 			hits = append(hits, f.Folder.Folder)
 		}
@@ -179,7 +183,7 @@ func folderNamed(ctx context.Context, c caller, host, name string) (wire.URL, er
 }
 
 // notInFolder is state 6 of the wireframes (exit 2).
-func notInFolder(p place) error {
+func notInFolder(p *place) error {
 	return &exit{code: exitNoFolder, msg: fmt.Sprintf("%s is not in a folder on %s.\nAdd it: dragon folders add",
 		tilde(p.dir), p.machineName())}
 }

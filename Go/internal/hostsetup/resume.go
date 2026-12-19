@@ -53,7 +53,8 @@ func keepInstaller(root string, saved *installCheckpoint) error {
 
 // ResumeInstaller restarts the interrupted steps once the installed host is up.
 // It returns busy when the original installer still holds the run lock.
-func ResumeInstaller(ctx context.Context, root, home string, deps Deps) (busy bool, err error) {
+func ResumeInstaller(ctx context.Context, root, home string, in *Deps) (busy bool, err error) {
+	deps := *in // ResumeInstaller fills it in for itself.
 	layout := Layout{Root: root, Logs: filepath.Join(root, "logs")}
 	if _, err := os.Stat(filepath.Join(root, setupStateFile)); errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -90,7 +91,7 @@ func ResumeInstaller(ctx context.Context, root, home string, deps Deps) (busy bo
 		reporter.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone, "The host is installed and has joined", "")
 	}
 	projects := state.Steps[wire.MachineSetupStepIDProjects]
-	err = runAfterInstall(ctx, o, deps, layout, reporter, winningJoinDigits(root, saved.Digits), done, projects.FromPool != nil && *projects.FromPool)
+	err = runAfterInstall(ctx, &o, &deps, layout, reporter, winningJoinDigits(root, saved.Digits), done, projects.FromPool != nil && *projects.FromPool)
 	if errors.Is(err, errSignInYielded) {
 		err = nil
 	}

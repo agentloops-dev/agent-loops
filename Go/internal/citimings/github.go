@@ -61,7 +61,7 @@ type gitHubJob struct {
 
 // FromGitHub is each attempt of run, from its jobs answer: ref is its ci-run ref; onDefault and
 // onTag say what its branch is. An attempt with no job that ran is still kept: it counts.
-func FromGitHub(run GitHubRun, jobsRaw []byte, ref string, onDefault, onTag bool) ([]Run, error) {
+func FromGitHub(run *GitHubRun, jobsRaw []byte, ref string, onDefault, onTag bool) ([]Run, error) {
 	made, err := time.Parse(time.RFC3339, run.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("run %d: no made time", run.ID)
@@ -71,9 +71,12 @@ func FromGitHub(run GitHubRun, jobsRaw []byte, ref string, onDefault, onTag bool
 		return nil, fmt.Errorf("run %d: the jobs answer: %v", run.ID, err)
 	}
 	since := sinceMade(made, parseRFC3339)
-	attempts := newAttempts(gitHubBase(run, ref, onDefault, onTag, made))
-	for _, j := range jobs.Jobs {
-		attempts.addJob(max(j.RunAttempt, 1), gitHubJobOf(j, since))
+	base := gitHubBase(run, ref, onDefault, onTag, made)
+	attempts := newAttempts(&base)
+	for i := range jobs.Jobs {
+		j := &jobs.Jobs[i]
+		job := gitHubJobOf(j, since)
+		attempts.addJob(max(j.RunAttempt, 1), &job)
 	}
 	// The run's own attempt is in the list even with no jobs; its conclusion is the run's.
 	latest := attempts.of(max(run.RunAttempt, 1))
@@ -88,7 +91,7 @@ func FromGitHub(run GitHubRun, jobsRaw []byte, ref string, onDefault, onTag bool
 }
 
 // gitHubBase is what each attempt of run has in common.
-func gitHubBase(run GitHubRun, ref string, onDefault, onTag bool, made time.Time) Run {
+func gitHubBase(run *GitHubRun, ref string, onDefault, onTag bool, made time.Time) Run {
 	base := Run{Ref: ref, ID: run.ID, Workflow: path.Base(run.Path), Event: run.Event, Branch: run.HeadBranch,
 		HeadSHA: run.HeadSHA, Default: onDefault, Tag: onTag && !onDefault, URL: run.HTMLURL, Made: made.Unix()}
 	if len(run.PullRequests) > 0 {
@@ -98,7 +101,7 @@ func gitHubBase(run GitHubRun, ref string, onDefault, onTag bool, made time.Time
 }
 
 // gitHubJobOf is a job of the jobs answer, with its steps that say both times.
-func gitHubJobOf(j gitHubJob, since sinceFn) Job {
+func gitHubJobOf(j *gitHubJob, since sinceFn) Job {
 	job := Job{Name: j.Name, Conclusion: j.Conclusion}
 	job.Made, _ = since(j.CreatedAt)
 	var ok bool
@@ -123,7 +126,7 @@ func gitHubJobOf(j gitHubJob, since sinceFn) Job {
 
 // finishGitHubAttempt gives attempt n of run its end, an earlier attempt its start, and an
 // earlier attempt its conclusion, from its jobs.
-func finishGitHubAttempt(r *Run, n int, run GitHubRun, since sinceFn) {
+func finishGitHubAttempt(r *Run, n int, run *GitHubRun, since sinceFn) {
 	s := summarize(r.Jobs, "failure", "timed_out")
 	if r.Ended = s.ended; r.Ended == 0 {
 		r.Ended, _ = since(run.UpdatedAt)

@@ -166,7 +166,8 @@ func (st *storedSetup) next() *wire.MachineSetupStepID {
 	if st.failed() {
 		return nil
 	}
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		// The host runs your set-up when its script comes (#7155), not as a step of the claim's.
 		if claimSteps[step.ID] && step.ID != wire.MachineSetupStepIDUser && step.State != wire.MachineSetupStateDone {
 			id := step.ID
@@ -327,7 +328,8 @@ func (st *storedSetup) add(id wire.MachineSetupStepID) error {
 			st.UserLate = true
 		}
 	}
-	for _, s := range st.Steps {
+	for j := range st.Steps {
+		s := &st.Steps[j]
 		if s.State != wire.MachineSetupStateWaiting && slices.Contains(st.waitsFor(s.ID), id) {
 			return fail(invalidParams, "Step %s cannot begin after step %s has.", id, s.ID)
 		}
@@ -350,7 +352,8 @@ func (st *storedSetup) add(id wire.MachineSetupStepID) error {
 // eight that every set-up has (#7167). A record from before it, of the eight, is one.
 func (st *storedSetup) readable() bool {
 	seen := map[wire.MachineSetupStepID]bool{}
-	for _, s := range st.Steps {
+	for i := range st.Steps {
+		s := &st.Steps[i]
 		if !knownStep(s.ID) || seen[s.ID] {
 			return false
 		}
@@ -392,7 +395,8 @@ func (st *storedSetup) canStart(id wire.MachineSetupStepID) bool {
 // allDone says that every step is done.
 func (st *storedSetup) allDone() bool {
 	done := true
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		done = machinestate.ReadyAfterStep(done, string(step.State))
 		if !done {
 			break
@@ -417,7 +421,8 @@ func (st *storedSetup) failedBesides(id wire.MachineSetupStepID) bool {
 }
 
 func (st *storedSetup) failed() bool {
-	for _, s := range st.Steps {
+	for i := range st.Steps {
+		s := &st.Steps[i]
 		if s.State == wire.MachineSetupStateFailed {
 			return true
 		}
@@ -426,7 +431,7 @@ func (st *storedSetup) failed() bool {
 }
 
 // report applies one step's report at now and returns the duration of a step that is done.
-func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Duration, bool, error) {
+func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Duration, bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	if !knownStep(r.Step) {
 		return 0, false, fail(invalidParams, "There is no set-up step %q.", r.Step)
 	}
@@ -445,14 +450,14 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		// this step waits for a prerequisite to run again.
 		return 0, false, nil
 	}
-	if !st.acceptAttempt(step, r) {
+	if !st.acceptAttempt(step, &r) {
 		return 0, false, nil
 	}
 	// A report that changes nothing (a refused one is not written) is still word from the host.
 	step.Heard = new(now)
 	detail, problem := deref(r.Detail), deref(r.Error)
 	if step.State == r.State {
-		step.mark(r)
+		step.mark(&r)
 		// Said again, as a progress line. One with no words (the host says steps 1 and 2 are
 		// done when it has joined) keeps the words the step has.
 		if r.Detail != nil || r.Error != nil {
@@ -461,8 +466,8 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		}
 		return 0, false, nil
 	}
-	if step.runsAgain(r, now, detail, problem) {
-		step.mark(r)
+	if step.runsAgain(&r, now, detail, problem) {
+		step.mark(&r)
 		st.sayNotStarted()
 		return 0, false, nil
 	}
@@ -476,6 +481,8 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		}
 	case wire.MachineSetupStateFailed:
 		// It stops the run: a step that never began has its start at the failure.
+	case wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou, wire.MachineSetupStateDone:
+		fallthrough
 	default:
 		// A step that runs beside one that failed still says that it ended (#7167): it is the
 		// steps that had not begun that wait for Try Again.
@@ -485,7 +492,7 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 			return 0, false, fail(invalidParams, "Step %s cannot be %s before the steps ahead of it are done.", r.Step, r.State)
 		}
 	}
-	step.mark(r)
+	step.mark(&r)
 	took, finished, ended := step.transition(r.State, detail, problem, now)
 	if ended {
 		// A retry asked while this attempt ran is still to run when the attempt fails (#9083).
@@ -527,7 +534,7 @@ func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, pr
 }
 
 // acceptAttempt keeps a replay from moving a finished step backwards.
-func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
+func (st *storedSetup) acceptAttempt(step *storedSetupStep, r *wire.MachineSetupReport) bool {
 	// A retry time comes from the host during an active attempt. Let numbered
 	// reports resume that attempt, and still reject reports from older attempts.
 	queuedRetry := step.Retry && (step.NextAttemptAt == nil || r.Attempt == nil)
@@ -548,7 +555,7 @@ func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupR
 
 // mark takes what a report says of the step beside its state: from a pool, the script's hash and
 // a warning, or the time of a scheduled retry.
-func (step *storedSetupStep) mark(r wire.MachineSetupReport) {
+func (step *storedSetupStep) mark(r *wire.MachineSetupReport) {
 	if r.State != wire.MachineSetupStateWaiting || r.NextAttemptAt == nil ||
 		step.NextAttemptAt == nil || wire.DateOf(*step.NextAttemptAt) != *r.NextAttemptAt {
 		step.RetryNow = false
@@ -570,7 +577,7 @@ func (step *storedSetupStep) mark(r wire.MachineSetupReport) {
 
 // runsAgain starts your set-up again when its host says it runs after it ended (#7155): Run
 // Again, Send Set-up or Try Again. A set-up that was ready stays ready while it runs.
-func (step *storedSetupStep) runsAgain(r wire.MachineSetupReport, now time.Time, detail, problem string) bool {
+func (step *storedSetupStep) runsAgain(r *wire.MachineSetupReport, now time.Time, detail, problem string) bool {
 	if r.Step != wire.MachineSetupStepIDUser || r.State != wire.MachineSetupStateRunning ||
 		step.State != wire.MachineSetupStateDone && step.State != wire.MachineSetupStateFailed {
 		return false
@@ -596,7 +603,7 @@ func (st *storedSetup) endWarned(now time.Time) {
 // compared is a done compare step as the control plane judges it (#5359): the digits the
 // host shows against the ones it made. They differ, or the host showed none: the machine is
 // not the one that was made, so the step fails, and the machine is kept for the person to see.
-func (st *storedSetup) compared(r wire.MachineSetupReport) wire.MachineSetupReport {
+func (st *storedSetup) compared(r wire.MachineSetupReport) wire.MachineSetupReport { //nolint:gocritic // hugeParam: it changes its own copy
 	shown := deref(r.Code)
 	if shown == st.Expect {
 		detail := "Both show " + shown
@@ -655,7 +662,7 @@ func (s *Service) madeMachineJoined(ctx context.Context, host, digits string) {
 
 // madeStep is the providers' SetupStep hook (#5765): a step of a machine the control plane is
 // making (1, create machine, and 2 until it joins), before the machine is a host.
-func (s *Service) madeStep(host string, report wire.MachineSetupReport) {
+func (s *Service) madeStep(host string, report wire.MachineSetupReport) { //nolint:gocritic // hugeParam: used as a func value, whose type fixes the signature
 	if err := s.setupStep(context.Background(), host, report); err != nil {
 		s.log("machine " + host + ": set-up step " + string(report.Step) + " could not be kept: " + err.Error())
 	}
@@ -693,7 +700,7 @@ func (s *Service) keepProjectPulls(host, person string, projects, clones []strin
 }
 
 // keepJoinWait stores the workspace and the join deadline on the machine's set-up.
-func (s *Service) keepJoinWait(wait providers.JoinWait) {
+func (s *Service) keepJoinWait(wait providers.JoinWait) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	_, err := s.changeMachineSetup(context.Background(), wait.Host, true, func(st *storedSetup) error {
 		if st.PendingJoin != nil && st.Workspace != "" && (st.Provider != wait.Provider || st.Workspace != wait.Workspace) {
 			return fail(invalidParams, "The pending setup already belongs to a different workspace.")
@@ -773,17 +780,17 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 			step.Warning && step.State == wire.MachineSetupStateDone) {
 			continue
 		}
-		if waitsOnChosen && signInWaits(*step) {
+		if waitsOnChosen && signInWaits(step) {
 			// Keep the cards until the host runs sign-in again after the earlier retry.
 			step.Retry, step.RetryKept = true, true
 			continue
 		}
-		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(*step),
+		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(step),
 			step.ID != wire.MachineSetupStepIDUser || step.Hash != "")
 		if !reset {
 			// Wake an attempt that is waiting to run. Keep a sign-in wait's reports and cards
 			// until the installer leaves the wait (#9006).
-			step.Retry, step.RetryKept = retry, signInWaits(*step)
+			step.Retry, step.RetryKept = retry, signInWaits(step)
 			step.RetryNow = step.RetryNow || wake
 			continue
 		}
@@ -795,7 +802,7 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 }
 
 // signInWaits says the sign-in step is in its wait for keys or for the person.
-func signInWaits(step storedSetupStep) bool {
+func signInWaits(step *storedSetupStep) bool {
 	return step.ID == wire.MachineSetupStepIDSignIn &&
 		(step.State == wire.MachineSetupStateRunning || step.State == wire.MachineSetupStateNeedsYou)
 }
@@ -806,7 +813,8 @@ func (st *storedSetup) retryNext() *wire.MachineSetupStepID {
 	if st == nil || !machinestate.RetryAllowed(st.TargetedRetry, st.failed()) {
 		return nil
 	}
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		if !machinestate.RetryCandidate(step.Retry, string(step.State), step.NextAttemptAt != nil, step.RetryNow) {
 			continue
 		}
@@ -835,7 +843,8 @@ func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]f
 		out.ReadyAt = optional(wire.DateOf(*st.Ready))
 	}
 	retry := st.retryNext()
-	for _, s := range st.Steps {
+	for i := range st.Steps {
+		s := &st.Steps[i]
 		row := wire.MachineSetupStep{ID: s.ID, State: s.State, Detail: optional(s.Detail), Error: optional(s.Error), FromPool: optional(s.FromPool),
 			Hash: optional(s.Hash), Warning: optional(s.Warning)}
 		if s.Started != nil {
@@ -941,6 +950,8 @@ func (step *storedSetupStep) stuckSince(now time.Time, known, online bool, up ti
 	switch step.ID {
 	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDSignIn:
 		return nil
+	case wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDCompare, wire.MachineSetupStepIDRuntimes,
+		wire.MachineSetupStepIDProjects, wire.MachineSetupStepIDSmoke, wire.MachineSetupStepIDRoot, wire.MachineSetupStepIDUser:
 	}
 	heard := *step.Started
 	if step.Heard != nil && step.Heard.After(heard) {
@@ -969,7 +980,8 @@ func (st *storedSetup) stuckStep(now time.Time, known, online bool, up time.Time
 
 // markStuck marks each stuck step of out, the wire of this set-up (#9034).
 func (st *storedSetup) markStuck(out *wire.MachineSetup, now time.Time, known, online bool, up time.Time) {
-	for i, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		if since := step.stuckSince(now, known, online, up); since != nil && i < len(out.Steps) && out.Steps[i].ID == step.ID {
 			out.Steps[i].StuckSince = new(wire.DateOf(*since))
 		}
@@ -991,7 +1003,8 @@ func (st *storedSetup) ended() bool { return st.Ready != nil || st.failed() }
 // changed is the last time that the set-up says: a step began or ended, or it was ready.
 func (st *storedSetup) changed() time.Time {
 	last := st.Started
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		for _, at := range []*time.Time{step.Started, step.Ended} {
 			if at != nil && at.After(last) {
 				last = *at
@@ -1037,7 +1050,9 @@ func sweepMachineObjects(ctx context.Context, rs *records.Records, prefix string
 	for _, k := range machines {
 		known[strings.ToLower(strings.TrimPrefix(k.Key, records.MachinesPrefix))] = true
 	}
-	for _, h := range rs.Hosts() {
+	hosts := rs.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		known[strings.ToLower(h.ID)+".json"] = true
 	}
 	for _, k := range keys {
@@ -1085,7 +1100,7 @@ type scriptOnlyKey struct{}
 // setupStep is machine/setupStep: a step the installer on the machine says. A machine whose
 // person pasted the installer has no set-up yet: its first report makes one. Your set-up or root
 // set-up said first, by a machine that no installer set up, makes one of those steps alone (#7155).
-func (s *Service) setupStep(ctx context.Context, host string, report wire.MachineSetupReport) error {
+func (s *Service) setupStep(ctx context.Context, host string, report wire.MachineSetupReport) error { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	if report.Step == wire.MachineSetupStepIDUser || report.Step == wire.MachineSetupStepIDRoot {
 		ctx = context.WithValue(ctx, scriptOnlyKey{}, true)
 	}
@@ -1274,7 +1289,7 @@ func (s *Service) setupWanted(ctx context.Context, host string) bool {
 	if sender == "" || sender == host {
 		return false
 	}
-	if h := s.records.Host(sender); h == nil || !wire.Has(hostCapabilities(*h), wire.CapHostMachineSetup2) {
+	if h := s.records.Host(sender); h == nil || !wire.Has(hostCapabilities(h), wire.CapHostMachineSetup2) {
 		return false
 	}
 	answer := s.router.Ask(sender, wire.CallSetupWanted.Name, wire.SetupWanted{Host: host}, setupWantedPatience)

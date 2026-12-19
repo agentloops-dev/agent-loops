@@ -269,15 +269,15 @@ func (d *Daemon) sealingGCM() (cipher.AEAD, error) {
 
 // openOuter opens the seal to the machine's key: the value, or its release layer. It says
 // the record is whole (its grants are the ones sealed) without the value on Linux.
-func (d *Daemon) openOuter(storeName, name string, s sealedValue) ([]byte, error) {
+func (d *Daemon) openOuter(storeName, name string, s *sealedValue) ([]byte, error) {
 	gcm, err := d.sealingGCM()
 	if err != nil {
 		return nil, err
 	}
-	return openOuterWith(gcm, storeName, name, s)
+	return openOuterWith(gcm, storeName, name, *s)
 }
 
-func openOuterWith(gcm cipher.AEAD, storeName, name string, s sealedValue) ([]byte, error) {
+func openOuterWith(gcm cipher.AEAD, storeName, name string, s sealedValue) ([]byte, error) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if len(s.Sealed) < gcm.NonceSize() {
 		return nil, errors.New("not a sealed value")
 	}
@@ -290,8 +290,8 @@ func openOuterWith(gcm cipher.AEAD, storeName, name string, s sealedValue) ([]by
 
 // openSealedSecret is the value. A value with a release layer opens only once a person's
 // signed approval released its key in this run of agentsd (releaseSealed).
-func (d *Daemon) openSealedSecret(storeName, name string, s sealedValue) (string, error) {
-	plain, err := d.openOuter(storeName, name, s)
+func (d *Daemon) openSealedSecret(storeName, name string, s sealedValue) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	plain, err := d.openOuter(storeName, name, &s)
 	if err != nil {
 		return "", err
 	}
@@ -306,7 +306,7 @@ func (d *Daemon) openSealedSecret(storeName, name string, s sealedValue) (string
 
 // regrant seals a record again with other grants: on Linux its release layer as it is, so
 // a grant changes with no release.
-func (d *Daemon) regrant(storeName, name string, s sealedValue, grants []string) (sealedValue, error) {
+func (d *Daemon) regrant(storeName, name string, s *sealedValue, grants []string) (sealedValue, error) {
 	plain, err := d.openOuter(storeName, name, s)
 	if err != nil {
 		return sealedValue{}, err
@@ -417,12 +417,12 @@ func (d *Daemon) secretAsksHere(home, name string) bool {
 	mark, unread := d.userMarkLocked(), d.userMarkUnread
 	d.userScopeMu.Unlock()
 	s, held := sealedSecretsHere(home)[name]
-	return secretAsks(name, s, held, mark, unread)
+	return secretAsks(name, &s, held, &mark, unread)
 }
 
 // secretAsks is secretAsksHere for a record already read (held is whether there is one) and
 // the sync state.
-func secretAsks(name string, s sealedValue, held bool, mark userSettingsSyncState, unread bool) bool {
+func secretAsks(name string, s *sealedValue, held bool, mark *userSettingsSyncState, unread bool) bool {
 	if held && !s.NoAsk {
 		return true
 	}

@@ -30,7 +30,7 @@ func TestACatchUpIsKept(t *testing.T) {
 	}
 
 	ids := func(list []json.RawMessage) []string {
-		out := []string{}
+		out := make([]string, 0, len(list))
 		for _, raw := range list {
 			var r struct{ ID string }
 			_ = json.Unmarshal(raw, &r)

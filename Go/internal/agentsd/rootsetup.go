@@ -72,9 +72,9 @@ func (d *Daemon) rootAgain(rest bool) error {
 				return
 			}
 			o := hostsetup.Options{Name: d.ownName(), Home: home, Smoke: true}
-			err = hostsetup.Continue(d.hostCtx(), o, deps, d.Store.Loc.Root, wire.MachineSetupStepIDRoot)
+			err = hostsetup.Continue(d.hostCtx(), &o, &deps, d.Store.Loc.Root, wire.MachineSetupStepIDRoot)
 		} else {
-			err = hostsetup.RootAgain(d.hostCtx(), deps, d.Store.Loc.Root)
+			err = hostsetup.RootAgain(d.hostCtx(), &deps, d.Store.Loc.Root)
 		}
 		if err != nil {
 			log.Printf("set-up: root set-up again: %v", err)

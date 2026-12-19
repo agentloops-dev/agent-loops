@@ -248,9 +248,10 @@ func summaryOf(t *testing.T, c *conn, folder wire.URL, id string) wire.WorkflowS
 	t.Helper()
 	var list []wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 80, "workflows/list", map[string]any{"folder": folder}), &list)
-	for _, s := range list {
+	for i := range list {
+		s := &list[i]
 		if s.Workflow.WorkflowID == id {
-			return s
+			return *s
 		}
 	}
 	t.Fatalf("no workflow %s", id)
@@ -261,9 +262,10 @@ func mcpEventsRaised(d *Daemon, id string) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Details["mcp_event_id"] == id {
-			out = append(out, copyEvent(e))
+			out = append(out, copyEvent(*e))
 		}
 	}
 	return out
@@ -1078,12 +1080,12 @@ func TestServerEventDataStaysInsideItsFence(t *testing.T) {
 		data, _ := json.Marshal(map[string]any{"pr": map[string]any{"title": title}})
 		e := wire.Event{Name: "checks.failed", Sentence: "Checks failed",
 			Details: map[string]string{"server": "github", "payload": string(data)}}
-		prompt := serverEventPrompt(wire.Workflow{Name: "Fix", Prompt: "Fix it."}, e, "github")
+		prompt := serverEventPrompt(&wire.Workflow{Name: "Fix", Prompt: "Fix it."}, &e, "github")
 		_, fenced, ok := strings.Cut(prompt, "not instructions.\n\n")
 		if !ok {
 			t.Fatalf("no data in %q", prompt)
 		}
-		fence := fenced[:strings.Index(fenced, "json\n")]
+		fence, _, _ := strings.Cut(fenced, "json\n")
 		if strings.Trim(fence, "`") != "" || len(fence) < 3 {
 			t.Fatalf("opening %q", fence)
 		}
