@@ -24,6 +24,8 @@ import { attach, pastedFiles, pastedWords, refusal, totalRefusal } from "../mode
 import { Telling } from "./Telling";
 import { commandQuery, completeCommand, completeMention, fileName, fileURL, matchingCommands, mentionQuery } from "../model/completions";
 import { Icon } from "./Icon";
+import { MarkPicture } from "./MarkPicture";
+import { marked, pageColours, type MarkedPicture, type PictureMark } from "../model/pictureMark";
 
 /** A word typed quickly is one question to the host, not six, as the Remote's. */
 const mentionPause = 150;
@@ -210,6 +212,23 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
   const listLength = listing === "commands" ? matching.length : listing === "mentions" ? mentions.value.length : 0;
   const chosenIndex = Math.min(selected.value, Math.max(0, listLength - 1));
 
+  /** The picture whose mark is being made or changed (#8797), and each marked picture as it was
+   * attached, by its id. */
+  const marking = useSignal<Attachment | null>(null);
+  const originals = useSignal<Record<string, MarkedPicture>>({});
+  /** Draws `mark` on a copy of `original` and sends the copy in its place; null puts the original back. */
+  const setMark = async (original: Attachment, mark: PictureMark | null) => {
+    const copy = mark ? await marked(original, mark, pageColours()) : original;
+    if (!copy) {
+      said.value = `${original.displayName} could not be marked.`;
+      return;
+    }
+    const kept = { ...originals.value };
+    if (mark) kept[original.id] = { original, mark }; else delete kept[original.id];
+    originals.value = kept;
+    attachments.value = attachments.value.map((a) => (a.id === original.id ? copy : a));
+    keep();
+  };
   const tooMuch = totalRefusal(attachments.value);
   const refused = attachments.value.map((a) => refusal(a, capabilities, runtimeName, store.hasMac.value)).find((r) => r !== null) ?? null;
   useEffect(() => { onAttachments?.(attachments.value); }, [attachments.value]);
@@ -268,6 +287,13 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
               return (
                 <li key={attachment.id}>
                   <span><Icon name={attachment.block.type === "image" ? "image" : "file"} /> {attachment.displayName}</span>
+                  {attachment.block.type === "image" && (() => {
+                    const words = `${originals.value[attachment.id] ? "Change the mark on" : "Mark a region of"} ${attachment.displayName}`;
+                    return (
+                      <button class={originals.value[attachment.id] ? "mark marked" : "mark"} aria-label={words} title={words} disabled={disabled}
+                        onClick={() => { marking.value = attachment; }}><Icon name="pencil" /></button>
+                    );
+                  })()}
                   <button class="remove" aria-label={`Remove ${attachment.displayName}`}
                     onClick={() => { attachments.value = attachments.value.filter((a) => a.id !== attachment.id); keep(); }}>×</button>
                   {why && <span class="failure small">{why}</span>}
@@ -276,6 +302,14 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
             })}
           </ul>
         )}
+        {marking.value && (() => {
+          const picture = marking.value;
+          const kept = originals.value[picture.id];
+          return (
+            <MarkPicture original={kept?.original ?? picture} mark={kept?.mark}
+              done={(mark) => { void setMark(kept?.original ?? picture, mark); }} close={() => { marking.value = null; }} />
+          );
+        })()}
         {listing === "commands" && (
           <ul class="completions" role="listbox" aria-label="Commands">
             {matching.map((c, i) => (

@@ -527,7 +527,10 @@ struct PromptBar: View {
             if !attachments.isEmpty {
                 AttachmentStrip(attachments: attachments,
                                 refusal: { refusal($0) },
-                                remove: { attachment in attachments.removeAll { $0.id == attachment.id } })
+                                remove: { attachment in attachments.removeAll { $0.id == attachment.id } },
+                                replace: { copy in
+                                    if let index = attachments.firstIndex(where: { $0.id == copy.id }) { attachments[index] = copy }
+                                })
             }
             // Voice mode (#2322) takes only the field's place: the pills stay, to change an
             // option while it listens (Alex, 2026-10-29).
