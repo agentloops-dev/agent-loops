@@ -11,56 +11,19 @@ import (
 // changeAWSSetup keeps progress, code rotation and cancellation on the making row.
 func (s *Service) changeAWSSetup(host, person string, update *providers.AWSSetupUpdate) (string, error) {
 	ctx := context.Background()
-	var text, code string
-	var expires time.Time
+	var text string
+	var intent *pendingJoin
 	if update.JoinCode {
 		shown, id, err := s.issueSetupCode(ctx, person, host, false, 12*time.Minute)
 		if err != nil {
 			return "", err
 		}
-		text, code, expires = shown.Text, id, shown.Expires.Time()
+		expires := shown.Expires.Time()
+		text = shown.Text
+		intent = &pendingJoin{Owner: person, CodeID: id, CodeExpiry: expires, Deadline: expires, Attempt: 1}
 	}
 	stored, err := s.changeMachineSetup(ctx, host, update.Setup != nil, func(st *storedSetup) error {
-		now := time.Now()
-		if st.AWS == nil && update.Setup != nil {
-			st.beginAWSSetup(person, update.Setup, now)
-		}
-		if st.AWS == nil || st.AWSOwner != person {
-			return fail(noSuchHost, "There is no pending EC2 set-up.")
-		}
-		if deref(st.AWS.Cancelled) {
-			if update.Cancel {
-				return nil
-			}
-			return fail(invalidParams, "Set-up was cancelled.")
-		}
-		claimed := st.PendingJoin != nil && len(st.PendingJoin.ClaimedKey) != 0
-		switch {
-		case update.Cancel:
-			if claimed || s.records.Host(host) != nil {
-				return fail(invalidParams, "The machine is finishing its join. Refresh set-up.")
-			}
-			st.cancelAWSSetup(now)
-		case update.JoinCode:
-			if claimed || s.records.Host(host) != nil {
-				return fail(invalidParams, "The machine is finishing its join. Refresh set-up.")
-			}
-			// A former code cannot claim the row once this write commits.
-			st.PendingJoin = &pendingJoin{Owner: person, CodeID: code, CodeExpiry: expires, Deadline: expires, Attempt: 1}
-			join := st.step(wire.MachineSetupStepIDJoin)
-			if join.State == wire.MachineSetupStateFailed {
-				*join = storedSetupStep{ID: join.ID, State: wire.MachineSetupStateWaiting}
-			}
-		case update.Start:
-			st.AWS.Start = &wire.MachineAWSSetupStart{State: update.State, Reason: optional(update.Reason), Error: optional(cutWords(update.Problem))}
-		case update.Step != "":
-			step := st.step(update.Step)
-			if step == nil || step.ID == wire.MachineSetupStepIDJoin && (claimed || s.records.Host(host) != nil) {
-				return nil
-			}
-			st.reportAWSSetup(step, update, claimed, now)
-		}
-		return nil
+		return st.applyAWSSetup(person, update, intent, s.records.Host(host) != nil)
 	})
 	if err != nil {
 		return "", err
@@ -70,6 +33,50 @@ func (s *Service) changeAWSSetup(host, person string, update *providers.AWSSetup
 	}
 	s.setupChanged(ctx, host)
 	return text, nil
+}
+
+func (st *storedSetup) applyAWSSetup(person string, update *providers.AWSSetupUpdate, intent *pendingJoin, enrolled bool) error {
+	now := time.Now()
+	if st.AWS == nil && update.Setup != nil {
+		st.beginAWSSetup(person, update.Setup, now)
+	}
+	if st.AWS == nil || st.AWSOwner != person {
+		return fail(noSuchHost, "There is no pending EC2 set-up.")
+	}
+	if deref(st.AWS.Cancelled) {
+		if update.Cancel {
+			return nil
+		}
+		return fail(invalidParams, "Set-up was cancelled.")
+	}
+	claimed := st.PendingJoin != nil && len(st.PendingJoin.ClaimedKey) != 0
+	joined := claimed || enrolled
+	if joined && (update.Cancel || intent != nil) {
+		return fail(invalidParams, "The machine is finishing its join. Refresh set-up.")
+	}
+	switch {
+	case update.Cancel:
+		st.cancelAWSSetup(now)
+	case intent != nil:
+		st.rotateAWSJoin(intent)
+	case update.Start:
+		st.AWS.Start = &wire.MachineAWSSetupStart{State: update.State, Reason: optional(update.Reason), Error: optional(cutWords(update.Problem))}
+	case update.Step != "":
+		step := st.step(update.Step)
+		if step != nil && (step.ID != wire.MachineSetupStepIDJoin || !joined) {
+			st.reportAWSSetup(step, update, claimed, now)
+		}
+	}
+	return nil
+}
+
+// rotateAWSJoin fences the former code as soon as this write commits.
+func (st *storedSetup) rotateAWSJoin(intent *pendingJoin) {
+	st.PendingJoin = intent
+	join := st.step(wire.MachineSetupStepIDJoin)
+	if join.State == wire.MachineSetupStateFailed {
+		*join = storedSetupStep{ID: join.ID, State: wire.MachineSetupStateWaiting}
+	}
 }
 
 func (st *storedSetup) beginAWSSetup(person string, setup *wire.MachineAWSSetup, now time.Time) {
