@@ -115,7 +115,7 @@ func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent { /
 				continue
 			}
 			a := d.Store.Agent(session)
-			if a == nil || !hasSessionLabel(a, leadLabel) || !archived && a.State == wire.AgentStateArchived {
+			if a == nil || !isLead(a) || !archived && a.State == wire.AgentStateArchived {
 				continue
 			}
 			assigned := d.hasWorkRef(a, node)
@@ -197,28 +197,4 @@ func personWorkRefs(a *wire.Agent) []wire.SessionRefInput {
 		}
 	}
 	return out
-}
-
-// A short label from a forge form may name the explicit ref on a different
-// repository. It must not assign the same number in the target folder as well.
-func removeConflictingStartLabels(a *wire.Agent, add map[wire.SessionRefKey]wire.SessionRefInput) {
-	if a.LegacyRefScope == nil || len(add) == 0 {
-		return
-	}
-	a.Labels = slices.DeleteFunc(a.Labels, func(label wire.SessionLabel) bool {
-		local, ok := scopedLabelRef(*a.LegacyRefScope, label.Value)
-		if !ok {
-			return false
-		}
-		if _, assigned := add[local.Key]; assigned {
-			return false
-		}
-		for key, ref := range add {
-			if key.ItemKind == local.Key.ItemKind &&
-				(key.ItemID == local.Key.ItemID || refCoordinate(ref.ItemKey) == local.Key.ItemID) {
-				return true
-			}
-		}
-		return false
-	})
 }

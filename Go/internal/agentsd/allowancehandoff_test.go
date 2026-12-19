@@ -75,7 +75,7 @@ func startLeadLane(t *testing.T, d *Daemon, c *conn, leadID wire.UUID, dir strin
 		Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "owner/repo",
 		ItemKind: "issue", ItemID: "9535",
 	}}}
-	args := map[string]any{"prompt": "Prepare the lane", "labels": []string{"lane"}, "worktree": "new", "works_on": refs}
+	args := map[string]any{"prompt": "Prepare the lane", "worktree": "new", "works_on": refs}
 	if explicit {
 		args["runtime"] = "claude"
 	}
@@ -159,9 +159,7 @@ func TestAutoAllowanceContinuesOnceWithTheSameParent(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := repo(t)
-	parent := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
-	})
+	parent := seeded(t, d, dir, func(a *wire.Agent) { a.Persona = new(leadPersona) })
 	setTestAllowanceContinuation(t, d, wire.AllowanceContinuationNewSession)
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{
@@ -293,9 +291,7 @@ func handOff(t *testing.T, root, title string) (*Daemon, *conn, wire.Agent, wire
 	fakeRuntimes(t)
 	d, c := start(t, root)
 	dir := repo(t)
-	parent := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
-	})
+	parent := seeded(t, d, dir, func(a *wire.Agent) { a.Persona = new(leadPersona) })
 	setTestAllowanceContinuation(t, d, wire.AllowanceContinuationNewSession)
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{

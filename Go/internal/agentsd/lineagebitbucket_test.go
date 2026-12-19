@@ -9,6 +9,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -61,10 +62,10 @@ func TestLineageOnABitbucketFolder(t *testing.T) {
 	folder := bitbucketFolder(t, d)
 	branch := "agents/7-fix"
 	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
 		a.Worktree = &wire.AgentWorktree{Name: "7-fix", Branch: &branch, Folder: store.FolderURL(folder)}
 	})
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#7")
 	s := d.sessionNode(a.ID)
 	d.lineageEvent(wire.Event{Name: "pr.opened", Details: map[string]string{"payload": `{"pr":{"number":8,"branch":"agents/7-fix",` +
 		`"url":"https://bitbucket.org/walkalex/App/pull-requests/8","fixes":["#7"]}}`}})

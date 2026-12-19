@@ -129,13 +129,13 @@ func autopilotBudgetOf(nodes []wire.LineageCostNode, epic wire.LineageNode) (wir
 }
 
 // fixMainSession is the folder's newest session of the Fix main workflow that is not archived:
-// its label fix-main (.agents/workflows/fix-main.md).
+// the workflow fix-main started it (.agents/workflows/fix-main.md; before #9848, its label said so).
 func (d *Daemon) fixMainSession(folder string) (wire.UUID, bool) {
 	var best *wire.Agent
 	agents := d.Store.LiveAgents()
 	for i := range agents {
 		a := &agents[i]
-		if a.State == wire.AgentStateArchived || folderPath(a) != folder || !slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "fix-main" }) {
+		if a.State == wire.AgentStateArchived || folderPath(a) != folder || reportWorkflow(a) != "fix-main" {
 			continue
 		}
 		if best == nil || a.CreatedAt > best.CreatedAt {

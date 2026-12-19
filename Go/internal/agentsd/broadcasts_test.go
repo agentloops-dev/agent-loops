@@ -11,29 +11,33 @@ import (
 )
 
 // agent: labelled reads to: and deliver: (#6954). The mode stays new on the wire, with to:
-// beside it; a file without to:, or with a to: it cannot read, says why.
+// beside it; a file without to:, or with a to: it cannot read, says why. Since session labels
+// went (#9848), to: names sessions by runtime, account or the event's credential, and a to:
+// with labels is refused rather than read as every session.
 func TestLabelledWorkflowFile(t *testing.T) {
 	t.Parallel()
 
-	good := parseWorkflow("---\nagent: labelled\nto:\n  labels: [epic-6951, lane]\n  not-labels: lead\n  runtime: claude\n  account: default\n"+
+	good := parseWorkflow("---\nagent: labelled\nto:\n  runtime: claude\n  account: default\n"+
 		"deliver: steer\n---\nStop pushing.\n", "stop", "/tmp/f")
 	if good.Problem != nil || good.Mode != wire.WorkflowModeNew || good.To == nil || good.Deliver == nil || *good.Deliver != wire.WorkflowDeliverSteer {
 		t.Fatalf("%+v", good)
 	}
-	if strings.Join(good.To.Labels, ",") != "epic-6951,lane" || strings.Join(good.To.NotLabels, ",") != "lead" ||
-		*good.To.Runtime != "claude" || *good.To.Account != "default" || len(good.UnknownFields) != 0 {
+	if len(good.To.Labels) != 0 || *good.To.Runtime != "claude" || *good.To.Account != "default" || len(good.UnknownFields) != 0 {
 		t.Fatalf("%+v", *good.To)
 	}
-	if plain := parseWorkflow("---\nagent: labelled\nto:\n  labels: x\n---\nHi.\n", "p", "/tmp/f"); plain.Problem != nil || plain.Deliver != nil {
+	if plain := parseWorkflow("---\nagent: labelled\nto:\n  runtime: claude\n---\nHi.\n", "p", "/tmp/f"); plain.Problem != nil || plain.Deliver != nil {
 		t.Fatalf("%+v", plain)
 	}
 	for _, c := range []struct{ file, says string }{
 		{"---\nagent: labelled\n---\nHi.\n", "needs `to:`"},
-		{"---\nagent: labelled\nto: x\n---\nHi.\n", "must have `labels:`"},
-		{"---\nagent: labelled\nto:\n  runtime: claude\n---\nHi.\n", "needs `labels:`"},
-		{"---\nagent: labelled\nto:\n  labels: x\n  folder: y\n---\nHi.\n", "does not know `folder:`"},
-		{"---\nagent: labelled\nto:\n  labels: x\ndeliver: shout\n---\nHi.\n", "next-turn, steer or wake"},
-		{"---\nagent: new\nto:\n  labels: x\n---\nHi.\n", "only for `agent: labelled`"},
+		{"---\nagent: labelled\nto: x\n---\nHi.\n", "must have `runtime:`"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\n  labels: lane\n---\nHi.\n", "went with session labels"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\n  not-labels: lead\n---\nHi.\n", "went with session labels"},
+		{"---\nagent: labelled\nto:\n  deliver: wake\n---\nHi.\n", "does not know `deliver:`"},
+		{"---\nagent: labelled\nto:\n  event-credential: false\n---\nHi.\n", "needs `runtime:`, `account:` or `event-credential: true`"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\n  folder: y\n---\nHi.\n", "does not know `folder:`"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\ndeliver: shout\n---\nHi.\n", "next-turn, steer or wake"},
+		{"---\nagent: new\nto:\n  runtime: claude\n---\nHi.\n", "only for `agent: labelled`"},
 	} {
 		w := parseWorkflow(c.file, "w", "/tmp/f")
 		if w.Problem == nil || w.Problem.Unreadable == nil || !strings.Contains(w.Problem.Unreadable.Value, c.says) {
@@ -42,41 +46,36 @@ func TestLabelledWorkflowFile(t *testing.T) {
 	}
 }
 
-// to: matches a session by its folder, every label, none of not-labels, the runtime that ran
-// it, and its account, with default for the runtime's own sign-in (#6952).
+// to: matches a session by its folder, the runtime that ran it, and its account, with default
+// for the runtime's own sign-in (#6952). A to: with labels, kept from before #9848, matches none.
 func TestBroadcastMatches(t *testing.T) {
 	t.Parallel()
 
-	claude, profile := "claude", "work"
+	claude, codex, profile := "claude", "codex", "work"
 	def := "default"
-	labelled := func(state wire.AgentState, account *string, labels ...string) *wire.Agent {
-		a := &wire.Agent{RuntimeID: "claude", Cwd: store.FolderURL("/tmp/f"), State: state, AccountID: account}
-		for _, l := range labels {
-			a.Labels = append(a.Labels, wire.SessionLabel{Value: l})
-		}
-		return a
+	session := func(state wire.AgentState, account *string) *wire.Agent {
+		return &wire.Agent{RuntimeID: "claude", Cwd: store.FolderURL("/tmp/f"), State: state, AccountID: account}
 	}
-	to := wire.WorkflowTo{Labels: []string{"#6951"}, NotLabels: []string{"lead"}}
+	to := wire.WorkflowTo{Labels: []string{}, Runtime: &claude}
 	for _, c := range []struct {
 		name string
 		to   wire.WorkflowTo
 		a    *wire.Agent
 		want bool
 	}{
-		{"its label", to, labelled(wire.AgentStateFinished, nil, "#6951"), true},
-		{"no label", to, labelled(wire.AgentStateFinished, nil, "#7000"), false},
-		{"a not-label", to, labelled(wire.AgentStateFinished, nil, "#6951", "lead"), false},
-		{"archived", to, labelled(wire.AgentStateArchived, nil, "#6951"), false},
-		{"its runtime", wire.WorkflowTo{Labels: []string{"#6951"}, Runtime: &claude}, labelled(wire.AgentStateRunning, nil, "#6951"), true},
-		{"default sign-in", wire.WorkflowTo{Labels: []string{"#6951"}, Account: &def}, labelled(wire.AgentStateRunning, nil, "#6951"), true},
-		{"not default", wire.WorkflowTo{Labels: []string{"#6951"}, Account: &def}, labelled(wire.AgentStateRunning, &profile, "#6951"), false},
-		{"its profile", wire.WorkflowTo{Labels: []string{"#6951"}, Account: &profile}, labelled(wire.AgentStateRunning, &profile, "#6951"), true},
+		{"its runtime", to, session(wire.AgentStateFinished, nil), true},
+		{"another runtime", wire.WorkflowTo{Runtime: &codex}, session(wire.AgentStateFinished, nil), false},
+		{"archived", to, session(wire.AgentStateArchived, nil), false},
+		{"default sign-in", wire.WorkflowTo{Account: &def}, session(wire.AgentStateRunning, nil), true},
+		{"not default", wire.WorkflowTo{Account: &def}, session(wire.AgentStateRunning, &profile), false},
+		{"its profile", wire.WorkflowTo{Account: &profile}, session(wire.AgentStateRunning, &profile), true},
+		{"labels kept from before", wire.WorkflowTo{Labels: []string{"#6951"}, Runtime: &claude}, session(wire.AgentStateRunning, nil), false},
 	} {
 		if got := broadcastMatches(c.to, "/tmp/f", c.a); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
-	if broadcastMatches(to, "/tmp/other", labelled(wire.AgentStateFinished, nil, "#6951")) {
+	if broadcastMatches(to, "/tmp/other", session(wire.AgentStateFinished, nil)) {
 		t.Error("another folder's session")
 	}
 }
@@ -91,12 +90,10 @@ func TestLabelledWorkflowSendsAtTheNextTurn(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	url := store.FolderURL(dir)
-	writeLabelledWorkflow(t, dir, "stop", "---\nname: Stop pushing\nagent: labelled\nto:\n  labels: lane\n---\nThe allowance is low: push nothing new.\n")
+	writeLabelledWorkflow(t, dir, "stop", "---\nname: Stop pushing\nagent: labelled\nto:\n  runtime: claude\n---\nThe allowance is low: push nothing new.\n")
 	approveAll(t, c, url)
-	lane := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
-	})
-	other := seeded(t, d, dir, nil)
+	lane := seeded(t, d, dir, nil)
+	other := seeded(t, d, dir, func(a *wire.Agent) { a.RuntimeID = "codex" })
 	before := len(d.Store.Agents())
 
 	var s wire.WorkflowSummary
@@ -126,7 +123,7 @@ func TestLabelledWorkflowSendsAtTheNextTurn(t *testing.T) {
 		t.Fatal("told twice")
 	}
 	if d.broadcastTurnText(other.ID) != "" {
-		t.Fatal("told a session without the label")
+		t.Fatal("told a session of another runtime")
 	}
 
 	// A second start while it is active changes nothing, and says so.
@@ -146,11 +143,10 @@ func TestLabelledWorkflowWakeSaysWhoWasNotTold(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	url := store.FolderURL(dir)
-	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: wake\n---\nLook at main.\n")
+	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  runtime: claude\ndeliver: wake\n---\nLook at main.\n")
 	approveAll(t, c, url)
-	label := []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
-	stopped := seeded(t, d, dir, func(a *wire.Agent) { a.Labels, a.State = label, wire.AgentStateStopped })
-	asking := seeded(t, d, dir, func(a *wire.Agent) { a.Labels, a.State = label, wire.AgentStateWaitingOnUser })
+	stopped := seeded(t, d, dir, func(a *wire.Agent) { a.State = wire.AgentStateStopped })
+	asking := seeded(t, d, dir, func(a *wire.Agent) { a.State = wire.AgentStateWaitingOnUser })
 
 	c.call(t, 3, "workflows/run", map[string]any{"folder": url, "workflowID": "wake"})
 	for _, id := range []wire.UUID{stopped.ID, asking.ID} {
@@ -179,12 +175,11 @@ func TestLabelledWorkflowSteerToIdleSessionsWritesOnce(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	url := store.FolderURL(dir)
-	writeLabelledWorkflow(t, dir, "steer", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: steer\n---\nPush nothing new.\n")
+	writeLabelledWorkflow(t, dir, "steer", "---\nagent: labelled\nto:\n  runtime: claude\ndeliver: steer\n---\nPush nothing new.\n")
 	approveAll(t, c, url)
-	label := []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
 	idle := make([]wire.Agent, 25)
 	for i := range idle {
-		idle[i] = seeded(t, d, dir, func(a *wire.Agent) { a.Labels = label })
+		idle[i] = seeded(t, d, dir, nil)
 	}
 
 	writes := func() int {
@@ -220,14 +215,12 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	url := store.FolderURL(dir)
-	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: wake\n---\nLook at main.\n")
+	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  runtime: claude\ndeliver: wake\n---\nLook at main.\n")
 	approveAll(t, c, url)
-	lane := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
-	})
+	lane := seeded(t, d, dir, nil)
 
 	// The broadcast is kept with the delivery held, so the turn and the delivery race.
-	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Labels: []string{"lane"}}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
+	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Labels: []string{}, Runtime: ptr("claude")}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
 	b, _, why := d.startBroadcast(&fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
 	if why != "" {
 		t.Fatal(why)

@@ -305,7 +305,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 
 // leadStartRequest is the session's start: the caller's form, or one written from the target.
 func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t leadtargets.Target) wire.StartRequest {
-	s := wire.ForgeStart{Labels: []string{"lead"}}
+	var s wire.ForgeStart
 	if r.Start != nil {
 		s = *r.Start
 	} else {
@@ -318,7 +318,8 @@ func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t
 	if id := deref(r.RuntimeId); id != "" {
 		runtime = id
 	}
-	req := helperRequest(runtime, folder, s.Prompt, "", nil, nil, s.Labels)
+	req := helperRequest(runtime, folder, s.Prompt, "", nil, nil)
+	req.Persona = new(leadPersona)
 	req.WorksOn = s.WorksOn
 	return req
 }

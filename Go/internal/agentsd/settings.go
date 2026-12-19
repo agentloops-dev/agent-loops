@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -452,12 +453,12 @@ func workflowSettingsLabels(m map[string]yamlnode.Node, s *wire.WorkflowSettings
 	if !ok {
 		return &yamlnode.Failure{Message: "`labels:` must be a list of names"}
 	}
-	labels, err := changeLabels(nil, values, nil, nil)
-	if err != nil {
-		return &yamlnode.Failure{Message: "`labels:` " + err.(*Error).Message}
-	}
-	for _, l := range labels {
-		s.Labels = append(s.Labels, l.Value)
+	// Session labels were removed (#9848): a workflow's labels are kept for its page, and no
+	// session it starts has them.
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" && !slices.ContainsFunc(s.Labels, func(l string) bool { return strings.EqualFold(l, v) }) {
+			s.Labels = append(s.Labels, v)
+		}
 	}
 	return nil
 }

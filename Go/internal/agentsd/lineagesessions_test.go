@@ -94,7 +94,7 @@ func TestListQueryForAnIssue(t *testing.T) {
 	titled, longer := "#3465: an epic", "#34650: another"
 	byUser := wire.AgentArchivedReasonByUser
 	on := seeded(t, d, folder, func(a *wire.Agent) { a.State, a.ArchivedReason = wire.AgentStateArchived, &byUser }).ID
-	labelled := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = []wire.SessionLabel{{Value: "#3465"}} }).ID
+	labelled := seeded(t, d, folder, func(a *wire.Agent) { withRefs(a, "github", "alexec/agents", "#3465") }).ID
 	named := seeded(t, d, folder, func(a *wire.Agent) { a.Title = &titled }).ID
 	seeded(t, d, folder, func(a *wire.Agent) { a.Title = &longer })
 	seeded(t, d, folder, nil)

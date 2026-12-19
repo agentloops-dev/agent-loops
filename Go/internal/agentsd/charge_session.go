@@ -11,12 +11,7 @@ import (
 
 // A start from Work already supplies an exact ref. A pasted issue link can
 // supply the same ref without asking the forge before the session starts.
-func (d *Daemon) promptChargeRefs(prompt string, labels []string) []wire.SessionRefInput {
-	for _, label := range labels {
-		if refLabel(label) || strings.HasPrefix(label, "feature:") {
-			return nil
-		}
-	}
+func (d *Daemon) promptChargeRefs(prompt string) []wire.SessionRefInput {
 	for _, raw := range urlSaid.FindAllString(prompt, filedIssuesMax) {
 		raw = strings.TrimRight(raw, ".,;:!?")
 		node, _, ok := d.nodeOfURLHere(raw)
@@ -67,7 +62,7 @@ func (d *Daemon) chargeSession(ctx context.Context, c *Client, req wire.ChargeSe
 }
 
 func (d *Daemon) canCharge(a *wire.Agent) bool {
-	if a.Purpose != nil || a.State == wire.AgentStateArchived || a.ChargeAssignment != nil || chargeWorkflow(a) != "" || chargeFeature(a) != nil {
+	if a.Purpose != nil || a.State == wire.AgentStateArchived || a.ChargeAssignment != nil || chargeWorkflow(a) != "" {
 		return false
 	}
 	for _, node := range d.workOf(a.ID) {
@@ -114,17 +109,6 @@ func (d *Daemon) chargeAssignment(ctx context.Context, a *wire.Agent, node wire.
 		return assignment, Invalid("Choose an issue, epic or feature.")
 	}
 	return assignment, nil
-}
-
-func chargeFeature(a *wire.Agent) *string {
-	if a != nil {
-		for _, label := range a.Labels {
-			if feature, ok := strings.CutPrefix(label.Value, "feature:"); ok && feature != "" {
-				return &feature
-			}
-		}
-	}
-	return nil
 }
 
 func assignedCharge(base wire.ChargeWork, a *wire.ChargeAssignment) wire.ChargeWork { //nolint:gocritic // hugeParam: the body changes its own copy

@@ -20,10 +20,10 @@ import (
 // through the records (autopilotTargets). A second claim on a target is kept as a conflict, with
 // both sessions, until a person confirms one lead (work/confirm-lead).
 
-// legacyLeadTarget is the issue an old lead start leads: a start labelled lead that works on an
-// issue. ok is false for any other start.
-func legacyLeadTarget(labels []string, refs []wire.SessionRefInput) (wire.LeadTarget, bool) {
-	if !slices.Contains(labels, leadLabel) {
+// legacyLeadTarget is the issue an old lead start leads: a start with the Lead persona (before
+// #9848, the label lead) that works on an issue. ok is false for any other start.
+func legacyLeadTarget(persona *string, refs []wire.SessionRefInput) (wire.LeadTarget, bool) {
+	if deref(persona) != leadPersona {
 		return wire.LeadTarget{}, false
 	}
 	for _, ref := range refs {
@@ -173,7 +173,7 @@ func (d *Daemon) scopeCutOver(scope admissionScope) bool {
 // for a start that is not a lead's, or one in a scope that has not cut over: it is made as
 // before.
 func (d *Daemon) fencedLeadStart(r *wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
-	target, ok := legacyLeadTarget(r.Labels, r.WorksOn)
+	target, ok := legacyLeadTarget(r.Persona, r.WorksOn)
 	if !ok {
 		return "", false, nil
 	}

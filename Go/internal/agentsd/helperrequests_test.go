@@ -159,7 +159,7 @@ func TestAlwaysApproveIsNotInheritedElsewhere(t *testing.T) {
 		t.Fatal("another runtime")
 	}
 	// A workflow's start: no starter. The run marks its session as the workflow's after it starts.
-	id, err := f.d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
+	id, err := f.d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
 	must(t, err)
 	f.d.change(id, func(a *wire.Agent) { a.StartedByWorkflow = new("wf") })
 	if f.approves(id) {
@@ -167,14 +167,14 @@ func TestAlwaysApproveIsNotInheritedElsewhere(t *testing.T) {
 	}
 	// The start's own answer wins, and a starter whose record is gone gives none.
 	lead := f.lead("opencode", "", nil)
-	r := helperRequest("opencode", f.dir, "x", "", nil, nil, nil)
+	r := helperRequest("opencode", f.dir, "x", "", nil, nil)
 	r.Levels = &wire.Levels{PermissionRequests: requestCards}
 	id, err = f.d.startFor(r, startedBy{agent: &lead.ID, owner: wire.SessionLabelOwnerAgent})
 	if err != nil || f.approves(id) {
 		t.Fatal("the start's own Request cards", err)
 	}
 	gone := store.NewUUID()
-	id, err = f.d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil, nil), startedBy{agent: &gone, owner: wire.SessionLabelOwnerAgent})
+	id, err = f.d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil), startedBy{agent: &gone, owner: wire.SessionLabelOwnerAgent})
 	if err != nil || f.approves(id) {
 		t.Fatal("a starter that is gone", err)
 	}
@@ -265,7 +265,7 @@ func TestInheritedAlwaysApproveIsUnderThePolicies(t *testing.T) {
 		f := &requestsFixture{t: t, d: d, c: c, dir: t.TempDir(), call: 10}
 		lead := f.lead("opencode", "", nil)
 		begin := func() wire.UUID {
-			id, err := d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil, nil), startedBy{agent: &lead.ID, owner: wire.SessionLabelOwnerAgent})
+			id, err := d.startFor(helperRequest("opencode", f.dir, "x", "", nil, nil), startedBy{agent: &lead.ID, owner: wire.SessionLabelOwnerAgent})
 			must(t, err)
 			return id
 		}
@@ -306,7 +306,7 @@ func TestAStartOnAnotherMachineCarriesAlwaysApprove(t *testing.T) {
 		mode    string
 	}{{nil, "cursor", "agent"}, {asking, "cursor", "agent"}, {nil, "cursor", "plan"}, {nil, "opencode", "build"}} {
 		lead := f.lead("cursor", "agent", c.edit)
-		r := helperRequest(c.runtime, "", "x", "", &c.mode, nil, nil)
+		r := helperRequest(c.runtime, "", "x", "", &c.mode, nil)
 		if _, err := f.d.startThere(&lead, f.dir, "pc", "/home/me/app", "x", r, nil, ""); err != nil {
 			t.Fatal(err)
 		}

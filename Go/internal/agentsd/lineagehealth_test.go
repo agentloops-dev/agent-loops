@@ -174,10 +174,8 @@ func TestLineageABugReportsTheHealthThatStartedIt(t *testing.T) {
 	other := seeded(t, d, folder, nil)
 	d.lineageHealthStarted(e, a.ID)
 	d.lineageHealthStarted(wire.Event{Name: "checks.failed", Details: e.Details}, other.ID)
-	for _, id := range []wire.UUID{a.ID, other.ID} {
-		d.change(id, func(a *wire.Agent) {
-			a.Labels = []wire.SessionLabel{{Value: "#77", Owner: wire.SessionLabelOwnerAgent}}
-		})
+	for _, s := range []*wire.Agent{&a, &other} {
+		worksOn(t, d, s, lineage.SourceAgent, "#77")
 	}
 	health := wire.LineageNode{Kind: "health", Ref: "sentry:issue:scratch#42"}
 	s := sessionNode(a.ID)

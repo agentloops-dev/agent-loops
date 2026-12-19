@@ -917,7 +917,7 @@ func TestTheOrgPathOnly(t *testing.T) {
 	old := seeded(t, d, dir, func(a *wire.Agent) { a.RuntimeSessionID = new("fake-session") })
 	helper, err := d.startFor(wire.StartRequest{RuntimeID: "claude", Cwd: store.FolderURL(dir), Prompt: "help",
 		StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}}, Attachments: []wire.Attachment{},
-		AdditionalDirectories: nil, McpServers: []wire.MCPServer{}, Labels: []string{}},
+		AdditionalDirectories: nil, McpServers: []wire.MCPServer{}},
 		startedBy{agent: &old.ID, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		t.Fatal(err)

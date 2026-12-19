@@ -179,29 +179,12 @@ func deliverOf(w *wire.Workflow) wire.WorkflowDeliver {
 	return *w.Deliver
 }
 
-// broadcastMatches is to: against a session (the spike #6952): its folder, every label, none
-// of not-labels, the runtime that ran it (also on Auto), and its account (default is none).
+// broadcastMatches is to: against a session (the spike #6952): its folder, the runtime that ran
+// it (also on Auto), and its account (default is none). A to: with labels, from before session
+// labels were removed (#9848), matches none.
 func broadcastMatches(to wire.WorkflowTo, folder string, a *wire.Agent) bool {
-	if a == nil || a.State == wire.AgentStateArchived || folderPath(a) != folder {
+	if a == nil || a.State == wire.AgentStateArchived || folderPath(a) != folder || len(to.Labels) > 0 || len(to.NotLabels) > 0 {
 		return false
-	}
-	has := func(label string) bool {
-		for _, l := range a.Labels {
-			if strings.EqualFold(strings.TrimSpace(l.Value), label) {
-				return true
-			}
-		}
-		return false
-	}
-	for _, l := range to.Labels {
-		if !has(l) {
-			return false
-		}
-	}
-	for _, l := range to.NotLabels {
-		if has(l) {
-			return false
-		}
 	}
 	if to.Runtime != nil && !strings.EqualFold(*to.Runtime, a.RuntimeID) {
 		return false
@@ -215,15 +198,9 @@ func broadcastMatches(to wire.WorkflowTo, folder string, a *wire.Agent) bool {
 	return true
 }
 
-// toWords is to: as the history says it: "labelled a, b".
+// toWords is to: as the history says it: "that match, on claude".
 func toWords(to wire.WorkflowTo) string {
 	words := "that match"
-	if len(to.Labels) > 0 {
-		words = "labelled " + strings.Join(to.Labels, ", ")
-	}
-	if len(to.NotLabels) > 0 {
-		words += ", not " + strings.Join(to.NotLabels, ", ")
-	}
 	if to.Runtime != nil {
 		words += ", on " + *to.Runtime
 	}

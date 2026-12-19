@@ -68,7 +68,7 @@ func TestASuspendedPersonsWorkStops(t *testing.T) {
 	}
 	suspendedRefusal(t, c.callError(t, 4, "agents/start", startParams(one, "claude", nil)))
 	suspendedRefusal(t, c.callError(t, 5, "agents/prompt", map[string]any{"agentID": b, "text": "again"}))
-	_, err := d.startFor(helperRequest("claude", one, "run", "", nil, nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
+	_, err := d.startFor(helperRequest("claude", one, "run", "", nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
 	suspendedRefusal(t, asError(err))
 	if q := d.Store.Agent(a).QueuedPrompts; len(q) != 1 || q[0].Text != "later" {
 		t.Fatalf("the queued prompt went: %+v", q)

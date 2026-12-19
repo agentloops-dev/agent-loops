@@ -8,7 +8,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-const holdWorkflow = "---\nname: Pause\nagent: labelled\nto:\n  labels: lane\nhold-starts: true\nfor: 1h\n---\nPause starts.\n"
+const holdWorkflow = "---\nname: Pause\nagent: labelled\nto:\n  runtime: claude\nhold-starts: true\nfor: 1h\n---\nPause starts.\n"
 
 func TestBroadcastHoldFile(t *testing.T) {
 	t.Parallel()
@@ -21,7 +21,7 @@ func TestBroadcastHoldFile(t *testing.T) {
 		{"for: 1h", "for: 0m", "at least a minute"},
 		{"for: 1h", "for: 8d", "at most 7 days"},
 		{"hold-starts: true", "hold-starts: \"true\"", "must be true or false"},
-		{"agent: labelled\nto:\n  labels: lane", "agent: new", "only for `agent: labelled`"},
+		{"agent: labelled\nto:\n  runtime: claude", "agent: new", "only for `agent: labelled`"},
 	} {
 		w := parseWorkflow(strings.Replace(holdWorkflow, tc.old, tc.new, 1), "pause", "/tmp/f")
 		if w.Problem == nil || w.Problem.Unreadable == nil || !strings.Contains(w.Problem.Unreadable.Value, tc.want) {

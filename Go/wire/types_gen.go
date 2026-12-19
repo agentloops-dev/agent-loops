@@ -216,8 +216,6 @@ type Agent struct {
 
 	Title *string `json:"title,omitzero"`
 
-	Labels []SessionLabel `json:"labels,omitzero"`
-
 	// The priority the session goes by (#5846): prioritySet, else the highest priority of the issues it is labelled with (#n, and the issues a P#n closes), else its starter's, else none (absent). prioritySource says which. The daemon works it out; a client only reads it.
 	Priority *SessionPriority `json:"priority,omitzero"`
 
@@ -8879,13 +8877,6 @@ type KeptRequestID struct {
 	ID UUID `json:"id"`
 }
 
-type LabelVocabularyRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-}
-
 // What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as github:issue:owner/repo#12). An open issue can have a lead with no planning label and no sub-issues; labels never grant, change or remove a lead.
 type LeadTarget struct {
 	Kind string `json:"kind"`
@@ -16246,8 +16237,6 @@ type QueuedStart struct {
 	Effort *string `json:"effort,omitzero"`
 
 	Worktree *WorktreeChoice `json:"worktree,omitzero"`
-
-	Labels []string `json:"labels"`
 }
 
 type QuickAnswer struct {
@@ -18508,14 +18497,6 @@ type SessionEnded struct {
 	Title *string `json:"title,omitzero"`
 }
 
-type SessionLabel struct {
-	Value string `json:"value"`
-
-	Owner SessionLabelOwner `json:"owner"`
-
-	AddedAt Date `json:"addedAt"`
-}
-
 type SessionLabelOwner string
 
 const SessionLabelOwnerPerson SessionLabelOwner = "person"
@@ -18793,17 +18774,6 @@ type SetHelperLimitsRequest struct {
 	Folder URL `json:"folder"`
 
 	Limits HelperLimits `json:"limits"`
-}
-
-type SetLabelsRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Add []string `json:"add"`
-
-	Remove []string `json:"remove"`
 }
 
 // Change a running agent's model level or permission mode on its own runtime (#2658): each is mapped as at its start. An Auto agent keeps its runtime.
@@ -19896,8 +19866,6 @@ type StartRequest struct {
 	RequestID *UUID `json:"requestID,omitzero"`
 
 	Sandbox *SandboxChoice `json:"sandbox,omitzero"`
-
-	Labels []string `json:"labels"`
 
 	// The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter.
 	Priority *SessionPriority `json:"priority,omitzero"`

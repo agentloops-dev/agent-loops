@@ -78,9 +78,9 @@ func TestAMergedPRSaysWhatItCost(t *testing.T) {
 	branch := "agents/7-fix"
 	a := seeded(t, d, dir, func(a *wire.Agent) {
 		a.Worktree = &wire.AgentWorktree{Name: "7-fix", Branch: &branch, Folder: store.FolderURL(dir)}
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
 	})
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#7")
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 1, Currency: "USD"})
 	event := func(name string) wire.Event {
 		return wire.Event{Name: name, Details: map[string]string{"payload": `{"pr":{"number":10,"branch":"agents/7-fix",` +

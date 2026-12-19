@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,7 +15,7 @@ import (
 )
 
 // The rest of a chat's life, as DaemonCore serves it: prompts on a queue that is the
-// daemon's, names and labels, the archive and back, deleting, and what the runtime is
+// daemon's, names, the archive and back, deleting, and what the runtime is
 // told to change.
 
 func noSuchAgent() error { return &Error{Code: CodeNoSuchAgent, Message: "That agent is not here."} }
@@ -59,17 +57,7 @@ func (d *Daemon) registerAgents() {
 	On(d, wire.CallAgentsRename, func(ctx context.Context, c *Client, r wire.RenameRequest) (wire.Agent, error) {
 		return d.rename(r)
 	})
-	On(d, wire.CallAgentsSetLabels, func(ctx context.Context, c *Client, r wire.SetLabelsRequest) (wire.Agent, error) {
-		return d.setLabels(r)
-	})
-	On(d, wire.CallAgentsLabelVocabulary, func(ctx context.Context, c *Client, r wire.LabelVocabularyRequest) ([]string, error) {
-		labels := vocabulary(store.FolderPath(r.Folder), d.Store.Agents())
-		out := make([]string, 0, len(labels))
-		for _, l := range labels {
-			out = append(out, l.Value)
-		}
-		return out, nil
-	})
+	d.registerRemovedLabels()
 	On(d, wire.CallAgentsUnarchive, func(ctx context.Context, c *Client, r wire.AgentRequest) (wire.Empty, error) {
 		return wire.Empty{}, d.unarchive(r.AgentID)
 	})
@@ -409,192 +397,6 @@ func (d *Daemon) rename(r wire.RenameRequest) (wire.Agent, error) {
 	return *a, nil
 }
 
-// MARK: labels (SessionLabelPolicy)
-
-// A session has at most labelCount plain labels, and apart from them at most linkLabelCount
-// links (#12, ENG-4, P#12) and the finished words (merged, closed, archived), which are only
-// three (#7241): a lane that joins several issues still links its PR and shows it merged.
-const labelLength, labelCount, linkLabelCount = 24, 5, 20
-
-var (
-	issueLabelPattern = regexp.MustCompile(`^(#[0-9]+|[A-Z][A-Z0-9]*-[0-9]+)$`)
-	prLabelPattern    = regexp.MustCompile(`^[Pp]#[0-9]+$`)
-)
-
-// labelKind is SessionLabel.Kind: what a label names, by its text alone.
-type labelKind int
-
-const (
-	labelPlain labelKind = iota
-	labelLink
-	labelFinished
-)
-
-func kindOfLabel(v string) labelKind {
-	v = strings.TrimSpace(v)
-	switch {
-	case issueLabelPattern.MatchString(v), prLabelPattern.MatchString(v):
-		return labelLink
-	case slices.Contains([]string{"merged", "closed", "archived"}, strings.ToLower(v)):
-		return labelFinished
-	}
-	return labelPlain
-}
-
-// labelRoomRefusal is why one more label of v's kind does not fit on result, or nil.
-func labelRoomRefusal(result []wire.SessionLabel, v string) error {
-	kind := kindOfLabel(v)
-	if kind == labelFinished {
-		return nil
-	}
-	var same []string
-	for _, l := range result {
-		if kindOfLabel(l.Value) == kind {
-			same = append(same, l.Value)
-		}
-	}
-	switch {
-	case kind == labelLink && len(same) >= linkLabelCount:
-		return Invalid("A session can have at most %d links to issues and pull requests (#12, P#12). It has %s.", linkLabelCount, strings.Join(same, ", "))
-	case kind == labelPlain && len(same) >= labelCount:
-		return Invalid("A session can have at most five labels, apart from links (#12, P#12) and merged, closed or archived. It has %s.", strings.Join(same, ", "))
-	}
-	return nil
-}
-
-func labelKey(v string) string { return strings.ToLower(strings.TrimSpace(v)) }
-
-func cleanedLabel(v string) (string, error) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return "", Invalid("A label needs at least one non-space character.")
-	}
-	if utf8.RuneCountInString(v) > labelLength {
-		return "", Invalid("A label can be at most 24 characters.")
-	}
-	return v, nil
-}
-
-// changeLabels is SessionLabelPolicy.change for the person.
-func changeLabels(current []wire.SessionLabel, add, remove []string, folder []wire.SessionLabel) ([]wire.SessionLabel, error) {
-	return changeLabelsAs(wire.SessionLabelOwnerPerson, current, add, remove, folder)
-}
-
-// changeLabelsAs is SessionLabelPolicy.change by an actor: an agent cannot remove a label
-// the person gave, and its add of one is skipped.
-func changeLabelsAs(actor wire.SessionLabelOwner, current []wire.SessionLabel, add, remove []string, folder []wire.SessionLabel) ([]wire.SessionLabel, error) {
-	ownedByPerson := func(v string) error {
-		return Invalid("The label %s belongs to the person, so an agent cannot change it.", v)
-	}
-	adding, removing, err := cleanedLabelChange(add, remove)
-	if err != nil {
-		return nil, err
-	}
-	result := append([]wire.SessionLabel{}, current...)
-	for _, v := range removing {
-		for i, l := range result {
-			if labelKey(l.Value) == labelKey(v) {
-				if actor == wire.SessionLabelOwnerAgent && l.Owner == wire.SessionLabelOwnerPerson {
-					return nil, ownedByPerson(l.Value)
-				}
-				result = append(result[:i], result[i+1:]...)
-				break
-			}
-		}
-	}
-	return addLabelsAs(actor, result, adding, folder)
-}
-
-// cleanedLabelChange cleans the labels to add and to remove, and refuses a label that is in both.
-func cleanedLabelChange(add, remove []string) (adding, removing []string, err error) {
-	for _, v := range add {
-		c, err := cleanedLabel(v)
-		if err != nil {
-			return nil, nil, err
-		}
-		adding = append(adding, c)
-	}
-	addKeys := map[string]bool{}
-	for _, v := range adding {
-		addKeys[labelKey(v)] = true
-	}
-	for _, v := range remove {
-		c, err := cleanedLabel(v)
-		if err != nil {
-			return nil, nil, err
-		}
-		if addKeys[labelKey(c)] {
-			return nil, nil, Invalid("The label %s cannot be added and removed in the same change.", c)
-		}
-		removing = append(removing, c)
-	}
-	return adding, removing, nil
-}
-
-// addLabelsAs adds each of adding to result by an actor, with the folder's spelling of a
-// label it has. A label result has already is not added again.
-func addLabelsAs(actor wire.SessionLabelOwner, result []wire.SessionLabel, adding []string, folder []wire.SessionLabel) ([]wire.SessionLabel, error) {
-	for _, v := range adding {
-		found := false
-		for i, l := range result {
-			if labelKey(l.Value) == labelKey(v) {
-				// An agent's add of a label the person gave changes nothing: it is skipped, and
-				// the person stays its owner (#6177). Only a remove of it is refused.
-				if actor == wire.SessionLabelOwnerPerson {
-					result[i].Owner = wire.SessionLabelOwnerPerson
-				}
-				found = true
-				break
-			}
-		}
-		if found {
-			continue
-		}
-		if err := labelRoomRefusal(result, v); err != nil {
-			return nil, err
-		}
-		canonical := v
-		for _, l := range folder {
-			if labelKey(l.Value) == labelKey(v) {
-				canonical = l.Value
-				break
-			}
-		}
-		result = append(result, wire.SessionLabel{Value: canonical, Owner: actor, AddedAt: now()})
-	}
-	return result, nil
-}
-
-// vocabulary is SessionLabelPolicy.vocabulary: every label in the folder, oldest first,
-// once each.
-func vocabulary(folder string, agents []wire.Agent) []wire.SessionLabel {
-	var all []wire.SessionLabel
-	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
-		if folderPath(&a) == folder {
-			all = append(all, a.Labels...)
-		}
-	}
-	sort.SliceStable(all, func(i, j int) bool {
-		if all[i].AddedAt != all[j].AddedAt {
-			return all[i].AddedAt < all[j].AddedAt
-		}
-		return labelKey(all[i].Value) < labelKey(all[j].Value)
-	})
-	seen := map[string]bool{}
-	var out []wire.SessionLabel
-	for _, l := range all {
-		if !seen[labelKey(l.Value)] {
-			seen[labelKey(l.Value)] = true
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-func (d *Daemon) setLabels(r wire.SetLabelsRequest) (wire.Agent, error) {
-	return d.setRefLabels(r.AgentID, r.Add, r.Remove, wire.SessionLabelOwnerPerson)
-}
-
 // unarchive is the move unarchivedByUser: back to how it ended, finished for a turn that
 // ended itself and stopped otherwise; from anything but archived, nothing.
 func (d *Daemon) unarchive(id wire.UUID) error {
@@ -827,15 +629,9 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 	}
 	prompt := "Continue the work of the session " + name + ", which can no longer reach the model on its account. " +
 		"Read that session with read_session to see what it did and what is left, then carry on."
-	var labels []string
-	for _, l := range a.Labels {
-		if l.Owner == wire.SessionLabelOwnerPerson {
-			labels = append(labels, l.Value)
-		}
-	}
 	start := wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: cwd, Prompt: prompt, Attachments: []wire.Attachment{},
 		StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories, McpServers: a.McpServers,
-		RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: r.AccountID}
+		RequestID: r.RequestID, Sandbox: a.SandboxOverride, WorksOn: personWorkRefs(a), AccountID: r.AccountID}
 	// Continue on Auto (#2658, FR-022): an Auto session whose runtime ran out carries on where
 	// Auto would start one now, with its values; its own runtime's options stay behind.
 	if r.Auto != nil && *r.Auto && a.Auto != nil {
@@ -1015,15 +811,9 @@ func (d *Daemon) continueInFolder(r wire.ContinueInFolderRequest) (wire.UUID, er
 	if said := strings.TrimSpace(r.Text); said != "" {
 		prompt += "\n\n" + said
 	}
-	var labels []string
-	for _, l := range a.Labels {
-		if l.Owner == wire.SessionLabelOwnerPerson {
-			labels = append(labels, l.Value)
-		}
-	}
 	id, err := d.start(&wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
 		Attachments: r.Attachments, StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories,
-		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
+		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
 	if err != nil {
 		return "", err
 	}

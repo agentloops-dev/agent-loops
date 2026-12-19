@@ -22,8 +22,9 @@ import (
 // or after the file was last written) is not trusted: that record is read in full and the
 // file written again. The file is a cache: without it the start reads every record.
 
-// summariesVersion is the file's shape; a file of another is read as missing.
-const summariesVersion = 1
+// summariesVersion is the file's shape; a file of another is read as missing. 2: session
+// labels were removed (#9848), so every record is read in full once and its labels deleted.
+const summariesVersion = 2
 
 // summaryDelay is how long after an archived record changes the file is written, so a
 // burst of archives writes it once. A test shortens it.

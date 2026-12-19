@@ -28,7 +28,7 @@ func legacyLead(t *testing.T, d *Daemon, dir string, target wire.LeadTarget, sta
 	}
 	must(t, d.Store.Save(wire.Agent{ID: id, RuntimeID: "claude", Cwd: store.FolderURL(dir), State: state,
 		CreatedAt: created, LastActivityAt: created, EndedReason: ended,
-		Labels:  []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: created}},
+		Persona: new(leadPersona),
 		WorksOn: []wire.SessionWorkRef{{Ref: refs[0], Owner: wire.SessionLabelOwnerPerson, AddedAt: created}}}))
 	return id
 }
@@ -143,8 +143,9 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 		t.Fatalf("work/start-lead while two claim it: %+v", out)
 	}
 	old := leadStartOf(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"})
-	r := helperRequest("claude", dir, old.Prompt, "", nil, nil, old.Labels)
+	r := helperRequest("claude", dir, old.Prompt, "", nil, nil)
 	r.WorksOn = old.WorksOn
+	r.Persona = new(leadPersona)
 	if _, err := d.start(&r); err == nil {
 		t.Fatal("an old Start lead while two claim it started a session")
 	}

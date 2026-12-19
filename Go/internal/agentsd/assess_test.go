@@ -32,9 +32,6 @@ func TestARuntimeAssessedFromTheRecord(t *testing.T) {
 	if a == nil || started.Model != nil || !strings.Contains(started.ReportPath, filepath.Join(folder, ".agents", "reviews", "runtimes", "claude-")) {
 		t.Fatalf("%+v %+v", started, a)
 	}
-	if len(a.Labels) != 1 || a.Labels[0].Value != assessLabel {
-		t.Fatalf("%+v", a.Labels)
-	}
 	waitFor(t, "the brief in the chat", func() bool { return len(userMessages(d, a.ID)) > 0 })
 	if u := userMessages(d, a.ID); len(u) == 0 || !strings.HasPrefix(u[0], "Assess the Claude runtime (#47).") ||
 		!strings.Contains(u[0], "`AskUserQuestion`") || !strings.Contains(u[0], started.ReportPath) {

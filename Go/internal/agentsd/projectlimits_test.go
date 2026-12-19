@@ -28,20 +28,19 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	nine := int64(9)
 	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &nine}}, Revision: 1})
 	me := seeded(t, d, mine, func(a *wire.Agent) {
-		a.State, a.EndedReason, a.Title = wire.AgentStateRunning, nil, new("Plans lead")
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.State, a.EndedReason, a.Title, a.Persona = wire.AgentStateRunning, nil, new("Plans lead"), new(leadPersona)
 	})
-	helper := func(dir, title string, state wire.AgentState, labels ...string) wire.Agent {
+	helper := func(dir, title string, state wire.AgentState, persona ...string) wire.Agent {
 		return seeded(t, d, dir, func(a *wire.Agent) {
 			a.State, a.EndedReason, a.Title, a.StartedByAgent = state, nil, &title, &me.ID
-			for _, l := range labels {
-				a.Labels = append(a.Labels, wire.SessionLabel{Value: l, Owner: wire.SessionLabelOwnerAgent, AddedAt: now()})
+			for _, p := range persona {
+				a.Persona = &p
 			}
 		})
 	}
 	helper(clone, "lane in the clone", wire.AgentStateRunning)
 	// A lead started by another session counts too; another project's helper does not.
-	helper(clone, "a second lead", wire.AgentStateRunning, "lead")
+	helper(clone, "a second lead", wire.AgentStateRunning, leadPersona)
 	helper(other, "another project's", wire.AgentStateRunning)
 
 	// No control plane: this machine's folders of the project, and no words about it.
@@ -61,8 +60,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	pcQueued := wire.Agent{ID: "22222222-3333-4444-5555-666666666666", Title: new("queued on the pc"), RuntimeID: "claude",
 		State: wire.AgentStateQueued, StartedByAgent: &me.ID, Cwd: "file:///home/me/agents"}
 	pcLead := wire.Agent{ID: "33333333-4444-5555-6666-777777777777", Title: new("lead on the pc"), RuntimeID: "claude",
-		State: wire.AgentStateRunning, StartedByAgent: &me.ID, Cwd: "file:///home/me/agents",
-		Labels: []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerAgent, AddedAt: now()}}}
+		State: wire.AgentStateRunning, StartedByAgent: &me.ID, Cwd: "file:///home/me/agents", Persona: new(leadPersona)}
 	persons := wire.Agent{ID: "44444444-5555-6666-7777-888888888888", Title: new("the person's own"), RuntimeID: "claude",
 		State: wire.AgentStateRunning, Cwd: "file:///home/me/agents"}
 	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {

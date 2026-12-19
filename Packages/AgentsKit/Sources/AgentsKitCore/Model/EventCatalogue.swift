@@ -156,7 +156,7 @@ public enum EventCatalogue {
                   "An agent in this folder ended in an error."),
         EventKind("agent.ended", .folder,
                   [EventDetail("agent", isFilter: true), EventDetail("how", values: ["done", "nothing_to_do", "needs_answer", "stopped", "failed"])]
-                      + shown("labels", "runtime") + [EventDetail("started_by", values: ["agent", "workflow", "person"])],
+                      + shown("runtime") + [EventDetail("started_by", values: ["agent", "workflow", "person"])],
                   "An agent in this folder ended: it finished its turn, was stopped, or failed. A wait that names it in agent reaches every session of the project, on every machine."),
         EventKind("agent.archive_requested", .folder, about(outcome),
                   "An agent in this folder archived itself, and waits for the person to approve it."),
@@ -227,10 +227,10 @@ public enum EventCatalogue {
     // MARK: Details (073, #574, #579)
 
     /// `agent`, these, then what every event about an agent carries about it at the
-    /// moment it happened (073 FR-001): its labels, its runtime, and who started it.
+    /// moment it happened (073 FR-001): its runtime, and who started it.
     private static func about(_ own: EventDetail...) -> [EventDetail] {
         [EventDetail("agent")] + own
-            + shown("labels", "runtime") + [EventDetail("started_by", values: ["agent", "workflow", "person"])]
+            + shown("runtime") + [EventDetail("started_by", values: ["agent", "workflow", "person"])]
     }
 
     private static func shown(_ keys: String...) -> [EventDetail] { keys.map { EventDetail($0) } }

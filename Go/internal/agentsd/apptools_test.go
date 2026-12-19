@@ -94,9 +94,7 @@ func TestTheAppsToolsAreServedToEachRuntime(t *testing.T) {
 	if _, err := d.saveDesktopControl(wire.DriveApprovalOff); err != nil {
 		t.Fatal(err)
 	}
-	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "Mine", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
-	})
+	a := seeded(t, d, t.TempDir(), nil)
 	m := appClient(t, d, a.ID)
 
 	stranger := newMCPClient(t, m.url, "nobody")
@@ -134,26 +132,9 @@ func TestTheAppsToolsAreServedToEachRuntime(t *testing.T) {
 		t.Fatalf("%s", list["result"])
 	}
 
-	call := func(id int, args map[string]any) (string, bool) {
-		_, r := m.post("tools/call", map[string]any{"name": "mcp__agents__set_session_labels", "arguments": args}, id)
-		var res struct {
-			Content []struct{ Text string } `json:"content"`
-			IsError bool                    `json:"isError"`
-		}
-		mustUnmarshal(t, r["result"], &res)
-		return res.Content[0].Text, res.IsError
-	}
-	if text, isErr := call(3, map[string]any{"add": "review"}); isErr || text != "This session's labels: Mine, review." {
-		t.Fatal(text)
-	}
-	if got := d.Store.Agent(a.ID).Labels; got[1].Owner != wire.SessionLabelOwnerAgent {
-		t.Fatalf("%+v", got)
-	}
-	if text, isErr := call(4, map[string]any{"remove": []string{"mine"}}); !isErr || text != "Nothing changed: The label Mine belongs to the person, so an agent cannot change it." {
-		t.Fatal(text)
-	}
-	if text, isErr := call(5, map[string]any{}); !isErr || text != "Nothing changed: give labels in add, remove, or both." {
-		t.Fatal(text)
+	// set_session_labels went with session labels (#9848): an agent from before is told so.
+	if _, r := m.post("tools/call", map[string]any{"name": "mcp__agents__set_session_labels", "arguments": map[string]any{"add": "review"}}, 3); !strings.Contains(string(r["error"]), "Session labels were removed.") {
+		t.Fatalf("%s", r["error"])
 	}
 	if _, r := m.post("tools/call", map[string]any{"name": "no_such"}, 6); !strings.Contains(string(r["error"]), "No tool called no_such.") {
 		t.Fatalf("%s", r["error"])
@@ -178,47 +159,6 @@ func TestTheAppsToolsAreServedToEachRuntime(t *testing.T) {
 	defer res.Body.Close()
 	if res.StatusCode != 403 {
 		t.Fatal(res.StatusCode)
-	}
-}
-
-// An agent's add of a label the person already gave is skipped, with no error: the other
-// labels in the same call are added, and the person stays the owner (#6177).
-func TestAnAgentsAddOfAPersonsLabelIsSkipped(t *testing.T) {
-	t.Parallel()
-
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{
-			{Value: "#5", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()},
-			{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()},
-		}
-	})
-	m := appClient(t, d, a.ID)
-	if code, _ := m.post("initialize", map[string]any{"protocolVersion": "2025-03-26"}, 1); code != 200 {
-		t.Fatal(code)
-	}
-	_, r := m.post("tools/call", map[string]any{"name": "mcp__agents__set_session_labels",
-		"arguments": map[string]any{"add": []string{"#5", "lead", "P#9"}}}, 2)
-	var res struct {
-		Content []struct{ Text string } `json:"content"`
-		IsError bool                    `json:"isError"`
-	}
-	if err := json.Unmarshal(r["result"], &res); err != nil {
-		t.Fatal(err)
-	}
-	if res.IsError || len(res.Content) != 1 || res.Content[0].Text != "This session's labels: #5, lead, P#9." {
-		t.Fatalf("%s", r["result"])
-	}
-	got := d.Store.Agent(a.ID).Labels
-	want := []wire.SessionLabelOwner{wire.SessionLabelOwnerPerson, wire.SessionLabelOwnerPerson, wire.SessionLabelOwnerAgent}
-	if len(got) != 3 || got[2].Value != "P#9" {
-		t.Fatalf("%+v", got)
-	}
-	for i, l := range got {
-		if l.Owner != want[i] {
-			t.Fatalf("%d: %+v", i, got)
-		}
 	}
 }
 
@@ -265,7 +205,7 @@ func TestTheToolsEveryLaneCallsAreAlwaysLoaded(t *testing.T) {
 			marked[tool.Name] = true
 		}
 	}
-	want := []string{"set_session_labels", "lease_resource", "release_resource", "wait_for_event", "message_session", "commit_trailers"}
+	want := []string{"set_session_refs", "lease_resource", "release_resource", "wait_for_event", "message_session", "commit_trailers"}
 	for _, name := range want {
 		if !marked[name] {
 			t.Errorf("%s is not always loaded", name)

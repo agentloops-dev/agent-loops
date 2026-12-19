@@ -30,7 +30,7 @@ func TestGitTrailersWritesTheBlockByTheRule(t *testing.T) {
 	model := wire.ConfigOption{ID: "model", Name: "Model", Type: "select", Category: ptr("model"),
 		CurrentValue: wire.JSONValue(`"opus"`), Options: wire.JSONValue(`[{"value":"opus","name":"Opus 5.5","description":""}]`)}
 	a := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerAgent}, {Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
+		withRefs(a, "github", "alexec/agents", "#7")
 		a.AdvertisedOptions = []wire.ConfigOption{model}
 	})
 
@@ -138,8 +138,7 @@ func TestGitTrailersFixesOnlyWhatThePRCloses(t *testing.T) {
 	epic, parent, child, other, pr := repo.issue(5), repo.issue(6), repo.issue(7), repo.issue(9), repo.pr(10)
 
 	a := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#5", Owner: wire.SessionLabelOwnerAgent},
-			{Value: "#6", Owner: wire.SessionLabelOwnerAgent}, {Value: "#7", Owner: wire.SessionLabelOwnerAgent}}
+		withRefs(a, "github", "alexec/agents", "#5", "#6", "#7")
 	})
 	d.resolvedFromForge([]wire.ForgeItem{
 		{Node: epic, Title: "Bugs", State: "open", Labels: []wire.ForgeLabel{{Name: "epic"}, {Name: "standing"}}},
@@ -216,7 +215,7 @@ func TestGitTrailersEpicReadsTheForgeOnceAtMostAndAtTheSameTime(t *testing.T) {
 	repo := forgeRepo{"github", "alexec/agents"}
 	issue, epic := repo.issue(7), repo.issue(5)
 	a := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerAgent}}
+		withRefs(a, "github", "alexec/agents", "#7")
 	})
 
 	var mu sync.Mutex
@@ -314,7 +313,7 @@ func TestTrailerRuntimeAndModel(t *testing.T) {
 		return []wire.ConfigOption{{ID: "model", Name: "Model", Type: "select", Category: ptr("model"), CurrentValue: wire.JSONValue(`"` + v + `"`)}}
 	}
 	for _, c := range []struct {
-		a             wire.Agent
+		a              wire.Agent
 		runtime, model string
 	}{
 		{wire.Agent{RuntimeID: "claude", AdvertisedOptions: opt("claude-sonnet-5-5")}, "claude-code", "sonnet-5-5"},

@@ -697,7 +697,7 @@ func (d *Daemon) runAgentStartRequest(w *wire.Workflow, fr *fireRequest, prompt 
 		}
 		modeID = id
 	}
-	r := helperRequest(runtimeID, fr.folder, prompt, nativeModel, nativeMode, nil, w.Settings.Labels)
+	r := helperRequest(runtimeID, fr.folder, prompt, nativeModel, nativeMode, nil)
 	if v, ok := r.StartOptions.Values["mode"]; ok && modeID != "mode" {
 		delete(r.StartOptions.Values, "mode")
 		r.StartOptions.Values[modeID] = v

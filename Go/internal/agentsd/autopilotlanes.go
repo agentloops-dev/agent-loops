@@ -23,9 +23,6 @@ import (
 // stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
 // (#8111).
 
-// autopilotLaneLabel is the label a lane has besides its issue's number.
-const autopilotLaneLabel = "lane"
-
 // autopilotLanePersona is the persona of a lane (.agents/personas/software-engineer.md).
 const autopilotLanePersona = "software-engineer"
 
@@ -181,17 +178,16 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 }
 
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
-// prompt, the labels #<n> and lane, and the Software Engineer persona. It moves into its own worktree.
+// prompt, its issue's work ref, and the Software Engineer persona. It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
-	prompt, labels := issue.Title, []string{autopilotLaneLabel}
+	prompt := issue.Title
 	if _, n, ok := nodeOfRepo(issue.Node); ok {
 		prompt = "#" + strconv.Itoa(n) + ": " + issue.Title
-		labels = []string{"#" + strconv.Itoa(n), autopilotLaneLabel}
 	}
 	if start != nil && strings.TrimSpace(start.Prompt) != "" {
 		prompt = start.Prompt
 	}
-	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil, labels)
+	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil)
 	r.Persona = new(autopilotLanePersona)
 	r.WorksOn = forgeWorkRefs(issue)
 	return r

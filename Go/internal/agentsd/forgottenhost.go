@@ -88,34 +88,25 @@ func (d *Daemon) notAMember() bool { return d.forgottenHere.Load() }
 // membershipUnknown is whether a start still waits for the control plane's first answer.
 func (d *Daemon) membershipUnknown() bool { return d.memberAwaiting.Load() }
 
-// prEnded is the pull request a lane's labels name that is merged or closed (#4985), so a
-// host that was down while it landed does not pick the lane up to push or comment for
-// it: its label merged, or a P#n the forge says is no longer open. A forge that cannot
-// be asked says nothing.
+// prEnded is the pull request a lane's work refs name that is merged or closed (#4985), so a
+// host that was down while it landed does not pick the lane up to push or comment for it: a
+// pull request the forge says is no longer open. A forge that cannot be asked says nothing.
+// (Before #9848, its labels merged and P#n said so.)
 func (d *Daemon) prEnded(a *wire.Agent) (string, bool) {
-	folder := folderPath(a)
-	for _, l := range a.Labels {
-		if l.Value == "merged" {
-			return "its pull request is merged", true
-		}
-	}
-	for _, l := range a.Labels {
-		if !prLabel.MatchString(l.Value) {
-			continue
-		}
-		node, ok := d.labelNode(folder, l.Value)
-		if !ok {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i].Ref
+		if ref.Key.ItemKind != "pullRequest" {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(d.ctx, 10*time.Second)
-		detail, err := d.forgeItem(ctx, lineage.KindPR, wire.ForgeItemRequest{Node: node})
+		detail, err := d.forgeItem(ctx, lineage.KindPR, wire.ForgeItemRequest{Node: refNode(ref)})
 		cancel()
 		if err != nil {
 			continue
 		}
 		switch detail.Item.State {
 		case "merged", "closed":
-			return "its pull request " + l.Value + " is " + detail.Item.State, true
+			return "its pull request #" + ref.Key.ItemID + " is " + detail.Item.State, true
 		}
 	}
 	return "", false

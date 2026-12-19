@@ -179,13 +179,13 @@ func connectionLogin(s connections.Store, provider string) string {
 }
 
 // agentOnIt is "An agent is on it" (#2951), from one pass over this machine's own
-// sessions (#3108); an archived session is not on it any more.
-//   - prs and issues: this folder's repo's own sessions labelled #n or P#n, by number,
-//     never another person's machines (this daemon's own Store is this machine's own). The
-//     repo is folderRepo's: on GitHub, GitLab or Forgejo (#3882).
-//   - linear: sessions labelled a Linear or Jira key (ENG-4) or an Azure Boards work item
-//     (AB#12, #3826), by label, in whichever folder they are in: a tracker's issue is not
-//     one folder's own.
+// sessions (#3108) and their work refs (before #9848, their labels); an archived session is not
+// on it any more.
+//   - prs and issues: the refs on this folder's repo, by number, never another person's
+//     machines (this daemon's own Store is this machine's own). The repo is folderRepo's: on
+//     GitHub, GitLab or Forgejo (#3882).
+//   - linear: the refs on a tracker's issue (ENG-4, AB#12, #3826), by its key, in whichever
+//     folder they are in: a tracker's issue is not one folder's own.
 func (d *Daemon) agentOnIt(folder string) (prs, issues, linear map[string]string) {
 	repo := d.folderRepo(folder)
 	prs, issues, linear = map[string]string{}, map[string]string{}, map[string]string{}
@@ -197,30 +197,24 @@ func (d *Daemon) agentOnIt(folder string) (prs, issues, linear map[string]string
 		if a.Title != nil && strings.TrimSpace(*a.Title) != "" {
 			title = strings.TrimSpace(*a.Title)
 		}
-		// The folder's repo only when a label could use it.
-		inRepo, asked := false, false
-		for _, l := range a.Labels {
-			if linearLabel.MatchString(l.Value) || abLabel.MatchString(l.Value) {
-				linear[l.Value] = title
-				continue
-			}
-			if repo.forge == "" {
-				continue
-			}
-			im, pm := issueLabel.FindStringSubmatch(l.Value), prLabel.FindStringSubmatch(l.Value)
-			if im == nil && pm == nil {
-				continue
-			}
-			if !asked {
-				inRepo, asked = d.folderRepo(folderPath(&a)) == repo, true
-			}
-			if !inRepo {
-				continue
-			}
-			if im != nil {
-				issues[im[1]] = title
-			} else {
-				prs[pm[1]] = title
+		for i := range a.WorksOn {
+			ref := &a.WorksOn[i].Ref
+			k := ref.Key
+			switch {
+			case repo.forge != "" && k.Provider == repo.forge && k.ScopeKind == "repository" && strings.EqualFold(k.ScopeID, repo.path):
+				if k.ItemKind == "pullRequest" {
+					prs[k.ItemID] = title
+				} else {
+					issues[k.ItemID] = title
+				}
+			case k.Provider == "azureboards":
+				linear["AB#"+k.ItemID] = title
+			case k.Provider == "linear" || k.Provider == "jira":
+				key := k.ItemID
+				if ref.ItemKey != nil {
+					key = *ref.ItemKey
+				}
+				linear[key] = title
 			}
 		}
 	}

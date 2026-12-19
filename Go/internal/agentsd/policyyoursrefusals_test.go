@@ -97,7 +97,7 @@ func TestYourLayerStopsAWorkflowRun(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	dir := t.TempDir()
 	setYourRules(t, d, wire.PolicyRules{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {}}})
-	_, err := d.startFor(helperRequest("grok", dir, "run", "", nil, nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
+	_, err := d.startFor(helperRequest("grok", dir, "run", "", nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
 	refusedByYou(t, err, "runtimes")
 }
 

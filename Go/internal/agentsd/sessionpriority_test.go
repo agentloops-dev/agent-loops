@@ -60,21 +60,13 @@ func wantPriority(t *testing.T, d *Daemon, id wire.UUID, p string, source wire.S
 	}
 }
 
-func labelled(values ...string) []wire.SessionLabel {
-	out := make([]wire.SessionLabel, 0, len(values))
-	for _, v := range values {
-		out = append(out, wire.SessionLabel{Value: v, Owner: wire.SessionLabelOwnerAgent})
-	}
-	return out
-}
-
 // #5847: a session labelled with an issue goes by the issue's priority, and follows it when a
 // forge read says another.
 func TestSessionPriorityFromItsIssue(t *testing.T) {
 	t.Parallel()
 
 	d, _, folder, _ := priorityDaemon(t, t.TempDir(), map[int][]string{5846: {"epic", "priority:urgent"}, 12: {"priority:lowest"}})
-	a := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("#5846", "#12") })
+	a := seeded(t, d, folder, func(a *wire.Agent) { withRefs(a, "github", "alexec/agents", "#5846", "#12") })
 	d.noteLineage(nil, a)
 	settlePriorities(d)
 	wantPriority(t, d, a.ID, "urgent", wire.SessionPrioritySourceIssue)
@@ -97,7 +89,7 @@ func TestSessionPriorityFromItsPullRequestsIssue(t *testing.T) {
 	t.Parallel()
 
 	d, _, folder, _ := priorityDaemon(t, t.TempDir(), map[int][]string{7: {"priority:medium"}})
-	a := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("P#8") })
+	a := seeded(t, d, folder, func(a *wire.Agent) { withRefs(a, "github", "alexec/agents", "P#8") })
 	d.noteLineage(nil, a)
 	repo := d.repos[folder]
 	d.lineageDo(func() { d.link(repo.pr(8), repo.issue(7), lineage.RelFixes, lineage.SourcePRBody) })
@@ -111,7 +103,7 @@ func TestSessionPrioritySetWinsAndClears(t *testing.T) {
 	t.Parallel()
 
 	d, c, folder, _ := priorityDaemon(t, t.TempDir(), map[int][]string{5846: {"priority:high"}})
-	a := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("#5846") })
+	a := seeded(t, d, folder, func(a *wire.Agent) { withRefs(a, "github", "alexec/agents", "#5846") })
 	d.noteLineage(nil, a)
 	settlePriorities(d)
 	for i, level := range []wire.SessionPriority{wire.SessionPriorityUrgent, wire.SessionPriorityLowest} {
@@ -171,7 +163,7 @@ func TestSessionPriorityLastsARestart(t *testing.T) {
 	d, c, folder, _ := priorityDaemon(t, root, map[int][]string{3: {"priority:high"}})
 	set := seeded(t, d, folder, nil)
 	c.call(t, 1, "agents/setPriority", map[string]any{"agentID": set.ID, "priority": "medium"})
-	onIssue := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("#3") })
+	onIssue := seeded(t, d, folder, func(a *wire.Agent) { withRefs(a, "github", "alexec/agents", "#3") })
 	d.noteLineage(nil, onIssue)
 	settlePriorities(d)
 	wantPriority(t, d, onIssue.ID, "high", wire.SessionPrioritySourceIssue)

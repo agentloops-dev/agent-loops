@@ -15,21 +15,21 @@ func TestLabelledWorkflowFileReadsItsEnd(t *testing.T) {
 	t.Parallel()
 
 	w := parseWorkflow("---\nagent: labelled\non:\n  - machine.disk_low\nuntil:\n  - machine.disk_ok\nmatch: [volume]\nfor: 4h\n"+
-		"to:\n  labels: lead\nend-message: Disk space is normal again. Carry on.\n---\nDisk is low.\n", "disk", "/tmp/f")
+		"to:\n  runtime: claude\nend-message: Disk space is normal again. Carry on.\n---\nDisk is low.\n", "disk", "/tmp/f")
 	if w.Problem != nil || len(w.Until) != 1 || triggerName(w.Until[0]) != "machine.disk_ok" || w.For == nil || *w.For != 4*3600 ||
 		strings.Join(w.Match, ",") != "volume" || w.EndMessage == nil || *w.EndMessage != "Disk space is normal again. Carry on." ||
 		len(w.UnknownFields) != 0 {
 		t.Fatalf("%+v", w)
 	}
-	if got := broadcastForOf(parseWorkflow("---\nagent: labelled\nto:\n  labels: x\n---\nHi.\n", "p", "/tmp/f")); got != 24*time.Hour {
+	if got := broadcastForOf(parseWorkflow("---\nagent: labelled\nto:\n  runtime: claude\n---\nHi.\n", "p", "/tmp/f")); got != 24*time.Hour {
 		t.Fatalf("default for: %s", got)
 	}
 	for _, c := range []struct{ file, says string }{
-		{"---\nagent: labelled\nto:\n  labels: x\nfor: 8d\n---\nHi.\n", "at most 7 days"},
-		{"---\nagent: labelled\nto:\n  labels: x\nfor: soon\n---\nHi.\n", "`for:` must be a length of time"},
-		{"---\nagent: labelled\nto:\n  labels: x\nuntil:\n  - schedule:\n      at: \":30\"\n---\nHi.\n", "not a schedule"},
-		{"---\nagent: labelled\nto:\n  labels: x\nuntil: nothing_here\n---\nHi.\n", "does not know the event"},
-		{"---\nagent: labelled\nto:\n  labels: x\nmatch:\n  a: b\n---\nHi.\n", "`match:` must be"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\nfor: 8d\n---\nHi.\n", "at most 7 days"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\nfor: soon\n---\nHi.\n", "`for:` must be a length of time"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\nuntil:\n  - schedule:\n      at: \":30\"\n---\nHi.\n", "not a schedule"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\nuntil: nothing_here\n---\nHi.\n", "does not know the event"},
+		{"---\nagent: labelled\nto:\n  runtime: claude\nmatch:\n  a: b\n---\nHi.\n", "`match:` must be"},
 		{"---\nagent: new\nuntil: machine.disk_ok\n---\nHi.\n", "only for `agent: labelled`"},
 		{"---\nagent: new\nend-message: Done.\n---\nHi.\n", "only for `agent: labelled`"},
 	} {
@@ -41,7 +41,7 @@ func TestLabelledWorkflowFileReadsItsEnd(t *testing.T) {
 }
 
 const diskBroadcastFile = "---\nname: Disk\nagent: labelled\non:\n  - machine.disk_low\nuntil:\n  - machine.disk_ok\nmatch: [volume]\nfor: 4h\n" +
-	"to:\n  labels: lane\nend-message: Disk space is normal again. Carry on.\n---\nDisk is low: build nothing big.\n"
+	"to:\n  runtime: claude\nend-message: Disk space is normal again. Carry on.\n---\nDisk is low: build nothing big.\n"
 
 // diskSetUp is a daemon with the disk workflow approved, and a session labelled
 // lane in its folder.
@@ -52,9 +52,7 @@ func diskSetUp(t *testing.T, root string) (*Daemon, *conn, string, wire.Agent) {
 	dir := folder(t, c, 1)
 	writeLabelledWorkflow(t, dir, "disk", diskBroadcastFile)
 	approveAll(t, c, store.FolderURL(dir))
-	lane := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
-	})
+	lane := seeded(t, d, dir, nil)
 	return d, c, dir, lane
 }
 
@@ -91,7 +89,7 @@ func TestRunNowWithTriggersOff(t *testing.T) {
 	d, c, dir, lane := diskSetUp(t, t.TempDir())
 	defer d.Shutdown()
 	url := store.FolderURL(dir)
-	writeLabelledWorkflow(t, dir, "pause", "---\nname: Pause\non: manual\nenabled: false\nagent: labelled\nto:\n  labels: lane\n"+
+	writeLabelledWorkflow(t, dir, "pause", "---\nname: Pause\non: manual\nenabled: false\nagent: labelled\nto:\n  runtime: claude\n"+
 		"deliver: steer\nend-message: Carry on.\n---\nPause work.\n")
 	approveAll(t, c, url)
 
@@ -223,9 +221,7 @@ func TestBroadcastEndsAtItsUntil(t *testing.T) {
 	}
 
 	// A late starter hears both at its first turn.
-	late := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
-	})
+	late := seeded(t, d, dir, nil)
 	if text := turnText(d, late.ID); strings.Count(text, "Disk is low: build nothing big.") != 2 {
 		t.Fatalf("the late starter: %q", text)
 	}

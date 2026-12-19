@@ -323,11 +323,11 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 			return asError(func() error { _, err := d.branchFrom(wire.BranchFromRequest{AgentID: notAllowed.ID}); return err }())
 		}},
 		{"helper: a model not allowed", "runtimes.claude.models", func() *Error {
-			_, err := d.startFor(helperRequest("claude", dir, "help", "claude-opus-5-5", nil, nil, nil), startedBy{agent: &claude.ID, owner: wire.SessionLabelOwnerAgent})
+			_, err := d.startFor(helperRequest("claude", dir, "help", "claude-opus-5-5", nil, nil), startedBy{agent: &claude.ID, owner: wire.SessionLabelOwnerAgent})
 			return asError(err)
 		}},
 		{"workflow: a runtime not allowed", "runtimes", func() *Error {
-			_, err := d.startFor(helperRequest("grok", dir, "run", "", nil, nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
+			_, err := d.startFor(helperRequest("grok", dir, "run", "", nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
 			return asError(err)
 		}},
 		{"marketplaces/add: not allowed", "marketplaces", func() *Error {
@@ -348,7 +348,7 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 	}
 
 	// A helper's or a workflow's looser mode falls to the ceiling, and its chat says so.
-	id, err := d.startFor(helperRequest("claude", dir, "help", "", new("bypassPermissions"), nil, nil), startedBy{agent: &claude.ID, owner: wire.SessionLabelOwnerAgent})
+	id, err := d.startFor(helperRequest("claude", dir, "help", "", new("bypassPermissions"), nil), startedBy{agent: &claude.ID, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +498,7 @@ func TestApprovingEveryRequestIsUnderTheModeCeiling(t *testing.T) {
 
 	refused(t, c.callError(t, 2, "agents/start", startParams(dir, "claude", map[string]any{"allow_all": "on"})), "policy", "permissionMode")
 	refused(t, c.callError(t, 3, "agents/setOption", map[string]any{"agentID": id, "optionID": "allow_all", "value": "on"}), "policy", "permissionMode")
-	r := helperRequest("claude", dir, "help", "", nil, nil, nil)
+	r := helperRequest("claude", dir, "help", "", nil, nil)
 	r.StartOptions.Values["allow_all"] = json.RawMessage(`"on"`)
 	helper, err := d.startFor(r, startedBy{agent: &id, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
@@ -668,7 +668,7 @@ func TestTheKillSwitch(t *testing.T) {
 	refused(t, c.callError(t, 4, "agents/start", startParams(one, "claude", nil)), "stopAll", "stopAll")
 	refused(t, c.callError(t, 5, "agents/prompt", map[string]any{"agentID": b, "text": "again"}), "stopAll", "stopAll")
 	// A workflow's run starts as a workflow's agent does.
-	_, err := d.startFor(helperRequest("claude", one, "run", "", nil, nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
+	_, err := d.startFor(helperRequest("claude", one, "run", "", nil, nil), startedBy{owner: wire.SessionLabelOwnerAgent})
 	refused(t, asError(err), "stopAll", "stopAll")
 	var st wire.PolicyState
 	mustUnmarshal(t, c.call(t, 6, "daemon/policyState", map[string]any{}), &st)
@@ -831,7 +831,7 @@ func TestAlwaysApproveIsUnderTheModeCeiling(t *testing.T) {
 	asks := func(a *wire.Agent) bool {
 		return a.ClientPermission != nil && *a.ClientPermission == wire.ClientPermissionModeDefault && !d.agentAlwaysApproves(a)
 	}
-	r := helperRequest("grok", dir, "x", "", nil, nil, nil)
+	r := helperRequest("grok", dir, "x", "", nil, nil)
 	r.Levels = &wire.Levels{PermissionRequests: &yes}
 	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
 	if err != nil || !asks(d.Store.Agent(id)) {

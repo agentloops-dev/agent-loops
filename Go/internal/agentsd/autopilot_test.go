@@ -142,7 +142,7 @@ func TestAutopilotLeadPlan(t *testing.T) {
 func TestAutopilotLeadRequest(t *testing.T) {
 	t.Parallel()
 	r := autopilotLeadRequest("/x", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "o/r#7"}, Title: "Epic"}, "")
-	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || len(r.Labels) == 0 || r.Labels[len(r.Labels)-1] != "lead" {
+	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Persona == nil || *r.Persona != leadPersona {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -258,9 +258,6 @@ func TestAutopilotLaneRequest(t *testing.T) {
 	r := autopilotLaneRequest("/x", &issue, &wire.ForgeStart{Prompt: "Work on this."})
 	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Prompt != "Work on this." || r.Persona == nil || *r.Persona != "software-engineer" {
 		t.Fatalf("%+v", r)
-	}
-	if len(r.Labels) != 2 || r.Labels[0] != "#7" || r.Labels[1] != "lane" {
-		t.Fatalf("%q", r.Labels)
 	}
 	if r = autopilotLaneRequest("/x", &issue, nil); r.Prompt != "#7: Fix it" {
 		t.Fatalf("%q", r.Prompt)

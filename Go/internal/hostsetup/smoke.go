@@ -23,9 +23,6 @@ const SmokePrompt = "This is a check that this machine can run you. Reply with o
 // SmokeTimeout is how long step 8 waits for the answer (the spec: 2 minutes).
 const SmokeTimeout = 2 * time.Minute
 
-// SmokeLabel identifies machine setup sessions.
-const SmokeLabel = "machine-smoke"
-
 // OpenCodeSmokeModel selects a model that OpenCode provides.
 func OpenCodeSmokeModel(options []wire.ConfigOption) *string {
 	return smokeModel(options, "opencode")
@@ -267,7 +264,7 @@ func smokeAttempt(ctx context.Context, d *Deps, folder string, began time.Time, 
 	cwd := wire.URL((&url.URL{Scheme: "file", Path: folder}).String())
 	start := wire.StartRequest{RuntimeID: "auto", Cwd: cwd, Prompt: SmokePrompt,
 		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
-		Labels: []string{SmokeLabel}, Levels: &wire.Levels{Model: new(wire.ModelLevelFast)}}
+		Levels: &wire.Levels{Model: new(wire.ModelLevelFast)}}
 	id, err := call[wire.UUID](d, wire.CallAgentsStart.Name, start)
 	if err != nil {
 		return err

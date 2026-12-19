@@ -68,7 +68,6 @@ type appTool struct {
 // into what starts the endpoint.
 func appToolCalls() []appTool {
 	return []appTool{
-		{"set_session_labels", (*Daemon).setSessionLabels},
 		{"set_session_refs", (*Daemon).setSessionRefs},
 		{"set_session_priority", (*Daemon).setSessionPriority},
 		{"lease_resource", (*Daemon).leaseResourceTool},
@@ -444,12 +443,12 @@ func offeredTools(movesItself, bot, desktopControl bool) []json.RawMessage {
 // Without the mark, a lane called them before it loaded them and was refused, about 61
 // times on 2026-11-26 (#5187). Other runtimes ignore `_meta`.
 var alwaysLoadedTools = map[string]bool{
-	"set_session_labels": true,
-	"lease_resource":     true,
-	"release_resource":   true,
-	"wait_for_event":     true,
-	"message_session":    true,
-	"commit_trailers":    true,
+	"set_session_refs": true,
+	"lease_resource":   true,
+	"release_resource": true,
+	"wait_for_event":   true,
+	"message_session":  true,
+	"commit_trailers":  true,
 }
 
 // alwaysLoadMeta is Claude Code's per-tool mark: a tool with it is never deferred.
@@ -529,6 +528,9 @@ func (d *Daemon) appToolsCall(ctx context.Context, g *appGrant, params json.RawM
 			tool = &calls[i]
 		}
 	}
+	if tool == nil && strings.HasSuffix(p.Name, removedLabelsTool) {
+		return nil, labelsRemoved()
+	}
 	if tool == nil {
 		name := p.Name
 		if name == "" {
@@ -587,35 +589,4 @@ func stringList(args map[string]json.RawMessage, key string) ([]string, error) {
 		return nil, Invalid("Nothing changed: `%s` must be a list of strings.", key)
 	}
 	return list, nil
-}
-
-// setSessionLabels is set_session_labels: the agent's own labels, changed now.
-func (d *Daemon) setSessionLabels(id wire.UUID, args map[string]json.RawMessage) (string, error) {
-	add, err := stringList(args, "add")
-	if err != nil {
-		return "", err
-	}
-	remove, err := stringList(args, "remove")
-	if err != nil {
-		return "", err
-	}
-	if len(add) == 0 && len(remove) == 0 {
-		return "", Invalid("Nothing changed: give labels in add, remove, or both.")
-	}
-	got, err := d.setRefLabels(id, add, remove, wire.SessionLabelOwnerAgent)
-	if err != nil {
-		msg := err.Error()
-		if e, ok := err.(*Error); ok {
-			msg = e.Message
-		}
-		return "", Invalid("Nothing changed: %s", msg)
-	}
-	if len(got.Labels) == 0 {
-		return "This session has no labels now.", nil
-	}
-	var values []string
-	for _, l := range got.Labels {
-		values = append(values, l.Value)
-	}
-	return "This session's labels: " + strings.Join(values, ", ") + ".", nil
 }

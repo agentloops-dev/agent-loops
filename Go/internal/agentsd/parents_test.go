@@ -14,8 +14,7 @@ import (
 func seededLead(t *testing.T, d *Daemon, cwd, title string) wire.Agent {
 	t.Helper()
 	return seeded(t, d, cwd, func(a *wire.Agent) {
-		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: leadLabel, Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.Title, a.Persona = &title, new(leadPersona)
 	})
 }
 
@@ -142,7 +141,7 @@ func TestSetParentDepthAndChildLimits(t *testing.T) {
 	}
 	legacy := seeded(t, d, dir, func(a *wire.Agent) {
 		a.StartedByAgent = &chain[0].ID
-		a.Labels = chain[0].Labels
+		a.Persona = chain[0].Persona
 		a.Parent = &wire.SessionParent{SetAt: now(), SetBy: wire.SessionParentSetByPerson}
 	})
 	restore := wire.SetParentRequest{AgentID: legacy.ID, Placement: wire.SessionPlacementStarter}
@@ -176,7 +175,7 @@ func TestSetParentDepthAndChildLimits(t *testing.T) {
 	}
 	// A new session under it is refused the same way.
 	if _, err := d.start(&wire.StartRequest{RuntimeID: "claude", Cwd: store.FolderURL(dir), Prompt: "hi", Attachments: []wire.Attachment{},
-		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, Labels: []string{}, ParentID: &full.ID}); err == nil || err.(*Error).Code != wire.FailureParentFull {
+		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, ParentID: &full.ID}); err == nil || err.(*Error).Code != wire.FailureParentFull {
 		t.Fatalf("start under a full lead: %v", err)
 	}
 }

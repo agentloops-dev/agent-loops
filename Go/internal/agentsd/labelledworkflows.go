@@ -35,7 +35,7 @@ func workflowApplyLabelled(w *wire.Workflow, m map[string]yamlnode.Node) string 
 		return ""
 	}
 	if !hasTo {
-		return "`agent: labelled` needs `to:`, with the labels of the sessions it sends to"
+		return "`agent: labelled` needs `to:`, with the runtime, account or event-credential of the sessions it sends to"
 	}
 	to, why := parseWorkflowTo(toNode)
 	if why != "" {
@@ -127,24 +127,18 @@ func workflowApplyBroadcastEnd(w *wire.Workflow, m map[string]yamlnode.Node) str
 	return ""
 }
 
-// parseWorkflowTo is to:: labels (at least one), not-labels, runtime and account.
+// parseWorkflowTo is to:: runtime, account or event-credential, at least one. Its labels and not-labels went
+// with session labels (#9848): a file that still has them is refused, so that it sends to no
+// session it did not mean to.
 func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 	to := wire.WorkflowTo{Labels: []string{}}
 	if !n.IsMapping() {
-		return to, "`to:` must have `labels:` or `event-credential:` in a mapping"
+		return to, "`to:` must have `runtime:`, `account:` or `event-credential:` in a mapping"
 	}
 	for key, v := range n.Mapping {
 		switch key {
 		case "labels", "not-labels":
-			labels, err := runsOnLabels(v)
-			if err != nil {
-				return to, "`to: " + key + ":` must be a label or a list of labels"
-			}
-			if key == "labels" {
-				to.Labels = labels
-			} else {
-				to.NotLabels = labels
-			}
+			return to, "`to: " + key + ":` went with session labels; a workflow cannot choose sessions by label any more"
 		case "event-credential":
 			fromEvent, ok := v.TypedJSON().(bool)
 			if !ok {
@@ -162,15 +156,15 @@ func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
 				to.Account = &t
 			}
 		default:
-			return to, "`to:` does not know `" + key + ":`; it takes labels, not-labels, runtime, account and event-credential"
+			return to, "`to:` does not know `" + key + ":`; it takes runtime, account and event-credential"
 		}
 	}
 	if to.EventCredential != nil && *to.EventCredential {
 		if to.Runtime != nil || to.Account != nil {
 			return to, "`to: event-credential: true` takes the runtime and account from the event"
 		}
-	} else if len(to.Labels) == 0 {
-		return to, "`to:` needs `labels:`, at least one, so that it sends to the sessions with them"
+	} else if to.Runtime == nil && to.Account == nil {
+		return to, "`to:` needs `runtime:`, `account:` or `event-credential: true`, so that it sends only to the sessions it names"
 	}
 	return to, ""
 }

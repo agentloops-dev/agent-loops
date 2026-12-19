@@ -275,9 +275,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	runtimeID := helperRuntimeID(me, args)
 	model := strings.TrimSpace(argString(args, "model"))
-	labels, err := stringList(args, "labels")
-	if err != nil {
-		return "", err
+	// Session labels were removed (#9848): an agent from before that names some is told so.
+	if labels, err := stringList(args, "labels"); err != nil || len(labels) > 0 {
+		return "", labelsRemoved()
 	}
 	var refs []wire.SessionRefInput
 	if raw, ok := args["works_on"]; ok {
@@ -298,7 +298,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if effort != "" {
 			return "", Invalid("Nothing was started: on Auto the effort follows the model's level (fast, balanced or smart), so name no effort, or name a runtime.")
 		}
-		return d.startAutoHelper(me, args, prompt, model, labels, refs, priority)
+		return d.startAutoHelper(me, args, prompt, model, refs, priority)
 	}
 	if mode, err = helperPermissionMode(me, args, mode); err != nil {
 		return "", err
@@ -316,7 +316,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	// Another machine has runtimes, folders and limits of its own (#2887).
 	if d.helperUsesMachine(args) {
-		r := withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil, labels), effortID, effort), priority)
+		r := withPriority(withEffort(helperRequest(runtimeID, "", prompt, model, mode, nil), effortID, effort), priority)
 		r.WorksOn = refs
 		return d.startOnMachine(me, args, r)
 	}
@@ -336,7 +336,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 			return "", &Error{Code: wire.FailureNotAllowed, Message: "Nothing was started: " + full}
 		}
 		if hold.reason != "" || len(d.helperQueue(folder)) > 0 {
-			return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, labels, refs, priority, hold)
+			return d.queueHelper(me, prompt, runtimeID, model, effort, mode, worktree, refs, priority, hold)
 		}
 	}
 	scope := limitScope(folder)
@@ -351,7 +351,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	r := withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree, labels), effortID, effort), priority)
+	r := withPriority(withEffort(helperRequest(runtimeID, folder, prompt, model, mode, worktree), effortID, effort), priority)
 	r.WorksOn = refs
 	id, err := d.startFor(r, startedBy{agent: &caller, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
@@ -413,7 +413,7 @@ func (d *Daemon) helperStartedNote(folder string, id wire.UUID) string {
 	return note
 }
 
-func helperRequest(runtimeID, folder, prompt, model string, mode *string, worktree *wire.WorktreeChoice, labels []string) wire.StartRequest {
+func helperRequest(runtimeID, folder, prompt, model string, mode *string, worktree *wire.WorktreeChoice) wire.StartRequest {
 	values := map[string]wire.JSONValue{}
 	// On Auto the model and mode are the shared words (#2658); on a named runtime they are its
 	// own, and a workflow has made its words levels already (runAgent).
@@ -427,12 +427,9 @@ func helperRequest(runtimeID, folder, prompt, model string, mode *string, worktr
 	if model != "" {
 		values["model"], _ = json.Marshal(model)
 	}
-	if labels == nil {
-		labels = []string{}
-	}
 	return wire.StartRequest{RuntimeID: runtimeID, Cwd: store.FolderURL(folder), Prompt: prompt, Attachments: []wire.Attachment{},
 		StartOptions: wire.StartOptions{Values: values, ExtraArguments: []string{}}, AdditionalDirectories: []wire.URL{},
-		McpServers: []wire.MCPServer{}, Worktree: worktree, Labels: labels, Levels: levels}
+		McpServers: []wire.MCPServer{}, Worktree: worktree, Levels: levels}
 }
 
 // startPriority is start_session's priority (#5847), set on the new
@@ -505,7 +502,7 @@ func withEffort(r wire.StartRequest, id, value string) wire.StartRequest { //nol
 // queueHelper is queueHelper: a queued record, started by itself when the hold ends (the
 // machine's capacity or a workflow's hold). The session limits never queue a start (#8542).
 func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effort string, mode *string, worktree *wire.WorktreeChoice,
-	labels []string, refs []wire.SessionRefInput, priority *wire.SessionPriority, hold helperStartHold) (string, error) {
+	refs []wire.SessionRefInput, priority *wire.SessionPriority, hold helperStartHold) (string, error) {
 	folder := folderPath(caller)
 	busy := hold.reason
 	why := busy
@@ -513,28 +510,20 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	if waiting >= sessionadmission.MaxStarts {
 		return "", &Error{Code: wire.FailureNotYours, Message: "Nothing was started: the machine's start queue is full. Wait for a start or stop a queued session."}
 	}
-	given, err := changeLabelsAs(wire.SessionLabelOwnerAgent, nil, labels, nil, vocabulary(folder, d.Store.Agents()))
-	if err != nil {
-		_, msg := errMessage(err)
-		return "", Invalid("Nothing was started: %s", msg)
-	}
 	t := now()
 	title := titleFrom(prompt)
 	rt := runtimeID
 	a := wire.Agent{ID: store.NewUUID(), RuntimeID: runtimeID, Cwd: store.FolderURL(folder), State: wire.AgentStateQueued,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		StartOptions: wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
-		CreatedAt:    t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartedByAgent: &caller.ID, Labels: given, PrioritySet: priority,
+		CreatedAt:    t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartedByAgent: &caller.ID, PrioritySet: priority,
 		QueuedPrompts: []wire.QueuedPrompt{{ID: store.NewUUID(), Text: prompt, Attachments: []wire.Attachment{}, QueuedAt: t, From: wire.PromptOriginPerson}},
-		QueuedStart:   &wire.QueuedStart{RuntimeID: &rt, PermissionMode: mode, Worktree: worktree, Labels: labels}}
+		QueuedStart:   &wire.QueuedStart{RuntimeID: &rt, PermissionMode: mode, Worktree: worktree}}
 	if model != "" {
 		a.QueuedStart.Model = &model
 	}
 	if effort != "" {
 		a.QueuedStart.Effort = &effort
-	}
-	if a.QueuedStart.Labels == nil {
-		a.QueuedStart.Labels = []string{}
 	}
 	if title != "" {
 		a.Title = &title
@@ -718,7 +707,7 @@ func (d *Daemon) startQueued(q wire.Agent, folder string) { //nolint:gocritic //
 	if s.Model != nil {
 		model = *s.Model
 	}
-	r := helperRequest(runtimeID, folderPath(&q), prompt, model, s.PermissionMode, s.Worktree, nil)
+	r := helperRequest(runtimeID, folderPath(&q), prompt, model, s.PermissionMode, s.Worktree)
 	// Request cards or Always Approve chosen on the queued session is its own choice.
 	if q.ClientPermission != nil && clientAnswered[runtimeID] {
 		r.Levels = &wire.Levels{PermissionRequests: q.ClientPermission}
@@ -779,7 +768,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 		if a.StartedByAgent != nil && *a.StartedByAgent != caller.ID {
 			below = ", started by " + d.holderName(*a.StartedByAgent)
 		}
-		lines = append(lines, "- "+string(a.ID)+": "+quotedTitle(a.Title)+below+" — "+helperStatus(&a, queue)+labelsLine(&a)+waitingLine(&a, caller.ID))
+		lines = append(lines, "- "+string(a.ID)+": "+quotedTitle(a.Title)+below+" — "+helperStatus(&a, queue)+workRefsLine(&a)+waitingLine(&a, caller.ID))
 	}
 	return strings.Join(append(append(lines, there...), runtimes), "\n")
 }
@@ -849,7 +838,7 @@ func (d *Daemon) runtimeChoices(defaultRuntime string) string {
 
 // startAutoHelper is start_session on Auto (#2658, FR-012): the levels in the shared words,
 // none looser than the caller's own permission mode, which it takes when it names none.
-func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage, prompt, model string, labels []string, refs []wire.SessionRefInput, priority *wire.SessionPriority) (string, error) {
+func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage, prompt, model string, refs []wire.SessionRefInput, priority *wire.SessionPriority) (string, error) {
 	var own *wire.PermissionLevel
 	if me.Levels != nil {
 		own = me.Levels.Permission
@@ -883,7 +872,7 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 			permissionWord(*levels.Permission), ownWords)
 	}
 	if d.helperUsesMachine(args) {
-		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil, labels)
+		r := helperRequest(autoRuntimeID, "", prompt, "", nil, nil)
 		r.Priority = priority
 		r.Levels = levels
 		r.WorksOn = refs
@@ -908,10 +897,10 @@ func (d *Daemon) startAutoHelper(me *wire.Agent, args map[string]json.RawMessage
 			if levels.Model != nil {
 				m = string(*levels.Model)
 			}
-			return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, labels, refs, priority, hold)
+			return d.queueHelper(me, prompt, autoRuntimeID, m, "", &w, worktree, refs, priority, hold)
 		}
 	}
-	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, worktree, labels)
+	r := helperRequest(autoRuntimeID, folder, prompt, "", nil, worktree)
 	r.Priority = priority
 	r.Levels = levels
 	r.WorksOn = refs

@@ -1,8 +1,8 @@
 package agentsd
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,92 +183,41 @@ func TestRenameAndHandBack(t *testing.T) {
 	}
 }
 
-func TestLabels(t *testing.T) {
-	t.Parallel()
-
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	folder := t.TempDir()
-	mk := func(labels ...string) wire.UUID {
-		return seeded(t, d, folder, func(a *wire.Agent) {
-			for _, l := range labels {
-				a.Labels = append(a.Labels, wire.SessionLabel{Value: l, Owner: wire.SessionLabelOwnerAgent, AddedAt: now()})
-			}
-		}).ID
-	}
-	mk("Release")
-	id := mk("bug")
-	var got wire.Agent
-	mustUnmarshal(t, c.call(t, 1, "agents/setLabels", map[string]any{"agentID": id, "add": []string{"release", " BUG "}, "remove": []string{}}), &got)
-	if len(got.Labels) != 2 || got.Labels[0].Owner != wire.SessionLabelOwnerPerson || got.Labels[1].Value != "Release" {
-		t.Fatalf("%+v", got.Labels)
-	}
-	if e := c.callError(t, 2, "agents/setLabels", map[string]any{"agentID": id, "add": []string{"x"}, "remove": []string{"X"}}); e.Message != "The label X cannot be added and removed in the same change." {
-		t.Fatal(e.Message)
-	}
-	if e := c.callError(t, 3, "agents/setLabels", map[string]any{"agentID": id, "add": []string{strings.Repeat("a", 25)}}); e.Message != "A label can be at most 24 characters." {
-		t.Fatal(e.Message)
-	}
-	if e := c.callError(t, 4, "agents/setLabels", map[string]any{"agentID": id, "add": []string{"a", "b", "c", "d"}}); e.Message != "A session can have at most five labels, apart from links (#12, P#12) and merged, closed or archived. It has bug, Release, a, b, c." {
-		t.Fatal(e.Message)
-	}
-	var words []string
-	mustUnmarshal(t, c.call(t, 5, "agents/labelVocabulary", map[string]any{"folder": store.FolderURL(folder)}), &words)
-	if strings.Join(words, ",") != "Release,bug" {
-		t.Fatal(words)
-	}
-}
-
-// A lane that joins five issues can still add lane, its PR and merged (#7241); links have a
-// bound of their own, and each refusal says which labels it counted.
-func TestLinkLabelsHaveARoomOfTheirOwn(t *testing.T) {
-	t.Parallel()
-
-	five := []string{"#1", "#2", "#3", "#4", "#5"}
-	got, err := changeLabelsAs(wire.SessionLabelOwnerAgent, nil, five, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err = changeLabelsAs(wire.SessionLabelOwnerAgent, got, []string{"lane", "P#9", "merged", "a", "b", "c", "d", "ENG-4"}, nil, nil)
-	if err != nil || len(got) != 13 {
-		t.Fatalf("%v %+v", err, got)
-	}
-	if _, err := changeLabelsAs(wire.SessionLabelOwnerAgent, got, []string{"e"}, nil, nil); err == nil ||
-		err.(*Error).Message != "A session can have at most five labels, apart from links (#12, P#12) and merged, closed or archived. It has lane, a, b, c, d." {
-		t.Fatal(err)
-	}
-	many := make([]string, 0, linkLabelCount)
-	for i := range linkLabelCount {
-		many = append(many, fmt.Sprintf("#%d", 100+i))
-	}
-	links, err := changeLabelsAs(wire.SessionLabelOwnerAgent, nil, many, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := changeLabelsAs(wire.SessionLabelOwnerAgent, links, []string{"P#1"}, nil, nil); err == nil ||
-		!strings.HasPrefix(err.(*Error).Message, "A session can have at most 20 links to issues and pull requests (#12, P#12). It has #100, #101,") {
-		t.Fatal(err)
-	}
-	if _, err := changeLabelsAs(wire.SessionLabelOwnerAgent, links, []string{"closed", "archived", "merged", "x"}, nil, nil); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A start's labels are held to the same bounds: six plain labels on a start are refused, as
-// a sixth add is, and nothing starts.
-func TestAStartsLabelsAreBounded(t *testing.T) {
+// Session labels were removed (#9848). A client or an agent from before the removal is told so
+// when it asks for them: the two methods, set_session_labels, and labels on a start. A start with
+// none, as every old client sends, still starts.
+func TestRemovedLabelsAreRefusedClearly(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	e := c.callError(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(), "prompt": "hi",
-		"labels": []string{"a", "b", "c", "d", "e", "f"}})
-	if !strings.HasPrefix(e.Message, "A session can have at most five labels") {
+	folder := t.TempDir()
+	a := seeded(t, d, folder, nil)
+	const said = "Session labels were removed."
+	if e := c.callError(t, 1, "agents/setLabels", map[string]any{"agentID": a.ID, "add": []string{"x"}, "remove": []string{}}); !strings.HasPrefix(e.Message, said) {
 		t.Fatal(e.Message)
 	}
-	if n := len(d.Store.Agents()); n != 0 {
+	if e := c.callError(t, 2, "agents/labelVocabulary", map[string]any{"folder": store.FolderURL(folder)}); !strings.HasPrefix(e.Message, said) {
+		t.Fatal(e.Message)
+	}
+	if e := c.callError(t, 3, "agents/start", map[string]any{"runtimeID": "claude", "cwd": store.FolderURL(folder), "prompt": "hi",
+		"labels": []string{"perf"}}); !strings.HasPrefix(e.Message, said) {
+		t.Fatal(e.Message)
+	}
+	if n := len(d.Store.Agents()); n != 1 {
 		t.Fatalf("%d sessions", n)
+	}
+	var id wire.UUID
+	mustUnmarshal(t, c.call(t, 4, "agents/start", map[string]any{"runtimeID": "claude", "cwd": store.FolderURL(folder), "prompt": "hi",
+		"attachments": []any{}, "startOptions": map[string]any{"values": map[string]any{}, "extraArguments": []string{}},
+		"additionalDirectories": []string{}, "mcpServers": []any{}, "labels": []string{}}), &id)
+	if id == "" {
+		t.Fatal("an old client's start with no labels did not start")
+	}
+	if _, err := d.appToolsCall(context.Background(), &appGrant{agent: a.ID}, json.RawMessage(`{"name":"set_session_labels","arguments":{"add":["x"]}}`)); err == nil ||
+		!strings.HasPrefix(err.Message, said) {
+		t.Fatal(err)
 	}
 }
 
@@ -360,8 +309,6 @@ func TestContinueInFolder(t *testing.T) {
 	title := "Old work"
 	old := seeded(t, d, filepath.Join(folder, "gone"), func(a *wire.Agent) {
 		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "mine", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()},
-			{Value: "its", Owner: wire.SessionLabelOwnerAgent, AddedAt: now()}}
 		a.Worktree = &wire.AgentWorktree{Folder: store.FolderURL(folder)}
 	})
 	request := store.NewUUID()
@@ -369,7 +316,7 @@ func TestContinueInFolder(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 1, "agents/continueInFolder", map[string]any{"agentID": old.ID, "text": "and the tests", "requestID": request}), &id)
 	waitFor(t, "finished", func() bool { return d.Store.Agent(id).State == wire.AgentStateFinished })
 	a := d.Store.Agent(id)
-	if store.FolderPath(a.Cwd) != folder || *a.Title != title || len(a.Labels) != 1 || a.Labels[0].Value != "mine" {
+	if store.FolderPath(a.Cwd) != folder || *a.Title != title {
 		t.Fatalf("%+v", a)
 	}
 	said := userMessages(d, id)

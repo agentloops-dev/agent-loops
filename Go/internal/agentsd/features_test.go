@@ -42,7 +42,7 @@ func TestFeaturesAreCountedByClient(t *testing.T) {
 	// Not served, and refused: neither is a feature used.
 	d.dispatch(mac, message{JSONRPC: "2.0", Method: "made/up"})
 	d.dispatch(stranger, message{JSONRPC: "2.0", Method: "achievements/state"})
-	d.countAppTool("00000000-0000-0000-0000-000000000000", "set_session_labels")
+	d.countAppTool("00000000-0000-0000-0000-000000000000", "set_session_refs")
 
 	u := d.featureUsage(time.Now())
 	if u.Days != 90 || u.Since == nil {
@@ -56,7 +56,7 @@ func TestFeaturesAreCountedByClient(t *testing.T) {
 	if p := featureOf(t, u, "daemon/ping"); p.Week != 1 || !slices.Equal(p.Clients, []string{"agent"}) {
 		t.Fatalf("%+v", p)
 	}
-	if l := featureOf(t, u, appToolMethod("set_session_labels")); l.Quarter != 1 || !slices.Equal(l.Clients, []string{"agent"}) {
+	if l := featureOf(t, u, appToolMethod("set_session_refs")); l.Quarter != 1 || !slices.Equal(l.Clients, []string{"agent"}) {
 		t.Fatalf("%+v", l)
 	}
 	for _, f := range u.Features {

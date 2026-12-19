@@ -1,13 +1,13 @@
 package agentsd
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -35,9 +35,9 @@ func wantLinks(t *testing.T, got map[string]bool, want ...string) {
 	}
 }
 
-// #2349: a start label, a label added and taken off, a helper's parent and an archive each
-// make or end the session's links.
-func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
+// #2349: a start ref, a ref added and taken off, a helper's parent and an archive each make or
+// end the session's links (refs, not labels, since #9848).
+func TestLineageFromRefsHelpersAndArchive(t *testing.T) {
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())
@@ -47,25 +47,25 @@ func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
 	parent := seeded(t, d, folder, nil)
 	child := seeded(t, d, folder, func(a *wire.Agent) {
 		a.StartedByAgent = &parent.ID
-		a.LegacyRefScope = &wire.SessionRefScope{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "alexec/agents"}
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}, {Value: "ENG-4", Owner: wire.SessionLabelOwnerPerson}, {Value: "lane"}}
+		withRefs(a, "github", "alexec/agents", "#12")
 	})
 	d.noteLineage(nil, child)
+	d.lineageSettle(5 * time.Second)
 	s, p := sessionNode(child.ID), sessionNode(parent.ID)
 	wantLinks(t, active(d, s),
 		p.Ref+" started "+s.Ref+" (helper)",
-		s.Ref+" works-on github:issue:alexec/agents#12 (start)",
-		s.Ref+" works-on linear:issue:eng#ENG-4 (start)")
+		s.Ref+" works-on github:issue:alexec/agents#12 ("+sessionRefSource+")")
 
-	if _, err := d.setSessionLabels(child.ID, map[string]json.RawMessage{"add": json.RawMessage(`["P#40"]`)}); err != nil {
+	pr := wire.SessionRefInput{Key: wire.SessionRefKey{Provider: "github", Instance: "github.com", ScopeKind: "repository",
+		ScopeID: "alexec/agents", ItemKind: "pullRequest", ItemID: "40"}}
+	issue := child.WorksOn[0].Ref.Key
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: child.ID, Add: []wire.SessionRefInput{pr}, Remove: []wire.SessionRefKey{issue}},
+		wire.SessionLabelOwnerPerson); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.setLabels(wire.SetLabelsRequest{AgentID: child.ID, Remove: []string{"#12"}}); err != nil {
-		t.Fatal(err)
-	}
+	d.lineageSettle(5 * time.Second)
 	wantLinks(t, active(d, s),
 		p.Ref+" started "+s.Ref+" (helper)",
-		s.Ref+" works-on linear:issue:eng#ENG-4 (start)",
 		s.Ref+" works-on github:pr:alexec/agents#40 ("+sessionRefSource+")")
 
 	if err := d.archive(child.ID); err != nil {
@@ -138,10 +138,9 @@ func TestLineageWhenAPRMerges(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	setRepos(d, map[string]forgeRepo{folder: {"gitlab", "group/sub/project"}})
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "P#5", Owner: wire.SessionLabelOwnerAgent}}
-	})
+	a := seeded(t, d, folder, nil)
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceAgent, "P#5")
 	d.lineageEvent(wire.Event{Name: "pr.merged", Details: map[string]string{"payload": `{"pr":{"number":5,` +
 		`"url":"https://gitlab.example.com/group/sub/project/-/merge_requests/5","fixes":["#2"]}}`}})
 	wantLinks(t, active(d, wire.LineageNode{Kind: "pr", Ref: "gitlab:mr:group/sub/project#5"}),

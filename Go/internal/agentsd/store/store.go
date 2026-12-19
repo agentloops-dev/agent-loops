@@ -30,8 +30,11 @@ type Store struct {
 	// it, and one stamped with another root's is never run.
 	RootID string
 
-	mu              sync.Mutex
-	agents          map[wire.UUID]*wire.Agent
+	mu     sync.Mutex
+	agents map[wire.UUID]*wire.Agent
+	// legacyLabels is the session labels of the records whose refs are still to be made
+	// from them (legacylabels.go, #9848), until the daemon takes them.
+	legacyLabels    map[wire.UUID][]LegacyLabel
 	handoffs        int
 	pendingHandoffs map[wire.UUID]struct{}
 	// inFolder is each folder's agents (AgentFolder → ids), and indexed the folder each
@@ -189,7 +192,8 @@ func wireUUID(s string) bool {
 	return len(s) == 36 && strings.Count(s, "-") == 4 && s == strings.ToUpper(s)
 }
 
-// load reads a record, and says whether it filled the worktree's folder (FillFolder).
+// load reads a record, and says whether it changed it: it filled the worktree's folder
+// (FillFolder), or it had session labels to delete.
 func (s *Store) load(id string) (*wire.Agent, bool, error) {
 	b, err := os.ReadFile(s.Loc.Record(id))
 	if err != nil {
@@ -200,7 +204,13 @@ func (s *Store) load(id string) (*wire.Agent, bool, error) {
 		return nil, false, err
 	}
 	a.ID = wire.UUID(strings.ToUpper(string(a.ID)))
-	return &a, FillFolder(&a, b), nil
+	changed := FillFolder(&a, b)
+	// A record from before session labels were removed (#9848) is saved again without
+	// them, unless its refs are still to be made from them (TakeLegacyLabels).
+	if labels, had := legacyLabels(b); had && !s.holdLegacyLabels(&a, labels) {
+		changed = true
+	}
+	return &a, changed, nil
 }
 
 // FillFolder gives a worktree with no folder one (#2650). #2617 renamed the record's

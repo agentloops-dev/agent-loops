@@ -13,6 +13,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/internal/forgejomcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -442,10 +443,10 @@ func TestLineageOnAForgejoFolder(t *testing.T) {
 	}
 	branch := "agents/7-fix"
 	a := seeded(t, d, connected, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
 		a.Worktree = &wire.AgentWorktree{Name: "7-fix", Branch: &branch, Folder: store.FolderURL(connected)}
 	})
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#7")
 	s := sessionNode(a.ID)
 	d.lineageEvent(wire.Event{Name: "pr.opened", Details: map[string]string{"payload": `{"pr":{"number":8,"branch":"agents/7-fix",` +
 		`"url":"http://localhost:3753/walkalex/App/pulls/8","fixes":["#7"]}}`}})

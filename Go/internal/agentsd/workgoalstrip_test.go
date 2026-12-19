@@ -163,13 +163,13 @@ func TestPlanningRowsNameTheirOpenSessions(t *testing.T) {
 	working := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Title = new("Fix the crash")
 		a.State = wire.AgentStateRunning
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerAgent}}
+		withRefs(a, "github", "alexec/agents", "#12")
 	})
 	seeded(t, d, folder, func(a *wire.Agent) {
 		a.Title = new("Old try")
 		a.State = wire.AgentStateArchived
 		a.ArchivedReason = new(wire.AgentArchivedReasonByUser)
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerAgent}}
+		withRefs(a, "github", "alexec/agents", "#12")
 	})
 
 	rows := withSessions([]wire.WorkLaneIssue{

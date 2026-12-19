@@ -115,7 +115,7 @@ func TestMoveSessionTakesAHelperThereWithItsWork(t *testing.T) {
 	title := "Fix login"
 	helper := seeded(t, here, src, func(a *wire.Agent) {
 		a.Title, a.StartedByAgent = &title, &lead.ID
-		a.Labels = []wire.SessionLabel{{Value: "#3717", Owner: wire.SessionLabelOwnerAgent, AddedAt: now()}}
+		withRefs(a, "github", "alexec/agents", "#3717")
 	})
 	here.record(helper.ID, runtimeNote("What it did here."))
 	here.record(helper.ID, wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "Fix the login page"}})
@@ -147,7 +147,7 @@ func TestMoveSessionTakesAHelperThereWithItsWork(t *testing.T) {
 		t.Fatal("the machine there does not have it")
 	}
 	if store.FolderPath(a.Cwd) != folder || a.State != wire.AgentStateFinished || a.MadeInRoot == nil || *a.MadeInRoot != there.Store.RootID ||
-		a.MovedFrom == nil || a.MovedFrom.Machine != "mac" || len(a.Labels) != 1 || a.Labels[0].Value != "#3717" || a.Title == nil || *a.Title != title {
+		a.MovedFrom == nil || a.MovedFrom.Machine != "mac" || len(a.WorksOn) != 1 || a.WorksOn[0].Ref.Key.ItemID != "3717" || a.Title == nil || *a.Title != title {
 		t.Fatalf("%+v", a)
 	}
 	if notes := runtimeNotes(there, a.ID); !slices.Contains(notes, "What it did here.") || !slices.Contains(notes, "Moved here from mac, into "+folder+".") {

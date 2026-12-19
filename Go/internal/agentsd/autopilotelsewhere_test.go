@@ -32,9 +32,8 @@ func TestAutopilotSeesALeadOnAnotherMachine(t *testing.T) {
 
 	d.SetMember(&controllink.Membership{Host: "h-mac"})
 	lead := wire.Agent{ID: there, Title: new("#800: Issue"), RuntimeID: "claude", State: wire.AgentStateWaitingOnUser,
-		Cwd: "file:///home/me/agents", Labels: []wire.SessionLabel{
-			{Value: "#800", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()},
-			{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}}
+		Cwd: "file:///home/me/agents", Persona: new(leadPersona)}
+	withRefs(&lead, "github", "alexec/agents", "#800")
 	var mu sync.Mutex
 	listed, down := []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: lead}}, false
 	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
@@ -107,21 +106,21 @@ func TestLeadElsewhereOf(t *testing.T) {
 	if len(refs) == 0 {
 		t.Fatal("the epic has no work ref")
 	}
-	byRef := wire.Agent{ID: there, Title: new("Lead"), State: wire.AgentStateRunning,
-		Labels:  []wire.SessionLabel{{Value: "lead"}},
+	byRef := wire.Agent{ID: there, Title: new("Lead"), State: wire.AgentStateRunning, Persona: new(leadPersona),
 		WorksOn: []wire.SessionWorkRef{{Ref: refs[0]}}}
-	byLabel := wire.Agent{ID: "22222222-3333-4444-5555-666666666666", State: wire.AgentStateWaitingOnUser,
-		Labels: []wire.SessionLabel{{Value: "#800"}, {Value: "lead"}}}
+	// A title that names the epic is not a ref: only refs say what a lead leads (#9848).
+	byTitle := wire.Agent{ID: "22222222-3333-4444-5555-666666666666", State: wire.AgentStateWaitingOnUser, Title: new("#800: Epic"),
+		Persona: new(leadPersona)}
 	on := func(a wire.Agent) []wire.ProjectSession {
 		return []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: a}}
 	}
 	if l := leadElsewhereOf(&epic, on(byRef)); l == nil || l.Session != byRef.ID || *l.Title != "Lead (on machine-61)" {
 		t.Fatalf("by ref: %+v", l)
 	}
-	if l := leadElsewhereOf(&epic, on(byLabel)); l == nil || l.Session != byLabel.ID || l.State != wire.AgentStateWaitingOnUser {
-		t.Fatalf("by label: %+v", l)
+	if l := leadElsewhereOf(&epic, on(byTitle)); l != nil {
+		t.Fatalf("by title: %+v", l)
 	}
-	if l := leadElsewhereOf(&other, append(on(byRef), on(byLabel)...)); l != nil {
+	if l := leadElsewhereOf(&other, append(on(byRef), on(byTitle)...)); l != nil {
 		t.Fatalf("another epic: %+v", l)
 	}
 }
