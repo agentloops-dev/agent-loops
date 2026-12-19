@@ -52,6 +52,6 @@ func main() {
 	fmt.Fprintf(os.Stderr, "betterstack-mcp %s on stdio\n", buildinfo.String())
 	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "betterstack-mcp:", err)
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // exitAfterDefer: the process ends here, and stop() before it would cancel ctx and let the goroutine above exit 0 first
 	}
 }

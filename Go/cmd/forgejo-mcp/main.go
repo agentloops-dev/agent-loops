@@ -34,12 +34,17 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run serves until stdin ends, and gives the exit code: main's os.Exit would skip a defer here.
+func run() int {
 	base := flag.String("url", os.Getenv("FORGEJO_URL"), "the Forgejo or Gitea: https://codeberg.org or one of your own")
 	version := flag.Bool("version", false, "say the version")
 	flag.Parse()
 	if *version {
 		fmt.Println("forgejo-mcp " + buildinfo.String())
-		return
+		return 0
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -78,6 +83,7 @@ func main() {
 	fmt.Fprintf(os.Stderr, "forgejo-mcp %s on stdio, %s\n", buildinfo.String(), fj.Base)
 	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "forgejo-mcp:", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

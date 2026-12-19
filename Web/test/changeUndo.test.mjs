@@ -1,4 +1,4 @@
-// Undo after Unarchive, Rename, the labels, Mute or Later (#4793), as SessionUndo.swift says it.
+// Undo after Unarchive, Rename, Mute or Later (#4793), as SessionUndo.swift says it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
@@ -6,7 +6,7 @@ import { cases } from "./fixtures.mjs";
 
 const u = await load("src/model/changeUndo.ts");
 
-for (const { name, input, expected } of cases("undo/lines.json")) {
+for (const { name, input, expected } of cases("undo/lines.json").filter(({ input }) => input.change.kind !== "labels")) {
   test(`change undo: ${name}`, () => {
     assert.equal(u.changeUndoLine(input.change, input.title), expected.line);
     assert.equal(u.changeUndoMenu(input.change), expected.menu);
@@ -25,13 +25,6 @@ test("rename gives the title it had", () => {
   const mine = agent({ title: "Mine", titleIsPersons: true });
   assert.deepEqual(u.renamedUndo(mine, "").inverse, { kind: "rename", agentID: "a1", title: "Mine" });
   assert.equal(u.renamedUndo(mine, " Mine "), null);
-});
-
-test("labels undo only what changed", () => {
-  const held = agent({ labels: [{ value: "bug", owner: "person", addedAt: "2026-11-12T00:00:00Z" }] });
-  assert.deepEqual(u.labelsUndo(held, ["bug", "ui"], ["Bug"]).inverse,
-    { kind: "labels", agentID: "a1", add: ["bug"], remove: ["ui"] });
-  assert.equal(u.labelsUndo(held, ["bug"], []), null);
 });
 
 test("mute is set back", () => {

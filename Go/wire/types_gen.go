@@ -4131,6 +4131,237 @@ type CloneSummary struct {
 	StartedAt Date `json:"startedAt"`
 }
 
+// providers/cancelCreate (#9830).
+type CoderCancel struct {
+	Operation string `json:"operation"`
+
+	// Give up an unknown outcome: the person checks Coder for the workspace.
+	Abandon *bool `json:"abandon,omitzero"`
+}
+
+// #9830: what a guided Coder provider's New Machine chose.
+type CoderChoice struct {
+	// existing: set up a workspace the person has; template: make one from a template.
+	Choice string `json:"choice"`
+
+	// existing: the workspace's UUID.
+	WorkspaceId *string `json:"workspaceId,omitzero"`
+
+	// template: the organization; none for the account's first.
+	OrganizationId *string `json:"organizationId,omitzero"`
+
+	// template: the template.
+	TemplateId *string `json:"templateId,omitzero"`
+
+	// template: the version the person saw; none for the active one.
+	TemplateVersionId *string `json:"templateVersionId,omitzero"`
+
+	// template: the parameter values. Sent to Coder with the one create and never kept.
+	Parameters []CoderParameterValue `json:"parameters,omitzero"`
+}
+
+type CoderCreateAccess struct {
+	// Coder's authcheck says this account may make a workspace in the organization, and its quota has room.
+	Allowed bool `json:"allowed"`
+
+	// Why not: no_permission (authcheck refused create), quota (the budget is spent), no_organization (the account is in none), too_many_templates (the organization has over 500: narrow it, or make the workspace in Coder).
+	Reason *string `json:"reason,omitzero"`
+
+	// The quota credits in use, when the deployment has a quota.
+	QuotaConsumed *int64 `json:"quotaConsumed,omitzero"`
+
+	// The quota budget; 0 or none for no quota.
+	QuotaBudget *int64 `json:"quotaBudget,omitzero"`
+}
+
+type CoderExternalAuth struct {
+	ID string `json:"id"`
+
+	DisplayName *string `json:"displayName,omitzero"`
+
+	Authenticated bool `json:"authenticated"`
+}
+
+// #9830: one guided Coder set-up, kept by the control plane under the person and its ID: one provider and at most one workspace. At most 8 KiB, 100 a person, 20 not resolved.
+type CoderOperation struct {
+	ID string `json:"id"`
+
+	Provider ProviderID `json:"provider"`
+
+	Choice string `json:"choice"`
+
+	// The Coder workspace name reserved for it: the name asked for and an opaque suffix from the operation's ID.
+	Name string `json:"name"`
+
+	OrganizationId *string `json:"organizationId,omitzero"`
+
+	OwnerId *string `json:"ownerId,omitzero"`
+
+	TemplateId *string `json:"templateId,omitzero"`
+
+	TemplateVersionId *string `json:"templateVersionId,omitzero"`
+
+	// The workspace's UUID, once Coder gave it or a lookup found it.
+	WorkspaceId *string `json:"workspaceId,omitzero"`
+
+	BuildId *string `json:"buildId,omitzero"`
+
+	// #9831: the machine set-up (machines/list's setupId) that sets up its workspace over coder ssh from the carrier: create, then Install Agents (its SSH check first), then join. Re-run on a failed set-up keeps the operation and the workspace and gives a new set-up ID.
+	SetupId *string `json:"setupId,omitzero"`
+
+	// reserved: kept, not sent to Coder. dispatched: the create is on its way. unknown: Coder's answer was lost; it is looked up by name until it is found, and never made again. created, adopted (a lookup found the workspace this operation made) or selected (an existing workspace): the workspace is known. failed: refused before Coder made anything. mismatch: a workspace with the name is not this operation's; a person resolves it. cancelled: stopped; any workspace is kept. abandoned: a person gave up an unknown outcome.
+	State string `json:"state"`
+
+	// Cancel was asked after the create was sent: it stops once the workspace is known, and keeps it.
+	CancelRequested *bool `json:"cancelRequested,omitzero"`
+
+	// Why it failed or stopped, for the person.
+	Reason *string `json:"reason,omitzero"`
+
+	// A failure a client can act on: needs_permission, quota, unreachable, disconnected, expired or unknown.
+	Code *string `json:"code,omitzero"`
+
+	StartedAt Date `json:"startedAt"`
+
+	UpdatedAt Date `json:"updatedAt"`
+}
+
+// A guided Coder provider's choices for New Machine (#9830, #7791 "Choose a machine").
+type CoderOptions struct {
+	// One page of the account's workspaces, at most 50.
+	Workspaces []CoderWorkspace `json:"workspaces"`
+
+	// The next workspace page's cursor; none on the last page, or at 500 workspaces.
+	NextCursor *string `json:"nextCursor,omitzero"`
+
+	// The organization the templates are in.
+	Organization *string `json:"organization,omitzero"`
+
+	// The account's organization IDs.
+	Organizations []string `json:"organizations,omitzero"`
+
+	Create CoderCreateAccess `json:"create"`
+
+	// One page of the templates the account may use, only when create.allowed. Coder's authcheck says which, never an empty list (a narrow scope lists none).
+	Templates []CoderTemplate `json:"templates,omitzero"`
+
+	// The next template page's cursor.
+	NextTemplateCursor *string `json:"nextTemplateCursor,omitzero"`
+
+	Template *CoderTemplateInputs `json:"template,omitzero"`
+
+	// The person's set-up operations on this provider that are not resolved yet, and those resolved in the last day.
+	Operations []CoderOperation `json:"operations,omitzero"`
+
+	// When the carrier read Coder.
+	FetchedAt Date `json:"fetchedAt"`
+}
+
+type CoderParameter struct {
+	Name string `json:"name"`
+
+	DisplayName *string `json:"displayName,omitzero"`
+
+	// At most 512 bytes.
+	Description *string `json:"description,omitzero"`
+
+	// string, number, bool or list(string).
+	Type string `json:"type"`
+
+	FormType *string `json:"formType,omitzero"`
+
+	Required bool `json:"required"`
+
+	DefaultValue *string `json:"defaultValue,omitzero"`
+
+	Mutable *bool `json:"mutable,omitzero"`
+
+	Ephemeral *bool `json:"ephemeral,omitzero"`
+
+	Options []CoderParameterOption `json:"options,omitzero"`
+
+	// New Machine can ask for it; when a required one is not, make the workspace in Coder (openInCoder).
+	Supported bool `json:"supported"`
+}
+
+type CoderParameterOption struct {
+	Name string `json:"name"`
+
+	Value string `json:"value"`
+}
+
+type CoderParameterValue struct {
+	Name string `json:"name"`
+
+	Value string `json:"value"`
+}
+
+// A Coder template the account may use (#9830): at most 2 KiB.
+type CoderTemplate struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	DisplayName *string `json:"displayName,omitzero"`
+
+	OrganizationId string `json:"organizationId"`
+
+	ActiveVersionId string `json:"activeVersionId"`
+
+	// At most 512 bytes.
+	Description *string `json:"description,omitzero"`
+
+	Deprecated *bool `json:"deprecated,omitzero"`
+}
+
+// The inputs of a template's active version (#9830).
+type CoderTemplateInputs struct {
+	TemplateId string `json:"templateId"`
+
+	// The active version, the one a create uses.
+	VersionId string `json:"versionId"`
+
+	Parameters []CoderParameter `json:"parameters"`
+
+	ExternalAuth []CoderExternalAuth `json:"externalAuth,omitzero"`
+
+	// Where to make the workspace in Coder instead: when a parameter is not supported, or an external sign-in is not done. The person then chooses the workspace in the list.
+	OpenInCoder *string `json:"openInCoder,omitzero"`
+}
+
+// A Coder workspace (#9830): at most 2 KiB.
+type CoderWorkspace struct {
+	// The workspace's UUID.
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	OwnerId string `json:"ownerId"`
+
+	OwnerName *string `json:"ownerName,omitzero"`
+
+	OrganizationId string `json:"organizationId"`
+
+	TemplateId *string `json:"templateId,omitzero"`
+
+	TemplateName *string `json:"templateName,omitzero"`
+
+	TemplateDisplayName *string `json:"templateDisplayName,omitzero"`
+
+	// Its latest build's status, as Coder says it: pending, starting, running, stopping, stopped, failed, canceling, canceled, deleting, deleted.
+	Status *string `json:"status,omitzero"`
+
+	// Its latest build's transition: start, stop or delete.
+	Transition *string `json:"transition,omitzero"`
+
+	// Its template has a newer active version.
+	Outdated *bool `json:"outdated,omitzero"`
+
+	LastUsedAt *Date `json:"lastUsedAt,omitzero"`
+
+	UpdatedAt *Date `json:"updatedAt,omitzero"`
+}
+
 // One trailer's value in commitTrailers (#6365).
 type CommitTrailerValue string
 
@@ -11839,153 +12070,6 @@ type MachineListQuery struct {
 	Cursor *string `json:"cursor,omitzero"`
 }
 
-type MachineMapAccepted struct {
-	Accepted bool `json:"accepted"`
-}
-
-type MachineMapActivity struct {
-	ObservedAt Date `json:"observedAt"`
-
-	Working *int64 `json:"working,omitzero"`
-
-	Waiting *int64 `json:"waiting,omitzero"`
-
-	ActiveTools *int64 `json:"activeTools,omitzero"`
-
-	BuildLeases *int64 `json:"buildLeases,omitzero"`
-}
-
-type MachineMapControl struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	State string `json:"state"`
-}
-
-type MachineMapCoverage string
-
-const MachineMapCoverageComplete MachineMapCoverage = "complete"
-const MachineMapCoveragePartial MachineMapCoverage = "partial"
-const MachineMapCoverageUnavailable MachineMapCoverage = "unavailable"
-
-type MachineMapDestination struct {
-	Kind string `json:"kind"`
-
-	Address string `json:"address"`
-
-	Calls *int64 `json:"calls,omitzero"`
-
-	SentBytes *int64 `json:"sentBytes,omitzero"`
-
-	ReceivedBytes *int64 `json:"receivedBytes,omitzero"`
-
-	SocketObserved *bool `json:"socketObserved,omitzero"`
-}
-
-type MachineMapOther struct {
-	Calls *int64 `json:"calls,omitzero"`
-
-	SentBytes *int64 `json:"sentBytes,omitzero"`
-
-	ReceivedBytes *int64 `json:"receivedBytes,omitzero"`
-
-	SocketObserved *bool `json:"socketObserved,omitzero"`
-}
-
-type MachineMapPage struct {
-	AsOf Date `json:"asOf"`
-
-	Revision string `json:"revision"`
-
-	Unchanged *bool `json:"unchanged,omitzero"`
-
-	Control *MachineMapControl `json:"control,omitzero"`
-
-	Machines []MachineMapRow `json:"machines,omitzero"`
-
-	Clients []ClientRecord `json:"clients,omitzero"`
-
-	NextMachineCursor *string `json:"nextMachineCursor,omitzero"`
-
-	NextClientCursor *string `json:"nextClientCursor,omitzero"`
-}
-
-type MachineMapQuery struct {
-	Filters *MachineListQuery `json:"filters,omitzero"`
-
-	MachineCursor *string `json:"machineCursor,omitzero"`
-
-	ClientCursor *string `json:"clientCursor,omitzero"`
-
-	Limit *int64 `json:"limit,omitzero"`
-
-	IfRevision *string `json:"ifRevision,omitzero"`
-}
-
-type MachineMapReport struct {
-	Seq int64 `json:"seq"`
-
-	IntervalStart Date `json:"intervalStart"`
-
-	IntervalEnd Date `json:"intervalEnd"`
-
-	ElapsedMs int64 `json:"elapsedMs"`
-
-	Activity *MachineMapActivity `json:"activity,omitzero"`
-
-	Traffic *MachineMapTraffic `json:"traffic,omitzero"`
-}
-
-type MachineMapReportState string
-
-const MachineMapReportStateCurrent MachineMapReportState = "current"
-const MachineMapReportStateStale MachineMapReportState = "stale"
-const MachineMapReportStateExpired MachineMapReportState = "expired"
-const MachineMapReportStateWaiting MachineMapReportState = "waiting"
-const MachineMapReportStateUnsupported MachineMapReportState = "unsupported"
-const MachineMapReportStateOffline MachineMapReportState = "offline"
-const MachineMapReportStateCacheLimit MachineMapReportState = "cacheLimit"
-const MachineMapReportStateUnavailable MachineMapReportState = "unavailable"
-
-type MachineMapRow struct {
-	ID MachineRef `json:"id"`
-
-	Name string `json:"name"`
-
-	State string `json:"state"`
-
-	LastSeen *Date `json:"lastSeen,omitzero"`
-
-	Capacity *CapacityLevel `json:"capacity,omitzero"`
-
-	CapacityAt *Date `json:"capacityAt,omitzero"`
-
-	LoadPerCore5 *float64 `json:"loadPerCore5,omitzero"`
-
-	CapacityReasons []CapacityReason `json:"capacityReasons,omitzero"`
-
-	ReceivedAt *Date `json:"receivedAt,omitzero"`
-
-	Report *MachineMapReport `json:"report,omitzero"`
-
-	ReportState MachineMapReportState `json:"reportState"`
-}
-
-type MachineMapTraffic struct {
-	Calls MachineMapCoverage `json:"calls"`
-
-	Bytes MachineMapCoverage `json:"bytes"`
-
-	Sockets MachineMapCoverage `json:"sockets"`
-
-	Destinations []MachineMapDestination `json:"destinations"`
-
-	Other *MachineMapOther `json:"other,omitzero"`
-
-	Truncated bool `json:"truncated"`
-}
-
 // A connector of messages/conversationsAll (#5571) that failed or did not answer in time, with its machine.
 type MachineMessagesError struct {
 	Machine MachineRef `json:"machine"`
@@ -15879,6 +15963,9 @@ type ProviderAdd struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 
 	Secrets map[string]string `json:"secrets,omitzero"`
+
+	// A credential providers/stage checked and its machine keeps for 10 minutes (#9829): that machine keeps it as the provider's, and it is the machine that carries the provider.
+	Staged *string `json:"staged,omitzero"`
 }
 
 // What a provider's machine answers to providers/carry, providers/keepSecrets, providers/forget and providers/ssh (#3398): the call's result, or why it failed, in words for the person, and for a failure a client can act on, its `code` (#6072). Channel 0 has no error path.
@@ -15887,7 +15974,7 @@ type ProviderCarried struct {
 
 	Error *string `json:"error,omitzero"`
 
-	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped).
+	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment).
 	Code *string `json:"code,omitzero"`
 }
 
@@ -15897,7 +15984,7 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
-	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`.
+	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh.
 	Call string `json:"call"`
 
 	// The provider group ID for group_members and group_history.
@@ -15916,6 +16003,62 @@ type ProviderCarry struct {
 	RemoveMarker *bool `json:"removeMarker,omitzero"`
 
 	Secrets map[string]string `json:"secrets,omitzero"`
+
+	// #9829: check with the credential providers/stage keeps here under this ID, laid over the secrets kept. Requires providers.carry/8.
+	Staged *string `json:"staged,omitzero"`
+}
+
+// A guided Coder connection (#9829): the deployment, whose Coder account, the method, what the account may do and the connection's state. Never a token. The machine that carries the provider keeps the credential.
+type ProviderCoder struct {
+	// The deployment's normalized address: scheme and host, no path.
+	Deployment string `json:"deployment"`
+
+	// The Coder user's UUID. A provider is one deployment and one Coder user.
+	UserId string `json:"userId"`
+
+	Username *string `json:"username,omitzero"`
+
+	// The Coder user's display name.
+	Name *string `json:"name,omitzero"`
+
+	Method string `json:"method"`
+
+	// The credential's scopes, as Coder said them. all for a session.
+	Scopes []string `json:"scopes,omitzero"`
+
+	// What Coder's authcheck said the account may do with this credential.
+	Capabilities []string `json:"capabilities,omitzero"`
+
+	// carrier_offline: the machine that keeps the credential is offline. unreachable: the deployment did not answer. expired: the credential's lifetime ended; give a new one. disconnected: Coder refused the credential (401); connect again. needs_permission: Coder refused a call (403) that a feature needs.
+	State string `json:"state"`
+
+	// When the credential was last checked with the deployment.
+	CheckedAt *Date `json:"checkedAt,omitzero"`
+
+	// When the credential expires, when Coder said.
+	ExpiresAt *Date `json:"expiresAt,omitzero"`
+}
+
+// One way to connect a Coder deployment (#9829), as its discovery found it.
+type ProviderConnectMethod struct {
+	Method string `json:"method"`
+
+	Available bool `json:"available"`
+
+	// Why it is not available, or what an admin must do first, in words for the person.
+	Reason *string `json:"reason,omitzero"`
+
+	// The exact scopes to give (token) or that are asked for (oauth).
+	Scopes []string `json:"scopes,omitzero"`
+
+	// The deployment's page to open: its OAuth apps page for an admin, or (session) its token page. A token made on Coder's token page is unscoped on v2.39.7, so it counts as a session token.
+	Page *string `json:"page,omitzero"`
+
+	// token: the Coder CLI command that makes the token.
+	Command *string `json:"command,omitzero"`
+
+	// oauth: the callback to register with the deployment's OAuth app.
+	Callback *string `json:"callback,omitzero"`
 }
 
 // providers/create. With no `id`, the person's default provider: the first one added that they may make machines from (#3972). With no `name`, `machine-N`, from the person's own counter. With no `options`, the provider's defaults: each field's `default`, or else the first of its `enum`.
@@ -15939,6 +16082,11 @@ type ProviderCreate struct {
 
 	// The catalog ID of the tested image the person chose; the ready one when absent.
 	ImageId *string `json:"imageId,omitzero"`
+
+	// #9830: the set-up operation's stable ID, which a client makes once per New Machine and sends again with a repeated submit: letters, digits, - and _.
+	Operation *string `json:"operation,omitzero"`
+
+	Coder *CoderChoice `json:"coder,omitzero"`
 }
 
 // What providers/create made.
@@ -15952,6 +16100,34 @@ type ProviderCreated struct {
 
 	// Why an auto create set up from scratch (#9619).
 	FallbackReason *string `json:"fallbackReason,omitzero"`
+
+	// #9830: a guided Coder provider's set-up operation.
+	Operation *CoderOperation `json:"operation,omitzero"`
+}
+
+// providers/discover (#9829): the machine that will carry the provider reads a Coder deployment's sign-in methods, its OAuth server and its scopes. No credential.
+type ProviderDiscover struct {
+	Preset string `json:"preset"`
+
+	Deployment string `json:"deployment"`
+
+	// Give the scope set that makes workspaces from templates too.
+	Create *bool `json:"create,omitzero"`
+
+	Machine *MachineRef `json:"machine,omitzero"`
+}
+
+// providers/discover's result (#9829): the deployment's normalized address and version, and each way to connect it, in the order to offer them.
+type ProviderDiscovered struct {
+	Deployment string `json:"deployment"`
+
+	Version *string `json:"version,omitzero"`
+
+	Methods []ProviderConnectMethod `json:"methods"`
+
+	Machine *MachineRef `json:"machine,omitzero"`
+
+	MachineName *string `json:"machineName,omitzero"`
 }
 
 // providers/forget (#3398): the provider was removed; its machine ends its server and deletes its secrets.
@@ -16034,11 +16210,36 @@ type ProviderOAuthCarried struct {
 	Scope *string `json:"scope,omitzero"`
 
 	SecretNames []string `json:"secretNames,omitzero"`
+
+	// coder-api (#9829): finish and stage: the Coder account and what it may do.
+	Coder *ProviderCoder `json:"coder,omitzero"`
+
+	// discover (#9829): the deployment's sign-in methods.
+	Discovered *ProviderDiscovered `json:"discovered,omitzero"`
+
+	// stage (#9829): the opaque ID of the credential kept for 10 minutes.
+	Staged *string `json:"staged,omitzero"`
 }
 
 // providers/oauth (#6072): the control plane asks the machine that will carry a provider to start an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in ~/.agents-secrets). The verifier and the tokens never leave that machine.
 type ProviderOAuthCarry struct {
+	// discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or check a Coder token and keep it for 10 minutes under an opaque ID.
 	Op string `json:"op"`
+
+	// coder-api (#9829): the Coder deployment's address.
+	Deployment *string `json:"deployment,omitzero"`
+
+	ClientId *string `json:"clientId,omitzero"`
+
+	ClientSecret *string `json:"clientSecret,omitzero"`
+
+	Create *bool `json:"create,omitzero"`
+
+	// stage: how the token was made.
+	Method *string `json:"method,omitzero"`
+
+	// stage: the token, for token and session.
+	Token *string `json:"token,omitzero"`
 
 	Preset string `json:"preset"`
 
@@ -16067,9 +16268,21 @@ type ProviderOAuthFinish struct {
 	Name *string `json:"name,omitzero"`
 }
 
-// providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's.
+// providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
 type ProviderOAuthStart struct {
 	Preset string `json:"preset"`
+
+	// coder-api: the Coder deployment's address.
+	Deployment *string `json:"deployment,omitzero"`
+
+	// coder-api: the OAuth app registered on the deployment, with the hand-back page as its callback. None: dynamic registration.
+	ClientId *string `json:"clientId,omitzero"`
+
+	// coder-api: the confidential app's secret. Kept only on the machine that carries the provider.
+	ClientSecret *string `json:"clientSecret,omitzero"`
+
+	// coder-api: ask for the scope set that makes workspaces from templates too.
+	Create *bool `json:"create,omitzero"`
 
 	Machine *MachineRef `json:"machine,omitzero"`
 
@@ -16101,11 +16314,26 @@ type ProviderOptions struct {
 
 	// The name New Machine would give: the person's next `machine-N`. Not kept until a make uses it.
 	Name *string `json:"name,omitzero"`
+
+	// #9830: a guided Coder provider: the person's workspaces first, then the templates they may make one from.
+	Coder *CoderOptions `json:"coder,omitzero"`
 }
 
-// providers/remove, providers/refresh, providers/options (with no `id`, the default provider).
+// providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again.
 type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
+
+	// #9830: a guided Coder provider's workspace page, as nextCursor gave it; none for the first.
+	Cursor *string `json:"cursor,omitzero"`
+
+	// #9830: a guided Coder provider's template page, as nextTemplateCursor gave it.
+	TemplateCursor *string `json:"templateCursor,omitzero"`
+
+	// #9830: the Coder organization's ID the templates are read in; none for the account's first.
+	Organization *string `json:"organization,omitzero"`
+
+	// #9830: the Coder template's ID whose active version's parameters and external sign-ins to read.
+	Template *string `json:"template,omitzero"`
 }
 
 // providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
@@ -16146,6 +16374,43 @@ type ProviderSecretsKeep struct {
 	Provider ProviderID `json:"provider"`
 
 	Secrets map[string]string `json:"secrets"`
+
+	// #9829: keep the credential providers/stage keeps here under this ID as the provider's, before `secrets` are laid over it. Requires providers.carry/8.
+	Staged *string `json:"staged,omitzero"`
+}
+
+// providers/stage (#9829): give a Coder token to the machine that will carry the provider. That machine checks it with the deployment (the account, the token's scopes and expiry, and what the account may do), and keeps it for 10 minutes under the opaque `staged` ID that providers/add or providers/update then names. The control plane passes the token on and keeps none. Method `cli` gives no token: the machine reads the session of its own logged-in Coder CLI for that deployment.
+type ProviderStage struct {
+	Preset string `json:"preset"`
+
+	// The Coder deployment's address: its host, with https:// or without.
+	Deployment string `json:"deployment"`
+
+	// token: a scoped API token made for Agent Loops with the Coder CLI (refused with scope_missing when it is unscoped, such as one from Coder's token page). session: a Coder CLI, session or unscoped token, with all of the account's permissions (a compatibility option the person chose). cli: the carrier's own logged-in Coder CLI.
+	Method string `json:"method"`
+
+	// The token for token and session. None for cli.
+	Token *string `json:"token,omitzero"`
+
+	// Check the scope set that makes workspaces from templates too, not only the one that uses existing workspaces.
+	Create *bool `json:"create,omitzero"`
+
+	// The machine that will carry it; none is the caller's first online one, or, with `id`, the one the provider has.
+	Machine *MachineRef `json:"machine,omitzero"`
+
+	// The provider a new credential is for (a rotation or a reconnect).
+	ID *ProviderID `json:"id,omitzero"`
+}
+
+// providers/stage's result (#9829): the opaque ID providers/add or providers/update names within 10 minutes, the machine that keeps the credential, and the account it is for. Never a token.
+type ProviderStaged struct {
+	Staged string `json:"staged"`
+
+	Machine MachineRef `json:"machine"`
+
+	MachineName *string `json:"machineName,omitzero"`
+
+	Coder ProviderCoder `json:"coder"`
 }
 
 // A provider for the Providers page, never its commands, headers or secrets' values.
@@ -16195,6 +16460,9 @@ type ProviderSummary struct {
 
 	// It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token.
 	Oauth *ProviderOAuth `json:"oauth,omitzero"`
+
+	// A guided Coder connection (#9829): the deployment, the Coder account, the method and the connection's state. Absent for any other provider, and for a coder or coder-api provider added by hand.
+	Coder *ProviderCoder `json:"coder,omitzero"`
 
 	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
 	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`
@@ -18619,6 +18887,7 @@ type SessionRefKey struct {
 
 	ScopeID string `json:"scopeID"`
 
+	// issue, pullRequest or release. A release's itemID is its version tag, as v1.24.0, in a repository scope (#9856).
 	ItemKind string `json:"itemKind"`
 
 	ItemID string `json:"itemID"`

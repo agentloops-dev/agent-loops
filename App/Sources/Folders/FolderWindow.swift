@@ -809,8 +809,11 @@ struct FolderWindowColumns: View {
             MCPServersView(folder: key).paperGround()
         case .review(let id, let key):
             ReviewDestination(id: id, folder: key).paperGround()
-        case .machine, .allMachines:
-            MachinesOverview(selection: window.pick) { window.pick = .machine($0) }
+        case .machine(let host):
+            // A machine's own page, from the list, the rail or its notification (#9913).
+            MachineDestination(host: host)
+        case .allMachines:
+            MachinesListPage { window.pick = .machine($0) }
         case let pick? where hasRail && SectionPageDetail.shows(pick):
             // A page from the rail's Work, Machines, Reports or Status list (#8564).
             SectionPageDetail(pick: pick, window: window)

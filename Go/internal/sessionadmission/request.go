@@ -33,7 +33,8 @@ type Answer struct {
 	Wait      string           `json:"wait,omitempty"`
 }
 
-func (l Ledger) Apply(ctx context.Context, host string, owners []string, request Request) (Answer, error) {
+func (l Ledger) Apply(ctx context.Context, host string, owners []string, request Request) (Answer, error) { //nolint:gocritic // hugeParam: one copy per RPC call, and its callers are outside this package
+
 	switch request.Operation {
 	case Configure:
 		if err := l.Configure(ctx, request.Limits); err != nil {
@@ -44,7 +45,7 @@ func (l Ledger) Apply(ctx context.Context, host string, owners []string, request
 			return Answer{}, err
 		}
 	case ReservePlaces:
-		claim, err := l.Reserve(ctx, host, request.Reservation)
+		claim, err := l.Reserve(ctx, host, &request.Reservation)
 		switch err {
 		case ErrTotal:
 			// The refusal names the limit and the count (#8542).

@@ -115,7 +115,7 @@ func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent { /
 				continue
 			}
 			a := d.Store.Agent(session)
-			if a == nil || !hasSessionLabel(a, leadLabel) || !archived && a.State == wire.AgentStateArchived {
+			if a == nil || !isLead(a) || !archived && a.State == wire.AgentStateArchived {
 				continue
 			}
 			assigned := d.hasWorkRef(a, node)

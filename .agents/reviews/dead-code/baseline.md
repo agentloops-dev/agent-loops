@@ -134,6 +134,96 @@ Added 2026-10-29 (`2026-10-29.md`, the first complete `GOOS=darwin -test` scan):
   and an Apple API, not old-build shims (added 2026-11-28).
 - `Go/internal/controlplane/mesh.go` "copies that hold hosts": the narrow grep matches
   `old host` inside "hold hosts". It is not a compatibility reader (added 2026-11-28).
+- `Go/internal/agentsd/sessionrefs.go` (`legacyRefEvidence`, `compatibleRefLabel`,
+  `setRefLabels`, `syncRefLabels`), `sessionreflineage.go` `hasLegacyRefCoordinates`,
+  `wire.Agent.LegacyRefScope`, `SessionWorkRef.legacyLabel` and the other "legacy label"
+  readers of #8005: "legacy" is the session-label API, which agents (`set_session_labels`)
+  and clients still call beside typed refs. Live (added 2026-12-01).
+- `admissionstarts.go` `compatibilityRow`, `sessionadmission.go` `legacyPendingStart`,
+  `sessionadmission/admission.go` legacy admission, `controlplane/setupscript.go`
+  `legacyUnknown`, `teamevents.go` ("older hosts … without calling claimRun") and
+  `usersettings/auto.go` (a legacy client's write): peers of another version, live in
+  v0.x (added 2026-12-01).
+- `DaemonAPI.swift` `agentsSetRefs`: a mirror of `agents/setRefs`, as the other wire
+  mirrors (added 2026-12-01).
+- First-start cleanups `removeOldSignInFiles` (#7774), `retiredReadyMade` and
+  `sweepOldCheckSuggestions` (#7876) and `takeNewName` (#7953): each has a caller; whether
+  to keep them is D6, for Alex. Not dead (added 2026-12-01).
+- `hostsetup/reportqueue.go` (an entry with no time), `artifacts/integrity.go`
+  `legacyDigest`, `browser.go` `endLeftover`'s retired profile and `lineageplanning.go`'s
+  legacy planning path: readers of older records, in D5 (#6023). Not dead
+  (added 2026-12-01).
+
+Added 2026-12-03:
+
+- `AppModel.swift`, `RemoteModel+Machines.swift` and
+  `Web/src/model/store/hostLifecycle.ts` offline machine lookups: all three
+  use `machines/lastHeard` when the control plane does not offer the new
+  bulk method. The capability check can select either path.
+- `Go/internal/agentsd/admissionplaces.go` `admissionSnapshot` and
+  `projectPlaces`: `helpers.go` uses helper limits until project admission
+  governs the folder. This includes new projects that have not enabled it.
+  `legacyPendingStart` filters placeholder records from the current count.
+- `Shared/UI/Work/WorkAutopilotView.swift` `WorkAutopilotHeld.withLog` and
+  `Web/src/views/WorkNext.tsx` `withLog`: retain Autopilot status when a
+  daemon cannot serve the separate activity log. Both have page callers.
+- `Go/internal/controlplane/capabilities.go` `updateTo`: called from the
+  machines list to set the update target when the host runs an older build.
+- `Go/internal/agentsd/workflowfile.go` `workflowFileReads`:
+  `workflowstatusreads_test.go` reads the counter to check the bound on
+  file reads. The counter records live reads in `readWorkflowFile`.
+
+Added 2026-12-05:
+
+- `Go/internal/agentsd/leadmigrate.go` `legacyLeadTarget`, `legacyLeadOf`,
+  `legacyLeads`, `importLegacyLeads`, `importLegacyLead`, `fencedLeadStart`
+  (#8108/#7946): reads lead records from the daemon's older file layout and
+  writes them to the settings record on the next start. Current records do not
+  carry the fields it moves. Live migration, the D6 class.
+- `Host/Sources/HostSettings.swift` `legacyFile`, `read(_:aside:legacy:)` and
+  `load(_:legacy:)`: reads the old `host.json` when the current file is absent
+  and moves it aside after a successful write. Live while a host can hold the
+  old location.
+- Deprecation and bypass wording is product copy, not a compatibility reader:
+  `Go/cmd/loops/main.go:136`, `MachinePage.tsx:179`, `WorkDocsSection.swift:105`,
+  `WorkNext.swift:345-346`, `WorkAutopilotView.swift:40`, `leadTargets.ts:109`,
+  `epicPlan.ts:19` and `WorkLaneBoard.tsx:56`.
+
+Added 2026-12-08:
+
+- `Go/internal/agentsd/autopilotroom.go` `autopilotRoomOf` still supplies
+  `MostWorking` to current Swift and web Work Next readers.
+  `Go/internal/agentsd/folders.go` `helperLimitsProblem` and
+  `setHelperLimits` still apply the total from the folder RPC.
+- `DaemonAPI.FolderSummary.sessionLimit` and
+  `Web/src/model/projectSettings.ts` `sessionLimit` keep the total
+  unavailable when a connected host supplies a cap marker without
+  the effective number. Current settings pages call both.
+- `Go/internal/connections/store.go` `Keychain.Put` and
+  `Keychain.read` still use the single-item format for values that fit
+  and the split format for larger values.
+- `Go/internal/leadtargets/request.go` `MaxMigrationBatch` bounds
+  the live lead import and enrollment on both sides of the ledger
+  request. The December 5 lead-migration entry still applies.
+- `App/Sources/Folders/FolderWindow.swift`
+  `AgentsAppDelegate.applicationShouldHandleReopen` is an AppKit
+  delegate callback. `AgentsApp` installs the delegate.
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/Reports.swift`
+  `ReportPolicy.outputBaselines` and `ChargeWork.adjustment` are
+  Codable fields with entries in the reports wire schema.
+- `Shared/UI/Paper.swift` `Paper.Space.xxl`, `xxxl`,
+  `Paper.Size.railWidth`, `railItemWidth`, `railItemHeight`,
+  `sidebarWidthMin` and `sidebarWidthMax` are named in
+  `design/tokens.json` for the design-token contract.
+- `Go/internal/controlplane/fanall.go` `forge/boardsAll` ("took no params
+  before #8954"). The current Mac sends `Empty` and the web sends `{}`. Both
+  decode as no project. The path is live (added 2026-12-10).
+- `DaemonAPI.swift` `ShellAttach.ordered` and `ShellAttach.program` ("An older
+  host leaves it out"). These are optional fields for a host on another
+  version. They are live in v0.x (added 2026-12-10).
+- `git log -S olderHost` also matches `folderHost`. Use
+  `-G '[^f]olderHost'` when tracing the AgentsKit `olderHost` words
+  (added 2026-12-10).
 
 Added 2026-12-15 (`2026-12-15.md`).
 
@@ -186,3 +276,26 @@ Added 2026-12-15 (`2026-12-15.md`).
 - `App/Sources/Commands/AgentsCommands.swift:365` "Find session keeps ⌥⌘F for one release":
   a shortcut kept for one release by decision, not dead code. Remove it in the release
   after the one that carries it (added 2026-12-15).
+
+- `Go/internal/agentsd/autopilotlogstore.go` `carryOver` runs from
+  `openAutopilotLog` through `sweep`. It moves records from the single
+  activity log into per-folder files and can retry after an interrupted
+  move. Keep it while a host can still have the single-file log.
+- `Go/internal/agentsd/leadmigrate.go` `legacyLeadLabel`, `isLegacyLeadLabel`,
+  `leadStartTarget`, and the label in `autopilotlead.go` and `leadtargets.go`: the `lead`
+  label that named a lead before the Lead persona did (#9857). An older client still tells
+  a lead by it, and #9848 removes it. Live in v0.x (added 2026-12-19).
+- `Go/internal/leadtargets/request.go` `applyMigration`: the move of old leads and
+  Autopilot into the ledger (#8108). It is an operation that hosts call, not a
+  reader of an old file format (added 2026-12-19).
+- `Web/src/model/store/sessionSearch.ts` "Older hosts treat label: as a filter" and
+  `Web/src/model/labels.ts` "legacy label policy": a host of another version, and the
+  label limits that start requests still have. Live in v0.x (added 2026-12-19).
+- `Go/internal/controlplane/machinesetup.go` `InstallFirst` and `readable` ("a record from
+  before it"): a field with no value in an older set-up record. It is not a
+  reader that only an old build needs (added 2026-12-19).
+- Coder's "compatibility option" (`App/Sources/Control/CoderConnect.swift`,
+  `Go/internal/coderconnect/discover.go`), Coder's `Deprecated` templates
+  (`coderconnect/workspaces.go`), and `incompatible` and `retired` images
+  (`controlplane/machineimages.go`, `providers/images.go`): these are words from outside
+  APIs and the product, not code for old builds (added 2026-12-19).

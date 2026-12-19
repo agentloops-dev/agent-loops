@@ -108,7 +108,8 @@ func Page(rows []Row, measured map[string]Measure, q wire.StoreSizesQuery, now t
 	rows = slices.Clone(rows)
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	out := wire.StoreSizes{Stores: []wire.StoreSize{}, Total: int64(len(rows))}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if q.Cursor != nil && r.ID <= *q.Cursor {
 			continue
 		}
@@ -123,7 +124,7 @@ func Page(rows []Row, measured map[string]Measure, q wire.StoreSizesQuery, now t
 	return out, nil
 }
 
-func (r Row) size(m Measure, measured bool, now time.Time, staleAfter time.Duration) wire.StoreSize {
+func (r *Row) size(m Measure, measured bool, now time.Time, staleAfter time.Duration) wire.StoreSize {
 	s := wire.StoreSize{ID: r.ID, Owner: r.Owner, Scope: r.Scope, Kind: r.Kind, State: wire.StoreSizeStateUnavailable,
 		MaxBytes: some(r.MaxBytes), MaxRecords: some(r.MaxRecords)}
 	if r.LimitPer != "" {

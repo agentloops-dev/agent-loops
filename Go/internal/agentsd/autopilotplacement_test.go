@@ -159,7 +159,8 @@ func testAutopilotLeadPlacement(t *testing.T, tt *leadPlacementCase) {
 func leadPlacementControl(host string, ledger leadtargets.Ledger, remote *Daemon, picker *leadPlacementPicker) askControl {
 	return func(ctx context.Context, method string, params any) (json.RawMessage, error) {
 		if method == wire.CallMachineLeadTargets.Name {
-			result, err := ledger.Apply(ctx, host, params.(leadtargets.Request))
+			request := params.(leadtargets.Request)
+			result, err := ledger.Apply(ctx, host, &request)
 			if err != nil {
 				return nil, err
 			}

@@ -12,8 +12,12 @@ import (
 func refNode(ref *wire.SessionRefInput) wire.LineageNode {
 	k := ref.Key
 	kind, typ := lineage.KindIssue, "issue"
-	if k.ItemKind == "pullRequest" {
+	switch k.ItemKind {
+	case "pullRequest":
 		kind, typ = lineage.KindPR, wire.PullType(k.Provider)
+	case "release":
+		// The node a version tag's CI runs and merged PRs go on (forgeRepo.release), #9856.
+		kind, typ = lineage.KindRelease, "release"
 	}
 	// Preserve the established coordinates where those coordinates imply the instance.
 	// Else include instance and scope kind so different forges cannot share a node.

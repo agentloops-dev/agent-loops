@@ -94,6 +94,17 @@ var claimSteps = map[wire.MachineSetupStepID]bool{
 	wire.MachineSetupStepIDSignIn: true, wire.MachineSetupStepIDSmoke: true,
 }
 
+// installFirst makes the set-up install before it joins (#9831): Install Agents moves ahead of
+// Join machine, the order a client draws them in.
+func (st *storedSetup) installFirst() {
+	st.InstallFirst = true
+	install, join := st.index(wire.MachineSetupStepIDInstall), st.index(wire.MachineSetupStepIDJoin)
+	if install > join && join >= 0 {
+		step := st.Steps[install]
+		st.Steps = slices.Insert(slices.Delete(st.Steps, install, install+1), join, step)
+	}
+}
+
 // knownStep says that id is a step of this build.
 func knownStep(id wire.MachineSetupStepID) bool { return slices.Contains(setupOrder, id) }
 
@@ -151,6 +162,10 @@ type storedSetup struct {
 	// record from before it has none, and the compare step's end, when it was asked, is used.
 	UserAskedAt *time.Time `json:"userAskedAt,omitempty"`
 	UserPull    bool       `json:"userPull,omitempty"`
+	// InstallFirst is a set-up whose carrier installs over coder ssh (#9831, epic #7791): Install
+	// Agents, its SSH check first, comes before Join machine. Install waits for create only,
+	// join beside it, and compare for both. A record from before it has none.
+	InstallFirst bool `json:"installFirst,omitempty"`
 }
 
 // claimed says that a person claimed the machine from a warm pool: the claim marks the steps
@@ -193,6 +208,12 @@ func (st *storedSetup) step(id wire.MachineSetupStepID) *storedSetupStep {
 // waitsFor is what step id waits for in this set-up when it has them: setupWaits, but projects do
 // not wait for a late set-up that starts after they began.
 func (st *storedSetup) waitsFor(id wire.MachineSetupStepID) []wire.MachineSetupStepID {
+	if st.InstallFirst && id == wire.MachineSetupStepIDInstall {
+		return []wire.MachineSetupStepID{wire.MachineSetupStepIDCreate}
+	}
+	if st.InstallFirst && id == wire.MachineSetupStepIDCompare {
+		return []wire.MachineSetupStepID{wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDJoin}
+	}
 	return slices.DeleteFunc(slices.Clone(setupWaits[id]), func(w wire.MachineSetupStepID) bool {
 		return w == wire.MachineSetupStepIDUser && st.userAfterProjects()
 	})
@@ -707,6 +728,9 @@ func (s *Service) keepJoinWait(wait providers.JoinWait) { //nolint:gocritic // h
 		}
 		st.Provider, st.Workspace = wait.Provider, wait.Workspace
 		st.JoinName = wait.Name
+		if wait.InstallFirst && !st.InstallFirst {
+			st.installFirst()
+		}
 		if !wait.Deadline.IsZero() {
 			st.JoinDeadline = &wait.Deadline
 		}

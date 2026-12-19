@@ -131,13 +131,14 @@ func TestFilesAreTheBuildsAndNoOther(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			sums := ""
+			var text strings.Builder
 			for _, n := range names {
 				if err := os.WriteFile(filepath.Join(dir, n), []byte(n), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				sums += fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(n)), n)
+				fmt.Fprintf(&text, "%x  %s\n", sha256.Sum256([]byte(n)), n)
 			}
+			sums := text.String()
 			file := filepath.Join(dir, "SHA256SUMS")
 			if err := os.WriteFile(file, []byte(sums), 0o600); err != nil {
 				t.Fatal(err)

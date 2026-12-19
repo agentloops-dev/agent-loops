@@ -191,8 +191,6 @@ public enum Capability {
     public static let machineUsage1 = "machine.usage/1"
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
-    public static let machinesMapLocal1 = "machines-map.local/1"
-    public static let machinesMap1 = "machines-map/1"
     public static let machinesAll1 = "machines.all/1"
     public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
@@ -239,13 +237,19 @@ public enum Capability {
     public static let projectsSessions1 = "projects.sessions/1"
     public static let projects1 = "projects/1"
     public static let providersCarry1 = "providers.carry/1"
+    public static let providersCarry10 = "providers.carry/10"
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersCarry4 = "providers.carry/4"
     public static let providersCarry5 = "providers.carry/5"
     public static let providersCarry6 = "providers.carry/6"
     public static let providersCarry7 = "providers.carry/7"
+    public static let providersCarry8 = "providers.carry/8"
+    public static let providersCarry9 = "providers.carry/9"
+    public static let providersCoder1 = "providers.coder/1"
+    public static let providersCoder2 = "providers.coder/2"
     public static let providersOauth1 = "providers.oauth/1"
+    public static let providersOauth2 = "providers.oauth/2"
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
@@ -568,7 +572,6 @@ public enum Capability {
         "mac/open": "mac/1",
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
-        "machine/map": "machines-map.local/1",
         "machine/usage": "machine.usage/1",
         "mailbox/carry": "mailbox/1",
         "marketplaces/add": "marketplaces/1",
@@ -650,10 +653,10 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
-        "providers/carry": "providers.carry/7",
+        "providers/carry": "providers.carry/10",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
-        "providers/oauth": "providers.carry/3",
+        "providers/oauth": "providers.carry/8",
         "providers/ssh": "providers.carry/6",
         "reports/features": "features/1",
         "reports/problem": "reports.problem/1",
@@ -963,7 +966,6 @@ public enum Capability {
         "machine/lockJoin": "host.lock/2",
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
-        "machine/mapReport": "machines-map/1",
         "machine/offerSecret": "machine.agent-secrets/1",
         "machine/orgRouteCheck": "host.org-routes/2",
         "machine/orgRoutesAgain": "host.org-routes/2",
@@ -1015,7 +1017,6 @@ public enum Capability {
         "machines/link": "machines/1",
         "machines/list": "machines/2",
         "machines/listKept": "machines/2",
-        "machines/map": "machines-map/1",
         "machines/previewStart": "auto-machine/1",
         "machines/projectFolders": "sessions.project/1",
         "machines/projectSessions": "sessions.project/1",
@@ -1078,16 +1079,19 @@ public enum Capability {
         "projects/setRepository": "projects.repository/1",
         "projects/setSlot": "projects/1",
         "providers/add": "providers/1",
+        "providers/cancelCreate": "providers.coder/2",
         "providers/create": "providers/2",
         "providers/deleteWorkspace": "providers/2",
+        "providers/discover": "providers.coder/1",
         "providers/list": "providers/1",
         "providers/makeDefault": "providers/1",
         "providers/oauthFinish": "providers.oauth/1",
-        "providers/oauthStart": "providers.oauth/1",
+        "providers/oauthStart": "providers.oauth/2",
         "providers/options": "providers/1",
         "providers/refresh": "providers/1",
         "providers/remove": "providers/1",
         "providers/setGroup": "groups/1",
+        "providers/stage": "providers.coder/1",
         "providers/update": "providers/1",
         "readApi/list": "readapi/1",
         "readApi/make": "readapi/1",
@@ -1572,6 +1576,9 @@ public enum Capability {
             "auto.weights/1",
             "host.user-parts/1",
             "providers.carry/5",
+            "providers.carry/7",
+            "providers.carry/9",
+            "providers.carry/3",
             "providers.carry/4",
             "providers.carry/2",
             "project.scope/1",

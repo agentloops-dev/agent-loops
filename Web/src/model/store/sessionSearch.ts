@@ -1,7 +1,7 @@
 // Part of the Store (#5384): sessionSearch.
 import { batch } from "@preact/signals";
 import type { Agent, ListCursor, ListRequest, LineageSessionIssue } from "../../protocol/generated";
-import { parseQuery, type LabelQuery } from "../labels";
+import { parseQuery, type SessionQuery } from "../sessionSearch";
 import { wireProject } from "../projectPick";
 import { folderKey, folderPath as agentFolderPath } from "../groups";
 import { Capability } from "../../protocol/capabilities.generated";
@@ -146,8 +146,7 @@ export const sessionSearchMethods = {
    *  asked at once, each written when it comes back, unless the search changed meanwhile. */
   async searchHost(this: Store, request: ListRequest, words: string, issue: number | null, host: string, turn: number): Promise<void> {
     const asks: Promise<void>[] = [this.search(request, host, turn)];
-    // The sessions on the issue, its sub-issues and their PRs (#3899). A host too old to say
-    // matches the #<n> label only.
+    // The sessions on the issue, its sub-issues and their PRs (#3899).
     if (issue !== null && this.has(host, Capability.lineageSessions1)) {
       asks.push(this.link.call("lineage/sessions", { number: issue }, host).catch(() => null).then((on) => {
         if (!Array.isArray(on?.matches) || turn !== this.searchTurn) return;
@@ -166,7 +165,7 @@ export const sessionSearchMethods = {
     }
     await Promise.all(asks);
   },
-  sidebarQuery(this: Store, words: string): LabelQuery {
+  sidebarQuery(this: Store, words: string): SessionQuery {
     return {
       ...parseQuery(words),
       found: words === this.searchWords ? this.searchFound.value : undefined,
@@ -216,11 +215,13 @@ export const sessionSearchMethods = {
     await Promise.all(Object.entries(next).map(([host, request]) => this.search(request, host, turn)));
   },
   async search(this: Store, request: ListRequest, host: string, turn: number): Promise<void> {
+    // Older hosts treat label: as a filter. Let only text matching handle these words.
+    if (/(?:^|\s)label:/i.test(request.query ?? "")) return;
     const found = await this.link.call("agents/list", request, host).catch(() => null);
     // The search ended or changed while this was on its way: not what is asked now.
     if (!found || turn !== this.searchTurn) return;
     const query = parseQuery(request.query ?? "");
-    if (query.label === null && query.issue === null && query.text && found.length) {
+    if (query.issue === null && query.text && found.length) {
       this.searchFound.value = new Set([...this.searchFound.value, ...found.map((agent) => agent.id)]);
     }
     const archived = found.filter((a) => a.state === "archived");

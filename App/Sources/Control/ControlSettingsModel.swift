@@ -252,6 +252,80 @@ final class ControlSettingsModel {
         }
     }
 
+    // MARK: The guided Coder set-up (#7801)
+
+    /// providers/discover (#9829): the carrier reads a deployment's ways to connect.
+    func coderDiscover(_ request: DaemonAPI.ProviderDiscover) async -> Result<DaemonAPI.ProviderDiscovered, OAuthRefusal> {
+        do {
+            return .success(try await client.call(DaemonAPI.Method.providersDiscover, request,
+                                                  returning: DaemonAPI.ProviderDiscovered.self))
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+    }
+
+    /// providers/stage, then providers/add or providers/update naming it (#9829): the carrier
+    /// checks the token and keeps it; the window never holds it after this call.
+    func coderConnect(_ request: DaemonAPI.ProviderStage, name: String) async -> Result<ProviderID?, OAuthRefusal> {
+        let staged: DaemonAPI.ProviderStaged
+        do {
+            staged = try await client.call(DaemonAPI.Method.providersStage, request, returning: DaemonAPI.ProviderStaged.self)
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+        let before = Set(providers.map(\.id))
+        let add = DaemonAPI.ProviderAdd(id: request.id, name: name, kind: .commands, machine: staged.machine, staged: staged.staged)
+        do {
+            _ = try await client.call(request.id == nil ? DaemonAPI.Method.providersAdd : DaemonAPI.Method.providersUpdate, add)
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+        await refresh()
+        return .success(request.id ?? providers.first { !before.contains($0.id) }?.id)
+    }
+
+    /// The last first page of each guided Coder provider's workspaces and templates, and the
+    /// name New Machine would give: Choose a machine shows it at once and reads again (#7801).
+    private(set) var coderOptionsCache: [ProviderID: DaemonAPI.ProviderOptions] = [:]
+
+    /// providers/options for a guided Coder provider (#9830): one page of workspaces, the
+    /// templates, and a template's inputs. The first page is kept as `coderOptionsCache`.
+    func coderOptions(_ request: DaemonAPI.ProviderRequest) async -> Result<DaemonAPI.ProviderOptions, OAuthRefusal> {
+        do {
+            let options = try await client.call(DaemonAPI.Method.providersOptions, request, returning: DaemonAPI.ProviderOptions.self)
+            guard options.coder != nil else {
+                return .failure(OAuthRefusal(words: "This control plane cannot set up Coder workspaces yet: update it first."))
+            }
+            if let id = request.id, request.cursor == nil, request.templateCursor == nil, request.template == nil {
+                coderOptionsCache[id] = options
+            }
+            return .success(options)
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+    }
+
+    /// providers/create with a Coder choice and the operation's ID; Re-run sends the same.
+    func coderCreate(_ request: DaemonAPI.ProviderCreate) async -> Result<DaemonAPI.ProviderCreated, OAuthRefusal> {
+        do {
+            let made = try await client.call(DaemonAPI.Method.providersCreate, request, returning: DaemonAPI.ProviderCreated.self)
+            await refresh()
+            return .success(made)
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+    }
+
+    /// providers/cancelCreate (#9830): the workspace is kept; `abandon` gives up an unknown outcome.
+    func coderCancel(_ request: DaemonAPI.CoderCancel) async -> Result<DaemonAPI.CoderOperation, OAuthRefusal> {
+        do {
+            return .success(try await client.call(DaemonAPI.Method.providersCancelCreate, request,
+                                                  returning: DaemonAPI.CoderOperation.self))
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+    }
+
     /// Gives a provider to a group, or with nil to the admins alone (#1761).
     func setGroup(_ provider: ProviderID, _ group: String?) async {
         await perform(DaemonAPI.Method.providersSetGroup, DaemonAPI.ProviderGroup(provider: provider, group: group))
