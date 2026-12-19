@@ -742,6 +742,10 @@ func (d *Daemon) messageSession(caller wire.UUID, args map[string]json.RawMessag
 	if err != nil {
 		return "", err
 	}
+	wasArchived, err := d.messageUnarchives(&target, name)
+	if err != nil {
+		return "", err
+	}
 	title := "Untitled"
 	if me.Title != nil {
 		title = *me.Title
@@ -756,7 +760,9 @@ func (d *Daemon) messageSession(caller wire.UUID, args map[string]json.RawMessag
 	l.mu.Unlock()
 	busy = busy || inFlight(target.State) || target.State == wire.AgentStateQueued
 	waitsOnPerson := target.Report != nil && target.Report.Outcome == wire.WorkOutcomeNeedsAnswer && target.State == wire.AgentStateFinished
-	stopped := target.State == wire.AgentStateStopped
+	// A message unarchived it to start it (#9436), however it ended before the archive.
+	waitsOnPerson = waitsOnPerson && !wasArchived
+	stopped := target.State == wire.AgentStateStopped && !wasArchived
 	// Any session of the project wakes it, whatever either's mode or sandbox (#6950): the
 	// preface says the words are not the person's.
 	// A session that wakes always runs, also over the running limit, which gates only new
@@ -795,7 +801,29 @@ func (d *Daemon) messageSession(caller wire.UUID, args map[string]json.RawMessag
 	case waitsOnPerson:
 		return "Sent to " + name + ". It is waiting on the person's answer, so it reads this once they answer." + queuedMessageNote, nil
 	}
+	if wasArchived {
+		return "Sent to " + name + ", which was archived: it is unarchived and working on it now. A reply, if it sends one, comes to this session as a message." + queuedMessageNote, nil
+	}
 	return "Sent to " + name + ", which is working on it now. A reply, if it sends one, comes to this session as a message." + queuedMessageNote, nil
+}
+
+// messageUnarchives takes message_session's archived target out of the archive (#9436),
+// and reads it again into target. was is false, and nothing changed, for a target that
+// is not archived. A refusal leaves it archived and nothing is sent.
+func (d *Daemon) messageUnarchives(target **wire.Agent, name string) (was bool, err error) {
+	if (*target).State != wire.AgentStateArchived {
+		return false, nil
+	}
+	if err := d.unarchiveForMessage((*target).ID); err != nil {
+		_, msg := errMessage(err)
+		return false, refusedMessage(name + " is archived and could not be unarchived: " + msg)
+	}
+	a := d.Store.Agent((*target).ID)
+	if a == nil {
+		return false, refusedMessage(name + " is not here any more.")
+	}
+	*target = a
+	return true, nil
 }
 
 // messageSessionNotHere is message_session for a target that is not a session here: one
@@ -825,9 +853,7 @@ func (d *Daemon) messageSessionCheckTarget(caller wire.UUID, target *wire.Agent,
 	}
 	// replace with nothing waiting sends it as a new message: the caller wants the target to
 	// have these words, and the earlier one was read or taken back (#7008).
-	if target.State == wire.AgentStateArchived {
-		return "", true, refusedMessage(name + " is archived. Only the person can unarchive it.")
-	}
+	// An archived target is unarchived by the message (#9436, messageUnarchives).
 	// Another session's helper takes its words from that session only, which would not know
 	// of a message sent past it (#1695). This refuses siblings too.
 	if target.StartedByAgent != nil && *target.StartedByAgent != caller {

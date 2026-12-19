@@ -751,9 +751,6 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 		return "Replaced the waiting message to " + name + ".", nil
 	}
 	// replace with nothing waiting sends it as a new message (#7008).
-	if t.State == wire.AgentStateArchived {
-		return "", refusedMessage(name + " is archived. Only the person can unarchive it.")
-	}
 	// Another session's helper takes its words from that session only (#1695).
 	if member && t.StartedByAgent != nil {
 		starter := d.holderName(*t.StartedByAgent)
@@ -764,6 +761,11 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 			_, msg := errMessage(err)
 			return "", refusedMessage(msg)
 		}
+	}
+	// An archived target is unarchived by the message, and started (#9436).
+	wasArchived, err := d.messageUnarchives(&t, name)
+	if err != nil {
+		return "", err
 	}
 	sender := wire.MessageSender{AgentID: from.Agent, Title: from.Who + " on " + from.Machine}
 	preface := "A message from the session that started you, “" + from.Who + "” on " + from.Machine + " (session " + string(from.Agent) +
@@ -782,7 +784,8 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 	l.mu.Unlock()
 	busy = busy || inFlight(t.State) || t.State == wire.AgentStateQueued
 	waitsOnPerson := t.Report != nil && t.Report.Outcome == wire.WorkOutcomeNeedsAnswer && t.State == wire.AgentStateFinished
-	stopped := t.State == wire.AgentStateStopped
+	waitsOnPerson = waitsOnPerson && !wasArchived
+	stopped := t.State == wire.AgentStateStopped && !wasArchived
 	wakes := !busy && !stopped && !waitsOnPerson
 	d.change(t.ID, func(a *wire.Agent) {
 		if wakes {

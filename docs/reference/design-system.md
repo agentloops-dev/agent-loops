@@ -388,8 +388,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   press switches the app to that project at the item, with a "Back to <project>" toast.
 - **Search** searches only the project in view, with a scope bar (Sessions, Work,
   Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
-  archived session opens read-only, with a banner that has **Unarchive**. There is no
-  Archived page (#9132).
+  archived session opens with a banner that has **Unarchive**; a message sent from its
+  prompt bar unarchives it and starts a turn (#9436). There is no Archived page (#9132).
   In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
   part). Search is at the top of the iPhone Sessions list (#9585). A compact iPad has a
   Search tab. ⌘K on an iPad lists only the project in view.
