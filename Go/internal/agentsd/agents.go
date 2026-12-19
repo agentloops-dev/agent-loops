@@ -22,7 +22,7 @@ func noSuchAgent() error { return &Error{Code: CodeNoSuchAgent, Message: "That a
 
 func (d *Daemon) registerAgents() {
 	On(d, wire.CallAgentsPrompt, func(ctx context.Context, c *Client, r wire.PromptRequest) (wire.Empty, error) {
-		return wire.Empty{}, d.prompt(&r)
+		return wire.Empty{}, d.promptUnarchiving(&r)
 	})
 	On(d, wire.CallAgentsUnqueue, func(ctx context.Context, c *Client, r wire.UnqueueRequest) (wire.Empty, error) {
 		// A pending start's one queued prompt is its start: Cancel takes it off the
