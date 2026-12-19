@@ -112,24 +112,31 @@ func TestLiveCoderSetup(t *testing.T) {
 		t.Fatalf("install: %+v", installed)
 	}
 	t.Logf("SSH check and install began in %s over coder ssh %s", time.Since(began).Round(time.Second), installed.Target)
-	// How the install line ended (#9892): CODER_LIVE_INSTALL_FAILS=1 is an install that is
-	// to fail there (a control plane with no host for the workspace), and the watch must say so.
-	if os.Getenv("CODER_LIVE_WATCH") == "1" || os.Getenv("CODER_LIVE_INSTALL_FAILS") == "1" {
-		ask.Command = ""
-		began = time.Now()
-		watched := c.Watch(ctx, "p", &ask)
-		t.Logf("the install ended in %s: %+v", time.Since(began).Round(time.Second), watched)
-		fails := os.Getenv("CODER_LIVE_INSTALL_FAILS") == "1"
-		if !watched.Ended || (watched.Code == InstallFailed) != fails || fails && watched.Reason == "" {
-			t.Fatalf("watch: %+v", watched)
-		}
-	}
+	liveWatch(t, c, &ask)
 	if entries, _ := os.ReadDir(os.TempDir()); len(entries) > 0 {
 		for _, e := range entries {
 			if strings.HasPrefix(e.Name(), "agents-coder-") {
 				t.Fatalf("a CLI config folder is left: %s", e.Name())
 			}
 		}
+	}
+}
+
+// liveWatch says how the install line ended (#9892) when CODER_LIVE_WATCH=1 or
+// CODER_LIVE_INSTALL_FAILS=1: the latter is an install that is to fail there (a control plane
+// with no host for the workspace), and the watch must say so.
+func liveWatch(t *testing.T, c *Carrier, ask *SetupAsk) {
+	t.Helper()
+	fails := os.Getenv("CODER_LIVE_INSTALL_FAILS") == "1"
+	if !fails && os.Getenv("CODER_LIVE_WATCH") != "1" {
+		return
+	}
+	ask.Command = ""
+	began := time.Now()
+	watched := c.Watch(context.Background(), "p", ask)
+	t.Logf("the install ended in %s: %+v", time.Since(began).Round(time.Second), watched)
+	if !watched.Ended || (watched.Code == InstallFailed) != fails || fails && watched.Reason == "" {
+		t.Fatalf("watch: %+v", watched)
 	}
 }
 

@@ -519,7 +519,7 @@ const (
 func watchScript(limit time.Duration) string {
 	return `d="$HOME/.agents-coder"
 s="$d/install.status"
-n=` + fmt.Sprint(int(limit.Seconds())) + `
+n=` + strconv.Itoa(int(limit.Seconds())) + `
 while [ ! -s "$s" ] && [ "$n" -gt 0 ]; do sleep 1; n=$((n-1)); done
 if [ -s "$s" ]; then
   last=$(grep -v '^[[:space:]]*$' "$d/install.log" 2>/dev/null | tail -n 1)
