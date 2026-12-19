@@ -455,7 +455,7 @@ func heldNowWords(l wire.Lease) string {
 // wake starts an agent whose turn came while nothing waited for it, with the event as a
 // wait's wake says it. One that cannot be started passes the lease on.
 func (d *Daemon) wake(l wire.Lease, grant *waiter, e wire.Event) {
-	err := d.promptFromApp(l.Holder, wakeWords(e, 0)+"\n\n"+heldNowWords(l))
+	err := d.promptFromApp(l.Holder, wakeWords(&e, 0)+"\n\n"+heldNowWords(l))
 	if err == nil {
 		return
 	}

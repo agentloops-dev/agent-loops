@@ -27,7 +27,7 @@ func TestSessionRefsMigrateOriginalLinksOnce(t *testing.T) {
 	scope := wire.ListRequest{AgentID: &a.ID}
 	first := d.listAgents(scope)[0]
 	second := d.listAgents(scope)[0]
-	if refRevision(first) != 1 || refRevision(second) != 1 || *first.Revision != *second.Revision {
+	if refRevision(&first) != 1 || refRevision(&second) != 1 || *first.Revision != *second.Revision {
 		t.Fatal("Migration did not save exactly once")
 	}
 	if len(first.WorksOn) != 1 || first.WorksOn[0].Ref.Key.ScopeID != old.path ||
@@ -43,7 +43,7 @@ func TestSessionRefsMigrateOriginalLinksOnce(t *testing.T) {
 		t.Fatal("An agent removed a person's migrated ref")
 	}
 	got, err := d.setLabels(wire.SetLabelsRequest{AgentID: a.ID, Remove: []string{"#12"}})
-	if err != nil || len(got.WorksOn) != 0 || refRevision(got) != 2 {
+	if err != nil || len(got.WorksOn) != 0 || refRevision(&got) != 2 {
 		t.Fatalf("Legacy removal did not remove the exact ref: %v, %v", got.WorksOn, err)
 	}
 	if got = d.listAgents(scope)[0]; len(got.WorksOn) != 0 || hasSessionLabel(&got, "#12") {
@@ -78,7 +78,7 @@ func TestSessionRefsMixedEditsAndRetry(t *testing.T) {
 	rev := *got.RefsRevision
 	recordRev := *d.Store.Agent(a.ID).Revision
 	mustUnmarshal(t, c.call(t, 2, "agents/setRefs", r), &got)
-	if refRevision(got) != rev || *d.Store.Agent(a.ID).Revision != recordRev {
+	if refRevision(&got) != rev || *d.Store.Agent(a.ID).Revision != recordRev {
 		t.Fatal("Retry wrote the same refs again")
 	}
 	if _, err := d.setRefLabels(a.ID, nil, []string{"#2"}, wire.SessionLabelOwnerAgent); err == nil {
@@ -147,13 +147,13 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := d.Store.Agent(id)
-	if len(a.WorksOn) != 1 || workRefKey(a.WorksOn[0]).ScopeID != remote.path || hasSessionLabel(a, "#12") {
+	if len(a.WorksOn) != 1 || workRefKey(&a.WorksOn[0]).ScopeID != remote.path || hasSessionLabel(a, "#12") {
 		t.Fatalf("The start assigned work in the wrong repository: %+v, %+v", a.WorksOn, a.Labels)
 	}
 	if lead := d.leadOf(epic); lead == nil || lead.Session != id {
 		t.Fatalf("The typed assignment did not identify the lead: %+v", lead)
 	}
-	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: id, Remove: []wire.SessionRefKey{workRefKey(a.WorksOn[0])}},
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: id, Remove: []wire.SessionRefKey{workRefKey(&a.WorksOn[0])}},
 		wire.SessionLabelOwnerAgent); err != nil {
 		t.Fatal(err)
 	}

@@ -85,7 +85,7 @@ func (d *Daemon) allowanceStopPlan(a *wire.Agent, sent *wire.QueuedPrompt) (*wir
 
 // prepareAllowanceSuccessor copies session context and its first prompt before
 // the start is saved, so the first prompt and its ID survive a restart.
-func prepareAllowanceSuccessor(a, old *wire.Agent, r wire.StartRequest) {
+func prepareAllowanceSuccessor(a, old *wire.Agent, r *wire.StartRequest) {
 	a.ID = old.AllowanceHandoff.SuccessorID
 	a.PredecessorID = &old.ID
 	logical := logicalChild(old)
@@ -344,7 +344,7 @@ func (d *Daemon) noticeReplacement(parent, previous, next wire.UUID, runtimeID s
 		if len(p.HandoffNoticeIDs) > 128 {
 			p.HandoffNoticeIDs = p.HandoffNoticeIDs[1:]
 		}
-		pushNotice(noticesOf(p), wire.ParentNotice{ID: next, At: now(), About: previous,
+		pushNotice(noticesOf(p), &wire.ParentNotice{ID: next, At: now(), About: previous,
 			Change: wire.ParentNoticeChangeReplaced, RuntimeID: &runtimeID})
 	}) != nil
 }

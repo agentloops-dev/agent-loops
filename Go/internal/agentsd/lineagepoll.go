@@ -190,7 +190,7 @@ func (d *Daemon) mergeLineagePage(ctx context.Context, items []wire.ForgeItem, n
 			Title: item.Title, State: item.State, Labels: labels, UpdatedAt: item.UpdatedAt}
 		if item.Node.Kind == lineage.KindIssue {
 			snapshot.CreatedAt, snapshot.Priority = item.CreatedAt, deref(item.Priority)
-			snapshot.Size, snapshot.OnHold = itemSize(*item), onHold(*item)
+			snapshot.Size, snapshot.OnHold = itemSize(item), onHold(item)
 		}
 		if _, err := st.MergeSnapshot(snapshot, lineageForgeEdges(*item, detail, blockers[ref]), now); err != nil {
 			return err

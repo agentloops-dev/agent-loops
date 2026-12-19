@@ -51,7 +51,7 @@ func isFileEvent(name string) bool {
 
 // fileGlobsWords is why a file event's paths are refused, or "": they are needed, and
 // each is a glob relative to the folder.
-func fileGlobsWords(p waitPattern) string {
+func fileGlobsWords(p *waitPattern) string {
 	if !isFileEvent(p.name) {
 		return ""
 	}
@@ -80,7 +80,7 @@ func matchesAnyGlob(rel string, globs []string) bool {
 }
 
 // eventPaths is a file event's paths detail, a JSON list, read back.
-func eventPaths(e wire.Event) []string {
+func eventPaths(e *wire.Event) []string {
 	var paths []string
 	_ = json.Unmarshal([]byte(e.Details["paths"]), &paths) // no paths detail: no paths
 	return paths
@@ -150,7 +150,7 @@ func (d *Daemon) fileGlobs(folder string) []string {
 	}
 	d.workflowMu.Lock()
 	for _, f := range d.workflowFiles[folder] {
-		if f.wf.Problem != nil || isArchived(f.wf) || isOff(f.wf) || !d.runsHere(f.wf) {
+		if f.wf.Problem != nil || isArchived(&f.wf) || isOff(&f.wf) || !d.runsHere(f.wf) {
 			continue
 		}
 		for _, t := range f.wf.Triggers {

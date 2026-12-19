@@ -37,7 +37,7 @@ func TestAHostedServersViewsComeThroughItsOneCopy(t *testing.T) {
 		t.Fatalf("catalog: %+v", catalog)
 	}
 	var called json.RawMessage
-	if err := withViewSession(context.Background(), s, func(m *viewSession) error {
+	if err := withViewSession(context.Background(), &s, func(m *viewSession) error {
 		var err error
 		called, err = m.call("tools/call", map[string]any{"name": "merge", "arguments": map[string]any{}})
 		return err

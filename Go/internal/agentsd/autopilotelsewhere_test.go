@@ -103,7 +103,7 @@ func TestLeadElsewhereOf(t *testing.T) {
 
 	epic := forgeItemOf(new(planIssue(800, "open", "epic")), "")
 	other := forgeItemOf(new(planIssue(801, "open", "epic")), "")
-	refs := forgeWorkRefs(epic)
+	refs := forgeWorkRefs(&epic)
 	if len(refs) == 0 {
 		t.Fatal("the epic has no work ref")
 	}
@@ -115,13 +115,13 @@ func TestLeadElsewhereOf(t *testing.T) {
 	on := func(a wire.Agent) []wire.ProjectSession {
 		return []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: a}}
 	}
-	if l := leadElsewhereOf(epic, on(byRef)); l == nil || l.Session != byRef.ID || *l.Title != "Lead (on machine-61)" {
+	if l := leadElsewhereOf(&epic, on(byRef)); l == nil || l.Session != byRef.ID || *l.Title != "Lead (on machine-61)" {
 		t.Fatalf("by ref: %+v", l)
 	}
-	if l := leadElsewhereOf(epic, on(byLabel)); l == nil || l.Session != byLabel.ID || l.State != wire.AgentStateWaitingOnUser {
+	if l := leadElsewhereOf(&epic, on(byLabel)); l == nil || l.Session != byLabel.ID || l.State != wire.AgentStateWaitingOnUser {
 		t.Fatalf("by label: %+v", l)
 	}
-	if l := leadElsewhereOf(other, append(on(byRef), on(byLabel)...)); l != nil {
+	if l := leadElsewhereOf(&other, append(on(byRef), on(byLabel)...)); l != nil {
 		t.Fatalf("another epic: %+v", l)
 	}
 }

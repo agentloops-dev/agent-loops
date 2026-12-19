@@ -39,10 +39,10 @@ func (d *Daemon) projectPlaces(folder string) (string, bool) {
 	if err != nil {
 		return "no confirmed capacity (" + sessionadmission.Why(err) + "), so new starts wait", true
 	}
-	return admissionPlacesWords(answer), true
+	return admissionPlacesWords(&answer), true
 }
 
-func admissionPlacesWords(a sessionadmission.Answer) string {
+func admissionPlacesWords(a *sessionadmission.Answer) string {
 	words := fmt.Sprintf("%d working, %d of %d total", a.Working, a.Total, a.Limits.Total)
 	switch n := len(a.Starts); n {
 	case 0:

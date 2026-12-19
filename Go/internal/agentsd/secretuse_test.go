@@ -18,7 +18,7 @@ func TestApprovalRepliesGiveValidWaitArguments(t *testing.T) {
 		wire.SecretUseWorkflow, wire.SecretUseConnector, wire.SecretUseBrowser, wire.SecretUseScreen,
 	} {
 		t.Run(string(use), func(t *testing.T) {
-			reply := secretUseWords(wire.RequestSecretUse{Use: use, Name: "example", Place: "example"}, id)
+			reply := secretUseWords(&wire.RequestSecretUse{Use: use, Name: "example", Place: "example"}, id)
 			_, rest, _ := strings.Cut(reply, "Wait with wait_for_event using `")
 			payload, _, _ := strings.Cut(rest, "`")
 			var args map[string]json.RawMessage
@@ -33,7 +33,7 @@ func TestApprovalRepliesGiveValidWaitArguments(t *testing.T) {
 				!slices.Equal(req.filters["request"], []string{string(id)}) {
 				t.Fatalf("wrong approval wait: %+v", req)
 			}
-			if _, _, _, err := eventWaitPatterns(req); err != nil {
+			if _, _, _, err := eventWaitPatterns(&req); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -353,7 +353,7 @@ func TestASessionSecretsBannerHasNoAllowAlways(t *testing.T) {
 	t.Parallel()
 
 	yes := true
-	answers := secretUseAnswers(wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r", SessionOnly: &yes})
+	answers := secretUseAnswers(&wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r", SessionOnly: &yes})
 	ids := make([]string, 0, len(answers))
 	for _, a := range answers {
 		ids = append(ids, a.ID)
@@ -361,7 +361,7 @@ func TestASessionSecretsBannerHasNoAllowAlways(t *testing.T) {
 	if strings.Join(ids, ",") != "once,session,deny" {
 		t.Fatal(ids)
 	}
-	if got := secretUseWanted(wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r"}); got != "Wants to use X as a CI secret in o/r" {
+	if got := secretUseWanted(&wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r"}); got != "Wants to use X as a CI secret in o/r" {
 		t.Fatal(got)
 	}
 }

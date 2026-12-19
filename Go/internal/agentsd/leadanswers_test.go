@@ -211,7 +211,7 @@ func TestHardToUndoKeepsRoutineCommands(t *testing.T) {
 	for _, cmd := range []string{"go test ./...", "git push origin agents/5440", "git commit -m 'x'", "git checkout -b x", "npm run build", "gh pr create --fill"} {
 		raw, _ := json.Marshal(map[string]string{"command": cmd})
 		kind := "execute"
-		if why := hardToUndo(wire.ToolCall{Title: cmd, Kind: &kind, RawInput: raw}, "/tmp/f"); why != "" {
+		if why := hardToUndo(&wire.ToolCall{Title: cmd, Kind: &kind, RawInput: raw}, "/tmp/f"); why != "" {
 			t.Errorf("%s: %s", cmd, why)
 		}
 	}

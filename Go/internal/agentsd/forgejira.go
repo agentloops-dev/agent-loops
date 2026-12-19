@@ -178,7 +178,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 		names[""] = "None"
 		out.PriorityOptions = priorityChoices(names)
 	}
-	out.Start = jiraStart(out.Item)
+	out.Start = jiraStart(&out.Item)
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
@@ -292,7 +292,7 @@ func jiraNode(key string) wire.LineageNode {
 }
 
 // jiraStart is the new-agent form for a Jira issue, labelled with its key (PROJ-3).
-func jiraStart(i wire.ForgeItem) *wire.ForgeStart {
+func jiraStart(i *wire.ForgeItem) *wire.ForgeStart {
 	key, _ := keyOfIssue(i.Node, "jira")
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("%s: %s\n\nWork on this Jira issue: %s", key, i.Title, deref(i.URL)),
 		Labels: []string{key}, Worktree: optional(key + " " + i.Title)}

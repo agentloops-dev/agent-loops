@@ -147,7 +147,7 @@ func TestReadingAWorkflowFile(t *testing.T) {
 	if defaultWorkflowName("morning-build_check") != "Morning build check" {
 		t.Fatal(defaultWorkflowName("morning-build_check"))
 	}
-	d, ok := nextDue(s, time.Date(2026, 10, 16, 17, 40, 0, 0, time.Local)) // a Friday, past the window
+	d, ok := nextDue(&s, time.Date(2026, 10, 16, 17, 40, 0, 0, time.Local)) // a Friday, past the window
 	if !ok || d.Weekday() != time.Monday || d.Hour() != 9 || d.Minute() != 0 {
 		t.Fatal(d)
 	}

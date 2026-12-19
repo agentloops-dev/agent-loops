@@ -43,8 +43,8 @@ func TestProjectNotificationsGoOnlyToItsWatchers(t *testing.T) {
 	}
 
 	// requests/changed for a request in the other project's folder, and one with no folder.
-	tellRequestChanged(d, wire.Request{ID: store.NewUUID(), Folder: string(store.FolderURL(dirOther))})
-	tellRequestChanged(d, wire.Request{ID: store.NewUUID()})
+	tellRequestChanged(d, &wire.Request{ID: store.NewUUID(), Folder: string(store.FolderURL(dirOther))})
+	tellRequestChanged(d, &wire.Request{ID: store.NewUUID()})
 	for name, wants := range map[string]int{"one": 1, "both": 2, "other": 2, "old": 2} {
 		if got := len(heard(t, conns[name], 3)["requests/changed"]); got != wants {
 			t.Errorf("%s: %d requests/changed, want %d", name, got, wants)
@@ -81,7 +81,7 @@ func TestProjectNotificationsGoOnlyToItsWatchers(t *testing.T) {
 
 	// A report that names no projects again hears everything.
 	conns["other"].call(t, 7, "presence/report", map[string]any{"active": true})
-	tellRequestChanged(d, wire.Request{ID: store.NewUUID(), Folder: string(store.FolderURL(dirOne))})
+	tellRequestChanged(d, &wire.Request{ID: store.NewUUID(), Folder: string(store.FolderURL(dirOne))})
 	if got := len(heard(t, conns["other"], 8)["requests/changed"]); got != 1 {
 		t.Errorf("a connection that names no projects: %d requests/changed", got)
 	}

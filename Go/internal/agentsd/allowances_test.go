@@ -76,8 +76,8 @@ func TestAllowancesLocateOnceAndReadSignInOnce(t *testing.T) {
 	for _, name := range []string{"One", "Two", "Three"} {
 		p, err := d.addAccount(wire.AddAccountRequest{RuntimeID: "claude", Name: name})
 		must(t, err)
-		folders = append(folders, accountFolder(p))
-		must(t, os.WriteFile(filepath.Join(accountFolder(p), ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"a@example.com"}}`), 0o600))
+		folders = append(folders, accountFolder(&p))
+		must(t, os.WriteFile(filepath.Join(accountFolder(&p), ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"a@example.com"}}`), 0o600))
 	}
 
 	d.runtimeAllowances()
@@ -110,7 +110,7 @@ func TestAllowancesLocateOnceAndReadSignInOnce(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(folders[0], ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"someone.else@example.com"}}`), 0o600))
 	reads = d.signIns.reads.Load()
 	for _, p := range d.accountProfiles() {
-		if accountFolder(p) == folders[0] && (p.SignedInAs == nil || *p.SignedInAs != "someone.else@example.com") {
+		if accountFolder(&p) == folders[0] && (p.SignedInAs == nil || *p.SignedInAs != "someone.else@example.com") {
 			t.Fatalf("%+v", p)
 		}
 	}

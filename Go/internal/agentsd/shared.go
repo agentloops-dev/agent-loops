@@ -233,7 +233,7 @@ func folderSharedSnapshot(folder string) wire.SharedSnapshot {
 			Text: problem + " Agents here start without the folder's servers until it is fixed."})
 	}
 	for _, e := range entries {
-		s.MCP.Servers = append(s.MCP.Servers, serverRow(e, map[string]string{}, map[string]wire.SharedReach{}))
+		s.MCP.Servers = append(s.MCP.Servers, serverRow(&e, map[string]string{}, map[string]wire.SharedReach{}))
 	}
 	for _, p := range plugins {
 		s.Plugins = append(s.Plugins, sharedPlugin(folder, p, nil, record))
@@ -370,7 +370,7 @@ func sharedSkills(home string, present []sharedRule, plugins []string, record la
 		clash := ""
 		for _, r := range present {
 			var c string
-			reach[r.id], c = personalSkillReach(home, r, name, skill, record, appHomes)
+			reach[r.id], c = personalSkillReach(home, &r, name, skill, record, appHomes)
 			if c != "" {
 				clash = c
 			}
@@ -390,7 +390,7 @@ func sharedSkills(home string, present []sharedRule, plugins []string, record la
 
 // personalSkillReach says how one runtime gets the personal skill. When the
 // runtime's skills folder has another skill of that name, it also returns its path.
-func personalSkillReach(home string, r sharedRule, name, skill string, record layoutRecord,
+func personalSkillReach(home string, r *sharedRule, name, skill string, record layoutRecord,
 	appHomes map[string]string) (wire.SharedReach, string) {
 	switch {
 	case r.skillsFolder != "":
@@ -522,7 +522,7 @@ func sharedMCP(home string, present []sharedRule, secrets map[string]string, gat
 				clash[id] = ownFile
 			}
 			var sse bool
-			reach[id], sse = sharedServerReach(e, r, taken, e.name == appName, ownFile)
+			reach[id], sse = sharedServerReach(&e, r, taken, e.name == appName, ownFile)
 			if sse {
 				sseLeftOut[id] = append(sseLeftOut[id], e.name)
 			}
@@ -535,9 +535,9 @@ func sharedMCP(home string, present []sharedRule, secrets map[string]string, gat
 			*looks = append(*looks, wire.SharedLook{Kind: wire.SharedLookKindLeftOut, Page: wire.SharedLookPageMCP, Item: e.name,
 				Text: e.name + " waits for your approval on this machine, so agents start without it."})
 		} else {
-			sharedServerLeaveOutUnready(e, present, secrets, signIns, reach, looks)
+			sharedServerLeaveOutUnready(&e, present, secrets, signIns, reach, looks)
 		}
-		result.Servers = append(result.Servers, serverRow(e, clash, reach))
+		result.Servers = append(result.Servers, serverRow(&e, clash, reach))
 	}
 	sharedSSELeftOutLooks(sseLeftOut, looks)
 	result.RuntimeOnly = append(result.RuntimeOnly, sharedRuntimeOnlyServers(home, present, mine)...)
@@ -546,7 +546,7 @@ func sharedMCP(home string, present []sharedRule, secrets map[string]string, gat
 
 // sharedServerReach says how one runtime gets the server e. The bool is true when
 // the runtime leaves it out because it takes no sse servers.
-func sharedServerReach(e mcpEntry, r sharedRule, taken, appsName bool, ownFile string) (wire.SharedReach, bool) {
+func sharedServerReach(e *mcpEntry, r sharedRule, taken, appsName bool, ownFile string) (wire.SharedReach, bool) {
 	id := r.id
 	switch {
 	case taken && appsName:
@@ -582,7 +582,7 @@ func sharedServerClashLooks(home, name string, clash map[string]string, looks *[
 
 // sharedServerLeaveOutUnready leaves the server out for every runtime when a secret
 // it names is not set, or when it needs sign-in, and adds a look that says why.
-func sharedServerLeaveOutUnready(e mcpEntry, present []sharedRule, secrets map[string]string, signIns *mcpcatalog.SignIns,
+func sharedServerLeaveOutUnready(e *mcpEntry, present []sharedRule, secrets map[string]string, signIns *mcpcatalog.SignIns,
 	reach map[string]wire.SharedReach, looks *[]wire.SharedLook) {
 	if missing := unsetSecretNames(e, secrets); len(missing) > 0 {
 		verb := "aren't"
@@ -648,7 +648,7 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // unsetSecretNames is each ${NAME} in the entry that secrets.env does not have. Names only.
-func unsetSecretNames(e mcpEntry, secrets map[string]string) []string {
+func unsetSecretNames(e *mcpEntry, secrets map[string]string) []string {
 	var texts []string
 	switch s := e.server; {
 	case s.Stdio != nil:
@@ -681,7 +681,7 @@ func unsetSecretNames(e mcpEntry, secrets map[string]string) []string {
 }
 
 // needsSignInFor is an http server that asked for a sign-in and has none (#306).
-func needsSignInFor(e mcpEntry, secrets map[string]string, signIns *mcpcatalog.SignIns) bool {
+func needsSignInFor(e *mcpEntry, secrets map[string]string, signIns *mcpcatalog.SignIns) bool {
 	filled, _ := filledServer(e.server, secrets)
 	if filled.Http == nil || bringsOwnAuthorization(filled) {
 		return false
@@ -689,7 +689,7 @@ func needsSignInFor(e mcpEntry, secrets map[string]string, signIns *mcpcatalog.S
 	return signIns.State(filled.Http.Url) == "needsSignIn"
 }
 
-func serverRow(e mcpEntry, clash map[string]string, reach map[string]wire.SharedReach) wire.SharedServer {
+func serverRow(e *mcpEntry, clash map[string]string, reach map[string]wire.SharedReach) wire.SharedServer {
 	row := wire.SharedServer{Name: e.name, EnvNames: []string{}, HeaderNames: []string{}, Clash: clash, Reach: reach}
 	switch s := e.server; {
 	case s.Stdio != nil:

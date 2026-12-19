@@ -306,7 +306,7 @@ func addChildNotice(a *wire.Agent, oldLead wire.UUID, hadOld bool, newLead wire.
 	} else {
 		notice.Change, notice.About = wire.ParentNoticeChangeNoParent, was
 	}
-	pushNotice(n, notice)
+	pushNotice(n, &notice)
 }
 
 // addLeadNotice keeps a lead's notice about one child: the latest change wins, and a joined
@@ -324,12 +324,12 @@ func addLeadNotice(a *wire.Agent, child wire.UUID, change wire.ParentNoticeChang
 		}
 		break
 	}
-	pushNotice(n, wire.ParentNotice{ID: store.NewUUID(), About: child, Change: change, At: t})
+	pushNotice(n, &wire.ParentNotice{ID: store.NewUUID(), About: child, Change: change, At: t})
 }
 
 // pushNotice adds one, dropping the oldest past parentNoticesMost as "and N more".
-func pushNotice(n *wire.ParentNotices, p wire.ParentNotice) {
-	n.Pending = append(n.Pending, p)
+func pushNotice(n *wire.ParentNotices, p *wire.ParentNotice) {
+	n.Pending = append(n.Pending, *p)
 	if over := len(n.Pending) - parentNoticesMost; over > 0 {
 		n.Pending = append([]wire.ParentNotice{}, n.Pending[over:]...)
 		more := int64(over)
@@ -402,7 +402,7 @@ func (d *Daemon) recoverNotices() {
 				found = true
 				continue
 			}
-			if found && runtimeEntry(e.Kind) {
+			if found && runtimeEntry(&e.Kind) {
 				answered = true
 				break
 			}
@@ -427,7 +427,7 @@ func (d *Daemon) recoverNotices() {
 }
 
 // runtimeEntry is whether an entry is the runtime's own answer to a prompt.
-func runtimeEntry(k wire.TranscriptEntryKind) bool {
+func runtimeEntry(k *wire.TranscriptEntryKind) bool {
 	return k.AgentMessage != nil || k.AgentThought != nil || k.ToolCall != nil || k.ToolCallUpdate != nil ||
 		k.PlanUpdated != nil || k.PermissionAsked != nil || k.ElicitationAsked != nil || k.UsageRecorded != nil
 }

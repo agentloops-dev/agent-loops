@@ -173,7 +173,7 @@ func (d *Daemon) reportLocked() *reportFile {
 				list := rows(d.report.Hours[hour])
 				for i := range list {
 					row := &list[i]
-					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), *row)
+					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), row)
 				}
 				if seq := d.report.Unsent[hour]; seq > d.report.UnsentDays[day] {
 					d.report.UnsentDays[day] = seq
@@ -185,7 +185,7 @@ func (d *Daemon) reportLocked() *reportFile {
 	return d.report
 }
 
-func addRollupRow(r *wire.UsageRollupRow, o wire.UsageRollupRow) {
+func addRollupRow(r *wire.UsageRollupRow, o *wire.UsageRollupRow) {
 	if r.Cost == nil {
 		r.Cost = map[string]float64{}
 	}
@@ -215,7 +215,7 @@ func addRollupRow(r *wire.UsageRollupRow, o wire.UsageRollupRow) {
 		if r.Counts == nil {
 			r.Counts = &wire.ReportCounts{}
 		}
-		addCounts(r.Counts, *o.Counts)
+		addCounts(r.Counts, o.Counts)
 	}
 }
 
@@ -251,11 +251,11 @@ func (d *Daemon) addReportLocked(folder, runtime, workflow, route, hour string, 
 	if r.Hours[hour] == nil {
 		r.Hours[hour] = map[string]wire.UsageRollupRow{}
 	}
-	addReportRow(r.Hours[hour], folder, runtime, workflow, route, add)
+	addReportRow(r.Hours[hour], folder, runtime, workflow, route, &add)
 	r.Seq++
 	r.Unsent[hour] = r.Seq
 	day := hour[:10]
-	addReportDay(r, day, folder, runtime, workflow, route, add)
+	addReportDay(r, day, folder, runtime, workflow, route, &add)
 	r.UnsentDays[day] = r.Seq
 }
 
@@ -392,7 +392,7 @@ func reportDayCutoff(now time.Time) string {
 	return now.UTC().AddDate(0, -13, 0).Format(time.DateOnly)
 }
 
-func addReportDay(r *reportFile, day, folder, runtime, workflow, route string, add wire.UsageRollupRow) {
+func addReportDay(r *reportFile, day, folder, runtime, workflow, route string, add *wire.UsageRollupRow) {
 	if r.Days[day] == nil {
 		r.Days[day] = map[string]wire.UsageRollupRow{}
 	}

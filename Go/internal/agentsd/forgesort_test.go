@@ -78,7 +78,7 @@ func TestForgeListSortsByPriorityOnlyWhenAsked(t *testing.T) {
 
 // forgeListCheckedSort is forgeListChecked's answer about the sort only.
 func forgeListCheckedSort(r wire.ForgeListRequest) (int, error) {
-	n, _, _, err := forgeListChecked("forge/issues", r)
+	n, _, _, err := forgeListChecked("forge/issues", &r)
 	return n, err
 }
 

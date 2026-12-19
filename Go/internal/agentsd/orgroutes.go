@@ -123,16 +123,16 @@ func (d *Daemon) identityLocked() *machineIdentity {
 // (controllink.OrgRouteAD) is the route, this machine, the field, the seal's version and
 // where the key goes: a file whose address, header or kind differs from what the admin's
 // client sealed does not open.
-func openSealed(id *machineIdentity, r wire.DeliveredRoute, field string, sealed wire.SealedEnvelope) ([]byte, error) {
+func openSealed(id *machineIdentity, r *wire.DeliveredRoute, field string, sealed wire.SealedEnvelope) ([]byte, error) {
 	if id == nil {
 		return nil, errors.New("this machine has not joined a control plane")
 	}
-	ad := controllink.DeliveredRouteAD(r, controllink.MachineRecipient(id.host), field)
+	ad := controllink.DeliveredRouteAD(*r, controllink.MachineRecipient(id.host), field)
 	return controllink.Open(id.private, orgRoutePurpose, ad, sealed)
 }
 
 // opens says each of a route's secrets opens here; the values are dropped at once.
-func opens(id *machineIdentity, r wire.DeliveredRoute) error {
+func opens(id *machineIdentity, r *wire.DeliveredRoute) error {
 	if len(r.Sealed) != len(r.SecretFields) {
 		return errors.New("it does not have every secret")
 	}
@@ -147,7 +147,7 @@ func opens(id *machineIdentity, r wire.DeliveredRoute) error {
 }
 
 // routeWellFormed bounds a delivered route before anything is kept of it.
-func routeWellFormed(r wire.DeliveredRoute) error {
+func routeWellFormed(r *wire.DeliveredRoute) error {
 	if !orgRouteIDPattern.MatchString(r.ID) {
 		return fmt.Errorf("%q is not a route's id", r.ID)
 	}
@@ -187,13 +187,13 @@ func (d *Daemon) orgRoutesLocked() map[string]heldRoute {
 			err = json.Unmarshal(b, &r)
 		}
 		if err == nil {
-			err = routeWellFormed(r)
+			err = routeWellFormed(&r)
 		}
 		if err == nil && r.ID != routeID {
 			err = errors.New("the file's name is not its route")
 		}
 		if err == nil {
-			err = opens(id, r)
+			err = opens(id, &r)
 		}
 		if err != nil {
 			log.Printf("org routes: %s does not open here (%v); deleted, and asked for again", name, err)
@@ -230,7 +230,7 @@ func (d *Daemon) orgSecret(r wire.DeliveredRoute, field string) ([]byte, bool) {
 	d.orgRouteMu.Lock()
 	id := d.identityLocked()
 	d.orgRouteMu.Unlock()
-	v, err := openSealed(id, r, field, sealed)
+	v, err := openSealed(id, &r, field, sealed)
 	if err != nil {
 		log.Printf("org routes: %s's %s did not open: %v", r.ID, field, err)
 		return nil, false
@@ -305,7 +305,7 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 // route does not open here, so the delivery must be asked for again. d.orgRouteMu is held.
 func (d *Daemon) settleDeliveredRouteLocked(id *machineIdentity, held map[string]heldRoute, r wire.DeliveredRoute,
 	at wire.Date, next map[string]heldRoute, waiting map[string]wire.DeliveredRoute) bool {
-	if err := routeWellFormed(r); err != nil {
+	if err := routeWellFormed(&r); err != nil {
 		log.Printf("machine/orgRoutes: %v", err)
 		return false
 	}
@@ -324,7 +324,7 @@ func (d *Daemon) settleDeliveredRouteLocked(id *machineIdentity, held map[string
 		}
 		return false
 	}
-	if err := opens(id, r); err != nil {
+	if err := opens(id, &r); err != nil {
 		log.Printf("machine/orgRoutes: %s version %d does not open here (%v); asked for again", r.ID, r.Version, err)
 		if had {
 			next[r.ID] = old
@@ -408,7 +408,7 @@ func orgRouteOf(accountID *string) string {
 }
 
 // routeServes says whether this machine builds a route for a runtime (orgRouteRows).
-func routeServes(r wire.DeliveredRoute, runtimeID string) bool {
+func routeServes(r *wire.DeliveredRoute, runtimeID string) bool {
 	if !slices.Contains(r.Runtimes, runtimeID) || !slices.Contains(orgRouteRows[runtimeID], r.Kind) {
 		return false
 	}
@@ -422,7 +422,7 @@ func routeServes(r wire.DeliveredRoute, runtimeID string) bool {
 }
 
 // orgAccountFor is a route as one runtime's account (FR-010).
-func orgAccountFor(h heldRoute, runtimeID string) wire.AccountProfile {
+func orgAccountFor(h *heldRoute, runtimeID string) wire.AccountProfile {
 	r := h.route
 	p := wire.AccountProfile{ID: orgAccountPrefix + r.ID, RuntimeID: runtimeID, Name: r.Name, AddedAt: h.at, SignedIn: true,
 		Source: new("organisation")}
@@ -441,8 +441,8 @@ func (d *Daemon) orgAccounts() []wire.AccountProfile {
 	var out []wire.AccountProfile
 	for _, h := range held { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		for _, runtimeID := range h.route.Runtimes {
-			if routeServes(h.route, runtimeID) {
-				out = append(out, orgAccountFor(h, runtimeID))
+			if routeServes(&h.route, runtimeID) {
+				out = append(out, orgAccountFor(&h, runtimeID))
 			}
 		}
 	}
@@ -465,10 +465,10 @@ func (d *Daemon) orgAccount(runtimeID, id string) *wire.AccountProfile {
 	d.orgRouteMu.Lock()
 	h, held := d.orgRoutesLocked()[route]
 	d.orgRouteMu.Unlock()
-	if !held || !routeServes(h.route, runtimeID) {
+	if !held || !routeServes(&h.route, runtimeID) {
 		return nil
 	}
-	p := orgAccountFor(h, runtimeID)
+	p := orgAccountFor(&h, runtimeID)
 	return &p
 }
 
@@ -697,7 +697,7 @@ func (d *Daemon) waitingRouteFor(runtimeID string) string {
 	d.orgRoutesLocked()
 	var names []string
 	for _, r := range d.orgRoutesWaiting { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
-		if routeServes(r, runtimeID) {
+		if routeServes(&r, runtimeID) {
 			names = append(names, r.Name)
 		}
 	}

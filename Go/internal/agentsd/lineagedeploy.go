@@ -204,10 +204,10 @@ func (d *Daemon) lineageDeployEvent(e wire.Event) {
 	var version wire.LineageNode
 	if v := rec.Deploy.Version; v.Name != nil && *v.Name != "" {
 		version = repo.release(*v.Name)
-	} else if sha := deploySHA(rec.Deploy); sha != "" {
+	} else if sha := deploySHA(&rec.Deploy); sha != "" {
 		version = repo.node(lineage.KindCommit, "commit", sha)
 	}
-	run := deployRunNode(repo, rec.Deploy)
+	run := deployRunNode(repo, &rec.Deploy)
 	d.lineageDo(func() {
 		if version.Ref != "" {
 			d.linkAt(deploy, version, lineage.RelDeploys, lineage.SourceForge, at)
@@ -342,7 +342,7 @@ func deployReleaseKey(deployRef string, version wire.DeployVersion) string {
 }
 
 // deployRunNode is the Actions run of dep's job url, or the zero node when the url names no run.
-func deployRunNode(repo forgeRepo, dep wire.Deploy) wire.LineageNode {
+func deployRunNode(repo forgeRepo, dep *wire.Deploy) wire.LineageNode {
 	if dep.URL == nil {
 		return wire.LineageNode{}
 	}
@@ -413,7 +413,7 @@ func deployStart(rec deployRecord) time.Time {
 }
 
 // deploySHA is the commit a deploy puts out: its version's commit artifact.
-func deploySHA(dep wire.Deploy) string {
+func deploySHA(dep *wire.Deploy) string {
 	for _, a := range dep.Version.Artifacts {
 		if a.Kind == "commit" {
 			return a.ID
@@ -442,7 +442,7 @@ func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, d
 
 // replacedLocked is whether a succeeded deploy is live in none of its environments: a newer
 // one took all of its target's traffic (#5246).
-func replacedLocked(f *deploysFile, ref string, rec deployRecord) bool {
+func replacedLocked(f *deploysFile, ref string, rec *deployRecord) bool {
 	if rec.Deploy.State != wire.DeployStateSucceeded || len(rec.Environments) == 0 {
 		return false
 	}
@@ -451,7 +451,7 @@ func replacedLocked(f *deploysFile, ref string, rec deployRecord) bool {
 
 // liveShareLocked is the share of the traffic that ref has where it is live, in per cent, the
 // most of its environments'; nil when it is live in none.
-func liveShareLocked(f *deploysFile, ref string, rec deployRecord) *float64 {
+func liveShareLocked(f *deploysFile, ref string, rec *deployRecord) *float64 {
 	var most *float64
 	for _, env := range rec.Environments {
 		list := liveLocked(f, env)
@@ -467,14 +467,14 @@ func liveShareLocked(f *deploysFile, ref string, rec deployRecord) *float64 {
 
 // rollbackLocked is whether rec is a rollback: its system says so, or it succeeded with a
 // release older than the one it replaced.
-func rollbackLocked(f *deploysFile, ref string, rec deployRecord) bool {
+func rollbackLocked(f *deploysFile, ref string, rec *deployRecord) bool {
 	if rec.Deploy.Rollback != nil {
 		return *rec.Deploy.Rollback
 	}
 	if rec.Deploy.State != wire.DeployStateSucceeded || rec.Deploy.Version.Name == nil {
 		return false
 	}
-	_, before, ok := deployBeforeLocked(f, ref, rec)
+	_, before, ok := deployBeforeLocked(f, ref, *rec)
 	if !ok || before.Deploy.Version.Name == nil {
 		return false
 	}
@@ -486,11 +486,11 @@ func rollbackLocked(f *deploysFile, ref string, rec deployRecord) bool {
 // title, its state (replaced for a succeeded deploy a newer one replaced), rollback as a label,
 // share:<per cent> as a label when it is live with less than all the traffic, its start, and the
 // deploy itself, for the Work pages' Deployed and Live in rows (#5243).
-func deployResolvedLocked(f *deploysFile, ref string, rec deployRecord) wire.LineageResolved {
+func deployResolvedLocked(f *deploysFile, ref string, rec *deployRecord) wire.LineageResolved {
 	what := ""
 	if v := rec.Deploy.Version; v.Name != nil {
 		what = *v.Name
-	} else if sha := deploySHA(rec.Deploy); sha != "" {
+	} else if sha := deploySHA(&rec.Deploy); sha != "" {
 		what = sha[:min(len(sha), 7)]
 	}
 	var where []string
@@ -544,17 +544,17 @@ func (d *Daemon) deployGraph(g wire.LineageGraph) wire.LineageGraph {
 		if g.Resolved == nil {
 			g.Resolved = map[string]wire.LineageResolved{}
 		}
-		g.Resolved[n.Ref] = deployResolvedLocked(f, n.Ref, rec)
+		g.Resolved[n.Ref] = deployResolvedLocked(f, n.Ref, &rec)
 		prev, before, ok := deployBeforeLocked(f, n.Ref, rec)
 		r, err := wire.ParseRef(n.Ref)
-		base, head := deploySHA(before.Deploy), deploySHA(rec.Deploy)
+		base, head := deploySHA(&before.Deploy), deploySHA(&rec.Deploy)
 		if !ok || err != nil || base == "" || head == "" || base == head {
 			continue
 		}
 		repo := forgeRepo{r.Provider, r.Topic}
 		e, cached := d.brings[n.Ref]
 		if cached && e.prev == prev && e.ok {
-			deployGraphAddBrings(&g, in, n, repo, e, deployTime(rec))
+			deployGraphAddBrings(&g, in, n, repo, &e, deployTime(rec))
 		}
 		if cached && e.prev == prev && now.Sub(e.at) < resolveRecheck {
 			continue
@@ -606,7 +606,7 @@ func deployGraphAddLiveAndNextLocked(f *deploysFile, g *wire.LineageGraph, in ma
 
 // deployGraphAddBrings adds to g the PRs that the cached entry e says the deploy n brings,
 // at most mostBroughtShown of them, as brings links at the time at.
-func deployGraphAddBrings(g *wire.LineageGraph, in map[wire.LineageNode]bool, n wire.LineageNode, repo forgeRepo, e bringsEntry, at time.Time) {
+func deployGraphAddBrings(g *wire.LineageGraph, in map[wire.LineageNode]bool, n wire.LineageNode, repo forgeRepo, e *bringsEntry, at time.Time) {
 	date := wire.DateOf(at)
 	shown := e.prs[:min(len(e.prs), mostBroughtShown)]
 	if len(shown) < len(e.prs) {
@@ -767,7 +767,7 @@ func targetLabels(dep wire.Deploy) string {
 
 // deployVersionKey is what tells two versions apart: the name, else the commit, else the
 // artifacts' ids.
-func deployVersionKey(dep wire.Deploy) string {
+func deployVersionKey(dep *wire.Deploy) string {
 	if v := dep.Version.Name; v != nil && *v != "" {
 		return "name:" + *v
 	}
@@ -813,7 +813,7 @@ func liveOfTargetLocked(f *deploysFile, refs []string) []liveVersion {
 		if o.Deploy.State != wire.DeployStateSucceeded {
 			continue
 		}
-		v := deployVersionKey(o.Deploy)
+		v := deployVersionKey(&o.Deploy)
 		if i, ok := at[v]; ok {
 			live[i].since = deployTime(o)
 			continue

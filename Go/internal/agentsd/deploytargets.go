@@ -146,7 +146,7 @@ func targetNowLocked(f *deploysFile, env string, refs []string) wire.DeployTarge
 // its release's lineage ref when a v* tag names its version.
 func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.DeployOnTarget {
 	dep := rec.Deploy
-	if rollbackLocked(f, ref, rec) {
+	if rollbackLocked(f, ref, &rec) {
 		dep.Rollback = new(true)
 	}
 	on := wire.DeployOnTarget{Deploy: dep}

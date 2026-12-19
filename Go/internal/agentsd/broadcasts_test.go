@@ -131,7 +131,7 @@ func TestLabelledWorkflowSendsAtTheNextTurn(t *testing.T) {
 
 	// A second start while it is active changes nothing, and says so.
 	mustUnmarshal(t, c.call(t, 5, "workflows/run", map[string]any{"folder": url, "workflowID": "stop"}), &s)
-	if s.LastOutcome == nil || s.LastOutcome.Refused == nil || !strings.Contains(refusalWords(s.LastOutcome.Refused.Value), "still active") {
+	if s.LastOutcome == nil || s.LastOutcome.Refused == nil || !strings.Contains(refusalWords(&s.LastOutcome.Refused.Value), "still active") {
 		t.Fatalf("%+v", s.LastOutcome)
 	}
 }

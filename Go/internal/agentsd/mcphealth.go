@@ -71,7 +71,7 @@ type mcpDue struct {
 }
 
 // mcpLevels is a row's five levels from what its check found; Tested is known for ours.
-func mcpLevels(h *wire.MCPServerHealth, e mcpEntry, kept *mcpHealthResult) {
+func mcpLevels(h *wire.MCPServerHealth, e *mcpEntry, kept *mcpHealthResult) {
 	ours, made := mcpcatalog.Ours{}, false
 	if e.server.Stdio != nil {
 		ours, made = mcpcatalog.OursByCommand(e.server.Stdio.Command)
@@ -324,7 +324,7 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 	h := wire.MCPServerHealth{Name: e.name, Folder: folder, Transport: e.kind, Hosted: e.hosted, Check: wire.MCPCheckStateUnchecked}
 	id := healthID(folder, e.name)
 	h.Budgets = d.budgets[id]
-	mcpLevels(&h, e, nil)
+	mcpLevels(&h, &e, nil)
 	filled, gone := filledServer(e.server, secrets)
 	switch {
 	case e.hosted:
@@ -356,7 +356,7 @@ func (d *Daemon) mcpHealthHostedLocked(h *wire.MCPServerHealth, e mcpEntry, id, 
 	digest := serverDigest(filled)
 	kept, ok := d.results[id]
 	if ok && kept.digest == digest {
-		mcpLevels(h, e, &kept)
+		mcpLevels(h, &e, &kept)
 	} else {
 		ok = false
 	}
@@ -380,7 +380,7 @@ func (d *Daemon) mcpHealthCheckedLocked(h *wire.MCPServerHealth, e mcpEntry, id,
 			n := int64(len(kept.tools))
 			h.Tools = &n
 		}
-		mcpLevels(h, e, &kept)
+		mcpLevels(h, &e, &kept)
 	} else {
 		ok = false
 	}

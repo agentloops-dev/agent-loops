@@ -475,7 +475,7 @@ func (d *Daemon) refreshCostLinksLocked() {
 		started := c.StartedAt
 		seen := map[string]bool{}
 		for _, l := range d.lineage().Links(c.Node).Links {
-			if startsWork(c.Node, l) && (started == nil || l.At < *started) {
+			if startsWork(c.Node, &l) && (started == nil || l.At < *started) {
 				at := l.At
 				started = &at
 			}
@@ -514,7 +514,7 @@ func (d *Daemon) refreshCostLinksLocked() {
 
 // startsWork says l starts work on n (#3562): a session's works-on, opens or started link to
 // it, or a PR's fixes link to an issue.
-func startsWork(n wire.LineageNode, l wire.LineageLink) bool {
+func startsWork(n wire.LineageNode, l *wire.LineageLink) bool {
 	if l.To != n {
 		return false
 	}

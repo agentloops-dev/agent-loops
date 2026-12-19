@@ -517,7 +517,7 @@ func (d *Daemon) readViewCatalog(ctx context.Context, s viewServer, refresh bool
 	}()
 
 	var c viewCatalog
-	err := withViewSession(ctx, s, func(m *viewSession) error {
+	err := withViewSession(ctx, &s, func(m *viewSession) error {
 		tools, err := m.list("tools/list", "tools")
 		if err != nil {
 			return err
@@ -566,7 +566,7 @@ type viewSession struct {
 }
 
 // withViewSession connects to s, initializes, runs body, and ends the session.
-func withViewSession(ctx context.Context, s viewServer, body func(*viewSession) error) error {
+func withViewSession(ctx context.Context, s *viewServer, body func(*viewSession) error) error {
 	ctx, cancel := context.WithTimeout(ctx, viewTimeout)
 	defer cancel()
 	m := &viewSession{ctx: ctx, next: 1}

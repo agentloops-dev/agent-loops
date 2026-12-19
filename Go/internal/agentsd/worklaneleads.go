@@ -164,7 +164,7 @@ func (d *Daemon) lookupLeads(scope admissionScope, targets []leadtargets.Target)
 	for i := range answer.Leads {
 		lead := &answer.Leads[i]
 		if wanted[lead.Target] && lead.Live() {
-			leads[lead.Target] = workLeadOf(*lead)
+			leads[lead.Target] = workLeadOf(lead)
 		}
 	}
 	return leads, true

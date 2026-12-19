@@ -278,7 +278,7 @@ func (d *Daemon) cacheResolvedNode(n wire.LineageNode, r wire.LineageResolved, e
 	}
 	priority := had.priority
 	if err == nil {
-		priority = lookedUpPriority(had, r.Labels)
+		priority = lookedUpPriority(&had, r.Labels)
 	}
 	d.resolveCache[n] = resolvedEntry{resolved: r, ok: err == nil, at: nowFunc(), parent: had.parent, milestone: had.milestone, priority: priority}
 	d.resolveMu.Unlock()
@@ -290,7 +290,7 @@ func (d *Daemon) cacheResolvedNode(n wire.LineageNode, r wire.LineageResolved, e
 // lookedUpPriority is a node's priority after a lookup that read labels: its priority: label;
 // with none, what a forge list said when that was its forge's own field rather than a label the
 // node has lost since.
-func lookedUpPriority(had resolvedEntry, labels []string) string {
+func lookedUpPriority(had *resolvedEntry, labels []string) string {
 	if p := priorityOfLabels(labels); p != "" {
 		return p
 	}

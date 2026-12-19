@@ -122,7 +122,7 @@ func (it item) concise() wire.TranscriptEntry {
 		return *it.entry
 	}
 	call := it.calls[len(it.calls)-1]
-	said := describedAs(call)
+	said := describedAs(&call)
 	call.Content, call.Locations, call.RawInput, call.RawOutput, call.Raw = []wire.ToolCallContent{}, []wire.ToolCallLocation{}, nil, nil, nil
 	if s := said; s != "" {
 		call.RawInput, _ = json.Marshal(map[string]string{"description": s})
@@ -130,7 +130,7 @@ func (it item) concise() wire.TranscriptEntry {
 	return wire.TranscriptEntry{ID: it.runID, At: it.runAt, Kind: wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: call}}}
 }
 
-func describedAs(c wire.ToolCall) string {
+func describedAs(c *wire.ToolCall) string {
 	var in struct {
 		Description string `json:"description"`
 	}
@@ -300,7 +300,7 @@ func (b *displayBuilder) add(e wire.TranscriptEntry) {
 	if e.SubagentID != nil {
 		return
 	}
-	if joined := joinEntry(e, b.last); joined != nil {
+	if joined := joinEntry(&e, b.last); joined != nil {
 		b.last = joined
 		if len(b.drawn) > 0 {
 			b.drawn[len(b.drawn)-1] = item{entry: joined}
@@ -405,7 +405,7 @@ func (b *displayBuilder) addToolCall(e *wire.TranscriptEntry) {
 		b.run[existing] = mergeCall(call, b.run[existing])
 	case update && call.ToolCallID != nil && b.mergeIntoClosedRun(call, *call.ToolCallID):
 		return
-	case update && saysNothing(call):
+	case update && saysNothing(&call):
 		return
 	default:
 		b.run = append(b.run, call)
@@ -586,7 +586,7 @@ func (b *displayBuilder) items() []item {
 
 // joinEntry is TranscriptEntry.join: a chunk that continues the message or thought before
 // it, as one.
-func joinEntry(e wire.TranscriptEntry, previous *wire.TranscriptEntry) *wire.TranscriptEntry {
+func joinEntry(e *wire.TranscriptEntry, previous *wire.TranscriptEntry) *wire.TranscriptEntry {
 	if previous == nil {
 		return nil
 	}
@@ -669,7 +669,7 @@ func mergeCall(update, existing wire.ToolCall) wire.ToolCall {
 	return m
 }
 
-func saysNothing(c wire.ToolCall) bool {
+func saysNothing(c *wire.ToolCall) bool {
 	return (c.Title == "" || c.Title == "Tool call") && c.Name == nil && c.Kind == nil && c.Status == nil &&
 		len(c.Content) == 0 && len(c.Locations) == 0 && c.RawInput == nil && c.RawOutput == nil
 }

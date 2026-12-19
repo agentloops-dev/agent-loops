@@ -67,7 +67,7 @@ func (d *Daemon) workGoalStrip(project string) wire.WorkGoalStrip {
 	sessions := d.issueSessions()
 	for i := range goals {
 		goal := &goals[i]
-		summary := goalSummary(*goal, members[goal.Ref], blockers, graph.Resolved)
+		summary := goalSummary(goal, members[goal.Ref], blockers, graph.Resolved)
 		summary.Description, summary.Document, summary.DocRef = texts[goal.Ref].fields()
 		summary.Issues = withSessions(goalIssues(st, members[goal.Ref], blockers, graph.Resolved), sessions)
 		if summary.Unresolved == 0 {
@@ -104,7 +104,7 @@ func planningScope(ref string) string {
 	return scope
 }
 
-func goalSummary(goal lineage.Snapshot, issues []wire.LineageNode, blockers map[wire.LineageNode][]wire.LineageNode, resolved map[string]wire.LineageResolved) wire.WorkGoalSummary {
+func goalSummary(goal *lineage.Snapshot, issues []wire.LineageNode, blockers map[wire.LineageNode][]wire.LineageNode, resolved map[string]wire.LineageResolved) wire.WorkGoalSummary {
 	out := wire.WorkGoalSummary{Ref: goal.Ref, Title: goal.Title}
 	state := func(n wire.LineageNode) string {
 		if s := resolved[n.Ref].State; s != nil {
@@ -189,7 +189,7 @@ func goalIssues(st lineage.Store, issues []wire.LineageNode, blockers map[wire.L
 	out := make([]wire.WorkLaneIssue, 0, len(items))
 	for i := range items {
 		item := &items[i]
-		row := laneIssueOf(*item)
+		row := laneIssueOf(item)
 		row.Blockers = []wire.WorkLaneBlocker{}
 		if slices.ContainsFunc(blockers[item.Node], func(n wire.LineageNode) bool {
 			return deref(resolved[n.Ref].State) == lineage.SnapshotOpen
@@ -207,7 +207,7 @@ func goalReadyCount(issues []wire.WorkLaneIssue, blockers map[wire.LineageNode][
 ) *int64 {
 	var ready int64
 	for _, row := range issues {
-		if !canCountAsReady(row) {
+		if !canCountAsReady(&row) {
 			continue
 		}
 		node := wire.LineageNode{Kind: lineage.KindIssue, Ref: row.Ref}
@@ -241,7 +241,7 @@ func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
 		for i := range a.WorksOn {
 			ref := &a.WorksOn[i]
 			if ref.Ref.Key.ItemKind == "issue" {
-				add(refNode(ref.Ref).Ref)
+				add(refNode(&ref.Ref).Ref)
 			}
 		}
 		for _, n := range d.labelIssues(a) {
@@ -268,7 +268,7 @@ func withSessions(rows []wire.WorkLaneIssue, sessions map[string][]wire.WorkLane
 
 // laneIssueOf is a detail row of Goals or Lanes (#8027): the issue, its priority and whether it
 // is on hold, as forge/next read them.
-func laneIssueOf(item wire.ForgeItem) wire.WorkLaneIssue {
+func laneIssueOf(item *wire.ForgeItem) wire.WorkLaneIssue {
 	row := wire.WorkLaneIssue{Ref: item.Node.Ref, Title: item.Title, Priority: item.Priority}
 	if item.OnHold != nil && *item.OnHold {
 		row.OnHold = new(true)

@@ -325,7 +325,7 @@ func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) {
 		}
 	}
 	var hit *sessionTool
-	for _, c := range shapeCandidates(req.ToolCall, servers) {
+	for _, c := range shapeCandidates(&req.ToolCall, servers) {
 		for i := range tools {
 			if tools[i].server == c.server && tools[i].tool == c.tool {
 				hit = &tools[i]

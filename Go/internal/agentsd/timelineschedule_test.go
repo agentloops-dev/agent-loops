@@ -40,7 +40,7 @@ func (s schedEpic) epic() timelineEpic {
 		}
 	}
 	e := timelineEpic{wire: wire.WorkTimelineEpic{Item: item, Children: []wire.WorkTimelineChild{}}, blockedBy: s.blockers, more: s.more}
-	e.held = onHold(item)
+	e.held = onHold(&item)
 	kids := s.children
 	if kids == 0 {
 		kids = 1

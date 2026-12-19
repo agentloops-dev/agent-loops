@@ -546,7 +546,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 	var waiting, ready []wire.FolderMCPServer
 	for _, e := range entries {
 		digest := entryDigest(e.raw)
-		row := wire.FolderMCPServer{Name: e.name, Summary: mcpSummary(e), EntryDigest: digest,
+		row := wire.FolderMCPServer{Name: e.name, Summary: mcpSummary(&e), EntryDigest: digest,
 			Approval: wire.MCPApprovalState{Approved: &struct{}{}}, MissingSecrets: []string{}, SecretNames: []string{}}
 		if folder {
 			stored, had := approved[mcpApprovalKey(*dest.Folder, e.name)]
@@ -566,7 +566,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 			row.Managed = &wire.ManagedMCPServer{Name: e.name, RegistryName: record.RegistryName, Version: record.Version,
 				Run: wire.MCPRunKind(record.Run), AddedAt: wire.DateOf(record.AddedAt), Destination: dest, ByHand: &byHand}
 		}
-		fillMCPRowSecrets(&row, e, secrets)
+		fillMCPRowSecrets(&row, &e, secrets)
 		row.Views = viewsWord(views, scope, e.name)
 		if row.Approval.Waiting != nil {
 			waiting = append(waiting, row)
@@ -581,7 +581,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 
 // fillMCPRowSecrets adds to row the names of the secrets that e uses, once each, and those
 // of them that secrets does not hold as missing.
-func fillMCPRowSecrets(row *wire.FolderMCPServer, e mcpEntry, secrets map[string]string) {
+func fillMCPRowSecrets(row *wire.FolderMCPServer, e *mcpEntry, secrets map[string]string) {
 	seen := map[string]bool{}
 	for _, n := range mcpSecretNames(e) {
 		if seen[n] {
@@ -596,7 +596,7 @@ func fillMCPRowSecrets(row *wire.FolderMCPServer, e mcpEntry, secrets map[string
 }
 
 // mcpSummary is the command line or URL, with ${NAME} still visible.
-func mcpSummary(e mcpEntry) string {
+func mcpSummary(e *mcpEntry) string {
 	switch {
 	case e.server.Stdio != nil:
 		return strings.Join(append([]string{e.server.Stdio.Command}, e.server.Stdio.Args...), " ")
@@ -611,7 +611,7 @@ func mcpSummary(e mcpEntry) string {
 var secretRefName = regexp.MustCompile(`\$\{([^}]*)\}`)
 
 // mcpSecretNames is every ${NAME} the entry names, in the order they come.
-func mcpSecretNames(e mcpEntry) []string {
+func mcpSecretNames(e *mcpEntry) []string {
 	var texts []string
 	switch {
 	case e.server.Stdio != nil:
@@ -833,7 +833,7 @@ func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool 
 			if path == filepath.Clean(dropping) && e.name == name {
 				continue
 			}
-			for _, n := range mcpSecretNames(e) {
+			for _, n := range mcpSecretNames(&e) {
 				if n == secret {
 					return true
 				}

@@ -122,7 +122,7 @@ func agedAllowance(s wire.AllowanceState, at time.Time) (wire.AllowanceState, bo
 	if s.Reading != nil && old(s.Reading.At) {
 		s.Reading = nil
 	}
-	if s.LastRateLimit != nil && old(allowanceRateLimitAt(s)) {
+	if s.LastRateLimit != nil && old(allowanceRateLimitAt(&s)) {
 		s.LastRateLimit = nil
 	}
 	return s, true
@@ -130,7 +130,7 @@ func agedAllowance(s wire.AllowanceState, at time.Time) (wire.AllowanceState, bo
 
 // allowanceRateLimitAt is the last time that a rate limit could have been said: it has no time
 // of its own, so when it resets, or else when the record changed.
-func allowanceRateLimitAt(s wire.AllowanceState) wire.Date {
+func allowanceRateLimitAt(s *wire.AllowanceState) wire.Date {
 	if s.LastRateLimit.ResetsAt != nil {
 		return max(*s.LastRateLimit.ResetsAt, s.ChangedAt)
 	}
@@ -141,9 +141,9 @@ func allowanceRateLimitAt(s wire.AllowanceState) wire.Date {
 func (d *Daemon) boundAllowancesLocked(at time.Time) {
 	for key, s := range d.allowances { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		s, ok := agedAllowance(s, at)
-		if ok && allowanceBytes(storedAllowance{s, d.allowLow[key]}) > allowanceMostBytes {
+		if ok && allowanceBytes(&storedAllowance{s, d.allowLow[key]}) > allowanceMostBytes {
 			s.LastRateLimit, s.Reading, s.Weeks, s.RateLimitStreak = nil, nil, nil, []wire.Date{}
-			ok = allowanceBytes(storedAllowance{s, d.allowLow[key]}) <= allowanceMostBytes
+			ok = allowanceBytes(&storedAllowance{s, d.allowLow[key]}) <= allowanceMostBytes
 		}
 		if !ok {
 			d.deleteAllowanceLocked(key)
@@ -164,8 +164,8 @@ func (d *Daemon) deleteAllowanceLocked(key string) {
 	delete(d.allowLow, key)
 }
 
-func allowanceBytes(s storedAllowance) int {
-	b, err := diskjson.Marshal(s)
+func allowanceBytes(s *storedAllowance) int {
+	b, err := diskjson.Marshal(*s)
 	if err != nil {
 		return allowanceMostBytes + 1
 	}
@@ -414,7 +414,7 @@ func (d *Daemon) raiseAllowanceBack(key, how string) {
 		Details: details})
 }
 
-func isOutState(s wire.AllowanceState) bool { return s.Status.Out != nil }
+func isOutState(s *wire.AllowanceState) bool { return s.Status.Out != nil }
 
 // markAvailable is runtimes/markAvailable: the person says it works again.
 func (d *Daemon) markAvailable(key string) wire.RuntimeAllowances {

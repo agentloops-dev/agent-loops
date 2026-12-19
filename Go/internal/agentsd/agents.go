@@ -338,7 +338,7 @@ func (d *Daemon) sendNow(ctx context.Context, r wire.UnqueueRequest) error {
 	}
 	// Off the queue before the wait, so the turn ending in it does not send them twice.
 	d.change(a.ID, func(a *wire.Agent) { a.QueuedPrompts = unqueued(a.QueuedPrompts, queued.ID) })
-	bs := blocks(*queued)
+	bs := blocks(queued)
 	outgoing := bs
 	if queued.Preface != nil {
 		outgoing = append([]wire.ContentBlock{textBlock(*queued.Preface)}, bs...)

@@ -326,7 +326,7 @@ func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body
 	d.saveRequestLocked(r)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	if opened {
 		d.raiseRequestEvent("request.opened", c, nil, nil)
 	}
@@ -455,7 +455,7 @@ func (d *Daemon) answerForgeChecklist(ctx context.Context, gh forgeGitHub, rec w
 			rec = copyRequest(r)
 		}
 		d.requests.mu.Unlock()
-		tellRequestChanged(d, rec)
+		tellRequestChanged(d, &rec)
 		return "", &wire.RequestUpdate{Request: rec}, nil
 	}
 	if err := gh.SetLabels(ctx, f.Repo, number, nil, []string{f.Label}); err != nil {
@@ -532,7 +532,7 @@ func (d *Daemon) addForgeRequestWaiter(item, number string, agent wire.UUID) {
 }
 
 // forgeRequestDetails are a forge request's event details: pr or issue, and url.
-func forgeRequestDetails(r wire.Request, details map[string]string) {
+func forgeRequestDetails(r *wire.Request, details map[string]string) {
 	if r.Forge == nil {
 		return
 	}

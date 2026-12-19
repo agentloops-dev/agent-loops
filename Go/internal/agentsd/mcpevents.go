@@ -385,7 +385,7 @@ func (d *Daemon) workflowsHearingServers() []hearingWorkflow {
 	for folder, files := range d.workflowFiles {
 		for id, f := range files {
 			w := f.wf
-			if !d.listedHere(w) || w.Problem != nil || isArchived(w) || isOff(w) {
+			if !d.listedHere(w) || w.Problem != nil || isArchived(&w) || isOff(&w) {
 				continue
 			}
 			var ts []mcpTrigger
@@ -839,7 +839,7 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 			return mcpServerVerdict{line: &l}
 		}
 	}
-	id := addMCPWorkflowSubscription(wanted, w, t, name, f.server, def)
+	id := addMCPWorkflowSubscription(wanted, w, t, name, &f.server, def)
 	return mcpServerVerdict{line: &mcpLine{event: t.event, server: &server, subscription: id}}
 }
 
@@ -879,7 +879,7 @@ func findMCPEventDef(events []mcpEventDef, event string) (*mcpEventDef, []string
 // addMCPWorkflowSubscription adds the workflow w to the subscription of trigger t on the
 // server name, or adds a new one to wanted, and gives its id.
 func addMCPWorkflowSubscription(wanted map[string]*mcpSubscription, w hearingWorkflow, t mcpTrigger, name string,
-	src eventServer, def *mcpEventDef) string {
+	src *eventServer, def *mcpEventDef) string {
 	key := t.subscriptionKey(name)
 	id := mcpRecordKey(w.folder, key)
 	if s := wanted[id]; s != nil {
@@ -889,7 +889,7 @@ func addMCPWorkflowSubscription(wanted map[string]*mcpSubscription, w hearingWor
 		}
 	} else {
 		wanted[id] = &mcpSubscription{id: id, key: key, folder: w.folder, server: name, event: t.event,
-			arguments: t.arguments, workflows: []string{w.id}, pool: src.pool(), source: src}
+			arguments: t.arguments, workflows: []string{w.id}, pool: src.pool(), source: *src}
 	}
 	wanted[id].fingerprint = def.wireText() + "\n" + src.entry
 	return id
@@ -1872,7 +1872,7 @@ func (d *Daemon) mcpTriggerStatuses(folder, id string) []wire.MCPTriggerStatus {
 // serverEventPrompt is a server's event (#383, research R7): its details as for any event,
 // then its data in a fence, marked as the server's and not the person's, and not
 // instructions.
-func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
+func serverEventPrompt(w *wire.Workflow, e *wire.Event, server string) string {
 	var keys []string
 	for k := range e.Details {
 		if k != "payload" && k != "payload_cut" {

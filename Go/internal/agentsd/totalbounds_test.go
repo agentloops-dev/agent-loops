@@ -203,7 +203,7 @@ func TestUnsentLineagePastItsBoundsIsAWholeSend(t *testing.T) {
 		Rel: "fixes", Source: "agent", At: wire.DateOf(now)}
 	saved := func(l wire.LineageLink) lineageSyncFile {
 		d.syncMu.Lock()
-		d.syncFile = &lineageSyncFile{Kept: true, Refs: ledgerRefsFull, Links: map[string]wire.LineageLink{lineageSyncKey(l): l}}
+		d.syncFile = &lineageSyncFile{Kept: true, Refs: ledgerRefsFull, Links: map[string]wire.LineageLink{lineageSyncKey(&l): l}}
 		d.syncMu.Unlock()
 		d.saveLineageSync()
 		var f lineageSyncFile
@@ -252,7 +252,7 @@ func TestTheBuildTimingsStateIsBounded(t *testing.T) {
 		t.Errorf("%d changes", len(named.Slowed))
 	}
 	c := citimings.Change{Workflow: strings.Repeat("w", 4<<10), Job: "j"}
-	if k := ciSlowedKey(c); len(k) != 64 || !ciSlowedHas(map[string]ciSlowedSent{k: {}}, c) {
+	if k := ciSlowedKey(&c); len(k) != 64 || !ciSlowedHas(map[string]ciSlowedSent{k: {}}, &c) {
 		t.Errorf("the key of a long name is %d bytes", len(k))
 	}
 }

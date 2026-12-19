@@ -341,38 +341,38 @@ func parseWorkflow(text, id, folder string) wire.Workflow {
 		Settings: wire.WorkflowSettings{Options: map[string]string{}, Labels: []string{}}}
 	front, body, why := workflowFrontMatter(text)
 	if why != "" {
-		return workflowBroken(w, front, why)
+		return workflowBroken(&w, front, why)
 	}
 	m, err := yamlnode.MappingFrom(front)
 	if err != nil {
-		return workflowBroken(w, front, failureMessage(err, "The metadata could not be read"))
+		return workflowBroken(&w, front, failureMessage(err, "The metadata could not be read"))
 	}
 	if on, ok := m["on"]; ok {
 		ts, err := parseTriggers(on)
 		if err != nil {
-			return workflowBroken(w, front, failureMessage(err, "The triggers could not be read"))
+			return workflowBroken(&w, front, failureMessage(err, "The triggers could not be read"))
 		}
 		w.Triggers = ts
 	}
 	workflowApplyMode(&w, m)
 	if why := workflowApplyLabelled(&w, m); why != "" {
-		return workflowBroken(w, front, why)
+		return workflowBroken(&w, front, why)
 	}
 	if why := workflowApplyTiming(&w, m); why != "" {
-		return workflowBroken(w, front, why)
+		return workflowBroken(&w, front, why)
 	}
 	if why := workflowApplyFlags(&w, m); why != "" {
-		return workflowBroken(w, front, why)
+		return workflowBroken(&w, front, why)
 	}
 	if why := workflowApplyPlacement(&w, m); why != "" {
-		return workflowBroken(w, front, why)
+		return workflowBroken(&w, front, why)
 	}
 	s, err := workflowSettings(m)
 	if err == nil && s.RuntimeID == nil {
-		err = autoWords(s) // a file with no `runtime:` runs on Auto (#2873)
+		err = autoWords(&s) // a file with no `runtime:` runs on Auto (#2873)
 	}
 	if err != nil {
-		return workflowBroken(w, front, failureMessage(err, "The settings could not be read"))
+		return workflowBroken(&w, front, failureMessage(err, "The settings could not be read"))
 	}
 	w.Settings = s
 	workflowCollectUnknownFields(&w, m)
@@ -411,8 +411,8 @@ func workflowFrontMatter(text string) (front []string, body, why string) {
 
 // workflowBroken is the workflow w with an unreadable problem. It keeps what it can still
 // read from the front lines.
-func workflowBroken(w wire.Workflow, front []string, why string) wire.Workflow {
-	b := w
+func workflowBroken(w *wire.Workflow, front []string, why string) wire.Workflow {
+	b := *w
 	b.Problem = &wire.WorkflowProblem{Unreadable: &wire.WorkflowProblemUnreadable{Value: why}}
 	if front != nil {
 		if m, err := yamlnode.MappingFrom(front); err == nil {
@@ -969,7 +969,7 @@ func triggerSupported(t wire.WorkflowTrigger) bool {
 
 // autoWords is why settings with no `runtime:` cannot run on Auto, or nil: the file's
 // page says so when it is read, rather than a run saying it when it starts (#2873).
-func autoWords(s wire.WorkflowSettings) error {
+func autoWords(s *wire.WorkflowSettings) error {
 	model := ""
 	if s.Model != nil {
 		model = *s.Model

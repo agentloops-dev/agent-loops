@@ -255,14 +255,14 @@ func TestAutopilotPauseResume(t *testing.T) {
 func TestAutopilotLaneRequest(t *testing.T) {
 	t.Parallel()
 	issue := wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:o/r#7"}, Title: "Fix it"}
-	r := autopilotLaneRequest("/x", issue, &wire.ForgeStart{Prompt: "Work on this."})
+	r := autopilotLaneRequest("/x", &issue, &wire.ForgeStart{Prompt: "Work on this."})
 	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Prompt != "Work on this." || r.Persona == nil || *r.Persona != "software-engineer" {
 		t.Fatalf("%+v", r)
 	}
 	if len(r.Labels) != 2 || r.Labels[0] != "#7" || r.Labels[1] != "lane" {
 		t.Fatalf("%q", r.Labels)
 	}
-	if r = autopilotLaneRequest("/x", issue, nil); r.Prompt != "#7: Fix it" {
+	if r = autopilotLaneRequest("/x", &issue, nil); r.Prompt != "#7: Fix it" {
 		t.Fatalf("%q", r.Prompt)
 	}
 }
@@ -352,7 +352,7 @@ func TestAutopilotStalledAndCapped(t *testing.T) {
 		"waiting on user": {mk(wire.AgentStateWaitingOnUser, nil, 6000), false},
 		"running":         {mk(wire.AgentStateRunning, nil, 6000), false},
 	} {
-		if got := autopilotStalled(c.a, at); got != c.want {
+		if got := autopilotStalled(&c.a, at); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}

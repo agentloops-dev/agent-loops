@@ -12,7 +12,7 @@ import (
 )
 
 // forgeWorkRefs uses the forge item and its address to establish the scope at start.
-func forgeWorkRefs(item wire.ForgeItem) []wire.SessionRefInput {
+func forgeWorkRefs(item *wire.ForgeItem) []wire.SessionRefInput {
 	ref, ok := lineage.RefOf(item.Node)
 	if !ok || (item.Node.Kind != lineage.KindIssue && item.Node.Kind != lineage.KindPR) {
 		return nil
@@ -75,12 +75,12 @@ func (d *Daemon) eventWorkRefs(e wire.Event) []wire.SessionRefInput {
 	if !ok {
 		return nil
 	}
-	return forgeWorkRefs(wire.ForgeItem{Node: repo.issue(n), URL: &raw})
+	return forgeWorkRefs(&wire.ForgeItem{Node: repo.issue(n), URL: &raw})
 }
 
 // eventPRRefs uses the same verified PR coordinates as Lineage's event reader.
 func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
-	raw := eventPRURL(e)
+	raw := eventPRURL(&e)
 	if raw == "" {
 		return nil
 	}
@@ -88,7 +88,7 @@ func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
 	if !ok {
 		return nil
 	}
-	return forgeWorkRefs(wire.ForgeItem{Node: repo.pr(n), URL: &raw})
+	return forgeWorkRefs(&wire.ForgeItem{Node: repo.pr(n), URL: &raw})
 }
 
 // epicLeads uses Lineage's reverse lookup for candidates. A typed assignment is
@@ -96,8 +96,8 @@ func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
 func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent {
 	st := d.lineage()
 	nodes := []wire.LineageNode{st.Canon(epic.Node)}
-	for _, ref := range forgeWorkRefs(epic) {
-		node := st.Canon(refNode(ref))
+	for _, ref := range forgeWorkRefs(&epic) {
+		node := st.Canon(refNode(&ref))
 		if !slices.Contains(nodes, node) {
 			nodes = append(nodes, node)
 		}
@@ -177,14 +177,14 @@ func workRefForgeNode(node wire.LineageNode) (wire.LineageNode, bool) {
 	return node, false
 }
 
-func forgeItemMatchesRef(item wire.ForgeItem, node wire.LineageNode) bool {
-	return slices.ContainsFunc(forgeWorkRefs(item), func(ref wire.SessionRefInput) bool { return refNode(ref) == node })
+func forgeItemMatchesRef(item *wire.ForgeItem, node wire.LineageNode) bool {
+	return slices.ContainsFunc(forgeWorkRefs(item), func(ref wire.SessionRefInput) bool { return refNode(&ref) == node })
 }
 
 func (d *Daemon) hasWorkRef(a *wire.Agent, node wire.LineageNode) bool {
 	st := d.lineage()
 	return slices.ContainsFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool {
-		return st.Canon(refNode(ref.Ref)) == node
+		return st.Canon(refNode(&ref.Ref)) == node
 	})
 }
 

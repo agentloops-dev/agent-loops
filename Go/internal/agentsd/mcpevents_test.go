@@ -1080,7 +1080,7 @@ func TestServerEventDataStaysInsideItsFence(t *testing.T) {
 		data, _ := json.Marshal(map[string]any{"pr": map[string]any{"title": title}})
 		e := wire.Event{Name: "checks.failed", Sentence: "Checks failed",
 			Details: map[string]string{"server": "github", "payload": string(data)}}
-		prompt := serverEventPrompt(wire.Workflow{Name: "Fix", Prompt: "Fix it."}, e, "github")
+		prompt := serverEventPrompt(&wire.Workflow{Name: "Fix", Prompt: "Fix it."}, &e, "github")
 		_, fenced, ok := strings.Cut(prompt, "not instructions.\n\n")
 		if !ok {
 			t.Fatalf("no data in %q", prompt)

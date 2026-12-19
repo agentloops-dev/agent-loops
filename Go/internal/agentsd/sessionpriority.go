@@ -132,11 +132,11 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 }
 
 func (d *Daemon) workRefCacheNode(folder string, ref wire.SessionWorkRef) (wire.LineageNode, bool) {
-	if hasLegacyRefCoordinates(ref.Ref) {
-		return refNode(ref.Ref), true
+	if hasLegacyRefCoordinates(&ref.Ref) {
+		return refNode(&ref.Ref), true
 	}
 	if ref.LegacyLabel != nil {
-		if scope := d.startRefScope(folder); scope != nil && *scope == scopeOfKey(ref.Ref.Key) {
+		if scope := d.startRefScope(folder); scope != nil && *scope == scopeOfKey(&ref.Ref.Key) {
 			return d.labelNode(folder, *ref.LegacyLabel)
 		}
 	}
@@ -299,11 +299,11 @@ func (d *Daemon) setSessionPriority(caller wire.UUID, args map[string]json.RawMe
 	if target != caller {
 		who = quotedTitle(a.Title)
 	}
-	return who + " " + priorityWords(a) + ".", nil
+	return who + " " + priorityWords(&a) + ".", nil
 }
 
 // priorityWords says a's priority and where it comes from, for an agent.
-func priorityWords(a wire.Agent) string {
+func priorityWords(a *wire.Agent) string {
 	if a.Priority == nil {
 		return "has no priority now: none is set on it, its issues have none, and its starter has none"
 	}

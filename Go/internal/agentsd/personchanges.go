@@ -32,7 +32,7 @@ func personChange(use wire.SecretUse) bool {
 func changePlace(folder string) string { return filepath.Base(filepath.Clean(folder)) }
 
 // personChangeWaitWords is a call held on its request past the hold.
-func personChangeWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
+func personChangeWaitWords(r *wire.RequestSecretUse, id wire.UUID) string {
 	what, call := "turning on the workflow "+r.Name, "manage_workflows enable"
 	if r.Use == wire.SecretUseConnector {
 		what, call = "approving the connector "+r.Name, "manage_connectors approve"

@@ -249,7 +249,7 @@ type forgettingStore struct {
 func (s forgettingStore) Put(c connections.Connection) error {
 	defer s.d.forgetViewers()
 	if c.Provider == connections.GitHub {
-		s.d.keptEpics.use(timelineConn(c))
+		s.d.keptEpics.use(timelineConn(&c))
 	}
 	return s.Store.Put(c)
 }

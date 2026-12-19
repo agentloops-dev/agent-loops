@@ -80,7 +80,7 @@ func TestARuntimeAssessedFromTheRecord(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(d.assessmentsPath(), string(a.ID)+".json")); err != nil {
 		t.Fatal(err)
 	}
-	if note := assessNote(score); !strings.HasPrefix(note, "The app scored this assessment of claude (model ") &&
+	if note := assessNote(&score); !strings.HasPrefix(note, "The app scored this assessment of claude (model ") &&
 		!strings.HasPrefix(note, "The app scored this assessment of claude (on ") {
 		t.Fatal(note)
 	}

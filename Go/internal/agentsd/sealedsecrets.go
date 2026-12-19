@@ -417,12 +417,12 @@ func (d *Daemon) secretAsksHere(home, name string) bool {
 	mark, unread := d.userMarkLocked(), d.userMarkUnread
 	d.userScopeMu.Unlock()
 	s, held := sealedSecretsHere(home)[name]
-	return secretAsks(name, s, held, mark, unread)
+	return secretAsks(name, &s, held, &mark, unread)
 }
 
 // secretAsks is secretAsksHere for a record already read (held is whether there is one) and
 // the sync state.
-func secretAsks(name string, s sealedValue, held bool, mark userSettingsSyncState, unread bool) bool {
+func secretAsks(name string, s *sealedValue, held bool, mark *userSettingsSyncState, unread bool) bool {
 	if held && !s.NoAsk {
 		return true
 	}

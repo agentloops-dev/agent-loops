@@ -25,7 +25,7 @@ func (d *Daemon) registerAdmission() {
 		if err != nil {
 			return wire.ProjectAdmissionSummary{ReadAt: now()}, nil
 		}
-		return admissionSummary(answer), nil
+		return admissionSummary(&answer), nil
 	})
 	On(d, wire.CallFoldersConfigureProjectAdmission, func(_ context.Context, _ *Client, r wire.ProjectAdmissionConfigure) (wire.ProjectAdmissionSummary, error) {
 		folder := store.FolderPath(r.Folder)
@@ -40,7 +40,7 @@ func (d *Daemon) registerAdmission() {
 			}
 		}
 		answer, err := d.configureAdmission(folder, limits)
-		return admissionSummary(answer), err
+		return admissionSummary(&answer), err
 	})
 	On(d, wire.CallFoldersProjectPendingStarts, func(_ context.Context, _ *Client, r wire.ProjectPendingStartsRequest) (wire.ProjectPendingStarts, error) {
 		return d.projectPendingStarts(r)
@@ -63,7 +63,7 @@ func (d *Daemon) checkAdmissionFolder(folder string) error {
 	return noSuchFolder("The folder is not on this machine.")
 }
 
-func admissionSummary(a sessionadmission.Answer) wire.ProjectAdmissionSummary {
+func admissionSummary(a *sessionadmission.Answer) wire.ProjectAdmissionSummary {
 	return wire.ProjectAdmissionSummary{
 		Preparing: a.Preparing, Active: a.Active, Available: true, ReadAt: now(),
 		Working: int64(a.Working), Total: int64(a.Total),

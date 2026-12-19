@@ -399,9 +399,9 @@ func (d *Daemon) scoreAssessmentIfDue(id wire.UUID) {
 		score, err := d.assessment(id)
 		switch {
 		case err == nil:
-			d.record(id, runtimeNote(assessNote(score)))
+			d.record(id, runtimeNote(assessNote(&score)))
 		case score.AgentID != "":
-			d.record(id, runtimeNote(assessNote(score)+"\n\nThis score is not kept: "+err.Error()))
+			d.record(id, runtimeNote(assessNote(&score)+"\n\nThis score is not kept: "+err.Error()))
 		}
 	})
 }
@@ -502,7 +502,7 @@ func callPath(c appToolCall) string {
 }
 
 // assessNote is the note the daemon adds to the assessing agent's conversation.
-func assessNote(s wire.RuntimeAssessmentScore) string {
+func assessNote(s *wire.RuntimeAssessmentScore) string {
 	var about []string
 	if s.RuntimeVersion != nil {
 		about = append(about, *s.RuntimeVersion)

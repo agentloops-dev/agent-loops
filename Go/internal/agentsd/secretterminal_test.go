@@ -169,7 +169,7 @@ func TestATerminalsRequestHasItsBanner(t *testing.T) {
 	t.Parallel()
 
 	u := wire.RequestSecretUse{Name: "PLAIN_KEY", Use: wire.SecretUseTerminal, Place: "zsh"}
-	answers := secretUseAnswers(u)
+	answers := secretUseAnswers(&u)
 	ids := make([]string, 0, len(answers))
 	for _, a := range answers {
 		ids = append(ids, a.ID)
@@ -177,7 +177,7 @@ func TestATerminalsRequestHasItsBanner(t *testing.T) {
 	if strings.Join(ids, " ") != "once hour deny" {
 		t.Fatalf("the answers: %v", ids)
 	}
-	if w := secretUseWanted(u); !strings.Contains(w, "PLAIN_KEY") || !strings.Contains(w, terminalCaveat) {
+	if w := secretUseWanted(&u); !strings.Contains(w, "PLAIN_KEY") || !strings.Contains(w, terminalCaveat) {
 		t.Fatalf("the banner: %q", w)
 	}
 	if terminalCommandName("") != "a terminal" || terminalCommandName("/usr/bin/python3\n") != "python3" {

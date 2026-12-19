@@ -70,15 +70,15 @@ func (d *Daemon) said(id wire.UUID) []string {
 		if e.SubagentID != nil {
 			return
 		}
-		if joined := joinEntry(e, current); joined != nil {
+		if joined := joinEntry(&e, current); joined != nil {
 			current = joined
 			return
 		}
 		if current != nil {
-			kept = append(kept, findText(*current))
+			kept = append(kept, findText(current))
 		}
 		current, currentAt = nil, end
-		if findText(e) != "" {
+		if findText(&e) != "" {
 			c := e
 			current, currentAt = &c, start
 		}
@@ -91,7 +91,7 @@ func (d *Daemon) said(id wire.UUID) []string {
 	}
 	index = saidIndex{Offset: currentAt, Size: size, Messages: boundSaid(kept)}
 	if current != nil {
-		index.Tail = store.CutText(findText(*current), saidBytes)
+		index.Tail = store.CutText(findText(current), saidBytes)
 	}
 	if b, err := json.Marshal(index); err == nil {
 		// store-bounds: kind=cache; size=64KiB a session; age=90d; applied=on write (the tail is cut)

@@ -228,7 +228,7 @@ func (d *Daemon) currentMachineSetupResult(agent wire.UUID, name string) (string
 			return "", nil
 		}
 	}
-	for _, change := range setupChanges(nil, machineSeen{name: machine.Name, setup: machine.Setup}) {
+	for _, change := range setupChanges(nil, &machineSeen{name: machine.Name, setup: machine.Setup}) {
 		if change.name == machineSetupFailed {
 			return change.sentence + " Current state (machine.setup_failed): " + change.details["error"], nil
 		}
@@ -864,7 +864,7 @@ func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 	}
 	for i := range p.Workspaces {
 		w := &p.Workspaces[i]
-		lines = append(lines, workspacesNoteMachine(*w))
+		lines = append(lines, workspacesNoteMachine(w))
 	}
 	if p.CanMake && p.Options != nil {
 		if b, err := json.Marshal(p.Options); err == nil && string(b) != "null" {
@@ -876,7 +876,7 @@ func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 
 // workspacesNoteMachine is list_machines's line for one machine: its state, its host or why
 // it is no host, its cost, and its public addresses (#7466).
-func workspacesNoteMachine(w wire.AgentMachinesMachine) string {
+func workspacesNoteMachine(w *wire.AgentMachinesMachine) string {
 	host := " — not a host"
 	// A make that failed says why (#4706), not that it is no host.
 	if w.Reason != nil && *w.Reason != "" {

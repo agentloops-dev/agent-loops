@@ -176,7 +176,7 @@ func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bo
 		log.Printf("set-up: %v; a new copy replaces it", err)
 		had = userSetup{}
 	}
-	if pulled && had.Text == p.Text && setupApprovalID(had.Approval) == setupApprovalID(p.Approval) {
+	if pulled && had.Text == p.Text && setupApprovalID(&had.Approval) == setupApprovalID(&p.Approval) {
 		return nil
 	}
 	if d.userSetupRuns {

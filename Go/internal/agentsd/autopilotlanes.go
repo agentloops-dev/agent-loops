@@ -55,7 +55,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	why := ""
 	for _, r := range cands { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if r.Item.Parent == nil {
-			if !slicesAny(standing, func(q wire.ForgeStanding) bool { return standingMatches(q, r.Item) }) {
+			if !slicesAny(standing, func(q wire.ForgeStanding) bool { return standingMatches(&q, r.Item) }) {
 				top = &r
 				break
 			}
@@ -113,7 +113,7 @@ func (d *Daemon) autopilotStray(ctx context.Context, folder string, child wire.F
 		return "", false
 	}
 	epic, children, standing, err := d.forgePlanRead(ctx, "autopilot", *child.Parent)
-	if err != nil || standing != nil || epic.State != "open" || !hasLabel(epic, "epic") || d.leadOf(epic) != nil {
+	if err != nil || standing != nil || epic.State != "open" || !hasLabel(&epic, "epic") || d.leadOf(epic) != nil {
 		return "", false
 	}
 	if !strayOf(children, child.Node) {
@@ -166,7 +166,7 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 	var out []wire.ForgeStanding
 	for i := range page.Items {
 		e := &page.Items[i]
-		if !hasLabel(*e, "epic") {
+		if !hasLabel(e, "epic") {
 			continue
 		}
 		detail, err := d.forgeItem(ctx, e.Node.Kind, wire.ForgeItemRequest{Node: e.Node})
@@ -182,7 +182,7 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
 // prompt, the labels #<n> and lane, and the Software Engineer persona. It moves into its own worktree.
-func autopilotLaneRequest(folder string, issue wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
+func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
 	prompt, labels := issue.Title, []string{autopilotLaneLabel}
 	if _, n, ok := nodeOfRepo(issue.Node); ok {
 		prompt = "#" + strconv.Itoa(n) + ": " + issue.Title
@@ -203,7 +203,7 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 	if detail, err := d.forgeItem(ctx, issue.Node.Kind, wire.ForgeItemRequest{Node: issue.Node}); err == nil {
 		start = detail.Start
 	}
-	r := autopilotLaneRequest(folder, issue, start)
+	r := autopilotLaneRequest(folder, &issue, start)
 	os, err := laneOS(issue.Labels)
 	if err != nil {
 		return nil, "", err
@@ -226,7 +226,7 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 				return d.startLaneThere(machine, there, &r)
 			}
 		}
-	} else if machine, there, ok := d.autopilotMachineFor(folder, hasLabel(issue, "linux-ok"), r.RuntimeID); ok {
+	} else if machine, there, ok := d.autopilotMachineFor(folder, hasLabel(&issue, "linux-ok"), r.RuntimeID); ok {
 		id, _, err := d.startLaneThere(machine, there, &r)
 		if err == nil {
 			return id, machine, nil

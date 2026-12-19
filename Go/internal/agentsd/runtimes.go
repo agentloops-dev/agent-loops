@@ -325,7 +325,7 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 		d.overlay(&s)
 		if s.Availability.Available != nil {
 			s.SignIn = d.runtimeSignIn(r.ID)
-			if allowance, _ := d.credentialState(r.ID); isOutState(allowance) {
+			if allowance, _ := d.credentialState(r.ID); isOutState(&allowance) {
 				s.IsOut = new(true)
 			}
 		}

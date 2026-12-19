@@ -91,7 +91,7 @@ func tomlString(s string) string { return strconv.Quote(s) }
 func (d *Daemon) withOrgAccount(env []string, runtimeID string, account *wire.AccountProfile, agent wire.UUID) ([]string, error) {
 	routeID := accountRoute(account)
 	r, ok := d.heldOrgRoute(routeID)
-	if !ok || !routeServes(r, runtimeID) {
+	if !ok || !routeServes(&r, runtimeID) {
 		return nil, &Error{Code: wire.FailureOrgRouteRemoved,
 			Message: "Your organisation removed " + account.Name + ". Continue in New to move this session to another account."}
 	}
@@ -113,7 +113,7 @@ func (d *Daemon) withOrgAccount(env []string, runtimeID string, account *wire.Ac
 			return nil, err
 		}
 		set("CLAUDE_CONFIG_DIR="+folder, "NODE_EXTRA_CA_CERTS="+rl.caFile)
-		set(orgClaudeRouteVariables(r, base, pathBase, token)...)
+		set(orgClaudeRouteVariables(&r, base, pathBase, token)...)
 	case "codex":
 		folder, err := d.orgAccountFolder(runtimeID, r.ID)
 		if err != nil {
@@ -150,7 +150,7 @@ func (d *Daemon) withOrgAccount(env []string, runtimeID string, account *wire.Ac
 
 // orgClaudeRouteVariables are Claude's variables for the route's kind: the cloud that it
 // reaches through the relay, or the relay as Anthropic's address.
-func orgClaudeRouteVariables(r wire.DeliveredRoute, base, pathBase, token string) []string {
+func orgClaudeRouteVariables(r *wire.DeliveredRoute, base, pathBase, token string) []string {
 	st := wire.OrgRouteSettings{}
 	if r.Settings != nil {
 		st = *r.Settings

@@ -23,12 +23,12 @@ import (
 const budgetNoticePrefix = "budget:"
 
 // budgetNoticeKey is one crossing of a budget: its state in one period.
-func budgetNoticeKey(n wire.BudgetNotice) string {
+func budgetNoticeKey(n *wire.BudgetNotice) string {
 	return string(n.State) + "@" + n.Until.Time().UTC().Format(time.RFC3339)
 }
 
 // budgetNoticeTitle is a budget notice's title, under "Budget".
-func budgetNoticeTitle(n wire.BudgetNotice) string {
+func budgetNoticeTitle(n *wire.BudgetNotice) string {
 	if n.Stopped != nil && *n.Stopped {
 		return "Budget reached: new turns stopped"
 	}
@@ -56,7 +56,7 @@ func (d *Daemon) budgetNotices(at time.Time) []wire.BudgetNotice {
 
 // budgetCoversHere says the person works here on what a budget covers: every turn, their turns
 // in no project, or a project that a folder on this machine is in.
-func budgetCoversHere(n wire.BudgetNotice, projects func() []string) bool {
+func budgetCoversHere(n *wire.BudgetNotice, projects func() []string) bool {
 	if n.All != nil && *n.All || n.NoProject != nil && *n.NoProject {
 		return true
 	}
@@ -99,12 +99,12 @@ func (d *Daemon) noteBudgetNotices() {
 	posted := d.eventStateNow.BudgetNotices
 	for i := range told {
 		n := &told[i]
-		key := budgetNoticeKey(*n)
+		key := budgetNoticeKey(n)
 		if posted[n.Budget] == key {
 			current[n.Budget] = key
 			continue
 		}
-		if !budgetCoversHere(*n, here) {
+		if !budgetCoversHere(n, here) {
 			continue
 		}
 		current[n.Budget] = key
@@ -133,12 +133,12 @@ func (d *Daemon) noteBudgetNotices() {
 	d.notices = kept
 	for i := range post {
 		n := &post[i]
-		id := budgetNoticePrefix + n.Budget + "#" + budgetNoticeKey(*n)
+		id := budgetNoticePrefix + n.Budget + "#" + budgetNoticeKey(n)
 		// A crossing to the next state takes the place of the budget's notice before it.
 		d.notices = slices.DeleteFunc(d.notices, func(p postedNotice) bool {
 			return strings.HasPrefix(p.id, budgetNoticePrefix+n.Budget+"#")
 		})
-		d.notices = append(d.notices, postedNotice{id: id, budget: budgetNoticeTitle(*n), h3: n.Words, raised: wire.DateOf(at)})
+		d.notices = append(d.notices, postedNotice{id: id, budget: budgetNoticeTitle(n), h3: n.Words, raised: wire.DateOf(at)})
 	}
 	d.attentionMu.Unlock()
 	if gone || len(post) > 0 {

@@ -23,7 +23,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
 	fr := fireRequest{folder: "/project", id: "nightly", dueAt: &due}
 	w := parseWorkflow("---\nname: Checks\non:\n  - schedule:\n      at: \":00\"\n---\nCheck.\n", fr.id, fr.folder)
-	leaseDue := nextSchedule(w, due)
+	leaseDue := nextSchedule(&w, due)
 	if leaseDue == nil {
 		t.Fatal("no next occurrence")
 	}

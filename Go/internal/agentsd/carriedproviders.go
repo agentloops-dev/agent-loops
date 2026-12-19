@@ -173,7 +173,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		cancel()
 		if err != nil {
 			out := redacted(providers.NewRedaction(c.store.Values(provider)), carriedFailure(err))
-			logCarried(request, out)
+			logCarried(&request, out)
 			return out
 		}
 		if refreshed {
@@ -193,7 +193,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		out.Code = &code
 	}
 	out = redacted(providers.NewRedaction(values), out)
-	logCarried(request, out)
+	logCarried(&request, out)
 	return out
 }
 
@@ -237,7 +237,7 @@ func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.Pr
 // machine that carries the provider (#4706): the control plane's copy of a failed make's
 // reason went with a redeploy, and this log had only "providers: create <id>". The reason
 // is the redacted one, as the control plane gets it.
-func logCarried(request wire.ProviderCarry, out wire.ProviderCarried) {
+func logCarried(request *wire.ProviderCarry, out wire.ProviderCarried) {
 	name := ""
 	if request.Name != nil && *request.Name != "" {
 		name = " " + *request.Name

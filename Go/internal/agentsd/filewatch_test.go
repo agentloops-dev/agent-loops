@@ -191,7 +191,7 @@ func TestChangingFileGlobsPreservesPendingFileEvents(t *testing.T) {
 	d.checkWatchedFiles(folder)
 	for name, want := range map[string]string{"file.added": added, "file.removed": removed} {
 		events := raised(d, name)
-		if len(events) != 1 || !slices.Equal(eventPaths(events[0]), []string{want}) {
+		if len(events) != 1 || !slices.Equal(eventPaths(&events[0]), []string{want}) {
 			t.Errorf("%s: got %+v, want one event for %s", name, events, want)
 		}
 	}
@@ -270,7 +270,7 @@ func TestAFileEventStaysOnItsMachine(t *testing.T) {
 	t.Parallel()
 
 	e := wire.Event{Name: "file.added"}
-	if scopeOf(fireRequest{event: &e}) != scopeMachine {
+	if scopeOf(&fireRequest{event: &e}) != scopeMachine {
 		t.Fatal("file.added left its machine")
 	}
 	if g, ok := eventGroup("file.removed"); !ok || g != wire.EventGroupDropbox {

@@ -212,7 +212,7 @@ func (d *Daemon) receiveInto(r wire.ReceiveRequest, keepChanges bool) (summary w
 	if err != nil {
 		return summary, err
 	}
-	if err := receiveCheckBranches(r); err != nil {
+	if err := receiveCheckBranches(&r); err != nil {
 		return summary, err
 	}
 	if err := d.wholeUploads(bundle, patch); err != nil {
@@ -231,7 +231,7 @@ func (d *Daemon) receiveInto(r wire.ReceiveRequest, keepChanges bool) (summary w
 
 // receiveCheckBranches refuses a send with no branch, a branch name or commit this machine
 // cannot take, or a branch to check out that is not one of those sent.
-func receiveCheckBranches(r wire.ReceiveRequest) error {
+func receiveCheckBranches(r *wire.ReceiveRequest) error {
 	if len(r.Branches) == 0 {
 		return Invalid("Choose a branch to send.")
 	}

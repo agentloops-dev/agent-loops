@@ -284,7 +284,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if err := json.Unmarshal(raw, &refs); err != nil {
 			return "", Invalid("Invalid work refs.")
 		}
-		if _, _, err := refChanges(wire.SetRefsRequest{Add: refs}); err != nil {
+		if _, _, err := refChanges(&wire.SetRefsRequest{Add: refs}); err != nil {
 			return "", err
 		}
 	}
@@ -540,7 +540,7 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		a.Title = &title
 	}
 	edit := wire.SetRefsRequest{Add: refs}
-	add, remove, err := refChanges(edit)
+	add, remove, err := refChanges(&edit)
 	if err != nil {
 		return "", err
 	}

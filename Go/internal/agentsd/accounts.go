@@ -140,7 +140,7 @@ func (d *Daemon) tellAccountProfiles() {
 	Broadcast(d, wire.NotifyRuntimesAccountProfilesChanged, d.accountProfiles())
 }
 
-func accountFolder(p wire.AccountProfile) string {
+func accountFolder(p *wire.AccountProfile) string {
 	if p.Reach.SignIn == nil {
 		return ""
 	}
@@ -149,7 +149,7 @@ func accountFolder(p wire.AccountProfile) string {
 
 // readSignIn fills in whether the folder holds a sign-in, and who it is.
 func (d *Daemon) readSignIn(p *wire.AccountProfile) {
-	folder := accountFolder(*p)
+	folder := accountFolder(p)
 	p.SignedIn, p.SignedInAs, p.SignInCommand = false, nil, nil
 	var r signIn
 	switch p.RuntimeID {
@@ -384,7 +384,7 @@ func (d *Daemon) removeAccount(ctx context.Context, r wire.AccountRequest) ([]wi
 	d.endRuntimesOf(onIt)
 	// Only a folder of the app's own is deleted.
 	var removeErr error
-	if folder := accountFolder(*p); strings.HasPrefix(folder, filepath.Join(d.Store.Loc.Root, "runtimes", "accounts")+string(filepath.Separator)) {
+	if folder := accountFolder(p); strings.HasPrefix(folder, filepath.Join(d.Store.Loc.Root, "runtimes", "accounts")+string(filepath.Separator)) {
 		if err := removeFolder(folder); err != nil {
 			log.Printf("runtimes/removeAccount: %s %s: could not delete its folder: %v", r.RuntimeID, r.AccountID, err)
 			removeErr = &Error{Code: CodeServer, Message: fmt.Sprintf("%s is removed, but its folder %s, with its sign-in, "+
@@ -464,7 +464,7 @@ func removeFolder(folder string) error {
 // its sign-in is its own. Done on every launch, so one added later is found too.
 func (d *Daemon) linkShared(p wire.AccountProfile) {
 	kind, ok := accountKinds[p.RuntimeID]
-	folder := accountFolder(p)
+	folder := accountFolder(&p)
 	home := d.personalHome()
 	if !ok || folder == "" || home == "" {
 		return
@@ -494,11 +494,11 @@ func withAccount(env []string, p *wire.AccountProfile) []string {
 		return env
 	}
 	kind, ok := accountKinds[p.RuntimeID]
-	if !ok || accountFolder(*p) == "" {
+	if !ok || accountFolder(p) == "" {
 		return env
 	}
 	env = without(env, append([]string{kind.variable}, kind.cleared...)...)
-	return append(env, kind.variable+"="+accountFolder(*p))
+	return append(env, kind.variable+"="+accountFolder(p))
 }
 
 // accountKey is the credential an account's allowance is kept under: the runtime's own

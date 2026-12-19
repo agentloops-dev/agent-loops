@@ -255,7 +255,7 @@ func TestLookedUpPriority(t *testing.T) {
 		{label, nil, ""},
 		{label, []string{"priority:low"}, "low"},
 	} {
-		if got := lookedUpPriority(c.had, c.labels); got != c.want {
+		if got := lookedUpPriority(&c.had, c.labels); got != c.want {
 			t.Errorf("%+v %v: %q, want %q", c.had, c.labels, got, c.want)
 		}
 	}

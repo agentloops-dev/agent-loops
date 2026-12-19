@@ -203,7 +203,7 @@ func (d *Daemon) recordEntry(id, entryID wire.UUID, kind wire.TranscriptEntryKin
 	}
 	d.tellEntry(id, e, n)
 	// Where the turn's time went (#852), banked when it ends.
-	if _, ok := timeMarkOf(e); ok {
+	if _, ok := timeMarkOf(&e); ok {
 		if a := d.Store.Agent(id); a != nil {
 			d.noteTime(e, id, a.RuntimeID)
 		}
@@ -411,7 +411,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
 		edit.Add = d.promptChargeRefs(r.Prompt, r.Labels)
 	}
-	add, remove, err := refChanges(edit)
+	add, remove, err := refChanges(&edit)
 	if err != nil {
 		return "", err
 	}
@@ -442,7 +442,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 		return "", err
 	}
 	if by.replaces != nil {
-		prepareAllowanceSuccessor(&a, by.replaces, r)
+		prepareAllowanceSuccessor(&a, by.replaces, &r)
 	}
 	if err := d.prepareStartedRefs(&a, by, edit, add, remove); err != nil {
 		return "", err
@@ -476,10 +476,10 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 		d.live(a.ID).kick()
 		return a.ID, nil
 	}
-	return a.ID, d.enqueue(a.ID, firstPrompt(r, t), false)
+	return a.ID, d.enqueue(a.ID, firstPrompt(&r, t), false)
 }
 
-func firstPrompt(r wire.StartRequest, at wire.Date) wire.QueuedPrompt {
+func firstPrompt(r *wire.StartRequest, at wire.Date) wire.QueuedPrompt {
 	attachments := r.Attachments
 	if attachments == nil {
 		attachments = []wire.Attachment{}
@@ -661,7 +661,7 @@ func (d *Daemon) recordStartNotes(id wire.UUID, r wire.StartRequest, wt *wire.Ag
 		d.record(id, runtimeNote(worktreeNote(*wt)))
 	}
 	if pick != nil {
-		d.record(id, runtimeNote(autoNote(*pick)))
+		d.record(id, runtimeNote(autoNote(pick)))
 	}
 	if policyNote != "" {
 		d.record(id, runtimeNote(policyNote))
@@ -768,7 +768,7 @@ func nextTurn(queue []wire.QueuedPrompt) (wire.QueuedPrompt, []wire.QueuedPrompt
 }
 
 // blocks is QueuedPrompt.blocks: the words, then what is attached.
-func blocks(q wire.QueuedPrompt) []wire.ContentBlock {
+func blocks(q *wire.QueuedPrompt) []wire.ContentBlock {
 	out := make([]wire.ContentBlock, 0, 1+len(q.Attachments))
 	out = append(out, textBlock(q.Text))
 	for _, a := range q.Attachments {
@@ -1017,7 +1017,7 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 		}
 		q, a.QueuedPrompts, taken = nextTurn(a.QueuedPrompts)
 		if taken {
-			held = blockToHold(a, q)
+			held = blockToHold(a, &q)
 			tn.moved, tn.started = moveAgentState(a, wire.AgentStateRunning)
 			if a.PredecessorID != nil && q.ID == a.ID {
 				started := true
@@ -1062,7 +1062,7 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 // returns the prompt's blocks, who sent it, the branch's preface and the prompt's entry.
 func (l *live) recordTurnPrompt(a *wire.Agent, q wire.QueuedPrompt, entry wire.UUID) ([]wire.ContentBlock, wire.PromptOrigin, *string, wire.UUID) {
 	d := l.d
-	bs := blocks(q)
+	bs := blocks(&q)
 	from := q.From
 	if from == "" {
 		from = wire.PromptOriginPerson
@@ -1122,7 +1122,7 @@ func (l *live) clearForTurn(from wire.PromptOrigin) {
 // person's are answered: only the person's words carry an agent on past its wait
 // (dropBlock); another agent's message, or the app's, is answered in a turn and the wait
 // goes on after it (#3173). Read before the move to Running clears the report.
-func blockToHold(a *wire.Agent, q wire.QueuedPrompt) *wire.WorkReport {
+func blockToHold(a *wire.Agent, q *wire.QueuedPrompt) *wire.WorkReport {
 	if q.From == "" || q.From == wire.PromptOriginPerson || !isOpenBlock(a.Report) || a.Report.Block == nil {
 		return nil
 	}
@@ -1904,7 +1904,7 @@ func (l *live) Update(n sdk.SessionNotification) {
 	l.noticesAnswered()
 	u := n.Update
 	// The runtime working with no prompt in flight is a turn of its own (#4323).
-	if beginsWork(u) {
+	if beginsWork(&u) {
 		l.beginWork()
 		l.noteFirstOutput()
 	}

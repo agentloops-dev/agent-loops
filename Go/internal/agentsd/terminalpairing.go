@@ -142,7 +142,7 @@ func (d *Daemon) openPairingRequest(home string, ask wire.RequestSecretUse) (wir
 		return "", err
 	}
 	log.Printf("terminal pairing: %s (%s) asks to pair", ask.Name, ask.Place)
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	d.raiseRequestEvent("request.opened", c, nil, nil)
 	d.reconsider() // its banner
 	return r.ID, nil
@@ -209,6 +209,6 @@ func (d *Daemon) takePairingCode(id wire.UUID) (string, bool) {
 }
 
 // pairingWanted is a pairing's line on its banner.
-func pairingWanted(u wire.RequestSecretUse) string {
+func pairingWanted(u *wire.RequestSecretUse) string {
 	return "Wants to pair " + u.Name + " with this Mac, for " + u.Place + ". " + pairingCaveat
 }
