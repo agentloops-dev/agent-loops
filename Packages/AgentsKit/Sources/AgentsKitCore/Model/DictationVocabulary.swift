@@ -50,8 +50,8 @@ public enum DictationVocabulary {
         var issues: [String] = []
         for agent in live {
             if let title = agent.title { titles.append(title) }
-            for label in agent.labels {
-                if let number = issueNumber(label.value) { issues.append(number) }
+            for word in agent.workRefWords() {
+                if let number = issueNumber(word) { issues.append(number) }
             }
             if let title = agent.title { issues += issueNumbers(in: title) }
         }

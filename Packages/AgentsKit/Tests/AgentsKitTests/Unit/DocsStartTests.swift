@@ -12,27 +12,12 @@ struct DocsStartTests {
         Doc(ref: "github:alexec/agents/doc/\(path)", title: title, source: "/a", folder: "/a", path: path)
     }
 
-    @Test("Build this names the doc in its prompt and labels the session doc:<short form>")
+    @Test("Build this names the doc in its prompt")
     func buildPrompt() {
         let spec = Self.doc("specs/3319-docs/spec.md")
         #expect(DocsList.Start.build.prompt(spec.ref).contains(spec.ref))
         #expect(DocsList.Start.build.prompt(spec.ref).contains("docs_read"))
-        #expect(DocsList.Start.build.labels(spec) == ["doc:3319-docs/spec.md"])
-        #expect(DocsList.Start.review.labels(spec).isEmpty)
-        #expect(DocsList.Start.ask.labels(spec).isEmpty)
         #expect(DocsList.Start.allCases.map(\.title) == ["Build this", "Review this", "Ask about this"])
-    }
-
-    @Test("The doc: label fits a session label: whole path parts, a file name's end, a title's start")
-    func label() throws {
-        #expect(DocsList.label(Self.doc("README.md")) == "doc:README.md")
-        #expect(DocsList.label(Self.doc("docs/explanation/leases.md")) == "doc:leases.md")
-        #expect(DocsList.label(Self.doc("specs/a-very-long-file-name-here.md")) == "doc:ng-file-name-here.md")
-        let page = Doc(ref: "confluence:acme/1", title: "Payments: requirements and more", source: "mcp:confluence")
-        #expect(DocsList.label(page) == "doc:Payments: requiremen")
-        for d in [Self.doc("specs/3319-docs/spec.md"), Self.doc("specs/a-very-long-file-name-here.md"), page] {
-            #expect(try SessionLabelPolicy.cleaned(DocsList.label(d)) == DocsList.label(d))
-        }
     }
 
     @Test("An item's body names docs by ref, by address and by a specs/ or docs/ path of its repo")

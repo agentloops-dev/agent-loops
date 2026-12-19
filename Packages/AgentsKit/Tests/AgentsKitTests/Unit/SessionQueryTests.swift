@@ -4,9 +4,8 @@ import Testing
 
 @Suite("Session search")
 struct SessionQueryTests {
-    private func agent(_ title: String, labels: [String]) -> Agent {
-        Agent(runtimeID: "claude", cwd: URL(filePath: "/work/api"), title: title,
-              labels: labels.map { SessionLabel(value: $0, owner: .person) })
+    private func agent(_ title: String) -> Agent {
+        Agent(runtimeID: "claude", cwd: URL(filePath: "/work/api"), title: title)
     }
 
     @Test func workflowsMatchByName() {
@@ -21,14 +20,14 @@ struct SessionQueryTests {
 
     /// Issue search uses refs, titles and Lineage. It also matches the remaining words.
     @Test func anIssueFindsItsSessions() {
-        let onlyLabel = agent("Old parser session", labels: ["#12"])
-        var linked = agent("Make parser fast", labels: [])
+        let onlyLabel = agent("Old parser session")
+        var linked = agent("Make parser fast")
         let key = SessionRefKey(provider: "github", instance: "github.com", scopeKind: "repository",
                                 scopeID: "o/r", itemKind: "issue", itemID: "12")
         linked.worksOn = [SessionWorkRef(ref: SessionRefInput(key: key), owner: .person, addedAt: Date())]
-        let titled = agent("#12: Fix the build", labels: [])
-        let longer = agent("#123: Another", labels: [])
-        let lane = agent("Parser lane", labels: ["P#40"])
+        let titled = agent("#12: Fix the build")
+        let longer = agent("#123: Another")
+        let lane = agent("Parser lane")
         let query = SessionQuery("#12", said: [:], onIssue: [lane.id: DaemonAPI.LineageNode(kind: "issue", ref: "github:o/r#13")])
         #expect(query.issue == 12 && query.text.isEmpty)
         #expect([linked, onlyLabel, titled, longer, lane].filter(query.matches).map(\.id) == [linked.id, titled.id, lane.id])
@@ -40,13 +39,13 @@ struct SessionQueryTests {
     }
 
     @Test func legacyLabelSyntaxIsPlainText() {
-        #expect(!SessionQuery("label:perf").matches(agent("Parser", labels: ["perf"])))
-        #expect(SessionQuery("label:perf").matches(agent("Explain label:perf", labels: [])))
+        #expect(!SessionQuery("label:perf").matches(agent("Parser")))
+        #expect(SessionQuery("label:perf").matches(agent("Explain label:perf")))
     }
 
     @Test func twoHundredSessionsStayCheap() {
         let all = (0..<200).map { index in
-            agent(index.isMultiple(of: 50) ? "Parser \(index)" : "Session \(index)", labels: [])
+            agent(index.isMultiple(of: 50) ? "Parser \(index)" : "Session \(index)")
         }
         let query = SessionQuery("parser")
         let start = ContinuousClock.now

@@ -6,8 +6,8 @@ import Testing
 struct SessionPriorityWordsTests {
     private func agent(_ priority: SessionPriority?, set: SessionPriority? = nil,
                        source: SessionPrioritySource? = nil, labels: [String] = []) -> Agent {
-        var a = Agent(runtimeID: "claude", cwd: URL(filePath: "/work/priority"),
-                      labels: labels.map { SessionLabel(value: $0, owner: .agent) })
+        var a = Agent(runtimeID: "claude", cwd: URL(filePath: "/work/priority"))
+        a.workOn(labels)
         a.priority = priority
         a.prioritySet = set
         a.prioritySource = source

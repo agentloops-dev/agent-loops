@@ -34,27 +34,6 @@ public extension DocsList {
             case .ask: "Read the doc \(ref) with the docs_read tool, then answer: "
             }
         }
-
-        /// *Build this* names the doc the session works from (`doc:<short form>`), as `#<n>` names an issue.
-        public func labels(_ doc: DaemonAPI.Doc) -> [String] {
-            self == .build ? [DocsList.label(doc)] : []
-        }
-    }
-
-    /// `doc:<short form>`, cut to a session label's length (24): a path keeps its last whole parts
-    /// (`doc:3319-docs/spec.md`), a file name too long keeps its end, a title its start.
-    static func label(_ doc: DaemonAPI.Doc) -> String {
-        let room = SessionLabelPolicy.maximumLength - "doc:".count
-        let short = shortForm(doc)
-        guard short.count > room else { return "doc:" + short }
-        guard doc.path?.isEmpty == false else { return "doc:" + short.prefix(room) }
-        var kept = ""
-        for part in short.split(separator: "/").reversed() {
-            let next = kept.isEmpty ? String(part) : "\(part)/\(kept)"
-            guard next.count <= room else { break }
-            kept = next
-        }
-        return "doc:" + (kept.isEmpty ? String(short.suffix(room)) : kept)
     }
 
     /// The most docs an item's Docs section shows from its body, and from a search for its title.

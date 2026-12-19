@@ -136,20 +136,10 @@ test("Docs is Work's page after Goals (#5267, #8027), #/work/docs/<ref> is a doc
 // Start Agent on a doc and the Docs section on Work's pages (#3322), as DocsStartTests has them.
 const specDoc = doc("specs/3319-docs/spec.md", "Docs", agents.id);
 
-test("Build this names the doc in its prompt and labels the session doc:<short form>", () => {
+test("Build this names the doc in its prompt", () => {
   assert.ok(d.docStartPrompt("build", specDoc.ref).includes(specDoc.ref));
   assert.ok(d.docStartPrompt("build", specDoc.ref).includes("docs_read"));
-  assert.deepEqual(d.docStartLabels("build", specDoc), ["doc:3319-docs/spec.md"]);
-  assert.deepEqual(d.docStartLabels("review", specDoc), []);
-  assert.deepEqual(d.docStartLabels("ask", specDoc), []);
   assert.deepEqual(d.docStarts.map((s) => d.docStartTitle[s]), ["Build this", "Review this", "Ask about this"]);
-});
-
-test("The doc: label fits a session label: whole path parts, a file name's end, a title's start", () => {
-  assert.equal(d.docLabel({ path: "README.md", title: "x" }), "doc:README.md");
-  assert.equal(d.docLabel({ path: "docs/explanation/leases.md", title: "x" }), "doc:leases.md");
-  assert.equal(d.docLabel({ path: "specs/a-very-long-file-name-here.md", title: "x" }), "doc:ng-file-name-here.md");
-  assert.equal(d.docLabel({ title: "Payments: requirements and more" }), "doc:Payments: requiremen");
 });
 
 test("An item's body names docs by ref, by address and by a specs/ or docs/ path of its repo", () => {

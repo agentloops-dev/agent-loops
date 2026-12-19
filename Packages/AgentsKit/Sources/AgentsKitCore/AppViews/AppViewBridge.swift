@@ -201,8 +201,6 @@ public enum AppViewBridge {
 public struct AppViewStart: Equatable, Sendable {
     /// The prompt, as the person will see it in the field.
     public var prompt: String
-    /// Labels set on the form, such as `#834`.
-    public var labels: [String]
     /// A new worktree's name, made with `WorktreeChoice.named`; nil leaves the form's place.
     public var worktree: String?
     /// A branch already there, for a new worktree on it (`WorktreeChoice.branch`, #837): a
@@ -217,10 +215,9 @@ public struct AppViewStart: Equatable, Sendable {
     /// The most a view may put in the field, in characters.
     public static let promptLimit = 8000
 
-    public init(prompt: String, labels: [String] = [], worktree: String? = nil, branch: String? = nil,
+    public init(prompt: String, worktree: String? = nil, branch: String? = nil,
                 worksOn: [SessionRefInput]? = nil) {
         self.prompt = prompt
-        self.labels = labels
         self.worktree = worktree
         self.branch = branch
         self.worksOn = worksOn
@@ -239,23 +236,13 @@ public struct AppViewStart: Equatable, Sendable {
         guard prompt.count <= promptLimit else {
             return .failure(Refusal(words: "The prompt is longer than \(promptLimit) characters."))
         }
-        var labels: [String] = []
-        for value in params?["labels"]?.arrayValue ?? [] {
-            // A session's own rules, so the form never holds a label its start would refuse.
-            guard let label = try? SessionLabelPolicy.cleaned(value.stringValue ?? "") else {
-                return .failure(Refusal(words: "Each label is text of 1 to \(SessionLabelPolicy.maximumLength) characters."))
-            }
-            if !labels.contains(where: { SessionLabelPolicy.key($0) == SessionLabelPolicy.key(label) }) { labels.append(label) }
-        }
-        if let refusal = SessionLabelPolicy.refusal(of: labels) {
-            return .failure(Refusal(words: refusal.localizedDescription))
-        }
+        // A view's labels are not read: sessions have none since #9848.
         let worktree = params?["worktree"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = params?["branch"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (branch ?? "").count <= AppViewAgentMessage.branchLimit else {
             return .failure(Refusal(words: "The branch is longer than \(AppViewAgentMessage.branchLimit) characters."))
         }
-        return .success(AppViewStart(prompt: prompt, labels: labels,
+        return .success(AppViewStart(prompt: prompt,
                                      worktree: worktree.flatMap { $0.isEmpty ? nil : String($0.prefix(100)) },
                                      branch: branch.flatMap { $0.isEmpty ? nil : $0 }))
     }

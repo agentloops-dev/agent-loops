@@ -36,9 +36,35 @@ public struct SessionWorkRef: Codable, Hashable, Sendable {
     public var owner: SessionLabel.Owner
     public var addedAt: Date
     public var legacyLabel: String?
+
+    public init(ref: SessionRefInput, owner: SessionLabel.Owner, addedAt: Date, legacyLabel: String? = nil) {
+        self.ref = ref
+        self.owner = owner
+        self.addedAt = addedAt
+        self.legacyLabel = legacyLabel
+    }
 }
 
 public struct UnresolvedSessionRef: Codable, Hashable, Sendable {
     public var label: String
     public var reason: String
+}
+
+public extension SessionWorkRef {
+    /// The ref's short word, as its session's label said it before #9848: `#12` for an issue,
+    /// `P#12` for a pull request (`P!12` on GitLab), a tracker's key (ENG-4) when it has one.
+    var word: String {
+        if let key = ref.itemKey, !key.isEmpty { return key }
+        let pr = ref.key.itemKind == "pullRequest"
+        let mark = pr && ref.key.provider.lowercased() == "gitlab" ? "!" : "#"
+        let id = Int(ref.key.itemID) == nil ? ref.key.itemID : mark + ref.key.itemID
+        return pr ? "P" + id : id
+    }
+}
+
+public extension Agent {
+    /// The words of the session's work refs of a kind ("issue", "pullRequest"), or of every kind.
+    func workRefWords(_ kind: String? = nil) -> [String] {
+        (worksOn ?? []).filter { kind == nil || $0.ref.key.itemKind == kind }.map(\.word)
+    }
 }

@@ -965,7 +965,7 @@ public enum WorkTimeline {
             .flatMap { $0.on.map(\.ref) })
         let turning = agents.filter { $0.state == .running || $0.state == .starting }
         guard !turning.isEmpty else { return out }
-        let labels = Set(turning.flatMap { $0.labels.map(\.value) })
+        let labels = Set(turning.flatMap { $0.workRefWords() })
         for epic in timeline.epics {
             for node in [epic.item.node] + epic.children.map(\.item.node) where labels.contains(WorkList.shortRef(node.ref)) {
                 out.insert(node.ref)

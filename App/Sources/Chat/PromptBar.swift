@@ -1399,7 +1399,7 @@ struct PromptBar: View {
     private var draftCharge: some View {
         VStack(alignment: .leading, spacing: 2) {
             SelectCapsule(name: "Charge to",
-                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: [], prompt: text,
+                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text,
                                                                costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
                                                                                                          labels: []))) { dismiss in
                 SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {

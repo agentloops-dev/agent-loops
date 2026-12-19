@@ -62,9 +62,9 @@ struct WebFixturesTests {
     static func agent(_ n: Int, _ state: AgentState, title: String? = nil, minutes: Double = 0,
                       isUnread: Bool = false, endedReason: EndedReason? = nil, report: WorkReport? = nil,
                       outcomeAsked: Bool = false, archiveRequest: ArchiveRequest? = nil, eventWait: EventWait? = nil,
-                      labels: [SessionLabel] = [], background: [BackgroundItem] = [],
+                      background: [BackgroundItem] = [],
                       cwd: URL = folderURL) -> Agent {
-        Agent(id: id(n), runtimeID: "claude", cwd: cwd, title: title ?? "Session \(n)", labels: labels, state: state,
+        Agent(id: id(n), runtimeID: "claude", cwd: cwd, title: title ?? "Session \(n)", state: state,
               createdAt: base, lastActivityAt: at(minutes), isUnread: isUnread, endedReason: endedReason,
               background: background, eventWait: eventWait, report: report, outcomeAsked: outcomeAsked,
               archiveRequest: archiveRequest)
@@ -748,58 +748,6 @@ struct WebFixturesTests {
     // MARK: labels/
 
     @Test func labels() throws {
-        let typed: [(String, String, [String])] = [
-            ("one finished, one typing", "bug, ui", []),
-            ("trailing comma", "bug,", []),
-            ("spaces and repeats", " Bug , bug,  ,ui", ["UI"]),
-            ("too long", "\(String(repeating: "x", count: 25)),ok,", []),
-            ("exactly 24", "\(String(repeating: "y", count: 24)),", []),
-            ("no room", "a,b,c,", ["one", "two", "three", "four"]),
-            ("links have their own room", "#7,P#8,merged,x,", ["a", "b", "c", "d", "e", "#1", "#2"]),
-            ("nothing", "", []),
-        ]
-        let cases = typed.map { name, text, existing in
-            Case(name: name, input: .object(["typed": .string(text), "existing": .array(existing.map(JSONValue.string))]))
-        }
-        try pin("labels/policy.json", cases) { input in
-            let split = SessionLabelPolicy.split(typed: input["typed"]!.stringValue!)
-            let existing = (input["existing"]?.arrayValue ?? []).compactMap(\.stringValue)
-            return .object([
-                "finished": .array(split.finished.map(JSONValue.string)),
-                "remainder": .string(split.remainder),
-                "accepted": .array(SessionLabelPolicy.accepted(split.finished, existing: existing).map(JSONValue.string)),
-            ])
-        }
-
-        let labelled = Self.agent(50, .finished, title: "Fix the Login page", report: Self.report(.done, "Logins work again."),
-                                  labels: [SessionLabel(value: "Bug", owner: .person, addedAt: Self.base),
-                                           SessionLabel(value: "web ui", owner: .agent, addedAt: Self.base),
-                                           SessionLabel(value: "#12", owner: .agent, addedAt: Self.base)])
-        let titled = Self.agent(51, .finished, title: "#3465: Fix the parser")
-        let queries = ["", "login", "LOGINS", "label:bug", "label:BUG login", "label:\"web ui\"", "label:web",
-                       "label:", "nothing here", "label:bug nothing", "#12", "issue:#12", "ISSUE:12 login", "#1",
-                       "#12 nothing", "P#12", "a#12", "#12a", "label:#12", "label:bug #12"]
-        var queryCases = try queries.map {
-            Case(name: $0.isEmpty ? "empty" : $0, input: .object(["query": .string($0), "agent": try Self.encode(labelled)]))
-        }
-        // #3899: a title names the issue only as a number of its own, and Lineage's sessions match.
-        for (name, query, onIssue) in [("title names it", "#3465", false), ("title, a longer number", "#346", false),
-                                       ("on the issue by lineage", "#9", true), ("not on it", "#9", false)] {
-            queryCases.append(Case(name: name, input: .object([
-                "query": .string(query), "agent": try Self.encode(titled),
-                "onIssue": .array(onIssue ? [.string(titled.id.uuidString)] : []),
-            ])))
-        }
-        try pin("labels/query.json", queryCases) { input in
-            let agent = try input["agent"]!.decode(Agent.self)
-            var query = SessionQuery(input["query"]!.stringValue!)
-            for id in input["onIssue"]?.arrayValue ?? [] {
-                query.onIssue[UUID(uuidString: id.stringValue!)!] = DaemonAPI.LineageNode(kind: "issue", ref: "github:o/r#9")
-            }
-            return .object(["issue": query.issue.map(JSONValue.int) ?? .null, "text": .string(query.text),
-                            "matches": .bool(query.matches(agent))])
-        }
-
         let kinds = ["#2958", "P#2955", "p#7", "ENG-4", " #12 ", "#", "#12a", "P#", "eng-4", "merged", "Archived",
                      "closed", "bug", "web ui"]
         try pin("labels/kind.json", kinds.map { Case(name: $0, input: .string($0)) }) { input in

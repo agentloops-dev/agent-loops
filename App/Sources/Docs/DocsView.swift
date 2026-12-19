@@ -631,7 +631,7 @@ struct DocPage: View {
 
     private func start(_ start: DocsList.Start, _ doc: DaemonAPI.Doc, in folder: String, on host: MachineRef) {
         startProblem = folder.isEmpty ? "This doc has no folder here." : model.offerStart(
-            AppViewStart(prompt: start.prompt(doc.ref), labels: start.labels(doc)),
+            AppViewStart(prompt: start.prompt(doc.ref)),
             in: FolderKey(host: host, folder: URL(fileURLWithPath: folder)))
         if startProblem == nil { showMainWindow?.run() }
     }

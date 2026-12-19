@@ -13,11 +13,9 @@ import Foundation
 public enum AppTool {
     /// The optional call that says how a turn ended: what one passes to it becomes the
     /// line under the agent's name. Since #481 it says only that; waiting, asking to be
-    /// archived, moving and labels each have a tool of their own.
+    /// archived and moving each have a tool of their own.
     public static let finishTurn = "finish_turn"
 
-    /// Add or remove the agent's own labels on its session (#481).
-    public static let setSessionLabels = "set_session_labels"
 
     /// Set or clear the priority of the agent's session, or of one it started (#5847).
     public static let setSessionPriority = "set_session_priority"
@@ -172,7 +170,7 @@ public enum AppTool {
         finishTurn, showFile, notify, manageWorkflows, manageAccounts, manageConnectors, askQuestion, askSecret, needUserHelp, suggestNextPrompt, hangUp, startSession, stopSession, archiveSession,
         leaseResource, releaseResource, listResources, waitForEvent,
         cancelWait, listSessions, readSession,
-        setSessionLabels, setSessionPriority, moveWorktree, messageSession, cancelMessage,
+        setSessionPriority, moveWorktree, messageSession, cancelMessage,
     ] + machineTools
 
     /// How runtimes put the server's name in front of a tool's, as measured: Claude's

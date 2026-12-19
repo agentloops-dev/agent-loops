@@ -32,10 +32,9 @@ public enum SessionPriorityWords {
         }
     }
 
-    /// The first label that links the session to an issue or a pull request: #5849, ENG-4, P#5895.
+    /// The first work ref that links the session to an issue or a pull request: #5849, ENG-4, P#5895.
     public static func issueLabel(_ agent: Agent) -> String? {
-        agent.labels.first { $0.kind == .issue }?.value
-            ?? agent.labels.first { $0.kind == .pullRequest }?.value
+        agent.workRefWords("issue").first ?? agent.workRefWords("pullRequest").first
     }
 
     /// Whether the session has an issue to follow: a label that links one, or a priority

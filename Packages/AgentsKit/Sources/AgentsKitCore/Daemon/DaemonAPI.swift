@@ -102,12 +102,10 @@ public enum DaemonAPI {
         /// announcing on the direct link is given it (046, R4). Said once per connection,
         /// right after `mailbox/carry`.
         public static let agentsStart = "agents/start"
-        public static let agentsSetLabels = "agents/setLabels"
         public static let agentsSetRefs = "agents/setRefs"
         public static let agentsSetPriority = "agents/setPriority"
         /// Under a lead, at the top or back under the starter (#7538, spec 7535).
         public static let agentsSetParent = "agents/setParent"
-        public static let agentsLabelVocabulary = "agents/labelVocabulary"
         public static let agentsPrompt = "agents/prompt"
         public static let agentsUnqueue = "agents/unqueue"
         /// New words for the person's queued prompt, in its place in the queue (#1552).
@@ -1344,8 +1342,6 @@ public enum DaemonAPI {
         public var requestID: UUID?
         /// The new agent's own sandbox choice (064). Nil follows the runtime's default.
         public var sandbox: SandboxChoice?
-        /// Labels chosen by the person on the new-session form.
-        public var labels: [String]
         public var worksOn: [SessionRefInput]?
         /// The priority set on the new session (#5847); nil follows its issue, then its starter.
         public var priority: SessionPriority?
@@ -1374,7 +1370,7 @@ public enum DaemonAPI {
                     startOptions: StartOptions = .none, draftID: UUID? = nil,
                     additionalDirectories: [URL] = [], mcpServers: [MCPServer] = [],
                     worktree: WorktreeChoice? = nil, requestID: UUID? = nil,
-                    sandbox: SandboxChoice? = nil, labels: [String] = [], persona: String? = nil,
+                    sandbox: SandboxChoice? = nil, persona: String? = nil,
                     purpose: AgentPurpose? = nil, accountID: String? = nil, voice: Bool? = nil,
                     levels: Levels? = nil, autoChose: String? = nil, priority: SessionPriority? = nil) {
             self.priority = priority
@@ -1395,7 +1391,6 @@ public enum DaemonAPI {
             self.additionalDirectories = additionalDirectories
             self.mcpServers = mcpServers
             self.requestID = requestID
-            self.labels = labels
         }
 
         /// Fields with a sensible default may be left out. A caller that wants an
@@ -1414,7 +1409,6 @@ public enum DaemonAPI {
             worktree = try c.decodeIfPresent(WorktreeChoice.self, forKey: .worktree)
             requestID = try c.decodeIfPresent(UUID.self, forKey: .requestID)
             sandbox = try c.decodeIfPresent(SandboxChoice.self, forKey: .sandbox)
-            labels = try c.decodeIfPresent([String].self, forKey: .labels) ?? []
             worksOn = try c.decodeIfPresent([SessionRefInput].self, forKey: .worksOn)
             persona = try c.decodeIfPresent(String.self, forKey: .persona)
             purpose = try c.decodeIfPresent(AgentPurpose.self, forKey: .purpose)
@@ -1535,19 +1529,6 @@ public enum DaemonAPI {
         }
     }
 
-    /// A person changes one session's labels. Ownership is assigned by the daemon.
-    public struct SetLabelsRequest: Codable, Sendable {
-        public var agentID: UUID
-        public var add: [String]
-        public var remove: [String]
-
-        public init(agentID: UUID, add: [String] = [], remove: [String] = []) {
-            self.agentID = agentID
-            self.add = add
-            self.remove = remove
-        }
-    }
-
     public struct SetRefsRequest: Codable, Sendable {
         public var agentID: UUID
         public var add: [SessionRefInput]
@@ -1591,11 +1572,6 @@ public enum DaemonAPI {
             self.parentID = placement.leadID
             self.expectedRevision = expectedRevision
         }
-    }
-
-    public struct LabelVocabularyRequest: Codable, Sendable {
-        public var folder: URL
-        public init(folder: URL) { self.folder = folder }
     }
 
     public struct ChangesListRequest: Codable, Sendable {
@@ -2319,7 +2295,7 @@ public enum DaemonAPI {
         public var agentID: UUID?
         /// Where the last page ended: the next page starts after this agent (#164).
         public var after: ListCursor?
-        /// Only agents whose title or labels match, as the sidebar's search reads it
+        /// Only agents whose title or work refs match, as the sidebar's search reads it
         /// (`SessionQuery`), archived ones included when `includeArchived` is.
         /// What a search asks the host for, rather than filtering what it holds (#165).
         public var query: String?

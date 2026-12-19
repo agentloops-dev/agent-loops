@@ -539,7 +539,7 @@ struct PromptBar: View {
         let costCentre = model.costCentres?.chargeName(project: agent.project ?? model.autoMachineProject(folder),
                                                      labels: [])
         let title = agent.chargeAssignment?.target.ref
-            ?? SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref), labels: [],
+            ?? SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref),
                                              prompt: "", costCentre: costCentre)
         return PromptPillRow {
             levelChoice(.model, own: ownModel)

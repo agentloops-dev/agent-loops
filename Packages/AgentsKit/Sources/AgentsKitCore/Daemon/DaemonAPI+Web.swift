@@ -159,8 +159,6 @@ public extension DaemonAPI {
                 Row(Method.changesList, params: ChangesListRequest.self, result: ChangesList.self, kind: .hostRequest),
                 Row(Method.changesFile, params: ChangesFileRequest.self, result: ChangedFileDetail.self, kind: .hostRequest),
                 Row(Method.changesUndoTurn, params: UndoTurnRequest.self, result: UndoTurnResult.self, kind: .hostRequest),
-                Row(Method.agentsLabelVocabulary, params: LabelVocabularyRequest.self, result: [String].self,
-                    kind: .hostRequest),
                 Row(Method.costState, params: Empty.self, result: CostState.self, kind: .hostRequest),
                 // The usage charts on Cost (#823).
                 Row(Method.agentsCharge, params: ChargeSessionRequest.self, result: Agent.self, kind: .hostRequest),
@@ -422,7 +420,6 @@ public extension DaemonAPI {
                 Row(Method.agentsUnarchive, params: AgentRequest.self, result: Empty.self, kind: .hostRequest),
                 // Start now (#5156): a queued session, at once, by the person's click.
                 Row(Method.agentsStartNow, params: AgentRequest.self, result: Empty.self, kind: .hostRequest),
-                Row(Method.agentsSetLabels, params: SetLabelsRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetPriority, params: SetPriorityRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetCeiling, params: SetCeilingRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetSandbox, params: SetSandboxRequest.self, result: Agent.self, kind: .hostRequest),
