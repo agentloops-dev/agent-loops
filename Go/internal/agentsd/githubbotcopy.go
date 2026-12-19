@@ -204,7 +204,7 @@ func (d *Daemon) takeBot(r wire.ConnectionBotCopy) error {
 	defer d.connRenew.Unlock()
 	if held, ok, err := s.Get(connections.GitHubBot); err != nil {
 		return err
-	} else if have, isBot := connections.BotOf(held); ok && isBot {
+	} else if have, isBot := connections.BotOf(&held); ok && isBot {
 		if have.AppID == bot.AppID && have.MadeAt.UnixMilli() == r.Version {
 			return nil
 		}
@@ -239,7 +239,7 @@ func (d *Daemon) dropBot(app int64) error {
 	copies.forget(app)
 	d.connRenew.Lock()
 	held, ok, err := s.Get(connections.GitHubBot)
-	if have, isBot := connections.BotOf(held); err == nil && ok && isBot && have.AppID == app {
+	if have, isBot := connections.BotOf(&held); err == nil && ok && isBot && have.AppID == app {
 		err = s.Delete(connections.GitHubBot)
 	}
 	d.connRenew.Unlock()
@@ -464,7 +464,7 @@ func (d *Daemon) heldBot() (connections.Bot, bool) {
 	if err != nil || !ok {
 		return connections.Bot{}, false
 	}
-	return connections.BotOf(c)
+	return connections.BotOf(&c)
 }
 
 // botKeyOn is the person's machines and which hold the key, for connections/bot: this one

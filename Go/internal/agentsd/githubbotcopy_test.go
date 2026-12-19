@@ -23,8 +23,8 @@ import (
 
 const botPEM = "-----BEGIN RSA PRIVATE KEY-----\nthe bot's key\n-----END RSA PRIVATE KEY-----\n"
 
-func theBot() connections.Bot {
-	return connections.Bot{AppID: 42, Slug: "sam-agents", Owner: "sam", Person: "sam", PrivateKey: botPEM,
+func theBot() *connections.Bot {
+	return &connections.Bot{AppID: 42, Slug: "sam-agents", Owner: "sam", Person: "sam", PrivateKey: botPEM,
 		MadeAt: time.UnixMilli(1_800_000_000_000).UTC()}
 }
 
@@ -172,7 +172,7 @@ func TestAMachineTakesTheBotsKeyOnlyFromItsOwnLock(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": json.RawMessage(p), "lock": json.RawMessage(s)})
 		return string(b)
 	}
-	sealed, err := sealBot(theBot(), "sam", memberOf(t, state, "h-1"))
+	sealed, err := sealBot(*theBot(), "sam", memberOf(t, state, "h-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestAMachineTakesTheBotsKeyOnlyFromItsOwnLock(t *testing.T) {
 		t.Fatal("kept")
 	}
 	// A copy sealed to another person's lock does not open here.
-	pat, _ := sealBot(theBot(), "pat", memberOf(t, state, "h-1"))
+	pat, _ := sealBot(*theBot(), "pat", memberOf(t, state, "h-1"))
 	c.send(signed(3, peer, wire.CallConnectionsBotTake.Name, pat))
 	if got := c.answer(t, 3); !strings.Contains(got, "does not open") {
 		t.Fatalf("another lock's copy: %s", got)
@@ -200,7 +200,7 @@ func TestAMachineTakesTheBotsKeyOnlyFromItsOwnLock(t *testing.T) {
 		t.Fatalf("h-2's copy: %s", got)
 	}
 	kept, ok, _ := file.Get(connections.GitHubBot)
-	if b, isBot := connections.BotOf(kept); !ok || !isBot || b.PrivateKey != botPEM || b.AppID != 42 {
+	if b, isBot := connections.BotOf(&kept); !ok || !isBot || b.PrivateKey != botPEM || b.AppID != 42 {
 		t.Fatalf("kept: %+v", kept)
 	}
 	// h-2 forgot the bot: h-1 deletes it, and takes it from no one again.
@@ -222,7 +222,7 @@ func TestAMachineWithNoLockTakesNoBotsKey(t *testing.T) {
 	d, key, _ := joinedMachine(t)
 	defer d.Shutdown()
 	botStore(t, d)
-	sealed, err := sealBot(theBot(), "sam", machinelock.Member{ID: "h-1", SealingKey: key})
+	sealed, err := sealBot(*theBot(), "sam", machinelock.Member{ID: "h-1", SealingKey: key})
 	if err != nil {
 		t.Fatal(err)
 	}

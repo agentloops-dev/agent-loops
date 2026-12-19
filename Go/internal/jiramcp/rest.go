@@ -570,13 +570,13 @@ func (j *RealJira) NewestIssue(ctx context.Context) (*Issue, error) {
 // with the account's email (Jira Cloud) or Bearer (a Data Center personal access token).
 func ConnectionAuth(c connections.Connection) Auth { //nolint:gocritic // agentsd keeps the connection by value in the closure that calls it
 	site := strings.TrimRight(c.URL, "/")
-	header := connections.JiraHeader(c)
+	header := connections.JiraHeader(&c)
 	if site == "" || header == "" {
 		return Auth{Site: site}
 	}
 	a := Auth{Site: site, Header: header, Cloud: c.Resource != "" || c.User != ""}
 	if c.Resource != "" {
-		a.API = connections.JiraAPI(c)
+		a.API = connections.JiraAPI(&c)
 	}
 	return a
 }

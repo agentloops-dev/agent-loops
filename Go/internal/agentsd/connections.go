@@ -386,7 +386,7 @@ func wireConnection(c connections.Connection) wire.Connection { //nolint:gocriti
 		// The App's user token (#3857), also when it must sign in again (the refresh is gone,
 		// and so is an end it knows), or a personal access token, which the App's install
 		// does not touch.
-		if connections.ByAppToken(c) || (c.SignInAgain && c.AccessExpiresAt.IsZero()) {
+		if connections.ByAppToken(&c) || (c.SignInAgain && c.AccessExpiresAt.IsZero()) {
 			install := connections.GitHubInstallURL
 			w.InstallURL = &install
 		} else {
@@ -399,7 +399,7 @@ func wireConnection(c connections.Connection) wire.Connection { //nolint:gocriti
 	if c.Provider == connections.Atlassian && c.Resource == "" {
 		w.ByToken = new(true)
 	}
-	if c.Provider == connections.AzureDevOps && !connections.ByEntra(c) {
+	if c.Provider == connections.AzureDevOps && !connections.ByEntra(&c) {
 		// A personal access token (#3802); an Entra sign-in (#3921) renews by itself.
 		w.ByToken = new(true)
 	}
@@ -523,7 +523,7 @@ func (d *Daemon) connectionSignIn(ctx context.Context, p wire.ConnectionProvider
 
 func (d *Daemon) finishConnection(ctx context.Context, f *connectionFlow, flow *connections.DeviceFlow, s connections.Store, code *connections.DeviceCode) {
 	p := f.state.Provider
-	t, err := flow.Wait(ctx, *code)
+	t, err := flow.Wait(ctx, code)
 	switch {
 	case errors.Is(err, connections.ErrExpired):
 		log.Printf("connections: %s sign-in expired", p)
@@ -550,7 +550,7 @@ func (d *Daemon) finishConnection(ctx context.Context, f *connectionFlow, flow *
 			f.end(wire.ConnectionSignInStatusFailed, nil, sentence(err.Error()))
 			return
 		}
-		c = connections.AzureDevOpsSignedIn(f.azureRoot, f.azureOrg, login, t, time.Now())
+		c = connections.AzureDevOpsSignedIn(f.azureRoot, f.azureOrg, login, &t, time.Now())
 	} else {
 		login, err := flow.Login(ctx, t.Access)
 		if err != nil {
