@@ -182,4 +182,15 @@ extension AgentsModel {
         }
         return (working, waiting, last)
     }
+
+    /// A project's dot on Welcome (#9836): its most urgent session. Needs you counts only the
+    /// sessions that ask (a question, a permission, a block), not those waiting on a PR.
+    public func projectDot(in folders: [FolderKey], isOffline: Bool) -> RowDot {
+        var working = 0, needsYou = 0
+        for folder in folders {
+            working += agents(in: folder, group: .running).count
+            needsYou += agents(in: folder, group: .needsAttention).count + agents(in: folder, group: .blocked).count
+        }
+        return RowDot.project(working: working, needsYou: needsYou, isOffline: isOffline)
+    }
 }

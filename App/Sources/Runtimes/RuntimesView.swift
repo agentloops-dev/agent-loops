@@ -430,6 +430,8 @@ struct RuntimesRow: View {
     @Environment(AppModel.self) private var model
     /// "Runtimes", or on Welcome's Status "Runtimes and allowances" (#8774).
     var title = "Runtimes"
+    /// Quiet rows (#9836, flag `dot-rows`): the title only; the line is in the help tag.
+    @Environment(\.paperRowIcons) private var titleOnly
 
     private var tally: RuntimeTally? {
         RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
@@ -447,7 +449,7 @@ struct RuntimesRow: View {
             }
             // None working says so too (#8565): the red icon and the Status dot are never alone.
             // With no warning, how many are available (#8546): one grey line, the warning first.
-            if let line = reason ?? tally?.availableWords {
+            if let line = reason ?? tally?.availableWords, !titleOnly {
                 Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
             }
         }

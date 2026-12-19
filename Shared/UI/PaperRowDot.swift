@@ -54,6 +54,10 @@ struct PaperRowDot: View {
 extension EnvironmentValues {
     /// Set by a list whose rows are a dot and the title (#9832, flag `dot-rows`).
     @Entry var paperRowDots = false
+    /// Set by a list whose rows without status are a grey icon and the title (#9836).
+    @Entry var paperRowIcons = false
+    /// Set by a grey-icon row on its lead: a `PaperRowIcon` drops its tint (#9836).
+    @Entry var paperRowIconGrey = false
 }
 
 extension View {
@@ -61,6 +65,13 @@ extension View {
     /// line, the place, the time and the marks move to the help tag.
     func paperRowDots(_ isOn: Bool = true) -> some View {
         environment(\.paperRowDots, isOn)
+    }
+
+    /// Draws every `PaperRow` in it as one mark and the title (#9836): a row with a `dot` as
+    /// the title and the dot at the right; a row without as a grey icon and the title, with no
+    /// count and no colour. Trouble on a page shows on the rail's badge and on the page.
+    func paperRowQuiet(_ isOn: Bool = true) -> some View {
+        environment(\.paperRowDots, isOn).environment(\.paperRowIcons, isOn)
     }
 }
 

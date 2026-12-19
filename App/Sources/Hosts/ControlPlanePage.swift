@@ -215,6 +215,28 @@ struct ControlPlaneRow: View {
         let row = rows.first { $0.id == host }
         let none = model.controlCapacity.noReadingWords
         let line = ControlPlaneMachine.statusLine(look, reached: reached, noReading: none.line)
+        if dotRows {
+            // Quiet rows (#9836): the title and its dot at the right; the line in the help tag.
+            PaperRow(ControlPlaneMachine.title(row, among: rows), detail: line,
+                     dot: ControlPlaneMachine.rowDot(look, reached: reached)) {
+                MachineIconView(symbol: MachineIcon.symbol(isThisMac: false, row: nil),
+                                icon: ControlPlaneMachine.icon(look, reached: reached))
+            } trailing: {
+                EmptyView()
+            }
+            .contextMenu {
+                Button("Open", action: open)
+            }
+        } else {
+            fullRow(look: look, reached: reached, rows: rows, row: row, none: none, line: line)
+        }
+    }
+
+    /// Quiet rows (#9836, flag `dot-rows`): the list sets it.
+    @Environment(\.paperRowDots) private var dotRows
+
+    private func fullRow(look: DaemonAPI.ControlCapacityCopy?, reached: Bool, rows: [DaemonAPI.ControlMachine],
+                         row: DaemonAPI.ControlMachine?, none: (line: String, detail: String), line: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             MachineIconView(symbol: MachineIcon.symbol(isThisMac: false, row: nil),
                             icon: ControlPlaneMachine.icon(look, reached: reached))
