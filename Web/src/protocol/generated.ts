@@ -18468,6 +18468,10 @@ export interface SessionRefKey {
   instance: string;
   scopeKind: string;
   scopeID: string;
+  /**
+   * issue, pullRequest or release. A release's itemID is its version tag, as v1.24.0, in a
+   * repository scope (#9856).
+   */
   itemKind: string;
   itemID: string;
 }

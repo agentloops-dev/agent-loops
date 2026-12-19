@@ -18780,6 +18780,7 @@ type SessionRefKey struct {
 
 	ScopeID string `json:"scopeID"`
 
+	// issue, pullRequest or release. A release's itemID is its version tag, as v1.24.0, in a repository scope (#9856).
 	ItemKind string `json:"itemKind"`
 
 	ItemID string `json:"itemID"`
