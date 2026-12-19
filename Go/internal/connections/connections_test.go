@@ -97,7 +97,7 @@ func TestDeviceFlowWaitsSlowsDownAndGetsTheToken(t *testing.T) {
 	if code.UserCode != "WDJB-MJHT" || code.VerificationURL != "https://github.com/login/device" || code.Interval != 5*time.Second {
 		t.Fatalf("code: %+v", code)
 	}
-	tok, err := flow.Wait(context.Background(), code)
+	tok, err := flow.Wait(context.Background(), &code)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestDeviceFlowEndsOnExpiredAndDenied(t *testing.T) {
 		var slept []time.Duration
 		flow := fake.flow(&now, &slept)
 		code, _ := flow.Start(context.Background())
-		if _, err := flow.Wait(context.Background(), code); !errors.Is(err, c.want) {
+		if _, err := flow.Wait(context.Background(), &code); !errors.Is(err, c.want) {
 			t.Fatalf("%v: got %v", c.answer, err)
 		}
 	}
@@ -147,7 +147,7 @@ func TestDeviceFlowEndsOnExpiredAndDenied(t *testing.T) {
 	flow := fake.flow(&now, &slept)
 	code, _ := flow.Start(context.Background())
 	code.ExpiresAt = now.Add(12 * time.Second)
-	if _, err := flow.Wait(context.Background(), code); !errors.Is(err, ErrExpired) {
+	if _, err := flow.Wait(context.Background(), &code); !errors.Is(err, ErrExpired) {
 		t.Fatalf("got %v", err)
 	}
 	if len(slept) != 3 {

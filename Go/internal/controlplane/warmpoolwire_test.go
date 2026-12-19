@@ -267,7 +267,7 @@ func TestPoolUsesProjectMetadataWithoutAnOnlineSource(t *testing.T) {
 	}
 	w, f := testPools(t)
 	f.wait = "app has no clone address"
-	got, err := w.set(context.Background(), "alex", wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2})
+	got, err := w.set(context.Background(), "alex", &wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2})
 	if err != nil || len(f.made) != 0 || got.WaitingBecause == nil || *got.WaitingBecause != f.wait {
 		t.Fatalf("%+v %v %v", got, f.made, err)
 	}
@@ -280,7 +280,7 @@ func TestAPoolStopsAfterThreeFailedSetUps(t *testing.T) {
 	w, f := testPools(t)
 	ctx := context.Background()
 	set := wire.WarmPoolSet{Name: "dev", Provider: "do", MinReady: 1, MaxSize: 2}
-	pool, err := w.set(ctx, "alex", set)
+	pool, err := w.set(ctx, "alex", &set)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestAPoolStopsAfterThreeFailedSetUps(t *testing.T) {
 		t.Fatalf("made %d, stopped %q", len(f.made), f.stopped)
 	}
 	set.ID = &pool.ID
-	if pool, err = w.set(ctx, "alex", set); err != nil || len(f.made) != 4 || pool.State != wire.WarmPoolStateKeeping {
+	if pool, err = w.set(ctx, "alex", &set); err != nil || len(f.made) != 4 || pool.State != wire.WarmPoolStateKeeping {
 		t.Fatalf("%+v %v made %d", pool, err, len(f.made))
 	}
 }

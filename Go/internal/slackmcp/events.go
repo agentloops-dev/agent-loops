@@ -152,7 +152,7 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func (a args) match(name string, it item) bool {
+func (a args) match(name string, it *item) bool {
 	return it.name == name &&
 		(a.channel == "" || a.channel == it.channel) &&
 		(a.user == "" || a.user == it.user) &&
@@ -234,9 +234,10 @@ func (s *Events) Poll(_ context.Context, raw json.RawMessage) (map[string]any, *
 		// The server started again: what came while it was down is gone. Start from now.
 		return answer([]any{}, now, true, false), nil
 	}
-	found, read, lost, more := s.Inbox.since(c.Seq, limit, func(it item) bool { return a.match(p.Name, it) })
+	found, read, lost, more := s.Inbox.since(c.Seq, limit, func(it *item) bool { return a.match(p.Name, it) })
 	out := []any{}
-	for _, it := range found {
+	for i := range found {
+		it := &found[i]
 		out = append(out, mcpevents.Enveloped(map[string]any{"eventId": it.id, "name": it.name, "timestamp": it.at.UTC().Format(time.RFC3339),
 			"data": it.data, "sender": it.sender}, messageRef(it.data), ""))
 	}

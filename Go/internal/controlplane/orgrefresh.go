@@ -153,7 +153,7 @@ func (si *signIns) checkRefresh(ctx context.Context, person, provider string) re
 		_ = si.s.cfg.Store.Delete(ctx, key)
 		return refreshNone
 	}
-	d, err := si.discovery(ctx, *o, false)
+	d, err := si.discovery(ctx, o, false)
 	if err != nil {
 		return down()
 	}
@@ -210,6 +210,7 @@ func (si *signIns) refreshAllows(ctx context.Context, person string) bool {
 		switch si.checkRefresh(ctx, person, sign.Provider) {
 		case refreshRefused, refreshTooLong:
 			return false
+		case refreshNone, refreshGood, refreshDown:
 		}
 	}
 	return true

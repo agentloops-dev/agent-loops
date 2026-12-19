@@ -98,10 +98,14 @@ func (a Admin) Waitlist(ctx context.Context) ([]Waiting, error) {
 			continue
 		}
 		var link waitlistLink
-		if json.Unmarshal(o.Data, &link) != nil || !link.signIn().valid() {
+		if json.Unmarshal(o.Data, &link) != nil {
 			continue
 		}
-		w, err := a.Store.Get(ctx, waitingKey(link.signIn()))
+		user := link.signIn()
+		if !user.valid() {
+			continue
+		}
+		w, err := a.Store.Get(ctx, waitingKey(&user))
 		if err != nil || w == nil {
 			continue
 		}
@@ -170,11 +174,11 @@ func (a Admin) Block(ctx context.Context, who, reason string) (SignIn, error) {
 		return SignIn{}, err
 	}
 	data, _ = json.Marshal(Block{Login: user.Login, Reason: reason, At: a.now()})
-	if err := putBlock(ctx, a.Store, user, data); err != nil {
+	if err := putBlock(ctx, a.Store, &user, data); err != nil {
 		return SignIn{}, err
 	}
-	leaveWaitlist(ctx, a.Store, user)
-	if acc, err := a.accounts().bySignIn(ctx, user); err != nil {
+	leaveWaitlist(ctx, a.Store, &user)
+	if acc, err := a.accounts().bySignIn(ctx, &user); err != nil {
 		return user, err
 	} else if acc != nil {
 		var refused error
@@ -201,14 +205,14 @@ func (a Admin) Unblock(ctx context.Context, who string) error {
 	if !ok {
 		return fmt.Errorf("%q: %w", who, ErrNotSignIn)
 	}
-	if acc, err := a.accounts().bySignIn(ctx, user); err != nil {
+	if acc, err := a.accounts().bySignIn(ctx, &user); err != nil {
 		return err
 	} else if acc != nil && acc.EmailMark != "" {
 		if err := a.Store.Delete(ctx, blockedEmailKey(acc.EmailMark)); err != nil {
 			return err
 		}
 	}
-	return a.Store.Delete(ctx, blockedKey(user))
+	return a.Store.Delete(ctx, blockedKey(&user))
 }
 
 // ErrNotSignIn is a sign-in the operator typed that is neither provider:subject nor a
@@ -251,7 +255,8 @@ func (a Admin) resolve(ctx context.Context, who string) (SignIn, error) {
 	if err != nil {
 		return SignIn{}, err
 	}
-	for _, acc := range list {
+	for i := range list {
+		acc := &list[i]
 		if acc.SignIn.Provider == signin.GitHub && strings.EqualFold(acc.SignIn.Login, who) {
 			return acc.SignIn, nil
 		}
@@ -260,7 +265,8 @@ func (a Admin) resolve(ctx context.Context, who string) (SignIn, error) {
 	if err != nil {
 		return SignIn{}, err
 	}
-	for _, w := range waiting {
+	for i := range waiting {
+		w := &waiting[i]
 		if w.SignIn.Provider == signin.GitHub && strings.EqualFold(w.SignIn.Login, who) {
 			return w.SignIn, nil
 		}

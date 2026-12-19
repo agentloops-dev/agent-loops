@@ -121,7 +121,7 @@ func (g *MachineGroupStore) List(ctx context.Context) ([]MachineGroupRecord, err
 	return groups, nil
 }
 
-func validateMachineGroup(group MachineGroupRecord) error {
+func validateMachineGroup(group *MachineGroupRecord) error {
 	switch {
 	case strings.TrimSpace(group.Name) == "" || utf8.RuneCountInString(group.Name) > 64:
 		return MachineGroupRefusal("Give the machine group a name of 1 to 64 characters.")
@@ -153,8 +153,8 @@ func validateMachineGroup(group MachineGroupRecord) error {
 	return nil
 }
 
-func (g *MachineGroupStore) Put(ctx context.Context, group MachineGroupRecord, rev int64) (*MachineGroupRecord, error) {
-	if err := validateMachineGroup(group); err != nil {
+func (g *MachineGroupStore) Put(ctx context.Context, group MachineGroupRecord, rev int64) (*MachineGroupRecord, error) { //nolint:gocritic // hugeParam: it sets its own copy's revision and ID
+	if err := validateMachineGroup(&group); err != nil {
 		return nil, err
 	}
 	group.Rev, group.Forgotten, group.ForgottenAt, group.Next = rev+1, nil, nil, nil
@@ -167,7 +167,7 @@ func (g *MachineGroupStore) Put(ctx context.Context, group MachineGroupRecord, r
 		if len(data) > machineGroupMostBytes {
 			return nil, MachineGroupRefusal("The machine group's record is over 160 KiB.")
 		}
-		return g.create(ctx, group)
+		return g.create(ctx, &group)
 	}
 	current, tag, err := g.read(ctx, group.ID)
 	if err != nil {
@@ -185,7 +185,7 @@ func (g *MachineGroupStore) Put(ctx context.Context, group MachineGroupRecord, r
 	return g.write(ctx, group, store.Matching(tag))
 }
 
-func (g *MachineGroupStore) write(ctx context.Context, group MachineGroupRecord, when store.Condition) (*MachineGroupRecord, error) {
+func (g *MachineGroupStore) write(ctx context.Context, group MachineGroupRecord, when store.Condition) (*MachineGroupRecord, error) { //nolint:gocritic // hugeParam: it returns its own copy, not the caller's record
 	if group.Members == nil {
 		group.Members = []wire.MachineGroupMember{}
 	}

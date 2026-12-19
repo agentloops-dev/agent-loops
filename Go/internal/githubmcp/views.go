@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -73,7 +74,7 @@ func (in repoArgs) resolve(ctx context.Context, repoOf func(context.Context, str
 		return repoOf(ctx, in.Repo)
 	}
 	if in.Repo == "" || strings.Contains(in.Repo, "/") || strings.Contains(in.Owner, "/") {
-		return "", fmt.Errorf("use repo as owner/name or pass owner and a bare repo name")
+		return "", errors.New("use repo as owner/name or pass owner and a bare repo name")
 	}
 	return repoOf(ctx, in.Owner+"/"+in.Repo)
 }
@@ -224,9 +225,9 @@ func addPersonTools(server *mcp.Server, gh Views, repoOf func(context.Context, s
 			body := strings.TrimSpace(in.Body)
 			switch {
 			case in.Event != "approve" && in.Event != "request_changes":
-				return failed(fmt.Errorf("event is approve or request_changes")), nil, nil
+				return failed(errors.New("event is approve or request_changes")), nil, nil
 			case in.Event == "request_changes" && body == "":
-				return failed(fmt.Errorf("say what is to change: body is needed to request changes")), nil, nil
+				return failed(errors.New("say what is to change: body is needed to request changes")), nil, nil
 			}
 			r, err := gh.ReviewPR(ctx, repo, in.Number, in.Sha, in.Event == "approve", body)
 			if err != nil {
@@ -245,7 +246,7 @@ func addPersonTools(server *mcp.Server, gh Views, repoOf func(context.Context, s
 				return failed(err), nil, nil
 			}
 			if strings.TrimSpace(in.Body) == "" {
-				return failed(fmt.Errorf("write the comment first")), nil, nil
+				return failed(errors.New("write the comment first")), nil, nil
 			}
 			r, err := gh.CommentOnPR(ctx, repo, in.Number, in.Body)
 			if err != nil {
@@ -277,7 +278,7 @@ func addViewPages(server *mcp.Server) {
 }
 
 // filter is show_issues' filter: its labels, with label first when it is not in them, and its query.
-func (in issuesArgs) filter() IssueFilter {
+func (in *issuesArgs) filter() IssueFilter {
 	labels := in.Labels
 	if in.Label != "" && !slices.Contains(labels, in.Label) {
 		labels = append([]string{in.Label}, labels...)
@@ -293,7 +294,8 @@ func pullRequestsData(repo string, b Board, meta mcp.Meta) map[string]any {
 	prs := make([]any, len(b.PRs))
 	colors := map[string]string{}
 	needsYou := 0
-	for i, p := range b.PRs {
+	for i := range b.PRs {
+		p := &b.PRs[i]
 		j := p.json()
 		maps.Copy(colors, p.LabelColors)
 		section := prSection(p, b.Viewer, people)
@@ -315,7 +317,8 @@ func issuesData(repo, viewer string, list []ListedIssue, meta mcp.Meta) map[stri
 	issues := make([]any, len(list))
 	colors := map[string]string{}
 	needsYou := 0
-	for i, l := range list {
+	for i := range list {
+		l := &list[i]
 		j := l.json()
 		section := issueSection(l, viewer, people)
 		annotateRow(j, section, l.Author, people, agentOnOf(meta, "agentOnIssue", l.Number))

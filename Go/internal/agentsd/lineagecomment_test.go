@@ -52,7 +52,7 @@ type fakeCommenter struct {
 	fail  bool
 }
 
-func (f *fakeCommenter) comment(_ context.Context, r prCommentRecord, body string) (string, error) {
+func (f *fakeCommenter) comment(_ context.Context, r prCommentRecord, body string) (string, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.posts = append(f.posts, body)

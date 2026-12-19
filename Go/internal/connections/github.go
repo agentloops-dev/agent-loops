@@ -208,7 +208,7 @@ func (f *DeviceFlow) Start(ctx context.Context) (DeviceCode, error) {
 
 // Wait polls at the code's interval until the person approves or denies it, or it
 // expires. slow_down adds the interval the provider gives (5 s more when it gives none).
-func (f *DeviceFlow) Wait(ctx context.Context, code DeviceCode) (Token, error) {
+func (f *DeviceFlow) Wait(ctx context.Context, code *DeviceCode) (Token, error) {
 	interval := code.Interval
 	for {
 		if err := f.sleep(ctx, interval); err != nil {
@@ -228,7 +228,7 @@ func (f *DeviceFlow) Wait(ctx context.Context, code DeviceCode) (Token, error) {
 		}
 		switch a.Error {
 		case "":
-			return f.token(a)
+			return f.token(&a)
 		case "authorization_pending":
 		case "slow_down":
 			if a.Interval > 0 {
@@ -260,14 +260,14 @@ func (f *DeviceFlow) Refresh(ctx context.Context, refresh string) (Token, error)
 	}
 	switch a.Error {
 	case "":
-		return f.token(a)
+		return f.token(&a)
 	case "bad_refresh_token", "unauthorized_client", "incorrect_client_credentials", "invalid_grant", "interaction_required":
 		return Token{}, ErrRefused
 	}
 	return Token{}, &Failure{Name: f.Name, Code: a.Error, Words: a.ErrorDescription}
 }
 
-func (f *DeviceFlow) token(a oauthAnswer) (Token, error) {
+func (f *DeviceFlow) token(a *oauthAnswer) (Token, error) {
 	if a.AccessToken == "" {
 		return Token{}, errors.New(f.name() + " gave no token")
 	}
@@ -317,7 +317,7 @@ func accountName(ctx context.Context, client *http.Client, name, address, access
 }
 
 // Connection is the connection a new token makes for login.
-func (t Token) Connection(provider, login string, at time.Time) Connection {
+func (t *Token) Connection(provider, login string, at time.Time) Connection {
 	return Connection{Provider: provider, Login: login, Access: t.Access, Refresh: t.Refresh,
 		AccessExpiresAt: t.AccessExpiresAt, RefreshExpiresAt: t.RefreshExpiresAt, ConnectedAt: at}
 }
@@ -384,6 +384,6 @@ func GitHubTokenConnection(token, login string, ends, at time.Time) Connection {
 
 // ByAppToken is a GitHub connection that is the App's user token, which the host renews:
 // the default. A personal access token has no refresh token.
-func ByAppToken(c Connection) bool {
+func ByAppToken(c *Connection) bool {
 	return c.Provider == GitHub && c.Refresh != ""
 }

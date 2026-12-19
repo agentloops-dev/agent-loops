@@ -57,7 +57,7 @@ func decodeNodesCursor(s string) (nodesCursor, bool) {
 }
 
 // nodesReport is reports/nodes for the scope the caller asks for.
-func (s *Service) nodesReport(ctx context.Context, q wire.ReportNodesQuery, user string) (wire.ReportNodes, error) {
+func (s *Service) nodesReport(ctx context.Context, q *wire.ReportNodesQuery, user string) (wire.ReportNodes, error) {
 	switch q.Kind {
 	case lineage.KindIssue, lineage.KindPR, lineage.KindRelease:
 	default:
@@ -100,10 +100,11 @@ func (s *Service) nodesReport(ctx context.Context, q wire.ReportNodesQuery, user
 }
 
 // nodesPage filters rows, sorts them and cuts a page after the cursor.
-func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.ReportNodesSort, after *nodesCursor, limit int) wire.ReportNodes {
+func nodesPage(rows []wire.ReportNode, q *wire.ReportNodesQuery, order wire.ReportNodesSort, after *nodesCursor, limit int) wire.ReportNodes {
 	out := wire.ReportNodes{Nodes: []wire.ReportNode{}}
 	kept := rows[:0]
-	for _, r := range rows {
+	for k := range rows {
+		r := &rows[k]
 		if q.Repo != nil && *q.Repo != "" && !inRepo(r.Node, *q.Repo) {
 			continue
 		}
@@ -120,24 +121,24 @@ func nodesPage(rows []wire.ReportNode, q wire.ReportNodesQuery, order wire.Repor
 			!slices.ContainsFunc(r.Resolved.Labels, func(l string) bool { return strings.EqualFold(l, *q.Label) })) {
 			continue
 		}
-		kept = append(kept, r)
+		kept = append(kept, *r)
 	}
 	before := func(a, b wire.ReportNode) bool {
-		ka, kb := nodesKeyOf(a, order), nodesKeyOf(b, order)
+		ka, kb := nodesKeyOf(&a, order), nodesKeyOf(&b, order)
 		return nodesBefore(ka, a.Node.Ref, kb, b.Node.Ref)
 	}
 	sort.Slice(kept, func(i, j int) bool { return before(kept[i], kept[j]) })
 	start := 0
 	if after != nil {
 		start = sort.Search(len(kept), func(i int) bool {
-			return nodesBefore(after.Key, after.Ref, nodesKeyOf(kept[i], order), kept[i].Node.Ref)
+			return nodesBefore(after.Key, after.Ref, nodesKeyOf(&kept[i], order), kept[i].Node.Ref)
 		})
 	}
 	page := kept[start:]
 	if len(page) > limit {
 		page = page[:limit]
 		last := page[len(page)-1]
-		next := nodesCursor{Kind: q.Kind, Sort: order, Key: nodesKeyOf(last, order), Ref: last.Node.Ref}.encode()
+		next := nodesCursor{Kind: q.Kind, Sort: order, Key: nodesKeyOf(&last, order), Ref: last.Node.Ref}.encode()
 		out.Cursor, out.Limited = &next, true
 	}
 	out.Nodes = append(out.Nodes, page...)
@@ -158,7 +159,7 @@ func nodesBefore(a nodesKey, ra string, b nodesKey, rb string) bool {
 	return ra < rb
 }
 
-func nodesKeyOf(r wire.ReportNode, order wire.ReportNodesSort) nodesKey {
+func nodesKeyOf(r *wire.ReportNode, order wire.ReportNodesSort) nodesKey {
 	tokens := func(c wire.LineageCost) float64 { return float64(c.InputTokens + c.OutputTokens) }
 	switch order {
 	case wire.ReportNodesSortCost:
@@ -170,6 +171,7 @@ func nodesKeyOf(r wire.ReportNode, order wire.ReportNodesSort) nodesKey {
 			return nodesKey{None: true}
 		}
 		return nodesKey{By: [2]float64{*r.LeadTimeSeconds}}
+	case wire.ReportNodesSortNewest:
 	}
 	return nodesKey{By: [2]float64{float64(r.LastAt)}}
 }
@@ -182,12 +184,12 @@ func inRepo(n wire.LineageNode, repo string) bool {
 	if !ok || err != nil || want.Type != lineage.KindRepo {
 		return false
 	}
-	return r.Provider == want.Provider && r.Topic == strings.ToLower(want.ID)
+	return r.Provider == want.Provider && r.Topic == strings.ToLower(want.ID) //nolint:gocritic // equalFold: a topic is kept lower case
 }
 
 // nodeState is a row's state: its resolved state, else a PR's outcome (a reverted PR was
 // merged), else none.
-func nodeState(r wire.ReportNode) string {
+func nodeState(r *wire.ReportNode) string {
 	if r.Resolved != nil && r.Resolved.State != nil {
 		return *r.Resolved.State
 	}
@@ -277,17 +279,18 @@ func indexNodes(nodes []wire.LineageCostNode, kind string) nodeIndex {
 			ix.refs = append(ix.refs, ref)
 		}
 	}
-	for _, n := range nodes {
-		ix.byNode[n.Node] = n
+	for i := range nodes {
+		n := &nodes[i]
+		ix.byNode[n.Node] = *n
 		switch n.Node.Kind {
 		case lineage.KindIssue:
-			ix.issues[n.Node.Ref] = n
+			ix.issues[n.Node.Ref] = *n
 			if kind == lineage.KindIssue {
 				add(n.Node.Ref)
 			}
 		case lineage.KindPR:
 			for _, f := range n.Fixes {
-				ix.fixers[f] = append(ix.fixers[f], n)
+				ix.fixers[f] = append(ix.fixers[f], *n)
 				if kind == lineage.KindIssue {
 					add(f)
 				}
@@ -297,7 +300,7 @@ func indexNodes(nodes []wire.LineageCostNode, kind string) nodeIndex {
 			}
 		}
 		for _, m := range n.PartOf {
-			ix.members[m] = append(ix.members[m], n)
+			ix.members[m] = append(ix.members[m], *n)
 			if kind == lineage.KindRelease && lineage.IsReleaseRef(m) {
 				add(m)
 			}
@@ -338,7 +341,8 @@ func nodeRow(of wire.LineageNode, byNode map[wire.LineageNode]wire.LineageCostNo
 		}
 	}
 	sessions := map[string]bool{}
-	for _, n := range parts {
+	for i := range parts {
+		n := &parts[i]
 		for _, s := range n.Sessions {
 			sessions[s] = true
 		}

@@ -17,7 +17,7 @@ func setProbe(d *Daemon, probe func(context.Context, string, *wire.AccountProfil
 	d.allowMu.Unlock()
 }
 
-func putOut(d *Daemon, s wire.AllowanceState) {
+func putOut(d *Daemon, s wire.AllowanceState) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	d.allowMu.Lock()
 	d.allowancesLocked()[s.CredentialKey] = s
 	d.saveAllowancesLocked()
@@ -60,7 +60,9 @@ func near(t *testing.T, got, want time.Time) {
 }
 
 func backHow(d *Daemon, runtime string) string {
-	for _, e := range logged(d) {
+	list := logged(d)
+	for i := range list {
+		e := &list[i]
 		if e.Name == "cost.allowance_back" && e.Details["runtime"] == runtime {
 			return e.Details["how"]
 		}

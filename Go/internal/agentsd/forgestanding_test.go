@@ -66,23 +66,23 @@ func TestStandingMatchesAndOrder(t *testing.T) {
 		{item("4", "", "bug", "wontfix"), false},
 		{item("5", "", "polish"), false},
 	} {
-		if got := standingMatches(q, c.item); got != c.want {
+		if got := standingMatches(&q, c.item); got != c.want {
 			t.Errorf("%s: %v", c.item.Node.Ref, got)
 		}
 	}
 	closed := item("6", "", "bug")
 	closed.State = "closed"
-	if standingMatches(q, closed) {
+	if standingMatches(&q, closed) {
 		t.Error("a closed issue matches")
 	}
-	if anyOf := standingOf("```standing\nany: polish, competitor\nmilestone: any\n```"); !standingMatches(anyOf, item("7", "Projects", "competitor")) ||
-		standingMatches(anyOf, item("8", "", "competitor")) || standingMatches(anyOf, item("9", "Projects", "bug")) {
+	if anyOf := standingOf("```standing\nany: polish, competitor\nmilestone: any\n```"); !standingMatches(&anyOf, item("7", "Projects", "competitor")) ||
+		standingMatches(&anyOf, item("8", "", "competitor")) || standingMatches(&anyOf, item("9", "Projects", "bug")) {
 		t.Error("any and milestone: any")
 	}
 	items := []wire.ForgeItem{item("30", "", "bug"), item("12", "", "priority:low"), item("40", "", "priority:high"),
 		item("25", "", "priority:medium"), item("9", "", "bug"), item("31", "", "Priority:High")}
 	nextOrder(items)
-	got := []string{}
+	got := make([]string, 0, len(items))
 	for _, i := range items {
 		got = append(got, strings.TrimPrefix(i.Node.Ref, "github:issue:alexec/agents#"))
 	}
@@ -110,7 +110,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3659"}
 	var plan wire.ForgePlan
 	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
-	got := []string{}
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
 		if ch.Step != 1 || ch.BlockedBy == nil {
@@ -120,7 +120,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	// #4200: each child's blockers come from one read; an open one is said even when it is in the
 	// plan, which has one step.
 	blockers := func(n int) string {
-		var b []string
+		b := make([]string, 0, len(plan.Children[n].BlockedBy)+1+len(plan.Children[n].BlockedOutside))
 		for _, r := range plan.Children[n].BlockedBy {
 			b = append(b, r.Ref)
 		}
@@ -166,14 +166,14 @@ func TestStandingBlockersOnEveryForge(t *testing.T) {
 	t.Parallel()
 
 	children := func(refs ...string) []planChild {
-		var out []planChild
+		out := make([]planChild, 0, len(refs))
 		for _, r := range refs {
 			out = append(out, planChild{item: wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: r}}})
 		}
 		return out
 	}
 	said := func(cs []planChild) string {
-		var out []string
+		out := make([]string, 0, len(cs))
 		for _, c := range cs {
 			var b []string
 			for _, r := range c.blockedBy {
@@ -185,7 +185,7 @@ func TestStandingBlockersOnEveryForge(t *testing.T) {
 	}
 	check := func(name string, d *Daemon, epic string, cs []planChild, want string) {
 		t.Helper()
-		if err := d.standingBlockers(context.Background(), "forge/plan", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: epic}}, cs); err != nil {
+		if err := d.standingBlockers(context.Background(), "forge/plan", &wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: epic}}, cs); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got := said(cs); got != want {
@@ -221,7 +221,7 @@ func TestStandingBlockersOnEveryForge(t *testing.T) {
 		t.Errorf("asked Forgejo %q", fj.blocked)
 	}
 	// A forge the epic is on but no folder here is: the read says why.
-	if err := d.standingBlockers(context.Background(), "forge/plan", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:kim/notes#1"}},
+	if err := d.standingBlockers(context.Background(), "forge/plan", &wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:kim/notes#1"}},
 		children("forgejo:issue:kim/notes#2")); err == nil || !strings.Contains(err.Error(), "forge/plan") {
 		t.Errorf("Forgejo with no folder: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestForgePlanOfAStandingEpicWithNoParent(t *testing.T) {
 	gh.labeled = map[string][]githubmcp.Item{"enhancement": {planIssue(10, "open", "enhancement"), child, planIssue(14, "open", "enhancement")}}
 	var plan wire.ForgePlan
 	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#4208"}}), &plan)
-	got := []string{}
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
 	}
@@ -255,28 +255,28 @@ func TestStandingParentlessOnGitLabAndForgejo(t *testing.T) {
 	t.Parallel()
 
 	items := func(refs ...string) []wire.ForgeItem {
-		var out []wire.ForgeItem
+		out := make([]wire.ForgeItem, 0, len(refs))
 		for _, r := range refs {
 			out = append(out, wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: r}})
 		}
 		return out
 	}
 	refs := func(is []wire.ForgeItem) string {
-		var out []string
+		out := make([]string, 0, len(is))
 		for _, i := range is {
 			out = append(out, i.Node.Ref)
 		}
 		return strings.Join(out, " ")
 	}
 	d, _, _, gl, _, _ := allForgesDaemon(t)
-	kept, err := d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/app#5"}},
+	kept, err := d.standingParentless(context.Background(), "forge/plan", &wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/app#5"}},
 		items("gitlab:issue:group/app#7", "gitlab:issue:group/app#8", "gitlab:issue:group/app#9"), forgeListMost)
 	if err != nil || refs(kept) != "gitlab:issue:group/app#8 gitlab:issue:group/app#9" || fmt.Sprint(gl.parented) != "[Group/App[7 8 9]]" {
 		t.Errorf("GitLab: %q, %v, asked %q", refs(kept), err, gl.parented)
 	}
 
 	d, _, fj, _ := forgejoDaemon(t)
-	kept, err = d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:walkalex/app#1"}},
+	kept, err = d.standingParentless(context.Background(), "forge/plan", &wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:walkalex/app#1"}},
 		items("forgejo:issue:walkalex/app#2", "forgejo:issue:walkalex/app#3"), forgeListMost)
 	if err != nil || refs(kept) != "forgejo:issue:walkalex/app#3" || fmt.Sprint(fj.parented) != "[walkalex/App[2 3]]" {
 		t.Errorf("Forgejo: %q, %v, asked %q", refs(kept), err, fj.parented)
@@ -286,7 +286,7 @@ func TestStandingParentlessOnGitLabAndForgejo(t *testing.T) {
 	parent := wire.LineageNode{Kind: "issue", Ref: "linear:issue:eng#ENG-5"}
 	linear := items("linear:issue:eng#ENG-6", "linear:issue:eng#ENG-7")
 	linear[0].Parent = &parent
-	if kept, err = d.standingParentless(context.Background(), "forge/plan", wire.ForgeItem{Node: parent}, linear, forgeListMost); err != nil || refs(kept) != "linear:issue:eng#ENG-7" {
+	if kept, err = d.standingParentless(context.Background(), "forge/plan", &wire.ForgeItem{Node: parent}, linear, forgeListMost); err != nil || refs(kept) != "linear:issue:eng#ENG-7" {
 		t.Errorf("Linear: %q, %v", refs(kept), err)
 	}
 }

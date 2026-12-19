@@ -45,15 +45,16 @@ func NewInbox() *Inbox {
 }
 
 // add keeps it, unless an event with its id is already kept; false when it was.
-func (b *Inbox) add(it item) bool {
+func (b *Inbox) add(it *item) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.seen[it.id] {
 		return false
 	}
-	it.seq = b.next
+	kept := *it
+	kept.seq = b.next
 	b.next++
-	b.items = append(b.items, it)
+	b.items = append(b.items, kept)
 	b.seen[it.id] = true
 	if len(b.items) > maxKept {
 		delete(b.seen, b.items[0].id)
@@ -71,14 +72,15 @@ func (b *Inbox) last() uint64 {
 
 // since is up to limit events after seq that keep, and the seq read to; lost is true when
 // events after seq were dropped before this read; more when there are others after.
-func (b *Inbox) since(seq uint64, limit int, keep func(item) bool) (out []item, read uint64, lost, more bool) {
+func (b *Inbox) since(seq uint64, limit int, keep func(*item) bool) (out []item, read uint64, lost, more bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	read = seq
 	if len(b.items) > 0 && b.items[0].seq > seq+1 {
 		lost = true
 	}
-	for _, it := range b.items {
+	for i := range b.items {
+		it := &b.items[i]
 		if it.seq <= seq {
 			continue
 		}
@@ -88,7 +90,7 @@ func (b *Inbox) since(seq uint64, limit int, keep func(item) bool) (out []item, 
 		}
 		read = it.seq
 		if keep(it) {
-			out = append(out, it)
+			out = append(out, *it)
 		}
 	}
 	return out, read, lost, more

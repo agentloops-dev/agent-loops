@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -40,7 +41,7 @@ func (e *LimitError) Error() string {
 	return fmt.Sprintf("%s record is %d bytes; limit is %d", e.Name, e.Size, e.Limit)
 }
 
-func validateSpec(spec Spec, kind string) error {
+func validateSpec(spec *Spec, kind string) error {
 	b := spec.Bounds
 	if spec.Name == "" || spec.Kind != kind || spec.Scope == "" {
 		return fmt.Errorf("%s store requires a name, %q kind, and scope", kind, kind)
@@ -54,7 +55,7 @@ func validateSpec(spec Spec, kind string) error {
 	return nil
 }
 
-func collectionPrefix(spec Spec) string {
+func collectionPrefix(spec *Spec) string {
 	return "kinds/" + base64.RawURLEncoding.EncodeToString([]byte(spec.Scope)) + "/" + base64.RawURLEncoding.EncodeToString([]byte(spec.Name)) + "/"
 }
 
@@ -86,11 +87,11 @@ type logStore struct {
 
 // OpenLog creates a log over the conditional key-object store. The key layout is
 // private to this adapter so callers can move to a stream backend without changes.
-func OpenLog(spec Spec, backend Store) (Log, error) {
+func OpenLog(spec Spec, backend Store) (Log, error) { //nolint:gocritic // hugeParam: callers outside this package pass a Spec literal; scope of #9367 is this package
 	if backend == nil {
 		return nil, errors.New("log backend is required")
 	}
-	if err := validateSpec(spec, "log"); err != nil {
+	if err := validateSpec(&spec, "log"); err != nil {
 		return nil, err
 	}
 	return &logStore{store: backend, spec: spec}, nil
@@ -117,7 +118,7 @@ func (l *logStore) Append(ctx context.Context, id string, at time.Time, value []
 		if getErr != nil {
 			return getErr
 		}
-		if old != nil && string(old.Data) == string(data) {
+		if old != nil && bytes.Equal(old.Data, data) {
 			return nil
 		}
 		return err
@@ -129,7 +130,7 @@ func (l *logStore) Append(ctx context.Context, id string, at time.Time, value []
 }
 
 func (l *logStore) key(at time.Time, id string) string {
-	return collectionPrefix(l.spec) + at.UTC().Format("20060102T150405.000000000Z") + "/" + idKey(id)
+	return collectionPrefix(&l.spec) + at.UTC().Format("20060102T150405.000000000Z") + "/" + idKey(id)
 }
 
 func (l *logStore) Read(ctx context.Context, cursor string, limit int) ([]LogRecord, string, error) {
@@ -139,7 +140,7 @@ func (l *logStore) Read(ctx context.Context, cursor string, limit int) ([]LogRec
 	if limit > 1000 {
 		limit = 1000
 	}
-	keys, err := l.store.List(ctx, collectionPrefix(l.spec))
+	keys, err := l.store.List(ctx, collectionPrefix(&l.spec))
 	if err != nil {
 		return nil, "", err
 	}
@@ -175,7 +176,7 @@ func (l *logStore) Read(ctx context.Context, cursor string, limit int) ([]LogRec
 }
 
 func (l *logStore) Trim(ctx context.Context, before time.Time) error {
-	return trimStore(ctx, l.store, collectionPrefix(l.spec), l.spec.Bounds, before)
+	return trimStore(ctx, l.store, collectionPrefix(&l.spec), l.spec.Bounds, before)
 }
 
 func (l *logStore) requestSweep(ctx context.Context) {
@@ -220,11 +221,11 @@ type rollupBucket struct {
 	keys   []string
 }
 
-func OpenTimeSeries(spec Spec, backend Store) (TimeSeries, error) {
+func OpenTimeSeries(spec Spec, backend Store) (TimeSeries, error) { //nolint:gocritic // hugeParam: callers outside this package pass a Spec literal; scope of #9367 is this package
 	if backend == nil {
 		return nil, errors.New("time-series backend is required")
 	}
-	if err := validateSpec(spec, "time series"); err != nil {
+	if err := validateSpec(&spec, "time series"); err != nil {
 		return nil, err
 	}
 	if spec.Bounds.DetailAge <= 0 || spec.Bounds.DetailAge > 7*24*time.Hour {
@@ -260,14 +261,14 @@ func (s *timeSeriesStore) Append(ctx context.Context, p Point) error {
 	if int64(len(longest)) > s.spec.Bounds.MaxRecordBytes {
 		return &LimitError{Name: s.spec.Name, Size: int64(len(longest)), Limit: s.spec.Bounds.MaxRecordBytes}
 	}
-	key := collectionPrefix(s.spec) + "detail/" + series + "/" + p.At.UTC().Format("20060102T150405.000000000Z") + "/" + idKey(p.ID)
+	key := collectionPrefix(&s.spec) + "detail/" + series + "/" + p.At.UTC().Format("20060102T150405.000000000Z") + "/" + idKey(p.ID)
 	_, err = s.store.Put(ctx, key, data, Absent)
 	if IsConflict(err) {
 		old, getErr := s.store.Get(ctx, key)
 		if getErr != nil {
 			return getErr
 		}
-		if old != nil && string(old.Data) == string(data) {
+		if old != nil && bytes.Equal(old.Data, data) {
 			return nil
 		}
 	}
@@ -284,9 +285,9 @@ func (s *timeSeriesStore) Range(ctx context.Context, series string, from, to tim
 	if limit > 1000 {
 		limit = 1000
 	}
-	prefix := collectionPrefix(s.spec) + "detail/" + idKey(series) + "/"
+	prefix := collectionPrefix(&s.spec) + "detail/" + idKey(series) + "/"
 	if granularity == "day" {
-		prefix = collectionPrefix(s.spec) + "daily/" + idKey(series) + "/"
+		prefix = collectionPrefix(&s.spec) + "daily/" + idKey(series) + "/"
 	}
 	if granularity != "hour" && granularity != "day" {
 		return nil, "", errors.New("granularity must be hour or day")
@@ -358,7 +359,7 @@ func (s *timeSeriesStore) Rollup(ctx context.Context, before time.Time, interval
 	if interval <= 0 {
 		return errors.New("roll-up interval must be positive")
 	}
-	prefix := collectionPrefix(s.spec) + "detail/"
+	prefix := collectionPrefix(&s.spec) + "detail/"
 	keys, err := s.store.List(ctx, prefix)
 	if err != nil {
 		return err
@@ -378,7 +379,7 @@ func (s *timeSeriesStore) Rollup(ctx context.Context, before time.Time, interval
 			failed = append(failed, fmt.Errorf("roll up %s: %w", id, err))
 		}
 	}
-	failed = append(failed, trimStore(ctx, s.store, collectionPrefix(s.spec)+"daily/", s.spec.Bounds, before.Add(-s.spec.Bounds.MaxAge)))
+	failed = append(failed, trimStore(ctx, s.store, collectionPrefix(&s.spec)+"daily/", s.spec.Bounds, before.Add(-s.spec.Bounds.MaxAge)))
 	return errors.Join(failed...)
 }
 
@@ -443,7 +444,7 @@ func encodeRollup(bucket *rollupBucket) ([]byte, error) {
 }
 
 func (s *timeSeriesStore) writeRollup(ctx context.Context, bucket *rollupBucket) error {
-	key := collectionPrefix(s.spec) + "daily/" + bucket.series + "/" + bucket.day.Format("20060102")
+	key := collectionPrefix(&s.spec) + "daily/" + bucket.series + "/" + bucket.day.Format("20060102")
 	stored, err := encodeRollup(bucket)
 	if err != nil {
 		return err
@@ -468,7 +469,7 @@ func (s *timeSeriesStore) writeRollup(ctx context.Context, bucket *rollupBucket)
 		return err
 	}
 	for _, detail := range bucket.keys {
-		if err = s.store.Delete(ctx, detail); err != nil {
+		if err := s.store.Delete(ctx, detail); err != nil {
 			return err
 		}
 	}
@@ -496,7 +497,7 @@ func trimStore(ctx context.Context, backend Store, prefix string, bounds Bounds,
 			continue
 		}
 		var rec storedRecord
-		if e = json.Unmarshal(o.Data, &rec); e != nil {
+		if e := json.Unmarshal(o.Data, &rec); e != nil {
 			return e
 		}
 		items = append(items, item{k.Key, rec.At, int64(len(o.Data))})

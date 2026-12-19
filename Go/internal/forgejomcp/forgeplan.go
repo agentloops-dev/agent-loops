@@ -65,11 +65,11 @@ func (f *RealForgejo) dependencies(ctx context.Context, repo string, number int)
 }
 
 // epic says it has the label epic.
-func (j dependencyJSON) epic() bool {
+func (j *dependencyJSON) epic() bool {
 	return slices.ContainsFunc(j.Labels, func(l labelJSON) bool { return strings.EqualFold(strings.TrimSpace(l.Name), "epic") })
 }
 
-func (j dependencyJSON) repo(asked string) string {
+func (j *dependencyJSON) repo(asked string) string {
 	if j.Repository.FullName != "" {
 		return j.Repository.FullName
 	}
@@ -92,7 +92,8 @@ func (f *RealForgejo) Plan(ctx context.Context, repo string, number int) (Plan, 
 	if err != nil {
 		return Plan{}, err
 	}
-	for _, d := range deps {
+	for i := range deps {
+		d := &deps[i]
 		if d.PullRequest != nil {
 			continue
 		}
@@ -113,7 +114,8 @@ func (f *RealForgejo) blockers(ctx context.Context, repo string, number int) ([]
 		return nil, err
 	}
 	out := []Ref{}
-	for _, b := range deps {
+	for i := range deps {
+		b := &deps[i]
 		out = append(out, Ref{Repo: b.repo(repo), Number: b.Number, PR: b.PullRequest != nil, Open: b.State != "closed"})
 	}
 	return out, nil

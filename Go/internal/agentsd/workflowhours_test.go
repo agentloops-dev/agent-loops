@@ -86,15 +86,15 @@ func TestAScheduleBetweenPastMidnight(t *testing.T) {
 		t    time.Time
 		want bool
 	}{{at(13, 22), true}, {at(13, 23), true}, {at(14, 0), true}, {at(14, 2), true}, {at(14, 3), false}, {at(13, 1), false}, {at(13, 21), false}, {at(14, 22), false}} {
-		if got := scheduleAdmits(s, c.t); got != c.want {
+		if got := scheduleAdmits(&s, c.t); got != c.want {
 			t.Errorf("%v: %v", c.t, got)
 		}
 	}
-	d, ok := nextDue(s, at(13, 12))
+	d, ok := nextDue(&s, at(13, 12))
 	if !ok || !d.Equal(at(13, 22)) {
 		t.Fatal(d)
 	}
-	d, ok = nextDue(s, at(14, 2))
+	d, ok = nextDue(&s, at(14, 2))
 	if !ok || !d.Equal(at(20, 22)) {
 		t.Fatal(d)
 	}
@@ -165,14 +165,14 @@ func TestAScheduleInsideBothWindows(t *testing.T) {
 	s := wire.WorkflowSchedule{Minutes: []int64{0}, Hours: [2]int64{0, 23}, StartMinute: 0, EndMinute: 30, Days: allWeekdays}
 	between := "09:00-12:00"
 	win := windowOf(&wire.WorkflowHours{Between: &between}, "")
-	due, ok := nextDueOpen(s, win, time.Date(2026, 11, 13, 12, 10, 0, 0, time.Local))
+	due, ok := nextDueOpen(&s, win, time.Date(2026, 11, 13, 12, 10, 0, 0, time.Local))
 	if !ok || !due.Equal(time.Date(2026, 11, 14, 9, 0, 0, 0, time.Local)) {
 		t.Fatal(due)
 	}
 	// Windows that never meet: no due at all.
 	night := "01:00-02:00"
 	s.Hours, s.EndMinute = [2]int64{9, 17}, 0
-	if due, ok := nextDueOpen(s, windowOf(&wire.WorkflowHours{Between: &night}, ""), time.Now()); ok {
+	if due, ok := nextDueOpen(&s, windowOf(&wire.WorkflowHours{Between: &night}, ""), time.Now()); ok {
 		t.Fatal(due)
 	}
 }
@@ -191,17 +191,17 @@ func TestCooldownWithHours(t *testing.T) {
 	d := &Daemon{}
 	// At 16:00 the window is open, but the cooldown ends at 18:00, after it closes: the
 	// next morning.
-	if got, ok := d.heldStartLocked(w, st, win, at(16, 0)); !ok || !got.Equal(time.Date(2026, 11, 14, 9, 0, 0, 0, time.Local)) {
+	if got, ok := d.heldStartLocked(&w, st, win, at(16, 0)); !ok || !got.Equal(time.Date(2026, 11, 14, 9, 0, 0, 0, time.Local)) {
 		t.Fatal(got)
 	}
 	// At 07:00 the cooldown is over: the window's opening.
 	early := wire.DateOf(at(3, 0))
-	if got, _ := d.heldStartLocked(w, &workflowState{LastFiredAt: &early}, win, at(7, 0)); !got.Equal(at(9, 0)) {
+	if got, _ := d.heldStartLocked(&w, &workflowState{LastFiredAt: &early}, win, at(7, 0)); !got.Equal(at(9, 0)) {
 		t.Fatal(got)
 	}
 	// A cooldown that ends inside the window: its end.
 	morning := wire.DateOf(at(8, 0))
-	if got, _ := d.heldStartLocked(w, &workflowState{LastFiredAt: &morning}, win, at(9, 30)); !got.Equal(at(11, 0)) {
+	if got, _ := d.heldStartLocked(&w, &workflowState{LastFiredAt: &morning}, win, at(9, 30)); !got.Equal(at(11, 0)) {
 		t.Fatal(got)
 	}
 }
@@ -489,8 +489,8 @@ func TestTheProjectsWorkingHours(t *testing.T) {
 	tokyo, _ := time.LoadLocation("Asia/Tokyo")
 	working, outside := wire.WorkflowHoursNameWorking, wire.WorkflowHoursNameNotWorking
 	at := time.Date(2026, 11, 14, 9, 0, 0, 0, tokyo)
-	in := d.windowLocked(wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &working}})
-	out := d.windowLocked(wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &outside}})
+	in := d.windowLocked(&wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &working}})
+	out := d.windowLocked(&wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &outside}})
 	if !in.open(at) || out.open(at) || in.open(at.Add(8*time.Hour)) || !out.open(at.Add(8*time.Hour)) {
 		t.Fatal("the named windows do not follow the setting")
 	}

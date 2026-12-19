@@ -54,12 +54,13 @@ func timelineSchedule(epics []timelineEpic, places int, now time.Time, incomplet
 	out := wire.WorkTimelineSchedule{Places: int64(places), ReadAt: wire.DateOf(now), Rows: []wire.WorkTimelineScheduleRow{}}
 	var all []*scheduleEpic
 	index := map[wire.LineageNode]int{}
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.wire.Item.State != "open" || e.wire.ClosedAt != nil {
 			continue
 		}
 		index[e.wire.Item.Node] = len(all)
-		s := &scheduleEpic{e: e, release: math.Inf(1), row: wire.WorkTimelineScheduleRow{Epic: e.wire.Item.Node}}
+		s := &scheduleEpic{e: *e, release: math.Inf(1), row: wire.WorkTimelineScheduleRow{Epic: e.wire.Item.Node}}
 		s.row.StartedAt, s.row.StartSource = e.started()
 		s.started = s.row.StartedAt != nil
 		s.holds = s.started && !e.held
@@ -97,10 +98,11 @@ func timelineSchedule(epics []timelineEpic, places int, now time.Time, incomplet
 
 // started is when an epic's work started, the earliest of its children's starts, and where that came from; nil
 // while none has started.
-func (e timelineEpic) started() (*wire.Date, *string) {
+func (e *timelineEpic) started() (*wire.Date, *string) {
 	var at *wire.Date
 	var source string
-	for n, k := range e.wire.Children {
+	for n := range e.wire.Children {
+		k := &e.wire.Children[n]
 		if k.StartedAt != nil && (at == nil || *k.StartedAt < *at) {
 			at, source = k.StartedAt, e.startSources[n]
 		}
@@ -194,7 +196,7 @@ func blockerRank(r wire.WorkTimelineScheduleReason) int {
 }
 
 // allClosed says every child of the epic is closed.
-func (e timelineEpic) allClosed() bool {
+func (e *timelineEpic) allClosed() bool {
 	return len(e.wire.Children) > 0 && !slices.ContainsFunc(e.wire.Children, func(k wire.WorkTimelineChild) bool { return k.ClosedAt == nil })
 }
 
@@ -342,7 +344,7 @@ func (s *scheduleEpic) ready(all []*scheduleEpic, t float64) bool {
 
 // compareRows is the rows' order (#7067): the started epics by start, then those planned by planned start, then those
 // with no date, then those on hold; the sort is stable, so ties keep the order of forge/next.
-func compareRows(a, b wire.WorkTimelineScheduleRow) int {
+func compareRows(a, b wire.WorkTimelineScheduleRow) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	group := func(r wire.WorkTimelineScheduleRow) (int, wire.Date) {
 		switch {
 		case r.Reason != nil && *r.Reason == wire.WorkTimelineScheduleReasonOnHold:

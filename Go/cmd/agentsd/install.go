@@ -77,7 +77,7 @@ func installCommand(args []string) int {
 		}
 	}
 	o.Smoke = !noSmoke && !o.NoRuntimes
-	if installArgsClash(o, c, control, noAgents) {
+	if installArgsClash(&o, &c, control, noAgents) {
 		fmt.Fprintln(os.Stderr, installUsage)
 		return 2
 	}
@@ -102,7 +102,7 @@ func installCommand(args []string) int {
 	defer stop()
 	if control {
 		c.Home, c.Executable, c.Name, c.Agents = o.Home, o.Executable, o.Name, !noAgents
-		if code, ok := installControl(ctx, c, noAgents); !ok {
+		if code, ok := installControl(ctx, &c, noAgents); !ok {
 			return 1
 		} else if noAgents && o.Join == "" {
 			return 0
@@ -119,7 +119,7 @@ func installCommand(args []string) int {
 		},
 		Out: os.Stdout,
 	}
-	if err := hostsetup.Run(ctx, o, deps); err != nil {
+	if err := hostsetup.Run(ctx, &o, &deps); err != nil {
 		fmt.Fprintln(os.Stderr, "The machine is not set up:", err)
 		return 1
 	}
@@ -128,7 +128,7 @@ func installCommand(args []string) int {
 }
 
 // installArgsClash says the options of agentsd install do not go together.
-func installArgsClash(o hostsetup.Options, c controlsetup.Options, control, noAgents bool) bool {
+func installArgsClash(o *hostsetup.Options, c *controlsetup.Options, control, noAgents bool) bool {
 	return noAgents && !control || control && !noAgents && o.Join != "" ||
 		(c.Domain != "" || c.Port != 0 || c.ACMEEmail != "" || c.Address != "") && !control || c.Domain != "" && c.Address != "" ||
 		noAgents && (len(o.Runtimes) > 0 || len(o.Projects) > 0 || o.FromPool) ||
@@ -155,11 +155,11 @@ func refuseInstall(home string, control, noAgents bool) string {
 
 // installControl runs the control role (#6610); with the agents role too, it returns the host
 // code the host joins with. The bool is false when it failed, having said why.
-func installControl(ctx context.Context, c controlsetup.Options, noAgents bool) (string, bool) {
+func installControl(ctx context.Context, c *controlsetup.Options, noAgents bool) (string, bool) {
 	deps := controlsetup.Deps{Systemd: controlsetup.SystemdUser, Run: controlsetup.RunCommand, Out: os.Stdout,
 		Seen:  func() netip.Addr { return controllink.SeenAddress(hostsetup.LayoutOf(c.Home).Root) },
 		Cloud: controlsetup.CloudAddress}
-	if err := controlsetup.Install(ctx, c, deps); err != nil {
+	if err := controlsetup.Install(ctx, *c, deps); err != nil {
 		fmt.Fprintln(os.Stderr, "The control plane is not set up:", err)
 		return "", false
 	}

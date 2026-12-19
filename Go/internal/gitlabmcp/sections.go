@@ -29,7 +29,7 @@ const developerAccess = 30
 // or when the viewer's own has a failed pipeline, a conflict, or a reviewer who asked for
 // changes. checks is its pipeline in the github server's words; team says its author is a
 // member with Developer access or more.
-func mrSection(m mergeRequest, checks, viewer string, team bool, people teamMeta) string {
+func mrSection(m *mergeRequest, checks, viewer string, team bool, people teamMeta) string {
 	mine := viewer != "" && strings.EqualFold(m.Author.Username, viewer)
 	conflicts := m.conflicts()
 	switch {
@@ -44,7 +44,7 @@ func mrSection(m mergeRequest, checks, viewer string, team bool, people teamMeta
 }
 
 // issueSection is an issue's section: Needs you when it is assigned to the viewer.
-func issueSection(i issueJSON, viewer string, team bool, people teamMeta) string {
+func issueSection(i *issueJSON, viewer string, team bool, people teamMeta) string {
 	switch {
 	case viewer != "" && slices.ContainsFunc(i.Assignees, func(u user) bool { return strings.EqualFold(u.Username, viewer) }):
 		return sectionNeedsYou
@@ -139,15 +139,16 @@ func (g *RealGitLab) developers(ctx context.Context, project string, people []us
 	if len(ask) == 0 {
 		return out
 	}
-	path := fmt.Sprintf("projects/%s/members/all?per_page=%d", pid(project), perPage)
+	var path strings.Builder
+	fmt.Fprintf(&path, "projects/%s/members/all?per_page=%d", pid(project), perPage)
 	for _, id := range ask {
-		path += "&user_ids[]=" + strconv.Itoa(id)
+		path.WriteString("&user_ids[]=" + strconv.Itoa(id))
 	}
 	var found []struct {
 		ID          int `json:"id"`
 		AccessLevel int `json:"access_level"`
 	}
-	if err := g.get(ctx, path, false, &found); err != nil {
+	if err := g.get(ctx, path.String(), false, &found); err != nil {
 		return out
 	}
 	levels := map[int]int{}

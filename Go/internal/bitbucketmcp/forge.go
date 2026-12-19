@@ -183,7 +183,7 @@ type forgePullJSON struct {
 // forgePullFields adds to a list's pull requests what its short form leaves out.
 const forgePullFields = pullFields + ",%2Bvalues.participants"
 
-func (p forgePullJSON) item(repo string) Item {
+func (p *forgePullJSON) item(repo string) Item {
 	i := Item{Repo: repo, Number: p.ID, PR: true, Title: p.Title, URL: p.Links.HTML.Href, Author: p.Author.name(), AuthorAvatar: p.Author.avatar(), UpdatedAt: p.UpdatedOn, CreatedAt: p.CreatedOn,
 		Comments: p.CommentCount, Labels: []string{}, Assignees: []string{}, Draft: p.Draft, Mergeable: "unknown"}
 	switch p.State {
@@ -205,9 +205,10 @@ func (p forgePullJSON) item(repo string) Item {
 // review is a pull request's review in a list's words: changes_requested when a participant
 // asked for changes, approved when one approved, review_required while reviewers are named and
 // none has; "" with no reviewer.
-func (p forgePullJSON) review() string {
+func (p *forgePullJSON) review() string {
 	approved := false
-	for _, r := range p.Participants {
+	for ix := range p.Participants {
+		r := &p.Participants[ix]
 		switch {
 		case r.State == "changes_requested":
 			return "changes_requested"
@@ -227,7 +228,7 @@ func (p forgePullJSON) review() string {
 // reviewers are a pull request's reviewers, each once: a participant who approved or asked for
 // changes by that, and a reviewer who has not yet pending. Bitbucket has no review that only
 // comments: a participant who commented and is no reviewer is not one.
-func (p forgePullJSON) reviewers() []Reviewer {
+func (p *forgePullJSON) reviewers() []Reviewer {
 	out := []Reviewer{}
 	seen := map[string]bool{}
 	add := func(u *user, state string) {
@@ -236,7 +237,8 @@ func (p forgePullJSON) reviewers() []Reviewer {
 			out = append(out, Reviewer{Login: login, Avatar: u.avatar(), State: state})
 		}
 	}
-	for _, r := range p.Participants {
+	for ix := range p.Participants {
+		r := &p.Participants[ix]
 		switch {
 		case r.State == "changes_requested":
 			add(&r.User, "changes_requested")
@@ -244,7 +246,8 @@ func (p forgePullJSON) reviewers() []Reviewer {
 			add(&r.User, "approved")
 		}
 	}
-	for _, r := range p.Participants {
+	for ix := range p.Participants {
+		r := &p.Participants[ix]
 		if r.Role == "REVIEWER" {
 			add(&r.User, "pending")
 		}
@@ -256,7 +259,7 @@ func (p forgePullJSON) reviewers() []Reviewer {
 }
 
 // forgeItem is an issue as a list says it.
-func (i issueJSON) forgeItem(repo string) Item {
+func (i *issueJSON) forgeItem(repo string) Item {
 	it := Item{Repo: repo, Number: i.ID, Title: i.Title, URL: i.Links.HTML.Href, Author: i.Reporter.name(), AuthorAvatar: i.Reporter.avatar(), UpdatedAt: i.UpdatedOn, CreatedAt: i.CreatedOn,
 		Labels: i.labels(), Assignees: i.issue().Assignees, State: "open"}
 	if closedStates[i.State] {
@@ -335,7 +338,7 @@ func (c listCursor) after(i *Item, page []Item) listCursor {
 }
 
 // labelsOf are the labels an item must have: a kind or a component each.
-func labelsOf(f SearchFilter) []string {
+func labelsOf(f *SearchFilter) []string {
 	var labels []string
 	if f.Label != "" {
 		labels = append(labels, f.Label)
@@ -347,13 +350,13 @@ func labelsOf(f SearchFilter) []string {
 }
 
 // none says whether a filter can match no pull request: they have no labels or assignee.
-func (f SearchFilter) none() bool {
+func (f *SearchFilter) none() bool {
 	return f.PRs && (f.Label != "" || f.Feature != "" || f.Assignee != "")
 }
 
 // listPath is a repository's list, the last updated first, at or before before. The assignee
 // is matched on the page, as a list says it, not in BBQL.
-func listPath(repo string, f SearchFilter, before string, first int) string {
+func listPath(repo string, f *SearchFilter, before string, first int) string {
 	var q []string
 	words := strings.TrimSpace(f.Query)
 	if f.PRs {
@@ -393,7 +396,7 @@ func listPath(repo string, f SearchFilter, before string, first int) string {
 }
 
 // list is one repository's page of a list.
-func (b *RealBitbucket) list(ctx context.Context, repo string, f SearchFilter, before string, first int) ([]Item, error) {
+func (b *RealBitbucket) list(ctx context.Context, repo string, f *SearchFilter, before string, first int) ([]Item, error) {
 	path := listPath(repo, f, before, first)
 	var items []Item
 	if f.PRs {
@@ -401,7 +404,8 @@ func (b *RealBitbucket) list(ctx context.Context, repo string, f SearchFilter, b
 		if err := b.get(ctx, path, false, &page); err != nil {
 			return nil, err
 		}
-		for _, p := range page.Values {
+		for ix := range page.Values {
+			p := &page.Values[ix]
 			items = append(items, p.item(repo))
 		}
 		return items, nil
@@ -414,7 +418,8 @@ func (b *RealBitbucket) list(ctx context.Context, repo string, f SearchFilter, b
 		}
 		return nil, err
 	}
-	for _, i := range page.Values {
+	for ix := range page.Values {
+		i := &page.Values[ix]
 		items = append(items, i.forgeItem(repo))
 	}
 	return items, nil
@@ -422,6 +427,8 @@ func (b *RealBitbucket) list(ctx context.Context, repo string, f SearchFilter, b
 
 // Search is one page of the issues or pull requests of repos, at most first (1 to 50), after
 // the cursor after ("" for the first page): one call per repository.
+//
+//nolint:gocritic // The forge interfaces in agentsd accept a value.
 func (b *RealBitbucket) Search(ctx context.Context, repos []string, filter SearchFilter, after string, first int) (SearchPage, error) {
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	if len(repos) == 0 || filter.none() {
@@ -437,7 +444,7 @@ func (b *RealBitbucket) Search(ctx context.Context, repos []string, filter Searc
 	var found []Item
 	more := false
 	for _, repo := range repos {
-		list, err := b.list(ctx, repo, filter, c.Before, ask)
+		list, err := b.list(ctx, repo, &filter, c.Before, ask)
 		if err != nil {
 			return SearchPage{}, err
 		}

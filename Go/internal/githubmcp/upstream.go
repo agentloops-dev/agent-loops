@@ -56,21 +56,25 @@ type UpstreamConfig struct {
 }
 
 // NewUpstream is the official server with cfg's toolsets and without HiddenTools.
+//
+//nolint:gocritic // Keep the exported constructor signature for the command.
 func NewUpstream(ctx context.Context, cfg UpstreamConfig) (*mcp.Server, error) {
-	return newUpstream(ctx, cfg, nil)
+	return newUpstream(ctx, &cfg, nil)
 }
 
 // NewUpstreamWithIssueReader also returns the upstream issue_read implementation for the view.
+//
+//nolint:gocritic // Keep the exported constructor signature for its callers.
 func NewUpstreamWithIssueReader(ctx context.Context, cfg UpstreamConfig) (*mcp.Server, IssueReader, error) {
 	var reader IssueReader
-	server, err := newUpstream(ctx, cfg, &reader)
+	server, err := newUpstream(ctx, &cfg, &reader)
 	if err != nil {
 		return nil, nil, err
 	}
 	return server, reader, nil
 }
 
-func newUpstream(ctx context.Context, cfg UpstreamConfig, issueReader *IssueReader) (*mcp.Server, error) {
+func newUpstream(ctx context.Context, cfg *UpstreamConfig, issueReader *IssueReader) (*mcp.Server, error) {
 	apiHost, err := utils.NewAPIHost("")
 	if err != nil {
 		return nil, err

@@ -120,12 +120,14 @@ func (s *Service) renewConnected(ctx context.Context) {
 		connected[id] = true
 	}
 	life, now := s.keyLifetime(), time.Now()
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if connected[c.ID] || c.Expires == nil {
 			s.renewClient(ctx, c.ID)
 		}
 	}
-	for _, h := range s.records.Hosts() {
+	for _, h := range s.records.Hosts() { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if connected[h.ID] {
 			s.renewHost(ctx, h.ID)
 		} else if h.Expires == nil {
@@ -143,7 +145,7 @@ func (s *Service) renewConnected(ctx context.Context) {
 // connect again, and it is linked to no provider's workspace. A linked one stays until a
 // person removes it: they could still start or delete the workspace, and the record is the
 // way to it. A link that does not read is a link.
-func unusable(h records.MachineRecord, now time.Time) bool {
+func unusable(h *records.MachineRecord, now time.Time) bool {
 	linked := len(h.Workspace) > 0 && string(h.Workspace) != "null"
 	return keyExpired(h.Expires, now) && !linked
 }
@@ -159,11 +161,13 @@ func (s *Service) forgetExpired(ctx context.Context, now time.Time, most int) in
 		connected[id] = true
 	}
 	expired := func(c records.ClientRecord) bool { return keyExpired(c.Expires, now) }
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if gone >= most {
 			return gone
 		}
-		if connected[c.ID] || !expired(c) {
+		if connected[c.ID] || !expired(*c) {
 			continue
 		}
 		went, err := s.records.ForgetClientIf(ctx, c.ID, expired)
@@ -180,14 +184,16 @@ func (s *Service) forgetExpired(ctx context.Context, now time.Time, most int) in
 		gone++
 	}
 	online := providerRouter{r: s.router}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if gone >= most {
 			return gone
 		}
 		if online.Online(h.ID) || !unusable(h, now) {
 			continue
 		}
-		went, err := s.methods.removeHostIf(ctx, h.ID, Caller{}, func(h records.MachineRecord) bool { return unusable(h, now) })
+		went, err := s.methods.removeHostIf(ctx, h.ID, Caller{}, func(h records.MachineRecord) bool { return unusable(&h, now) })
 		if err != nil {
 			s.log("could not remove " + h.ID + ", whose key expired: " + err.Error())
 			continue

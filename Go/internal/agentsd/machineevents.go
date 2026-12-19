@@ -150,7 +150,7 @@ func (d *Daemon) raisePowerByAgent(agent wire.UUID, name, machine string, change
 
 // raiseMade is machine.created for make_machine: the machine made, at provider, with the
 // options it asked for.
-func (d *Daemon) raiseMade(agent wire.UUID, made wire.MachineInfo, provider string, options map[string]json.RawMessage) {
+func (d *Daemon) raiseMade(agent wire.UUID, made *wire.MachineInfo, provider string, options map[string]json.RawMessage) {
 	d.raiseMachineByAgent(agent, machineCreated, made.Name, made.ID,
 		d.agentWho(agent)+" made the machine "+made.Name+" at "+provider+".",
 		map[string]string{"id": made.ID, "provider": provider, "size": madeSize(options),
@@ -169,7 +169,7 @@ func madeSize(options map[string]json.RawMessage) string {
 }
 
 // raiseJoinRequested is machine.join_requested: this machine asks to join its person's lock.
-func (d *Daemon) raiseJoinRequested(r wire.LockJoinRequest) {
+func (d *Daemon) raiseJoinRequested(r *wire.LockJoinRequest) {
 	machine := strings.TrimSpace(r.Name)
 	if machine == "" {
 		machine = d.envelopeMachine()
@@ -199,7 +199,8 @@ func (m *machineSeen) provisional() bool {
 func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	out := map[string]machineSeen{}
 	for _, p := range listed.Providers {
-		for _, w := range p.Workspaces {
+		for i := range p.Workspaces {
+			w := &p.Workspaces[i]
 			out[string(p.ID)+"/"+w.ID] = machineSeen{id: w.ID, name: w.Name, provider: p.Name, state: w.State,
 				host: deref(w.Host), addresses: w.Addresses, setup: w.Setup, power: w.Power}
 		}
@@ -215,7 +216,7 @@ func machineInventory(listed wire.AgentMachines, last map[string]machineSeen) ma
 	for _, p := range listed.Providers {
 		confirmed[string(p.ID)] = p.InventoryConfirmed != nil && *p.InventoryConfirmed
 	}
-	for key, prior := range last {
+	for key, prior := range last { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		provider, _, _ := strings.Cut(key, "/")
 		current, visible := confirmed[provider]
 		if !visible {
@@ -283,12 +284,12 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 				details:  with(map[string]string{"id": n.id, "provider": n.provider, "addresses": strings.Join(n.addresses, ", ")})})
 		}
 		if n.power != nil {
-			out = append(out, powerChanges(n, keys, key, was != nil && !before)...)
+			out = append(out, powerChanges(&n, keys, key, was != nil && !before)...)
 		} else if before {
-			out = append(out, windowChanges(w, n, at, with)...)
+			out = append(out, windowChanges(&w, &n, at, with)...)
 		}
 		if was != nil && !w.restored {
-			out = append(out, setupChanges(w.setup, n)...)
+			out = append(out, setupChanges(w.setup, &n)...)
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
@@ -305,20 +306,20 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 // keys, so a change during the delete is not raised after, and it raises nothing once
 // deleted has begun. raise is deleted for a terminated row that is not a failed make.
 // done is false for an ordinary look (#9033).
-func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
+func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	terminated := machineTerminated(n.state)
 	priorTerminated := was != nil && before && machineTerminated(w.state)
 	if !machinestate.IgnoreAfterDelete(terminated, priorTerminated) {
 		return false, false
 	}
 	if n.power != nil {
-		rememberPower(n, keys, key)
+		rememberPower(&n, keys, key)
 	}
 	return machinestate.DeletedOnLook(was != nil, before, w.state == "failed", terminated, false), true
 }
 
 // rememberPower keeps the newest power key of n, and raises nothing.
-func rememberPower(n machineSeen, keys map[string]int64, key string) {
+func rememberPower(n *machineSeen, keys map[string]int64, key string) {
 	newest := keys[key]
 	for _, c := range n.power {
 		newest = max(newest, c.Key)
@@ -330,7 +331,7 @@ func rememberPower(n machineSeen, keys map[string]int64, key string) {
 // (#9032). With no key kept, a new machine raises all of them; one seen before (the first
 // look with nothing kept, or a row from an older control plane before) starts from now.
 // A machine being deleted raises none: its deleted covers them (#9033).
-func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
+func powerChanges(n *machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
 	last, known := keys[key]
 	rememberPower(n, keys, key)
 	terminated := machineTerminated(n.state)
@@ -358,7 +359,7 @@ func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) 
 
 // windowChanges is a start or a stop between two looks at a row from an older control plane,
 // which has no power changes: keyed by the window it was seen in.
-func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
+func windowChanges(w, n *machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
 	switch machinestate.WindowChange(machinePower(w.state), machinePower(n.state)) {
 	case 1:
 		return []lifecycleChange{{name: machineStarted, machine: n.name, change: machineWindowKey(at),
@@ -372,7 +373,7 @@ func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) 
 
 // setupChanges is a set-up's newly failed and newly stuck steps, and its ready when it just got
 // there. A stuck step is raised once for each silence: its key is the step's last report.
-func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
+func setupChanges(was *wire.MachineSetup, n *machineSeen) []lifecycleChange {
 	s := n.setup
 	if s == nil {
 		return nil

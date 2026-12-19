@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +21,11 @@ import (
 // may well be low on space, and say so as the host starts.
 func logged(d *Daemon) []wire.Event {
 	var out []wire.Event
-	for _, e := range d.eventsPage(wire.EventsListRequest{}).Events {
+	list := d.eventsPage(&wire.EventsListRequest{}).Events
+	for i := range list {
+		e := &list[i]
 		if !strings.HasPrefix(e.Name, "machine.") {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out
@@ -31,7 +34,9 @@ func logged(d *Daemon) []wire.Event {
 // names is the log's names oldest first, without the disk's.
 func names(d *Daemon) []string {
 	var out []string
-	for _, e := range logged(d) {
+	list := logged(d)
+	for i := range list {
+		e := &list[i]
 		out = append([]string{e.Name}, out...)
 	}
 	return out
@@ -93,7 +98,7 @@ func TestEventsAreKeptAndReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d2.Shutdown()
-	listed := d2.eventsPage(wire.EventsListRequest{})
+	listed := d2.eventsPage(&wire.EventsListRequest{})
 	got := listed.Events
 	if len(got) != int(base)+2 || got[1].Count != 2 || len(got[0].Consequences) != 1 {
 		t.Fatalf("%+v", got)
@@ -219,9 +224,9 @@ func TestADiskCrossingIsSaidOnce(t *testing.T) {
 	root := t.TempDir()
 	d, _ := start(t, root)
 	// As low as can be: every disk is under a line of everything it holds.
-	d.raiseDiskLow(wire.DiskAlarm{Reading: wire.DiskReading{Volume: "This server’s disk", FreeBytes: 1_500_000_000, TotalBytes: 100e9},
+	d.raiseDiskLow(&wire.DiskAlarm{Reading: wire.DiskReading{Volume: "This server’s disk", FreeBytes: 1_500_000_000, TotalBytes: 100e9},
 		Level: wire.DiskLevelLow, Threshold: 20e9}, nil)
-	e := d.eventsPage(wire.EventsListRequest{}).Events[0]
+	e := d.eventsPage(&wire.EventsListRequest{}).Events[0]
 	if e.Sentence != "This server’s disk is running low: 1.5 GB free." || e.Details["free_percent"] != "1" || e.Details["level"] != "low" {
 		t.Fatalf("%+v", e)
 	}
@@ -244,7 +249,7 @@ func TestEventsListNarrowsToFolders(t *testing.T) {
 	mine, other := t.TempDir(), t.TempDir()
 	d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(mine), Sentence: "mine", Details: map[string]string{"branch": "a"}})
 	for i := range 3 {
-		d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(other), Sentence: "other", Details: map[string]string{"branch": fmt.Sprint(i)}})
+		d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(other), Sentence: "other", Details: map[string]string{"branch": strconv.Itoa(i)}})
 	}
 	d.raise(wire.EventDraft{Name: "server.online", At: now(), Scope: macScope(), Sentence: "ci came back.", Details: map[string]string{"server": "ci"}})
 

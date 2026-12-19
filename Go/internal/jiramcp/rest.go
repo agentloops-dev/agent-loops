@@ -428,6 +428,7 @@ func (j *RealJira) Activity(ctx context.Context, kind Kind, project, since strin
 			}
 		}
 		return items, more, nil
+	case Labelled, Assigned, Closed: // read from the changelog below
 	}
 	return j.changed(ctx, kind, project, since, now)
 }
@@ -461,7 +462,7 @@ func (j *RealJira) changed(ctx context.Context, kind Kind, project, since string
 			if before(h.Created, since) {
 				continue
 			}
-			got, err := read.activity(ctx, i, h)
+			got, err := read.activity(ctx, &i, h)
 			if err != nil {
 				return nil, false, err
 			}
@@ -480,25 +481,25 @@ type historyReader struct {
 }
 
 // activity is what h, an entry of issue i's changelog, did of the reader's kind.
-func (r historyReader) activity(ctx context.Context, i Issue, h restHistory) ([]Activity, error) {
+func (r historyReader) activity(ctx context.Context, i *Issue, h restHistory) ([]Activity, error) {
 	by := h.Author.person()
 	var items []Activity
 	for n, it := range h.Items {
 		switch {
 		case r.kind == Labelled && it.Field == "labels":
 			for _, label := range added(it.FromString, it.ToString) {
-				items = append(items, Activity{ID: h.ID + ":" + label, At: h.Created, Issue: i, Kind: Labelled, By: by, Label: label})
+				items = append(items, Activity{ID: h.ID + ":" + label, At: h.Created, Issue: *i, Kind: Labelled, By: by, Label: label})
 			}
 		// To the connection's owner (#2034), by anyone.
 		case r.kind == Assigned && it.Field == "assignee" && r.me != nil && r.me.ID != "" && it.To == r.me.ID:
-			items = append(items, Activity{ID: h.ID + ":" + strconv.Itoa(n), At: h.Created, Issue: i, Kind: Assigned, By: by})
+			items = append(items, Activity{ID: h.ID + ":" + strconv.Itoa(n), At: h.Created, Issue: *i, Kind: Assigned, By: by})
 		case r.kind == Closed && it.Field == "status":
 			closes, err := r.done.closes(ctx, it.From, it.To)
 			if err != nil {
 				return nil, err
 			}
 			if closes {
-				items = append(items, Activity{ID: h.ID + ":" + strconv.Itoa(n), At: h.Created, Issue: i, Kind: Closed, By: by, Status: it.ToString})
+				items = append(items, Activity{ID: h.ID + ":" + strconv.Itoa(n), At: h.Created, Issue: *i, Kind: Closed, By: by, Status: it.ToString})
 			}
 		}
 	}
@@ -567,15 +568,15 @@ func (j *RealJira) NewestIssue(ctx context.Context) (*Issue, error) {
 // ConnectionAuth is the Auth for the person's Atlassian connection (#3304): a 3LO token goes
 // to api.atlassian.com for the site's cloud id; a token on one site goes to the site, Basic
 // with the account's email (Jira Cloud) or Bearer (a Data Center personal access token).
-func ConnectionAuth(c connections.Connection) Auth {
+func ConnectionAuth(c connections.Connection) Auth { //nolint:gocritic // agentsd keeps the connection by value in the closure that calls it
 	site := strings.TrimRight(c.URL, "/")
-	header := connections.JiraHeader(c)
+	header := connections.JiraHeader(&c)
 	if site == "" || header == "" {
 		return Auth{Site: site}
 	}
 	a := Auth{Site: site, Header: header, Cloud: c.Resource != "" || c.User != ""}
 	if c.Resource != "" {
-		a.API = connections.JiraAPI(c)
+		a.API = connections.JiraAPI(&c)
 	}
 	return a
 }

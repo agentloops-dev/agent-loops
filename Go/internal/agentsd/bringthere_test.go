@@ -66,7 +66,7 @@ func TestBringBackBringsTheBranchHere(t *testing.T) {
 			out.Facts, err = &f, e
 		case s.Pack != nil:
 			steps = append(steps, "pack")
-			p, e := d.sendPack(*s.Pack)
+			p, e := d.sendPack(s.Pack)
 			out.Pack, err = &p, e
 		case s.Read != nil:
 			steps = append(steps, "read")

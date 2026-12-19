@@ -242,9 +242,10 @@ func mergeMessagesPages(pages []messagesPage, from messagesCursor, limit int) (w
 	taken := make([]int, len(pages))
 	for len(out.Conversations) < limit {
 		best := -1
-		for n, p := range pages {
+		for n := range pages {
+			p := &pages[n]
 			if taken[n] < len(p.conversations) && (best < 0 ||
-				messagesNewer(p.conversations[taken[n]], pages[best].conversations[taken[best]])) {
+				messagesNewer(&p.conversations[taken[n]], &pages[best].conversations[taken[best]])) {
 				best = n
 			}
 		}
@@ -264,7 +265,8 @@ func mergeMessagesPages(pages []messagesPage, from messagesCursor, limit int) (w
 		next[k] = v
 	}
 	more := false
-	for n, p := range pages {
+	for n := range pages {
+		p := &pages[n]
 		key := p.connector.key()
 		switch {
 		case p.err != nil:
@@ -284,7 +286,7 @@ func mergeMessagesPages(pages []messagesPage, from messagesCursor, limit int) (w
 
 // messagesNewer is whether a's lastActivity is after b's; a conversation with none, or one
 // that is not a time, is the oldest.
-func messagesNewer(a, b wire.MessagingConversation) bool {
+func messagesNewer(a, b *wire.MessagingConversation) bool {
 	at, aok := messagesTime(a.LastActivity)
 	bt, bok := messagesTime(b.LastActivity)
 	return aok && (!bok || at.After(bt))
@@ -299,7 +301,7 @@ func messagesTime(s *string) (time.Time, bool) {
 }
 
 // messagesRead is one page of one conversation's messages, from the connector that lists it.
-func (d *Daemon) messagesRead(ctx context.Context, r wire.MessagesReadRequest) (wire.MessagesRead, error) {
+func (d *Daemon) messagesRead(ctx context.Context, r wire.MessagesReadRequest) (wire.MessagesRead, error) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	const method = "messages/read"
 	limit, err := messagesLimit(method, r.Limit)
 	if err != nil {
@@ -414,7 +416,7 @@ func (d *Daemon) messagesMarkAllRead(ctx context.Context, r wire.MessagesMarkAll
 const messagesReplyMost = 64 << 10
 
 // messagesReply sends the person's reply to one conversation, by the connector that lists it.
-func (d *Daemon) messagesReply(ctx context.Context, r wire.MessagesReplyRequest) (wire.MessagesReplied, error) {
+func (d *Daemon) messagesReply(ctx context.Context, r wire.MessagesReplyRequest) (wire.MessagesReplied, error) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	const method = "messages/reply"
 	if r.Server == "" || r.Conversation == "" {
 		return wire.MessagesReplied{}, Invalid("%s: server and conversation are needed", method)

@@ -90,11 +90,11 @@ func (f *fakeMeta) snapshot() (sent []map[string]any, read []string) {
 
 // call is one webhook call with messages to the number, as Meta sends it.
 func call(phoneNumberID string, contacts []map[string]any, messages ...map[string]any) []byte {
-	cs := []any{}
+	cs := make([]any, 0, len(contacts))
 	for _, c := range contacts {
 		cs = append(cs, map[string]any{"wa_id": c["wa_id"], "profile": map[string]any{"name": c["name"]}})
 	}
-	ms := []any{}
+	ms := make([]any, 0, len(messages))
 	for _, m := range messages {
 		ms = append(ms, m)
 	}

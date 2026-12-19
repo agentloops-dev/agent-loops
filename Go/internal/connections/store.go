@@ -67,7 +67,7 @@ type Connection struct {
 }
 
 // Usable is a connection with an access token that has not ended at now.
-func (c Connection) Usable(now time.Time) bool {
+func (c *Connection) Usable(now time.Time) bool {
 	return !c.SignInAgain && c.Access != "" && (c.AccessExpiresAt.IsZero() || now.Before(c.AccessExpiresAt))
 }
 
@@ -259,7 +259,7 @@ func (f *File) Get(provider string) (Connection, bool, error) {
 	return c, ok, nil
 }
 
-func (f *File) Put(c Connection) error {
+func (f *File) Put(c Connection) error { //nolint:gocritic // hugeParam: the Store interface sets this signature
 	b, err := json.Marshal(c)
 	if err != nil {
 		return err
@@ -355,7 +355,7 @@ func (k *Keychain) get(provider string) (Connection, bool, error) {
 	return c, true, nil
 }
 
-func (k *Keychain) Put(c Connection) error {
+func (k *Keychain) Put(c Connection) error { //nolint:gocritic // hugeParam: the Store interface sets this signature
 	if !plainWord(k.Service) || !plainWord(c.Provider) {
 		return errors.New("a connection's service and provider are plain words")
 	}

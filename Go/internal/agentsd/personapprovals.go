@@ -41,7 +41,7 @@ type personApprovals struct {
 func approvalTakenKey(kind, digest string) string { return kind + "|" + digest }
 
 // personApprovalSigned is what a machine signs.
-func personApprovalSigned(person string, a wire.PersonApproval) []byte {
+func personApprovalSigned(person string, a *wire.PersonApproval) []byte {
 	return fmt.Appendf(nil, "%s\n%s\n%s\n%s\n%s\n%d", approvalDomain, person, a.Kind, a.Digest, a.Host, a.At)
 }
 
@@ -60,19 +60,21 @@ func (d *Daemon) signPersonApproval(kind, digest, name string) (wire.PersonAppro
 	if name != "" {
 		a.Name = &name
 	}
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID == me && m.Name != "" {
 			n := m.Name
 			a.HostName = &n
 		}
 	}
-	a.Sig, err = machinelock.SignData(signer, personApprovalSigned(state.Person, a))
+	a.Sig, err = machinelock.SignData(signer, personApprovalSigned(state.Person, &a))
 	return a, err == nil
 }
 
 // takePersonApproval is an approval from the control plane, kept only when a machine of
 // this person's lock signed it: the control plane can store any bytes.
-func (d *Daemon) takePersonApproval(state *machinelock.State, a wire.PersonApproval) bool {
+func (d *Daemon) takePersonApproval(state *machinelock.State, a wire.PersonApproval) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.Kind != approvalKindWorkflow && a.Kind != approvalKindConnector || a.Digest == "" {
 		return false
 	}
@@ -80,7 +82,7 @@ func (d *Daemon) takePersonApproval(state *machinelock.State, a wire.PersonAppro
 	if !ok || m.Kind != wire.LockEntryKindAddMachine || m.ID != a.Host {
 		return false
 	}
-	if !machinelock.VerifyData(a.Key, personApprovalSigned(state.Person, a), a.Sig) {
+	if !machinelock.VerifyData(a.Key, personApprovalSigned(state.Person, &a), a.Sig) {
 		return false
 	}
 	if a.HostName == nil && m.Name != "" {
@@ -115,7 +117,7 @@ func (d *Daemon) anySharedApprovals() bool {
 }
 
 // approvedByWords is "Approved by you on Studio, 2026-11-14".
-func approvedByWords(a wire.PersonApproval) string {
+func approvedByWords(a *wire.PersonApproval) string {
 	where := a.Host
 	if a.HostName != nil && *a.HostName != "" {
 		where = *a.HostName
@@ -229,7 +231,7 @@ func (d *Daemon) adoptSharedWorkflowsLocked(files map[string]map[string]*workflo
 // approved its digest on another machine. It is true when it approved the file. With
 // workflowMu held.
 func (d *Daemon) adoptOneSharedWorkflowLocked(folder, id string, f *workflowFile) bool {
-	if f.digest == "" || !d.listedHere(f.wf) || d.hearsFor(f.wf) != "" {
+	if f.digest == "" || !d.listedHere(&f.wf) || d.hearsFor(&f.wf) != "" {
 		return false
 	}
 	a, ok := d.sharedApproval(approvalKindWorkflow, f.digest)
@@ -247,7 +249,7 @@ func (d *Daemon) adoptOneSharedWorkflowLocked(folder, id string, f *workflowFile
 	}
 	st := d.stateLocked(home, id, true)
 	d.keepCopyLocked(st, f)
-	from := approvedByWords(a)
+	from := approvedByWords(&a)
 	st.ApprovedFrom = &from
 	if here := d.stateLocked(folder, id, false); here != nil {
 		if o := here.LastOutcome; o != nil && o.Refused != nil && o.Refused.Value.AwaitingApproval != nil {
@@ -264,7 +266,9 @@ func (d *Daemon) adoptSharedMCPAll() {
 		return
 	}
 	changed := false
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		if d.adoptSharedMCPFolder(store.FolderPath(p.Folder.Folder)) {
 			changed = true
 		}
@@ -307,7 +311,7 @@ func (d *Daemon) adoptSharedMCPFolder(folder string) bool {
 			log.Printf("mcp: %s in %s waits for approval: %v", e.name, folder, err)
 			continue
 		}
-		if err := keepApproval(from, gone, "", key, digest+"|"+approvedByWords(a)); err != nil {
+		if err := keepApproval(from, gone, "", key, digest+"|"+approvedByWords(&a)); err != nil {
 			log.Printf("mcp: %s in %s: not kept where its approval came from: %v", e.name, folder, err)
 		}
 		changed = true

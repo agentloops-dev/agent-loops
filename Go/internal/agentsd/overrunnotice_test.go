@@ -43,7 +43,7 @@ func TestAnEpicPastTwiceItsEstimateTellsThePerson(t *testing.T) {
 		d.workMu.Lock()
 		defer d.workMu.Unlock()
 		f := d.costLedgerLocked()
-		var refs []string
+		refs := make([]string, 0, len(sessions))
 		for _, s := range sessions {
 			refs = append(refs, sessionNode(s).Ref)
 		}

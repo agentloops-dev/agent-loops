@@ -97,7 +97,7 @@ func TestGitLabDeviceFlowAsksForTheAPIScopeAndGetsTheAccount(t *testing.T) {
 	if code.UserCode != "GLAB-CODE" || code.VerificationURL != "https://gitlab.com/oauth/device" {
 		t.Fatalf("code: %+v", code)
 	}
-	tok, err := flow.Wait(context.Background(), code)
+	tok, err := flow.Wait(context.Background(), &code)
 	if err != nil {
 		t.Fatal(err)
 	}

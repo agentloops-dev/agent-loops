@@ -28,7 +28,7 @@ type bringBackState struct {
 
 // startBringBack checks r, answers with the bring-back it starts, and brings back in the
 // background.
-func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSummary, error) {
+func (d *Daemon) startBringBack(r *wire.BringBackFromRequest) (wire.BringBackSummary, error) {
 	machine := strings.TrimSpace(r.Machine)
 	if machine == "" {
 		return wire.BringBackSummary{}, Invalid("Nothing was brought back: say which machine.")
@@ -73,7 +73,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 	// Asked before the bring-back starts, so an offline machine, or a folder there that is
 	// not what the sheet saw, says so at once (#855).
 	var sent wire.MachineFolderSent
-	if err := d.askSend(personSending, wire.MachineFolderSend{Host: machine, Facts: &wire.SendFactsRequest{Folder: store.PathURL(source)}}, &sent); err != nil {
+	if err := d.askSend(personSending, &wire.MachineFolderSend{Host: machine, Facts: &wire.SendFactsRequest{Folder: store.PathURL(source)}}, &sent); err != nil {
 		done()
 		code, msg := errMessage(err)
 		return wire.BringBackSummary{}, &Error{Code: code, Message: nothing + msg}
@@ -138,7 +138,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 // connects mid-way.
 func (d *Daemon) bringingBack() []wire.BringBackNotification {
 	d.bringMu.Lock()
-	out := []wire.BringBackNotification{}
+	out := make([]wire.BringBackNotification, 0, len(d.bringing))
 	for _, n := range d.bringing {
 		out = append(out, *n)
 	}
@@ -149,7 +149,7 @@ func (d *Daemon) bringingBack() []wire.BringBackNotification {
 
 func (d *Daemon) registerFolderBringBack() {
 	On(d, wire.CallFoldersBringBackFrom, func(ctx context.Context, c *Client, r wire.BringBackFromRequest) (wire.BringBackSummary, error) {
-		return d.startBringBack(r)
+		return d.startBringBack(&r)
 	})
 	On(d, wire.CallFoldersBringingBack, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.BringBackNotification, error) {
 		return d.bringingBack(), nil

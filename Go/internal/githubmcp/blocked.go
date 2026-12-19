@@ -105,7 +105,7 @@ type checkContext struct {
 }
 
 // outcome is a check's name, its URL, and whether it failed or still runs.
-func (c checkContext) outcome() (name, url string, failed, running bool) {
+func (c *checkContext) outcome() (name, url string, failed, running bool) {
 	if c.Typename == "StatusContext" {
 		return c.Context, c.TargetURL, c.State == "FAILURE" || c.State == "ERROR", c.State == "PENDING" || c.State == "EXPECTED"
 	}
@@ -116,7 +116,7 @@ func (c checkContext) outcome() (name, url string, failed, running bool) {
 	return c.Name, c.DetailsURL, failed, c.Status != "COMPLETED"
 }
 
-func (n blockedNode) required() []string {
+func (n *blockedNode) required() []string {
 	var out []string
 	if n.BaseRef == nil {
 		return nil
@@ -135,7 +135,7 @@ func (n blockedNode) required() []string {
 }
 
 // blocking is what stops the PR merging until its author acts.
-func (n blockedNode) blocking() mcpevents.Blocking {
+func (n *blockedNode) blocking() mcpevents.Blocking {
 	b := mcpevents.Blocking{HeadSHA: n.HeadSHA, Conflict: n.Mergeable == "CONFLICTING", Behind: n.MergeState == "BEHIND",
 		Unknown: n.Mergeable == "UNKNOWN" || n.MergeState == "UNKNOWN"}
 	if n.Decision == "CHANGES_REQUESTED" {
@@ -162,8 +162,9 @@ func (n blockedNode) blocking() mcpevents.Blocking {
 		failed, running bool
 	}
 	checks := map[string]*seen{}
-	for _, c := range n.Commits.Nodes[0].Commit.Rollup.Contexts.Nodes {
-		name, url, failed, running := c.outcome()
+	contexts := n.Commits.Nodes[0].Commit.Rollup.Contexts.Nodes
+	for i := range contexts {
+		name, url, failed, running := contexts[i].outcome()
 		s := checks[name]
 		if s == nil {
 			s = &seen{}
@@ -237,15 +238,16 @@ type blockedRequest struct {
 
 // personAsked says a review is requested from a person (#5803): a user, not a team or a bot, and
 // not only as a code owner, which GitHub asks of every PR that touches the owner's paths.
-func (n blockedNode) personAsked() bool {
+func (n *blockedNode) personAsked() bool {
 	return slices.ContainsFunc(n.Requests.Nodes, func(r blockedRequest) bool {
 		return !r.CodeOwner && r.Reviewer != nil && r.Reviewer.Typename == "User"
 	})
 }
 
 func blockedPRs(nodes []blockedNode) []BlockedPR {
-	var out []BlockedPR
-	for _, n := range nodes {
+	var out []BlockedPR //nolint:prealloc // Keep the result nil when there are no entries.
+	for i := range nodes {
+		n := &nodes[i]
 		b := BlockedPR{PR: PR{Number: n.Number, Title: n.Title, Branch: n.HeadRefName, URL: n.URL, Fixes: closingRefs(n.Body)}}
 		if n.Author != nil {
 			b.PR.Author = n.Author.Login

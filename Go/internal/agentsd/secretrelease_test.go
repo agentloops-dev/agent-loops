@@ -74,8 +74,8 @@ func linuxMachine(t *testing.T) (*mcpClient, *fillPage, *Daemon, *ecdsa.PrivateK
 		t.Fatal(err)
 	}
 	mac, phone := newLockKey(t), newLockKey(t)
-	c := []wire.LockEntry{lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil)}
-	for _, body := range []wire.LockBody{
+	c := append(make([]wire.LockEntry, 0, 3), lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil))
+	for _, body := range []wire.LockBody{ //nolint:gocritic // rangeValCopy: the body changes its own copy
 		{Kind: wire.LockEntryKindAddClient, Key: machinelock.PublicKey(phone), ID: new(phoneClient)},
 		{Kind: wire.LockEntryKindAddMachine, Key: key, SealingKey: key, ID: new("h-1")},
 	} {
@@ -94,7 +94,7 @@ func linuxMachine(t *testing.T) (*mcpClient, *fillPage, *Daemon, *ecdsa.PrivateK
 	return m, page, d, phone, state
 }
 
-func signedAnswer(t *testing.T, key *ecdsa.PrivateKey, r wire.Request, action string) *wire.RequestSecretUseAnswer {
+func signedAnswer(t *testing.T, key *ecdsa.PrivateKey, r *wire.Request, action string) *wire.RequestSecretUseAnswer {
 	t.Helper()
 	s := r.Detail.SecretUse
 	approval, err := secretrelease.SignApproval(key, "h-1", secretrelease.Approval{Request: r.ID, Name: s.Name,
@@ -145,14 +145,14 @@ func TestOnLinuxAFlaggedValueOpensOnlyForASignedApproval(t *testing.T) {
 		t.Fatalf("an unsigned answer: %v", err)
 	}
 	// Nor one the machine's own key signed, nor one signed for another answer.
-	other := signedAnswer(t, phone, r, secretUseSession)
+	other := signedAnswer(t, phone, &r, secretUseSession)
 	other.Action = secretUseOnce
 	if _, err := d.answerSecretUse(r, other, nil); err == nil || !strings.Contains(err.Error(), "another answer") {
 		t.Fatalf("a signature for another action: %v", err)
 	}
 	private, _ := controllink.HostPrivateKey(d.HostKey)
 	machineKey, _ := machinelock.MachineSigner(private)
-	if _, err := d.answerSecretUse(r, signedAnswer(t, machineKey, r, secretUseOnce), nil); err == nil || !strings.Contains(err.Error(), "not signed by one of your devices") {
+	if _, err := d.answerSecretUse(r, signedAnswer(t, machineKey, &r, secretUseOnce), nil); err == nil || !strings.Contains(err.Error(), "not signed by one of your devices") {
 		t.Fatalf("an answer the machine signed: %v", err)
 	}
 	if after := d.request(r.ID); after == nil || after.State != wire.RequestStateOpen || plane.released != 0 {
@@ -160,7 +160,7 @@ func TestOnLinuxAFlaggedValueOpensOnlyForASignedApproval(t *testing.T) {
 	}
 
 	// The phone's signed answer: the control plane releases the key, and the fill goes.
-	once := signedAnswer(t, phone, r, secretUseOnce)
+	once := signedAnswer(t, phone, &r, secretUseOnce)
 	if _, err := d.answerSecretUse(r, once, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestOnLinuxAFlaggedValueOpensOnlyForASignedApproval(t *testing.T) {
 	}
 	// The control plane takes that approval once.
 	layer := sealedSecretsHere(home)["GITLAB_PASSWORD"]
-	outer, _ := d.openOuter(sealedLocal, "GITLAB_PASSWORD", layer)
+	outer, _ := d.openOuter(sealedLocal, "GITLAB_PASSWORD", &layer)
 	var l secretrelease.Layer
 	mustUnmarshal(t, outer, &l)
 	if _, err := (*d.askControl.Load())(context.Background(), wire.CallMachineSecretRelease.Name,
@@ -181,7 +181,7 @@ func TestOnLinuxAFlaggedValueOpensOnlyForASignedApproval(t *testing.T) {
 	page.value = ""
 	done = fillAsync(m, 3)
 	r = openSecretUse(t, d)
-	if _, err := d.answerSecretUse(r, signedAnswer(t, phone, r, secretUseAlways), nil); err != nil {
+	if _, err := d.answerSecretUse(r, signedAnswer(t, phone, &r, secretUseAlways), nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := replyOf(t, done); got.IsError || page.value != filledValue || len(d.secretGrants().Grants) != 1 {

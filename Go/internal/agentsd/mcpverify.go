@@ -77,7 +77,7 @@ func defaultSecretName(server, value string, header bool) string {
 	return name
 }
 
-func buildHandEntry(hand wire.MCPHandServer, secrets skillcatalog.Secrets) (handEntry, error) {
+func buildHandEntry(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) (handEntry, error) {
 	name := strings.TrimSpace(hand.Name)
 	if !handName.MatchString(name) {
 		return handEntry{}, invalid("A name is letters, digits, dots, dashes and underscores, starting with a letter or digit.")
@@ -132,7 +132,7 @@ func (h *handEntry) held(v wire.MCPHandValue, header bool, secrets skillcatalog.
 }
 
 // setCommand sets the entry of a local server: its command, args and env.
-func (h *handEntry) setCommand(hand wire.MCPHandServer, secrets skillcatalog.Secrets) error {
+func (h *handEntry) setCommand(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) error {
 	command := strings.TrimSpace(hand.Command)
 	if command == "" {
 		return invalid("A local server needs a command.")
@@ -195,10 +195,10 @@ func (h *handEntry) envPairs(values []wire.MCPHandValue, secrets skillcatalog.Se
 }
 
 // setURL sets the entry of a remote server: its url and headers.
-func (h *handEntry) setURL(hand wire.MCPHandServer, secrets skillcatalog.Secrets) error {
+func (h *handEntry) setURL(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) error {
 	u := strings.TrimSpace(hand.URL)
 	p, err := url.Parse(u)
-	if err != nil || (strings.ToLower(p.Scheme) != "http" && strings.ToLower(p.Scheme) != "https") || p.Host == "" {
+	if err != nil || (!strings.EqualFold(p.Scheme, "http") && !strings.EqualFold(p.Scheme, "https")) || p.Host == "" {
 		return invalid("A remote server's URL starts with https:// (or http://).")
 	}
 	pairs, err := h.headerPairs(hand.Headers, secrets)
@@ -359,7 +359,7 @@ var mcpVerifiedStore = struct {
 	m map[wire.UUID]mcpVerified
 }{m: map[wire.UUID]mcpVerified{}}
 
-func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MCPVerifyAnswer {
+func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MCPVerifyAnswer { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	refuse := func(err error) wire.MCPVerifyAnswer {
 		log.Printf("mcp: verify %s refused", r.Server.Name)
 		why := mcpWhy(err)
@@ -372,7 +372,7 @@ func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MC
 	if err := d.requireMCPFolder(r.Destination); err != nil {
 		return refuse(err)
 	}
-	built, err := buildHandEntry(r.Server, d.plainSecrets(home))
+	built, err := buildHandEntry(&r.Server, d.plainSecrets(home))
 	if err != nil {
 		return refuse(err)
 	}
@@ -434,7 +434,7 @@ func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MC
 	outcome.Answered = &wire.MCPVerifyOutcomeAnswered{ServerName: name, Version: version, Tools: tools}
 	id := store.NewUUID()
 	mcpVerifiedStore.Lock()
-	for k, v := range mcpVerifiedStore.m {
+	for k, v := range mcpVerifiedStore.m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if time.Now().After(v.until) {
 			delete(mcpVerifiedStore.m, k)
 		}

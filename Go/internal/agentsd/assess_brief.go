@@ -28,8 +28,9 @@ func assessBrief(runtimeID, runtimeName string, model, runtimeVersion *string, h
 	if runtimeVersion != nil {
 		version = "`" + *runtimeVersion + "`"
 	}
-	var content []string
-	for _, l := range strings.Split(assessThrowaway, "\n") {
+	throwaway := strings.Split(assessThrowaway, "\n")
+	content := make([]string, 0, len(throwaway))
+	for _, l := range throwaway {
 		content = append(content, "    "+l)
 	}
 	lease := "assess-" + shortID

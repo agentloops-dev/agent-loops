@@ -58,7 +58,7 @@ func (d *Daemon) conflictRiskTool(caller wire.UUID, args map[string]json.RawMess
 	if repo.forge == "" {
 		return "", Invalid("Nothing analysed: this folder's repo is not on a forge this host reads (GitHub, GitLab, Forgejo, Bitbucket or Azure DevOps), so there is no list of open pull requests.")
 	}
-	list, err := d.forgeList(ctx, true, wire.ForgeListRequest{Folder: new(folderPath(a)), State: new("open"), Limit: new(int64(conflictRiskMost))})
+	list, err := d.forgeList(ctx, true, &wire.ForgeListRequest{Folder: new(folderPath(a)), State: new("open"), Limit: new(int64(conflictRiskMost))})
 	if err != nil {
 		return "", toolWords(err, "forge/pulls: ")
 	}
@@ -68,7 +68,8 @@ func (d *Daemon) conflictRiskTool(caller wire.UUID, args map[string]json.RawMess
 	} else {
 		branch = strings.TrimPrefix(o.Head, "origin/")
 	}
-	for _, it := range list.Items {
+	for i := range list.Items {
+		it := &list.Items[i]
 		if p, ok := conflictRiskPR(repo.forge, it); ok {
 			if it.HeadRef != nil && *it.HeadRef == branch && branch != "" && branch != "HEAD" {
 				o.Self = p.Number
@@ -88,7 +89,7 @@ func (d *Daemon) conflictRiskTool(caller wire.UUID, args map[string]json.RawMess
 // conflictRiskPR is an open request as the core reads it, with what the forge fetches its
 // head by: GitHub and Forgejo's refs/pull/N/head, GitLab's refs/merge-requests/N/head, and
 // the branch for the rest.
-func conflictRiskPR(forge string, it wire.ForgeItem) (conflictrisk.PR, bool) {
+func conflictRiskPR(forge string, it *wire.ForgeItem) (conflictrisk.PR, bool) {
 	m := requestNumber.FindStringSubmatch(it.Node.Ref)
 	if m == nil {
 		return conflictrisk.PR{}, false

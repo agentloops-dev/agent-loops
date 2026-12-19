@@ -24,7 +24,7 @@ type PR struct {
 	Author string
 }
 
-func (p PR) json() map[string]any {
+func (p *PR) json() map[string]any {
 	j := map[string]any{"number": p.Number, "title": p.Title, "branch": p.Branch, "url": p.URL}
 	if len(p.Fixes) > 0 {
 		j["fixes"] = p.Fixes
@@ -82,7 +82,7 @@ type OpenPR struct {
 
 // blocking is why it cannot merge until its author acts (pr.blocked, #5321): a conflict not
 // yet worked out keeps the state it had.
-func (o OpenPR) blocking() mcpevents.Blocking {
+func (o *OpenPR) blocking() mcpevents.Blocking {
 	b := mcpevents.Blocking{HeadSHA: o.HeadSHA, ChangesRequested: o.ChangesRequested, ChecksRunning: o.ChecksRunning}
 	for _, c := range o.FailedChecks {
 		b.FailedChecks = append(b.FailedChecks, mcpevents.FailedCheck{Name: c.Name, URL: c.URL})
@@ -131,7 +131,7 @@ type FailedChecks struct {
 	Trusted bool
 }
 
-func (d FailedChecks) json() map[string]any {
+func (d *FailedChecks) json() map[string]any {
 	jobs := make([]any, len(d.Failed))
 	for i, j := range d.Failed {
 		jobs[i] = map[string]any{"name": j.Name, "url": j.URL}
@@ -157,7 +157,7 @@ type PassedCheck struct {
 	Trusted bool
 }
 
-func (d PassedCheck) json() map[string]any {
+func (d *PassedCheck) json() map[string]any {
 	return map[string]any{"pr": d.PR.json(), "headSha": d.HeadSHA,
 		"run": map[string]any{"id": d.RunID, "name": d.RunName, "url": d.RunURL}, "completedAt": d.At}
 }
@@ -185,7 +185,7 @@ type PRComment struct {
 	Trusted bool
 }
 
-func (c PRComment) data() map[string]any {
+func (c *PRComment) data() map[string]any {
 	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
 		"comment": map[string]any{"author": c.Author, "url": c.URL, "body": c.Body}}
 }
@@ -201,7 +201,7 @@ type Issue struct {
 	Assignees []string
 }
 
-func (i Issue) json() map[string]any {
+func (i *Issue) json() map[string]any {
 	labels, assignees := i.Labels, i.Assignees
 	if labels == nil {
 		labels = []string{}
@@ -237,7 +237,7 @@ type IssueActivity struct {
 	Trusted bool
 }
 
-func (a IssueActivity) data() map[string]any {
+func (a *IssueActivity) data() map[string]any {
 	d := map[string]any{"issue": a.Issue.json()}
 	switch a.Kind {
 	case IssueOpened:
@@ -266,7 +266,7 @@ type ReviewComment struct {
 	Trusted bool
 }
 
-func (c ReviewComment) data() map[string]any {
+func (c *ReviewComment) data() map[string]any {
 	return map[string]any{"pr": c.PR.json(), "commentedAt": c.At,
 		"comment": map[string]any{"id": c.ID, "author": c.Author, "path": c.Path, "line": c.Line, "body": c.Body, "url": c.URL}}
 }
@@ -316,7 +316,7 @@ type Yours struct {
 	Assigned []Issue
 }
 
-func (y Yours) owns(pr int) bool {
+func (y *Yours) owns(pr int) bool {
 	for _, n := range y.PRs {
 		if n == pr {
 			return true

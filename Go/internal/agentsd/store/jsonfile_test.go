@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func TestJSONFileEvictsTheOldest(t *testing.T) {
 	t.Parallel()
 	f, _, now := testJSONFile(t, EvictOldest)
 	for n := range 4 {
-		if err := putEntry(f, fmt.Sprint(n), "a"); err != nil {
+		if err := putEntry(f, strconv.Itoa(n), "a"); err != nil {
 			t.Fatal(err)
 		}
 		*now = now.Add(time.Minute)
@@ -104,7 +105,7 @@ func TestJSONFileRefuses(t *testing.T) {
 		t.Fatalf("a long entry: %v", err)
 	}
 	for n := range 2 {
-		if err := putEntry(f, fmt.Sprint(n), "a"); err != nil {
+		if err := putEntry(f, strconv.Itoa(n), "a"); err != nil {
 			t.Fatal(err)
 		}
 	}

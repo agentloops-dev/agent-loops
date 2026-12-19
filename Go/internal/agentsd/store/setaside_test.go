@@ -23,7 +23,7 @@ func TestTheNewestSetAsidesAreKept(t *testing.T) {
 	}
 	SweepSetAside(file, time.Unix(11, 0))
 	entries, _ := os.ReadDir(dir)
-	var got []string
+	got := make([]string, 0, len(entries))
 	for _, e := range entries {
 		got = append(got, e.Name())
 	}

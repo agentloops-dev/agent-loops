@@ -67,13 +67,50 @@ jobs:
           done
           echo "::error title=macOS runner network failure::The runner could not reach github.com over HTTPS before checkout. Check its DNS and network connection."
           exit 1
-      - uses: actions/checkout@v6
+      # The commit, its history and main's, and the tags, in one fetch: the same step as
+      # ci.yml's checkout (#7555), whose comment says why; change both.
+      - name: Checkout
         id: checkout
-        with:
-          fetch-depth: 1
-          ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
-      - name: History
-        run: bash scripts/ci-history.sh --tags
+        env:
+          SHA: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
+          TAGS: "true"
+          TOKEN: ${{ github.token }}
+        run: |
+          # A new runner's workspace is empty; a rerun on the same runner reuses its clone.
+          git init --quiet --initial-branch=ci .
+          git config --local gc.auto 0
+          git remote get-url origin >/dev/null 2>&1 || git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          git config --local "http.$GITHUB_SERVER_URL/.extraheader" "AUTHORIZATION: basic $auth"
+          refspecs=("$SHA" "+refs/heads/main:refs/remotes/origin/main")
+          if [[ $TAGS == true ]]; then
+            refspecs+=("+refs/tags/*:refs/tags/*")
+          fi
+          # A shallow clone (the fallback below, on a reused runner) becomes a whole one.
+          deepen=
+          if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+            deepen=--unshallow
+          fi
+          for ((try = 1; ; try++)); do
+            version=HTTP/2
+            if ((try > 1)); then
+              version=HTTP/1.1
+            fi
+            if git -c "http.version=$version" fetch --no-tags --quiet ${deepen:+"$deepen"} origin "${refspecs[@]}"; then
+              break
+            fi
+            if ((try >= 3)); then
+              echo "::warning::checkout: the history could not be read after $try tries; fetching the commit alone. Steps with no base commit run every task; a step that needs the tags fails on its own."
+              git -c http.version=HTTP/1.1 fetch --no-tags --quiet --depth=1 origin "$SHA"
+              break
+            fi
+            echo "checkout: try $try of 3 failed; trying again over HTTP/1.1 in 10s" >&2
+            sleep 10
+          done
+          git checkout --quiet --force --detach "$SHA"
+          git clean -ffdxq
+          echo "checkout: $(git rev-parse --short HEAD), $(git rev-list --count HEAD) commits, origin/main at $(git rev-parse --short --verify --quiet origin/main || echo none), $(git tag | wc -l | tr -d ' ') tags"
       # Each tracked file's time from its content, as in `go` (#5677), here for Xcode's incremental
       # build. The restored DerivedData saved almost nothing: a checkout's own times made every
       # source newer than its object, so each run compiled everything again. Xcode compares a

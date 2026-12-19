@@ -200,7 +200,7 @@ var cardKinds = []cardKind{
 }
 
 // raised is a listener's line that raises a card of k for agent (any agent when "").
-func (k cardKind) raised(agent wire.UUID) func(cardLine) bool {
+func (k cardKind) raised(agent wire.UUID) func(cardLine) bool { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	return func(h cardLine) bool {
 		if h.method != k.notification {
 			return false
@@ -211,7 +211,7 @@ func (k cardKind) raised(agent wire.UUID) func(cardLine) bool {
 }
 
 // gone is a listener's line that takes card down.
-func (k cardKind) gone(card wire.UUID) func(cardLine) bool {
+func (k cardKind) gone(card wire.UUID) func(cardLine) bool { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	return func(h cardLine) bool {
 		if h.method != k.notification {
 			return false
@@ -223,7 +223,7 @@ func (k cardKind) gone(card wire.UUID) func(cardLine) bool {
 
 // shown waits for the card on every client, within cardLimit of its ask, and for its one
 // offer to the control plane; it is the card's id.
-func (k cardKind) shown(t *testing.T, agent wire.UUID, control *offers, clients ...*listener) wire.UUID {
+func (k cardKind) shown(t *testing.T, agent wire.UUID, control *offers, clients ...*listener) wire.UUID { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	t.Helper()
 	var card wire.UUID
 	for i, l := range clients {
@@ -248,7 +248,7 @@ func (k cardKind) shown(t *testing.T, agent wire.UUID, control *offers, clients 
 	return card
 }
 
-func (k cardKind) start(t *testing.T, c *conn, id int, cwd string) wire.UUID {
+func (k *cardKind) start(t *testing.T, c *conn, id int, cwd string) wire.UUID {
 	t.Helper()
 	var agent wire.UUID
 	if err := json.Unmarshal(c.call(t, id, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + cwd,
@@ -345,7 +345,7 @@ func TestAHeldOfferHoldsNoClientTell(t *testing.T) {
 	}
 }
 
-func (k cardKind) offerBeforeWithdraw(t *testing.T) {
+func (k *cardKind) offerBeforeWithdraw(t *testing.T) {
 	t.Helper()
 	fakeRuntimes(t)
 	d, c := start(t, t.TempDir())
@@ -507,13 +507,13 @@ func TestACardAfterARestartShowsAgain(t *testing.T) {
 
 // readLate is failure mode 1: a client that was not there when the card was asked reads it,
 // and attention/pending holds one need for it.
-func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UUID) {
+func (k *cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UUID) {
 	t.Helper()
 	late := listen(t, d)
 	late.send(1, k.pending, map[string]any{})
 	read := late.wait(t, "the pending read", func(h cardLine) bool { return h.id == "1" })
 	if !strings.Contains(string(read.params), string(card)) {
-		var got []json.RawMessage
+		got := make([]json.RawMessage, 0, len(late.got))
 		late.mu.Lock()
 		for _, h := range late.got {
 			got = append(got, h.params)
@@ -526,7 +526,8 @@ func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UU
 		t.Fatal(err)
 	}
 	needs := 0
-	for _, n := range pending.Needs {
+	for i := range pending.Needs {
+		n := &pending.Needs[i]
 		if n.Kind == k.need && n.AgentID != nil && *n.AgentID == agent {
 			needs++
 		}
@@ -538,7 +539,7 @@ func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UU
 
 // oneAnswerWins is failure modes 3 and 5: two clients answer at once, one answer wins,
 // both see the card go, and the control plane was offered it once and had it withdrawn.
-func (k cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent, card wire.UUID, one, two *listener) {
+func (k *cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent, card wire.UUID, one, two *listener) {
 	t.Helper()
 	for i, l := range []*listener{one, two} {
 		method, params := k.answer(card, i)
@@ -550,8 +551,8 @@ func (k cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent,
 	waitFor(t, "the turn's end", func() bool { return d.Store.Agent(agent).State == wire.AgentStateFinished })
 	entries, _, _ := d.Store.Transcript(agent, 0)
 	answers := 0
-	for _, e := range entries {
-		if k.answered(e.Kind) {
+	for i := range entries {
+		if k.answered(entries[i].Kind) {
 			answers++
 		}
 	}

@@ -40,7 +40,7 @@ type args struct {
 }
 
 // wantsIssue is whether the issue numbered n is one asked for: any, when none is.
-func (a args) wantsIssue(n int) bool {
+func (a *args) wantsIssue(n int) bool {
 	if len(a.issues) == 0 {
 		return true
 	}
@@ -54,7 +54,7 @@ func (a args) wantsIssue(n int) bool {
 
 // closesOne is whether p's body closes one of the issues fixes asks for, "#12" being the
 // repo's own (#3797): any PR, when fixes is not given.
-func (a args) closesOne(p PR) bool {
+func (a *args) closesOne(p *PR) bool {
 	if len(a.fixes) == 0 {
 		return true
 	}
@@ -76,7 +76,7 @@ func (a args) closesOne(p PR) bool {
 
 // byMe is whether p is the connection's owner's, when mine asks for only theirs (#3797):
 // one of their open PRs, or one they wrote, merged or closed now.
-func (a args) byMe(p PR, yours *Yours) bool {
+func (a *args) byMe(p *PR, yours *Yours) bool {
 	if !a.mine {
 		return true
 	}
@@ -97,8 +97,8 @@ func check(s schema, raw json.RawMessage) (args, *rpcError) {
 
 // wantsPR is whether the pull request numbered n is one pr asks for (#5436): any, when pr is
 // not given.
-func (a args) wantsPR(n int) bool { return mcpevents.Wants(a.prs, n) }
+func (a *args) wantsPR(n int) bool { return mcpevents.Wants(a.prs, n) }
 
 // onePR is the pull request pr names when it names one, so a read can ask the forge for only
 // it; 0 when it names none or several.
-func (a args) onePR() int { return mcpevents.One(a.prs) }
+func (a *args) onePR() int { return mcpevents.One(a.prs) }

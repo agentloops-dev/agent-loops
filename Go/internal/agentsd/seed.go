@@ -438,7 +438,7 @@ func receiveStartFromSeed(path, staged string) error {
 // seedThere has machine seed the folder of a send from its origin, and answers with the
 // commits that it then has and the seed; no seed when the send goes on as it would without
 // one. said, when not nil, hears the bytes the machine got and about how many there are.
-func (d *Daemon) seedThere(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest,
+func (d *Daemon) seedThere(me *wire.Agent, machine string, pack *wire.SendPackRequest, receive *wire.ReceiveRequest,
 	said func(done, total int64)) ([]string, *wire.UUID) {
 	if receive.Origin == nil || !d.controlHas(wire.CapFoldersSendSeed1) {
 		return nil, nil
@@ -456,7 +456,7 @@ func (d *Daemon) seedThere(me *wire.Agent, machine string, pack wire.SendPackReq
 	}
 	return d.waitSeed(seed, got, func(r wire.ReceiveSeedRequest) (wire.ReceiveSeed, error) {
 		var out wire.MachineFolderSent
-		if err := d.askSend(me, wire.MachineFolderSend{Host: machine, Seed: &r}, &out); err != nil {
+		if err := d.askSend(me, &wire.MachineFolderSend{Host: machine, Seed: &r}, &out); err != nil {
 			return wire.ReceiveSeed{}, err
 		}
 		if out.Seed == nil {

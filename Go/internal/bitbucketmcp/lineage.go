@@ -36,7 +36,7 @@ func (b *RealBitbucket) Node(ctx context.Context, repo string, number int, pr bo
 		if err := b.get(ctx, fmt.Sprintf("%s/pullrequests/%d", repoPath(repo), number), false, &p); err != nil {
 			return Node{}, err
 		}
-		n = Node{Title: p.Title, State: forgePullJSON{pullJSON: p}.item(repo).State, Labels: []string{}}
+		n = Node{Title: p.Title, State: (&forgePullJSON{pullJSON: p}).item(repo).State, Labels: []string{}}
 	} else {
 		var i issueJSON
 		if err := b.get(ctx, fmt.Sprintf("%s/issues/%d", repoPath(repo), number), false, &i); err != nil {

@@ -85,7 +85,7 @@ func list(s string) []string {
 }
 
 // Available says a provider can be turned on, and if not, why.
-func (c Config) Available(provider string) (bool, string) {
+func (c *Config) Available(provider string) (bool, string) {
 	switch provider {
 	case Google:
 		if len(c.GoogleClientIDs) == 0 {
@@ -107,7 +107,7 @@ func (c Config) Available(provider string) (bool, string) {
 
 // ClientID is what a client signs in with for a provider: Google's client id, the GitHub
 // App's, or Apple's first audience (a native sign-in needs none).
-func (c Config) ClientID(provider string) string {
+func (c *Config) ClientID(provider string) string {
 	switch provider {
 	case Google:
 		if len(c.GoogleClientIDs) > 0 {
@@ -120,7 +120,7 @@ func (c Config) ClientID(provider string) string {
 }
 
 // OIDCFor is the checker of an OIDC provider, asking where the config says.
-func (c Config) OIDCFor(provider string) *OIDC {
+func (c *Config) OIDCFor(provider string) *OIDC {
 	var o *OIDC
 	switch provider {
 	case Google:
@@ -141,7 +141,7 @@ func (c Config) OIDCFor(provider string) *OIDC {
 }
 
 // GitHubFor is the GitHub API checker.
-func (c Config) GitHubFor() *GitHubAPI { return &GitHubAPI{Base: c.GitHubAPI, HTTP: c.HTTP} }
+func (c *Config) GitHubFor() *GitHubAPI { return &GitHubAPI{Base: c.GitHubAPI, HTTP: c.HTTP} }
 
 // Providers is every built-in provider, in the order the screen lists them.
 var Providers = []string{Apple, Google, GitHub}

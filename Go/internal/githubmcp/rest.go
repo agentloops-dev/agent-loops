@@ -426,13 +426,13 @@ type pull struct {
 	Body        string  `json:"body"`
 }
 
-func (p pull) pr() PR {
+func (p *pull) pr() PR {
 	return PR{Number: p.Number, Title: p.Title, Branch: p.Head.Ref, URL: p.HTMLURL, Fixes: closingRefs(p.Body), Author: p.User.Login}
 }
 
 // trusted says whether the PR is the repo's own: its branch in repo, not a fork, and its
 // author one of the repo's own people.
-func (p pull) trusted(repo string) bool {
+func (p *pull) trusted(repo string) bool {
 	own := p.Head.Repo != nil && strings.EqualFold(p.Head.Repo.FullName, repo)
 	return own && isOwnAuthor(p.Association, p.User.Login, p.User.Type)
 }
@@ -474,9 +474,9 @@ func (m *issueMilestone) title() string {
 	return m.Title
 }
 
-func (i issueJSON) isPR() bool { return len(i.PullRequest) > 0 && string(i.PullRequest) != "null" }
+func (i *issueJSON) isPR() bool { return len(i.PullRequest) > 0 && string(i.PullRequest) != "null" }
 
-func (i issueJSON) issue() Issue {
+func (i *issueJSON) issue() Issue {
 	labels := make([]string, len(i.Labels))
 	for n, l := range i.Labels {
 		labels[n] = l.Name
@@ -490,7 +490,7 @@ func (i issueJSON) issue() Issue {
 	return Issue{Number: i.Number, Title: i.Title, Author: i.User.Login, Labels: labels, URL: i.HTMLURL, Assignees: assignees}
 }
 
-func (i issueJSON) trusted() bool { return isOwnAuthor(i.Association, i.User.Login, i.User.Type) }
+func (i *issueJSON) trusted() bool { return isOwnAuthor(i.Association, i.User.Login, i.User.Type) }
 
 func query(path string, page int) string {
 	sep := "?"
@@ -538,7 +538,7 @@ type runJSON struct {
 	} `json:"head_repository"`
 }
 
-func (r runJSON) ref() RunRef {
+func (r *runJSON) ref() RunRef {
 	name := r.Name
 	if name == "" {
 		name = r.DisplayTitle
@@ -555,7 +555,7 @@ func (r runJSON) ref() RunRef {
 		Branch: r.HeadBranch, PRNumber: number, UpdatedAt: r.UpdatedAt, CreatedAt: r.CreatedAt}
 }
 
-func (r runJSON) completed(repo string) CompletedRun {
+func (r *runJSON) completed(repo string) CompletedRun {
 	actor := r.TriggeringActor
 	if actor.Login == "" {
 		actor = r.Actor
@@ -571,7 +571,7 @@ func (r runJSON) completed(repo string) CompletedRun {
 func (g *RealGitHub) runs(ctx context.Context, repo, branch, since, status string, matches func(string) bool) ([]RunRef, bool, error) {
 	list := fmt.Sprintf("repos/%s/actions/runs?event=pull_request&status=%s", repo, status)
 	var runs []RunRef
-	truncated, err := g.listRuns(ctx, list, branch, since, func(r runJSON) {
+	truncated, err := g.listRuns(ctx, list, branch, since, func(r *runJSON) {
 		if r.Status == "completed" && matches(r.Conclusion) {
 			runs = append(runs, r.ref())
 		}
@@ -581,7 +581,7 @@ func (g *RealGitHub) runs(ctx context.Context, repo, branch, since, status strin
 
 func (g *RealGitHub) CompletedRuns(ctx context.Context, repo, workflow, branch string, run int, since string) ([]CompletedRun, bool, error) {
 	var runs []CompletedRun
-	keep := func(r runJSON) {
+	keep := func(r *runJSON) {
 		if r.Status == "completed" && !mcpevents.Before(r.UpdatedAt, since) && (workflow == "" || path.Base(r.Path) == workflow) &&
 			(branch == "" || r.HeadBranch == branch) && (run == 0 || r.ID == run) {
 			runs = append(runs, r.completed(repo))
@@ -593,7 +593,7 @@ func (g *RealGitHub) CompletedRuns(ctx context.Context, repo, workflow, branch s
 		if err := g.get(ctx, fmt.Sprintf("repos/%s/actions/runs/%d", repo, run), true, &r); err != nil {
 			return nil, false, err
 		}
-		keep(r)
+		keep(&r)
 		return runs, false, nil
 	}
 	list := fmt.Sprintf("repos/%s/actions/runs?status=completed", repo)
@@ -624,6 +624,8 @@ func validDeployNotice(notice string) bool {
 
 // RunDeploys reads the run's check suite: only its check runs (jobs) that have annotations are
 // read, so a run that deployed nothing costs one request.
+//
+//nolint:gocritic // The GitHub interface accepts a value.
 func (g *RealGitHub) RunDeploys(ctx context.Context, repo string, run CompletedRun) ([]string, error) {
 	if run.CheckSuite == 0 {
 		return nil, nil
@@ -660,7 +662,8 @@ func (g *RealGitHub) JobDeploys(ctx context.Context, repo string, job int64) ([]
 		return nil, err
 	}
 	var deploys []string
-	return deploys, g.jobDeploys(ctx, repo, job, &deploys)
+	err := g.jobDeploys(ctx, repo, job, &deploys)
+	return deploys, err
 }
 
 // jobDeploys adds the deploy notices of check run id to deploys, each once, at most mostDeploys.
@@ -685,7 +688,7 @@ func (g *RealGitHub) jobDeploys(ctx context.Context, repo string, id int64, depl
 
 // listRuns hands each run of list (a branch's only, when branch is set) updated at or after
 // since to keep, newest created first, until the runs were created before since's rerun window.
-func (g *RealGitHub) listRuns(ctx context.Context, list, branch, since string, keep func(runJSON)) (bool, error) {
+func (g *RealGitHub) listRuns(ctx context.Context, list, branch, since string, keep func(*runJSON)) (bool, error) {
 	floor := ""
 	if t, ok := mcpevents.ParseTime(since); ok {
 		floor = mcpevents.TimeString(t.Add(-rerunWindow))
@@ -700,7 +703,8 @@ func (g *RealGitHub) listRuns(ctx context.Context, list, branch, since string, k
 		if err := g.get(ctx, query(list, page), true, &got); err != nil {
 			return false, err
 		}
-		for _, r := range got.Runs {
+		for i := range got.Runs {
+			r := &got.Runs[i]
 			if !mcpevents.Before(r.UpdatedAt, since) {
 				keep(r)
 			}
@@ -713,6 +717,7 @@ func (g *RealGitHub) listRuns(ctx context.Context, list, branch, since string, k
 	return true, nil
 }
 
+//nolint:gocritic // The GitHub interface accepts a value.
 func (g *RealGitHub) RunDetails(ctx context.Context, repo string, run RunRef, wantJobs bool) (*RunData, error) {
 	number := run.PRNumber
 	if number == 0 {
@@ -721,7 +726,8 @@ func (g *RealGitHub) RunDetails(ctx context.Context, repo string, run RunRef, wa
 		if err := g.get(ctx, fmt.Sprintf("repos/%s/commits/%s/pulls", repo, run.HeadSHA), false, &pulls); err != nil {
 			return nil, err
 		}
-		for _, p := range pulls {
+		for i := range pulls {
+			p := &pulls[i]
 			if p.Head.Ref == run.Branch {
 				number = p.Number
 				break
@@ -772,7 +778,8 @@ func (g *RealGitHub) ClosedPRs(ctx context.Context, repo, since string) ([]Merge
 		if err := g.get(ctx, query(path, page), true, &list); err != nil {
 			return nil, nil, false, err
 		}
-		for _, p := range list {
+		for i := range list {
+			p := &list[i]
 			if mcpevents.Before(p.UpdatedAt, since) {
 				return merged, closed, false, nil
 			}
@@ -800,7 +807,8 @@ func (g *RealGitHub) OpenPRs(ctx context.Context, repo string) ([]OpenPR, error)
 		if err := g.get(ctx, query(path, page), true, &list); err != nil {
 			return nil, err
 		}
-		for _, p := range list {
+		for i := range list {
+			p := &list[i]
 			out = append(out, OpenPR{PR: p.pr(), Author: p.User.Login, Draft: p.Draft, Trusted: p.trusted(repo)})
 		}
 		if len(list) < perPage {
@@ -1022,7 +1030,7 @@ type issueEvent struct {
 }
 
 func (g *RealGitHub) IssueActivity(ctx context.Context, repo string, kind IssueKind, since string) ([]IssueActivity, bool, error) {
-	switch kind {
+	switch kind { //nolint:exhaustive // The remaining issue kinds use the default path.
 	case IssueOpened:
 		return g.openedIssues(ctx, repo, since)
 	case IssueCommented:
@@ -1039,7 +1047,8 @@ func (g *RealGitHub) openedIssues(ctx context.Context, repo, since string) ([]Is
 		return nil, false, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for index := range items {
+		i := &items[index]
 		if !i.isPR() {
 			out = append(out, IssueActivity{ID: strconv.Itoa(i.Number), At: i.CreatedAt, Issue: i.issue(), Kind: IssueOpened,
 				Trusted: i.trusted()})
@@ -1071,7 +1080,7 @@ func (g *RealGitHub) issueComments(ctx context.Context, repo, since string) ([]I
 	var out []IssueActivity
 	issues := map[string]issueJSON{}
 	for _, c := range items {
-		i, err := g.commentIssue(ctx, c, issues)
+		i, err := g.commentIssue(ctx, &c, issues)
 		if err != nil {
 			return nil, false, err
 		}
@@ -1087,7 +1096,7 @@ func (g *RealGitHub) issueComments(ctx context.Context, repo, since string) ([]I
 
 // commentIssue is the issue a comment is on. A comment doesn't say whether its issue is a
 // pull request; the issue does (and is cached in issues).
-func (g *RealGitHub) commentIssue(ctx context.Context, c issueCommentJSON, issues map[string]issueJSON) (issueJSON, error) {
+func (g *RealGitHub) commentIssue(ctx context.Context, c *issueCommentJSON, issues map[string]issueJSON) (issueJSON, error) {
 	path := strings.TrimPrefix(c.IssueURL, g.API)
 	path = strings.TrimPrefix(path, "https://api.github.com/")
 	if i, ok := issues[path]; ok {
@@ -1122,14 +1131,15 @@ func (g *RealGitHub) issueEvents(ctx context.Context, repo string, kind IssueKin
 		return nil, false, err
 	}
 	wanted := "labeled"
-	switch kind {
+	switch kind { //nolint:exhaustive // The remaining issue kinds use the default path.
 	case IssueClosed:
 		wanted = "closed"
 	case IssueParented:
 		wanted = "parent_issue_added"
 	}
 	var out []IssueActivity
-	for _, e := range items {
+	for i := range items {
+		e := &items[i]
 		if e.Event != wanted || e.Issue == nil || e.Issue.isPR() {
 			continue
 		}
@@ -1139,7 +1149,7 @@ func (g *RealGitHub) issueEvents(ctx context.Context, repo string, kind IssueKin
 }
 
 // issueEventActivity is an issue's labelled or closed event as its activity.
-func issueEventActivity(e issueEvent, kind IssueKind) IssueActivity {
+func issueEventActivity(e *issueEvent, kind IssueKind) IssueActivity {
 	a := IssueActivity{ID: strconv.Itoa(e.ID), At: e.CreatedAt, Issue: e.Issue.issue(), Kind: kind, By: e.Actor.Login,
 		Trusted: isTrustedActor(e.Actor.Login, e.Actor.Type, kind == IssueClosed, e.Issue.User.Login, e.Issue.trusted())}
 	if kind == IssueLabelled {
@@ -1168,7 +1178,8 @@ func (g *RealGitHub) PRLabelActivity(ctx context.Context, repo string, kind PRLa
 		wanted = "unlabeled"
 	}
 	var out []PRLabelActivity
-	for _, e := range items {
+	for i := range items {
+		e := &items[i]
 		if e.Event != wanted || e.Issue == nil || !e.Issue.isPR() {
 			continue
 		}

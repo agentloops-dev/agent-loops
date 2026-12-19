@@ -92,7 +92,8 @@ func OverrunOf(nodes []wire.LineageCostNode, epic wire.LineageNode) (Overrun, bo
 	})
 	currency := currencies[0]
 	spent := Rollup(nodes, epic).Total.Cost[currency]
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind == KindIssue && n.Parent != nil && *n.Parent == epic.Ref && n.Node != epic {
 			spent += Rollup(nodes, n.Node).Total.Cost[currency]
 		}

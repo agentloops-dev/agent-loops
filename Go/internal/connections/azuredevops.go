@@ -187,7 +187,7 @@ func AzureDevOpsConnection(root, org, token, login string, at time.Time) Connect
 
 // AzureDevOpsSignedIn is the connection an Entra sign-in makes on the organization org of
 // dev.azure.com: AzureDevOpsConnection's, with the access token's end and its refresh.
-func AzureDevOpsSignedIn(root, org, login string, t Token, at time.Time) Connection {
+func AzureDevOpsSignedIn(root, org, login string, t *Token, at time.Time) Connection {
 	c := AzureDevOpsConnection(root, org, t.Access, login, at)
 	c.Refresh, c.AccessExpiresAt, c.RefreshExpiresAt = t.Refresh, t.AccessExpiresAt, t.RefreshExpiresAt
 	return c
@@ -195,7 +195,7 @@ func AzureDevOpsSignedIn(root, org, login string, t Token, at time.Time) Connect
 
 // ByEntra is an Azure DevOps connection made by the Entra sign-in: one with a refresh, or one
 // that must sign in again (a personal access token never must: it has no end the host knows).
-func ByEntra(c Connection) bool {
+func ByEntra(c *Connection) bool {
 	return c.Provider == AzureDevOps && (c.Refresh != "" || c.SignInAgain)
 }
 

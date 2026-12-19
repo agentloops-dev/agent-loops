@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -26,9 +27,9 @@ func doc(text string) []Layer {
 	return []Layer{{MediaType: "text/markdown", Title: "plan.md", Data: []byte(text)}}
 }
 
-func mustPut(t *testing.T, s *Store, p Put) (Record, Version, bool) {
+func mustPut(t *testing.T, s *Store, p *Put) (Record, Version, bool) {
 	t.Helper()
-	rec, v, diverged, err := s.Put(context.Background(), p)
+	rec, v, diverged, err := s.Put(context.Background(), *p)
 	if err != nil {
 		t.Fatalf("put %+v: %v", p, err)
 	}
@@ -39,7 +40,7 @@ func TestFirstVersionMakesTheRecordAndAnOCIManifest(t *testing.T) {
 	t.Parallel()
 	s, blobs, _ := newStore(t)
 	ctx := context.Background()
-	rec, v, diverged := mustPut(t, s, Put{Topic: "agent-loops", ID: "plan-5713", Kind: "document", Author: "person:alex",
+	rec, v, diverged := mustPut(t, s, &Put{Topic: "agent-loops", ID: "plan-5713", Kind: "document", Author: "person:alex",
 		Labels: map[string]string{"epic": "5713"},
 		Layers: []Layer{
 			{MediaType: "text/markdown", Title: "plan.md", Data: []byte("# Plan")},
@@ -81,18 +82,18 @@ func TestHeadMovesOnlyFromTheHeadTheWriterSaw(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	ctx := context.Background()
-	_, v1, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
-	rec, v2, diverged := mustPut(t, s, Put{Topic: "p", ID: "a", Author: "session:abc", Capture: "settled", Parents: []blobstore.Digest{v1.Digest}, Layers: doc("two")})
+	_, v1, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
+	rec, v2, diverged := mustPut(t, s, &Put{Topic: "p", ID: "a", Author: "session:abc", Capture: "settled", Parents: []blobstore.Digest{v1.Digest}, Layers: doc("two")})
 	if diverged || rec.Head != v2.Digest || rec.Versions != 2 || len(rec.Heads) != 0 || v2.Parents[0] != v1.Digest {
 		t.Fatalf("%+v %v", rec, diverged)
 	}
 	// A writer that saw v1, not v2, makes a second head: v2 is not overwritten.
-	rec, v3, diverged := mustPut(t, s, Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v1.Digest}, Layers: doc("three")})
+	rec, v3, diverged := mustPut(t, s, &Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v1.Digest}, Layers: doc("three")})
 	if !diverged || rec.Head != v3.Digest || len(rec.Heads) != 2 || rec.Heads[0] != v2.Digest || rec.Heads[1] != v3.Digest {
 		t.Fatalf("diverged: %+v %v", rec, diverged)
 	}
 	// A version whose parents are both heads settles it.
-	rec, v4, diverged := mustPut(t, s, Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v2.Digest, v3.Digest}, Layers: doc("four")})
+	rec, v4, diverged := mustPut(t, s, &Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v2.Digest, v3.Digest}, Layers: doc("four")})
 	if diverged || rec.Head != v4.Digest || len(rec.Heads) != 0 || rec.Versions != 4 {
 		t.Fatalf("settled: %+v %v", rec, diverged)
 	}
@@ -113,7 +114,7 @@ func TestRacingWritersLoseNothing(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	ctx := context.Background()
-	_, v1, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
+	_, v1, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
 	const writers = 6
 	var wg sync.WaitGroup
 	made := make(chan blobstore.Digest, writers)
@@ -164,7 +165,7 @@ func TestVersionsArePagedNewestFirst(t *testing.T) {
 	ctx := context.Background()
 	var parent []blobstore.Digest
 	for i := range 7 {
-		_, v, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Parents: parent, Layers: doc(fmt.Sprint(i))})
+		_, v, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Parents: parent, Layers: doc(strconv.Itoa(i))})
 		parent = []blobstore.Digest{v.Digest}
 	}
 	var numbers []int
@@ -192,7 +193,7 @@ func TestALostLogLineIsRepaired(t *testing.T) {
 	t.Parallel()
 	s, _, records := newStore(t)
 	ctx := context.Background()
-	_, v1, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
+	_, v1, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
 	// As if the line's write was lost after the record moved.
 	if err := records.Delete(ctx, s.entryKey("a", 1)); err != nil {
 		t.Fatal(err)
@@ -200,7 +201,7 @@ func TestALostLogLineIsRepaired(t *testing.T) {
 	if page, _, err := s.Versions(ctx, "p", "a", 0, 0); err != nil || len(page) != 1 || page[0].Digest != v1.Digest {
 		t.Fatalf("read from the record: %+v %v", page, err)
 	}
-	mustPut(t, s, Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v1.Digest}, Layers: doc("two")})
+	mustPut(t, s, &Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v1.Digest}, Layers: doc("two")})
 	if o, err := records.Get(ctx, s.entryKey("a", 1)); err != nil || o == nil {
 		t.Fatalf("line 1 not written again: %v", err)
 	}
@@ -210,9 +211,9 @@ func TestTombstoneIsAVersion(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	ctx := context.Background()
-	_, v1, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "image", Author: "person:alex",
+	_, v1, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "image", Author: "person:alex",
 		Layers: []Layer{{MediaType: "image/png", Title: "a.png", Data: []byte{0x89, 'P', 'N', 'G'}}}})
-	rec, v2, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v1.Digest}, Tombstone: true})
+	rec, v2, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v1.Digest}, Tombstone: true})
 	if !rec.Deleted || !v2.Tombstone || len(v2.Layers) != 0 || rec.Versions != 2 {
 		t.Fatalf("%+v %+v", rec, v2)
 	}
@@ -225,7 +226,7 @@ func TestTombstoneIsAVersion(t *testing.T) {
 		t.Fatalf("the old version: %+v %v", old, err)
 	}
 	// A new version brings it back.
-	rec, _, _ = mustPut(t, s, Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v2.Digest},
+	rec, _, _ = mustPut(t, s, &Put{Topic: "p", ID: "a", Author: "person:alex", Parents: []blobstore.Digest{v2.Digest},
 		Layers: []Layer{{MediaType: "image/png", Title: "a.png", Data: []byte("again")}}})
 	if rec.Deleted {
 		t.Fatalf("%+v", rec)
@@ -236,11 +237,11 @@ func TestRefusals(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
 	ctx := context.Background()
-	_, v1, _ := mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
+	_, v1, _ := mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("one")})
 	big := bytes.Repeat([]byte("x"), MaxPutBytes+1)
 	many := make([]Layer, MaxLayers+1)
 	for i := range many {
-		many[i] = Layer{MediaType: "text/plain", Title: fmt.Sprint(i), Data: []byte("x")}
+		many[i] = Layer{MediaType: "text/plain", Title: strconv.Itoa(i), Data: []byte("x")}
 	}
 	for name, c := range map[string]struct {
 		p    Put
@@ -279,11 +280,11 @@ func TestRefusals(t *testing.T) {
 func TestTooManyHeadsMustBeSettled(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newStore(t)
-	mustPut(t, s, Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("0")})
+	mustPut(t, s, &Put{Topic: "p", ID: "a", Kind: "document", Author: "person:alex", Layers: doc("0")})
 	var err error
 	for i := 1; i <= MaxHeads; i++ {
 		// No parents: each writer saw nothing, so each is one more head.
-		_, _, _, err = s.Put(context.Background(), Put{Topic: "p", ID: "a", Author: "person:alex", Layers: doc(fmt.Sprint(i))})
+		_, _, _, err = s.Put(context.Background(), Put{Topic: "p", ID: "a", Author: "person:alex", Layers: doc(strconv.Itoa(i))})
 	}
 	if !errors.Is(err, ErrLimit) {
 		t.Fatalf("%v", err)

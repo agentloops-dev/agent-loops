@@ -36,7 +36,7 @@ func (d *Daemon) resumeInstaller() {
 	}
 	for {
 		if !d.setupRuns.Swap(true) {
-			busy, err := hostsetup.ResumeInstaller(d.hostCtx(), d.Store.Loc.Root, home, hostsetup.Deps{Call: d.callOwn, Running: func(string) bool { return true }})
+			busy, err := hostsetup.ResumeInstaller(d.hostCtx(), d.Store.Loc.Root, home, &hostsetup.Deps{Call: d.callOwn, Running: func(string) bool { return true }})
 			d.setupRuns.Store(false)
 			if err != nil {
 				log.Printf("setup: interrupted installer: %v", err)

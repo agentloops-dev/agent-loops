@@ -117,7 +117,7 @@ func TestWorkflowRunsAreInAFileOfTheirOwn(t *testing.T) {
 		}
 	}
 	// Past 90 days it goes, and past the count the oldest do.
-	runs := []workflowRun{{ID: store.NewUUID(), StartedAt: wire.DateOf(time.Now().Add(-store.MaxAge))}}
+	runs := append(make([]workflowRun, 0, 1+workflowRunsMost+1), workflowRun{ID: store.NewUUID(), StartedAt: wire.DateOf(time.Now().Add(-store.MaxAge))})
 	for range workflowRunsMost + 1 {
 		runs = append(runs, workflowRun{ID: store.NewUUID(), WorkflowID: "w", StartedAt: now()})
 	}

@@ -113,7 +113,7 @@ func driveDeniedWords(use wire.SecretUse) string {
 }
 
 // driveWaitWords is a call held on its request past the hold: wait, then call again.
-func driveWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
+func driveWaitWords(r *wire.RequestSecretUse, id wire.UUID) string {
 	return "Nothing was done yet: " + r.Place + " asks a person before an agent uses " + r.Name + ", and they have not answered yet. " +
 		requestWaitWords(id) + ". Then call again."
 }
@@ -166,7 +166,7 @@ func (d *Daemon) driveAllowed(key string) bool {
 }
 
 // answerDriveUse is requests/answer for the browser's or the screen's use.
-func (d *Daemon) answerDriveUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerDriveUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if rec.AskedBy == nil {
 		return wire.RequestUpdate{}, Invalid("This request has no session.")
 	}

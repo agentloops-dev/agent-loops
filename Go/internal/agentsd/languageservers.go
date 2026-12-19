@@ -405,7 +405,7 @@ func (s *languageServer) diagnose(path, languageID, text string) ([]wire.FileDia
 	select {
 	case <-published:
 	case <-s.conn.DisconnectNotify():
-		return nil, fmt.Errorf("it ended")
+		return nil, errors.New("it ended")
 	case <-time.After(languageServerWait):
 		// Nothing new in time: what it said last, which may be of the text before.
 	}
@@ -509,7 +509,7 @@ func (s *languageServer) request(ctx context.Context, method string, params any)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return nil, fmt.Errorf("%s took too long", method)
 	case errors.Is(err, jsonrpc2.ErrClosed):
-		return nil, fmt.Errorf("it ended")
+		return nil, errors.New("it ended")
 	}
 	return result, err
 }

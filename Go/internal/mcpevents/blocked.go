@@ -50,7 +50,7 @@ type Blocking struct {
 }
 
 // Reasons are its reasons, in order.
-func (b Blocking) Reasons() []string {
+func (b *Blocking) Reasons() []string {
 	var out []string
 	if b.Conflict {
 		out = append(out, ReasonConflict)
@@ -83,7 +83,7 @@ type BlockedState struct {
 // "pr.blocked:owner/name:12"; was are the ids of the last poll's cursor (what was blocked
 // then). The id holds the head and the reasons, so a new head or a new set of reasons is a
 // new event, and the same head with the same reasons is not.
-func Blocked(prefix string, b Blocking, was []string) BlockedState {
+func Blocked(prefix string, b Blocking, was []string) BlockedState { //nolint:gocritic // hugeParam: forge packages pass a value; scope of #9370 is this package
 	if b.Unknown {
 		for _, id := range was {
 			if key, ok := strings.CutPrefix(id, prefix+":"); ok {

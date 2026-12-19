@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -185,7 +186,8 @@ func (p *Providers) seePower(provider string, listed []MachineInfo, at time.Time
 	err := p.powerUpdate(provider, func(r *powerRecord) bool {
 		before, _ := json.Marshal(r)
 		seen := map[string]bool{}
-		for _, w := range listed {
+		for i := range listed {
+			w := &listed[i]
 			seen[w.ID] = true
 			r.observe(w.ID, powerClass(w.State), at)
 		}
@@ -195,7 +197,7 @@ func (p *Providers) seePower(provider string, listed []MachineInfo, at time.Time
 			}
 		}
 		after, _ := json.Marshal(r)
-		return string(before) != string(after)
+		return !bytes.Equal(before, after)
 	})
 	if err != nil {
 		p.log("workspace: could not keep the power changes of " + provider + ": " + errorWords(err))
@@ -274,7 +276,8 @@ func (p *Providers) listedStateAt(provider, workspace string) (string, time.Time
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if l := p.listed[provider]; l != nil && l.listedAt != nil {
-		for _, w := range l.workspaces {
+		for i := range l.workspaces {
+			w := &l.workspaces[i]
 			if w.ID == workspace {
 				return w.State, l.observedAt
 			}

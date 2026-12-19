@@ -88,8 +88,8 @@ func ReadyForSchedule(root string) bool {
 	if err != nil || state.Installer != nil && !state.Installer.Finished {
 		return false
 	}
-	for _, step := range state.Steps {
-		if step.State != wire.MachineSetupStateDone {
+	for id := range state.Steps {
+		if state.Steps[id].State != wire.MachineSetupStateDone {
 			return false
 		}
 	}
@@ -115,7 +115,8 @@ func setupAttempt(attempt *int64) int64 {
 	return *attempt
 }
 
-func recordReport(root string, report wire.MachineSetupReport, next *time.Time) error {
+func recordReport(root string, said *wire.MachineSetupReport, next *time.Time) error {
+	report := *said // The attempt is set on this copy, not the caller's.
 	file := filepath.Join(root, ReportsFile)
 	state, err := readSetupState(root)
 	if err != nil {
@@ -334,9 +335,9 @@ func sweepSetupState(root string, data []byte, cutoff time.Time) error {
 	}
 	recoverSetupState(state.Steps, data)
 	latest := time.Time{}
-	for _, entry := range state.Steps {
-		if entry.At.After(latest) {
-			latest = entry.At
+	for id := range state.Steps {
+		if at := state.Steps[id].At; at.After(latest) {
+			latest = at
 		}
 	}
 	if state.Installer == nil && !latest.IsZero() && !latest.After(cutoff) {

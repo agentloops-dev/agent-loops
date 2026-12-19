@@ -268,7 +268,7 @@ func TestALeasesLineIsFair(t *testing.T) {
 		t.Fatal(err)
 	}
 	const many = 8
-	agents := []wire.UUID{first}
+	agents := append(make([]wire.UUID, 0, 1+many), first)
 	for range many {
 		agents = append(agents, seeded(t, d, dir, nil).ID)
 	}
@@ -295,7 +295,7 @@ func TestALeasesLineIsFair(t *testing.T) {
 		t.Fatalf("a place twice: %v", line)
 	}
 	// Each holder lets go and asks again at once, for two rounds.
-	held := []wire.UUID{first}
+	held := append(make([]wire.UUID, 0, 1+2*(many+1)), first)
 	for range 2 * (many + 1) {
 		h := holdersOf(d, "fair")
 		if len(h) != 1 {
@@ -347,7 +347,7 @@ func TestAnExtensionWhileOthersWaitStopsAtOneLongestLease(t *testing.T) {
 	}
 	e = entry()
 	_, words = extendHeldLease(e, 0, at, longest, false, false)
-	if got := e.Leases[0].ExpiresAt.Time(); !got.Equal(granted.Add(50*time.Minute + longest)) || strings.Contains(words, "Others wait") {
+	if got := e.Leases[0].ExpiresAt.Time(); !got.Equal(granted.Add(50*time.Minute+longest)) || strings.Contains(words, "Others wait") {
 		t.Fatalf("with no line: until %v, %q", got, words)
 	}
 	// A short extension that stays inside the cap says nothing of it.

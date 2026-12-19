@@ -83,12 +83,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	dumpStacksOnSignal(ctx)
-	d, err := agentsd.NewSetUp(ctx, cl.root, setup(cl))
+	d, err := agentsd.NewSetUp(ctx, cl.root, setup(&cl))
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(err) //nolint:gocritic // exitAfterDefer: the exit drops the signal handlers and frees the lock, as stop and Close would
 	}
 	d.Quit = stop // daemon/quit
-	configure(d, cl, loc)
+	configure(d, &cl, loc)
 	d.StartWake()
 	// No secrets.env (#4177): one found here, from before the update or written by hand, is
 	// sealed into sealed.json and removed, before any call can read it.
@@ -101,7 +101,7 @@ func main() {
 		}
 	})
 	if cl.controlNetwork() {
-		join(ctx, cl, d)
+		join(ctx, &cl, d)
 	}
 	log.Printf("agentsd %s on %s, root %s", buildinfo.String(), platform(), cl.root)
 	d.WaitForMembership()
@@ -153,7 +153,7 @@ func subcommand(args []string) bool {
 
 // setup is this machine's keys and the person's home, which New applies before its own
 // start-up reads them (#8841): that start-up reads your layer, signed with the person key.
-func setup(cl commandLine) agentsd.Setup {
+func setup(cl *commandLine) agentsd.Setup {
 	s := agentsd.Setup{
 		// This machine's key: in a Keychain item only agentsd reads on a Mac (the root's own
 		// service, so a scratch root has its own), control-host-key on Linux.
@@ -171,7 +171,7 @@ func setup(cl commandLine) agentsd.Setup {
 }
 
 // configure gives the daemon the policy it follows, before any connection can read it.
-func configure(d *agentsd.Daemon, cl commandLine, loc store.Locations) {
+func configure(d *agentsd.Daemon, cl *commandLine, loc store.Locations) {
 	// events/raise, as a debug build on a scratch root has it: never on a root a person
 	// uses, nor in a release.
 	d.RaiseByHand = buildinfo.Version == "dev" && !ordinaryRoot(cl.root)
@@ -293,7 +293,7 @@ func parse(args []string) commandLine {
 
 // machinePin is the pin (#998, US7): /etc/agents/policy.json when root owns it and nobody
 // else can write it, or else the managed preferences Agents Host gave. Read once, at start.
-func machinePin(cl commandLine) *agentsd.MachinePin {
+func machinePin(cl *commandLine) *agentsd.MachinePin {
 	pin, err := agentsd.ReadPinFile(agentsd.PinFile, 0)
 	if err != nil {
 		log.Printf("pin: %v", err)
@@ -304,7 +304,7 @@ func machinePin(cl commandLine) *agentsd.MachinePin {
 	return agentsd.PinFromFlags(cl.pinAddress, cl.pinKey, cl.mustJoin)
 }
 
-func (cl commandLine) controlNetwork() bool { return cl.code != "" || cl.network }
+func (cl *commandLine) controlNetwork() bool { return cl.code != "" || cl.network }
 
 // detach starts this host again in a session of its own, under its supervisor, told
 // everything but --detach, and returns at once (037: the ssh that asked can finish).
@@ -379,7 +379,7 @@ func takeLock(file string) (*os.File, error) {
 }
 
 // join enrols with a code once (control-join-code, or --control), then keeps the uplink.
-func join(ctx context.Context, cl commandLine, d *agentsd.Daemon) {
+func join(ctx context.Context, cl *commandLine, d *agentsd.Daemon) {
 	loc := d.Store.Loc
 	hello := machineHello(cl, d)
 	codeFile := filepath.Join(loc.Root, "control-join-code")
@@ -396,12 +396,12 @@ func join(ctx context.Context, cl commandLine, d *agentsd.Daemon) {
 	}
 	if code == "" && (member == nil || member.Host == "") {
 		var asked bool
-		if member, asked = askIfAsked(ctx, loc.Root, pin, private, hello); asked && member == nil {
+		if member, asked = askIfAsked(ctx, loc.Root, pin, private, &hello); asked && member == nil {
 			return
 		}
 	}
 	if code != "" || member == nil || member.Host == "" {
-		if member = enrolWithCode(ctx, loc.Root, code, codeFile, pin, private, hello); member == nil {
+		if member = enrolWithCode(ctx, loc.Root, code, codeFile, pin, private, &hello); member == nil {
 			return
 		}
 	}
@@ -413,11 +413,11 @@ func join(ctx context.Context, cl commandLine, d *agentsd.Daemon) {
 	// The organisation's policy is checked with the control key (#998).
 	d.SetControlKey(member.ControlKey)
 	d.SetMember(member)
-	keepUplink(ctx, cl, d, member, private, hello)
+	keepUplink(ctx, cl, d, member, private, &hello)
 }
 
 // machineHello is what this machine tells the control plane about itself.
-func machineHello(cl commandLine, d *agentsd.Daemon) controllink.MachineHello {
+func machineHello(cl *commandLine, d *agentsd.Daemon) controllink.MachineHello {
 	name := cl.hostName
 	if name == "" {
 		name, _ = os.Hostname()
@@ -448,7 +448,7 @@ func machineHello(cl commandLine, d *agentsd.Daemon) controllink.MachineHello {
 }
 
 // joinCode is the code to enrol with: --control, else the one in codeFile.
-func joinCode(cl commandLine, codeFile string) string {
+func joinCode(cl *commandLine, codeFile string) string {
 	if cl.code != "" {
 		return cl.code
 	}
@@ -460,7 +460,7 @@ func joinCode(cl commandLine, codeFile string) string {
 
 // askIfAsked asks to join with no code when control-join-ask says to, and says whether it
 // did; a nil membership after an ask means not to join.
-func askIfAsked(ctx context.Context, root string, pin *agentsd.MachinePin, private []byte, hello controllink.MachineHello) (*controllink.Membership, bool) {
+func askIfAsked(ctx context.Context, root string, pin *agentsd.MachinePin, private []byte, hello *controllink.MachineHello) (*controllink.Membership, bool) {
 	askFile := filepath.Join(root, "control-join-ask")
 	b, err := os.ReadFile(askFile)
 	if err != nil {
@@ -485,7 +485,7 @@ func askIfAsked(ctx context.Context, root string, pin *agentsd.MachinePin, priva
 
 // enrolWithCode enrols with code, when the pin admits its control plane, and removes the
 // code's file once it is used.
-func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agentsd.MachinePin, private []byte, hello controllink.MachineHello) *controllink.Membership {
+func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agentsd.MachinePin, private []byte, hello *controllink.MachineHello) *controllink.Membership {
 	if code == "" {
 		log.Printf("no membership in the root and no code to enrol with: not joining a control plane")
 		return nil
@@ -516,7 +516,7 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		if refresh != nil && c.ID() != refresh.Original {
 			enroll = controllink.EnrollPreparedAs
 		}
-		member, err := enroll(ctx, root, c, private, hello, controllink.RolesOf(root))
+		member, err := enroll(ctx, root, c, private, *hello, controllink.RolesOf(root))
 		var refusal *controllink.Refusal
 		if errors.As(err, &refusal) && refusal.Reason == controllink.Expired {
 			// store-bounds: not a store: one code id, replaced on expiry and removed on join
@@ -543,9 +543,9 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 
 // keepUplink connects this host to its control plane, and to the window and browser on
 // this Mac, and dials again for as long as ctx lasts.
-func keepUplink(ctx context.Context, cl commandLine, d *agentsd.Daemon, member *controllink.Membership, private []byte, hello controllink.MachineHello) {
+func keepUplink(ctx context.Context, cl *commandLine, d *agentsd.Daemon, member *controllink.Membership, private []byte, hello *controllink.MachineHello) {
 	loc := d.Store.Loc
-	up := &controllink.Uplink{Root: loc.Root, Member: member, Private: private, Hello: hello, Accept: d.Accept,
+	up := &controllink.Uplink{Root: loc.Root, Member: member, Private: private, Hello: *hello, Accept: d.Accept,
 		Rotated: func(key []byte) { d.ControlKeyRotated(key); d.MoveLocal(key) }}
 	controlOnly := controllink.ControlOnly(loc.Root)
 	if controlOnly {
@@ -606,9 +606,9 @@ func keepUplink(ctx context.Context, cl commandLine, d *agentsd.Daemon, member *
 
 // askToJoin asks to join with no code (#994) until the person approves it, asking again
 // when a request is denied or runs out, or the control plane can't be reached.
-func askToJoin(ctx context.Context, root string, ask controllink.JoinAsk, private []byte, hello controllink.MachineHello) *controllink.Membership {
+func askToJoin(ctx context.Context, root string, ask controllink.JoinAsk, private []byte, hello *controllink.MachineHello) *controllink.Membership {
 	for {
-		member, err := controllink.AskToJoin(ctx, root, ask, private, hello, func(code string) {
+		member, err := controllink.AskToJoin(ctx, root, ask, private, *hello, func(code string) {
 			// store-bounds: not a store: a handoff: the join code for the install script, which removes it.
 			if err := os.WriteFile(filepath.Join(root, "control-join-shown"), []byte(code+"\n"), 0o600); err != nil {
 				log.Printf("control-join-shown: %v", err)
@@ -660,7 +660,7 @@ func platform() string {
 // personalHome is StoreLocations.personalHome: AGENTS_PERSONAL_HOME first, then the
 // account's home for a server (--serve) or the ordinary root, and none for any other root,
 // which keeps its settings in <root>/settings and never writes the real ~/.agents.
-func personalHome(cl commandLine) string {
+func personalHome(cl *commandLine) string {
 	if named := os.Getenv("AGENTS_PERSONAL_HOME"); named != "" {
 		return named
 	}

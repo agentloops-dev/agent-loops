@@ -152,7 +152,7 @@ func TestASeriesThatCannotRollUpDoesNotStopTheOthers(t *testing.T) {
 	if err := timeSeries(t, s, 4096).Append(ctx, long); err != nil {
 		t.Fatal(err)
 	}
-	unread := collectionPrefix(ts.(*timeSeriesStore).spec) + "detail/" + idKey("b") + "/20261101T000000.000000000Z/x"
+	unread := collectionPrefix(&ts.(*timeSeriesStore).spec) + "detail/" + idKey("b") + "/20261101T000000.000000000Z/x"
 	if _, err := s.Put(ctx, unread, []byte("{"), Absent); err != nil {
 		t.Fatal(err)
 	}

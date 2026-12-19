@@ -170,9 +170,11 @@ func TestAProvidersSecretsGoToItsMachineAndNowhereElse(t *testing.T) {
 
 func summaryOf(t *testing.T, h *harness, id string) ProviderSummary {
 	t.Helper()
-	for _, s := range h.providers.Summaries() {
+	ss := h.providers.Summaries()
+	for i := range ss {
+		s := &ss[i]
 		if string(s.ID) == id {
-			return s
+			return *s
 		}
 	}
 	t.Fatalf("no provider %s", id)

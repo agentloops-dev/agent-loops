@@ -75,7 +75,8 @@ func TestATeamTriggerHeardByEveryMachineRunsOnce(t *testing.T) {
 	}
 	f.takes = func(host string) bool { return host != first }
 	samsMac, leesMac := p.machine(sam, "MACHINE-S"), p.machine(lee, "MACHINE-L")
-	senders := []string{samsMac.member.Host}
+	senders := make([]string, 0, 1+len(machines))
+	senders = append(senders, samsMac.member.Host)
 	for _, m := range machines {
 		senders = append(senders, m.member.Host)
 	}

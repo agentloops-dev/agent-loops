@@ -162,15 +162,15 @@ func TestOurViewsShowWhereTheRepoFits(t *testing.T) {
 	gitlab, _ := mcpcatalog.OursByID("agents/gitlab")
 	linear, _ := mcpcatalog.OursByID("agents/linear")
 	forgejo, _ := mcpcatalog.OursByID("agents/forgejo")
-	if !oursFits(forgejo, "codeberg.org") || oursFits(forgejo, "github.com") || oursFits(forgejo, "") {
+	if !oursFits(&forgejo, "codeberg.org") || oursFits(&forgejo, "github.com") || oursFits(&forgejo, "") {
 		t.Fatal("forgejo fits")
 	}
 	bitbucket, _ := mcpcatalog.OursByID("agents/bitbucket")
-	if !oursFits(bitbucket, "bitbucket.org") || oursFits(bitbucket, "github.com") || oursFits(bitbucket, "") {
+	if !oursFits(&bitbucket, "bitbucket.org") || oursFits(&bitbucket, "github.com") || oursFits(&bitbucket, "") {
 		t.Fatal("bitbucket fits")
 	}
-	if !oursFits(github, "github.com") || oursFits(github, "gitlab.com") || oursFits(github, "") ||
-		!oursFits(gitlab, "git.acme.dev") || oursFits(gitlab, "github.com") || !oursFits(linear, "") {
+	if !oursFits(&github, "github.com") || oursFits(&github, "gitlab.com") || oursFits(&github, "") ||
+		!oursFits(&gitlab, "git.acme.dev") || oursFits(&gitlab, "github.com") || !oursFits(&linear, "") {
 		t.Fatal("fits")
 	}
 	// #3131, #3311: Work lists GitHub's and GitLab's issues and pull requests and Linear's
@@ -178,8 +178,8 @@ func TestOurViewsShowWhereTheRepoFits(t *testing.T) {
 	azuredevops, _ := mcpcatalog.OursByID("agents/azuredevops")
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	if !d.inWork(github, dir) || !d.inWork(gitlab, dir) || !d.inWork(forgejo, dir) || !d.inWork(bitbucket, dir) ||
-		!d.inWork(azuredevops, dir) || !d.inWork(linear, dir) {
+	if !d.inWork(&github, dir) || !d.inWork(&gitlab, dir) || !d.inWork(&forgejo, dir) || !d.inWork(&bitbucket, dir) ||
+		!d.inWork(&azuredevops, dir) || !d.inWork(&linear, dir) {
 		t.Fatal("in Work")
 	}
 }
@@ -202,13 +202,13 @@ func TestJiraAndAzureBoardsRowsGoOnlyWhereTheFolderNamesTheirProjects(t *testing
 	must(t, os.WriteFile(filepath.Join(jiraOnly, ".agents", "folder.json"), []byte(`{"jiraProjects": ["PROJ"]}`), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	none := t.TempDir()
 
-	if !d.inWork(jira, named) || !d.inWork(boards, named) {
+	if !d.inWork(&jira, named) || !d.inWork(&boards, named) {
 		t.Fatal("a folder that names the projects keeps the rows")
 	}
-	if !d.inWork(jira, jiraOnly) || d.inWork(boards, jiraOnly) {
+	if !d.inWork(&jira, jiraOnly) || d.inWork(&boards, jiraOnly) {
 		t.Fatal("a folder that names only Jira's projects keeps the Azure Boards row only")
 	}
-	if d.inWork(jira, none) || d.inWork(boards, none) {
+	if d.inWork(&jira, none) || d.inWork(&boards, none) {
 		t.Fatal("a folder that names no projects lost the rows")
 	}
 }

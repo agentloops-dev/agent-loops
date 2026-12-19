@@ -6,12 +6,12 @@
 public enum FeatureFlag: String, CaseIterable, Sendable {
     /// Lane and issue leads (#7946).
     case laneLeads = "lane-leads"
+    /// Tested machine images (#9620).
+    case machineImages = "machine-images"
     /// Machines map (#9645).
     case machinesMap = "machines-map"
     /// Meeting mode (#7327).
     case meetingMode = "meeting-mode"
-    /// Section rail (#8559).
-    case sectionRail = "section-rail"
     /// Session work and capacity (#7932).
     case sessionRefs = "session-refs"
     /// Session summary (#7318).
@@ -21,9 +21,9 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .laneLeads: "Lane and issue leads"
+        case .machineImages: "Tested machine images"
         case .machinesMap: "Machines map"
         case .meetingMode: "Meeting mode"
-        case .sectionRail: "Section rail"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
         }
@@ -33,9 +33,9 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var about: String {
         switch self {
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead. On the Mac, Work links to them."
+        case .machineImages: "On the Mac: New Machine can start a DigitalOcean machine from a tested image of your own, or set it up from scratch."
         case .machinesMap: "On the Mac: see machine capacity, work, and observed traffic in Machines."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
-        case .sectionRail: "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time; in Welcome to Dragon Rider, a rail of three for the whole app (Projects, Machines and Status)."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
         }
@@ -45,9 +45,9 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var issue: Int {
         switch self {
         case .laneLeads: 7946
+        case .machineImages: 9620
         case .machinesMap: 9645
         case .meetingMode: 7327
-        case .sectionRail: 8559
         case .sessionRefs: 7932
         case .sessionSummary: 7318
         }

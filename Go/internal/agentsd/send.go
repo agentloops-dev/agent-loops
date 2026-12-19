@@ -93,7 +93,7 @@ func (d *Daemon) sendFacts(r wire.SendFactsRequest) (wire.SendFacts, error) {
 	return f, nil
 }
 
-func (d *Daemon) sendPack(r wire.SendPackRequest) (wire.SendPack, error) {
+func (d *Daemon) sendPack(r *wire.SendPackRequest) (wire.SendPack, error) {
 	path, err := sendRepository(r.Folder)
 	if err != nil {
 		return wire.SendPack{}, err
@@ -202,7 +202,7 @@ func (d *Daemon) registerSend() {
 		return d.sendFacts(r)
 	})
 	On(d, wire.CallFoldersSendPack, func(ctx context.Context, c *Client, r wire.SendPackRequest) (wire.SendPack, error) {
-		return d.sendPack(r)
+		return d.sendPack(&r)
 	})
 	On(d, wire.CallFoldersSendRead, func(ctx context.Context, c *Client, r wire.SendReadRequest) (wire.SendRead, error) {
 		return d.sendRead(r)

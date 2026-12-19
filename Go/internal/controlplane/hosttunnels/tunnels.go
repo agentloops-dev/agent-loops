@@ -172,6 +172,8 @@ type holding struct {
 }
 
 // New is HostTunnels.init.
+//
+//nolint:gocritic // hugeParam: callers outside the package build the Config as a value, once.
 func New(c Config) *Tunnels {
 	executable := c.SSH
 	if executable == "" {
@@ -299,7 +301,7 @@ func (t *Tunnels) Restart(why string) {
 		h.cancel()
 	}
 	for id, record := range t.records {
-		t.holdLocked(record, old[id])
+		t.holdLocked(&record, old[id])
 	}
 }
 
@@ -351,7 +353,7 @@ func (t *Tunnels) letGoLocked(ctx context.Context, destination, name string) {
 
 // Room refuses a tunnel that Add would have no room for. It is asked before the one held for
 // the destination is let go, so a refusal takes no server's tunnel away (#7249).
-func (t *Tunnels) Room(record Record) error {
+func (t *Tunnels) Room(record Record) error { //nolint:gocritic // hugeParam: exported, callers pass a value; asked once per install
 	data, err := records.Encode(record)
 	if err != nil {
 		return err
@@ -375,7 +377,7 @@ func (t *Tunnels) Room(record Record) error {
 
 // Add is HostTunnels.add: a tunnel for a server just installed, held at once so its
 // first dial finds it. One held before for the same destination goes (LetGo).
-func (t *Tunnels) Add(ctx context.Context, record Record) error {
+func (t *Tunnels) Add(ctx context.Context, record Record) error { //nolint:gocritic // hugeParam: exported, callers pass a value; asked once per install
 	t.work.Lock()
 	defer t.work.Unlock()
 	data, err := records.Encode(record)
@@ -392,7 +394,7 @@ func (t *Tunnels) Add(ctx context.Context, record Record) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.records[record.ID] = record
-	t.holdLocked(record, nil)
+	t.holdLocked(&record, nil)
 	return nil
 }
 
@@ -477,7 +479,7 @@ func (t *Tunnels) Repin(ctx context.Context, host, knownHosts string) (bool, err
 	if old := t.held[record.ID]; old != nil {
 		old.cancel()
 		delete(t.held, record.ID)
-		t.holdLocked(record, old)
+		t.holdLocked(&record, old)
 	}
 	return true, nil
 }
@@ -495,7 +497,7 @@ func (t *Tunnels) Unjoined() []Changed {
 		}
 	}
 	sort.Slice(waiting, func(i, j int) bool { return waiting[i].Made.Before(waiting[j].Made.Time) })
-	out := []Changed{}
+	out := make([]Changed, 0, len(waiting))
 	for _, record := range waiting {
 		out = append(out, Changed{Name: record.Name, Tunnel: t.states[record.ID]})
 	}
@@ -518,9 +520,10 @@ func (t *Tunnels) Reconcile(ctx context.Context) {
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		record := t.learnHost(ctx, read[id], known)
+		record := read[id]
+		record = t.learnHost(ctx, &record, known)
 		read[id] = record
-		if gone(record, known) {
+		if gone(&record, known) {
 			t.log("tunnel to " + record.Name + ": no longer a host; letting go")
 			if err := t.store.Delete(ctx, Key(record.ID)); err != nil {
 				t.log("tunnel to " + record.Name + ": could not be deleted: " + err.Error())
@@ -539,7 +542,7 @@ func (t *Tunnels) Reconcile(ctx context.Context) {
 		}
 	}
 	for _, record := range read {
-		t.holdLocked(record, nil)
+		t.holdLocked(&record, nil)
 	}
 }
 
@@ -566,32 +569,33 @@ func (t *Tunnels) readRecords(ctx context.Context) (map[string]Record, error) {
 }
 
 // learnHost gives a record with no host the host that joined with its code, and keeps it.
-func (t *Tunnels) learnHost(ctx context.Context, record Record, known []records.MachineRecord) Record {
+func (t *Tunnels) learnHost(ctx context.Context, record *Record, known []records.MachineRecord) Record {
 	if record.Host != nil {
-		return record
+		return *record
 	}
 	host := t.joined(ctx, record, known)
 	if host == nil {
-		return record
+		return *record
 	}
-	record.Host = host
+	learnt := *record
+	learnt.Host = host
 	// Only this copy writes tunnels, so nobody else's write can be lost.
-	if data, err := records.Encode(record); err == nil {
-		if _, err := t.store.Put(ctx, Key(record.ID), data, store.Always); err != nil {
-			t.log("tunnel to " + record.Name + ": could not be written: " + err.Error())
+	if data, err := records.Encode(learnt); err == nil {
+		if _, err := t.store.Put(ctx, Key(learnt.ID), data, store.Always); err != nil {
+			t.log("tunnel to " + learnt.Name + ": could not be written: " + err.Error())
 		}
 	}
-	return record
+	return learnt
 }
 
 // gone says whether nobody needs a record: its host is no longer known, or it has no
 // host and was made longer than UnjoinedKept ago.
-func gone(record Record, known []records.MachineRecord) bool {
+func gone(record *Record, known []records.MachineRecord) bool {
 	if record.Host == nil {
 		return time.Since(record.Made.Time) > UnjoinedKept
 	}
-	for _, h := range known {
-		if h.ID == *record.Host {
+	for i := range known {
+		if known[i].ID == *record.Host {
 			return false
 		}
 	}
@@ -600,7 +604,7 @@ func gone(record Record, known []records.MachineRecord) bool {
 
 // joined is HostTunnels.joined: the host that spent this record's code. When the code
 // has been swept, it is a host of the record's name that no other tunnel carries.
-func (t *Tunnels) joined(ctx context.Context, record Record, known []records.MachineRecord) *string {
+func (t *Tunnels) joined(ctx context.Context, record *Record, known []records.MachineRecord) *string {
 	if object, err := t.store.Get(ctx, spentKey(record.Code)); err == nil && object != nil {
 		var spent struct {
 			Host *string `json:"host"`
@@ -618,9 +622,9 @@ func (t *Tunnels) joined(ctx context.Context, record Record, known []records.Mac
 			}
 		}
 		t.mu.Unlock()
-		for _, h := range known {
-			if h.Name == record.Name && !carried[h.ID] {
-				id := h.ID
+		for i := range known {
+			if known[i].Name == record.Name && !carried[known[i].ID] {
+				id := known[i].ID
 				return &id
 			}
 		}
@@ -631,12 +635,14 @@ func (t *Tunnels) joined(ctx context.Context, record Record, known []records.Mac
 // holdLocked is HostTunnels.hold: one session after another, until let go. A session
 // that lasted is tried again soon; one that keeps failing, less often. after is the
 // session before it, which must end first: both would use the same control socket.
-func (t *Tunnels) holdLocked(record Record, after *holding) {
+func (t *Tunnels) holdLocked(record *Record, after *holding) {
 	if t.held[record.ID] != nil || t.stopped {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &holding{cancel: cancel, done: make(chan struct{})}
+	// The session keeps its own copy: the caller's record may change after.
+	held := *record
 	t.held[record.ID] = h
 	t.running.Add(1)
 	go func() {
@@ -649,18 +655,18 @@ func (t *Tunnels) holdLocked(record Record, after *holding) {
 				return
 			}
 		}
-		t.hold(ctx, record)
+		t.hold(ctx, &held)
 	}()
 }
 
 // hold runs one session after another for a record until ctx ends.
-func (t *Tunnels) hold(ctx context.Context, record Record) {
+func (t *Tunnels) hold(ctx context.Context, record *Record) {
 	wait := 2 * time.Second
 	for ctx.Err() == nil {
 		// The record as it is now: Reconcile and Repin change it under a held session.
 		t.mu.Lock()
 		if now, ok := t.records[record.ID]; ok {
-			record = now
+			record = &now
 		}
 		t.mu.Unlock()
 		// A stopped workspace is not dialled, or the dial would start it again (#864).
@@ -693,7 +699,7 @@ func (t *Tunnels) hold(ctx context.Context, record Record) {
 
 // dial runs one session for a record, to the destination its workspace is listed with
 // when it has one, and says why it ended.
-func (t *Tunnels) dial(ctx context.Context, record Record) string {
+func (t *Tunnels) dial(ctx context.Context, record *Record) string {
 	ssh := t.ssh
 	ssh.name = record.Destination
 	if record.Host != nil {
@@ -706,7 +712,7 @@ func (t *Tunnels) dial(ctx context.Context, record Record) string {
 		return err.Error()
 	}
 	ssh.env = append(append([]string{}, ssh.env...), more...)
-	return session(ctx, record, ssh, t.folder, func() { t.sayState(ctx, record.ID, Tunnel{Up: true}) })
+	return session(ctx, record, &ssh, t.folder, func() { t.sayState(ctx, record.ID, Tunnel{Up: true}) })
 }
 
 // pause waits for d, and says false when ctx ends first.

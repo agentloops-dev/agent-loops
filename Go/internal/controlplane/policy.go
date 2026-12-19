@@ -10,6 +10,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -188,7 +189,7 @@ func (m *Methods) policySet(ctx context.Context, params json.RawMessage, actor w
 	if err := checkPolicyRawEnums(params); err != nil {
 		return nil, err
 	}
-	if err := checkPolicy(request.Policy); err != nil {
+	if err := checkPolicy(&request.Policy); err != nil {
 		return nil, err
 	}
 	rev := deref(request.Rev)
@@ -272,7 +273,7 @@ func (m *Methods) policyRaise(ctx context.Context, params json.RawMessage, actor
 	}
 	m.s.auditAs(actor, "policy/raise", "today's budget for "+m.s.shownPerson(request.User))
 	// The person's Ask for More of today, if they asked (#3262), is answered by it.
-	m.s.raisedFor(ctx, actor, raised, time.Now())
+	m.s.raisedFor(ctx, actor, &raised, time.Now())
 	return kept, nil
 }
 
@@ -301,7 +302,9 @@ func (s *Service) policyKept(kept keptPolicy) wire.PolicyKept {
 	if kept.rev != "" {
 		out.Rev = &kept.rev
 	}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if v, ok := appliedPolicy(h); ok {
 			out.Machines[h.ID] = v
 		}
@@ -341,7 +344,7 @@ func checkPolicyRawEnums(params json.RawMessage) error {
 }
 
 // checkPolicy refuses a document out of bounds, in words for the admin.
-func checkPolicy(p wire.OrgPolicy) error {
+func checkPolicy(p *wire.OrgPolicy) error {
 	if err := checkPolicyLayers(p); err != nil {
 		return err
 	}
@@ -360,7 +363,7 @@ func checkPolicy(p wire.OrgPolicy) error {
 		}
 	}
 	if b := p.Budgets; b != nil {
-		if err := checkPolicyBudgets(*b); err != nil {
+		if err := checkPolicyBudgets(b); err != nil {
 			return err
 		}
 	}
@@ -377,7 +380,7 @@ func checkPolicy(p wire.OrgPolicy) error {
 
 // checkPolicyLayers bounds the rules of #2957: the permission mode and requests, the
 // sandbox, the most workflows on and the notice limits.
-func checkPolicyLayers(p wire.OrgPolicy) error {
+func checkPolicyLayers(p *wire.OrgPolicy) error {
 	if err := policylayers.ValidateSessionEnvironments(p.SessionEnvironments); err != nil {
 		return fail(invalidParams, "%s", err)
 	}
@@ -406,7 +409,7 @@ func checkPolicyLayers(p wire.OrgPolicy) error {
 
 // checkPolicyRuntimes bounds the runtimes' rules: how many, their ids, their models and
 // their ways to the model.
-func checkPolicyRuntimes(p wire.OrgPolicy) error {
+func checkPolicyRuntimes(p *wire.OrgPolicy) error {
 	if len(p.Runtimes) > mostPolicyItems {
 		return fail(invalidParams, "Allow at most %d runtimes.", mostPolicyItems)
 	}
@@ -426,7 +429,7 @@ func checkPolicyRuntimes(p wire.OrgPolicy) error {
 
 // checkPolicyBudgets bounds the budgets: a day's and an agent's, and the unmetered
 // runtimes.
-func checkPolicyBudgets(b wire.PolicyBudgets) error {
+func checkPolicyBudgets(b *wire.PolicyBudgets) error {
 	if err := checkBudget(b.Daily, b.DailyTokens); err != nil {
 		return err
 	}
@@ -552,7 +555,7 @@ func (s *Service) migrateModeCeiling(ctx context.Context, kept keptPolicy) (kept
 	next.PermissionMode = &level
 	next.Version++
 	next.Issued = wire.DateOf(time.Now().UTC())
-	raw, err := encodePolicy(next)
+	raw, err := encodePolicy(&next)
 	if err != nil {
 		return kept, err
 	}
@@ -627,7 +630,7 @@ func nextPolicy(kept keptPolicy, now time.Time, actor wire.AuditActor,
 		next.Version = kept.policy.Version + 1
 	}
 	next.Issued, next.ChangedBy = wire.DateOf(now), actor
-	next.Requires = policyRequires(next)
+	next.Requires = policyRequires(&next)
 	if next.Budgets != nil {
 		next.Budgets.Raises = currentRaises(next.Budgets.Raises, now)
 		if next.Budgets.AllowUnmetered == nil {
@@ -635,7 +638,7 @@ func nextPolicy(kept keptPolicy, now time.Time, actor wire.AuditActor,
 		}
 	}
 	next.Groups = nil
-	raw, err := encodePolicy(next)
+	raw, err := encodePolicy(&next)
 	if err != nil {
 		return wire.OrgPolicy{}, nil, err
 	}
@@ -647,7 +650,7 @@ func nextPolicy(kept keptPolicy, now time.Time, actor wire.AuditActor,
 
 // policyChangeKept signs the policy the store took, keeps its version, and tells every
 // copy, saying whether the kill switch changed.
-func (s *Service) policyChangeKept(ctx context.Context, actor wire.AuditActor, kept keptPolicy, next wire.OrgPolicy,
+func (s *Service) policyChangeKept(ctx context.Context, actor wire.AuditActor, kept keptPolicy, next wire.OrgPolicy, //nolint:gocritic // hugeParam: its result points into its copy
 	raw []byte, tag string) (wire.PolicyKept, error) {
 	if err := s.signPolicy(ctx, next.Version, raw); err != nil {
 		return wire.PolicyKept{}, err
@@ -655,13 +658,13 @@ func (s *Service) policyChangeKept(ctx context.Context, actor wire.AuditActor, k
 	s.keepPolicyVersion(ctx, next.Version, raw)
 	s.log(fmt.Sprintf("the policy is now version %d", next.Version))
 	stopped := kept.policy != nil && kept.policy.StopAll != nil && kept.policy.StopAll.On
-	s.policyChanged(fmt.Sprint(next.Version), actor.User, stopped != (next.StopAll != nil && next.StopAll.On))
+	s.policyChanged(strconv.FormatInt(next.Version, 10), actor.User, stopped != (next.StopAll != nil && next.StopAll.On))
 	return s.policyKept(keptPolicy{raw: raw, policy: &next, rev: tag}), nil
 }
 
 // encodePolicy is the document as kept and signed: its canonical JSON.
-func encodePolicy(p wire.OrgPolicy) ([]byte, error) {
-	b, err := json.Marshal(p)
+func encodePolicy(p *wire.OrgPolicy) ([]byte, error) {
+	b, err := json.Marshal(*p)
 	if err != nil {
 		return nil, err
 	}
@@ -672,7 +675,7 @@ func encodePolicy(p wire.OrgPolicy) ([]byte, error) {
 // host.org-routes/1 for a reach rule or Antigravity's terms (FR-014, FR-030; #999 FR-008),
 // and host.policy-layers/1 when any of the new rules of #2957 is set, so an older machine
 // refuses work rather than silently ignore them (data-model.md "OrgPolicy", "requires").
-func policyRequires(p wire.OrgPolicy) []string {
+func policyRequires(p *wire.OrgPolicy) []string {
 	out := []string{CapHostPolicy}
 	routes := p.Notices != nil && p.Notices.AntigravityTerms != nil
 	for _, rule := range p.Runtimes {
@@ -729,7 +732,7 @@ func (s *Service) keepPolicyVersion(ctx context.Context, version int64, raw []by
 	}
 	key := fmt.Sprintf("%s%010d.json", policyVersionsKey, version)
 	if _, err := s.cfg.Store.Put(ctx, key, raw, store.Absent); err != nil && !store.IsConflict(err) {
-		s.log("policy version " + fmt.Sprint(version) + " could not be kept: " + err.Error())
+		s.log("policy version " + strconv.FormatInt(version, 10) + " could not be kept: " + err.Error())
 		return
 	}
 	if err := s.sweepPolicyVersions(ctx, time.Now()); err != nil {
@@ -835,7 +838,7 @@ func (s *Service) notePolicy(kept keptPolicy) {
 // takesPolicy says a machine keeps and follows the policy.
 func (s *Service) takesPolicy(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && slices.Contains(hostCapabilities(*h), CapHostPolicy)
+	return h != nil && slices.Contains(hostCapabilities(h), CapHostPolicy)
 }
 
 // sendPolicy sends a machine the signed policy, or none, on its channel 0 (FR-006).
@@ -929,7 +932,7 @@ func (s *Service) policyApplied(ctx context.Context, host string, applied wire.P
 }
 
 // appliedPolicy is the version a machine said it kept.
-func appliedPolicy(h records.MachineRecord) (int64, bool) {
+func appliedPolicy(h *records.MachineRecord) (int64, bool) {
 	var v int64
 	if json.Unmarshal(h.Extra[policyAppliedField], &v) != nil || v < 1 {
 		return 0, false
@@ -952,14 +955,14 @@ func (s *Service) policyGate(host, method string) error {
 		return nil
 	}
 	needsEnvironment := (requireEnvironment || h.Group != nil || h.Environment != nil) &&
-		!slices.Contains(hostCapabilities(*h), wire.CapHostSessionEnvironments1)
+		!slices.Contains(hostCapabilities(h), wire.CapHostSessionEnvironments1)
 	if !needsEnvironment && (!require || version == 0) {
 		return nil
 	}
-	if applied, ok := appliedPolicy(*h); !needsEnvironment && ok && applied >= version {
+	if applied, ok := appliedPolicy(h); !needsEnvironment && ok && applied >= version {
 		return nil
 	}
-	words := fmt.Sprintf("%s does not follow your organisation's policy yet. Update Dragon Rider on it, and connect it to the network.", h.Name)
+	words := h.Name + " does not follow your organisation's policy yet. Update Dragon Rider on it, and connect it to the network."
 	data, _ := json.Marshal(wire.PolicyRefusal{Reason: "update", Rule: optional("requireFollowing"), Words: words})
 	return &RPCError{Code: wire.FailurePolicyRefused, Message: words, Data: data}
 }

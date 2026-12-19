@@ -104,7 +104,7 @@ func (j jiraForge) Sources(_ context.Context, folders []string, prs bool) (forge
 
 // List is one search for every project. A board's list is of its filter (#3282), in place of the
 // projects: an issue of a project that no folder names acts from the board's first folder.
-func (j jiraForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (j jiraForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(jiraScope)
 	if f.PRs {
 		return forgePage{}, nil
@@ -178,7 +178,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 		names[""] = "None"
 		out.PriorityOptions = priorityChoices(names)
 	}
-	out.Start = jiraStart(out.Item)
+	out.Start = jiraStart(&out.Item)
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
@@ -191,10 +191,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 		out.Children = append(out.Children, wire.ForgeLinked{Node: jiraNode(c.Key), Title: c.Title, State: c.State, URL: optional(c.URL)})
 	}
 	for _, e := range p.Events {
-		ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-		if e.Label != "" {
-			ev.Label = &wire.ForgeLabel{Name: e.Label}
-		}
+		ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, "")
 		out.Events = append(out.Events, ev)
 	}
 	return out, nil
@@ -295,7 +292,7 @@ func jiraNode(key string) wire.LineageNode {
 }
 
 // jiraStart is the new-agent form for a Jira issue, labelled with its key (PROJ-3).
-func jiraStart(i wire.ForgeItem) *wire.ForgeStart {
+func jiraStart(i *wire.ForgeItem) *wire.ForgeStart {
 	key, _ := keyOfIssue(i.Node, "jira")
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("%s: %s\n\nWork on this Jira issue: %s", key, i.Title, deref(i.URL)),
 		Labels: []string{key}, Worktree: optional(key + " " + i.Title)}

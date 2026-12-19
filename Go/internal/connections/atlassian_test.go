@@ -46,14 +46,14 @@ func TestJiraSiteHeaderAndAPI(t *testing.T) {
 		}
 	}
 	oauth := Connection{Access: "t", Resource: "cloud 1", URL: "https://x.atlassian.net"}
-	if JiraHeader(oauth) != "Bearer t" || JiraAPI(oauth) != "https://api.atlassian.com/ex/jira/cloud%201" {
-		t.Fatalf("oauth: %q %q", JiraHeader(oauth), JiraAPI(oauth))
+	if JiraHeader(&oauth) != "Bearer t" || JiraAPI(&oauth) != "https://api.atlassian.com/ex/jira/cloud%201" {
+		t.Fatalf("oauth: %q %q", JiraHeader(&oauth), JiraAPI(&oauth))
 	}
 	cloud := Connection{Access: "t", User: "a@b.c", URL: "https://x.atlassian.net"}
-	if JiraHeader(cloud) != "Basic YUBiLmM6dA==" || JiraAPI(cloud) != "https://x.atlassian.net" {
-		t.Fatalf("cloud: %q", JiraHeader(cloud))
+	if JiraHeader(&cloud) != "Basic YUBiLmM6dA==" || JiraAPI(&cloud) != "https://x.atlassian.net" {
+		t.Fatalf("cloud: %q", JiraHeader(&cloud))
 	}
-	if JiraHeader(Connection{Access: "t"}) != "Bearer t" || JiraHeader(Connection{}) != "" {
+	if JiraHeader(&Connection{Access: "t"}) != "Bearer t" || JiraHeader(&Connection{}) != "" {
 		t.Fatal("data center or none")
 	}
 }

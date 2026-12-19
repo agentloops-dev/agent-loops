@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -189,7 +190,7 @@ func TestAnUntrustedLayerIsKeptAsideNotWrittenOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(kept) != string(signedWithA) {
+	if !bytes.Equal(kept, signedWithA) {
 		t.Fatalf("the kept copy changed:\n%s\nwas\n%s", kept, signedWithA)
 	}
 	// The new layer is this Mac's own and is trusted again.

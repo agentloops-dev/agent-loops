@@ -102,7 +102,7 @@ const answerFunction = "agents.answer"
 
 // parse is one Pub/Sub message as an Item: false for what the server does not raise (the app
 // added to or removed from a space, a bot, an action that is not an answer).
-func parse(r Received) (Item, bool) {
+func parse(r *Received) (Item, bool) {
 	var e event
 	if json.Unmarshal(r.Data, &e) != nil || !strings.EqualFold(e.User.Type, "HUMAN") || e.User.Name == "" || e.Space.Name == "" {
 		return Item{}, false
@@ -230,7 +230,8 @@ func (in *Inbox) keep(ctx context.Context, got []Received) error {
 	acks := make([]string, 0, len(got))
 	answers := []Item{}
 	in.mu.Lock()
-	for _, r := range got {
+	for i := range got {
+		r := &got[i]
 		acks = append(acks, r.AckID)
 		it, ok := parse(r)
 		if !ok || in.has(r.ID) || it.Kind == Answer && in.answered(it.Question) {
@@ -245,9 +246,9 @@ func (in *Inbox) keep(ctx context.Context, got []Received) error {
 	}
 	in.trim(time.Now())
 	in.mu.Unlock()
-	for _, a := range answers {
+	for i := range answers {
 		if in.Answered != nil {
-			in.Answered(ctx, a)
+			in.Answered(ctx, answers[i])
 		}
 	}
 	return in.Google.Ack(ctx, acks)
@@ -266,8 +267,8 @@ func (in *Inbox) has(id string) bool {
 // answered is true when the inbox holds an answer to the question already: only the first
 // press counts, as the card loses its options once it is marked.
 func (in *Inbox) answered(question string) bool {
-	for _, it := range in.items {
-		if it.Kind == Answer && it.Question == question {
+	for i := range in.items {
+		if it := &in.items[i]; it.Kind == Answer && it.Question == question {
 			return true
 		}
 	}
@@ -297,14 +298,14 @@ func (in *Inbox) After(seq uint64, limit int) ([]Item, bool, error) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	out := []Item{}
-	for _, it := range in.items {
-		if it.Seq <= seq {
+	for i := range in.items {
+		if in.items[i].Seq <= seq {
 			continue
 		}
 		if len(out) == limit {
 			return out, true, in.failure
 		}
-		out = append(out, it)
+		out = append(out, in.items[i])
 	}
 	return out, false, in.failure
 }

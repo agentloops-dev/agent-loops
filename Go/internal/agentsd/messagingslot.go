@@ -74,7 +74,7 @@ func (d *Daemon) messagingServers(folder string) []docsServerEntry {
 	var out []docsServerEntry
 	seen := map[string]bool{}
 	for _, e := range entries {
-		word, ok := messagingKindOf(e.name, mcpSummary(e))
+		word, ok := messagingKindOf(e.name, mcpSummary(&e))
 		if !ok || seen[e.name] {
 			continue
 		}
@@ -344,6 +344,8 @@ func messagingSlot(rec *slotRecord, skipped bool, servers []docsServerEntry) wir
 			if failure == nil {
 				failure = m.Message
 			}
+		case wire.MessagingServerStateNotRead:
+			// Nothing to do for these.
 		}
 	}
 	if s.State != wire.ConnectorSlotStateRead && tried {

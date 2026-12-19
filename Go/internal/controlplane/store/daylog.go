@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"iter"
@@ -39,11 +40,11 @@ var _ Log = (*DayLog)(nil)
 
 // OpenDayLog is the log of spec under prefix, which ends in "/". It needs a count limit:
 // its sweep does not read a record's size.
-func OpenDayLog(spec Spec, prefix string, backend Store) (*DayLog, error) {
+func OpenDayLog(spec Spec, prefix string, backend Store) (*DayLog, error) { //nolint:gocritic // hugeParam: callers outside this package pass a Spec literal; scope of #9367 is this package
 	if backend == nil || !strings.HasSuffix(prefix, "/") {
 		return nil, errors.New("a day log needs a backend and a prefix that ends in /")
 	}
-	if err := validateSpec(spec, "log"); err != nil {
+	if err := validateSpec(&spec, "log"); err != nil {
 		return nil, err
 	}
 	if spec.Bounds.MaxCount <= 0 {
@@ -70,7 +71,7 @@ func (l *DayLog) Append(ctx context.Context, id string, at time.Time, value []by
 		if getErr != nil {
 			return getErr
 		}
-		if old != nil && string(old.Data) == string(value) {
+		if old != nil && bytes.Equal(old.Data, value) {
 			return nil
 		}
 		return err
