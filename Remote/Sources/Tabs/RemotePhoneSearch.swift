@@ -51,7 +51,10 @@ struct RemotePhoneSearch<Rows: View>: View {
         return List(selection: showsResults ? resultSelection : selection) {
             if !showsResults {
                 rows()
-            } else if !searched.isEmpty {
+            } else if searched.isEmpty {
+                // An empty field lists the latest items of the scope (#9816).
+                PhoneSearchRecent(scope: scope, didOpen: finishSearch)
+            } else {
                 switch scope {
                 case .work: PhoneSearchWork(words: searched, didOpen: finishSearch)
                 case .workflows: PhoneSearchWorkflows(words: searched)
@@ -68,8 +71,10 @@ struct RemotePhoneSearch<Rows: View>: View {
         .overlay {
             if showsResults {
                 if searched.isEmpty {
-                    ContentUnavailableView(SectionSearch.prompt(scope), icon: "magnifyingglass",
+                    if !PhoneSearchRecent.hasRows(model, scope) {
+                        ContentUnavailableView(SectionSearch.prompt(scope), icon: "magnifyingglass",
                                            description: Text(SectionSearch.phonePrompt(scope, project: project)))
+                    }
                 } else if !asking, nothingFound {
                     ContentUnavailableView(SectionSearch.phoneNoMatchTitle(scope, searched), icon: "magnifyingglass",
                                            description: Text(SectionSearch.phoneLookedIn(scope, project: project)))
@@ -118,6 +123,69 @@ struct RemotePhoneSearch<Rows: View>: View {
         var seen = Set<MachineRef>()
         let hosts = model.shownFolders.map(\.host).filter { model.hostIsOffline($0) && seen.insert($0).inserted }
         return SectionSearch.offline(hosts.map { model.machineName($0) })
+    }
+}
+
+// MARK: Recent
+
+/// What an empty field lists under "Recent" (#9816): the scope's latest five. Sessions: live
+/// first, newest started, then archived. Work: the first rows of each list. Workflows: the first
+/// of the project's. A press opens as a result does.
+private struct PhoneSearchRecent: View {
+    @Environment(RemoteModel.self) private var model
+    let scope: SectionRail.Section
+    let didOpen: () -> Void
+
+    static let limit = 5
+
+    static func hasRows(_ model: RemoteModel, _ scope: SectionRail.Section) -> Bool {
+        switch scope {
+        case .work: !work(model).isEmpty
+        case .workflows: !PhoneSearchWorkflows.finds(model, "").isEmpty
+        default: !PhoneSearchSessions.finds(model, "").isEmpty
+        }
+    }
+
+    private static func work(_ model: RemoteModel) -> [(kind: WorkList.Kind, row: WorkList.Row)] {
+        Array(PhoneSearchWork.finds(model, "").flatMap { found in found.rows.map { (found.kind, $0) } }.prefix(limit))
+    }
+
+    var body: some View {
+        switch scope {
+        case .work:
+            let items = Self.work(model)
+            if !items.isEmpty {
+                Section {
+                    ForEach(items, id: \.row.id) { item in
+                        Button {
+                            model.showWork(WorkPlace(kind: item.kind, ref: item.row.node.ref))
+                            didOpen()
+                        } label: {
+                            WorkItemRow(row: item.row, several: model.workLists[item.kind].repos.count > 1, compact: true)
+                        }
+                        .paperRowButton()
+                    }
+                } header: { Text("Recent") }
+            }
+        case .workflows:
+            if let group = PhoneSearchWorkflows.finds(model, "").first {
+                Section("Recent") {
+                    ForEach(group.rows.prefix(Self.limit)) { flow in
+                        SidebarWorkflowRow(summary: flow, folder: group.folder)
+                    }
+                }
+            }
+        default:
+            let finds = PhoneSearchSessions.finds(model, "")
+            let recent = Array((finds.live + finds.archived).prefix(Self.limit))
+            if !recent.isEmpty {
+                Section("Recent") {
+                    ForEach(recent) { agent in
+                        SidebarSessionRow(agent: agent, place: agent.state == .archived ? ArchivedPage.Sessions.mark : nil)
+                    }
+                }
+            }
+        }
     }
 }
 

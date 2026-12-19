@@ -42,6 +42,7 @@
   z-index: 30; }
 .top-search-found li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
 .top-search-found li.on { background: var(--paper-wash); }
+.top-search-found li.heading { cursor: default; opacity: 0.6; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .top-search-found li.none { cursor: default; opacity: 0.65; }
 .top-search-found .found-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-search-found .found-detail { flex: none; opacity: 0.6; font-size: 0.75rem; }

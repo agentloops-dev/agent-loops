@@ -86,3 +86,12 @@ test("the person's initial", () => {
   assert.equal(crumbs.initialOf(undefined), "•");
   assert.equal(crumbs.initialOf(""), "•");
 });
+
+test("an empty field lists the five newest sessions as Recent (#9816)", () => {
+  const studio = host("m1", "Studio");
+  const sessions = [1, 2, 3, 4, 5, 6].map((n) => ({ ...placed(studio, "api", `s${n}`, `Session ${n}`), agent: { id: `s${n}`, title: `Session ${n}`, createdAt: n } }));
+  const recent = search.recentFound(sessions);
+  assert.deepEqual(recent.map((f) => f.title), ["Session 6", "Session 5", "Session 4", "Session 3", "Session 2"]);
+  assert.deepEqual(recent[0].to, { host: "m1", folder: "file:///api/", session: "s6" });
+  assert.deepEqual(search.recentFound([]), []);
+});
