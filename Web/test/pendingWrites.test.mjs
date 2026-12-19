@@ -38,10 +38,10 @@ test("a failed call puts the host's newest record back (#4786)", () => {
 test("one failure leaves the other change drawn (#4786)", () => {
   const writes = new pending.PendingWrites();
   const mute = writes.begin("mac", agent(), { kind: "mute", muted: true });
-  writes.begin("mac", mute.agent, { kind: "labels", add: ["bug"], remove: [] });
+  writes.begin("mac", mute.agent, { kind: "rename", title: "New title" });
   const back = writes.settle("mac", "A", mute.id, true);
   assert.equal(back.isMuted, undefined);
-  assert.deepEqual(back.labels.map((l) => l.value), ["bug"]);
+  assert.equal(back.title, "New title");
 });
 
 test("unarchive goes back to how it ended, as the host does (#4786)", () => {

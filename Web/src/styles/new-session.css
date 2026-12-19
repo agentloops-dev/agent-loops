@@ -81,34 +81,6 @@
 }
 button.remove { background: none; border: none; padding: 0 2px; opacity: 0.55; font-size: var(--type-supporting); line-height: 1; }
 button.remove:hover { opacity: 1; }
-.labels { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.labels .chip { display: inline-flex; align-items: center; gap: 2px; font-size: var(--type-fine); padding: 2px 8px; }
-/* A label's chip by what it names (labelKind, #2958): an issue and a pull request in their own
-   hue, finished work grey, anything else as any chip. The tint is mixed into the paper, so the
-   chip is opaque (#3196). */
-.chip.label.issue, .chip.label.pullRequest { opacity: 1; color: var(--hue); background: color-mix(in srgb, var(--hue) 16%, var(--paper-ground)); outline: 1px solid color-mix(in srgb, var(--hue) 50%, transparent); outline-offset: -1px; box-shadow: none; }
-.chip.label.issue { --hue: var(--label-issue); }
-.chip.label.pullRequest { --hue: var(--label-pull); }
-.chip.label.finished { opacity: 0.6; background: var(--paper-ground); outline: none; box-shadow: var(--shadow-inner-rule); }
-/* One the agent added is outlined, not filled (#2997), as LabelChip draws it: who added a label
-   shows at a glance, whatever its hue. On the page's paper, not see-through (#3196), as LabelChip. */
-.chip.label.agent { background: var(--paper-ground); }
-.chip.label.agent.plain { box-shadow: var(--shadow-inner-rule); }
-/* A chip that filters the sidebar by its label (#3898), and the one the search asks for. */
-.chip.label.filters, .labels .chip button.filter { cursor: pointer; }
-.labels .chip button.filter { border: none; background: none; padding: 0; font: inherit; color: inherit; }
-.chip.label.chosen { outline: 1.5px solid var(--hue, var(--accent)); outline-offset: -1.5px; box-shadow: none; }
-.label-field { flex: 0 1 auto; width: 7em; min-width: 4em; border: none; background: none; font: inherit; font-size: var(--type-fine); color: inherit; outline: none; }
-/* Below 760, the prompt head's labels folded to one line (#1107): a tap opens the field. */
-.labels-folded { display: inline-flex; align-items: center; gap: 4px; min-width: 0; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-.labels-folded .chip { font-size: var(--type-fine); padding: 2px 8px; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.labels-folded .more, .labels-folded .add { font-size: var(--type-fine); opacity: 0.7; white-space: nowrap; }
-.bar-where:has(> .labels-anchor) { flex-wrap: nowrap; }
-.labels-anchor { margin-right: 0; min-width: 0; display: inline-flex; }
-.labels-popover { width: min(300px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding: 10px; }
-.labels-popover .labels { align-self: stretch; }
-.labels-popover .done { border: none; background: none; color: var(--accent); padding: 0; font: inherit; font-size: var(--type-fine); }
-.bar-where:has(> .labels-anchor) .pill.place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .popover.right { right: 0; left: auto; min-width: 160px; display: flex; flex-direction: column; }
 .popover [role^=menuitem] { text-align: left; background: none; border: none; padding: 6px 10px; border-radius: var(--radius-control); }
 .popover [role^=menuitem]:hover { background: var(--paper-wash); }

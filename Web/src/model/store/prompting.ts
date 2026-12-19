@@ -190,7 +190,7 @@ export const promptingMethods = {
     this.changeUndo.value = { key: Date.now(), host, line: changeUndoLine(undo.change, undo.title),
       menu: changeUndoMenu(undo.change), inverse: undo.inverse };
   },
-  /** Undo (⌘Z) after Unarchive, Rename, the labels, Mute or Later (#4793): the inverse, with no Undo of its own. */
+  /** Undo (⌘Z) after Unarchive, Rename, Mute or Later (#4793): the inverse, with no Undo of its own. */
   async undoChange(this: Store): Promise<void> {
     const undo = this.changeUndo.value;
     if (!undo) return;
@@ -199,7 +199,6 @@ export const promptingMethods = {
     switch (inverse.kind) {
       case "archive": await this.perform(host, inverse.agentID, "agents/archive"); break;
       case "rename": await this.rename(host, inverse.agentID, inverse.title, false); break;
-      case "labels": await this.setLabels(host, inverse.agentID, inverse.add, inverse.remove, false); break;
       case "mute": await this.setMuted(host, inverse.agentID, inverse.muted, false); break;
       case "bringBack": await this.undeferRequest(host, inverse.request); break;
     }
