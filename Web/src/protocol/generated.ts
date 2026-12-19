@@ -10907,6 +10907,32 @@ export interface MacTerminalRequest {
   path?: string;
 }
 
+export interface MachineAWSSetup {
+  operationId: string;
+  provider: ProviderID;
+  partition: string;
+  account: string;
+  region: string;
+  instanceId: string;
+  generation: number;
+  cancelled?: boolean;
+  needsTrust?: string;
+  start?: MachineAWSSetupStart;
+}
+
+export interface MachineAWSSetupRequest {
+  provider: ProviderID;
+  instanceId: string;
+  generation: number;
+  start?: boolean;
+}
+
+export interface MachineAWSSetupStart {
+  state: MachineSetupState;
+  reason?: string;
+  error?: string;
+}
+
 /**
  * machine/accounts (#3967), for an agent on a machine: its person's outside accounts, after add is
  * added (one with the same service and address goes in its place) and remove is taken out (#5253).
@@ -11011,6 +11037,11 @@ export interface MachineBotKey {
   host: string;
   copy?: ConnectionBotCopy;
   drop?: ConnectionBotDrop;
+}
+
+export interface MachineCancelSetup {
+  setupId: string;
+  aws: MachineAWSSetupRequest;
 }
 
 /**
@@ -11635,6 +11666,7 @@ export interface MachineInfo {
  * whose provider a machine carries is installed from that machine, with the token kept there.
  */
 export interface MachineInstall {
+  aws?: MachineAWSSetupRequest;
   destination: string;
   name?: string;
   key?: string;
@@ -11932,6 +11964,7 @@ export interface MachineSessionStart {
  * and was ready. Steps 5 and 6 may run together.
  */
 export interface MachineSetup {
+  aws?: MachineAWSSetup;
   steps: MachineSetupStep[];
   startedAt: WireDate;
   readyAt?: WireDate;
@@ -11993,6 +12026,8 @@ export interface MachineSetupRepository {
 
 /** Retry an existing host's setup, or retry the join of a pending setup. */
 export interface MachineSetupRetryRequest {
+  aws?: MachineAWSSetupRequest;
+  trust?: string;
   host?: MachineRef;
   setupId?: string;
   /**
@@ -12007,6 +12042,8 @@ export interface MachineSetupRetryRequest {
  * requested it.
  */
 export interface MachineSetupRetryResult {
+  setup?: MachineSetup;
+  host?: MachineRef;
   state?: MachineSetupState;
   attempt?: number;
   code?: ControlCodeShown;
@@ -12036,6 +12073,8 @@ export type MachineSetupState =
  * for; slower is true for a running step over 3 times its median (at least 2 minutes).
  */
 export interface MachineSetupStep {
+  reason?: string;
+  skipped?: boolean;
   id: MachineSetupStepID;
   state: MachineSetupState;
   startedAt?: WireDate;
@@ -24604,6 +24643,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPViewsForgetRequest: { required: ["destination", "name"], optional: ["project"] },
   MacPathRequest: { required: ["path"], optional: ["app"] },
   MacTerminalRequest: { required: [], optional: ["path"] },
+  MachineAWSSetup: { required: ["operationId", "provider", "partition", "account", "region", "instanceId", "generation"], optional: ["cancelled", "needsTrust", "start"] },
+  MachineAWSSetupRequest: { required: ["provider", "instanceId", "generation"], optional: ["start"] },
+  MachineAWSSetupStart: { required: ["state"], optional: ["reason", "error"] },
   MachineAccountsCall: { required: [], optional: ["add", "ops", "remove"] },
   MachineAgents: { required: ["host", "version", "history", "others"], optional: ["since", "previous", "changes", "changesError"] },
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
@@ -24611,6 +24653,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
   MachineAutopilotLeadStart: { required: ["host", "project", "start"], optional: [] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
+  MachineCancelSetup: { required: ["setupId", "aws"], optional: [] },
   MachineCatalog: { required: ["items"], optional: [] },
   MachineClient: { required: ["id", "kind", "publicKey"], optional: ["person"] },
   MachineClients: { required: ["clients"], optional: ["user"] },
@@ -24661,7 +24704,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineImagesList: { required: ["provider", "region"], optional: [] },
   MachineImagesRefresh: { required: ["provider", "region"], optional: ["idempotencyKey", "expectedVersion"] },
   MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "price", "idleTimeoutMinutes", "host", "lost", "reason", "joining", "setupId", "notJoined", "setup"] },
-  MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
+  MachineInstall: { required: ["destination"], optional: ["aws", "name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
   MachineJoinStatus: { required: ["member", "connected", "at"], optional: ["problem"] },
@@ -24687,15 +24730,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSecretOpsCall: { required: ["ops"], optional: ["held"] },
   MachineSessionCall: { required: ["host", "call"], optional: [] },
   MachineSessionStart: { required: ["host", "start"], optional: [] },
-  MachineSetup: { required: ["steps", "startedAt"], optional: ["readyAt"] },
+  MachineSetup: { required: ["steps", "startedAt"], optional: ["aws", "readyAt"] },
   MachineSetupDeliver: { required: ["host"], optional: ["last"] },
   MachineSetupReport: { required: ["step", "state"], optional: ["nextAttemptAt", "detail", "error", "fromPool", "code", "hash", "attempt", "warning"] },
   MachineSetupRepository: { required: ["id", "name"], optional: ["repository", "problem"] },
-  MachineSetupRetryRequest: { required: [], optional: ["host", "setupId", "step"] },
-  MachineSetupRetryResult: { required: [], optional: ["state", "attempt", "code"] },
+  MachineSetupRetryRequest: { required: [], optional: ["aws", "trust", "host", "setupId", "step"] },
+  MachineSetupRetryResult: { required: [], optional: ["setup", "host", "state", "attempt", "code"] },
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
-  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "stuckSince", "hash", "warning"] },
+  MachineSetupStep: { required: ["id", "state"], optional: ["reason", "skipped", "startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "stuckSince", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes", "runtimesProblem"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },

@@ -121,6 +121,8 @@ type storedSetupStep struct {
 	NextAttemptAt *time.Time              `json:"nextAttemptAt,omitempty"`
 	Detail        string                  `json:"detail,omitempty"`
 	Error         string                  `json:"error,omitempty"`
+	Reason        string                  `json:"reason,omitempty"`
+	Skipped       bool                    `json:"skipped,omitempty"`
 	FromPool      bool                    `json:"fromPool,omitempty"`
 	// Hash is the script that the root or user step ran (#7167); Warning, a step done with a
 	// warning in its words.
@@ -165,7 +167,9 @@ type storedSetup struct {
 	// InstallFirst is a set-up whose carrier installs over coder ssh (#9831, epic #7791): Install
 	// Agents, its SSH check first, comes before Join machine. Install waits for create only,
 	// join beside it, and compare for both. A record from before it has none.
-	InstallFirst bool `json:"installFirst,omitempty"`
+	InstallFirst bool                  `json:"installFirst,omitempty"`
+	AWS          *wire.MachineAWSSetup `json:"aws,omitempty"`
+	AWSOwner     string                `json:"awsOwner,omitempty"`
 }
 
 // claimed says that a person claimed the machine from a warm pool: the claim marks the steps
@@ -862,7 +866,7 @@ func medianOf(ds []float64) time.Duration {
 // wire is the set-up as clients see it at now, with a running step marked slower when it is
 // past 3 times its median (at least 2 minutes).
 func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]float64) *wire.MachineSetup {
-	out := &wire.MachineSetup{StartedAt: wire.DateOf(st.Started), Steps: []wire.MachineSetupStep{}}
+	out := &wire.MachineSetup{StartedAt: wire.DateOf(st.Started), Steps: []wire.MachineSetupStep{}, Aws: st.AWS}
 	if st.Ready != nil {
 		out.ReadyAt = optional(wire.DateOf(*st.Ready))
 	}
@@ -870,7 +874,7 @@ func (st *storedSetup) wire(now time.Time, times map[wire.MachineSetupStepID][]f
 	for i := range st.Steps {
 		s := &st.Steps[i]
 		row := wire.MachineSetupStep{ID: s.ID, State: s.State, Detail: optional(s.Detail), Error: optional(s.Error), FromPool: optional(s.FromPool),
-			Hash: optional(s.Hash), Warning: optional(s.Warning)}
+			Hash: optional(s.Hash), Warning: optional(s.Warning), Reason: optional(s.Reason), Skipped: optional(s.Skipped)}
 		if s.Started != nil {
 			row.StartedAt = optional(wire.DateOf(*s.Started))
 		}

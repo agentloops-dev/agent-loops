@@ -142,6 +142,11 @@
       "description": "The host accepts providers/carry's coder_options, coder_create and coder_lookup (#9830) for a guided Coder provider. providers.carry/10 (#9831) adds coder_ready and coder_install. providers.carry/12 (#9951) adds aws_instances, aws_status and aws_power."
     },
     {
+      "name": "providers.carry/12",
+      "by": "host",
+      "description": "The host accepts tagged AWS instance pages, exact reads and power changes."
+    },
+    {
       "name": "providers.carry/10",
       "by": "host",
       "description": "The host accepts providers/carry's coder_ready and coder_install (#9831) for a guided Coder provider. providers.carry/12 (#9951) adds aws_instances, aws_status and aws_power for a guided AWS EC2 provider."

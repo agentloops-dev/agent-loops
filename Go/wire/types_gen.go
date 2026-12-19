@@ -11112,6 +11112,46 @@ type MacTerminalRequest struct {
 	Path *string `json:"path,omitzero"`
 }
 
+type MachineAWSSetup struct {
+	OperationId string `json:"operationId"`
+
+	Provider ProviderID `json:"provider"`
+
+	Partition string `json:"partition"`
+
+	Account string `json:"account"`
+
+	Region string `json:"region"`
+
+	InstanceId string `json:"instanceId"`
+
+	Generation int64 `json:"generation"`
+
+	Cancelled *bool `json:"cancelled,omitzero"`
+
+	NeedsTrust *string `json:"needsTrust,omitzero"`
+
+	Start *MachineAWSSetupStart `json:"start,omitzero"`
+}
+
+type MachineAWSSetupRequest struct {
+	Provider ProviderID `json:"provider"`
+
+	InstanceId string `json:"instanceId"`
+
+	Generation int64 `json:"generation"`
+
+	Start *bool `json:"start,omitzero"`
+}
+
+type MachineAWSSetupStart struct {
+	State MachineSetupState `json:"state"`
+
+	Reason *string `json:"reason,omitzero"`
+
+	Error *string `json:"error,omitzero"`
+}
+
 // machine/accounts (#3967), for an agent on a machine: its person's outside accounts, after add is added (one with the same service and address goes in its place) and remove is taken out (#5253).
 type MachineAccountsCall struct {
 	Add []OutsideAccount `json:"add,omitzero"`
@@ -11211,6 +11251,12 @@ type MachineBotKey struct {
 	Copy *ConnectionBotCopy `json:"copy,omitzero"`
 
 	Drop *ConnectionBotDrop `json:"drop,omitzero"`
+}
+
+type MachineCancelSetup struct {
+	SetupId string `json:"setupId"`
+
+	Aws MachineAWSSetupRequest `json:"aws"`
 }
 
 // governance/report (#2019, M5): the MCP servers and skills a machine has from a catalogue, personal and in its folders, at most 500. Sent at start and each hour; each replaces the last.
@@ -11893,6 +11939,8 @@ type MachineInfo struct {
 
 // machines/install (MachineInstall.Request): a server over ssh, with its key, the fingerprint trusted, a tunnel. Add as Machine… names the provider and the workspace too (#3497): a codespace whose provider a machine carries is installed from that machine, with the token kept there.
 type MachineInstall struct {
+	Aws *MachineAWSSetupRequest `json:"aws,omitzero"`
+
 	Destination string `json:"destination"`
 
 	Name *string `json:"name,omitzero"`
@@ -12185,6 +12233,8 @@ type MachineSessionStart struct {
 
 // How a machine's set-up stands (#5355, epic #5353): the eight steps in order, and when it began and was ready. Steps 5 and 6 may run together.
 type MachineSetup struct {
+	Aws *MachineAWSSetup `json:"aws,omitzero"`
+
 	Steps []MachineSetupStep `json:"steps"`
 
 	StartedAt Date `json:"startedAt"`
@@ -12242,6 +12292,10 @@ type MachineSetupRepository struct {
 
 // Retry an existing host's setup, or retry the join of a pending setup.
 type MachineSetupRetryRequest struct {
+	Aws *MachineAWSSetupRequest `json:"aws,omitzero"`
+
+	Trust *string `json:"trust,omitzero"`
+
 	Host *MachineRef `json:"host,omitzero"`
 
 	SetupId *string `json:"setupId,omitzero"`
@@ -12252,6 +12306,10 @@ type MachineSetupRetryRequest struct {
 
 // The new pending join attempt. Only a manual join returns a code and command, to the owner who requested it.
 type MachineSetupRetryResult struct {
+	Setup *MachineSetup `json:"setup,omitzero"`
+
+	Host *MachineRef `json:"host,omitzero"`
+
 	State *MachineSetupState `json:"state,omitzero"`
 
 	Attempt *int64 `json:"attempt,omitzero"`
@@ -12281,6 +12339,10 @@ const MachineSetupStateFailed MachineSetupState = "failed"
 
 // One step: detail is one line of what it is doing now or did; error is why it failed, in the words of the provider or the machine; fromPool says a warm pool did it before the machine was asked for; slower is true for a running step over 3 times its median (at least 2 minutes).
 type MachineSetupStep struct {
+	Reason *string `json:"reason,omitzero"`
+
+	Skipped *bool `json:"skipped,omitzero"`
+
 	ID MachineSetupStepID `json:"id"`
 
 	State MachineSetupState `json:"state"`

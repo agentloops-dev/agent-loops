@@ -161,6 +161,7 @@ var own = methodSet(
 	"machineGroups/set",
 	"machineGroups/stopInstall",
 	"machines/approveJoin",
+	"machines/cancelSetup",
 	"machines/checkAgain",
 	"machines/deletePreview",
 	"machines/denyJoin",
@@ -341,6 +342,7 @@ var writes = methodSet(
 	"machineGroups/set",
 	"machineGroups/stopInstall",
 	"machines/approveJoin",
+	"machines/cancelSetup",
 	"machines/denyJoin",
 	"machines/detect",
 	"machines/install",
@@ -417,6 +419,10 @@ func (m *Methods) installCarried(params json.RawMessage, from Caller) (any, bool
 		return nil, false, nil
 	}
 	person := m.callerPerson(from)
+	if request.Aws != nil {
+		answer, err := m.s.providers.InstallAWS(&request, person)
+		return answer, true, err
+	}
 	return m.s.providers.InstallCarried(&request, person, func() (string, error) {
 		ctx := withInstallWorkspace(withCodeOwner(context.Background(), person), request)
 		text, _, err := m.s.codes.HostCode(ctx, "")
@@ -600,6 +606,15 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.setFolderDetection(ctx, params)
 	case "machines/remove":
 		return m.removeMachine(ctx, params, from)
+	case "machines/cancelSetup":
+		request, err := require[wire.MachineCancelSetup](params, "MachineCancelSetup")
+		if err != nil {
+			return nil, err
+		}
+		if m.s.providers == nil {
+			return nil, m.s.providersOff()
+		}
+		return m.s.providers.CancelAWSSetup(&request, m.callerPerson(from))
 	case "machines/retrySetup":
 		return m.retryMachineSetup(ctx, params, from)
 	case "machines/deletePreview":
@@ -949,6 +964,9 @@ func (m *Methods) retryMachineSetup(ctx context.Context, params json.RawMessage,
 	request, err := require[wire.MachineSetupRetryRequest](params, "MachineSetupRetryRequest")
 	if err != nil {
 		return nil, err
+	}
+	if request.Aws != nil && m.s.providers != nil {
+		return m.s.providers.RetryAWSSetup(&request, m.callerPerson(from))
 	}
 	if setup := deref(request.SetupId); setup != "" {
 		if request.Host != nil || deref(request.Step) != wire.MachineSetupStepIDJoin {

@@ -191,6 +191,7 @@ const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
 const CapMachinesAll1 = "machines.all/1"
+const CapMachinesAwsSetup1 = "machines.aws-setup/1"
 const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
@@ -241,6 +242,7 @@ const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry10 = "providers.carry/10"
 const CapProvidersCarry11 = "providers.carry/11"
 const CapProvidersCarry12 = "providers.carry/12"
+const CapProvidersCarry13 = "providers.carry/13"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
@@ -657,7 +659,7 @@ var HostCapabilities = pairs([][2]string{
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
 	{"providers/aws", "providers.carry/11"},
-	{"providers/carry", "providers.carry/12"},
+	{"providers/carry", "providers.carry/13"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/8"},
@@ -1068,6 +1070,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/announce", "machines/1"},
 	{"machines/approveJoin", "hosts.join/1"},
 	{"machines/botKey", "connections.botkey/1"},
+	{"machines/cancelSetup", "machines.aws-setup/1"},
 	{"machines/checkAgain", "machines/1"},
 	{"machines/deleteMachine", "machines/1"},
 	{"machines/deletePreview", "machines/1"},
@@ -1405,6 +1408,7 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/5",
 		"providers.carry/7",
 		"providers.carry/9",
+		"providers.carry/12",
 		"providers.carry/10",
 		"providers.carry/3",
 		"providers.carry/4",

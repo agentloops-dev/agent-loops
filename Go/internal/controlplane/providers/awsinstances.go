@@ -382,14 +382,14 @@ func (p *Providers) awsPower(r *ProviderRecord, instance string, kind activityKi
 		action = awsconnect.ActionStart
 	}
 	var out awsconnect.PowerResult
-	if err := p.askAWS(r, "aws_power", awsconnect.PowerAsk{Instance: instance, Action: action}, &out); err != nil {
+	if err := p.askAWS(r, "aws_power", awsconnect.PowerAsk{Instance: instance, Action: action, Generation: r.AWS.Generation}, &out); err != nil {
 		return err
 	}
 	switch out.Outcome {
 	case awsconnect.OutcomeDone, awsconnect.OutcomeAlready:
 		return nil
 	case awsconnect.OutcomeUnknown:
-		return coded(awsconnect.Unreachable, out.Reason)
+		return coded("outcome_unknown", out.Reason)
 	}
 	if out.Code == awsconnect.TagRemoved || out.Code == awsconnect.Missing {
 		// Its row says it is lost, and Start and Stop are off, until a read shows it again.
@@ -402,14 +402,18 @@ func (p *Providers) awsPower(r *ProviderRecord, instance string, kind activityKi
 
 // awsLink is one reserved instance: its canonical tuple and the machine that links it.
 type awsLink struct {
-	Person    string    `json:"person"`
-	Host      string    `json:"host"`
-	Provider  string    `json:"provider"`
-	Partition string    `json:"partition"`
-	Account   string    `json:"account"`
-	Region    string    `json:"region"`
-	Instance  string    `json:"instance"`
-	At        time.Time `json:"at"`
+	Person     string    `json:"person"`
+	Host       string    `json:"host"`
+	Provider   string    `json:"provider"`
+	Partition  string    `json:"partition"`
+	Account    string    `json:"account"`
+	Region     string    `json:"region"`
+	Instance   string    `json:"instance"`
+	At         time.Time `json:"at"`
+	Generation int       `json:"generation,omitempty"`
+	Running    bool      `json:"running,omitempty"`
+	Cancelled  bool      `json:"cancelled,omitempty"`
+	LinkOnly   bool      `json:"linkOnly,omitempty"`
 }
 
 func awsTuple(c *AWSConnection, instance string) string {
@@ -431,7 +435,10 @@ func awsLinkKey(person, tuple string) string {
 // awsLinkLive says the machine a reservation names still links its instance, or is linking it
 // now.
 func (p *Providers) awsLinkLive(l *awsLink) bool {
-	if time.Since(l.At) < awsLinkInFlight {
+	if l.LinkOnly {
+		return false
+	}
+	if time.Since(l.At) < awsLinkInFlight || l.Generation != 0 && time.Since(l.At) < awsSetupRetention && p.hooks.Setup(l.Host) != nil {
 		return true
 	}
 	h := p.records.Host(l.Host)

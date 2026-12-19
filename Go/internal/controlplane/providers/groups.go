@@ -51,6 +51,7 @@ func (p *Providers) SummariesFor(person string) []ProviderSummary {
 	chosen := p.defaultProvider(person)
 	out := []ProviderSummary{}
 	ss := p.Summaries()
+	awsMaking := p.awsSetupRows(person)
 	for i := range ss {
 		s := &ss[i]
 		r, ok := p.record(string(s.ID))
@@ -81,6 +82,7 @@ func (p *Providers) SummariesFor(person string) []ProviderSummary {
 		for i := range s.Workspaces {
 			p.showPendingJoin(string(s.ID), person, &s.Workspaces[i])
 		}
+		s.Workspaces = append(s.Workspaces, awsMaking[string(s.ID)]...)
 		out = append(out, *s)
 	}
 	return out

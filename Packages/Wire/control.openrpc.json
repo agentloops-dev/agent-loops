@@ -4660,6 +4660,27 @@
       }
     },
     {
+      "name": "machines/cancelSetup",
+      "x-capability": "machines.aws-setup/1",
+      "description": "Cancel pending guided EC2 setup and invalidate its unspent join code. Keep the instance in its current power state.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineCancelSetup"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineSetupRetryResult"
+        }
+      }
+    },
+    {
       "name": "machines/checkAgain",
       "x-capability": "machines/1",
       "tags": [

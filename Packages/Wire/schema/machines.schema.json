@@ -2565,6 +2565,84 @@
       },
       "additionalProperties": false
     },
+    "MachineAWSSetup": {
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "partition": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "instanceId": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "needsTrust": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/definitions/MachineAWSSetupStart"
+        }
+      },
+      "required": [
+        "operationId",
+        "provider",
+        "partition",
+        "account",
+        "region",
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "MachineAWSSetupRequest": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "instanceId": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "start": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provider",
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "MachineAWSSetupStart": {
+      "type": "object",
+      "properties": {
+        "state": { "$ref": "#/definitions/MachineSetupState" },
+        "reason": { "type": "string" },
+        "error": { "type": "string" }
+      },
+      "required": ["state"],
+      "additionalProperties": false
+    },
     "MachineAgents": {
       "type": "object",
       "description": "machines/agents (#5273, spec 5239 board 6): a machine page's Agents section. version is what the machine runs, since the first machine/hello at it; previous is the version before. changes are the changes since previous, the newest few (machines/agentsChanges gives all); absent when there is no previous or GitHub could not say, and changesError says why in the second case. history is the versions it ran, newest first, at most 20. others are the person's other machines, each with its version.",
@@ -2722,6 +2800,22 @@
         "start": { "$ref": "sessions.schema.json#/definitions/StartRequest" }
       },
       "required": ["host", "project", "start"],
+      "additionalProperties": false
+    },
+    "MachineCancelSetup": {
+      "type": "object",
+      "properties": {
+        "setupId": {
+          "type": "string"
+        },
+        "aws": {
+          "$ref": "#/definitions/MachineAWSSetupRequest"
+        }
+      },
+      "required": [
+        "setupId",
+        "aws"
+      ],
       "additionalProperties": false
     },
     "MachineClient": {
@@ -4074,6 +4168,9 @@
       "type": "object",
       "description": "machines/install (MachineInstall.Request): a server over ssh, with its key, the fingerprint trusted, a tunnel. Add as Machine… names the provider and the workspace too (#3497): a codespace whose provider a machine carries is installed from that machine, with the token kept there.",
       "properties": {
+        "aws": {
+          "$ref": "#/definitions/MachineAWSSetupRequest"
+        },
         "destination": {
           "type": "string"
         },
@@ -4406,6 +4503,9 @@
       "type": "object",
       "description": "How a machine's set-up stands (#5355, epic #5353): the eight steps in order, and when it began and was ready. Steps 5 and 6 may run together.",
       "properties": {
+        "aws": {
+          "$ref": "#/definitions/MachineAWSSetup"
+        },
         "steps": {
           "type": "array",
           "items": {
@@ -4505,6 +4605,12 @@
       "type": "object",
       "description": "Retry an existing host's setup, or retry the join of a pending setup.",
       "properties": {
+        "aws": {
+          "$ref": "#/definitions/MachineAWSSetupRequest"
+        },
+        "trust": {
+          "type": "string"
+        },
         "host": { "$ref": "#/definitions/MachineRef" },
         "setupId": { "type": "string" },
         "step": {
@@ -4519,6 +4625,12 @@
       "type": "object",
       "description": "The new pending join attempt. Only a manual join returns a code and command, to the owner who requested it.",
       "properties": {
+        "setup": {
+          "$ref": "#/definitions/MachineSetup"
+        },
+        "host": {
+          "$ref": "#/definitions/MachineRef"
+        },
         "state": { "$ref": "#/definitions/MachineSetupState" },
         "attempt": { "type": "integer" },
         "code": { "$ref": "org.schema.json#/definitions/ControlCodeShown" }
@@ -4564,6 +4676,12 @@
       "type": "object",
       "description": "One step: detail is one line of what it is doing now or did; error is why it failed, in the words of the provider or the machine; fromPool says a warm pool did it before the machine was asked for; slower is true for a running step over 3 times its median (at least 2 minutes).",
       "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/definitions/MachineSetupStepID"
         },

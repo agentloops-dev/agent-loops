@@ -649,6 +649,23 @@ func (i *Installer) pinned(ctx context.Context, destination, knownHosts string, 
 	return ssh, file, done, nil
 }
 
+// CheckLogin tests SSH authentication with the previously checked host key.
+func (i *Installer) CheckLogin(ctx context.Context, destination, knownHosts string) error {
+	ssh, _, done, err := i.pinned(ctx, destination, knownHosts, false)
+	if err != nil {
+		return err
+	}
+	defer done()
+	out, err := (&installer{ssh}).run(ctx, "true")
+	if err == nil && out.status != 0 {
+		err = orFailed(classify(out.status, out.stderr, true), out.stderr)
+	}
+	if problem, ok := err.(*Problem); ok {
+		return errors.New(Say(problem, false))
+	}
+	return err
+}
+
 // fetchFailed is the exit status of InstallWithCode's script when the server could not
 // fetch install.sh from the control plane.
 const fetchFailed = 90

@@ -288,8 +288,9 @@ const (
 
 // PowerAsk is a Start or Stop of one instance.
 type PowerAsk struct {
-	Instance string `json:"instance"`
-	Action   string `json:"action"`
+	Instance   string `json:"instance"`
+	Action     string `json:"action"`
+	Generation int    `json:"generation,omitempty"`
 }
 
 // PowerResult is how a Start or Stop went. Sent says the change itself was sent to AWS.
@@ -329,6 +330,10 @@ func (c *Carrier) Power(ctx context.Context, provider string, ask PowerAsk) Powe
 	var out PowerResult
 	err := c.withSession(ctx, provider, func(conn *Connection, client *ec2.Client) error {
 		var err error
+		if ask.Generation != 0 && ask.Generation != conn.Generation {
+			out = refused(Expired, "The AWS connection changed. Refresh the provider.")
+			return nil
+		}
 		out, err = c.power(ctx, conn, client, ask)
 		return err
 	})
