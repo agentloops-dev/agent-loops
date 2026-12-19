@@ -11,7 +11,8 @@
 # the window's walk socket (walk.py, #1172), in its own process, so a locked screen does not
 # stop them (#5427): the AX server shows only the menu bar then. The walk socket is in a
 # Debug build only; with CONFIG=Live only the cold start is timed.
-# PROJECT is the project name in Open Project, and CHAT is a session title in its sidebar.
+# PROJECT is the project name in Open Project, and CHAT is a session title in its sidebar
+# (its row reads "CHAT, <state>").
 # Open the project windows first, then select the sessions in order three times.
 set -euo pipefail
 usage='usage: perf-window.sh SLUG [PROJECT CHAT [PROJECT CHAT…]]'
@@ -97,10 +98,13 @@ elif [ "$#" -gt 0 ]; then
     # AppCheckout prefixes the title in this build. Use the separator to avoid
     # matching the worktree name.
     window=" · $project"
+    # A session row reads "<title>, <state>" (Seeded live agent 20, Finished; #9819), so
+    # match the title and its comma: not the whole label, and not "…agent 2" in "…agent 20".
+    row="$chat,"
     if ! detail=$(open_project "$project" "$window" 2>&1); then
       why="could not open project '$project' for session '$chat' (${detail##*$'\n'})"
       echo "chat open: $why"
-    elif ! detail=$(walk wait "=$chat" 15 --window "$window" 2>&1); then
+    elif ! detail=$(walk wait "$row" 15 --window "$window" 2>&1); then
       why="could not find session '$chat' in project '$project' ($detail)"
       echo "chat open: $why"
     else
@@ -113,13 +117,13 @@ elif [ "$#" -gt 0 ]; then
   for _ in $(seq 1 3); do
     for ((i=0; i<${#sessions[@]}; i++)); do
       project=${projects[i]}; chat=${sessions[i]}
-      window=" · $project"
+      window=" · $project"; row="$chat,"
       # Each project keeps its selection. Show the draft before each sample so
       # selecting the same session again opens its transcript.
       if ! detail=$(walk press "New session |" --window "$window" 2>&1); then
         why="could not clear the selection in project '$project' before opening '$chat' ($detail)"
         echo "chat open: $why"
-      elif detail=$(walk select "=$chat" --window "$window" 2>&1); then
+      elif detail=$(walk select "$row" --window "$window" 2>&1); then
         attempted="'$chat' in project '$project'"
         sleep 2.5
       else
