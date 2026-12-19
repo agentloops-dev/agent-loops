@@ -100,7 +100,7 @@ const briefFileName = "brief.md"
 
 // withBriefFile is l with the brief written to the agent's folder and named in the
 // runtime's configuration, where runtimeID reads one (briefFileDelivery).
-func withBriefFile(l acp.Launch, runtimeID, folder, words string) (acp.Launch, error) {
+func withBriefFile(l acp.Launch, runtimeID, folder, words string) (acp.Launch, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	variable := briefFileDelivery[runtimeID]
 	if words == "" || variable == "" {
 		return l, nil
@@ -342,7 +342,6 @@ func toolsBrief(browser, screen, bot, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",
 		"- set_session_refs: add or remove work refs for this session. Use each item's full forge identity.",
-		"- set_session_labels: add or remove labels used to organize this session. Use set_session_refs for forge work.",
 		"- set_session_priority: set this session's priority, or one you started (start_session takes priority too), when I give it one its issue does not: a higher one goes first for a shared resource. Leave it unset and it follows its issue, else its starter.",
 		"- docs_search, then docs_read: find the docs for your work, in this folder and its docs connectors.",
 		"- estimate_issue: say what an issue or an epic will cost and take.",

@@ -66,7 +66,7 @@ func (d *Daemon) registerGitHubBot() {
 		}
 		log.Printf("connections: github bot removed")
 		// The person's other machines forget it too (#3950).
-		if bot, ok := connections.BotOf(held); ok {
+		if bot, ok := connections.BotOf(&held); ok {
 			if err := d.forgetBotEverywhere(bot.AppID); err != nil {
 				return wire.ConnectionBot{}, err
 			}
@@ -174,7 +174,7 @@ func (d *Daemon) githubBotComplete(ctx context.Context, r wire.ConnectionBotComp
 	log.Printf("connections: github bot made")
 	// To the person's other machines, sealed to each (#3950).
 	d.goShareBotKey(true)
-	w := wireBot(bot, nil, nil)
+	w := wireBot(&bot, nil, nil)
 	w.KeyOn = d.botKeyOn(bot.AppID)
 	return w, nil
 }
@@ -189,25 +189,25 @@ func (d *Daemon) githubBot(ctx context.Context) (wire.ConnectionBot, error) {
 	if err != nil {
 		return wire.ConnectionBot{}, err
 	}
-	bot, made := connections.BotOf(c)
+	bot, made := connections.BotOf(&c)
 	if !ok || !made {
 		return wire.ConnectionBot{Made: false}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	list, err := d.botClient().Installations(ctx, bot)
+	list, err := d.botClient().Installations(ctx, &bot)
 	var w wire.ConnectionBot
 	if err != nil {
 		why := err.Error() + "."
-		w = wireBot(bot, nil, &why)
+		w = wireBot(&bot, nil, &why)
 	} else {
-		w = wireBot(bot, list, nil)
+		w = wireBot(&bot, list, nil)
 	}
 	w.KeyOn = d.botKeyOn(bot.AppID)
 	return w, nil
 }
 
-func wireBot(b connections.Bot, list []connections.Installation, message *string) wire.ConnectionBot {
+func wireBot(b *connections.Bot, list []connections.Installation, message *string) wire.ConnectionBot {
 	name, slug, owner, install := b.Name(), b.Slug, b.Owner, b.InstallURL()
 	app := "https://github.com/settings/apps/" + slug
 	if owner != "" && owner != b.Person {

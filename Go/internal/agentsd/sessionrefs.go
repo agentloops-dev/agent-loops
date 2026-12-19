@@ -31,13 +31,21 @@ func validRefPart(value string) bool {
 	})
 }
 
-func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) {
+func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	key.Provider = strings.ToLower(key.Provider)
 	key.Instance = strings.ToLower(key.Instance)
 	if key.ScopeKind != "repository" && key.ScopeKind != "group" && key.ScopeKind != "project" && key.ScopeKind != "team" {
 		return key, Invalid("Unknown work ref scope.")
 	}
-	if key.ItemKind != "issue" && key.ItemKind != "pullRequest" {
+	switch key.ItemKind {
+	case "issue", "pullRequest":
+	case "release":
+		// A release is a version tag of a repository, as v1.24.0 (#9856): its release node
+		// carries a release session's cost (#4524).
+		if key.ScopeKind != "repository" || !isReleaseTag(key.ItemID) {
+			return key, Invalid("A release work ref names a repository and a version tag, as v1.24.0.")
+		}
+	default:
 		return key, Invalid("Unknown work ref item kind.")
 	}
 	for _, value := range []string{key.Provider, key.Instance, key.ScopeID, key.ItemID} {
@@ -51,7 +59,7 @@ func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) {
 	return key, nil
 }
 
-func normalizedRef(input wire.SessionRefInput) (wire.SessionRefInput, error) {
+func normalizedRef(input wire.SessionRefInput) (wire.SessionRefInput, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	var err error
 	input.Key, err = normalizedRefKey(input.Key)
 	if err != nil {
@@ -66,13 +74,13 @@ func normalizedRef(input wire.SessionRefInput) (wire.SessionRefInput, error) {
 	if err != nil || len(b) > maxSessionRefBytes {
 		return input, Invalid("A work ref can be at most %d bytes.", maxSessionRefBytes)
 	}
-	if _, err := wire.ParseRef(refNode(input).Ref); err != nil {
+	if _, err := wire.ParseRef(refNode(&input).Ref); err != nil {
 		return input, Invalid("Invalid work ref coordinates.")
 	}
 	return input, nil
 }
 
-func refChanges(r wire.SetRefsRequest) (map[wire.SessionRefKey]wire.SessionRefInput, map[wire.SessionRefKey]bool, error) {
+func refChanges(r *wire.SetRefsRequest) (map[wire.SessionRefKey]wire.SessionRefInput, map[wire.SessionRefKey]bool, error) {
 	if len(r.Add) > maxSessionRefs || len(r.Remove) > maxSessionRefs || len(r.KeepLabels) > maxSessionRefs {
 		return nil, nil, Invalid("A work ref edit can have at most %d entries in each list.", maxSessionRefs)
 	}
@@ -83,7 +91,7 @@ func refChanges(r wire.SetRefsRequest) (map[wire.SessionRefKey]wire.SessionRefIn
 		if err != nil {
 			return nil, nil, err
 		}
-		if previous, ok := add[ref.Key]; ok && !sameRefInput(previous, ref) {
+		if previous, ok := add[ref.Key]; ok && !sameRefInput(&previous, &ref) {
 			return nil, nil, Invalid("An added work ref has conflicting coordinates.")
 		}
 		add[ref.Key] = ref
@@ -101,7 +109,7 @@ func refChanges(r wire.SetRefsRequest) (map[wire.SessionRefKey]wire.SessionRefIn
 	return add, remove, nil
 }
 
-func sameRefInput(a, b wire.SessionRefInput) bool {
+func sameRefInput(a, b *wire.SessionRefInput) bool {
 	return a.Key == b.Key && refCoordinate(a.ScopePath) == refCoordinate(b.ScopePath) &&
 		refCoordinate(a.ItemKey) == refCoordinate(b.ItemKey)
 }
@@ -113,9 +121,9 @@ func refCoordinate(p *string) string {
 	return *p
 }
 
-func workRefKey(ref wire.SessionWorkRef) wire.SessionRefKey { return ref.Ref.Key }
+func workRefKey(ref *wire.SessionWorkRef) wire.SessionRefKey { return ref.Ref.Key }
 
-func scopeOfKey(k wire.SessionRefKey) wire.SessionRefScope {
+func scopeOfKey(k *wire.SessionRefKey) wire.SessionRefScope {
 	return wire.SessionRefScope{Provider: k.Provider, Instance: k.Instance, ScopeKind: k.ScopeKind, ScopeID: k.ScopeID}
 }
 
@@ -154,7 +162,7 @@ func refLabel(label string) bool {
 		linearLabel.MatchString(label) || abLabel.MatchString(label)
 }
 
-func legacyRefEvidence(edge wire.LineageLink, label string) (wire.SessionRefInput, bool) {
+func legacyRefEvidence(edge *wire.LineageLink, label string) (wire.SessionRefInput, bool) {
 	if edge.Rel != lineage.RelWorksOn || (edge.Source != lineage.SourceStart && edge.Source != lineage.SourcePerson && edge.Source != lineage.SourceAgent) {
 		return wire.SessionRefInput{}, false
 	}
@@ -170,7 +178,7 @@ func legacyRefEvidence(edge wire.LineageLink, label string) (wire.SessionRefInpu
 	}
 	scope := wire.SessionRefScope{Provider: ref.Provider, Instance: instance, ScopeKind: "repository", ScopeID: ref.Topic}
 	input, ok := scopedLabelRef(scope, label)
-	return input, ok && refNode(input) == edge.To
+	return input, ok && refNode(&input) == edge.To
 }
 
 func publicRefInstance(provider string) string {
@@ -184,8 +192,8 @@ func publicRefInstance(provider string) string {
 	}
 }
 
-func migratedLabel(label wire.SessionLabel, ref wire.SessionRefInput) wire.SessionWorkRef {
-	return wire.SessionWorkRef{Ref: ref, Owner: label.Owner, AddedAt: label.AddedAt, LegacyLabel: &label.Value}
+func migratedLabel(label wire.SessionLabel, ref *wire.SessionRefInput) wire.SessionWorkRef {
+	return wire.SessionWorkRef{Ref: *ref, Owner: label.Owner, AddedAt: label.AddedAt, LegacyLabel: &label.Value}
 }
 
 func migrateRefLabel(a *wire.Agent, label wire.SessionLabel, evidence []wire.LineageLink) {
@@ -199,20 +207,20 @@ func migrateRefLabel(a *wire.Agent, label wire.SessionLabel, evidence []wire.Lin
 		}
 	}
 	for _, edge := range evidence {
-		if input, ok := legacyRefEvidence(edge, label.Value); ok {
+		if input, ok := legacyRefEvidence(&edge, label.Value); ok {
 			matches[input.Key] = input
 		}
 	}
 	if len(matches) == 1 {
 		for _, input := range matches {
-			if i := slices.IndexFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return workRefKey(ref) == input.Key }); i >= 0 {
+			if i := slices.IndexFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return workRefKey(&ref) == input.Key }); i >= 0 {
 				if label.Owner == wire.SessionLabelOwnerPerson {
-					a.WorksOn[i] = migratedLabel(label, input)
+					a.WorksOn[i] = migratedLabel(label, &input)
 				}
 				return
 			}
 			if len(a.WorksOn) < maxSessionRefs {
-				a.WorksOn = append(a.WorksOn, migratedLabel(label, input))
+				a.WorksOn = append(a.WorksOn, migratedLabel(label, &input))
 				return
 			}
 		}
@@ -256,7 +264,7 @@ func (d *Daemon) refEvidence(a *wire.Agent) []wire.LineageLink {
 	return st.ActiveFrom(n, lineage.RelWorksOn)
 }
 
-func (d *Daemon) migratedSessionRefs(a wire.Agent) wire.Agent {
+func (d *Daemon) migratedSessionRefs(a wire.Agent) wire.Agent { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.RefsRevision != nil || a.Purpose != nil ||
 		!slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return refLabel(l.Value) }) {
 		return a
@@ -278,8 +286,8 @@ func (d *Daemon) migratedSessionRefs(a wire.Agent) wire.Agent {
 	return a
 }
 
-func compatibleRefLabel(a *wire.Agent, input wire.SessionRefInput) string {
-	if a.LegacyRefScope == nil || scopeOfKey(input.Key) != *a.LegacyRefScope ||
+func compatibleRefLabel(a *wire.Agent, input *wire.SessionRefInput) string {
+	if a.LegacyRefScope == nil || scopeOfKey(&input.Key) != *a.LegacyRefScope ||
 		input.ScopePath != nil && *input.ScopePath != input.Key.ScopeID ||
 		input.ItemKey != nil && *input.ItemKey != input.Key.ItemID {
 		return ""
@@ -301,11 +309,12 @@ func bumpRefsRevision(a *wire.Agent) {
 	a.RefsRevision = &revision
 }
 
-func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLabelOwner,
+func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLabelOwner, //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool) (bool, error) {
 	refs := slices.Clone(a.WorksOn)
 	var added, removed []string
-	for _, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		if !remove[workRefKey(ref)] {
 			delete(add, workRefKey(ref))
 			continue
@@ -317,7 +326,7 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 			removed = append(removed, *ref.LegacyLabel)
 		}
 	}
-	refs = slices.DeleteFunc(refs, func(ref wire.SessionWorkRef) bool { return remove[workRefKey(ref)] })
+	refs = slices.DeleteFunc(refs, func(ref wire.SessionWorkRef) bool { return remove[workRefKey(&ref)] })
 	if len(refs)+len(add) > maxSessionRefs {
 		return false, Invalid("A session can have at most %d work refs.", maxSessionRefs)
 	}
@@ -329,7 +338,7 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 		}
 		delete(add, key)
 		work := wire.SessionWorkRef{Ref: ref, Owner: actor, AddedAt: now()}
-		if label := compatibleRefLabel(a, ref); label != "" && !hasSessionLabel(a, label) {
+		if label := compatibleRefLabel(a, &ref); label != "" && !hasSessionLabel(a, label) {
 			if _, err := changeLabelsAs(actor, a.Labels, append(added, label), removed, nil); err == nil {
 				added = append(added, label)
 				work.LegacyLabel = &label
@@ -343,7 +352,7 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 	if len(unresolved) != len(a.UnresolvedRefs) && actor == wire.SessionLabelOwnerAgent {
 		return false, Invalid("Only the person can keep an unresolved work ref as a label.")
 	}
-	if slices.EqualFunc(refs, a.WorksOn, func(left, right wire.SessionWorkRef) bool { return workRefKey(left) == workRefKey(right) }) &&
+	if slices.EqualFunc(refs, a.WorksOn, func(left, right wire.SessionWorkRef) bool { return workRefKey(&left) == workRefKey(&right) }) &&
 		len(unresolved) == len(a.UnresolvedRefs) {
 		return false, nil
 	}
@@ -355,8 +364,8 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 	return true, nil
 }
 
-func (d *Daemon) setRefs(r wire.SetRefsRequest, actor wire.SessionLabelOwner) (wire.Agent, error) {
-	add, remove, err := refChanges(r)
+func (d *Daemon) setRefs(r wire.SetRefsRequest, actor wire.SessionLabelOwner) (wire.Agent, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	add, remove, err := refChanges(&r)
 	if err != nil {
 		return wire.Agent{}, err
 	}
@@ -397,10 +406,11 @@ func (d *Daemon) recordRefRemovals(a *wire.Agent, before []wire.SessionWorkRef, 
 
 func removedRefs(before, after, pending []wire.SessionWorkRef) []wire.SessionWorkRef {
 	removed := slices.Clone(pending)
-	for _, ref := range before {
-		if !slices.ContainsFunc(after, func(kept wire.SessionWorkRef) bool { return workRefKey(kept) == workRefKey(ref) }) &&
-			!slices.ContainsFunc(removed, func(ended wire.SessionWorkRef) bool { return workRefKey(ended) == workRefKey(ref) }) {
-			removed = append(removed, ref)
+	for i := range before {
+		ref := &before[i]
+		if !slices.ContainsFunc(after, func(kept wire.SessionWorkRef) bool { return workRefKey(&kept) == workRefKey(ref) }) &&
+			!slices.ContainsFunc(removed, func(ended wire.SessionWorkRef) bool { return workRefKey(&ended) == workRefKey(ref) }) {
+			removed = append(removed, *ref)
 		}
 	}
 	return removed
@@ -470,7 +480,8 @@ func syncRefLabels(a *wire.Agent, labels []wire.SessionLabel, actor wire.Session
 		byLabel[labelKey(label.Value)] = label
 	}
 	taken := make(map[wire.SessionRefKey]bool)
-	for i, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		if ref.LegacyLabel == nil {
 			continue
 		}
@@ -484,7 +495,7 @@ func syncRefLabels(a *wire.Agent, labels []wire.SessionLabel, actor wire.Session
 			a.WorksOn[i].Owner = label.Owner
 		}
 	}
-	a.WorksOn = slices.DeleteFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return taken[workRefKey(ref)] })
+	a.WorksOn = slices.DeleteFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return taken[workRefKey(&ref)] })
 	a.UnresolvedRefs = slices.DeleteFunc(slices.Clone(a.UnresolvedRefs), func(ref wire.UnresolvedSessionRef) bool {
 		_, kept := byLabel[labelKey(ref.Label)]
 		return !kept

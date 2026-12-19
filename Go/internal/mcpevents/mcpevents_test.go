@@ -101,8 +101,9 @@ func cursorOf(t *testing.T, result map[string]any) json.RawMessage {
 }
 
 func ids(result map[string]any) []string {
-	var out []string
-	for _, e := range result["events"].([]any) {
+	events := result["events"].([]any)
+	out := make([]string, 0, len(events))
+	for _, e := range events {
 		out = append(out, e.(map[string]any)["eventId"].(string))
 	}
 	return out

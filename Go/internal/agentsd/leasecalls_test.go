@@ -119,9 +119,10 @@ func checkBuildLineCallOpen(t *testing.T, c *conn) {
 	t.Helper()
 	var snap wire.LeaseSnapshot
 	mustUnmarshal(t, c.call(t, 1, "resources/snapshot", nil), &snap)
-	for _, r := range snap.Resources {
+	for i := range snap.Resources {
+		r := &snap.Resources[i]
 		if r.Name == "build" && (len(r.Line) != 1 || !r.Line[0].IsCallOpen) {
-			t.Fatalf("%+v", r)
+			t.Fatalf("%+v", *r)
 		}
 	}
 }
@@ -188,7 +189,7 @@ func TestAPlaceInLineIsAWait(t *testing.T) {
 	holder.tool(3, "release_resource", map[string]any{"name": "screen"})
 	waitFor(t, "started with the event", func() bool {
 		for _, u := range userMessages(d, a.ID) {
-			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") && strings.Contains(u, "You hold Screen, mouse and keyboard until ") {
+			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") && strings.Contains(u, "You hold Screen, mouse and keyboard for ") {
 				return true
 			}
 		}

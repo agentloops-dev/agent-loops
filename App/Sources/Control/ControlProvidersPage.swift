@@ -18,6 +18,16 @@ struct ControlProvidersPage: View {
     @State private var reconnecting: DaemonAPI.ProviderSummary?
     /// A machine group's page, open in place of the providers (#7972).
     @State private var openGroup: String?
+    /// The guided Coder set-up (#7801), at Connect (Reconnect…) or Choose a machine (New Machine…).
+    @State private var coderSetup: CoderSetupAsk?
+    @AppStorage(FeatureFlag.coderSetup.key, store: WindowDefaults.store) private var coderOn = false
+
+    struct CoderSetupAsk: Identifiable {
+        let id = UUID()
+        let start: CoderSetupSheet.Start
+    }
+
+    private func guided(_ provider: DaemonAPI.ProviderSummary) -> Bool { coderOn && CoderSetupWords.isGuided(provider) }
     /// Whether this page draws machine groups: the control plane has them.
     private var showsGroups: Bool { control.machineGroups.here }
 
@@ -52,6 +62,9 @@ struct ControlProvidersPage: View {
             DigitalOceanConnect(control: control, reconnecting: provider, cancel: { reconnecting = nil }) { _ in reconnecting = nil }
                 .paperSheet()
         }
+        .sheet(item: $coderSetup) { ask in
+            CoderSetupSheet(control: control, step: ask.start, close: { coderSetup = nil }).paperSheet()
+        }
         // The same form as Machines ▸ New Machine…, at this provider.
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
@@ -62,8 +75,12 @@ struct ControlProvidersPage: View {
             Button("Remove", role: .destructive) { Task { await control.removeProvider(provider.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { provider in
-            Text(DigitalOceanConnectWords.isOAuth(provider) ? DigitalOceanConnectWords.removeNote
-                 : "Its machines stay as they are, unlinked: nothing here can start or stop them any more.")
+            if let coder = provider.coder, guided(provider) {
+                Text(CoderSetupWords.removeNote(coder, machine: provider.machineName))
+            } else {
+                Text(DigitalOceanConnectWords.isOAuth(provider) ? DigitalOceanConnectWords.removeNote
+                     : "Its machines stay as they are, unlinked: nothing here can start or stop them any more.")
+            }
         }
     }
 
@@ -71,7 +88,15 @@ struct ControlProvidersPage: View {
         ControlCard {
             ControlRow(dot: .none, title: provider.name, chip: kindChip(provider), detail: providerLine(provider)) {
                 HStack(spacing: 8) {
-                if provider.capabilities.contains("create") {
+                if guided(provider) {
+                    // W6 (#7801): New Machine… opens Choose a machine; Reconnect… opens Connect.
+                    Button("New Machine…") { coderSetup = CoderSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
+                        .disabled(!provider.usable)
+                    if control.isAdmin {
+                        Button(CoderSetupWords.reconnect) { coderSetup = CoderSetupAsk(start: .connect(reconnecting: provider)) }
+                            .buttonStyle(.paper)
+                    }
+                } else if provider.capabilities.contains("create") {
                     Button("New Machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
                         .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
@@ -121,6 +146,11 @@ struct ControlProvidersPage: View {
 
     /// Its kind, after "default" on the one New Machine uses (#3979).
     private func kindChip(_ provider: DaemonAPI.ProviderSummary) -> String {
+        // W6 (#7801): a guided Coder connection says its state.
+        if let coder = provider.coder, guided(provider) {
+            let words = CoderSetupWords.chip(coder, machineOffline: provider.machineOffline == true)
+            return provider.default == true ? "default · " + words : words
+        }
         // W6 (#6074): an OAuth connection says whether it still works.
         if let oauth = provider.oauth, DigitalOceanConnectWords.isOAuth(provider) {
             let words = oauth.disconnected ? DigitalOceanConnectWords.disconnectedChip : DigitalOceanConnectWords.connectedChip
@@ -139,11 +169,21 @@ struct ControlProvidersPage: View {
 
     private func providerLine(_ provider: DaemonAPI.ProviderSummary) -> String {
         var parts: [String] = []
+        var noted = false
+        // W6 (#7801): the deployment, the account, how it signed in and when its key ends; then
+        // what a state that needs the person asks for.
+        if let coder = provider.coder, guided(provider) {
+            if let note = CoderSetupWords.note(coder, machine: provider.machineName, machineOffline: provider.machineOffline == true) {
+                parts.append(note)
+                noted = true
+            }
+            parts.append(CoderSetupWords.accountLine(coder))
+        }
         if let oauth = provider.oauth, DigitalOceanConnectWords.isOAuth(provider) {
             if oauth.disconnected { parts.append(DigitalOceanConnectWords.disconnected) }
             if let account = DigitalOceanConnectWords.accountLine(oauth) { parts.append(account) }
         }
-        if let problem = provider.problem, !provider.current || provider.listedAt == nil, provider.oauth?.disconnected != true {
+        if let problem = provider.problem, !provider.current || provider.listedAt == nil, provider.oauth?.disconnected != true, !noted {
             parts.append("Could not list: \(problem)")
         }
         if let at = provider.listedAt {
@@ -307,6 +347,8 @@ struct AddProviderSheet: View {
     }
 
     @State private var kind: Kind?
+    /// Coder Workspaces is guided behind the flag (#7801).
+    @AppStorage(FeatureFlag.coderSetup.key, store: WindowDefaults.store) private var coderOn = false
     @State private var name = ""
     // Presets
     @State private var containers = ""
@@ -355,7 +397,9 @@ struct AddProviderSheet: View {
 
     var body: some View {
         Group {
-            if kind == .digitalOcean {
+            if kind == .coder, coderOn {
+                CoderSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil }, close: { dismiss() })
+            } else if kind == .digitalOcean {
                 DigitalOceanConnect(control: control, back: { kind = nil }, cancel: { dismiss() }) { added in
                     if let onAdded { onAdded(added) } else { dismiss() }
                 }
@@ -392,7 +436,7 @@ struct AddProviderSheet: View {
                             Button { choose(each) } label: { kindRow(each) }
                                 .paperRowButton()
                                 .accessibilityLabel(each.title)
-                                .accessibilityHint(each.summary)
+                                .accessibilityHint(each == .coder && coderOn ? CoderSetupWords.rowSummary : each.summary)
                         }
                     }
                 }
@@ -410,11 +454,12 @@ struct AddProviderSheet: View {
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(each.title)
-                Text(each.summary).appText(.supporting).foregroundStyle(.secondary)
+                Text(each == .coder && coderOn ? CoderSetupWords.rowSummary : each.summary)
+                    .appText(.supporting).foregroundStyle(.secondary)
             }
             Spacer()
             // W1 (#6074): the guided kind says so.
-            if each == .digitalOcean {
+            if each == .digitalOcean || each == .coder && coderOn {
                 Text(DigitalOceanConnectWords.guidedChip).appText(.fine).foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .overlay(Capsule().strokeBorder(Paper.rule))
@@ -986,6 +1031,39 @@ struct CarrierPicker: View {
                     Text(host.id == control.thisMacHost?.id ? "\(host.name) (this Mac)" : host.name).tag(Optional(host.id))
                 }
             }
+        }
+    }
+}
+
+/// Keeps the connection (W2 of #6074 and #7801): with no machine, `none`; with one, its name;
+/// with more, a picker. `help` says what stays on the machine.
+struct CarrierKeeper<None: View>: View {
+    let control: ControlSettingsModel
+    @Binding var carrier: MachineRef?
+    let title: String
+    let help: String
+    var disabled = false
+    @ViewBuilder var none: () -> None
+
+    var body: some View {
+        let choices = control.carriers
+        if choices.isEmpty {
+            LabeledContent(title) { none() }
+        } else if choices.count == 1, let only = choices.first {
+            LabeledContent(title) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(only.name)
+                    Text(help).appText(.fine).foregroundStyle(.secondary)
+                }
+            }
+        } else {
+            LabeledContent(title) {
+                VStack(alignment: .leading, spacing: 3) {
+                    CarrierPicker(control: control, carrier: $carrier).labelsHidden()
+                    Text(help).appText(.fine).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(disabled)
         }
     }
 }

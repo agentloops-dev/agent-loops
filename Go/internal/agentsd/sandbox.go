@@ -95,7 +95,7 @@ func (d *Daemon) resolveSandbox(runtimeID string, override *wire.SandboxChoice, 
 }
 
 // withSandbox is LaunchSandbox: the launch and the session's _meta with the choice in.
-func withSandbox(l acp.Launch, meta map[string]any, runtimeID string, choice wire.SandboxChoice) (acp.Launch, map[string]any) {
+func withSandbox(l acp.Launch, meta map[string]any, runtimeID string, choice wire.SandboxChoice) (acp.Launch, map[string]any) { //nolint:gocritic // hugeParam: the body changes its own copy
 	r, ok := sandboxCatalog[runtimeID]
 	if !ok || choice == wire.SandboxChoiceRuntime {
 		return l, meta

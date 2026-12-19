@@ -86,7 +86,7 @@ func (d *Daemon) registerLeadTargets() {
 		return d.workLead(r)
 	})
 	On(d, wire.CallWorkStartLead, func(_ context.Context, c *Client, r wire.WorkStartLeadRequest) (wire.WorkStartLead, error) {
-		return d.workStartLead(r, c.actor())
+		return d.workStartLead(&r, c.actor())
 	})
 	On(d, wire.CallWorkConfirmLead, func(_ context.Context, _ *Client, r wire.WorkConfirmLeadRequest) (wire.WorkLeadAnswer, error) {
 		return d.workConfirmLead(r)
@@ -100,7 +100,7 @@ func (d *Daemon) leadTargetsDir() string { return filepath.Join(d.Store.Loc.Root
 
 // leadCall runs one operation on the scope's authority. A link that fails, or no control plane
 // to ask, is leadtargets.ErrUnavailable: the start is deferred, never made on a guess.
-func (d *Daemon) leadCall(scope admissionScope, request leadtargets.Request) (leadtargets.Answer, error) {
+func (d *Daemon) leadCall(scope admissionScope, request leadtargets.Request) (leadtargets.Answer, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	ctx, cancel := context.WithTimeout(d.ctx, admissionPatience)
 	defer cancel()
 	request.Project = scope.project
@@ -111,7 +111,7 @@ func (d *Daemon) leadCall(scope admissionScope, request leadtargets.Request) (le
 			Key:   scope.key + ".json",
 			Now:   nowFunc,
 		}
-		answer, err := ledger.Apply(ctx, d.Store.RootID, request)
+		answer, err := ledger.Apply(ctx, d.Store.RootID, &request)
 		if err != nil {
 			return leadtargets.Answer{}, fmt.Errorf("%w: %v", leadtargets.ErrUnavailable, err)
 		}
@@ -162,7 +162,7 @@ func (d *Daemon) leadTargetOf(t wire.LeadTarget, starting bool) (leadtargets.Tar
 	return out, nil
 }
 
-func workLeadOf(l leadtargets.Lead) wire.WorkLead {
+func workLeadOf(l *leadtargets.Lead) wire.WorkLead {
 	return wire.WorkLead{Target: wire.LeadTarget{Kind: l.Target.Kind, Ref: l.Target.Ref}, Session: wire.UUID(l.Session),
 		Machine: l.Machine, State: wire.WorkLeadState(l.State), Version: l.Version, UpdatedAt: wire.DateOf(l.At)}
 }
@@ -186,11 +186,11 @@ func (d *Daemon) workLead(r wire.WorkLeadRequest) (wire.WorkLeadAnswer, error) {
 	if err != nil {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: "The project's leads cannot be read now: " + err.Error()}
 	}
-	return workLeadAnswerOf(answer), nil
+	return workLeadAnswerOf(&answer), nil
 }
 
 // workLeadAnswerOf is work/lead's answer from the authority's.
-func workLeadAnswerOf(answer leadtargets.Answer) wire.WorkLeadAnswer {
+func workLeadAnswerOf(answer *leadtargets.Answer) wire.WorkLeadAnswer {
 	out := wire.WorkLeadAnswer{}
 	if answer.Cutover {
 		out.Cutover = optionalTrue(true)
@@ -203,7 +203,7 @@ func workLeadAnswerOf(answer leadtargets.Answer) wire.WorkLeadAnswer {
 		return out
 	}
 	if l.Session != "" {
-		lead := workLeadOf(*l)
+		lead := workLeadOf(l)
 		out.Lead = &lead
 	}
 	if l.Autopilot {
@@ -230,7 +230,7 @@ func refusalOf(err error) *wire.WorkLeadRefusal {
 }
 
 // workStartLead starts the target's lead, through its one reservation.
-func (d *Daemon) workStartLead(r wire.WorkStartLeadRequest, actor *wire.AuditActor) (wire.WorkStartLead, error) {
+func (d *Daemon) workStartLead(r *wire.WorkStartLeadRequest, actor *wire.AuditActor) (wire.WorkStartLead, error) {
 	folder := store.FolderPath(r.Folder)
 	if err := d.checkAdmissionFolder(folder); err != nil {
 		return wire.WorkStartLead{}, err
@@ -250,7 +250,7 @@ func (d *Daemon) workStartLead(r wire.WorkStartLeadRequest, actor *wire.AuditAct
 // reserves the session ID for request with the scope's authority, then makes the start with
 // start, unless the target has a lead already: then that lead comes back, started false.
 func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadtargets.Target, request wire.UUID,
-	req wire.StartRequest, by startedBy, start func(wire.StartRequest, startedBy) (wire.UUID, error)) (wire.WorkStartLead, error) {
+	req wire.StartRequest, by startedBy, start func(wire.StartRequest, startedBy) (wire.UUID, error)) (wire.WorkStartLead, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	scope := d.admissionScope(folder)
 	session := d.leadSessionID(scope, request)
 
@@ -267,7 +267,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	if err != nil {
 		out := wire.WorkStartLead{Refusal: refusalOf(err)}
 		if answer.Lead != nil {
-			lead := workLeadOf(*answer.Lead)
+			lead := workLeadOf(answer.Lead)
 			out.Lead = &lead
 		}
 		return out, nil
@@ -275,7 +275,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	lead := *answer.Lead
 	if lead.Session != string(session) {
 		// Another start holds the target: its lead, started or queued.
-		out := workLeadOf(lead)
+		out := workLeadOf(&lead)
 		return wire.WorkStartLead{Lead: &out}, nil
 	}
 	if _, there := d.localLeadState(session); !there {
@@ -299,28 +299,34 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	} else {
 		lead.State = state
 	}
-	out := workLeadOf(lead)
+	out := workLeadOf(&lead)
 	return wire.WorkStartLead{Lead: &out, Started: optionalTrue(true)}, nil
 }
 
 // leadStartRequest is the session's start: the caller's form, or one written from the target.
-func (d *Daemon) leadStartRequest(r wire.WorkStartLeadRequest, folder string, t leadtargets.Target) wire.StartRequest {
-	s := wire.ForgeStart{Labels: []string{"lead"}}
+func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t leadtargets.Target) wire.StartRequest {
+	s := wire.ForgeStart{Labels: []string{legacyLeadLabel}}
 	if r.Start != nil {
 		s = *r.Start
 	} else {
 		s.Prompt = "Lead this " + t.Kind + ": " + t.Ref
 		if t.Kind == leadtargets.KindIssue {
-			s.WorksOn = forgeWorkRefs(wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: t.Ref}})
+			s.WorksOn = forgeWorkRefs(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: t.Ref}})
 		}
 	}
 	runtime := autoRuntimeID
 	if id := deref(r.RuntimeId); id != "" {
 		runtime = id
 	}
-	req := helperRequest(runtime, folder, s.Prompt, "", nil, nil, s.Labels)
-	req.WorksOn = s.WorksOn
-	return req
+	return leadRequest(runtime, folder, &s)
+}
+
+// leadRequest is a lead's start from its form: the Lead persona says it is a lead (#9857).
+func leadRequest(runtime, folder string, s *wire.ForgeStart) wire.StartRequest {
+	r := helperRequest(runtime, folder, s.Prompt, "", nil, nil, s.Labels)
+	r.WorksOn = s.WorksOn
+	r.Persona = new(leadPersona)
+	return r
 }
 
 // localLeadState is a reserved session's state from this machine's queue and session store:
@@ -333,6 +339,8 @@ func (d *Daemon) localLeadState(id wire.UUID) (state string, there bool) {
 			return leadtargets.Ended, true
 		case wire.AgentStateQueued:
 			return leadtargets.Queued, true
+		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateFinished, wire.AgentStateStopped:
+			// Nothing to do for these.
 		}
 		return leadtargets.Active, true
 	}
@@ -354,7 +362,8 @@ func (d *Daemon) reconcileLeadScope(scope admissionScope) (cutover bool) {
 	if err != nil {
 		return false
 	}
-	for _, lead := range answer.Leads {
+	for i := range answer.Leads {
+		lead := &answer.Leads[i]
 		id := wire.UUID(lead.Session)
 		if !lead.Live() || d.leads.isStarting(id) {
 			continue

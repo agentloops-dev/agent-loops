@@ -419,7 +419,7 @@ func (c *Cast) SetDevice(device *Device) error {
 }
 
 // Input sends the person's input to the page.
-func (c *Cast) Input(in Input) (InputResult, error) {
+func (c *Cast) Input(in Input) (InputResult, error) { //nolint:gocritic // hugeParam: callers outside the package pass a value; the copy is small next to the CDP call
 	var said InputResult
 	ctx, err := c.tabContext()
 	if err != nil {
@@ -429,20 +429,20 @@ func (c *Cast) Input(in Input) (InputResult, error) {
 	defer cancel()
 	switch in.Kind {
 	case "wheel":
-		_, err = chromedp.Call(call, dispatchWheel, wheelParams(in))
+		_, err = chromedp.Call(call, dispatchWheel, wheelParams(&in))
 	case "mouse":
-		_, err = chromedp.Call(call, input.DispatchMouseEvent, mouseParams(in))
+		_, err = chromedp.Call(call, input.DispatchMouseEvent, mouseParams(&in))
 		if err == nil && in.Kind == "mouse" && in.Type == string(input.DispatchMouseEventTypeMouseReleased) {
 			if e, err := chromedp.Run(call, chromedp.Evaluate[bool](focusEditable)); err == nil {
 				said.Editing = &e
 			}
 		}
 	case "key":
-		_, err = chromedp.Call(call, input.DispatchKeyEvent, keyParams(in))
+		_, err = chromedp.Call(call, input.DispatchKeyEvent, keyParams(&in))
 	case "text":
 		_, err = chromedp.Call(call, input.InsertText, input.InsertTextParams{Text: in.Text})
 	case "edit":
-		said.Copied, err = edit(call, in)
+		said.Copied, err = edit(call, &in)
 	default:
 		err = errors.New("unknown input: " + in.Kind)
 	}
@@ -467,7 +467,7 @@ var editKeys = map[string]struct {
 
 // edit runs an edit's command in the page. For copy and cut it says the selected text
 // first; cut then deletes it, in a field only, as a local browser does.
-func edit(ctx context.Context, in Input) (*string, error) {
+func edit(ctx context.Context, in *Input) (*string, error) {
 	k, ok := editKeys[in.Command]
 	if !ok {
 		return nil, errors.New("unknown edit: " + in.Command)
@@ -566,12 +566,12 @@ type wheelEvent struct {
 // dispatchWheel is Input.dispatchMouseEvent with a wheelEvent's params.
 var dispatchWheel = cdp.Command[wheelEvent, cdp.Empty]{Method: input.CommandDispatchMouseEvent}
 
-func wheelParams(in Input) wheelEvent {
+func wheelParams(in *Input) wheelEvent {
 	return wheelEvent{Type: input.DispatchMouseEventTypeMouseWheel, X: in.X, Y: in.Y,
 		DeltaX: in.DeltaX, DeltaY: in.DeltaY, Modifiers: in.Modifiers}
 }
 
-func mouseParams(in Input) input.DispatchMouseEventParams {
+func mouseParams(in *Input) input.DispatchMouseEventParams {
 	p := input.DispatchMouseEventParams{X: in.X, Y: in.Y, Modifiers: in.Modifiers}
 	p.Type = input.DispatchMouseEventType(in.Type)
 	if p.Type == "" {
@@ -594,7 +594,7 @@ func mouseParams(in Input) input.DispatchMouseEventParams {
 	return p
 }
 
-func keyParams(in Input) input.DispatchKeyEventParams {
+func keyParams(in *Input) input.DispatchKeyEventParams {
 	p := input.DispatchKeyEventParams{Type: input.DispatchKeyEventType(in.Type), Key: in.Key, Code: in.Code,
 		WindowsVirtualKeyCode: in.KeyCode, NativeVirtualKeyCode: in.KeyCode, Modifiers: in.Modifiers}
 	if p.Type == "" {

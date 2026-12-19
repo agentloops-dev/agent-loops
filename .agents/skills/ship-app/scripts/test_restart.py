@@ -77,7 +77,9 @@ def write(path, text, mode=0o644):
     path.chmod(mode)
 
 
-class RestartHostJobs(unittest.TestCase):
+class Fakes(unittest.TestCase):
+    """A scratch home with a fake launchd, ps and lsregister."""
+
     def setUp(self):
         if not shutil.which("zsh"):
             self.skipTest("no zsh")
@@ -106,6 +108,9 @@ class RestartHostJobs(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class RestartHostJobs(Fakes):
 
     def run_restart(self, follows):
         write(self.fake / "follows", f"{follows}\n")
@@ -175,6 +180,110 @@ class RestartHostJobs(unittest.TestCase):
         # A job on the old copy is better than none.
         for job, program in self.programs().items():
             self.assertEqual(program, f"{self.dev}/Contents/Helpers/{HELPERS[job]}")
+
+
+MV = r"""#!/bin/zsh
+# Fake mv: fails a move from the path in $FAKE/mv-fails-from, else moves.
+[[ -f $FAKE/mv-fails-from && ${@[-2]} == $(<$FAKE/mv-fails-from) ]] && { echo "mv: fake failure" >&2; exit 1; }
+exec /bin/mv "$@"
+"""
+
+
+class RestartSwap(Fakes):
+    """The swap of the staged bundle into place (#9735)."""
+
+    def setUp(self):
+        super().setUp()
+        write(self.fake / "bin" / "mv", MV, 0o755)
+        write(self.installed / "Contents" / "Info.plist", "installed\n")
+        self.live = self.home / "Applications" / "AgentsLive" / "abc123-20261218-120000"
+        self.staged = self.live / "Dragon Rider.app"
+        write(self.staged / "Contents" / "Info.plist", "staged\n")
+        write(self.staged / "Contents" / "MacOS" / "Agents Host", HOST, 0o755)
+        (self.staged / "Contents" / "Helpers").mkdir(parents=True)
+        self.log = self.tmp / "restart.log"
+
+    def run_swap(self, extra=""):
+        write(self.fake / "follows", "1\n")
+        lines = SHIP.read_text().splitlines()
+        end = next(i for i, line in enumerate(lines) if line.startswith("if [[ ${1:-} == --restart"))
+        functions = self.tmp / "functions.zsh"
+        functions.write_text("\n".join(lines[:end]) + "\n")
+        script = (
+            f"source {functions}\n"
+            f"LSREGISTER={self.fake / 'lsregister'}\n"
+            f"open_app() {{ echo \"opened $1\" >> {self.fake / 'opened'} }}\n"
+            "notify_failed() { echo \"notify: $1\" }\n"
+            f"{extra}\n"
+            f"restart {self.live} abc123 0\n"
+        )
+        env = {
+            "HOME": str(self.home),
+            "PATH": f"{self.fake / 'bin'}:/usr/bin:/bin",
+            "FAKE": str(self.fake),
+            "WAIT_STEP": "0",
+            "LOCK_STEP": "0",
+            "SETTLE": "0",
+            "RESTART_LOG": str(self.log),
+            "USER": "tester",
+            "TMPDIR": str(self.tmp),
+        }
+        done = subprocess.run(["zsh", "-c", script], env=env, capture_output=True, text=True, timeout=60)
+        log = self.log.read_text() if self.log.exists() else ""
+        return done, log
+
+    def installed_is(self, what):
+        self.assertEqual((self.installed / "Contents" / "Info.plist").read_text(), what)
+
+    def test_installs_the_staged_bundle(self):
+        done, log = self.run_swap()
+        self.assertEqual(done.returncode, 0, log)
+        self.installed_is("staged\n")
+        self.assertFalse((self.home / "Applications" / "AgentsLive" / ".restart.lock").exists(), log)
+
+    def test_a_missing_staged_bundle_leaves_the_installed_app(self):
+        shutil.rmtree(self.staged)
+        done, log = self.run_swap()
+        self.assertEqual(done.returncode, 1, log)
+        self.assertIn("no staged bundle", log)
+        self.installed_is("installed\n")
+        self.assertNotIn("quitting", log)
+
+    def test_a_second_restart_of_the_same_staged_folder_changes_nothing(self):
+        done, log = self.run_swap()
+        self.assertEqual(done.returncode, 0, log)
+        # A newer build is installed after the first restart.
+        write(self.installed / "Contents" / "Info.plist", "newer\n")
+        done, log = self.run_swap()
+        self.assertEqual(done.returncode, 1, log)
+        self.installed_is("newer\n")
+
+    def test_a_failed_install_move_puts_the_old_copy_back(self):
+        write(self.fake / "mv-fails-from", f"{self.staged}\n")
+        done, log = self.run_swap()
+        self.assertEqual(done.returncode, 1, log)
+        self.assertIn("put back", log)
+        self.installed_is("installed\n")
+        self.assertTrue(self.staged.is_dir(), "the staged bundle stays where it was")
+        self.assertIn(f"opened {self.installed}", (self.fake / "opened").read_text())
+        self.assertEqual(list((self.home / "Applications" / "AgentsLive").glob("host-before-*")), [])
+
+    def test_waits_for_a_running_restart(self):
+        # A live holder: this shell. With no wait steps left, it gives up and changes nothing.
+        lock = self.home / "Applications" / "AgentsLive" / ".restart.lock"
+        lock.mkdir(parents=True)
+        done, log = self.run_swap(f"echo $$ > {lock}/pid")
+        self.assertEqual(done.returncode, 1, log)
+        self.assertIn("held the lock", log)
+        self.installed_is("installed\n")
+
+    def test_a_stale_lock_is_taken(self):
+        lock = self.home / "Applications" / "AgentsLive" / ".restart.lock"
+        write(lock / "pid", "999999\n")
+        done, log = self.run_swap()
+        self.assertEqual(done.returncode, 0, log)
+        self.assertIn("stale restart lock", log)
+        self.installed_is("staged\n")
 
 
 if __name__ == "__main__":

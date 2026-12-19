@@ -397,7 +397,7 @@ func shape(r *http.Request, resource map[string]any) map[string]any {
 		for _, a := range strings.Split(excluded, ",") {
 			name := strings.ToLower(topName(a))
 			for k := range resource {
-				if strings.ToLower(k) == name && k != "id" && k != "schemas" {
+				if strings.EqualFold(k, name) && k != "id" && k != "schemas" {
 					delete(resource, k)
 				}
 			}

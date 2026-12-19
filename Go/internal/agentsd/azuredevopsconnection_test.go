@@ -292,7 +292,7 @@ func TestAnAzureDevOpsFoldersConnectorSetUp(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	slots := slotsByKind(setup)
+	slots := slotsByKind(&setup)
 	if setup.Forge == nil || *setup.Forge != wire.ConnectionProviderAzuredevops || deref(setup.Site) != "dev.azure.com" ||
 		deref(setup.Repository) != "acme/Web/app" || deref(setup.RepositoryURL) != "https://dev.azure.com/acme/Web/_git/app" ||
 		setup.InstallURL != nil || slots[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNotConnected ||
@@ -306,7 +306,7 @@ func TestAnAzureDevOpsFoldersConnectorSetUp(t *testing.T) {
 		t.Fatalf("a token went to the client: %s", raw)
 	}
 	mustUnmarshal(t, raw, &setup)
-	slots = slotsByKind(setup)
+	slots = slotsByKind(&setup)
 	tasks, review, ci := slots[wire.ConnectorSlotKindTasks], slots[wire.ConnectorSlotKindCodeReview], slots[wire.ConnectorSlotKindCi]
 	if tasks.State != wire.ConnectorSlotStateRead || tasks.Proof == nil || *tasks.Proof.Number != 12 ||
 		review.State != wire.ConnectorSlotStateRead || review.Choice != "Azure Repos pull requests" || ci.Choice != "Azure Pipelines" {

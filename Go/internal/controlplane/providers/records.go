@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -55,6 +56,9 @@ type ProviderRecord struct {
 	// Whose account its OAuth connection is for (#6072); nil for a pasted token. The
 	// tokens stay on its machine.
 	OAuth *OAuthConnection
+	// The deployment and Coder account a guided Coder provider is bound to (#9829); nil for
+	// any other, and for one added by hand. The credential stays on its machine.
+	Coder *CoderConnection
 	// What a later build wrote that this one does not know, written back as it was.
 	Extra records.Extra
 }
@@ -74,6 +78,7 @@ type providerJSON struct {
 	Machine      *string        `json:"machine,omitempty"`
 	AddedAt      *records.Stamp `json:"addedAt,omitempty"`
 	OAuth        *OAuthConnection `json:"oauth,omitempty"`
+	Coder        *CoderConnection `json:"coder,omitempty"`
 }
 
 // OAuthConnection is a provider connected with OAuth (#6072): the account and the team
@@ -83,9 +88,9 @@ type OAuthConnection struct {
 	Team    string `json:"team,omitempty"`
 }
 
-func (p ProviderRecord) MarshalJSON() ([]byte, error) {
+func (p ProviderRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := providerJSON{p.ID, p.Name, p.Kind, p.Commands, p.SecretNames, p.Capabilities, p.Contract, p.Rev, p.Forgotten,
-		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.OAuth}
+		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.OAuth, p.Coder}
 	if j.SecretNames == nil {
 		j.SecretNames = []string{}
 	}
@@ -102,7 +107,7 @@ func (p *ProviderRecord) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*p = ProviderRecord{j.ID, j.Name, j.Kind, j.Commands, j.SecretNames, j.Capabilities, j.Contract, j.Rev, j.Forgotten,
-		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, j.OAuth, extra}
+		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, j.OAuth, j.Coder, extra}
 	return nil
 }
 
@@ -205,7 +210,7 @@ func unstamp(s *records.Stamp) *time.Time {
 	return &t
 }
 
-func (l WorkspaceLink) MarshalJSON() ([]byte, error) {
+func (l WorkspaceLink) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := linkJSON{l.Provider, l.Workspace, l.StartWhenUsed, l.StopWhenIdleMinutes, l.StartForSchedules, nil,
 		l.MeasuredStartSeconds, stamp(l.WokeFor), l.KnownHosts}
 	if l.Schedule != nil {
@@ -234,7 +239,7 @@ func (l *WorkspaceLink) equal(o *WorkspaceLink) bool {
 	}
 	a, _ := json.Marshal(l)
 	b, _ := json.Marshal(o)
-	return string(a) == string(b)
+	return bytes.Equal(a, b)
 }
 
 // LinkOf is a host's workspace link, or nil.

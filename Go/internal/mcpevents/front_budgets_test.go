@@ -18,7 +18,7 @@ func TestPollAnswerCarriesTheBudgets(t *testing.T) {
 			{Resource: "core", Limit: 5000, Remaining: 4210, At: at},
 		}
 	}}
-	line := f.answer(context.Background(), message{ID: json.RawMessage(`7`), Method: "events/poll", Params: json.RawMessage(`{"name":"pr.blocked"}`)})
+	line := f.answer(context.Background(), &message{ID: json.RawMessage(`7`), Method: "events/poll", Params: json.RawMessage(`{"name":"pr.blocked"}`)})
 	var reply struct {
 		Result struct {
 			Events  []any `json:"events"`
@@ -44,7 +44,7 @@ func TestPollAnswerCarriesTheBudgets(t *testing.T) {
 	}
 
 	f.Budgets = func() []apicalls.Budget { return nil }
-	line = f.answer(context.Background(), message{ID: json.RawMessage(`8`), Method: "events/poll", Params: json.RawMessage(`{}`)})
+	line = f.answer(context.Background(), &message{ID: json.RawMessage(`8`), Method: "events/poll", Params: json.RawMessage(`{}`)})
 	var bare map[string]map[string]any
 	_ = json.Unmarshal(line, &bare)
 	if _, ok := bare["result"]["budgets"]; ok {

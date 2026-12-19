@@ -105,7 +105,7 @@ func (d *Daemon) unavailableRuntime(rt *runtimeDef) string {
 }
 
 func knownRuntimes() string {
-	var ids []string
+	ids := make([]string, 0, len(catalog))
 	for _, r := range catalog {
 		ids = append(ids, r.ID)
 	}
@@ -217,8 +217,8 @@ func (d *Daemon) helperLimitRefusalLocked(folder string, except wire.UUID) strin
 			return ""
 		}
 		var names []string
-		for _, a := range as {
-			names = append(names, quotedTitle(a.Title))
+		for i := range as {
+			names = append(names, quotedTitle(as[i].Title))
 		}
 		return " — " + strings.Join(names, ", ")
 	}
@@ -260,8 +260,9 @@ func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) (full
 	return full, helperStartHold{}
 }
 
-// startSession is start_session.
-func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
+// startSessionNow is the work of start_session: startSession (startflights.go) runs it
+// once for the same call (#9763).
+func (d *Daemon) startSessionNow(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
 	me := d.Store.Agent(caller)
 	if me == nil {
 		return "", &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was changed."}
@@ -284,7 +285,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if err := json.Unmarshal(raw, &refs); err != nil {
 			return "", Invalid("Invalid work refs.")
 		}
-		if _, _, err := refChanges(wire.SetRefsRequest{Add: refs}); err != nil {
+		if _, _, err := refChanges(&wire.SetRefsRequest{Add: refs}); err != nil {
 			return "", err
 		}
 	}
@@ -399,7 +400,7 @@ func (d *Daemon) helperStartedNote(folder string, id wire.UUID) string {
 		answer, _, _ := d.admissionSnapshot(folder)
 		return fmt.Sprintf("Queued a start (id %s) until the project has a place: %s. %s now has %s. "+
 			"It has no session until then; list_sessions with started_by me shows it.",
-			id, d.pendingStartWaitWords(answer, id), scopeTitle(folder), d.helperPlaces(folder))
+			id, d.pendingStartWaitWords(&answer, id), scopeTitle(folder), d.helperPlaces(folder))
 	}
 	note := fmt.Sprintf("Started %s (id %s). %s now has %s.", quotedTitle(a.Title), id, scopeTitle(folder), d.helperPlaces(folder))
 	if w := a.Worktree; w != nil {
@@ -450,7 +451,7 @@ func startPriority(args map[string]json.RawMessage) (*wire.SessionPriority, erro
 }
 
 // withPriority is r with p set on the session it starts.
-func withPriority(r wire.StartRequest, p *wire.SessionPriority) wire.StartRequest {
+func withPriority(r wire.StartRequest, p *wire.SessionPriority) wire.StartRequest { //nolint:gocritic // hugeParam: the body changes its own copy
 	r.Priority = p
 	return r
 }
@@ -495,7 +496,7 @@ func knownEffortOptionID(runtimeID string) string {
 }
 
 // withEffort is r with the effort set, when there is one.
-func withEffort(r wire.StartRequest, id, value string) wire.StartRequest {
+func withEffort(r wire.StartRequest, id, value string) wire.StartRequest { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if id != "" && value != "" {
 		r.StartOptions.Values[id] = jsonString(value)
 	}
@@ -540,11 +541,11 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		a.Title = &title
 	}
 	edit := wire.SetRefsRequest{Add: refs}
-	add, remove, err := refChanges(edit)
+	add, remove, err := refChanges(&edit)
 	if err != nil {
 		return "", err
 	}
-	if err := d.prepareStartedRefs(&a, startedBy{owner: wire.SessionLabelOwnerAgent}, edit, add, remove); err != nil {
+	if err := d.prepareStartedRefs(&a, startedBy{owner: wire.SessionLabelOwnerAgent}, &edit, add, remove); err != nil {
 		return "", err
 	}
 	if err := d.saveQueuedHelper(&a, t); err != nil {
@@ -559,7 +560,9 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
 	position := waiting + 1
-	for i, q := range d.helperQueue(folder) {
+	list := d.helperQueue(folder)
+	for i := range list {
+		q := &list[i]
 		if q.ID == a.ID {
 			position = i + 1
 		}
@@ -595,7 +598,7 @@ func (d *Daemon) saveQueuedHelper(a *wire.Agent, at wire.Date) error {
 // checkEveryQueue looks at every folder with a queue, as a restart does.
 func (d *Daemon) checkEveryQueue() {
 	seen := map[string]bool{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); a.State == wire.AgentStateQueued && !seen[f] {
 			seen[f] = true
 			d.checkQueueSoon(f)
@@ -627,7 +630,7 @@ func (d *Daemon) startFromQueue(folder string) {
 func (d *Daemon) startQueuesAfterLook() {
 	var folders []string
 	seen := map[string]bool{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); a.State == wire.AgentStateQueued && a.StartedByAgent != nil && !seen[f] {
 			seen[f] = true
 			folders = append(folders, f)
@@ -650,7 +653,7 @@ func (d *Daemon) nextFromQueue(folder string) *wire.Agent {
 	defer d.queueMu.Unlock()
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
-	for _, q := range d.helperQueue(folder) {
+	for _, q := range d.helperQueue(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
 		}
@@ -686,7 +689,7 @@ func (d *Daemon) reservedInLocked(scope string) int {
 
 // startQueued starts q in its own folder, which may be another folder here of folder's
 // project; folder's scope held its place.
-func (d *Daemon) startQueued(q wire.Agent, folder string) {
+func (d *Daemon) startQueued(q wire.Agent, folder string) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	defer func() {
 		d.queueMu.Lock()
 		delete(d.startingFromQueue, q.ID)
@@ -754,7 +757,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	d.countProject(folder)
 	places := scopeTitle(folder) + " has " + d.helperPlaces(folder) + "."
 	var mine []wire.Agent
-	for _, a := range append(d.helpersIn(folder), d.helperQueue(folder)...) {
+	for _, a := range append(d.helpersIn(folder), d.helperQueue(folder)...) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if d.Store.Agent(a.ID) == nil {
 			continue
 		}
@@ -767,12 +770,13 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	}
 	runtimes := d.runtimeChoices(helperRuntimeID(caller, nil))
 	there := append(d.myPendingStarts(caller), d.listThere(caller.ID)...)
+	there = append(there, d.startingLines(folder, caller.ID)...)
 	if len(mine) == 0 && len(there) == 0 {
 		return "You have not started any sessions that are still here. " + places + "\n" + runtimes
 	}
 	lines := []string{places}
 	queue := d.helperQueue(folder)
-	for _, a := range mine {
+	for _, a := range mine { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		below := ""
 		if a.StartedByAgent != nil && *a.StartedByAgent != caller.ID {
 			below = ", started by " + d.holderName(*a.StartedByAgent)
@@ -794,8 +798,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 	}
 	switch a.State {
 	case wire.AgentStateQueued:
-		for i, q := range queue {
-			if q.ID == a.ID {
+		for i := range queue {
+			if queue[i].ID == a.ID {
 				return fmt.Sprintf("queued (position %d)", i+1)
 			}
 		}
@@ -814,6 +818,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 			why = " (" + strings.ToLower(s) + ")"
 		}
 		return "stopped" + why + said
+	case wire.AgentStateArchived:
+		// Nothing to do for these.
 	}
 	return "archived"
 }
@@ -980,13 +986,13 @@ func upperFirst(s string) string {
 // it checks the folder's helper limits and reserves the place under queueMu in one step, as
 // startSession does, so a start_session landing between the check and the start cannot take the
 // place (#8112). It returns the refusal as an error when the folder has no place.
-func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) {
-	return d.startWithinLimitsBy(folder, r, startedBy{owner: wire.SessionLabelOwnerAgent})
+func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	return d.startWithinLimitsBy(folder, &r, startedBy{owner: wire.SessionLabelOwnerAgent})
 }
 
 // startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
 // carries its reserved ID and target, #8108).
-func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by startedBy) (wire.UUID, error) {
+func (d *Daemon) startWithinLimitsBy(folder string, r *wire.StartRequest, by startedBy) (wire.UUID, error) {
 	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
 	// project admission, which would keep the start pending until the machine has room.
 	if why := d.autopilotCapacityRefusal(); why != "" {
@@ -1016,5 +1022,5 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	return d.startFor(r, by)
+	return d.startFor(*r, by)
 }

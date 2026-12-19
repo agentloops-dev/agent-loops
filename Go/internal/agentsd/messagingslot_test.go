@@ -64,7 +64,7 @@ func TestTheMessagingSlotReadsEachChatConnector(t *testing.T) {
 	read := func(id int, reading string) (wire.ConnectorSlot, wire.ConnectorSetup) {
 		var setup wire.ConnectorSetup
 		mustUnmarshal(t, c.call(t, id, "connectors/setup", map[string]any{"folder": folder, "reading": reading}), &setup)
-		return slotsByKind(setup)[wire.ConnectorSlotKindMessaging], setup
+		return slotsByKind(&setup)[wire.ConnectorSlotKindMessaging], setup
 	}
 
 	s, setup := read(2, "fresh")
@@ -110,12 +110,12 @@ func TestTheMessagingSlotReadsEachChatConnector(t *testing.T) {
 	}
 
 	mustUnmarshal(t, c.call(t, 6, "connectors/setup/skip", map[string]any{"folder": folder, "slot": "messaging", "skipped": true}), &setup)
-	if s = slotsByKind(setup)[wire.ConnectorSlotKindMessaging]; s.State != wire.ConnectorSlotStateSkipped || s.Choice != "Email" ||
+	if s = slotsByKind(&setup)[wire.ConnectorSlotKindMessaging]; s.State != wire.ConnectorSlotStateSkipped || s.Choice != "Email" ||
 		!slices.Equal(s.Servers, []string{"gmail"}) {
 		t.Fatalf("skipped: %+v", s)
 	}
 	mustUnmarshal(t, c.call(t, 7, "connectors/setup/skip", map[string]any{"folder": folder, "slot": "messaging", "skipped": false}), &setup)
-	if s = slotsByKind(setup)[wire.ConnectorSlotKindMessaging]; s.State == wire.ConnectorSlotStateSkipped {
+	if s = slotsByKind(&setup)[wire.ConnectorSlotKindMessaging]; s.State == wire.ConnectorSlotStateSkipped {
 		t.Fatalf("set up again: %+v", s)
 	}
 }

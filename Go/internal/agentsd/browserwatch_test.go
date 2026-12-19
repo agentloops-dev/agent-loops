@@ -123,13 +123,13 @@ func TestTheWiresInputIsTheBrowsers(t *testing.T) {
 
 	x, y, kind := 12.5, 40.0, "mousePressed"
 	button, clicks, mods := "left", int64(2), int64(8)
-	in := browserInput(wire.BrowserInputRequest{Kind: wire.BrowserInputKindMouse, Type: &kind, X: &x, Y: &y,
+	in := browserInput(&wire.BrowserInputRequest{Kind: wire.BrowserInputKindMouse, Type: &kind, X: &x, Y: &y,
 		Button: &button, ClickCount: &clicks, Modifiers: &mods})
 	if in != (browser.Input{Kind: "mouse", Type: "mousePressed", X: 12.5, Y: 40, Button: "left", ClickCount: 2, Modifiers: 8}) {
 		t.Fatalf("%+v", in)
 	}
 	command := wire.BrowserEditCommandCut
-	if in := browserInput(wire.BrowserInputRequest{Kind: wire.BrowserInputKindEdit, Command: &command}); in != (browser.Input{Kind: "edit", Command: "cut"}) {
+	if in := browserInput(&wire.BrowserInputRequest{Kind: wire.BrowserInputKindEdit, Command: &command}); in != (browser.Input{Kind: "edit", Command: "cut"}) {
 		t.Fatalf("%+v", in)
 	}
 }

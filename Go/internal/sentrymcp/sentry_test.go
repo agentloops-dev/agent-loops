@@ -43,10 +43,10 @@ func (f *fakeSentry) account() *Account {
 	return &Account{Token: "sntryu_test", Org: "acme", URL: f.server.URL}
 }
 
-func (f *fakeSentry) add(d Details, regressed bool) {
+func (f *fakeSentry) add(d *Details, regressed bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.issues = append(f.issues, fakeIssue{Details: d, regressed: regressed})
+	f.issues = append(f.issues, fakeIssue{Details: *d, regressed: regressed})
 }
 
 func (f *fakeSentry) serve(w http.ResponseWriter, r *http.Request) {
@@ -66,9 +66,9 @@ func (f *fakeSentry) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id := strings.Trim(strings.TrimPrefix(r.URL.Path, prefix), "/"); id != "" {
-		for _, it := range f.issues {
-			if it.ID == id {
-				_ = json.NewEncoder(w).Encode(it.Details)
+		for i := range f.issues {
+			if f.issues[i].ID == id {
+				_ = json.NewEncoder(w).Encode(f.issues[i].Details)
 				return
 			}
 		}
@@ -78,16 +78,16 @@ func (f *fakeSentry) serve(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query().Get("query")
 	f.queries = append(f.queries, query)
 	out := []Issue{}
-	for _, it := range f.issues {
-		if f.matches(it, query) {
-			out = append(out, it.Issue)
+	for i := range f.issues {
+		if f.matches(&f.issues[i], query) {
+			out = append(out, f.issues[i].Issue)
 		}
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }
 
 // matches is Sentry's search, for the terms the server sends.
-func (f *fakeSentry) matches(it fakeIssue, query string) bool {
+func (f *fakeSentry) matches(it *fakeIssue, query string) bool {
 	for _, term := range strings.Fields(query) {
 		key, value, _ := strings.Cut(term, ":")
 		switch key {
@@ -123,8 +123,8 @@ func (f *fakeSentry) matches(it fakeIssue, query string) bool {
 	return true
 }
 
-func issue(id, project, level string, firstSeen time.Time, release string) Details {
-	d := Details{Issue: Issue{ID: id, ShortID: strings.ToUpper(project) + "-" + id, Title: "TypeError: x is undefined",
+func issue(id, project, level string, firstSeen time.Time, release string) *Details {
+	d := &Details{Issue: Issue{ID: id, ShortID: strings.ToUpper(project) + "-" + id, Title: "TypeError: x is undefined",
 		Culprit: "app/main.js", Level: level, Permalink: "https://acme.sentry.io/issues/" + id + "/",
 		FirstSeen: firstSeen.Format(time.RFC3339Nano), LastSeen: firstSeen.Format(time.RFC3339Nano)}}
 	d.Project.Slug = project
@@ -150,8 +150,9 @@ func mustPoll(t *testing.T, e *Events, name string, arguments map[string]any, cu
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	events := []map[string]any{}
-	for _, ev := range answer["events"].([]any) {
+	listed := answer["events"].([]any)
+	events := make([]map[string]any, 0, len(listed))
+	for _, ev := range listed {
 		events = append(events, ev.(map[string]any))
 	}
 	return events, answer["cursor"].(string)
@@ -364,7 +365,7 @@ func TestTheFrontOffersTheEvents(t *testing.T) {
 		t.Fatalf("initialize: %v", init)
 	}
 	listed := call(2, "events/list", map[string]any{})["result"].(map[string]any)["events"].([]any)
-	names := []string{}
+	names := make([]string, 0, len(listed))
 	for _, ev := range listed {
 		names = append(names, ev.(map[string]any)["name"].(string))
 	}

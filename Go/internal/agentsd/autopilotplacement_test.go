@@ -46,14 +46,14 @@ func TestAutopilotLeadPlacement(t *testing.T) {
 		{name: "project at cap", local: wire.CapacityLevelFull, capped: true, wantWait: autopilotLimitRunning},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			testAutopilotLeadPlacement(t, tt)
+			testAutopilotLeadPlacement(t, &tt)
 		})
 	}
 }
 
 const leadPlacementProject = "p-leads"
 
-func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
+func testAutopilotLeadPlacement(t *testing.T, tt *leadPlacementCase) {
 	t.Helper()
 	fakeRuntimes(t)
 	dispatch, client, gh, _ := forgeDaemon(t)
@@ -159,7 +159,8 @@ func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
 func leadPlacementControl(host string, ledger leadtargets.Ledger, remote *Daemon, picker *leadPlacementPicker) askControl {
 	return func(ctx context.Context, method string, params any) (json.RawMessage, error) {
 		if method == wire.CallMachineLeadTargets.Name {
-			result, err := ledger.Apply(ctx, host, params.(leadtargets.Request))
+			request := params.(leadtargets.Request)
+			result, err := ledger.Apply(ctx, host, &request)
 			if err != nil {
 				return nil, err
 			}

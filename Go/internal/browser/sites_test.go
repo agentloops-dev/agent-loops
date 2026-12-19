@@ -56,7 +56,7 @@ func withStore(t *testing.T, f *fake, store *fakeStore) {
 }
 
 func jar(domains ...string) []*network.Cookie {
-	var cs []*network.Cookie
+	cs := make([]*network.Cookie, 0, len(domains))
 	for i, d := range domains {
 		cs = append(cs, &network.Cookie{Name: "c" + string(rune('a'+i)), Value: "v", Domain: d, Path: "/"})
 	}

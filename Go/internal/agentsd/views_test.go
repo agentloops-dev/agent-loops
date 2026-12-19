@@ -26,39 +26,39 @@ func TestAToolCallIsReadByItsShape(t *testing.T) {
 	t.Parallel()
 
 	servers := []string{"ci", "ci-board", "github"}
-	exact := shapeCandidates(wire.ToolCall{Title: "x", RawInput: json.RawMessage(`{"server":"ci","tool":"board","arguments":{"n":1}}`)}, servers)
+	exact := shapeCandidates(&wire.ToolCall{Title: "x", RawInput: json.RawMessage(`{"server":"ci","tool":"board","arguments":{"n":1}}`)}, servers)
 	if len(exact) != 1 || exact[0].server != "ci" || exact[0].tool != "board" || !exact[0].exact || string(exact[0].arguments) != `{"n":1}` {
 		t.Fatalf("%+v", exact)
 	}
-	if got := shapeCandidates(wire.ToolCall{RawInput: json.RawMessage(`{"server":"other","tool":"board"}`)}, servers); got != nil {
+	if got := shapeCandidates(&wire.ToolCall{RawInput: json.RawMessage(`{"server":"other","tool":"board"}`)}, servers); got != nil {
 		t.Fatalf("an unknown server was read: %+v", got)
 	}
-	named := shapeCandidates(wire.ToolCall{Title: "mcp__ci-board__show"}, servers)
+	named := shapeCandidates(&wire.ToolCall{Title: "mcp__ci-board__show"}, servers)
 	if len(named) != 1 || named[0].server != "ci-board" || named[0].tool != "show" || !named[0].exact {
 		t.Fatalf("%+v", named)
 	}
 	// A joined title: the longest server first, and not trusted until it is answered.
-	joined := shapeCandidates(wire.ToolCall{Title: "ci-board-show"}, servers)
+	joined := shapeCandidates(&wire.ToolCall{Title: "ci-board-show"}, servers)
 	if len(joined) != 2 || joined[0].server != "ci-board" || joined[1].server != "ci" || joined[0].exact {
 		t.Fatalf("%+v", joined)
 	}
 
-	if _, ok := shapeResultOf(wire.ToolCall{Status: ptr("in_progress")}); ok {
+	if _, ok := shapeResultOf(&wire.ToolCall{Status: ptr("in_progress")}); ok {
 		t.Fatal("a running call has a result")
 	}
-	whole, _ := shapeResultOf(wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`{"result":{"content":[],"structuredContent":{"a":1}}}`)})
+	whole, _ := shapeResultOf(&wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`{"result":{"content":[],"structuredContent":{"a":1}}}`)})
 	if !whole.drawable || string(whole.value) != `{"content":[],"structuredContent":{"a":1}}` {
 		t.Fatalf("%+v", whole)
 	}
-	text, _ := shapeResultOf(wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"{\"a\":1}"`)})
+	text, _ := shapeResultOf(&wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"{\"a\":1}"`)})
 	if !text.drawable || !strings.Contains(string(text.value), `"structuredContent":{"a":1}`) {
 		t.Fatalf("%s", text.value)
 	}
-	plain, _ := shapeResultOf(wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"just words"`)})
+	plain, _ := shapeResultOf(&wire.ToolCall{Status: ptr("completed"), RawOutput: json.RawMessage(`"just words"`)})
 	if plain.drawable {
 		t.Fatalf("text alone is drawable: %s", plain.value)
 	}
-	failed, _ := shapeResultOf(wire.ToolCall{Status: ptr("failed")})
+	failed, _ := shapeResultOf(&wire.ToolCall{Status: ptr("failed")})
 	if failed.drawable || !strings.Contains(string(failed.value), `"isError":true`) {
 		t.Fatalf("%s", failed.value)
 	}
@@ -195,12 +195,13 @@ func TestAPersonsServersViewIsDrawnOnceShownAndCallsOnlyItsOwnServer(t *testing.
 func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppViewCall {
 	t.Helper()
 	// The runtime's call, named outright, then answered.
-	d.noteAgentViewCall(agentID, wire.ToolCall{ToolCallID: ptr("t1"), Title: "mcp__ci__board", Status: ptr("in_progress"),
+	d.noteAgentViewCall(agentID, &wire.ToolCall{ToolCallID: ptr("t1"), Title: "mcp__ci__board", Status: ptr("in_progress"),
 		RawInput: json.RawMessage(`{"pr":7}`)})
 	views := func() []wire.AppViewCall {
 		entries, _, _ := d.Store.Transcript(agentID, 0)
 		var out []wire.AppViewCall
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			if e.Kind.AppView != nil {
 				out = append(out, e.Kind.AppView.Value)
 			}
@@ -208,7 +209,7 @@ func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppView
 		return out
 	}
 	waitFor(t, "the running view", func() bool { return len(views()) == 1 })
-	d.noteAgentViewCall(agentID, wire.ToolCall{ToolCallID: ptr("t1"), Title: "Tool call", Status: ptr("completed"),
+	d.noteAgentViewCall(agentID, &wire.ToolCall{ToolCallID: ptr("t1"), Title: "Tool call", Status: ptr("completed"),
 		RawOutput: json.RawMessage(`"{\"prs\":[7]}"`)})
 	waitFor(t, "the answered view", func() bool { return len(views()) == 2 })
 	v := views()
@@ -218,7 +219,7 @@ func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppView
 		t.Fatalf("%+v", v)
 	}
 	// A call of a tool without a view writes nothing.
-	d.noteAgentViewCall(agentID, wire.ToolCall{ToolCallID: ptr("t2"), Title: "mcp__ci__deploy", Status: ptr("completed"),
+	d.noteAgentViewCall(agentID, &wire.ToolCall{ToolCallID: ptr("t2"), Title: "mcp__ci__deploy", Status: ptr("completed"),
 		RawOutput: json.RawMessage(`"{}"`)})
 	return v
 }
@@ -264,7 +265,7 @@ func personsViewCalls(t *testing.T, d *Daemon, c *conn, agentID, viewID wire.UUI
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.keepViewCatalog(s.entry, viewCatalog{Version: viewCatalogVersion, Server: "ci", MadeAt: nowFunc().Add(-time.Hour), AppTools: []string{"refresh"}})
+	d.keepViewCatalog(s.entry, &viewCatalog{Version: viewCatalogVersion, Server: "ci", MadeAt: nowFunc().Add(-time.Hour), AppTools: []string{"refresh"}})
 	readsBeforeRefresh := catalogReads.Load()
 	if r, _ := call(5, "details", "ci"); !strings.Contains(string(r), `"called":"details"`) || calls.Load() != 1 || catalogReads.Load() != readsBeforeRefresh+1 {
 		t.Fatalf("%s: %d call(s), %d catalog read(s) after %d", r, calls.Load(), catalogReads.Load(), readsBeforeRefresh)

@@ -120,29 +120,24 @@ const (
 
 type sender struct {
 	l   *Lines
-	out chan queuedLine
+	out chan string
 	// bulk lines go when out is empty.
-	bulk chan queuedLine
+	bulk chan string
 	done chan struct{}
 	once sync.Once
 }
 
-type queuedLine struct {
-	text    string
-	expires time.Time
-}
-
 func newSender(l *Lines, ping time.Duration) *sender {
-	s := &sender{l: l, out: make(chan queuedLine, upQueue), bulk: make(chan queuedLine, upQueue), done: make(chan struct{})}
+	s := &sender{l: l, out: make(chan string, upQueue), bulk: make(chan string, upQueue), done: make(chan struct{})}
 	safe.Go("uplink write", s.writeAll)
 	safe.Go("uplink ping", func() { s.ping(ping) })
 	return s
 }
 
 // send queues a line; it never waits for the control plane.
-func (s *sender) send(line string) error { return s.queue(s.out, queuedLine{text: line}) }
+func (s *sender) send(line string) error { return s.queue(s.out, line) }
 
-func (s *sender) queue(out chan queuedLine, line queuedLine) error {
+func (s *sender) queue(out chan string, line string) error {
 	select {
 	case <-s.done:
 		return errOffline
@@ -170,35 +165,13 @@ func (s *sender) queue(out chan queuedLine, line queuedLine) error {
 	}
 }
 
-// sendFresh skips a report if it cannot enter the queue immediately. The writer
-// also skips it if it ages out behind other messages.
-func (s *sender) sendFresh(ctx context.Context, line string) error {
-	deadline, _ := ctx.Deadline()
-	select {
-	case <-s.done:
-		return errOffline
-	default:
-	}
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case s.out <- queuedLine{text: line, expires: deadline}:
-		return nil
-	default:
-		return errors.New("the uplink queue is full")
-	}
-}
-
 func (s *sender) writeAll() {
 	for {
 		line, ok := s.next()
 		if !ok {
 			return
 		}
-		if !line.expires.IsZero() && !time.Now().Before(line.expires) {
-			continue
-		}
-		if err := s.l.Write(context.Background(), line.text); err != nil {
+		if err := s.l.Write(context.Background(), line); err != nil {
 			log.Printf("uplink: a write to the control plane failed: %v; dropped", err)
 			s.drop()
 			return
@@ -207,17 +180,17 @@ func (s *sender) writeAll() {
 }
 
 // next is the line to write now, a bulk one when no other waits; false when the link ended.
-func (s *sender) next() (queuedLine, bool) {
+func (s *sender) next() (string, bool) {
 	select {
 	case <-s.done:
-		return queuedLine{}, false
+		return "", false
 	case line := <-s.out:
 		return line, true
 	default:
 	}
 	select {
 	case <-s.done:
-		return queuedLine{}, false
+		return "", false
 	case line := <-s.out:
 		return line, true
 	case line := <-s.bulk:
@@ -381,7 +354,7 @@ func (u *Uplink) serve(ctx context.Context, l *Lines) {
 	u.mu.Unlock()
 	hello := u.Hello
 	hello.Host = new(wire.MachineRef(u.Member.Host))
-	u.hello(ctx, hello)
+	u.hello(ctx, &hello)
 	log.Printf("uplink: connected to the control plane as %s", u.Member.Host)
 	if u.OnChange != nil {
 		u.timed("saying the link is up", func() { u.OnChange(true, "") })
@@ -485,7 +458,7 @@ func (u *Uplink) writeBulk(line string) error {
 	if out == nil {
 		return errOffline
 	}
-	return out.queue(out.bulk, queuedLine{text: line})
+	return out.queue(out.bulk, line)
 }
 
 type offline struct{}
@@ -504,7 +477,7 @@ func (u *Uplink) Tell(method string, params any) {
 
 // hello says machine/hello, the link's first line, and keeps the capabilities that the
 // control plane answers with (#4100), without holding up the link while it waits.
-func (u *Uplink) hello(ctx context.Context, hello MachineHello) {
+func (u *Uplink) hello(ctx context.Context, hello *MachineHello) {
 	u.control.Store(nil)
 	id, wait, err := u.request("machine/hello", hello)
 	if err != nil {
@@ -563,25 +536,7 @@ const askWait = 2 * time.Minute
 // result, an *AskError when the control plane refused it, or an error when it is not
 // connected or did not answer.
 func (u *Uplink) Ask(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	return u.ask(ctx, method, params, nil)
-}
-
-// CurrentAsk binds requests to the current connection. Reports for a completed
-// interval must never be sent on a replacement connection.
-func (u *Uplink) CurrentAsk() func(context.Context, string, any) (json.RawMessage, error) {
-	u.mu.Lock()
-	out := u.out
-	u.mu.Unlock()
-	if out == nil {
-		return nil
-	}
-	return func(ctx context.Context, method string, params any) (json.RawMessage, error) {
-		return u.ask(ctx, method, params, out)
-	}
-}
-
-func (u *Uplink) ask(ctx context.Context, method string, params any, out *sender) (json.RawMessage, error) {
-	id, wait, err := u.requestOn(ctx, method, params, out)
+	id, wait, err := u.request(method, params)
 	if err != nil {
 		return nil, err
 	}
@@ -602,10 +557,6 @@ func (u *Uplink) ask(ctx context.Context, method string, params any, out *sender
 // request sends a request on channel 0 and gives the channel its answer comes on; the
 // caller forgets the id when it stops waiting.
 func (u *Uplink) request(method string, params any) (int64, chan askReply, error) {
-	return u.requestOn(context.Background(), method, params, nil)
-}
-
-func (u *Uplink) requestOn(ctx context.Context, method string, params any, out *sender) (int64, chan askReply, error) {
 	id := u.nextID.Add(1)
 	p, err := json.Marshal(params)
 	if err != nil {
@@ -622,9 +573,6 @@ func (u *Uplink) requestOn(ctx context.Context, method string, params any, out *
 	write := u.write
 	if method == "machine/machines" && len(m) >= BulkLine {
 		write = u.writeBulk
-	}
-	if out != nil {
-		write = func(line string) error { return out.sendFresh(ctx, line) }
 	}
 	if err := write(channelLine(0, string(m))); err != nil {
 		u.forget(id)
@@ -909,7 +857,7 @@ func newRef() string {
 // control plane reads. The daemon's own broadcasts go as fan-out frames (#167).
 func (u *Uplink) Broadcast(line string) {
 	u.mu.Lock()
-	var cs []*channel
+	cs := make([]*channel, 0, len(u.channels))
 	for _, c := range u.channels {
 		cs = append(cs, c)
 	}

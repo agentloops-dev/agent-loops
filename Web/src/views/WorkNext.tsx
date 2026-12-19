@@ -22,7 +22,7 @@ import {
   activityAfter, activityNotRead, activityNotUpdated, type ActivityAnswer, type Fix, type NextChoice, type NextState, visibleChildren,
 } from "../model/workNext";
 import { FixButtons, RaiseEstimateModal, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
-import { autopilotModes, autopilotWords, needsConfirm } from "../model/autopilotSettings";
+import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, startsLine } from "../model/autopilotSettings";
 import { ask as askUser, MessageBanner } from "./MessageKinds";
 import { go, replace, route, routeHash } from "../route";
 import { ForgeTitle } from "../render/ForgeTitle";
@@ -55,6 +55,8 @@ const fromDevice = signal(false);
 /** Autopilot's status for the project (#5905), the activity log (#8185), and the folder Resume writes to. */
 const autopilot = signal<Held | null>(null);
 const settingMode = signal<AutopilotMode | null>(null);
+/** The minimum priority slider's step while it moves (#8978); null when it shows the mode. */
+const draftLevel = signal<number | null>(null);
 /** The epics whose fix is on its way (#8278): drawn as if it worked, until the next read. */
 const pending = signal<ReadonlySet<string>>(new Set());
 /** Why the last fix failed, with its row back as it was. */
@@ -160,6 +162,31 @@ function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
     case "turnOn": void setMode(store, "lowest"); return;
   }
   openFix(store, f, autopilot.value);
+}
+
+/** The minimum priority (#8978): six steps from Urgent to Lowest, set when the slider is let go (or a key moves it),
+ * with what Autopilot starts at that step under it. */
+function MinimumPriority({ store, mode }: { store: Store; mode: AutopilotMode }) {
+  const step = draftLevel.value ?? levelIndex(mode);
+  const level = levelAt(step);
+  return (
+    <div class="next-autopilot next-minimum">
+      <label title={autopilotWords.minimumHelp}>
+        {autopilotWords.minimum}: <strong>{level.title}</strong>{" "}
+        <span class="quiet" aria-hidden="true">{levelAt(0).title}</span>{" "}
+        <input type="range" min={0} max={autopilotLevels.length - 1} step={1} value={step}
+          aria-valuetext={level.title} disabled={settingMode.value !== null}
+          onInput={(event) => { draftLevel.value = Number(event.currentTarget.value); }}
+          onChange={(event) => {
+            const picked = autopilotLevels[Number(event.currentTarget.value)]?.mode;
+            if (!picked || picked === mode) { draftLevel.value = null; return; }
+            void setMode(store, picked).finally(() => { draftLevel.value = null; });
+          }} />{" "}
+        <span class="quiet" aria-hidden="true">{levelAt(autopilotLevels.length - 1).title}</span>
+      </label>
+      {" · "}<span>{startsLine(level.mode)}</span>
+    </div>
+  );
 }
 
 async function setMode(store: Store, mode: AutopilotMode) {
@@ -335,15 +362,15 @@ export function WorkNext({ store }: { store: Store }) {
       {summary && (
         <div class={`next-autopilot${summary.paused ? " paused" : ""}`}>
           <strong>{summary.head}</strong>
-          {held && <>{" "}<select aria-label="Autopilot mode" value={held.status.mode} disabled={settingMode.value !== null}
-            onChange={(event) => {
-              const select = event.currentTarget;
-              const mode = autopilotModes.find((option) => option.mode === select.value)?.mode;
-              select.value = held.status.mode;
-              if (mode) void setMode(store, mode);
-            }}>
-            {autopilotModes.map((option) => <option key={option.mode} value={option.mode}>{option.title}</option>)}
-          </select></>}
+          {held && <>{" "}<label class="switch-row next-autopilot-switch" title={autopilotWords.switchHelp}>
+            <input type="checkbox" role="switch" aria-label={autopilotWords.title} checked={held.status.mode !== "off"}
+              disabled={settingMode.value !== null}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                event.currentTarget.checked = held.status.mode !== "off";
+                void setMode(store, on ? "lowest" : "off");
+              }} />
+          </label></>}
           {summary.room && <> · <span>{summary.room}</span></>}
           {summary.starts && <> · <span>{summary.starts}</span></>}
           {summary.lastRun && <> · <a class="link" href={routeHash(activityPage)} onClick={(e) => goIn(e, activityPage)}>{summary.lastRun} ›</a></>}
@@ -351,6 +378,7 @@ export function WorkNext({ store }: { store: Store }) {
             {" "}<button type="button" class="link" onClick={refresh}>Try again</button></>}
         </div>
       )}
+      {held && held.status.mode !== "off" && <MinimumPriority store={store} mode={held.status.mode} />}
       {fixProblem.value && (
         <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
           {fixProblem.value}

@@ -46,8 +46,8 @@ func (p *Providers) keepAwake(now time.Time) {
 		if link == nil {
 			continue
 		}
-		destination := p.sshDestination(*link, host)
-		r := p.carriedCodespace(*link, destination)
+		destination := p.sshDestination(link, host)
+		r := p.carriedCodespace(link, destination)
 		// A carrying machine from before providers.carry/2 has no keepAwake.
 		if r == nil || !p.router.HostCan(*r.Machine, wire.CapProvidersCarry2) {
 			continue
@@ -76,16 +76,16 @@ func (p *Providers) keepAwake(now time.Time) {
 	}
 	p.mu.Unlock()
 	for _, w := range sleep {
-		go p.askAwake(w, "letSleep")
+		go p.askAwake(&w, "letSleep")
 	}
 	for _, w := range keep {
-		go p.askAwake(w, "keepAwake")
+		go p.askAwake(&w, "keepAwake")
 	}
 }
 
 // askAwake asks w's carrying machine for op. A keepAwake it refused is asked again in a
 // minute, not at the next renewal.
-func (p *Providers) askAwake(w keptAwake, op string) {
+func (p *Providers) askAwake(w *keptAwake, op string) {
 	_, err := Ask(p.router, w.machine, p.hostName(w.machine), wire.CallProvidersSSH.Name, wire.ProviderSSH{
 		Provider: wire.ProviderID(w.provider), Op: op, Destination: w.destination, Codespace: &w.codespace},
 		time.Minute)
@@ -97,7 +97,7 @@ func (p *Providers) askAwake(w keptAwake, op string) {
 		return
 	}
 	p.mu.Lock()
-	if was, ok := p.awake[w.host]; ok && was == w {
+	if was, ok := p.awake[w.host]; ok && was == *w {
 		was.asked = w.asked.Add(time.Minute - keepAwakeRenew)
 		p.awake[w.host] = was
 	}

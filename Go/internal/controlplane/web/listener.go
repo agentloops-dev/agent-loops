@@ -237,5 +237,7 @@ func (u *unprovenGate) state(c net.Conn, s http.ConnState) {
 		u.mu.Lock()
 		delete(u.held, c)
 		u.mu.Unlock()
+	case http.StateActive, http.StateIdle:
+		// A connection that is already held keeps its place.
 	}
 }

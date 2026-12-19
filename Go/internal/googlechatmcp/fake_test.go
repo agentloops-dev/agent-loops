@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -58,7 +59,7 @@ func (f *fakeGoogle) send(event map[string]any) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.nextID++
-	id := fmt.Sprintf("%d", 1000+f.nextID)
+	id := strconv.Itoa(1000 + f.nextID)
 	f.queue = append(f.queue, map[string]any{"ackId": "ack-" + id, "message": map[string]any{
 		"messageId": id, "publishTime": time.Now().UTC().Format(time.RFC3339Nano), "data": base64.StdEncoding.EncodeToString(data)}})
 	return id
@@ -73,7 +74,7 @@ func (f *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if refuse != 0 {
 		w.WriteHeader(refuse)
-		_, _ = w.Write([]byte(`{"error":{"code":` + fmt.Sprint(refuse) + `,"message":"refused"}}`))
+		_, _ = w.Write([]byte(`{"error":{"code":` + strconv.Itoa(refuse) + `,"message":"refused"}}`))
 		return
 	}
 	path := r.URL.Path
@@ -156,7 +157,7 @@ func (f *fakeGoogle) serveList(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Sscan(q.Get("pageSize"), &size)
 	page := map[string]any{"messages": newest[min(from, len(newest)):min(from+size, len(newest))]}
 	if from+size < len(newest) {
-		page["nextPageToken"] = fmt.Sprint(from + size)
+		page["nextPageToken"] = strconv.Itoa(from + size)
 	}
 	fakeAnswer(w, page)
 }

@@ -74,12 +74,12 @@ func (d *Daemon) estimateIssueTool(caller wire.UUID, args map[string]json.RawMes
 	if err != nil {
 		return "", toolWords(err, "forge/plan: ")
 	}
-	return estimateWords(e), nil
+	return estimateWords(&e), nil
 }
 
 // estimateWords is an estimate as the agent reads it: the figures, what an epic spent, and once
 // closed the line "Estimated $X, Zh of work; actual $A, Hh of work" to say as it is.
-func estimateWords(e wire.LineageEstimate) string {
+func estimateWords(e *wire.LineageEstimate) string {
 	var b strings.Builder
 	head := e.Node.Ref
 	if e.Level != nil {
@@ -136,7 +136,7 @@ func estimateWords(e wire.LineageEstimate) string {
 
 // actualLine is Work's line for a closed issue or epic (#3561): "Estimated $3.20, 2h 10m of
 // work; actual $4.10, 3h 0m of work". Empty when no estimate was kept, or it had no figures.
-func actualLine(e wire.LineageEstimate) string {
+func actualLine(e *wire.LineageEstimate) string {
 	kept := e.Kept
 	if kept == nil || e.Actual == nil {
 		return ""
@@ -158,7 +158,7 @@ func actualLine(e wire.LineageEstimate) string {
 	return "Estimated " + strings.Join(said, ", ") + "; actual " + strings.Join(took, ", ")
 }
 
-func estimateHasFigures(e wire.LineageEstimate) bool {
+func estimateHasFigures(e *wire.LineageEstimate) bool {
 	return len(e.Cost) > 0 || e.OutputTokens != nil || e.WorkingSeconds != nil
 }
 

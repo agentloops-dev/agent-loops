@@ -139,7 +139,7 @@ func (s *Service) keepLineageSync(ctx context.Context, host string, sync wire.Li
 		return wire.LineageSyncAnswer{}, fail(invalidParams, "Send at most %d links and %d states at a time.", mostSyncLinks, mostSyncStates)
 	}
 	for _, l := range sync.Links {
-		if err := checkSyncLink(l); err != nil {
+		if err := checkSyncLink(&l); err != nil {
 			return wire.LineageSyncAnswer{}, fail(invalidParams, "A lineage link: %v.", err)
 		}
 	}
@@ -171,7 +171,7 @@ func (s *Service) keepLineageSync(ctx context.Context, host string, sync wire.Li
 	return wire.LineageSyncAnswer{}, nil
 }
 
-func checkSyncLink(l wire.LineageLink) error {
+func checkSyncLink(l *wire.LineageLink) error {
 	if err := lineage.CheckNode(l.From); err != nil {
 		return err
 	}
@@ -497,10 +497,7 @@ func sweepLineageGraph(ctx context.Context, st store.Store, rs *records.Records,
 	if err != nil {
 		return 0, err
 	}
-	known := map[string]bool{}
-	for _, h := range rs.Hosts() {
-		known[strings.ToLower(h.ID)] = true
-	}
+	known := knownHosts(rs)
 	rolled := map[string]bool{}
 	n := 0
 	for _, k := range keys {

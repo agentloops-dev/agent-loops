@@ -35,7 +35,7 @@ func TestLabelledWorkflowFileReadsItsEnd(t *testing.T) {
 	} {
 		w := parseWorkflow(c.file, "w", "/tmp/f")
 		if w.Problem == nil || w.Problem.Unreadable == nil || !strings.Contains(w.Problem.Unreadable.Value, c.says) {
-			t.Errorf("%q: %+v %v", c.file, w.Problem, problemWords(w))
+			t.Errorf("%q: %+v %v", c.file, w.Problem, problemWords(&w))
 		}
 	}
 }
@@ -326,7 +326,7 @@ func TestBroadcastEndsAfterARestartThatMissedItsEnd(t *testing.T) {
 	}
 }
 
-func problemWords(w wire.Workflow) string {
+func problemWords(w *wire.Workflow) string {
 	if w.Problem == nil || w.Problem.Unreadable == nil {
 		return ""
 	}

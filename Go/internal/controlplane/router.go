@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -18,7 +19,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
-	"github.com/agentloops-dev/agent-loops/Go/internal/machinesmap"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
 )
@@ -105,13 +105,12 @@ type Router struct {
 	reading sync.WaitGroup
 	waited  bool
 
-	handler    Handler
-	homeHost   string
-	clients    map[string]*clientSession
-	hosts      map[string]*hostSession
-	mapReports latestMapReports
-	known      map[string]bool
-	states     map[string]hostState
+	handler  Handler
+	homeHost string
+	clients  map[string]*clientSession
+	hosts    map[string]*hostSession
+	known    map[string]bool
+	states   map[string]hostState
 	// The clients connected to this copy, as last said to the other copies.
 	toldLinks map[string]bool
 	// Requests of a host on its channel 0 (#1122), by their id, until it answers.
@@ -207,11 +206,7 @@ type hostSession struct {
 	channels map[int]target
 	// Tells this uplink from the one it replaced, so the old one ending does not take the
 	// new one down with it.
-	gen        int64
-	mapSeq     int64
-	mapEnd     wire.Date
-	mapLimited bool
-	attachedAt time.Time
+	gen int64
 	// The host's real uplink is here. Otherwise it is a stream to the copy that holds it.
 	local bool
 	// A peer's stream "peer/channel" to the channel it was given here.
@@ -245,7 +240,7 @@ type hostState struct {
 	Reason string
 }
 
-func (s hostState) online() bool { return s.State == "online" }
+func (s hostState) online() bool { return s.State == "online" } //nolint:gocritic // hugeParam: called on the map's values, which cannot be addressed
 
 func NewRouter(h Handler, log func(string)) *Router {
 	if log == nil {
@@ -297,15 +292,11 @@ func (r *Router) State(host string) (hostState, bool) {
 func (r *Router) KnownHosts() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []string
-	for h := range r.states {
-		out = append(out, h)
-	}
-	return out
+	return slices.Collect(maps.Keys(r.states))
 }
 
 // describe is ControlRouter.describe: a host's state as control/hostChanged says it.
-func describe(host string, s hostState) map[string]any {
+func describe(host string, s *hostState) map[string]any {
 	params := map[string]any{"host": host, "state": s.State}
 	switch s.State {
 	case "offline":
@@ -346,7 +337,7 @@ func (r *Router) describedLocked(host string) map[string]any {
 	if !ok {
 		s = hostState{State: "offline", Since: time.Now()}
 	}
-	out := providers.Overlay(describe(host, s), s.online(), r.workspaces[host])
+	out := providers.Overlay(describe(host, &s), s.online(), r.workspaces[host])
 	out["seq"], out["seqFrom"] = r.seq, r.seqFrom
 	return out
 }
@@ -406,7 +397,7 @@ func (r *Router) SetWorkspace(host string, ws *providers.MachineWorkspace) {
 	old := r.workspaces[host]
 	a, _ := json.Marshal(old)
 	b, _ := json.Marshal(ws)
-	if string(a) == string(b) {
+	if bytes.Equal(a, b) {
 		return
 	}
 	if ws == nil {
@@ -439,12 +430,12 @@ func (r *Router) HasSession(session string) bool {
 	return r.clients[session] != nil
 }
 
-func (r *Router) setStateLocked(host string, s hostState) {
+func (r *Router) setStateLocked(host string, s *hostState) {
 	if old, ok := r.states[host]; ok && old.State == s.State && old.Reason == s.Reason && old.From == s.From &&
 		old.To == s.To && old.Since.Equal(s.Since) {
 		return
 	}
-	r.states[host] = s
+	r.states[host] = *s
 	r.hostChangedLocked(host, nil)
 }
 
@@ -559,9 +550,9 @@ func (r *Router) attachHost(host string, conn Uplink, local bool) {
 	r.known[host] = true
 	r.generation++
 	gen := r.generation
-	r.hosts[host] = &hostSession{conn: conn, next: 1, channels: map[int]target{}, gen: gen, local: local, attachedAt: time.Now(),
+	r.hosts[host] = &hostSession{conn: conn, next: 1, channels: map[int]target{}, gen: gen, local: local,
 		proxied: map[string]int{}}
-	r.setStateLocked(host, hostState{State: "online"})
+	r.setStateLocked(host, &hostState{State: "online"})
 	for id := range r.clients {
 		r.openChannelLocked(id, host)
 	}
@@ -615,7 +606,7 @@ func (r *Router) offlineUnlessBack(host string, grace time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.hosts[host] == nil && r.known[host] && r.states[host].online() {
-		r.setStateLocked(host, hostState{State: "offline", Since: time.Now()})
+		r.setStateLocked(host, &hostState{State: "offline", Since: time.Now()})
 	}
 }
 
@@ -865,7 +856,6 @@ func (r *Router) dropHostLocked(host string, gen int64, newState *hostState) {
 		return
 	}
 	delete(r.hosts, host)
-	r.mapReports.delete(host)
 	h.conn.Close()
 	var bareGone []string
 	for _, t := range h.channels {
@@ -899,7 +889,7 @@ func (r *Router) dropHostLocked(host string, gen int64, newState *hostState) {
 		}
 	}
 	if newState != nil {
-		r.setStateLocked(host, *newState)
+		r.setStateLocked(host, newState)
 	}
 	for _, id := range bareGone {
 		r.detachLocked(id, 0)
@@ -1253,10 +1243,6 @@ func (r *Router) channelZero(msg, host string, gen int64, calls *hostCalls) {
 	if !m.isRequest() {
 		return
 	}
-	if m.Method == wire.CallMachineMapReport.Name && len(m.Params) > machinesmap.ReportBytes {
-		r.replyHostCallError(host, gen, m.ID, fail(invalidParams, "The Machines map report exceeds 16 KiB."))
-		return
-	}
 	call := hostCall{id: m.ID, method: m.Method, params: m.Params}
 	if ok, older := calls.take(call); ok {
 		calls.noteTaken()
@@ -1327,11 +1313,11 @@ func (r *Router) DeliverKept(method string, params any, client, kind, host strin
 
 // DeliverSigned is DeliverKept for a request its sender signed (#3492): a client's kept
 // request, or a machine's call to another machine. It goes as it was signed.
-func (r *Router) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *message {
+func (r *Router) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *message { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	if !fastjson.Valid([]byte(d.Params)) {
 		return nil
 	}
-	return r.deliver(func(id string) string { return signedRequest(id, d) }, client, kind, host, patience)
+	return r.deliver(func(id string) string { return signedRequest(id, &d) }, client, kind, host, patience)
 }
 
 func (r *Router) deliver(line func(id string) string, client, kind, host string, patience time.Duration) *message {

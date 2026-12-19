@@ -665,3 +665,60 @@ func TestNewMachineRequiresPullableProjects(t *testing.T) {
 		t.Fatalf("kept %+v, %v", kept, err)
 	}
 }
+
+// #9831: a Coder set-up installs over coder ssh before its machine joins. Install Agents comes
+// ahead of Join machine, begins when Create machine is done, and the host's own reports after
+// it joins (steps 1 and 2 done, then install's lines and its end) are all taken, so its queue
+// never stalls. Compare waits for both.
+func TestACoderSetUpInstallsBeforeItJoins(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	st := newStoredSetup(now)
+	st.installFirst()
+	if st.Steps[1].ID != wire.MachineSetupStepIDInstall || st.Steps[2].ID != wire.MachineSetupStepIDJoin {
+		t.Fatalf("install before join: %+v", st.Steps[:3])
+	}
+	if !st.readable() {
+		t.Fatal("an install-first set-up reads")
+	}
+	if _, _, err := st.report(rep(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning), now); err == nil {
+		t.Fatal("install waits for create")
+	}
+	// The control plane: Coder's build, then the SSH check and the install line.
+	for _, r := range []wire.MachineSetupReport{rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning),
+		rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone), rep(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning),
+		rep(wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning)} {
+		if _, _, err := st.report(r, now); err != nil {
+			t.Fatalf("%s %s: %v", r.Step, r.State, err)
+		}
+	}
+	// The host, once it joined: its prelude, then its install's own lines and end.
+	for _, r := range []wire.MachineSetupReport{rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone),
+		rep(wire.MachineSetupStepIDJoin, wire.MachineSetupStateDone)} {
+		if _, _, err := st.report(r, now); err != nil {
+			t.Fatalf("prelude %s: %v", r.Step, err)
+		}
+	}
+	if _, _, err := st.report(rep(wire.MachineSetupStepIDCompare, wire.MachineSetupStateRunning), now); err == nil {
+		t.Fatal("compare waits for install")
+	}
+	for _, r := range []wire.MachineSetupReport{rep(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning),
+		rep(wire.MachineSetupStepIDInstall, wire.MachineSetupStateDone), rep(wire.MachineSetupStepIDCompare, wire.MachineSetupStateRunning)} {
+		if _, _, err := st.report(r, now); err != nil {
+			t.Fatalf("host %s %s: %v", r.Step, r.State, err)
+		}
+	}
+	// A failed SSH check fails install before the machine joined; join never ran.
+	failed := newStoredSetup(now)
+	failed.installFirst()
+	msg := "SSH check failed: the workspace agent is not connected. Install did not start."
+	for _, r := range []wire.MachineSetupReport{rep(wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone),
+		{Step: wire.MachineSetupStepIDInstall, State: wire.MachineSetupStateFailed, Error: &msg}} {
+		if _, _, err := failed.report(r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := failed.failedStep(); s == nil || s.ID != wire.MachineSetupStepIDInstall || failed.step(wire.MachineSetupStepIDJoin).State != wire.MachineSetupStateWaiting {
+		t.Fatalf("failed: %+v", failed.Steps)
+	}
+}

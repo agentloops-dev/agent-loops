@@ -370,7 +370,7 @@ func TestConnectingGitHubWithAPersonalAccessToken(t *testing.T) {
 	}
 	kept, ok, _ := file.Get(connections.GitHub)
 	if !ok || kept.Access != "github_pat_secret" || kept.Refresh != "" ||
-		!kept.AccessExpiresAt.Equal(time.Date(2027, 2, 1, 16, 0, 0, 0, time.UTC)) || connections.ByAppToken(kept) {
+		!kept.AccessExpiresAt.Equal(time.Date(2027, 2, 1, 16, 0, 0, 0, time.UTC)) || connections.ByAppToken(&kept) {
 		t.Fatalf("kept: %+v", kept)
 	}
 }

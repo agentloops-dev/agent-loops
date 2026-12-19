@@ -20,10 +20,10 @@ type fakeLinear struct {
 	asked    []string // team of each Activity call
 }
 
-func (f *fakeLinear) add(a Activity) {
+func (f *fakeLinear) add(a *Activity) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.activity = append(f.activity, a)
+	f.activity = append(f.activity, *a)
 }
 
 func (f *fakeLinear) Activity(_ context.Context, kind Kind, team, since string) ([]Activity, bool, error) {
@@ -34,9 +34,9 @@ func (f *fakeLinear) Activity(_ context.Context, kind Kind, team, since string) 
 		return nil, false, f.err
 	}
 	var out []Activity
-	for _, a := range f.activity {
-		if a.Kind == kind && !mcpevents.Before(a.At, since) {
-			out = append(out, a)
+	for index := range f.activity {
+		if a := &f.activity[index]; a.Kind == kind && !mcpevents.Before(a.At, since) {
+			out = append(out, *a)
 		}
 	}
 	return out, false, nil
@@ -84,8 +84,9 @@ func (p *poller) poll(maxEvents int) ([]string, map[string]any) {
 		p.t.Fatalf("poll %s: %v", p.name, err)
 	}
 	p.cursor = result["cursor"]
-	var ids []string
-	for _, e := range result["events"].([]any) {
+	found := result["events"].([]any)
+	ids := make([]string, 0, len(found))
+	for _, e := range found {
 		ids = append(ids, e.(map[string]any)["eventId"].(string))
 	}
 	return ids, result
@@ -100,7 +101,7 @@ func same(t *testing.T, got, want []string) {
 
 func TestTheFirstPollStartsFromNow(t *testing.T) {
 	f := &fakeLinear{}
-	f.add(Activity{ID: "id-ENG-1", At: at(-5), Issue: issue("ENG-1", "ENG"), Kind: Opened})
+	f.add(&Activity{ID: "id-ENG-1", At: at(-5), Issue: issue("ENG-1", "ENG"), Kind: Opened})
 	p := newPoller(t, f, "issue.opened", nil)
 	ids, result := p.poll(0)
 	same(t, ids, nil)
@@ -110,7 +111,7 @@ func TestTheFirstPollStartsFromNow(t *testing.T) {
 	if len(f.asked) != 0 {
 		t.Fatal("a first poll asks Linear nothing")
 	}
-	f.add(Activity{ID: "id-ENG-2", At: at(1), Issue: issue("ENG-2", "ENG"), Kind: Opened})
+	f.add(&Activity{ID: "id-ENG-2", At: at(1), Issue: issue("ENG-2", "ENG"), Kind: Opened})
 	ids, _ = p.poll(0)
 	same(t, ids, []string{"issue.opened:id-ENG-2"})
 	ids, _ = p.poll(0)
@@ -125,9 +126,9 @@ func TestOnlyTheWorkspacesOwnUnlessAnyone(t *testing.T) {
 	anyone := newPoller(t, f, "issue.opened", map[string]any{"anyone": true})
 	own.poll(0)
 	anyone.poll(0)
-	f.add(Activity{ID: "id-ENG-2", At: at(1), Issue: issue("ENG-2", "ENG"), Kind: Opened})
-	f.add(Activity{ID: "id-ENG-3", At: at(2), Issue: byGuest, Kind: Opened})
-	f.add(Activity{ID: "id-ENG-4", At: at(3), Issue: byBot, Kind: Opened})
+	f.add(&Activity{ID: "id-ENG-2", At: at(1), Issue: issue("ENG-2", "ENG"), Kind: Opened})
+	f.add(&Activity{ID: "id-ENG-3", At: at(2), Issue: byGuest, Kind: Opened})
+	f.add(&Activity{ID: "id-ENG-4", At: at(3), Issue: byBot, Kind: Opened})
 	ids, _ := own.poll(0)
 	same(t, ids, []string{"issue.opened:id-ENG-2"})
 	ids, _ = anyone.poll(0)
@@ -135,8 +136,8 @@ func TestOnlyTheWorkspacesOwnUnlessAnyone(t *testing.T) {
 
 	commented := newPoller(t, f, "issue.commented", nil)
 	commented.poll(0)
-	f.add(Activity{ID: "c1", At: at(4), Issue: issue("ENG-2", "ENG"), Kind: Commented, By: bot, CommentBody: "bot"})
-	f.add(Activity{ID: "c2", At: at(5), Issue: issue("ENG-2", "ENG"), Kind: Commented, By: member, CommentBody: "hi"})
+	f.add(&Activity{ID: "c1", At: at(4), Issue: issue("ENG-2", "ENG"), Kind: Commented, By: bot, CommentBody: "bot"})
+	f.add(&Activity{ID: "c2", At: at(5), Issue: issue("ENG-2", "ENG"), Kind: Commented, By: member, CommentBody: "hi"})
 	ids, result := commented.poll(0)
 	same(t, ids, []string{"issue.commented:c2"})
 	data := result["events"].([]any)[0].(map[string]any)["data"].(map[string]any)
@@ -151,11 +152,11 @@ func TestTeamLabelAndIssueNarrow(t *testing.T) {
 	one := newPoller(t, f, "issue.closed", map[string]any{"issue": "eng-2", "label": "Bug"})
 	p.poll(0)
 	one.poll(0)
-	f.add(Activity{ID: "h1:bug", At: at(1), Issue: issue("ENG-2", "ENG", "bug"), Kind: Labelled, By: member, Label: "bug"})
-	f.add(Activity{ID: "h2:docs", At: at(2), Issue: issue("ENG-2", "ENG", "bug", "docs"), Kind: Labelled, By: member, Label: "docs"})
-	f.add(Activity{ID: "h3:bug", At: at(3), Issue: issue("OPS-1", "OPS", "bug"), Kind: Labelled, By: member, Label: "bug"})
-	f.add(Activity{ID: "h4", At: at(4), Issue: issue("ENG-2", "ENG", "bug"), Kind: Closed, By: member, Reason: "completed"})
-	f.add(Activity{ID: "h5", At: at(5), Issue: issue("ENG-3", "ENG", "bug"), Kind: Closed, By: member, Reason: "canceled"})
+	f.add(&Activity{ID: "h1:bug", At: at(1), Issue: issue("ENG-2", "ENG", "bug"), Kind: Labelled, By: member, Label: "bug"})
+	f.add(&Activity{ID: "h2:docs", At: at(2), Issue: issue("ENG-2", "ENG", "bug", "docs"), Kind: Labelled, By: member, Label: "docs"})
+	f.add(&Activity{ID: "h3:bug", At: at(3), Issue: issue("OPS-1", "OPS", "bug"), Kind: Labelled, By: member, Label: "bug"})
+	f.add(&Activity{ID: "h4", At: at(4), Issue: issue("ENG-2", "ENG", "bug"), Kind: Closed, By: member, Reason: "completed"})
+	f.add(&Activity{ID: "h5", At: at(5), Issue: issue("ENG-3", "ENG", "bug"), Kind: Closed, By: member, Reason: "canceled"})
 	ids, _ := p.poll(0)
 	same(t, ids, []string{"issue.labelled:h1:bug"})
 	if f.asked[len(f.asked)-1] != "ENG" {
@@ -174,7 +175,7 @@ func TestEventsAtOneTimeAreNeitherLostNorRaisedTwice(t *testing.T) {
 	p := newPoller(t, f, "issue.opened", nil)
 	p.poll(0)
 	for _, id := range []string{"ENG-1", "ENG-2", "ENG-3"} {
-		f.add(Activity{ID: "id-" + id, At: at(1), Issue: issue(id, "ENG"), Kind: Opened})
+		f.add(&Activity{ID: "id-" + id, At: at(1), Issue: issue(id, "ENG"), Kind: Opened})
 	}
 	ids, result := p.poll(2)
 	same(t, ids, []string{"issue.opened:id-ENG-1", "issue.opened:id-ENG-2"})
@@ -227,7 +228,7 @@ func TestNoKeyAndLinearsFailuresAreTheDraftsCodes(t *testing.T) {
 
 func TestEventsListOffersTheFour(t *testing.T) {
 	list := eventsList()["events"].([]any)
-	var names []string
+	names := make([]string, 0, len(list))
 	for _, e := range list {
 		m := e.(map[string]any)
 		names = append(names, m["name"].(string))
@@ -243,7 +244,7 @@ func TestAssignedToMeIsRaisedWhoeverAssignedIt(t *testing.T) {
 	f := &fakeLinear{}
 	p := newPoller(t, f, "issue.assigned", nil)
 	p.poll(0)
-	f.add(Activity{ID: "h9", At: at(1), Issue: issue("ENG-9", "ENG"), Kind: Assigned, By: bot})
+	f.add(&Activity{ID: "h9", At: at(1), Issue: issue("ENG-9", "ENG"), Kind: Assigned, By: bot})
 	ids, _ := p.poll(0)
 	same(t, ids, []string{"issue.assigned:h9"})
 }
@@ -255,8 +256,8 @@ func TestAnEventSaysItsSubjectAndKey(t *testing.T) {
 	commented := newPoller(t, f, "issue.commented", nil)
 	opened.poll(0)
 	commented.poll(0)
-	f.add(Activity{ID: "id-ENG-2", At: at(1), Issue: issue("ENG-2", "ENG"), Kind: Opened})
-	f.add(Activity{ID: "c2", At: at(2), Issue: issue("ENG-2", "ENG"), Kind: Commented, By: member, CommentBody: "hi"})
+	f.add(&Activity{ID: "id-ENG-2", At: at(1), Issue: issue("ENG-2", "ENG"), Kind: Opened})
+	f.add(&Activity{ID: "c2", At: at(2), Issue: issue("ENG-2", "ENG"), Kind: Commented, By: member, CommentBody: "hi"})
 	_, result := opened.poll(0)
 	e := result["events"].([]any)[0].(map[string]any)
 	if e["subject"] != "linear:issue:eng#ENG-2" || e["key"] != nil {

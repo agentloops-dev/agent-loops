@@ -41,7 +41,7 @@ func ValidSourcePath(name string) bool {
 		!strings.ContainsAny(name, "\\\x00\r\n")
 }
 
-func (p Put) checkSource() error {
+func (p *Put) checkSource() error {
 	if p.Source == nil {
 		return nil
 	}
@@ -65,19 +65,19 @@ func (p Put) checkSource() error {
 }
 
 // DocumentHead returns the head and any conflicting heads for the named branch.
-func (r Record) DocumentHead(branch string) BranchHeads {
+func (r Record) DocumentHead(branch string) BranchHeads { //nolint:gocritic // exported API: changing it changes callers in other packages (#9349)
 	if branch != "" {
 		return r.Branches[branch]
 	}
 	return BranchHeads{Head: r.Head, Heads: r.Heads}
 }
 
-func (r Record) matchesHead(branch string, expected blobstore.Digest) bool {
+func (r *Record) matchesHead(branch string, expected blobstore.Digest) bool {
 	state := r.DocumentHead(branch)
 	return state.Head == expected && len(state.Heads) <= 1
 }
 
-func (r *Record) updateHeads(previous *Record, p Put, made blobstore.Digest) ([]blobstore.Digest, error) {
+func (r *Record) updateHeads(previous *Record, p *Put, made blobstore.Digest) ([]blobstore.Digest, error) {
 	if p.Branch == "" {
 		return moveHeads(previous, p.Parents, made)
 	}
@@ -109,7 +109,7 @@ func (r *Record) updateHeads(previous *Record, p Put, made blobstore.Digest) ([]
 
 // captured recognizes a replay after the machine lost a write's answer. A replay can
 // arrive after other writers, so the last version alone is insufficient.
-func (s *Store) captured(ctx context.Context, rec *Record, p Put) (Version, bool, error) {
+func (s *Store) captured(ctx context.Context, rec *Record, p *Put) (Version, bool, error) {
 	if rec == nil || p.CaptureID == "" || rec.Topic != p.Topic || rec.Source == nil ||
 		p.Source == nil || *rec.Source != *p.Source {
 		return Version{}, false, nil
@@ -118,7 +118,7 @@ func (s *Store) captured(ctx context.Context, rec *Record, p Put) (Version, bool
 		return Version{}, false, nil
 	}
 	for n := rec.Versions; n > 0; n-- {
-		e, err := s.entryAt(ctx, *rec, n)
+		e, err := s.entryAt(ctx, rec, n)
 		if err != nil {
 			return Version{}, false, err
 		}
@@ -138,7 +138,8 @@ func (s *Store) captured(ctx context.Context, rec *Record, p Put) (Version, bool
 
 // A person can resolve a tracked document through the usual put path, with all
 // of one branch's conflicting heads as parents.
-func sourceForResolution(rec *Record, p Put) (Put, error) {
+func sourceForResolution(rec *Record, in *Put) (Put, error) {
+	p := *in
 	if rec == nil || rec.Source == nil || rec.Source.Mode != Tracked || p.Source != nil || p.Tombstone {
 		if p.ResolutionBranch != "" {
 			return p, ErrInvalid
@@ -149,7 +150,8 @@ func sourceForResolution(rec *Record, p Put) (Put, error) {
 		if (p.ResolutionBranch == "" || branch == p.ResolutionBranch) && !rec.Deleted && len(heads.Heads) > 1 && len(heads.Heads) == len(p.Parents) &&
 			!slices.ContainsFunc(heads.Heads, func(head blobstore.Digest) bool { return !slices.Contains(p.Parents, head) }) {
 			p.Source, p.Branch = rec.Source, branch
-			return p, p.checkSource()
+			err := p.checkSource()
+			return p, err
 		}
 	}
 	if p.ResolutionBranch != "" {
@@ -160,7 +162,7 @@ func sourceForResolution(rec *Record, p Put) (Put, error) {
 
 // unchangedDocument also covers a host that restarted after installing a checkout
 // but before saving its receipt. Only an automatic capture can be coalesced.
-func (s *Store) unchangedDocument(ctx context.Context, rec *Record, p Put) (Version, bool, error) {
+func (s *Store) unchangedDocument(ctx context.Context, rec *Record, p *Put) (Version, bool, error) {
 	if p.CaptureID == "" || rec == nil || rec.Source == nil || rec.Deleted {
 		return Version{}, false, nil
 	}
@@ -176,6 +178,6 @@ func (s *Store) unchangedDocument(ctx context.Context, rec *Record, p Put) (Vers
 	if len(layers) != 1 || layers[0].Digest.String() != string(blobstore.Of(p.Layers[0].Data)) {
 		return Version{}, false, nil
 	}
-	e, err := versionOf(head.Head, m)
+	e, err := versionOf(head.Head, &m)
 	return e, err == nil, err
 }

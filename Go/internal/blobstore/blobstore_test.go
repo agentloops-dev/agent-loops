@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -222,7 +223,7 @@ func TestWire(t *testing.T) {
 	ctx := context.Background()
 	m := NewMemory()
 	for i := range 3 {
-		_, _, _ = m.Put(ctx, []byte(fmt.Sprint(i)))
+		_, _, _ = m.Put(ctx, []byte(strconv.Itoa(i)))
 	}
 	p, _ := m.List(ctx, "", 2)
 	w := p.Wire()

@@ -198,12 +198,13 @@ func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (st
 	if err != nil {
 		return "", err
 	}
-	note := workspacesNote(listed)
+	var note strings.Builder
+	note.WriteString(workspacesNote(listed))
 	// A make that waits for the person's yes is no machine yet, but it is on its way (#4986).
 	for _, card := range d.cardsOpen(makeCardTitle) {
-		note += "\nWaiting for the person's yes, on " + card.who + "'s card: " + card.question + " Do not ask again."
+		note.WriteString("\nWaiting for the person's yes, on " + card.who + "'s card: " + card.question + " Do not ask again.")
 	}
-	return note, nil
+	return note.String(), nil
 }
 
 // currentMachineSetupResult answers a wait after a retry ended before the wait started.
@@ -227,7 +228,7 @@ func (d *Daemon) currentMachineSetupResult(agent wire.UUID, name string) (string
 			return "", nil
 		}
 	}
-	for _, change := range setupChanges(nil, machineSeen{name: machine.Name, setup: machine.Setup}) {
+	for _, change := range setupChanges(nil, &machineSeen{name: machine.Name, setup: machine.Setup}, nowFunc()) {
 		if change.name == machineSetupFailed {
 			return change.sentence + " Current state (machine.setup_failed): " + change.details["error"], nil
 		}
@@ -333,8 +334,8 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if !found.CanMake {
 		return "", Invalid("Nothing was made: %s can’t make machines.", found.Name)
 	}
-	for _, w := range found.Workspaces {
-		if name != "" && strings.EqualFold(w.Name, name) {
+	for i := range found.Workspaces {
+		if name != "" && strings.EqualFold(found.Workspaces[i].Name, name) {
 			return "", Invalid("Nothing was made: %s has a machine called %s already.", found.Name, name)
 		}
 	}
@@ -378,7 +379,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if err := json.Unmarshal(out, &made); err != nil {
 			return "", err
 		}
-		d.raiseMade(agent, made.Workspace, found.Name, options)
+		d.raiseMade(agent, &made.Workspace, found.Name, options)
 		at := " list_machines gives its public addresses once its provider has them."
 		if len(made.Workspace.Addresses) > 0 {
 			at = " Its public addresses: " + strings.Join(made.Workspace.Addresses, ", ") + "."
@@ -861,7 +862,8 @@ func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 	if len(p.Workspaces) == 0 {
 		lines = append(lines, "  no machines")
 	}
-	for _, w := range p.Workspaces {
+	for i := range p.Workspaces {
+		w := &p.Workspaces[i]
 		lines = append(lines, workspacesNoteMachine(w))
 	}
 	if p.CanMake && p.Options != nil {
@@ -874,7 +876,7 @@ func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 
 // workspacesNoteMachine is list_machines's line for one machine: its state, its host or why
 // it is no host, its cost, and its public addresses (#7466).
-func workspacesNoteMachine(w wire.AgentMachinesMachine) string {
+func workspacesNoteMachine(w *wire.AgentMachinesMachine) string {
 	host := " — not a host"
 	// A make that failed says why (#4706), not that it is no host.
 	if w.Reason != nil && *w.Reason != "" {
@@ -905,8 +907,9 @@ func stoppedNote(through *string) string {
 }
 
 // setupNote is ", set-up failed at <step>: <error>" for a machine whose set-up has a failed
-// step, or ", set-up trying <step> again" while a retry waits (#8711): what
-// retry_machine_setup acts on. Nothing for a set-up that is ready, or runs with no failure.
+// step, ", set-up trying <step> again" while a retry waits (#8711), or ", set-up stuck at <step>
+// (<reason> since <time>)" for a step that does not move (#9026): what the Fix machine set-up
+// workflow acts on. Nothing for a set-up that is ready, or runs with no failure and no stall.
 func setupNote(setup *wire.MachineSetup) string {
 	if setup == nil || setup.ReadyAt != nil {
 		return ""
@@ -927,6 +930,16 @@ func setupNote(setup *wire.MachineSetup) string {
 			note += ": " + text
 		}
 		return note
+	}
+	for i := range setup.Steps {
+		if stall := setupStall(setup, i, nowFunc()); stall != nil {
+			step := &setup.Steps[i]
+			note := ", set-up stuck at " + string(step.ID) + " (" + stall.reason + " since " + stall.since + ")"
+			if d := strings.Join(strings.Fields(deref(step.Detail)), " "); d != "" {
+				note += ": " + d
+			}
+			return note
+		}
 	}
 	return ""
 }

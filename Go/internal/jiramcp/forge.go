@@ -204,7 +204,7 @@ func (r *restIssue) item(site string) Item {
 }
 
 // SearchJQL is the JQL for projects (by key) and f, the last updated first, or by priority for SortPriority.
-func SearchJQL(projects []string, f SearchFilter) string {
+func SearchJQL(projects []string, f SearchFilter) string { //nolint:gocritic // agentsd calls it with a literal filter; a value keeps that plain
 	keys := make([]string, len(projects))
 	for n, p := range projects {
 		keys[n] = quoted(p)
@@ -332,7 +332,7 @@ func (j *RealJira) approximateCount(ctx context.Context, jql string) int {
 
 // Search is one page of the issues of projects, at most first (1 to 100), after the cursor
 // after ("" for the first page), in one search.
-func (j *RealJira) Search(ctx context.Context, projects []string, f SearchFilter, after string, first int) (SearchPage, error) {
+func (j *RealJira) Search(ctx context.Context, projects []string, f SearchFilter, after string, first int) (SearchPage, error) { //nolint:gocritic // agentsd's forgeJira interface takes the filter by value
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	if len(projects) == 0 && f.Filter == "" {
 		return page, nil
@@ -610,7 +610,7 @@ func (j *RealJira) Comment(ctx context.Context, key, body string) (string, error
 
 // SetLabels adds labels to an issue and takes others off, in one edit.
 func (j *RealJira) SetLabels(ctx context.Context, key string, add, remove []string) error {
-	var ops []map[string]string
+	ops := make([]map[string]string, 0, len(add)+len(remove))
 	for _, l := range add {
 		ops = append(ops, map[string]string{"add": l})
 	}

@@ -55,7 +55,7 @@ func Failed(why string) *Error {
 }
 
 // Sentence is a refusal in the sheet's words (MCPCatalogWords).
-func Sentence(e wire.MCPCatalogError) string {
+func Sentence(e wire.MCPCatalogError) string { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	switch {
 	case e.Unreachable != nil:
 		return "Can't reach " + e.Unreachable.Host + "."
@@ -181,7 +181,7 @@ func (r Registry) Search(ctx context.Context, query string, tools Tools) ([]wire
 	}
 	out := []wire.MCPCatalogResult{}
 	for _, s := range answer.Servers {
-		out = append(out, Result(s.Server, tools))
+		out = append(out, Result(&s.Server, tools))
 	}
 	return out, nil
 }
@@ -256,9 +256,9 @@ func hostOf(u string) string {
 }
 
 // Result is a registry server as a result row.
-func Result(s Server, tools Tools) wire.MCPCatalogResult {
+func Result(s *Server, tools Tools) wire.MCPCatalogResult {
 	pub := Publisher(s.Name)
-	runs := AvailableRuns(s, tools)
+	runs := AvailableRuns(*s, tools)
 	title := ShortName(s.Name)
 	if s.Title != nil {
 		title = *s.Title
@@ -309,7 +309,7 @@ func ShortName(name string) string {
 }
 
 // ownHosts is the hosts that count as the publisher's own, for a remote's address.
-func ownHosts(s Server) map[string]bool {
+func ownHosts(s *Server) map[string]bool {
 	hosts := map[string]bool{}
 	ns := Namespace(s.Name)
 	if strings.HasPrefix(ns, "io.github.") {

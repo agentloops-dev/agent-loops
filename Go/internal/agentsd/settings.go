@@ -249,14 +249,18 @@ func (d *Daemon) rememberedOptions(r wire.RememberedOptionsRequest) []wire.Confi
 
 func personas(folder string, home string) []wire.Persona {
 	byID := map[string]wire.Persona{}
-	for _, p := range readPersonas(home, "personal") {
-		byID[p.ID] = p
+	items := readPersonas(home, "personal")
+	for i := range items {
+		p := &items[i]
+		byID[p.ID] = *p
 	}
-	for _, p := range readPersonas(folder, "folder") {
-		byID[p.ID] = p
+	list := readPersonas(folder, "folder")
+	for i := range list {
+		p := &list[i]
+		byID[p.ID] = *p
 	}
-	out := []wire.Persona{}
-	for _, p := range byID {
+	out := make([]wire.Persona, 0, len(byID))
+	for _, p := range byID { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })

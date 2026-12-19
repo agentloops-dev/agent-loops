@@ -81,9 +81,9 @@ struct WorkNextTests {
         }
         #expect(WorkNext.strip(nil, now: now) == nil)
         #expect(WorkNext.strip(status(.off), now: now)?.text.hasPrefix("Autopilot: Off") == true)
-        #expect(WorkNext.strip(status(.lowest, ran: now.addingTimeInterval(-120)), now: now)?.text == "Autopilot: On · last run 2 min ago")
+        #expect(WorkNext.strip(status(.lowest, ran: now.addingTimeInterval(-120)), now: now)?.text == "Autopilot: On, all work · last run 2 min ago")
         #expect(WorkNext.strip(status(.high, ran: now.addingTimeInterval(-120)), now: now)?.text
-            == "Autopilot: On, high priority and above · last run 2 min ago")
+            == "Autopilot: On, High and above · last run 2 min ago")
         let paused = DaemonAPI.AutopilotRow(ref: "#9", kind: .lead, state: .paused, reason: "paused: main red",
                                             since: now.addingTimeInterval(-72 * 60))
         #expect(WorkNext.strip(status(.lowest, [paused], ran: now), now: now) == .init(text: "Paused: main red for 1 h", paused: true))
@@ -190,7 +190,7 @@ struct WorkNextTests {
                                                          run: now.addingTimeInterval(-120))])
         let on = DaemonAPI.AutopilotStatus(mode: .lowest, lastRunAt: now.addingTimeInterval(-120), rows: [])
         #expect(WorkNext.summary(on, starts: r, log: log, now: now)
-            == .init(head: "Autopilot: On", paused: false, starts: "Starts next: #812 Calendar import",
+            == .init(head: "Autopilot: On, all work", paused: false, starts: "Starts next: #812 Calendar import",
                      lastRun: "Last run 2 min ago: started nothing: limit running"))
         #expect(WorkNext.summary(.init(mode: .lowest, rows: []), starts: nil, log: nil, now: now)?.lastRun == "Not run yet")
         #expect(WorkNext.summary(.init(mode: .off, rows: []), starts: nil, log: nil, now: now)

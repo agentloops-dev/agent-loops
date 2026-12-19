@@ -100,14 +100,25 @@ func Ask(router Router, host, name, method string, params any, patience time.Dur
 	return answer.Result, nil
 }
 
-func (c *Carried) call(call string, request wire.ProviderCarry, into any) error {
+func (c *Carried) call(call string, request wire.ProviderCarry, into any) error { //nolint:gocritic // it fills in its own copy of the request
 	record, err := json.Marshal(c.Record)
 	if err != nil {
 		return err
 	}
 	request.Provider, request.Record, request.Call = wire.ProviderID(c.Record.ID), record, call
 	if len(c.Secrets) > 0 {
-		request.Secrets = c.Secrets
+		secrets := map[string]string{}
+		for k, v := range c.Secrets {
+			if k == stagedSecret {
+				// A staged Coder credential (#9829): its machine lays it over for this check.
+				request.Staged = &v
+			} else {
+				secrets[k] = v
+			}
+		}
+		if len(secrets) > 0 {
+			request.Secrets = secrets
+		}
 	}
 	result, err := Ask(c.Router, c.machine(), c.machineName(), wire.CallProvidersCarry.Name, request, c.patience())
 	if into != nil && len(result) != 0 && json.Unmarshal(result, into) != nil {
@@ -187,17 +198,19 @@ func (c *Carried) End() {}
 // carrier is the machine that carries the provider an add or an update makes (#3398): the
 // one it names, else the one it had, else the caller's first online machine, by name. It
 // is the caller's own, online, and new enough to carry one.
-func (p *Providers) carrier(request ProviderAdd, before *ProviderRecord, caller Caller) (string, error) {
+func (p *Providers) carrier(request *ProviderAdd, before *ProviderRecord, caller Caller) (string, error) {
 	machine := string(deref(request.Machine))
 	if machine == "" && before != nil {
 		machine = deref(before.Machine)
 	}
 	if machine == "" {
 		var mine []records.MachineRecord
-		for _, h := range p.records.Hosts() {
+		hs := p.records.Hosts()
+		for i := range hs {
+			h := &hs[i]
 			if p.hooks.OwnerOf(h.ID) == caller.Person && p.router.Online(h.ID) &&
 				p.router.HostCan(h.ID, wire.CapProvidersCarry1) {
-				mine = append(mine, h)
+				mine = append(mine, *h)
 			}
 		}
 		if len(mine) == 0 {
@@ -233,7 +246,7 @@ func (p *Providers) hostName(host string) string {
 // forget tells a removed or moved provider's machine to end its server and delete its
 // secrets. An offline machine keeps them until the provider is added there again or they
 // are deleted by hand: said in the log.
-func (p *Providers) forget(record ProviderRecord) {
+func (p *Providers) forget(record *ProviderRecord) {
 	machine := deref(record.Machine)
 	if machine == "" {
 		return
@@ -249,7 +262,7 @@ func (p *Providers) forget(record ProviderRecord) {
 // carriedCodespace is the codespaces-api provider a link's workspace is from, when a
 // machine carries it and destination is the codespace's (#3347): its token is there, so
 // gh runs there.
-func (p *Providers) carriedCodespace(link WorkspaceLink, destination string) *ProviderRecord {
+func (p *Providers) carriedCodespace(link *WorkspaceLink, destination string) *ProviderRecord {
 	if !strings.HasPrefix(SSHDestination(destination), "cs.") {
 		return nil
 	}
@@ -265,13 +278,13 @@ func (p *Providers) carriedCodespace(link WorkspaceLink, destination string) *Pr
 
 // sshStart starts a host's agentsd over ssh: from the machine that carries its codespace's
 // provider, with the token there, else as the control plane's SSHStart does.
-func (p *Providers) sshStart(host records.MachineRecord, link WorkspaceLink, destination string, renew bool) error {
+func (p *Providers) sshStart(host *records.MachineRecord, link *WorkspaceLink, destination string, renew bool) error {
 	r := p.carriedCodespace(link, destination)
 	if r == nil {
-		return p.hooks.SSHStart(host, destination, renew)
+		return p.hooks.SSHStart(*host, destination, renew)
 	}
 	known := ""
-	if l := LinkOf(&host); l != nil {
+	if l := LinkOf(host); l != nil {
 		known = l.KnownHosts
 	}
 	_, err := Ask(p.router, *r.Machine, p.hostName(*r.Machine), wire.CallProvidersSSH.Name, wire.ProviderSSH{
@@ -282,7 +295,7 @@ func (p *Providers) sshStart(host records.MachineRecord, link WorkspaceLink, des
 
 // hostKey is the host key to keep on a link: read from the machine that carries its
 // codespace's provider, else as the control plane's HostKey reads it.
-func (p *Providers) hostKey(host string, link WorkspaceLink, destination, trust string) (string, string, error) {
+func (p *Providers) hostKey(host string, link *WorkspaceLink, destination, trust string) (string, string, error) {
 	r := p.carriedCodespace(link, destination)
 	if r == nil {
 		return p.hooks.HostKey(host, SSHDestination(destination), trust)
@@ -311,13 +324,13 @@ var carriedInstallPatience = StandardCalls.Long + 2*time.Minute
 // with the token too). False when request is not for such a codespace: it is installed as
 // any server is. The answer is machines/install's: {needsTrust, name} for a host key to trust
 // first, else {started: true, name, tunnel: false}.
-func (p *Providers) InstallCarried(request wire.MachineInstall, person string, code func() (string, error)) (any, bool, error) {
+func (p *Providers) InstallCarried(request *wire.MachineInstall, person string, code func() (string, error)) (any, bool, error) {
 	if request.Provider == nil || request.Workspace == nil {
 		return nil, false, nil
 	}
 	link := WorkspaceLink{Provider: string(*request.Provider), Workspace: *request.Workspace}
 	destination := strings.TrimSpace(request.Destination)
-	r := p.carriedCodespace(link, destination)
+	r := p.carriedCodespace(&link, destination)
 	if r == nil {
 		return nil, false, nil
 	}

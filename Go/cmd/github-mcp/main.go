@@ -42,6 +42,15 @@ func main() {
 		fmt.Println("github-mcp " + buildinfo.String())
 		return
 	}
+	if err := serve(*toolsets, *readOnly); err != nil {
+		fmt.Fprintln(os.Stderr, "github-mcp:", err)
+		os.Exit(1)
+	}
+}
+
+// serve runs the server on stdio until stdin ends. main exits after it returns, so that
+// the signal context's stop runs first.
+func serve(toolsets string, readOnly bool) error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -51,7 +60,7 @@ func main() {
 	meter := apicalls.New("github", func(line string) { fmt.Fprintln(os.Stderr, line) })
 	go meter.Run(ctx)
 	var sets []string
-	for _, s := range strings.Split(*toolsets, ",") {
+	for _, s := range strings.Split(toolsets, ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			sets = append(sets, s)
 		}
@@ -60,12 +69,11 @@ func main() {
 	// owner (#3858). Views and person-only tools keep the user token.
 	identity := githubmcp.NewIdentity(token, githubmcp.GitRepo())
 	upstream, issueReader, err := githubmcp.NewUpstreamWithIssueReader(ctx, githubmcp.UpstreamConfig{
-		Version: buildinfo.Version, Token: identity.Token, Toolsets: sets, ReadOnly: *readOnly, Logger: logger,
+		Version: buildinfo.Version, Token: identity.Token, Toolsets: sets, ReadOnly: readOnly, Logger: logger,
 		Bot: identity.Bot, Meter: meter,
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "github-mcp:", err)
-		os.Exit(1)
+		return err
 	}
 	// A host with only the bot (a Linux host that never signed the person in, #8238) has no
 	// user token: the views and the events then use the bot's installation token, as the
@@ -96,8 +104,5 @@ func main() {
 		os.Exit(0)
 	}()
 	fmt.Fprintf(os.Stderr, "github-mcp %s on stdio\n", buildinfo.String())
-	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "github-mcp:", err)
-		os.Exit(1)
-	}
+	return front.Serve(ctx, os.Stdin, os.Stdout)
 }

@@ -45,7 +45,7 @@ func TestFilesAreKeptToTheAgentsFolder(t *testing.T) {
 
 	var l wire.DirectoryListing
 	mustUnmarshal(t, c.call(t, 1, "files/list", map[string]any{"agentID": id, "folder": work}), &l)
-	var names []string
+	names := make([]string, 0, len(l.Entries))
 	for _, e := range l.Entries {
 		names = append(names, e.Name)
 	}

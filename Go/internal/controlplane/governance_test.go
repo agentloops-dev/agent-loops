@@ -81,7 +81,7 @@ func TestGovernanceReportIsBounded(t *testing.T) {
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, admin := p.client("Alex's Mac")
 	box := p.host("MACHINE-2").member.Host
-	items := []wire.CatalogItem{}
+	items := make([]wire.CatalogItem, 0, governanceItemsMost+20+1)
 	for n := range governanceItemsMost + 20 {
 		items = append(items, wire.CatalogItem{Kind: wire.CatalogKindSkills, Name: fmt.Sprintf("skill-%d", n), Version: new(strings.Repeat("v", 400))})
 	}

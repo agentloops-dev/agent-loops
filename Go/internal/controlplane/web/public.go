@@ -130,7 +130,7 @@ func (p *Public) proxyHeaders(uri string) [][2]string {
 // files), which refuses the proxy's files at the page's name.
 func (p *Public) Serve(w http.ResponseWriter, r *http.Request) bool {
 	path := pathOf(r.RequestURI, "/")
-	if p.viewsHost != "" && strings.ToLower(r.Host) == p.viewsHost {
+	if p.viewsHost != "" && strings.EqualFold(r.Host, p.viewsHost) {
 		return p.serveProxy(w, r, path)
 	}
 	file := path
@@ -146,7 +146,7 @@ func (p *Public) Serve(w http.ResponseWriter, r *http.Request) bool {
 		h.Set(kv[0], kv[1])
 	}
 	switch {
-	case strings.ToLower(r.Host) != p.host:
+	case !strings.EqualFold(r.Host, p.host):
 		// Only at its own name, so a name that only resolves here gets nothing (DNS rebinding).
 		w.WriteHeader(http.StatusMisdirectedRequest)
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:

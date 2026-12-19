@@ -31,7 +31,7 @@ func TestAMachineTakesASignedRecord(t *testing.T) {
 		}
 	}
 	two := signedRecord(t, phone, state, "setup", "m:h-1", 2, "b")
-	if _, err := d.checkRecord(two, false); err != nil || fileExists(path) {
+	if _, err := d.checkRecord(&two, false); err != nil || fileExists(path) {
 		t.Fatalf("a check notes nothing: %v", err)
 	}
 	signer, err := d.takeRecord(two, false)

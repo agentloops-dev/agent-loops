@@ -49,7 +49,7 @@ func sweepFake(t *testing.T, store *fakeStore, idle map[string]int) (*fake, time
 }
 
 func domains(s *fakeStore) []string {
-	out := []string{}
+	out := make([]string, 0, len(s.jar))
 	for _, c := range s.jar {
 		out = append(out, c.Domain)
 	}

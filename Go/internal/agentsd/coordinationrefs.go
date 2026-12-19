@@ -12,7 +12,7 @@ import (
 )
 
 // forgeWorkRefs uses the forge item and its address to establish the scope at start.
-func forgeWorkRefs(item wire.ForgeItem) []wire.SessionRefInput {
+func forgeWorkRefs(item *wire.ForgeItem) []wire.SessionRefInput {
 	ref, ok := lineage.RefOf(item.Node)
 	if !ok || (item.Node.Kind != lineage.KindIssue && item.Node.Kind != lineage.KindPR) {
 		return nil
@@ -51,9 +51,9 @@ func forgeWorkRefs(item wire.ForgeItem) []wire.SessionRefInput {
 	return []wire.SessionRefInput{input}
 }
 
-func (d *Daemon) eventWorkRefs(e wire.Event) []wire.SessionRefInput {
+func (d *Daemon) eventWorkRefs(e *wire.Event) []wire.SessionRefInput {
 	if !strings.HasPrefix(e.Name, "issue.") {
-		return d.eventPRRefs(e)
+		return d.eventPRRefs(*e)
 	}
 	if e.Name == "issue.closed" {
 		return nil
@@ -75,12 +75,12 @@ func (d *Daemon) eventWorkRefs(e wire.Event) []wire.SessionRefInput {
 	if !ok {
 		return nil
 	}
-	return forgeWorkRefs(wire.ForgeItem{Node: repo.issue(n), URL: &raw})
+	return forgeWorkRefs(&wire.ForgeItem{Node: repo.issue(n), URL: &raw})
 }
 
 // eventPRRefs uses the same verified PR coordinates as Lineage's event reader.
-func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
-	raw := eventPRURL(e)
+func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	raw := eventPRURL(&e)
 	if raw == "" {
 		return nil
 	}
@@ -88,16 +88,16 @@ func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
 	if !ok {
 		return nil
 	}
-	return forgeWorkRefs(wire.ForgeItem{Node: repo.pr(n), URL: &raw})
+	return forgeWorkRefs(&wire.ForgeItem{Node: repo.pr(n), URL: &raw})
 }
 
 // epicLeads uses Lineage's reverse lookup for candidates. A typed assignment is
 // current only while it is on the session record, even if an old edge still exists.
-func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent {
+func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	st := d.lineage()
 	nodes := []wire.LineageNode{st.Canon(epic.Node)}
-	for _, ref := range forgeWorkRefs(epic) {
-		node := st.Canon(refNode(ref))
+	for _, ref := range forgeWorkRefs(&epic) {
+		node := st.Canon(refNode(&ref))
 		if !slices.Contains(nodes, node) {
 			nodes = append(nodes, node)
 		}
@@ -115,7 +115,7 @@ func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent {
 				continue
 			}
 			a := d.Store.Agent(session)
-			if a == nil || !hasSessionLabel(a, leadLabel) || !archived && a.State == wire.AgentStateArchived {
+			if a == nil || !isLead(a) || !archived && a.State == wire.AgentStateArchived {
 				continue
 			}
 			assigned := d.hasWorkRef(a, node)
@@ -136,7 +136,8 @@ func workRefsLine(a *wire.Agent) string {
 		return ""
 	}
 	refs := make([]string, 0, len(a.WorksOn))
-	for _, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		key := ref.Ref.Key
 		refs = append(refs, key.Provider+" "+key.Instance+" "+key.ScopeKind+" "+key.ScopeID+" "+
 			key.ItemKind+" "+key.ItemID+" ("+string(ref.Owner)+")")
@@ -176,20 +177,21 @@ func workRefForgeNode(node wire.LineageNode) (wire.LineageNode, bool) {
 	return node, false
 }
 
-func forgeItemMatchesRef(item wire.ForgeItem, node wire.LineageNode) bool {
-	return slices.ContainsFunc(forgeWorkRefs(item), func(ref wire.SessionRefInput) bool { return refNode(ref) == node })
+func forgeItemMatchesRef(item *wire.ForgeItem, node wire.LineageNode) bool {
+	return slices.ContainsFunc(forgeWorkRefs(item), func(ref wire.SessionRefInput) bool { return refNode(&ref) == node })
 }
 
 func (d *Daemon) hasWorkRef(a *wire.Agent, node wire.LineageNode) bool {
 	st := d.lineage()
 	return slices.ContainsFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool {
-		return st.Canon(refNode(ref.Ref)) == node
+		return st.Canon(refNode(&ref.Ref)) == node
 	})
 }
 
 func personWorkRefs(a *wire.Agent) []wire.SessionRefInput {
 	var out []wire.SessionRefInput
-	for _, work := range a.WorksOn {
+	for i := range a.WorksOn {
+		work := &a.WorksOn[i]
 		if work.Owner == wire.SessionLabelOwnerPerson {
 			out = append(out, work.Ref)
 		}

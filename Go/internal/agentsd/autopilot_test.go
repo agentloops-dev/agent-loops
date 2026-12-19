@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,7 +143,7 @@ func TestAutopilotLeadPlan(t *testing.T) {
 func TestAutopilotLeadRequest(t *testing.T) {
 	t.Parallel()
 	r := autopilotLeadRequest("/x", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "o/r#7"}, Title: "Epic"}, "")
-	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || len(r.Labels) == 0 || r.Labels[len(r.Labels)-1] != "lead" {
+	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || deref(r.Persona) != leadPersona || !slices.Contains(r.Labels, "lead") {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -151,9 +152,9 @@ func TestAutopilotLeadRequest(t *testing.T) {
 func TestAutopilotHear(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{autopilotKick: make(chan struct{}, 1)}
-	d.autopilotHear(wire.Event{Name: "agent.started"})
-	d.autopilotHear(wire.Event{Name: "pr.merged"})
-	d.autopilotHear(wire.Event{Name: "agent.ended"})
+	d.autopilotHear(&wire.Event{Name: "agent.started"})
+	d.autopilotHear(&wire.Event{Name: "pr.merged"})
+	d.autopilotHear(&wire.Event{Name: "agent.ended"})
 	if len(d.autopilotKick) != 1 {
 		t.Fatal("one wake")
 	}
@@ -198,7 +199,7 @@ func TestMainRedSince(t *testing.T) {
 	if _, red := mainRedSince(green, "ci.yml"); red {
 		t.Fatal("latest is green")
 	}
-	runs := []citimings.Run{ciRun("a", 100, "success", 1), ciRun("b", 200, "failure", 1), ciRun("c", 300, "cancelled", 1), ciRun("d", 400, "timed_out", 1)}
+	runs := append(make([]citimings.Run, 0, 7), ciRun("a", 100, "success", 1), ciRun("b", 200, "failure", 1), ciRun("c", 300, "cancelled", 1), ciRun("d", 400, "timed_out", 1))
 	runs = append(runs, citimings.Run{Ref: "e", Attempt: 1, Workflow: "ci.yml", Made: 500, Conclusion: "success"}, // a PR run
 		citimings.Run{Ref: "f", Attempt: 1, Workflow: "other.yml", Default: true, Made: 600, Conclusion: "success"})
 	since, red := mainRedSince(runs, "ci.yml")
@@ -255,14 +256,14 @@ func TestAutopilotPauseResume(t *testing.T) {
 func TestAutopilotLaneRequest(t *testing.T) {
 	t.Parallel()
 	issue := wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:o/r#7"}, Title: "Fix it"}
-	r := autopilotLaneRequest("/x", issue, &wire.ForgeStart{Prompt: "Work on this."})
+	r := autopilotLaneRequest("/x", &issue, &wire.ForgeStart{Prompt: "Work on this."})
 	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Prompt != "Work on this." || r.Persona == nil || *r.Persona != "software-engineer" {
 		t.Fatalf("%+v", r)
 	}
 	if len(r.Labels) != 2 || r.Labels[0] != "#7" || r.Labels[1] != "lane" {
 		t.Fatalf("%q", r.Labels)
 	}
-	if r = autopilotLaneRequest("/x", issue, nil); r.Prompt != "#7: Fix it" {
+	if r = autopilotLaneRequest("/x", &issue, nil); r.Prompt != "#7: Fix it" {
 		t.Fatalf("%q", r.Prompt)
 	}
 }
@@ -352,7 +353,7 @@ func TestAutopilotStalledAndCapped(t *testing.T) {
 		"waiting on user": {mk(wire.AgentStateWaitingOnUser, nil, 6000), false},
 		"running":         {mk(wire.AgentStateRunning, nil, 6000), false},
 	} {
-		if got := autopilotStalled(c.a, at); got != c.want {
+		if got := autopilotStalled(&c.a, at); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}

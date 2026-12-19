@@ -1,7 +1,7 @@
 import { showsUnassignedCharge } from "../model/sessionCharge";
 // One session in the sidebar, as the Mac's AgentRow draws it (071 FR-018, #251): the status
 // mark (Coming back after a restart too), the title with who or what started it, the agent's own
-// last report, labels and the worktree, what it holds or waits for, what runs in the background,
+// last report and the worktree, what it holds or waits for, what runs in the background,
 // what it waits on, and whether an agent asks for it to be archived. Only Needs you is ever in
 // colour. In the sidebar it is the mark, the title, the time and one grey line (#587): the rest is
 // the folder page's and the chat's.
@@ -20,7 +20,6 @@ import { needsYouLine, queuedLine, rowStatus, type StatusShape } from "../model/
 import { Telling } from "./Telling";
 import { folderIsMissing, folderPath as missingFolderPath, missingFolderLabel } from "../model/missingFolder";
 import { lastActivity, shortAgo } from "../model/activity";
-import { FilterChip } from "./Labels";
 import { runningTool, runningToolLabel, sessionMark, type SessionMark } from "../model/sidebar";
 import { isMuted, muteMark, mutedHelp, mutedWords } from "../model/mute";
 import { priorityChip, priorityHelp } from "../model/sessionPriority";
@@ -234,7 +233,6 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
   const report = reportLine(agent);
   const reason = needsYouLine(agent, extras?.question, extras?.comingBack);
   const activity = lastActivity(agent);
-  const labels = agent.labels ?? [];
   return (
     <button class={`row session${chosen ? " chosen" : ""}`} aria-current={chosen} onClick={onPick}>
       {inSidebar ? <SidebarMark agent={markAgent ?? agent} comingBack={extras?.comingBack ?? false} />
@@ -279,13 +277,11 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
           : inSidebar && !folderIsMissing(agent) && <span class="subtitle placeholder" aria-hidden="true">{sessionRowPlaceholder}</span>}
         {/* Its folder gone (#119), as a folder's row says it. */}
         {folderIsMissing(agent) && <span class="subtitle missing-folder" title={missingFolderPath(agent)}>⚠ {missingFolderLabel}</span>}
-        {/* In the sidebar, that one line is all (#587): what it holds, waits on, runs or is
-            labelled with is the chat's to say. */}
+        {/* In the sidebar, that one line is all (#587): the chat shows what it holds, waits on or runs. */}
         {!inSidebar && <>
-          {(agent.worktree || labels.length > 0) && (
+          {agent.worktree && (
             <span class="chips">
-              {agent.worktree && <span class={`chip worktree${folderIsMissing(agent) ? " gone" : ""}`} title={worktreeHelp(agent.worktree, folderIsMissing(agent))}>⑂ {agent.worktree.name}</span>}
-              {labels.map((label) => <FilterChip key={label.value} label={label} />)}
+              <span class={`chip worktree${folderIsMissing(agent) ? " gone" : ""}`} title={worktreeHelp(agent.worktree, folderIsMissing(agent))}>⑂ {agent.worktree.name}</span>
             </span>
           )}
           {/* What it holds (036), so an idle agent still holding the screen can be seen. What it waits for is the wait line's. */}

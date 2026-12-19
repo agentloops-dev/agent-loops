@@ -38,7 +38,7 @@ func TestEntriesAreListedNewestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	all, more, err := l.List(ctx, NewQuery(wire.AuditQuery{}, 90, now, false), owner)
+	all, more, err := l.List(ctx, new(NewQuery(wire.AuditQuery{}, 90, now, false)), owner)
 	if err != nil || more || len(all) != 5 {
 		t.Fatalf("%v %v %+v", err, more, all)
 	}
@@ -46,25 +46,25 @@ func TestEntriesAreListedNewestFirst(t *testing.T) {
 		t.Fatalf("%+v", all[0])
 	}
 
-	page, more, _ := l.List(ctx, NewQuery(wire.AuditQuery{Limit: new(int64(2))}, 90, now, false), owner)
+	page, more, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{Limit: new(int64(2))}, 90, now, false)), owner)
 	if len(page) != 2 || !more || *page[1].Target != "D" {
 		t.Fatalf("%v %+v", more, page)
 	}
-	sams, _, _ := l.List(ctx, NewQuery(wire.AuditQuery{User: new("sam")}, 90, now, false), owner)
+	sams, _, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{User: new("sam")}, 90, now, false)), owner)
 	if len(sams) != 2 || sams[0].Actor.User != "sam" {
 		t.Fatalf("%+v", sams)
 	}
 	// Two days back is the last three entries; the days kept bound any since asked for.
-	recent, _, _ := l.List(ctx, NewQuery(wire.AuditQuery{Since: new(wire.DateOf(now.Add(-49 * time.Hour)))}, 90, now, false), owner)
+	recent, _, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{Since: new(wire.DateOf(now.Add(-49 * time.Hour)))}, 90, now, false)), owner)
 	if len(recent) != 3 {
 		t.Fatalf("%+v", recent)
 	}
-	kept, _, _ := l.List(ctx, NewQuery(wire.AuditQuery{Since: new(wire.DateOf(now.Add(-400 * 24 * time.Hour)))}, 2, now, false), owner)
+	kept, _, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{Since: new(wire.DateOf(now.Add(-400 * 24 * time.Hour)))}, 2, now, false)), owner)
 	if len(kept) != 3 {
 		t.Fatalf("%+v", kept)
 	}
 
-	oldest, _, _ := l.List(ctx, NewQuery(wire.AuditQuery{}, 90, now, true), owner)
+	oldest, _, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{}, 90, now, true)), owner)
 	lines := strings.Split(strings.TrimSpace(Lines(oldest)), "\n")
 	var first wire.AuditEntry
 	if len(lines) != 5 || json.Unmarshal([]byte(lines[0]), &first) != nil || *first.Target != "A" || first.Method != "agents/stop" {
@@ -147,18 +147,18 @@ func TestAMembersListReadsOnlyTheirOwnEntries(t *testing.T) {
 	}
 
 	s.gets, s.lists = 0, 0
-	sams, more, err := l.List(ctx, NewQuery(wire.AuditQuery{User: new("sam")}, 90, now, false), owner)
+	sams, more, err := l.List(ctx, new(NewQuery(wire.AuditQuery{User: new("sam")}, 90, now, false)), owner)
 	if err != nil || more || len(sams) != 9 || s.gets != 9 || s.lists > 91 {
 		t.Fatalf("%v %v %d entries, %d gets, %d lists", err, more, len(sams), s.gets, s.lists)
 	}
 	s.gets = 0
-	as, more, _ := l.List(ctx, NewQuery(wire.AuditQuery{User: new("a")}, 90, now, false), owner)
+	as, more, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{User: new("a")}, 90, now, false)), owner)
 	if !more || len(as) != defaultLimit || s.gets != defaultLimit+1 || as[0].Actor.User != "a" || !as[0].At.Time().After(as[1].At.Time()) {
 		t.Fatalf("%v %d entries, %d gets", more, len(as), s.gets)
 	}
 	// An admin's list of everyone still stops at its limit, newest first across people.
 	s.gets = 0
-	all, more, _ := l.List(ctx, NewQuery(wire.AuditQuery{}, 90, now, false), owner)
+	all, more, _ := l.List(ctx, new(NewQuery(wire.AuditQuery{}, 90, now, false)), owner)
 	if !more || len(all) != defaultLimit || s.gets != defaultLimit+1 || all[0].Actor.User != "a" || all[1].Actor.User != "b" {
 		t.Fatalf("%v %d entries, %d gets, %+v", more, len(all), s.gets, all[:3])
 	}

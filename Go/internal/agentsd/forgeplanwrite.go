@@ -46,7 +46,7 @@ func (d *Daemon) registerForgePlanWrites() {
 		return d.forgeAddChild(ctx, r)
 	})
 	On(d, wire.CallForgeBlockedBy, func(ctx context.Context, _ *Client, r wire.ForgeBlockedByRequest) (wire.ForgeDone, error) {
-		return d.forgeBlockedBy(ctx, r)
+		return d.forgeBlockedBy(ctx, &r)
 	})
 }
 
@@ -139,7 +139,7 @@ type forgeLinker interface {
 	Links(r, blocker forgeRef) bool
 }
 
-func (d *Daemon) forgeBlockedBy(ctx context.Context, r wire.ForgeBlockedByRequest) (wire.ForgeDone, error) {
+func (d *Daemon) forgeBlockedBy(ctx context.Context, r *wire.ForgeBlockedByRequest) (wire.ForgeDone, error) {
 	const method = "forge/blocked-by"
 	if len(r.Add)+len(r.Remove) == 0 {
 		return wire.ForgeDone{}, Invalid("%s: name an issue to add or take off", method)

@@ -61,7 +61,7 @@ type releaseFiles struct {
 	http *http.Client
 }
 
-func newReleaseFiles(cfg Config) *releaseFiles {
+func newReleaseFiles(cfg *Config) *releaseFiles {
 	version := cmp.Or(cfg.ReleaseVersion, cfg.Version)
 	if !releaseVersionPattern.MatchString(version) {
 		version = ""

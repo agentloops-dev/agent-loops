@@ -32,7 +32,7 @@ func TestEventWaitRaceTrace(t *testing.T) {
 	tr.pastDeadline()
 	d.waitDeadlinesPassed()
 	tr.record(d, "DeadlineWrite")
-	d.wakeWait(snap, snap.EventWait, e, "")
+	d.wakeWait(&snap, snap.EventWait, e, "")
 	tr.record(d, "MatchWrite")
 	turns := tr.deliver(d)
 	// #8156: one turn, the time-out; the match's write finds the wait ended.
@@ -101,7 +101,7 @@ func newEventWaitTrace(t *testing.T, scenario string) *eventWaitTrace {
 	testHooksOf(t).change(func(h *testHooks) {
 		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
 			<-tr.release
-			return attachObservedFakeRuntime(l, tr.observePrompt)
+			return attachObservedFakeRuntime(&l, tr.observePrompt)
 		}
 	})
 	prev := setNowFunc(time.Now)
@@ -182,8 +182,8 @@ func (tr *eventWaitTrace) record(d *Daemon, action string) {
 	}
 	logged := 0
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
-		if e.Name == "machine.woke" {
+	for i := range d.eventList {
+		if d.eventList[i].Name == "machine.woke" {
 			logged++
 		}
 	}

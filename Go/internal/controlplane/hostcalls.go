@@ -122,26 +122,26 @@ func (c *hostCalls) lane(method string) chan hostCall {
 
 // run answers a call, a part of a send off the lane when there is a place for it, so the
 // machine's next part, and its calls about other things, do not wait for its answer (#7120).
-func (c *hostCalls) run(call hostCall) {
+func (c *hostCalls) run(call hostCall) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	if !providers.IsPart(call.method, call.params) {
-		c.r.answerHost(c.host, c.gen, call)
+		c.r.answerHost(c.host, c.gen, &call)
 		return
 	}
 	select {
 	case c.parts <- struct{}{}:
 		go func() {
 			defer func() { <-c.parts }()
-			c.r.answerHost(c.host, c.gen, call)
+			c.r.answerHost(c.host, c.gen, &call)
 		}()
 	default:
-		c.r.answerHost(c.host, c.gen, call)
+		c.r.answerHost(c.host, c.gen, &call)
 	}
 }
 
 // take queues a call in its method's lane; false when that lane is full, the lanes hold too
 // many bytes, or the link ended. A coalesced call takes the place of an older one of its key
 // that still waits: that older call is the second answer, to be told it was replaced.
-func (c *hostCalls) take(call hostCall) (bool, *hostCall) {
+func (c *hostCalls) take(call hostCall) (bool, *hostCall) { //nolint:gocritic // hugeParam: it changes its own copy
 	select {
 	case <-c.done:
 		return false, nil
@@ -208,15 +208,9 @@ func (c *hostCalls) noteRefused(method string) {
 }
 
 // answerHost runs one call and answers it on the link it came on, not on a newer one.
-func (r *Router) answerHost(host string, gen int64, call hostCall) {
+func (r *Router) answerHost(host string, gen int64, call *hostCall) {
 	began := time.Now()
-	var result any
-	var err error
-	if call.method == wire.CallMachineMapReport.Name {
-		result, err = r.acceptMapReport(host, gen, call.params)
-	} else {
-		result, err = r.handler.HostSaid(host, call.method, call.params)
-	}
+	result, err := r.handler.HostSaid(host, call.method, call.params)
 	if took := time.Since(began); took > slowHostCall {
 		r.log(fmt.Sprintf("host %s: %s took %.1fs", host, call.method, took.Seconds()))
 	}

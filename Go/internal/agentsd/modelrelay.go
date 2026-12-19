@@ -328,7 +328,7 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 		relayError(w, http.StatusUnauthorized, "authentication_error", "Your organisation removed this way to the model.")
 		return
 	}
-	if !relayAllows(route, req.Method, rest) {
+	if !relayAllows(&route, req.Method, rest) {
 		relayError(w, http.StatusNotFound, "not_found_error", "The model relay sends on only requests for a model's answers.")
 		return
 	}
@@ -351,12 +351,12 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 		relayError(w, http.StatusForbidden, "permission_error", policyWords(err))
 		return
 	}
-	target, err := upstreamURL(route, rest, req.URL.Query())
+	target, err := upstreamURL(&route, rest, req.URL.Query())
 	if err != nil {
 		relayError(w, http.StatusBadGateway, "api_error", err.Error())
 		return
 	}
-	body, target.Path = rewriteModels(route, body, target.Path)
+	body, target.Path = rewriteModels(&route, body, target.Path)
 	body = askForUsage(target.Path, body)
 	out, err := http.NewRequestWithContext(req.Context(), req.Method, target.String(), bytes.NewReader(body))
 	if err != nil {
@@ -365,7 +365,7 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 	}
 	relayCopyRequestHeaders(out, req)
 	out.ContentLength = int64(len(body))
-	if err := d.addCredential(req.Context(), out, route, body); err != nil {
+	if err := d.addCredential(req.Context(), out, &route, body); err != nil {
 		var expired tokenFailure
 		if errors.As(err, &expired) {
 			d.markOut(key, wire.AllowanceStateOutReasonRuntimeFailed, nil, wire.AllowanceStateSourceExpiry, nil)
@@ -379,9 +379,7 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 	// The host is the route's own upstream (upstreamURL); only the path and query are the
 	// session's, as a relay sends them on. gosec's taint check sees the request in the helpers
 	// that #6195 split out of here as more ways in.
-	client := *relayUpstreamClient
-	client.Transport = mapCallTransport{base: client.Transport, record: d.recordMapCall}
-	resp, err := client.Do(out) //nolint:gosec // G704: see above
+	resp, err := relayUpstreamClient.Do(out) //nolint:gosec // G704: see above
 	if err != nil {
 		if req.Context().Err() == nil {
 			relayError(w, http.StatusBadGateway, "api_error", "The organisation's way to the model could not be reached.")
@@ -474,7 +472,7 @@ var (
 
 // relayAllows is whether a request is one the relay sends on: a model's path, with no
 // "." or ".." in it, and on Vertex in the route's own Google Cloud project.
-func relayAllows(r wire.DeliveredRoute, method, p string) bool {
+func relayAllows(r *wire.DeliveredRoute, method, p string) bool {
 	if path.Clean(p) != p {
 		return false
 	}
@@ -611,6 +609,8 @@ func kindName(k wire.OrgRouteKind) string {
 		return "Vertex AI"
 	case wire.OrgRouteKindAzure:
 		return "Azure"
+	case wire.OrgRouteKindKey, wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	return "model"
 }
@@ -661,7 +661,7 @@ var vertexPublishers = regexp.MustCompile(`^/(v1|v1beta1)/publishers/`)
 
 // upstreamURL is where a request goes: the route's address, or its provider's for the
 // route's settings, then the path after the route.
-func upstreamURL(r wire.DeliveredRoute, path string, query url.Values) (*url.URL, error) {
+func upstreamURL(r *wire.DeliveredRoute, path string, query url.Values) (*url.URL, error) {
 	st := wire.OrgRouteSettings{}
 	if r.Settings != nil {
 		st = *r.Settings
@@ -680,6 +680,8 @@ func upstreamURL(r wire.DeliveredRoute, path string, query url.Values) (*url.URL
 		base, path = upstreamVertex(st, base, path)
 	case wire.OrgRouteKindAzure:
 		base, query = upstreamAzure(r, st, base, query)
+	case wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	if base == "" {
 		return nil, errors.New("The organisation's route says no address for this request.")
@@ -728,7 +730,7 @@ func upstreamVertex(st wire.OrgRouteSettings, base, path string) (string, string
 
 // upstreamAzure gives Azure's address for the route's resource when the route has no
 // address, and adds the route's API version to the query when the query has none.
-func upstreamAzure(r wire.DeliveredRoute, st wire.OrgRouteSettings, base string, query url.Values) (string, url.Values) {
+func upstreamAzure(r *wire.DeliveredRoute, st wire.OrgRouteSettings, base string, query url.Values) (string, url.Values) {
 	if base == "" && deref(st.Resource) != "" {
 		base = "https://" + deref(st.Resource) + ".openai.azure.com/openai"
 		if r.Vendor != nil && *r.Vendor == wire.OrgRouteVendorAnthropic {
@@ -758,7 +760,7 @@ var (
 
 // rewriteModels puts the gateway's model ids for the runtime's (the route's model map):
 // in a Bedrock or Vertex path, and in the body's "model".
-func rewriteModels(r wire.DeliveredRoute, body []byte, path string) ([]byte, string) {
+func rewriteModels(r *wire.DeliveredRoute, body []byte, path string) ([]byte, string) {
 	if len(r.Models) == 0 {
 		return body, path
 	}
@@ -827,7 +829,7 @@ func (t tokenFailure) Error() string { return t.words }
 
 // addCredential puts in the route's credential for its kind (research R3), opened for this
 // request only. A cloud credential is made into a token here first (orgtokens.go).
-func (d *Daemon) addCredential(ctx context.Context, req *http.Request, r wire.DeliveredRoute, body []byte) error {
+func (d *Daemon) addCredential(ctx context.Context, req *http.Request, r *wire.DeliveredRoute, body []byte) error {
 	vendor := wire.OrgRouteVendor("")
 	if r.Vendor != nil {
 		vendor = *r.Vendor
@@ -862,8 +864,8 @@ func routeKeyMissing() error {
 
 // routeSecretText is the route's sealed field opened as text, or "" when it has none.
 // It clears the opened bytes.
-func (d *Daemon) routeSecretText(r wire.DeliveredRoute, field string) string {
-	v, ok := d.orgSecret(r, field)
+func (d *Daemon) routeSecretText(r *wire.DeliveredRoute, field string) string {
+	v, ok := d.orgSecret(*r, field)
 	if !ok {
 		return ""
 	}
@@ -873,9 +875,9 @@ func (d *Daemon) routeSecretText(r wire.DeliveredRoute, field string) string {
 }
 
 // routeCredentialToken is the route's token for its cloud credential, made here.
-func (d *Daemon) routeCredentialToken(ctx context.Context, r wire.DeliveredRoute) (string, error) {
+func (d *Daemon) routeCredentialToken(ctx context.Context, r *wire.DeliveredRoute) (string, error) {
 	values := d.routeValues(r)
-	value, err := d.routeToken(ctx, r, values)
+	value, err := d.routeToken(ctx, *r, values)
 	clear(values)
 	if err != nil {
 		return "", tokenFailure{fmt.Sprintf(orgExpiredWords, kindName(r.Kind)) + " (" + err.Error() + ")"}
@@ -885,7 +887,7 @@ func (d *Daemon) routeCredentialToken(ctx context.Context, r wire.DeliveredRoute
 
 // addBaseURLCredential puts in a base-URL route's key, when it has one: in the route's
 // header, or in the vendor's header.
-func (d *Daemon) addBaseURLCredential(req *http.Request, r wire.DeliveredRoute, vendor wire.OrgRouteVendor) {
+func (d *Daemon) addBaseURLCredential(req *http.Request, r *wire.DeliveredRoute, vendor wire.OrgRouteVendor) {
 	key := d.routeSecretText(r, "apiKey")
 	if key == "" {
 		return
@@ -903,7 +905,7 @@ func (d *Daemon) addBaseURLCredential(req *http.Request, r wire.DeliveredRoute, 
 
 // addBedrockCredential puts in a Bedrock route's API key, or signs the request with the
 // AWS session that its cloud credential makes.
-func (d *Daemon) addBedrockCredential(ctx context.Context, req *http.Request, r wire.DeliveredRoute, body []byte) error {
+func (d *Daemon) addBedrockCredential(ctx context.Context, req *http.Request, r *wire.DeliveredRoute, body []byte) error {
 	if key := d.routeSecretText(r, "apiKey"); key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 		return nil
@@ -929,7 +931,7 @@ func (d *Daemon) addBedrockCredential(ctx context.Context, req *http.Request, r 
 }
 
 // addAzureCredential puts in an Azure route's Entra token, or its API key.
-func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r wire.DeliveredRoute, vendor wire.OrgRouteVendor) error {
+func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r *wire.DeliveredRoute, vendor wire.OrgRouteVendor) error {
 	if _, ok := r.Sealed["entraClientSecret"]; ok {
 		value, err := d.routeCredentialToken(ctx, r)
 		if err != nil {
@@ -951,7 +953,7 @@ func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r wi
 }
 
 func setVendorKey(req *http.Request, vendor wire.OrgRouteVendor, key string) {
-	switch vendor {
+	switch vendor { //nolint:exhaustive // the default takes the other values
 	case wire.OrgRouteVendorAnthropic:
 		req.Header.Set("X-Api-Key", key)
 	default:

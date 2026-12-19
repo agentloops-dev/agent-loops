@@ -9,7 +9,7 @@ import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { go, route } from "../route";
 import { adminOf } from "../model/console";
-import { sectionKeys, sectionsShown, sectionTitle, type NavSection } from "../model/nav";
+import { railSectionKeys, sectionsShown, sectionTitle, type NavSection } from "../model/nav";
 import { folderKey, folderPath } from "../model/groups";
 import { canStop } from "../model/tree";
 import { repoOf, shortRef } from "../model/work";
@@ -40,7 +40,7 @@ function pressBare(key: string) {
 
 /** The words of a section's `g` key: `G then S`. */
 const goKey = (section: NavSection) => {
-  const letter = Object.keys(sectionKeys).find((k) => sectionKeys[k] === section);
+  const letter = Object.keys(railSectionKeys).find((k) => railSectionKeys[k] === section);
   return letter ? `G then ${letter.toUpperCase()}` : undefined;
 };
 

@@ -95,8 +95,12 @@ func noticeWords(n leaseNotice) string {
 	case n.Kind.EndedByPerson != nil:
 		return "You no longer hold " + n.DisplayName + ": the person ended your lease at " + clock(n.At) + "."
 	case n.Kind.Expired != nil:
+		until := wire.DateOf(n.At.Time().Add(leaseKeptWindow))
+		if n.KeptUntil != nil {
+			until = *n.KeptUntil
+		}
 		return "You no longer hold " + n.DisplayName + ": your lease ran out at " + clock(n.At) + ". Ask for it again by " +
-			clock(wire.DateOf(n.At.Time().Add(leaseKeptWindow))) + " to keep your place in its line."
+			clock(until) + " to keep your place in its line."
 	case n.Kind.EndingSoon != nil:
 		return "Your lease on " + n.DisplayName + " ends at " + clock(n.Kind.EndingSoon.ExpiresAt) +
 			". Extend it with lease_resource if you still need it."
@@ -514,7 +518,7 @@ func (d *Daemon) releaseResource(agent wire.UUID, args map[string]json.RawMessag
 
 // stateWords is "free.", "held by you until 14:05.", "2 of 3 held: by you until 14:05 and
 // “Fix login” until 14:20; 1 waiting."
-func (d *Daemon) stateWords(s wire.ResourceState, caller wire.UUID) string {
+func (d *Daemon) stateWords(s *wire.ResourceState, caller wire.UUID) string {
 	places := int64(1)
 	if s.Places != nil {
 		places = int64(*s.Places)
@@ -575,7 +579,8 @@ func (d *Daemon) listResources(agent wire.UUID, _ map[string]json.RawMessage) (s
 	}
 	states := d.leaseSnapshot().Resources
 	var declared []string
-	for _, s := range states {
+	for i := range states {
+		s := &states[i]
 		if s.Declared != nil {
 			declared = append(declared, "- "+string(s.Name)+" ("+placesWords(s.Declared.Holders)+"): "+s.Declared.Description+
 				" — "+d.stateWords(s, agent))
@@ -586,7 +591,8 @@ func (d *Daemon) listResources(agent wire.UUID, _ map[string]json.RawMessage) (s
 			declared...), "")
 	}
 	lines = append(lines, "On this Mac:")
-	for _, s := range states {
+	for i := range states {
+		s := &states[i]
 		if s.Declared != nil {
 			continue
 		}

@@ -130,7 +130,7 @@ func (p *seedPlane) ask(_ context.Context, _ string, params any) (json.RawMessag
 	if s.Upload != nil {
 		p.uploaded += len(s.Upload.Data)
 	}
-	return sendThereFolderStep(p.there, s, &p.steps)
+	return sendThereFolderStep(p.there, &s, &p.steps)
 }
 
 // send sends main, with its uncommitted changes, and is the steps and the bytes uploaded.

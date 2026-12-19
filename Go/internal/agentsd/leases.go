@@ -105,6 +105,8 @@ type leaseNotice struct {
 	DisplayName string            `json:"displayName"`
 	Kind        noticeKind        `json:"kind"`
 	At          wire.Date         `json:"at"`
+	// KeptUntil is when an expired lease's kept place ends; none is leaseKeptWindow after At.
+	KeptUntil *wire.Date `json:"keptUntil,omitempty"`
 }
 
 type noticeKind struct {
@@ -237,7 +239,8 @@ func toldWhenItEnds(l wire.Lease, at wire.Date) bool {
 }
 
 func (d *Daemon) leaveNotice(n leaseNotice, agent wire.UUID) {
-	list := append(d.book.Notices[string(agent)], n)
+	list := d.book.Notices[string(agent)]
+	list = append(list, n)
 	d.book.Notices[string(agent)] = list[max(0, len(list)-leaseNoticesMost):]
 }
 
@@ -313,10 +316,18 @@ func (d *Daemon) lapse(at time.Time) []leaseEvent {
 		var kept []wire.Lease
 		for _, l := range e.Leases {
 			if !l.ExpiresAt.Time().After(at) {
+				// It keeps its place for a while, as of when it ran out (#4041). One that came
+				// from the line and ran out before its holder had a turn keeps the place it had
+				// in the line, for the lease's length (#9745).
+				kept := keptPlace{Resource: name, AskedAt: l.ExpiresAt, Until: wire.DateOf(at.Add(leaseKeptWindow))}
+				if w := d.unused[l.Holder][name]; w != nil {
+					kept.AskedAt = w.AskedAt
+					kept.Until = wire.DateOf(at.Add(max(leaseKeptWindow, l.ExpiresAt.Time().Sub(l.GrantedAt.Time()))))
+				}
 				d.forgetUnused(l.Holder, name)
-				// It keeps its place for a while, as of when it ran out (#4041).
-				d.keepPlace(l.Holder, keptPlace{Resource: name, AskedAt: l.ExpiresAt, Until: wire.DateOf(at.Add(leaseKeptWindow))})
-				d.leaveNotice(leaseNotice{Resource: name, DisplayName: l.DisplayName, Kind: noticeKind{Expired: &struct{}{}}, At: wire.DateOf(at)}, l.Holder)
+				d.keepPlace(l.Holder, kept)
+				d.leaveNotice(leaseNotice{Resource: name, DisplayName: l.DisplayName, Kind: noticeKind{Expired: &struct{}{}},
+					At: wire.DateOf(at), KeptUntil: &kept.Until}, l.Holder)
 				events = append(events, leaseEvent{released: true, lease: l, ending: "expired"})
 				continue
 			}
@@ -408,9 +419,12 @@ func (d *Daemon) settle(events []leaseEvent) {
 	for _, e := range events {
 		l := e.lease
 		waited := e.granted && e.waiter != nil && d.waitsForGrant(l.Holder, l.Resource)
-		raised := d.raiseLeaseEvent(e)
+		raised := d.raiseLeaseEvent(&e)
 		if e.granted {
 			d.watchSimulator(l)
+		}
+		if waited {
+			d.usedInTurn(l, e.waiter)
 		}
 		switch {
 		case e.granted && e.waiter != nil && !waited && raised != nil:
@@ -445,16 +459,17 @@ func (d *Daemon) settle(events []leaseEvent) {
 	}
 }
 
-// heldNowWords is what a woken holder is told after the event: how long it is its.
+// heldNowWords is what a woken holder is told after the event: how long it is its. Its time
+// starts when the woken turn starts (#9745), not when the words were written.
 func heldNowWords(l wire.Lease) string {
-	return fmt.Sprintf("You hold %s until %s (%d minutes). Carry on with what you needed it for, and release it with "+
-		"release_resource when you are done.", l.DisplayName, clock(l.ExpiresAt), leaseMinutes(l.GrantedAt, l.ExpiresAt))
+	return fmt.Sprintf("You hold %s for %d minutes from the start of this turn. Carry on with what you needed it for, and release it with "+
+		"release_resource when you are done.", l.DisplayName, leaseMinutes(l.GrantedAt, l.ExpiresAt))
 }
 
 // wake starts an agent whose turn came while nothing waited for it, with the event as a
 // wait's wake says it. One that cannot be started passes the lease on.
-func (d *Daemon) wake(l wire.Lease, grant *waiter, e wire.Event) {
-	err := d.promptFromApp(l.Holder, wakeWords(e, 0)+"\n\n"+heldNowWords(l))
+func (d *Daemon) wake(l wire.Lease, grant *waiter, e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	err := d.promptFromApp(l.Holder, wakeWords(&e, 0)+"\n\n"+heldNowWords(l))
 	if err == nil {
 		return
 	}
@@ -477,8 +492,7 @@ func (d *Daemon) passOnFailedWake(l wire.Lease, grant *waiter, reason string) {
 	held := e.Leases[i]
 	d.forgetUnused(l.Holder, l.Resource)
 	e.Leases = append(e.Leases[:i], e.Leases[i+1:]...)
-	events := []leaseEvent{{released: true, lease: held, ending: "couldNotStart"}}
-	events = append(events, d.handOn(l.Resource, e)...)
+	events := append([]leaseEvent{{released: true, lease: held, ending: "couldNotStart"}}, d.handOn(l.Resource, e)...)
 	d.store(l.Resource, e)
 	d.leasesChanged()
 	d.leaseMu.Unlock()
@@ -611,7 +625,7 @@ func (d *Daemon) leaseSnapshotRowLocked(name wire.ResourceName, kind wire.Resour
 // leaseLineMembersLocked is e's line for the snapshot: each place, and whether its wait
 // for lease.granted is open. Call it with leaseMu held.
 func (d *Daemon) leaseLineMembersLocked(name wire.ResourceName, e *leaseEntry) []wire.LineMember {
-	var line []wire.LineMember
+	line := make([]wire.LineMember, 0, len(e.Line))
 	for _, w := range e.Line {
 		// Open: its wait for lease.granted is open, so the event starts it (#2361).
 		open := false
@@ -707,7 +721,7 @@ func (d *Daemon) registerLeases() {
 		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.removeWaiterByPersonLocked(r) })
 	})
 	On(d, wire.CallResourcesDeclare, func(ctx context.Context, c *Client, r wire.DeclareResourceRequest) (wire.LeaseSnapshot, error) {
-		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.declareResourceLocked(r) })
+		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.declareResourceLocked(&r) })
 	})
 	On(d, wire.CallResourcesRemove, func(ctx context.Context, c *Client, r wire.RemoveResourceRequest) (wire.LeaseSnapshot, error) {
 		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.removeDeclaredResourceLocked(r) })
@@ -837,7 +851,7 @@ func (d *Daemon) removeWaiterByPersonLocked(r wire.PersonRemoveRequest) ([]lease
 
 // declareResourceLocked is resources/declare: the person declares a resource, or changes
 // one. Call it with leaseMu held.
-func (d *Daemon) declareResourceLocked(r wire.DeclareResourceRequest) ([]leaseEvent, error) {
+func (d *Daemon) declareResourceLocked(r *wire.DeclareResourceRequest) ([]leaseEvent, error) {
 	res := r.Resource
 	res.DisplayName = strings.TrimSpace(res.DisplayName)
 	res.Description = strings.TrimSpace(res.Description)

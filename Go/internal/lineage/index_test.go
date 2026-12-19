@@ -135,7 +135,7 @@ func TestIndexRebuildFromLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(entries) != 1 || entries[0].Name() != "lineage.jsonl" {
-		var names []string
+		names := make([]string, 0, len(entries))
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
@@ -184,7 +184,8 @@ func TestReverseIsNotCutAtTheAnswerLimit(t *testing.T) {
 func TestSnapshotBounds(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lineage.jsonl")
 	f := openAt(t, path, t0)
-	labels := []string{"zzz", "aaa", "aaa", strings.Repeat("b", 80)}
+	labels := make([]string, 0, 4+SnapshotLabelsMost+1)
+	labels = append(labels, "zzz", "aaa", "aaa", strings.Repeat("b", 80))
 	for i := range SnapshotLabelsMost + 1 {
 		labels = append(labels, "m"+strconv.Itoa(i))
 	}

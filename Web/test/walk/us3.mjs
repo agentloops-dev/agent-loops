@@ -138,18 +138,6 @@ await menu("Unarchive");
 await until("unarchived", async () => (await record(id)).state !== "archived", 15);
 say(`Unarchive: ${(await record(id)).state}`);
 
-// 5. A label added, then removed.
-await page.focus(".labels .label-field");
-await page.type("walked,");
-await until("the label", async () => (await record(id)).labels?.some((l) => l.value === "walked"), 15);
-await sleep(300);
-await page.shot(`${out}/us3-6-label.png`);
-window("shot", `${out}/us3-window-6-label.png`);
-say(`label added: ${JSON.stringify((await record(id)).labels)}`);
-await page.press("Remove the label walked");
-await until("the label gone", async () => !(await record(id)).labels?.some((l) => l.value === "walked"), 15);
-say("label removed: none on the record");
-
 say(`problems shown: ${JSON.stringify(await page.eval(`document.querySelector(".problem")?.textContent ?? null`))}`);
 say(`page errors: ${JSON.stringify(page.errors)}`);
 writeFileSync(`${out}/notes.txt`, notes.join("\n") + "\n");

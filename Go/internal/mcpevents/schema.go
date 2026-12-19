@@ -249,7 +249,7 @@ type Event struct {
 }
 
 // JSON is the event in events/list's answer.
-func (e Event) JSON() map[string]any {
+func (e Event) JSON() map[string]any { //nolint:gocritic // hugeParam: Event keeps value receivers, as Declared must be one
 	return map[string]any{"name": e.Name, "title": e.Title, "description": e.Description, "delivery": []string{"poll"},
 		"inputSchema": e.Input.JSON(), "payloadSchema": e.Payload}
 }
@@ -258,7 +258,7 @@ func (e Event) JSON() map[string]any {
 type Declared interface{ Declared() Event }
 
 // Declared is e itself.
-func (e Event) Declared() Event { return e }
+func (e Event) Declared() Event { return e } //nolint:gocritic // hugeParam: a value receiver, so Event itself is a Declared
 
 // Named is the event of events named name.
 func Named[E Declared](events []E, name string) (E, bool) {

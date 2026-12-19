@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	verified "github.com/agentloops-dev/agent-loops/Go/internal/verified/sessionadmission"
 )
 
 const (
@@ -285,7 +285,7 @@ type Reserve struct {
 
 // Reserve places together. An admitted session can take a working place at the total limit.
 // The token belongs to one operation and must be reused after a lost response.
-func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, error) {
+func (l Ledger) Reserve(ctx context.Context, host string, req *Reserve) (Claim, error) {
 	var result Claim
 	var waiting error
 	if !records.IsUUID(req.Session) || !records.IsUUID(req.Token) || (!req.Total && !req.Working) || (req.Queue && !req.Total) ||
@@ -306,7 +306,7 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 		}
 		if receipt, ok := r.Receipts[req.Token]; ok {
 			var err error
-			result, err = receipt.replay(host, req, claim)
+			result, err = receipt.replay(host, req, &claim)
 			return false, err
 		}
 		if !req.Total && req.At.Before(claim.WorkingAt) {
@@ -323,7 +323,7 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 			}
 			return false, ErrMismatch
 		}
-		waiting = r.waitForPlaces(req, claim)
+		waiting = r.waitForPlaces(req, &claim)
 		if waiting != nil {
 			return r.keepOrRefuse(host, req, start, pending, waiting)
 		}
@@ -336,17 +336,19 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 	return result, waiting
 }
 
-func (receipt Receipt) replay(host string, req Reserve, claim Claim) (Claim, error) {
-	if receipt.Host != host || receipt.Session != req.Session {
+func (receipt Receipt) replay(host string, req *Reserve, claim *Claim) (Claim, error) {
+	switch verified.ReplayOutcome(receipt.Host, receipt.Session, receipt.Cancelled,
+		host, req.Session, req.Token, req.Total, req.Working, claim.Total, claim.Working) {
+	case verified.ReplayOK:
+		return *claim, nil
+	case verified.ReplayWrongOwner:
 		return Claim{}, ErrOwner
-	}
-	if receipt.Cancelled || req.Total && claim.Total != req.Token || req.Working && claim.Working != req.Token {
+	default:
 		return Claim{}, ErrStale
 	}
-	return claim, nil
 }
 
-func (req Reserve) checkPending(host string, start Start, pending bool, current time.Time) error {
+func (req *Reserve) checkPending(host string, start Start, pending bool, current time.Time) error {
 	if pending {
 		if start.Host != host || start.Request != req.Token || !start.At.Equal(req.At) {
 			return ErrOwner
@@ -360,7 +362,7 @@ func (req Reserve) checkPending(host string, start Start, pending bool, current 
 // waitForPlaces is why the places cannot be taken now. A person's start (Override) is
 // never refused. Any other start is refused at the total limit; nothing limits how many
 // sessions work at once (#8542).
-func (r *Record) waitForPlaces(req Reserve, claim Claim) error {
+func (r *Record) waitForPlaces(req *Reserve, claim *Claim) error {
 	switch {
 	case req.Override:
 		return nil
@@ -379,7 +381,7 @@ func (r *Record) waitForPlaces(req Reserve, claim Claim) error {
 
 // keepOrRefuse keeps a start that waits for a hold, or refuses it at the total: a refusal,
 // not a wait (#8542), so a pending start from before is dropped.
-func (r *Record) keepOrRefuse(host string, req Reserve, start Start, pending bool, wait error) (bool, error) {
+func (r *Record) keepOrRefuse(host string, req *Reserve, start Start, pending bool, wait error) (bool, error) {
 	if !errors.Is(wait, ErrTotal) {
 		return r.keepPendingStart(host, req, start, pending, wait)
 	}
@@ -390,7 +392,7 @@ func (r *Record) keepOrRefuse(host string, req Reserve, start Start, pending boo
 	return false, nil
 }
 
-func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending bool, wait error) (bool, error) {
+func (r *Record) keepPendingStart(host string, req *Reserve, start Start, pending bool, wait error) (bool, error) {
 	if !req.Queue || pending && start.Wait == wait.Error() {
 		return false, nil
 	}
@@ -401,7 +403,7 @@ func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending
 	return true, nil
 }
 
-func (r *Record) setClaim(host string, req Reserve, claim *Claim, current time.Time) (bool, error) {
+func (r *Record) setClaim(host string, req *Reserve, claim *Claim, current time.Time) (bool, error) {
 	r.pruneReceipts(current)
 	resume := !req.Total
 	if resume {
@@ -511,7 +513,7 @@ func (r *Record) pruneReceipts(at time.Time) {
 // a zero policy requests migration from existing settings.
 func (l Ledger) Configure(ctx context.Context, limits Limits) error {
 	if limits != (Limits{}) && !limits.Valid() {
-		return fmt.Errorf("invalid project session limits")
+		return errors.New("invalid project session limits")
 	}
 	return l.update(ctx, func(r *Record) (bool, error) {
 		if !r.Preparing {

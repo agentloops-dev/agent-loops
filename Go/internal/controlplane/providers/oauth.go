@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/provideroauth"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -28,7 +29,9 @@ const oauthLife = 10 * time.Minute
 
 type oauthStarted struct {
 	machine, person, preset, provider string
-	until                             time.Time
+	// deployment is a coder-api start's (#9829).
+	deployment string
+	until      time.Time
 }
 
 type oauthStarts struct {
@@ -36,7 +39,7 @@ type oauthStarts struct {
 	held map[string]oauthStarted
 }
 
-func (o *oauthStarts) put(state string, s oauthStarted) {
+func (o *oauthStarts) put(state string, s *oauthStarted) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.held == nil {
@@ -47,7 +50,7 @@ func (o *oauthStarts) put(state string, s oauthStarted) {
 			delete(o.held, k)
 		}
 	}
-	o.held[state] = s
+	o.held[state] = *s
 }
 
 func (o *oauthStarts) take(state string) (oauthStarted, bool) {
@@ -71,6 +74,9 @@ func coded(code, words string) *ProviderFailure { return &ProviderFailure{Words:
 // connection and gives the address to open.
 func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (wire.ProviderOAuthStarted, error) {
 	preset := string(request.Preset)
+	if preset == coderconnect.Preset {
+		return p.coderOAuthStart(request, caller)
+	}
 	flow := oauthFlows[preset]
 	if flow == nil {
 		return wire.ProviderOAuthStarted{}, invalid("%s can't be connected with a sign-in: give its token instead.", preset)
@@ -89,7 +95,7 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 	} else if err := p.room(); err != nil {
 		return wire.ProviderOAuthStarted{}, err
 	}
-	machine, err := p.carrier(ProviderAdd{Machine: request.Machine}, before, caller)
+	machine, err := p.carrier(&ProviderAdd{Machine: request.Machine}, before, caller)
 	if err != nil {
 		return wire.ProviderOAuthStarted{}, err
 	}
@@ -109,7 +115,7 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 	if json.Unmarshal(raw, &started) != nil || deref(started.URL) == "" || deref(started.State) == "" {
 		return wire.ProviderOAuthStarted{}, providerFailure("%s answered with something this control plane can’t read.", p.hostName(machine))
 	}
-	p.oauth.put(*started.State, oauthStarted{machine: machine, person: caller.Person, preset: preset, provider: provider,
+	p.oauth.put(*started.State, &oauthStarted{machine: machine, person: caller.Person, preset: preset, provider: provider,
 		until: time.Now().Add(oauthLife)})
 	return wire.ProviderOAuthStarted{URL: *started.URL, State: *started.State, Machine: wire.MachineRef(machine),
 		MachineName: optional(p.hostName(machine))}, nil
@@ -126,6 +132,9 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 	started, ok := p.oauth.take(state)
 	if !ok || started.person != caller.Person {
 		return ProviderSummary{}, coded(provideroauth.Expired, "That sign-in was started too long ago, or by someone else: start again.")
+	}
+	if started.preset == coderconnect.Preset {
+		return p.coderOAuthFinish(&started, request, caller)
 	}
 	flow := oauthFlows[started.preset]
 	request2 := ProviderAdd{Kind: KindCommands, Commands: jsonValue(map[string]any{"preset": started.preset})}
@@ -147,7 +156,7 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 			request2.Name = flow.Name
 		}
 	}
-	id, _, _, err := p.saving(request2, updating)
+	id, _, _, err := p.saving(&request2, updating)
 	if err != nil {
 		return ProviderSummary{}, err
 	}
@@ -168,13 +177,13 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 		names: connected.SecretNames, oauth: &OAuthConnection{Account: deref(connected.Account), Team: deref(connected.Team)}})
 	if err != nil && !updating {
 		// Its machine kept tokens for a provider that was not added: revoked and forgotten.
-		p.forget(ProviderRecord{ID: id, Machine: &started.machine})
+		p.forget(&ProviderRecord{ID: id, Machine: &started.machine})
 	}
 	return summary, err
 }
 
 // summaryOAuth is a summary's oauth: disconnected when its last list was refused.
-func summaryOAuth(r ProviderRecord, l listed) *wire.ProviderOAuth {
+func summaryOAuth(r *ProviderRecord, l *listed) *wire.ProviderOAuth {
 	if r.OAuth == nil {
 		return nil
 	}
@@ -195,7 +204,7 @@ func failureCode(err error) string {
 }
 
 // pastesToken says request gives an OAuth preset's token by hand.
-func pastesToken(request ProviderAdd) bool {
+func pastesToken(request *ProviderAdd) bool {
 	for _, f := range oauthFlows {
 		if request.Secrets[f.AccessSecret] != "" {
 			return true

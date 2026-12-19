@@ -116,7 +116,7 @@ func (f assessmentFiles) read(name string, v any) (bool, error) {
 }
 
 // scopeName is the name of a start's scope file, "" for none in this directory.
-func (s assessStart) scopeName() string {
+func (s *assessStart) scopeName() string {
 	name := filepath.Base(s.ScopePath)
 	if !strings.HasPrefix(name, "scope-") || !strings.HasSuffix(name, ".txt") {
 		return ""

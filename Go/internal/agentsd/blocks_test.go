@@ -207,7 +207,7 @@ func TestTimeReachedIsTheWaitOnATime(t *testing.T) {
 		t.Fatalf("%+v", status)
 	}
 	// An event of any name never wakes it.
-	if waitMatches(w, wire.Event{Name: "time.reached", Position: w.From + 1}) {
+	if waitMatches(w, &wire.Event{Name: "time.reached", Position: w.From + 1}) {
 		t.Fatal("time.reached matched an event")
 	}
 	past := wire.DateOf(time.Now().Add(-time.Second))

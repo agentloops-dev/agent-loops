@@ -34,7 +34,7 @@ func TestAnAddedAccount(t *testing.T) {
 	}
 	var p wire.AccountProfile
 	mustUnmarshal(t, c.call(t, 2, "runtimes/addAccount", map[string]any{"runtimeID": "claude", "name": " Work "}), &p)
-	folder := accountFolder(p)
+	folder := accountFolder(&p)
 	if p.Name != "Work" || p.SignedIn || !strings.HasPrefix(folder, filepath.Join(root, "runtimes", "accounts", "claude")) ||
 		p.SignInCommand == nil || !strings.HasPrefix(*p.SignInCommand, "CLAUDE_CONFIG_DIR=") {
 		t.Fatalf("%+v", p)
@@ -133,7 +133,7 @@ func TestRemovedAccountEndsItsRuntimesFirst(t *testing.T) {
 
 	var p wire.AccountProfile
 	mustUnmarshal(t, c.call(t, 1, "runtimes/addAccount", map[string]any{"runtimeID": "claude", "name": "Work"}), &p)
-	folder := accountFolder(p)
+	folder := accountFolder(&p)
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(), "accountID": p.ID,
 		"prompt": "wait for me", "startOptions": map[string]any{"values": map[string]any{}, "extraArguments": []string{}}}), &id)
@@ -196,7 +196,7 @@ func TestRemovedAccountOutlastsARuntimeWritingAsItEnds(t *testing.T) {
 
 	var p wire.AccountProfile
 	mustUnmarshal(t, c.call(t, 1, "runtimes/addAccount", map[string]any{"runtimeID": "claude", "name": "Work"}), &p)
-	folder := accountFolder(p)
+	folder := accountFolder(&p)
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(), "accountID": p.ID,
 		"prompt": "hello", "startOptions": map[string]any{"values": map[string]any{}, "extraArguments": []string{}}}), &id)
@@ -228,7 +228,7 @@ func TestRemovedAccountSaysItsFolderStayed(t *testing.T) {
 
 	var p wire.AccountProfile
 	mustUnmarshal(t, c.call(t, 1, "runtimes/addAccount", map[string]any{"runtimeID": "claude", "name": "Work"}), &p)
-	folder := accountFolder(p)
+	folder := accountFolder(&p)
 	parent := filepath.Dir(folder)
 	if err := os.Chmod(parent, 0o500); err != nil { //nolint:gosec // G302: unwritable on purpose, so RemoveAll fails
 		t.Fatal(err)

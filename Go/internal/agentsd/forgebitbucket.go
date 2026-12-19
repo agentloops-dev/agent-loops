@@ -198,7 +198,7 @@ func (b bitbucketForge) Sources(ctx context.Context, folders []string, _ bool) (
 
 // List is a call for each repository, as Bitbucket has no list across repositories. Bitbucket
 // has no boards, so a board's list has no Bitbucket items (#3938).
-func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(bitbucketScope)
 	if f.Board != nil || s.Empty() {
 		return forgePage{}, nil
@@ -238,13 +238,10 @@ func (b bitbucketForge) Item(ctx context.Context, r forgeRef, cursor string) (wi
 	}
 	if !p.PR {
 		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "blocker", "high": "critical", "": "major", "low": "minor", "lowest": "trivial"})
-		out.Start = bitbucketStart(out.Item, r.Number)
+		out.Start = bitbucketStart(&out.Item, r.Number)
 		out.Events = []wire.ForgeEvent{}
 		for _, e := range p.Events {
-			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-			if e.Label != "" {
-				ev.Label = &wire.ForgeLabel{Name: e.Label}
-			}
+			ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, "")
 			out.Events = append(out.Events, ev)
 		}
 		return out, nil
@@ -535,7 +532,7 @@ func bitbucketFailedRuns(ctx context.Context, bb forgeBitbucket, repo string, nu
 }
 
 // bitbucketStart is the new-agent form's prompt for a Bitbucket issue.
-func bitbucketStart(i wire.ForgeItem, n int) *wire.ForgeStart {
+func bitbucketStart(i *wire.ForgeItem, n int) *wire.ForgeStart {
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("#%d: %s\n\nWork on this Bitbucket issue: %s", n, i.Title, deref(i.URL)),
 		Labels: []string{"#" + strconv.Itoa(n)}, Worktree: optional(strconv.Itoa(n) + " " + i.Title)}
 }

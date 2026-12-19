@@ -166,7 +166,7 @@ func mcpFileEntryServer(entry *mcpEntry, e mcpFileServer) string {
 
 // mcpEnvVars is the env map as variables, sorted by name. It is never nil.
 func mcpEnvVars(m map[string]string) []sdk.EnvVariable {
-	env := []sdk.EnvVariable{}
+	env := make([]sdk.EnvVariable, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		env = append(env, sdk.EnvVariable{Name: k, Value: m[k]})
 	}
@@ -175,7 +175,7 @@ func mcpEnvVars(m map[string]string) []sdk.EnvVariable {
 
 // mcpHTTPHeaders is the headers map as headers, sorted by name. It is never nil.
 func mcpHTTPHeaders(m map[string]string) []sdk.HttpHeader {
-	headers := []sdk.HttpHeader{}
+	headers := make([]sdk.HttpHeader, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		headers = append(headers, sdk.HttpHeader{Name: k, Value: m[k]})
 	}
@@ -424,7 +424,7 @@ func (d *Daemon) personalMCP(secrets map[string]string, flagged func(string) boo
 	entries, problem := readMCPFile(filepath.Join(home, ".agents", "mcp.json"))
 	gate := d.personalGate()
 	for _, e := range entries {
-		if gate.waits(e) {
+		if gate.waits(&e) {
 			continue
 		}
 		s, gone, names := filledServerFlagged(e.server, secrets, flagged)
@@ -451,8 +451,8 @@ type sessionEntry struct {
 func (d *Daemon) sessionMCP(folder string) []sdk.McpServer {
 	entries := d.sessionEntries(folder, "")
 	out := make([]sdk.McpServer, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, e.server)
+	for i := range entries {
+		out = append(out, entries[i].server)
 	}
 	return out
 }
@@ -493,7 +493,7 @@ func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
 	}
 	// A server that needs a sign-in is left out; the others keep their place.
 	kept := out[:0]
-	for _, e := range out {
+	for _, e := range out { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		signed := d.withSignIns([]sdk.McpServer{e.server})
 		if len(signed) == 0 {
 			continue

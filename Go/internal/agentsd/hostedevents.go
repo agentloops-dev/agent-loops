@@ -11,7 +11,7 @@ import (
 // open, and are told what the copy says of its events.
 
 // hostedEventConnect is the way to s's hosted copy for its event subscriptions.
-func (d *Daemon) hostedEventConnect(s eventServer, heard func(string)) (mcpConn, error) {
+func (d *Daemon) hostedEventConnect(s eventServer, heard func(string)) (mcpConn, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	var folder *string
 	if s.scope != "~" {
 		folder = &s.scope

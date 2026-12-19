@@ -143,6 +143,17 @@ struct WelcomeView: View {
             pick = rail.pickAsked
             rail.pickAsked = nil
         }
+        // A machine's page asked for from elsewhere, such as Show Machine at the end of a
+        // Coder set-up in Settings (#7801): Machines, on that machine.
+        .onChange(of: model.machinePage) { _, host in
+            guard let host else { return }
+            if rail.section == .machines {
+                pick = .machine(host)
+            } else {
+                rail.pickAsked = .machine(host)
+                withAnimation(Paper.Motion.standard) { rail.section = .machines }
+            }
+        }
         // A section's key (⌘1–⌘4).
         .onChange(of: rail.sectionAsked) { _, asked in
             guard let asked else { return }
@@ -155,8 +166,8 @@ struct WelcomeView: View {
     @ViewBuilder
     private func page(_ pick: SidebarItem) -> some View {
         switch pick {
-        case .machine(let host): MachineDestination(host: host)
-        case .allMachines: MachinesOverview { self.pick = .machine($0) }
+        case .machine, .allMachines:
+            MachinesListPage { self.pick = .machine($0) }
         // A personal workflow from Welcome.
         case .workflow(let id, _): WorkflowPage(workflowID: id).paperGround()
         default: SectionPageDetail(pick: pick)

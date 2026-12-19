@@ -20,7 +20,7 @@ func TestWhatSSHLeavesRunningEndsWithTheCall(t *testing.T) {
 	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	out, err := sshCommand{executable: fake}.run(context.Background(), nil, "")
+	out, err := (&sshCommand{executable: fake}).run(context.Background(), nil, "")
 	if err != nil || out.status != 0 {
 		t.Fatalf("%+v %v", out, err)
 	}

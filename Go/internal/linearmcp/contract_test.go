@@ -32,7 +32,7 @@ func TestForgeContract(t *testing.T) {
 		if extra != nil {
 			extra(&a)
 		}
-		f.add(a)
+		f.add(&a)
 	}
 	forgecontract.Run(t, forgecontract.Server{
 		Name:    "linear",

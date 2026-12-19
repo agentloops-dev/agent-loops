@@ -53,7 +53,7 @@ func TestATeamsControlMachineIsNotApproved(t *testing.T) {
 	_, owner := p.client("Window")
 	p.invite(owner, "Sam", wire.UserRoleMember)
 	mid := "MACHINE-1"
-	ticket, err := p.s.joins.ask(context.Background(), wire.MachineJoinAsk{Name: "box", Platform: "Linux", PublicKey: mustPublic(t), MachineID: &mid}, "1.2.3.4")
+	ticket, err := p.s.joins.ask(context.Background(), &wire.MachineJoinAsk{Name: "box", Platform: "Linux", PublicKey: mustPublic(t), MachineID: &mid}, "1.2.3.4")
 	must(t, err)
 	if e := callError(t, owner, "", "machines/approveJoin", wire.JoinRequestDecide{Request: ticket.Request}); !strings.Contains(e, machine.BothRolesRefused) {
 		t.Fatal(e)

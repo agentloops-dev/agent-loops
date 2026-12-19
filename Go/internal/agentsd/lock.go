@@ -271,7 +271,7 @@ func (d *Daemon) toldLockJoin(params json.RawMessage) {
 	asked := false
 	defer func() {
 		if asked {
-			d.raiseJoinRequested(r)
+			d.raiseJoinRequested(&r)
 		}
 	}()
 	d.lockMu.Lock()

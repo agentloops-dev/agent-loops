@@ -89,7 +89,7 @@ func TestAServersEventTakesTheSubjectItSays(t *testing.T) {
 	id, subject, key := "pr.commented:alexec/agents:2457", "github:pr:alexec/agents#4702", "2457"
 	details := map[string]string{"server": "github", "event": "pr.commented", "subscription": "k", "mcp_event_id": id,
 		"time": "2026-11-11T17:02:11Z", "payload": `{"number":4702}`}
-	e := d.raiseEnveloped(wire.EventDraft{Name: "pr.commented", At: now(), Scope: folderScope(folder), Sentence: "x", Details: details},
+	e := d.raiseEnveloped(&wire.EventDraft{Name: "pr.commented", At: now(), Scope: folderScope(folder), Sentence: "x", Details: details},
 		nil, polledEnvelope(mcpPolled{EventID: &id, Subject: &subject, Key: &key}, "github"))
 	if envStr(e.ID) != subject+"@pr.commented/2457" || envStr(e.Provider) != "github" || envStr(e.Topic) != "alexec/agents" ||
 		envStr(e.Source) != "github:alexec/agents" || envStr(e.Time) != "2026-11-11T17:02:11Z" || string(e.Data) != `{"number":4702}` {
@@ -100,7 +100,7 @@ func TestAServersEventTakesTheSubjectItSays(t *testing.T) {
 	bad := "not a ref"
 	id2 := "evt-9"
 	details2 := map[string]string{"server": "ci", "event": "build.done", "subscription": "k", "mcp_event_id": id2, "payload": "null"}
-	f := d.raiseEnveloped(wire.EventDraft{Name: "build.done", At: now(), Scope: folderScope(folder), Sentence: "y", Details: details2},
+	f := d.raiseEnveloped(&wire.EventDraft{Name: "build.done", At: now(), Scope: folderScope(folder), Sentence: "y", Details: details2},
 		nil, polledEnvelope(mcpPolled{EventID: &id2, Subject: &bad}, "ci"))
 	if envStr(f.ID) != "server:ci@build.done/evt-9" || envStr(f.Provider) != "server:ci" || f.Subject != nil || envStr(f.Topic) != "" {
 		t.Fatalf("%+v", f)

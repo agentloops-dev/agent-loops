@@ -36,7 +36,7 @@ func newChain(t *testing.T, root *ecdsa.PrivateKey) *chain {
 	return c
 }
 
-func (c *chain) add(signer *ecdsa.PrivateKey, b wire.LockBody) wire.LockEntry {
+func (c *chain) add(signer *ecdsa.PrivateKey, b wire.LockBody) wire.LockEntry { //nolint:gocritic // hugeParam: it fills the defaults on its own copy
 	c.t.Helper()
 	if b.Person == "" {
 		b.Person = c.person

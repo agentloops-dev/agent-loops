@@ -27,7 +27,7 @@ type fakeStripe struct {
 	fail      bool
 }
 
-func (f *fakeStripe) Checkout(_ context.Context, c billing.Checkout) (string, error) {
+func (f *fakeStripe) Checkout(_ context.Context, c billing.Checkout) (string, error) { //nolint:gocritic // billing.Stripe's method; internal/hosted/billing has its own task (#9419)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
@@ -51,7 +51,7 @@ func startBilling(t *testing.T, st store.Store, f *fakeStripe) (*Service, *brows
 		StripeWebhookSecret: webhookSecret})
 	b := newBrowser()
 	b.signIn("good")
-	acc, err := s.accounts.bySignIn(context.Background(), gitHubSignIn(42, ""))
+	acc, err := s.accounts.bySignIn(context.Background(), new(gitHubSignIn(42, "")))
 	if err != nil || acc == nil {
 		t.Fatal("no account", err)
 	}
@@ -91,7 +91,7 @@ func planOf(t *testing.T, s *Service, id string) *Account {
 func TestNoStripeKeyIsNoBilling(t *testing.T) {
 	s, b := start(t, store.NewMemory())
 	b.signIn("good")
-	acc, _ := s.accounts.bySignIn(context.Background(), gitHubSignIn(42, ""))
+	acc, _ := s.accounts.bySignIn(context.Background(), new(gitHubSignIn(42, "")))
 	_, page := b.get("https://" + domain + "/account")
 	if !strings.Contains(page, "Free Plan") || strings.Contains(page, "Upgrade") || strings.Contains(page, "Manage Billing") {
 		t.Fatal(page)

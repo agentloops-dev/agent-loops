@@ -18,7 +18,7 @@ type viewPolicy struct {
 }
 
 // policyFor is AppViewPolicy(csp:). csp is the decoded JSON, or nil for the strict default.
-func policyFor(csp any) viewPolicy {
+func policyFor(csp any) *viewPolicy {
 	fields, _ := csp.(map[string]any)
 	origins := func(key string) []string {
 		var kept []string
@@ -42,7 +42,7 @@ func policyFor(csp any) viewPolicy {
 		}
 		return kept
 	}
-	return viewPolicy{
+	return &viewPolicy{
 		connect:  origins("connectDomains"),
 		resource: origins("resourceDomains"),
 		frame:    origins("frameDomains"),
@@ -118,7 +118,7 @@ func labelOK(label string) bool {
 }
 
 // header is AppViewPolicy.header: the Content-Security-Policy value.
-func (p viewPolicy) header() string {
+func (p *viewPolicy) header() string {
 	list := func(base, extra []string, none bool) string {
 		all := append(append([]string{}, base...), extra...)
 		if len(all) == 0 {

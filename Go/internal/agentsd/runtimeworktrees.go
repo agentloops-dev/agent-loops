@@ -24,7 +24,7 @@ import (
 
 // sweepRuntimeWorktreesSoon sweeps the runtime-made worktrees of a's repository off the
 // caller, one sweep at a time.
-func (d *Daemon) sweepRuntimeWorktreesSoon(a wire.Agent) {
+func (d *Daemon) sweepRuntimeWorktreesSoon(a wire.Agent) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folder := folderPath(&a)
 	if folder == "" {
 		return
@@ -85,7 +85,9 @@ func (d *Daemon) sweepRuntimeWorktrees(folder string) []string {
 func (d *Daemon) runtimeWorktreeInUse(root, runtimes string, list []worktreeEntry) string {
 	rel, _ := filepath.Rel(runtimes, root)
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if a.State == wire.AgentStateArchived {
 			continue
 		}

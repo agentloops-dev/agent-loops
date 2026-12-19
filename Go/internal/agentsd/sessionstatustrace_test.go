@@ -1,6 +1,8 @@
 package agentsd
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +76,95 @@ func TestSessionStatusRestartTrace(t *testing.T) {
 	tr.record(restarted, id, "Restart")
 }
 
+// TestSessionStatusLateCycleTrace (#9091, #9308): the runtime begins a cycle of its own as it
+// writes the prompt's answer (#4323), the same as TestACycleBegunAsThePromptEndsIsATurnOfItsOwn.
+// The hold on promptAnswered keeps the prompt's turn until the cycle is noted late; once the
+// run loop lets the runtime go, the cycle is a turn of the runtime's own, and its result
+// ends it.
+func TestSessionStatusLateCycleTrace(t *testing.T) {
+	tr := newSessionTrace(t, "late")
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	release := filepath.Join(t.TempDir(), "release")
+	held := make(chan struct{})
+	hold := func(l *live) {
+		if l.d != d {
+			return
+		}
+		waitFor(t, "the cycle noted late", func() bool {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return l.late
+		})
+		tr.record(d, l.id, "Late")
+		close(held)
+	}
+	promptAnswered.Store(&hold)
+	t.Cleanup(func() { promptAnswered.Store(nil) })
+	id := startAgent(t, c, 1, t.TempDir(), "Run the build in the background, then wait for "+release)
+	// The turn has begun and waits for its runtime (newSessionTrace holds the attach).
+	waitFor(t, "the turn begun", func() bool {
+		_, owner, _ := turnOwner(d, id)
+		return owner == "prompt"
+	})
+	tr.record(d, id, "Start")
+	tr.letRun()
+	<-held
+	waitFor(t, "the runtime's own turn", func() bool {
+		_, owner, _ := turnOwner(d, id)
+		return owner == "runtime" && d.Store.Agent(id).State == wire.AgentStateRunning
+	})
+	tr.record(d, id, "CycleBegins")
+	must(t, os.WriteFile(release, nil, 0o600))
+	waitFor(t, "the runtime's own turn's end", func() bool {
+		_, owner, _ := turnOwner(d, id)
+		return owner == "none" && d.Store.Agent(id).State == wire.AgentStateFinished
+	})
+	tr.record(d, id, "CycleEnds")
+}
+
+// TestSessionStatusArchiveRaceTrace (#8388, #9308): the session is archived after its next
+// turn took the prompt, before the turn goes running (the turnGoesRunning hook), the same as
+// TestATurnBegunBeforeAnArchiveKeepsItArchived. The turn ends as a stop and the session
+// stays archived.
+func TestSessionStatusArchiveRaceTrace(t *testing.T) {
+	tr := newSessionTrace(t, "archive")
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	id := startAgent(t, c, 1, t.TempDir(), "hello")
+	tr.letRun()
+	waitFor(t, "finished", func() bool {
+		a := d.Store.Agent(id)
+		_, owner, _ := turnOwner(d, id)
+		return a.State == wire.AgentStateFinished && len(a.QueuedPrompts) == 0 && owner == "none"
+	})
+	tr.record(d, id, "Finish")
+	var once sync.Once
+	d.turnGoesRunning = func(turn wire.UUID) {
+		if turn != id {
+			return
+		}
+		once.Do(func() {
+			tr.record(d, id, "Prompt")
+			if err := d.archive(id); err != nil {
+				t.Error(err)
+			}
+			tr.record(d, id, "ArchiveInHook")
+		})
+	}
+	l := d.live(id)
+	c.call(t, 2, "agents/prompt", map[string]any{"agentID": id, "prompt": "again"})
+	waitFor(t, "the turn over", func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.turnSeq == 2 && !l.inTurn && !l.running
+	})
+	tr.record(d, id, "TurnOver")
+	if a := d.Store.Agent(id); a.State != wire.AgentStateArchived {
+		t.Fatalf("%s after a turn begun before the archive", a.State)
+	}
+}
+
 type sessionTrace struct {
 	t        *testing.T
 	scenario string
@@ -88,7 +179,7 @@ func newSessionTrace(t *testing.T, scenario string) *sessionTrace {
 	testHooksOf(t).change(func(h *testHooks) {
 		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
 			<-tr.release
-			return attachObservedFakeRuntime(l, nil)
+			return attachObservedFakeRuntime(&l, nil)
 		}
 	})
 	return tr
@@ -117,10 +208,34 @@ func (tr *sessionTrace) record(d *Daemon, id wire.UUID, action string) {
 	ended := endedAs(a.EndedReason)
 	asked := a.OutcomeAsked != nil && *a.OutcomeAsked
 	group := Group(a)
-	tr.t.Logf("%s %s agent=%s state=%s report=%s asked=%v wait=%s ended=%s allow=%v group=%s", tr.scenario, action, id,
-		a.State, report, asked, wait, ended, a.ContinueWhenBack != nil, group)
+	turn, owner, late := turnOwner(d, id)
+	tr.t.Logf("%s %s agent=%s state=%s report=%s asked=%v wait=%s ended=%s allow=%v group=%s turn=%d owner=%s late=%v", tr.scenario,
+		action, id, a.State, report, asked, wait, ended, a.ContinueWhenBack != nil, group, turn, owner, late)
 	tr.t.Log("TLC row " + tr.scenario + " [action |-> " + strconv.Quote(action) + ", state |-> " + strconv.Quote(string(a.State)) +
 		", report |-> " + strconv.Quote(report) + ", asked |-> " + strings.ToUpper(strconv.FormatBool(asked)) +
 		", wait |-> " + strconv.Quote(wait) + ", ended |-> " + strconv.Quote(ended) +
-		", allow |-> " + strings.ToUpper(strconv.FormatBool(a.ContinueWhenBack != nil)) + ", group |-> " + strconv.Quote(group) + "]")
+		", allow |-> " + strings.ToUpper(strconv.FormatBool(a.ContinueWhenBack != nil)) + ", group |-> " + strconv.Quote(group) +
+		", turn |-> " + strconv.Itoa(turn) + ", owner |-> " + strconv.Quote(owner) +
+		", late |-> " + strings.ToUpper(strconv.FormatBool(late)) + "]")
+}
+
+// turnOwner is who has the session's turn (#9308): its turnSeq, "prompt" for a turn the run
+// loop sent, "runtime" for a cycle the runtime began itself (#4323), "none" between turns;
+// and whether work the runtime began is noted late (#4568). A daemon with no live state for
+// the session has had no turn.
+func turnOwner(d *Daemon, id wire.UUID) (int, string, bool) {
+	l := d.existingLive(id)
+	if l == nil {
+		return 0, "none", false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	owner := "none"
+	switch {
+	case l.inTurn && l.unprompted:
+		owner = "runtime"
+	case l.inTurn:
+		owner = "prompt"
+	}
+	return l.turnSeq, owner, l.late
 }

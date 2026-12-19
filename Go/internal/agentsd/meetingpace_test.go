@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,9 +18,9 @@ import (
 func TestMeetingPaceLaneKeepsUnderTheLimits(t *testing.T) {
 	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	lane := meetingPaceLane{gap: time.Second, perHour: 90}
-	var times []time.Time
+	times := make([]time.Time, 0, 100)
 	for i := range 100 {
-		id := wire.UUID(fmt.Sprint(i))
+		id := wire.UUID(strconv.Itoa(i))
 		at := lane.slot(id, start)
 		if again := lane.slot(id, start.Add(time.Millisecond)); i > 0 && !again.Equal(at) {
 			t.Fatalf("item %d planned at %v, then %v", i, at, again)
@@ -82,7 +83,7 @@ func (f *meetingForge) CreateIssue(_ context.Context, repo, _, body string, _ []
 	return n, fmt.Sprintf("https://github.com/%s/issues/%d", repo, n), nil
 }
 
-func (f *meetingForge) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, _ string, _ int) (githubmcp.SearchPage, error) {
+func (f *meetingForge) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, _ string, _ int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	marker, _, _ := strings.Cut(sf.Query, " ")
@@ -177,7 +178,7 @@ func endedMeetingWithActions(t *testing.T, d *Daemon, c *conn, clock *testClock,
 	}})
 	c.call(t, 4, "meetings/setState", map[string]any{"meetingID": meeting.ID, "state": "ended"})
 	c.drain() // the test reads the records, not the notifications
-	var items []wire.MeetingActionItem
+	items := make([]wire.MeetingActionItem, 0, n)
 	for i := range n {
 		item, err := d.meetings().SetActionItem(meeting.ID, wire.MeetingActionItem{
 			ID: store.NewUUID(), Text: fmt.Sprintf("Action %d", i), Quote: "Quote", SegmentSeqs: []int64{1},
@@ -209,10 +210,11 @@ func mostInAMinute(times []time.Time) int {
 func checkMeetingFiled(t *testing.T, items []wire.MeetingActionItem, withdrawn wire.UUID) {
 	t.Helper()
 	numbers := map[int64]bool{}
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if item.ID == withdrawn {
 			if item.State != wire.MeetingActionItemStateDismissed || item.Issue != nil {
-				t.Fatalf("withdrawn item: %+v", item)
+				t.Fatalf("withdrawn item: %+v", *item)
 			}
 			continue
 		}

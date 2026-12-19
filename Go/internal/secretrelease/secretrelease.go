@@ -144,7 +144,7 @@ type Approval struct {
 
 // SignApproval is a client's signature of its answer, to the machine host: for the tests, and
 // for a client that signs in Go.
-func SignApproval(key *ecdsa.PrivateKey, host string, a Approval, at time.Time) (wire.LockDelivery, error) {
+func SignApproval(key *ecdsa.PrivateKey, host string, a Approval, at time.Time) (wire.LockDelivery, error) { //nolint:gocritic // hugeParam: one copy per approval, next to an ECDSA signature; callers outside this package pass a value
 	params, err := json.Marshal(a)
 	if err != nil {
 		return wire.LockDelivery{}, err
@@ -160,7 +160,7 @@ func SignApproval(key *ecdsa.PrivateKey, host string, a Approval, at time.Time) 
 // signed to that machine by a client of the lock, at most ApprovalLifetime old. It says
 // what was approved; the caller checks that it is the use it asks for, and that it has not
 // taken the same signature before (machinelock.SignedID).
-func CheckApproval(state *machinelock.State, host string, d wire.LockDelivery, now time.Time) (Approval, error) {
+func CheckApproval(state *machinelock.State, host string, d wire.LockDelivery, now time.Time) (Approval, error) { //nolint:gocritic // hugeParam: one copy per approval, next to an ECDSA check; agentsd and the control plane pass a value
 	var a Approval
 	if d.Method != ApproveMethod {
 		return a, ErrNotApproval

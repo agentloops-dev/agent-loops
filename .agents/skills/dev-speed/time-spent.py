@@ -436,6 +436,7 @@ def main() -> int:
     whole: dict[str, list[tuple[float, bool]]] = defaultdict(list)
     all_waits = []
     by_cat: dict[str, list[float]] = defaultdict(list)
+    category_totals: dict[str, float] = defaultdict(float)
     failed: dict[str, int] = defaultdict(int)
     by_wake: dict[str, list[float]] = defaultdict(list)
     slowest = []
@@ -456,6 +457,7 @@ def main() -> int:
             whole[w["woken_by"]].append((w["s"], w["in_call"]))
             all_waits.append((w, s["title"][:50]))
         seen: dict[str, list[float]] = defaultdict(list)
+        category_spans: dict[str, list[tuple[datetime, datetime]]] = defaultdict(list)
         for c in s["calls"]:
             if is_wait(c):
                 continue
@@ -465,11 +467,15 @@ def main() -> int:
                 continue
             cat = category(c["title"], c["kind"], c.get("input"))
             by_cat[cat].append(dur)
+            category_spans[cat].extend(spans_dur)
             if c["status"] == "failed":
                 failed[cat] += 1
             slowest.append((dur, cat, command_of(c["title"])[:100], s["title"][:50]))
             if not c["title"].startswith("mcp__") and c["kind"] == "execute":
                 seen[repeat_key(c["title"])].append(dur)
+        # Count concurrent calls in the same category once within each session.
+        for cat, spans in category_spans.items():
+            category_totals[cat] += union_seconds(spans)
         for cmd, durs in seen.items():
             if len(durs) >= 3 and sum(durs) >= 60:
                 repeats.append((sum(durs), len(durs), cmd, s["title"][:50]))
@@ -482,7 +488,7 @@ def main() -> int:
     wait_s = [w["s"] for w, _ in all_waits]
     answered = sum(1 for w, _ in all_waits if w["in_call"])
     lost = lost_waits(all_waits, folder) if args.forge else None
-    cats = sorted(by_cat.items(), key=lambda kv: -sum(kv[1]))
+    cats = sorted(by_cat.items(), key=lambda kv: -category_totals[kv[0]])
     wakes = sorted(by_wake.items(), key=lambda kv: -sum(kv[1]))
     slowest.sort(reverse=True)
     repeats.sort(reverse=True)
@@ -497,7 +503,7 @@ def main() -> int:
                        "median_s": statistics.median([d for d, _ in v]), "p90_s": pct([d for d, _ in v], 0.9),
                        "answered_in_call": sum(1 for _, i in v if i)} for k, v in wait_rows],
             "lost_waits": lost,
-            "categories": [{"category": k, "count": len(v), "total_s": sum(v),
+            "categories": [{"category": k, "count": len(v), "total_s": category_totals[k],
                             "median_s": statistics.median(v), "p90_s": pct(v, 0.9),
                             "failed": failed.get(k, 0)} for k, v in cats],
             "between_turns": [{"woken_by": k, "count": len(v), "total_s": sum(v),
@@ -528,7 +534,8 @@ def main() -> int:
     print("| Category | Calls | Total | Share of running | Median | p90 | Failed |")
     print("|---|---:|---:|---:|---:|---:|---:|")
     for k, v in cats[: args.top * 2]:
-        print(f"| {k} | {len(v)} | {fmt(sum(v))} | {sum(v) / max(run_total, 1):.1%} | "
+        total = category_totals[k]
+        print(f"| {k} | {len(v)} | {fmt(total)} | {total / max(run_total, 1):.1%} | "
               f"{fmt(statistics.median(v))} | {fmt(pct(v, 0.9))} | {failed.get(k, 0)} |")
 
     print("\n## Waits, call to wake\n")

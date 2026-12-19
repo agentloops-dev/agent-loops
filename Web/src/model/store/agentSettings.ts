@@ -7,13 +7,13 @@ import { log } from "../../log";
 import { folderKey } from "../groups";
 import type { WhenDone } from "../workflowSettings";
 import { type AgentWrite } from "../pendingWrites";
-import { labelsUndo, mutedUndo, renamedUndo } from "../changeUndo";
+import { mutedUndo, renamedUndo } from "../changeUndo";
 import type { Store } from "../store";
 import { type SandboxWillNotStart, isSandboxRefusal } from "./shared";
 
 export const agentSettingsMethods = {
   /**
-   * One setting, its label list, its cooldown, the computers it runs on or what a run may do
+   * One setting, its cooldown, the computers it runs on or what a run may do
    * when done, or the priority of the sessions it starts (#162, #317, #433, #8048), written
    * to the file through the daemon as the window's page writes it. `change` is applied to what
    * the file says when the call is sent, after any earlier change to the same workflow has been
@@ -22,7 +22,7 @@ export const agentSettingsMethods = {
    * the controls, or null.
    */
   setWorkflowSettings(this: Store, host: string, summary: WorkflowSummary,
-                      change: { settings?: (s: WorkflowSettings) => WorkflowSettings; cooldown?: string; hours?: WorkflowHours; labels?: (labels: string[]) => string[]; runsOn?: string[]; whenDone?: WhenDone; continueWhenBack?: boolean; priority?: string }): Promise<string | null> {
+                      change: { settings?: (s: WorkflowSettings) => WorkflowSettings; cooldown?: string; hours?: WorkflowHours; runsOn?: string[]; whenDone?: WhenDone; continueWhenBack?: boolean; priority?: string }): Promise<string | null> {
     const { folder, workflowID } = summary.workflow;
     const key = `${host}|${folderKey(folder)}|${workflowID}`;
     const send = async (): Promise<string | null> => {
@@ -34,7 +34,6 @@ export const agentSettingsMethods = {
           folder, workflowID, settings,
           ...(change.cooldown !== undefined ? { cooldown: change.cooldown } : {}),
           ...(change.hours !== undefined ? { hours: change.hours } : {}),
-          ...(change.labels !== undefined ? { labels: change.labels(current.labels) } : {}),
           ...(change.runsOn !== undefined ? { runsOn: change.runsOn } : {}),
           ...(change.whenDone !== undefined ? { whenDone: change.whenDone } : {}),
           ...(change.continueWhenBack !== undefined ? { continueWhenBack: change.continueWhenBack } : {}),
@@ -112,20 +111,6 @@ export const agentSettingsMethods = {
     const mine = { ...this.pendingOptions.value[agentID] };
     if (JSON.stringify(mine[optionID]) === JSON.stringify(value)) delete mine[optionID];
     this.pendingOptions.value = { ...this.pendingOptions.value, [agentID]: mine };
-  },
-  async setLabels(this: Store, host: string, agentID: string, add: string[], remove: string[], offeringUndo = true): Promise<boolean> {
-    const write: AgentWrite = { kind: "labels", add, remove };
-    const before = offeringUndo ? this.agent(host, agentID) : undefined;
-    const done = await this.optimistic(host, agentID, write, async () => {
-      const agent = await this.act("agents/setLabels", { agentID: agentID as UUID, add, remove }, host, write);
-      if (agent) this.upsertAgent(agent, host);
-      return agent !== null;
-    });
-    if (done && before) this.offerUndo(host, labelsUndo(before, add, remove));
-    return done;
-  },
-  async labelVocabulary(this: Store, host: string, folder: string): Promise<string[]> {
-    return (await this.link.call("agents/labelVocabulary", { folder: folder as never }, host).catch(() => null)) ?? [];
   },
   /** The personas a start in this folder can pick (#760); none from a host too old to know them,
    *  and null when the host did not answer, so the page asks again once it does (#1096). */

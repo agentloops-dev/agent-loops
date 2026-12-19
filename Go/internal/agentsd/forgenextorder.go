@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/forgenext"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -18,26 +19,25 @@ type nextKey struct {
 	ref                  string
 }
 
-func makeNextKey(item wire.ForgeItem, st lineage.Store) nextKey {
+func makeNextKey(item *wire.ForgeItem, st lineage.Store) nextKey {
 	hold, priority, created := onHold(item), item.Priority, item.CreatedAt
 	var size int
 	if s, ok := st.Snapshot(item.Node.Ref); ok {
 		hold, priority, created = hold || s.OnHold, &s.Priority, s.CreatedAt
-		size = slices.Index(nextSizes, s.Size)
-		if size < 0 {
-			size = len(nextSizes)
-		}
+		size = forgenext.SizeRank(slices.Index(nextSizes, s.Size))
 	} else {
 		size = sizeRank(item)
 	}
-	return nextKey{boolRank(hold), standingRank(wire.ForgeItem{Priority: priority}), size, created,
+	return nextKey{boolRank(hold), standingRank(&wire.ForgeItem{Priority: priority}), size, created,
 		refNumber(item.Node.Ref), item.Node.Ref}
 }
 
+// compare is the one order of nextCompare on the keys: forgenext.Compare (proved, #9311), then
+// the ref.
 func (a nextKey) compare(b nextKey) int {
-	return cmp.Or(cmp.Compare(a.hold, b.hold), cmp.Compare(a.priority, b.priority),
-		cmp.Compare(a.size, b.size), compareLast(a.created, b.created),
-		cmp.Compare(a.number, b.number), cmp.Compare(a.ref, b.ref))
+	hasA, ageA, hasB, ageB := dateKeys(a.created, b.created)
+	return cmp.Or(forgenext.Compare(a.hold, a.priority, a.size, hasA, ageA, a.number,
+		b.hold, b.priority, b.size, hasB, ageB, b.number), cmp.Compare(a.ref, b.ref))
 }
 
 type nextVertex struct {
@@ -48,6 +48,7 @@ type nextVertex struct {
 	blockers   []wire.LineageNode
 	incoming   int
 	outside    bool
+	confirmed  bool
 	lanePlace  int
 	readyRank  int
 }
@@ -56,10 +57,11 @@ func (d *Daemon) nextGraph(items []wire.ForgeItem) []*nextVertex {
 	st := d.lineage()
 	nodes := make(map[wire.LineageNode]*nextVertex, len(items))
 	vertices := make([]*nextVertex, 0, len(items))
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		node := st.Canon(item.Node)
 		if nodes[node] == nil {
-			v := &nextVertex{item: item, key: makeNextKey(item, st), readyRank: -1}
+			v := &nextVertex{item: *item, key: makeNextKey(item, st), readyRank: -1}
 			nodes[node] = v
 			vertices = append(vertices, v)
 		}
@@ -86,8 +88,8 @@ func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int)
 	for _, v := range vertices {
 		byNode[v.item.Node] = v
 	}
-	for rank, item := range ready {
-		if v := byNode[item.Node]; v != nil {
+	for rank := range ready {
+		if v := byNode[ready[rank].Node]; v != nil {
 			v.readyRank = rank
 		}
 	}
@@ -103,8 +105,8 @@ func nextBlockedOrder(vertices []*nextVertex, ready []wire.ForgeItem, limit int)
 		}
 	}
 	slices.SortFunc(rest, func(a, b *nextVertex) int { return a.key.compare(b.key) })
-	order := append(topological, rest...)
-	return order[:min(limit, len(order))]
+	topological = append(topological, rest...)
+	return topological[:min(limit, len(topological))]
 }
 
 // nextCycleVertices identifies vertices left after Kahn's traversal. These cannot be placed
@@ -171,14 +173,14 @@ func (d *Daemon) nextWait(st lineage.Store, node wire.LineageNode, cyclic map[wi
 func (d *Daemon) nextWaitWorkers(st lineage.Store, node wire.LineageNode) []wire.ForgeNextWorker {
 	workers := []wire.ForgeNextWorker{}
 	for _, edge := range st.Reverse(node) {
-		if worker, ok := d.nextWaitWorker(st, edge); ok {
+		if worker, ok := d.nextWaitWorker(st, &edge); ok {
 			workers = append(workers, worker)
 		}
 	}
 	return workers
 }
 
-func (d *Daemon) nextWaitWorker(st lineage.Store, edge wire.LineageLink) (wire.ForgeNextWorker, bool) {
+func (d *Daemon) nextWaitWorker(st lineage.Store, edge *wire.LineageLink) (wire.ForgeNextWorker, bool) {
 	kind := ""
 	if edge.From.Kind == lineage.KindSession && edge.Rel == lineage.RelWorksOn {
 		kind = "session"
@@ -204,7 +206,9 @@ func (d *Daemon) nextWaitWorker(st lineage.Store, edge wire.LineageLink) (wire.F
 }
 
 func (d *Daemon) nextSessionName(node wire.LineageNode) string {
-	for _, agent := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		agent := &list[i]
 		if d.sessionNode(agent.ID) != node || agent.State == wire.AgentStateArchived {
 			continue
 		}
@@ -282,7 +286,11 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	queue := make(nextHeap, 0, len(vertices))
 	remaining := make(map[*nextVertex]int)
 	for _, v := range vertices {
-		if v.incoming == 0 && (!readyOnly || !v.outside) {
+		admit := v.incoming == 0
+		if readyOnly {
+			admit = forgenext.Admit(v.incoming, v.outside, v.confirmed)
+		}
+		if admit {
 			queue = append(queue, v)
 		}
 		if !readyOnly {
@@ -320,14 +328,16 @@ func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlo
 				places[v.item.Node] = v
 			}
 			nextLaneSlots(candidates[:len(vertices)], lanes)
-			for i, item := range candidates[:len(vertices)] {
+			list := candidates[:len(vertices)]
+			for i := range list {
+				item := &list[i]
 				places[item.Node].lanePlace = i
 			}
 		}
 	}
 	// Plans and the epic tree may already know about blockers absent from the index.
 	for _, v := range vertices {
-		v.outside = v.outside || confirmedBlocked[v.item.Node]
+		v.confirmed = confirmedBlocked[v.item.Node]
 	}
 	return nextHeapOrder(vertices, true, nextMost), lanes
 }

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -136,7 +137,7 @@ func TestListSeesNewKeys(t *testing.T) {
 // More keys than one page holds: listing follows the continuation tokens.
 func TestListFollowsContinuation(t *testing.T) {
 	each(t, func(t *testing.T, s store.Store) {
-		var want []string
+		want := make([]string, 0, 5)
 		for n := range 5 {
 			key := fmt.Sprintf("v1/codes/%d", n)
 			want = append(want, key)
@@ -148,7 +149,7 @@ func TestListFollowsContinuation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var keys []string
+		keys := make([]string, 0, len(got))
 		for _, k := range got {
 			keys = append(keys, k.Key)
 		}
@@ -167,7 +168,7 @@ func TestOneOfTwentyRacingCreatesWins(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := s.Put(ctx, "v1/codes/x.spent", []byte(fmt.Sprint(n)), store.Absent); err == nil {
+				if _, err := s.Put(ctx, "v1/codes/x.spent", []byte(strconv.Itoa(n)), store.Absent); err == nil {
 					wins.Add(1)
 				}
 			}()
@@ -189,7 +190,7 @@ func TestOneOfTwentyRacingUpdatesWins(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := s.Put(ctx, "v1/a.json", []byte(fmt.Sprint(n+1)), store.Matching(first)); err == nil {
+				if _, err := s.Put(ctx, "v1/a.json", []byte(strconv.Itoa(n+1)), store.Matching(first)); err == nil {
 					wins.Add(1)
 				}
 			}()

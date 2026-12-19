@@ -116,9 +116,7 @@ func (m *mesh) answerPeer(ask peerAsk, link *peerLink) {
 	out := peerAnswer{ID: ask.ID}
 	var result any
 	var ok bool
-	if ask.Method == mapPeerRead {
-		result, ok = m.s.mapReportsForPeer(ask.Params)
-	} else if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
+	if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
 		result, ok = f(context.Background(), m.s, ask.Host, ask.Params)
 	}
 	if ok {

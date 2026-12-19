@@ -103,8 +103,8 @@ func (s *Service) startCapacityMonitor() {
 				lastReason = ""
 			}
 			sample.reason = reason
-			s.metrics.setCapacity(sample)
-			snapshot := s.keepControlCapacity(sample)
+			s.metrics.setCapacity(&sample)
+			snapshot := s.keepControlCapacity(&sample)
 			switch notices.look(level, sample.at) {
 			case "control.busy":
 				s.noticeAdmins(wire.ControlNotice{Kind: "control.busy", Words: controlCapacityWords(level, reason)})
@@ -113,7 +113,7 @@ func (s *Service) startCapacityMonitor() {
 			}
 			if level != previous {
 				previous = level
-				s.capacityChangedAdmins(snapshot)
+				s.capacityChangedAdmins(&snapshot)
 				s.log(fmt.Sprintf("control capacity: %s (reason %s; load %.2f per core; memory PSI full avg60 %s; I/O PSI full avg60 %s)",
 					level, reason, sample.load1, psiWords(sample.pressureMemory, sample.pressureMemoryMeasured), psiWords(sample.pressureIO, sample.pressureIOMeasured)))
 			}
@@ -124,7 +124,6 @@ func (s *Service) startCapacityMonitor() {
 			case <-s.stop:
 				return
 			case <-t.C:
-				s.purgeMapReports(s.now())
 				look()
 			}
 		}
@@ -199,7 +198,7 @@ func controlCapacityWhy(reason string) string {
 	return "one of its system signals is high"
 }
 
-func (s *Service) keepControlCapacity(c controlCapacity) wire.ControlCapacityCopy {
+func (s *Service) keepControlCapacity(c *controlCapacity) wire.ControlCapacityCopy {
 	files, bytes := s.metrics.storeSize()
 	snapshot := wire.ControlCapacityCopy{Copy: s.copyID, Machine: optional(s.controlMachineID()), Level: c.level, Reason: controlCapacityReason(c.level, c.reason), LoadPerCore: c.load1, LoadPerCore5: c.load5, PressureMemoryFullAvg60: measured(c.pressureMemory, c.pressureMemoryMeasured), PressureIOFullAvg60: measured(c.pressureIO, c.pressureIOMeasured), MemoryAvailableBytes: c.memoryAvailable, SwapUsedPercent: c.swapUsed, HeapInuseBytes: c.heapInuse, Goroutines: int64(c.goroutines), OpenFiles: measured(int64(c.openFiles), c.openFilesMeasured), StoreFiles: files, StoreBytes: bytes, At: wire.DateOf(c.at)}
 	data, err := json.Marshal(snapshot)

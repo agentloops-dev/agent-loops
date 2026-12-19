@@ -25,7 +25,7 @@ type fakeWebPusher struct {
 	answer error
 }
 
-func (f *fakeWebPusher) Send(_ context.Context, p webpush.Push) error {
+func (f *fakeWebPusher) Send(_ context.Context, p webpush.Push) error { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pushes = append(f.pushes, p)
@@ -66,7 +66,7 @@ func (p *plane) browserWithWebPush() (*controllink.ClientMembership, *controllin
 	return m, session
 }
 
-func webPushItem(t *testing.T, push webpush.Push) wire.ControlPushItem {
+func webPushItem(t *testing.T, push *webpush.Push) wire.ControlPushItem {
 	t.Helper()
 	var item wire.ControlPushItem
 	if err := json.Unmarshal(push.Payload, &item); err != nil {
@@ -94,7 +94,7 @@ func TestANeedGoesToASubscribedBrowserByWebPush(t *testing.T) {
 	if push.Endpoint != webPushEndpoint || !push.Urgent || push.Topic == "" || len(push.Topic) > 32 {
 		t.Fatal(push)
 	}
-	if item := webPushItem(t, push); !item.Alert || item.Headline == nil || item.Headline.H2 != "Fix the gallery" || item.NeedID.Permission == nil {
+	if item := webPushItem(t, &push); !item.Alert || item.Headline == nil || item.Headline.H2 != "Fix the gallery" || item.NeedID.Permission == nil {
 		t.Fatal(item)
 	}
 	// Met, it is not taken back by a push: one that shows nothing costs a browser its

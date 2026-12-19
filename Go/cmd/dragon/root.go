@@ -41,7 +41,7 @@ func (a *app) root() *cobra.Command {
 		SilenceErrors: true,
 		Args:          cobra.ArbitraryArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if err := checkPrintFlags(a.o); err != nil {
+			if err := checkPrintFlags(&a.o); err != nil {
 				return err
 			}
 			return checkMode(a.o.mode)

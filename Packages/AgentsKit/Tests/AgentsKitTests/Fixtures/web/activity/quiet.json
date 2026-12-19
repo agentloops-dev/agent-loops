@@ -1,6 +1,6 @@
 [
   {
-    "expected" : null,
+    "expected" : "Last activity just now · started 1 hour ago",
     "input" : {
       "at" : 814111290,
       "now" : 814111200,
@@ -9,7 +9,25 @@
     "name" : "ahead of now"
   },
   {
-    "expected" : null,
+    "expected" : "Last activity just now · started 1 hour ago",
+    "input" : {
+      "at" : 814111141,
+      "now" : 814111200,
+      "startedAt" : 814107600
+    },
+    "name" : "under a minute"
+  },
+  {
+    "expected" : "Last activity 1 minute ago · started 1 minute ago",
+    "input" : {
+      "at" : 814111140,
+      "now" : 814111200,
+      "startedAt" : 814111140
+    },
+    "name" : "a minute"
+  },
+  {
+    "expected" : "Last activity 4 minutes ago · started 1 hour ago",
     "input" : {
       "at" : 814110901,
       "now" : 814111200,

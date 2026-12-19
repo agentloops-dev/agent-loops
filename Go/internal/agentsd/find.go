@@ -173,7 +173,7 @@ func (s *findScan) line(line []byte, i int) {
 		return
 	}
 	s.take()
-	if said := findText(e); said != "" {
+	if said := findText(&e); said != "" {
 		s.current = &findMessage{id: e.ID, at: i, reply: e.Kind.AgentMessage != nil}
 		if s.current.reply {
 			s.current.messageID = e.Kind.AgentMessage.MessageID
@@ -188,7 +188,7 @@ func sameMessageID(a, b *string) bool {
 
 // findText is what an entry says, when it is a prompt or a reply: the person's, another
 // agent's, the app's question or the agent's own words. Nothing else is searched.
-func findText(e wire.TranscriptEntry) string {
+func findText(e *wire.TranscriptEntry) string {
 	switch {
 	case e.Kind.UserMessage != nil:
 		return e.Kind.UserMessage.Value

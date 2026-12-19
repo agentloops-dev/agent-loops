@@ -86,7 +86,7 @@ func TestForecastOfAWhatIf(t *testing.T) {
 			n++
 		}
 	}
-	var extra []wire.LineageCostNode
+	extra := make([]wire.LineageCostNode, 0, 5)
 	closed := "closed"
 	for e := range 5 {
 		ep := wire.LineageCostNode{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + strconv.Itoa(9000+e)}, Repo: new("github:repo:#o/r"),
@@ -99,7 +99,7 @@ func TestForecastOfAWhatIf(t *testing.T) {
 	}
 	nodes := append(landedNodes(ls...), extra...)
 	asked := wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#9999"}
-	var children []EpicChild
+	children := make([]EpicChild, 0, 6)
 	for c := range 6 {
 		children = append(children, EpicChild{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + strconv.Itoa(9900+c)}, Step: 1, Open: true})
 	}

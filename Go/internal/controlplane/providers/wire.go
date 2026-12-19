@@ -177,6 +177,7 @@ var WorkspaceMethods = map[string]bool{
 	MethodHostsDropKept: true, MethodHostsRetryKept: true, MethodProvidersOptions: true, MethodProvidersCreate: true,
 	MethodHostsDelete: true, MethodProvidersMakeDefault: true, MethodProvidersDeleteWorkspace: true,
 	MethodProvidersOAuthStart: true, MethodProvidersOAuthFinish: true,
+	MethodProvidersDiscover: true, MethodProvidersStage: true, MethodProvidersCancelCreate: true,
 }
 
 // AgentWorkspaceMethods is DaemonAPI.Method.agentWorkspaceMethods: what an agent may ask
@@ -235,9 +236,9 @@ type MachinePrice = wire.MachinePrice
 
 // MayBe is MachineInfo.mayBe(hostNamed:) (#976): whether a host added by hand may be
 // this workspace.
-func MayBe(w MachineInfo, hostName string) bool {
+func MayBe(w *MachineInfo, hostName string) bool {
 	host := strings.ToLower(hostName)
-	if w.SSH != nil && *w.SSH != "" && strings.ToLower(*w.SSH) == host {
+	if w.SSH != nil && *w.SSH != "" && strings.EqualFold(*w.SSH, hostName) {
 		return true
 	}
 	name := strings.ToLower(w.Name)

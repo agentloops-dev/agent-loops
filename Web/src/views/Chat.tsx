@@ -26,7 +26,6 @@ import { NowBar, NowFoot, NowHead, NowTop, useNowOpen } from "./Now";
 import { nowBackground, nowWorking } from "../model/nowWords";
 import { freshFrames } from "../model/liveTile";
 import { Telling } from "./Telling";
-import { Labels } from "./Labels";
 import { Prompt } from "./Prompt";
 import { PromptMenus } from "./PromptMenus";
 import { ContextMeter, costLimitApplies, CostLimitStrip, SandboxCapsule } from "./PromptStatus";
@@ -772,11 +771,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
         {/* Last before the prompt bar: what it does or waits on now (#5033). A wait only the person
             can settle is an Ask among the cards above (#3147, #5031). */}
         {agent && <NowFoot live={drives} parts={nowParts} head={nowHead} detail={nowDetail} />}
-        {/* The quiet line takes the Now card's place, never sits under it (#5033). */}
-        {agent && !comingBack && !working && !nowParts.length && !nowHead && !nowDetail && (
-          <QuietLine since={lastActivity(agent)}
-            startedAt={fromWireDate(agent.createdAt)} />
-        )}
+        {/* Under the Now card, on every chat (#1564): when it last did anything, and its age. */}
+        {agent && <QuietLine since={lastActivity(agent)} startedAt={fromWireDate(agent.createdAt)} />}
       </div>
       {subagent.value && (
         <SubagentSteps store={store} item={agent?.background?.find((b) => b.id === subagent.value!.id) ?? subagent.value} close={() => (subagent.value = null)} />
@@ -811,7 +807,6 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
           where={agent && (
             <>
               <Place store={store} host={host} agent={agent} />
-              {r.folder && <Labels store={store} host={host} agent={agent} folder={r.folder} disabled={down} />}
               {/* Why it waits for a place, in its host's words, as the window's SessionWorkLine (#8318). */}
               {agent.capacityWait && <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>}
             </>
@@ -1171,15 +1166,14 @@ function BackgroundRows({ store, host, agent, disabled, steps }: {
   );
 }
 
-/** How long the chat has been quiet and how old it is, at its foot (QuietLine, #1564). Nothing under five minutes; read again on the minute. */
+/** When the chat last did anything and how old it is, at its foot (QuietLine, #1564). On every chat; read again on the minute. */
 function QuietLine({ since, startedAt }: { since: Date; startedAt: Date }) {
   const now = useSignal(new Date());
   useEffect(() => {
     const timer = setInterval(() => (now.value = new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const line = quietLine(since, startedAt, now.value);
-  return line ? <p class="quiet-line" title={since.toLocaleString()}>{line}</p> : null;
+  return <p class="quiet-line" title={since.toLocaleString()}>{quietLine(since, startedAt, now.value)}</p>;
 }
 
 /**

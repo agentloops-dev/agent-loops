@@ -165,7 +165,7 @@ func (i *Installer) Install(ctx context.Context, params json.RawMessage) (any, e
 		return nil, &Failure{Code: InvalidParams, Message: "Say which server."}
 	}
 	request.Request.Destination = *request.Destination
-	return i.install(ctx, request.Request, false)
+	return i.install(ctx, &request.Request, false)
 }
 
 // Update is machines/update (#1766): a host this control plane installed over ssh, updated
@@ -180,7 +180,7 @@ func (i *Installer) Install(ctx context.Context, params json.RawMessage) (any, e
 // too old to, which a release before its self-update is.
 func (i *Installer) Update(ctx context.Context, update wire.MachineUpdate, name string) (any, error) {
 	request := Request{Destination: update.Destination, Key: update.Key, Trust: update.Trust, Name: &name}
-	return i.run(ctx, request, false, string(update.Host))
+	return i.run(ctx, &request, false, string(update.Host))
 }
 
 // CheckAgain is machines/checkAgain. The Swift control plane does nothing for it
@@ -202,13 +202,13 @@ func trimSpaces(s string) string {
 //
 // personsKnownHosts: a server found in the ssh config (#429), which ssh has just logged
 // into that way. It never asks.
-func (i *Installer) install(ctx context.Context, request Request, personsKnownHosts bool) (any, error) {
+func (i *Installer) install(ctx context.Context, request *Request, personsKnownHosts bool) (any, error) {
 	return i.run(ctx, request, personsKnownHosts, "")
 }
 
 // run is install, or with updating (a host's id) its update: the same connection and
 // checks, then the same files, and the host started again in place of a new one joining.
-func (i *Installer) run(ctx context.Context, request Request, personsKnownHosts bool, updating string) (any, error) {
+func (i *Installer) run(ctx context.Context, request *Request, personsKnownHosts bool, updating string) (any, error) {
 	if trimSpaces(request.Destination) == "" {
 		return nil, &Failure{Code: InvalidParams, Message: "Say which server."}
 	}
@@ -252,7 +252,7 @@ func (i *Installer) run(ctx context.Context, request Request, personsKnownHosts 
 	}
 	ssh = at.ssh
 
-	server := installer{ssh}
+	server := &installer{ssh}
 	// An update goes only to the server whose root is this host's (#1766).
 	if updating != "" {
 		if err := server.isHost(ctx, updating, name); err != nil {
@@ -275,7 +275,7 @@ func (i *Installer) run(ctx context.Context, request Request, personsKnownHosts 
 		return map[string]any{"updated": true, "name": name}, nil
 	}
 
-	code, tunnel, err := i.joinCode(ctx, request, at, destination)
+	code, tunnel, err := i.joinCode(ctx, request, &at, destination)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +333,7 @@ func (i *Installer) connect(ctx context.Context, at *connection, personsKnownHos
 	if at.trusting != "" {
 		// The key shown on the first call: fetched again, and used only if it is that one.
 		at.ssh.options = at.config
-		file, fingerprint, err := fetchHostKey(ctx, at.ssh, at.folder)
+		file, fingerprint, err := fetchHostKey(ctx, &at.ssh, at.folder)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -346,17 +346,17 @@ func (i *Installer) connect(ctx context.Context, at *connection, personsKnownHos
 		}
 		at.ssh.options = join(at.config, options(at.keyFile, at.knownHosts))
 		i.progress(at.name, "checkSystem")
-		found, err = (installer{at.ssh}).probe(ctx)
+		found, err = (&installer{at.ssh}).probe(ctx)
 		return found, nil, err
 	}
 	at.ssh.options = join(at.config, options(at.keyFile, ""))
-	at.ssh.options = append(at.ssh.options, personsKnownHostsOptions(ctx, at.ssh)...)
+	at.ssh.options = append(at.ssh.options, personsKnownHostsOptions(ctx, &at.ssh)...)
 	i.progress(at.name, "checkSystem")
-	found, err = (installer{at.ssh}).probe(ctx)
+	found, err = (&installer{at.ssh}).probe(ctx)
 	if p, ok := err.(*Problem); ok && p.Kind == HostKeyUnknown && !personsKnownHosts {
 		fetching := at.ssh
 		fetching.options = at.config
-		file, fingerprint, err := fetchHostKey(ctx, fetching, at.folder)
+		file, fingerprint, err := fetchHostKey(ctx, &fetching, at.folder)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -368,7 +368,7 @@ func (i *Installer) connect(ctx context.Context, at *connection, personsKnownHos
 
 // putFiles puts the host for the server's machine on it, with the MCP servers, the
 // toolsets and the browser beside it. It starts nothing.
-func (i *Installer) putFiles(ctx context.Context, server installer, found *facts, folder, name string) error {
+func (i *Installer) putFiles(ctx context.Context, server *installer, found *facts, folder, name string) error {
 	arch := binarySuffix(found.architecture)
 	binary, files, err := i.hostFor(ctx, arch, found, name)
 	if err != nil {
@@ -419,12 +419,12 @@ func (i *Installer) hostFor(ctx context.Context, arch string, found *facts, name
 // joinCode is the host code the new host joins with, and the tunnel to hold for it when
 // it goes through one. The code is left in the host's root and read once, never on its
 // command line. Through a tunnel, it names the server's end of the tunnel (#435, #610).
-func (i *Installer) joinCode(ctx context.Context, request Request, at connection, destination string) (string, *TunnelRecord, error) {
+func (i *Installer) joinCode(ctx context.Context, request *Request, at *connection, destination string) (string, *TunnelRecord, error) {
 	wantsTunnel := false
 	if request.Tunnel != nil {
 		wantsTunnel = *request.Tunnel
 	} else {
-		wantsTunnel = throughBastion(ctx, at.ssh)
+		wantsTunnel = throughBastion(ctx, &at.ssh)
 	}
 	if !wantsTunnel {
 		text, _, err := i.Codes.HostCode(ctx, "")
@@ -446,7 +446,7 @@ func (i *Installer) joinCode(ctx context.Context, request Request, at connection
 		data, _ := os.ReadFile(at.knownHosts)
 		trusted = string(data)
 	} else {
-		trusted = personsKey(ctx, at.ssh, at.config, at.folder)
+		trusted = personsKey(ctx, &at.ssh, at.config, at.folder)
 	}
 	tunnel := &TunnelRecord{ID: newID(), Destination: destination, Name: at.name, Port: port, Code: id,
 		KnownHosts: trusted, Made: records.Now()}
@@ -461,7 +461,7 @@ func (i *Installer) joinCode(ctx context.Context, request Request, at connection
 
 // installToolsets puts each toolset the Installer names on the server, and points its
 // current at it, before the host starts, so the host finds them at once.
-func (i *Installer) installToolsets(ctx context.Context, server installer, found *facts, folder, name string) {
+func (i *Installer) installToolsets(ctx context.Context, server *installer, found *facts, folder, name string) {
 	runtimes := i.Toolsets
 	if runtimes == nil {
 		runtimes = DefaultToolsets
@@ -476,7 +476,8 @@ func (i *Installer) installToolsets(ctx context.Context, server installer, found
 			i.Log("machines/install: no toolset for %s on %s", why, name)
 		}
 	}
-	for _, t := range toolsets {
+	for n := range toolsets {
+		t := &toolsets[n]
 		if err := server.installToolset(ctx, t, found, dist, folder); err != nil {
 			text := err.Error()
 			if p, ok := err.(*Problem); ok {
@@ -504,7 +505,7 @@ func newID() string {
 
 // throughBastion is MachineInstall.throughBastion: whether the person's ssh config reaches
 // this server through another machine. A config ssh cannot read is taken as no bastion.
-func throughBastion(ctx context.Context, ssh sshCommand) bool {
+func throughBastion(ctx context.Context, ssh *sshCommand) bool {
 	out, err := ssh.run(ctx, join(ssh.options, ssh.resolveArguments()), "")
 	if err != nil || out.status != 0 {
 		return false
@@ -546,7 +547,7 @@ func options(keyFile, knownHosts string) []string {
 
 // personsKnownHostsOptions is MachineInstall.personsKnownHosts: the person's own
 // known_hosts, for a server whose ssh config checks against none (#514).
-func personsKnownHostsOptions(ctx context.Context, ssh sshCommand) []string {
+func personsKnownHostsOptions(ctx context.Context, ssh *sshCommand) []string {
 	out, err := ssh.run(ctx, join(ssh.options, ssh.resolveArguments()), "")
 	if err != nil || out.status != 0 {
 		return nil
@@ -561,7 +562,7 @@ func knownHostsOverride(resolved string) []string {
 	var files []string
 	for _, line := range lines(resolved) {
 		key, value, ok := strings.Cut(line, " ")
-		if !ok || strings.ToLower(key) != "userknownhostsfile" {
+		if !ok || !strings.EqualFold(key, "userknownhostsfile") {
 			continue
 		}
 		files = strings.Fields(value)
@@ -590,7 +591,7 @@ func (i *Installer) StartDaemon(ctx context.Context, destination, knownHosts, na
 		return "", err
 	}
 	defer done()
-	if err := (installer{ssh}).startDaemon(ctx, "--control-network", "--host-name", name); err != nil {
+	if err := (&installer{ssh}).startDaemon(ctx, "--control-network", "--host-name", name); err != nil {
 		if p, ok := err.(*Problem); ok {
 			return "", errors.New(Say(p, false))
 		}
@@ -643,7 +644,7 @@ func (i *Installer) pinned(ctx context.Context, destination, knownHosts string, 
 	}
 	ssh.options = append(ssh.options, options("", file)...)
 	if file == "" {
-		ssh.options = append(ssh.options, personsKnownHostsOptions(ctx, ssh)...)
+		ssh.options = append(ssh.options, personsKnownHostsOptions(ctx, &ssh)...)
 	}
 	return ssh, file, done, nil
 }
@@ -675,7 +676,7 @@ func (i *Installer) InstallWithCode(ctx context.Context, destination, knownHosts
 	}
 	script := `f=$(mktemp) || exit 1; ` + controllink.FetchScript(parsed.URL, parsed.Pin) + ` -o "$f" || { rm -f "$f"; exit ` +
 		strconv.Itoa(fetchFailed) + `; }; sh "$f" ` + flags + quote(code) + ` ` + quote(name) + `; s=$?; rm -f "$f"; exit $s`
-	out, err := (installer{ssh}).run(ctx, script)
+	out, err := (&installer{ssh}).run(ctx, script)
 	if err == nil && out.status == fetchFailed {
 		return fmt.Errorf("%s couldn’t reach the control plane at %s. It joins over that address, with no tunnel, so it has to be one the internet reaches.",
 			name, parsed.URL)
@@ -710,13 +711,13 @@ func (i *Installer) HostKey(ctx context.Context, destination, trust string) (kno
 	defer os.RemoveAll(folder)
 	config := i.configFile()
 	ssh := sshCommand{executable: i.sshExecutable(), name: destination, env: env, options: join(config, options("", ""))}
-	ssh.options = append(ssh.options, personsKnownHostsOptions(ctx, ssh)...)
-	if known := personsKey(ctx, ssh, config, folder); known != "" {
+	ssh.options = append(ssh.options, personsKnownHostsOptions(ctx, &ssh)...)
+	if known := personsKey(ctx, &ssh, config, folder); known != "" {
 		return known, "", nil
 	}
 	fetching := ssh
 	fetching.options = config
-	file, fingerprint, err := fetchHostKey(ctx, fetching, folder)
+	file, fingerprint, err := fetchHostKey(ctx, &fetching, folder)
 	if err != nil {
 		if p, ok := err.(*Problem); ok {
 			return "", "", errors.New(Say(p, false))

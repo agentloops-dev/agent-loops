@@ -255,7 +255,7 @@ func (a azureBoardsForge) Sources(_ context.Context, folders []string, prs bool)
 // List is one query for every project. A board's list is of the work items under its team's area
 // paths (#3816), in its project, on the Azure DevOps the board is on: a work item of a project
 // that no folder names acts from the board's first folder.
-func (a azureBoardsForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (a azureBoardsForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(boardsScope)
 	if f.PRs {
 		return forgePage{}, nil
@@ -322,7 +322,7 @@ func (a azureBoardsForge) Item(ctx context.Context, r forgeRef, cursor string) (
 	if p.PriorityField {
 		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "1", "": "2", "low": "3", "lowest": "4"})
 	}
-	out.Start = boardsStart(out.Item)
+	out.Start = boardsStart(&out.Item)
 	for index := range p.Children {
 		c := &p.Children[index]
 		out.Children = append(out.Children, wire.ForgeLinked{Node: boardsNode(c.Project, c.ID), Title: c.Title, State: c.State, URL: optional(c.URL)})
@@ -521,7 +521,7 @@ func boardsItemID(ref string) (int, bool) {
 
 // boardsStart is the new-agent form for an Azure Boards work item, labelled AB#<id>, the mention
 // that links a pull request to it.
-func boardsStart(i wire.ForgeItem) *wire.ForgeStart {
+func boardsStart(i *wire.ForgeItem) *wire.ForgeStart {
 	_, id, ok := boardsOfNode(i.Node)
 	if !ok {
 		return nil

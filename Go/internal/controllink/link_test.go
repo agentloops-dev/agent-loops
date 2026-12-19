@@ -1,6 +1,7 @@
 package controllink
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -235,7 +236,7 @@ func TestEnrolThenUplink(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, _ := HostPrivateKey(HostKeyFile{Root: root})
-	if string(again) != string(private) {
+	if !bytes.Equal(again, private) {
 		t.Fatal("the host key changed between reads")
 	}
 	hello := MachineHello{Version: "1.2.3", Platform: "Linux arm64", MachineID: "m1", Name: new("devbox"), Implementation: new("go")}

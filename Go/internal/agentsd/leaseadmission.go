@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -93,15 +94,27 @@ func (d *Daemon) leasesRefused(id wire.UUID, why string) {
 // leasesAdmitted is said when the agent's turn has a working place: its grants are used,
 // and when it waited for the place, the lines it is in are served. A grant that comes to it
 // now wakes nothing: the turn that runs now has it.
+//
+// The time of each grant it has not had a turn with starts now, not at the grant (#9745):
+// with many sessions at work, the woken turn can start after a lease from the grant would
+// have run out.
 func (d *Daemon) leasesAdmitted(id wire.UUID, waited bool) {
 	d.leaseMu.Lock()
-	delete(d.unused, id)
-	if !waited {
+	if len(d.unused[id]) == 0 && !waited {
 		d.leaseMu.Unlock()
 		return
 	}
 	events := d.loadLeases()
-	moved := false
+	restarted := d.startUnusedLocked(id, now())
+	delete(d.unused, id)
+	moved := len(restarted) > 0
+	if !waited {
+		d.leasesChanged()
+		d.leaseMu.Unlock()
+		d.noteRestarted(id, restarted)
+		d.settle(events)
+		return
+	}
 	for name, e := range d.book.Entries {
 		if lineIndex(e, id) < 0 {
 			continue
@@ -120,5 +133,60 @@ func (d *Daemon) leasesAdmitted(id wire.UUID, waited bool) {
 		d.leasesChanged()
 	}
 	d.leaseMu.Unlock()
+	d.noteRestarted(id, restarted)
 	d.settle(events)
+}
+
+// startUnusedLocked starts again, at at, the time of each lease that came to id from a line
+// and that it has not had a turn with, so it holds each for its full length from now. It
+// forgets the ending-soon notices of those leases. Called with leaseMu held.
+func (d *Daemon) startUnusedLocked(id wire.UUID, at wire.Date) []wire.Lease {
+	var restarted []wire.Lease
+	for name := range d.unused[id] {
+		e := d.book.Entries[name]
+		if e == nil {
+			continue
+		}
+		i := holderIndex(e, id)
+		if i < 0 {
+			continue
+		}
+		l := &e.Leases[i]
+		length := l.ExpiresAt.Time().Sub(l.GrantedAt.Time())
+		l.GrantedAt, l.ExpiresAt, l.Warned = at, wire.DateOf(at.Time().Add(length)), false
+		restarted = append(restarted, *l)
+		d.store(name, e)
+		if list := d.book.Notices[string(id)]; len(list) > 0 {
+			list = slices.DeleteFunc(list, func(n leaseNotice) bool { return n.Resource == name && n.Kind.EndingSoon != nil })
+			if len(list) == 0 {
+				delete(d.book.Notices, string(id))
+			} else {
+				d.book.Notices[string(id)] = list
+			}
+		}
+	}
+	return restarted
+}
+
+// noteRestarted says in the holder's record when each lease it now starts to use ends.
+func (d *Daemon) noteRestarted(id wire.UUID, leases []wire.Lease) {
+	for _, l := range leases {
+		d.record(id, runtimeNote("Leased "+l.DisplayName+" until "+clock(l.ExpiresAt)+", from the start of this turn."))
+	}
+}
+
+// usedInTurn forgets the unused marker of a grant that an agent's open wait took while the
+// agent is in a turn: that turn uses it now, so its time is not started again at the next.
+func (d *Daemon) usedInTurn(l wire.Lease, grant *waiter) { //nolint:gocritic // hugeParam: a copy of the lease, as settle has
+	d.admission.mu.Lock()
+	_, running := d.admission.executing[l.Holder]
+	d.admission.mu.Unlock()
+	if !running {
+		return
+	}
+	d.leaseMu.Lock()
+	if d.unused[l.Holder][l.Resource] == grant {
+		d.forgetUnused(l.Holder, l.Resource)
+	}
+	d.leaseMu.Unlock()
 }

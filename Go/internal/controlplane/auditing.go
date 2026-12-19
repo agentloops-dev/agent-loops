@@ -236,7 +236,7 @@ func (m *Methods) auditMethod(ctx context.Context, method string, params json.Ra
 	if !admin {
 		q.User = actor.User
 	}
-	entries, more, err := m.s.auditLog().List(ctx, q, m.s.actorFor)
+	entries, more, err := m.s.auditLog().List(ctx, &q, m.s.actorFor)
 	if err != nil {
 		return nil, fail(storeUnavailable, "The audit could not be read: %v", err)
 	}

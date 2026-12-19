@@ -193,7 +193,7 @@ func TestASinkThatAnswers413GetsSmallerBatches(t *testing.T) {
 func readFrames(t *testing.T, conn net.Conn, n int) []string {
 	t.Helper()
 	r := bufio.NewReader(conn)
-	var out []string
+	out := make([]string, 0, n)
 	for range n {
 		size, err := r.ReadString(' ')
 		if err != nil {

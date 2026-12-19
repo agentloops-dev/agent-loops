@@ -538,10 +538,9 @@ struct ChatTranscript: View {
             // working line, the wait or the live picture, with its leases and background work.
             nowCard.inColumn(column)
             VStack(alignment: .leading, spacing: 0) {
-                if let quietSince = quietSince(nowCard) {
-                    QuietLine(since: quietSince, startedAt: agent.createdAt)
-                        .inColumn(column)
-                }
+                // Under the Now card, on every chat (#1564): when it last did anything, and its age.
+                QuietLine(since: ActivityWords.lastActivity(of: agent), startedAt: agent.createdAt)
+                    .inColumn(column)
                 Color.clear.frame(height: 1).id(bottom)
             }
         }
@@ -658,14 +657,6 @@ struct ChatTranscript: View {
            edges.top - top < 400 || !canScroll {
             askForEarlier()
         }
-    }
-
-    /// When the chat last did anything, for the line at its foot once it is quiet: the
-    /// moment its sidebar row says too (#8545). None while the agent is at work or coming
-    /// back, where the foot says so already (#1564). The quiet line takes the Now card's
-    /// place, never sits under it (#5033).
-    private func quietSince(_ nowCard: NowCard) -> Date? {
-        ActivityWords.quietSince(agent, footTaken: isComingBack || nowCard.isShown)
     }
 
     /// Draw a let-go turn with its steps again: it fetches them as it is drawn.

@@ -37,7 +37,7 @@ func TestEachCopySendsWebPushWithTheServiceKey(t *testing.T) {
 			}
 			t.Cleanup(s.Stop)
 			for i := range 2 {
-				acc, _, err := s.accounts.make(context.Background(), gitHubSignIn(int64(2000+i), "user"))
+				acc, _, err := s.accounts.make(context.Background(), new(gitHubSignIn(int64(2000+i), "user")))
 				if err != nil {
 					t.Fatal(err)
 				}

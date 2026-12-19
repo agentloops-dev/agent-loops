@@ -108,7 +108,7 @@ func readValue(s string) (string, string, *Error) {
 
 // userMatches says a user matches every clause. userName and emails are not case
 // sensitive (RFC 7643 §4.1); externalId and id are.
-func userMatches(u User, clauses []Clause) bool {
+func userMatches(u *User, clauses []Clause) bool {
 	for _, c := range clauses {
 		switch c.Attr {
 		case "username":
@@ -142,7 +142,7 @@ func userMatches(u User, clauses []Clause) bool {
 	return true
 }
 
-func groupMatches(g Group, clauses []Clause) bool {
+func groupMatches(g *Group, clauses []Clause) bool {
 	for _, c := range clauses {
 		switch c.Attr {
 		case "displayname":

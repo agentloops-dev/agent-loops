@@ -47,7 +47,8 @@ func TestTheSetUpReads(t *testing.T) {
 func TestRepoAt(t *testing.T) {
 	folder := func(remotes ...string) string {
 		dir := t.TempDir()
-		cmds := [][]string{{"init", "-q"}}
+		cmds := make([][]string, 0, 1+len(remotes))
+		cmds = append(cmds, []string{"init", "-q"})
 		for i, r := range remotes {
 			name := "origin"
 			if i > 0 {

@@ -46,16 +46,17 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	if c, ok := d.projectCountOf(folder); ok {
 		// The count can be up to projectCountFresh old: a session this machine keeps as archived
 		// is left out of it (#8555), and heardThere forgets one heard archived there.
-		for _, a := range c.helpers {
+		for i := range c.helpers {
+			a := &c.helpers[i]
 			if !archivedHere(d.Store.Agent(a.ID)) {
-				out = append(out, a)
+				out = append(out, *a)
 			}
 		}
 	}
 	out = append(out, d.thereAgents(folder)...)
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued &&
 			(a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&a) || !d.allowanceDispatchBlocked(&a)) &&
 			inLimitScope(folder, project, projects, &a) {
@@ -76,7 +77,7 @@ func archivedHere(a *wire.Agent) bool {
 func uniqueAgents(as []wire.Agent) []wire.Agent {
 	seen := map[wire.UUID]int{}
 	var out []wire.Agent
-	for _, a := range as {
+	for _, a := range as { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		id := logicalChild(&a)
 		if i, ok := seen[id]; ok {
 			if allowanceReplacementCount(&a) > allowanceReplacementCount(&out[i]) {
@@ -96,7 +97,7 @@ func (d *Daemon) helperQueue(folder string) []wire.Agent {
 	var out []wire.Agent
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateQueued && inLimitScope(folder, project, projects, &a) {
 			out = append(out, a)
 		}
@@ -144,7 +145,7 @@ func helperBusy(a *wire.Agent) bool {
 
 func (d *Daemon) runningHelpers(folder string) []wire.Agent {
 	var out []wire.Agent
-	for _, a := range d.helpersIn(folder) {
+	for _, a := range d.helpersIn(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if helperRunning(&a) {
 			out = append(out, a)
 		}

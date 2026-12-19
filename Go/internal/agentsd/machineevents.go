@@ -150,7 +150,7 @@ func (d *Daemon) raisePowerByAgent(agent wire.UUID, name, machine string, change
 
 // raiseMade is machine.created for make_machine: the machine made, at provider, with the
 // options it asked for.
-func (d *Daemon) raiseMade(agent wire.UUID, made wire.MachineInfo, provider string, options map[string]json.RawMessage) {
+func (d *Daemon) raiseMade(agent wire.UUID, made *wire.MachineInfo, provider string, options map[string]json.RawMessage) {
 	d.raiseMachineByAgent(agent, machineCreated, made.Name, made.ID,
 		d.agentWho(agent)+" made the machine "+made.Name+" at "+provider+".",
 		map[string]string{"id": made.ID, "provider": provider, "size": madeSize(options),
@@ -169,7 +169,7 @@ func madeSize(options map[string]json.RawMessage) string {
 }
 
 // raiseJoinRequested is machine.join_requested: this machine asks to join its person's lock.
-func (d *Daemon) raiseJoinRequested(r wire.LockJoinRequest) {
+func (d *Daemon) raiseJoinRequested(r *wire.LockJoinRequest) {
 	machine := strings.TrimSpace(r.Name)
 	if machine == "" {
 		machine = d.envelopeMachine()
@@ -188,6 +188,8 @@ type machineSeen struct {
 	restored bool
 	// The control plane's power changes (#9032); nil from an older one.
 	power []wire.MachinePowerChange
+	// When the watcher saw this row; zero for a row it did not see itself.
+	seenAt time.Time
 }
 
 // provisional identifies the row that the control plane adds while a make is in progress.
@@ -199,7 +201,8 @@ func (m *machineSeen) provisional() bool {
 func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	out := map[string]machineSeen{}
 	for _, p := range listed.Providers {
-		for _, w := range p.Workspaces {
+		for i := range p.Workspaces {
+			w := &p.Workspaces[i]
 			out[string(p.ID)+"/"+w.ID] = machineSeen{id: w.ID, name: w.Name, provider: p.Name, state: w.State,
 				host: deref(w.Host), addresses: w.Addresses, setup: w.Setup, power: w.Power}
 		}
@@ -215,7 +218,7 @@ func machineInventory(listed wire.AgentMachines, last map[string]machineSeen) ma
 	for _, p := range listed.Providers {
 		confirmed[string(p.ID)] = p.InventoryConfirmed != nil && *p.InventoryConfirmed
 	}
-	for key, prior := range last {
+	for key, prior := range last { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		provider, _, _ := strings.Cut(key, "/")
 		current, visible := confirmed[provider]
 		if !visible {
@@ -283,13 +286,20 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 				details:  with(map[string]string{"id": n.id, "provider": n.provider, "addresses": strings.Join(n.addresses, ", ")})})
 		}
 		if n.power != nil {
-			out = append(out, powerChanges(n, keys, key, was != nil && !before)...)
+			out = append(out, powerChanges(&n, keys, key, was != nil && !before)...)
 		} else if before {
-			out = append(out, windowChanges(w, n, at, with)...)
+			out = append(out, windowChanges(&w, &n, at, with)...)
 		}
 		if was != nil && !w.restored {
-			out = append(out, setupChanges(w.setup, n)...)
+			var prior *machineSeen
+			if before {
+				prior = &w
+			}
+			out = append(out, setupChanges(prior, &n, at)...)
 		}
+		// The next look reads this one's stalls at the time it was seen.
+		n.seenAt = at
+		seen[key] = n
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
 		w := was[key]
@@ -305,20 +315,20 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 // keys, so a change during the delete is not raised after, and it raises nothing once
 // deleted has begun. raise is deleted for a terminated row that is not a failed make.
 // done is false for an ordinary look (#9033).
-func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
+func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	terminated := machineTerminated(n.state)
 	priorTerminated := was != nil && before && machineTerminated(w.state)
 	if !machinestate.IgnoreAfterDelete(terminated, priorTerminated) {
 		return false, false
 	}
 	if n.power != nil {
-		rememberPower(n, keys, key)
+		rememberPower(&n, keys, key)
 	}
 	return machinestate.DeletedOnLook(was != nil, before, w.state == "failed", terminated, false), true
 }
 
 // rememberPower keeps the newest power key of n, and raises nothing.
-func rememberPower(n machineSeen, keys map[string]int64, key string) {
+func rememberPower(n *machineSeen, keys map[string]int64, key string) {
 	newest := keys[key]
 	for _, c := range n.power {
 		newest = max(newest, c.Key)
@@ -330,7 +340,7 @@ func rememberPower(n machineSeen, keys map[string]int64, key string) {
 // (#9032). With no key kept, a new machine raises all of them; one seen before (the first
 // look with nothing kept, or a row from an older control plane before) starts from now.
 // A machine being deleted raises none: its deleted covers them (#9033).
-func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
+func powerChanges(n *machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
 	last, known := keys[key]
 	rememberPower(n, keys, key)
 	terminated := machineTerminated(n.state)
@@ -358,7 +368,7 @@ func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) 
 
 // windowChanges is a start or a stop between two looks at a row from an older control plane,
 // which has no power changes: keyed by the window it was seen in.
-func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
+func windowChanges(w, n *machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
 	switch machinestate.WindowChange(machinePower(w.state), machinePower(n.state)) {
 	case 1:
 		return []lifecycleChange{{name: machineStarted, machine: n.name, change: machineWindowKey(at),
@@ -371,35 +381,39 @@ func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) 
 }
 
 // setupChanges is a set-up's newly failed and newly stuck steps, and its ready when it just got
-// there. A stuck step is raised once for each silence: its key is the step's last report.
-func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
+// there. A stuck step is raised once for each stall: its key says which (setupStall).
+func setupChanges(was *machineSeen, n *machineSeen, at time.Time) []lifecycleChange {
 	s := n.setup
 	if s == nil {
 		return nil
 	}
+	var wasSetup *wire.MachineSetup
+	var wasAt time.Time
+	if was != nil {
+		wasSetup, wasAt = was.setup, was.seenAt
+	}
 	var out []lifecycleChange
 	started := s.StartedAt.Time().UTC().Format(time.RFC3339)
-	for _, step := range s.Steps {
-		if step.StuckSince != nil {
-			if prior := setupStep(was, step.ID); machinestate.SetupStuck(true, prior != nil && sameDate(prior.StuckSince, step.StuckSince)) {
-				since := step.StuckSince.Time().UTC().Format(time.RFC3339)
-				at := started
-				if step.StartedAt != nil {
-					at = step.StartedAt.Time().UTC().Format(time.RFC3339)
+	for i, step := range s.Steps {
+		if stall := setupStall(s, i, at); stall != nil {
+			prior := (*setupStuckLook)(nil)
+			if wasSetup != nil {
+				if j := setupStepIndex(wasSetup, step.ID); j >= 0 {
+					prior = setupStall(wasSetup, j, wasAt)
 				}
-				out = append(out, lifecycleChange{name: machineStuck, machine: n.name, change: string(step.ID) + "/" + since,
-					sentence: "The set-up of " + n.name + " is stuck at its " + string(step.ID) + " step: it said nothing since " + since + ".",
-					details:  map[string]string{"host": n.host, "step": string(step.ID), "since": since, "started_at": at}})
+			}
+			if machinestate.SetupStuck(true, prior != nil && prior.key == stall.key) {
+				out = append(out, stuckChange(n, &step, stall, started))
 			}
 		}
 		if step.State != wire.MachineSetupStateFailed {
 			continue
 		}
-		at := started
+		stepAt := started
 		if step.StartedAt != nil {
-			at = step.StartedAt.Time().UTC().Format(time.RFC3339)
+			stepAt = step.StartedAt.Time().UTC().Format(time.RFC3339)
 		}
-		prior := setupStep(was, step.ID)
+		prior := setupStep(wasSetup, step.ID)
 		if !machinestate.SetupFailed(true, prior != nil && prior.State == wire.MachineSetupStateFailed, prior != nil && sameDate(prior.StartedAt, step.StartedAt)) {
 			continue
 		}
@@ -407,18 +421,117 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 		if len(errText) > machineErrorMost {
 			errText = "…" + errText[len(errText)-machineErrorMost:]
 		}
-		out = append(out, lifecycleChange{name: machineSetupFailed, machine: n.name, change: string(step.ID) + "/" + at,
+		out = append(out, lifecycleChange{name: machineSetupFailed, machine: n.name, change: string(step.ID) + "/" + stepAt,
 			sentence: "The set-up of " + n.name + " failed at its " + string(step.ID) + " step.",
 			details: map[string]string{"host": n.host, "step": string(step.ID), "error": errText,
-				"started_at": at}})
+				"started_at": stepAt}})
 	}
-	if machinestate.SetupReady(s.ReadyAt != nil, was != nil && was.ReadyAt != nil) {
+	if machinestate.SetupReady(s.ReadyAt != nil, wasSetup != nil && wasSetup.ReadyAt != nil) {
 		seconds := s.ReadyAt.Time().Sub(s.StartedAt.Time()).Seconds()
 		out = append(out, lifecycleChange{name: machineReady, machine: n.name, change: started,
 			sentence: fmt.Sprintf("The machine %s is ready: its set-up took %s.", n.name, (time.Duration(seconds) * time.Second).String()),
 			details:  map[string]string{"host": n.host, "seconds": strconv.FormatInt(int64(seconds), 10)}})
 	}
 	return out
+}
+
+// Why a set-up step is stuck (#9034, #9026): the reason detail of machine.stuck.
+const (
+	stuckSilent   = "silent"    // a running step said nothing for 30 minutes (the control plane's stuckSince)
+	stuckSlower   = "slower"    // a running step is past 3 times its median (the control plane's slower)
+	stuckNeedsYou = "needs-you" // a step waits for the person for setupStallPatience
+	stuckWaiting  = "waiting"   // a step did not start setupStallPatience after the steps before it were done
+)
+
+// setupStallPatience is how long a step may wait for the person, or wait to start after the
+// steps before it are done, before it is stuck (#9026).
+const setupStallPatience = 30 * time.Minute
+
+// setupStuckLook is why one step of a set-up is stuck at a look, and since when. key is the
+// event's change key: one stall gives one event.
+type setupStuckLook struct {
+	reason, since, key string
+}
+
+// setupStall is why step i of s is stuck at now, or nil. A set-up that is ready has no stuck
+// step. A silent step keeps the key of #9034 (step/since); the others are step/since/state, so a
+// new attempt or a new state is a new event.
+func setupStall(s *wire.MachineSetup, i int, now time.Time) *setupStuckLook {
+	if s == nil || i < 0 || i >= len(s.Steps) || s.ReadyAt != nil {
+		return nil
+	}
+	step := &s.Steps[i]
+	stamp := func(d *wire.Date) string { return d.Time().UTC().Format(time.RFC3339) }
+	look := func(reason string, since *wire.Date) *setupStuckLook {
+		at := stamp(since)
+		return &setupStuckLook{reason: reason, since: at, key: string(step.ID) + "/" + at + "/" + string(step.State)}
+	}
+	switch {
+	case step.StuckSince != nil:
+		at := stamp(step.StuckSince)
+		return &setupStuckLook{reason: stuckSilent, since: at, key: string(step.ID) + "/" + at}
+	case step.State == wire.MachineSetupStateRunning && step.StartedAt != nil && step.Slower != nil && *step.Slower:
+		return look(stuckSlower, step.StartedAt)
+	case step.State == wire.MachineSetupStateNeedsYou && step.StartedAt != nil &&
+		now.Sub(step.StartedAt.Time()) > setupStallPatience:
+		return look(stuckNeedsYou, step.StartedAt)
+	case step.State == wire.MachineSetupStateWaiting && step.NextAttemptAt == nil && (step.RetryQueued == nil || !*step.RetryQueued):
+		if before := stepsBeforeDone(s, i); before != nil && now.Sub(before.Time()) > setupStallPatience {
+			return look(stuckWaiting, before)
+		}
+	}
+	return nil
+}
+
+// stepsBeforeDone is when the last of the steps before step i ended, when every one of them is
+// done; nil while one is not, or when i is the first step.
+func stepsBeforeDone(s *wire.MachineSetup, i int) *wire.Date {
+	var last *wire.Date
+	for j := range i {
+		p := &s.Steps[j]
+		if p.State != wire.MachineSetupStateDone || p.EndedAt == nil {
+			return nil
+		}
+		if last == nil || p.EndedAt.Time().After(last.Time()) {
+			last = p.EndedAt
+		}
+	}
+	return last
+}
+
+// stuckChange is the machine.stuck event of step, stuck for stall.
+func stuckChange(n *machineSeen, step *wire.MachineSetupStep, stall *setupStuckLook, started string) lifecycleChange {
+	at := started
+	if step.StartedAt != nil {
+		at = step.StartedAt.Time().UTC().Format(time.RFC3339)
+	}
+	id := string(step.ID)
+	var sentence string
+	switch stall.reason {
+	case stuckSlower:
+		sentence = "The set-up of " + n.name + " is slower than usual at its " + id + " step: it has run since " + stall.since + "."
+	case stuckNeedsYou:
+		sentence = "The set-up of " + n.name + " has waited for you at its " + id + " step since " + stall.since + "."
+		if d := deref(step.Detail); d != "" {
+			sentence += " " + d
+		}
+	case stuckWaiting:
+		sentence = "The set-up of " + n.name + " did not start its " + id + " step: the steps before it were done at " + stall.since + "."
+	default:
+		sentence = "The set-up of " + n.name + " is stuck at its " + id + " step: it said nothing since " + stall.since + "."
+	}
+	return lifecycleChange{name: machineStuck, machine: n.name, change: stall.key, sentence: sentence,
+		details: map[string]string{"host": n.host, "step": id, "state": string(step.State), "reason": stall.reason,
+			"since": stall.since, "started_at": at, "detail": deref(step.Detail)}}
+}
+
+func setupStepIndex(s *wire.MachineSetup, id wire.MachineSetupStepID) int {
+	for i := range s.Steps {
+		if s.Steps[i].ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func setupStep(s *wire.MachineSetup, id wire.MachineSetupStepID) *wire.MachineSetupStep {

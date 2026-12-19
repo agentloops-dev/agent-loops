@@ -20,7 +20,7 @@ const appToolsets = "../../../../App/Resources/toolsets"
 
 func TestTheAppsNodeToolsetsAreReadAndItsArchivesAreNot(t *testing.T) {
 	all, missing := loadToolsets(appToolsets, []string{"claude", "codex", "opencode", "antigravity"})
-	var got []string
+	got := make([]string, 0, len(all))
 	for _, ts := range all {
 		got = append(got, ts.manifest.RuntimeID+":"+ts.shimName())
 		if len(ts.id) != 16 {
@@ -199,11 +199,11 @@ func TestAnInstallPutsClaudesToolsetOnBeforeTheHostStarts(t *testing.T) {
 			t.Fatalf("%s: %v", file, err)
 		}
 	}
-	shim, _ := os.ReadFile(filepath.Join(tools, ts.id, "bin/npx"))
+	shim, _ := os.ReadFile(filepath.Join(tools, ts.id, "bin", "npx"))
 	if string(shim) != strings.Join(ts.shimLines(), "\n")+"\n" {
 		t.Fatalf("shim %q", shim)
 	}
-	if info, _ := os.Stat(filepath.Join(tools, ts.id, "bin/npx")); info == nil || info.Mode().Perm() != 0o700 {
+	if info, _ := os.Stat(filepath.Join(tools, ts.id, "bin", "npx")); info == nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("shim mode %v", info)
 	}
 	calls, _ := os.ReadFile(filepath.Join(f.home, "npm-calls"))
@@ -230,7 +230,7 @@ func TestAnInstallPutsClaudesToolsetOnBeforeTheHostStarts(t *testing.T) {
 
 func TestADownloadThatDoesNotMatchLeavesNoToolsetButAHost(t *testing.T) {
 	f := newToolsetFake(t)
-	manifest, _ := os.ReadFile(filepath.Join(f.toolsets, "claude/manifest.json"))
+	manifest, _ := os.ReadFile(filepath.Join(f.toolsets, "claude", "manifest.json"))
 	var m map[string]any
 	must(t, json.Unmarshal(manifest, &m))
 	m["node"].(map[string]any)["sha256"] = map[string]string{"aarch64": strings.Repeat("0", 64)}
@@ -288,7 +288,7 @@ func TestAServerWithoutXzIsSentNodeUnpacked(t *testing.T) {
 	}
 	must(t, w.Close())
 	f.write("dist/v0/node-v0-linux-arm64.tar.xz", packed.String(), 0o644)
-	manifest, _ := os.ReadFile(filepath.Join(f.toolsets, "claude/manifest.json"))
+	manifest, _ := os.ReadFile(filepath.Join(f.toolsets, "claude", "manifest.json"))
 	f.write("toolsets/claude/manifest.json", strings.Replace(string(manifest), sum(string(plain)), sum(packed.String()), 1), 0o644)
 	ts, err := loadToolset(filepath.Join(f.toolsets, "claude"))
 	if err != nil {
@@ -300,7 +300,7 @@ func TestAServerWithoutXzIsSentNodeUnpacked(t *testing.T) {
 	found := &facts{system: "Linux", architecture: "aarch64", freeBytes: 1 << 30, glibc: [2]int{2, 36},
 		toolsets: map[string]string{}}
 	bundles := t.TempDir()
-	if err := (installer{ssh}).installToolset(context.Background(), ts, found, f.url, bundles); err != nil {
+	if err := (&installer{ssh}).installToolset(context.Background(), &ts, found, f.url, bundles); err != nil {
 		t.Fatal(err)
 	}
 	tools := f.server("tools/claude")
@@ -322,7 +322,7 @@ func TestAServerWithoutXzIsSentNodeUnpacked(t *testing.T) {
 	// A download that is not the pinned one is refused here, before the server sees it.
 	f.write("dist/v0/node-v0-linux-arm64.tar.xz", "not node", 0o644)
 	ts.id = "another"
-	err = (installer{ssh}).installToolset(context.Background(), ts, found, f.url, bundles)
+	err = (&installer{ssh}).installToolset(context.Background(), &ts, found, f.url, bundles)
 	if p, ok := err.(*Problem); !ok || !strings.Contains(p.Words, "did not match its checksum") {
 		t.Fatalf("%v", err)
 	}

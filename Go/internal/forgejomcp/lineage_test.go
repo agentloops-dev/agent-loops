@@ -34,13 +34,14 @@ func TestLineageAsks(t *testing.T) {
 		key := r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v1/")
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		said := key
+		var said strings.Builder
+		said.WriteString(key)
 		for _, part := range []string{r.URL.Query().Get("state"), string(body)} {
 			if part != "" {
-				said += " " + part
+				said.WriteString(" " + part)
 			}
 		}
-		asked = append(asked, said)
+		asked = append(asked, said.String())
 		mu.Unlock()
 		a, ok := answers[key]
 		if !ok {

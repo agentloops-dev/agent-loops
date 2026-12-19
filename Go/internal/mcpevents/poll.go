@@ -195,9 +195,9 @@ func (pl Poller) Poll(name string, p Params, start func() string, find func(sinc
 		return nil, pl.fail(err)
 	}
 	var fresh []Candidate
-	for _, f := range found {
-		if f.Time > c.Since || (f.Time == c.Since && !seen[f.EventID]) {
-			fresh = append(fresh, f)
+	for i := range found {
+		if f := &found[i]; f.Time > c.Since || (f.Time == c.Since && !seen[f.EventID]) {
+			fresh = append(fresh, *f)
 		}
 	}
 	sort.SliceStable(fresh, func(i, j int) bool {
@@ -218,13 +218,14 @@ func (pl Poller) Poll(name string, p Params, start func() string, find func(sinc
 	if since == c.Since {
 		ids = append(ids, c.IDs...)
 	}
-	for _, t := range taken {
-		if t.Time == since && !slices.Contains(ids, t.EventID) {
+	for i := range taken {
+		if t := &taken[i]; t.Time == since && !slices.Contains(ids, t.EventID) {
 			ids = append(ids, t.EventID)
 		}
 	}
 	out := []any{}
-	for _, t := range taken {
+	for i := range taken {
+		t := &taken[i]
 		data, err := t.Data()
 		if err != nil {
 			return nil, pl.fail(err)

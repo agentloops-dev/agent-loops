@@ -78,7 +78,7 @@ type Incident struct {
 }
 
 // MonitorID is the incident's monitor, empty for a heartbeat's.
-func (i Incident) MonitorID() string {
+func (i *Incident) MonitorID() string {
 	if d := i.Relationships.Monitor.Data; d != nil {
 		return d.ID
 	}

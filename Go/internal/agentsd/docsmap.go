@@ -78,13 +78,13 @@ type docsResults struct {
 }
 
 // searchesAndReads is whether the map says the server can search and read.
-func (m docsMap) searchesAndReads() bool {
+func (m *docsMap) searchesAndReads() bool {
 	return m.Search.Tool != "" && m.Search.Query != "" && m.Read.Tool != "" && m.Read.ID != ""
 }
 
 // digest is the map in a word, so that a changed map is searched again.
-func (m docsMap) digest() string {
-	b, _ := json.Marshal(m)
+func (m *docsMap) digest() string {
+	b, _ := json.Marshal(*m)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
@@ -106,11 +106,11 @@ func readDocsMapsFile(path string) map[string]docsMap {
 func (d *Daemon) docsMaps(folder string) map[string]docsMap {
 	out := map[string]docsMap{}
 	if home := d.personalHome(); home != "" {
-		for name, m := range readDocsMapsFile(filepath.Join(home, ".agents", docsMapsFile)) {
+		for name, m := range readDocsMapsFile(filepath.Join(home, ".agents", docsMapsFile)) { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			out[name] = m
 		}
 	}
-	for name, m := range readDocsMapsFile(filepath.Join(folder, ".agents", docsMapsFile)) {
+	for name, m := range readDocsMapsFile(filepath.Join(folder, ".agents", docsMapsFile)) { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		out[name] = m
 	}
 	return out
@@ -192,7 +192,7 @@ type docsSearchError string
 func (e docsSearchError) Error() string { return string(e) }
 
 // searchDocsServer is one search of the server named name, as a session in folder reaches it.
-func (d *Daemon) searchDocsServer(ctx context.Context, name, folder string, secrets map[string]string, m docsMap, words string) (*wire.ConnectorProof, error) {
+func (d *Daemon) searchDocsServer(ctx context.Context, name, folder string, secrets map[string]string, m docsMap, words string) (*wire.ConnectorProof, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s, cwd, err := d.docsServerFor(name, folder, secrets)
 	if err != nil {
 		return nil, err
@@ -200,7 +200,7 @@ func (d *Daemon) searchDocsServer(ctx context.Context, name, folder string, secr
 	if m.Try != "" {
 		words = m.Try
 	}
-	return searchDocs(ctx, s, cwd, m, words, docsSearchTimeout)
+	return searchDocs(ctx, s, cwd, &m, words, docsSearchTimeout)
 }
 
 // docsServerFor is the server named name as a session in folder reaches it, signed in, and
@@ -226,7 +226,7 @@ func (d *Daemon) docsServerFor(name, folder string, secrets map[string]string) (
 
 // searchDocs connects, checks that the server has the map's tools, calls the search tool
 // once with words, and ends: the first doc found, or nil when it found none.
-func searchDocs(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, words string, timeout time.Duration) (*wire.ConnectorProof, error) {
+func searchDocs(ctx context.Context, s sdk.McpServer, cwd string, m *docsMap, words string, timeout time.Duration) (*wire.ConnectorProof, error) {
 	args := map[string]any{}
 	for k, v := range m.Search.Arguments {
 		args[k] = v
@@ -236,12 +236,12 @@ func searchDocs(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, wor
 	if err != nil {
 		return nil, err
 	}
-	return firstDoc(raw, m.Result)
+	return firstDoc(raw, &m.Result)
 }
 
 // callDocsTool connects, checks that the server has the map's tools and tool, calls tool once
 // with args, and ends: what the call answered.
-func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, tool string, args map[string]any, timeout time.Duration) (json.RawMessage, error) {
+func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m *docsMap, tool string, args map[string]any, timeout time.Duration) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	c, err := connectToolSession(ctx, s, cwd)
@@ -291,7 +291,7 @@ const docsTitleLimit = 120
 // firstDoc is the first doc in a tools/call result, found through the map's paths: in its
 // structured content, or its first text as JSON, or a resource link it gave; else the first
 // line of its text. Nil when the search found none.
-func firstDoc(raw json.RawMessage, r docsResults) (*wire.ConnectorProof, error) {
+func firstDoc(raw json.RawMessage, r *docsResults) (*wire.ConnectorProof, error) {
 	found, listed, text, err := docsFound(raw, r)
 	if err != nil {
 		return nil, err
@@ -330,7 +330,7 @@ type foundDoc struct {
 // docsFound is the docs in a tools/call result: listed is true when it was a list (in its
 // structured content, or its first text as JSON), at the map's paths; else the resource links
 // it gave, by their address. text is its first text.
-func docsFound(raw json.RawMessage, r docsResults) (found []foundDoc, listed bool, text string, err error) {
+func docsFound(raw json.RawMessage, r *docsResults) (found []foundDoc, listed bool, text string, err error) {
 	var result struct {
 		Content []struct {
 			Type  string `json:"type"`

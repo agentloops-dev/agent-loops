@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -192,7 +193,7 @@ func TestAttachRefusesWithoutASafeCheckout(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
 			after, _ := os.ReadFile(filepath.Join(f.worktree, attachPath))
-			if string(before) != string(after) {
+			if !bytes.Equal(before, after) {
 				t.Fatalf("the working file changed: %q to %q", before, after)
 			}
 			if docs := f.d.sessionDocumentsOf(f.agent.ID); len(docs) != 0 {

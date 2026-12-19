@@ -765,7 +765,7 @@ func checkFastMachineSetupRetry(t *testing.T, outcome string) {
 	}}
 	const machine, host = "machine-3", "h-3"
 	seen := machineSeen{name: machine, host: host, setup: setup}
-	original := setupChanges(nil, seen)[0]
+	original := setupChanges(nil, &seen, started)[0]
 	d.raiseMachineChange(original)
 
 	var mu sync.Mutex
@@ -801,7 +801,7 @@ func checkFastMachineSetupRetry(t *testing.T, outcome string) {
 		setup.Steps[0].State, setup.Steps[0].Error = wire.MachineSetupStateDone, nil
 		setup.ReadyAt = new(wire.DateOf(started.Add(6 * time.Second)))
 	}
-	result := setupChanges(nil, seen)[0]
+	result := setupChanges(nil, &seen, started)[0]
 	mu.Unlock()
 	if result.name != outcome || result.change == original.change {
 		t.Fatalf("retry result %+v, original %+v", result, original)

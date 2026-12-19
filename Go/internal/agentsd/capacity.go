@@ -203,11 +203,10 @@ func capacityReason(signal string) *wire.CapacityReason {
 // capacityBook is the level and the last look, for machine/usage and for the leases and
 // starts that follow it (#4579, #4580).
 type capacityBook struct {
-	capSampleAt time.Time
-	capMu       sync.Mutex
-	capLevel    wire.CapacityLevel
-	capSample   capacitySample
-	capSampled  bool
+	capMu      sync.Mutex
+	capLevel   wire.CapacityLevel
+	capSample  capacitySample
+	capSampled bool
 	// capBelow is how many looks in a row were under capLevel, and capLastBelow the
 	// higher target of them.
 	capBelow     int
@@ -261,7 +260,7 @@ func (d *Daemon) checkCapacity(ctx context.Context) {
 	wasSignals := d.capSignals
 	d.capSignals = levelSignals(level, target, lookSignals(s, signal), wasSignals)
 	signalMoved := !slices.Equal(d.capSignals, wasSignals)
-	d.capSample, d.capSampled, d.capSampleAt = s, true, time.Now()
+	d.capSample, d.capSampled = s, true
 	d.capMu.Unlock()
 	d.sendCapacitySoon(level, s.load5)
 	// The compute line is served one grant a look while the level is ok (#4579).
@@ -422,6 +421,8 @@ func capacityLevelWords(level wire.CapacityLevel) string {
 		return thisMachine() + " is near capacity"
 	case wire.CapacityLevelFull:
 		return thisMachine() + " is at capacity"
+	case wire.CapacityLevelOk:
+		// Nothing to do for these.
 	}
 	return ""
 }

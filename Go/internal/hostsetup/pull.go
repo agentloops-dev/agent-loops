@@ -20,7 +20,7 @@ import (
 )
 
 // waitForPullWork waits for the host's setup.sh to finish before it reads the repositories.
-func waitForPullWork(ctx context.Context, d Deps) (wire.MachineSetupWork, error) {
+func waitForPullWork(ctx context.Context, d *Deps) (wire.MachineSetupWork, error) {
 	pause := d.Poll
 	var retry setupRetry
 	for {
@@ -46,7 +46,7 @@ func waitForPullWork(ctx context.Context, d Deps) (wire.MachineSetupWork, error)
 
 func on(value *bool) bool { return value != nil && *value }
 
-func pullProjects(ctx context.Context, o Options, d Deps, rep *Reporter, work wire.MachineSetupWork) (folders, problems []string) {
+func pullProjects(ctx context.Context, o *Options, d *Deps, rep *Reporter, work *wire.MachineSetupWork) (folders, problems []string) {
 	if len(work.ProjectIds)+len(work.Clones) == 0 {
 		return nil, nil
 	}
@@ -81,7 +81,7 @@ func pullProjects(ctx context.Context, o Options, d Deps, rep *Reporter, work wi
 	return folders, problems
 }
 
-func registerPulledFolder(d Deps, folder, projectID string) error {
+func registerPulledFolder(d *Deps, folder, projectID string) error {
 	request := wire.AddFolderRequest{Folder: store.FolderURL(folder)}
 	if projectID != "" {
 		request.Project = &projectID
@@ -114,8 +114,8 @@ func pullProject(ctx context.Context, home string, delay time.Duration, rep *Rep
 	}
 	dest := filepath.Join(parent, remote.FolderName)
 	if project.ID != "" {
-		for _, f := range known {
-			if f.Exists && f.Project != nil && *f.Project == project.ID {
+		for i := range known {
+			if f := &known[i]; f.Exists && f.Project != nil && *f.Project == project.ID {
 				dest = store.FolderPath(f.Folder.Folder)
 				break
 			}

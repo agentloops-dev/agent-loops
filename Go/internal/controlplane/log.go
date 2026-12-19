@@ -192,7 +192,7 @@ func (h *logHandler) Enabled(_ context.Context, level slog.Level) bool {
 	return level >= h.log.level
 }
 
-func (h *logHandler) Handle(_ context.Context, r slog.Record) error {
+func (h *logHandler) Handle(_ context.Context, r slog.Record) error { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	attrs := append([]slog.Attr{}, h.attrs...)
 	r.Attrs(func(a slog.Attr) bool {
 		attrs = append(attrs, a)

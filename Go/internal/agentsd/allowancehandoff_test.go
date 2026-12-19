@@ -113,7 +113,7 @@ func requireStartedLeadLane(t *testing.T, d *Daemon, leadID, id wire.UUID, expli
 
 func spendLeadLaneAllowance(t *testing.T, d *Daemon, id wire.UUID, want wire.AllowanceHandoffStatus) *wire.Agent {
 	t.Helper()
-	if err := d.prompt(wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
+	if err := d.prompt(&wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "allowance stop or handoff", func() bool {
@@ -160,7 +160,7 @@ func TestAutoAllowanceContinuesOnceWithTheSameParent(t *testing.T) {
 	defer d.Shutdown()
 	dir := repo(t)
 	parent := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.Persona = new(leadPersona)
 	})
 	setTestAllowanceContinuation(t, d, wire.AllowanceContinuationNewSession)
 	var id wire.UUID
@@ -168,7 +168,7 @@ func TestAutoAllowanceContinuesOnceWithTheSameParent(t *testing.T) {
 		"runtimeID": autoRuntimeID, "cwd": store.FolderURL(dir), "prompt": "Prepare the work", "parentID": parent.ID,
 	}), &id)
 	c.until(t, "initial turn finished", ended(id, wire.AgentStateFinished))
-	if err := d.prompt(wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
+	if err := d.prompt(&wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "handoff outcome", func() bool {
@@ -268,7 +268,7 @@ func TestAutoAllowanceRecoversWithoutRepeatingAnUncertainDispatch(t *testing.T) 
 	waitFor(t, "handoff review", func() bool {
 		return handoffStatus(recovered.Store.Agent(old.ID)) == wire.AllowanceHandoffStatusReview
 	})
-	if err := recovered.prompt(wire.PromptRequest{AgentID: next, Text: "Continue"}); err == nil || !strings.Contains(err.Error(), "earlier session") {
+	if err := recovered.prompt(&wire.PromptRequest{AgentID: next, Text: "Continue"}); err == nil || !strings.Contains(err.Error(), "earlier session") {
 		t.Fatalf("uncertain successor accepted work: %v", err)
 	}
 	if len(userMessages(recovered, next)) != 0 {
@@ -294,7 +294,7 @@ func handOff(t *testing.T, root, title string) (*Daemon, *conn, wire.Agent, wire
 	d, c := start(t, root)
 	dir := repo(t)
 	parent := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.Persona = new(leadPersona)
 	})
 	setTestAllowanceContinuation(t, d, wire.AllowanceContinuationNewSession)
 	var id wire.UUID
@@ -303,7 +303,7 @@ func handOff(t *testing.T, root, title string) (*Daemon, *conn, wire.Agent, wire
 	}), &id)
 	c.until(t, "initial turn finished", ended(id, wire.AgentStateFinished))
 	d.change(id, func(a *wire.Agent) { a.Title, a.TitleIsPersons = &title, new(true) })
-	if err := d.prompt(wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
+	if err := d.prompt(&wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
 		t.Fatal(err)
 	}
 	return d, c, parent, id

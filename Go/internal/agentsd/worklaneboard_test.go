@@ -90,7 +90,7 @@ func TestWorkLaneBoardUsesDocumentFiltersAndCurrentBlockers(t *testing.T) {
 		for _, n := range numbers {
 			want = append(want, repo.issue(n).Ref)
 		}
-		var got []string
+		got := make([]string, 0, len(lane.Issues))
 		for _, issue := range lane.Issues {
 			got = append(got, issue.Ref)
 		}
@@ -164,7 +164,7 @@ func TestStandingLaneMembershipAndOrder(t *testing.T) {
 		makeIssue(6, "high", "XS", 20, "epic"),
 		held,
 	}, map[string][]wire.WorkLaneName{})
-	var got []string
+	got := make([]string, 0, len(lane.Issues))
 	for _, item := range lane.Issues {
 		got = append(got, item.Ref)
 	}
@@ -335,7 +335,8 @@ func TestWorkLaneBoardReadsEachScopeOnce(t *testing.T) {
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
 		calls++
-		answer, err := ledger.Apply(ctx, "h", request.(leadtargets.Request))
+		req := request.(leadtargets.Request)
+		answer, err := ledger.Apply(ctx, "h", &req)
 		if err != nil {
 			return nil, err
 		}

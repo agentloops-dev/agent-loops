@@ -190,7 +190,7 @@ public enum WorkNext {
             let reason = pausedReason(paused.reason)
             return Strip(text: "Paused: \(reason) for \(span(paused.since, now: now))", paused: true)
         }
-        let mode = status.mode == .high ? "On, high priority and above" : "On"
+        let mode = AutopilotWords.title(of: status.mode)
         let ran = status.lastRunAt.map { "last run \(span($0, now: now)) ago" } ?? "not run yet"
         return Strip(text: "Autopilot: \(mode) · \(ran)", paused: false)
     }
@@ -332,7 +332,7 @@ public enum WorkNext {
                                log: DaemonAPI.AutopilotLog?, now: Date = Date()) -> Summary? {
         guard let status, let strip = strip(status, now: now) else { return nil }
         var head = strip.text
-        if !strip.paused, status.mode != .off { head = status.mode == .high ? "Autopilot: On, high priority and above" : "Autopilot: On" }
+        if !strip.paused, status.mode != .off { head = "Autopilot: \(AutopilotWords.title(of: status.mode))" }
         let next = starts.map { "Starts next: \(number($0.item.node.ref)) \($0.item.title)" }
         var last: String?
         if let entry = log?.entries.first {
@@ -363,7 +363,6 @@ public enum WorkNext {
     }
 
 
-    public static let activityTitle = "Autopilot activity"
     public static let sessionTitle = "Session"
     /// An activity line's session that this app no longer has (#8273): Work stays open and says so.
     public static let sessionGone = "That session is no longer available. It was removed, or its machine is not connected."
@@ -387,12 +386,6 @@ public enum WorkNext {
             return Activity(entries: [], empty: AutopilotWords.never)
         }
         return Activity(entries: log.entries)
-    }
-
-    /// "10:42 started a lead for epic #123 (top of forge/next)". The clock is 24-hour, and a day
-    /// other than today leads with the day.
-    public static func activityLine(_ entry: DaemonAPI.AutopilotLogEntry, now: Date = Date()) -> String {
-        "\(clock(entry.at, now: now)) \(phrase(entry))"
     }
 
     /// "Last run 3 min ago: started nothing: capacity near". `lastRun` is when Autopilot last

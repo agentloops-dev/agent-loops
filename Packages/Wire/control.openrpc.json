@@ -17,6 +17,11 @@
       "description": "The control plane accepts a step when a client retries a joined machine's set-up."
     },
     {
+      "name": "machine-images/1",
+      "by": "control",
+      "description": "The control plane builds, verifies and keeps tested machine images (#9619) and accepts imagePreference and imageId in providers/create. A client of a control plane without it hides image controls and creates fresh."
+    },
+    {
       "name": "providers.projects/1",
       "by": "control",
       "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
@@ -3693,27 +3698,6 @@
       }
     },
     {
-      "name": "machine/mapReport",
-      "x-capability": "machines-map/1",
-      "description": "Replace the latest live Machines map report on this authenticated host uplink.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineMapReport"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/MachineMapAccepted"
-        }
-      }
-    },
-    {
       "name": "machine/offerSecret",
       "x-capability": "machine.agent-secrets/1",
       "description": "A machine, on its channel 0 (#5308): a secret an agent saved on it, sealed to its person's clients only. The control plane keeps the envelopes, writes an audit entry (An agent saved a secret: the name, the machine and the session, never the value), and tells the person's clients (control/sealingWanted). A client of the person's makes it one of theirs.",
@@ -4494,6 +4478,69 @@
       }
     },
     {
+      "name": "machineImages/list",
+      "x-capability": "machine-images/1",
+      "description": "The person's tested machine images for one provider and region (#9619): the images, the builds and the policy, from the control plane's own records; no provider call.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineImagesList"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineImages"
+        }
+      }
+    },
+    {
+      "name": "machineImages/refresh",
+      "x-capability": "machine-images/1",
+      "description": "Build a tested machine image (#9619), or return the build that runs, or queue one after the cooldown. A higher security floor skips the cooldown.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineImagesRefresh"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineImages"
+        }
+      }
+    },
+    {
+      "name": "machineImages/retire",
+      "x-capability": "machine-images/1",
+      "description": "Retire a tested machine image (#9619): New Machine stops using it and its snapshot is deleted.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineImageRetire"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineImages"
+        }
+      }
+    },
+    {
       "name": "machines/agents",
       "tags": [
         {
@@ -4987,27 +5034,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/workflows.schema.json#/definitions/KeptList"
-        }
-      }
-    },
-    {
-      "name": "machines/map",
-      "x-capability": "machines-map/1",
-      "description": "Read a page of visible machines and connected clients with live map reports.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": false,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineMapQuery"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/MachineMapPage"
         }
       }
     },
@@ -6541,6 +6567,32 @@
       }
     },
     {
+      "name": "providers/cancelCreate",
+      "x-capability": "providers.coder/2",
+      "description": "#9830: Cancel a guided Coder set-up operation. Before its create was sent, the reservation is released. After, the cancel is recorded and the operation stops once its workspace is known; the workspace is kept, never deleted. abandon gives up an unknown outcome. providers.coder/2 also means providers/options gives `coder` and providers/create takes `operation` and `coder`.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/CoderCancel"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/CoderOperation"
+        }
+      }
+    },
+    {
       "name": "providers/create",
       "x-capability": "providers/2",
       "tags": [
@@ -6588,6 +6640,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "providers/discover",
+      "x-capability": "providers.coder/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9829): the machine that will carry a Coder provider reads the deployment's sign-in methods (OAuth, a scoped token, a session token, the Coder CLI), the scopes to give and the pages to open. No credential.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderDiscover"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderDiscovered"
         }
       }
     },
@@ -6670,13 +6748,13 @@
     },
     {
       "name": "providers/oauthStart",
-      "x-capability": "providers.oauth/1",
+      "x-capability": "providers.oauth/2",
       "tags": [
         {
           "name": "web"
         }
       ],
-      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none).",
+      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none). providers.oauth/2 (#9829) adds the preset coder-api, with its deployment and client.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -6791,6 +6869,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "providers/stage",
+      "x-capability": "providers.coder/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9829): give a Coder token to the machine that will carry the provider, which checks it with the deployment and keeps it for 10 minutes; providers/add or providers/update then names it by `staged`. A failure a client can act on has data.reason: disconnected, expired, scope_missing, needs_permission or unreachable.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderStage"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderStaged"
         }
       }
     },

@@ -366,9 +366,11 @@ func (d *Daemon) outdated(id, path string) bool {
 }
 
 func (d *Daemon) statusOf(r *runtimeDef) wire.RuntimeStatus {
-	for _, s := range d.runtimeStatuses() {
+	list := d.runtimeStatuses()
+	for i := range list {
+		s := &list[i]
 		if s.Runtime.ID == r.ID {
-			return s
+			return *s
 		}
 	}
 	return wire.RuntimeStatus{Runtime: r.Runtime, CheckedAt: now()}
@@ -959,14 +961,14 @@ func (t *macToolset) installArchive(progress func(string)) error {
 		if fi, err := os.Stat(filepath.Join(part, p.Command)); err != nil || fi.Mode()&0o111 == 0 {
 			return installFailure("Installing " + name + " failed: the download has no " + p.Command)
 		}
-		args := ""
+		var args strings.Builder
 		for _, a := range p.Arguments {
-			args += ` "` + a + `"`
+			args.WriteString(` "` + a + `"`)
 		}
 		return writeShim(part, t.shimName(), []string{"#!/bin/sh",
 			"# Dragon Rider: runs the " + t.runtimeID + " " + t.manifest.Version + " this toolset was installed with.",
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
-			`exec "$d/` + p.Command + `"` + args + ` "$@"`})
+			`exec "$d/` + p.Command + `"` + args.String() + ` "$@"`})
 	})
 }
 

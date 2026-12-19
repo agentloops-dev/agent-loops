@@ -58,6 +58,8 @@ func (d *Daemon) hasEnded(a *wire.Agent) string {
 			return strings.ToLower(s)
 		}
 		return "stopped"
+	case wire.AgentStateFinished:
+		// Nothing to do for these.
 	}
 	l := d.live(a.ID)
 	l.mu.Lock()
@@ -73,8 +75,9 @@ func (d *Daemon) hasEnded(a *wire.Agent) string {
 }
 
 func agentListing(as []wire.Agent) string {
-	var each []string
-	for _, a := range as {
+	each := make([]string, 0, len(as))
+	for i := range as {
+		a := &as[i]
 		each = append(each, string(a.ID)+": "+quotedTitle(a.Title))
 	}
 	return strings.Join(each, ", ")
@@ -151,11 +154,13 @@ func (d *Daemon) pendingWaitTarget(name, folder string) (*wire.Agent, error) {
 // archived, whose title is name. It refuses when none or more than one has that title.
 func (d *Daemon) waitTargetByTitle(name string, folder string, caller *wire.Agent) (*wire.Agent, error) {
 	var here, matches []wire.Agent
-	for _, a := range d.projectSessionsHere(folder) {
+	list := d.projectSessionsHere(folder)
+	for i := range list {
+		a := &list[i]
 		if a.State != wire.AgentStateArchived {
-			here = append(here, a)
+			here = append(here, *a)
 			if a.Title != nil && strings.EqualFold(strings.TrimSpace(*a.Title), name) {
-				matches = append(matches, a)
+				matches = append(matches, *a)
 			}
 		}
 	}
@@ -164,9 +169,10 @@ func (d *Daemon) waitTargetByTitle(name string, folder string, caller *wire.Agen
 		return &matches[0], nil
 	case 0:
 		var known []wire.Agent
-		for _, a := range here {
+		for i := range here {
+			a := &here[i]
 			if a.ID != caller.ID {
-				known = append(known, a)
+				known = append(known, *a)
 			}
 		}
 		if len(known) == 0 {
@@ -187,7 +193,9 @@ func agentsByAge(as []wire.Agent) []wire.Agent {
 // namedHere says a session of caller's project on this machine, not archived, has name as
 // its id or title.
 func (d *Daemon) namedHere(name string, caller *wire.Agent) bool {
-	for _, a := range d.projectSessionsHere(folderPath(caller)) {
+	list := d.projectSessionsHere(folderPath(caller))
+	for i := range list {
+		a := &list[i]
 		if strings.EqualFold(string(a.ID), name) || a.State != wire.AgentStateArchived && a.Title != nil && strings.EqualFold(strings.TrimSpace(*a.Title), name) {
 			return true
 		}
@@ -239,7 +247,7 @@ func (d *Daemon) waitName(w wire.Wait) string {
 
 // blockedNote is what the agent is told of the block it recorded.
 func (d *Daemon) blockedNote(b *wire.Block) string {
-	var named []string
+	named := make([]string, 0, len(b.Waits))
 	for _, w := range b.Waits {
 		named = append(named, "“"+d.waitName(w)+"”")
 	}
@@ -401,7 +409,7 @@ func (d *Daemon) waitOnTargets(me *wire.Agent, names []string, block *wire.Block
 // waitCircleRefusal refuses the waits when one of them would close a circle of waits back
 // to caller; else it is nil.
 func (d *Daemon) waitCircleRefusal(caller wire.UUID, waits []wire.Wait) error {
-	var ids []wire.UUID
+	ids := make([]wire.UUID, 0, len(waits))
 	for _, w := range waits {
 		ids = append(ids, w.AgentID)
 	}
@@ -419,7 +427,7 @@ func (d *Daemon) waitCircleRefusal(caller wire.UUID, waits []wire.Wait) error {
 
 // raiseWaitingEvent raises agent.waiting for caller, with the sessions block waits on.
 func (d *Daemon) raiseWaitingEvent(caller wire.UUID, block *wire.Block) {
-	var waiting []string
+	waiting := make([]string, 0, len(block.Waits))
 	for _, w := range block.Waits {
 		waiting = append(waiting, "“"+d.waitName(w)+"”")
 	}
@@ -478,6 +486,8 @@ func waitEndingHow(a *wire.Agent) *wire.WaitEndingHow {
 		return &wire.WaitEndingHow{Stopped: &wire.WaitEndingHowStopped{Value: a.EndedReason}}
 	case wire.AgentStateArchived:
 		return &wire.WaitEndingHow{Archived: &struct{}{}}
+	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateQueued:
+		// Nothing to do for these.
 	}
 	return nil
 }
@@ -486,7 +496,7 @@ func waitEndingHow(a *wire.Agent) *wire.WaitEndingHow {
 // may carry on now.
 func (d *Daemon) closeWaits(on wire.UUID, how wire.WaitEndingHow) {
 	at := now()
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if a.ID == on || !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}
@@ -722,7 +732,7 @@ func (d *Daemon) clearBlockDropped(id wire.UUID, moveOn bool) {
 func (d *Daemon) armBlockTimer() {
 	var next *time.Time
 	at := nowFunc()
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil || a.Report.Block.Deadline == nil {
 			continue
 		}
@@ -745,7 +755,9 @@ func (d *Daemon) armBlockTimer() {
 	}
 	d.blockTimer = time.AfterFunc(max(0, time.Until(*next))+20*time.Millisecond, d.jobFunc("blocks timer", func() {
 		d.blockFires.Add(1)
-		for _, a := range d.Store.LiveAgents() {
+		list := d.Store.LiveAgents()
+		for i := range list {
+			a := &list[i]
 			if isOpenBlock(a.Report) {
 				d.resumeIfCleared(a.ID)
 			}
@@ -773,7 +785,7 @@ func (d *Daemon) mayResume(a *wire.Agent) bool {
 // down, an unsent resume sent, and every block due resumed.
 func (d *Daemon) resumeBlocks() {
 	latest := wire.DateOf(time.Now().Add(blockMinutesHigh * time.Minute))
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}
@@ -794,7 +806,9 @@ func (d *Daemon) resumeBlocks() {
 		}
 		d.closeWaitsEndedWhileDown(a.ID, a.Report.Block.Waits)
 	}
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateFinished && a.Report != nil && a.Report.Outcome == wire.WorkOutcomeWaiting &&
 			a.Report.Block != nil && a.Report.Block.ClearedAt != nil &&
 			(a.Report.Block.ClearedBy == nil || *a.Report.Block.ClearedBy != wire.BlockClearingDropped) &&

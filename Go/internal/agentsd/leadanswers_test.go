@@ -34,7 +34,7 @@ func leadAndHelper(t *testing.T, d *Daemon, mode string) (wire.Agent, wire.Agent
 // askCard opens a card on the helper in the background, and gives back the option chosen.
 func askCard(t *testing.T, l *live, kind sdk.ToolKind, title string, raw any, paths ...string) (wire.UUID, chan string) {
 	t.Helper()
-	var locs []sdk.ToolCallLocation
+	locs := make([]sdk.ToolCallLocation, 0, len(paths))
 	for _, p := range paths {
 		locs = append(locs, sdk.ToolCallLocation{Path: p})
 	}
@@ -211,7 +211,7 @@ func TestHardToUndoKeepsRoutineCommands(t *testing.T) {
 	for _, cmd := range []string{"go test ./...", "git push origin agents/5440", "git commit -m 'x'", "git checkout -b x", "npm run build", "gh pr create --fill"} {
 		raw, _ := json.Marshal(map[string]string{"command": cmd})
 		kind := "execute"
-		if why := hardToUndo(wire.ToolCall{Title: cmd, Kind: &kind, RawInput: raw}, "/tmp/f"); why != "" {
+		if why := hardToUndo(&wire.ToolCall{Title: cmd, Kind: &kind, RawInput: raw}, "/tmp/f"); why != "" {
 			t.Errorf("%s: %s", cmd, why)
 		}
 	}

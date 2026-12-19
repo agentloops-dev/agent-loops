@@ -50,7 +50,7 @@ func TestProjectAdmissionConcurrentClaimsAndRestart(t *testing.T) {
 		go func() {
 			<-start
 			req := Reserve{Session: pair[1], Token: pair[1], Total: true, Working: true, Queue: true, At: time.Now().UTC()}
-			_, err := newLedger().Reserve(ctx, pair[0], req)
+			_, err := newLedger().Reserve(ctx, pair[0], &req)
 			answers <- result{pair[0], req, err}
 		}()
 	}
@@ -74,17 +74,17 @@ func TestProjectAdmissionConcurrentClaimsAndRestart(t *testing.T) {
 	if err := ledger.Release(ctx, first.host, first.req.Session, first.req.Token, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.Reserve(ctx, second.host, second.req); !errors.Is(err, ErrTotal) {
+	if _, err := ledger.Reserve(ctx, second.host, &second.req); !errors.Is(err, ErrTotal) {
 		t.Fatalf("a free working place must not admit a start past the total: %v", err)
 	}
 	resume := Reserve{Session: first.req.Session, Token: turnC, Working: true, At: time.Now().UTC()}
-	if _, err := ledger.Reserve(ctx, first.host, resume); err != nil {
+	if _, err := ledger.Reserve(ctx, first.host, &resume); err != nil {
 		t.Fatalf("an admitted session must resume while total is full: %v", err)
 	}
 	if err := ledger.Release(ctx, first.host, first.req.Session, first.req.Token, false); err != nil {
 		t.Fatal(err)
 	}
-	if claim, err := ledger.Reserve(ctx, first.host, resume); err != nil || claim.Working != turnC {
+	if claim, err := ledger.Reserve(ctx, first.host, &resume); err != nil || claim.Working != turnC {
 		t.Fatalf("a stale release altered the new turn: %#v, %v", claim, err)
 	}
 }
@@ -101,7 +101,7 @@ func TestProjectAdmissionImportsExistingOverLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := Reserve{Session: turnC, Token: turnC, At: time.Now().UTC(), Total: true}
-	if _, err := l.Reserve(ctx, hostA, req); !errors.Is(err, ErrTotal) {
+	if _, err := l.Reserve(ctx, hostA, &req); !errors.Is(err, ErrTotal) {
 		t.Fatalf("restore exceeded total: %v", err)
 	}
 	if err := l.Release(ctx, hostA, sessionA, sessionA, true); err != nil {
@@ -110,7 +110,7 @@ func TestProjectAdmissionImportsExistingOverLimit(t *testing.T) {
 	if err := l.Release(ctx, hostA, sessionB, sessionB, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Reserve(ctx, hostA, req); err != nil {
+	if _, err := l.Reserve(ctx, hostA, &req); err != nil {
 		t.Fatalf("restore did not use the released place: %v", err)
 	}
 }
@@ -138,11 +138,11 @@ func TestProjectAdmissionActivatesWithoutAnOwnerThatNeverEnrolls(t *testing.T) {
 		t.Fatalf("the online owner alone must activate the ledger: %#v, %v", answer, err)
 	}
 	req := Reserve{Session: sessionA, Token: sessionA, At: time.Now().UTC(), Total: true, Working: true}
-	if _, err := l.Reserve(ctx, hostA, req); err != nil {
+	if _, err := l.Reserve(ctx, hostA, &req); err != nil {
 		t.Fatalf("a start on the online machine must be admitted: %v", err)
 	}
 	req = Reserve{Session: sessionB, Token: sessionB, At: time.Now().UTC(), Total: true}
-	if _, err := l.Reserve(ctx, hostB, req); !errors.Is(err, ErrUnavailable) {
+	if _, err := l.Reserve(ctx, hostB, &req); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a machine that has not enrolled must not reserve: %v", err)
 	}
 	// The late machine enrolls into the active ledger, with a session it already has.
@@ -153,8 +153,52 @@ func TestProjectAdmissionActivatesWithoutAnOwnerThatNeverEnrolls(t *testing.T) {
 	if err != nil || len(state.Sessions) != 2 || state.Sessions[sessionB].Host != hostB {
 		t.Fatalf("the late machine's inventory must be imported: %#v, %v", state, err)
 	}
-	if _, err := l.Reserve(ctx, hostB, Reserve{Session: turnC, Token: turnC, At: time.Now().UTC(), Total: true}); err != nil {
+	if _, err := l.Reserve(ctx, hostB, &Reserve{Session: turnC, Token: turnC, At: time.Now().UTC(), Total: true}); err != nil {
 		t.Fatalf("the enrolled late machine must reserve: %v", err)
+	}
+}
+
+func TestProjectAdmissionReplaysCommittedReceipt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, DefaultLimits(), nil); err != nil {
+		t.Fatal(err)
+	}
+	req := Reserve{Session: sessionA, Token: turnC, Total: true, Working: true, At: time.Now().UTC()}
+	claim, err := ledger.Reserve(ctx, hostA, &req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ledger.Reserve(ctx, hostA, &req)
+	if err != nil || got != claim {
+		t.Fatalf("replay = %#v, %v, want %#v", got, err, claim)
+	}
+}
+
+func TestProjectAdmissionRejectsCancelledReceipt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, DefaultLimits(), nil); err != nil {
+		t.Fatal(err)
+	}
+	req := Reserve{Session: sessionA, Token: turnC, Total: true, Queue: true, Hold: ErrWorkflow.Error(), At: time.Now().UTC()}
+	if _, err := ledger.Reserve(ctx, hostA, &req); !errors.Is(err, ErrWorkflow) {
+		t.Fatalf("reserve with hold: %v, want %v", err, ErrWorkflow)
+	}
+	if err := ledger.CancelStart(ctx, hostA, req.Session, req.Token); err != nil {
+		t.Fatal(err)
+	}
+	req.Hold = ""
+	if _, err := ledger.Reserve(ctx, hostA, &req); !errors.Is(err, ErrStale) {
+		t.Fatalf("replay after cancel: %v, want %v", err, ErrStale)
 	}
 }
 
@@ -173,7 +217,7 @@ func TestProjectAdmissionTurnsDoNotUseTheStartBound(t *testing.T) {
 	}
 	at := time.Now().UTC()
 	start := Reserve{Session: sessionA, Token: sessionA, Total: true, Working: true, At: at}
-	if _, err := ledger.Reserve(ctx, hostA, start); err != nil {
+	if _, err := ledger.Reserve(ctx, hostA, &start); err != nil {
 		t.Fatal(err)
 	}
 	token := sessionA
@@ -188,7 +232,7 @@ func TestProjectAdmissionTurnsDoNotUseTheStartBound(t *testing.T) {
 		if i == 0 {
 			first = req
 		}
-		if _, err := ledger.Reserve(ctx, hostA, req); err != nil {
+		if _, err := ledger.Reserve(ctx, hostA, &req); err != nil {
 			t.Fatalf("turn %d could not take its working place: %v", i, err)
 		}
 	}
@@ -202,11 +246,11 @@ func TestProjectAdmissionTurnsDoNotUseTheStartBound(t *testing.T) {
 	if err := ledger.Release(ctx, hostA, sessionA, token, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.Reserve(ctx, hostA, first); !errors.Is(err, ErrStale) {
+	if _, err := ledger.Reserve(ctx, hostA, &first); !errors.Is(err, ErrStale) {
 		t.Fatalf("a late retry of an older working token: %v, want %v", err, ErrStale)
 	}
 	other := Reserve{Session: sessionB, Token: sessionB, Total: true, Working: true, At: time.Now().UTC()}
-	if _, err := ledger.Reserve(ctx, hostA, other); err != nil {
+	if _, err := ledger.Reserve(ctx, hostA, &other); err != nil {
 		t.Fatalf("a new start after many turns: %v", err)
 	}
 }
@@ -293,10 +337,10 @@ func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
 		helperRefused = "20000000-0000-4000-8000-000000000004"
 		helperLater   = "20000000-0000-4000-8000-000000000005"
 	)
-	if _, err := l.Reserve(ctx, hostA, helper(sessionA)); err != nil {
+	if _, err := l.Reserve(ctx, hostA, new(helper(sessionA))); err != nil {
 		t.Fatalf("the first start must be admitted: %v", err)
 	}
-	if _, err := l.Reserve(ctx, hostA, helper(helperQueued)); !errors.Is(err, ErrTotal) {
+	if _, err := l.Reserve(ctx, hostA, new(helper(helperQueued))); !errors.Is(err, ErrTotal) {
 		t.Fatalf("a helper past the total limit must be refused: %v", err)
 	}
 	answer, err := l.Apply(ctx, hostA, []string{hostA}, Request{Operation: ReservePlaces, Reservation: helper(helperRefused)})
@@ -305,7 +349,7 @@ func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
 	}
 
 	person := Reserve{Session: sessionB, Token: sessionB, At: time.Now().UTC(), Total: true, Working: true, Override: true}
-	claim, err := l.Reserve(ctx, hostA, person)
+	claim, err := l.Reserve(ctx, hostA, &person)
 	if err != nil || claim.Total != sessionB || claim.Working != sessionB {
 		t.Fatalf("a person's start must take its places with every limit full: %#v, %v", claim, err)
 	}
@@ -316,10 +360,10 @@ func TestProjectAdmissionOverrideStartsPastEveryLimit(t *testing.T) {
 	if _, ok := state.Starts[sessionB]; ok {
 		t.Fatal("a person's start must not be queued")
 	}
-	if _, err := l.Reserve(ctx, hostA, helper(helperLater)); !errors.Is(err, ErrTotal) {
+	if _, err := l.Reserve(ctx, hostA, new(helper(helperLater))); !errors.Is(err, ErrTotal) {
 		t.Fatalf("a helper after the person's start must still be refused at the total: %v", err)
 	}
-	if _, err := l.Reserve(ctx, hostA, Reserve{Session: helperLater, Token: helperLater, At: time.Now().UTC(),
+	if _, err := l.Reserve(ctx, hostA, &Reserve{Session: helperLater, Token: helperLater, At: time.Now().UTC(),
 		Total: true, Working: true, Queue: true, Override: true}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("an override that also asks to queue must be refused as invalid: %v", err)
 	}
@@ -339,7 +383,7 @@ func TestProjectAdmissionHasNoWorkingLimit(t *testing.T) {
 	}
 	for _, session := range []string{sessionA, sessionB} {
 		req := Reserve{Session: session, Token: session, At: time.Now().UTC(), Total: true, Working: true, Queue: true}
-		if _, err := l.Reserve(ctx, hostA, req); err != nil {
+		if _, err := l.Reserve(ctx, hostA, &req); err != nil {
 			t.Fatalf("a start below the total must take its working place: %v", err)
 		}
 	}
@@ -361,7 +405,7 @@ func TestProjectAdmissionDropsAnOldPendingStartAtTheTotal(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Now().UTC()
-	if _, err := l.Reserve(ctx, hostA, Reserve{Session: sessionA, Token: sessionA, At: at, Total: true, Working: true}); err != nil {
+	if _, err := l.Reserve(ctx, hostA, &Reserve{Session: sessionA, Token: sessionA, At: at, Total: true, Working: true}); err != nil {
 		t.Fatal(err)
 	}
 	err := l.update(ctx, func(r *Record) (bool, error) {
@@ -372,7 +416,7 @@ func TestProjectAdmissionDropsAnOldPendingStartAtTheTotal(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := Reserve{Session: sessionB, Token: sessionB, At: at, Total: true, Working: true, Queue: true}
-	if _, err := l.Reserve(ctx, hostA, old); !errors.Is(err, ErrTotal) {
+	if _, err := l.Reserve(ctx, hostA, &old); !errors.Is(err, ErrTotal) {
 		t.Fatalf("the old pending start must be refused: %v", err)
 	}
 	if state, err := l.Snapshot(ctx); err != nil || len(state.Starts) != 0 {
@@ -393,11 +437,11 @@ func TestZeroTotalRefusesAgentStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := Reserve{Session: sessionA, Token: sessionA, Total: true, At: time.Now().UTC()}
-	if _, err := ledger.Reserve(ctx, hostA, req); !errors.Is(err, ErrTotal) {
+	if _, err := ledger.Reserve(ctx, hostA, &req); !errors.Is(err, ErrTotal) {
 		t.Fatalf("agent start with a zero total: %v", err)
 	}
 	req.Override = true
-	if _, err := ledger.Reserve(ctx, hostA, req); err != nil {
+	if _, err := ledger.Reserve(ctx, hostA, &req); err != nil {
 		t.Fatalf("person's start with a zero total: %v", err)
 	}
 }
