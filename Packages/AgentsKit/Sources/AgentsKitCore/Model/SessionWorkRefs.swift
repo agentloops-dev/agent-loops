@@ -63,11 +63,15 @@ public enum SessionWorkRefs {
     public static func node(of ref: SessionRefInput) -> DaemonAPI.LineageNode? {
         let k = ref.key
         guard k.scopeKind == "repository" || k.scopeKind == "project" else { return nil }
-        let pull = k.itemKind == "pullRequest"
-        let r = WireRef(provider: k.provider, type: pull ? WireRef.pullType(k.provider) : "issue",
-                        topic: k.scopeID.lowercased(), id: k.itemID)
+        // As the daemon's refNode: a pull request's node, a release's (#9856), else an issue's.
+        let (kind, type) = switch k.itemKind {
+        case "pullRequest": ("pr", WireRef.pullType(k.provider))
+        case "release": ("release", "release")
+        default: ("issue", "issue")
+        }
+        let r = WireRef(provider: k.provider, type: type, topic: k.scopeID.lowercased(), id: k.itemID)
         guard r.check() == nil else { return nil }
-        return DaemonAPI.LineageNode(kind: pull ? "pr" : "issue", ref: r.description)
+        return DaemonAPI.LineageNode(kind: kind, ref: r.description)
     }
 
     /// The forge host a provider's public site has; "" for one with no single host.
@@ -94,14 +98,15 @@ public enum SessionWorkRefs {
         }
     }
 
-    /// The item's kind and key: "Issue #421", "PR #428", "MR !12", "Issue ENG-4".
+    /// The item's kind and key: "Issue #421", "PR #428", "MR !12", "Issue ENG-4", "Release v1.24.0".
     public static func item(_ ref: SessionRefInput) -> String {
         let k = ref.key
         let shown = ref.itemKey ?? k.itemID
-        guard k.itemKind == "pullRequest" else {
-            return shown.allSatisfy(\.isNumber) ? "Issue #\(shown)" : "Issue \(shown)"
+        switch k.itemKind {
+        case "pullRequest": return k.provider == "gitlab" ? "MR !\(shown)" : "PR #\(shown)"
+        case "release": return "Release \(shown)"
+        default: return shown.allSatisfy(\.isNumber) ? "Issue #\(shown)" : "Issue \(shown)"
         }
-        return k.provider == "gitlab" ? "MR !\(shown)" : "PR #\(shown)"
     }
 
     /// The saved coordinate of a ref, the row's second line, which names it when no forge title
