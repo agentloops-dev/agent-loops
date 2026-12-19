@@ -28,7 +28,7 @@ struct PaperRowDot: View {
                 // A halo that breathes once each 2 s (`motion` is slow on purpose: a list of
                 // working rows must not flicker). Still with Reduce Motion.
                 Circle()
-                    .fill(Paper.accent.opacity(0.18))
+                    .fill(Paper.lineAccent)
                     .frame(width: Self.size + 6, height: Self.size + 6)
                     .opacity(reduceMotion ? 1 : (pulsing ? 1 : 0.2))
             }
@@ -75,7 +75,7 @@ struct PaperRowSkeleton: View {
             PaperRowDot(dot: .idle)
                 .frame(width: Paper.SidebarRow.mark, height: 16)
             GeometryReader { box in
-                RoundedRectangle(cornerRadius: 4)
+                Capsule()
                     .fill(Paper.wash)
                     .frame(width: box.size.width * share, height: 10)
                     .frame(maxHeight: .infinity)
