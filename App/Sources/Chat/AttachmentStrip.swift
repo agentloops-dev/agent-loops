@@ -7,18 +7,50 @@ struct AttachmentStrip: View {
     let attachments: [Attachment]
     let refusal: (Attachment) -> String?
     let remove: (Attachment) -> Void
+    /// Puts a marked copy in a picture's place (#8797). Nil: pictures are not marked here.
+    var replace: ((Attachment) -> Void)?
+    /// The picture whose mark is being made or changed.
+    @State private var marking: Attachment?
+    /// Each marked picture as it was attached, by its id.
+    @State private var marked: [UUID: MarkedPicture] = [:]
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(attachments) { attachment in
-                    AttachmentChip(attachment: attachment, refusal: refusal(attachment)) { remove(attachment) }
+                    AttachmentChip(attachment: attachment, refusal: refusal(attachment),
+                                   isMarked: marked[attachment.id] != nil,
+                                   mark: canMark(attachment) ? { marking = attachment } : nil) { remove(attachment) }
                 }
             }
             .padding(.horizontal, 2)
             .padding(.vertical, 1)
         }
         .frame(height: 30)
+        .sheet(item: $marking) { attachment in
+            let kept = marked[attachment.id]
+            MarkPictureSheet(original: kept?.original ?? attachment, mark: kept?.mark) { mark in
+                setMark(mark, on: kept?.original ?? attachment)
+            }
+        }
+    }
+
+    private func canMark(_ attachment: Attachment) -> Bool {
+        guard replace != nil, case .image = attachment.block else { return false }
+        return true
+    }
+
+    /// Draws `mark` on a copy of `original` and sends the copy in its place; nil puts the
+    /// original back.
+    private func setMark(_ mark: PictureMark?, on original: Attachment) {
+        guard let mark else {
+            marked[original.id] = nil
+            replace?(original)
+            return
+        }
+        guard let copy = PictureMarker.marked(original, with: mark) else { return }
+        marked[original.id] = MarkedPicture(original: original, mark: mark)
+        replace?(copy)
     }
 }
 
@@ -29,6 +61,10 @@ struct AttachmentStrip: View {
 struct AttachmentChip: View {
     let attachment: Attachment
     let refusal: String?
+    /// The picture has a marked region (#8797).
+    var isMarked = false
+    /// Opens the sheet that marks a region of the picture; nil for anything but a picture.
+    var mark: (() -> Void)?
     let remove: () -> Void
     @State private var thumbnail: NSImage?
     @FocusState private var focused: Bool
@@ -58,6 +94,18 @@ struct AttachmentChip: View {
                     .monospacedDigit()
                     .foregroundStyle(Paper.tertiary)
                     .fixedSize()
+            }
+            if let mark {
+                Button(action: mark) {
+                    Image(icon: "pencil")
+                        .glyph(size: 10, weight: .semibold)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .paperIconButton(.inField)
+                .foregroundStyle(isMarked ? Paper.accent : Paper.secondary)
+                .help(isMarked ? "Change the mark on \(attachment.displayName)" : "Mark a region of \(attachment.displayName)")
+                .accessibilityLabel(isMarked ? "Change the mark on \(attachment.displayName)" : "Mark a region of \(attachment.displayName)")
             }
             Button(action: remove) {
                 Image(icon: "xmark")
@@ -92,7 +140,8 @@ struct AttachmentChip: View {
         .help(refusal.map { "\(attachment.displayName): \($0)" } ?? attachment.displayName)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(attachment.displayName)
-        .task(id: attachment.id) { thumbnail = Self.thumbnail(of: attachment) }
+        // A marked copy has the picture's id and other bytes: the size says it changed.
+        .task(id: "\(attachment.id) \(attachment.byteCount ?? 0)") { thumbnail = Self.thumbnail(of: attachment) }
     }
 
     @ViewBuilder private var lead: some View {

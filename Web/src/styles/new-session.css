@@ -81,6 +81,15 @@
 }
 button.remove { background: none; border: none; padding: 0 2px; opacity: 0.55; font-size: var(--type-supporting); line-height: 1; }
 button.remove:hover { opacity: 1; }
+/* Mark a region of an attached picture (#8797): the chip's button, and the sheet's picture with the region over it. */
+.attachments button.mark { display: inline-flex; background: none; border: none; box-shadow: none; padding: 0 2px; opacity: 0.55; font-size: var(--type-supporting); line-height: 1; }
+.attachments button.mark:hover { opacity: 1; }
+.attachments button.mark.marked { opacity: 1; color: var(--accent); }
+dialog.sheet:has(.mark-picture) { width: min(var(--sheet-width-wide), calc(100vw - 32px)); }
+.mark-picture .mark-canvas { position: relative; align-self: center; max-width: 100%; line-height: 0; cursor: crosshair; touch-action: none; user-select: none; border-radius: var(--radius-control); overflow: hidden; }
+.mark-picture .mark-canvas img { display: block; max-width: 100%; max-height: min(380px, 50vh); }
+.mark-picture .mark-region { position: absolute; box-sizing: border-box; border: 2px solid var(--tint-failure); outline: 1px solid var(--paper-raised); pointer-events: none; }
+.mark-picture .sheet-actions .spacer { flex: 1; }
 .popover.right { right: 0; left: auto; min-width: 160px; display: flex; flex-direction: column; }
 .popover [role^=menuitem] { text-align: left; background: none; border: none; padding: 6px 10px; border-radius: var(--radius-control); }
 .popover [role^=menuitem]:hover { background: var(--paper-wash); }
