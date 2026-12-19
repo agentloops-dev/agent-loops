@@ -106,9 +106,10 @@ func statusFor(t *testing.T, c *conn, id int, runtimeID string) wire.RuntimeStat
 	t.Helper()
 	var list []wire.RuntimeStatus
 	mustUnmarshal(t, c.call(t, id, "runtimes/list", map[string]any{}), &list)
-	for _, s := range list {
+	for i := range list {
+		s := &list[i]
 		if s.Runtime.ID == runtimeID {
-			return s
+			return *s
 		}
 	}
 	t.Fatalf("no %s in %+v", runtimeID, list)

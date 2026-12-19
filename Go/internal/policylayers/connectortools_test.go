@@ -58,7 +58,8 @@ func TestConnectorToolsResolvesToTheTightestOfEach(t *testing.T) {
 		"github": {Writes: toolLevel(wire.ConnectorToolLevelOff), Tools: map[string]wire.ConnectorToolLevel{"a": wire.ConnectorToolLevelAllow}},
 		"linear": {Tools: map[string]wire.ConnectorToolLevel{"b": wire.ConnectorToolLevelAsk}},
 	}}
-	r := ruleOf(Resolve([]Layer{{Ref: youRef, Rules: you}, {Ref: folderRef, Rules: folder}}), wire.PolicyRuleNameConnectorTools)
+	ep := Resolve([]Layer{{Ref: youRef, Rules: you}, {Ref: folderRef, Rules: folder}})
+	r := ruleOf(&ep, wire.PolicyRuleNameConnectorTools)
 	if r.Words != "github: writes off, 1 off; linear: 1 ask" {
 		t.Fatalf("words: %q", r.Words)
 	}
@@ -91,7 +92,7 @@ func TestLiftingAToolLevelIsLooser(t *testing.T) {
 		"the rule removed": {wire.PolicyRules{}, true},
 	}
 	for name, c := range cases {
-		if got := Looser(approved, c.next); got != c.looser {
+		if got := Looser(&approved, &c.next); got != c.looser {
 			t.Errorf("%s: looser %v, want %v", name, got, c.looser)
 		}
 	}

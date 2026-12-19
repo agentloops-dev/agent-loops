@@ -383,7 +383,7 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 	if len(list.Marketplaces) != 1 || list.Marketplaces[0].ID != "provided:github-mcp" {
 		t.Fatalf("%+v", list.Marketplaces)
 	}
-	if d.previewCatalog(wire.CatalogResult{}, wire.SkillDestination{Kind: wire.SkillDestinationKindPersonal}) != nil {
+	if d.previewCatalog(&wire.CatalogResult{}, wire.SkillDestination{Kind: wire.SkillDestinationKindPersonal}) != nil {
 		t.Fatal("a skill can be previewed from skills.sh, which is not allowed")
 	}
 
@@ -779,9 +779,9 @@ func TestARollupRowCarriesLimitTokens(t *testing.T) {
 	t.Parallel()
 
 	var r wire.UsageRollupRow
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(4))})
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(6))})
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(4))})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(6))})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5})
 	if r.LimitTokens == nil || *r.LimitTokens != 10 {
 		t.Fatalf("%+v", r.LimitTokens)
 	}
@@ -873,7 +873,7 @@ func TestSetYoursRefusesTheAgentSocketRole(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	for _, role := range []Role{RoleAgent, RoleHostApp, RoleStranger} {
 		agent := &Client{Role: role, d: d}
-		_, err := d.setYourPolicy(agent, wire.SetYourPolicyRequest{Rules: wire.PolicyRules{}, Revision: 0})
+		_, err := d.setYourPolicy(agent, &wire.SetYourPolicyRequest{Rules: wire.PolicyRules{}, Revision: 0})
 		e := asError(err)
 		if e == nil || e.Code != CodeNotPermitted {
 			t.Fatalf("%s: %+v, wanted notPermitted", role, err)
@@ -997,7 +997,7 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 		signed := wire.SignedYourPolicy{Policy: base64.StdEncoding.EncodeToString(raw), Signature: wire.PolicySignature{
 			Version: revision, KeyID: controllink.KeyID(public), Alg: controllink.PolicyAlg, Sig: sig,
 		}}
-		if _, err := d.applySignedYours(signed, controllink.PinFromControlPlane); err != nil {
+		if _, err := d.applySignedYours(&signed, controllink.PinFromControlPlane); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1020,7 +1020,8 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []wire.PolicyRefusal
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.PolicyStopped != nil {
 			out = append(out, e.Kind.PolicyStopped.Value)
 		}

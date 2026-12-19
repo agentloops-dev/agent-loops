@@ -162,7 +162,7 @@ func checkArgs(name string, raw json.RawMessage) (args, *rpcError) {
 	return a, nil
 }
 
-func (a args) match(it Item) bool {
+func (a args) match(it *Item) bool {
 	return it.Kind == a.kind &&
 		(a.space == "" || it.From.WaID == a.space) &&
 		(a.question == "" || it.Question == a.question) &&
@@ -173,7 +173,7 @@ func (a args) match(it Item) bool {
 // senderOf is who did it, for a channel link (#1762): their number, which WhatsApp checked
 // when they signed up, with the name of their profile. WhatsApp gives no email address, so the
 // first message asks the admins.
-func senderOf(it Item) map[string]any {
+func senderOf(it *Item) map[string]any {
 	s := map[string]any{"channel": Provider, "identity": it.From.WaID}
 	if it.From.Name != "" {
 		s["name"] = it.From.Name
@@ -181,7 +181,7 @@ func senderOf(it Item) map[string]any {
 	return s
 }
 
-func dataOf(it Item) map[string]any {
+func dataOf(it *Item) map[string]any {
 	d := map[string]any{"space": it.From.WaID, "spaceType": "DIRECT_MESSAGE", "message": it.ID, "replyTo": it.ReplyTo, "type": it.Type,
 		"from": map[string]any{"wa_id": it.From.WaID, "name": it.From.Name}, "date": it.At.UTC().Format(time.RFC3339)}
 	if it.Kind == Answer {
@@ -274,7 +274,8 @@ func (s *Events) Poll(_ context.Context, raw json.RawMessage) (map[string]any, *
 			number = acct.PhoneNumberID
 		}
 	}
-	for _, it := range found {
+	for i := range found {
+		it := &found[i]
 		next.Seq = it.Seq
 		if !a.match(it) {
 			continue
@@ -295,7 +296,7 @@ func (s *Events) Poll(_ context.Context, raw json.RawMessage) (map[string]any, *
 // answer's too, as whatsapp:message:<phone number id>#<wamid>. The topic is the business
 // number's id, as the account names it (not the number itself). A message comes once, so
 // there is no key.
-func messageRef(number string, it Item) wire.Ref {
+func messageRef(number string, it *Item) wire.Ref {
 	if it.ID == "" {
 		return wire.Ref{}
 	}

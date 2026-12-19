@@ -76,7 +76,9 @@ func mcpWhy(err error) wire.MCPCatalogError {
 // (#2032) may have come or gone.
 func (d *Daemon) mcpChanged() {
 	d.goJob("mcp health", d.reconcileMCPHealth)
-	for _, s := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		s := &list[i]
 		d.pinsChanged(store.FolderPath(s.Folder.Folder))
 	}
 }
@@ -155,7 +157,7 @@ func (d *Daemon) mcpCatalogSearch(ctx context.Context, r wire.CatalogSearchReque
 	var results []wire.MCPCatalogResult
 	var err error
 	if m.Format == wire.MarketplaceFormatFile {
-		results, err = d.fileMarketplace(m, r.Destination).Search(r.Query, mcpTools(), d.declaredBy)
+		results, err = d.fileMarketplace(&m, r.Destination).Search(r.Query, mcpTools(), d.declaredBy)
 	} else {
 		results, err = d.mcpRegistry(&m).Search(ctx, r.Query, mcpTools())
 	}
@@ -174,7 +176,7 @@ func (d *Daemon) mcpCatalogSearch(ctx context.Context, r wire.CatalogSearchReque
 
 // fileMarketplace is a marketplace of the format file (#2155): the Agents one inside agentsd,
 // or a path, from ~/ or, when relative, from the home (a person's) or the folder.
-func (d *Daemon) fileMarketplace(m wire.Marketplace, dest *wire.SkillDestination) mcpcatalog.FileMarketplace {
+func (d *Daemon) fileMarketplace(m *wire.Marketplace, dest *wire.SkillDestination) mcpcatalog.FileMarketplace {
 	if m.Origin == wire.MarketplaceOriginProvided && m.URL == skillcatalog.AgentsMarketplaceFile {
 		return mcpcatalog.FileMarketplace{Builtin: true}
 	}
@@ -194,10 +196,10 @@ func (d *Daemon) fileMarketplace(m wire.Marketplace, dest *wire.SkillDestination
 }
 
 // declaredBy is what a checked copy of one of ours declared, or what it is written to declare.
-func (d *Daemon) declaredBy(o mcpcatalog.Ours) mcpcatalog.Declared {
+func (d *Daemon) declaredBy(o mcpcatalog.Ours) mcpcatalog.Declared { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	d.healthMu.Lock()
 	defer d.healthMu.Unlock()
-	for _, kept := range d.results {
+	for _, kept := range d.results { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if kept.ours == o.ID && kept.check == wire.MCPCheckStateAnswered {
 			return kept.declared
 		}
@@ -219,7 +221,7 @@ var mcpPreviews = struct {
 	m map[wire.UUID]mcpStaged
 }{m: map[wire.UUID]mcpStaged{}}
 
-func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.MCPPreviewAnswer {
+func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.MCPPreviewAnswer { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	fail := func(err error) wire.MCPPreviewAnswer {
 		log.Printf("mcp: preview %s failed: %v", r.Result.ID, err)
 		why := mcpWhy(err)
@@ -248,7 +250,7 @@ func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.
 	var err error
 	if market != nil && market.Format == wire.MarketplaceFormatFile {
 		var ours *mcpcatalog.Ours
-		server, ours, err = d.fileMarketplace(*market, &r.Destination).Detail(r.Result.ID)
+		server, ours, err = d.fileMarketplace(market, &r.Destination).Detail(r.Result.ID)
 		if err == nil && ours != nil {
 			return d.stageMCPPreview(r, mcpcatalog.BuildOurs(*ours, secrets.IsSet), ours.ID, "")
 		}
@@ -280,7 +282,7 @@ func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.
 }
 
 // stageMCPPreview keeps a built entry for half an hour, for mcp/add.
-func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Built, registryName, version string) wire.MCPPreviewAnswer {
+func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Built, registryName, version string) wire.MCPPreviewAnswer { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	fail := func(err error) wire.MCPPreviewAnswer {
 		log.Printf("mcp: preview %s failed: %v", r.Result.ID, err)
 		why := mcpWhy(err)
@@ -302,7 +304,7 @@ func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Buil
 		CommandOrURL: built.CommandOrURL, Host: built.Host, Entry: entry, Variables: built.Variables,
 		Reach: map[string]wire.JSONValue{}, DestinationState: state, Problems: problems}
 	mcpPreviews.Lock()
-	for id, s := range mcpPreviews.m {
+	for id, s := range mcpPreviews.m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if time.Now().After(s.until) {
 			delete(mcpPreviews.m, id)
 		}
@@ -347,7 +349,7 @@ func (d *Daemon) mcpAdd(ctx context.Context, r wire.MCPAddRequest) (wire.MCPAddA
 	if !ok || time.Now().After(st.until) {
 		return wire.MCPAddAnswer{}, mcpRefusal(mcpcatalog.PreviewExpired())
 	}
-	server, err := d.mcpInstall(ctx, st, r)
+	server, err := d.mcpInstall(ctx, &st, r)
 	if err != nil {
 		log.Printf("mcp: add refused: %v", err)
 		return wire.MCPAddAnswer{}, mcpRefusal(err)
@@ -359,7 +361,7 @@ func (d *Daemon) mcpAdd(ctx context.Context, r wire.MCPAddRequest) (wire.MCPAddA
 
 // mcpInstall is MCPInstaller.add: its secrets into sealed.json, the entry into mcp.json, the
 // sidecar's record, and for a folder, the entry approved as it was written.
-func (d *Daemon) mcpInstall(ctx context.Context, st mcpStaged, r wire.MCPAddRequest) (wire.ManagedMCPServer, error) {
+func (d *Daemon) mcpInstall(ctx context.Context, st *mcpStaged, r wire.MCPAddRequest) (wire.ManagedMCPServer, error) {
 	home := d.personalHome()
 	if home == "" {
 		return wire.ManagedMCPServer{}, mcpcatalog.NoPersonalHome()
@@ -428,7 +430,7 @@ func (d *Daemon) mcpInstall(ctx context.Context, st mcpStaged, r wire.MCPAddRequ
 }
 
 // recordCatalogServer keeps where a server came from. A failure is only said.
-func (d *Daemon) recordCatalogServer(key string, r mcpcatalog.Record) {
+func (d *Daemon) recordCatalogServer(key string, r mcpcatalog.Record) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if err := mcpcatalog.UpdateSidecar(d.mcpSidecarPath(), func(m map[string]mcpcatalog.Record) { m[key] = r }); err != nil {
 		log.Printf("mcp: could not save %s: %v", d.mcpSidecarPath(), err)
 	}
@@ -544,7 +546,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 	var waiting, ready []wire.FolderMCPServer
 	for _, e := range entries {
 		digest := entryDigest(e.raw)
-		row := wire.FolderMCPServer{Name: e.name, Summary: mcpSummary(e), EntryDigest: digest,
+		row := wire.FolderMCPServer{Name: e.name, Summary: mcpSummary(&e), EntryDigest: digest,
 			Approval: wire.MCPApprovalState{Approved: &struct{}{}}, MissingSecrets: []string{}, SecretNames: []string{}}
 		if folder {
 			stored, had := approved[mcpApprovalKey(*dest.Folder, e.name)]
@@ -555,7 +557,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 				row.ApprovedFrom = d.mcpApprovedFromLocked(*dest.Folder, e.name, digest)
 				d.mcpMu.Unlock()
 			}
-		} else if gate.waits(e) {
+		} else if gate.waits(&e) {
 			_, had := gate.approved[personalMCPKey(e.name)]
 			row.Approval = wire.MCPApprovalState{Waiting: &wire.MCPApprovalStateWaiting{Digest: digest, IsNew: !had}}
 		}
@@ -564,7 +566,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 			row.Managed = &wire.ManagedMCPServer{Name: e.name, RegistryName: record.RegistryName, Version: record.Version,
 				Run: wire.MCPRunKind(record.Run), AddedAt: wire.DateOf(record.AddedAt), Destination: dest, ByHand: &byHand}
 		}
-		fillMCPRowSecrets(&row, e, secrets)
+		fillMCPRowSecrets(&row, &e, secrets)
 		row.Views = viewsWord(views, scope, e.name)
 		if row.Approval.Waiting != nil {
 			waiting = append(waiting, row)
@@ -579,7 +581,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 
 // fillMCPRowSecrets adds to row the names of the secrets that e uses, once each, and those
 // of them that secrets does not hold as missing.
-func fillMCPRowSecrets(row *wire.FolderMCPServer, e mcpEntry, secrets map[string]string) {
+func fillMCPRowSecrets(row *wire.FolderMCPServer, e *mcpEntry, secrets map[string]string) {
 	seen := map[string]bool{}
 	for _, n := range mcpSecretNames(e) {
 		if seen[n] {
@@ -594,7 +596,7 @@ func fillMCPRowSecrets(row *wire.FolderMCPServer, e mcpEntry, secrets map[string
 }
 
 // mcpSummary is the command line or URL, with ${NAME} still visible.
-func mcpSummary(e mcpEntry) string {
+func mcpSummary(e *mcpEntry) string {
 	switch {
 	case e.server.Stdio != nil:
 		return strings.Join(append([]string{e.server.Stdio.Command}, e.server.Stdio.Args...), " ")
@@ -609,7 +611,7 @@ func mcpSummary(e mcpEntry) string {
 var secretRefName = regexp.MustCompile(`\$\{([^}]*)\}`)
 
 // mcpSecretNames is every ${NAME} the entry names, in the order they come.
-func mcpSecretNames(e mcpEntry) []string {
+func mcpSecretNames(e *mcpEntry) []string {
 	var texts []string
 	switch {
 	case e.server.Stdio != nil:
@@ -812,8 +814,10 @@ func (d *Daemon) mcpRemove(r wire.MCPRemoveRequest) (wire.MCPRemoveAnswer, error
 
 // secretNamedElsewhere is whether a server other than the one going still names ${secret}.
 func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool {
-	paths := []string{}
-	for _, p := range d.folders(true) {
+	folders := d.folders(true)
+	paths := make([]string, 0, len(folders)+2)
+	for i := range folders {
+		p := &folders[i]
 		paths = append(paths, mcpcatalog.FolderFile(store.FolderPath(p.Folder.Folder)))
 	}
 	paths = append(paths, mcpcatalog.PersonalFile(home), dropping)
@@ -829,7 +833,7 @@ func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool 
 			if path == filepath.Clean(dropping) && e.name == name {
 				continue
 			}
-			for _, n := range mcpSecretNames(e) {
+			for _, n := range mcpSecretNames(&e) {
 				if n == secret {
 					return true
 				}

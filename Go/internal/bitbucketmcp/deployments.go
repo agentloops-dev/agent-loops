@@ -66,7 +66,8 @@ func (b *RealBitbucket) Deployments(ctx context.Context, repo string) ([]mcpeven
 	}
 	var envs map[string]deployEnvironmentJSON
 	var out []mcpevents.ForgeDeploy
-	for _, d := range deployments.Values {
+	for ix := range deployments.Values {
+		d := &deployments.Values[ix]
 		changes := d.changes()
 		if len(changes) == 0 {
 			continue
@@ -123,7 +124,7 @@ func firstOf(a, b string) string {
 // COMPLETED is succeeded (SUCCESSFUL), failed (FAILED) or cancelled (STOPPED). UNDEPLOYED is a
 // step that has not run, and is none. Bitbucket keeps only the state now, so a deployment that
 // started and ended between two polls raises both, each at its own time.
-func (d deployRecordJSON) changes() []mcpevents.DeployChange {
+func (d *deployRecordJSON) changes() []mcpevents.DeployChange {
 	started, finished := firstOf(d.State.StartDate, d.State.StartedOn), firstOf(d.State.CompletionDate, d.State.CompletedOn)
 	var out []mcpevents.DeployChange
 	if (d.State.Name == "IN_PROGRESS" || d.State.Name == "COMPLETED") && started != "" {

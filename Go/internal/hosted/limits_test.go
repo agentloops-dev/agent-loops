@@ -17,7 +17,7 @@ import (
 )
 
 // limited is a store held to p, on a memory store of its own.
-func limited(p Plan) *limitedStore {
+func limited(p Plan) *limitedStore { //nolint:gocritic // a test helper; its callers pass map values, which have no address
 	return &limitedStore{Store: store.NewMemory(), account: "https://" + domain + "/account", plan: p}
 }
 
@@ -115,7 +115,7 @@ func TestACountReadsNoObject(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Stop)
-	acc, _, err := s.accounts.make(ctx, gitHubSignIn(7, "user"))
+	acc, _, err := s.accounts.make(ctx, new(gitHubSignIn(7, "user")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestAgentsRunningHoldsToThePlan(t *testing.T) {
 		t.Fatal("over the limit was not refused:", err)
 	}
 	// A plan change is read fresh, not cached.
-	a.setPlan(plans[PlanPro]) // AgentsRunning: 30
+	a.setPlan(new(plans[PlanPro])) // AgentsRunning: 30
 	if err := a.gate(3); err != nil {
 		t.Fatal("under the new plan's limit was refused:", err)
 	}
@@ -195,7 +195,7 @@ func TestEventsPastThePlanGo(t *testing.T) {
 func TestEventsGoAfterTheFirstAnswerABoundedRunAtATime(t *testing.T) {
 	s, _, now, _ := idleService(t, 0)
 	ctx := context.Background()
-	acc, _, err := s.accounts.make(ctx, gitHubSignIn(3104, "user"))
+	acc, _, err := s.accounts.make(ctx, new(gitHubSignIn(3104, "user")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestConnectionsHoldToThePlan(t *testing.T) {
 	s.mu.Unlock()
 	p := plans[PlanFree]
 	p.Connections = 2
-	c.limits.setPlan(p)
+	c.limits.setPlan(&p)
 	connect := func() *http.Response {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, "https://"+to.Host+"/v1/connect", nil)

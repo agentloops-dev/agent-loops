@@ -43,7 +43,7 @@ func waitServerLabel(se wire.WaitServerEvent) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var parts []string
+	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+" "+jsonWords(se.Trigger.Arguments[k]))
 	}
@@ -71,7 +71,8 @@ func subscribedWords(events []wire.WaitServerEvent) string {
 }
 
 func notOfferedWords(name string, offers map[string][]string) string {
-	words := "No server here offers " + name + "."
+	var words strings.Builder
+	words.WriteString("No server here offers " + name + ".")
 	servers := make([]string, 0, len(offers))
 	for s := range offers {
 		servers = append(servers, s)
@@ -79,18 +80,18 @@ func notOfferedWords(name string, offers map[string][]string) string {
 	sort.Strings(servers)
 	for _, s := range servers {
 		if len(offers[s]) == 0 {
-			words += " " + s + " offers no events."
+			words.WriteString(" " + s + " offers no events.")
 		} else {
-			words += " " + s + " offers " + strings.Join(offers[s], ", ") + "."
+			words.WriteString(" " + s + " offers " + strings.Join(offers[s], ", ") + ".")
 		}
 	}
 	if len(offers) == 0 {
-		words += " This folder has no MCP server that offers events."
+		words.WriteString(" This folder has no MCP server that offers events.")
 	}
 	if g := closestEvent(name); g != "" {
-		words += " Did you mean " + g + "?"
+		words.WriteString(" Did you mean " + g + "?")
 	}
-	return words
+	return words.String()
 }
 
 func serversMayComeBackWords(name string, why []string) string {
@@ -243,11 +244,11 @@ func oneValueWords(given map[string][]string, schema json.RawMessage) string {
 		}
 	}
 	sort.Strings(keys)
-	var out string
+	var out strings.Builder
 	for _, k := range keys {
-		out += " " + k + " takes one value here, not a list: name one " + k + ", or leave " + k + " out and narrow the wait by another key it takes."
+		out.WriteString(" " + k + " takes one value here, not a list: name one " + k + ", or leave " + k + " out and narrow the wait by another key it takes.")
 	}
-	return out
+	return out.String()
 }
 
 // orList is "a, b or c".
@@ -273,7 +274,7 @@ func (d *Daemon) mcpOfferedEvents(names []string, folder string) (map[string]off
 		s, problem := d.eventServerNamed(name, folder, secrets)
 		switch problem {
 		case "":
-			listing := d.mcpEventListing(s)
+			listing := d.mcpEventListing(&s)
 			if listing.offers {
 				var events []mcpEventDef
 				for _, e := range listing.events {
@@ -409,7 +410,7 @@ type mcpWaitNameMatch struct {
 // children's issues for issue.closed and their fixes for pr.merged in one wait. A key none
 // of them offers still goes to each, which says what it takes. The keys the wait's app
 // events take count too (#6032), as lease.granted's resource with pr.merged.
-func (sc mcpWaitScope) keysTakenBySome() map[string]bool {
+func (sc *mcpWaitScope) keysTakenBySome() map[string]bool {
 	takenBySome := map[string]bool{}
 	for k := range sc.appTaken {
 		takenBySome[k] = true
@@ -432,7 +433,7 @@ func (sc mcpWaitScope) keysTakenBySome() map[string]bool {
 
 // ownWhere is the where keys that go to one event: all of them for a wait on one event,
 // else those it offers and those no event takes.
-func (sc mcpWaitScope) ownWhere(def mcpEventDef) map[string][]string {
+func (sc *mcpWaitScope) ownWhere(def *mcpEventDef) map[string][]string {
 	if len(sc.names) <= 1 && len(sc.appTaken) == 0 {
 		return sc.given
 	}
@@ -448,7 +449,7 @@ func (sc mcpWaitScope) ownWhere(def mcpEventDef) map[string][]string {
 
 // match matches one event name on every server that offers it. A server's event that names
 // nothing goes in unnamed.
-func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch {
+func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	var m mcpWaitNameMatch
 	probe := mcpTrigger{event: name, servers: sc.servedBy}
 	for _, server := range sc.servers {
@@ -456,7 +457,7 @@ func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch {
 			if !probe.covers(def.Name) || !def.offersPoll() {
 				continue
 			}
-			sc.matchDef(server, def, &m, unnamed)
+			sc.matchDef(server, &def, &m, unnamed)
 		}
 	}
 	if m.arguments == nil {
@@ -466,7 +467,7 @@ func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch {
 }
 
 // matchDef matches one server's event, which the name covers, with the where keys.
-func (sc mcpWaitScope) matchDef(server string, def mcpEventDef, m *mcpWaitNameMatch, unnamed *[]string) {
+func (sc *mcpWaitScope) matchDef(server string, def *mcpEventDef, m *mcpWaitNameMatch, unnamed *[]string) {
 	own := sc.ownWhere(def)
 	typed := mcpWaitArguments(own, def.InputSchema)
 	if len(def.InputSchema) > 0 {
@@ -505,9 +506,9 @@ func (d *Daemon) mcpWaitFreshKeys(keys []string) []string {
 // mcpOfferedEventNames is each server's event names, sorted.
 func mcpOfferedEventNames(offered map[string]offeredEvents) map[string][]string {
 	offers := map[string][]string{}
-	for s, o := range offered {
+	for s := range offered {
 		var n []string
-		for _, e := range o.events {
+		for _, e := range offered[s].events {
 			n = append(n, e.Name)
 		}
 		sort.Strings(n)
@@ -556,7 +557,7 @@ type serverWait struct {
 
 func (d *Daemon) serverWaits() []serverWait {
 	var out []serverWait
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		w := a.EventWait
 		if w == nil || w.Ending != nil || len(w.ServerEvents) == 0 {
 			continue

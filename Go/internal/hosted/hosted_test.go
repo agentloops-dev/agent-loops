@@ -107,13 +107,13 @@ func startBehind(t *testing.T, st store.Store, trusted []netip.Prefix) (*Service
 
 // startWith serves the hosted service of cfg, with the fake GitHub and a test keeper, and
 // makes browsers that reach it at every name, each with cookies of its own.
-func startWith(t *testing.T, cfg Config) (*Service, func() *browser) {
+func startWith(t *testing.T, cfg Config) (*Service, func() *browser) { //nolint:gocritic // a test helper; its 20-odd callers pass a Config literal
 	t.Helper()
 	return startWithServer(t, cfg, nil)
 }
 
 // startWithServer is startWith, and says the TLS server in *serving when not nil.
-func startWithServer(t *testing.T, cfg Config, serving **httptest.Server) (*Service, func() *browser) {
+func startWithServer(t *testing.T, cfg Config, serving **httptest.Server) (*Service, func() *browser) { //nolint:gocritic // sets the test fields on its own copy of cfg
 	t.Helper()
 	g := fakeGitHub(t)
 	cfg.Keeper = testKeeper
@@ -323,7 +323,7 @@ func TestTheCopyCountsEachClientNotTheProxy(t *testing.T) {
 	to, _ := url.Parse(b.signIn("good").Header.Get("Location"))
 	// On Pro, whose 200 connections are more than the copy's 50 a client (#2224).
 	s.mu.Lock()
-	s.copies[strings.TrimSuffix(to.Host, "."+domain)].limits.setPlan(plans[PlanPro])
+	s.copies[strings.TrimSuffix(to.Host, "."+domain)].limits.setPlan(new(plans[PlanPro]))
 	s.mu.Unlock()
 	connect := func(from string) *http.Response {
 		t.Helper()

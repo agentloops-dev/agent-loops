@@ -88,9 +88,9 @@ type agentsCap struct {
 	plan Plan
 }
 
-func (a *agentsCap) setPlan(p Plan) {
+func (a *agentsCap) setPlan(p *Plan) {
 	a.mu.Lock()
-	a.plan = p
+	a.plan = *p
 	a.mu.Unlock()
 }
 
@@ -108,9 +108,9 @@ func (a *agentsCap) gate(running int) error {
 		Do:     "Wait for one to finish", Account: a.account}
 }
 
-func (l *limitedStore) setPlan(p Plan) {
+func (l *limitedStore) setPlan(p *Plan) {
 	l.mu.Lock()
-	l.plan = p
+	l.plan = *p
 	l.mu.Unlock()
 }
 
@@ -126,11 +126,11 @@ func (l *limitedStore) used() int64 {
 	return l.bytes
 }
 
-func (l *limitedStore) refuse(p Plan, limit, allows, do string) *LimitError {
+func (l *limitedStore) refuse(p *Plan, limit, allows, do string) *LimitError {
 	if l.onRefuse != nil {
 		l.onRefuse(limit)
 	}
-	return &LimitError{Plan: p, Limit: limit, Allows: allows, Do: do, Account: l.account}
+	return &LimitError{Plan: *p, Limit: limit, Allows: allows, Do: do, Account: l.account}
 }
 
 // Get reads, and remembers the size of a record it knew, so a rewrite after a read uses
@@ -207,18 +207,18 @@ func (l *limitedStore) Put(ctx context.Context, key string, data []byte, when st
 			return "", err
 		}
 		if n >= most {
-			return "", l.refuse(p, many, plural(most, one, many), "Remove one")
+			return "", l.refuse(&p, many, plural(most, one, many), "Remove one")
 		}
 	}
 	grow := int64(len(data) - oldSize)
 	l.mu.Lock()
 	if grow > 0 && l.bytes+grow > p.Storage {
 		l.mu.Unlock()
-		return "", l.refuse(p, "storage", bytesText(p.Storage)+" of storage", "Delete something")
+		return "", l.refuse(&p, "storage", bytesText(p.Storage)+" of storage", "Delete something")
 	}
 	l.mu.Unlock()
 	if grow > 0 && l.diskFull != nil && l.diskFull() {
-		return "", l.refuse(p, limitDisk, "", "")
+		return "", l.refuse(&p, limitDisk, "", "")
 	}
 	tag, err := l.Store.Put(ctx, key, data, when)
 	if err == nil {

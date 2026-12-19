@@ -142,7 +142,7 @@ func (d *Daemon) toldUserSettings(params json.RawMessage) {
 }
 
 // ApplyUserSettings writes what the control plane sent. Its errors never hold a secret.
-func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
+func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error { //nolint:gocritic // hugeParam: an exported function keeps its signature
 	// A person's Set, Replace… and Remove… in Status ▸ Secrets (#4156), raised once the lock
 	// is let go. The control plane's audit has them already, from the person's own call.
 	var changes []secretChange
@@ -171,10 +171,10 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 	}
 	home := d.personalHome()
 	s := u.Settings
-	envChanged = d.applyUserSettingsPartsLocked(home, s, before, &mark, note)
+	envChanged = d.applyUserSettingsPartsLocked(home, &s, before, &mark, note)
 	// timeZone (#4818): the zone of a workflow's hours: with no time-zone:.
 	mark.TimeZone = zoneOfPart(s.TimeZone)
-	opened, flagged, versions, kept, hints := d.openUserSecrets(u, before)
+	opened, flagged, versions, kept, hints := d.openUserSecrets(&u, &before)
 	coming := map[string]bool{}
 	for _, w := range u.Waiting {
 		coming[string(w.Name)] = true
@@ -199,7 +199,7 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 		keepSecretHintsHere(home, hints, names)
 	}
 	if err == nil && before.User == u.User {
-		changes = userSecretChanges(before, mark)
+		changes = userSecretChanges(&before, &mark)
 		// A name an agent's secret keeps here while its offer waits (#5308) was not removed.
 		held := sealedSecretsHere(home)
 		changes = slices.DeleteFunc(changes, func(c secretChange) bool {
@@ -211,7 +211,7 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 	if err != nil {
 		mark.About = before.About
 	}
-	if err := d.writeUserMark(mark); err != nil {
+	if err := d.writeUserMark(&mark); err != nil {
 		problems = append(problems, err.Error())
 	} else {
 		_ = os.Remove(filepath.Join(d.Store.Loc.Root, "from-control-plane.json"))
@@ -228,16 +228,16 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 }
 
 // saveUserMarkLocked writes the mark and keeps it. Called with userScopeMu held.
-func (d *Daemon) saveUserMarkLocked(mark userSettingsSyncState) error {
-	if err := d.writeUserMark(mark); err != nil {
+func (d *Daemon) saveUserMarkLocked(mark userSettingsSyncState) error { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if err := d.writeUserMark(&mark); err != nil {
 		return err
 	}
 	d.userMark = &mark
 	return nil
 }
 
-func (d *Daemon) writeUserMark(mark userSettingsSyncState) error {
-	b, err := diskjson.Marshal(mark)
+func (d *Daemon) writeUserMark(mark *userSettingsSyncState) error {
+	b, err := diskjson.Marshal(*mark)
 	if err != nil {
 		return err
 	}
@@ -559,7 +559,7 @@ func (d *Daemon) applyYoursFromControlPlane(raw wire.JSONValue) error {
 	if err := json.Unmarshal(raw, &signed); err != nil {
 		return errors.New("not a signed policy")
 	}
-	_, err := d.applySignedYours(signed, controllink.PinFromControlPlane)
+	_, err := d.applySignedYours(&signed, controllink.PinFromControlPlane)
 	if err != nil {
 		log.Printf("policy: the control plane's copy of your layer: %v", err)
 	}
@@ -570,7 +570,7 @@ func (d *Daemon) applyYoursFromControlPlane(raw wire.JSONValue) error {
 // the values, those with Ask before use apart (#4014), the version of each, and the names to
 // keep as they are in the file, those whose version here is newer than the one sent. One
 // that does not open is left out: a flag the control plane changed does not open.
-func (d *Daemon) openUserSecrets(u wire.MachineUserSettings, before userSettingsSyncState) (plain, flagged []wire.UserSecret, versions map[string]int64, kept []string, hints map[string]secretHintRecord) {
+func (d *Daemon) openUserSecrets(u *wire.MachineUserSettings, before *userSettingsSyncState) (plain, flagged []wire.UserSecret, versions map[string]int64, kept []string, hints map[string]secretHintRecord) {
 	d.orgRouteMu.Lock()
 	id := d.identityLocked()
 	d.orgRouteMu.Unlock()
@@ -633,7 +633,7 @@ func (d *Daemon) registerUserScope() {
 func (d *Daemon) userPartHere(part wire.UserSettingsPartName) (wire.UserPartHere, error) {
 	out := wire.UserPartHere{Part: part}
 	home := d.personalHome()
-	switch part {
+	switch part { //nolint:exhaustive // the default takes the other values
 	case wire.UserSettingsPartNameMcpServers:
 		servers := json.RawMessage(`{}`)
 		if home != "" {
@@ -723,7 +723,7 @@ func asJSON(v any) json.RawMessage {
 // applyUserSettingsPartsLocked writes each part of the settings that the control plane
 // sent, and gives note each part's error. It says whether the environment changed.
 // d.userScopeMu is held.
-func (d *Daemon) applyUserSettingsPartsLocked(home string, s wire.UserSettings, before userSettingsSyncState, mark *userSettingsSyncState, note func(wire.UserSettingsPartName, error)) (envChanged bool) {
+func (d *Daemon) applyUserSettingsPartsLocked(home string, s *wire.UserSettings, before userSettingsSyncState, mark *userSettingsSyncState, note func(wire.UserSettingsPartName, error)) (envChanged bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if partSent(s.McpServers) {
 		note(wire.UserSettingsPartNameMcpServers, d.writeMCPServers(home, s.McpServers))
 	}
@@ -747,7 +747,7 @@ func (d *Daemon) applyUserSettingsPartsLocked(home string, s wire.UserSettings, 
 		note(wire.UserSettingsPartNamePolicy, d.applyYoursFromControlPlane(s.Policy))
 	}
 	if partSent(s.Environment) {
-		changed, err := d.writeYoursEnvLocked(home, s.Environment, before, mark)
+		changed, err := d.writeYoursEnvLocked(home, s.Environment, &before, mark)
 		envChanged = changed
 		note(wire.UserSettingsPartNameEnvironment, err)
 	}

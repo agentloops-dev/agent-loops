@@ -55,7 +55,7 @@ func TestBusPublishesAndTakesADeliveryOnce(t *testing.T) {
 		t.Fatalf("a delivered event was published again: %+v", again)
 	}
 	n := 0
-	for _, ev := range d.eventsPage(wire.EventsListRequest{Limit: 200}).Events {
+	for _, ev := range d.eventsPage(&wire.EventsListRequest{Limit: 200}).Events {
 		if ev.ID != nil && *ev.ID == bus.ID {
 			n++
 			if ev.Producer == nil || *ev.Producer != bus.Producer || ev.Details["subject"] != subject.String() {

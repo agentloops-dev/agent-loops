@@ -183,11 +183,12 @@ func forgeFake(t *testing.T) (*fakeBoards, *RealBoards) {
 		fieldDesc: "<p><b>Bold</b> words.</p><script>alert(1)</script>"})
 	f.item(2, "A crash", "Bug", "Closed", dev, 2, nil)
 	f.item(3, "Read the invoices", "Bug", "Active", dev, 3, obj{fieldAssigned: alex, fieldParent: 1})
-	return f, f.boards()
+	b := f.boards()
+	return f, b
 }
 
 func ids(items []Item) []int {
-	out := []int{}
+	out := make([]int, 0, len(items))
 	for index := range items {
 		i := &items[index]
 		out = append(out, i.ID)
@@ -414,7 +415,7 @@ func TestForgePlanAndItsWrites(t *testing.T) {
 	if err := b.SetBlockedBy(ctx, "acme/web app", 4, 5, true); err != nil {
 		t.Fatal(err)
 	}
-	var blockers []string
+	blockers := make([]string, 0, len(f.items[4].relations))
 	for _, r := range f.items[4].relations {
 		blockers = append(blockers, r["url"].(string)[strings.LastIndex(r["url"].(string), "/")+1:])
 	}

@@ -63,7 +63,7 @@ type timeSegment struct {
 	start, end time.Time
 }
 
-func timeMarkOf(e wire.TranscriptEntry) (timeMark, bool) {
+func timeMarkOf(e *wire.TranscriptEntry) (timeMark, bool) {
 	k, at := e.Kind, e.At.Time()
 	switch {
 	case k.StateChanged != nil:
@@ -152,7 +152,7 @@ func (ms *markSplit) add(kind, id string) {
 }
 
 // apply changes the state, the open tools and the open asks by the mark.
-func (ms *markSplit) apply(m timeMark) {
+func (ms *markSplit) apply(m *timeMark) {
 	switch m.kind {
 	case markState:
 		s := m.state
@@ -237,7 +237,7 @@ func splitMarks(marks []timeMark) ([]timeSegment, []timeMark) {
 			}
 		}
 		since = m.at
-		ms.apply(m)
+		ms.apply(&m)
 	}
 	return segments, ms.carry(since)
 }
@@ -351,8 +351,8 @@ func (d *Daemon) saveTimeLocked() {
 
 // noteTime is TimeLedger.note, for each entry recorded: banked, and written, when a turn
 // ends.
-func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime string) {
-	m, ok := timeMarkOf(e)
+func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	m, ok := timeMarkOf(&e)
 	if !ok {
 		return
 	}
@@ -361,7 +361,7 @@ func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime strin
 	if d.timeTurns == nil {
 		d.timeTurns, d.timeWaiting, d.seenAgents = map[wire.UUID]*timeTurn{}, map[wire.UUID]map[string]bool{}, map[wire.UUID]bool{}
 	}
-	ended := d.noteTurnLocked(m, agent, runtime)
+	ended := d.noteTurnLocked(&m, agent, runtime)
 	d.noteRecapLocked(m, agent)
 	if ended {
 		h := d.timeLocked()
@@ -370,17 +370,17 @@ func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime strin
 	}
 }
 
-func (d *Daemon) noteTurnLocked(m timeMark, agent wire.UUID, runtime string) bool {
+func (d *Daemon) noteTurnLocked(m *timeMark, agent wire.UUID, runtime string) bool {
 	t := d.timeTurns[agent]
 	if m.kind == markState && m.state == wire.AgentStateRunning && t == nil {
-		d.timeTurns[agent] = &timeTurn{marks: []timeMark{m}}
+		d.timeTurns[agent] = &timeTurn{marks: []timeMark{*m}}
 		return false
 	}
 	// Nothing is counted outside a turn.
 	if t == nil {
 		return false
 	}
-	t.marks = append(t.marks, m)
+	t.marks = append(t.marks, *m)
 	if m.kind == markState && !working(m.state) {
 		segments, _ := splitMarks(t.marks)
 		d.bankLocked(segments, runtime, true)
@@ -413,14 +413,14 @@ func (d *Daemon) bankLocked(segments []timeSegment, runtime string, endsTurn boo
 
 // noteRecapLocked is the day's recap: how many agents worked, most at once, and the
 // longest stretch with work going and nothing waiting for the person.
-func (d *Daemon) noteRecapLocked(m timeMark, agent wire.UUID) {
+func (d *Daemon) noteRecapLocked(m timeMark, agent wire.UUID) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	day := dayStamp(m.at)
 	if t := d.timeTurns[agent]; t != nil {
 		open := d.timeWaiting[agent]
 		if open == nil {
 			open = map[string]bool{}
 		}
-		noteWaitingMark(open, m)
+		noteWaitingMark(open, &m)
 		if len(open) == 0 {
 			delete(d.timeWaiting, agent)
 		} else {
@@ -430,11 +430,11 @@ func (d *Daemon) noteRecapLocked(m timeMark, agent wire.UUID) {
 			d.noteRecapAgentStartedLocked(day, agent)
 		}
 	}
-	d.noteRecapClearLocked(m)
+	d.noteRecapClearLocked(&m)
 }
 
 // noteWaitingMark changes what waits for the person (open) by the mark.
-func noteWaitingMark(open map[string]bool, m timeMark) {
+func noteWaitingMark(open map[string]bool, m *timeMark) {
 	switch m.kind {
 	case markState:
 		if m.state == wire.AgentStateWaitingOnUser {
@@ -479,7 +479,7 @@ func (d *Daemon) noteRecapAgentStartedLocked(day string, agent wire.UUID) {
 
 // noteRecapClearLocked starts or ends a clear stretch at the mark: work goes and
 // nothing waits for the person. An ended stretch can be the day's longest.
-func (d *Daemon) noteRecapClearLocked(m timeMark) {
+func (d *Daemon) noteRecapClearLocked(m *timeMark) {
 	quiet := len(d.timeTurns) > 0 && len(d.timeWaiting) == 0
 	switch {
 	case quiet && d.clearSince == nil:
@@ -499,7 +499,7 @@ func (d *Daemon) noteRecapClearLocked(m timeMark) {
 func (d *Daemon) timeHistory() wire.TimeHistory {
 	d.timeMu.Lock()
 	defer d.timeMu.Unlock()
-	h := cloneTime(*d.timeLocked())
+	h := cloneTime(d.timeLocked())
 	pruneTime(&h, nowFunc())
 	at := time.Now()
 	h.Now, h.TimeZone = hourStamp(at), zoneName()
@@ -510,7 +510,7 @@ func (d *Daemon) timeHistory() wire.TimeHistory {
 	return h
 }
 
-func cloneTime(h wire.TimeHistory) wire.TimeHistory {
+func cloneTime(h *wire.TimeHistory) wire.TimeHistory {
 	out := wire.TimeHistory{Hours: map[string]map[string]wire.TimeBucket{}, Days: map[string]map[string]wire.TimeBucket{},
 		Now: h.Now, Recap: map[string]wire.DayRecap{}, Records: h.Records}
 	for k, v := range h.Hours {

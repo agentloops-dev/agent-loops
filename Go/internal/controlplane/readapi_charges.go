@@ -89,7 +89,9 @@ func (s *Service) charges(ctx context.Context, scope *wire.ReportScope, keep fun
 	}
 	resolve := spendreport.NewResolver(centres.Rules)
 	out := []chargetransfer.Charge{}
-	for _, row := range projectRows(rows, scope) {
+	projectRowsList := projectRows(rows, scope)
+	for i := range projectRowsList {
+		row := &projectRowsList[i]
 		start, err := time.Parse(layout, row.At)
 		if err != nil {
 			continue
@@ -99,7 +101,7 @@ func (s *Service) charges(ctx context.Context, scope *wire.ReportScope, keep fun
 	return out, nil
 }
 
-func appendRowCharges(out []chargetransfer.Charge, row wire.ReportRow, start time.Time, step time.Duration, centre, currency string) []chargetransfer.Charge {
+func appendRowCharges(out []chargetransfer.Charge, row *wire.ReportRow, start time.Time, step time.Duration, centre, currency string) []chargetransfer.Charge {
 	line := chargetransfer.Charge{
 		PeriodStart: start, PeriodEnd: start.Add(step), Service: row.Runtime,
 		Tags: map[string]string{"x_Project": chargeTag(row.Project), "x_Epic": "", "x_Feature": "", "x_CostCentre": centre},

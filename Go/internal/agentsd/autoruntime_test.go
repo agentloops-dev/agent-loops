@@ -27,17 +27,17 @@ func TestTheShippedAutoMapIsWholeAndSafe(t *testing.T) {
 			checkShippedAutoField(t, rt.ID, f, settings)
 		}
 	}
-	if m := cellMapping("opencode", wire.AutoFieldSandbox, "on", settings, nil); m.Mark != wire.AutoMarkNotPossible {
+	if m := cellMapping("opencode", wire.AutoFieldSandbox, "on", &settings, nil); m.Mark != wire.AutoMarkNotPossible {
 		t.Fatalf("%+v", m)
 	}
-	if m := cellMapping("grok", wire.AutoFieldPermission, "plan", settings, nil); m.Mark != wire.AutoMarkNearestSafer || m.Note == nil || *m.Note != "nearest safer: no plan mode" {
+	if m := cellMapping("grok", wire.AutoFieldPermission, "plan", &settings, nil); m.Mark != wire.AutoMarkNearestSafer || m.Note == nil || *m.Note != "nearest safer: no plan mode" {
 		t.Fatalf("%+v", m)
 	}
 }
 
 // checkShippedAutoField checks that each cell of field f on runtime rtID is filled and gives
 // no more access than its value says.
-func checkShippedAutoField(t *testing.T, rtID string, f wire.AutoField, settings wire.AutoSettings) {
+func checkShippedAutoField(t *testing.T, rtID string, f wire.AutoField, settings wire.AutoSettings) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	t.Helper()
 	minRank := 99
 	for _, l := range levelsOf(f) {
@@ -46,7 +46,7 @@ func checkShippedAutoField(t *testing.T, rtID string, f wire.AutoField, settings
 		}
 	}
 	for _, l := range levelsOf(f) {
-		m := cellMapping(rtID, f, l, settings, nil)
+		m := cellMapping(rtID, f, l, &settings, nil)
 		if m.Words == "" || m.Mark == "" {
 			t.Errorf("%s %s %s: an empty cell", rtID, f, l)
 		}
@@ -76,22 +76,22 @@ func TestADroppedCell(t *testing.T) {
 	offers := []wire.ConfigOption{{ID: "model", Name: "Model", Type: "select", Category: &cat,
 		Options: json.RawMessage(`[{"value":"sonnet","name":"Sonnet 5"},{"value":"opus[1m]","name":"Opus 5.5"}]`)}}
 	settings := wire.AutoSettings{}
-	if m := cellMapping("claude", wire.AutoFieldModel, "fast", settings, offers); m.Mark != wire.AutoMarkDropped {
+	if m := cellMapping("claude", wire.AutoFieldModel, "fast", &settings, offers); m.Mark != wire.AutoMarkDropped {
 		t.Fatalf("%+v", m)
 	}
-	if m := cellMapping("claude", wire.AutoFieldModel, "balanced", settings, offers); m.Mark != wire.AutoMarkAutoMapped || m.Words != "Sonnet 5" {
+	if m := cellMapping("claude", wire.AutoFieldModel, "balanced", &settings, offers); m.Mark != wire.AutoMarkAutoMapped || m.Words != "Sonnet 5" {
 		t.Fatalf("%+v", m)
 	}
 	// Fable, its most capable (#3041), with 1M context or not, else Opus: the first the plan has.
-	if m := cellMapping("claude", wire.AutoFieldModel, "smart", settings, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != "opus[1m]" {
+	if m := cellMapping("claude", wire.AutoFieldModel, "smart", &settings, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != "opus[1m]" {
 		t.Fatalf("%+v", m)
 	}
 	offers[0].Options = json.RawMessage(`[{"value":"opus","name":"Opus 5.5"}]`)
-	if m := cellMapping("claude", wire.AutoFieldModel, "smart", settings, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != "opus" {
+	if m := cellMapping("claude", wire.AutoFieldModel, "smart", &settings, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != "opus" {
 		t.Fatalf("%+v", m)
 	}
 	offers[0].Options = json.RawMessage(`[{"value":"opus[1m]","name":"Opus 5.5"},{"value":"claude-fable-5-1[1m]","name":"Fable 5.1"}]`)
-	if m := cellMapping("claude", wire.AutoFieldModel, "smart", settings, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != "claude-fable-5-1[1m]" {
+	if m := cellMapping("claude", wire.AutoFieldModel, "smart", &settings, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != "claude-fable-5-1[1m]" {
 		t.Fatalf("%+v", m)
 	}
 }
@@ -106,7 +106,7 @@ func TestCodexTakesTheNewestOfEachLine(t *testing.T) {
 			`{"value":"gpt-5.6-sol","name":"5.6 Sol"},{"value":"gpt-5.6-terra","name":"5.6 Terra"},{"value":"gpt-5.6-luna","name":"5.6 Luna"},{"value":"gpt-6.2-sol","name":"6.2 Sol"}]`)},
 		{ID: "reasoning_effort", Name: "Effort", Type: "select", Options: json.RawMessage(`[{"value":"low","name":"Low"},{"value":"high","name":"High"}]`)}}
 	model := func(level string, offers []wire.ConfigOption) wire.AutoMapping {
-		return cellMapping("codex", wire.AutoFieldModel, level, wire.AutoSettings{}, offers)
+		return cellMapping("codex", wire.AutoFieldModel, level, &wire.AutoSettings{}, offers)
 	}
 	for level, want := range map[string]string{"fast": "gpt-6-luna", "balanced": "gpt-6.2-sol", "smart": "gpt-6-astra"} {
 		if m := model(level, offers); m.Native == nil || stringValue(m.Native.Options["model"]) != want || m.Mark != wire.AutoMarkAutoMapped {

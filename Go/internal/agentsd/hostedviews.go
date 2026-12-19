@@ -20,7 +20,7 @@ import (
 var viewLinger = 2 * time.Minute
 
 // hostedViewConnect is the way to server's hosted copy for a view, for viewServer.connect.
-func (d *Daemon) hostedViewConnect(server sdk.McpServerStdio, folder *string, cwd string) func() (mcpConn, error) {
+func (d *Daemon) hostedViewConnect(server sdk.McpServerStdio, folder *string, cwd string) func() (mcpConn, error) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	return func() (mcpConn, error) {
 		scope := "~"
 		if folder != nil {

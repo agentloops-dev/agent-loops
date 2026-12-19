@@ -40,7 +40,7 @@ type connectorPart struct {
 }
 
 // ours is the entry as one of ours, when its _meta says how it runs.
-func (e fileEntry) ours() (Ours, bool) {
+func (e *fileEntry) ours() (Ours, bool) {
 	c := e.Connector
 	if c == nil || c.Command == "" || strings.ContainsAny(c.Command, "/\\") {
 		return Ours{}, false
@@ -190,7 +190,7 @@ func (f FileMarketplace) Search(query string, tools Tools, declared func(Ours) D
 			out = append(out, OursResult(o, declared(o)))
 			continue
 		}
-		out = append(out, Result(e.Server, tools))
+		out = append(out, Result(&e.Server, tools))
 	}
 	return out, nil
 }

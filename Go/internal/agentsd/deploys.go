@@ -54,7 +54,7 @@ type waitingDeploy struct {
 }
 
 // key is the approval's key: owner/name/<run id>.
-func (w waitingDeploy) key() string {
+func (w *waitingDeploy) key() string {
 	if w.Approval != nil {
 		return w.repo + "/deployment/" + strconv.FormatInt(w.Approval.Deployment.ID, 10)
 	}
@@ -63,7 +63,7 @@ func (w waitingDeploy) key() string {
 
 // digest is the wait the person was shown: its attempt and environments. An answer to an
 // earlier one is refused.
-func (w waitingDeploy) digest() string {
+func (w waitingDeploy) digest() string { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	if a := w.Approval; a != nil {
 		return "deployment:" + strconv.FormatInt(a.Deployment.ID, 10) + ":" + strconv.FormatInt(a.Deployment.Statuses[len(a.Deployment.Statuses)-1].ID, 10)
 	}
@@ -74,7 +74,7 @@ func (w waitingDeploy) digest() string {
 	return strconv.Itoa(w.Run.Run.Attempt) + ":" + strings.Join(ids, ",")
 }
 
-func (w waitingDeploy) approval() wire.Approval {
+func (w waitingDeploy) approval() wire.Approval { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	title := w.Run.Run.Name
 	if title == "" {
 		title = w.Run.Workflow
@@ -103,8 +103,9 @@ type deployBook struct {
 func (d *Daemon) deployApprovals(folder string) []wire.Approval {
 	d.deployMu.Lock()
 	defer d.deployMu.Unlock()
-	var out []wire.Approval
-	for _, w := range d.deploys[folder] {
+	out := make([]wire.Approval, 0, len(d.deploys[folder]))
+	for i := range d.deploys[folder] {
+		w := &d.deploys[folder][i]
 		out = append(out, w.approval())
 	}
 	return out
@@ -114,9 +115,10 @@ func (d *Daemon) deployApprovals(folder string) []wire.Approval {
 func (d *Daemon) waitingDeployOf(folder, key string) (waitingDeploy, bool) {
 	d.deployMu.Lock()
 	defer d.deployMu.Unlock()
-	for _, w := range d.deploys[folder] {
+	for i := range d.deploys[folder] {
+		w := &d.deploys[folder][i]
 		if w.key() == key {
-			return w, true
+			return *w, true
 		}
 	}
 	return waitingDeploy{}, false
@@ -139,9 +141,10 @@ func (d *Daemon) readDeploys(ctx context.Context) {
 			kept = append(kept, folder)
 			continue
 		}
-		for _, w := range waiting {
+		for i := range waiting {
+			w := &waiting[i]
 			if w.CanApprove {
-				read[folder] = append(read[folder], waitingDeploy{repo: repo, WaitingDeploy: w})
+				read[folder] = append(read[folder], waitingDeploy{repo: repo, WaitingDeploy: *w})
 			}
 		}
 	}
@@ -180,7 +183,7 @@ func (d *Daemon) setDeploys(read map[string][]waitingDeploy, kept []string) {
 	}
 }
 
-func sameWait(a, b waitingDeploy) bool {
+func sameWait(a, b waitingDeploy) bool { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	return a.key() == b.key() && a.digest() == b.digest() && a.Run.Run.UpdatedAt == b.Run.Run.UpdatedAt
 }
 

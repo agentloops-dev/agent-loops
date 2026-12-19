@@ -82,7 +82,9 @@ func (s *Service) scopeLineageKeys(ctx context.Context, keep func(person string)
 		return nil, nil, fail(storeUnavailable, "The reports could not be read: %v", err)
 	}
 	known := map[string]string{}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		known[strings.ToLower(h.ID)] = h.ID
 	}
 	for _, k := range keys {
@@ -128,7 +130,7 @@ func (s *Service) readLineageTouched(ctx context.Context, keys, read []store.Key
 			continue
 		}
 		mark := changed != nil && changed(read[i])
-		for _, n := range kept.Nodes {
+		for _, n := range kept.Nodes { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 			// A copy from a release before #4800 holds the old ref form.
 			n = lineage.FullCostNode(n, nil)
 			n.Node = names.Name(n.Node)
@@ -136,7 +138,7 @@ func (s *Service) readLineageTouched(ctx context.Context, keys, read []store.Key
 				touched[n.Node] = true
 			}
 			if have := byNode[n.Node]; have != nil {
-				mergeNode(have, n)
+				mergeNode(have, &n)
 				continue
 			}
 			c := n
@@ -162,7 +164,7 @@ func (s *Service) readLineageTouched(ctx context.Context, keys, read []store.Key
 // mergeNode adds another machine's copy of a node to have: the cost adds up, the links and
 // sessions join, and the newest copy says how a PR ended and its title, state and labels. Failed checks are the most any machine
 // heard, as each machine that listens hears the same rounds.
-func mergeNode(have *wire.LineageCostNode, n wire.LineageCostNode) {
+func mergeNode(have *wire.LineageCostNode, n *wire.LineageCostNode) {
 	lineage.AddCost(&have.Banked, n.Banked)
 	have.Fixes = appendMissing(have.Fixes, n.Fixes)
 	have.PartOf = appendMissing(have.PartOf, n.PartOf)
@@ -189,7 +191,7 @@ func appendMissing(have, more []string) []string {
 
 // mergeNodeState takes from n what it heard of the node's state: the newest title, state,
 // labels and outcome, the most failed checks, the first start and the last end.
-func mergeNodeState(have *wire.LineageCostNode, n wire.LineageCostNode) {
+func mergeNodeState(have *wire.LineageCostNode, n *wire.LineageCostNode) {
 	// The newest title, state and labels any machine resolved (#3118).
 	if n.Resolved != nil && (have.Resolved == nil || n.LastAt > have.LastAt) {
 		have.Resolved = n.Resolved
@@ -210,7 +212,7 @@ func mergeNodeState(have *wire.LineageCostNode, n wire.LineageCostNode) {
 
 // mergeNodePlan takes from n what it knows of the node's plan: the first start of work, the
 // level, feature, epic and milestone, the first estimate and the first forecast.
-func mergeNodePlan(have *wire.LineageCostNode, n wire.LineageCostNode) {
+func mergeNodePlan(have *wire.LineageCostNode, n *wire.LineageCostNode) {
 	// The first start any machine saw, and the level, feature, epic and milestone (#4620) of
 	// the copy that knows them, the newest first (#3562).
 	if n.StartedAt != nil && (have.StartedAt == nil || *n.StartedAt < *have.StartedAt) {
@@ -260,7 +262,7 @@ func valueOf(nodes []wire.LineageCostNode, since wire.Date) wire.ReportValue {
 	}
 	children := childrenOf(nodes)
 	var leads, cycles []float64
-	out.Issues, leads, cycles = valueIssueRows(out.Issues, ix, issueParts, children, since)
+	out.Issues, leads, cycles = valueIssueRows(out.Issues, &ix, issueParts, children, since)
 	for _, ref := range ix.releases {
 		// Its PRs, and the issues those PRs fix, each once (#3023; the same shape as
 		// lineage.Rollup's KindRelease case): only PRs are ever part-of a release.
@@ -313,14 +315,15 @@ func indexValueNodes(nodes []wire.LineageCostNode) valueIndex {
 			ix.issues = append(ix.issues, ref)
 		}
 	}
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		switch n.Node.Kind {
 		case lineage.KindIssue:
-			ix.byRef[n.Node.Ref] = n
+			ix.byRef[n.Node.Ref] = *n
 			addIssue(n.Node.Ref)
 		case lineage.KindPR:
 			for _, f := range n.Fixes {
-				ix.fixers[f] = append(ix.fixers[f], n)
+				ix.fixers[f] = append(ix.fixers[f], *n)
 				addIssue(f)
 			}
 		case lineage.KindRelease:
@@ -328,7 +331,7 @@ func indexValueNodes(nodes []wire.LineageCostNode) valueIndex {
 				ix.releases = append(ix.releases, n.Node.Ref)
 				ix.members[n.Node.Ref] = nil
 			}
-			ix.ownRelease[n.Node.Ref] = n
+			ix.ownRelease[n.Node.Ref] = *n
 		}
 		for _, m := range n.PartOf {
 			if !lineage.IsReleaseRef(m) {
@@ -337,7 +340,7 @@ func indexValueNodes(nodes []wire.LineageCostNode) valueIndex {
 			if _, ok := ix.members[m]; !ok {
 				ix.releases = append(ix.releases, m)
 			}
-			ix.members[m] = append(ix.members[m], n)
+			ix.members[m] = append(ix.members[m], *n)
 		}
 	}
 	return ix
@@ -346,7 +349,8 @@ func indexValueNodes(nodes []wire.LineageCostNode) valueIndex {
 // addValueTotals adds the nodes that changed since to out's totals: the work, the turns on no
 // work, the waste and the PRs.
 func addValueTotals(out *wire.ReportValue, nodes []wire.LineageCostNode, since wire.Date) {
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		if n.LastAt < since {
 			continue
 		}
@@ -356,7 +360,7 @@ func addValueTotals(out *wire.ReportValue, nodes []wire.LineageCostNode, since w
 		case lineage.KindSession:
 			lineage.AddCost(&out.Unlinked, n.Banked)
 		}
-		if lineage.Wasted(n) {
+		if lineage.Wasted(*n) {
 			lineage.AddCost(&out.Waste, n.Banked)
 		}
 		countPR(n, &out.PrsMerged, &out.PrsClosed, &out.PrsReverted, &out.FailedChecks)
@@ -365,7 +369,7 @@ func addValueTotals(out *wire.ReportValue, nodes []wire.LineageCostNode, since w
 
 // valueIssueRows adds to rows a row for each issue with a part that changed since, and is
 // them with the lead and cycle times of those rows that have one.
-func valueIssueRows(rows []wire.ReportValueRow, ix valueIndex, issueParts func(string) []wire.LineageCostNode,
+func valueIssueRows(rows []wire.ReportValueRow, ix *valueIndex, issueParts func(string) []wire.LineageCostNode,
 	children map[string][]string, since wire.Date) ([]wire.ReportValueRow, []float64, []float64) {
 	var leads, cycles []float64
 	for _, ref := range ix.issues {
@@ -405,7 +409,7 @@ func estimateError(issues []string, byRef map[string]wire.LineageCostNode, issue
 	var n, checked, covered int64
 	for _, ref := range issues {
 		node, ok := byRef[ref]
-		if !ok || !estimateCounts(node, children[ref]) {
+		if !ok || !estimateCounts(&node, children[ref]) {
 			continue
 		}
 		actual, merged := issueActual(issueParts(ref))
@@ -444,7 +448,7 @@ func estimateError(issues []string, byRef map[string]wire.LineageCostNode, issue
 
 // estimateCounts says an issue's estimate is scored: it has one, it is not an epic (by its
 // level or its children kids), and it is not open.
-func estimateCounts(node wire.LineageCostNode, kids []string) bool {
+func estimateCounts(node *wire.LineageCostNode, kids []string) bool {
 	return node.Estimate != nil && len(kids) == 0 && (node.Level == nil || *node.Level != "epic") &&
 		(node.Resolved == nil || node.Resolved.State == nil || *node.Resolved.State != "open")
 }
@@ -454,7 +458,8 @@ func estimateCounts(node wire.LineageCostNode, kids []string) bool {
 func issueActual(parts []wire.LineageCostNode) (wire.LineageCost, *wire.Date) {
 	actual := wire.LineageCost{Cost: map[string]float64{}}
 	var merged *wire.Date
-	for _, p := range parts {
+	for i := range parts {
+		p := &parts[i]
 		lineage.AddCost(&actual, p.Banked)
 		if p.Node.Kind == lineage.KindPR && p.Outcome != nil && *p.Outcome == lineage.OutcomeMerged && p.EndedAt != nil &&
 			(merged == nil || *p.EndedAt > *merged) {
@@ -486,12 +491,12 @@ func estimateCovers(est *wire.LineageEstimateKept, actual wire.LineageCost) (inR
 const mostOpenEpics = 20
 
 // isEpic says an issue is an epic: its level says so, or it has children.
-func isEpic(n wire.LineageCostNode, children map[string][]string) bool {
+func isEpic(n *wire.LineageCostNode, children map[string][]string) bool {
 	return len(children[n.Node.Ref]) > 0 || (n.Level != nil && *n.Level == "epic")
 }
 
 // isOpen says a node's connector last said it is open.
-func isOpen(n wire.LineageCostNode) bool {
+func isOpen(n *wire.LineageCostNode) bool {
 	return n.Resolved != nil && n.Resolved.State != nil && *n.Resolved.State == "open"
 }
 
@@ -509,11 +514,13 @@ func forecastScore(byRef map[string]wire.LineageCostNode, issueParts func(string
 	var off []float64
 	for _, ref := range refs {
 		n := byRef[ref]
-		if n.Forecast == nil || !isEpic(n, children) || isOpen(n) {
+		if n.Forecast == nil || !isEpic(&n, children) || isOpen(&n) {
 			continue
 		}
 		var landed *wire.Date
-		for _, p := range epicParts(ref, children[ref], issueParts) {
+		epicPartsList := epicParts(ref, children[ref], issueParts)
+		for i := range epicPartsList {
+			p := &epicPartsList[i]
 			if p.Node.Kind == lineage.KindPR && p.Outcome != nil && *p.Outcome == lineage.OutcomeMerged && p.EndedAt != nil &&
 				(landed == nil || *p.EndedAt > *landed) {
 				landed = p.EndedAt
@@ -542,14 +549,16 @@ func forecastScore(byRef map[string]wire.LineageCostNode, issueParts func(string
 // first, at most mostOpenEpics (#4528).
 func openEpics(nodes []wire.LineageCostNode, children map[string][]string) []wire.LineageNode {
 	var open []wire.LineageCostNode
-	for _, n := range nodes {
+	for k := range nodes {
+		n := &nodes[k]
 		if n.Node.Kind == lineage.KindIssue && isEpic(n, children) && isOpen(n) {
-			open = append(open, n)
+			open = append(open, *n)
 		}
 	}
 	sort.SliceStable(open, func(i, j int) bool { return open[i].LastAt > open[j].LastAt })
 	out := []wire.LineageNode{}
-	for i, n := range open {
+	for i := range open {
+		n := &open[i]
 		if i == mostOpenEpics {
 			break
 		}
@@ -574,7 +583,8 @@ func median(values []float64) *float64 {
 // childrenOf is each epic's children, by ref, as their issues' parent says (#3562).
 func childrenOf(nodes []wire.LineageCostNode) map[string][]string {
 	out := map[string][]string{}
-	for _, n := range nodes {
+	for i := range nodes {
+		n := &nodes[i]
 		if n.Node.Kind == lineage.KindIssue && n.Parent != nil && *n.Parent != n.Node.Ref {
 			out[*n.Parent] = append(out[*n.Parent], n.Node.Ref)
 		}
@@ -596,7 +606,8 @@ func epicParts(ref string, kids []string, issueParts func(string) []wire.Lineage
 // their PRs merged (#3562); none before a merge or with no start.
 func cycleOf(parts []wire.LineageCostNode) (*wire.Date, *float64) {
 	var start, merged *wire.Date
-	for _, n := range parts {
+	for i := range parts {
+		n := &parts[i]
 		if n.StartedAt != nil && (start == nil || *n.StartedAt < *start) {
 			start = n.StartedAt
 		}
@@ -623,10 +634,12 @@ func dedupParts(base []wire.LineageCostNode, related func(wire.LineageCostNode) 
 			parts = append(parts, n)
 		}
 	}
-	for _, n := range base {
-		add(n)
-		for _, r := range related(n) {
-			add(r)
+	for i := range base {
+		n := &base[i]
+		add(*n)
+		relatedList := related(*n)
+		for j := range relatedList {
+			add(relatedList[j])
 		}
 	}
 	return parts
@@ -640,10 +653,11 @@ func valueRow(of wire.LineageNode, parts []wire.LineageCostNode, since wire.Date
 		Waste: wire.LineageCost{Cost: map[string]float64{}}}
 	recent := false
 	var first, merged *wire.Date
-	for _, n := range parts {
+	for i := range parts {
+		n := &parts[i]
 		recent = recent || n.LastAt >= since
 		lineage.AddCost(&row.Total, n.Banked)
-		if lineage.Wasted(n) {
+		if lineage.Wasted(*n) {
 			lineage.AddCost(&row.Waste, n.Banked)
 		}
 		countPR(n, &row.PrsMerged, &row.PrsClosed, &row.PrsReverted, &row.FailedChecks)
@@ -664,7 +678,7 @@ func valueRow(of wire.LineageNode, parts []wire.LineageCostNode, since wire.Date
 }
 
 // countPR counts how a PR ended, as lineage.Rollup does: a reverted PR was merged too.
-func countPR(n wire.LineageCostNode, merged, closed, reverted, failed *int64) {
+func countPR(n *wire.LineageCostNode, merged, closed, reverted, failed *int64) {
 	if n.Node.Kind != lineage.KindPR {
 		return
 	}

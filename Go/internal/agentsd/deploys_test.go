@@ -35,7 +35,7 @@ func (f *fakeForgeGitHub) ReviewDeployments(_ context.Context, repo string, runI
 	return f.deployErr
 }
 
-func (f *fakeForgeGitHub) AnswerApproval(_ context.Context, repo string, a githubmcp.DeployApproval, approve bool, comment string) error {
+func (f *fakeForgeGitHub) AnswerApproval(_ context.Context, repo string, a githubmcp.DeployApproval, approve bool, comment string) error { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.note("approval %s %d %s %s %t %s", repo, a.Deployment.ID, a.Workflow, a.Deployment.Ref, approve, comment)
 	return f.deployErr
 }
@@ -102,7 +102,7 @@ func TestWaitingDeployIsAnApprovalAnsweredOnGitHub(t *testing.T) {
 	if err := json.Unmarshal(c.call(t, 1, "approvals/read", wire.ApprovalReadRequest{Folder: url, Kind: wire.ApprovalKindDeploy, Key: a.Key}), &reading); err != nil {
 		t.Fatal(err)
 	}
-	var texts []string
+	texts := make([]string, 0, len(reading.Lines))
 	for _, l := range reading.Lines {
 		texts = append(texts, string(l.Kind)+" "+l.Text)
 	}
@@ -226,7 +226,7 @@ func TestApprovalDeployIsAnsweredWithItsWorkflow(t *testing.T) {
 	if err := json.Unmarshal(c.call(t, 1, "approvals/read", wire.ApprovalReadRequest{Folder: url, Kind: wire.ApprovalKindDeploy, Key: a.Key}), &reading); err != nil {
 		t.Fatal(err)
 	}
-	var texts []string
+	texts := make([]string, 0, len(reading.Lines))
 	for _, l := range reading.Lines {
 		texts = append(texts, l.Text)
 	}

@@ -3,7 +3,7 @@ package records
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -107,7 +107,7 @@ func TestMachineGroupBoundsAndConcurrentReservation(t *testing.T) {
 		t.Fatalf("byte bound: %v", err)
 	}
 	for i := range 49 {
-		_, err := groups.Put(ctx, groupRecord(fmt.Sprint(i)), 0)
+		_, err := groups.Put(ctx, groupRecord(strconv.Itoa(i)), 0)
 		must(t, err)
 	}
 

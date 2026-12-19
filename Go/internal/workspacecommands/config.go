@@ -8,6 +8,7 @@ package workspacecommands
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -129,7 +130,7 @@ type Making struct {
 }
 
 // Form is the New Machine form (workspace_options): the account's choices, else Options.
-func (m Making) Form(p *Provider) map[string]any {
+func (m *Making) Form(p *Provider) map[string]any {
 	if m.Choices != nil {
 		form, err := m.Choices(p)
 		if err == nil {
@@ -144,7 +145,7 @@ func (m Making) Form(p *Provider) map[string]any {
 }
 
 // FirstBootRuns is whether a made workspace runs the first-boot install itself.
-func (m Making) FirstBootRuns() bool {
+func (m *Making) FirstBootRuns() bool {
 	if m.CreateRequest != nil {
 		data, _ := json.Marshal(m.CreateRequest.Body)
 		return strings.Contains(string(data), "${firstBoot}")
@@ -153,7 +154,7 @@ func (m Making) FirstBootRuns() bool {
 }
 
 // RootBootRuns is whether a made workspace runs rootBoot, the person's root.sh (#7154).
-func (m Making) RootBootRuns() bool {
+func (m *Making) RootBootRuns() bool {
 	if m.CreateRequest != nil {
 		data, _ := json.Marshal(m.CreateRequest.Body)
 		return strings.Contains(string(data), "${rootBoot}")
@@ -162,10 +163,10 @@ func (m Making) RootBootRuns() bool {
 }
 
 // CanCreate is whether it makes workspaces.
-func (m Making) CanCreate() bool { return m.Create != "" || m.CreateRequest != nil }
+func (m *Making) CanCreate() bool { return m.Create != "" || m.CreateRequest != nil }
 
 // CanDelete is whether it deletes them.
-func (m Making) CanDelete() bool { return m.Delete != "" || m.DeleteRequest != nil }
+func (m *Making) CanDelete() bool { return m.Delete != "" || m.DeleteRequest != nil }
 
 // Config is the command provider's whole configuration, from WORKSPACE_COMMANDS_CONFIG.
 //
@@ -179,20 +180,22 @@ type Config struct {
 	Making       Making
 	groups       func(p *Provider, tool, id, cursor string) (map[string]any, error)
 	groupHistory bool
+	// images is the workspace_image tool (#9619): tested machine images, on DigitalOcean.
+	images func(p *Provider, args map[string]any) (map[string]any, error)
 }
 
-func newConfig(workspaces []Entry, listing *Listing, states map[string]State, making Making) Config {
+func newConfig(workspaces []Entry, listing *Listing, states map[string]State, making *Making) Config {
 	lowered := map[string]State{}
 	for word, state := range states {
 		if _, taken := lowered[strings.ToLower(word)]; !taken {
 			lowered[strings.ToLower(word)] = state
 		}
 	}
-	return Config{Workspaces: workspaces, Listing: listing, States: lowered, Making: making}
+	return Config{Workspaces: workspaces, Listing: listing, States: lowered, Making: *making}
 }
 
 // StateFor is the contract state for what a status command or a listing said.
-func (c Config) StateFor(said string) State {
+func (c *Config) StateFor(said string) State {
 	word := strings.ToLower(strings.TrimSpace(said))
 	if s, ok := c.States[word]; ok {
 		return s
@@ -226,7 +229,7 @@ func decode(data []byte) (any, error) {
 		return nil, err
 	}
 	if d.More() {
-		return nil, fmt.Errorf("more than one value")
+		return nil, errors.New("more than one value")
 	}
 	return v, nil
 }
@@ -261,7 +264,8 @@ func From(value any) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return commandGroupTools(o, newConfig(entries, nil, states, Making{}))
+	config := newConfig(entries, nil, states, &Making{})
+	return commandGroupTools(o, &config)
 }
 
 // listedConfig reads a configuration whose workspaces a list command or request finds;
@@ -290,7 +294,8 @@ func listedConfig(o map[string]any, given any, states map[string]State) (Config,
 	if err != nil {
 		return Config{}, err
 	}
-	return commandGroupTools(o, newConfig(nil, &Listing{Command: list, Request: request, Shape: shape, Commands: commands}, states, making))
+	config := newConfig(nil, &Listing{Command: list, Request: request, Shape: shape, Commands: commands}, states, &making)
+	return commandGroupTools(o, &config)
 }
 
 // listShape reads how a list's output is read: json paths, or columns. A list request
@@ -357,8 +362,8 @@ func entriesFrom(items []any) ([]Entry, error) {
 		if !ok {
 			id = name
 		}
-		for _, e := range entries {
-			if e.ID == id {
+		for i := range entries {
+			if entries[i].ID == id {
 				return nil, ConfigError("two workspaces are called " + id)
 			}
 		}

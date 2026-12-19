@@ -65,10 +65,11 @@ func workflowLimitsCheckOneOver(t *testing.T, c *conn, dir string, id int) {
 		t.Fatalf("got %d workflows", len(summaries))
 	}
 	over := 0
-	for _, s := range summaries {
+	for i := range summaries {
+		s := &summaries[i]
 		if s.OverLimit != nil {
 			if *s.OverLimit != wire.WorkflowLimitFolder || s.TotalLimit == nil || *s.TotalLimit != 20 {
-				t.Fatalf("unexpected limit: %+v", s)
+				t.Fatalf("unexpected limit: %+v", *s)
 			}
 			over++
 		}
@@ -86,13 +87,14 @@ func workflowLimitsApproveWaiting(t *testing.T, c *conn, dir string) int {
 	var summaries []wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 202, "workflows/list", map[string]any{"folder": store.FolderURL(dir)}), &summaries)
 	waiting := 0
-	for _, s := range summaries {
+	for i := range summaries {
+		s := &summaries[i]
 		if s.AwaitingApproval == nil {
 			continue
 		}
 		waiting++
 		if s.OverLimit != nil {
-			t.Fatalf("pending workflow was marked over limit: %+v", s)
+			t.Fatalf("pending workflow was marked over limit: %+v", *s)
 		}
 		var approved wire.WorkflowSummary
 		mustUnmarshal(t, c.call(t, 203+waiting, "workflows/approve", map[string]any{
@@ -145,7 +147,7 @@ func TestReadingAWorkflowFile(t *testing.T) {
 	if defaultWorkflowName("morning-build_check") != "Morning build check" {
 		t.Fatal(defaultWorkflowName("morning-build_check"))
 	}
-	d, ok := nextDue(s, time.Date(2026, 10, 16, 17, 40, 0, 0, time.Local)) // a Friday, past the window
+	d, ok := nextDue(&s, time.Date(2026, 10, 16, 17, 40, 0, 0, time.Local)) // a Friday, past the window
 	if !ok || d.Weekday() != time.Monday || d.Hour() != 9 || d.Minute() != 0 {
 		t.Fatal(d)
 	}

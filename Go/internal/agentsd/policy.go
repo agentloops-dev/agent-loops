@@ -922,7 +922,7 @@ func folderLayerRef(folder string) wire.PolicyLayerRef {
 
 // effectiveRule is one rule of eff, or nil (every PolicyRuleName is in Resolve's output, so
 // this is only nil for a name Resolve does not know).
-func effectiveRule(eff wire.EffectivePolicy, rule wire.PolicyRuleName) *wire.EffectiveRule {
+func effectiveRule(eff wire.EffectivePolicy, rule wire.PolicyRuleName) *wire.EffectiveRule { //nolint:gocritic // hugeParam: callers pass values that have no address
 	for i := range eff.Rules {
 		if eff.Rules[i].Rule == rule {
 			return &eff.Rules[i]
@@ -1720,7 +1720,7 @@ func markValues(raw wire.JSONValue, refuse func(string) *wire.PolicySetBy) wire.
 
 // markEveryAgent draws the marks on each agent's options again, for a new policy.
 func (d *Daemon) markEveryAgent() {
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if a.State == wire.AgentStateArchived || len(a.AdvertisedOptions) == 0 {
 			continue
 		}
@@ -1826,7 +1826,8 @@ func (d *Daemon) effectiveForClient(folder string) wire.EffectivePolicy {
 	if folder != "" {
 		above = append(above, policylayers.Layer{Ref: youLayerRef(), Rules: d.yourPolicyRules()})
 	}
-	eff := policylayers.WithCaps(d.effective(folder), above)
+	resolved := d.effective(folder)
+	eff := policylayers.WithCaps(&resolved, above)
 	if folder == "" {
 		eff.FoldersWithRules = d.foldersWithRules()
 	}

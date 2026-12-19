@@ -505,7 +505,7 @@ func (d *Daemon) ciPage(ctx context.Context, h ciRepoHere, def string, page int,
 func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, pipelines []citimings.GitLabPipeline, now time.Time) (int, error) {
 	repo := citimings.Repo{Forge: h.repo.forge, Path: h.repo.path}
 	added := 0
-	for _, p := range pipelines {
+	for _, p := range pipelines { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}
@@ -541,7 +541,7 @@ func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, 
 			}
 		}
 		all, _ := json.Marshal(jobs)
-		got, err := citimings.FromGitLab(p, all, ref, onDefault, onTag)
+		got, err := citimings.FromGitLab(&p, all, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue
@@ -562,7 +562,7 @@ func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, 
 func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs []citimings.GitHubRun, now time.Time) (int, error) {
 	repo := citimings.Repo{Forge: h.repo.forge, Path: h.repo.path}
 	added := 0
-	for _, r := range runs {
+	for _, r := range runs { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}
@@ -584,7 +584,7 @@ func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs 
 		if err != nil {
 			return added, err
 		}
-		got, err := citimings.FromGitHub(r, raw, ref, onDefault, onTag)
+		got, err := citimings.FromGitHub(&r, raw, ref, onDefault, onTag)
 		if err != nil {
 			log.Printf("build timings: %s: %v", h.repo.path, err)
 			continue
@@ -592,7 +592,8 @@ func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs 
 		if err := d.ciTimings().Put(repo, got...); err != nil {
 			return added, err
 		}
-		for _, run := range got {
+		for i := range got {
+			run := &got[i]
 			d.noteCIDays(repo, citimings.DayOf(run.MadeAt()))
 		}
 		added++
@@ -802,8 +803,8 @@ func (d *Daemon) registerBuilds() {
 	})
 }
 
-func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory, error) {
-	a, err := citimings.ReadHistoryAsk(r)
+func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	a, err := citimings.ReadHistoryAsk(&r)
 	if err != nil {
 		return wire.BuildsHistory{}, Invalid("builds/history: %v", err)
 	}
@@ -826,9 +827,10 @@ func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory,
 		return out, err
 	}
 	// A change point says when this machine sent its ci.slowed (#5200).
-	return citimings.History(out, a, runs, changes, func(c citimings.Change, w *wire.BuildsChange) {
+	citimings.History(&out, &a, runs, changes, func(c citimings.Change, w *wire.BuildsChange) {
 		w.SlowedSent = d.ciSlowedSentAt(a.Repo, c)
-	}), nil
+	})
+	return out, nil
 }
 
 // wireMeta is the repository's default branch, last read and backfill reach, as the wire says
@@ -860,7 +862,7 @@ func (d *Daemon) buildsRun(r wire.BuildsRunRequest) (wire.BuildsRunAnswer, error
 		want = int(*r.Attempt)
 	}
 	out, ok, err := citimings.RunAnswer(attempts, want, func(run citimings.Run) ([]citimings.Run, error) {
-		from, to := citimings.NearFrom(run)
+		from, to := citimings.NearFrom(&run)
 		return d.ciTimings().Runs(repo, from, to)
 	})
 	if !ok {

@@ -14,7 +14,7 @@ func (s *Service) sendRelease(host string) {
 		return
 	}
 	h := s.records.Host(host)
-	if h == nil || !slices.Contains(hostCapabilities(*h), wire.CapHostUpdate1) {
+	if h == nil || !slices.Contains(hostCapabilities(h), wire.CapHostUpdate1) {
 		return
 	}
 	s.router.Tell(host, wire.NotifyMachineRelease.Name, wire.MachineRelease{Version: version})

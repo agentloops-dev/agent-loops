@@ -69,7 +69,7 @@ func (d *Daemon) bitbucketCommitPR(ctx context.Context, _ string, repo forgeRepo
 
 // bitbucketCostComment posts the cost comment, or edits the one r.ID names or the one the pull
 // request already has, and says its id.
-func (d *Daemon) bitbucketCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) {
+func (d *Daemon) bitbucketCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	bb, named, _, err := d.bitbucketOf(ctx, "lineage", r.Path)
 	if err != nil {
 		return "", err

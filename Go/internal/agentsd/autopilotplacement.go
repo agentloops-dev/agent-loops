@@ -12,16 +12,16 @@ func (d *Daemon) canPlaceAutopilotLead(folder string, cut bool) bool {
 	return cut && d.askControl.Load() != nil && d.controlHas(wire.CapAutopilotLeadPlacement1) && d.admissionScope(folder).remote
 }
 
-func (d *Daemon) autopilotStartLead(folder string, epic wire.ForgeItem, before wire.UUID, cut bool) (wire.UUID, bool, string, error) {
+func (d *Daemon) autopilotStartLead(folder string, epic *wire.ForgeItem, before wire.UUID, cut bool) (wire.UUID, bool, string, error) {
 	if !cut {
-		id, err := d.startWithinLimits(folder, autopilotLeadRequest(folder, epic, before))
+		id, err := d.startWithinLimits(folder, autopilotLeadRequest(folder, *epic, before))
 		return id, true, "", err
 	}
 	if !d.canPlaceAutopilotLead(folder, cut) {
 		id, fresh, err := d.autopilotStartTarget(folder, epic, before)
 		return id, fresh, "", err
 	}
-	start := autopilotLeadRequest(folder, epic, before)
+	start := autopilotLeadRequest(folder, *epic, before)
 	request := wire.AutoMachineRequest{Project: projectOfFolder(folder), RuntimeID: start.RuntimeID}
 	wait := "capacity unavailable: no eligible machine has room"
 	for {
@@ -46,7 +46,7 @@ func (d *Daemon) autopilotStartLead(folder string, epic wire.ForgeItem, before w
 			id, fresh, err = d.autopilotStartTarget(folder, epic, before)
 			machine = ""
 		} else {
-			id, fresh, err = d.startAutopilotLeadThere(wire.MachineAutopilotLeadStart{
+			id, fresh, err = d.startAutopilotLeadThere(&wire.MachineAutopilotLeadStart{
 				Host: string(*pick.Machine), Project: request.Project, Start: start,
 			})
 		}
@@ -66,8 +66,8 @@ func (d *Daemon) autopilotStartLead(folder string, epic wire.ForgeItem, before w
 	}
 }
 
-func (d *Daemon) startAutopilotLeadThere(r wire.MachineAutopilotLeadStart) (wire.UUID, bool, error) {
-	out, err := d.askWorkspaces("", wire.CallMachinesStartAutopilotLead.Name, r)
+func (d *Daemon) startAutopilotLeadThere(r *wire.MachineAutopilotLeadStart) (wire.UUID, bool, error) {
+	out, err := d.askWorkspaces("", wire.CallMachinesStartAutopilotLead.Name, *r)
 	if err != nil {
 		return "", false, err
 	}
@@ -84,7 +84,7 @@ func (d *Daemon) startAutopilotLeadThere(r wire.MachineAutopilotLeadStart) (wire
 
 // receiveAutopilotLead makes the reservation on the destination, so its ledger entry
 // names the machine that can reconcile it. Without the shared ledger a remote start defers.
-func (d *Daemon) receiveAutopilotLead(r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) {
+func (d *Daemon) receiveAutopilotLead(r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if r.Host == "" || r.Host != d.controlMachine() {
 		return wire.WorkStartLead{}, &Error{Code: wire.FailureNoSuchHost, Message: "The lead start is for another machine."}
 	}

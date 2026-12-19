@@ -110,7 +110,7 @@ func (r *fakeRouter) DeliverKept(method string, params json.RawMessage, client, 
 	return answer(host, method, params)
 }
 
-func (r *fakeRouter) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *Reply {
+func (r *fakeRouter) DeliverSigned(d wire.LockDelivery, client, kind, host string, patience time.Duration) *Reply { //nolint:gocritic // the fake has the interface's signature
 	return r.DeliverKept(d.Method, json.RawMessage(d.Params), client, kind, host, patience)
 }
 
@@ -178,7 +178,7 @@ type fakeMethods struct {
 	records *records.Records
 }
 
-func (m *fakeMethods) HostRow(h records.MachineRecord) any {
+func (m *fakeMethods) HostRow(h records.MachineRecord) any { //nolint:gocritic // the fake has the interface's signature
 	return row{ID: h.ID, State: m.router.HostState(h.ID), Workspace: m.router.workspace(h.ID)}
 }
 
@@ -272,9 +272,10 @@ func (s *standIn) setStateLocked(id, state string) {
 }
 
 func (s *standIn) find(id string) *MachineInfo {
-	for _, w := range s.workspaces {
+	for i := range s.workspaces {
+		w := &s.workspaces[i]
 		if w.ID == id {
-			return &w
+			return w
 		}
 	}
 	return nil
@@ -354,9 +355,10 @@ func (s *standIn) Delete(id string) error {
 		s.lingering = append(s.lingering, *gone)
 	}
 	var kept []MachineInfo
-	for _, w := range s.workspaces {
+	for i := range s.workspaces {
+		w := &s.workspaces[i]
 		if w.ID != id {
-			kept = append(kept, w)
+			kept = append(kept, *w)
 		}
 	}
 	s.workspaces = kept
@@ -415,7 +417,7 @@ type madeStep struct {
 func (h *harness) madeSteps() []string {
 	h.setupMu.Lock()
 	defer h.setupMu.Unlock()
-	var out []string
+	out := make([]string, 0, len(h.setupSteps))
 	for _, s := range h.setupSteps {
 		out = append(out, s.host+" "+string(s.report.Step)+" "+string(s.report.State))
 	}

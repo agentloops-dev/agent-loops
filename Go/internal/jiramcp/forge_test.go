@@ -83,7 +83,7 @@ func TestSearchOnDataCenterPagesByStart(t *testing.T) {
 // An issue's page: the description and comments Jira rendered, as Markdown, the newest page of
 // comments with the cursor before it, and the transitions its workflow allows.
 func TestItemPageIsMarkdownWithTransitions(t *testing.T) {
-	comments, rendered := []any{}, []any{}
+	comments, rendered := make([]any, 0, 52), make([]any, 0, 52)
 	for n := range 52 {
 		id := string(rune('a'+n%26)) + string(rune('a'+n/26))
 		comments = append(comments, map[string]any{"id": id, "body": "*text* " + id, "created": "2026-11-01T09:00:00.000+0000", "author": appUser})

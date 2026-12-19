@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -87,7 +88,7 @@ func scimPerson(p *records.Person, provider string) bool {
 	return p != nil && !p.IsRemoved() && p.SCIM != nil && p.SCIM.Provider == provider && !p.SCIM.Deleted
 }
 
-func userOf(p records.Person) scim.User {
+func userOf(p *records.Person) scim.User {
 	sc := p.SCIM
 	u := scim.User{ID: p.ID, ExternalID: sc.ExternalID, UserName: sc.UserName, DisplayName: sc.DisplayName, Active: sc.Active,
 		Extra: sc.Extra}
@@ -107,7 +108,7 @@ func userOf(p records.Person) scim.User {
 }
 
 // scimPart is the person's scim part from a SCIM user.
-func scimPart(provider string, u scim.User, created *records.Stamp) *records.PersonSCIM {
+func scimPart(provider string, u *scim.User, created *records.Stamp) *records.PersonSCIM {
 	now := records.Now()
 	sc := &records.PersonSCIM{Provider: provider, ExternalID: u.ExternalID, UserName: u.UserName, DisplayName: u.DisplayName,
 		Active: u.Active, Created: created, Changed: &now, Extra: u.Extra}
@@ -130,7 +131,7 @@ func scimPart(provider string, u scim.User, created *records.Stamp) *records.Per
 
 // shownName is what People calls a SCIM user: displayName, the formatted name, given and
 // family names, or the userName.
-func shownName(u scim.User) string {
+func shownName(u *scim.User) string {
 	name := u.DisplayName
 	if name == "" && u.Name != nil {
 		name = cmp.Or(u.Name.Formatted, strings.TrimSpace(u.Name.GivenName+" "+u.Name.FamilyName))
@@ -155,7 +156,7 @@ func (d scimDirectory) Users(ctx context.Context, provider string, keep func(sci
 	var out []scim.User
 	d.s.records.EachPerson(func(p *records.Person) {
 		if !p.IsRemoved() && scimPerson(p, provider) {
-			if u := userOf(*p); keep(u) {
+			if u := userOf(p); keep(u) {
 				out = append(out, u)
 			}
 		}
@@ -170,7 +171,7 @@ func (d scimDirectory) User(ctx context.Context, provider, id string) (*scim.Use
 	if !scimPerson(p, provider) {
 		return nil, nil
 	}
-	u := userOf(*p)
+	u := userOf(p)
 	return &u, nil
 }
 
@@ -240,7 +241,7 @@ func (d scimDirectory) personSignedInFirst(ctx context.Context, provider, accoun
 // CreateUser makes a provisioned person (US4 AS2), or links the SCIM user to the person
 // who signed in first with the provider (Anyone the provider signs in), matched as a
 // sign-in is (edge case "A SCIM POST for a user who signed in first").
-func (d scimDirectory) CreateUser(ctx context.Context, c scim.Caller, u scim.User) (*scim.User, error) {
+func (d scimDirectory) CreateUser(ctx context.Context, c scim.Caller, u scim.User) (*scim.User, error) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	p, err := d.s.signIns.scimProvider(ctx, c.Provider)
 	if err != nil {
 		return nil, scim.Errorf(http.StatusNotFound, "", "This provider is not here.")
@@ -264,11 +265,11 @@ func (d scimDirectory) CreateUser(ctx context.Context, c scim.Caller, u scim.Use
 	var person records.Person
 	if linked != nil {
 		person = *linked
-		person.SCIM = scimPart(c.Provider, u, nil)
-		person.Name = shownName(u)
+		person.SCIM = scimPart(c.Provider, &u, nil)
+		person.Name = shownName(&u)
 	} else {
-		person = records.Person{ID: id, Name: shownName(u), Kind: records.KindPerson, Role: records.RoleMember,
-			SCIM: scimPart(c.Provider, u, nil), Provisioned: true}
+		person = records.Person{ID: id, Name: shownName(&u), Kind: records.KindPerson, Role: records.RoleMember,
+			SCIM: scimPart(c.Provider, &u, nil), Provisioned: true}
 	}
 	if err := d.s.records.SavePerson(ctx, person); err != nil {
 		if linked == nil {
@@ -288,7 +289,7 @@ func (d scimDirectory) CreateUser(ctx context.Context, c scim.Caller, u scim.Use
 	}
 	d.s.scimPeopleChanged(id, linked != nil)
 	kept := d.s.records.Person(id)
-	out := userOf(*kept)
+	out := userOf(kept)
 	return &out, nil
 }
 
@@ -335,7 +336,7 @@ func (s *Service) changePerson(ctx context.Context, id string, change func(*reco
 
 // ReplaceUser is PUT, and PATCH once applied (US4 AS4 to AS6): the scim part and the name
 // change; the sign-in does not. active turns suspension on or off.
-func (d scimDirectory) ReplaceUser(ctx context.Context, c scim.Caller, u scim.User) (*scim.User, error) {
+func (d scimDirectory) ReplaceUser(ctx context.Context, c scim.Caller, u scim.User) (*scim.User, error) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	before := d.s.records.Person(u.ID)
 	if !scimPerson(before, c.Provider) {
 		return nil, scim.Errorf(http.StatusNotFound, "", "No user %s here.", u.ID)
@@ -346,10 +347,10 @@ func (d scimDirectory) ReplaceUser(ctx context.Context, c scim.Caller, u scim.Us
 			return nil, err
 		}
 	}
-	changes := userChanges(*before.SCIM, u)
-	if changes == "" && before.Name == shownName(u) {
+	changes := userChanges(before.SCIM, &u)
+	if changes == "" && before.Name == shownName(&u) {
 		// A sync sends every user again, mostly as they were: nothing is kept or told (#2424).
-		out := userOf(*before)
+		out := userOf(before)
 		return &out, nil
 	}
 	err := d.s.changePerson(ctx, u.ID, func(p *records.Person) (bool, error) {
@@ -361,8 +362,8 @@ func (d scimDirectory) ReplaceUser(ctx context.Context, c scim.Caller, u scim.Us
 		if !strings.EqualFold(p.SCIM.UserName, u.UserName) {
 			p.LastNames = append(p.LastNames, records.LastName{UserName: p.SCIM.UserName, Until: records.At(now.Add(lastNamesKept))})
 		}
-		p.SCIM = scimPart(c.Provider, u, p.SCIM.Created)
-		p.Name = shownName(u)
+		p.SCIM = scimPart(c.Provider, &u, p.SCIM.Created)
+		p.Name = shownName(&u)
 		return true, nil
 	})
 	if err != nil {
@@ -371,7 +372,7 @@ func (d scimDirectory) ReplaceUser(ctx context.Context, c scim.Caller, u scim.Us
 		}
 		if limit := (*records.PersonLimitError)(nil); errors.As(err, &limit) && before.SCIM.Active && !u.Active {
 			// The rest of the write has no room, and the person loses their access all the same.
-			off := userOf(*before)
+			off := userOf(before)
 			off.Active = false
 			return d.ReplaceUser(ctx, c, off)
 		}
@@ -392,18 +393,18 @@ func (d scimDirectory) ReplaceUser(ctx context.Context, c scim.Caller, u scim.Us
 		d.s.unsuspend(ctx, u.ID, c.Provider, actor)
 	}
 	d.s.scimPeopleChanged(u.ID, false)
-	out := userOf(*d.s.records.Person(u.ID))
+	out := userOf(d.s.records.Person(u.ID))
 	return &out, nil
 }
 
 // userChanges names the fields a SCIM write changed, for the audit.
-func userChanges(before records.PersonSCIM, u scim.User) string {
+func userChanges(before *records.PersonSCIM, u *scim.User) string {
 	after := scimPart(before.Provider, u, before.Created)
 	var changed []string
 	same := func(a, b any) bool {
 		x, _ := json.Marshal(a)
 		y, _ := json.Marshal(b)
-		return string(x) == string(y)
+		return bytes.Equal(x, y)
 	}
 	for _, f := range []struct {
 		name string
@@ -449,7 +450,9 @@ func (d scimDirectory) DeleteUser(ctx context.Context, c scim.Caller, id string)
 // thousands of people is not thousands of announcements; one who has is told everywhere.
 func (s *Service) scimPeopleChanged(user string, everywhere bool) {
 	if !everywhere {
-		for _, c := range s.records.Clients() {
+		clients := s.records.Clients()
+		for i := range clients {
+			c := &clients[i]
 			if s.PersonOf(c.ID) == user {
 				everywhere = true
 				break
@@ -457,7 +460,9 @@ func (s *Service) scimPeopleChanged(user string, everywhere bool) {
 		}
 	}
 	if !everywhere {
-		for _, h := range s.records.Hosts() {
+		hosts := s.records.Hosts()
+		for i := range hosts {
+			h := &hosts[i]
 			if s.ownerOf(h.ID) == user {
 				everywhere = true
 				break
@@ -469,7 +474,9 @@ func (s *Service) scimPeopleChanged(user string, everywhere bool) {
 		return
 	}
 	change := wire.PeopleChanged{User: &user}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for j := range people {
+		p := &people[j]
 		if p.IsAdmin() {
 			s.router.TellPerson(p.ID, "control/peopleChanged", change)
 		}
@@ -503,7 +510,7 @@ func (si *signIns) matchProvisioned(ctx context.Context, provider, account, emai
 	now := time.Now()
 	stamp := records.At(now)
 	err = si.s.records.ChangePeople(ctx, func(all map[string]records.Person) ([]records.Person, error) {
-		for _, q := range all {
+		for _, q := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 			if !scimPerson(&q, provider) {
 				continue
 			}
@@ -650,7 +657,7 @@ func (s *Service) sendUserSuspended(host string) {
 // takesSuspension says a machine said host.suspend/1.
 func (s *Service) takesSuspension(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && slices.Contains(hostCapabilities(*h), wire.CapHostSuspend1)
+	return h != nil && slices.Contains(hostCapabilities(h), wire.CapHostSuspend1)
 }
 
 // refuseSuspendedHost is a machine's hello refused: its person is suspended and it cannot
@@ -725,7 +732,9 @@ func (s *Service) noticeAdmins(n wire.ControlNotice) {
 
 func (s *Service) noticeAdminsHere(n wire.ControlNotice) {
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
 			s.router.TellPerson(p.ID, wire.NotifyControlNotice.Name, n)
 			told[p.ID] = true
@@ -738,23 +747,25 @@ func (s *Service) noticeAdminsHere(n wire.ControlNotice) {
 
 // capacityChangedAdmins tells this copy's admins a copy's new level, and the other copies,
 // whose admins it tells too (#7361): an admin connected to any copy sees each copy's level.
-func (s *Service) capacityChangedAdmins(snapshot wire.ControlCapacityCopy) {
+func (s *Service) capacityChangedAdmins(snapshot *wire.ControlCapacityCopy) {
 	s.capacityChangedAdminsHere(snapshot)
 	if s.mesh != nil {
-		data, _ := json.Marshal(snapshot)
+		data, _ := json.Marshal(*snapshot)
 		s.announce("capacityChanged", string(data), "")
 	}
 }
 
-func (s *Service) capacityChangedAdminsHere(snapshot wire.ControlCapacityCopy) {
+func (s *Service) capacityChangedAdminsHere(snapshot *wire.ControlCapacityCopy) {
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
-			s.router.TellPerson(p.ID, wire.NotifyControlCapacityChanged.Name, snapshot)
+			s.router.TellPerson(p.ID, wire.NotifyControlCapacityChanged.Name, *snapshot)
 			told[p.ID] = true
 		}
 	}
 	if s.localOwner() != "" && s.isAdmin(s.localOwner()) && !told[s.localOwner()] {
-		s.router.TellPerson(s.localOwner(), wire.NotifyControlCapacityChanged.Name, snapshot)
+		s.router.TellPerson(s.localOwner(), wire.NotifyControlCapacityChanged.Name, *snapshot)
 	}
 }

@@ -117,8 +117,9 @@ func TestATerminalsAgentsSecretAsksAPerson(t *testing.T) {
 		t.Fatalf("a refused name asked: %+v", q)
 	}
 
-	var reads []string
-	for _, e := range secretEvents(d, "secret.read") {
+	events := secretEvents(d, "secret.read")
+	reads := make([]string, 0, len(events))
+	for _, e := range events {
 		reads = append(reads, e.Details["name"]+" "+e.Details["place"]+" "+e.Details["agent"])
 	}
 	// Each read is recorded with no session and the place terminal (the event log folds the same read raised again at once).
@@ -168,14 +169,15 @@ func TestATerminalsRequestHasItsBanner(t *testing.T) {
 	t.Parallel()
 
 	u := wire.RequestSecretUse{Name: "PLAIN_KEY", Use: wire.SecretUseTerminal, Place: "zsh"}
-	var ids []string
-	for _, a := range secretUseAnswers(u) {
+	answers := secretUseAnswers(&u)
+	ids := make([]string, 0, len(answers))
+	for _, a := range answers {
 		ids = append(ids, a.ID)
 	}
 	if strings.Join(ids, " ") != "once hour deny" {
 		t.Fatalf("the answers: %v", ids)
 	}
-	if w := secretUseWanted(u); !strings.Contains(w, "PLAIN_KEY") || !strings.Contains(w, terminalCaveat) {
+	if w := secretUseWanted(&u); !strings.Contains(w, "PLAIN_KEY") || !strings.Contains(w, terminalCaveat) {
 		t.Fatalf("the banner: %q", w)
 	}
 	if terminalCommandName("") != "a terminal" || terminalCommandName("/usr/bin/python3\n") != "python3" {

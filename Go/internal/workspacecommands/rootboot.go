@@ -80,7 +80,7 @@ func rootBootFile(rootBoot string) (string, error) {
 
 // putRootBootFile makes ${rootBoot} in a command's values the path of a file of the lines
 // (#7159), not the lines, and gives what removes it after the create. A request takes the lines.
-func putRootBootFile(making Making, values map[string]string) (func(), error) {
+func putRootBootFile(making *Making, values map[string]string) (func(), error) {
 	if making.CreateRequest != nil || !making.RootBootRuns() {
 		return func() {}, nil
 	}

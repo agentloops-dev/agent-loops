@@ -133,7 +133,7 @@ func TestAWaitWithoutASignInWakesFromAnotherMachinesPoll(t *testing.T) {
 	raw, _ := json.Marshal(wire.BusDelivery{Event: bus, Subscriptions: []string{}})
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	awaitLeaseTestAnswer(t, answered, "the wait was never woken by the other machine's poll")
-	checkBusEventLoggedOnce(t, d, bus, sub)
+	checkBusEventLoggedOnce(t, d, &bus, sub)
 
 	// The wait is answered: its subscription ends and the want is let go.
 	waitFor(t, "the want let go", func() bool {

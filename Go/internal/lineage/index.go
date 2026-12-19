@@ -61,7 +61,8 @@ func knownSnapshotState(state string) bool {
 
 // prepareSnapshot checks a snapshot and cuts its title and labels to the bounds. The ref
 // is checked as given: a repo move may lengthen it after this, as a link's ref may.
-func prepareSnapshot(s Snapshot) (Snapshot, error) {
+func prepareSnapshot(in *Snapshot) (Snapshot, error) {
+	s := *in
 	if err := checkNode(wire.LineageNode{Kind: s.Type, Ref: s.Ref}); err != nil {
 		return Snapshot{}, err
 	}
@@ -130,7 +131,7 @@ func cutUTF8Bytes(s string, n int) string {
 
 // addEdge records link i on the forward index of its start and, when the ends differ, on
 // the reverse index of its end. Indexes are oldest first. Under mu, with the maps made.
-func (f *Files) addEdge(i int, l wire.LineageLink) {
+func (f *Files) addEdge(i int, l *wire.LineageLink) {
 	f.forward[l.From.Ref] = append(f.forward[l.From.Ref], i)
 	if l.To != l.From {
 		f.reverse[l.To.Ref] = append(f.reverse[l.To.Ref], i)
@@ -203,26 +204,26 @@ func (f *Files) Reverse(n wire.LineageNode) []wire.LineageLink {
 
 // PutSnapshot records a copied node. A later call for the same ref replaces the snapshot.
 // The line is appended to the log. The maps are not written as their own file.
-func (f *Files) PutSnapshot(s Snapshot) error {
-	s, err := prepareSnapshot(s)
+func (f *Files) PutSnapshot(s Snapshot) error { //nolint:gocritic // hugeParam: the Store interface takes the snapshot as a value
+	s, err := prepareSnapshot(&s)
 	if err != nil {
 		return err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.putSnapshotLocked(s, true)
+	return f.putSnapshotLocked(&s, true)
 }
 
-func (f *Files) putSnapshotLocked(s Snapshot, compact bool) error {
+func (f *Files) putSnapshotLocked(s *Snapshot, compact bool) error {
 	n := f.canonLocked(wire.LineageNode{Kind: s.Type, Ref: s.Ref})
 	s.Type, s.Ref = n.Kind, n.Ref
 	if f.snapshots == nil {
 		f.snapshots = map[string]Snapshot{}
 	}
 	prev, had := f.snapshots[s.Ref]
-	f.snapshots[s.Ref] = s
+	f.snapshots[s.Ref] = *s
 	f.noteTopic(n)
-	if err := f.appendLine(line{Snapshot: &s}, compact); err != nil {
+	if err := f.appendLine(line{Snapshot: s}, compact); err != nil {
 		if had {
 			f.snapshots[s.Ref] = prev
 		} else {
@@ -238,7 +239,8 @@ func (f *Files) Snapshots() []Snapshot {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]Snapshot, 0, len(f.snapshots))
-	for _, s := range f.snapshots {
+	for ref := range f.snapshots {
+		s := f.snapshots[ref]
 		s.Labels = slices.Clone(s.Labels)
 		out = append(out, s)
 	}
@@ -247,8 +249,8 @@ func (f *Files) Snapshots() []Snapshot {
 
 // MergeSnapshot replaces the outgoing forge edges for a newer snapshot. The snapshot
 // follows the edge lines, so a failed append leaves the version open for retry.
-func (f *Files) MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error) {
-	s, err := prepareSnapshot(s)
+func (f *Files) MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at time.Time) ([]wire.LineageLink, error) { //nolint:gocritic // hugeParam: the Store interface takes the snapshot as a value
+	s, err := prepareSnapshot(&s)
 	if err != nil {
 		return nil, err
 	}
@@ -272,10 +274,10 @@ func (f *Files) MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at ti
 		return l.From == from && l.EndedAt == nil && l.Source == SourceForge &&
 			(l.Rel == RelPartOf || l.Rel == RelBlockedBy || l.Rel == RelReferences || l.Rel == RelFixes)
 	}) {
-		if want[keyOf(l)] {
+		if want[keyOf(&l)] {
 			continue
 		}
-		ended, err := f.endLocked(wire.LineageEndRequest{From: from, To: l.To, Rel: l.Rel}, at, false)
+		ended, err := f.endLocked(&wire.LineageEndRequest{From: from, To: l.To, Rel: l.Rel}, at, false)
 		if err != nil {
 			return changed, err
 		}
@@ -286,11 +288,11 @@ func (f *Files) MergeSnapshot(s Snapshot, edges []wire.LineageLinkRequest, at ti
 		if _, ok := f.active[key{from, e.To, e.Rel}]; ok {
 			continue
 		}
-		l, err := f.linkLocked(e, at, false)
+		l, err := f.linkLocked(&e, at, false)
 		if err != nil {
 			return changed, err
 		}
 		changed = append(changed, l)
 	}
-	return changed, f.putSnapshotLocked(s, false)
+	return changed, f.putSnapshotLocked(&s, false)
 }

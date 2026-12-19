@@ -91,10 +91,10 @@ func TestLineageAsksForgejo(t *testing.T) {
 		t.Errorf("a view's address: %+v %q %v", n, base, ok)
 	}
 	call := wire.ToolCall{RawOutput: []byte(`{"url":"http://localhost:3753/walkalex/App/issues/12"}`)}
-	if got := issuesIn(call, "http://localhost:3753/"); len(got) != 1 || got[0] != repo.issue(12) {
+	if got := issuesIn(&call, "http://localhost:3753/"); len(got) != 1 || got[0] != repo.issue(12) {
 		t.Errorf("a filed issue's output: %v", got)
 	}
-	if got := issuesIn(call, ""); len(got) != 0 {
+	if got := issuesIn(&call, ""); len(got) != 0 {
 		t.Errorf("with no Forgejo connected: %v", got)
 	}
 }

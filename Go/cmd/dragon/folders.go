@@ -32,15 +32,15 @@ func init() {
 				if len(args) == 1 {
 					dir = args[0]
 				}
-				return folderAdd(a.ctx, os.Stderr, a.o, dir)
+				return folderAdd(a.ctx, os.Stderr, &a.o, dir)
 			},
 		})
 		root.AddCommand(folders)
 	})
 }
 
-func folderAdd(ctx context.Context, say io.Writer, o options, dir string) error {
-	s, err := dial(ctx, &o)
+func folderAdd(ctx context.Context, say io.Writer, o *options, dir string) error {
+	s, err := dial(ctx, o)
 	if err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func folderAdd(ctx context.Context, say io.Writer, o options, dir string) error 
 	return addFolder(ctx, say, s, o, dir)
 }
 
-func addFolder(ctx context.Context, say io.Writer, c caller, o options, dir string) error {
+func addFolder(ctx context.Context, say io.Writer, c caller, o *options, dir string) error {
 	list, err := machines(ctx, c)
 	if err != nil {
 		return unreachable(o.controlName, err)

@@ -106,7 +106,7 @@ func ContentHash(content []byte) string {
 }
 
 // RecordData is what a record's signature covers: the domain and each part, ended by a newline.
-func RecordData(r wire.LockRecord) []byte {
+func RecordData(r wire.LockRecord) []byte { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
 	return []byte(strings.Join([]string{recordDomain, r.Person, hex.EncodeToString(r.Root), r.Kind, r.Subject, r.Scope,
 		strconv.FormatInt(r.Seq, 10), ContentHash(r.Content), ""}, "\n"))
 }
@@ -115,7 +115,7 @@ func RecordData(r wire.LockRecord) []byte {
 func SignRecord(key *ecdsa.PrivateKey, state *State, kind, subject, scope string, seq int64, content []byte) (wire.LockRecord, error) {
 	r := wire.LockRecord{V: RecordVersion, Person: state.Person, Root: state.Root[:], Kind: kind, Subject: subject, Scope: scope,
 		Seq: seq, Content: append([]byte{}, content...), Key: PublicKey(key)}
-	if err := checkRecordShape(r); err != nil {
+	if err := checkRecordShape(&r); err != nil {
 		return r, err
 	}
 	sig, err := SignData(key, RecordData(r))
@@ -124,7 +124,7 @@ func SignRecord(key *ecdsa.PrivateKey, state *State, kind, subject, scope string
 }
 
 // checkRecordShape refuses a record whose parts are not ones that a signature may cover.
-func checkRecordShape(r wire.LockRecord) error {
+func checkRecordShape(r *wire.LockRecord) error {
 	if r.V != RecordVersion {
 		return fmt.Errorf("%w: version %d, not %d", ErrInvalid, r.V, RecordVersion)
 	}
@@ -144,13 +144,13 @@ func checkRecordShape(r wire.LockRecord) error {
 }
 
 // Removed says that a record says its value is removed.
-func Removed(r wire.LockRecord) bool { return len(r.Content) == 0 }
+func Removed(r wire.LockRecord) bool { return len(r.Content) == 0 } //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
 
 // CheckRecord checks a record against the lock: that a client it names now signed it, for
 // this person and this lock. It gives back the signer. It does not say which machine may
 // take the record (TakesRecord), nor whether a newer one was taken (Counters).
-func CheckRecord(state *State, r wire.LockRecord) (Member, error) {
-	if err := checkRecordShape(r); err != nil {
+func CheckRecord(state *State, r wire.LockRecord) (Member, error) { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
+	if err := checkRecordShape(&r); err != nil {
 		return Member{}, err
 	}
 	if r.Person != state.Person || !bytes.Equal(r.Root, state.Root[:]) {
@@ -168,7 +168,7 @@ func CheckRecord(state *State, r wire.LockRecord) (Member, error) {
 
 // TakesRecord refuses a record that is not for the machine host. A record of the scope made
 // is for a machine that its caller says was just made.
-func TakesRecord(r wire.LockRecord, host string, made bool) error {
+func TakesRecord(r wire.LockRecord, host string, made bool) error { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
 	switch {
 	case r.Scope == ScopeMade && made, host != "" && r.Scope == ScopeOf(host):
 		return nil
@@ -198,7 +198,7 @@ func CheckSeq(had, seq int64) error {
 	return nil
 }
 
-func checkCounter(c map[string]Counter, key string, r wire.LockRecord) error {
+func checkCounter(c map[string]Counter, key string, r *wire.LockRecord) error {
 	had, ok := c[key]
 	if !ok && len(c) >= MostCounters {
 		return ErrFull
@@ -212,7 +212,7 @@ func checkCounter(c map[string]Counter, key string, r wire.LockRecord) error {
 	return nil
 }
 
-func takeCounter(c map[string]Counter, key string, r wire.LockRecord) (changed bool, err error) {
+func takeCounter(c map[string]Counter, key string, r *wire.LockRecord) (changed bool, err error) {
 	if err := checkCounter(c, key, r); err != nil {
 		return false, err
 	}
@@ -242,19 +242,19 @@ func validCounters(c map[string]Counter, parts int) bool {
 // of the record: the scopes that one machine takes share one.
 type Counters map[string]Counter
 
-func counterKey(r wire.LockRecord) string {
+func counterKey(r *wire.LockRecord) string {
 	return hex.EncodeToString(r.Root) + "/" + r.Kind + "/" + r.Subject
 }
 
 // Check says whether a record may be taken after those taken before: ErrOlder for a lower
 // number, ErrTwo for another content with the same number, ErrFar for one too far above, ErrFull
 // for no room.
-func (c Counters) Check(r wire.LockRecord) error { return checkCounter(c, counterKey(r), r) }
+func (c Counters) Check(r wire.LockRecord) error { return checkCounter(c, counterKey(&r), &r) } //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
 
 // Take is Check, and notes the record as taken. changed says that the counters must be kept
 // before the content is used.
-func (c Counters) Take(r wire.LockRecord) (changed bool, err error) {
-	return takeCounter(c, counterKey(r), r)
+func (c Counters) Take(r wire.LockRecord) (changed bool, err error) { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
+	return takeCounter(c, counterKey(&r), &r)
 }
 
 // Valid says that every counter reads as one that Take noted.
@@ -267,20 +267,20 @@ func (c Counters) Valid() bool { return validCounters(c, 3) }
 // for another does not move its own.
 type SenderCounters map[string]Counter
 
-func senderKey(r wire.LockRecord) string { return counterKey(r) + "/" + r.Scope }
+func senderKey(r *wire.LockRecord) string { return counterKey(r) + "/" + r.Scope }
 
 // Check is Counters.Check, among the records of the same scope.
-func (c SenderCounters) Check(r wire.LockRecord) error { return checkCounter(c, senderKey(r), r) }
+func (c SenderCounters) Check(r wire.LockRecord) error { return checkCounter(c, senderKey(&r), &r) } //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
 
 // Take is Check, and notes the record.
-func (c SenderCounters) Take(r wire.LockRecord) (changed bool, err error) {
-	return takeCounter(c, senderKey(r), r)
+func (c SenderCounters) Take(r wire.LockRecord) (changed bool, err error) { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.LockRecord value
+	return takeCounter(c, senderKey(&r), &r)
 }
 
 // Highest is the highest number of a lock's kind and subject in any scope. A client signs one
 // higher: a machine that takes two of the scopes has one counter for both.
 func (c SenderCounters) Highest(root []byte, kind, subject string) int64 {
-	under := counterKey(wire.LockRecord{Root: root, Kind: kind, Subject: subject}) + "/"
+	under := counterKey(&wire.LockRecord{Root: root, Kind: kind, Subject: subject}) + "/"
 	var highest int64
 	for key, n := range c {
 		if strings.HasPrefix(key, under) {
@@ -311,23 +311,23 @@ func SetupScriptOf(content []byte) (wire.SetupScriptApproval, error) {
 // SignSetupDelivery gives a setup.sh the sender's signature. Unlike a live
 // request, the delivery can wait until its target connects. The approval
 // binds both the script's hash and scope to this signature.
-func SignSetupDelivery(key *ecdsa.PrivateKey, setup wire.SetupDeliver) (wire.SetupScriptDelivery, error) {
-	signature, err := SignData(key, setupDeliveryData(setup.Approval))
+func SignSetupDelivery(key *ecdsa.PrivateKey, setup wire.SetupDeliver) (wire.SetupScriptDelivery, error) { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.SetupDeliver value
+	signature, err := SignData(key, setupDeliveryData(&setup.Approval))
 	return wire.SetupScriptDelivery{Setup: setup, Sender: PublicKey(key), Signature: signature}, err
 }
 
 // CheckSetupSender checks the delivery's machine signature against the lock.
-func CheckSetupSender(state *State, delivery wire.SetupScriptDelivery) (Member, error) {
+func CheckSetupSender(state *State, delivery wire.SetupScriptDelivery) (Member, error) { //nolint:gocritic // hugeParam: exported, and other packages pass a wire.SetupScriptDelivery value
 	sender, ok := state.Member(delivery.Sender)
 	if !ok || sender.Kind != wire.LockEntryKindAddMachine {
 		return Member{}, ErrNotMember
 	}
-	if !VerifyData(delivery.Sender, setupDeliveryData(delivery.Setup.Approval), delivery.Signature) {
+	if !VerifyData(delivery.Sender, setupDeliveryData(&delivery.Setup.Approval), delivery.Signature) {
 		return Member{}, ErrForged
 	}
 	return sender, nil
 }
 
-func setupDeliveryData(approval wire.LockRecord) []byte {
-	return append([]byte("agents-setup-script-delivery/1\n"), RecordData(approval)...)
+func setupDeliveryData(approval *wire.LockRecord) []byte {
+	return append([]byte("agents-setup-script-delivery/1\n"), RecordData(*approval)...)
 }

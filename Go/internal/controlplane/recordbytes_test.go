@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestAHostsCopyIsAtMostItsLargest(t *testing.T) {
 	c := newHostCopies(st)
 	agents := make([]map[string]string, 100)
 	for i := range agents {
-		agents[i] = map[string]string{"id": fmt.Sprint(i), "pad": strings.Repeat("x", 100<<10)}
+		agents[i] = map[string]string{"id": strconv.Itoa(i), "pad": strings.Repeat("x", 100<<10)}
 	}
 	reply, _ := json.Marshal(map[string]any{"result": agents})
 	c.take("MAC", "agents/list", string(reply))
@@ -148,7 +149,7 @@ func TestADaysBuildTimingsAreAtMostTheirLargest(t *testing.T) {
 	t.Parallel()
 	runs := make([]citimings.Run, 10)
 	for i := range runs {
-		runs[i] = citimings.Run{Ref: fmt.Sprint(i), Attempt: 1, Workflow: strings.Repeat("w", 1<<20)}
+		runs[i] = citimings.Run{Ref: strconv.Itoa(i), Attempt: 1, Workflow: strings.Repeat("w", 1<<20)}
 	}
 	data, err := encodeBuildsDay(runs, time.Now())
 	if err != nil || len(data) > buildsDayBytes || len(data) < buildsDayBytes/2 {
@@ -169,7 +170,7 @@ func TestAMachinesDeploysAreAtMostTheirLargest(t *testing.T) {
 	host, now := p.host("MAC").member.Host, time.Now().UTC()
 	var sync wire.DeploysSync
 	for i := range 6 {
-		f := deployFact(fmt.Sprint(i), wire.DeployStateSucceeded, now)
+		f := deployFact(strconv.Itoa(i), wire.DeployStateSucceeded, now)
 		f.Component = strings.Repeat("c", 1<<20)
 		sync.Deploys = append(sync.Deploys, f)
 	}
@@ -187,9 +188,9 @@ func TestAMachinesProjectFoldersAreAtMostTheirLargest(t *testing.T) {
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	host := p.host("MAC").member.Host
-	var folders []wire.JoinedFolder
+	folders := make([]wire.JoinedFolder, 0, 900)
 	for i := range 900 {
-		folders = append(folders, wire.JoinedFolder{Folder: wire.URL("file:///" + strings.Repeat("d", 700) + fmt.Sprint(i)), Name: "n", Project: fmt.Sprint("p", i)})
+		folders = append(folders, wire.JoinedFolder{Folder: wire.URL("file:///" + strings.Repeat("d", 700) + strconv.Itoa(i)), Name: "n", Project: fmt.Sprint("p", i)})
 	}
 	joinFolders(t, p, host, folders...)
 	size := storedSize(t, st, projectFoldersKey(host))
