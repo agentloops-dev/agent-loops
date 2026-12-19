@@ -30,6 +30,8 @@ func DeployEventOf(state wire.DeployState) string {
 		return "deploy.succeeded"
 	case wire.DeployStateFailed, wire.DeployStateCancelled:
 		return "deploy.failed"
+	case wire.DeployStateWaiting:
+		return ""
 	}
 	return ""
 }
@@ -53,21 +55,26 @@ func TierByName(name string) wire.EnvironmentTier {
 
 // DeployData is a deploy's DeployEvent, as a map: its target's component, environment and tier
 // flat beside it; outcome only for deploy.failed (failed, or cancelled for a cancelled deploy).
-func DeployData(d wire.Deploy) (map[string]any, error) {
-	e := wire.DeployEvent{Deploy: d, Component: d.Target.Component.ID, Environment: d.Target.Environment.Name,
+func DeployData(d *wire.Deploy) (map[string]any, error) {
+	e := wire.DeployEvent{Deploy: *d, Component: d.Target.Component.ID, Environment: d.Target.Environment.Name,
 		Tier: d.Target.Environment.Tier}
 	switch d.State {
 	case wire.DeployStateFailed:
 		e.Outcome = new(wire.DeployOutcomeFailed)
 	case wire.DeployStateCancelled:
 		e.Outcome = new(wire.DeployOutcomeCancelled)
+	case wire.DeployStateWaiting, wire.DeployStateRunning, wire.DeployStateSucceeded:
+		// No outcome: only deploy.failed has one.
 	}
 	b, err := json.Marshal(e)
 	if err != nil {
 		return nil, err
 	}
 	var out map[string]any
-	return out, json.Unmarshal(b, &out)
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // DeployFilter is what deploy.*'s environment, tier and component ask for: a deploy is wanted
@@ -145,12 +152,12 @@ type ForgeDeploy struct {
 }
 
 // DeployRef is the deploy's ref, <system>:deploy:<repo>#<id>.
-func (f ForgeDeploy) DeployRef() wire.Ref { return Ref(f.System, "deploy", f.Repo, f.ID) }
+func (f *ForgeDeploy) DeployRef() wire.Ref { return Ref(f.System, "deploy", f.Repo, f.ID) }
 
 func refText(r wire.Ref) *string { s := r.String(); return &s }
 
 // Deploy is the record, at change c, in the wire's model.
-func (f ForgeDeploy) Deploy(c DeployChange) wire.Deploy {
+func (f *ForgeDeploy) Deploy(c DeployChange) wire.Deploy {
 	env := wire.DeployEnvironment{System: f.System, Name: f.Environment, Tier: f.Tier}
 	if f.Ephemeral {
 		env.Ephemeral = new(true)
@@ -198,7 +205,8 @@ func (f ForgeDeploy) Deploy(c DeployChange) wire.Deploy {
 // the same one.
 func DeployCandidates(name string, filter DeployFilter, deploys []ForgeDeploy) []Candidate {
 	var list []Candidate
-	for _, d := range deploys {
+	for i := range deploys {
+		d := &deploys[i]
 		if !filter.Wants(d.Environment, d.Tier, d.Repo) {
 			continue
 		}
@@ -210,13 +218,14 @@ func DeployCandidates(name string, filter DeployFilter, deploys []ForgeDeploy) [
 			ref := d.DeployRef()
 			list = append(list, Candidate{EventID: ref.String() + "@" + name, Time: at, Subject: ref,
 				Data: func() (map[string]any, error) {
-					d := d
+					d := *d
 					if d.Complete != nil {
 						if ok, err := d.Complete(&d); err != nil || !ok {
 							return nil, err
 						}
 					}
-					return DeployData(d.Deploy(c))
+					deploy := d.Deploy(c)
+					return DeployData(&deploy)
 				}})
 		}
 	}
@@ -232,7 +241,7 @@ type DeployEventInput struct {
 
 // DeployEvent is one of deploy.started, deploy.succeeded and deploy.failed of a forge: its
 // arguments are the repo and the three filters, its details the wire's DeployEvent (#5262).
-func DeployEvent(name, title, description string, in DeployEventInput) Event {
+func DeployEvent(name, title, description string, in DeployEventInput) Event { //nolint:gocritic // hugeParam: forge packages pass a literal; scope of #9370 is this package
 	return Event{Name: name, Title: title, Description: description,
 		Input: Schema{in.Repo,
 			Property{Name: "environment", Kind: "string", Description: "Only deploys to this environment, by its name. " + in.Environment},
