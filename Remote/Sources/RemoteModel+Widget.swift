@@ -11,6 +11,8 @@ extension RemoteModel {
 
     /// Update the project widget and the device badge from the model.
     func publishAttention(includingProject: Bool = true) {
+        // The widget and the badge are the device's model's (#9521).
+        guard ownsDevice else { return }
         if includingProject { publishProjectAttention() }
         guard let knownAt = isConnected ? Date() : liveUntil else {
             // Nothing heard since launch: whatever is on file is all there is.
@@ -30,6 +32,7 @@ extension RemoteModel {
     }
 
     func publishProjectAttention() {
+        guard ownsDevice else { return }
         guard let container = AttentionSnapshotStore.projectContainer else { return }
         let previous = AttentionSnapshotStore.read(from: container)
         guard let project = featuredProject else {
@@ -65,6 +68,7 @@ extension RemoteModel {
     }
 
     func clearProjectAttention() {
+        guard ownsDevice else { return }
         guard let container = AttentionSnapshotStore.projectContainer,
               let file = AttentionSnapshotStore.url(in: container),
               FileManager.default.fileExists(atPath: file.path) else { return }

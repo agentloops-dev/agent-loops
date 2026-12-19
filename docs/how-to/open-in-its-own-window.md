@@ -58,6 +58,29 @@ address, so you can also keep it as a bookmark.
 - A question answered in one window goes from the other, because both show the same
   session.
 
+## A project in its own window
+
+**iPad**
+
+1. Tap the project's name above the title of Sessions, Work, Machines or Status.
+2. Choose **Open in New Window**.
+
+The project opens in a scene of its own, with all its sections. A project that you pick
+in one scene does not change the project in another. If the project already has a scene
+of its own, that scene comes to the front. The scene that you opened for a project has no
+**Open in New Window** while it shows that project.
+
+A session that you send a prompt to from this scene does not start a Live Activity.
+Banners, the badge and the widget stay with the first scene's project.
+
+**Mac**
+
+Each project has a window of its own. Choose **File ▸ Open Project…**.
+
+**Web**
+
+Open the page in a second tab and pick the project there.
+
 ## A folder in its own window
 
 **Mac**

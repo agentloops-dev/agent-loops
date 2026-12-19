@@ -381,6 +381,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   `ProjectTitleMenu`) puts the project under the large title (iOS 26's `largeSubtitle` place,
   as iOS has none above it) and in the title's own menu once the title goes inline.
   On iPhone Sessions, the project picker is immediately before New (#9585).
+  Open in New Window opens a scene of the whole project (#9521): the scene has a model of
+  its own (`RemoteScenes`, the rules in `ProjectScenes`), so its project is on its calls.
   `RemoteNoProjectView` is the view with no project: tabs on iPhone, a sidebar on iPad.
 - **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
   On iPad, that list is the list column. A page pushes with an inline title.

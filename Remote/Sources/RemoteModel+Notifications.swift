@@ -28,6 +28,8 @@ extension RemoteModel {
     }
 
     func toNotifier(_ work: @escaping @MainActor (DeviceNotifier) async -> Void) {
+        // The device's banners are the device's model's (#9521): a scene's own model shows none.
+        guard ownsDevice else { return }
         let before = notifierTail
         let notifier = notifier
         notifierTail = Task {

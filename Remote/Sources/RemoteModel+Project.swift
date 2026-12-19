@@ -4,6 +4,8 @@ import Foundation
 /// One project at a time (#8961, epic #8952): the Remote shows the project its picker names,
 /// as a Mac window shows its own (#8728), and sends that project's ID on every project-scoped
 /// call and in `presence/report`. The web page does the same (`Web/src/model/projectPick.ts`).
+/// An iPad scene opened for a project has a model of its own (#9521, `RemoteScenes`), so the
+/// project on a call is the scene's, and a pick in one scene does not change another.
 extension RemoteModel {
     static let pickedProjectKey = "remote.pickedProject"
 
@@ -58,6 +60,8 @@ extension RemoteModel {
         guard pickedProject != key else { return }
         workProjectReturn = nil
         pickedProject = key
+        // A scene's own project (#9521) is the scene's: the last pick kept is the device's model's.
+        guard ownsDevice else { return }
         // store-bounds: not a store: one fixed key, the last pick
         WindowDefaults.store.set(key.stored, forKey: Self.pickedProjectKey)
     }
