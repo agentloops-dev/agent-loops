@@ -8,12 +8,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // TestLiveCoder runs the connect against a real scratch Coder deployment (#9829), as #7795
@@ -191,4 +194,157 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// TestLiveCoderCreate makes workspaces from a template on a real scratch Coder (#9830):
+// skipped unless CODER_LIVE_URL is set, with CODER_LIVE_MEMBER (a member's session token) and
+// CODER_LIVE_TEMPLATE (a template's name the member may use). A create, a repeated submit
+// (409, then the exact lookup), a lost answer (a proxy gives 502 after Coder made it) and the
+// operate scope's hidden templates.
+func TestLiveCoderCreate(t *testing.T) {
+	deployment, member, templateName := os.Getenv("CODER_LIVE_URL"), os.Getenv("CODER_LIVE_MEMBER"), os.Getenv("CODER_LIVE_TEMPLATE")
+	if deployment == "" || templateName == "" {
+		t.Skip("no CODER_LIVE_URL or CODER_LIVE_TEMPLATE")
+	}
+	ctx := context.Background()
+	mint := func(scopes ...string) string {
+		data, _ := json.Marshal(map[string]any{"token_name": "al-create-" + strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""),
+			"lifetime": int64(24 * time.Hour), "scopes": scopes})
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, deployment+"/api/v2/users/me/keys/tokens", bytes.NewReader(data)) //nolint:gosec // G704: the scratch deployment the test is given
+		req.Header.Set("Coder-Session-Token", member)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req) //nolint:gosec // G704: the scratch deployment the test is given
+		must(t, err)
+		defer res.Body.Close()
+		var made struct {
+			Key string `json:"key"`
+		}
+		_ = json.NewDecoder(res.Body).Decode(&made)
+		if made.Key == "" {
+			t.Fatalf("token: %d", res.StatusCode)
+		}
+		return made.Key
+	}
+	carrier := func(base, token string) *Carrier {
+		store := &memStore{}
+		c := NewCarrier(store)
+		checked, err := Check(ctx, nil, deployment, token, MethodToken, false, time.Now())
+		must(t, err)
+		cred := credentialOf(&checked, base)
+		values, err := cred.secrets(token)
+		must(t, err)
+		must(t, store.Set("p", values))
+		return c
+	}
+
+	// The operate scope lists no templates (200 []), and authcheck says it may not create.
+	operate := carrier(deployment, mint(OperateScopes...))
+	narrow, err := operate.Options(ctx, "p", OptionsAsk{})
+	must(t, err)
+	t.Logf("operate: %d workspaces, create %v %s", len(narrow.Workspaces), narrow.Create.Allowed, deref(narrow.Create.Reason))
+	if narrow.Create.Allowed {
+		t.Fatalf("the operate scope can't create: %+v", narrow.Create)
+	}
+
+	createToken := mint(CreateScopes...)
+	c := carrier(deployment, createToken)
+	options, err := c.Options(ctx, "p", OptionsAsk{})
+	must(t, err)
+	var template *wire.CoderTemplate
+	for i := range options.Templates {
+		if options.Templates[i].Name == templateName {
+			template = &options.Templates[i]
+		}
+	}
+	if !options.Create.Allowed || template == nil {
+		t.Fatalf("create: %+v, templates %+v", options.Create, options.Templates)
+	}
+	chosen, err := c.Options(ctx, "p", OptionsAsk{Template: template.ID})
+	must(t, err)
+	t.Logf("template %s version %s: %d parameters, open in Coder %v", template.Name, chosen.Template.VersionId,
+		len(chosen.Template.Parameters), chosen.Template.OpenInCoder)
+
+	op := "live" + strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
+	ask := CreateAsk{Operation: op, Choice: "template", Name: ReservedName("live", op), Template: template.ID,
+		Version: chosen.Template.VersionId, IntentAt: time.Now()}
+	made := c.Create(ctx, "p", &ask)
+	t.Logf("create %s: %s %+v", ask.Name, made.Outcome, made.Reason)
+	if made.Outcome != Created || made.Workspace == nil {
+		t.Fatalf("%+v", made)
+	}
+	again := c.Create(ctx, "p", &ask)
+	t.Logf("repeat: %s %s", again.Outcome, again.Workspace.ID)
+	if again.Outcome != Adopted || again.Workspace.ID != made.Workspace.ID {
+		t.Fatalf("repeat: %+v", again)
+	}
+
+	liveLostAnswer(ctx, t, deployment, c, &ask, op)
+	// Two workspaces were made: one for each operation, none twice.
+	var mine []wire.CoderWorkspace
+	all, err := c.Options(ctx, "p", OptionsAsk{})
+	must(t, err)
+	for _, w := range all.Workspaces {
+		if strings.HasPrefix(w.Name, "live-") {
+			mine = append(mine, w)
+		}
+	}
+	if len(mine) != 2 {
+		t.Fatalf("made %d: %+v", len(mine), mine)
+	}
+	// An existing workspace: chosen by its UUID, checked as the account's own.
+	pick := c.Create(ctx, "p", &CreateAsk{Operation: op + "e", Choice: "existing", Workspace: made.Workspace.ID})
+	if pick.Outcome != Selected || pick.Sent {
+		t.Fatalf("existing: %+v", pick)
+	}
+}
+
+// liveLostAnswer sends a create through a proxy that passes it to Coder and loses Coder's
+// answer: it is said lost, and the exact lookup then adopts the workspace it made.
+func liveLostAnswer(ctx context.Context, t *testing.T, deployment string, c *Carrier, ask *CreateAsk, op string) {
+	t.Helper()
+	// A proxy that passes the create to Coder and loses its answer.
+	target, _ := url.Parse(deployment)
+	lose := true
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		out, _ := http.NewRequestWithContext(r.Context(), r.Method, target.String()+r.URL.RequestURI(), r.Body) //nolint:gosec // G704: the scratch deployment the test is given
+		out.Header = r.Header.Clone()
+		res, err := http.DefaultTransport.RoundTrip(out)
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		defer res.Body.Close()
+		if lose && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/workspaces") {
+			lose = false
+			t.Logf("proxy: Coder answered %d; lost", res.StatusCode)
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		for k, v := range res.Header {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(res.StatusCode)
+		_, _ = io.Copy(w, res.Body)
+	}))
+	defer proxy.Close()
+	store := &memStore{}
+	cred, token := Kept(c.Store.Values("p"))
+	cred.Deployment = proxy.URL
+	values, err := cred.secrets(token)
+	must(t, err)
+	must(t, store.Set("p", values))
+	through := NewCarrier(store)
+	lostOp := op + "l"
+	lostAsk := *ask
+	lostAsk.Operation, lostAsk.Name = lostOp, ReservedName("live", lostOp)
+	gone := through.Create(ctx, "p", &lostAsk)
+	t.Logf("lost: %s sent=%v", gone.Outcome, gone.Sent)
+	if gone.Outcome != Lost || !gone.Sent {
+		t.Fatalf("%+v", gone)
+	}
+	found := through.Lookup(ctx, "p", &lostAsk)
+	t.Logf("lookup: %s %v", found.Outcome, found.Workspace)
+	if found.Outcome != Adopted || found.Workspace == nil || found.Workspace.Name != lostAsk.Name {
+		t.Fatalf("%+v", found)
+	}
 }

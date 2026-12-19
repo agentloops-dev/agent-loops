@@ -246,7 +246,9 @@ public enum Capability {
     public static let providersCarry6 = "providers.carry/6"
     public static let providersCarry7 = "providers.carry/7"
     public static let providersCarry8 = "providers.carry/8"
+    public static let providersCarry9 = "providers.carry/9"
     public static let providersCoder1 = "providers.coder/1"
+    public static let providersCoder2 = "providers.coder/2"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersOauth2 = "providers.oauth/2"
     public static let providersProjects1 = "providers.projects/1"
@@ -653,7 +655,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
-        "providers/carry": "providers.carry/7",
+        "providers/carry": "providers.carry/9",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/8",
@@ -1081,6 +1083,7 @@ public enum Capability {
         "projects/setRepository": "projects.repository/1",
         "projects/setSlot": "projects/1",
         "providers/add": "providers/1",
+        "providers/cancelCreate": "providers.coder/2",
         "providers/create": "providers/2",
         "providers/deleteWorkspace": "providers/2",
         "providers/discover": "providers.coder/1",
@@ -1577,6 +1580,7 @@ public enum Capability {
             "auto.weights/1",
             "host.user-parts/1",
             "providers.carry/5",
+            "providers.carry/7",
             "providers.carry/3",
             "providers.carry/4",
             "providers.carry/2",

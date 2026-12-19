@@ -177,7 +177,7 @@ var WorkspaceMethods = map[string]bool{
 	MethodHostsDropKept: true, MethodHostsRetryKept: true, MethodProvidersOptions: true, MethodProvidersCreate: true,
 	MethodHostsDelete: true, MethodProvidersMakeDefault: true, MethodProvidersDeleteWorkspace: true,
 	MethodProvidersOAuthStart: true, MethodProvidersOAuthFinish: true,
-	MethodProvidersDiscover: true, MethodProvidersStage: true,
+	MethodProvidersDiscover: true, MethodProvidersStage: true, MethodProvidersCancelCreate: true,
 }
 
 // AgentWorkspaceMethods is DaemonAPI.Method.agentWorkspaceMethods: what an agent may ask

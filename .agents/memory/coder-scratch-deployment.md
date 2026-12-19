@@ -14,5 +14,9 @@ What v2.39.7 does that a fake would not show:
 - The OAuth consent form's CSRF check takes plain http for https: a scripted POST needs `Sec-Fetch-Site: same-origin`, and the form's token is HTML-escaped (`&#43;`).
 - An OAuth access token works in `Coder-Session-Token`, so the coder-api preset takes it as it is.
 
+- A template for create checks needs no agent or Docker (#9830): a `main.tf` with only the `coder/coder` provider, `data "coder_workspace"` and a `coder_parameter`; the owner pushes it with `coder templates push <name> -d <dir> -y` (Coder downloads Terraform itself). Builds succeed in seconds. `TestLiveCoderCreate` takes CODER_LIVE_TEMPLATE (its name).
+- The workspace-quota route is premium: on Community it is refused, so there is no quota.
+- `TestLiveCoder` (the connect) needs `--oauth2-provider-enable`; without it, it fails at its first check.
+
 **Why:** the #7801 screens and later Coder lanes need a live deployment, and each lost time on these.
 **How to apply:** start from this recipe and the live test; delete the folder when done. See [[go-tests-on-the-mac-host]].

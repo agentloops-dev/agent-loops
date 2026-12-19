@@ -95,6 +95,8 @@ public extension DaemonAPI.Method {
     static let providersDiscover = "providers/discover"
     /// `ProviderStage` → `ProviderStaged` (#9829): a Coder token checked and kept on its carrier.
     static let providersStage = "providers/stage"
+    /// `CoderCancel` → `CoderOperation` (#9830): cancel a guided Coder set-up; its workspace is kept.
+    static let providersCancelCreate = "providers/cancelCreate"
     /// `{id?}`: list again, said as `control/providersChanged`.
     static let providersRefresh = "providers/refresh"
     /// `MachineLink` → `ControlMachine`. A workspace linked to another host moves here.
