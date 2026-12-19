@@ -141,7 +141,7 @@ func Open(text string, env func(string) string) (*Store, error) {
 	}
 	creds, ok := CredentialsFrom(env)
 	if !ok {
-		return nil, fmt.Errorf("no keys for the bucket: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or ~/.aws/credentials")
+		return nil, errors.New("no keys for the bucket: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or ~/.aws/credentials")
 	}
 	return New(loc, creds, nil), nil
 }
