@@ -103,7 +103,8 @@ func (f SignInFile) needs(key string, n NeedsSignIn) {
 }
 
 func (f SignInFile) save(path string) error {
-	for k, g := range f.Grants {
+	for k := range f.Grants {
+		g := f.Grants[k]
 		g.SignedInAt = g.SignedInAt.UTC().Truncate(time.Second)
 		if g.ExpiresAt != nil {
 			t := g.ExpiresAt.UTC().Truncate(time.Second)
@@ -267,20 +268,20 @@ func (s *SignIns) MarkNeedsSignIn(server, name, resourceMetadata string) {
 
 // ClientKey is where the person's own client is kept: the issuer and the token endpoint
 // the code and the secret go to, both. A space is in neither URL.
-func ClientKey(a AuthorizationServer) string { return a.Issuer + " " + a.TokenEndpoint }
+func ClientKey(a *AuthorizationServer) string { return a.Issuer + " " + a.TokenEndpoint }
 
 // ClientFor is the person's own client for this issuer at this token endpoint.
-func (s *SignIns) ClientFor(a AuthorizationServer) (Client, bool) {
-	c, ok := s.read().Clients[ClientKey(a)]
+func (s *SignIns) ClientFor(a AuthorizationServer) (Client, bool) { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
+	c, ok := s.read().Clients[ClientKey(&a)]
 	return c, ok
 }
 
-func (s *SignIns) KeepClient(c Client, a AuthorizationServer) error {
-	return s.change(func(f *SignInFile) { f.Clients[ClientKey(a)] = c })
+func (s *SignIns) KeepClient(c Client, a AuthorizationServer) error { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
+	return s.change(func(f *SignInFile) { f.Clients[ClientKey(&a)] = c })
 }
 
 // Keep is a sign-in, kept.
-func (s *SignIns) Keep(server, name string, p Plan, c Client, t Tokens) error {
+func (s *SignIns) Keep(server, name string, p Plan, c Client, t Tokens) error { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	key, ok := Canonical(server)
 	if !ok {
 		return nil
@@ -376,7 +377,7 @@ func (s *SignIns) BearerFor(ctx context.Context, server, name string) Bearer {
 	}
 	s.refreshing[key] = r
 	s.mu.Unlock()
-	r.bearer = s.renew(ctx, key, name, g)
+	r.bearer = s.renew(ctx, key, name, &g)
 	s.mu.Lock()
 	delete(s.refreshing, key)
 	s.mu.Unlock()
@@ -384,7 +385,7 @@ func (s *SignIns) BearerFor(ctx context.Context, server, name string) Bearer {
 	return r.bearer
 }
 
-func (s *SignIns) renew(ctx context.Context, key, name string, g Grant) Bearer {
+func (s *SignIns) renew(ctx context.Context, key, name string, g *Grant) Bearer {
 	t, err := s.OAuth.Refresh(ctx, *g.Refresh, g.TokenEndpoint, g.Client, key)
 	if err == nil {
 		at := s.now()
@@ -431,7 +432,7 @@ func (s *SignIns) renew(ctx context.Context, key, name string, g Grant) Bearer {
 // notKept is a refresh whose tokens the disk did not take. Where the old refresh token still
 // works, the new access token is used and the sign-in stays. Where it is spent, the new tokens
 // are revoked, the sign-in is deleted and the server needs a sign-in.
-func (s *SignIns) notKept(ctx context.Context, key, name string, g Grant, t Tokens, err error) Bearer {
+func (s *SignIns) notKept(ctx context.Context, key, name string, g *Grant, t Tokens, err error) Bearer {
 	s.log("mcp sign-in: " + name + " refreshed, but could not be saved: " + err.Error())
 	if t.Refresh == "" || t.Refresh == *g.Refresh {
 		return Bearer{Kind: "token", Token: t.Access}
