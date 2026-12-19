@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -32,7 +33,7 @@ func (s *costSource) GetCustomCosts(request *pb.CustomCostRequest) []*pb.CustomC
 	}
 	step := request.GetResolution().AsDuration()
 	var resolution string
-	switch step {
+	switch step { //nolint:exhaustive // only hourly and daily windows; default refuses the rest
 	case time.Hour:
 		resolution = "hour"
 	case 24 * time.Hour:
@@ -62,7 +63,8 @@ func (s *costSource) GetCustomCosts(request *pb.CustomCostRequest) []*pb.CustomC
 			Start: timestamppb.New(at), End: timestamppb.New(at.Add(step)),
 		}
 	}
-	for _, line := range report.Charges {
+	for i := range report.Charges {
+		line := &report.Charges[i]
 		offset := line.PeriodStart.Sub(start)
 		if offset < 0 || !line.PeriodStart.Before(end) || offset%step != 0 ||
 			!line.PeriodEnd.Equal(line.PeriodStart.Add(step)) {
@@ -82,17 +84,17 @@ func (s *costSource) fetch(start, end time.Time, resolution string) (chargetrans
 	}
 	req, err := http.NewRequest(http.MethodGet, s.config.URL+"?"+query.Encode(), nil)
 	if err != nil {
-		return report, fmt.Errorf("the Read API URL is invalid")
+		return report, errors.New("the Read API URL is invalid")
 	}
 	req.Header.Set("Authorization", "Bearer "+s.config.Token)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if err := s.limiter.Wait(ctx); err != nil {
-		return report, fmt.Errorf("timed out waiting for the Agent Loops Read API rate limit")
+		return report, errors.New("timed out waiting for the Agent Loops Read API rate limit")
 	}
 	resp, err := s.client.Do(req.WithContext(ctx))
 	if err != nil {
-		return report, fmt.Errorf("could not reach the Agent Loops Read API")
+		return report, errors.New("could not reach the Agent Loops Read API")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -101,10 +103,10 @@ func (s *costSource) fetch(start, end time.Time, resolution string) (chargetrans
 	const maxReportBytes = 32 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReportBytes+1))
 	if err != nil {
-		return report, fmt.Errorf("could not read the Agent Loops charge report")
+		return report, errors.New("could not read the Agent Loops charge report")
 	}
 	if len(data) > maxReportBytes {
-		return report, fmt.Errorf("the charge report exceeds 32 MiB; reduce the OpenCost query window")
+		return report, errors.New("the charge report exceeds 32 MiB; reduce the OpenCost query window")
 	}
 	if json.Unmarshal(data, &report) != nil || report.Currency != s.config.Currency || report.Charges == nil {
 		return report, fmt.Errorf("the Read API did not return a charge report for %s", s.config.Currency)
@@ -112,7 +114,7 @@ func (s *costSource) fetch(start, end time.Time, resolution string) (chargetrans
 	return report, nil
 }
 
-func customCost(line chargetransfer.Charge) *pb.CustomCost {
+func customCost(line *chargetransfer.Charge) *pb.CustomCost {
 	tags := make(map[string]string, len(line.Tags)+2)
 	maps.Copy(tags, line.Tags)
 	tags["x_Kind"], tags["x_Basis"] = line.Kind, line.Basis

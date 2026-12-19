@@ -48,7 +48,15 @@ let package = Package(
         .library(name: "CodeText", targets: ["CodeText"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.25.0"),
+        // Pinned by revision, not by version (#9757). Upstream deleted its 0.25.0 tag, so
+        // `from: "0.25.0"` cannot resolve with an empty package cache; its newest tag is
+        // 0.10.0. This commit is the one the 0.25.0 tag named: it is what Package.resolved
+        // has held since 2026-09-25, and it is still on upstream main. Dependabot cannot
+        // follow a revision pin, so check upstream by hand and go back to a version
+        // requirement when a tag at or after this commit comes back.
+        .package(
+            url: "https://github.com/tree-sitter/swift-tree-sitter",
+            revision: "08ef81eb8620617b55b08868126707ad72bf754f"),
     ],
     targets: grammarTargets + [
         .target(
