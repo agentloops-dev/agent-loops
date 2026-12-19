@@ -100,7 +100,7 @@ var events = func() []event {
 			map[string]any{"reason": map[string]any{"type": "string", "enum": []string{"completed", "canceled"}}, "by": str, "closedAt": str},
 			"Only issues closed by"},
 	}
-	out := make([]event, len(kinds))
+	out := make([]event, len(kinds), len(kinds)+1)
 	for i, k := range kinds {
 		label := property{Name: "label", Kind: "string", Description: k.label}
 		input := schema{teamProperty, label, issueProperty, anyoneProperty}
@@ -180,19 +180,20 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	}
 	now := s.now()
 	return polls.Poll(e.Name, p, func() string { return mcpevents.TimeString(now) }, func(since string) ([]candidate, mcpevents.Listed, error) {
-		found, truncated, err := s.candidates(ctx, e, a, since)
+		found, truncated, err := s.candidates(ctx, &e, a, since)
 		return found, mcpevents.Listed{Truncated: truncated}, err
 	})
 }
 
 // candidates finds what e may raise at or after since, filtered by a.
-func (s *Events) candidates(ctx context.Context, e event, a args, since string) ([]candidate, bool, error) {
+func (s *Events) candidates(ctx context.Context, e *event, a args, since string) ([]candidate, bool, error) {
 	items, truncated, err := s.Linear.Activity(ctx, e.kind, a.team, since)
 	if err != nil {
 		return nil, false, err
 	}
 	var list []candidate
-	for _, it := range items {
+	for index := range items {
+		it := &items[index]
 		if a.team != "" && !strings.EqualFold(it.Issue.Team, a.team) {
 			continue
 		}
@@ -255,6 +256,7 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: l.Message, Data: map[string]any{"retryAfterMs": l.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check team", l.Message)
+	case Failed: // the generic error below
 	}
 	return &rpcError{Code: -32603, Message: l.Message}
 }

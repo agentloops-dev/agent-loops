@@ -62,12 +62,12 @@ func TestPlanReadsChildrenAndBlockers(t *testing.T) {
 
 // #3267: a label and a feature are each a filter, so an issue has both.
 func TestSearchFilterFeature(t *testing.T) {
-	both, _ := json.Marshal(SearchFilterOf([]string{"ENG"}, SearchFilter{Label: "Bug", Feature: "work"}))
+	both, _ := json.Marshal(SearchFilterOf([]string{"ENG"}, &SearchFilter{Label: "Bug", Feature: "work"}))
 	if !strings.Contains(string(both), `"and":[{"labels":{"name":{"eq":"Bug"}}},{"labels":{"name":{"eq":"feature:work"}}}]`) ||
 		strings.Contains(string(both), `"labels":{"name":{"eq":"Bug"}},`) {
 		t.Fatalf("filter: %s", both)
 	}
-	one, _ := json.Marshal(SearchFilterOf([]string{"ENG"}, SearchFilter{Feature: "work"}))
+	one, _ := json.Marshal(SearchFilterOf([]string{"ENG"}, &SearchFilter{Feature: "work"}))
 	if !strings.Contains(string(one), `"labels":{"name":{"eq":"feature:work"}}`) || strings.Contains(string(one), `"and"`) {
 		t.Fatalf("filter: %s", one)
 	}

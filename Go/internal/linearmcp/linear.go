@@ -46,7 +46,7 @@ type Issue struct {
 	Creator    *Person
 }
 
-func (i Issue) json() map[string]any {
+func (i *Issue) json() map[string]any {
 	labels := i.Labels
 	if labels == nil {
 		labels = []string{}
@@ -82,7 +82,7 @@ type Activity struct {
 	CommentURL, CommentBody string
 }
 
-func (a Activity) data() map[string]any {
+func (a *Activity) data() map[string]any {
 	d := map[string]any{"issue": a.Issue.json()}
 	switch a.Kind {
 	case Opened:
@@ -102,7 +102,7 @@ func (a Activity) data() map[string]any {
 
 // trusted says whether the thing was the workspace's own doing (#728): its author's for an
 // issue opened, whoever did it for the rest.
-func (a Activity) trusted() bool {
+func (a *Activity) trusted() bool {
 	if a.Kind == Opened {
 		return a.Issue.Creator.trusted()
 	}
