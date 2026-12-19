@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -126,7 +127,7 @@ func TestAPrefixInsideAFolderKeepsOnlyItsKeys(t *testing.T) {
 
 func keysOf(s Store, prefix string) []string {
 	l, _ := s.List(ctx, prefix)
-	out := []string{}
+	out := make([]string, 0, len(l))
 	for _, k := range l {
 		out = append(out, k.Key)
 	}
@@ -142,7 +143,7 @@ func TestOneOfTwentyRacingCreatesWins(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := s.Put(ctx, "v1/codes/x.spent", []byte(fmt.Sprint(n)), Absent); err == nil {
+				if _, err := s.Put(ctx, "v1/codes/x.spent", []byte(strconv.Itoa(n)), Absent); err == nil {
 					wins.Add(1)
 				}
 			}()
@@ -164,7 +165,7 @@ func TestOneOfTwentyRacingUpdatesWins(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := s.Put(ctx, "v1/a.json", []byte(fmt.Sprint(n+1)), Matching(first)); err == nil {
+				if _, err := s.Put(ctx, "v1/a.json", []byte(strconv.Itoa(n + 1)), Matching(first)); err == nil {
 					wins.Add(1)
 				}
 			}()
@@ -244,7 +245,7 @@ func TestOnlyChangedRecordsAreReadAgain(t *testing.T) {
 	root := t.TempDir()
 	writer := NewFolder(root)
 	for n := range 40 {
-		if _, err := writer.Put(ctx, fmt.Sprintf("v1/clients/%02d.json", n), []byte(fmt.Sprint(n)), Absent); err != nil {
+		if _, err := writer.Put(ctx, fmt.Sprintf("v1/clients/%02d.json", n), []byte(strconv.Itoa(n)), Absent); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -376,7 +377,7 @@ func TestLeftoversStatOnlyWhatCanBeLeftovers(t *testing.T) {
 		must(t, os.Chtimes(p, old, old))
 	}
 	for folder := range 100 {
-		must(t, os.MkdirAll(filepath.Join(root, "v1", "clients", fmt.Sprint(folder)), 0o700))
+		must(t, os.MkdirAll(filepath.Join(root, "v1", "clients", strconv.Itoa(folder)), 0o700))
 		for key := range 100 {
 			rel := fmt.Sprintf("v1/clients/%d/%d.json", folder, key)
 			write(rel)
@@ -415,11 +416,11 @@ func TestAFolderGoesWithItsLastKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(t, f.Delete(ctx, "v1/usage/hours/2026-10-21T10/a.json"))
-	if _, err := os.Stat(filepath.Join(root, "v1/usage/hours/2026-10-21T10")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "v1", "usage", "hours", "2026-10-21T10")); !os.IsNotExist(err) {
 		t.Fatal("the empty hour's folder stayed")
 	}
 	must(t, f.Delete(ctx, "v1/usage/hours/2026-10-21T11/a.json"))
-	if _, err := os.Stat(filepath.Join(root, "v1/usage/hours/2026-10-21T11/b.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "v1", "usage", "hours", "2026-10-21T11", "b.json")); err != nil {
 		t.Fatal("a folder with a key went")
 	}
 	must(t, f.Delete(ctx, "v1/usage/hours/2026-10-21T11/b.json"))

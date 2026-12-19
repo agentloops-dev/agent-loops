@@ -393,7 +393,7 @@ func (f *Folder) removeLeftoversIn(rel, p string, before time.Time) int {
 	// As a listing does: a folder that changed within the clock's grain of now could
 	// change again with the same stamp, so it is read again next time.
 	if after, ok := stampOf(p, rel == ""); ok && after == st && f.settled(st) && !retry && removed == 0 {
-		f.index.keepSwept(rel, m)
+		f.index.keepSwept(rel, &m)
 	} else {
 		f.index.forgetSwept(rel)
 	}
@@ -509,7 +509,7 @@ func (f *Folder) scan(folder, p string, st stamp, tags bool) listing {
 		after, ok := stampOf(p, folder == "")
 		l.Settled = ok && after == st
 	}
-	f.index.keep(folder, l, stated)
+	f.index.keep(folder, &l, stated)
 	return l
 }
 
@@ -622,13 +622,13 @@ func (x *folderIndex) swept(folder string) (sweptFolder, bool) {
 	return m, ok
 }
 
-func (x *folderIndex) keepSwept(folder string, m sweptFolder) {
+func (x *folderIndex) keepSwept(folder string, m *sweptFolder) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.sweptFolders == nil {
 		x.sweptFolders = map[string]sweptFolder{}
 	}
-	x.sweptFolders[folder] = m
+	x.sweptFolders[folder] = *m
 }
 
 func (x *folderIndex) forgetSwept(folder string) {
@@ -687,14 +687,14 @@ func (x *folderIndex) listing(folder string) (listing, bool) {
 
 // keep holds a folder scanned again, which stat'ed stated entries; files no longer in it
 // are forgotten.
-func (x *folderIndex) keep(folder string, l listing, stated int) {
+func (x *folderIndex) keep(folder string, l *listing, stated int) {
 	present := map[string]bool{}
 	for _, e := range l.Files {
 		present[e.Name] = true
 	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.folders[folder] = l
+	x.folders[folder] = *l
 	x.gen++
 	x.stated[folder] += stated
 	for name := range x.files[folder] {
