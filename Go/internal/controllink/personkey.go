@@ -113,7 +113,7 @@ func PersonKeyRotationFor(oldPrivate []byte) (newPrivate []byte, rotation wire.P
 // PersonKeyRotationValid says whether rotation moves the pin on, checked against the
 // currently pinned public key (data-model.md "State transitions"): a rotation is accepted
 // only if it verifies against the previously pinned key.
-func PersonKeyRotationValid(pinnedPublic []byte, rotation wire.PersonKeyRotation) bool {
+func PersonKeyRotationValid(pinnedPublic []byte, rotation wire.PersonKeyRotation) bool { //nolint:gocritic // hugeParam: exported, agentsd passes a value; once per rotation
 	raw, err := personKeyRotationPayload{NewKey: rotation.NewKey, NewKeyID: rotation.NewKeyID}.canonical()
 	if err != nil {
 		return false

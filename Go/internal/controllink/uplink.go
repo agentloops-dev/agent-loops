@@ -381,7 +381,7 @@ func (u *Uplink) serve(ctx context.Context, l *Lines) {
 	u.mu.Unlock()
 	hello := u.Hello
 	hello.Host = new(wire.MachineRef(u.Member.Host))
-	u.hello(ctx, hello)
+	u.hello(ctx, &hello)
 	log.Printf("uplink: connected to the control plane as %s", u.Member.Host)
 	if u.OnChange != nil {
 		u.timed("saying the link is up", func() { u.OnChange(true, "") })
@@ -504,7 +504,7 @@ func (u *Uplink) Tell(method string, params any) {
 
 // hello says machine/hello, the link's first line, and keeps the capabilities that the
 // control plane answers with (#4100), without holding up the link while it waits.
-func (u *Uplink) hello(ctx context.Context, hello MachineHello) {
+func (u *Uplink) hello(ctx context.Context, hello *MachineHello) {
 	u.control.Store(nil)
 	id, wait, err := u.request("machine/hello", hello)
 	if err != nil {
@@ -909,7 +909,7 @@ func newRef() string {
 // control plane reads. The daemon's own broadcasts go as fan-out frames (#167).
 func (u *Uplink) Broadcast(line string) {
 	u.mu.Lock()
-	var cs []*channel
+	cs := make([]*channel, 0, len(u.channels))
 	for _, c := range u.channels {
 		cs = append(cs, c)
 	}

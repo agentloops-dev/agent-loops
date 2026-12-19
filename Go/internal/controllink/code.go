@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,7 +225,7 @@ func codeTag(controlPrivate, id []byte) []byte {
 func MakeCodeSecret(controlPrivate []byte) (id string, secret []byte) {
 	raw := make([]byte, 16)
 	rand.Read(raw)
-	return hex.EncodeToString(raw), append(raw, codeTag(controlPrivate, raw)...)
+	return hex.EncodeToString(raw), slices.Concat(raw, codeTag(controlPrivate, raw))
 }
 
 // CodeSecret is the secret a copy expects for a code id, or nil if the id is not one.
