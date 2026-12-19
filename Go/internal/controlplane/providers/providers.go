@@ -242,6 +242,8 @@ type JoinWait struct {
 	Deadline                        time.Time
 	Failure                         string
 	Tracked                         bool
+	// InstallFirst: its carrier installs it over coder ssh before it joins (#9831).
+	InstallFirst bool
 }
 
 // joining is WorkspaceProviders.Joining: a workspace made here that installs on its first
@@ -2292,7 +2294,7 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 		if !expires.IsZero() && expires.Before(deadline) {
 			deadline = expires
 		}
-		p.startJoinWait(name, madeHost, id, found.ID, deadline)
+		p.startJoinWait(name, madeHost, id, found.ID, deadline, false)
 	}
 	created := ProviderCreated{Workspace: *found, Joining: made.Runs, ImageUsedId: optional(imageUsed)}
 	if fallback != "" {
@@ -2327,11 +2329,12 @@ func (p *Providers) keepPulls(madeHost, person string, projects, extraClones, cl
 }
 
 // startJoinWait records the deadline before the provider's join watcher begins.
-func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time) {
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time, installFirst bool) {
 	tracked := false
 	if madeHost != "" {
 		if p.hooks.KeepJoin != nil {
-			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
+			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline,
+				InstallFirst: installFirst})
 		} else {
 			p.hooks.MadeFor(madeHost, id, workspace)
 		}

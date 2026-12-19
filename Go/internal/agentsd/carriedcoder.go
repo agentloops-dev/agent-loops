@@ -65,7 +65,8 @@ func (c *carriedProviders) connectCoder(request *wire.ProviderOAuthCarry) wire.P
 }
 
 // carryCoder is providers/carry's coder_options, coder_create and coder_lookup (#9830,
-// providers.carry/9), their arguments in options. A create's or a lookup's result is always
+// providers.carry/9), and coder_ready and coder_install (#9831, providers.carry/10), their
+// arguments in options. A create's or a lookup's result is always
 // a CreateResult, also when it failed: its sent says whether Coder may have made a workspace.
 func (c *carriedProviders) carryCoder(provider string, request *wire.ProviderCarry) wire.ProviderCarried {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -94,6 +95,22 @@ func (c *carriedProviders) carryCoder(provider string, request *wire.ProviderCar
 		}
 		// The operation's ID and outcome only: never a parameter's value.
 		log.Printf("providers: %s %s for %s: %s", request.Call, ask.Operation, provider, out.Outcome)
+		return carriedResult(out, nil)
+	case "coder_ready", "coder_install":
+		// A set-up (#9831, providers.carry/10): its own deadlines, not the call's 2 minutes.
+		var ask coderconnect.SetupAsk
+		if json.Unmarshal(request.Options, &ask) != nil || ask.Operation == "" || ask.Workspace == "" {
+			return carriedError("The Coder set-up sent is not valid.")
+		}
+		var out coderconnect.SetupResult
+		if request.Call == "coder_ready" {
+			out = c.coder.Ready(context.Background(), provider, &ask)
+		} else {
+			out = c.coder.Install(context.Background(), provider, &ask)
+		}
+		// The operation, the target and what happened: never the install line or a token.
+		log.Printf("providers: %s %s for %s at %s: checked=%t installing=%t %s", request.Call, ask.Operation, provider,
+			out.Target, out.Checked, out.Installing, out.Code)
 		return carriedResult(out, nil)
 	}
 	return carriedError("No Coder call is called " + request.Call + ".")

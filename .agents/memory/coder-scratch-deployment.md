@@ -1,6 +1,6 @@
 ---
 name: coder-scratch-deployment
-description: How to run a scratch Coder v2.39.7 on this Mac without Docker, and the API facts it taught (#9829)
+description: How to run a scratch Coder v2.39.7 on this Mac without Docker, with a real agent in the devbox, and the API facts it taught (#9829, #9831)
 metadata:
   type: project
 ---
@@ -17,6 +17,10 @@ What v2.39.7 does that a fake would not show:
 - A template for create checks needs no agent or Docker (#9830): a `main.tf` with only the `coder/coder` provider, `data "coder_workspace"` and a `coder_parameter`; the owner pushes it with `coder templates push <name> -d <dir> -y` (Coder downloads Terraform itself). Builds succeed in seconds. `TestLiveCoderCreate` takes CODER_LIVE_TEMPLATE (its name).
 - The workspace-quota route is premium: on Community it is refused, so there is no quota.
 - `TestLiveCoder` (the connect) needs `--oauth2-provider-enable`; without it, it fails at its first check.
+
+- A workspace with a real agent for install and join (#9831): a template with `coder_agent` (linux, arm64) and a `terraform_data` (count = start_count) whose local-exec ssh's into the agents-devbox and starts the Linux `coder agent` there with `CODER_AGENT_TOKEN`, `CODER_AGENT_URL`, `CODER_AGENT_AUTH=token` (destroy provisioner stops it). Keep the start logic in a script on the box: a `pkill -f` pattern in the ssh command line kills its own shell (exit 255). The provisioner runs with Coder's environment, so the local-exec script must set the real `HOME` and `SSH_AUTH_SOCK` for the devbox key.
+- OAuth needs a loopback access URL: plain http to a LAN address is refused, and the OAuth server must be on the deployment's origin. Run Coder with `--access-url http://127.0.0.1:<port>` and give the box `ssh -R <port>:127.0.0.1:<port>` so its agent reaches it. `TestLiveCoderSetup` drives Ready and Install with CODER_LIVE_KIND token or oauth.
+- `agents-control code --host --command` prints the `pin` line only the first time: take the pin from the command's `sha256//…`.
 
 **Why:** the #7801 screens and later Coder lanes need a live deployment, and each lost time on these.
 **How to apply:** start from this recipe and the live test; delete the folder when done. See [[go-tests-on-the-mac-host]].

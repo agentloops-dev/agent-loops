@@ -24,7 +24,7 @@ import (
 // before anything reaches Coder, with a conditional write under the person and its ID; a
 // repeated submit finds it. Its carrier makes at most one workspace for it: a lost answer is
 // looked up by owner and name, never made again. providers/cancelCreate stops it and keeps
-// the workspace.
+// the workspace. codersetup.go sets the workspace up (#9831).
 
 const MethodProvidersCancelCreate = "providers/cancelCreate"
 
@@ -515,8 +515,15 @@ func (p *Providers) coderCreate(request *ProviderCreate, person, who string) (an
 	if op == nil {
 		return nil, err
 	}
+	if err == nil {
+		// Its workspace is known: set it up over coder ssh (#9831), once; Re-run after a failure.
+		var began *coderOp
+		if began, err = p.beginCoderSetup(op, r, who); began != nil {
+			op = began
+		}
+	}
 	created := ProviderCreated{Operation: &op.CoderOperation, Workspace: MachineInfo{ID: deref(op.WorkspaceId), Name: op.Name,
-		State: "unknown"}}
+		State: "unknown", SetupId: op.SetupId}, Joining: op.SetupId != nil}
 	if err != nil {
 		return created, err
 	}

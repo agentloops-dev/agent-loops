@@ -63,6 +63,8 @@ func (d *Daemon) carried() *carriedProviders {
 		d.carriedHeld = &carriedProviders{held: map[string]*carriedConnection{}, home: home,
 			dataDir: d.machineSettingPath("providers"), store: store, oauth: provideroauth.NewCarrier(store), coder: coderconnect.NewCarrier(store),
 			rootBoot: d.rootBootForMake}
+		// A guided Coder set-up's coder ssh (#9831): the person's coder on the search path.
+		d.carriedHeld.coder.CLI = func() string { return forgeCLI("coder") }
 	})
 	return d.carriedHeld
 }
