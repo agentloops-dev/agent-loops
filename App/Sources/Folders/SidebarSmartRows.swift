@@ -200,7 +200,12 @@ private struct RequestListRow: View {
     var body: some View {
         if let id = request.askedBy {
             let item = SidebarItem.session(id)
-            RequestRowLabel(request: request, asker: model.work.agent(id)?.title, place: place)
+            QuietNeedRow(title: request.title(asker: model.work.agent(id)?.title),
+                         detail: request.line(asker: model.work.agent(id)?.title), place: place,
+                         since: request.askedAt, dot: request.isDeferred ? .idle : .attention,
+                         icon: request.symbol, state: request.isDeferred ? "in Later" : "Needs you") {
+                RequestRowLabel(request: request, asker: model.work.agent(id)?.title, place: place)
+            }
                 .help(request.line(asker: model.work.agent(id)?.title))
                 .sidebarInk(item)
                 .tag(item)
@@ -215,7 +220,11 @@ private struct RequestListRow: View {
                     RequestLaterMenu(request: request)
                 }
         } else if request.isTerminal {
-            RequestRowLabel(request: request, place: place)
+            QuietNeedRow(title: request.title(asker: nil), detail: request.line(asker: nil), place: place,
+                         since: request.askedAt, dot: request.isDeferred ? .idle : .attention,
+                         icon: request.symbol, state: request.isDeferred ? "in Later" : "Needs you") {
+                RequestRowLabel(request: request, place: place)
+            }
                 .help(request.line(asker: nil))
                 .modifier(SecretUseAnswers(request: request))
                 // No session to open, so no tag: VoiceOver answers it with the menu's
@@ -329,7 +338,9 @@ private struct ApprovalListRow: View {
     private var item: SidebarItem { .review(approval.id, in: folder) }
 
     var body: some View {
-        ApprovalRowLabel(approval: approval, place: place)
+        QuietNeedRow(approval: approval, place: place) {
+            ApprovalRowLabel(approval: approval, place: place)
+        }
             .help("\(approval.kindWord) · \(approval.line)")
             .sidebarInk(item)
             .tag(item)
@@ -391,7 +402,11 @@ private struct ReviewPullListRow: View {
     let place: String?
 
     var body: some View {
-        ReviewPullRowLabel(pull: pull, place: place)
+        QuietNeedRow(title: pull.title, detail: "Pull request #\(pull.number) · \(pull.repo)", place: place,
+                     since: pull.updatedAt, dot: .attention, icon: "arrow.triangle.pull", isUnread: pull.isUnread,
+                     state: "pull request waiting for your approval") {
+            ReviewPullRowLabel(pull: pull, place: place)
+        }
             .help("\(pull.title) · Pull request #\(pull.number) · \(pull.repo)")
             .pointerStyle(.link)
             .onTapGesture(perform: open)
@@ -445,7 +460,9 @@ private struct FailedWorkflowRow: View {
     let place: String?
 
     var body: some View {
-        ApprovalRowLabel(approval: approval, place: place)
+        QuietNeedRow(approval: approval, place: place) {
+            ApprovalRowLabel(approval: approval, place: place)
+        }
             .help("\(approval.kindWord) · \(approval.line)")
             .sidebarInk(item)
             .tag(item)
@@ -589,4 +606,41 @@ private struct PacedSmartList: Hashable {
     let query: String
     let on: Set<SidebarSmartRow>
     let isOpen: Bool
+}
+
+/// A Needs-you row under quiet rows (#9835, flag `dot-rows`): a dot and the title, the rest in
+/// the help tag. Without the flag, the row's own label, as the Remote draws it.
+private struct QuietNeedRow<Full: View>: View {
+    @Environment(\.paperRowDots) private var dotsOn
+    let title: String
+    var detail: String?
+    var place: String?
+    var since: Date?
+    let dot: RowDot
+    /// The glyph drawn in place of the dot with "Differentiate without colour".
+    let icon: String
+    var isUnread = false
+    let state: String
+    @ViewBuilder let full: () -> Full
+
+    var body: some View {
+        if dotsOn {
+            PaperRow(title, place: place, detail: detail, isUnread: isUnread, state: state, startsWithState: true,
+                     icon: icon, tint: dot == .failed ? StateTint.failure.color : dot == .idle ? nil : StateTint.attention.color,
+                     time: since.map { ActivityWords.short(since: $0) }, dot: dot)
+        } else {
+            full()
+        }
+    }
+}
+
+extension QuietNeedRow {
+    /// An approval's row, or a failed workflow's: red when it failed, else yellow.
+    init(approval: Approval, place: String?, @ViewBuilder full: @escaping () -> Full) {
+        let failed = approval.kind == .workflowFailed
+        self.init(title: approval.title, detail: "\(approval.kindWord) · \(approval.line)", place: place,
+                  since: approval.since, dot: failed ? .failed : .attention,
+                  icon: failed ? "exclamationmark.triangle" : "checkmark.shield",
+                  state: failed ? "stopped working" : "waiting for your approval", full: full)
+    }
 }

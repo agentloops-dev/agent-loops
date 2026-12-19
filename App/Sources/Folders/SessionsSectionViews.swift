@@ -37,6 +37,10 @@ struct RailSessionRows: View {
     let showsOffer: (DaemonAPI.SecretOffer) -> Bool
     @State private var pinTargeted = false
     @State private var showsAllMatches = false
+    /// Quiet rows (#9835): the list's loading and empty states are a dot's too.
+    @Environment(\.paperRowDots) private var dotRows
+    /// The loading rows' bar widths, so they do not look like one block.
+    private static let loadingShares: [CGFloat] = [0.8, 0.55, 0.7, 0.45, 0.75, 0.6, 0.5, 0.65]
 
     private var keys: [FolderKey] { folders.map(\.key) }
 
@@ -57,6 +61,19 @@ struct RailSessionRows: View {
         let list = list
         let places = folders.count > 1 ? labels : [:]
         let firstAfterNeedsYou = firstRowAfterNeedsYou(in: list)
+        if dotRows, !model.firstListDrawn {
+            ForEach(Self.loadingShares.indices, id: \.self) { index in
+                PaperRowSkeleton(share: Self.loadingShares[index])
+                    .selectionDisabled()
+            }
+        } else if dotRows, draft == nil, !list.isSearching, list.waitingRows.isEmpty, list.pinned.isEmpty,
+                  list.recentRows.isEmpty {
+            Text(SessionsRailList.emptyWords)
+                .appText(.supporting)
+                .foregroundStyle(Paper.tertiary)
+                .padding(.horizontal, Paper.Space.s)
+                .selectionDisabled()
+        }
         if let draft {
             DraftSessionRow(folder: draft, place: places[draft.key])
         }

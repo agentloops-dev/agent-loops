@@ -105,12 +105,19 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     /// For VoiceOver: the trailing words, when the trailing view is not `PaperRowTime`.
     var trailingWords: String?
     var titleLines = 1
+    /// The row's dot (#9832): under `.paperRowDots()` a row with one is the dot and the title,
+    /// and the rest moves to the help tag. Nil keeps the full row.
+    var dot: RowDot?
+    /// The time a quiet row's help tag says, when its trailing view is not `PaperRowTime`.
+    var helpTime: String?
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
     @Environment(\.paperRowMatch) private var matchWords
     @Environment(\.paperRowTree) private var tree
     @Environment(\.paperInteraction) private var interaction
+    @Environment(\.paperRowDots) private var dotsOn
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColour
     #if os(macOS)
     @Environment(\.appearsActive) private var appearsActive
     #endif
@@ -127,7 +134,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
+         dot: RowDot? = nil, helpTime: String? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
+        self.dot = dot
+        self.helpTime = helpTime
         self.detailSince = detailSince
         self.titleLines = titleLines
         self.title = title
@@ -157,8 +167,75 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     private var isReading: Bool { size == .reading }
     private var shownMarks: [PaperRowMark] { Array(marks.prefix(Self.maxMarks)) }
     private var clampedLevel: Int { min(max(level, 0), Self.maxLevel) }
+    /// The dot and the title only (#9832): the list asks for it and the row has a dot.
+    private var isQuiet: Bool { dotsOn && dot != nil && !isReading }
+    /// The second line, which a quiet row keeps for its help tag.
+    private var shownDetail: String? { isQuiet ? nil : detail }
+    private var isGone: Bool { availability != .available || (isQuiet && dot == .gone) }
 
     var body: some View {
+        Group {
+            if isQuiet { quietRow } else { fullRow }
+        }
+        .padding(.leading, isReading ? 10 : Paper.Space.s)
+        .padding(.leading, tree.map { CGFloat(max($0.depth, 0)) * Self.indent } ?? CGFloat(clampedLevel) * Self.indent)
+        .padding(.trailing, isReading ? 10 : Paper.Space.s)
+        .padding(.top, isReading ? Paper.Space.s : (shownDetail == nil ? 0 : 6))
+        .padding(.bottom, isReading ? Paper.Space.s : (shownDetail == nil ? 0 : 6))
+        .frame(minHeight: minHeight, alignment: shownDetail == nil && !isReading ? .center : .top)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { surface }
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius)
+                    .strokeBorder(Paper.accent, lineWidth: 2)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
+        .onHover { inside in
+            // `motion.quick` in, no animation out.
+            if inside {
+                withAnimation(Paper.Motion.quick) { hovering = true }
+            } else {
+                hovering = false
+            }
+        }
+        .help(helpTag)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityWords)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// The dot (or, with "Differentiate without colour", the state glyph) and the title. The
+    /// trailing view (a lead's fold chevron) shows only on hover.
+    private var quietRow: some View {
+        HStack(alignment: .center, spacing: Paper.Space.s) {
+            if let tree { treeChevron(tree) }
+            Group {
+                if withoutColour {
+                    leadMark
+                } else if let dot {
+                    PaperRowDot(dot: dot)
+                        .frame(width: Paper.SidebarRow.mark, height: 16)
+                }
+            }
+            PaperRowMatch.title(title, words: matchWords)
+                .appText(.supporting)
+                .fontWeight(isUnread ? .semibold : .regular)
+                .foregroundStyle(isGone ? Paper.secondary : Paper.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(0)
+            Spacer(minLength: 0)
+            if isHovered {
+                trailing
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
+        }
+    }
+
+    private var fullRow: some View {
         HStack(alignment: isReading || detail != nil ? .top : .center, spacing: 6) {
             if let tree { treeChevron(tree) }
             leadMark
@@ -213,33 +290,6 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                 footer
             }
         }
-        .padding(.leading, isReading ? 10 : Paper.Space.s)
-        .padding(.leading, tree.map { CGFloat(max($0.depth, 0)) * Self.indent } ?? CGFloat(clampedLevel) * Self.indent)
-        .padding(.trailing, isReading ? 10 : Paper.Space.s)
-        .padding(.top, isReading ? Paper.Space.s : (detail == nil ? 0 : 6))
-        .padding(.bottom, isReading ? Paper.Space.s : (detail == nil ? 0 : 6))
-        .frame(minHeight: minHeight, alignment: detail == nil && !isReading ? .center : .top)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { surface }
-        .overlay {
-            if isDropTarget {
-                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius)
-                    .strokeBorder(Paper.accent, lineWidth: 2)
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
-        .onHover { inside in
-            // `motion.quick` in, no animation out.
-            if inside {
-                withAnimation(Paper.Motion.quick) { hovering = true }
-            } else {
-                hovering = false
-            }
-        }
-        .help(helpTag)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityWords)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func detailLine(_ detail: String) -> some View {
@@ -253,7 +303,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     private var minHeight: CGFloat {
         let metrics = Paper.Metrics.current
-        return isReading || detail != nil ? metrics.rowHeightTwoLine : metrics.rowHeight
+        return isReading || shownDetail != nil ? metrics.rowHeightTwoLine : metrics.rowHeight
     }
 
     /// A tree row's chevron (#8748): 10 wide, turned down when open, and room kept for it on a
@@ -310,8 +360,24 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     }
 
     private var helpTag: String {
-        let hidden = marks.dropFirst(Self.maxMarks).map(\.name)
-        return ([title] + hidden).joined(separator: "\n")
+        guard isQuiet else {
+            let hidden = marks.dropFirst(Self.maxMarks).map(\.name)
+            return ([title] + hidden).joined(separator: "\n")
+        }
+        return Self.quietHelpTag(title: title, detail: detail, place: place, availability: availability,
+                                 trailingWords: helpTime ?? trailingWords, marks: marks.map(\.name))
+    }
+
+    /// A quiet row's help tag (#9832): what the row lost. The title; the line; then the folder,
+    /// the time and the marks on one line.
+    static func quietHelpTag(title: String, detail: String?, place: String?, availability: PaperRowAvailability,
+                             trailingWords: String?, marks: [String]) -> String {
+        var lines = [title]
+        // The en dash that holds a session row's second line says nothing (#8914).
+        if let detail, !detail.isEmpty, detail != "\u{2013}" { lines.append(detail) }
+        let foot = [place, availability.words ?? trailingWords].compactMap { $0 }.filter { !$0.isEmpty } + marks
+        if !foot.isEmpty { lines.append(foot.joined(separator: " · ")) }
+        return lines.joined(separator: "\n")
     }
 
     private var accessibilityWords: String {
@@ -340,11 +406,12 @@ extension PaperRow where Footer == EmptyView {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false,
-         @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
+         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, dot: RowDot? = nil,
+         helpTime: String? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
-                  trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, lead: lead, trailing: trailing, footer: { EmptyView() })
+                  trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, dot: dot,
+                  helpTime: helpTime, lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
 
@@ -353,10 +420,10 @@ extension PaperRow where Trailing == PaperRowTime, Footer == EmptyView {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         time: String?, @ViewBuilder lead: () -> Lead) {
+         time: String?, dot: RowDot? = nil, @ViewBuilder lead: () -> Lead) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState, trailingWords: time,
-                  lead: lead, trailing: { PaperRowTime(text: time) }, footer: { EmptyView() })
+                  dot: dot, lead: lead, trailing: { PaperRowTime(text: time) }, footer: { EmptyView() })
     }
 }
 
@@ -365,9 +432,9 @@ extension PaperRow where Lead == PaperRowIcon, Trailing == PaperRowTime, Footer 
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         icon: String, tint: Color? = nil, time: String?) {
+         icon: String, tint: Color? = nil, time: String?, dot: RowDot? = nil) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
-                  availability: availability, state: state, startsWithState: startsWithState, time: time,
+                  availability: availability, state: state, startsWithState: startsWithState, time: time, dot: dot,
                   lead: { PaperRowIcon(icon: icon, tint: tint) })
     }
 }

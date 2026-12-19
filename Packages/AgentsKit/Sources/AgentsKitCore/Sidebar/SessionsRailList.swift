@@ -17,6 +17,9 @@ import Foundation
 /// Worked out here, not in the view, so the Remote (#9120) can take the same rule.
 @MainActor
 public struct SessionsRailList: Equatable {
+    /// What a quiet Sessions list says with no session (#9835, flag `dot-rows`).
+    public static let emptyWords = "No sessions yet. Press + to start one."
+
     /// One folder's pinned sessions, in the order they were dragged into.
     public struct Pins: Equatable, Sendable {
         public let folder: FolderKey

@@ -1,0 +1,88 @@
+import AgentsKitCore
+import SwiftUI
+
+/// The 8 pt dot that leads a quiet row (#9832, flag `dot-rows`): one colour per `RowDot`, from
+/// the design tokens. Working pulses slowly, and is still with Reduce Motion; gone is a grey
+/// ring. A row draws it only under `.paperRowDots()`, which only the Mac sets until the port
+/// epic, so the Remote keeps its row.
+struct PaperRowDot: View {
+    let dot: RowDot
+
+    /// The dot's size.
+    static var size: CGFloat { 8 }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
+    var body: some View {
+        Group {
+            if dot == .gone {
+                Circle().strokeBorder(Paper.tertiary, lineWidth: 1.5)
+            } else {
+                Circle().fill(colour)
+            }
+        }
+        .frame(width: Self.size, height: Self.size)
+        .background {
+            if dot == .working {
+                // A halo that breathes once each 2 s (`motion` is slow on purpose: a list of
+                // working rows must not flicker). Still with Reduce Motion.
+                Circle()
+                    .fill(Paper.accent.opacity(0.18))
+                    .frame(width: Self.size + 6, height: Self.size + 6)
+                    .opacity(reduceMotion ? 1 : (pulsing ? 1 : 0.2))
+            }
+        }
+        .onAppear {
+            guard dot == .working, !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { pulsing = true }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var colour: Color {
+        switch dot {
+        case .attention: StateTint.attention.color ?? Paper.accent
+        case .working: Paper.accent
+        case .idle, .gone: Paper.tertiary
+        case .done: StateTint.vouched.color ?? Paper.tertiary
+        case .failed: StateTint.failure.color ?? Paper.tertiary
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by a list whose rows are a dot and the title (#9832, flag `dot-rows`).
+    @Entry var paperRowDots = false
+}
+
+extension View {
+    /// Draws each `PaperRow` in it that has a `dot` as the dot and the title (#9832): the
+    /// line, the place, the time and the marks move to the help tag.
+    func paperRowDots(_ isOn: Bool = true) -> some View {
+        environment(\.paperRowDots, isOn)
+    }
+}
+
+/// A quiet list's loading row (#9832): a grey dot and a grey bar where the title will be, no
+/// spinner. Not a VoiceOver element: the list says it loads once.
+struct PaperRowSkeleton: View {
+    /// How much of the row the bar takes, so the rows do not look like one block.
+    var share: CGFloat = 0.7
+
+    var body: some View {
+        HStack(spacing: Paper.Space.s) {
+            PaperRowDot(dot: .idle)
+                .frame(width: Paper.SidebarRow.mark, height: 16)
+            GeometryReader { box in
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Paper.wash)
+                    .frame(width: box.size.width * share, height: 10)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(.horizontal, Paper.Space.s)
+        .frame(height: Paper.Metrics.current.rowHeight)
+        .accessibilityHidden(true)
+    }
+}
