@@ -50,6 +50,8 @@ func clean(n *html.Node) []*html.Node {
 	case html.TextNode:
 		return []*html.Node{{Type: html.TextNode, Data: n.Data}}
 	case html.ElementNode:
+	case html.ErrorNode, html.DocumentNode, html.CommentNode, html.DoctypeNode, html.RawNode:
+		return nil
 	default:
 		return nil
 	}
