@@ -308,7 +308,7 @@ extension RemoteModel {
     /// its request id once the Mac is heard from again.
     /// `voice`: said in voice mode, so its replies are spoken, as on the Mac; `started` is
     /// told the new session's id (Alex, 2026-10-29).
-    func startAgent(prompt: String, attachments: [Attachment] = [], labels: [String] = [],
+    func startAgent(prompt: String, attachments: [Attachment] = [],
                     worksOn: [SessionRefInput]? = nil, in folder: FolderKey, page: UUID, voice: Bool = false,
                     started: (UUID) -> Void = { _ in }) async -> Bool {
         let words = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -357,7 +357,7 @@ extension RemoteModel {
             startOptions: StartOptions(values: startChosen), draftID: moved ? nil : startDraftID,
             additionalDirectories: moved ? [] : startFolders, worktree: moved ? nil : startWorktree,
             requestID: retrying ?? UUID(), sandbox: startSandbox,
-            labels: labels, persona: startPersona,
+            persona: startPersona,
             accountID: isAutoStart || moved ? nil : startAccountChoices?.sent(startAccountID),
             voice: voice ? true : nil,
             levels: Levels(model: startLevels.model, permission: startLevels.permission,
@@ -370,39 +370,6 @@ extension RemoteModel {
         // Auto again at the next start: a machine named by hand is not remembered (#5375).
         if sent { startNamedMachine = nil }
         return sent
-    }
-
-    func setLabels(on id: UUID, add: [String] = [], remove: [String] = [], offeringUndo: Bool = true) async -> Bool {
-        let undo = offeringUndo ? work.agent(id).flatMap { SessionUndo.labels($0, add: add, remove: remove) } : nil
-        let sent = await optimistic(.labels(add: add, remove: remove), on: id) { await sendLabels(on: id, add: add, remove: remove) }
-        if sent { offer(undo) }
-        return sent
-    }
-
-    func sendLabels(on id: UUID, add: [String], remove: [String]) async -> Bool {
-        do {
-            let request = DaemonAPI.SetLabelsRequest(agentID: id, add: add, remove: remove)
-            let agent: Agent = try await client(for: request).call(DaemonAPI.Method.agentsSetLabels, request,
-                                                                   returning: Agent.self)
-            work.upsert(agent)
-            await loadLabelVocabulary(in: agent.folderPath)
-            return true
-        } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That label change did not reach \(macName)."
-            return false
-        }
-    }
-
-    func labelSuggestions(in folder: URL) -> [String] {
-        labelVocabularies[Folder.standardize(folder)] ?? []
-    }
-
-    func loadLabelVocabulary(in folder: URL) async {
-        let folder = Folder.standardize(folder)
-        let request = DaemonAPI.LabelVocabularyRequest(folder: folder)
-        guard let values = try? await client(for: request).call(DaemonAPI.Method.agentsLabelVocabulary, request,
-                                                                returning: [String].self) else { return }
-        labelVocabularies[folder] = values
     }
 
     func send(start request: DaemonAPI.StartRequest, on host: MachineRef,

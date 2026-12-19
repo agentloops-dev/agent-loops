@@ -675,9 +675,9 @@ private struct SidebarSearchField: ViewModifier {
     func body(content: Content) -> some View {
         if isOn, let padSessionSearch {
             content.searchable(text: Bindable(model).sidebarSearch, isPresented: padSessionSearch,
-                               prompt: SessionSearchWords.prompt)
+                               prompt: "Search")
         } else if isOn {
-            content.searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
+            content.searchable(text: Bindable(model).sidebarSearch, prompt: "Search")
         } else {
             content
         }

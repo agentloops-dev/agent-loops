@@ -22,16 +22,22 @@ public enum SessionSearch {
         client: @escaping @MainActor @Sendable (MachineRef) -> DaemonClient?,
         page: @escaping @MainActor @Sendable (MachineRef) async -> Void
     ) async {
-        let issue = SessionLabelQuery.issue(in: words)
+        let issue = SessionQuery.issue(in: words)
         await withTaskGroup(of: Void.self) { group in
             for host in hosts {
-                group.addTask { await page(host) }
+                // Older hosts interpret label syntax as a filter in agents/list.
+                if allowsHostList(words) { group.addTask { await page(host) } }
                 if let issue {
                     group.addTask { await askIssue(issue, words: words, on: host, into: work, has: has, client: client) }
                 }
                 group.addTask { await askSaid(words, project: project, on: host, into: work, has: has, client: client) }
             }
         }
+    }
+
+    /// Older hosts filter by labels. Search for those words as text on the client and in agents/said.
+    public static func allowsHostList(_ words: String) -> Bool {
+        words.range(of: #"(?i)(?:^|\s)label:"#, options: .regularExpression) == nil
     }
 
     /// The next page from each host that has more, every host at once.
@@ -46,8 +52,7 @@ public enum SessionSearch {
         }
     }
 
-    /// The sessions on the issue, its sub-issues and their PRs (#3899). A host too old to say
-    /// matches the #<n> label only.
+    /// The sessions on the issue, its sub-issues and their PRs (#3899). Older hosts can still match by issue ref or title.
     static func askIssue(
         _ issue: Int, words: String, on host: MachineRef, into work: AgentsModel,
         has: @MainActor (MachineRef, String) -> Bool, client: @MainActor (MachineRef) -> DaemonClient?
@@ -75,11 +80,11 @@ public enum SessionSearch {
 
     /// The sessions a host's page sent for plain words, which it matched by title, report or
     /// what was said (#9212): they list as matches, also past the lines `agents/said` sent. A
-    /// search for a label or an issue is the client's to match, so it notes none.
+    /// search for an issue is the client's to match, so it notes none.
     public static func noteFound(_ agents: [Agent], words: String?, into work: AgentsModel) {
         guard let words, !words.isEmpty else { return }
-        let query = SessionLabelQuery(words)
-        guard query.label == nil, query.issue == nil, !query.text.isEmpty else { return }
+        let query = SessionQuery(words)
+        guard query.issue == nil, !query.text.isEmpty else { return }
         work.noteFound(agents.map(\.id), for: words)
     }
 }

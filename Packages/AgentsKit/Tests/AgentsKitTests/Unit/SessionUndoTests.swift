@@ -37,16 +37,6 @@ struct SessionUndoTests {
         #expect(SessionUndo.renamed(held, to: " Mine ") == nil)
     }
 
-    @Test func labelsUndoOnlyWhatChanged() throws {
-        var held = agent()
-        held.labels = [SessionLabel(value: "bug", owner: .person)]
-        let undo = try #require(SessionUndo.labels(held, add: ["bug", "ui"], remove: ["Bug"]))
-        // "bug" was there already, so Undo puts it back and does not take it away.
-        #expect(undo.inverse == .labels(held.id, add: ["bug"], remove: ["ui"]))
-        #expect(undo.line == "Changed the labels of “Fix the parser”")
-        #expect(SessionUndo.labels(held, add: ["bug"], remove: []) == nil)
-    }
-
     @Test func muteIsSetBack() throws {
         let held = agent()
         let undo = try #require(SessionUndo.muted(held, true))

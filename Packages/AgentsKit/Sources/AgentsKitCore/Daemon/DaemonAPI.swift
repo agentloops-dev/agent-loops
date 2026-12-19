@@ -2320,7 +2320,7 @@ public enum DaemonAPI {
         /// Where the last page ended: the next page starts after this agent (#164).
         public var after: ListCursor?
         /// Only agents whose title or labels match, as the sidebar's search reads it
-        /// (`SessionLabelQuery`), archived ones included when `includeArchived` is.
+        /// (`SessionQuery`), archived ones included when `includeArchived` is.
         /// What a search asks the host for, rather than filtering what it holds (#165).
         public var query: String?
         /// Only the records changed since this point (#4785), every one, archived ones too:

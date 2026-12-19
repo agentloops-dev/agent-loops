@@ -56,7 +56,7 @@ struct SessionSummaryPage: View {
                 // The goal and plan stay under the paragraph (gate 2): where it is going.
                 NowTopCard(agent: agent)
                 if let report = agent.report {
-                    LastTurnCard(report: report, labels: workLabels, turnCount: turnCount, openChat: openChat)
+                    LastTurnCard(report: report, turnCount: turnCount, openChat: openChat)
                         .chatColumn()
                 }
                 let asks = cards.filter(\.asks)
@@ -73,11 +73,6 @@ struct SessionSummaryPage: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.automatic)
-    }
-
-    /// The session's issue and pull request labels (`#<n>`, `P#<n>`) and its finished one.
-    private var workLabels: [SessionLabel] {
-        agent.labels.filter { $0.kind != .plain }
     }
 
     private var nowCard: NowCard {
@@ -159,11 +154,9 @@ private struct SummaryParagraph: View {
     }
 }
 
-/// The last turn: its outcome and the agent's sentence, the session's issue and pull
-/// request, and the way to the whole chat.
+/// The last turn's outcome and a button to open the chat.
 private struct LastTurnCard: View {
     let report: WorkReport
-    let labels: [SessionLabel]
     let turnCount: Int?
     let openChat: @MainActor () -> Void
 
@@ -189,11 +182,6 @@ private struct LastTurnCard: View {
             Text(SessionSummaryWords.outcome(report))
                 .appText(.supporting)
                 .fixedSize(horizontal: false, vertical: true)
-            if !labels.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(labels, id: \.normalizedValue) { LabelChip(label: $0) }
-                }
-            }
         }
         .summaryCard()
     }

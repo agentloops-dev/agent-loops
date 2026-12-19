@@ -4,14 +4,11 @@ import SwiftUI
 /// The New Session pills, followed by the runtime and draft controls.
 struct ChoiceChips: View {
     @Environment(RemoteModel.self) private var model
-    /// The session's labels, after ⋯ as tags (#2649).
-    let labels: [String]
     let charge: String
     let reach: String
     let pickCharge: () -> Void
     let pickReach: () -> Void
-    /// Opens More; true to open it at Labels.
-    let more: (_ atLabels: Bool) -> Void
+    let more: () -> Void
     @State private var confirmingBypass = false
 
     var body: some View {
@@ -35,14 +32,7 @@ struct ChoiceChips: View {
                 accountChip
             }
             sandboxChip
-            moreChip
-            ForEach(labels, id: \.self) { label in
-                Button { more(true) } label: {
-                    StartChip(title: label, chevron: false, plain: true)
-                }
-                .accessibilityLabel("Label, \(label)")
-                .accessibilityHint("Opens More at Labels")
-            }
+            if !model.isAutoStart { moreChip }
         }
         .menuStyle(.button)
         .buttonStyle(.plain) // design-token-ignore button-style: Each chip is a pill that StartChip draws (#8582), as the Mac's Queue is.
@@ -58,26 +48,25 @@ struct ChoiceChips: View {
     }
 
     /// How many of More's choices are set (#4556): the runtime's own options away from
-    /// their default, the labels, and Permission requests set for this
-    /// session.
-    static func moreCount(_ model: RemoteModel, labels: [String]) -> Int {
+    /// their default and Permission requests set for this session.
+    private static func moreCount(_ model: RemoteModel) -> Int {
         let own = model.isAutoStart ? 0 : model.startOptions.filter { option in
             guard let chosen = model.startChosen[option.id] else { return false }
             return chosen != option.currentValue
         }.count
         let requests = !model.isAutoStart && model.startClientPermission != nil ? 1 : 0
-        return own + labels.count + requests
+        return own + requests
     }
 
     private var moreChip: some View {
-        let count = Self.moreCount(model, labels: labels)
-        return Button { more(false) } label: {
+        let count = Self.moreCount(model)
+        return Button(action: more) {
             StartChip(title: nil, systemImage: "ellipsis", chevron: false, badge: count)
         }
         // Not "More": the page's own ⋯ in the navigation bar is called that.
         .accessibilityLabel("More choices")
         .accessibilityValue(count == 0 ? "" : "\(count) set")
-        .accessibilityHint(model.isAutoStart ? "Labels" : "The runtime's own options, Permission requests and Labels")
+        .accessibilityHint("The runtime's own options and Permission requests")
     }
 
     /// The named runtime for the mapping shown in each choice.
@@ -462,8 +451,6 @@ struct StartChip: View {
     var badge = 0
     /// Cut at the end past this width, as a worktree's name is.
     var maxTitleWidth: CGFloat?
-    /// A label's tag: grey, with no raised paper.
-    var plain = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -500,13 +487,12 @@ struct StartChip: View {
             }
         }
         .appText(.fine)
-        .foregroundStyle(plain ? AnyShapeStyle(Paper.secondary) : AnyShapeStyle(.primary))
+        .foregroundStyle(.primary)
         .padding(.horizontal, Paper.Space.m)
         // `size.pill.touch`, in a 44 hit area (#9233).
         .frame(minHeight: Paper.Size.pillTouch)
         .contentShape(Capsule())
-        .background { if plain { Capsule().fill(Paper.wash) } }
-        .modifier(RaisedUnlessPlain(plain: plain))
+        .paperPill()
         .overlay(alignment: .topTrailing) {
             if let color = dot.color {
                 Circle().fill(color)
@@ -517,13 +503,5 @@ struct StartChip: View {
         }
         .fixedSize(horizontal: maxTitleWidth == nil, vertical: true)
         .paperHitArea()
-    }
-}
-
-private struct RaisedUnlessPlain: ViewModifier {
-    let plain: Bool
-
-    func body(content: Content) -> some View {
-        if plain { content } else { content.paperPill() }
     }
 }

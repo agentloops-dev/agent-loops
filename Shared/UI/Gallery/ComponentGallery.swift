@@ -442,8 +442,6 @@ extension ComponentGallery {
             Text("Amsterdam 3").tag("ams3")
         }
         .frame(width: 260)
-        let person = SessionLabel(value: "payments", owner: .person, addedAt: galleryNow)
-        let agent = SessionLabel(value: "#8629", owner: .agent, addedAt: galleryNow)
         return [
             GalleryEntry("Switch", "on", height: 44) { Toggle("On hold", isOn: .constant(true)).switchStyle() },
             GalleryEntry("Switch", "off", height: 44) { Toggle("On hold", isOn: .constant(false)).switchStyle() },
@@ -460,7 +458,7 @@ extension ComponentGallery {
                 }
             },
             GalleryEntry("Chip", "normal", height: 36) {
-                HStack(spacing: Paper.Space.xs) { LabelChip(label: person); LabelChip(label: agent) }
+                PageChip(title: "Open", count: 3, warns: false, on: false, action: nothing)
             },
             GalleryEntry("Chip", "attention", height: 40) {
                 PageChip(title: "Failing", count: 3, warns: true, on: false, action: nothing)

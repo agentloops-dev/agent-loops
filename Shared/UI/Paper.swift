@@ -63,8 +63,7 @@ enum Paper {
     /// The words on the accent's fill (#8719): the primary button. White on the light
     /// cobalt, the ink on the dark one, so it is 4.5:1 or more in both.
     static let onAccent = Color(light: 0xFFFFFF, dark: 0x1A1918)
-    /// A label chip's hue by what the label names (`SessionLabel.Kind`, #2958): not the
-    /// state tints, so a label never reads as a session needing someone or failing.
+    /// Icon colours for issue and pull request refs.
     static let issue = Color(light: 0x0C6278, dark: 0x73CBE0)
     static let pull = Color(light: 0x6C3CAE, dark: 0xBEA3F2)
 

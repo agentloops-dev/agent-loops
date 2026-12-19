@@ -537,9 +537,9 @@ struct PromptBar: View {
         let ownLevel = shown.filter(\.isAboutPermission)
         let folder = FolderKey(host: agent.host, folder: agent.folderPath)
         let costCentre = model.costCentres?.chargeName(project: agent.project ?? model.autoMachineProject(folder),
-                                                     labels: agent.labels.map(\.value))
+                                                     labels: [])
         let title = agent.chargeAssignment?.target.ref
-            ?? SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref), labels: agent.labels.map(\.value),
+            ?? SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref), labels: [],
                                              prompt: "", costCentre: costCentre)
         return PromptPillRow {
             levelChoice(.model, own: ownModel)
@@ -644,12 +644,10 @@ private struct PromptHead: View {
     let agent: Agent
     /// The folder's branch, for an agent working there rather than in a worktree.
     @State private var folderBranch: String?
-    @Environment(\.horizontalSizeClass) private var sizeClass
     /// At compact width the labels are one line, and a tap opens them in a popover (#2173).
-    @State private var editingLabels = false
 
     var body: some View {
-        HStack(alignment: sizeClass == .compact ? .center : .top, spacing: 10) {
+        HStack(spacing: 10) {
             if let place {
                 Text(place)
                     .lineLimit(1)
@@ -660,11 +658,7 @@ private struct PromptHead: View {
                     .paperPill()
                     .accessibilityLabel("Worktree: \(place)")
             }
-            // The labels take the width the place leaves, not half of it: a Spacer beside
-            // them was as flexible as their wrapping row, so the two split it and the
-            // chips wrapped beside empty space (#670).
-            labels
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
             Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
                 .lineLimit(1)
                 .padding(.horizontal, Paper.Space.m)
@@ -678,57 +672,6 @@ private struct PromptHead: View {
         .task(id: "\(agent.id)-\(agent.cwd.path)") {
             folderBranch = agent.worktree == nil ? await model.folderPathBranch(of: agent) : nil
         }
-    }
-
-    /// On an iPhone, one line: the first label and +N, or Add label with none. A tap opens
-    /// the whole field in a popover, focused, so the head stays one line and the chat does
-    /// not move (#2173). The iPad has the room for the field (#1107).
-    @ViewBuilder private var labels: some View {
-        if sizeClass != .compact {
-            RemoteSessionLabels(agent: agent, compact: false)
-        } else {
-            Button { editingLabels = true } label: {
-                if agent.labels.isEmpty {
-                    Label("Add label", icon: "plus")
-                        .labelStyle(.titleAndIcon)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                } else {
-                    // The one line is the way to edit them: its chips do not filter, the
-                    // field it opens does (#3898).
-                    RemoteCompactLabelRow(labels: agent.labels)
-                        .environment(\.labelFilter, nil)
-                }
-            }
-            .paperRowButton()
-            .accessibilityLabel(agent.labels.isEmpty
-                ? "Add label"
-                : "Labels: \(agent.labels.map(\.value).joined(separator: ", "))")
-            .accessibilityHint("Edits the labels.")
-            .popover(isPresented: $editingLabels, arrowEdge: .bottom) {
-                labelEditor
-                    .presentationCompactAdaptation(.popover)
-            }
-        }
-    }
-
-    /// The whole field, as the iPad has it. Each change applies as it is made, so a tap
-    /// outside closes it as Done does.
-    private var labelEditor: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            LabelTagField(labels: agent.labels,
-                          suggestions: model.labelSuggestions(in: agent.folderPath),
-                          add: { values in Task { _ = await model.setLabels(on: agent.id, add: values) } },
-                          remove: { value in Task { _ = await model.setLabels(on: agent.id, remove: [value]) } },
-                          focusFirst: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Done") { editingLabels = false }
-                .appText(.fine)
-                .paperLink()
-                .foregroundStyle(Paper.accent)
-        }
-        .padding(Paper.Space.m)
-        .frame(width: 300)
     }
 
     /// Its worktree, or the folder's branch. None for an archived agent, whose

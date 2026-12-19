@@ -110,7 +110,7 @@
       "need": "Words or a value that the person types, or a search.",
       "states": ["normal", "focused", "disabled", "failure"],
       "tier": "core",
-      "apple": {"symbol": "LabelTagField", "file": "Shared/UI/LabelTagField.swift", "note": "A labelled SwiftUI `TextField`, `SecureField` or `TextEditor`: 26 high, the label always shown, checked on blur or on the primary. `.searchable` for a search field. Reuse `LabelTagField` for labels."},
+      "apple": {"symbol": "TextField", "note": "A labelled SwiftUI `TextField`, `SecureField` or `TextEditor`: 26 high, the label always shown, checked on blur or on the primary. `.searchable` for a search field."},
       "web": {"symbol": "class=\"field\"", "file": "Web/src/views/Cards.tsx", "note": "A labelled native `<input>` or `<textarea>` in a `<label class=\"field\">`; `base.css` draws it."}
     },
     {
@@ -206,7 +206,7 @@
       "need": "A short tag on a row: a label, a state or a count.",
       "states": ["normal", "attention"],
       "tier": "core",
-      "apple": {"symbol": "LabelChip", "file": "Shared/UI/LabelTagField.swift", "note": "`PageChip` (`UserScope/PageParts.swift`) for a filter chip with its count."},
+      "apple": {"symbol": "PageChip", "file": "Shared/UI/UserScope/PageParts.swift", "note": "A filter chip with its count."},
       "web": {"symbol": ".chip", "file": "Web/src/styles/columns.css", "note": "`<span class=\"chip\">`."}
     },
     {

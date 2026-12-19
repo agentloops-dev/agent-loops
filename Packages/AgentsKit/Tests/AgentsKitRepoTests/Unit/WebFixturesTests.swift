@@ -792,27 +792,12 @@ struct WebFixturesTests {
         }
         try pin("labels/query.json", queryCases) { input in
             let agent = try input["agent"]!.decode(Agent.self)
-            var query = SessionLabelQuery(input["query"]!.stringValue!)
+            var query = SessionQuery(input["query"]!.stringValue!)
             for id in input["onIssue"]?.arrayValue ?? [] {
                 query.onIssue[UUID(uuidString: id.stringValue!)!] = DaemonAPI.LineageNode(kind: "issue", ref: "github:o/r#9")
             }
-            return .object(["label": query.label.map(JSONValue.string) ?? .null,
-                            "issue": query.issue.map(JSONValue.int) ?? .null, "text": .string(query.text),
+            return .object(["issue": query.issue.map(JSONValue.int) ?? .null, "text": .string(query.text),
                             "matches": .bool(query.matches(agent))])
-        }
-
-        let toggles: [(String, String, String)] = [
-            ("empty", "", "bug"), ("words kept", "login", "bug"), ("again clears", "label:bug", "bug"),
-            ("again, other case", "label:BUG login", "bug"), ("another label", "label:ui login", "bug"),
-            ("spaces quoted", "", "web ui"), ("quoted again clears", "label:\"web ui\"", "web ui"),
-            ("empty label token", "label:", "bug"),
-        ]
-        try pin("labels/toggle.json", toggles.map { name, query, label in
-            Case(name: name, input: .object(["query": .string(query), "label": .string(label)]))
-        }) { input in
-            let query = input["query"]!.stringValue!, label = input["label"]!.stringValue!
-            let toggled = SessionLabelQuery.toggling(label, in: query)
-            return .object(["query": .string(toggled), "asks": .bool(SessionLabelQuery(toggled).asks(for: label))])
         }
 
         let kinds = ["#2958", "P#2955", "p#7", "ENG-4", " #12 ", "#", "#12a", "P#", "eng-4", "merged", "Archived",
@@ -1138,22 +1123,13 @@ struct WebFixturesTests {
 
     // MARK: undo/
 
-    /// Undo after Unarchive, Rename, the labels, Mute or Later (#4793): the toast's line and
+    /// Undo after Unarchive, Rename, Mute or Later (#4793): the toast's line and
     /// the menu's item.
     @Test func changeUndo() throws {
         let changes: [(String, String?, JSONValue, SessionUndo.Change)] = [
             ("unarchived", "Fix the parser", .object(["kind": .string("unarchived")]), .unarchived),
             ("renamed", "Fix the parser", .object(["kind": .string("renamed"), "to": .string("Parser")]), .renamed(to: "Parser")),
             ("renamed back", "Parser", .object(["kind": .string("renamed"), "to": .string(" ")]), .renamed(to: " ")),
-            ("one label added", "Fix the parser",
-             .object(["kind": .string("labels"), "add": .array([.string("ui")]), "remove": .array([])]),
-             .labels(add: ["ui"], remove: [])),
-            ("one label removed", nil,
-             .object(["kind": .string("labels"), "add": .array([]), "remove": .array([.string("ui")])]),
-             .labels(add: [], remove: ["ui"])),
-            ("labels changed", "Fix the parser",
-             .object(["kind": .string("labels"), "add": .array([.string("a")]), "remove": .array([.string("b")])]),
-             .labels(add: ["a"], remove: ["b"])),
             ("muted", "Fix the parser", .object(["kind": .string("muted"), "muted": .bool(true)]), .muted(true)),
             ("unmuted", "  ", .object(["kind": .string("muted"), "muted": .bool(false)]), .muted(false)),
             ("later", "Approve the push", .object(["kind": .string("later")]), .later),

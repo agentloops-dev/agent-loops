@@ -27,8 +27,6 @@ you, a spinning ring of dots while it works, a numbered list while it is queued,
 it waits, a pause mark when it is paused, and a tick when it is done. All but the hand
 are in the accent colour.
 
-Session labels appear beneath the title on Mac rows and phone cards; agent-owned labels use an outline, while person-owned labels have a filled background. The phone shows two labels on a card and a **+N** count for the rest. Labels remain on archived sessions.
-
 | Status | Group | What it means | What you can do |
 | --- | --- | --- | --- |
 | **Starting** | Working | The agent has been made and its first turn is about to begin. | **Stop**, **Archive**, **Branch**. |

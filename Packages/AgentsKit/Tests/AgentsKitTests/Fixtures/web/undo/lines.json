@@ -45,66 +45,6 @@
   },
   {
     "expected" : {
-      "line" : "Added the label “ui” to “Fix the parser”",
-      "menu" : "Undo Labels"
-    },
-    "input" : {
-      "case" : "one label added",
-      "change" : {
-        "add" : [
-          "ui"
-        ],
-        "kind" : "labels",
-        "remove" : [
-
-        ]
-      },
-      "title" : "Fix the parser"
-    },
-    "name" : "one label added"
-  },
-  {
-    "expected" : {
-      "line" : "Removed the label “ui” from “Untitled”",
-      "menu" : "Undo Labels"
-    },
-    "input" : {
-      "case" : "one label removed",
-      "change" : {
-        "add" : [
-
-        ],
-        "kind" : "labels",
-        "remove" : [
-          "ui"
-        ]
-      },
-      "title" : null
-    },
-    "name" : "one label removed"
-  },
-  {
-    "expected" : {
-      "line" : "Changed the labels of “Fix the parser”",
-      "menu" : "Undo Labels"
-    },
-    "input" : {
-      "case" : "labels changed",
-      "change" : {
-        "add" : [
-          "a"
-        ],
-        "kind" : "labels",
-        "remove" : [
-          "b"
-        ]
-      },
-      "title" : "Fix the parser"
-    },
-    "name" : "labels changed"
-  },
-  {
-    "expected" : {
       "line" : "Muted “Fix the parser”",
       "menu" : "Undo Mute"
     },

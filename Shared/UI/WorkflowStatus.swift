@@ -198,16 +198,6 @@ extension Workflow {
     /// What the pages say in place of the settings' notes while they are locked; the
     /// web page's words (#162).
     static let settingsLockedNote = "Its settings can be changed here once its file can be read."
-
-    /// What the page says under a workflow's labels (#142).
-    var labelsNote: String {
-        if settingsLocked { return Self.settingsLockedNote }
-        return settings.labels.isEmpty
-            ? "No labels: each run's agent starts with none."
-            : mode == .new
-                ? "Each run's new agent gets these labels."
-                : "Given to an agent this workflow starts; one it reuses keeps its own."
-    }
 }
 
 extension MCPTriggerStatus {

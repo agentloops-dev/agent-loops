@@ -432,7 +432,7 @@ extension AppModel {
     @discardableResult
     /// `voice`: started from voice mode (#2375), so the first reply is short and fit to be
     /// heard; `started` is told the new agent's id.
-    func startDraft(prompt: String, attachments: [Attachment] = [], labels: [String] = [],
+    func startDraft(prompt: String, attachments: [Attachment] = [],
                     worksOn: [SessionRefInput]? = nil, voice: Bool = false, started: (UUID) -> Void = { _ in }) async -> Bool {
         guard !isStarting, !draftAutoMachineBlocksStart, let runtimeID = draftRuntimeID, let cwd = draftCwd else { return false }
         // Read now: the person may go to another window while it starts (#5798).
@@ -457,7 +457,7 @@ extension AppModel {
                                              additionalDirectories: moved ? [] : draftFolders,
                                              mcpServers: draftServers,
                                              worktree: moved ? nil : draftWorktree,
-                                             sandbox: draftSandbox, labels: labels, persona: draftPersona,
+                                             sandbox: draftSandbox, persona: draftPersona,
                                              accountID: isAutoDraft || moved ? nil : draftAccountChoices?.sent(draftAccountID),
                                              voice: voice ? true : nil,
                                              levels: Levels(model: draftLevels.model, permission: draftLevels.permission,
