@@ -54,7 +54,7 @@ session (Rules).
 1. **`event` is not `push`** (a `workflow_dispatch` from a bisect): it is not a red
    `main`. End.
 2. **You work a spell already** (you have an open "Main broken" bug or a quarantine PR
-   from an earlier turn, or your session labels name one):
+   from an earlier turn, or your session's refs name one):
    - `attempt` is 1: it is part of the spell. Read the failure (step 2.1); when it is
      the same failure, comment on the bug with the run's link and end. Else it is a new
      break or flake in the same spell: do steps 2 to 5 for it.
@@ -137,7 +137,7 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
    lane (#4207) takes it. Name the failure in the title ("`<test>` times out waiting
    for <what>"). Give the job, the failure lines in a fence, the run link, the
    evidence that the test is flaky (step 2.5 and the 20 runs), and the probable cause.
-2. Label the session `#<bug>` with `set_session_labels`.
+2. Link the session to the bug with `set_session_refs` (its full forge ref).
 3. Move to a worktree of your own with `move_worktree` on a new branch
    `fix-main/quarantine-<bug>`. Run `git fetch origin` and `git rebase origin/main`.
 4. Quarantine the test, and only that test:
@@ -155,7 +155,7 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
    `mac: docs only, remote: docs only, web: docs only`. Call `conflict_risk_analysis`,
    push, and open the PR with `gh pr create`: the body says `Refs #<bug>` (not `Fixes`:
    the bug is for the fix), the failing run and step 2.5's reason. Turn on squash
-   auto-merge at once. Label the session `P#<quarantine pr>`.
+   auto-merge at once. Add the quarantine PR's ref with `set_session_refs`.
 7. **Hand off the root-cause work.** Add the quarantine PR link and the probable cause
    to the bug. Leave the bug open for the lead that owns it. The standing bug lane
    takes eligible bugs from its query in priority order. The lead starts the lane
@@ -176,7 +176,7 @@ Search for an open bug titled "Main broken:" (`gh issue list --state open --labe
   build error (the lines from the log, in a fence), and the batch. Write down the time of
   the first red run: step 6 counts from it.
 
-Label the session `#<bug>` with `set_session_labels`.
+Link the session to the bug with `set_session_refs` (its full forge ref).
 
 ### Bisect the batch
 
@@ -213,8 +213,8 @@ Comment on the bug with the first bad commit, its PR and the bisect's runs.
    remote: same, web: same` when the fix changes a client, else `mac: docs only, remote:
    docs only, web: docs only` (AGENTS.md, "Keeping the three clients in step").
 5. Call `conflict_risk_analysis`, push, open the PR with `Fixes #<bug>`, the bad commit's
-   PR, the failing run and the bisect, and turn on squash auto-merge. Label the session
-   `P#<fix pr>`.
+   PR, the failing run and the bisect, and turn on squash auto-merge. Add the fix PR's ref
+   with `set_session_refs`.
 6. **Reopen the bad PR's issue** when your fix does not keep what that PR meant to do
    (`gh issue reopen`, with a comment that gives your PR and the failure lines).
 7. Go to step 6.
@@ -251,7 +251,7 @@ bisect found <bad PR link>. Claude (this agent) tried <your PR link, or: no fix,
   below.
 - **Keep fixing forward:** say in the description what you will try next.
 - **Leave it to Alex:** comment on the bug that Alex has it, unassign nothing, and end
-  the spell as step 7.3 says (do not archive the session).
+  the spell as step 7.2 says (do not archive the session).
 
 Wait for the answer with the same `wait_for_event` as above, and do what Alex says. Never
 revert before Alex answers.
@@ -268,7 +268,7 @@ revert before Alex answers.
 4. Verify the failed jobs' tasks on this Mac when they can run here, under the "build"
    lease. Call `conflict_risk_analysis`; say in the PR body what it said.
 5. Push, open the PR with `Fixes #<bug>`, the reverted PR and the failing run, and turn
-   on squash auto-merge. Label the session `P#<revert pr>`.
+   on squash auto-merge. Add the revert PR's ref with `set_session_refs`.
 6. **Reopen the reverted PR's issue** (the issue its body `Fixes`) with `gh issue
    reopen`, and comment with the revert PR and the failure lines, so the next lane lands
    the change again with a fix. When the PR fixed no issue, comment on the PR itself.
@@ -282,8 +282,7 @@ When a `push` run on `main` is green after the break:
    (`gh issue close <bug> --reason completed`) when your PR's `Fixes` did not close it
    already. **A flake:** comment on the flaky test's bug with the green run's link, and
    leave it open for the fix.
-2. Label the session `merged` when your PR merged.
-3. Remove your worktree's build output (`build/`, `.build`, `Packages/*/.build`), and go
+2. Remove your worktree's build output (`build/`, `.build`, `Packages/*/.build`), and go
    back to the folder's checkout with `move_worktree` and `leave_worktree: remove` (it
    takes the worktree away, and its branch when it is merged). A standing session that
    stays in an old worktree would start the next spell on a stale branch and keep its

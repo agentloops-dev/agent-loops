@@ -48,7 +48,7 @@ close or approve a pull request.
      touch these or ask for them; give only their count and links;
    - those whose issue is `on hold`, or that Alex or their lane said to leave open;
    - stacked pull requests that wait for the one below.
-3. **Find each one's session.** Match `P#<n>`, then the issue's label `#<n>`, then the branch,
+3. **Find each one's session.** Match a session that works on the pull request, then on its issue, then the branch,
    in `list_sessions`. Read all the sessions that are not archived. Read the session with
    `read_session` before you act.
    - **Working, or it has a question open for Alex:** leave it.
@@ -59,7 +59,7 @@ close or approve a pull request.
      When the starter is archived, or the message is refused for another reason, say so
      in the report. Start no second session beside a live one.
    - **No session, or only an archived one:** start one with `start_session`, in a worktree on
-     the pull request's branch, with the labels `#<issue>`, `P#<n>` and `lane`. First check
+     the pull request's branch, with `works_on` the issue and the pull request (full forge refs) and the label `lane`. First check
      that no session of yours is running or queued for it. Its prompt: adopt
      `.agents/personas/software-engineer.md`; land only this pull request; the state that you
      read; fetch and check the branch against the remote, never force-push; merge
