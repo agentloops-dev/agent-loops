@@ -23,10 +23,16 @@ enum RemoteControl {
     /// moved that way (FR-038); nothing tells a device of a move now the bridge is gone.
     private static var movedFile: URL { folder.appendingPathComponent("control-client-moved") }
 
+    /// The pairing, kept in memory (#9818): read from the disk once, and changed by every
+    /// write and removal below, so nothing that asks for it reads the disk again.
+    static let pairingStore: MembershipStore = {
+        _ = retiredFileKey
+        return MembershipStore(file: membershipFile, backedUp: false)
+    }()
+
     /// This device's pairing with a control plane, if it has one.
     static var membership: ControlMembership? {
-        _ = retiredFileKey
-        guard let kept = ControlMembership.load(membershipFile), kept.client != nil, kept.url != nil else { return nil }
+        guard let kept = pairingStore.current, kept.client != nil, kept.url != nil else { return nil }
         return kept
     }
 
@@ -54,7 +60,7 @@ enum RemoteControl {
                                                              name: UIDevice.current.name, kind: kind, dial: dial)
         // Given up on before it answered (#84): not kept.
         try Task.checkCancellation()
-        try membership.save(membershipFile, backedUp: false)
+        try pairingStore.save(membership)
         return membership
     }
 
@@ -68,13 +74,14 @@ enum RemoteControl {
                                                       name: UIDevice.current.name, kind: kind, dial: dial, signIn: signIn,
                                                       waiting: waiting)
         try Task.checkCancellation()
-        try membership.save(membershipFile, backedUp: false)
+        try pairingStore.save(membership)
         return membership
     }
 
     /// An older build kept the key in `control-client-key`, which went into backups
     /// (#1031). It goes, once, with the pairing made under it, so the device asks for a
-    /// code again (v0.x, no migration); a moved device's pairing never used it.
+    /// code again (v0.x, no migration); a moved device's pairing never used it. Runs before
+    /// the store first reads the file.
     private static let retiredFileKey: Void = {
         let old = folder.appendingPathComponent("control-client-key")
         guard FileManager.default.fileExists(atPath: old.path) else { return }
@@ -89,14 +96,14 @@ enum RemoteControl {
     /// pins go with it (#3670), named by the control plane while it is known.
     static func forget() {
         LockPins(defaults: .standard, name: lockPinName).clearAll()
-        try? FileManager.default.removeItem(at: membershipFile)
+        pairingStore.remove()
         try? FileManager.default.removeItem(at: movedFile)
     }
 
     /// A newer list of the control plane's endpoints, given when it moved or changed its
     /// certificate (R16): kept, so the next launch dials there. One the disk refused is tried
     /// again at the next answer (#212).
-    static let keepNewer: EndpointBook.Keep = { newer in try newer.save(membershipFile, backedUp: false) }
+    static let keepNewer: EndpointBook.Keep = { newer in try pairingStore.save(newer) }
 
     /// The link the Remote's model is built on while paired with a control plane.
     static func link() -> (any DaemonLink)? {
