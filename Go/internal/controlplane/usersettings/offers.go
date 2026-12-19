@@ -60,7 +60,7 @@ type Offered struct {
 // Offer keeps an agent's secret as machine sealed it to the person's clients, allowed. A
 // copy for anything else (a machine, a client that is not the person's) is dropped, and one
 // with none left is refused.
-func (b *Book) Offer(ctx context.Context, user, machine, machineName string, o wire.AgentSecretOffer, allowed map[string]bool) (Offered, error) {
+func (b *Book) Offer(ctx context.Context, user, machine, machineName string, o wire.AgentSecretOffer, allowed map[string]bool) (Offered, error) { //nolint:gocritic // hugeParam: internal/controlplane passes it by value; scope of #9360 is this package
 	if err := checkUser(user); err != nil {
 		return Offered{}, err
 	}
@@ -99,7 +99,8 @@ func (b *Book) Offer(ctx context.Context, user, machine, machineName string, o w
 	}
 	key := offerKey(user, machine, name)
 	replaced := false
-	for _, r := range had {
+	for i := range had {
+		r := &had[i]
 		if offerKey(user, r.Machine, r.Name) == key {
 			replaced = true
 		}
@@ -163,9 +164,10 @@ func (b *Book) offerByID(ctx context.Context, user, id string) (offerRecord, err
 	if err != nil {
 		return offerRecord{}, err
 	}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Offer == id {
-			return r, nil
+			return *r, nil
 		}
 	}
 	return offerRecord{}, ErrNoOffer
@@ -191,7 +193,8 @@ func (b *Book) Offers(ctx context.Context, user, client string) ([]wire.SecretOf
 		have[n] = true
 	}
 	rows := []wire.SecretOffer{}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		row := wire.SecretOffer{Offer: wire.UUID(r.Offer), Name: wire.UserSecretName(r.Name), Machine: wire.MachineRef(r.Machine),
 			MachineName: r.MachineName, SavedAt: r.SavedAt}
 		if r.Agent != "" {
@@ -254,7 +257,8 @@ func (b *Book) DropMachineOffers(ctx context.Context, user, machine string) (int
 		return 0, err
 	}
 	n := 0
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Machine != machine {
 			continue
 		}
@@ -277,7 +281,8 @@ func (b *Book) WaitingOffers(ctx context.Context, user, machine string) ([]wire.
 		return nil, err
 	}
 	var out []wire.WaitingOffer
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if r.Machine == machine {
 			out = append(out, wire.WaitingOffer{Name: wire.UserSecretName(r.Name), Offer: wire.UUID(r.Offer)})
 		}

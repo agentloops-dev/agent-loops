@@ -86,7 +86,7 @@ func allowing(to ...recipient) map[string]bool {
 }
 
 // opens is what a machine does with its copy.
-func opens(t *testing.T, r recipient, user string, s wire.SealedUserSecret) (string, error) {
+func opens(t *testing.T, r recipient, user string, s *wire.SealedUserSecret) (string, error) {
 	t.Helper()
 	plain, err := controllink.Open(r.private, controllink.UserSecretPurpose, controllink.UserSecretAD(user, r.id, string(s.Name), s.Version), s.Sealed)
 	return string(plain), err
@@ -111,7 +111,7 @@ func TestASecretIsKeptAsEnvelopesNothingHereOpens(t *testing.T) {
 		t.Fatalf("%+v %v %v", got, waiting, err)
 	}
 	for _, secret := range got.Secrets {
-		opensOnlyFor(t, box, other, secret, secrets[string(secret.Name)])
+		opensOnlyFor(t, box, other, &secret, secrets[string(secret.Name)])
 	}
 	// SC-007: no file under the prefix holds a secret, nor its base64, nor any part of it.
 	holdsNoSecret(t, s, secrets)
@@ -128,7 +128,7 @@ func TestASecretIsKeptAsEnvelopesNothingHereOpens(t *testing.T) {
 		t.Fatalf("%+v %v %v", items, lacks, err)
 	}
 	for _, item := range items {
-		sealsForOther(t, b, item, mac, other, allowing(box, mac, other))
+		sealsForOther(t, b, &item, mac, other, allowing(box, mac, other))
 	}
 	if got, waiting, _ := b.Delivery(ctx, "sam", other.id); len(got.Secrets) != 2 || len(waiting) != 0 {
 		t.Fatalf("%+v %v", got, waiting)
@@ -140,7 +140,7 @@ func TestASecretIsKeptAsEnvelopesNothingHereOpens(t *testing.T) {
 }
 
 // opensOnlyFor says secret opens as want with mine's key, and not with other's.
-func opensOnlyFor(t *testing.T, mine, other recipient, secret wire.SealedUserSecret, want string) {
+func opensOnlyFor(t *testing.T, mine, other recipient, secret *wire.SealedUserSecret, want string) {
 	t.Helper()
 	if value, err := opens(t, mine, "sam", secret); err != nil || want != value {
 		t.Fatalf("%s came back as something else: %v", secret.Name, err)
@@ -167,10 +167,10 @@ func holdsNoSecret(t *testing.T, s store.Store, secrets map[string]string) {
 
 // sealsForOther is the person's client (mac) sealing item again for other: it is added
 // at the item's version, and not at another.
-func sealsForOther(t *testing.T, b *Book, item wire.SealingItem, mac, other recipient, allowed map[string]bool) {
+func sealsForOther(t *testing.T, b *Book, item *wire.SealingItem, mac, other recipient, allowed map[string]bool) {
 	t.Helper()
 	ctx := context.Background()
-	value, err := opens(t, mac, "sam", wire.SealedUserSecret{Name: wire.UserSecretName(item.ID), Version: item.Version, Sealed: item.Mine["value"]})
+	value, err := opens(t, mac, "sam", &wire.SealedUserSecret{Name: wire.UserSecretName(item.ID), Version: item.Version, Sealed: item.Mine["value"]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestAnEnvelopeMovedToAnotherPersonDoesNotOpen(t *testing.T) {
 	if err != nil || len(got.Secrets) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if _, err := opens(t, box, "kim", got.Secrets[0]); err == nil {
+	if _, err := opens(t, box, "kim", &got.Secrets[0]); err == nil {
 		t.Fatal("sam's secret opens as kim's")
 	}
 }
@@ -468,7 +468,7 @@ func TestAskBeforeUseIsCarriedAsTheClientSaidIt(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	s := got.Secrets[0]
-	if _, err := opens(t, box, "sam", s); err == nil {
+	if _, err := opens(t, box, "sam", &s); err == nil {
 		t.Fatal("a flagged copy opened without its flag")
 	}
 	if plain, err := controllink.Open(box.private, controllink.UserSecretPurpose, controllink.UserSecretADAsk("sam", box.id, "SHOP_PASSWORD", 1, true), s.Sealed); err != nil || string(plain) != "hunter2" {
