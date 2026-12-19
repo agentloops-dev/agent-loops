@@ -48,6 +48,8 @@ struct StatusSecretsRow: View {
     let state: UserScopeState
     /// A session's title by its id, or nil when this client does not know it.
     var agentTitle: (UUID) -> String? = { _ in nil }
+    /// Quiet rows (#9836, flag `dot-rows`; only the Mac sets it): the title only.
+    @Environment(\.paperRowIcons) private var titleOnly
 
     var body: some View {
         let newest: StatusSecretsWords.Line? = switch kind {
@@ -61,12 +63,12 @@ struct StatusSecretsRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(kind.title).foregroundStyle(.primary)
                     Spacer()
-                    if let at = newest?.at {
+                    if let at = newest?.at, !titleOnly {
                         Text(StatusSecretsWords.ago(at, now: context.date))
                             .foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
-                if let read {
+                if let read, !titleOnly {
                     Text(read).appText(.fine).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }

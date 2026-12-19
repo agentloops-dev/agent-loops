@@ -471,6 +471,8 @@ struct MachineRow: View {
     @State private var control: ControlSettingsModel?
     /// The machines pinned to the sidebar's group (#5286).
     @AppStorage(MachinePins.key, store: WindowDefaults.store) private var machinePins = ""
+    /// Quiet rows (#9836, flag `dot-rows`): the list sets it.
+    @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {
         let name = model.hosts.label(host)
@@ -487,15 +489,22 @@ struct MachineRow: View {
         // Offline is one line: `cloud-off` and "<name> offline", in tertiary (#8583).
         let offline = need == .offline
         let needsYou = MachinePageWords.rowNeedsYou(need: need, status: status.kind)
+        // Quiet rows (#9836, flag `dot-rows`): no machine icon; the dot at the right is the
+        // state (reverses #4113), and the rest is in the help tag.
+        let quietDot = dotRows ? RowDot.machine(dot, failed: status.kind == .failed,
+                                                needsYou: needsYou || model.diskWarns(host)) : nil
         PaperRow(name, place: MachinePageWords.rowPlace(os: row?.os, platform: row?.platform),
                  detail: line, availability: offline ? .offline(machine: name) : .available,
                  state: needsYou ? WaitingForYouLabel.words : nil, startsWithState: needsYou,
-                 trailingWords: offline ? nil : MachinePageWords.rowTrailing(model.work.sessionCounts(on: host))) {
+                 trailingWords: offline ? nil : MachinePageWords.rowTrailing(model.work.sessionCounts(on: host)),
+                 dot: quietDot) {
             // A laptop, a cloud or a rack, in its state's colour (#4113): the row has no dot.
             MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
                             icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
         } trailing: {
-            PaperRowTime(text: MachinePageWords.rowTrailing(model.work.sessionCounts(on: host)))
+            if quietDot == nil {
+                PaperRowTime(text: MachinePageWords.rowTrailing(model.work.sessionCounts(on: host)))
+            }
         } footer: {
             EmptyView()
         }

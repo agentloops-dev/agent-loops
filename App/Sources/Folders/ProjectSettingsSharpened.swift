@@ -70,6 +70,8 @@ struct ProjectSettingsSharpenedRail: View {
     let choose: (ProjectSettingsPane) -> Void
 
     @State private var pagesOpen = true
+    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     var body: some View {
         List(selection: Binding(get: { chosen }, set: { if let next = $0 { choose(next) } })) {
@@ -90,6 +92,7 @@ struct ProjectSettingsSharpenedRail: View {
         .listStyle(.sidebar)
         .background(SidebarHighlightOff())
         .environment(\.sidebarRowSize, .small)
+        .paperRowQuiet(dotRowsOn)
         .scrollContentBackground(.hidden)
         .padding(.top, Paper.Space.s)
         .frame(width: ProjectSettingsSheet.sharpenedRail)
@@ -104,7 +107,7 @@ struct ProjectSettingsSharpenedRail: View {
         return PaperRow(each.title, state: words) {
             PaperRowIcon(icon: symbol)
         } trailing: {
-            if waits {
+            if waits, !dotRowsOn {
                 Image(icon: "hand.raised")
                     .appText(.fine)
                     .foregroundStyle(StateTint.attention.color ?? Paper.ink)
