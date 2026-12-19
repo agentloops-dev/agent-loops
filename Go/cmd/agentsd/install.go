@@ -119,7 +119,7 @@ func installCommand(args []string) int {
 		},
 		Out: os.Stdout,
 	}
-	if err := hostsetup.Run(ctx, o, deps); err != nil {
+	if err := hostsetup.Run(ctx, &o, &deps); err != nil {
 		fmt.Fprintln(os.Stderr, "The machine is not set up:", err)
 		return 1
 	}

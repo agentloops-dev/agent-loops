@@ -116,7 +116,7 @@ func (d *Daemon) sweepGoneWorkflowStates(now time.Time) {
 	}
 	changed := false
 	kept := r.States[:0]
-	for _, st := range r.States {
+	for _, st := range r.States { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		there := d.workflowFiles[store.FolderPath(st.Folder)][st.WorkflowID] != nil
 		switch {
 		case there:

@@ -174,6 +174,8 @@ func settledAfterKill(a *wire.Agent) bool {
 	switch a.State {
 	case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived:
 		return true
+	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser, wire.AgentStateQueued:
+		// Nothing to do for these.
 	}
 	return false
 }
@@ -197,7 +199,7 @@ func checkAfterKill(t *testing.T, p killPoint, id wire.UUID) {
 	file := filepath.Join(p.dir, "agents", string(id), "transcript.jsonl")
 	wasLines, _ := transcriptLines(t, file)
 	d, _ := start(t, p.dir)
-	for wid, w := range was {
+	for wid, w := range was { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		checkAgentAfterKill(t, d, wid, w)
 	}
 	lines, bad := transcriptLines(t, file)

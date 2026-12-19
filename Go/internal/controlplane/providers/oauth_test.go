@@ -110,13 +110,13 @@ func TestAnOAuthDenyAndAMachineTooOld(t *testing.T) {
 
 func TestAnOAuthConnectionSaysWhenItIsDisconnected(t *testing.T) {
 	r := ProviderRecord{OAuth: &OAuthConnection{Account: "a@example.com"}}
-	if s := summaryOAuth(r, listed{}); s == nil || s.State != "connected" {
+	if s := summaryOAuth(&r, &listed{}); s == nil || s.State != "connected" {
 		t.Fatalf("%+v", s)
 	}
-	if s := summaryOAuth(r, listed{code: "disconnected"}); s.State != "disconnected" {
+	if s := summaryOAuth(&r, &listed{code: "disconnected"}); s.State != "disconnected" {
 		t.Fatalf("%+v", s)
 	}
-	if summaryOAuth(ProviderRecord{}, listed{}) != nil {
+	if summaryOAuth(&ProviderRecord{}, &listed{}) != nil {
 		t.Fatal("a pasted token is an OAuth connection")
 	}
 	// A pasted token replaces the connection's own secrets, but not the token's name.

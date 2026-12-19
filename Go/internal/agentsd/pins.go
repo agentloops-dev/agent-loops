@@ -253,7 +253,7 @@ func goodPinEntries(entries []pinEntry, room int) []pinEntry {
 
 // tree is the file as PinsFile.encode writes it.
 func (f pinsFile) data() ([]byte, error) {
-	var pins []any
+	pins := make([]any, 0, len(f.pins)+len(f.unread))
 	asTree := func(v any) any {
 		b, _ := json.Marshal(v)
 		return value(b)
@@ -272,9 +272,6 @@ func (f pinsFile) data() ([]byte, error) {
 	}
 	for _, r := range f.unread {
 		pins = append(pins, value(r))
-	}
-	if pins == nil {
-		pins = []any{}
 	}
 	tree := map[string]any{"pins": pins}
 	if len(f.sessions) > 0 {
@@ -403,7 +400,7 @@ func (d *Daemon) pinnerView(p pinner) wire.PinnerView {
 }
 
 func (d *Daemon) pinViews(folder string, f pinsFile) []wire.PinView {
-	out := []wire.PinView{}
+	out := make([]wire.PinView, 0, len(f.pins))
 	for _, e := range f.pins {
 		v := wire.PinView{Path: e.path, PinnedBy: d.pinnerView(e.pinnedBy), View: e.view}
 		if e.view != nil {
@@ -509,8 +506,8 @@ func (d *Daemon) pinsCallList(_ context.Context, _ *Client, r wire.ProjectScope)
 	ps := d.foldersOf(false, projectAsked(r.Project))
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].LastActivityAt > ps[j].LastActivityAt })
 	out := []wire.FolderPins{}
-	for _, s := range ps {
-		pp := d.folderPins(store.FolderPath(s.Folder.Folder))
+	for i := range ps {
+		pp := d.folderPins(store.FolderPath(ps[i].Folder.Folder))
 		if len(pp.Pins) > 0 || len(pp.Sessions) > 0 || len(pp.Workflows) > 0 || len(pp.Views) > 0 ||
 			len(pp.Reviews) > 0 {
 			out = append(out, pp)

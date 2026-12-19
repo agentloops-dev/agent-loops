@@ -39,13 +39,14 @@ type updateAnswer struct {
 const updateInterval = time.Hour
 
 // Check is the update state of each managed skill at place, by folder name.
-func (u Updates) Check(ctx context.Context, managed map[string]wire.ManagedSkill, place Place, now time.Time) map[string]wire.UpdateState {
+func (u *Updates) Check(ctx context.Context, managed map[string]wire.ManagedSkill, place Place, now time.Time) map[string]wire.UpdateState { //nolint:gocritic // hugeParam: exported, and agentsd passes values
 	out := map[string]wire.UpdateState{}
 	side := LoadSidecar(u.Sidecar)
 	moved := map[string]string{}
 	bySource := map[string][]wire.ManagedSkill{}
-	for _, m := range managed {
-		bySource[strings.ToLower(m.Source)] = append(bySource[strings.ToLower(m.Source)], m)
+	for name := range managed {
+		source := strings.ToLower(managed[name].Source)
+		bySource[source] = append(bySource[source], managed[name])
 	}
 	unknown := wire.UpdateState{Unknown: &struct{}{}}
 	for source, skills := range bySource {
@@ -55,13 +56,13 @@ func (u Updates) Check(ctx context.Context, managed map[string]wire.ManagedSkill
 		}
 		answer, ok := u.skillAnswer(ctx, source, owner, repo, skills, now)
 		if !ok {
-			for _, s := range skills {
-				out[s.Name] = unknown
+			for i := range skills {
+				out[skills[i].Name] = unknown
 			}
 			continue
 		}
-		for _, s := range skills {
-			out[s.Name] = skillUpdateState(s, answer, place, side, moved)
+		for i := range skills {
+			out[skills[i].Name] = skillUpdateState(&skills[i], answer, &place, side, moved)
 		}
 	}
 	// The file may have changed while the sources answered: only the records still there move on.
@@ -99,7 +100,7 @@ func (c *UpdateCache) remember(source string, answer updateAnswer) {
 // skillAnswer is source's answer for skills: the cached one if it is under an hour old,
 // else its HEAD now and, when a skill is not at that commit, each folder's tree SHA there.
 // It is false when the HEAD cannot be read.
-func (u Updates) skillAnswer(ctx context.Context, source, owner, repo string, skills []wire.ManagedSkill, now time.Time) (updateAnswer, bool) {
+func (u *Updates) skillAnswer(ctx context.Context, source, owner, repo string, skills []wire.ManagedSkill, now time.Time) (updateAnswer, bool) {
 	answer, had := u.Cache.cached(source)
 	if had && now.Sub(answer.at) <= updateInterval {
 		return answer, true
@@ -119,8 +120,8 @@ func (u Updates) skillAnswer(ctx context.Context, source, owner, repo string, sk
 
 // skillsMoved is whether a skill is not at commit.
 func skillsMoved(skills []wire.ManagedSkill, commit string) bool {
-	for _, s := range skills {
-		if s.Commit == nil || *s.Commit != commit {
+	for i := range skills {
+		if c := skills[i].Commit; c == nil || *c != commit {
 			return true
 		}
 	}
@@ -128,7 +129,7 @@ func skillsMoved(skills []wire.ManagedSkill, commit string) bool {
 }
 
 // treeFolders is each folder's tree SHA at commit, by path; empty when the tree cannot be read.
-func (u Updates) treeFolders(ctx context.Context, owner, repo, commit string) map[string]string {
+func (u *Updates) treeFolders(ctx context.Context, owner, repo, commit string) map[string]string {
 	folders := map[string]string{}
 	tree, err := u.GitHub.Tree(ctx, owner, repo, commit)
 	if err != nil {
@@ -144,7 +145,7 @@ func (u Updates) treeFolders(ctx context.Context, owner, repo, commit string) ma
 
 // skillUpdateState is s's update state against answer. A skill whose folder has the same
 // tree SHA at the new HEAD is current, and moved has that commit for its sidecar record.
-func skillUpdateState(s wire.ManagedSkill, answer updateAnswer, place Place, side Sidecar, moved map[string]string) wire.UpdateState {
+func skillUpdateState(s *wire.ManagedSkill, answer updateAnswer, place *Place, side Sidecar, moved map[string]string) wire.UpdateState {
 	key := SidecarKey(place.Destination, s.Name)
 	if s.Commit != nil && *s.Commit == answer.head {
 		return wire.UpdateState{Current: &struct{}{}}

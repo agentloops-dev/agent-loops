@@ -177,14 +177,15 @@ func (d *Daemon) fireWorkflows(e wire.Event) {
 		}
 	}
 	d.workflowMu.Unlock()
-	for _, end := range ends {
-		d.endBroadcastsForEvent(end)
+	for i := range ends {
+		end := &ends[i]
+		d.endBroadcastsForEvent(*end)
 	}
-	for _, f := range fires {
+	for _, f := range fires { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		f := f
 		d.goAfterTurn("workflow fire", func() { d.fire(f) })
 	}
-	for _, f := range sends {
+	for _, f := range sends { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		f := f
 		d.goJob("workflow event sent", func() { d.sendOthers(f) })
 	}
@@ -1232,7 +1233,7 @@ func scheduleDueOf(folder, id string, w wire.Workflow, since, at time.Time, win 
 // waits whose time came, the held fires and queues, the missed and due schedules, and
 // the schedules sent to the control plane.
 func (d *Daemon) workflowTickAct(due workflowTickDue, alarms []onceFire, at time.Time) {
-	for _, of := range alarms {
+	for _, of := range alarms { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		of := of
 		d.goJob("workflow alarm", func() { d.runAlarm(of) })
 	}
@@ -1247,18 +1248,19 @@ func (d *Daemon) workflowTickAct(due workflowTickDue, alarms []onceFire, at time
 			d.releaseQueued(folder, id)
 		}
 	}
-	for _, fr := range due.missed {
+	for i := range due.missed {
+		fr := &due.missed[i]
 		d.workflowMu.Lock()
 		name := d.fileLocked(fr.folder, fr.id).wf.Name
 		d.workflowMu.Unlock()
-		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
+		d.recordOutcome(*fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{MissedWhileClosed: &struct{}{}}, At: now()}}, nil)
 	}
-	for _, fr := range due.fires {
+	for _, fr := range due.fires { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		fr := fr
 		d.goJob("workflow schedule", func() { d.fire(fr) })
 	}
-	for _, fr := range due.sends {
+	for _, fr := range due.sends { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		fr := fr
 		d.goJob("workflow schedule sent", func() { d.sendOthers(fr) })
 	}

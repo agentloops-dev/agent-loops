@@ -75,7 +75,7 @@ func flaggedNames(text string, flagged func(string) bool, into *[]string) {
 // route on this endpoint.
 func (d *Daemon) secretProxySwapped(entries []sessionEntry, port int, token string, agent wire.UUID) []sessionEntry {
 	out := make([]sessionEntry, 0, len(entries))
-	for _, e := range entries {
+	for _, e := range entries { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if len(e.flagged) == 0 || e.server.Http == nil {
 			out = append(out, e)
 			continue

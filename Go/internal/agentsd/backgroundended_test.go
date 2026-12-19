@@ -33,9 +33,10 @@ func backgroundEvents(d *Daemon, id wire.UUID) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == backgroundEndedEvent && e.Details["agent"] == string(id) {
-			out = append(out, copyEvent(e))
+			out = append(out, copyEvent(*e))
 		}
 	}
 	return out

@@ -106,6 +106,8 @@ func (d *Daemon) meetingSetState(id wire.UUID, state wire.MeetingState) (wire.Me
 		if m.LastSeq > m.SentThroughSeq {
 			m = d.sendMeetingWords(m, m.LastSeq, false)
 		}
+	case wire.MeetingStateListening:
+		// Nothing to do for these.
 	}
 	return m, nil
 }

@@ -50,7 +50,7 @@ const SettingsMostBytes = 64 << 10
 
 // settingsFit refuses a change that grows what a person sets, the folders to look in and the
 // places the control plane answers, past SettingsMostBytes.
-func settingsFit(before, after Settings) error {
+func settingsFit(before, after *Settings) error {
 	size, err := settingsSize(after)
 	if err != nil || size <= SettingsMostBytes {
 		return err
@@ -66,16 +66,16 @@ func settingsFit(before, after Settings) error {
 	return TooLarge("The control plane's settings", size, SettingsMostBytes)
 }
 
-func settingsSize(s Settings) (int, error) {
+func settingsSize(s *Settings) (int, error) {
 	data, err := Encode(s)
 	return len(data), err
 }
 
-func personSet(s Settings) (int, error) {
+func personSet(s *Settings) (int, error) {
 	set := Settings{FolderDetection: s.FolderDetection}
 	// One place is the control plane's own.
 	if len(s.Endpoints) > 1 {
 		set.Endpoints = s.Endpoints
 	}
-	return settingsSize(set)
+	return settingsSize(&set)
 }

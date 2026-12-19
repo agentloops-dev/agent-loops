@@ -575,10 +575,11 @@ func (d *Daemon) listResources(agent wire.UUID, _ map[string]json.RawMessage) (s
 	}
 	states := d.leaseSnapshot().Resources
 	var declared []string
-	for _, s := range states {
+	for i := range states {
+		s := &states[i]
 		if s.Declared != nil {
 			declared = append(declared, "- "+string(s.Name)+" ("+placesWords(s.Declared.Holders)+"): "+s.Declared.Description+
-				" — "+d.stateWords(s, agent))
+				" — "+d.stateWords(*s, agent))
 		}
 	}
 	if len(declared) > 0 {
@@ -586,13 +587,14 @@ func (d *Daemon) listResources(agent wire.UUID, _ map[string]json.RawMessage) (s
 			declared...), "")
 	}
 	lines = append(lines, "On this Mac:")
-	for _, s := range states {
+	for i := range states {
+		s := &states[i]
 		if s.Declared != nil {
 			continue
 		}
 		label := string(s.Name) + " — " + s.DisplayName
 		if s.Name == capacityResource {
-			lines = append(lines, "- "+label+": "+d.capacityStateWords(s, agent))
+			lines = append(lines, "- "+label+": "+d.capacityStateWords(*s, agent))
 			continue
 		}
 		if s.Kind == "named" {
@@ -602,7 +604,7 @@ func (d *Daemon) listResources(agent wire.UUID, _ map[string]json.RawMessage) (s
 		if s.IsGone {
 			gone = " (gone from this Mac)"
 		}
-		lines = append(lines, "- "+label+gone+": "+d.stateWords(s, agent))
+		lines = append(lines, "- "+label+gone+": "+d.stateWords(*s, agent))
 	}
 	d.leaseMu.Unlock()
 	d.settle(loaded)

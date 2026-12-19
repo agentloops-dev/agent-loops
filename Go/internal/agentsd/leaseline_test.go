@@ -58,7 +58,7 @@ func TestTheLineIsInByOrder(t *testing.T) {
 		joinLine(e, w("none-2", 4, nil), same),
 		joinLine(e, w("by-5-later", 5, when(5)), same),
 	}
-	var got []string
+	got := make([]string, 0, len(e.Line))
 	for _, l := range e.Line {
 		got = append(got, string(l.AgentID))
 	}

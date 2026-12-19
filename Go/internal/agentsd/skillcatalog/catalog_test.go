@@ -1,6 +1,7 @@
 package skillcatalog
 
 import (
+	"bytes"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -85,7 +86,7 @@ func TestThePersonalLockComesOutAsTheCLIWritesIt(t *testing.T) {
 	}
 	want, _ := os.ReadFile(filepath.Join(fixtures, "locks", "personal-after.json"))
 	got, _ := os.ReadFile(path)
-	if string(got) != string(want) {
+	if !bytes.Equal(got, want) {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 	if e, _ := lock.Entry("find-skills"); e.InstalledAt != "2026-09-17T14:59:25.092Z" || e.UpdatedAt != "2026-09-26T15:10:00.000Z" {
@@ -103,7 +104,7 @@ func TestTheFolderLockComesOutAsTheCLIWritesIt(t *testing.T) {
 	lock.Upsert("nested", "fixture-owner/fixture-skills", "skills/nested/SKILL.md", "43d79cc2b2a7065d4f3f4cc5ae35447d31c5b22469dcee4c35395c2c09d0ac0e", lockNow)
 	must(t, lock.Write())
 	want, _ := os.ReadFile(filepath.Join(fixtures, "locks", "folder-after.json"))
-	if got, _ := os.ReadFile(path); string(got) != string(want) {
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, want) {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
@@ -153,7 +154,7 @@ func TestTheFolderLockKeepsPersonasApartFromSkills(t *testing.T) {
 	lock, _ := LoadLock(FolderScope, path)
 	skills := lock.Names()
 	sort.Strings(skills)
-	lock.UpsertPersona("reviewer", PersonaEntry{Source: "o/r", Path: "personas/reviewer.md", Commit: "c", BlobSHA: "b"}, lockNow)
+	lock.UpsertPersona("reviewer", &PersonaEntry{Source: "o/r", Path: "personas/reviewer.md", Commit: "c", BlobSHA: "b"}, lockNow)
 	must(t, lock.Write())
 	again, err := LoadLock(FolderScope, path)
 	if err != nil {

@@ -1720,7 +1720,7 @@ func markValues(raw wire.JSONValue, refuse func(string) *wire.PolicySetBy) wire.
 
 // markEveryAgent draws the marks on each agent's options again, for a new policy.
 func (d *Daemon) markEveryAgent() {
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if a.State == wire.AgentStateArchived || len(a.AdvertisedOptions) == 0 {
 			continue
 		}

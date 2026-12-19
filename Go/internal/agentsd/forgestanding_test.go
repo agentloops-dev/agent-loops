@@ -82,7 +82,7 @@ func TestStandingMatchesAndOrder(t *testing.T) {
 	items := []wire.ForgeItem{item("30", "", "bug"), item("12", "", "priority:low"), item("40", "", "priority:high"),
 		item("25", "", "priority:medium"), item("9", "", "bug"), item("31", "", "Priority:High")}
 	nextOrder(items)
-	got := []string{}
+	got := make([]string, 0, len(items))
 	for _, i := range items {
 		got = append(got, strings.TrimPrefix(i.Node.Ref, "github:issue:alexec/agents#"))
 	}
@@ -110,7 +110,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3659"}
 	var plan wire.ForgePlan
 	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
-	got := []string{}
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
 		if ch.Step != 1 || ch.BlockedBy == nil {
@@ -120,7 +120,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	// #4200: each child's blockers come from one read; an open one is said even when it is in the
 	// plan, which has one step.
 	blockers := func(n int) string {
-		var b []string
+		b := make([]string, 0, len(plan.Children[n].BlockedBy)+1+len(plan.Children[n].BlockedOutside))
 		for _, r := range plan.Children[n].BlockedBy {
 			b = append(b, r.Ref)
 		}
@@ -166,14 +166,14 @@ func TestStandingBlockersOnEveryForge(t *testing.T) {
 	t.Parallel()
 
 	children := func(refs ...string) []planChild {
-		var out []planChild
+		out := make([]planChild, 0, len(refs))
 		for _, r := range refs {
 			out = append(out, planChild{item: wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: r}}})
 		}
 		return out
 	}
 	said := func(cs []planChild) string {
-		var out []string
+		out := make([]string, 0, len(cs))
 		for _, c := range cs {
 			var b []string
 			for _, r := range c.blockedBy {
@@ -240,7 +240,7 @@ func TestForgePlanOfAStandingEpicWithNoParent(t *testing.T) {
 	gh.labeled = map[string][]githubmcp.Item{"enhancement": {planIssue(10, "open", "enhancement"), child, planIssue(14, "open", "enhancement")}}
 	var plan wire.ForgePlan
 	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#4208"}}), &plan)
-	got := []string{}
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
 	}
@@ -255,14 +255,14 @@ func TestStandingParentlessOnGitLabAndForgejo(t *testing.T) {
 	t.Parallel()
 
 	items := func(refs ...string) []wire.ForgeItem {
-		var out []wire.ForgeItem
+		out := make([]wire.ForgeItem, 0, len(refs))
 		for _, r := range refs {
 			out = append(out, wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: r}})
 		}
 		return out
 	}
 	refs := func(is []wire.ForgeItem) string {
-		var out []string
+		out := make([]string, 0, len(is))
 		for _, i := range is {
 			out = append(out, i.Node.Ref)
 		}

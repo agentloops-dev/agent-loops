@@ -466,7 +466,8 @@ func readBusLog(t *testing.T, s *Service, person string, limit int64) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, e := range page.Events {
+		for i := range page.Events {
+			e := &page.Events[i]
 			got = append(got, e.ID)
 		}
 		if !page.HasMore {
@@ -487,7 +488,7 @@ func checkBusSweepByDay(t *testing.T, st store.Store, bus string) {
 		t.Fatalf("swept %d, %v", n, err)
 	}
 	keys, _ := st.List(ctx, prefix)
-	var left []string
+	left := make([]string, 0, len(keys))
 	for _, k := range keys {
 		left = append(left, strings.TrimPrefix(k.Key, prefix)[:8])
 	}

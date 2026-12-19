@@ -25,7 +25,8 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 	st := d.lineage()
 	byRepo := map[forgeRepo][]nextLane{}
 	membership := map[wire.LineageNode]nextLane{}
-	for _, item := range items {
+	for j := range items {
+		item := &items[j]
 		repo, _, ok := nodeOfRepo(item.Node)
 		if !ok || repo.forge != "github" {
 			continue
@@ -33,15 +34,16 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 		lanes, loaded := byRepo[repo]
 		if !loaded {
 			_, docs := d.issuePlanningDocs(repo, st)
-			for _, doc := range docs {
-				if filter, err := d.laneFilters.filter(doc); err == nil {
+			for i := range docs {
+				doc := &docs[i]
+				if filter, err := d.laneFilters.filter(*doc); err == nil {
 					lanes = append(lanes, nextLane{doc.Ref, doc.Title, filter})
 				}
 			}
 			slices.SortFunc(lanes, func(a, b nextLane) int { return cmp.Compare(a.ref, b.ref) })
 			byRepo[repo] = lanes
 		}
-		if lane := nextLaneOf(st, item, repo, lanes); lane.ref != "" {
+		if lane := nextLaneOf(st, *item, repo, lanes); lane.ref != "" {
 			membership[item.Node] = lane
 		}
 	}
@@ -61,9 +63,10 @@ func nextLaneSlots(items []wire.ForgeItem, membership map[wire.LineageNode]nextL
 		held bool
 	}
 	slots := map[laneSlots][]int{}
-	for i, item := range items {
+	for i := range items {
+		item := &items[i]
 		if lane, ok := membership[item.Node]; ok && !lane.filter.forgeNext {
-			key := laneSlots{lane.ref, onHold(item)}
+			key := laneSlots{lane.ref, onHold(*item)}
 			slots[key] = append(slots[key], i)
 		}
 	}

@@ -36,7 +36,7 @@ func TestTheProcessTreeIsTheDaemonsInOrder(t *testing.T) {
 		pid, depth int
 		agent      wire.UUID
 	}
-	var got []row
+	got := make([]row, 0, len(nodes))
 	for _, n := range nodes {
 		r := row{pid: int(n.pid), depth: n.depth}
 		if n.agent != nil {

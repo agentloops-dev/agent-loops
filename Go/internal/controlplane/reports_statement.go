@@ -115,9 +115,10 @@ func statementCentre(id *string, scope *wire.ReportScope, centres wire.CostCentr
 // holderStatementRows is the rows less Unassigned, which a holder never sees (#5520).
 func holderStatementRows(rows []wire.ReportRow) []wire.ReportRow {
 	out := make([]wire.ReportRow, 0, len(rows))
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if r.Charge == nil || r.Charge.Method != wire.ChargeMethodUnassigned {
-			out = append(out, r)
+			out = append(out, *r)
 		}
 	}
 	return out

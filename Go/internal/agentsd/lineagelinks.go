@@ -955,7 +955,9 @@ func (d *Daemon) endsWithPR(link wire.LineageLink, pr wire.LineageNode, closed b
 // prBranchSessions gives the sessions, not helpers, whose worktree is on branch.
 func (d *Daemon) prBranchSessions(branch string) []wire.UUID {
 	var sessions []wire.UUID
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.Worktree != nil && a.Worktree.Branch != nil && *a.Worktree.Branch == branch && a.Purpose == nil {
 			sessions = append(sessions, a.ID)
 		}

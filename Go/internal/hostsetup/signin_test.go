@@ -43,16 +43,16 @@ func TestEarlierRetryTakesInstallerLockFromSignIn(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	must(t, Continue(ctx, o, d, l.Root, signIn))
+	must(t, Continue(ctx, &o, &d, l.Root, signIn))
 	if r := lastOf(reports(t, l), signIn); !retryAsked || r == nil || r.State != wire.MachineSetupStateNeedsYou {
 		t.Fatalf("sign-in did not yield while it waited: %+v", r)
 	}
 
-	must(t, RetryStep(ctx, o, d, l.Root, runtimes))
+	must(t, RetryStep(ctx, &o, &d, l.Root, runtimes))
 	if r := lastOf(reports(t, l), runtimes); r == nil || r.State != wire.MachineSetupStateDone {
 		t.Fatalf("the runtimes retry did not take the lock and finish: %+v", r)
 	}
-	must(t, RetryStep(ctx, o, d, l.Root, signIn))
+	must(t, RetryStep(ctx, &o, &d, l.Root, signIn))
 	if r := lastOf(reports(t, l), signIn); !secondWait || r == nil || r.State != wire.MachineSetupStateDone {
 		t.Fatalf("the new sign-in did not wait and finish: %+v", r)
 	}
@@ -83,7 +83,7 @@ func TestSignInWaitsForAvailableAllowance(t *testing.T) {
 			},
 		})
 	}}
-	must(t, SignIn(signInContext(t), o, d, rep, func(string, ...any) {}))
+	must(t, SignIn(signInContext(t), &o, &d, rep, func(string, ...any) {}))
 	last := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn)
 	if !sawOut || last == nil || last.State != wire.MachineSetupStateDone || last.Detail == nil || *last.Detail != "Claude signed in" {
 		t.Fatalf("waiting = %t, final sign-in report = %+v", sawOut, last)
@@ -101,7 +101,7 @@ func TestOpenCodeSetupChecksAvailabilityWithoutSignIn(t *testing.T) {
 			Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{}},
 		}})
 	}}
-	must(t, SignIn(signInContext(t), o, d, rep, func(string, ...any) {}))
+	must(t, SignIn(signInContext(t), &o, &d, rep, func(string, ...any) {}))
 	if last := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn); last == nil || last.State != wire.MachineSetupStateDone {
 		t.Fatalf("expected OpenCode to be ready: %+v", last)
 	}

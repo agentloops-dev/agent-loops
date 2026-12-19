@@ -60,7 +60,9 @@ func near(t *testing.T, got, want time.Time) {
 }
 
 func backHow(d *Daemon, runtime string) string {
-	for _, e := range logged(d) {
+	list := logged(d)
+	for i := range list {
+		e := &list[i]
 		if e.Name == "cost.allowance_back" && e.Details["runtime"] == runtime {
 			return e.Details["how"]
 		}

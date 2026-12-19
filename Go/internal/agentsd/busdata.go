@@ -63,7 +63,8 @@ func sealBusData(signer *ecdsa.PrivateKey, person, id string, data []byte, to []
 	plain := make([]byte, 0, busDataKeyBytes+busDataSigBytes+len(data))
 	plain = append(append(append(plain, machinelock.PublicKey(signer)...), sig...), data...)
 	var out []wire.BusSealedData
-	for _, m := range to {
+	for i := range to {
+		m := &to[i]
 		if m.ID == "" || len(m.SealingKey) == 0 {
 			continue
 		}
@@ -121,9 +122,11 @@ func (d *Daemon) busDataTo() (person string, signer *ecdsa.PrivateKey, to []mach
 	if err != nil {
 		return "", nil, nil
 	}
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID != "" && m.ID != me {
-			to = append(to, m)
+			to = append(to, *m)
 		}
 	}
 	return state.Person, signer, to

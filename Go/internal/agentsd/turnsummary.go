@@ -231,7 +231,8 @@ func totalUsage(entries []wire.TranscriptEntry) *wire.TurnUsage {
 		}
 		return &n
 	}
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		u := e.Kind.UsageRecorded
 		if u == nil {
 			continue
@@ -546,7 +547,8 @@ func (b *displayBuilder) closeRun() {
 		return
 	}
 	// Only lines after a run are ever taken back off drawn, so its place holds.
-	for _, c := range b.run {
+	for i := range b.run {
+		c := &b.run[i]
 		if c.ToolCallID != nil {
 			b.closedRunAt[*c.ToolCallID] = len(b.drawn)
 		}

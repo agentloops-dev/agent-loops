@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -57,7 +58,7 @@ func (f *fakeForgeForgejo) ItemPage(_ context.Context, repo string, number int, 
 		return forgejomcp.ItemDetail{}, &forgejomcp.ForgejoError{Kind: forgejomcp.NotFound, Message: "not found on Forgejo"}
 	}
 	d := forgejomcp.ItemDetail{Item: forgejomcp.Item{Repo: repo, Number: number, PR: pr, State: "open", Title: "Export",
-		URL: "http://localhost:3753/" + repo + "/issues/" + fmt.Sprint(number), UpdatedAt: "2026-11-07T10:00:00Z"},
+		URL: "http://localhost:3753/" + repo + "/issues/" + strconv.Itoa(number), UpdatedAt: "2026-11-07T10:00:00Z"},
 		Body: "The body.", Thread: []forgejomcp.Comment{{Author: "renovate-bot", Body: "Hi", At: "2026-11-07T09:00:00Z", Bot: true}}, Before: "1"}
 	if pr {
 		d.Checks, d.Review, d.Mergeable = "failing", "approved", "mergeable"
@@ -345,7 +346,7 @@ func TestForgePlanReadsAForgejoEpic(t *testing.T) {
 		plan.Item.Progress.Done != 1 || plan.Item.Progress.Total != 3 || deref(plan.Item.Folder) == "" {
 		t.Fatalf("epic: %+v", plan.Item)
 	}
-	var got []string
+	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, fmt.Sprintf("%s step=%d level=%s parent=%v outside=%v", ch.Item.Node.Ref, ch.Step, deref(ch.Item.Level),
 			ch.Item.Parent != nil && *ch.Item.Parent == epic, ch.BlockedOutside))

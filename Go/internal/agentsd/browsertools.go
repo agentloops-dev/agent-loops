@@ -635,7 +635,7 @@ func (d *Daemon) endBrowserDrive(agent wire.UUID) {
 // stopBrowserDrives ends every @playwright/mcp this host started (Daemon.Shutdown).
 func (d *Daemon) stopBrowserDrives() {
 	d.browserMu.Lock()
-	var agents []wire.UUID
+	agents := make([]wire.UUID, 0, len(d.browserDrives))
 	for a := range d.browserDrives {
 		agents = append(agents, a)
 	}

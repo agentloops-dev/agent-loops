@@ -48,8 +48,8 @@ func takenDown(id wire.UUID) func(string, json.RawMessage) bool {
 func kinds(d *Daemon, id wire.UUID) []string {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []string
-	for _, e := range entries {
-		b, _ := json.Marshal(e.Kind)
+	for i := range entries {
+		b, _ := json.Marshal(entries[i].Kind)
 		var k map[string]json.RawMessage
 		if err := json.Unmarshal(b, &k); err != nil {
 			out = append(out, err.Error())
@@ -63,8 +63,8 @@ func kinds(d *Daemon, id wire.UUID) []string {
 
 func entryOf[T any](d *Daemon, id wire.UUID, pick func(wire.TranscriptEntryKind) *T) *T {
 	entries, _, _ := d.Store.Transcript(id, 0)
-	for _, e := range entries {
-		if v := pick(e.Kind); v != nil {
+	for i := range entries {
+		if v := pick(entries[i].Kind); v != nil {
 			return v
 		}
 	}
@@ -289,7 +289,7 @@ func TestAFormIsReadAsSwiftReadsIt(t *testing.T) {
 		t.Fatalf("%v %+v", ok, req)
 	}
 	s := req.Mode.Form.Value
-	var names []string
+	names := make([]string, 0, len(s.Properties))
 	for _, p := range s.Properties {
 		names = append(names, p.Name)
 	}

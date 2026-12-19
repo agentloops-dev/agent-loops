@@ -38,7 +38,8 @@ func (d *Daemon) lineageForecast(ctx context.Context, r wire.LineageForecastRequ
 			return wire.LineageForecast{}, err
 		}
 		isEpic = len(plan.Children) > 0 || lineage.LevelOf(forgeLabelNames(plan.Item.Labels)) == "epic"
-		for _, c := range plan.Children {
+		for i := range plan.Children {
+			c := &plan.Children[i]
 			children = append(children, lineage.EpicChild{Node: c.Item.Node, Labels: forgeLabelNames(c.Item.Labels), Step: c.Step,
 				Open: c.Item.State != "closed" && c.Item.State != "merged"})
 		}
@@ -178,7 +179,7 @@ func (d *Daemon) allowanceBurn(now time.Time, pace func(key string) float64) []w
 	d.allowMu.Lock()
 	defer d.allowMu.Unlock()
 	out := []wire.LineageForecastBurn{}
-	for key, s := range d.allowancesLocked() {
+	for key, s := range d.allowancesLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b, ok := burnOf(key, s, now, pace(key)); ok {
 			out = append(out, b)
 		}

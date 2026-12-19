@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	goruntime "runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -81,9 +82,9 @@ func TestPageEditsAreToldOnceAndBounded(t *testing.T) {
 	if note := p.take(agent); note != "" {
 		t.Fatal(note)
 	}
-	var old, doc []string
+	old, doc := make([]string, 0, 21), make([]string, 0, 21)
 	for i := range 21 {
-		old = append(old, fmt.Sprint(i))
+		old = append(old, strconv.Itoa(i))
 		doc = append(doc, fmt.Sprintf("Line %d.", i))
 	}
 	p.remember(agent, "/p/n.md", strings.Join(old, "\n\n"), strings.Join(doc, "\n\n"))

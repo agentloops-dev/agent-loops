@@ -52,7 +52,8 @@ func (d *Daemon) planningTexts(project, kind string, st lineage.Store, docs []li
 		}
 	}()
 	out := map[string]planningDocText{}
-	for _, doc := range docs {
+	for i := range docs {
+		doc := &docs[i]
 		if doc.Path == "" {
 			continue
 		}

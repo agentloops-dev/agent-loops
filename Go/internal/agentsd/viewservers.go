@@ -63,6 +63,8 @@ func (p viewTrouble) words(server string) string {
 		return server + " needs a secret that isn't set here, so its views are not shown."
 	case viewSignIn:
 		return server + " wants a sign-in first, so its views are not shown."
+	case viewNotSetUp:
+		// Nothing to do for these.
 	}
 	return server + " is not set up here."
 }
@@ -78,6 +80,8 @@ func (p viewTrouble) pinReason() string {
 		return "a secret is missing"
 	case viewSignIn:
 		return "needs a sign-in"
+	case viewNotSetUp:
+		// Nothing to do for these.
 	}
 	return "server not set up here"
 }
@@ -361,7 +365,7 @@ func (d *Daemon) keepViewCatalog(key string, c viewCatalog) {
 	d.viewCatalogs[key] = c
 	if len(d.viewCatalogs) > 32 {
 		oldest := ""
-		for k, v := range d.viewCatalogs {
+		for k, v := range d.viewCatalogs { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if oldest == "" || v.MadeAt.Before(d.viewCatalogs[oldest].MadeAt) {
 				oldest = k
 			}

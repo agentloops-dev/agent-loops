@@ -51,7 +51,7 @@ type projectJSON struct {
 	Repository *wire.ProjectRepository `json:"repository,omitempty"`
 }
 
-func (p Project) MarshalJSON() ([]byte, error) {
+func (p Project) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards, p.Repository}, p.Extra)
 }
 

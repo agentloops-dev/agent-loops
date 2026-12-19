@@ -359,7 +359,7 @@ func TestBackupsAgeOutButTheNewestGoodOneStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(d.Store.Loc.Agent(string(a.ID)), "said.json"), string(big))
-	var made []wire.Backup
+	made := make([]wire.Backup, 0, 2)
 	for range 2 {
 		b, err := d.makeBackup()
 		if err != nil {
@@ -502,7 +502,7 @@ func (f *fakeStore) askFor(host string) askControl {
 		var out any = map[string]any{}
 		switch method {
 		case "backups/stored":
-			list := []wire.Backup{}
+			list := make([]wire.Backup, 0, len(f.backups))
 			for _, x := range f.backups {
 				x.ThisMachine = strings.HasPrefix(x.ID, host+"/")
 				list = append(list, x)

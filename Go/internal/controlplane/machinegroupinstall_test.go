@@ -24,8 +24,8 @@ type fakeGroupInstaller struct {
 	calls []string
 	// hostOnly is each install's noRuntimes (#8086).
 	hostOnly []bool
-	fail  error
-	hold  chan struct{}
+	fail     error
+	hold     chan struct{}
 	// held is told each install that waits on hold.
 	held chan string
 	// joined is what each join said: the host, or the refusal.
@@ -100,9 +100,9 @@ func eventually(t *testing.T, p *plane, id string, ok func(wire.MachineGroup) bo
 	}
 }
 
-func stateOf(group wire.MachineGroup, id string) string {
+func stateOf(group *wire.MachineGroup, id string) string {
 	if member := memberOf(group, id); member != nil {
-		return installState(*member)
+		return installState(member)
 	}
 	return "gone"
 }
@@ -149,19 +149,19 @@ func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
 	}
 	// The member is kept first, then its machine joins the group.
 	inGroup := func(g wire.MachineGroup, id string) bool {
-		member := memberOf(g, id)
-		if installState(*member) != memberInstallInstalled || member.Machine == nil {
+		member := memberOf(&g, id)
+		if installState(member) != memberInstallInstalled || member.Machine == nil {
 			return false
 		}
 		host := p.s.records.Host(string(*member.Machine))
 		return host != nil && deref(host.Group) == g.ID
 	}
 	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return inGroup(g, "1") && inGroup(g, "2") })
-	if stateOf(group, "3") != memberInstallWaiting {
-		t.Fatalf("the stopped member: %q", stateOf(group, "3"))
+	if stateOf(&group, "3") != memberInstallWaiting {
+		t.Fatalf("the stopped member: %q", stateOf(&group, "3"))
 	}
 	for _, id := range []string{"1", "2"} {
-		host := p.s.records.Host(string(*memberOf(group, id).Machine))
+		host := p.s.records.Host(string(*memberOf(&group, id).Machine))
 		if host == nil || deref(host.Group) != group.ID || host.Environment == nil || *host.Environment != wire.MachineEnvironmentStaging ||
 			p.s.ownerOf(host.ID) != owner {
 			t.Fatalf("member %s's machine = %+v", id, host)
@@ -190,9 +190,9 @@ func TestMachineGroupInstallJoinsTheApprovedMembers(t *testing.T) {
 	}
 	pools.mu.Unlock()
 	p.s.syncAllMachineGroups(ctx)
-	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return memberOf(g, "4") != nil })
-	if stateOf(group, "4") != "" || installer.count() != 2 {
-		t.Fatalf("new member: %q, %d installs", stateOf(group, "4"), installer.count())
+	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return memberOf(&g, "4") != nil })
+	if stateOf(&group, "4") != "" || installer.count() != 2 {
+		t.Fatalf("new member: %q, %d installs", stateOf(&group, "4"), installer.count())
 	}
 }
 
@@ -207,7 +207,7 @@ func TestMachineGroupInstallTakesNewMembers(t *testing.T) {
 	pools.set("pool-a", "7")
 	p.s.syncAllMachineGroups(ctx)
 	eventually(t, p, group.ID, func(g wire.MachineGroup) bool {
-		return stateOf(g, "7") == memberInstallInstalled && memberOf(g, "7").Machine != nil
+		return stateOf(&g, "7") == memberInstallInstalled && memberOf(&g, "7").Machine != nil
 	})
 	if installer.calls[0] != "ubuntu@203.0.113.7" {
 		t.Fatalf("destination %v", installer.calls)
@@ -218,7 +218,7 @@ func TestMachineGroupInstallTriesThreeTimesThenWaitsForTryAgain(t *testing.T) {
 	t.Parallel()
 	p, pools, installer := installPlane(t)
 	m, ctx, owner := p.s.methods, t.Context(), p.s.localOwner()
-	var lines []string
+	lines := make([]string, 0, 30)
 	for i := range 30 {
 		lines = append(lines, fmt.Sprintf("line %d", i))
 	}
@@ -234,11 +234,11 @@ func TestMachineGroupInstallTriesThreeTimesThenWaitsForTryAgain(t *testing.T) {
 	failed := func(tries int) wire.MachineGroup {
 		t.Helper()
 		return eventually(t, p, group.ID, func(g wire.MachineGroup) bool {
-			return stateOf(g, "1") == memberInstallFailed && installer.count() == tries && !p.s.memberRunning(g.ID, "1")
+			return stateOf(&g, "1") == memberInstallFailed && installer.count() == tries && !p.s.memberRunning(g.ID, "1")
 		})
 	}
 	group = failed(1)
-	failure := deref(memberOf(group, "1").Install.Failure)
+	failure := deref(memberOf(&group, "1").Install.Failure)
 	if !strings.HasPrefix(failure, "line 10\n") || !strings.HasSuffix(failure, "line 29") {
 		t.Fatalf("failure kept: %q", failure)
 	}
@@ -262,7 +262,7 @@ func TestMachineGroupInstallTriesThreeTimesThenWaitsForTryAgain(t *testing.T) {
 	installer.mu.Unlock()
 	_, err = m.installMachineGroupMemberAgain(ctx, wire.MachineGroupInstallAgain{ID: group.ID, Member: "1"}, owner)
 	must(t, err)
-	eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return memberOf(g, "1").Machine != nil })
+	eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return memberOf(&g, "1").Machine != nil })
 	if _, err := m.installMachineGroupMemberAgain(ctx, wire.MachineGroupInstallAgain{ID: group.ID, Member: "1"}, owner); err == nil {
 		t.Fatal("Try Again on a member that is a machine")
 	}
@@ -282,7 +282,7 @@ func TestMachineGroupStopInstallVoidsTheRunningTry(t *testing.T) {
 	// The same member is not installed twice while its try runs.
 	p.s.queueGroupInstalls(ctx, group.ID)
 	p.s.syncAllMachineGroups(ctx)
-	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return stateOf(g, "1") == memberInstallInstalling })
+	group = eventually(t, p, group.ID, func(g wire.MachineGroup) bool { return stateOf(&g, "1") == memberInstallInstalling })
 	if got := installer.count(); got != 1 {
 		t.Fatalf("%d installs while one runs", got)
 	}
@@ -291,8 +291,8 @@ func TestMachineGroupStopInstallVoidsTheRunningTry(t *testing.T) {
 	}
 	stopped, err := m.stopMachineGroupInstall(ctx, wire.MachineGroupRevision{ID: group.ID, Rev: group.Rev}, owner)
 	must(t, err)
-	if stopped.Install != nil || memberOf(stopped, "1").Install != nil {
-		t.Fatalf("after the stop: %+v, %+v", stopped.Install, memberOf(stopped, "1").Install)
+	if stopped.Install != nil || memberOf(&stopped, "1").Install != nil {
+		t.Fatalf("after the stop: %+v, %+v", stopped.Install, memberOf(&stopped, "1").Install)
 	}
 	close(installer.hold)
 	deadline := time.Now().Add(10 * time.Second)
@@ -316,7 +316,7 @@ func TestMachineGroupStopInstallVoidsTheRunningTry(t *testing.T) {
 	}
 	after, err := p.s.machineGroups.Get(ctx, group.ID)
 	must(t, err)
-	if member := memberOf(after.MachineGroup, "1"); member.Install != nil || member.Machine != nil {
+	if member := memberOf(&after.MachineGroup, "1"); member.Install != nil || member.Machine != nil {
 		t.Fatalf("the stopped try kept %+v", member)
 	}
 	p.s.syncAllMachineGroups(ctx)

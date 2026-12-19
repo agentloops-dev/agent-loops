@@ -74,7 +74,7 @@ func (d *Daemon) isFolderPath(folder string) bool {
 				return true
 			}
 		}
-		for _, a := range d.Store.Agents() {
+		for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			if folderPath(&a) == f || store.FolderPath(a.Cwd) == f {
 				return true
 			}

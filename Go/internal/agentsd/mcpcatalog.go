@@ -76,7 +76,9 @@ func mcpWhy(err error) wire.MCPCatalogError {
 // (#2032) may have come or gone.
 func (d *Daemon) mcpChanged() {
 	d.goJob("mcp health", d.reconcileMCPHealth)
-	for _, s := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		s := &list[i]
 		d.pinsChanged(store.FolderPath(s.Folder.Folder))
 	}
 }
@@ -197,7 +199,7 @@ func (d *Daemon) fileMarketplace(m wire.Marketplace, dest *wire.SkillDestination
 func (d *Daemon) declaredBy(o mcpcatalog.Ours) mcpcatalog.Declared {
 	d.healthMu.Lock()
 	defer d.healthMu.Unlock()
-	for _, kept := range d.results {
+	for _, kept := range d.results { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if kept.ours == o.ID && kept.check == wire.MCPCheckStateAnswered {
 			return kept.declared
 		}
@@ -302,7 +304,7 @@ func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Buil
 		CommandOrURL: built.CommandOrURL, Host: built.Host, Entry: entry, Variables: built.Variables,
 		Reach: map[string]wire.JSONValue{}, DestinationState: state, Problems: problems}
 	mcpPreviews.Lock()
-	for id, s := range mcpPreviews.m {
+	for id, s := range mcpPreviews.m { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if time.Now().After(s.until) {
 			delete(mcpPreviews.m, id)
 		}
@@ -812,8 +814,10 @@ func (d *Daemon) mcpRemove(r wire.MCPRemoveRequest) (wire.MCPRemoveAnswer, error
 
 // secretNamedElsewhere is whether a server other than the one going still names ${secret}.
 func (d *Daemon) secretNamedElsewhere(secret, name, dropping, home string) bool {
-	paths := []string{}
-	for _, p := range d.folders(true) {
+	folders := d.folders(true)
+	paths := make([]string, 0, len(folders)+2)
+	for i := range folders {
+		p := &folders[i]
 		paths = append(paths, mcpcatalog.FolderFile(store.FolderPath(p.Folder.Folder)))
 	}
 	paths = append(paths, mcpcatalog.PersonalFile(home), dropping)

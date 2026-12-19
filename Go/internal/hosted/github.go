@@ -26,13 +26,13 @@ type gitHub struct {
 var client = &http.Client{Timeout: 20 * time.Second}
 
 // authorize is where the browser goes to sign in.
-func (g gitHub) authorize(state string) string {
+func (g *gitHub) authorize(state string) string {
 	q := url.Values{"client_id": {g.clientID}, "redirect_uri": {g.redirect}, "state": {state}}
 	return g.web + "/login/oauth/authorize?" + q.Encode()
 }
 
 // user trades a code for the GitHub user it signed in.
-func (g gitHub) user(ctx context.Context, code string) (SignIn, error) {
+func (g *gitHub) user(ctx context.Context, code string) (SignIn, error) {
 	form := url.Values{"client_id": {g.clientID}, "client_secret": {g.secret}, "code": {code}, "redirect_uri": {g.redirect}}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, g.web+"/login/oauth/access_token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

@@ -80,10 +80,17 @@ const DigitalOceanClientID = "58d20f0b4c7cffe50c3654ecf03b429b02d292739442030c8c
 var DigitalOceanScopes = []string{"droplet:create", "droplet:read", "droplet:update", "droplet:delete",
 	"ssh_key:create", "ssh_key:read", "regions:read", "sizes:read", "tag:create", "account:read"}
 
+// DigitalOceanImageScopes are asked for beside them for tested machine images (#9619): a
+// snapshot of a builder (image:create), the account's images (image:read) and their deletion
+// (image:delete). They are not needed: a connection without them makes machines from scratch,
+// and reconnecting gives them.
+var DigitalOceanImageScopes = []string{"image:create", "image:read", "image:delete"}
+
 // DigitalOcean is the flow for the digitalocean-api preset.
 func DigitalOcean() *Flow {
 	return &Flow{Preset: "digitalocean-api", Name: "DigitalOcean", ClientID: DigitalOceanClientID, //nolint:gosec // G101: secret names, not credentials
-		RedirectURI: connections.HandBackURL, Scopes: DigitalOceanScopes, Needs: DigitalOceanScopes,
+		RedirectURI: connections.HandBackURL, Scopes: append(append([]string{}, DigitalOceanScopes...), DigitalOceanImageScopes...),
+		Needs:        DigitalOceanScopes,
 		Authorize:    "https://cloud.digitalocean.com/v1/oauth/authorize",
 		Token:        "https://cloud.digitalocean.com/v1/oauth/token",
 		Revoke:       "https://cloud.digitalocean.com/v1/oauth/revoke",

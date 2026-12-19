@@ -31,7 +31,7 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	s, owner := p.s, p.s.localOwner()
 	// The most a person may allow fits: 50 domains and 50 organisations.
-	var domains, orgs []string
+	domains, orgs := make([]string, 0, 50), make([]string, 0, 50)
 	for n := range 50 {
 		domains = append(domains, fmt.Sprintf("%02d.%s", n, strings.Repeat("a", 250)))
 		orgs = append(orgs, fmt.Sprintf("%02d%s", n, strings.Repeat("b", 37)))
@@ -51,7 +51,7 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	tooLarge(t, s.setAuditSinks(ctx, []wire.AuditSink{sink(auditSinksMostBytes - len(base) + 1)}))
-	var five []wire.AuditSink
+	five := make([]wire.AuditSink, 0, 5)
 	for n := range 5 {
 		five = append(five, sink(n))
 	}
@@ -153,7 +153,7 @@ func TestARouteOverItsLargestIsRefused(t *testing.T) {
 		routes.Models[fmt.Sprintf("%03d%s", n, strings.Repeat("é", 190))] = strings.Repeat("語", 200)
 	}
 	p.host("BOX")
-	sealed := sealRoute(t, admin, routes, map[string]string{"apiKey": "k"}, 1)
+	sealed := sealRoute(t, admin, &routes, map[string]string{"apiKey": "k"}, 1)
 	_, err = p.s.setOrgRoute(ctx, wire.AuditActor{User: "a"}, "orgRoutes/set", routes, sealed, nil, false)
 	if err != nil {
 		t.Fatalf("the most models fit: %v", err)

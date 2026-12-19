@@ -98,7 +98,7 @@ func (o *signInOutput) text() string {
 }
 
 var (
-	terminalEscape = regexp.MustCompile(`\x1b\[[0-9;?>]*[ -/]*[@-~]`)
+	terminalEscape = regexp.MustCompile(`\x1b\[[0-9;?>]*[\x20-\x2f]*[\x40-\x7e]`)
 	cursorMove     = regexp.MustCompile(`\x1b\[[0-9]*[CG]`)
 	signInError    = regexp.MustCompile(`(?i)[^\r\n]*\berror:[^\r\n]*`)
 	signInLink     = regexp.MustCompile(`https://[^\s\x07\x1b"'<>]+`)
@@ -321,10 +321,10 @@ func (d *Daemon) finishClaudeSignIn(ctx context.Context, s *headlessSignIn, rt *
 	// The code, then Enter by itself once Claude shows the code (#5202). Ink takes a
 	// long write as a paste and drops an Enter in it: with code+"\r" in one write, a
 	// real code (92 characters) waited at the prompt until the sign-in ran out.
-	_, err := io.WriteString(s.tty, code)
+	_, err := s.tty.WriteString(code)
 	if err == nil {
 		s.await(ctx, 2*time.Second, func(text string) bool { return len(text) > before })
-		_, err = io.WriteString(s.tty, "\r")
+		_, err = s.tty.WriteString("\r")
 	}
 	if err != nil {
 		d.dropHeadless(s)

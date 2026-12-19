@@ -42,7 +42,7 @@ func workflowSummaryOf(t *testing.T, c *conn, id int, folder wire.URL, workflowI
 // event runs here, a server's event or a schedule goes to the team, and the rest are claimed.
 func checkTriggerScopes(t *testing.T, server wire.Event, due time.Time) {
 	t.Helper()
-	for _, tc := range []struct {
+	cases := []struct {
 		fr   fireRequest
 		want triggerScope
 	}{
@@ -52,7 +52,9 @@ func checkTriggerScopes(t *testing.T, server wire.Event, due time.Time) {
 		{fireRequest{dueAt: &due}, scopeTeam},
 		{fireRequest{event: &wire.Event{Name: "agent.finished"}}, scopeClaimed},
 		{fireRequest{event: &wire.Event{Name: "lease.granted", Details: map[string]string{"server": "x"}}}, scopeClaimed},
-	} {
+	}
+	for i := range cases {
+		tc := &cases[i]
 		if got := scopeOf(tc.fr); got != tc.want {
 			t.Errorf("%+v: %d, want %d", tc.fr.event, got, tc.want)
 		}

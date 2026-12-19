@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -28,7 +29,8 @@ func (g *RealGitLab) Deployments(ctx context.Context, project, environment, sinc
 		return nil, Listed{}, err
 	}
 	out := make([]mcpevents.ForgeDeploy, 0, len(list))
-	for _, d := range list {
+	for i := range list {
+		d := &list[i]
 		out = append(out, d.forgeDeploy(project))
 	}
 	return out, listed, nil
@@ -64,8 +66,8 @@ func tierOf(tier, name string) wire.EnvironmentTier {
 // forgeDeploy is the deployment in the model: its job's start is deploy.started, its end the
 // event of its last status. GitLab keeps only the status now, so a deployment that started and
 // ended between two polls raises both, each at its own time.
-func (d deploymentJSON) forgeDeploy(project string) mcpevents.ForgeDeploy {
-	out := mcpevents.ForgeDeploy{System: "gitlab", Repo: project, ID: fmt.Sprint(d.ID), SHA: d.SHA, Ref: d.Ref,
+func (d *deploymentJSON) forgeDeploy(project string) mcpevents.ForgeDeploy {
+	out := mcpevents.ForgeDeploy{System: "gitlab", Repo: project, ID: strconv.Itoa(d.ID), SHA: d.SHA, Ref: d.Ref,
 		Environment: d.Environment.Name, Tier: tierOf(d.Environment.Tier, d.Environment.Name),
 		EnvironmentURL: d.Environment.ExternalURL}
 	started, finished := "", d.FinishedAt

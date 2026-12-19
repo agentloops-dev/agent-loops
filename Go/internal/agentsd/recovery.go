@@ -53,7 +53,7 @@ type recoveryState struct {
 // noteCutOff saves the recovery entry before the turn saves daemonGone. launchd can
 // kill the host before Shutdown finishes waiting for other jobs (#8255).
 func (d *Daemon) noteCutOff(id wire.UUID, was wire.AgentState) {
-	switch was {
+	switch was { //nolint:exhaustive // the default takes the other values
 	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 	case wire.AgentStateFinished:
 		// A wake can start a new turn while the saved state still says Finished.
@@ -109,7 +109,7 @@ func (d *Daemon) recover() {
 		}
 	}
 	sort.SliceStable(left, func(i, j int) bool { return left[i].a.LastActivityAt > left[j].a.LastActivityAt })
-	for _, l := range left {
+	for _, l := range left { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if l.a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&l.a) {
 			d.recoverStopLeftAgent(l)
 		}
@@ -125,7 +125,7 @@ func (d *Daemon) recover() {
 // that the store says was starting, running or waiting on the person.
 func (d *Daemon) recoverLeftWorking() []leftAgent {
 	var left []leftAgent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		// Made under another set-up and copied here: shown, never run (stampOrImport).
 		if a.State != wire.AgentStateArchived && a.MadeInRoot != nil && *a.MadeInRoot != d.Store.RootID &&
 			(a.EndedReason == nil || *a.EndedReason != wire.EndedReasonImported) {
@@ -140,6 +140,8 @@ func (d *Daemon) recoverLeftWorking() []leftAgent {
 		switch a.State {
 		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 			left = append(left, leftAgent{a: a, was: a.State})
+		case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived, wire.AgentStateQueued:
+			// Nothing to do for these.
 		}
 	}
 	return left
@@ -193,7 +195,7 @@ func stoppedWithTheDaemon(a *wire.Agent) bool {
 func (d *Daemon) resumingNow() []wire.UUID {
 	d.resumeMu.Lock()
 	defer d.resumeMu.Unlock()
-	out := []wire.UUID{}
+	out := make([]wire.UUID, 0, len(d.resuming))
 	for id := range d.resuming {
 		out = append(out, id)
 	}
@@ -240,7 +242,8 @@ func wordsAboutTheRestart(was wire.AgentState, a *wire.Agent) string {
 // up after the restart, and to check the state and wait again when it needs to.
 func wordsAboutTheRestartInAWait(w *wire.EventWait) string {
 	words := "(The app restarted while you were waiting for " + waitLabel(w) + ", so the turn you were in the middle of was cut off. You had asked no question, so there is nothing to ask again."
-	var names, missing []string
+	names := make([]string, 0, len(w.Patterns))
+	var missing []string
 	for _, p := range w.Patterns {
 		names = append(names, p.Name)
 		if !caughtUpAfterRestart(p.Name) {
@@ -384,7 +387,9 @@ func (d *Daemon) pickedUp(id wire.UUID) {
 
 // clearPickUps is a clean shutdown's: no agent was cut off by it.
 func (d *Daemon) clearPickUps() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.RestartPickUps != nil && *a.RestartPickUps != 0 {
 			d.agentMu.Lock()
 			if b := d.Store.Agent(a.ID); b != nil {

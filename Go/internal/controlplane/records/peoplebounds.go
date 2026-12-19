@@ -47,8 +47,9 @@ func (r *Records) secondPerson(id string) error {
 	if r.otherPeople(id) != 1 {
 		return nil
 	}
-	for _, h := range r.Machines() {
-		if h.HasRole(RoleControl) && h.HasRole(RoleAgents) {
+	machines := r.Machines()
+	for i := range machines {
+		if h := &machines[i]; h.HasRole(RoleControl) && h.HasRole(RoleAgents) {
 			return &PersonLimitError{Full: true, Words: machine.SecondPersonRefused}
 		}
 	}
@@ -58,8 +59,9 @@ func (r *Records) secondPerson(id string) error {
 // otherPeople counts the people but for id: no bots, no removed people.
 func (r *Records) otherPeople(id string) int {
 	n := 0
-	for _, p := range r.People() {
-		if p.ID != id && !p.IsRemoved() && !p.IsBot() {
+	people := r.People()
+	for i := range people {
+		if p := &people[i]; p.ID != id && !p.IsRemoved() && !p.IsBot() {
 			n++
 		}
 	}
@@ -90,7 +92,7 @@ func (r *Records) peopleWithin(grow int) error {
 }
 
 // personWithin refuses a person, new when before is nil, over either limit.
-func (r *Records) personWithin(before *Person, after Person) error {
+func (r *Records) personWithin(before, after *Person) error {
 	size, err := personSize(after)
 	if err != nil {
 		return err
@@ -106,11 +108,11 @@ func (r *Records) personWithin(before *Person, after Person) error {
 		if after.IsRemoved() || before.Provisioned && !after.Provisioned {
 			return nil
 		}
-		was, err := personSize(*before)
+		was, err := personSize(before)
 		if err != nil {
 			return err
 		}
-		had, err := personSaid(*before)
+		had, err := personSaid(before)
 		if err != nil {
 			return err
 		}
@@ -128,7 +130,7 @@ func (r *Records) personWithin(before *Person, after Person) error {
 
 // personSaid is the bytes of what a person or their provider says of them, without what
 // the control plane notes.
-func personSaid(p Person) (int, error) {
+func personSaid(p *Person) (int, error) {
 	said := Person{Name: p.Name, SignIns: p.SignIns, LastNames: p.LastNames, GitHubLogin: p.GitHubLogin, GitLabLogin: p.GitLabLogin,
 		LinearLogin: p.LinearLogin, JiraLogin: p.JiraLogin, ForgejoLogin: p.ForgejoLogin, BitbucketLogin: p.BitbucketLogin,
 		AzureDevOpsLogin: p.AzureDevOpsLogin}
@@ -137,10 +139,10 @@ func personSaid(p Person) (int, error) {
 		scim.Active, scim.Deleted, scim.Created, scim.Changed = true, false, nil, nil
 		said.SCIM = &scim
 	}
-	return personSize(said)
+	return personSize(&said)
 }
 
-func personSize(p Person) (int, error) {
+func personSize(p *Person) (int, error) {
 	data, err := Encode(p)
 	return len(data), err
 }

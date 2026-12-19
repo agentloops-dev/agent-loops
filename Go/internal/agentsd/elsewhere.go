@@ -427,7 +427,7 @@ func (d *Daemon) askThereWaits() {
 		return
 	}
 	var wg sync.WaitGroup
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}

@@ -567,7 +567,9 @@ func (d *Daemon) agentOfStartRequest(requestID *wire.UUID) (wire.UUID, bool) {
 	if requestID == nil {
 		return "", false
 	}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.StartRequestID != nil && strings.EqualFold(string(*a.StartRequestID), string(*requestID)) {
 			return a.ID, true
 		}
@@ -767,7 +769,8 @@ func nextTurn(queue []wire.QueuedPrompt) (wire.QueuedPrompt, []wire.QueuedPrompt
 
 // blocks is QueuedPrompt.blocks: the words, then what is attached.
 func blocks(q wire.QueuedPrompt) []wire.ContentBlock {
-	out := []wire.ContentBlock{textBlock(q.Text)}
+	out := make([]wire.ContentBlock, 0, 1+len(q.Attachments))
+	out = append(out, textBlock(q.Text))
 	for _, a := range q.Attachments {
 		out = append(out, a.Block)
 	}

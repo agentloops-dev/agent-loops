@@ -308,9 +308,10 @@ func eventLatest(e wire.Event) time.Time {
 func (d *Daemon) pruneEventsLocked() {
 	cutoff := nowFunc().Add(-eventKeepFor)
 	kept := d.eventList[:0]
-	for _, e := range d.eventList {
-		if !eventLatest(e).Before(cutoff) {
-			kept = append(kept, e)
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		if !eventLatest(*e).Before(cutoff) {
+			kept = append(kept, *e)
 		}
 	}
 	gone := len(d.eventList) - len(kept)
@@ -355,7 +356,7 @@ func (d *Daemon) appendEventLocked(l eventLine) {
 			return
 		}
 		if endsTorn(path) {
-			if _, err := f.Write([]byte("\n")); err != nil {
+			if _, err := f.WriteString("\n"); err != nil {
 				log.Printf("events.jsonl: could not end the torn line: %v", err)
 			}
 		}
@@ -391,8 +392,9 @@ func endsTorn(path string) bool {
 // appended as, written through a temporary file and a rename.
 func (d *Daemon) rewriteEventsLocked() {
 	var buf bytes.Buffer
-	for _, e := range d.eventList {
-		bare := e
+	for i := range d.eventList {
+		e := &d.eventList[i]
+		bare := *e
 		bare.Consequences = []wire.Consequence{}
 		buf.Write(encodeEventLine(eventLine{Event: &bare}))
 		for _, c := range e.Consequences {
@@ -400,7 +402,7 @@ func (d *Daemon) rewriteEventsLocked() {
 			buf.Write(encodeEventLine(eventLine{Consequence: &c, Position: &p}))
 		}
 		if e.Count > 1 {
-			p, at, n := e.Position, wire.DateOf(eventLatest(e)), e.Count
+			p, at, n := e.Position, wire.DateOf(eventLatest(*e)), e.Count
 			buf.Write(encodeEventLine(eventLine{Repeat: &p, At: &at, Count: &n}))
 		}
 	}
@@ -730,7 +732,7 @@ func draftProblem(d wire.EventDraft) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		if len([]rune(d.Details[k])) > maximumEventDetailLength {
-			return fmt.Sprintf(`The detail "%s" is longer than %d characters.`, k, maximumEventDetailLength)
+			return fmt.Sprintf(`The detail %q is longer than %d characters.`, k, maximumEventDetailLength)
 		}
 	}
 	if d.Message != nil && len([]rune(*d.Message)) > maximumEventMessage {
@@ -1001,15 +1003,15 @@ func (d *Daemon) raiseDiskLow(a wire.DiskAlarm, noticed map[string]string) {
 		sentence = r.Volume + " is almost full: " + diskWords(r.FreeBytes) + " free."
 	}
 	d.raise(wire.EventDraft{Name: "machine.disk_low", At: now(), Scope: macScope(), Sentence: sentence,
-		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": fmt.Sprint(r.FreeBytes), "free_percent": fmt.Sprint(freePercent(r)),
-			"level": string(a.Level), "threshold": fmt.Sprint(a.Threshold)}, noticed)})
+		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": strconv.FormatInt(r.FreeBytes, 10), "free_percent": strconv.FormatInt(freePercent(r), 10),
+			"level": string(a.Level), "threshold": strconv.FormatInt(a.Threshold, 10)}, noticed)})
 }
 
 func (d *Daemon) raiseDiskOK(r wire.DiskReading, threshold int64, noticed map[string]string) {
 	d.raise(wire.EventDraft{Name: "machine.disk_ok", At: now(), Scope: macScope(),
 		Sentence: r.Volume + " has " + diskWords(r.FreeBytes) + " free again.",
-		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": fmt.Sprint(r.FreeBytes), "free_percent": fmt.Sprint(freePercent(r)),
-			"threshold": fmt.Sprint(threshold)}, noticed)})
+		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": strconv.FormatInt(r.FreeBytes, 10), "free_percent": strconv.FormatInt(freePercent(r), 10),
+			"threshold": strconv.FormatInt(threshold, 10)}, noticed)})
 }
 
 func (d *Daemon) registerEvents() {

@@ -34,11 +34,12 @@ func (c *laneFilterCache) resolveIssueLane(issue issueLaneInput, explicit string
 	}
 
 	uncertain := false
-	for _, lane := range lanes {
+	for i := range lanes {
+		lane := &lanes[i]
 		if lane.Type != lineage.KindLane || lane.State != lineage.SnapshotOpen {
 			continue
 		}
-		match, unknown := c.matchIssueLane(issue, lane)
+		match, unknown := c.matchIssueLane(issue, *lane)
 		uncertain = uncertain || unknown
 		if match {
 			if ref != "" && ref != lane.Ref {
@@ -169,7 +170,9 @@ func (d *Daemon) issuePlanningDocs(repo forgeRepo, st lineage.Store) ([]string, 
 	}
 	var goals []string
 	var lanes []lineage.Snapshot
-	for _, doc := range st.Snapshots() {
+	list := st.Snapshots()
+	for i := range list {
+		doc := &list[i]
 		if doc.State != lineage.SnapshotOpen {
 			continue
 		}
@@ -178,7 +181,7 @@ func (d *Daemon) issuePlanningDocs(repo forgeRepo, st lineage.Store) ([]string, 
 		case doc.Type == lineage.KindGoal && goalScopes[scope]:
 			goals = append(goals, doc.Ref)
 		case doc.Type == lineage.KindLane && laneScopes[scope]:
-			lanes = append(lanes, doc)
+			lanes = append(lanes, *doc)
 		}
 	}
 	return goals, lanes

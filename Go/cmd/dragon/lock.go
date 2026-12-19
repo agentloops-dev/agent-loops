@@ -65,7 +65,7 @@ func clientLock(ctx context.Context, c caller, notes <-chan controllink.Note, m 
 	if member, ok := state.Member(machinelock.PublicKey(key)); ok && member.Client() {
 		return &controllink.ClientLock{Signer: key, State: state}, nil
 	}
-	switch mode {
+	switch mode { //nolint:exhaustive // joinAsk asks to join below
 	case joinNever:
 		return nil, nil
 	case joinFail:
@@ -186,7 +186,7 @@ func (j *joining) note(ctx context.Context, n controllink.Note) (*machinelock.St
 	case wire.NotifyControlLockJoinRequested.Name:
 		var row wire.LockJoinRequest
 		if json.Unmarshal(n.Params, &row) == nil {
-			return nil, false, j.take(ctx, row)
+			return nil, false, j.take(ctx, &row)
 		}
 	case wire.NotifyControlLockJoinDecided.Name:
 		var d wire.LockJoinDecided
@@ -211,9 +211,9 @@ func (j *joining) check(ctx context.Context) (*machinelock.State, bool, error) {
 	}
 	var rows []wire.LockJoinRequest
 	_ = json.Unmarshal(raw, &rows)
-	for _, row := range rows {
-		if row.Request == j.request {
-			return nil, false, j.take(ctx, row)
+	for i := range rows {
+		if rows[i].Request == j.request {
+			return nil, false, j.take(ctx, &rows[i])
 		}
 	}
 	// The request is no longer open: approved, or not.
@@ -226,7 +226,7 @@ func (j *joining) check(ctx context.Context) (*machinelock.State, bool, error) {
 
 // take is this terminal's row: once a signer sent its nonce, the terminal shows its own
 // and the six digits.
-func (j *joining) take(ctx context.Context, row wire.LockJoinRequest) error {
+func (j *joining) take(ctx context.Context, row *wire.LockJoinRequest) error {
 	if row.Request != j.request || len(row.Nonce) == 0 {
 		return nil
 	}

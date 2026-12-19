@@ -298,7 +298,7 @@ func keepDeployPins(rec *deployRecord, ref string, kept map[string]deployRecord)
 	}
 	release := deployReleaseKey(ref, rec.Deploy.Version)
 	prior := map[string]wire.DeployArtifact{}
-	for key, old := range kept {
+	for key, old := range kept { //nolint:gocritic // Read each map entry once because its value has no address.
 		if key != ref && (release == "" || release != deployReleaseKey(key, old.Deploy.Version)) {
 			continue
 		}
@@ -428,7 +428,7 @@ func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, d
 	start := deployStart(rec)
 	var best string
 	var bestRec deployRecord
-	for k, o := range f.Deploys {
+	for k, o := range f.Deploys { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if k == ref || o.Deploy.State != wire.DeployStateSucceeded || !deployTime(o).Before(start) ||
 			!slices.ContainsFunc(o.Environments, func(e string) bool { return slices.Contains(rec.Environments, e) }) {
 			continue
@@ -454,7 +454,9 @@ func replacedLocked(f *deploysFile, ref string, rec deployRecord) bool {
 func liveShareLocked(f *deploysFile, ref string, rec deployRecord) *float64 {
 	var most *float64
 	for _, env := range rec.Environments {
-		for _, l := range liveLocked(f, env) {
+		list := liveLocked(f, env)
+		for i := range list {
+			l := &list[i]
 			if l.ref == ref && (most == nil || l.share > *most) {
 				most = new(l.share)
 			}
@@ -592,7 +594,9 @@ func deployGraphAddLiveAndNextLocked(f *deploysFile, g *wire.LineageGraph, in ma
 		}
 		g.Links = append(g.Links, wire.LineageLink{From: env, To: dep, Rel: rel, Source: lineage.SourceComputed, At: wire.DateOf(at)})
 	}
-	for _, l := range liveLocked(f, env.Ref) {
+	list := liveLocked(f, env.Ref)
+	for i := range list {
+		l := &list[i]
 		add(l.ref, lineage.RelLive, l.since)
 	}
 	for _, k := range nextLocked(f, env.Ref) {
@@ -781,9 +785,9 @@ func deployVersionKey(dep wire.Deploy) string {
 // deployTime, then by ref so the order is stable).
 func targetDeploysLocked(f *deploysFile, env string) map[string][]string {
 	out := map[string][]string{}
-	for k, o := range f.Deploys {
-		if slices.Contains(o.Environments, env) {
-			t := targetLabels(o.Deploy)
+	for k := range f.Deploys {
+		if slices.Contains(f.Deploys[k].Environments, env) {
+			t := targetLabels(f.Deploys[k].Deploy)
 			out[t] = append(out[t], k)
 		}
 	}
@@ -832,7 +836,7 @@ func liveOfTargetLocked(f *deploysFile, refs []string) []liveVersion {
 
 // liveLocked is the versions live in env now, in each of its targets.
 func liveLocked(f *deploysFile, env string) []liveVersion {
-	var out []liveVersion
+	var out []liveVersion //nolint:prealloc // each target adds any number of versions
 	for _, refs := range targetDeploysLocked(f, env) {
 		out = append(out, liveOfTargetLocked(f, refs)...)
 	}

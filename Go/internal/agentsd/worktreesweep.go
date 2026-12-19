@@ -107,7 +107,9 @@ func (d *Daemon) sweepWorktree(a wire.Agent, why worktreeSweep) (said, kept stri
 // their worktree. An archived agent's record does not keep a worktree (#3877).
 func (d *Daemon) othersIn(root string, id wire.UUID) []wire.UUID {
 	var out []wire.UUID
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.ID == id || a.State == wire.AgentStateArchived {
 			continue
 		}

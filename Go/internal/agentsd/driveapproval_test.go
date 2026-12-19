@@ -38,7 +38,9 @@ func browserAsync(m *mcpClient, id int) chan browserReply {
 
 func openDriveRequests(d *Daemon) int {
 	n := 0
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if s := r.Detail.SecretUse; s != nil && (s.Use == wire.SecretUseBrowser || s.Use == wire.SecretUseScreen) {
 			n++
 		}

@@ -59,7 +59,7 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 	states := map[int]wire.AgentState{70: wire.AgentStateRunning, 71: wire.AgentStateQueued, 72: wire.AgentStateWaitingOnUser}
 	want := map[int]wire.UUID{}
 	targets := map[int]wire.LeadTarget{}
-	var rows []wire.ForgeNextRow
+	rows := make([]wire.ForgeNextRow, 0, len(states))
 	for n, state := range states {
 		targets[n] = leadTargetIssue(t, d, n, []string{"epic"})
 		want[n] = legacyLead(t, d, dir, targets[n], state, at)

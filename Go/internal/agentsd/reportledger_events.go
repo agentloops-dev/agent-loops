@@ -97,14 +97,15 @@ func (d *Daemon) countReportEvents() {
 	}
 	var adds []reportEventAdd
 	var branches map[string]*wire.Agent
-	for _, e := range list {
+	for i := range list {
+		e := &list[i]
 		switch e.Name {
 		case "agent.started", "agent.failed":
-			adds = append(adds, d.reportEventAddOfAgent(e))
+			adds = append(adds, d.reportEventAddOfAgent(*e))
 		case "workflow.ran":
-			adds = append(adds, d.reportEventAddOfWorkflowRan(e))
+			adds = append(adds, d.reportEventAddOfWorkflowRan(*e))
 		case "pr.opened", "pr.merged":
-			if add, ok := d.reportEventAddOfPR(e, &branches); ok {
+			if add, ok := d.reportEventAddOfPR(*e, &branches); ok {
 				adds = append(adds, add)
 			}
 		}
@@ -142,9 +143,10 @@ func (d *Daemon) reportEventsAfter(seen int64) []wire.Event {
 		seen = 0
 	}
 	var list []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Position > seen {
-			list = append(list, e)
+			list = append(list, *e)
 		}
 	}
 	return list
@@ -219,7 +221,7 @@ func (d *Daemon) reportEventAddOfPR(e wire.Event, branches *map[string]*wire.Age
 // agentBranches is each branch an agent here works in, the newest agent's.
 func (d *Daemon) agentBranches() map[string]*wire.Agent {
 	out := map[string]*wire.Agent{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.Worktree == nil || a.Worktree.Branch == nil || *a.Worktree.Branch == "" {
 			continue
 		}

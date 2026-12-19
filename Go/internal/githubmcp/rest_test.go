@@ -214,7 +214,7 @@ func TestAPRFromAForkIsNotTheReposOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := []bool{}
+	got := make([]bool, 0, len(prs))
 	for _, p := range prs {
 		got = append(got, p.Trusted)
 	}
@@ -490,10 +490,10 @@ func TestClosingRefs(t *testing.T) {
 			t.Fatalf("got %v, want %v", got, want)
 		}
 	}
-	if j := (PR{Number: 1, Fixes: got}).json(); j["fixes"] == nil {
+	if j := (&PR{Number: 1, Fixes: got}).json(); j["fixes"] == nil {
 		t.Fatalf("no fixes in %v", j)
 	}
-	if j := (PR{Number: 1}).json(); j["fixes"] != nil {
+	if j := (&PR{Number: 1}).json(); j["fixes"] != nil {
 		t.Fatalf("fixes with none: %v", j)
 	}
 }

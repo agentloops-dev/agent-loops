@@ -317,6 +317,7 @@ func TestASwiftRootIsServed(t *testing.T) {
 	defer d.Shutdown()
 	var agents []wire.Agent
 	mustUnmarshal(t, c.call(t, 1, "agents/list", map[string]any{"includeArchived": true}), &agents)
+	//nolint:gocritic // equalFold: the ID must be upper case, not only the same in any case.
 	if len(agents) != 1 || string(agents[0].ID) != strings.ToUpper(head.ID) {
 		t.Fatalf("agents %v", agents)
 	}
