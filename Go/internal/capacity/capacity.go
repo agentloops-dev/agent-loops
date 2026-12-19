@@ -73,9 +73,10 @@ func Rank(level wire.CapacityLevel) int {
 		return 1
 	case wire.CapacityLevelFull:
 		return 2
-	default:
+	case wire.CapacityLevelOk:
 		return 0
 	}
+	return 0 // a level this build does not know ranks as ok
 }
 
 // Next raises to target at once and falls only after two consecutive looks below level.
