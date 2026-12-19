@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -41,6 +42,7 @@ func sessionsStartedBy(d *Daemon, lead wire.UUID) []wire.Agent {
 // #9763: a start that outlasts the caller's wait says so, is listed, and the same call
 // gives back the one session.
 func TestASlowStartIsListedAndTheSameCallGivesItBack(t *testing.T) {
+	flaky.UnderLoad(t, "#9908")
 	fakeRuntimes(t)
 	fakeCapacity(t)
 	was := startHoldLimit

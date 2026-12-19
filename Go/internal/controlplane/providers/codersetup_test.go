@@ -294,6 +294,88 @@ func TestCancelDuringTheBuildStopsBeforeTheInstall(t *testing.T) {
 	}
 }
 
+// lastStates is the last state of each of host's steps.
+func (h *harness) lastStates(host string) map[wire.MachineSetupStepID]wire.MachineSetupState {
+	h.setupMu.Lock()
+	defer h.setupMu.Unlock()
+	out := map[wire.MachineSetupStepID]wire.MachineSetupState{}
+	for _, s := range h.setupSteps {
+		if s.host == host {
+			out[s.report.Step] = s.report.State
+		}
+	}
+	return out
+}
+
+// joinWaits is the number of join waits the providers keep for host.
+func (h *harness) joinWaits(host string) int {
+	h.providers.mu.Lock()
+	defer h.providers.mu.Unlock()
+	n := 0
+	for _, j := range h.providers.joining {
+		if j.host == host {
+			n++
+		}
+	}
+	return n
+}
+
+// Stop and Keep while Join machine waits (#9893): the steps that run fail with the cancel's
+// words, the join wait ends, and the workspace is kept.
+func TestCancelAfterTheInstallStopsTheRunningSteps(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	_, err := h.coderCreate(id, "op-setup-07", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 install running", "h-made-1 join running")
+	cancelled := h.must(MethodProvidersCancelCreate, map[string]any{"operation": "op-setup-07"}).(wire.CoderOperation)
+	if cancelled.State != "cancelled" {
+		t.Fatalf("cancel: %+v", cancelled)
+	}
+	states := h.lastStates("h-made-1")
+	if states[wire.MachineSetupStepIDCreate] != wire.MachineSetupStateDone ||
+		states[wire.MachineSetupStepIDInstall] != wire.MachineSetupStateFailed || states[wire.MachineSetupStepIDJoin] != wire.MachineSetupStateFailed {
+		t.Fatalf("states: %v", states)
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDJoin); !strings.Contains(d, "cancelled") || !strings.Contains(d, "kept in Coder") {
+		t.Fatalf("join: %q", d)
+	}
+	if n := h.joinWaits("h-made-1"); n != 0 {
+		t.Fatalf("join waits: %d", n)
+	}
+}
+
+// Stop and Keep while the carrier installs (#9893): Install Agents fails with the cancel's
+// words, and Join machine never begins when the install's answer comes.
+func TestCancelDuringTheInstallBeginsNoJoin(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	f.holdInstall = make(chan struct{})
+	_, err := h.coderCreate(id, "op-setup-08", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create done", "h-made-1 install running")
+	h.must(MethodProvidersCancelCreate, map[string]any{"operation": "op-setup-08"})
+	if s := h.lastStates("h-made-1")[wire.MachineSetupStepIDInstall]; s != wire.MachineSetupStateFailed {
+		t.Fatalf("install: %s", s)
+	}
+	close(f.holdInstall)
+	// The install's answer is told, and then nothing more begins.
+	h.waitSteps("h-made-1 install failed", "h-made-1 install failed")
+	states := h.lastStates("h-made-1")
+	if _, began := states[wire.MachineSetupStepIDJoin]; began || states[wire.MachineSetupStepIDInstall] != wire.MachineSetupStateFailed {
+		t.Fatalf("states: %v, steps %q", states, h.madeSteps())
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDInstall); !strings.Contains(d, "cancelled") {
+		t.Fatalf("install: %q", d)
+	}
+}
+
 // A carrier from before providers.carry/10 is asked nothing: Create machine says to update it.
 func TestAnOldCarrierCannotSetUp(t *testing.T) {
 	h := newHarness(t)

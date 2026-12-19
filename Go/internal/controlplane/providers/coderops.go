@@ -676,6 +676,9 @@ func (p *Providers) cancelCoder(request *wire.CoderCancel, person string) (wire.
 	if err != nil {
 		return wire.CoderOperation{}, err
 	}
+	if op.State == opCancelled {
+		p.stopCancelledSetup(deref(op.SetupId), op.Name)
+	}
 	if op.State == opDispatched || op.State == opUnknown {
 		if looked, err := p.lookupCoderOp(op); err == nil {
 			op = looked
