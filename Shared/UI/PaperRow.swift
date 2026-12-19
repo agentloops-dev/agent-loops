@@ -112,6 +112,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     var dot: RowDot?
     /// The time a quiet row's help tag says, when its trailing view is not `PaperRowTime`.
     var helpTime: String?
+    /// What a quiet row's pull request icon says (#9943): set when the session has an open pull
+    /// request, nil for none. The row draws one icon between the title and the dot.
+    var pullRequest: String?
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -137,10 +140,11 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
-         dot: RowDot? = nil, helpTime: String? = nil,
+         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: String? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
         self.dot = dot
         self.helpTime = helpTime
+        self.pullRequest = pullRequest
         self.detailSince = detailSince
         self.titleLines = titleLines
         self.title = title
@@ -211,9 +215,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// The title and the dot at its right (#9836; or, with "Differentiate without colour", the
-    /// state glyph there). The trailing view (a lead's fold chevron) shows only on hover. A row
-    /// with no status is a grey icon and the title, and nothing at its end.
+    /// The title on the left and the dot (or, with "Differentiate without colour", the state
+    /// glyph) on the right (#9943, #9836). An open pull request puts one icon between them. The
+    /// trailing view (a lead's fold count) shows only on hover. A row with no status is a grey
+    /// icon and the title, and nothing at its end (#9836).
     private var quietRow: some View {
         HStack(alignment: .center, spacing: Paper.Space.s) {
             if let tree { treeChevron(tree) }
@@ -232,6 +237,13 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                 if isHovered {
                     trailing
                         .fixedSize()
+                        .layoutPriority(1)
+                }
+                if pullRequest != nil {
+                    // The row's label says it (`accessibilityWords`); the row ignores its children.
+                    PaperRowIcon(icon: "arrow.triangle.pull")
+                        .glyph(size: 12)
+                        .frame(width: 12, height: 16)
                         .layoutPriority(1)
                 }
                 Group {
@@ -377,7 +389,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             return ([title] + hidden).joined(separator: "\n")
         }
         return Self.quietHelpTag(title: title, detail: detail, place: place, availability: availability,
-                                 trailingWords: isIconRow ? nil : helpTime ?? trailingWords, marks: marks.map(\.name))
+                                 trailingWords: isIconRow ? nil : helpTime ?? trailingWords,
+                                 marks: marks.map(\.name) + [pullRequest].compactMap { $0 })
     }
 
     /// A quiet row's help tag (#9832): what the row lost. The title; the line; then the folder,
@@ -398,6 +411,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         // The en dash that holds a session row's second line says nothing (#8914).
         if let detail, detail != "\u{2013}" { parts.append(detail) }
         parts += marks.map(\.name)
+        if let pullRequest { parts.append(pullRequest) }
         if let place { parts.append(place) }
         switch availability {
         case .available: break
@@ -419,11 +433,12 @@ extension PaperRow where Footer == EmptyView {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, dot: RowDot? = nil,
-         helpTime: String? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
+         helpTime: String? = nil, pullRequest: String? = nil,
+         @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
                   trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, dot: dot,
-                  helpTime: helpTime, lead: lead, trailing: trailing, footer: { EmptyView() })
+                  helpTime: helpTime, pullRequest: pullRequest, lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
 

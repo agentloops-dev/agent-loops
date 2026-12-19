@@ -83,6 +83,11 @@ struct AgentRow: View {
             .task(id: LeadProgress.turn(agent)) {
                 await model.loadLeadProgress(agent)
             }
+            // A quiet row reads its pull requests when its refs or its state change (#9943).
+            .task(id: dotRows ? SessionPulls.turn(agent) : nil) {
+                guard dotRows else { return }
+                await model.loadOpenPulls(agent)
+            }
             .sheet(isPresented: $movingToMachine) { MoveToMachineSheet(agent: agent).paperSheet() }
             .heldAlert(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
                 Button("Delete", role: .destructive) {
@@ -479,7 +484,8 @@ struct AgentRow: View {
         PaperRow(agent.title ?? "Untitled", detail: paperLine.led(by: paperPlace).text, marks: paperMarks,
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil,
-                 dot: paperDot, helpTime: dotRows ? paperTimeWords : nil) {
+                 dot: paperDot, helpTime: dotRows ? paperTimeWords : nil,
+                 pullRequest: dotRows ? model.openPulls[agent.id] : nil) {
             paperLead
         } trailing: {
             HStack(spacing: Paper.Space.xs) {

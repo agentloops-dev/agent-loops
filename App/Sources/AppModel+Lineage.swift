@@ -35,6 +35,34 @@ extension AppModel {
         leadProgress[agent.id] = LeadProgress.words(plan)
     }
 
+    /// Read a session's pull request work refs (#9943) when its refs or its state changed: the
+    /// kept forge items first, then the forge for a ref never read or last seen open (one
+    /// `forge/pull` a ref). A read that fails keeps what the row said; the next change reads again.
+    func loadOpenPulls(_ agent: Agent) async {
+        guard let turn = SessionPulls.turn(agent), agent.state != .archived else {
+            openPulls[agent.id] = nil
+            pullsAsked[agent.id] = nil
+            return
+        }
+        guard pullsAsked[agent.id] != turn else { return }
+        pullsAsked[agent.id] = turn
+        let refs = SessionPulls.refs(of: agent)
+        var items = await cachedItems(of: refs)
+        if self.agent(agent.id, has: Capability.forge1) {
+            let host = host(ofAgent: agent.id)
+            var read: [DaemonAPI.ForgeItem] = []
+            for ref in SessionPulls.toRead(refs, kept: items) {
+                guard let node = SessionWorkRefs.node(of: ref),
+                      let detail = try? await forgeItem(node, cursor: nil, on: host) else { continue }
+                items[ref.key] = detail.item
+                read.append(detail.item)
+            }
+            if !read.isEmpty { await workCache?.keep(items: read) }
+        }
+        guard pullsAsked[agent.id] == turn else { return }
+        openPulls[agent.id] = SessionPulls.words(SessionPulls.open(refs, items: items))
+    }
+
     /// An issue's or a PR's cost rolled up, from a host; nil when it will not say.
     func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup? {
         try? await client(for: host).call(DaemonAPI.Method.lineageCost, DaemonAPI.LineageNodeRequest(node: node),
