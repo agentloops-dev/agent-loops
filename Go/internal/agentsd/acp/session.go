@@ -94,18 +94,18 @@ type Session struct {
 // runtime something without starting an agent (DaemonCore.handshakeOnly). A runtime that
 // did not answer and wrote nothing, as npx does while the npm registry is slow, is
 // launched once more (#1440).
-func Handshake(ctx context.Context, l Launch, sink Sink) (*Session, error) {
-	s, silent, err := handshake(ctx, l, sink)
+func Handshake(ctx context.Context, l Launch, sink Sink) (*Session, error) { //nolint:gocritic // hugeParam: exported, and internal/agentsd calls it with values
+	s, silent, err := handshake(ctx, &l, sink)
 	if silent && ctx.Err() == nil {
 		log.Printf("%s did not answer initialize and wrote nothing: starting it once more", l.Command)
-		s, _, err = handshake(ctx, l, sink)
+		s, _, err = handshake(ctx, &l, sink)
 	}
 	return s, err
 }
 
 // handshake is one launch and initialize; silent is a runtime that did not answer in
 // handshakeWait and wrote nothing to stderr.
-func handshake(ctx context.Context, l Launch, sink Sink) (_ *Session, silent bool, _ error) {
+func handshake(ctx context.Context, l *Launch, sink Sink) (_ *Session, silent bool, _ error) {
 	s, stdin, stdout, err := launch(l)
 	if err != nil {
 		return nil, false, err
@@ -146,9 +146,9 @@ func handshake(ctx context.Context, l Launch, sink Sink) (_ *Session, silent boo
 }
 
 // launch starts the runtime's process, or attaches to it, and is its stdin and stdout.
-func launch(l Launch) (*Session, io.Writer, io.Reader, error) {
+func launch(l *Launch) (*Session, io.Writer, io.Reader, error) {
 	if l.Attach != nil {
-		a, err := l.Attach(l)
+		a, err := l.Attach(*l)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("attach %s: %w", l.Command, err)
 		}
@@ -204,7 +204,7 @@ func (s *Session) takes(mcp []sdk.McpServer, command string) []sdk.McpServer {
 // Start launches the runtime and says initialize, then continues the conversation it
 // names (session/resume where the runtime offers it, else session/load with its replay
 // dropped), or begins one with session/new: also when the runtime no longer has it.
-func Start(ctx context.Context, l Launch, sink Sink, mcp []sdk.McpServer, meta, compatibilityMeta map[string]any, continuing, brief string) (*Session, error) {
+func Start(ctx context.Context, l Launch, sink Sink, mcp []sdk.McpServer, meta, compatibilityMeta map[string]any, continuing, brief string) (*Session, error) { //nolint:gocritic // hugeParam: exported, and internal/agentsd calls it with values
 	s, err := Handshake(ctx, l, sink)
 	if err != nil {
 		return nil, err
@@ -499,13 +499,13 @@ type client struct {
 
 var _ sdk.Client = (*client)(nil)
 
-func (c *client) RequestPermission(ctx context.Context, p sdk.RequestPermissionRequest) (_ sdk.RequestPermissionResponse, err error) {
+func (c *client) RequestPermission(ctx context.Context, p sdk.RequestPermissionRequest) (_ sdk.RequestPermissionResponse, err error) { //nolint:gocritic // hugeParam: sdk.Client's signature
 	defer safe.Err("acp RequestPermission", &err)
 	option := c.sink.Permission(ctx, p)
 	if option == "" {
 		return sdk.RequestPermissionResponse{Outcome: sdk.RequestPermissionOutcome{Cancelled: &sdk.RequestPermissionOutcomeCancelled{}}}, nil
 	}
-	c.noteAllowedEdit(p, option)
+	c.noteAllowedEdit(&p, option)
 	return sdk.RequestPermissionResponse{Outcome: sdk.RequestPermissionOutcome{Selected: &sdk.RequestPermissionOutcomeSelected{OptionId: sdk.PermissionOptionId(option)}}}, nil
 }
 
@@ -516,7 +516,7 @@ const allowedEditWindow = 60 * time.Second
 // names (049, T025a). Antigravity asks "Run client_create_file?" with the diff, then writes
 // through fs/write_text_file; asking again there is the same question twice. Only an edit,
 // only by a diff or location naming the file.
-func (c *client) noteAllowedEdit(p sdk.RequestPermissionRequest, option string) {
+func (c *client) noteAllowedEdit(p *sdk.RequestPermissionRequest, option string) {
 	allowed := strings.HasPrefix(option, "allow")
 	for _, o := range p.Options {
 		if string(o.OptionId) == option {
@@ -852,7 +852,7 @@ func isSessionLifecycle(line []byte) bool {
 	return false
 }
 
-func (c *client) SessionUpdate(ctx context.Context, n sdk.SessionNotification) (err error) {
+func (c *client) SessionUpdate(ctx context.Context, n sdk.SessionNotification) (err error) { //nolint:gocritic // hugeParam: sdk.Client's signature
 	defer safe.Err("acp SessionUpdate", &err)
 	defer c.updates.done()
 	if c.replaying.Load() {
@@ -1050,7 +1050,7 @@ func (t *terminal) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func (c *client) CreateTerminal(ctx context.Context, p sdk.CreateTerminalRequest) (_ sdk.CreateTerminalResponse, err error) {
+func (c *client) CreateTerminal(ctx context.Context, p sdk.CreateTerminalRequest) (_ sdk.CreateTerminalResponse, err error) { //nolint:gocritic // hugeParam: sdk.Client's signature
 	defer safe.Err("acp CreateTerminal", &err)
 	command, args := p.Command, p.Args
 	// Grok sends its full shell invocation in command instead of separating the
@@ -1243,7 +1243,7 @@ var ErrConversationGone = errors.New("the runtime no longer has this conversatio
 
 // Fork is agents/fork's handshake (DaemonCore.fork): a runtime of its own, the
 // conversation continued, then session/fork; the process goes once it has answered.
-func Fork(ctx context.Context, l Launch, sink Sink, sessionID, cwd string, meta, compatibilityMeta map[string]any, brief string) (string, error) {
+func Fork(ctx context.Context, l Launch, sink Sink, sessionID, cwd string, meta, compatibilityMeta map[string]any, brief string) (string, error) { //nolint:gocritic // hugeParam: exported, internal/agentsd calls it with values, and it sets its own copy's Dir
 	l.Dir = cwd
 	s, err := Start(ctx, l, sink, nil, meta, compatibilityMeta, sessionID, brief)
 	if err != nil {
