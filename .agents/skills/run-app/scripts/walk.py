@@ -15,6 +15,7 @@
     walk.py ROOT set TEXT VALUE                  type VALUE into the field labelled TEXT: a field before a text (#3825)
     walk.py ROOT scroll TEXT                     bring TEXT into view
     walk.py ROOT scroll [TEXT] --to top|bottom | --y N | --by N
+    walk.py ROOT scroll [TEXT] --sweep N         top to bottom N points a step, each step timed (#9849, Mac)
     walk.py ROOT size WIDTH HEIGHT [--x X --y Y]  the window's frame (top left from the main screen's)
     walk.py ROOT menu Session "New Session"      a menu item, in place of its shortcut
     walk.py ROOT context TEXT [ITEM…]            TEXT's context menu (#1123): its items, or ITEM chosen
@@ -147,12 +148,12 @@ def main(argv):
     i = 0
     while i < len(rest):
         flag = rest[i]
-        if flag in ("--window", "--to", "--x", "--y", "--by", "--view", "--count", "--mods", "--from", "--length"):
+        if flag in ("--window", "--to", "--x", "--y", "--by", "--sweep", "--view", "--count", "--mods", "--from", "--length"):
             value = rest[i + 1]
             key = flag[2:]
             if key == "window" and value.isdigit():
                 value = int(value)
-            elif key in ("x", "y", "by"):
+            elif key in ("x", "y", "by", "sweep"):
                 value = float(value)
             elif key in ("count", "from", "length"):
                 value = int(value)
