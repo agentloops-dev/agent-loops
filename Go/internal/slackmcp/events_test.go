@@ -19,7 +19,7 @@ func pollRaw(t *testing.T, e *Events, params map[string]any) (map[string]any, *r
 
 func kept(b *Inbox, n int) {
 	for i := range n {
-		b.add(item{id: fmt.Sprintf("m%d", i), name: MessageReceived, channel: "C1", user: "U2", data: map[string]any{"n": i}})
+		b.add(&item{id: fmt.Sprintf("m%d", i), name: MessageReceived, channel: "C1", user: "U2", data: map[string]any{"n": i}})
 	}
 }
 
@@ -31,7 +31,7 @@ func TestPollReadsOnFromItsCursor(t *testing.T) {
 		t.Fatalf("first poll: %v %v", start, err)
 	}
 	kept(inbox, 3)
-	inbox.add(item{id: "m0", name: MessageReceived}) // Slack sent it again
+	inbox.add(&item{id: "m0", name: MessageReceived}) // Slack sent it again
 	r, _ := pollRaw(t, e, map[string]any{"name": MessageReceived, "cursor": start["cursor"], "maxEvents": 2})
 	if len(r["events"].([]any)) != 2 || r["hasMore"] != true || r["truncated"] != false {
 		t.Fatalf("a page: %v", r)

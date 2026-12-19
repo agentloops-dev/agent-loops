@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -227,17 +228,17 @@ func listSlackConversations(ctx context.Context, api *slackapi.Client, limit int
 // checkText is a message's text, refused when it is empty, too long, or pings everyone.
 func checkText(channel, text string) (string, error) {
 	if strings.TrimSpace(channel) == "" {
-		return "", fmt.Errorf("channel is the channel's id, or a user's id for a direct message")
+		return "", errors.New("channel is the channel's id, or a user's id for a direct message")
 	}
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return "", fmt.Errorf("text is the message")
+		return "", errors.New("text is the message")
 	}
 	if len([]rune(text)) > maxTextChars {
 		return "", fmt.Errorf("text has at most %d characters", maxTextChars)
 	}
 	if broadcast.MatchString(text) {
-		return "", fmt.Errorf("the server does not send @channel, @here or @everyone: mention people by <@U…>")
+		return "", errors.New("the server does not send @channel, @here or @everyone: mention people by <@U…>")
 	}
 	return text, nil
 }
