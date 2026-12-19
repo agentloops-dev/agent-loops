@@ -235,8 +235,10 @@ const CapProjectsBoards1 = "projects.boards/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
 const CapProjects1 = "projects/1"
+const CapProvidersAws1 = "providers.aws/1"
 const CapProvidersCarry1 = "providers.carry/1"
 const CapProvidersCarry10 = "providers.carry/10"
+const CapProvidersCarry11 = "providers.carry/11"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
@@ -652,6 +654,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
+	{"providers/aws", "providers.carry/11"},
 	{"providers/carry", "providers.carry/10"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
@@ -1140,6 +1143,9 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
 	{"providers/add", "providers/1"},
+	{"providers/awsConnectCancel", "providers.aws/1"},
+	{"providers/awsConnectCheck", "providers.aws/1"},
+	{"providers/awsConnectStart", "providers.aws/1"},
 	{"providers/cancelCreate", "providers.coder/2"},
 	{"providers/create", "providers/2"},
 	{"providers/deleteWorkspace", "providers/2"},

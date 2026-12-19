@@ -15665,6 +15665,247 @@ export interface PromptRequest {
 }
 
 /**
+ * A guided AWS EC2 connection (#9950, epic #7792): the account, the role the carrier takes, the
+ * region and tag selector, the source the carrier takes the role with, and the connection's state.
+ * Never a key or a session. The machine that carries the provider keeps the source credential and
+ * makes the 15-minute sessions. One guided provider per partition, account, region and tag
+ * selector.
+ */
+export interface ProviderAWS {
+  /** The AWS partition. The MVP uses commercial AWS only. */
+  partition: "aws";
+  /** The verified 12-digit AWS account ID, from the session's GetCallerIdentity. */
+  account: string;
+  /** The target role the carrier assumes. */
+  roleArn: string;
+  sourceMode: ProviderAWSSourceMode;
+  /** The exact source role or IAM user ARN that the target role trusts. */
+  sourcePrincipal?: string;
+  region: string;
+  /** The tag an instance must have. agents by default. */
+  tagKey: string;
+  /** The tag's value, when the selector has one; none is a key-only selector. */
+  tagValue?: string;
+  sshUser?: string;
+  /**
+   * The carrier generation: it counts the validated connections, and a carrier move or reconnect
+   * writes the next one. Only the committed generation dispatches.
+   */
+  generation: number;
+  /** The provider record's revision. */
+  revision?: number;
+  /**
+   * carrier_offline: the machine that keeps the connection is offline. unreachable: AWS did not
+   * answer. needs_permission: AWS refused an EC2 action the role needs. disconnected: AWS refused
+   * to give a session (trust removed, external ID changed or source key revoked): change it in IAM
+   * or connect again.
+   */
+  state: "connected" | "carrier_offline" | "unreachable" | "needs_permission" | "disconnected";
+  /** The session's status, when known. */
+  credential?: "valid" | "renewing" | "expired" | "revoked";
+  /**
+   * What the last check showed the session may do: list is DescribeInstances; start and stop are
+   * the dry runs on a tagged instance.
+   */
+  capabilities?: ("list" | "start" | "stop")[];
+  /** When the connection was last checked with AWS. */
+  checkedAt?: WireDate;
+}
+
+/**
+ * A guided AWS EC2 connection attempt (#9950): one pending a person and scope, for 30 minutes.
+ * awaiting_admin: the instructions are shown and the role ARN is awaited. checking: the carrier is
+ * checking. validated: the provider was committed, and `provider` is it. cancelled and expired are
+ * fenced: a late result is dropped.
+ */
+export interface ProviderAWSAttempt {
+  /** The opaque attempt ID. */
+  attempt: string;
+  /** The attempt's revision: awsConnectCheck and awsConnectCancel give it as expectedRevision. */
+  revision: number;
+  state: "awaiting_admin" | "checking" | "validated" | "cancelled" | "expired";
+  expiresAt: WireDate;
+  /** The carrier. */
+  machine: MachineRef;
+  machineName?: string;
+  partition: "aws";
+  account: string;
+  region: string;
+  tagKey: string;
+  tagValue?: string;
+  sshUser?: string;
+  sourceMode: ProviderAWSSourceMode;
+  /** The source role or IAM user ARN, once known. */
+  sourcePrincipal?: string;
+  /** iam_user: the carrier keeps a source key for this attempt. */
+  sourceKeyGiven?: boolean;
+  /** The per-connection external ID the carrier made. Not a secret; the trust policy names it. */
+  externalId: string;
+  /** The target role ARN, once given. */
+  roleArn?: string;
+  instructions: ProviderAWSInstructions;
+  /** The last check's steps. */
+  checks?: ProviderAWSCheck[];
+  /** Why the last check failed, when a client can act on it. */
+  reason?: "trust_denied" | "source_invalid" | "account_mismatch" | "needs_permission" | "unreachable" | "carrier_offline" | "duplicate" | "expired" | "cancelled";
+  /** The last check's failure in words. */
+  problem?: string;
+  /** The manual aws-ec2-api provider this attempt converts in place, keeping its ID and links. */
+  converts?: ProviderID;
+  /** validated: the committed provider, with `aws`. */
+  provider?: ProviderSummary;
+}
+
+/** providers/aws's result (#9950), in ProviderCarried.result. Never a key or a session. */
+export interface ProviderAWSCarried {
+  sourceMode?: ProviderAWSSourceMode;
+  sourcePrincipal?: string;
+  externalId?: string;
+  /** check: the session's account. */
+  account?: string;
+  roleArn?: string;
+  capabilities?: ("list" | "start" | "stop")[];
+  checks?: ProviderAWSCheck[];
+  passed?: boolean;
+  reason?: string;
+  problem?: string;
+  /** keep: the names of the secrets the provider now has here. */
+  secretNames?: string[];
+}
+
+/**
+ * providers/aws (#9950), asked of a carrier: start makes the attempt's external ID and finds the
+ * source; check checks it; keep promotes it to the provider's connection as its generation; cancel
+ * drops what the attempt staged.
+ */
+export interface ProviderAWSCarry {
+  op: "start" | "check" | "keep" | "cancel";
+  attempt: string;
+  provider?: ProviderID;
+  generation?: number;
+  account?: string;
+  region?: string;
+  tagKey?: string;
+  tagValue?: string;
+  roleArn?: string;
+  sourceKey?: ProviderAWSSourceKey;
+}
+
+/**
+ * One step of a guided AWS EC2 check (#9950): what was asked and how it went. Never a response
+ * body.
+ */
+export interface ProviderAWSCheck {
+  name: "source_identity" | "assume_role" | "session_identity" | "describe" | "start_dry_run" | "stop_dry_run";
+  state: "passed" | "failed" | "skipped";
+  /** The IAM action a failed step needs, such as ec2:DescribeInstances. */
+  action?: string;
+  /** A short reason, in words a person reads. */
+  detail?: string;
+}
+
+/**
+ * providers/awsConnectCancel (#9950): fence the attempt. Before commit, the reservation and the
+ * staged key go; after, the connected provider stays.
+ */
+export interface ProviderAWSConnectCancel {
+  attempt: string;
+  expectedRevision: number;
+}
+
+/**
+ * providers/awsConnectCheck (#9950): check the attempt on its carrier (Check Again). With sourceKey
+ * and no roleArn, the carrier keeps the IAM user key for the attempt and gives its ARN for the
+ * trust policy. With roleArn, the carrier reads the source identity, assumes the role with the
+ * external ID and a session policy, reads the session identity, lists the tagged instances and
+ * dry-runs Start and Stop; a pass commits the provider.
+ */
+export interface ProviderAWSConnectCheck {
+  attempt: string;
+  expectedRevision: number;
+  /** The target role ARN, when first given or changed. */
+  roleArn?: string;
+  sourceKey?: ProviderAWSSourceKey;
+}
+
+/**
+ * providers/awsConnectStart (#9950): reserve a guided AWS EC2 connection on a carrier and get the
+ * administrator's instructions. No AWS call. The same person and scope get the same pending attempt
+ * back.
+ */
+export interface ProviderAWSConnectStart {
+  /**
+   * The carrier: an online machine of the caller's. None is the provider's carrier with `id`, else
+   * the caller's first online one.
+   */
+  machine?: MachineRef;
+  /**
+   * The provider to connect again, move to another carrier, or convert in place (a manual
+   * aws-ec2-api provider).
+   */
+  id?: ProviderID;
+  /** An attempt to resume. */
+  attempt?: string;
+  /** The 12-digit AWS account ID. */
+  account: string;
+  region: string;
+  /** agents when none. */
+  tagKey?: string;
+  tagValue?: string;
+  /** ec2-user when none. */
+  sshUser?: string;
+  /** A new provider's name; AWS <account> <region> when none. */
+  name?: string;
+}
+
+/**
+ * What the administrator does in IAM (#9950): the role to make, the trust and permissions to copy,
+ * and the official IAM Console page. No state or credential is in the Console address.
+ */
+export interface ProviderAWSInstructions {
+  /** The expected name of the target role. */
+  roleName: string;
+  /**
+   * The target role's trust policy, as JSON to copy: the exact source principal and the external
+   * ID. Absent for iam_user until the source key is given, because the user's ARN is not known
+   * before.
+   */
+  trustPolicy?: string;
+  /**
+   * The target role's permissions policy, as JSON to copy: DescribeInstances in the region, Start
+   * and Stop on instances with the tag.
+   */
+  permissionsPolicy: string;
+  /**
+   * The source role's or IAM user's only policy, as JSON to copy: sts:AssumeRole on the target
+   * role.
+   */
+  sourcePolicy: string;
+  /** The official IAM Console roles page, with no state in it. */
+  consoleUrl: string;
+  /** AWS's page on revoking a role's sessions, for an urgent cut-off. */
+  revokeSessionsUrl?: string;
+}
+
+/**
+ * An IAM user's access key for iam_user (#9950): relayed once to the carrier, which keeps it. The
+ * control plane keeps none. A client clears its fields after submit.
+ */
+export interface ProviderAWSSourceKey {
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+/**
+ * How the carrier takes the target role (#9950): instance_profile is the carrier's own EC2 instance
+ * profile through IMDSv2; iam_user is a dedicated IAM user whose only right is sts:AssumeRole on
+ * the target role, its key kept on the carrier.
+ */
+export type ProviderAWSSourceMode =
+  | "instance_profile"
+  | "iam_user";
+
+/**
  * providers/add and providers/update. `machine` is the machine that carries the provider (#3398):
  * it runs the provider's server, and `secrets` go on to it, never kept by the control plane. None
  * picks the caller's first online machine; an update without it keeps the one it has.
@@ -16222,6 +16463,12 @@ export interface ProviderSummary {
    * connection still works. Absent for a pasted token.
    */
   oauth?: ProviderOAuth;
+  /**
+   * A guided AWS EC2 connection (#9950): the account, role, region, tag selector, carrier
+   * generation and state. Absent for any other provider, and for an aws-ec2-api provider added by
+   * hand.
+   */
+  aws?: ProviderAWS;
   /**
    * A guided Coder connection (#9829): the deployment, the Coder account, the method and the
    * connection's state. Absent for any other provider, and for a coder or coder-api provider added
@@ -22969,6 +23216,9 @@ export interface Methods {
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
+  "providers/awsConnectCancel": { params: ProviderAWSConnectCancel; result: ProviderAWSAttempt };
+  "providers/awsConnectCheck": { params: ProviderAWSConnectCheck; result: ProviderAWSAttempt };
+  "providers/awsConnectStart": { params: ProviderAWSConnectStart; result: ProviderAWSAttempt };
   "providers/cancelCreate": { params: CoderCancel; result: CoderOperation };
   "providers/create": { params: ProviderCreate; result: ProviderCreated };
   "providers/deleteWorkspace": { params: ProviderWorkspaceRequest; result: Empty };
@@ -24612,6 +24862,16 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },
+  ProviderAWS: { required: ["partition", "account", "roleArn", "sourceMode", "region", "tagKey", "generation", "state"], optional: ["sourcePrincipal", "tagValue", "sshUser", "revision", "credential", "capabilities", "checkedAt"] },
+  ProviderAWSAttempt: { required: ["attempt", "revision", "state", "expiresAt", "machine", "partition", "account", "region", "tagKey", "sourceMode", "externalId", "instructions"], optional: ["machineName", "tagValue", "sshUser", "sourcePrincipal", "sourceKeyGiven", "roleArn", "checks", "reason", "problem", "converts", "provider"] },
+  ProviderAWSCarried: { required: [], optional: ["sourceMode", "sourcePrincipal", "externalId", "account", "roleArn", "capabilities", "checks", "passed", "reason", "problem", "secretNames"] },
+  ProviderAWSCarry: { required: ["op", "attempt"], optional: ["provider", "generation", "account", "region", "tagKey", "tagValue", "roleArn", "sourceKey"] },
+  ProviderAWSCheck: { required: ["name", "state"], optional: ["action", "detail"] },
+  ProviderAWSConnectCancel: { required: ["attempt", "expectedRevision"], optional: [] },
+  ProviderAWSConnectCheck: { required: ["attempt", "expectedRevision"], optional: ["roleArn", "sourceKey"] },
+  ProviderAWSConnectStart: { required: ["account", "region"], optional: ["machine", "id", "attempt", "tagKey", "tagValue", "sshUser", "name"] },
+  ProviderAWSInstructions: { required: ["roleName", "permissionsPolicy", "sourcePolicy", "consoleUrl"], optional: ["trustPolicy", "revokeSessionsUrl"] },
+  ProviderAWSSourceKey: { required: ["accessKeyId", "secretAccessKey"], optional: [] },
   ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets", "staged"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
   ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets", "staged"] },
@@ -24642,7 +24902,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: ["staged"] },
   ProviderStage: { required: ["preset", "deployment", "method"], optional: ["token", "create", "machine", "id"] },
   ProviderStaged: { required: ["staged", "machine", "coder"], optional: ["machineName"] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "coder", "machineSSHPublicKey"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "aws", "coder", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },

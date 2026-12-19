@@ -95,6 +95,12 @@ public extension DaemonAPI.Method {
     static let providersDiscover = "providers/discover"
     /// `ProviderStage` → `ProviderStaged` (#9829): a Coder token checked and kept on its carrier.
     static let providersStage = "providers/stage"
+    /// `ProviderAWSConnectStart` → `ProviderAWSAttempt` (#9950): reserve a guided AWS EC2 connection.
+    static let providersAWSConnectStart = "providers/awsConnectStart"
+    /// `ProviderAWSConnectCheck` → `ProviderAWSAttempt` (#9950): check it on its carrier, and commit it.
+    static let providersAWSConnectCheck = "providers/awsConnectCheck"
+    /// `ProviderAWSConnectCancel` → `ProviderAWSAttempt` (#9950): fence it.
+    static let providersAWSConnectCancel = "providers/awsConnectCancel"
     /// `CoderCancel` → `CoderOperation` (#9830): cancel a guided Coder set-up; its workspace is kept.
     static let providersCancelCreate = "providers/cancelCreate"
     /// `{id?}`: list again, said as `control/providersChanged`.

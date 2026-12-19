@@ -236,8 +236,10 @@ public enum Capability {
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
     public static let projects1 = "projects/1"
+    public static let providersAws1 = "providers.aws/1"
     public static let providersCarry1 = "providers.carry/1"
     public static let providersCarry10 = "providers.carry/10"
+    public static let providersCarry11 = "providers.carry/11"
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersCarry4 = "providers.carry/4"
@@ -653,6 +655,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
+        "providers/aws": "providers.carry/11",
         "providers/carry": "providers.carry/10",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
@@ -1079,6 +1082,9 @@ public enum Capability {
         "projects/setRepository": "projects.repository/1",
         "projects/setSlot": "projects/1",
         "providers/add": "providers/1",
+        "providers/awsConnectCancel": "providers.aws/1",
+        "providers/awsConnectCheck": "providers.aws/1",
+        "providers/awsConnectStart": "providers.aws/1",
         "providers/cancelCreate": "providers.coder/2",
         "providers/create": "providers/2",
         "providers/deleteWorkspace": "providers/2",

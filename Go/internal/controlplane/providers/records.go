@@ -59,6 +59,10 @@ type ProviderRecord struct {
 	// The deployment and Coder account a guided Coder provider is bound to (#9829); nil for
 	// any other, and for one added by hand. The credential stays on its machine.
 	Coder *CoderConnection
+	// The account, role, region, tag selector and carrier generation a guided AWS EC2
+	// provider is bound to (#9950); nil for any other, and for one added by hand. The
+	// source and the sessions stay on its machine.
+	AWS *AWSConnection
 	// What a later build wrote that this one does not know, written back as it was.
 	Extra records.Extra
 }
@@ -79,6 +83,7 @@ type providerJSON struct {
 	AddedAt      *records.Stamp `json:"addedAt,omitempty"`
 	OAuth        *OAuthConnection `json:"oauth,omitempty"`
 	Coder        *CoderConnection `json:"coder,omitempty"`
+	AWS          *AWSConnection   `json:"aws,omitempty"`
 }
 
 // OAuthConnection is a provider connected with OAuth (#6072): the account and the team
@@ -90,7 +95,7 @@ type OAuthConnection struct {
 
 func (p ProviderRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := providerJSON{p.ID, p.Name, p.Kind, p.Commands, p.SecretNames, p.Capabilities, p.Contract, p.Rev, p.Forgotten,
-		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.OAuth, p.Coder}
+		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.OAuth, p.Coder, p.AWS}
 	if j.SecretNames == nil {
 		j.SecretNames = []string{}
 	}
@@ -107,7 +112,7 @@ func (p *ProviderRecord) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*p = ProviderRecord{j.ID, j.Name, j.Kind, j.Commands, j.SecretNames, j.Capabilities, j.Contract, j.Rev, j.Forgotten,
-		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, j.OAuth, j.Coder, extra}
+		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, j.OAuth, j.Coder, j.AWS, extra}
 	return nil
 }
 
