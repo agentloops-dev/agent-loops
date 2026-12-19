@@ -1615,8 +1615,6 @@ Go/internal/orgtoken/orgtoken.go: missing cases in expression switch: wire.OrgRo
 Go/internal/orgtoken/orgtoken.go: missing cases in expression switch: wire.OrgRouteVendorOpenai, wire.OrgRouteVendorXai (exhaustive)
 Go/internal/procgroup/procgroup_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/procgroup/procgroup_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
-Go/internal/provideroauth/provideroauth.go: hugeParam: a is heavy (120 bytes); consider passing it by pointer (gocritic)
-Go/internal/provideroauth/provideroauth.go: hugeParam: a is heavy (120 bytes); consider passing it by pointer (gocritic)
 Go/internal/richtext/html.go: missing cases in expression switch: html.ErrorNode, html.DocumentNode, html.CommentNode, html.DoctypeNode, html.RawNode (exhaustive)
 Go/internal/rolllog/rolllog.go: G104: Errors unhandled (gosec)
 Go/internal/rolllog/rolllog.go: G104: Errors unhandled (gosec)
