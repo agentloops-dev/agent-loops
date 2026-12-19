@@ -168,7 +168,9 @@ func sameLineageHost(a, b string) bool {
 // machine of each.
 func (s *Service) keptLineageKeys(keys []store.Key, keep func(person string) bool, in map[string]bool) ([]store.Key, []string) {
 	known := map[string]string{}
-	for _, h := range s.records.Hosts() {
+	hostsList := s.records.Hosts()
+	for i := range hostsList {
+		h := &hostsList[i]
 		known[strings.ToLower(h.ID)] = h.ID
 	}
 	var read []store.Key
@@ -341,7 +343,9 @@ func (s *Service) tellLineageChanged(change wire.LineageChanged) {
 		}
 	}
 	tell(s.ownerOf(change.Host))
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() {
 			tell(p.ID)
 		}

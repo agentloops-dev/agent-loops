@@ -16,7 +16,7 @@ func TestChargeCorrectionKeepsOriginalAndOnlyMovesOpenPeriods(t *testing.T) {
 	periods := map[string]map[string]wire.UsageRollupRow{}
 	for _, period := range []string{"2026-10-31", "2026-11-30", "2026-12-04"} {
 		rows := map[string]wire.UsageRollupRow{}
-		addReportPeriodRow(rows, "/folder", "codex", "", "", wire.UsageRollupRow{
+		addReportPeriodRow(rows, "/folder", "codex", "", "", &wire.UsageRollupRow{
 			Charge: &charge, Cost: map[string]float64{"USD": 3, "EUR": 2}, EstimatedCost: map[string]float64{"USD": 1},
 		}, reportDayRows, reportDayRows)
 		periods[period] = rows

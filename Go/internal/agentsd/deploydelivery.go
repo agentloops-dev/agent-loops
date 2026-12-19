@@ -36,7 +36,7 @@ func (d *Daemon) registerDeploysDelivery() {
 // environmentTier is the tier of a deploy's environment: the forge's, when the environment is
 // the forge's and the forge says one; else by its name, as the github server's tierOf; other
 // when nothing says.
-func environmentTier(rec deployRecord, name string) wire.EnvironmentTier {
+func environmentTier(rec *deployRecord, name string) wire.EnvironmentTier {
 	if env := rec.Deploy.Target.Environment; env.Name == name && env.Tier != "" && env.Tier != wire.EnvironmentTierOther {
 		return env.Tier
 	}
@@ -88,7 +88,7 @@ func (d *Daemon) deliveryFacts(since wire.Date) ([]wire.DeployDeliveryFact, bool
 		fact := wire.DeployDeliveryFact{Ref: ref, Component: r.Topic, State: rec.Deploy.State, At: wire.DateOf(deployTime(rec)),
 			Health: health[ref], Environments: []wire.DeployDeliveryEnvironment{}}
 		if rec.Deploy.State == wire.DeployStateSucceeded {
-			if rollbackLocked(f, ref, rec) {
+			if rollbackLocked(f, ref, &rec) {
 				fact.Rollback = new(true)
 			}
 			if fact.At >= since {
@@ -99,7 +99,7 @@ func (d *Daemon) deliveryFacts(since wire.Date) ([]wire.DeployDeliveryFact, bool
 				}
 			}
 		}
-		fact.Environments = append(fact.Environments, deliveryEnvironments(rec)...)
+		fact.Environments = append(fact.Environments, deliveryEnvironments(&rec)...)
 		for _, artifact := range rec.Deploy.Version.Artifacts {
 			if len(fact.ArtifactRefs) == artifacts.MaxDeployRefs {
 				break
@@ -143,9 +143,9 @@ func (d *Daemon) deployHealthSeen() map[string][]wire.Date {
 // deliveryMergesLocked sets the merges a succeeded deploy brought on fact, from the
 // brings cache. When the cache lacks them, waits is true, and ask is what to work out,
 // or nil when that is asked already.
-func (d *Daemon) deliveryMergesLocked(f *deploysFile, ref string, rec deployRecord, r wire.Ref, fact *wire.DeployDeliveryFact) (ask *deliveryBringsAsk, waits bool) {
+func (d *Daemon) deliveryMergesLocked(f *deploysFile, ref string, rec deployRecord, r wire.Ref, fact *wire.DeployDeliveryFact) (ask *deliveryBringsAsk, waits bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	prev, before, ok := deployBeforeLocked(f, ref, rec)
-	base, head := deploySHA(before.Deploy), deploySHA(rec.Deploy)
+	base, head := deploySHA(&before.Deploy), deploySHA(&rec.Deploy)
 	e, cached := d.brings[ref]
 	switch {
 	case cached && e.prev == prev && e.ok:
@@ -164,7 +164,7 @@ func (d *Daemon) deliveryMergesLocked(f *deploysFile, ref string, rec deployReco
 }
 
 // deliveryEnvironments is the environments a deploy went to.
-func deliveryEnvironments(rec deployRecord) []wire.DeployDeliveryEnvironment {
+func deliveryEnvironments(rec *deployRecord) []wire.DeployDeliveryEnvironment {
 	var envs []wire.DeployDeliveryEnvironment
 	for _, env := range rec.Environments {
 		e, err := wire.ParseRef(env)

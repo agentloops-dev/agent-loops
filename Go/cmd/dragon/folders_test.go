@@ -31,7 +31,7 @@ func TestFoldersAddSaysWhatItDid(t *testing.T) {
 		return wire.FolderSummary{Name: "billing", Folder: wire.Folder{Folder: wire.URL("file://" + dir)}}, nil
 	})
 	var say bytes.Buffer
-	if err := addFolder(t.Context(), &say, f, options{machine: "alex-mac"}, dir); err != nil {
+	if err := addFolder(t.Context(), &say, f, &options{machine: "alex-mac"}, dir); err != nil {
 		t.Fatal(err)
 	}
 	if want := "Added ~/src/billing as a folder on alex-mac.\n"; say.String() != want {
@@ -49,7 +49,7 @@ func TestFoldersAddRefusalChangesNothing(t *testing.T) {
 		return nil, errors.New("it is in the folder ~/src already.")
 	})
 	var say bytes.Buffer
-	err = addFolder(t.Context(), &say, f, options{machine: "alex-mac"}, dir)
+	err = addFolder(t.Context(), &say, f, &options{machine: "alex-mac"}, dir)
 	want := "Cannot add ~/src/billing: it is in the folder ~/src already.\nNothing changed."
 	if codeOf(err) != exitError || err.Error() != want {
 		t.Fatalf("refusal: %v, want %q", err, want)

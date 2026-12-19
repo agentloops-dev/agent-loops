@@ -40,7 +40,7 @@ func writeFailure(err error, what string) (wire.WriteFailure, bool) {
 	if f.Path != nil {
 		folder = "“" + *f.Path + "”"
 	}
-	switch cause {
+	switch cause { //nolint:exhaustive // the default takes the other values
 	case wire.WriteFailureCauseDiskFull:
 		f.Message = machine + " is out of disk space, so " + what + " could not be saved. Free some space, then try again."
 	case wire.WriteFailureCauseNotAllowed:

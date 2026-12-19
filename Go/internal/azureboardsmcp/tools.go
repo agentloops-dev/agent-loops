@@ -3,6 +3,7 @@ package azureboardsmcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -65,7 +66,7 @@ func tool[In any](server *mcp.Server, t *mcp.Tool, f func(context.Context, In) (
 
 func itemID(id int) error {
 	if id <= 0 {
-		return fmt.Errorf("id is the work item's id, as 12")
+		return errors.New("id is the work item's id, as 12")
 	}
 	return nil
 }
@@ -84,13 +85,13 @@ func AddTools(server *mcp.Server, b *RealBoards) {
 			default:
 				return nil, fmt.Errorf("state is open, closed or all, not %s", in.State)
 			}
-			list, truncated, err := b.List(ctx, Filter{State: state, Label: in.Label, Type: in.Type, Area: in.Area, Mine: in.Mine})
+			list, truncated, err := b.List(ctx, &Filter{State: state, Label: in.Label, Type: in.Type, Area: in.Area, Mine: in.Mine})
 			if err != nil {
 				return nil, err
 			}
 			items := make([]any, len(list))
-			for i, w := range list {
-				items[i] = w.json()
+			for i := range list {
+				items[i] = list[i].json()
 			}
 			return map[string]any{"workItems": items, "truncated": truncated}, nil
 		})
@@ -124,7 +125,7 @@ func AddTools(server *mcp.Server, b *RealBoards) {
 				return nil, err
 			}
 			if strings.TrimSpace(in.Body) == "" {
-				return nil, fmt.Errorf("body is the comment, and it is empty")
+				return nil, errors.New("body is the comment, and it is empty")
 			}
 			id, url, err := b.AddComment(ctx, in.ID, in.Body)
 			if err != nil {

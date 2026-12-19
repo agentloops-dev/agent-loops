@@ -3262,6 +3262,257 @@
       },
       "additionalProperties": false
     },
+    "MachineImage": {
+      "type": "object",
+      "description": "One tested machine image in the person's provider account (#9619, design #9622). It holds no secret, path, repository or host identity; the provider's image ID is never taken from a client.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The catalog's own opaque ID."
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "region": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string",
+          "description": "The base image it was built from, such as ubuntu-24-04-x64."
+        },
+        "setupFingerprint": {
+          "type": "string",
+          "description": "What it was built with: region, architecture, base, set-up and security revision."
+        },
+        "securityRevision": {
+          "type": "integer"
+        },
+        "eligible": {
+          "type": "boolean",
+          "description": "Ready, compatible with the current set-up and at or above the security floor: New Machine may use it."
+        },
+        "state": {
+          "$ref": "#/definitions/MachineImageState"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "verifiedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "lastUsedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "failureCode": {
+          "type": "string",
+          "description": "A bounded code for why it failed: build_timeout, builder_failed, snapshot_timeout, snapshot_failed, verify_failed, verify_timeout, check_failed, superseded."
+        },
+        "sizeGB": {
+          "type": "number"
+        },
+        "cleanupFailing": {
+          "type": "boolean",
+          "description": "Its snapshot could not be deleted for 24 hours: the reconciler keeps trying."
+        }
+      },
+      "required": [
+        "id",
+        "provider",
+        "region",
+        "state",
+        "generation",
+        "createdAt",
+        "eligible"
+      ],
+      "additionalProperties": false
+    },
+    "MachineImageBuild": {
+      "type": "object",
+      "description": "One build of a tested image (#9619).",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "imageId": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "builder",
+            "snapshot",
+            "verify",
+            "done",
+            "failed"
+          ]
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "finishedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "errorCode": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "imageId",
+        "generation",
+        "stage",
+        "startedAt"
+      ],
+      "additionalProperties": false
+    },
+    "MachineImagePolicy": {
+      "type": "object",
+      "description": "A person's image policy for one provider and region (#9619).",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "description": "Changes on each write: a refresh or retire may name the version it saw."
+        },
+        "desiredFingerprint": {
+          "type": "string"
+        },
+        "minimumSecurityRevision": {
+          "type": "integer"
+        },
+        "readyImageId": {
+          "type": "string"
+        },
+        "cooldownUntil": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "refreshQueued": {
+          "type": "boolean",
+          "description": "A refresh waits for the cooldown or the running build."
+        }
+      },
+      "required": [
+        "version",
+        "desiredFingerprint",
+        "minimumSecurityRevision"
+      ],
+      "additionalProperties": false
+    },
+    "MachineImageRetire": {
+      "type": "object",
+      "description": "machineImages/retire: stop using an image and delete its snapshot.",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "region": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "expectedVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provider",
+        "region",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "MachineImageState": {
+      "type": "string",
+      "description": "A tested image's state (#9619): building (the builder runs), verifying (a separate machine boots it), ready (it passed and may be used), failed (it failed; its snapshot is deleted), retiring (replaced or retired; its snapshot is being deleted).",
+      "enum": [
+        "building",
+        "verifying",
+        "ready",
+        "failed",
+        "retiring"
+      ]
+    },
+    "MachineImages": {
+      "type": "object",
+      "description": "The tested images of one provider and region, newest first, with the builds and the policy. At most 20 of each: one page.",
+      "properties": {
+        "images": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/definitions/MachineImage"
+          }
+        },
+        "builds": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/definitions/MachineImageBuild"
+          }
+        },
+        "policy": {
+          "$ref": "#/definitions/MachineImagePolicy"
+        },
+        "updatedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        }
+      },
+      "required": [
+        "images",
+        "builds",
+        "policy"
+      ],
+      "additionalProperties": false
+    },
+    "MachineImagesList": {
+      "type": "object",
+      "description": "machineImages/list: the person's tested images for one provider and region.",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "region": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "region"
+      ],
+      "additionalProperties": false
+    },
+    "MachineImagesRefresh": {
+      "type": "object",
+      "description": "machineImages/refresh: build a tested image now, or queue one. A second request while a build runs returns it; one in the cooldown queues one build.",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "region": {
+          "type": "string"
+        },
+        "idempotencyKey": {
+          "type": "string"
+        },
+        "expectedVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provider",
+        "region"
+      ],
+      "additionalProperties": false
+    },
     "MachineInfo": {
       "type": "object",
       "description": "One workspace, as its provider last listed it. `state` is running, starting, stopping, stopped or unknown; or failed, for a make that failed, with the provider's `reason` (#3972). `joining` while New Machine waits for it to join the control plane, and `notJoined` once the control plane gave up waiting (#4610). `setup` while it is being made (#6073).",
@@ -5136,9 +5387,10 @@
             "joinMarker",
             "groups_list",
             "group_members",
-            "group_history"
+            "group_history",
+            "image"
           ],
-          "description": "The three group calls require providers.carry/5."
+          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`."
         },
         "workspace": {
           "type": "string",
@@ -5204,6 +5456,19 @@
         "repository": {
           "type": "string",
           "description": "The repository to start it from (#1809), an https git address. A provider whose New Machine form has `repository`, such as Codespaces, makes the workspace from it; any other has the host clone it after Your set-up, before the other raw clone addresses."
+        },
+        "imagePreference": {
+          "type": "string",
+          "enum": [
+            "fresh",
+            "tested",
+            "auto"
+          ],
+          "description": "#9619, with machine-images/1: fresh (or none) sets up from scratch; tested uses the eligible tested image and fails with reason image_unavailable when there is none or the provider no longer has it; auto uses it when it can and sets up from scratch otherwise, saying why in fallbackReason."
+        },
+        "imageId": {
+          "type": "string",
+          "description": "The catalog ID of the tested image the person chose; the ready one when absent."
         }
       },
       "additionalProperties": false
@@ -5217,6 +5482,20 @@
         },
         "joining": {
           "type": "boolean"
+        },
+        "imageUsedId": {
+          "type": "string",
+          "description": "The tested image the machine was made from (#9619)."
+        },
+        "fallbackReason": {
+          "type": "string",
+          "enum": [
+            "no_image",
+            "incompatible",
+            "image_unavailable",
+            "not_supported"
+          ],
+          "description": "Why an auto create set up from scratch (#9619)."
         }
       },
       "required": [

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -362,7 +363,9 @@ func (s *Service) handoverAnnounce(phase string, p handoverParams) (any, error) 
 // can't follow a move.
 func (s *Service) hostsLeftBehind() []string {
 	var behind []string
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if h.KnownEpoch == nil {
 			behind = append(behind, h.Name+" ("+h.Version+")")
 		}
@@ -514,7 +517,7 @@ func (s *Service) changeEndpoints(list []records.Endpoint) error {
 	if settings := s.records.Settings(); settings != nil && settings.Epoch != nil {
 		epoch = *settings.Epoch
 	}
-	s.announce("endpointsChanged", fmt.Sprint(epoch), "handover")
+	s.announce("endpointsChanged", strconv.Itoa(epoch), "handover")
 	s.closeMembers()
 	return nil
 }
@@ -540,12 +543,16 @@ func (s *Service) handoverStatus() wire.HandoverStatus {
 		for _, c := range s.router.ConnectedClients() {
 			connected[c] = true
 		}
-		for _, c := range s.records.Clients() {
+		clients := s.records.Clients()
+		for i := range clients {
+			c := &clients[i]
 			online := connected[c.ID]
 			status.Members = append(status.Members, wire.HandoverMember{ID: c.ID, Name: c.Name, Kind: c.Kind,
 				KnownEpoch: int64Of(c.KnownEpoch), Online: &online, LastSeen: stampDate(c.LastSeen)})
 		}
-		for _, h := range s.records.Hosts() {
+		hosts := s.records.Hosts()
+		for i := range hosts {
+			h := &hosts[i]
 			state, _ := s.router.State(h.ID)
 			online := state.online()
 			version := h.Version

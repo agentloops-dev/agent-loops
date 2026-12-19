@@ -20,7 +20,7 @@ const recentLimit = 9
 // listSessions is the folder's sessions, newest activity first, as agents/list answers
 // them: one page of pageSize, or with all every page, archived ones too. more says a
 // page with no all was full, so there may be others.
-func listSessions(ctx context.Context, c caller, p place, all bool) (list []wire.Agent, more bool, err error) {
+func listSessions(ctx context.Context, c caller, p *place, all bool) (list []wire.Agent, more bool, err error) {
 	limit := int64(pageSize)
 	req := wire.ListRequest{Folder: &p.folder, Limit: &limit, Lean: true, IncludeArchived: all}
 	for {
@@ -45,7 +45,7 @@ func listSessions(ctx context.Context, c caller, p place, all bool) (list []wire
 }
 
 // printList is state 4 of the wireframes, or state 5 when the folder has no session.
-func printList(out, errOut io.Writer, st style, p place, list []wire.Agent, more, all bool, now time.Time) {
+func printList(out, errOut io.Writer, st style, p *place, list []wire.Agent, more, all bool, now time.Time) {
 	if len(list) == 0 {
 		fmt.Fprintf(errOut, "No sessions in %s.\nStart one: dragon \"what this folder needs\"\n", p.folderName())
 		return
@@ -58,7 +58,8 @@ func printList(out, errOut io.Writer, st style, p place, list []wire.Agent, more
 	}
 	plain := make([][]string, len(list))
 	rows := make([][]string, len(list))
-	for i, a := range list {
+	for i := range list {
+		a := &list[i]
 		updated := ago(now, a.LastActivityAt.Time())
 		plain[i] = []string{ids[i], titleOf(a), listStateWord(a.State), runtimeOf(a), p.folderName(), updated}
 		rows[i] = []string{st.paint(roleBrand, ids[i]), titleOf(a), st.paint(stateRole(a.State), listStateWord(a.State)), runtimeOf(a), p.folderName(), st.paint(roleQuiet, updated)}
@@ -88,7 +89,7 @@ func printList(out, errOut io.Writer, st style, p place, list []wire.Agent, more
 	fmt.Fprintf(errOut, "%s · dragon sessions list --all\n", count)
 }
 
-func recentSessions(ctx context.Context, c caller, p place) ([]wire.Agent, error) {
+func recentSessions(ctx context.Context, c caller, p *place) ([]wire.Agent, error) {
 	limit := int64(recentLimit)
 	req := wire.ListRequest{Folder: &p.folder, Limit: &limit, Lean: true}
 	r, err := c.Call(ctx, string(p.machine.ID), "agents/list", req)
@@ -105,16 +106,17 @@ func recentSessions(ctx context.Context, c caller, p place) ([]wire.Agent, error
 	return list, nil
 }
 
-func printRecent(out io.Writer, st style, p place, list []wire.Agent, now time.Time) {
+func printRecent(out io.Writer, st style, p *place, list []wire.Agent, now time.Time) {
 	if len(list) == 0 {
 		fmt.Fprintf(out, "No sessions in %s yet.\n", p.folderName())
 		return
 	}
-	fmt.Fprintln(out, st.bold(fmt.Sprintf("Recent sessions in %s", p.folderName())))
+	fmt.Fprintln(out, st.bold("Recent sessions in "+p.folderName()))
 	widths := []int{1, len("Untitled"), len("working"), len("opencode"), len("now")}
 	plain := make([][]string, len(list))
 	rows := make([][]string, len(list))
-	for i, a := range list {
+	for i := range list {
+		a := &list[i]
 		number := strconv.Itoa(i + 1)
 		updated := ago(now, a.LastActivityAt.Time())
 		plain[i] = []string{number, titleOf(a), listStateWord(a.State), runtimeOf(a), updated}
@@ -143,7 +145,7 @@ func tableLine(cells, plain []string, widths []int) string {
 
 // stateWord is a session's state as the wireframes say it.
 func stateWord(s wire.AgentState) string {
-	switch s {
+	switch s { //nolint:exhaustive // a queued session shows its state as it is
 	case wire.AgentStateStarting, wire.AgentStateRunning:
 		return "working"
 	case wire.AgentStateWaitingOnUser:
@@ -167,7 +169,7 @@ func listStateWord(s wire.AgentState) string {
 }
 
 func stateRole(s wire.AgentState) role {
-	switch s {
+	switch s { //nolint:exhaustive // the other states are quiet
 	case wire.AgentStateStarting, wire.AgentStateRunning:
 		return roleBrand
 	case wire.AgentStateWaitingOnUser:
@@ -179,7 +181,7 @@ func stateRole(s wire.AgentState) role {
 	}
 }
 
-func runtimeOf(a wire.Agent) string {
+func runtimeOf(a *wire.Agent) string {
 	if a.RuntimeID == "" {
 		return "auto"
 	}
@@ -187,7 +189,7 @@ func runtimeOf(a wire.Agent) string {
 }
 
 // titleOf is the session's title on one line of at most 48 characters.
-func titleOf(a wire.Agent) string {
+func titleOf(a *wire.Agent) string {
 	t := "Untitled"
 	if a.Title != nil && strings.TrimSpace(*a.Title) != "" {
 		t = strings.Join(strings.Fields(*a.Title), " ")
@@ -224,8 +226,8 @@ const minID = 6
 // that no other session in the list shares.
 func shortIDs(list []wire.Agent) []string {
 	full := make([]string, len(list))
-	for i, a := range list {
-		full[i] = strings.ToLower(strings.ReplaceAll(string(a.ID), "-", ""))
+	for i := range list {
+		full[i] = strings.ToLower(strings.ReplaceAll(string(list[i].ID), "-", ""))
 	}
 	n := minID
 	for ; ; n++ {

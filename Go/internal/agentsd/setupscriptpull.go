@@ -13,11 +13,11 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func setupApprovalID(r wire.LockRecord) string {
-	return machinelock.ContentHash(machinelock.RecordData(r))
+func setupApprovalID(r *wire.LockRecord) string {
+	return machinelock.ContentHash(machinelock.RecordData(*r))
 }
 
-func (d *Daemon) storeSetupScript(ctx context.Context, delivery wire.SetupDeliver) error {
+func (d *Daemon) storeSetupScript(ctx context.Context, delivery *wire.SetupDeliver) error {
 	ask := d.askControl.Load()
 	if ask == nil {
 		return Invalid("This machine is offline. Connect it to store setup.sh.")
@@ -26,7 +26,7 @@ func (d *Daemon) storeSetupScript(ctx context.Context, delivery wire.SetupDelive
 	if err != nil {
 		return err
 	}
-	signed, err := machinelock.SignSetupDelivery(signer, delivery)
+	signed, err := machinelock.SignSetupDelivery(signer, *delivery)
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (d *Daemon) publishSetupScript(ctx context.Context) error {
 	if kept.MadeRemoved != nil {
 		r, ok, text = *kept.MadeRemoved, true, ""
 	}
-	if !ok || d.setupPublished == setupApprovalID(r) {
+	if !ok || d.setupPublished == setupApprovalID(&r) {
 		return nil
 	}
 	state, _ := d.heldLock()
@@ -67,10 +67,10 @@ func (d *Daemon) publishSetupScript(ctx context.Context) error {
 	if _, err := machinelock.CheckRecord(state, r); err != nil {
 		return nil // A replaced lock cannot publish old approvals.
 	}
-	if err := d.storeSetupScript(ctx, wire.SetupDeliver{Script: "setup", Text: text, Approval: r}); err != nil {
+	if err := d.storeSetupScript(ctx, &wire.SetupDeliver{Script: "setup", Text: text, Approval: r}); err != nil {
 		return err
 	}
-	d.setupPublished = setupApprovalID(r)
+	d.setupPublished = setupApprovalID(&r)
 	return nil
 }
 
@@ -115,7 +115,7 @@ func (d *Daemon) pullSetupScript(ctx context.Context, ask askControl, rejected *
 		return nil
 	}
 	p := result.Delivery.Setup
-	id := setupApprovalID(p.Approval) + scriptHash(p.Text)
+	id := setupApprovalID(&p.Approval) + scriptHash(p.Text)
 	if id == *rejected {
 		return nil
 	}
@@ -124,7 +124,7 @@ func (d *Daemon) pullSetupScript(ctx context.Context, ask askControl, rejected *
 		err = notInLock("The machine that signed setup.sh is not in your lock.")
 	} else {
 		err = d.keepSetupDelivery(p, sender.ID, true, func(made bool) error {
-			_, err := d.checkSetupApproval(p.Script, p.Text, p.Approval, made, true)
+			_, err := d.checkSetupApproval(p.Script, p.Text, &p.Approval, made, true)
 			return err
 		})
 	}

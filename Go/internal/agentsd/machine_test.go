@@ -8,7 +8,8 @@ func countEvents(d *Daemon, name string) int {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	n := 0
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == name {
 			n += int(e.Count)
 		}

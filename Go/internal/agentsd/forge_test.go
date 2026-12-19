@@ -66,7 +66,7 @@ type fakeForgeGitHub struct {
 	bodies map[int]string
 	// bodyReads are the numbers each Bodies read asked about (#6645).
 	bodyReads [][]int
-	states map[int]string
+	states    map[int]string
 	// authors are ItemPage's author by number, when set (#3860); its head is then h<number>.
 	authors map[int]string
 	// reviewers are ItemPage's reviewers by number, when set (#5803).
@@ -93,7 +93,7 @@ func (f *fakeForgeGitHub) Milestones(context.Context, string) ([]githubmcp.Miles
 	return f.milestones, nil
 }
 
-func (f *fakeForgeGitHub) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) {
+func (f *fakeForgeGitHub) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	if f.hold != nil {
 		f.mu.Lock()
 		f.searches = append(f.searches, "held")
@@ -366,7 +366,7 @@ type fakeForgeGitLab struct {
 	wrote []string
 }
 
-func (f *fakeForgeGitLab) Search(_ context.Context, projects []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) {
+func (f *fakeForgeGitLab) Search(_ context.Context, projects []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, strings.Join(projects, ",")+" after="+after)
@@ -418,7 +418,7 @@ type fakeForgeLinear struct {
 	wrote []string
 }
 
-func (f *fakeForgeLinear) Search(_ context.Context, teams []string, _ linearmcp.SearchFilter, after string, _ int) (linearmcp.SearchPage, error) {
+func (f *fakeForgeLinear) Search(_ context.Context, teams []string, _ linearmcp.SearchFilter, after string, _ int) (linearmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, strings.Join(teams, ",")+" after="+after)
@@ -455,7 +455,7 @@ func allForgesDaemon(t *testing.T) (*Daemon, *conn, *fakeForgeGitHub, *fakeForge
 		return ln
 	}
 	app := gitFolder(t, "git@gitlab.com:Group/App.git")
-	must(t, os.MkdirAll(filepath.Join(app, ".agents"), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.MkdirAll(filepath.Join(app, ".agents"), 0o755))                                                                          //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(app, ".agents", "folder.json"), []byte(`{"linearTeams": ["eng", "not a team", "OPS"]}`), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	c.call(t, 200, "folders/add", map[string]any{"folder": "file://" + app})
 	c.call(t, 201, "folders/add", map[string]any{"folder": "file://" + gitFolder(t, "git@gitlab.example.com:ops/tool.git")})
@@ -475,7 +475,7 @@ func TestForgeIssuesMergesEveryForgeByTime(t *testing.T) {
 	_, c, gh, gl, ln, _ := allForgesDaemon(t)
 	var list wire.ForgeList
 	mustUnmarshal(t, c.call(t, 1, "forge/issues", wire.ForgeListRequest{Limit: new(int64(3))}), &list)
-	var refs []string
+	refs := make([]string, 0, len(list.Items))
 	for _, i := range list.Items {
 		refs = append(refs, i.Node.Ref)
 	}
@@ -699,6 +699,7 @@ func TestListTotalsKeepEachForgesFirstCount(t *testing.T) {
 func TestForgeLabelColor(t *testing.T) {
 	t.Parallel()
 
+	//nolint:gocritic // mapKey: " a2eeef " has spaces on purpose: the parse trims them.
 	for in, want := range map[string]string{
 		"#d73a4a": "#d73a4a", "D73A4A": "#d73a4a", "#A2EEEF": "#a2eeef", " a2eeef ": "#a2eeef",
 		"": "", "red": "", "#fff": "", "#d73a4a00": "", "zzzzzz": "",

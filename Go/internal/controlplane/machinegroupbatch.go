@@ -61,7 +61,7 @@ func (s *Service) installBatchEvery() time.Duration {
 // setGroupView keeps the group as written, for the groups with an approval only, so the
 // views are at most the groups (50 of at most 160 KiB). An older revision does not replace
 // a newer one.
-func (s *Service) setGroupView(group records.MachineGroupRecord) {
+func (s *Service) setGroupView(group records.MachineGroupRecord) { //nolint:gocritic // hugeParam: it changes its own copy
 	b := &s.groupBatches
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -101,7 +101,7 @@ func (s *Service) viewOf(ctx context.Context, id string) (*records.MachineGroupR
 // member with no machine that is not gone, and after the step before it (installing after
 // waiting; installed or failed after installing, or after waiting when the installing
 // step did not get written). last is the member's step that waits, if any.
-func stepFits(group records.MachineGroupRecord, approval wire.MachineGroupInstallApproval, member, state, last string) bool {
+func stepFits(group *records.MachineGroupRecord, approval wire.MachineGroupInstallApproval, member, state, last string) bool {
 	if !sameApproval(group.Install, &approval) {
 		return false
 	}
@@ -114,7 +114,7 @@ func stepFits(group records.MachineGroupRecord, approval wire.MachineGroupInstal
 		return false
 	}
 	if last == "" {
-		last = installState(at)
+		last = installState(&at)
 	}
 	if state == memberInstallInstalling {
 		return last == memberInstallWaiting
@@ -122,7 +122,7 @@ func stepFits(group records.MachineGroupRecord, approval wire.MachineGroupInstal
 	return last == memberInstallInstalling || last == memberInstallWaiting
 }
 
-func memberIndex(group records.MachineGroupRecord, member string) int {
+func memberIndex(group *records.MachineGroupRecord, member string) int {
 	for i, at := range group.Members {
 		if at.ProviderId == member {
 			return i
@@ -133,7 +133,7 @@ func memberIndex(group records.MachineGroupRecord, member string) int {
 
 // addInstallStep keeps a member's install step to write with the next batch, if it fits
 // the group as this copy knows it; false when it does not. The caller holds groupSync.
-func (s *Service) addInstallStep(ctx context.Context, id string, start groupInstall, step wire.MachineGroupMemberInstall) bool {
+func (s *Service) addInstallStep(ctx context.Context, id string, start *groupInstall, step wire.MachineGroupMemberInstall) bool {
 	if s.groupRuns.generation(id) != start.generation {
 		return false
 	}
@@ -149,7 +149,7 @@ func (s *Service) addInstallStep(ctx context.Context, id string, start groupInst
 			waiting = was.install.State
 		}
 	}
-	if !stepFits(*group, start.approval, member, step.State, waiting) {
+	if !stepFits(group, start.approval, member, step.State, waiting) {
 		return false
 	}
 	if pending == nil {
@@ -178,10 +178,10 @@ func (s *Service) applyInstallSteps(group *records.MachineGroupRecord) bool {
 	generation := s.groupRuns.generation(group.ID)
 	changed := false
 	for member, step := range pending.steps {
-		if step.generation != generation || !stepFits(*group, step.approval, member, step.install.State, "") {
+		if step.generation != generation || !stepFits(group, step.approval, member, step.install.State, "") {
 			continue
 		}
-		group.Members[memberIndex(*group, member)].Install = new(step.install)
+		group.Members[memberIndex(group, member)].Install = new(step.install)
 		changed = true
 	}
 	return changed

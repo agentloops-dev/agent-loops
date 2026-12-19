@@ -95,9 +95,9 @@ func (i *Installer) detector() detector {
 		},
 		probe: func(ctx context.Context, alias string) probeResult {
 			ssh := sshFor(alias, join(config, []string{"-o", "StrictHostKeyChecking=yes"}))
-			ssh.options = append(ssh.options, personsKnownHostsOptions(ctx, ssh)...)
+			ssh.options = append(ssh.options, personsKnownHostsOptions(ctx, &ssh)...)
 			found, err := within(ctx, probeLimit, func(ctx context.Context) (*facts, error) {
-				return (installer{ssh}).probe(ctx)
+				return (&installer{ssh}).probe(ctx)
 			})
 			var p *Problem
 			if errors.As(err, &p) {
@@ -109,7 +109,7 @@ func (i *Installer) detector() detector {
 			return probeResult{answered: true, installed: found.installedSHA256 != nil}
 		},
 		install: func(ctx context.Context, alias string) error {
-			_, err := i.install(ctx, Request{Destination: alias}, true)
+			_, err := i.install(ctx, &Request{Destination: alias}, true)
 			return err
 		},
 		knownNames: func(ctx context.Context) []string {
@@ -245,7 +245,7 @@ func (d detector) sshHosts(ctx context.Context, destination string) []SSHHost {
 		bastions = Bastions(resolved)
 	}
 	known := d.known(ctx)
-	all := []SSHHost{}
+	all := make([]SSHHost, 0, len(resolved))
 	for _, host := range resolved {
 		all = append(all, SSHHost{Alias: host.Alias, Resolved: host.Display(),
 			ThroughBastion: len(host.JumpHosts()) > 0, IsBastion: IsBastion(host, bastions), Known: isKnown(host, known)})

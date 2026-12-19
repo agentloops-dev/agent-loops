@@ -59,7 +59,7 @@ func (p *Providers) reserve(id string, updating bool) (release func(), err error
 
 // encodeWithin is the record as it is kept. One over providerMostBytes is refused, unless it
 // is a change that does not grow it.
-func encodeWithin(record ProviderRecord, before *ProviderRecord) ([]byte, error) {
+func encodeWithin(record *ProviderRecord, before *ProviderRecord) ([]byte, error) {
 	data, err := records.Encode(record)
 	if err != nil || len(data) <= providerMostBytes {
 		return data, err
@@ -74,7 +74,7 @@ func encodeWithin(record ProviderRecord, before *ProviderRecord) ([]byte, error)
 }
 
 // tombstone is what is kept of a removed provider, until the sweep deletes it.
-func (p ProviderRecord) tombstone() ProviderRecord {
+func (p *ProviderRecord) tombstone() ProviderRecord {
 	yes, now := true, records.Now()
 	return ProviderRecord{ID: p.ID, Name: p.Name, Kind: p.Kind, Contract: p.Contract, Rev: p.Rev + 1,
 		Forgotten: &yes, ForgottenAt: &now}

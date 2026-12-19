@@ -73,9 +73,9 @@ func TestAskForMoreOfABudgetIsAnsweredByItsHolder(t *testing.T) {
 	}
 
 	// Bea holds Platform: she answers it, not the admin; Sam sees his own.
-	seesRequests(t, bea.window, platform + " waiting")
+	seesRequests(t, bea.window, platform+" waiting")
 	seesRequests(t, admin)
-	seesRequests(t, sam.window, platform + " waiting")
+	seesRequests(t, sam.window, platform+" waiting")
 	raise := wire.PolicyRaiseRequest{User: sam.id, Request: &asked.ID, Amount: optional(10.0)}
 	for _, s := range []*controllink.Session{sam.window, admin} {
 		refusedWith(t, s, "policy/raise", raise, "Only the budget's holder")
@@ -105,7 +105,7 @@ func TestAskForMoreOfABudgetIsAnsweredByItsHolder(t *testing.T) {
 	var monthly, refused wire.BudgetRequest
 	must(t, json.Unmarshal(call(t, sam.window, "", "policy/askForMore", wire.PolicyAskForMore{Budget: &shopMonth, Amount: optional(50.0)}), &monthly))
 	seesRequests(t, bea.window)
-	seesRequests(t, admin, shopMonth + " waiting")
+	seesRequests(t, admin, shopMonth+" waiting")
 	refusedWith(t, bea.window, "policy/refuseMore", wire.PolicyRefuseMore{Request: monthly.ID}, "Only the budget's holder")
 	must(t, json.Unmarshal(call(t, admin, "", "policy/refuseMore", wire.PolicyRefuseMore{Request: monthly.ID}), &refused))
 	if refused.State != wire.BudgetRequestStateRefused || refused.Granted != nil {
@@ -136,8 +136,9 @@ func seesRequests(t *testing.T, s *controllink.Session, want ...string) {
 	t.Helper()
 	var list wire.BudgetRequestList
 	must(t, json.Unmarshal(call(t, s, "", "policy/requests", wire.Empty{}), &list))
-	got := []string{}
-	for _, r := range list.Requests {
+	got := make([]string, 0, len(list.Requests))
+	for i := range list.Requests {
+		r := &list.Requests[i]
 		got = append(got, deref(r.Budget)+" "+string(r.State))
 	}
 	if !slices.Equal(got, append([]string{}, want...)) {
@@ -151,7 +152,8 @@ func policyAudit(t *testing.T, s *controllink.Session) []string {
 	var list wire.AuditList
 	must(t, json.Unmarshal(call(t, s, "", "audit/list", wire.AuditQuery{}), &list))
 	var got []string
-	for _, e := range list.Entries {
+	for i := range list.Entries {
+		e := &list.Entries[i]
 		if strings.HasPrefix(e.Method, "policy/") {
 			got = append(got, e.Action+": "+deref(e.Target))
 		}

@@ -85,13 +85,13 @@ func daemonPage(all []wire.TranscriptEntry, r wire.TranscriptRequest) wire.Trans
 var here = place{machine: wire.ControlMachine{ID: "h1", Name: "Alex's MacBook Pro"}, folder: "file:///src/agent-loops/"}
 
 // printRun runs print mode on the fake with no notes, so each read comes by the recheck.
-func printRun(t *testing.T, f *fake, o options) (string, error) {
+func printRun(t *testing.T, f *fake, o *options) (string, error) {
 	t.Helper()
 	was := recheck
 	recheck = time.Millisecond
 	t.Cleanup(func() { recheck = was })
 	var b bytes.Buffer
-	err := startAndFollow(context.Background(), &b, f, make(chan controllink.Note), here, o, "summarise yesterday's CI failures")
+	err := startAndFollow(context.Background(), &b, f, make(chan controllink.Note), &here, o, "summarise yesterday's CI failures")
 	return b.String(), err
 }
 
@@ -105,7 +105,7 @@ var turnSteps = []step{
 
 func TestPrintModePrintsOnlyTheLastReply(t *testing.T) {
 	f, started := hostFake(t, turnSteps)
-	out, err := printRun(t, f, options{print: true})
+	out, err := printRun(t, f, &options{print: true})
 	if err != nil || out != "3 failures, all TestStopWaits under load (#6385).\n" {
 		t.Fatalf("got %q %v", out, err)
 	}
@@ -117,12 +117,14 @@ func TestPrintModePrintsOnlyTheLastReply(t *testing.T) {
 
 func TestPrintModeJSONIsOneObjectPerLineSessionFirstEndLast(t *testing.T) {
 	f, _ := hostFake(t, turnSteps)
-	out, err := printRun(t, f, options{print: true, json: true})
+	out, err := printRun(t, f, &options{print: true, json: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var types, texts []string
-	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	types := make([]string, 0, len(lines))
+	var texts []string
+	for _, l := range lines {
 		var m map[string]any
 		if err := json.Unmarshal([]byte(l), &m); err != nil {
 			t.Fatalf("not one object a line: %q", l)
@@ -149,7 +151,7 @@ func TestPrintModeJSONIsOneObjectPerLineSessionFirstEndLast(t *testing.T) {
 
 func TestOnAskFailEndsWithExitThreeAndAnswersNothing(t *testing.T) {
 	f, _ := hostFake(t, []step{{entries: []wire.TranscriptEntry{asks("Run scripts/docs-parts.py")}, state: wire.AgentStateWaitingOnUser}})
-	out, err := printRun(t, f, options{print: true, json: true, onAsk: onAskFail})
+	out, err := printRun(t, f, &options{print: true, json: true, onAsk: onAskFail})
 	if codeOf(err) != exitAsked || !strings.Contains(err.Error(), "Needs you") {
 		t.Fatalf("exit %d: %v", codeOf(err), err)
 	}
@@ -172,7 +174,7 @@ func TestOnAskWaitWaitsForAnAnswerFromAnyClient(t *testing.T) {
 		{entries: card, state: wire.AgentStateWaitingOnUser},
 		{entries: answered, state: wire.AgentStateFinished},
 	})
-	out, err := printRun(t, f, options{print: true, json: true})
+	out, err := printRun(t, f, &options{print: true, json: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +185,7 @@ func TestOnAskWaitWaitsForAnAnswerFromAnyClient(t *testing.T) {
 
 func TestTimeoutEndsWithExitFourAndLeavesTheSession(t *testing.T) {
 	f, _ := hostFake(t, []step{{state: wire.AgentStateRunning}})
-	_, err := printRun(t, f, options{print: true, timeout: 30 * time.Millisecond})
+	_, err := printRun(t, f, &options{print: true, timeout: 30 * time.Millisecond})
 	if codeOf(err) != exitTimedOut || !strings.Contains(err.Error(), "dragon -r ab12cd") {
 		t.Fatalf("exit %d: %v", codeOf(err), err)
 	}
@@ -196,7 +198,7 @@ func TestTimeoutEndsWithExitFourAndLeavesTheSession(t *testing.T) {
 
 func TestAStoppedTurnExitsOne(t *testing.T) {
 	f, _ := hostFake(t, []step{{state: wire.AgentStateStopped, ended: wire.EndedReasonProcessDied}})
-	out, err := printRun(t, f, options{print: true, json: true})
+	out, err := printRun(t, f, &options{print: true, json: true})
 	if codeOf(err) != exitError || !strings.Contains(out, `"reason":"processDied"`) {
 		t.Fatalf("exit %d: %v\n%s", codeOf(err), err, out)
 	}
@@ -204,7 +206,7 @@ func TestAStoppedTurnExitsOne(t *testing.T) {
 
 func TestDetachPrintsTheIDAndFollowsNothing(t *testing.T) {
 	f, _ := hostFake(t, turnSteps)
-	out, err := printRun(t, f, options{detach: true})
+	out, err := printRun(t, f, &options{detach: true})
 	if err != nil || out != "AB12CD34-0000-0000-0000-000000000000\n" {
 		t.Fatalf("got %q %v", out, err)
 	}
@@ -257,7 +259,7 @@ func TestPrintModeReadsOnceForABurstOfEntryNotes(t *testing.T) {
 	b, _ := json.Marshal(wire.Agent{ID: id, State: wire.AgentStateFinished})
 	notes <- controllink.Note{Host: "h1", Method: wire.NotifyAgentChanged.Name, Params: b}
 	var out bytes.Buffer
-	if err := startAndFollow(context.Background(), &out, f, notes, here, options{print: true}, "go"); err != nil {
+	if err := startAndFollow(context.Background(), &out, f, notes, &here, &options{print: true}, "go"); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "Line 1. Line 2.\n" {
@@ -281,16 +283,16 @@ func TestPrintModeReadsOnceForABurstOfEntryNotes(t *testing.T) {
 // first not read, so none in the middle is skipped. The daemon's page with from alone is
 // the last page, which skipped 57 lines of a reply on a relink (#6478).
 func TestPrintModeReadsEveryEntryWhenMoreThanAPageCame(t *testing.T) {
-	var all []wire.TranscriptEntry
-	want := ""
+	all := make([]wire.TranscriptEntry, 0, 3*pageLimit+7)
+	var want strings.Builder
 	for i := range 3*pageLimit + 7 {
 		text := fmt.Sprintf("%d ", i)
 		all = append(all, chunk("m1", text))
-		want += text
+		want.WriteString(text)
 	}
 	f, _ := hostFake(t, []step{{state: wire.AgentStateRunning}, {entries: all, state: wire.AgentStateFinished}})
-	out, err := printRun(t, f, options{print: true})
-	if err != nil || out != strings.TrimSpace(want)+"\n" {
+	out, err := printRun(t, f, &options{print: true})
+	if err != nil || out != strings.TrimSpace(want.String())+"\n" {
 		t.Fatalf("got %q %v", out, err)
 	}
 }

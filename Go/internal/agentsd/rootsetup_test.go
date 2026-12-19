@@ -25,7 +25,7 @@ func TestTheRootCommandIsOnlyTheApprovedRootScript(t *testing.T) {
 	if _, err := d.rootCommand(); codeOf(err) != wire.FailureSetupScriptChanged {
 		t.Fatalf("a root.sh no client approved: %v", err)
 	}
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "root", Approval: approvalOf(t, phone, state, "root", "made", 1, text)}); err != nil {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "root", Approval: approvalOf(t, phone, state, "root", "made", 1, text)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := d.rootCommand()

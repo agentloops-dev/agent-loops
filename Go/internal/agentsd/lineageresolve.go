@@ -92,7 +92,7 @@ type lineageResolveBook struct {
 // resolvedGraph is g with resolved filled in from the cache, at once. The nodes the cache
 // lacks, or holds past resolveRecheck, are sent to be asked in the background, and resolving
 // says some are still to come.
-func (d *Daemon) resolvedGraph(g wire.LineageGraph) wire.LineageGraph {
+func (d *Daemon) resolvedGraph(g wire.LineageGraph) wire.LineageGraph { //nolint:gocritic // hugeParam: the body changes its own copy
 	resolved := map[string]wire.LineageResolved{}
 	var ask []wire.LineageNode
 	pending := false
@@ -278,7 +278,7 @@ func (d *Daemon) cacheResolvedNode(n wire.LineageNode, r wire.LineageResolved, e
 	}
 	priority := had.priority
 	if err == nil {
-		priority = lookedUpPriority(had, r.Labels)
+		priority = lookedUpPriority(&had, r.Labels)
 	}
 	d.resolveCache[n] = resolvedEntry{resolved: r, ok: err == nil, at: nowFunc(), parent: had.parent, milestone: had.milestone, priority: priority}
 	d.resolveMu.Unlock()
@@ -290,7 +290,7 @@ func (d *Daemon) cacheResolvedNode(n wire.LineageNode, r wire.LineageResolved, e
 // lookedUpPriority is a node's priority after a lookup that read labels: its priority: label;
 // with none, what a forge list said when that was its forge's own field rather than a label the
 // node has lost since.
-func lookedUpPriority(had resolvedEntry, labels []string) string {
+func lookedUpPriority(had *resolvedEntry, labels []string) string {
 	if p := priorityOfLabels(labels); p != "" {
 		return p
 	}
@@ -304,9 +304,10 @@ func lookedUpPriority(had resolvedEntry, labels []string) string {
 func (d *Daemon) dropOldestResolvedLocked() {
 	var oldest wire.LineageNode
 	var at time.Time
-	for n, e := range d.resolveCache {
-		if at.IsZero() || e.at.Before(at) {
-			oldest, at = n, e.at
+	for n := range d.resolveCache {
+		cachedAt := d.resolveCache[n].at
+		if at.IsZero() || cachedAt.Before(at) {
+			oldest, at = n, cachedAt
 		}
 	}
 	delete(d.resolveCache, oldest)

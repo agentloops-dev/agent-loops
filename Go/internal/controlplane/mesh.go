@@ -337,7 +337,9 @@ func (m *mesh) dropUnnamed(ctx context.Context, live map[string]bool) {
 	now := time.Now()
 	unnamed := map[string]time.Time{}
 	m.mu.Lock()
-	for _, h := range m.s.records.Machines() {
+	machines := m.s.records.Machines()
+	for i := range machines {
+		h := &machines[i]
 		if h.ControlOnly() && !live[h.ID] {
 			since, ok := m.unnamed[h.ID]
 			if !ok {
@@ -661,7 +663,7 @@ func (m *mesh) counts() (leases, copies int) {
 func (m *mesh) peers() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var out []string
+	out := make([]string, 0, len(m.links))
 	for id := range m.links {
 		out = append(out, id)
 	}
@@ -738,7 +740,7 @@ func (p *proxyUplink) deliver(line string) {
 func (p *proxyUplink) Close() {
 	if p.isOpen() {
 		p.mu.Lock()
-		var open []int
+		open := make([]int, 0, len(p.channels))
 		for c := range p.channels {
 			open = append(open, c)
 		}
@@ -824,7 +826,7 @@ func (s *Service) apply(e controlEvent) {
 		// A copy's level changed (#7361): its admins connected here see it too.
 		var c wire.ControlCapacityCopy
 		if json.Unmarshal([]byte(e.Subject), &c) == nil {
-			s.capacityChangedAdminsHere(c)
+			s.capacityChangedAdminsHere(&c)
 		}
 	case "peopleChanged":
 		// Another copy's invite or removal makes this one a team, or not (#1763).
@@ -835,7 +837,9 @@ func (s *Service) apply(e controlEvent) {
 	case "machineGroupEnvironmentChanged":
 		s.updateMachineGroupEnvironment(context.Background(), e.Subject)
 	case "clientPaired", "hostEnrolled", "hostMoved":
-		for _, h := range s.records.Hosts() {
+		hosts := s.records.Hosts()
+		for i := range hosts {
+			h := &hosts[i]
 			s.router.Know(h.ID)
 		}
 	case "endpointsChanged":

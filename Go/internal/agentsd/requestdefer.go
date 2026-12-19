@@ -46,7 +46,7 @@ func (d *Daemon) deferRequest(r wire.RequestsDefer, by *wire.AuditActor) (wire.R
 	d.saveRequestLocked(rec)
 	c := copyRequest(rec)
 	d.requests.mu.Unlock()
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	extra := map[string]string{}
 	if r.Until != nil {
 		extra["until"] = r.Until.Time().UTC().Format(time.RFC3339)
@@ -93,9 +93,10 @@ func (d *Daemon) bringBackRequests(due func(*wire.Request) bool, id *wire.UUID, 
 	if len(back) == 0 {
 		return
 	}
-	for _, c := range back {
+	for i := range back {
+		c := &back[i]
 		tellRequestChanged(d, c)
-		d.raiseRequestEvent("request.opened", c, nil, by)
+		d.raiseRequestEvent("request.opened", *c, nil, by)
 	}
 	d.armRequestTimer()
 	d.reconsider() // a need again, first seen now: it alerts once

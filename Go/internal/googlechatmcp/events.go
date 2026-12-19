@@ -160,7 +160,7 @@ func checkArgs(name string, raw json.RawMessage) (args, *rpcError) {
 	return a, nil
 }
 
-func (a args) match(it Item) bool {
+func (a args) match(it *Item) bool {
 	return it.Kind == a.kind &&
 		(a.space == "" || it.Space == a.space) &&
 		(a.question == "" || it.Question == a.question) &&
@@ -170,7 +170,7 @@ func (a args) match(it Item) bool {
 
 // senderOf is who did it, for a channel link (#1762): the Chat API's name for the user
 // (users/…), which never changes, with the name and the email address Google Chat gave.
-func senderOf(it Item) map[string]any {
+func senderOf(it *Item) map[string]any {
 	s := map[string]any{"channel": Provider, "identity": it.From.Name}
 	if it.From.DisplayName != "" {
 		s["name"] = it.From.DisplayName
@@ -181,7 +181,7 @@ func senderOf(it Item) map[string]any {
 	return s
 }
 
-func dataOf(it Item) map[string]any {
+func dataOf(it *Item) map[string]any {
 	d := map[string]any{"space": it.Space, "spaceType": it.SpaceType, "spaceName": it.SpaceName, "thread": it.Thread, "message": it.Message,
 		"from": map[string]any{"name": it.From.Name, "displayName": it.From.DisplayName, "email": it.From.Email}, "date": it.At.Format(time.RFC3339)}
 	if it.Kind == Answer {
@@ -271,7 +271,8 @@ func (s *Events) Poll(_ context.Context, raw json.RawMessage) (map[string]any, *
 	}
 	out := []any{}
 	next := c
-	for _, it := range found {
+	for i := range found {
+		it := &found[i]
 		next.Seq = it.Seq
 		if !a.match(it) {
 			continue
@@ -291,7 +292,7 @@ func (s *Events) Poll(_ context.Context, raw json.RawMessage) (map[string]any, *
 // messageRef is the ref of the message an event is about (#4728): the message that came, or
 // the question that was answered, as googlechat:message:spaces/<space>#<message>. Each
 // happens once to its message (a question takes only its first press), so there is no key.
-func messageRef(it Item) wire.Ref {
+func messageRef(it *Item) wire.Ref {
 	_, id, ok := strings.Cut(it.Message, "/messages/")
 	if !ok || id == "" || it.Space == "" {
 		return wire.Ref{}

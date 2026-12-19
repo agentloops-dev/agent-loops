@@ -40,7 +40,7 @@ func (g *MachineGroupStore) saveIndex(ctx context.Context, slots map[string]mach
 	return err
 }
 
-func (g *MachineGroupStore) reserve(ctx context.Context, group MachineGroupRecord) (string, error) {
+func (g *MachineGroupStore) reserve(ctx context.Context, group *MachineGroupRecord) (string, error) {
 	for range 8 {
 		slots, when, err := g.index(ctx)
 		if err != nil {
@@ -57,7 +57,7 @@ func (g *MachineGroupStore) reserve(ctx context.Context, group MachineGroupRecor
 	return "", ErrMachineGroupChanged
 }
 
-func (g *MachineGroupStore) reserveSlot(ctx context.Context, slots map[string]machineGroupSlot, group MachineGroupRecord) (string, error) {
+func (g *MachineGroupStore) reserveSlot(ctx context.Context, slots map[string]machineGroupSlot, group *MachineGroupRecord) (string, error) {
 	for id, slot := range slots {
 		if slot.Provider != string(group.Provider) || slot.Group != group.ProviderGroup {
 			continue
@@ -87,13 +87,13 @@ func (g *MachineGroupStore) reserveSlot(ctx context.Context, slots map[string]ma
 	return group.ID, nil
 }
 
-func (g *MachineGroupStore) create(ctx context.Context, group MachineGroupRecord) (*MachineGroupRecord, error) {
+func (g *MachineGroupStore) create(ctx context.Context, group *MachineGroupRecord) (*MachineGroupRecord, error) {
 	id, err := g.reserve(ctx, group)
 	if err != nil {
 		return nil, err
 	}
 	group.ID = id
-	saved, err := g.write(ctx, group, store.Absent)
+	saved, err := g.write(ctx, *group, store.Absent)
 	if errors.Is(err, ErrMachineGroupChanged) {
 		return nil, ErrMachineGroupExists
 	}

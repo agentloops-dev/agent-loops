@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,12 +54,12 @@ type CompletedPipeline struct {
 	Trusted                      bool
 }
 
-func (c CompletedPipeline) run() map[string]any {
+func (c *CompletedPipeline) run() map[string]any {
 	return map[string]any{"id": c.ID, "name": c.Name, "number": c.Number, "event": c.Source, "branch": c.Branch,
 		"headSha": c.SHA, "url": c.URL, "actor": c.Actor}
 }
 
-func (c CompletedPipeline) data(deploys []string) map[string]any {
+func (c *CompletedPipeline) data(deploys []string) map[string]any {
 	run := c.run()
 	run["conclusion"] = c.Status
 	if deploys == nil {
@@ -88,7 +89,8 @@ func (g *RealGitLab) FinishedPipelines(ctx context.Context, project, branch stri
 		}
 	}
 	var out []Pipeline
-	for _, p := range list {
+	for i := range list {
+		p := &list[i]
 		if finished(p.Status) && !mcpevents.Before(p.UpdatedAt, since) && (branch == "" || p.Ref == branch) {
 			out = append(out, p.pipeline())
 		}
@@ -167,7 +169,7 @@ type deploymentJSON struct {
 }
 
 // pipelineID is the deployment's pipeline, or 0 when GitLab did not say.
-func (d deploymentJSON) pipelineID() int {
+func (d *deploymentJSON) pipelineID() int {
 	if d.Deployable == nil || d.Deployable.Pipeline == nil {
 		return 0
 	}
@@ -205,20 +207,23 @@ func (r approvalRule) open() bool {
 // PipelineDeploys are what a pipeline deployed: its successful deployments, in their order,
 // each as gitlab:<project>/<environment>/<deployment iid>. Only the deployments that finished
 // while it ran are read: one page, at most.
+//
+//nolint:gocritic // The GitLab interface accepts a value.
 func (g *RealGitLab) PipelineDeploys(ctx context.Context, project string, c CompletedPipeline) ([]string, error) {
 	from, ok := mcpevents.ParseTime(c.Created)
 	to, ok2 := mcpevents.ParseTime(c.At)
 	if !ok || !ok2 {
 		return nil, nil
 	}
-	q := url.Values{"status": {"success"}, "order_by": {"finished_at"}, "sort": {"asc"}, "per_page": {fmt.Sprint(perPage)},
+	q := url.Values{"status": {"success"}, "order_by": {"finished_at"}, "sort": {"asc"}, "per_page": {strconv.Itoa(perPage)},
 		"finished_after": {mcpevents.TimeString(from.Add(-time.Second))}, "finished_before": {mcpevents.TimeString(to.Add(time.Second))}}
 	var list []deploymentJSON
 	if err := g.get(ctx, fmt.Sprintf("projects/%s/deployments?%s", pid(project), q.Encode()), true, &list); err != nil {
 		return nil, err
 	}
 	var deploys []string
-	for _, d := range list {
+	for k := range list {
+		d := &list[k]
 		ref := fmt.Sprintf("gitlab:%s/%s/%d", c.Path, d.Environment.Name, d.IID)
 		if d.pipelineID() == c.ID && d.Status == "success" && deployPattern.MatchString(ref) &&
 			!slices.Contains(deploys, ref) && len(deploys) < mostDeploys {
@@ -246,10 +251,10 @@ type WaitingDeploy struct {
 }
 
 // key tells one wait from the next of the same pipeline: the deployments it waits on.
-func (w WaitingDeploy) key() string {
+func (w *WaitingDeploy) key() string {
 	ids := make([]string, len(w.Environments))
 	for i, e := range w.Environments {
-		ids[i] = fmt.Sprint(e.ID)
+		ids[i] = strconv.Itoa(e.ID)
 	}
 	return strings.Join(ids, ",")
 }
@@ -291,6 +296,8 @@ func (g *RealGitLab) WaitingDeploys(ctx context.Context, project, branch string)
 // Approvers is who may answer a waiting pipeline's deployments, by their rules' names, and
 // whether the connection's owner may answer every one: a rule still open names them, their
 // group, or an access level they have, and they neither started the deployment nor answered it.
+//
+//nolint:gocritic // The GitLab interface accepts a value.
 func (g *RealGitLab) Approvers(ctx context.Context, project string, w WaitingDeploy) (reviewers []string, canApprove bool, err error) {
 	var me user
 	if err := g.get(ctx, "user", true, &me); err != nil {

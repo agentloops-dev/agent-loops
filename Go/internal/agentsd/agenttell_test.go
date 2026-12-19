@@ -2,7 +2,7 @@ package agentsd
 
 import (
 	"context"
-	"fmt"
+
 	"strconv"
 	"sync"
 	"testing"
@@ -95,7 +95,7 @@ func TestOneAgentsChangesAreToldInOrder(t *testing.T) {
 		wg.Go(func() {
 			d.change(id, func(a *wire.Agent) {
 				saved++
-				title := fmt.Sprint(saved)
+				title := strconv.Itoa(saved)
 				a.Title = &title
 			})
 		})

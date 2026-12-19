@@ -40,7 +40,7 @@ type Entry struct {
 }
 
 // RecordedHash is the hash whichever kind of lock recorded.
-func (e Entry) RecordedHash() string {
+func (e *Entry) RecordedHash() string {
 	if e.SkillFolderHash != "" {
 		return e.SkillFolderHash
 	}
@@ -114,8 +114,9 @@ func (l *Lock) skills() Value {
 
 // Names is the lock's skills in its own order.
 func (l *Lock) Names() []string {
-	var out []string
-	for _, p := range l.skills().Pairs {
+	pairs := l.skills().Pairs
+	out := make([]string, 0, len(pairs))
+	for _, p := range pairs {
 		out = append(out, p.Key)
 	}
 	return out
@@ -209,11 +210,11 @@ func (l *Lock) check() error {
 			was[p.Key] = p.Value
 		}
 		for _, p := range v.Pairs {
-			size := lockRecordSize(p.Key, p.Value)
+			size := lockRecordSize(p.Key, &p.Value)
 			if size <= lockRecordMost {
 				continue
 			}
-			if o, ok := was[p.Key]; !ok || size > lockRecordSize(p.Key, o) {
+			if o, ok := was[p.Key]; !ok || size > lockRecordSize(p.Key, &o) {
 				return fmt.Errorf("an entry of %s is at most %d bytes: %w", filepath.Base(l.Path), lockRecordMost, store.ErrLimit)
 			}
 		}
@@ -221,7 +222,7 @@ func (l *Lock) check() error {
 	return nil
 }
 
-func lockRecordSize(key string, v Value) int { return len(key) + len(v.Stringified()) }
+func lockRecordSize(key string, v *Value) int { return len(key) + len(v.Stringified()) }
 
 // writeFailed is what the person reads when a lock was not written; a limit says itself.
 func (l *Lock) writeFailed(err error) *Error {
@@ -268,8 +269,9 @@ func (l *Lock) personas() Value {
 
 // PersonaIDs is the lock's personas in its own order.
 func (l *Lock) PersonaIDs() []string {
-	var out []string
-	for _, p := range l.personas().Pairs {
+	pairs := l.personas().Pairs
+	out := make([]string, 0, len(pairs))
+	for _, p := range pairs {
 		out = append(out, p.Key)
 	}
 	return out
@@ -290,7 +292,7 @@ func (l *Lock) Persona(id string) (PersonaEntry, bool) {
 }
 
 // UpsertPersona adds or replaces a persona's entry, keeping its first installedAt.
-func (l *Lock) UpsertPersona(id string, e PersonaEntry, now time.Time) {
+func (l *Lock) UpsertPersona(id string, e *PersonaEntry, now time.Time) {
 	stamp := Stamp(now)
 	installed := stamp
 	if was, ok := l.Persona(id); ok && was.InstalledAt != "" {

@@ -56,9 +56,9 @@ func (s *Service) currentKeys() controlKeys {
 func (s *Service) privateKey() []byte { return s.currentKeys().private }
 func (s *Service) publicKey() []byte  { return s.currentKeys().public }
 
-func (s *Service) setKeys(k controlKeys) {
+func (s *Service) setKeys(k *controlKeys) {
 	s.keysMu.Lock()
-	s.keys = k
+	s.keys = *k
 	s.keysMu.Unlock()
 }
 
@@ -98,7 +98,7 @@ func (s *Service) takeUpPreviousKey(ctx context.Context, settings *records.Setti
 		return nil, nil
 	}
 	keys.previousPrivate, keys.previousPublic = private, public
-	s.setKeys(keys)
+	s.setKeys(&keys)
 	return public, nil
 }
 
@@ -134,7 +134,7 @@ func (s *Service) rotate(ctx context.Context, from Caller) error {
 	}); err != nil {
 		return err
 	}
-	s.setKeys(controlKeys{private: next, public: nextPublic, previousPrivate: old.private, previousPublic: old.public})
+	s.setKeys(&controlKeys{private: next, public: nextPublic, previousPrivate: old.private, previousPublic: old.public})
 	s.log("the control key was rotated; the previous one is accepted for 30 days")
 	// The backups' key, sealed with the new key, so the backups outlive the previous one.
 	if err := s.backups.keepDataKey(ctx); err != nil {
@@ -174,7 +174,7 @@ func (s *Service) dropPreviousKey(ctx context.Context) {
 	}
 	keys := s.currentKeys()
 	keys.previousPrivate, keys.previousPublic = nil, nil
-	s.setKeys(keys)
+	s.setKeys(&keys)
 	if s.cfg.KeyKeeper != nil {
 		if err := s.cfg.KeyKeeper.DropPrevious(ctx); err != nil {
 			s.log("could not delete the previous control key: " + err.Error())

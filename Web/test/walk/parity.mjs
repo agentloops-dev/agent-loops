@@ -377,14 +377,16 @@ for (const scene of scenes) {
       await page.waitFor(`document.querySelector(".multiplier-badges")`, 30_000);
       say(`achievements: ${JSON.stringify(await visible(".multiplier-badges .badge, .multiplier-badges p"))}`);
       await shot("achievements");
-      await page.waitFor(`document.querySelector(".achievement-card")`, 300_000);
-      // Fixed in place, so it has no offsetParent and `visible` would skip it.
+      await page.eval(`location.hash = "#/agents"`);
+      await page.waitFor(`document.querySelector(".rail-needs-you .achievement-card")`, 300_000);
       const card = () => page.eval(`[...document.querySelectorAll(".achievement-card")].map((el) => el.innerText.replace(/\\s+/g, " ").trim())`);
       say(`card: ${JSON.stringify(await card())}`);
       await shot("achievement-card");
       await page.eval(`document.querySelector(".achievement-card button.close").click()`);
       await sleep(300);
       say(`card after ✕: ${JSON.stringify(await card())}`);
+      await page.eval(`location.hash = "#/a/achievements"`);
+      await page.waitFor(`document.querySelector(".multiplier-badges")`, 30_000);
       say(`achievements after: ${JSON.stringify(await visible(".multiplier-badges .badge"))}`);
     } else if (scene === "identity") {
       // #111: the footer names the browser, and no grant.

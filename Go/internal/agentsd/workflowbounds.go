@@ -57,7 +57,7 @@ func (d *Daemon) loadRunsLocked(r *workflowRecords) {
 	slices.SortFunc(r.Runs, compareRuns)
 }
 
-func compareRuns(a, b workflowRun) int {
+func compareRuns(a, b workflowRun) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	if a.StartedAt != b.StartedAt {
 		if a.StartedAt < b.StartedAt {
 			return -1
@@ -103,8 +103,8 @@ func (d *Daemon) saveRunsLocked(runs []workflowRun) error {
 }
 
 // fits says whether workflow-runs.json takes the run.
-func (r workflowRun) fits() bool {
-	b, err := diskjson.Marshal(r)
+func (r *workflowRun) fits() bool {
+	b, err := diskjson.Marshal(*r)
 	return err == nil && len(r.ID)+len(b) <= workflowRunBytes
 }
 
@@ -176,8 +176,8 @@ func (r *workflowRecords) evictGone(n int) bool {
 		return false
 	}
 	var gone []int
-	for i, st := range r.States {
-		if st.GoneSince != nil {
+	for i := range r.States {
+		if r.States[i].GoneSince != nil {
 			gone = append(gone, i)
 		}
 	}
@@ -191,9 +191,10 @@ func (r *workflowRecords) evictGone(n int) bool {
 	}
 	// A new slice: a caller may hold a pointer into the old one.
 	kept := make([]workflowState, 0, len(r.States)-over+n)
-	for i, st := range r.States {
+	for i := range r.States {
+		st := &r.States[i]
 		if !drop[i] {
-			kept = append(kept, st)
+			kept = append(kept, *st)
 		}
 	}
 	r.States = kept

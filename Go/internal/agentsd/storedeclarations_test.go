@@ -134,7 +134,7 @@ func TestASecretsLastOperationOverItsMostIsNotKept(t *testing.T) {
 	}
 }
 
-func must2(t *testing.T, op wire.SecretOperation) []byte {
+func must2(t *testing.T, op wire.SecretOperation) []byte { //nolint:gocritic // hugeParam: callers pass values that have no address
 	t.Helper()
 	b, err := json.Marshal(op)
 	must(t, err)

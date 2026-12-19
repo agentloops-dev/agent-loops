@@ -11,8 +11,9 @@ import (
 // statesOf is a session's lineage states, oldest first.
 func statesOf(d *Daemon, id wire.UUID) []wire.LineageSessionStateName {
 	d.lineageSettle(5 * time.Second)
-	var out []wire.LineageSessionStateName
-	for _, s := range d.lineage().Links(sessionNode(id)).States {
+	states := d.lineage().Links(sessionNode(id)).States
+	out := make([]wire.LineageSessionStateName, 0, len(states))
+	for _, s := range states {
 		out = append(out, s.State)
 	}
 	slices.Reverse(out)
@@ -75,7 +76,7 @@ func TestSessionStatesRecorded(t *testing.T) {
 
 	writer := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.Purpose = &wire.AgentPurpose{} })
 	d.noteLineage(nil, writer)
-	if got := statesOf(d, writer.ID); got != nil {
+	if got := statesOf(d, writer.ID); len(got) != 0 {
 		t.Fatalf("a writer agent has states: %v", got)
 	}
 }

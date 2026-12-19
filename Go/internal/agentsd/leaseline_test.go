@@ -58,7 +58,7 @@ func TestTheLineIsInByOrder(t *testing.T) {
 		joinLine(e, w("none-2", 4, nil), same),
 		joinLine(e, w("by-5-later", 5, when(5)), same),
 	}
-	var got []string
+	got := make([]string, 0, len(e.Line))
 	for _, l := range e.Line {
 		got = append(got, string(l.AgentID))
 	}
@@ -130,7 +130,7 @@ func TestLeaseLineOrdersSessionPriorities(t *testing.T) {
 	if got := lineOf(d, "build"); !slices.Equal(got, []wire.UUID{highID, none1, none2, lowID, lowestID}) {
 		t.Fatalf("line %v", got)
 	}
-	raised := d.raiseLeaseEvent(events[0])
+	raised := d.raiseLeaseEvent(&events[0])
 	if raised == nil || raised.Details["priority"] != "urgent" || raised.Details["waited_seconds"] == "" {
 		t.Fatalf("event %+v", raised)
 	}

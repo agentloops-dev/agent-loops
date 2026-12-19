@@ -107,14 +107,14 @@ func TestPlanOfPutsChildrenInSteps(t *testing.T) {
 	child := func(n string, blockers ...planRef) planChild {
 		return planChild{item: wire.ForgeItem{Node: node(n)}, blockedBy: blockers}
 	}
-	p := planOf(wire.ForgeItem{Node: node("1")}, []planChild{
+	p := planOf(&wire.ForgeItem{Node: node("1")}, []planChild{
 		child("4", planRef{node("3"), false}, planRef{node("2"), false}),
 		child("2"),
 		child("3", planRef{node("2"), false}, planRef{node("99"), true}, planRef{node("98"), false}),
 		child("5", planRef{node("6"), true}),
 		child("6", planRef{node("5"), true}),
 	}, false)
-	got := []string{}
+	got := make([]string, 0, len(p.Children))
 	for _, c := range p.Children {
 		got = append(got, c.Item.Node.Ref[len("github:issue:a/b#"):]+"@"+strconv.FormatInt(c.Step, 10))
 	}
@@ -127,7 +127,7 @@ func TestPlanOfPutsChildrenInSteps(t *testing.T) {
 	if c := p.Children[1]; len(c.BlockedBy) != 3 || len(c.BlockedOutside) != 1 || c.BlockedOutside[0] != node("99") {
 		t.Fatalf("blockers: %+v", c)
 	}
-	if p := planOf(wire.ForgeItem{}, nil, false); p.Children == nil || p.Steps == nil {
+	if p := planOf(&wire.ForgeItem{}, nil, false); p.Children == nil || p.Steps == nil {
 		t.Fatalf("an empty plan: %+v", p)
 	}
 }
@@ -147,7 +147,7 @@ func TestForgeItemsSayTheirHierarchy(t *testing.T) {
 	if out := forgeItemOf(&e, ""); deref(out.Level) != "epic" || out.Feature != nil || out.Progress == nil || out.Progress.Done != 2 || out.Progress.Total != 6 {
 		t.Fatalf("epic: %+v", out)
 	}
-	if out := linearItemOf(linearmcp.Item{Identifier: "ENG-6", Parent: "ENG-5", Labels: []string{"feature:"}}, ""); out.Parent == nil ||
+	if out := linearItemOf(&linearmcp.Item{Identifier: "ENG-6", Parent: "ENG-5", Labels: []string{"feature:"}}, ""); out.Parent == nil ||
 		out.Parent.Ref != "linear:issue:eng#ENG-5" || out.Feature != nil {
 		t.Fatalf("linear: %+v", out)
 	}

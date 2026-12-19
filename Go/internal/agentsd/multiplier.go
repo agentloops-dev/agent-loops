@@ -84,7 +84,7 @@ func (d *Daemon) projectMultiplier(project string) wire.Multiplier {
 	m.FirstMergeAt = lineage.FirstMergeOf(merges)
 	var working int64
 	projects := projectsOfFolders{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if (a.State == wire.AgentStateStarting || a.State == wire.AgentStateRunning) && projects.of(&a) == project {
 			working++
 		}
@@ -130,7 +130,9 @@ func (d *Daemon) multiplierOfControl(ctx context.Context, b wire.MultiplierBasel
 // agentsWorking is this machine's agents with a turn starting or running.
 func (d *Daemon) agentsWorking() int64 {
 	var n int64
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateStarting || a.State == wire.AgentStateRunning {
 			n++
 		}
@@ -151,7 +153,7 @@ func (d *Daemon) multiplierMergesLocked() map[wire.LineageNode]lineage.Merge {
 // noteMergeLocked keeps how c, a PR whose outcome just changed, counts, and says whether it
 // is a merge or a merged revert the agents worked on: one that changes the figure. A session's
 // links to it say so, as its sessions are only refreshed for a send.
-func (d *Daemon) noteMergeLocked(c wire.LineageCostNode) bool {
+func (d *Daemon) noteMergeLocked(c wire.LineageCostNode) bool { //nolint:gocritic // hugeParam: the body changes its own copy
 	merges := d.multiplierMergesLocked()
 	delete(merges, c.Node)
 	if len(c.Sessions) == 0 {

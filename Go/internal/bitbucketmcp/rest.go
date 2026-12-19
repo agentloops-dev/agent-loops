@@ -452,13 +452,13 @@ type pullJSON struct {
 	CommentCount int    `json:"comment_count"`
 }
 
-func (p pullJSON) pr() PR {
+func (p *pullJSON) pr() PR {
 	return PR{Number: p.ID, Title: p.Title, Branch: p.Source.Branch.Name, URL: p.Links.HTML.Href, Fixes: closingRefs(p.Description),
 		Author: p.Author.name()}
 }
 
 // fork says whether its branch is in another repository.
-func (p pullJSON) fork() bool {
+func (p *pullJSON) fork() bool {
 	return p.Source.repo() != "" && p.Destination.repo() != "" && !strings.EqualFold(p.Source.repo(), p.Destination.repo())
 }
 
@@ -487,7 +487,7 @@ type issueJSON struct {
 }
 
 // labels are an issue's kind and component: Bitbucket's issues have no labels.
-func (i issueJSON) labels() []string {
+func (i *issueJSON) labels() []string {
 	out := []string{}
 	if i.Kind != "" {
 		out = append(out, i.Kind)
@@ -498,7 +498,7 @@ func (i issueJSON) labels() []string {
 	return out
 }
 
-func (i issueJSON) issue() Issue {
+func (i *issueJSON) issue() Issue {
 	assignees := []string{}
 	if name := i.Assignee.name(); name != "" {
 		assignees = append(assignees, name)
@@ -538,7 +538,7 @@ type commentJSON struct {
 }
 
 // line is the line an inline comment is on: the new file's, else the old file's.
-func (c commentJSON) line() int {
+func (c *commentJSON) line() int {
 	switch {
 	case c.Inline == nil:
 		return 0
@@ -568,7 +568,7 @@ type statusJSON struct {
 	UpdatedOn   string `json:"updated_on"`
 }
 
-func (s statusJSON) title() string {
+func (s *statusJSON) title() string {
 	if s.Name != "" {
 		return s.Name
 	}
@@ -656,7 +656,7 @@ func (b *RealBitbucket) access(ctx context.Context, repo, id string) (bool, erro
 
 // trustedPR says whether a pull request is the repository's own: its branch in the
 // repository, not a fork, and its author one of the repository's own.
-func (b *RealBitbucket) trustedPR(ctx context.Context, repo string, p pullJSON) (bool, error) {
+func (b *RealBitbucket) trustedPR(ctx context.Context, repo string, p *pullJSON) (bool, error) {
 	if p.fork() {
 		return false, nil
 	}
@@ -674,8 +674,9 @@ func (b *RealBitbucket) openPulls(ctx context.Context, repo string) ([]forgePull
 }
 
 // changesRequested says whether a participant asked for changes and has not answered since.
-func (p forgePullJSON) changesRequested() bool {
-	for _, r := range p.Participants {
+func (p *forgePullJSON) changesRequested() bool {
+	for ix := range p.Participants {
+		r := &p.Participants[ix]
 		if r.State == "changes_requested" {
 			return true
 		}
@@ -701,7 +702,7 @@ var conflictStates = map[string]bool{"merge conflict": true, "local deleted": tr
 
 // conflicts says whether an open pull request conflicts with its base: a file of its diffstat
 // is in conflict. Bitbucket has no mergeable flag on a pull request.
-func (b *RealBitbucket) conflicts(ctx context.Context, repo string, p pullJSON) (bool, error) {
+func (b *RealBitbucket) conflicts(ctx context.Context, repo string, p *pullJSON) (bool, error) {
 	files, _, err := all[struct {
 		Status string `json:"status"`
 	}](ctx, b, fmt.Sprintf("%s/pullrequests/%d/diffstat", repoPath(repo), p.ID), true)
@@ -722,15 +723,16 @@ func (b *RealBitbucket) OpenPRs(ctx context.Context, repo string, withConflicts 
 		return nil, err
 	}
 	out := make([]OpenPR, 0, len(list))
-	for i, p := range list {
-		trusted, err := b.trustedPR(ctx, repo, p.pullJSON)
+	for i := range list {
+		p := &list[i]
+		trusted, err := b.trustedPR(ctx, repo, &p.pullJSON)
 		if err != nil {
 			return nil, err
 		}
 		o := OpenPR{PR: p.pr(), Author: p.Author.name(), Draft: p.Draft, HeadSHA: p.Source.hash(), Trusted: trusted, SkipsBlocked: p.Draft,
 			ChangesRequested: p.changesRequested()}
 		if withConflicts && i < maxChecked {
-			c, err := b.conflicts(ctx, repo, p.pullJSON)
+			c, err := b.conflicts(ctx, repo, &p.pullJSON)
 			if err != nil {
 				return nil, err
 			}
@@ -772,7 +774,8 @@ func (b *RealBitbucket) Yours(ctx context.Context, repo string) (Yours, error) {
 	if err != nil {
 		return Yours{}, err
 	}
-	for _, p := range pulls {
+	for ix := range pulls {
+		p := &pulls[ix]
 		if p.Author.same(&me) {
 			y.PRs = append(y.PRs, p.ID)
 		}
@@ -789,7 +792,8 @@ func (b *RealBitbucket) Yours(ctx context.Context, repo string) (Yours, error) {
 	if err != nil && !noTracker(err) {
 		return Yours{}, err
 	}
-	for _, i := range assigned.Values {
+	for ix := range assigned.Values {
+		i := &assigned.Values[ix]
 		y.Assigned = append(y.Assigned, i.issue())
 	}
 	return y, nil
@@ -804,7 +808,7 @@ func noTracker(err error) bool {
 // closedAt is when a merged or declined pull request was closed: its activity's newest
 // update to that state, shared by its update time. updated_on moves with every later
 // comment, so it is the time only when the activity has none.
-func (b *RealBitbucket) closedAt(ctx context.Context, repo string, p pullJSON) (string, error) {
+func (b *RealBitbucket) closedAt(ctx context.Context, repo string, p *pullJSON) (string, error) {
 	var activity paged[struct {
 		Update *struct {
 			State string `json:"state"`
@@ -831,7 +835,8 @@ func (b *RealBitbucket) ClosedPRs(ctx context.Context, repo, since string) ([]Me
 	}
 	var merged []MergedPR
 	var closed []ClosedPR
-	for _, p := range list {
+	for ix := range list {
+		p := &list[ix]
 		at, err := b.closedAt(ctx, repo, p)
 		if err != nil {
 			return nil, nil, Listed{}, err
@@ -870,7 +875,8 @@ func (b *RealBitbucket) eachHead(ctx context.Context, repo string, visit func(p 
 	if err != nil {
 		return err
 	}
-	for _, p := range pulls[:min(maxChecked, len(pulls))] {
+	for ix := range pulls[:min(maxChecked, len(pulls))] {
+		p := &pulls[ix]
 		sha := p.Source.hash()
 		if sha == "" {
 			continue
@@ -879,7 +885,7 @@ func (b *RealBitbucket) eachHead(ctx context.Context, repo string, visit func(p 
 		if err != nil {
 			return err
 		}
-		if err := visit(p, sha, statuses); err != nil {
+		if err := visit(*p, sha, statuses); err != nil {
 			return err
 		}
 	}
@@ -887,7 +893,7 @@ func (b *RealBitbucket) eachHead(ctx context.Context, repo string, visit func(p 
 }
 
 // runOf is the Pipelines run (its build number) a status links to, 0 for another CI.
-func runOf(s statusJSON) int {
+func runOf(s *statusJSON) int {
 	if m := pipelinesRun.FindStringSubmatch(s.URL); m != nil {
 		n, _ := strconv.Atoi(m[1])
 		return n
@@ -911,7 +917,7 @@ func (b *RealBitbucket) FailedChecks(ctx context.Context, repo, since string) ([
 			}
 			d.Failed = append(d.Failed, Check{Name: s.title(), URL: s.URL})
 			if d.RunURL == "" {
-				d.RunName, d.RunURL, d.RunID = s.title(), s.URL, runOf(s)
+				d.RunName, d.RunURL, d.RunID = s.title(), s.URL, runOf(&s)
 			}
 		}
 		if len(d.Failed) == 0 {
@@ -922,7 +928,7 @@ func (b *RealBitbucket) FailedChecks(ctx context.Context, repo, since string) ([
 			return nil
 		}
 		var err error
-		if d.Trusted, err = b.trustedPR(ctx, repo, p.pullJSON); err != nil {
+		if d.Trusted, err = b.trustedPR(ctx, repo, &p.pullJSON); err != nil {
 			return err
 		}
 		out = append(out, d)
@@ -951,12 +957,12 @@ func (b *RealBitbucket) PassedChecks(ctx context.Context, repo, since string) ([
 			}
 			if !read {
 				var err error
-				if trusted, err = b.trustedPR(ctx, repo, p.pullJSON); err != nil {
+				if trusted, err = b.trustedPR(ctx, repo, &p.pullJSON); err != nil {
 					return err
 				}
 				read = true
 			}
-			out = append(out, PassedCheck{PR: p.pr(), HeadSHA: sha, At: at, Key: s.Key, RunID: runOf(s), RunName: s.title(), RunURL: s.URL,
+			out = append(out, PassedCheck{PR: p.pr(), HeadSHA: sha, At: at, Key: s.Key, RunID: runOf(&s), RunName: s.title(), RunURL: s.URL,
 				Trusted: trusted})
 		}
 		return nil
@@ -975,9 +981,11 @@ func (b *RealBitbucket) Reviews(ctx context.Context, repo string) ([]Review, err
 		return nil, err
 	}
 	var out []Review
-	for _, p := range pulls {
+	for ix := range pulls {
+		p := &pulls[ix]
 		prTrusted, read := false, false
-		for _, r := range p.Participants {
+		for ix := range p.Participants {
+			r := &p.Participants[ix]
 			state := r.State
 			if state == "" && r.Approved {
 				state = "approved"
@@ -986,7 +994,7 @@ func (b *RealBitbucket) Reviews(ctx context.Context, repo string) ([]Review, err
 				continue
 			}
 			if !read {
-				if prTrusted, err = b.trustedPR(ctx, repo, p.pullJSON); err != nil {
+				if prTrusted, err = b.trustedPR(ctx, repo, &p.pullJSON); err != nil {
 					return nil, err
 				}
 				read = true
@@ -1019,7 +1027,8 @@ func (b *RealBitbucket) IssueActivity(ctx context.Context, repo string, kind Iss
 		return nil, Listed{}, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for ix := range items {
+		i := &items[ix]
 		var found []IssueActivity
 		switch kind {
 		case IssueOpened:
@@ -1038,7 +1047,7 @@ func (b *RealBitbucket) IssueActivity(ctx context.Context, repo string, kind Iss
 }
 
 // issueOpened is issue i's opening, when it was at or after since.
-func (b *RealBitbucket) issueOpened(ctx context.Context, repo string, i issueJSON, since string) ([]IssueActivity, error) {
+func (b *RealBitbucket) issueOpened(ctx context.Context, repo string, i *issueJSON, since string) ([]IssueActivity, error) {
 	if mcpevents.Before(i.CreatedOn, since) {
 		return nil, nil
 	}
@@ -1052,7 +1061,7 @@ func (b *RealBitbucket) issueOpened(ctx context.Context, repo string, i issueJSO
 // issueChanged is issue i's labels or closes (by kind) made at or after since. A change
 // updates the issue, so its changes are read only for the issues updated since; a kind or
 // component set anew, and a state set to a closed one, is a change.
-func (b *RealBitbucket) issueChanged(ctx context.Context, repo string, i issueJSON, kind IssueKind, since string) ([]IssueActivity, error) {
+func (b *RealBitbucket) issueChanged(ctx context.Context, repo string, i *issueJSON, kind IssueKind, since string) ([]IssueActivity, error) {
 	changes, _, err := newest(ctx, b, fmt.Sprintf("%s/issues/%d/changes?sort=-created_on", repoPath(repo), i.ID), since, i.UpdatedOn,
 		func(c changeJSON) string { return c.CreatedOn })
 	if err != nil {
@@ -1068,9 +1077,10 @@ func (b *RealBitbucket) issueChanged(ctx context.Context, repo string, i issueJS
 		if err != nil {
 			return nil, err
 		}
-		for _, a := range found {
+		for ix := range found {
+			a := &found[ix]
 			a.At, a.Issue, a.Kind, a.By, a.Trusted = c.CreatedOn, i.issue(), kind, c.User.name(), trusted
-			out = append(out, a)
+			out = append(out, *a)
 		}
 	}
 	return out, nil
@@ -1093,7 +1103,7 @@ func changeActivity(c changeJSON, kind IssueKind, id int) []IssueActivity {
 }
 
 // issueCommented is issue i's comments made at or after since.
-func (b *RealBitbucket) issueCommented(ctx context.Context, repo string, i issueJSON, since string) ([]IssueActivity, error) {
+func (b *RealBitbucket) issueCommented(ctx context.Context, repo string, i *issueJSON, since string) ([]IssueActivity, error) {
 	comments, _, err := newest(ctx, b, fmt.Sprintf("%s/issues/%d/comments?sort=-created_on", repoPath(repo), i.ID), since, i.UpdatedOn,
 		func(c commentJSON) string { return c.CreatedOn })
 	if err != nil {
@@ -1117,13 +1127,13 @@ func (b *RealBitbucket) issueCommented(ctx context.Context, repo string, i issue
 
 // inlineComments are a pull request's comments on lines of its diff, and the answers in their
 // threads (which carry their line), newest first; with since, only those made at or after it.
-func (b *RealBitbucket) inlineComments(ctx context.Context, repo string, p pullJSON, since string) ([]commentJSON, error) {
+func (b *RealBitbucket) inlineComments(ctx context.Context, repo string, p *pullJSON, since string) ([]commentJSON, error) {
 	return b.pullComments(ctx, repo, p, since, true)
 }
 
 // pullComments are a pull request's comments not deleted, newest first: those on lines of its
 // diff when inline, else those on the pull request itself; with since, only those made at or after it.
-func (b *RealBitbucket) pullComments(ctx context.Context, repo string, p pullJSON, since string, inline bool) ([]commentJSON, error) {
+func (b *RealBitbucket) pullComments(ctx context.Context, repo string, p *pullJSON, since string, inline bool) ([]commentJSON, error) {
 	comments, _, err := newest(ctx, b, fmt.Sprintf("%s/pullrequests/%d/comments?sort=-created_on", repoPath(repo), p.ID), since, p.UpdatedOn,
 		func(c commentJSON) string { return c.CreatedOn })
 	if err != nil {
@@ -1147,7 +1157,8 @@ func (b *RealBitbucket) eachComment(ctx context.Context, repo, since string, inl
 	if err != nil {
 		return Listed{}, err
 	}
-	for _, p := range pulls {
+	for ix := range pulls {
+		p := &pulls[ix]
 		comments, err := b.pullComments(ctx, repo, p, since, inline)
 		if err != nil {
 			return Listed{}, err
@@ -1159,7 +1170,7 @@ func (b *RealBitbucket) eachComment(ctx context.Context, repo, since string, inl
 					return Listed{}, err
 				}
 			}
-			visit(p, c, trusted)
+			visit(*p, c, trusted)
 		}
 	}
 	return listed, nil

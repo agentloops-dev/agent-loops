@@ -38,17 +38,17 @@ func (c *countingStore) List(ctx context.Context, prefix string) ([]store.Key, e
 func fillReviewStore(t *testing.T, s *Store) {
 	t.Helper()
 	for i := range 2240 {
-		mustPut(t, s, Put{Topic: fmt.Sprintf("other-%03d", i%100), ID: fmt.Sprintf("o-%04d", i), Kind: "document", Author: "person:a", Layers: doc("x")})
+		mustPut(t, s, &Put{Topic: fmt.Sprintf("other-%03d", i%100), ID: fmt.Sprintf("o-%04d", i), Kind: "document", Author: "person:a", Layers: doc("x")})
 	}
 	for i := range 21 {
-		mustPut(t, s, Put{Topic: "relay", ID: fmt.Sprintf("r-%02d", i), Kind: "document", Author: "person:a", Layers: doc("x")})
+		mustPut(t, s, &Put{Topic: "relay", ID: fmt.Sprintf("r-%02d", i), Kind: "document", Author: "person:a", Layers: doc("x")})
 	}
 }
 
-func browseAll(t *testing.T, s *Store, q Browse) (pages [][]Record) {
+func browseAll(t *testing.T, s *Store, q *Browse) (pages [][]Record) {
 	t.Helper()
 	for {
-		rows, next, err := s.Browse(context.Background(), q)
+		rows, next, err := s.Browse(context.Background(), *q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestBrowseReturnsOneProjectsRowsOnOnePage(t *testing.T) {
 		counted.gets.Store(0)
 		counted.lists.Store(0)
 		counted.pages.Store(0)
-		pages := browseAll(t, s, q)
+		pages := browseAll(t, s, &q)
 		t.Logf("%s: %d listings, %d S3 list pages (at most), %d reads", name, counted.lists.Load(), counted.pages.Load(), counted.gets.Load())
 		return pages
 	}
@@ -102,10 +102,10 @@ func TestBrowseReturnsOneProjectsRowsOnOnePage(t *testing.T) {
 	if err != nil || len(rows) != 10 || next != "r-09" {
 		t.Fatalf("%d %q %v", len(rows), next, err)
 	}
-	mustPut(t, s, Put{Topic: "relay", ID: "r-00a", Kind: "document", Author: "person:a", Layers: doc("x")})
-	mustPut(t, s, Put{Topic: "relay", ID: "r-99", Kind: "image", Author: "person:a", Layers: doc("x")})
+	mustPut(t, s, &Put{Topic: "relay", ID: "r-00a", Kind: "document", Author: "person:a", Layers: doc("x")})
+	mustPut(t, s, &Put{Topic: "relay", ID: "r-99", Kind: "image", Author: "person:a", Layers: doc("x")})
 	var seen []string
-	for _, page := range browseAll(t, s, Browse{Topic: "relay", Limit: 10, After: next}) {
+	for _, page := range browseAll(t, s, &Browse{Topic: "relay", Limit: 10, After: next}) {
 		for _, rec := range page {
 			seen = append(seen, rec.ID)
 		}
@@ -115,11 +115,11 @@ func TestBrowseReturnsOneProjectsRowsOnOnePage(t *testing.T) {
 	}
 
 	// Filters still apply within the project.
-	pages = browseAll(t, s, Browse{Topic: "relay", Kind: "image"})
+	pages = browseAll(t, s, &Browse{Topic: "relay", Kind: "image"})
 	if len(pages) != 1 || len(pages[0]) != 1 || pages[0][0].ID != "r-99" {
 		t.Fatalf("%+v", pages)
 	}
-	if pages := browseAll(t, s, Browse{Topic: "nobody"}); len(pages) != 1 || len(pages[0]) != 0 {
+	if pages := browseAll(t, s, &Browse{Topic: "nobody"}); len(pages) != 1 || len(pages[0]) != 0 {
 		t.Fatalf("%+v", pages)
 	}
 }
@@ -130,7 +130,7 @@ func markers(t *testing.T, records store.Store) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []string
+	out := make([]string, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, strings.TrimPrefix(k.Key, "v1/artifacts/by-topic/"))
 	}
@@ -145,7 +145,7 @@ func TestBrowseShowsArtifactsAnOlderWriterMade(t *testing.T) {
 	ctx := context.Background()
 	older := func(topic, id string) {
 		t.Helper()
-		mustPut(t, s, Put{Topic: topic, ID: id, Kind: "document", Author: "person:a", Layers: doc("x")})
+		mustPut(t, s, &Put{Topic: topic, ID: id, Kind: "document", Author: "person:a", Layers: doc("x")})
 		if err := records.Delete(ctx, "v1/artifacts/by-topic/"+topic+"/"+id); err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +156,7 @@ func TestBrowseShowsArtifactsAnOlderWriterMade(t *testing.T) {
 	if got := markers(t, records); len(got) != 0 {
 		t.Fatalf("%v", got)
 	}
-	pages := browseAll(t, s, Browse{Topic: "p-1"})
+	pages := browseAll(t, s, &Browse{Topic: "p-1"})
 	if len(pages) != 1 || len(pages[0]) != 10 {
 		t.Fatalf("%+v", pages)
 	}
@@ -171,12 +171,12 @@ func TestBrowseShowsArtifactsAnOlderWriterMade(t *testing.T) {
 	// An older writer makes one after the index is whole: it shows by the next reconcile,
 	// at most ReconcileEvery later, and the browses between stay scoped to the project.
 	older("p-1", "b-late")
-	if pages := browseAll(t, s, Browse{Topic: "p-1"}); len(pages[0]) != 10 {
+	if pages := browseAll(t, s, &Browse{Topic: "p-1"}); len(pages[0]) != 10 {
 		t.Fatalf("%+v", pages)
 	}
 	now := time.Now().Add(ReconcileEvery)
 	s.now = func() time.Time { return now }
-	pages = browseAll(t, s, Browse{Topic: "p-1"})
+	pages = browseAll(t, s, &Browse{Topic: "p-1"})
 	if len(pages[0]) != 11 || pages[0][10].ID != "b-late" {
 		t.Fatalf("%+v", pages)
 	}
@@ -188,7 +188,7 @@ func TestProjectMarkersAreAtMostTheRecords(t *testing.T) {
 	t.Parallel()
 	s, _, records := newStore(t)
 	ctx := context.Background()
-	mustPut(t, s, Put{Topic: "p-a", ID: "shared", Kind: "document", Author: "person:a", Layers: doc("x")})
+	mustPut(t, s, &Put{Topic: "p-a", ID: "shared", Kind: "document", Author: "person:a", Layers: doc("x")})
 	// Another project claims the same ID: refused, and no marker under it.
 	if _, _, _, err := s.Put(ctx, Put{Topic: "p-b", ID: "shared", Kind: "document", Author: "person:a", Layers: doc("y")}); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestProjectMarkersAreAtMostTheRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if pages := browseAll(t, s, Browse{Topic: "p-b"}); len(pages[0]) != 0 {
+	if pages := browseAll(t, s, &Browse{Topic: "p-b"}); len(pages[0]) != 0 {
 		t.Fatalf("%+v", pages)
 	}
 	if got := markers(t, records); len(got) != 1 || got[0] != "p-a/shared" {
@@ -217,7 +217,7 @@ func TestProjectMarkersAreAtMostTheRecords(t *testing.T) {
 	if _, err := records.Put(ctx, "v1/artifacts/by-topic/p-b/shared", []byte("{}"), store.Absent); err != nil {
 		t.Fatal(err)
 	}
-	if pages := browseAll(t, s, Browse{Topic: "p-b"}); len(pages[0]) != 0 {
+	if pages := browseAll(t, s, &Browse{Topic: "p-b"}); len(pages[0]) != 0 {
 		t.Fatalf("%+v", pages)
 	}
 	if got := markers(t, records); len(got) != 1 || got[0] != "p-a/shared" {
@@ -233,12 +233,12 @@ func TestProjectMarkersAreAtMostTheRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if pages := browseAll(t, s, Browse{Topic: "p-b"}); len(pages[0]) != 0 {
+	if pages := browseAll(t, s, &Browse{Topic: "p-b"}); len(pages[0]) != 0 {
 		t.Fatalf("%+v", pages)
 	}
 	now := time.Now().Add(ReconcileEvery)
 	s.now = func() time.Time { return now }
-	if pages := browseAll(t, s, Browse{Topic: "p-a"}); len(pages[0]) != 1 {
+	if pages := browseAll(t, s, &Browse{Topic: "p-a"}); len(pages[0]) != 1 {
 		t.Fatalf("%+v", pages)
 	}
 	if got := markers(t, records); len(got) != 1 || got[0] != "p-a/shared" {

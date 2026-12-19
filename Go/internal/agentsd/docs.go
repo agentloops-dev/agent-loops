@@ -81,7 +81,7 @@ type docsConnector struct {
 	mapped bool
 }
 
-func (c docsConnector) source() wire.DocsSource {
+func (c docsConnector) source() wire.DocsSource { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s := wire.DocsSource{ID: "mcp:" + c.name, Kind: wire.DocsSourceKindConnector, Name: c.name, Folder: &c.folder, State: wire.DocsSourceStateRead}
 	if !c.mapped {
 		s.State = wire.DocsSourceStateNotMapped
@@ -237,7 +237,7 @@ func (d *Daemon) askConnectors(ctx context.Context, cs []docsConnector, words st
 	out := make([]connectorAnswer, len(cs))
 	var wg sync.WaitGroup
 	asked := 0
-	for i, c := range cs {
+	for i, c := range cs { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		out[i].source = c.source()
 		if !c.mapped {
 			continue
@@ -264,7 +264,7 @@ func (d *Daemon) askConnectors(ctx context.Context, cs []docsConnector, words st
 	return out
 }
 
-func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string) ([]foundDoc, error) {
+func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string) ([]foundDoc, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s, cwd, err := d.docsServerFor(c.name, c.folder, d.secrets())
 	if err != nil {
 		return nil, err
@@ -280,11 +280,11 @@ func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string
 	if key != "" {
 		args[key] = words
 	}
-	raw, err := callDocsTool(ctx, s, cwd, c.m, call.Tool, args, docsConnectorTimeout)
+	raw, err := callDocsTool(ctx, s, cwd, &c.m, call.Tool, args, docsConnectorTimeout)
 	if err != nil {
 		return nil, err
 	}
-	found, _, _, err := docsFound(raw, c.m.Result)
+	found, _, _, err := docsFound(raw, &c.m.Result)
 	if len(found) > docsConnectorDocs {
 		found = found[:docsConnectorDocs]
 	}
@@ -292,7 +292,7 @@ func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string
 }
 
 // connectorDoc is the Doc of what a connector found; false when it has no id to read it by.
-func connectorDoc(c docsConnector, f foundDoc) (wire.Doc, bool) {
+func connectorDoc(c docsConnector, f foundDoc) (wire.Doc, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if f.id == "" {
 		return wire.Doc{}, false
 	}
@@ -320,7 +320,7 @@ func connectorDoc(c docsConnector, f foundDoc) (wire.Doc, bool) {
 }
 
 // newerFirst orders docs the last updated first, then by title.
-func newerFirst(a, b wire.Doc) int {
+func newerFirst(a, b wire.Doc) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	switch {
 	case a.Updated != nil && b.Updated == nil:
 		return -1
@@ -402,9 +402,10 @@ func folderSource(f string) wire.DocsSource {
 }
 
 func connectorOf(cs []docsConnector, id string) docsConnector {
-	for _, c := range cs {
+	for i := range cs {
+		c := &cs[i]
 		if "mcp:"+c.name == id {
-			return c
+			return *c
 		}
 	}
 	return docsConnector{}
@@ -446,7 +447,7 @@ func (d *Daemon) docsSearchIn(ctx context.Context, src docsSources, r wire.DocsS
 			if i == 0 {
 				out.Sources = append(out.Sources, a.source)
 			}
-			hits[i].addConnector(src.connectors, a)
+			hits[i].addConnector(src.connectors, &a)
 		}
 	}
 	for i := range hits {
@@ -496,16 +497,16 @@ type docsHits struct {
 	seen map[string]bool
 }
 
-func (h *docsHits) add(result wire.DocsSearchResult, count int) {
+func (h *docsHits) add(result *wire.DocsSearchResult, count int) {
 	if h.seen[result.Doc.Ref] {
 		return
 	}
 	h.seen[result.Doc.Ref] = true
-	h.hits = append(h.hits, docsHit{result, count})
+	h.hits = append(h.hits, docsHit{*result, count})
 }
 
 // addConnector adds what a connector found, a match each.
-func (h *docsHits) addConnector(cs []docsConnector, a connectorAnswer) {
+func (h *docsHits) addConnector(cs []docsConnector, a *connectorAnswer) {
 	for _, f := range a.found {
 		doc, ok := connectorDoc(connectorOf(cs, a.source.ID), f)
 		if !ok {
@@ -515,7 +516,7 @@ func (h *docsHits) addConnector(cs []docsConnector, a connectorAnswer) {
 		if f.snippet != "" {
 			res.Matches = append(res.Matches, wire.DocsMatch{Snippet: cutSnippet(f.snippet)})
 		}
-		h.add(res, 1)
+		h.add(&res, 1)
 	}
 }
 
@@ -544,7 +545,7 @@ func (d *Daemon) searchDocFolder(f string, searches [][]string, hits []docsHits)
 		}
 		for i, found := range searchDocFile(path, searches) {
 			if found.count > 0 {
-				hits[i].add(wire.DocsSearchResult{Doc: d.folderDoc(f, prefix, file), Matches: found.matches}, found.count)
+				hits[i].add(&wire.DocsSearchResult{Doc: d.folderDoc(f, prefix, file), Matches: found.matches}, found.count)
 			}
 		}
 	}
@@ -628,7 +629,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 			continue
 		}
 		doc := d.folderDoc(f, prefix, file)
-		if docUnchanged(doc, r.UnchangedSince) {
+		if docUnchanged(&doc, r.UnchangedSince) {
 			return wire.DocsReading{Doc: doc, Unchanged: new(true)}, nil
 		}
 		fh, err := os.Open(filepath.Join(f, rel))
@@ -640,7 +641,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		if err != nil {
 			continue
 		}
-		return docsWindow(doc, string(b), from, to)
+		return docsWindow(&doc, string(b), from, to)
 	}
 	c, id, ok := connectorFor(src.connectors, r.Ref)
 	if !ok {
@@ -658,7 +659,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		args[k] = v
 	}
 	args[c.m.Read.ID] = id
-	raw, err := callDocsTool(ctx, s, cwd, c.m, c.m.Read.Tool, args, docsConnectorTimeout)
+	raw, err := callDocsTool(ctx, s, cwd, &c.m, c.m.Read.Tool, args, docsConnectorTimeout)
 	if err != nil {
 		log.Printf("docs: %s read failed", c.name)
 		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
@@ -668,7 +669,7 @@ func (d *Daemon) docsReadIn(ctx context.Context, src docsSources, r wire.DocsRea
 		return wire.DocsReading{}, Invalid("%s: %v", c.name, err)
 	}
 	doc := wire.Doc{Ref: r.Ref, Title: markdownTitle(text, id), Source: "mcp:" + c.name, Folder: &c.folder}
-	return docsWindow(doc, text, from, to)
+	return docsWindow(&doc, text, from, to)
 }
 
 // folderDocFile is the doc at rel in folder, when rel is a doc's path there: a regular *.md
@@ -702,7 +703,7 @@ func folderDocFile(folder, rel string) (docFile, bool) {
 }
 
 // docUnchanged reports a read that knows the doc's updated time already (#7077).
-func docUnchanged(doc wire.Doc, since *wire.Date) bool {
+func docUnchanged(doc *wire.Doc, since *wire.Date) bool {
 	return since != nil && doc.Updated != nil && *doc.Updated == *since
 }
 
@@ -718,9 +719,10 @@ func connectorFor(cs []docsConnector, ref string) (docsConnector, string, bool) 
 		if !ok || id == "" {
 			return docsConnector{}, "", false
 		}
-		for _, c := range cs {
+		for i := range cs {
+			c := &cs[i]
 			if c.name == name {
-				return c, id, true
+				return *c, id, true
 			}
 		}
 	case "confluence", "notion", "gdrive":
@@ -732,12 +734,13 @@ func connectorFor(cs []docsConnector, ref string) (docsConnector, string, bool) 
 		}
 		// The first mapped connector of the kind, else the first of it.
 		var first *docsConnector
-		for i, c := range cs {
+		for i := range cs {
+			c := &cs[i]
 			if c.scheme != scheme {
 				continue
 			}
 			if c.mapped {
-				return c, id, true
+				return *c, id, true
 			}
 			if first == nil {
 				first = &cs[i]
@@ -818,13 +821,13 @@ func markdownTitle(text, otherwise string) string {
 // docsWindow is lines from to to of text (to 0: as far as the limits allow), at most
 // docsReadLines lines and docsReadBytes bytes, at least one line; next is the line after
 // when it stopped short of the end.
-func docsWindow(doc wire.Doc, text string, from, to int64) (wire.DocsReading, error) {
+func docsWindow(doc *wire.Doc, text string, from, to int64) (wire.DocsReading, error) {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if text == "" {
 		lines = nil
 	}
 	total := int64(len(lines))
-	out := wire.DocsReading{Doc: doc, From: from, Lines: total}
+	out := wire.DocsReading{Doc: *doc, From: from, Lines: total}
 	if total == 0 {
 		out.From, out.To = 1, 0
 		return out, nil

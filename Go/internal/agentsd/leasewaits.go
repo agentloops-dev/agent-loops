@@ -79,7 +79,7 @@ func lineWaitResource(w *wire.EventWait, agent wire.UUID) (wire.ResourceName, bo
 	if w == nil || len(w.Patterns) != 1 {
 		return "", false
 	}
-	p := patternOf(w.Patterns[0])
+	p := patternOf(&w.Patterns[0])
 	res, who := p.filters["resource"], p.filters["agent"]
 	if p.name != "lease.granted" || len(p.filters) != 2 || len(res) != 1 || len(who) != 1 || who[0] != string(agent) {
 		return "", false
@@ -95,7 +95,7 @@ func (d *Daemon) waitsForGrant(agent wire.UUID, name wire.ResourceName) bool {
 	}
 	e := wire.Event{Name: "lease.granted", Position: math.MaxInt64, Scope: macScope(),
 		Details: map[string]string{"agent": string(agent), "resource": string(name)}}
-	return waitMatches(a.EventWait, e)
+	return waitMatches(a.EventWait, &e)
 }
 
 // openLineWait opens the agent's wait for its turn with name, replacing any other wait it
@@ -144,7 +144,9 @@ func (d *Daemon) leaveLine(agent wire.UUID, name wire.ResourceName) {
 func (d *Daemon) reconcileLineWaits() {
 	// The book is read on first use: only when some wait is for a line.
 	found := false
-	for _, a := range d.Store.Agents() {
+	items := d.Store.Agents()
+	for i := range items {
+		a := &items[i]
 		if _, ok := lineWaitResource(a.EventWait, a.ID); ok && a.EventWait.Ending == nil {
 			found = true
 		}
@@ -162,7 +164,9 @@ func (d *Daemon) reconcileLineWaits() {
 	}
 	at := now()
 	var orphans []orphan
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		name, ok := lineWaitResource(a.EventWait, a.ID)
 		if !ok || a.EventWait.Ending != nil || a.State == wire.AgentStateArchived {
 			continue
@@ -238,8 +242,8 @@ func (d *Daemon) wakeSavedGrant(agent wire.UUID, name wire.ResourceName, l wire.
 	}
 	d.eventMu.Unlock()
 	if logged != nil {
-		d.wakeWait(*a, a.EventWait, *logged, "")
+		d.wakeWait(a, a.EventWait, *logged, "")
 		return
 	}
-	d.raiseLeaseEvent(leaseEvent{lease: l, granted: true})
+	d.raiseLeaseEvent(&leaseEvent{lease: l, granted: true})
 }

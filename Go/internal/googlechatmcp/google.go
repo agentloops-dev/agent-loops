@@ -256,7 +256,7 @@ func apiError(api string, err error) error {
 	}
 	switch g.Code {
 	case http.StatusUnauthorized:
-		return &NotSignedInError{fmt.Sprintf("%s refused the key: check GOOGLE_CHAT_CREDENTIALS", api)}
+		return &NotSignedInError{api + " refused the key: check GOOGLE_CHAT_CREDENTIALS"}
 	case http.StatusForbidden:
 		return fmt.Errorf("%s refused: the service account needs the Pub/Sub Subscriber role on the subscription, and the Chat app must be in the space (%s)", api, g.Message)
 	case http.StatusNotFound:

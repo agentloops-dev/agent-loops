@@ -34,8 +34,9 @@ func (e *MachineLimitError) Error() string { return e.Words }
 // MachineRoom refuses a new machine when the machines are at their limit. One joined
 // already with the key has its room.
 func (r *Records) MachineRoom(ctx context.Context, publicKey []byte) error {
-	for _, h := range r.Hosts() {
-		if len(publicKey) > 0 && bytes.Equal(h.PublicKey, publicKey) {
+	hosts := r.Hosts()
+	for i := range hosts {
+		if len(publicKey) > 0 && bytes.Equal(hosts[i].PublicKey, publicKey) {
 			return nil
 		}
 	}
@@ -80,7 +81,7 @@ func (r *Records) machinesWithin(ctx context.Context, grow int) error {
 }
 
 // newMachineWithin refuses a new machine's record over either limit.
-func (r *Records) newMachineWithin(ctx context.Context, h MachineRecord) error {
+func (r *Records) newMachineWithin(ctx context.Context, h *MachineRecord) error {
 	size, err := machineSize(h)
 	if err != nil {
 		return err
@@ -101,7 +102,7 @@ func (r *Records) newMachineWithin(ctx context.Context, h MachineRecord) error {
 // MachineMostBytes, and one that grows what a person set on it (its labels and what is lent
 // to it) while the machines are at their limit. A renewal, an owner and an epoch always pass.
 // A control-only record that gets the agents role counts from now on, as a new machine.
-func (r *Records) machineChangeWithin(ctx context.Context, before, after MachineRecord) error {
+func (r *Records) machineChangeWithin(ctx context.Context, before, after *MachineRecord) error {
 	if before.ControlOnly() && !after.ControlOnly() {
 		return r.newMachineWithin(ctx, after)
 	}
@@ -115,9 +116,9 @@ func (r *Records) machineChangeWithin(ctx context.Context, before, after Machine
 		return err
 	}
 	// What the control plane itself notes does not count as growth.
-	noted := after
+	noted := *after
 	noted.Rev, noted.Expires, noted.KnownEpoch, noted.Owner = before.Rev, before.Expires, before.KnownEpoch, before.Owner
-	size, err := machineSize(noted)
+	size, err := machineSize(&noted)
 	if err != nil {
 		return err
 	}
@@ -130,8 +131,8 @@ func (r *Records) machineChangeWithin(ctx context.Context, before, after Machine
 	if after.ControlOnly() || after.Group != nil {
 		return nil
 	}
-	set := func(h MachineRecord) (int, error) {
-		return machineSize(MachineRecord{Labels: h.Labels})
+	set := func(h *MachineRecord) (int, error) {
+		return machineSize(&MachineRecord{Labels: h.Labels})
 	}
 	had, err := set(before)
 	if err != nil {
@@ -148,7 +149,7 @@ func (r *Records) machineChangeWithin(ctx context.Context, before, after Machine
 }
 
 // groupMachineRoom runs under the machine write lock when a machine enters a group.
-func (r *Records) groupMachineRoom(next MachineRecord) error {
+func (r *Records) groupMachineRoom(next *MachineRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if next.Environment == nil || !ValidMachineEnvironment(*next.Environment) || *next.Group == "" {
@@ -173,7 +174,7 @@ func (r *Records) groupMachineRoom(next MachineRecord) error {
 	return nil
 }
 
-func machineSize(h MachineRecord) (int, error) {
+func machineSize(h *MachineRecord) (int, error) {
 	data, err := Encode(h)
 	return len(data), err
 }

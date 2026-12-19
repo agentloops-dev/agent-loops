@@ -374,7 +374,48 @@ extension AppModel {
             await self?.warmPools() ?? []
         }, scripts: { [weak self] provider in
             self?.newMachineScripts(provider)
+        }, images: { [weak self] provider in
+            self?.newMachineImages(provider)
         })
+    }
+
+    /// New Machine's tested images (#9620, behind the `machine-images` flag): for a DigitalOcean
+    /// provider on a control plane with `machine-images/1`; nil elsewhere, so the sheet shows no
+    /// image controls and makes from scratch.
+    func newMachineImages(_ provider: ProviderID?) -> NewMachineImages? {
+        guard machineImagesSupported, FeatureFlag.machineImages.isOn(in: WindowDefaults.store), let provider,
+              listedProviders.first(where: { $0.id == provider })?.preset == DaemonAPI.machineImagePreset
+        else { return nil }
+        let key = { (region: String) in "\(provider.rawValue)·\(region)" }
+        return NewMachineImages(cached: { [weak self] region in
+            self?.machineImageReads[key(region)]
+        }, read: { [weak self] region in
+            await self?.machineImagesCall(DaemonAPI.Method.machineImagesList,
+                                          DaemonAPI.MachineImagesList(provider: provider, region: region), key: key(region))
+                ?? .failure(.init("The control plane cannot be reached."))
+        }, refresh: { [weak self] region, version in
+            await self?.machineImagesCall(DaemonAPI.Method.machineImagesRefresh,
+                                          DaemonAPI.MachineImagesRefresh(provider: provider, region: region,
+                                                                         idempotencyKey: UUID().uuidString,
+                                                                         expectedVersion: version), key: key(region))
+                ?? .failure(.init("The control plane cannot be reached."))
+        })
+    }
+
+    /// One `machineImages/*` call; its answer is kept as the cached list of that provider and region.
+    private func machineImagesCall(_ method: String, _ params: some Encodable & Sendable,
+                                   key: String) async -> Result<NewMachineImageRead, NewMachineRefusal> {
+        guard let controlRequests else { return .failure(.init("The control plane cannot be reached.")) }
+        do {
+            let images = try await controlRequests.call(method, params, returning: DaemonAPI.MachineImages.self)
+            let read = NewMachineImageRead(images: images, at: .now)
+            machineImageReads[key] = read
+            return .success(read)
+        } catch let error as JSONRPCError {
+            return .failure(.init(HostProblem.controlRefusal(error)))
+        } catch {
+            return .failure(.init("The control plane cannot be reached."))
+        }
     }
 
     func machineProjects() async -> Result<MachineProjectList, NewMachineRefusal> {
@@ -461,7 +502,8 @@ extension AppModel {
                 let made = try await controlRequests.call(
                     DaemonAPI.Method.providersCreate,
                     DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values),
-                                             projects: draft.projects),
+                                             projects: draft.projects, imagePreference: draft.imagePreference,
+                                             imageId: draft.imageID),
                     returning: DaemonAPI.ProviderCreated.self)
                 if made.workspace.state == "failed" {
                     await loadMachineProviders()
@@ -472,6 +514,9 @@ extension AppModel {
             }
             await loadMachineProviders()
             return nil
+        } catch let error as JSONRPCError where error.data?["reason"]?.stringValue == "image_unavailable" {
+            // The chosen tested image went: the sheet asks Continue with fresh setup? (#9620).
+            return MachineImageWords.unavailable
         } catch let error as JSONRPCError {
             return HostProblem.controlRefusal(error)
         } catch {

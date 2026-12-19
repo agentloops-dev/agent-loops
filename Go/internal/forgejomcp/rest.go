@@ -347,7 +347,7 @@ type label struct {
 }
 
 func labelNames(ls []label) []string {
-	out := []string{}
+	out := make([]string, 0, len(ls))
 	for _, l := range ls {
 		out = append(out, l.Name)
 	}
@@ -387,11 +387,11 @@ type pullJSON struct {
 // wipPrefixes are Forgejo's own draft marks (WORK_IN_PROGRESS_PREFIXES), on a title.
 var wipPrefixes = []string{"wip:", "[wip]"}
 
-func (p pullJSON) pr() PR {
+func (p *pullJSON) pr() PR {
 	return PR{Number: p.Number, Title: p.Title, Branch: p.Head.Ref, URL: p.HTMLURL, Fixes: closingRefs(p.Body), Author: p.User.Login}
 }
 
-func (p pullJSON) draft() bool {
+func (p *pullJSON) draft() bool {
 	title := strings.ToLower(strings.TrimSpace(p.Title))
 	for _, prefix := range wipPrefixes {
 		if strings.HasPrefix(title, prefix) {
@@ -402,7 +402,7 @@ func (p pullJSON) draft() bool {
 }
 
 // fork says whether its branch is in another repository.
-func (p pullJSON) fork() bool { return p.Head.RepoID != p.Base.RepoID }
+func (p *pullJSON) fork() bool { return p.Head.RepoID != p.Base.RepoID }
 
 type issueJSON struct {
 	Number    int     `json:"number"`
@@ -423,7 +423,7 @@ type issueJSON struct {
 	} `json:"pull_request"`
 }
 
-func (i issueJSON) issue() Issue {
+func (i *issueJSON) issue() Issue {
 	assignees := []string{}
 	for _, a := range i.Assignees {
 		if a.Login != "" {
@@ -483,7 +483,7 @@ type reviewCommentJSON struct {
 }
 
 // line is the line a review comment is on: the new file's, else the old file's.
-func (c reviewCommentJSON) line() int {
+func (c *reviewCommentJSON) line() int {
 	if c.Position > 0 {
 		return c.Position
 	}
@@ -578,7 +578,7 @@ func (f *RealForgejo) access(ctx context.Context, repo, login string) (bool, err
 
 // trustedPR says whether a pull request is the repository's own: its branch in the
 // repository, not a fork, and its author one of the repository's own.
-func (f *RealForgejo) trustedPR(ctx context.Context, repo string, p pullJSON) (bool, error) {
+func (f *RealForgejo) trustedPR(ctx context.Context, repo string, p *pullJSON) (bool, error) {
 	if p.fork() {
 		return false, nil
 	}
@@ -598,7 +598,7 @@ func (f *RealForgejo) openPulls(ctx context.Context, repo string) ([]pullJSON, e
 // conflicts says whether an open pull request conflicts with its base: not mergeable for
 // conflictAfter at the same head. nil while it may still be being checked, and for a draft,
 // which Forgejo never calls mergeable.
-func (f *RealForgejo) conflicts(repo string, p pullJSON) *bool {
+func (f *RealForgejo) conflicts(repo string, p *pullJSON) *bool {
 	if p.draft() {
 		return nil
 	}
@@ -629,7 +629,8 @@ func (f *RealForgejo) OpenPRs(ctx context.Context, repo string) ([]OpenPR, error
 		return nil, err
 	}
 	out := make([]OpenPR, 0, len(list))
-	for _, p := range list {
+	for i := range list {
+		p := &list[i]
 		trusted, err := f.trustedPR(ctx, repo, p)
 		if err != nil {
 			return nil, err
@@ -655,7 +656,8 @@ func (f *RealForgejo) Yours(ctx context.Context, repo string) (Yours, error) {
 	if err != nil {
 		return Yours{}, err
 	}
-	for _, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		if strings.EqualFold(p.User.Login, me.Login) {
 			y.PRs = append(y.PRs, p.Number)
 		}
@@ -671,7 +673,8 @@ func (f *RealForgejo) Yours(ctx context.Context, repo string) (Yours, error) {
 	if err := f.get(ctx, path, true, &assigned); err != nil {
 		return Yours{}, err
 	}
-	for _, i := range assigned {
+	for k := range assigned {
+		i := &assigned[k]
 		y.Assigned = append(y.Assigned, i.issue())
 	}
 	return y, nil
@@ -685,7 +688,8 @@ func (f *RealForgejo) ClosedPRs(ctx context.Context, repo, since string) ([]Merg
 	}
 	var merged []MergedPR
 	var closed []ClosedPR
-	for _, p := range list {
+	for i := range list {
+		p := &list[i]
 		switch {
 		case p.Merged && p.MergedAt != nil && !mcpevents.Before(*p.MergedAt, since):
 			trusted, err := f.trustedPR(ctx, repo, p)
@@ -720,7 +724,8 @@ func (f *RealForgejo) FailedChecks(ctx context.Context, repo, since string) ([]F
 	}
 	var out []FailedChecks
 	var listed Listed
-	for _, p := range pulls[:min(maxChecked, len(pulls))] {
+	for i := range pulls[:min(maxChecked, len(pulls))] {
+		p := &pulls[i]
 		if p.Head.SHA == "" {
 			continue
 		}
@@ -768,7 +773,8 @@ func (f *RealForgejo) issuesSince(ctx context.Context, repo, state, since string
 		return nil, Listed{}, err
 	}
 	listed := Listed{Truncated: truncated}
-	for _, i := range items {
+	for k := range items {
+		i := &items[k]
 		listed = listed.Saw(i.UpdatedAt)
 	}
 	return items, listed, nil
@@ -776,7 +782,7 @@ func (f *RealForgejo) issuesSince(ctx context.Context, repo, state, since string
 
 // timeline is an issue's timeline at or after since, shared by the issue's update time:
 // unchanged, its timeline is too.
-func (f *RealForgejo) timeline(ctx context.Context, repo string, i issueJSON, since string) ([]timelineJSON, error) {
+func (f *RealForgejo) timeline(ctx context.Context, repo string, i *issueJSON, since string) ([]timelineJSON, error) {
 	var lines []timelineJSON
 	path := fmt.Sprintf("%s/issues/%d/timeline?since=%s&limit=%d", repoPath(repo), i.Number, url.QueryEscape(since), perPage)
 	err := f.getAsOf(ctx, path, i.UpdatedAt, &lines)
@@ -789,6 +795,7 @@ func (f *RealForgejo) IssueActivity(ctx context.Context, repo string, kind Issue
 		return f.openedIssues(ctx, repo, since)
 	case IssueLabelled, IssueClosed:
 		return f.timelineActivity(ctx, repo, kind, since)
+	case IssueCommented: // the comments below
 	}
 	return f.issueComments(ctx, repo, since)
 }
@@ -800,7 +807,8 @@ func (f *RealForgejo) openedIssues(ctx context.Context, repo, since string) ([]I
 		return nil, Listed{}, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for k := range items {
+		i := &items[k]
 		if mcpevents.Before(i.CreatedAt, since) {
 			continue
 		}
@@ -826,7 +834,8 @@ func (f *RealForgejo) timelineActivity(ctx context.Context, repo string, kind Is
 		return nil, Listed{}, err
 	}
 	var out []IssueActivity
-	for _, i := range items {
+	for k := range items {
+		i := &items[k]
 		lines, err := f.timeline(ctx, repo, i, since)
 		if err != nil {
 			return nil, Listed{}, err
@@ -846,7 +855,7 @@ func (f *RealForgejo) timelineActivity(ctx context.Context, repo string, kind Is
 
 // timelineLine is the activity one line of issue i's timeline is, when it is a label added
 // (issue.labelled) or a close (issue.closed) at or after since.
-func (f *RealForgejo) timelineLine(ctx context.Context, repo string, kind IssueKind, i issueJSON, l timelineJSON, since string) (IssueActivity, bool, error) {
+func (f *RealForgejo) timelineLine(ctx context.Context, repo string, kind IssueKind, i *issueJSON, l timelineJSON, since string) (IssueActivity, bool, error) {
 	if mcpevents.Before(l.CreatedAt, since) {
 		return IssueActivity{}, false, nil
 	}
@@ -884,7 +893,8 @@ func (f *RealForgejo) issueComments(ctx context.Context, repo, since string) ([]
 	var out []IssueActivity
 	// An issue is read once per poll, shared with other waits that saw the same comment on it.
 	issues := map[int]issueJSON{}
-	for _, c := range comments {
+	for i := range comments {
+		c := &comments[i]
 		listed = listed.Saw(c.CreatedAt)
 		if c.PullRequestURL != "" || mcpevents.Before(c.CreatedAt, since) {
 			continue
@@ -925,13 +935,14 @@ func (f *RealForgejo) commentedIssue(ctx context.Context, repo string, number in
 
 // reviewComments are a pull request's line comments, in every review updated at or after
 // since; every review when since is "".
-func (f *RealForgejo) reviewComments(ctx context.Context, repo string, p pullJSON, since string) ([]reviewCommentJSON, error) {
+func (f *RealForgejo) reviewComments(ctx context.Context, repo string, p *pullJSON, since string) ([]reviewCommentJSON, error) {
 	var reviews []reviewJSON
 	if err := f.getAsOf(ctx, fmt.Sprintf("%s/pulls/%d/reviews?limit=%d", repoPath(repo), p.Number, perPage), p.UpdatedAt, &reviews); err != nil {
 		return nil, err
 	}
 	var out []reviewCommentJSON
-	for _, r := range reviews {
+	for i := range reviews {
+		r := &reviews[i]
 		at := r.UpdatedAt
 		if mcpevents.Before(at, r.SubmittedAt) {
 			at = r.SubmittedAt
@@ -957,12 +968,14 @@ func (f *RealForgejo) ReviewComments(ctx context.Context, repo, since string) ([
 		return nil, Listed{}, err
 	}
 	var out []ReviewComment
-	for _, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		comments, err := f.reviewComments(ctx, repo, p, since)
 		if err != nil {
 			return nil, Listed{}, err
 		}
-		for _, c := range comments {
+		for j := range comments {
+			c := &comments[j]
 			if mcpevents.Before(c.CreatedAt, since) {
 				continue
 			}

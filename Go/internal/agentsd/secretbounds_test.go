@@ -43,7 +43,7 @@ func TestSealedSecretsAreBounded(t *testing.T) {
 	must(t, d.saveSealedSecret(home, "SCRATCH_1", strings.Repeat("v", secretValueMost), "", false))
 
 	// The person's own 200 still come, the one over and the one too large do not.
-	sent := []wire.UserSecret{{Name: "HUGE", Value: strings.Repeat("v", secretValueMost+1)}}
+	sent := append(make([]wire.UserSecret, 0, 1+secretsMost+1), wire.UserSecret{Name: "HUGE", Value: strings.Repeat("v", secretValueMost+1)})
 	for i := range secretsMost + 1 {
 		sent = append(sent, wire.UserSecret{Name: wire.UserSecretName(fmt.Sprintf("SENT_%d", i)), Value: "v"})
 	}
@@ -99,7 +99,7 @@ func TestSessionSecretsAreBounded(t *testing.T) {
 func TestSecretHintsAndDescriptionsAreBounded(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
-	hints, names := map[string]secretHintRecord{}, []string{}
+	hints, names := map[string]secretHintRecord{}, make([]string, 0, secretsMost)
 	for i := range secretsMost {
 		n := fmt.Sprintf("SCRATCH_%d", i)
 		names = append(names, n)

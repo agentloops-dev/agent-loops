@@ -87,7 +87,7 @@ func TestSendPackLeavesOutUntrackedFiles(t *testing.T) {
 	putUntracked(t, src, "node_modules/a.js", 4)
 	files := func(leaveOut *bool) string {
 		t.Helper()
-		p, err := d.sendPack(wire.SendPackRequest{Folder: store.FolderURL(src), Branches: []string{"main"},
+		p, err := d.sendPack(&wire.SendPackRequest{Folder: store.FolderURL(src), Branches: []string{"main"},
 			IncludeChanges: true, LeaveOutUntracked: leaveOut})
 		must(t, err)
 		if p.Patch == nil {

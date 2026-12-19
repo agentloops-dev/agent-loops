@@ -20,7 +20,7 @@ import (
 
 // issueIDs are work items' ids as the issue argument gives them (its pattern makes each one).
 func issueIDs(texts []string) []int {
-	var ids []int
+	ids := make([]int, 0, len(texts))
 	for _, text := range texts {
 		id, _ := strconv.Atoi(text)
 		ids = append(ids, id)
@@ -50,7 +50,7 @@ type args struct {
 }
 
 // wantsIssue is whether the work item with id n is one asked for: any, when none is.
-func (a args) wantsIssue(n int) bool {
+func (a *args) wantsIssue(n int) bool {
 	if len(a.issues) == 0 {
 		return true
 	}
@@ -120,7 +120,7 @@ var events = func() []event {
 		{Closed, "Work item closed", "A work item moved to a state of the Completed or Removed category, as Closed, Done or Removed: once per move, so one reopened and closed again is a new one.",
 			"Only work items with this tag.", map[string]any{"state": str, "by": str, "closedAt": str}, "Only work items closed by"},
 	}
-	out := make([]event, len(kinds))
+	out := make([]event, len(kinds), len(kinds)+1)
 	for i, k := range kinds {
 		label := property{Name: "label", Kind: "string", Description: k.label}
 		input := schema{areaProperty, typeProperty, label, issueProperty, anyoneProperty, anyProperty}
@@ -200,20 +200,21 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	}
 	now := s.now()
 	return polls.Poll(e.Name, p, func() string { return mcpevents.TimeString(now) }, func(since string) ([]candidate, mcpevents.Listed, error) {
-		found, truncated, err := s.candidates(ctx, e, a, since)
+		found, truncated, err := s.candidates(ctx, &e, &a, since)
 		return found, mcpevents.Listed{Truncated: truncated}, err
 	})
 }
 
 // candidates finds what e may raise at or after since, filtered by a.
-func (s *Events) candidates(ctx context.Context, e event, a args, since string) ([]candidate, bool, error) {
+func (s *Events) candidates(ctx context.Context, e *event, a *args, since string) ([]candidate, bool, error) {
 	items, truncated, err := s.Boards.Activity(ctx, e.kind, since)
 	if err != nil {
 		return nil, false, err
 	}
 	var list []candidate
-	for _, it := range items {
-		w := it.WorkItem
+	for i := range items {
+		it := &items[i]
+		w := &it.WorkItem
 		if a.area != "" && !strings.EqualFold(w.Area, a.area) && !strings.HasPrefix(strings.ToLower(w.Area), strings.ToLower(a.area)+`\`) {
 			continue
 		}
@@ -277,6 +278,7 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: l.Message, Data: map[string]any{"retryAfterMs": l.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check AZURE_BOARDS_PROJECT", l.Message)
+	case Failed:
 	}
 	return &rpcError{Code: -32603, Message: l.Message}
 }

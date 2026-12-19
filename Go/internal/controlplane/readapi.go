@@ -53,7 +53,7 @@ type readTokenRecord struct {
 	Revoked *wire.OrgRouteStamp `json:"revoked,omitempty"`
 }
 
-func (t readTokenRecord) onWire() wire.ReadToken {
+func (t *readTokenRecord) onWire() wire.ReadToken {
 	return wire.ReadToken{ID: t.ID, Name: t.Name, Made: t.Made, LastUse: t.LastUse, Revoked: t.Revoked}
 }
 
@@ -214,8 +214,9 @@ func (rt *readTokens) serve(w http.ResponseWriter, r *http.Request) {
 	case "jsonl":
 		w.Header().Set("Content-Type", "application/jsonl")
 		var b bytes.Buffer
-		for _, row := range report.Rows {
-			if line, err := json.Marshal(row); err == nil {
+		for i := range report.Rows {
+			row := &report.Rows[i]
+			if line, err := json.Marshal(*row); err == nil {
 				b.Write(line)
 				b.WriteByte('\n')
 			}
@@ -326,7 +327,8 @@ func (rt *readTokens) state(ctx context.Context) (wire.ReadAPI, error) {
 		return wire.ReadAPI{}, err
 	}
 	out := wire.ReadAPI{Tokens: []wire.ReadToken{}, URL: rt.url(), Otlp: rt.s.otlpState()}
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		out.Tokens = append(out.Tokens, t.onWire())
 	}
 	return out, nil
@@ -346,7 +348,8 @@ func (rt *readTokens) make(ctx context.Context, r wire.ReadTokenMake, actor wire
 		return wire.ReadTokenMade{}, err
 	}
 	live := 0
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		if t.Revoked == nil {
 			live++
 		}
@@ -411,14 +414,15 @@ func (rt *readTokens) revoke(ctx context.Context, id string, actor wire.AuditAct
 	if err != nil {
 		return err
 	}
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		if t.ID != id {
 			continue
 		}
 		if t.Revoked != nil {
 			return nil
 		}
-		revoked, err := rt.markRevoked(ctx, t, etags[t.ID], &wire.OrgRouteStamp{By: actor, At: wire.DateOf(time.Now())})
+		revoked, err := rt.markRevoked(ctx, *t, etags[t.ID], &wire.OrgRouteStamp{By: actor, At: wire.DateOf(time.Now())})
 		if err != nil {
 			return fail(storeUnavailable, "The token could not be revoked: %v", err)
 		}
@@ -437,7 +441,7 @@ func (rt *readTokens) revoke(ctx context.Context, id string, actor wire.AuditAct
 // markRevoked writes t revoked against etag. A conflict is most often noteUse's last-use
 // stamp landing in between (#2830), so it reads the token again and tries once more, a
 // few times; false when another revoke got there first.
-func (rt *readTokens) markRevoked(ctx context.Context, t readTokenRecord, etag string, stamp *wire.OrgRouteStamp) (bool, error) {
+func (rt *readTokens) markRevoked(ctx context.Context, t readTokenRecord, etag string, stamp *wire.OrgRouteStamp) (bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	key := readTokenKey(t.SHA256)
 	for try := 0; ; try++ {
 		t.Revoked = stamp

@@ -87,7 +87,7 @@ func TestASecretForThisSessionOnly(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(home, ".agents", "mcp.json"),
 		[]byte(`{"mcpServers":{"shop":{"command":"shop-mcp","env":{"SHOP_PASSWORD":"${SHOP_PASSWORD}"}}}}`), 0o600))
 	servers := func(e []sessionEntry) string {
-		var out []any
+		out := make([]any, 0, len(e))
 		for _, each := range e {
 			out = append(out, each.server)
 		}

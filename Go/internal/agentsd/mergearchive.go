@@ -59,7 +59,7 @@ func onMergedBranch(a *wire.Agent) bool {
 func (d *Daemon) mergeArchiveFolders() []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !onMergedBranch(&a) {
 			continue
 		}
@@ -92,7 +92,7 @@ func (d *Daemon) addMergeArchives(wanted map[string]*mcpSubscription, servers fu
 			if f.problem != "" {
 				continue
 			}
-			for _, def := range d.mcpEventListing(f.server).events {
+			for _, def := range d.mcpEventListing(&f.server).events {
 				if def.Name != mergedEventName || !def.offersPoll() {
 					continue
 				}
@@ -123,7 +123,7 @@ type mergedPR struct {
 
 // archiveMergedSessions settles every session on the branch a raised pr.merged event says
 // merged, in the event's folder, when the switch is on there.
-func (d *Daemon) archiveMergedSessions(e wire.Event) {
+func (d *Daemon) archiveMergedSessions(e wire.Event) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if e.Name != mergedEventName || e.Scope.Folder == nil || e.Details["server"] == "" {
 		return
 	}
@@ -135,7 +135,7 @@ func (d *Daemon) archiveMergedSessions(e wire.Event) {
 	if !d.archivesWhenMerged(folder) {
 		return
 	}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if onMergedBranch(&a) && *a.Worktree.Branch == p.PR.Branch && folderPath(&a) == folder {
 			d.settleMerged(a, p.PR.Number)
 		}
@@ -153,7 +153,7 @@ func mayArchiveMerged(a *wire.Agent) bool {
 }
 
 // settleMerged archives a, or says in its chat that its pull request merged.
-func (d *Daemon) settleMerged(a wire.Agent, number int64) {
+func (d *Daemon) settleMerged(a wire.Agent, number int64) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	pr := "Its pull request"
 	if number > 0 {
 		pr += " #" + strconv.FormatInt(number, 10)

@@ -238,7 +238,7 @@ func fillSite(ctx context.Context, drive *browserDrive, args map[string]json.Raw
 // approveFill holds a fill of a flagged secret on a person's approval for the field's
 // site (#4015). It says nothing when the fill may go on, and gives the site, for the record
 // of the read (#4156): "" when an unflagged secret's field has none.
-func (d *Daemon) approveFill(ctx context.Context, agent wire.UUID, drive *browserDrive, fill secretFill, args map[string]json.RawMessage) (words string, isError bool, site string) {
+func (d *Daemon) approveFill(ctx context.Context, agent wire.UUID, drive *browserDrive, fill *secretFill, args map[string]json.RawMessage) (words string, isError bool, site string) {
 	site, err := fillSite(ctx, drive, args)
 	if !d.secretIsSealed(agent, fill.name) {
 		return "", false, site
@@ -255,7 +255,7 @@ func (d *Daemon) approveFill(ctx context.Context, agent wire.UUID, drive *browse
 
 // fillSecret types the value into the field and masks it. The value is hidden by the
 // filter before it is typed, so even a failure's words have it out.
-func (d *Daemon) fillSecret(ctx context.Context, drive *browserDrive, fill secretFill, args map[string]json.RawMessage) ([]any, bool, string) {
+func (d *Daemon) fillSecret(ctx context.Context, drive *browserDrive, fill *secretFill, args map[string]json.RawMessage) ([]any, bool, string) {
 	f := &d.browser.Filter
 	for label, v := range fill.hide {
 		f.Hide(label, v)

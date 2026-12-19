@@ -74,7 +74,7 @@ func TestMainFailedRun(t *testing.T) {
 		r.URL = "https://github.com/o/r/actions/runs/" + ref + "/" + strconv.Itoa(attempt)
 		return r
 	}
-	runs := []citimings.Run{run("a", 100, "failure", 1), run("b", 200, "timed_out", 1), run("b", 200, "failure", 2), run("c", 300, "success", 1)}
+	runs := append(make([]citimings.Run, 0, 6), run("a", 100, "failure", 1), run("b", 200, "timed_out", 1), run("b", 200, "failure", 2), run("c", 300, "success", 1))
 	pr := run("d", 400, "failure", 1)
 	pr.Event = "pull_request"
 	other := run("e", 500, "failure", 1)

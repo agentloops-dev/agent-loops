@@ -24,7 +24,7 @@ func noSuchAgent() error { return &Error{Code: CodeNoSuchAgent, Message: "That a
 
 func (d *Daemon) registerAgents() {
 	On(d, wire.CallAgentsPrompt, func(ctx context.Context, c *Client, r wire.PromptRequest) (wire.Empty, error) {
-		return wire.Empty{}, d.prompt(r)
+		return wire.Empty{}, d.prompt(&r)
 	})
 	On(d, wire.CallAgentsUnqueue, func(ctx context.Context, c *Client, r wire.UnqueueRequest) (wire.Empty, error) {
 		// A pending start's one queued prompt is its start: Cancel takes it off the
@@ -63,8 +63,9 @@ func (d *Daemon) registerAgents() {
 		return d.setLabels(r)
 	})
 	On(d, wire.CallAgentsLabelVocabulary, func(ctx context.Context, c *Client, r wire.LabelVocabularyRequest) ([]string, error) {
-		out := []string{}
-		for _, l := range vocabulary(store.FolderPath(r.Folder), d.Store.Agents()) {
+		labels := vocabulary(store.FolderPath(r.Folder), d.Store.Agents())
+		out := make([]string, 0, len(labels))
+		for _, l := range labels {
 			out = append(out, l.Value)
 		}
 		return out, nil
@@ -168,7 +169,7 @@ const voicePreface = "You are in voice mode. The person hears your reply and doe
 
 // prompt is agents/prompt: the words go on the queue, never refused for the agent being
 // busy, and go once the agent is free.
-func (d *Daemon) prompt(r wire.PromptRequest) error {
+func (d *Daemon) prompt(r *wire.PromptRequest) error {
 	a := d.Store.Agent(r.AgentID)
 	if a == nil {
 		return noSuchAgent()
@@ -337,7 +338,7 @@ func (d *Daemon) sendNow(ctx context.Context, r wire.UnqueueRequest) error {
 	}
 	// Off the queue before the wait, so the turn ending in it does not send them twice.
 	d.change(a.ID, func(a *wire.Agent) { a.QueuedPrompts = unqueued(a.QueuedPrompts, queued.ID) })
-	bs := blocks(*queued)
+	bs := blocks(queued)
 	outgoing := bs
 	if queued.Preface != nil {
 		outgoing = append([]wire.ContentBlock{textBlock(*queued.Preface)}, bs...)
@@ -568,7 +569,7 @@ func addLabelsAs(actor wire.SessionLabelOwner, result []wire.SessionLabel, addin
 // once each.
 func vocabulary(folder string, agents []wire.Agent) []wire.SessionLabel {
 	var all []wire.SessionLabel
-	for _, a := range agents {
+	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if folderPath(&a) == folder {
 			all = append(all, a.Labels...)
 		}
@@ -769,7 +770,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 		}
 		seen[filepath.Clean(p)] = true
 	}
-	for _, e := range entries {
+	for _, e := range entries { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		var tc *wire.ToolCall
 		if e.Kind.ToolCall != nil {
 			tc = &e.Kind.ToolCall.Value
@@ -788,7 +789,7 @@ func (d *Daemon) touchedPaths(id wire.UUID) []string {
 			}
 		}
 	}
-	out := []string{}
+	out := make([]string, 0, len(seen))
 	for p := range seen {
 		out = append(out, p)
 	}
@@ -844,7 +845,7 @@ func (d *Daemon) continueInNew(r wire.ContinueInNewRequest) (wire.UUID, error) {
 		start.Prompt = "Continue the work of the session " + name + ", whose runtime, " + runtimeName(a.RuntimeID) +
 			", ran out. Read that session with read_session to see what it did and what is left, then carry on."
 	}
-	id, err := d.start(start)
+	id, err := d.start(&start)
 	if err != nil {
 		return "", err
 	}
@@ -878,7 +879,7 @@ func (d *Daemon) continueInNewSession(r wire.ContinueInNewSessionRequest) (wire.
 	start := continuationStart(a, r.RequestID)
 	// The new session keeps this one's levels, so Approve for me stays Approve for me.
 	start.Levels = d.carriedLevels(a)
-	id, err := d.start(start)
+	id, err := d.start(&start)
 	if err != nil {
 		d.restoreWait(r.AgentID, wait) // a start that fails leaves the chat waiting as it was
 		return "", err
@@ -903,7 +904,9 @@ func (d *Daemon) answerContinuationRetry(r wire.ContinueInNewSessionRequest) (wi
 		return "", nil
 	}
 	var existing wire.UUID
-	for _, s := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		s := &list[i]
 		if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
 			existing = s.ID
 			break
@@ -1018,7 +1021,7 @@ func (d *Daemon) continueInFolder(r wire.ContinueInFolderRequest) (wire.UUID, er
 			labels = append(labels, l.Value)
 		}
 	}
-	id, err := d.start(wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
+	id, err := d.start(&wire.StartRequest{RuntimeID: a.RuntimeID, Cwd: store.FolderURL(folder), Prompt: prompt,
 		Attachments: r.Attachments, StartOptions: a.StartOptions, AdditionalDirectories: a.AdditionalDirectories,
 		McpServers: a.McpServers, RequestID: r.RequestID, Sandbox: a.SandboxOverride, Labels: labels, WorksOn: personWorkRefs(a), AccountID: a.AccountID})
 	if err != nil {

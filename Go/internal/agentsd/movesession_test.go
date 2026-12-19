@@ -66,7 +66,7 @@ func movingPairWith(t *testing.T, hold chan struct{}, lose bool) (here, there *D
 		case s.Receive != nil:
 			step = "receive"
 			var f wire.FolderSummary
-			f, err = there.receive(*s.Receive)
+			f, err = there.receive(s.Receive)
 			out.Folder = &f
 		case s.MoveResolve != nil:
 			step = "moveResolve"
@@ -463,7 +463,7 @@ func TestSessionMoveResolveFencesLateArrival(t *testing.T) {
 	here, there, _, _ := movingPair(t)
 	folder := repo(t)
 	a := seeded(t, here, folder, nil)
-	up, err := here.exportForMove(&a, "pc", a)
+	up, err := here.exportForMove(&a, "pc", &a)
 	must(t, err)
 
 	check := wire.SessionMoveResolve{AgentID: a.ID, Upload: up}

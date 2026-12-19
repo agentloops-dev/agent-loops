@@ -40,7 +40,7 @@ func addFolder(t *testing.T, c *conn, n int, dir string) string {
 
 func startLead(t *testing.T, d *Daemon, dir string, target wire.LeadTarget, request wire.UUID) wire.WorkStartLead {
 	t.Helper()
-	out, err := d.workStartLead(wire.WorkStartLeadRequest{Target: target, Folder: store.FolderURL(dir), RequestId: request, RuntimeId: new("claude")}, nil)
+	out, err := d.workStartLead(&wire.WorkStartLeadRequest{Target: target, Folder: store.FolderURL(dir), RequestId: request, RuntimeId: new("claude")}, nil)
 	must(t, err)
 	return out
 }

@@ -30,7 +30,7 @@ func labelKey(label string) string {
 // fields, and the provider's name when it has one. They are read from the fields each time
 // (#8195), never kept, so they cannot drift; a field not known gives no label, so no runs-on:
 // os=… ever matches that machine.
-func autoLabels(h records.MachineRecord, groupName string) []string {
+func autoLabels(h *records.MachineRecord, groupName string) []string {
 	var out []string
 	os, arch := h.OSArch()
 	if os != "" {
@@ -53,8 +53,8 @@ func autoLabels(h records.MachineRecord, groupName string) []string {
 
 // machineProvider is the machine provider that made it, lower case, from its provider link
 // (#8195): the link is the one place it changes, so it is not copied onto the record.
-func machineProvider(h records.MachineRecord) string {
-	if link := providers.LinkOf(&h); link != nil {
+func machineProvider(h *records.MachineRecord) string {
+	if link := providers.LinkOf(h); link != nil {
 		return strings.ToLower(link.Provider)
 	}
 	return ""
@@ -71,7 +71,7 @@ func labelAlias(label string) string {
 }
 
 // machineLabels are all of a machine's labels, sorted: the provider's and the person's.
-func machineLabels(h records.MachineRecord, automatic []string) []string {
+func machineLabels(h *records.MachineRecord, automatic []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, l := range automatic {
@@ -113,7 +113,7 @@ func cleanLabels(in []string) ([]string, error) {
 
 // setLabels is machines/setLabels (#5284). A machine that is not the caller's is left out, as
 // if it were not there.
-func (m *Methods) setLabels(ctx context.Context, request wire.MachineLabelsRequest, from Caller) (wire.MachineLabelsResult, error) {
+func (m *Methods) setLabels(ctx context.Context, request *wire.MachineLabelsRequest, from Caller) (wire.MachineLabelsResult, error) {
 	set, err := cleanLabels(request.Set)
 	if err != nil {
 		return wire.MachineLabelsResult{}, err

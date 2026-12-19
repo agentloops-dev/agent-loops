@@ -42,7 +42,9 @@ func (d *Daemon) continueOnAccount(r wire.ContinueOnAccountRequest) (wire.UUID, 
 		if sameAccount(a.AccountID, target) {
 			return a.ID, nil
 		}
-		for _, s := range d.Store.Agents() {
+		list := d.Store.Agents()
+		for i := range list {
+			s := &list[i]
 			if s.StartRequestID != nil && *s.StartRequestID == *r.RequestID {
 				return s.ID, nil
 			}
@@ -115,7 +117,7 @@ func (d *Daemon) continueInNewSessionOn(a *wire.Agent, account *string, requestI
 		start.Cwd = a.Worktree.Folder
 		start.Worktree = &wire.WorktreeChoice{Existing: &wire.WorktreeChoiceExisting{Value: a.Worktree.Root}}
 	}
-	id, err := d.start(start)
+	id, err := d.start(&start)
 	if err != nil {
 		return "", err
 	}

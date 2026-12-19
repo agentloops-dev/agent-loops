@@ -269,7 +269,7 @@ func (d *Daemon) addMCPWanted(wanted map[string]*mcpSubscription, servers func(f
 			if !ok || f.problem != "" {
 				continue
 			}
-			if d.addMCPWantedSubscription(wanted, folder, want, f.server) {
+			if d.addMCPWantedSubscription(wanted, folder, want, &f.server) {
 				break
 			}
 		}
@@ -278,7 +278,7 @@ func (d *Daemon) addMCPWanted(wanted map[string]*mcpSubscription, servers func(f
 
 // addMCPWantedSubscription adds want's subscription in folder through src: false when the
 // server does not offer it here, or the poll here is not the one wanted.
-func (d *Daemon) addMCPWantedSubscription(wanted map[string]*mcpSubscription, folder string, want wire.BusWantedPoll, src eventServer) bool {
+func (d *Daemon) addMCPWantedSubscription(wanted map[string]*mcpSubscription, folder string, want wire.BusWantedPoll, src *eventServer) bool {
 	listing := d.mcpEventListing(src)
 	for _, def := range listing.events {
 		if def.Name != want.Event || !isServerEventName(def.Name) || !def.offersPoll() {
@@ -299,7 +299,7 @@ func (d *Daemon) addMCPWantedSubscription(wanted map[string]*mcpSubscription, fo
 		s := wanted[id]
 		if s == nil {
 			s = &mcpSubscription{id: id, key: key, folder: folder, server: want.Server, event: def.Name,
-				arguments: t.arguments, pool: src.pool(), source: src, fingerprint: def.wireText() + "\n" + src.entry}
+				arguments: t.arguments, pool: src.pool(), source: *src, fingerprint: def.wireText() + "\n" + src.entry}
 			wanted[id] = s
 		}
 		if !contains(s.wants, want.Poll) {

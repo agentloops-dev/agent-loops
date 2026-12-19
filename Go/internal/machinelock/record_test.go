@@ -31,7 +31,7 @@ func approval(script string) string {
 }
 
 // resigned is a changed record with a signature over what it now says.
-func resigned(t *testing.T, k *ecdsa.PrivateKey, r wire.LockRecord, change func(*wire.LockRecord)) wire.LockRecord {
+func resigned(t *testing.T, k *ecdsa.PrivateKey, r wire.LockRecord, change func(*wire.LockRecord)) wire.LockRecord { //nolint:gocritic // hugeParam: it changes its own copy
 	t.Helper()
 	change(&r)
 	r.Key = PublicKey(k)
@@ -346,7 +346,7 @@ func whyOf(err error) string {
 	return ""
 }
 
-func checkedFor(s *State, v recordVector) string {
+func checkedFor(s *State, v *recordVector) string {
 	_, err := CheckRecord(s, v.Record)
 	if err == nil {
 		err = TakesRecord(v.Record, v.Host, v.Made)
@@ -477,7 +477,7 @@ func TestTheRecordVectors(t *testing.T) {
 		if got := RecordData(v.Record); !bytes.Equal(got, v.Signed) {
 			t.Errorf("%s: signs %q", v.Name, got)
 		}
-		if got := checkedFor(s, v); got != v.Why {
+		if got := checkedFor(s, &v); got != v.Why {
 			t.Errorf("%s: %q, want %q", v.Name, got, v.Why)
 		}
 	}

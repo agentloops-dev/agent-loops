@@ -57,7 +57,7 @@ func TestChangedSince(t *testing.T) {
 	if err := d.Store.Delete(gone); err != nil {
 		t.Fatal(err)
 	}
-	listed, err := d.agentsList(wire.ListRequest{Lean: true, Limit: ptr(int64(1)), ChangedSince: &point})
+	listed, err := d.agentsList(&wire.ListRequest{Lean: true, Limit: ptr(int64(1)), ChangedSince: &point})
 	if err != nil || len(listed) != 1 || listed[0].ID != archived || listed[0].Revision == nil {
 		t.Fatalf("listed %v %v", listed, err)
 	}
@@ -68,7 +68,7 @@ func TestChangedSince(t *testing.T) {
 
 	// Another epoch: the list refuses, the catch-up sends all.
 	other := wire.ListRevision{Epoch: "another", Revision: point.Revision}
-	if _, err := d.agentsList(wire.ListRequest{Lean: true, ChangedSince: &other}); !isCode(err, wire.FailureRevisionGone) {
+	if _, err := d.agentsList(&wire.ListRequest{Lean: true, ChangedSince: &other}); !isCode(err, wire.FailureRevisionGone) {
 		t.Fatalf("another epoch's list: %v", err)
 	}
 	all := d.catchUp(wire.CatchUpRequest{Agents: &wire.ListRequest{Lean: true, ChangedSince: &other}})

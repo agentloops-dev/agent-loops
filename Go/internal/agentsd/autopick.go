@@ -40,7 +40,7 @@ func (d *Daemon) autoSettings() wire.AutoSettings {
 
 // setAutoSettings is auto/set: runtimes this host does not know are kept, so a Mac that
 // sends the same file to each machine does not lose a server's runtime (FR-017).
-func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error) {
+func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if err := wire.ValidateAutoSelection(in.SelectionMode, in.Weights); err != nil {
 		return wire.AutoSettings{}, Invalid("%s", err)
 	}
@@ -60,7 +60,7 @@ func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error
 
 // normalAuto is Auto's settings as auto.json keeps them: no setBy, each runtime once, and
 // only the cells a field has.
-func normalAuto(in wire.AutoSettings) wire.AutoSettings {
+func normalAuto(in wire.AutoSettings) wire.AutoSettings { //nolint:gocritic // hugeParam: the body changes its own copy
 	in.SetBy = nil
 	seen := map[string]bool{}
 	order := []string{}
@@ -85,7 +85,7 @@ func normalAuto(in wire.AutoSettings) wire.AutoSettings {
 }
 
 // autoOrder is every runtime this host knows, in the person's order, then the shipped one.
-func (d *Daemon) autoOrder(s wire.AutoSettings) []string {
+func (d *Daemon) autoOrder(s *wire.AutoSettings) []string {
 	var out []string
 	add := func(id string) {
 		if runtimeByID(id) != nil && !slices.Contains(out, id) {
@@ -146,7 +146,7 @@ func (d *Daemon) permissionLevelCeiling(levels *wire.Levels, by startedBy) (note
 }
 
 // levelCells is the cells a start's levels and sandbox ask for on one runtime.
-func levelCells(runtimeID string, l wire.Levels, sandbox *wire.SandboxChoice, settings wire.AutoSettings, offers []wire.ConfigOption) []wire.AutoMapping {
+func levelCells(runtimeID string, l wire.Levels, sandbox *wire.SandboxChoice, settings *wire.AutoSettings, offers []wire.ConfigOption) []wire.AutoMapping {
 	var cells []wire.AutoMapping
 	if l.Model != nil {
 		cells = append(cells, cellMapping(runtimeID, wire.AutoFieldModel, string(*l.Model), settings, offers))
@@ -189,8 +189,8 @@ func nativeOf(cells []wire.AutoMapping) wire.NativeSetting {
 // cantHonour is why a runtime cannot give one of the cells, in short, or "".
 // cellsFor is the runtime's cells for the levels, and why it cannot honour them, or "". With a
 // folder, a Model cell that the cached offer drops is checked again with a fresh offer (#6891).
-func (d *Daemon) cellsFor(rt *runtimeDef, l wire.Levels, sandbox *wire.SandboxChoice, settings wire.AutoSettings, cwd wire.URL) ([]wire.AutoMapping, string) {
-	cells := levelCells(rt.ID, l, sandbox, settings, d.runtimeOffers(rt.ID))
+func (d *Daemon) cellsFor(rt *runtimeDef, l wire.Levels, sandbox *wire.SandboxChoice, settings wire.AutoSettings, cwd wire.URL) ([]wire.AutoMapping, string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	cells := levelCells(rt.ID, l, sandbox, &settings, d.runtimeOffers(rt.ID))
 	why := cantHonour(cells)
 	if why == "" || cwd == "" || !droppedModel(cells) {
 		return cells, why
@@ -200,7 +200,7 @@ func (d *Daemon) cellsFor(rt *runtimeDef, l wire.Levels, sandbox *wire.SandboxCh
 		_, msg := errMessage(err)
 		return cells, "could not read its models (" + msg + ")"
 	}
-	cells = levelCells(rt.ID, l, sandbox, settings, fresh)
+	cells = levelCells(rt.ID, l, sandbox, &settings, fresh)
 	return cells, cantHonour(cells)
 }
 
@@ -218,6 +218,8 @@ func cantHonour(cells []wire.AutoMapping) string {
 			return "no " + levelWords[c.Level]
 		case wire.AutoMarkDropped:
 			return levelWords[c.Level] + " no longer offered"
+		case wire.AutoMarkAutoMapped, wire.AutoMarkNearestSafer, wire.AutoMarkYours:
+			// Nothing to do for these.
 		}
 	}
 	return ""
@@ -279,7 +281,7 @@ func (d *Daemon) refusesNeeds(id string, needs wire.ACPPromptCapabilities) strin
 // why each runtime was not used. A helper of a sandboxed agent still gets no No sandbox, at its
 // start (FR-021). With a folder (a start, not a preview), a model its cached offer lacks is
 // asked of the runtime again before the runtime is passed by (#6891).
-func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, smoke bool, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) {
+func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, smoke bool, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	weighted := settings.SelectionMode != nil && *settings.SelectionMode == wire.AutoSelectionModeWeighted
 	order := settings.Order
 	var policy *wire.OrgPolicy
@@ -290,7 +292,7 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 	skipped := []wire.AutoSkip{}
 	var ready, limited []autoCandidate
 	skip := func(id, why string) { skipped = append(skipped, wire.AutoSkip{RuntimeID: id, Reason: why}) }
-	for _, id := range d.autoOrder(wire.AutoSettings{Order: order}) {
+	for _, id := range d.autoOrder(&wire.AutoSettings{Order: order}) {
 		weight := int64(1)
 		if configured, ok := settings.Weights[id]; weighted && ok {
 			weight = configured
@@ -312,7 +314,7 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			continue
 		}
 		allowance, _ := d.credentialState(id)
-		if isOutState(allowance) {
+		if isOutState(&allowance) {
 			skip(id, "out")
 			continue
 		}
@@ -440,7 +442,7 @@ func noRuntime(skipped []wire.AutoSkip) error {
 // cells' options where the start set none of its own (a native value wins, the ⋯ own menu),
 // and the answer to permission requests. The permission mode's cell answers them on Auto and
 // on a named runtime (FR-010, FR-018); an explicit Permission requests choice wins over it.
-func applyLevels(runtimeID string, l wire.Levels, values map[string]wire.JSONValue, settings wire.AutoSettings, offers []wire.ConfigOption) (map[string]wire.JSONValue, *wire.ClientPermissionMode) {
+func applyLevels(runtimeID string, l wire.Levels, values map[string]wire.JSONValue, settings *wire.AutoSettings, offers []wire.ConfigOption) (map[string]wire.JSONValue, *wire.ClientPermissionMode) {
 	out := maps.Clone(values)
 	if out == nil {
 		out = map[string]wire.JSONValue{}
@@ -490,7 +492,7 @@ func (d *Daemon) matchLevels(a *wire.Agent, choosing ...wire.Levels) *wire.Level
 // would put the old mapping back, with nothing to match it again.
 func (d *Daemon) rematchLevels() {
 	settings := d.autoSettings()
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		// A queued record's mode is in its QueuedStart until it starts, and matched then.
 		if a.RuntimeID == autoRuntimeID || a.State == wire.AgentStateQueued || reflect.DeepEqual(a.Levels, d.matchLevelsWith(&a, settings)) {
 			continue
@@ -499,13 +501,13 @@ func (d *Daemon) rematchLevels() {
 	}
 }
 
-func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choosing ...wire.Levels) *wire.Levels {
+func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choosing ...wire.Levels) *wire.Levels { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	offers := a.AdvertisedOptions
 	if len(offers) == 0 {
 		offers = d.runtimeOffers(a.RuntimeID)
 	}
 	matches := func(m wire.AutoMapping, field wire.AutoField) bool {
-		return agentMatchesMapping(a, offers, m, field, nil)
+		return agentMatchesMapping(a, offers, &m, field, nil)
 	}
 	preferred := wire.Levels{}
 	if a.Levels != nil {
@@ -522,13 +524,13 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 	out := wire.Levels{}
 	// The more particular cells first: Fast and Smart set a model, Balanced may set none.
 	for _, l := range preferLevel([]string{"fast", "smart", "balanced"}, preferred.Model) {
-		if matches(cellMapping(a.RuntimeID, wire.AutoFieldModel, l, settings, offers), wire.AutoFieldModel) {
+		if matches(cellMapping(a.RuntimeID, wire.AutoFieldModel, l, &settings, offers), wire.AutoFieldModel) {
 			m := wire.ModelLevel(l)
 			out.Model = &m
 			break
 		}
 	}
-	out.Permission = matchPermission(a, offers, settings, preferred.Permission, d.agentAnswer(a))
+	out.Permission = matchPermission(a, offers, &settings, preferred.Permission, d.agentAnswer(a))
 	if a.Auto != nil && a.Auto.Levels.Permission != nil && out.Permission != nil &&
 		*out.Permission == wire.PermissionLevelAsk && *a.Auto.Levels.Permission == wire.PermissionLevelPlan {
 		out.Permission = a.Auto.Levels.Permission
@@ -544,7 +546,7 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 // first. Ask and Approve for me can differ only in how the app answers requests (Grok,
 // #8988), so the answer is compared first. When no cell has the agent's options and its
 // answer (a cell the person moved), the options alone decide, as before.
-func matchPermission(a *wire.Agent, offers []wire.ConfigOption, settings wire.AutoSettings, preferred *wire.PermissionLevel,
+func matchPermission(a *wire.Agent, offers []wire.ConfigOption, settings *wire.AutoSettings, preferred *wire.PermissionLevel,
 	answer *wire.ClientPermissionMode) *wire.PermissionLevel {
 	for _, answer := range []*wire.ClientPermissionMode{answer, nil} {
 		for _, l := range preferLevel(permissionLevels, preferred) {
@@ -558,7 +560,7 @@ func matchPermission(a *wire.Agent, offers []wire.ConfigOption, settings wire.Au
 				// level the person chose; the answer alone does not make it one.
 				continue
 			}
-			if agentMatchesMapping(a, offers, m, wire.AutoFieldPermission, answer) {
+			if agentMatchesMapping(a, offers, &m, wire.AutoFieldPermission, answer) {
 				p := wire.PermissionLevel(l)
 				return &p
 			}
@@ -616,7 +618,7 @@ func (d *Daemon) agentAnswer(a *wire.Agent) *wire.ClientPermissionMode {
 // answer is how the app answers a's permission requests (agentAnswer); a permission cell
 // that sets an answer matches only that answer (#8988). With answer nil, the answer is not
 // compared.
-func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoMapping, field wire.AutoField, answer *wire.ClientPermissionMode) bool {
+func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m *wire.AutoMapping, field wire.AutoField, answer *wire.ClientPermissionMode) bool {
 	if m.Native == nil || m.Mark == wire.AutoMarkNotPossible {
 		return false
 	}
@@ -657,7 +659,7 @@ func (d *Daemon) setLevels(ctx context.Context, r wire.SetLevelsRequest) (wire.A
 	if len(offers) == 0 {
 		offers = d.runtimeOffers(a.RuntimeID)
 	}
-	cells := levelCells(a.RuntimeID, wire.Levels{Model: r.Levels.Model, Permission: r.Levels.Permission}, nil, settings, offers)
+	cells := levelCells(a.RuntimeID, wire.Levels{Model: r.Levels.Model, Permission: r.Levels.Permission}, nil, &settings, offers)
 	if why := cantHonour(cells); why != "" {
 		return wire.Agent{}, Invalid("%s has %s.", runtimeName(a.RuntimeID), why)
 	}
@@ -767,9 +769,9 @@ func (d *Daemon) registerAuto() {
 
 // autoNote is the line an Auto agent's chat starts with: what it picked, and why not the
 // runtimes before it.
-func autoNote(p wire.AutoPick) string {
+func autoNote(p *wire.AutoPick) string {
 	s := "Auto picked " + runtimeName(p.RuntimeID) + "."
-	var parts []string
+	parts := make([]string, 0, len(p.Skipped))
 	for _, k := range p.Skipped {
 		parts = append(parts, runtimeName(k.RuntimeID)+": "+k.Reason)
 	}
@@ -838,7 +840,7 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		maps.Copy(values, r.StartOptions.Values)
 		r.StartOptions.Values, client = values, pick.Native.ClientPermission
 	} else {
-		r.StartOptions.Values, client = applyLevels(r.RuntimeID, levels, r.StartOptions.Values, settings, d.runtimeOffers(r.RuntimeID))
+		r.StartOptions.Values, client = applyLevels(r.RuntimeID, levels, r.StartOptions.Values, &settings, d.runtimeOffers(r.RuntimeID))
 	}
 	if askOnly && client != nil {
 		client = requestCards

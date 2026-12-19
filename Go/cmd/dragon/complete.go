@@ -123,11 +123,11 @@ func commandDescription(c wire.SlashCommand) string {
 func sortCompletions(matches []completion, term string) {
 	needle := strings.ToLower(term)
 	sort.SliceStable(matches, func(i, j int) bool {
-		return completionRank(matches[i], needle) < completionRank(matches[j], needle)
+		return completionRank(&matches[i], needle) < completionRank(&matches[j], needle)
 	})
 }
 
-func completionRank(c completion, needle string) int {
+func completionRank(c *completion, needle string) int {
 	if needle == "" {
 		return 0
 	}
@@ -172,7 +172,7 @@ func (f *live) slashCompletions(term string) []completion {
 
 func (f *live) fileCompletions(ctx context.Context, term string) ([]completion, error) {
 	if f.id == "" {
-		return localFileCompletions(f.p, term), nil
+		return localFileCompletions(&f.p, term), nil
 	}
 	raw, err := f.c.Call(ctx, f.host(), wire.CallFilesMention.Name, wire.FileMentionRequest{AgentID: f.id, Term: term})
 	if err != nil {
@@ -194,7 +194,7 @@ func (f *live) fileCompletions(ctx context.Context, term string) ([]completion, 
 	return matches, nil
 }
 
-func localFileCompletions(p place, term string) []completion {
+func localFileCompletions(p *place, term string) []completion {
 	root := p.dir
 	if root == "" {
 		root = store.FolderPath(p.folder)
@@ -276,9 +276,9 @@ func (f *live) pruneAttachments() {
 		return
 	}
 	kept := f.attachments[:0]
-	for _, a := range f.attachments {
-		if strings.Contains(f.sc.input.text, a.text) {
-			kept = append(kept, a)
+	for i := range f.attachments {
+		if strings.Contains(f.sc.input.text, f.attachments[i].text) {
+			kept = append(kept, f.attachments[i])
 		}
 	}
 	f.attachments = kept
@@ -286,8 +286,8 @@ func (f *live) pruneAttachments() {
 
 func (f *live) takeAttachments() []wire.Attachment {
 	out := make([]wire.Attachment, 0, len(f.attachments))
-	for _, a := range f.attachments {
-		out = append(out, a.attachment)
+	for i := range f.attachments {
+		out = append(out, f.attachments[i].attachment)
 	}
 	f.attachments = nil
 	return out

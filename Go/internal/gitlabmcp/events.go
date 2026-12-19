@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -291,15 +292,15 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	if bad := s.defaultProject(ctx, &a); bad != nil {
 		return nil, bad
 	}
-	yours, bad := s.yoursFor(ctx, e.Name, a)
+	yours, bad := s.yoursFor(ctx, e.Name, &a)
 	if bad != nil {
 		return nil, bad
 	}
-	if key, states := s.diffStates(ctx, e.Name, a, p, yours); states != nil {
-		return s.pollDiff(e.Name, key, a, p, states)
+	if key, states := s.diffStates(ctx, e.Name, &a, p, yours); states != nil {
+		return s.pollDiff(e.Name, key, &a, p, states)
 	}
-	return s.poll(e, p, func(since string) ([]candidate, Listed, error) {
-		return candidates(ctx, s.GitLab, e.Name, a, yours, since)
+	return s.poll(&e, p, func(since string) ([]candidate, Listed, error) {
+		return candidates(ctx, s.GitLab, e.Name, &a, yours, since)
 	})
 }
 
@@ -322,7 +323,7 @@ func (s *Events) defaultProject(ctx context.Context, a *args) *rpcError {
 
 // yoursFor is the connection's owner's own open merge requests, asked once a poll (#2034),
 // for mine and for the events that are about the owner; else nil.
-func (s *Events) yoursFor(ctx context.Context, name string, a args) (*Yours, *rpcError) {
+func (s *Events) yoursFor(ctx context.Context, name string, a *args) (*Yours, *rpcError) {
 	if !a.mine && name != "review.requested" && name != "issue.assigned" {
 		return nil, nil
 	}
@@ -335,7 +336,7 @@ func (s *Events) yoursFor(ctx context.Context, name string, a args) (*Yours, *rp
 
 // diffStates is, for an event raised when a state turns on (pollDiff), its time key and how
 // to read the states now; nil states for an event that polls candidates instead.
-func (s *Events) diffStates(ctx context.Context, name string, a args, p pollParams, yours *Yours) (string, func() ([]state, error)) {
+func (s *Events) diffStates(ctx context.Context, name string, a *args, p pollParams, yours *Yours) (string, func() ([]state, error)) {
 	switch name {
 	case "review.requested":
 		return "requestedAt", func() ([]state, error) { return requestedStates(yours), nil }
@@ -368,8 +369,9 @@ func (s *Events) diffStates(ctx context.Context, name string, a args, p pollPara
 
 // requestedStates is each merge request the owner is asked to review, with its author.
 func requestedStates(yours *Yours) []state {
-	var out []state
-	for _, r := range yours.Reviews {
+	out := make([]state, 0, len(yours.Reviews))
+	for i := range yours.Reviews {
+		r := &yours.Reviews[i]
 		j := r.MR.json()
 		j["author"] = r.Author
 		out = append(out, state{mr: r.MR, on: new(true), json: j})
@@ -378,7 +380,7 @@ func requestedStates(yours *Yours) []state {
 }
 
 // assignedStates is each issue assigned to the owner that a wants.
-func assignedStates(a args, yours *Yours) []state {
+func assignedStates(a *args, yours *Yours) []state {
 	var out []state
 	for _, i := range yours.Assigned {
 		if a.wantsIssue(i.Number) {
@@ -390,11 +392,12 @@ func assignedStates(a args, yours *Yours) []state {
 
 // conflictedStates is whether each open merge request a wants is in conflict: with mine, the
 // owner's own; else the trusted ones, or all with anyone.
-func conflictedStates(a args, yours *Yours, mrs []OpenMR) []state {
+func conflictedStates(a *args, yours *Yours, mrs []OpenMR) []state {
 	var out []state
-	for _, m := range mrs {
+	for i := range mrs {
+		m := &mrs[i]
 		if a.mine {
-			if a.byMe(m.MR, yours) {
+			if a.byMe(&m.MR, yours) {
 				out = append(out, state{mr: m.MR, on: m.Conflicts, json: m.MR.json()})
 			}
 		} else if a.anyone || m.Trusted {
@@ -406,10 +409,11 @@ func conflictedStates(a args, yours *Yours, mrs []OpenMR) []state {
 
 // blockedStates is whether each open merge request a wants is blocked, and by what (#5321);
 // was is the ids the cursor had.
-func blockedStates(name string, a args, yours *Yours, mrs []OpenMR, was []string) []state {
+func blockedStates(name string, a *args, yours *Yours, mrs []OpenMR, was []string) []state {
 	var out []state
-	for _, m := range mrs {
-		if m.SkipsBlocked || (a.mine && !a.byMe(m.MR, yours)) || (!a.mine && !a.anyone && !m.Trusted) {
+	for i := range mrs {
+		m := &mrs[i]
+		if m.SkipsBlocked || (a.mine && !a.byMe(&m.MR, yours)) || (!a.mine && !a.anyone && !m.Trusted) {
 			continue
 		}
 		bs := mcpevents.Blocked(fmt.Sprintf("%s:%s:%d", name, a.project, m.MR.Number), m.Blocking, was)
@@ -419,9 +423,10 @@ func blockedStates(name string, a args, yours *Yours, mrs []OpenMR, was []string
 }
 
 // openedStates is whether each open merge request a wants is ready (not a draft), with its author.
-func openedStates(a args, mrs []OpenMR) []state {
+func openedStates(a *args, mrs []OpenMR) []state {
 	var out []state
-	for _, m := range mrs {
+	for i := range mrs {
+		m := &mrs[i]
 		if !a.anyone && !m.Trusted {
 			continue
 		}
@@ -436,10 +441,11 @@ func openedStates(a args, mrs []OpenMR) []state {
 // reviewedStates is pr.reviewed's (#6296): each answer on an open merge request a wants, on
 // while it stands, keyed by its author and state. Trust is the merge request's and the
 // reviewer's; mine narrows the merge request.
-func reviewedStates(a args, yours *Yours, reviews []Review) []state {
+func reviewedStates(a *args, yours *Yours, reviews []Review) []state {
 	var out []state
-	for _, r := range reviews {
-		if (a.mine && !a.byMe(r.MR, yours)) || (!a.mine && !a.anyone && !r.MRTrusted) || (!a.anyone && !r.Trusted) {
+	for i := range reviews {
+		r := &reviews[i]
+		if (a.mine && !a.byMe(&r.MR, yours)) || (!a.mine && !a.anyone && !r.MRTrusted) || (!a.anyone && !r.Trusted) {
 			continue
 		}
 		out = append(out, state{mr: r.MR, on: new(true), key: r.Author + ":" + r.State, json: r.MR.json(),
@@ -449,7 +455,7 @@ func reviewedStates(a args, yours *Yours, reviews []Review) []state {
 }
 
 // poll is events/poll over a cursor (mcpevents.Poller.Poll), from now on the first poll.
-func (s *Events) poll(e event, p pollParams, find func(since string) ([]candidate, Listed, error)) (map[string]any, *rpcError) {
+func (s *Events) poll(e *event, p pollParams, find func(since string) ([]candidate, Listed, error)) (map[string]any, *rpcError) {
 	return polls.Poll(e.Name, p, func() string { return mcpevents.TimeString(s.now()) },
 		func(since string) ([]candidate, mcpevents.Listed, error) {
 			found, listed, err := find(since)
@@ -471,7 +477,7 @@ type state struct {
 	extra map[string]any
 }
 
-func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() ([]state, error)) (map[string]any, *rpcError) {
+func (s *Events) pollDiff(name, key string, a *args, p pollParams, states func() ([]state, error)) (map[string]any, *rpcError) {
 	root := "pr"
 	if strings.HasPrefix(name, "issue.") {
 		root = "issue" // issue.assigned (#2034)
@@ -479,8 +485,9 @@ func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() 
 	return polls.Diff(name, key, p, func() string { return mcpevents.TimeString(s.now()) }, func() ([]mcpevents.State, error) {
 		all, err := states()
 		var out []mcpevents.State
-		for _, st := range all {
-			if !a.wantsPR(st.mr.Number) || (a.branch != "" && st.mr.Branch != a.branch) || !a.closesOne(st.mr) {
+		for i := range all {
+			st := &all[i]
+			if !a.wantsPR(st.mr.Number) || (a.branch != "" && st.mr.Branch != a.branch) || !a.closesOne(&st.mr) {
 				continue
 			}
 			id := fmt.Sprintf("%s:%s:%d", name, a.project, st.mr.Number)
@@ -500,13 +507,13 @@ func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() 
 
 // The refs of what gitlab's events happen to (#4728, spec 4724-event-bus, "A ref").
 func prRef(project string, n int) wire.Ref {
-	return mcpevents.Ref("gitlab", "mr", project, fmt.Sprint(n))
+	return mcpevents.Ref("gitlab", "mr", project, strconv.Itoa(n))
 }
 func pipelineRef(project string, id int) wire.Ref {
-	return mcpevents.Ref("gitlab", "pipeline", project, fmt.Sprint(id))
+	return mcpevents.Ref("gitlab", "pipeline", project, strconv.Itoa(id))
 }
 func issueRef(project string, n int) wire.Ref {
-	return mcpevents.Ref("gitlab", "issue", project, fmt.Sprint(n))
+	return mcpevents.Ref("gitlab", "issue", project, strconv.Itoa(n))
 }
 
 // diffRef is a state's subject: its issue for an issue's event, else its mr.
@@ -518,7 +525,7 @@ func diffRef(root, project string, n int) wire.Ref {
 }
 
 // candidates finds what an event may raise at or after since.
-func candidates(ctx context.Context, gl GitLab, name string, a args, yours *Yours, since string) ([]candidate, Listed, error) {
+func candidates(ctx context.Context, gl GitLab, name string, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
 	f := finder{ctx: ctx, gl: gl, name: name, a: a, yours: yours, project: a.project, since: since}
 	if kind, ok := strings.CutPrefix(name, "issue."); ok {
 		return f.issueActivity(IssueKind(kind))
@@ -548,7 +555,7 @@ type finder struct {
 	ctx     context.Context
 	gl      GitLab
 	name    string
-	a       args
+	a       *args
 	yours   *Yours
 	project string
 	since   string
@@ -557,14 +564,14 @@ type finder struct {
 // wanted is whether a merge request is one the arguments want. mine: the owner's own merge
 // request, open or merged or closed, trusted or not; else the trust filter (#728, #3797).
 // fixes narrows every one by the issues it closes.
-func (f finder) wanted(m MR, trusted bool) bool {
+func (f *finder) wanted(m *MR, trusted bool) bool {
 	a := f.a
 	return a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) && a.closesOne(m) &&
 		(a.mine && a.byMe(m, f.yours) || !a.mine && (a.anyone || trusted))
 }
 
 // wantsActivity is whether an issue's activity is one the arguments want.
-func (f finder) wantsActivity(it IssueActivity) bool {
+func (f *finder) wantsActivity(it *IssueActivity) bool {
 	a := f.a
 	if !a.wantsIssue(it.Issue.Number) || (!a.anyone && !it.Trusted) {
 		return false
@@ -572,13 +579,14 @@ func (f finder) wantsActivity(it IssueActivity) bool {
 	return a.label == "" || (contains(it.Issue.Labels, a.label) && (it.Kind != IssueLabelled || it.Label == a.label))
 }
 
-func (f finder) issueActivity(kind IssueKind) ([]candidate, Listed, error) {
+func (f *finder) issueActivity(kind IssueKind) ([]candidate, Listed, error) {
 	items, listed, err := f.gl.IssueActivity(f.ctx, f.project, kind, f.since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, it := range items {
+	for i := range items {
+		it := &items[i]
 		if !f.wantsActivity(it) {
 			continue
 		}
@@ -595,37 +603,38 @@ func (f finder) issueActivity(kind IssueKind) ([]candidate, Listed, error) {
 
 // mrComments are review.comment's comments on lines, or pr.commented's on the merge requests
 // themselves (#6296), but an agent's.
-func (f finder) mrComments() ([]candidate, Listed, error) {
+func (f *finder) mrComments() ([]candidate, Listed, error) {
 	a := f.a
-	read, data := f.gl.ReviewComments, ReviewComment.data
+	read, data := f.gl.ReviewComments, (*ReviewComment).data
 	if f.name == "pr.commented" {
-		read, data = f.gl.MRComments, ReviewComment.prData
+		read, data = f.gl.MRComments, (*ReviewComment).prData
 	}
 	comments, listed, err := read(f.ctx, f.project, f.since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, c := range comments {
+	for i := range comments {
+		c := &comments[i]
 		// Trust is the commenter's; mine only narrows the merge request (#3797).
-		m := c.MR
+		m := &c.MR
 		if at := mcpevents.Normalized(c.At); at != "" && a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) &&
 			a.closesOne(m) && a.byMe(m, f.yours) && (a.anyone || c.Trusted) && (f.name != "pr.commented" || !mcpevents.ByAgent(c.Body)) {
 			list = append(list, candidate{EventID: fmt.Sprintf("%s:%s:%d", f.name, f.project, c.ID), Time: at,
 				Data:    func() (map[string]any, error) { return data(c), nil },
-				Subject: prRef(f.project, m.Number), Key: fmt.Sprint(c.ID)})
+				Subject: prRef(f.project, m.Number), Key: strconv.Itoa(c.ID)})
 		}
 	}
 	return list, listed, nil
 }
 
 // listedOtherPipeline is whether a pipeline's listed name says it is not the one asked for.
-func (f finder) listedOtherPipeline(listed string) bool {
+func (f *finder) listedOtherPipeline(listed string) bool {
 	return f.a.pipeline != "" && listed != "" && !strings.EqualFold(listed, f.a.pipeline)
 }
 
 // completedPipeline is a pipeline's details, or nil when it is not one the arguments want.
-func (f finder) completedPipeline(id int) (*CompletedPipeline, error) {
+func (f *finder) completedPipeline(id int) (*CompletedPipeline, error) {
 	c, err := f.gl.CompletedPipeline(f.ctx, f.project, id)
 	if err != nil || c == nil || (f.a.pipeline != "" && !strings.EqualFold(c.Name, f.a.pipeline)) || (!f.a.anyone && !c.Trusted) {
 		return nil, err
@@ -633,7 +642,7 @@ func (f finder) completedPipeline(id int) (*CompletedPipeline, error) {
 	return c, nil
 }
 
-func (f finder) completedRuns() ([]candidate, Listed, error) {
+func (f *finder) completedRuns() ([]candidate, Listed, error) {
 	pipelines, listed, err := f.gl.FinishedPipelines(f.ctx, f.project, f.a.branch, f.a.run, f.since)
 	if err != nil {
 		return nil, Listed{}, err
@@ -641,7 +650,8 @@ func (f finder) completedRuns() ([]candidate, Listed, error) {
 	// Its update time in the id: a pipeline retried that finishes again is a new event. Who
 	// started it, its name and its deploys are read only for one that is taken.
 	var list []candidate
-	for _, pl := range pipelines {
+	for i := range pipelines {
+		pl := &pipelines[i]
 		at := mcpevents.Normalized(pl.UpdatedAt)
 		if at == "" || f.listedOtherPipeline(pl.Listed) {
 			continue
@@ -663,13 +673,14 @@ func (f finder) completedRuns() ([]candidate, Listed, error) {
 	return list, listed, nil
 }
 
-func (f finder) waitingDeploys() ([]candidate, Listed, error) {
+func (f *finder) waitingDeploys() ([]candidate, Listed, error) {
 	waiting, err := f.gl.WaitingDeploys(f.ctx, f.project, f.a.branch)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, w := range waiting {
+	for i := range waiting {
+		w := &waiting[i]
 		if w.Since == "" || f.listedOtherPipeline(w.Pipeline.Listed) {
 			continue
 		}
@@ -682,12 +693,12 @@ func (f finder) waitingDeploys() ([]candidate, Listed, error) {
 
 // waitingDeployData is deploy.waiting's data for w, or nil when its pipeline is not one the
 // arguments want.
-func (f finder) waitingDeployData(w WaitingDeploy) (map[string]any, error) {
+func (f *finder) waitingDeployData(w *WaitingDeploy) (map[string]any, error) {
 	c, err := f.completedPipeline(w.Pipeline.ID)
 	if c == nil {
 		return nil, err
 	}
-	reviewers, canApprove, err := f.gl.Approvers(f.ctx, f.project, w)
+	reviewers, canApprove, err := f.gl.Approvers(f.ctx, f.project, *w)
 	if err != nil {
 		return nil, err
 	}
@@ -700,10 +711,10 @@ func (f finder) waitingDeployData(w WaitingDeploy) (map[string]any, error) {
 }
 
 // pipelineChecks are checks.failed's failed pipelines, or checks.passed's that passed (#6296).
-func (f finder) pipelineChecks() ([]candidate, Listed, error) {
-	read, data := f.gl.FailedPipelines, FailedPipelineData.json
+func (f *finder) pipelineChecks() ([]candidate, Listed, error) {
+	read, data := f.gl.FailedPipelines, (*FailedPipelineData).json
 	if f.name == "checks.passed" {
-		read, data = f.gl.PassedPipelines, FailedPipelineData.passedJSON
+		read, data = f.gl.PassedPipelines, (*FailedPipelineData).passedJSON
 	}
 	pipelines, listed, err := read(f.ctx, f.project, f.since)
 	if err != nil {
@@ -713,7 +724,8 @@ func (f finder) pipelineChecks() ([]candidate, Listed, error) {
 	// fetched; one that names none is checked against the one its details find. The cursor
 	// still moves past both. Its update time is in its id: retried and failed again, it is new.
 	var list []candidate
-	for _, pl := range pipelines {
+	for i := range pipelines {
+		pl := &pipelines[i]
 		at := mcpevents.Normalized(pl.UpdatedAt)
 		if at == "" {
 			continue
@@ -724,21 +736,21 @@ func (f finder) pipelineChecks() ([]candidate, Listed, error) {
 				if pl.MRNumber != 0 && !f.a.wantsPR(pl.MRNumber) {
 					return nil, nil
 				}
-				details, err := f.gl.PipelineDetails(f.ctx, f.project, pl)
+				details, err := f.gl.PipelineDetails(f.ctx, f.project, *pl)
 				if err != nil || details == nil {
 					return nil, err
 				}
-				if !f.wanted(details.MR, details.Trusted) {
+				if !f.wanted(&details.MR, details.Trusted) {
 					return nil, nil
 				}
-				return data(*details), nil
+				return data(details), nil
 			}})
 	}
 	return list, listed, nil
 }
 
 // closedMRs is pr.merged's or pr.closed's candidates.
-func (f finder) closedMRs() ([]candidate, Listed, error) {
+func (f *finder) closedMRs() ([]candidate, Listed, error) {
 	merged, closed, listed, err := f.gl.ClosedMRs(f.ctx, f.project, f.since)
 	if err != nil {
 		return nil, Listed{}, err
@@ -749,10 +761,11 @@ func (f finder) closedMRs() ([]candidate, Listed, error) {
 	return f.closedCandidates(closed), listed, nil
 }
 
-func (f finder) mergedCandidates(merged []MergedMR) []candidate {
+func (f *finder) mergedCandidates(merged []MergedMR) []candidate {
 	var list []candidate
-	for _, m := range merged {
-		if at := mcpevents.Normalized(m.MergedAt); f.wanted(m.MR, m.Trusted) && at != "" {
+	for i := range merged {
+		m := &merged[i]
+		if at := mcpevents.Normalized(m.MergedAt); f.wanted(&m.MR, m.Trusted) && at != "" {
 			list = append(list, candidate{EventID: fmt.Sprintf("pr.merged:%s:%d", f.project, m.MR.Number), Time: at,
 				Subject: prRef(f.project, m.MR.Number),
 				Data: func() (map[string]any, error) {
@@ -765,10 +778,10 @@ func (f finder) mergedCandidates(merged []MergedMR) []candidate {
 
 // closedCandidates has its close time in the id: a merge request reopened and closed again is
 // a new event.
-func (f finder) closedCandidates(closed []ClosedMR) []candidate {
+func (f *finder) closedCandidates(closed []ClosedMR) []candidate {
 	var list []candidate
 	for _, c := range closed {
-		if at := mcpevents.Normalized(c.ClosedAt); f.wanted(c.MR, c.Trusted) && at != "" {
+		if at := mcpevents.Normalized(c.ClosedAt); f.wanted(&c.MR, c.Trusted) && at != "" {
 			list = append(list, candidate{EventID: fmt.Sprintf("pr.closed:%s:%d:%s", f.project, c.MR.Number, at), Time: at,
 				Subject: prRef(f.project, c.MR.Number), Key: at,
 				Data: func() (map[string]any, error) {
@@ -789,7 +802,7 @@ func eventsError(err error) *rpcError {
 	if !errors.As(err, &gl) {
 		return &rpcError{Code: -32603, Message: err.Error()}
 	}
-	switch gl.Kind {
+	switch gl.Kind { //nolint:exhaustive // Other GitLab errors use the generic RPC error.
 	case NotSignedIn:
 		return &rpcError{Code: -32012, Message: gl.Message, Data: map[string]any{"reason": "not connected"}}
 	case RateLimited:

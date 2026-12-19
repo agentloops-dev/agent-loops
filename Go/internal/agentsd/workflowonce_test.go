@@ -23,7 +23,7 @@ func TestOnceIsReadAsATrigger(t *testing.T) {
 	t.Parallel()
 
 	w := parseWorkflow(onceFile("2026-11-13T09:15", "      grace: 30m\n"), "alarm", "/tmp/x")
-	if w.Problem != nil || len(w.Triggers) != 1 || !triggerSupported(w.Triggers[0]) || !onceOnly(w) {
+	if w.Problem != nil || len(w.Triggers) != 1 || !triggerSupported(w.Triggers[0]) || !onceOnly(&w) {
 		t.Fatalf("%+v", w)
 	}
 	a, ok := alarmOf(w.Triggers[0])
