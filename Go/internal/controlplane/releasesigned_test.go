@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -103,7 +104,7 @@ func TestAFilledFolderServesASignedRelease(t *testing.T) {
 			t.Setenv("AGENTS_RELEASE_KEY", "")
 			down := httptest.NewServer(http.NotFoundHandler())
 			down.Close()
-			rf := newReleaseFiles(Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: down.URL})
+			rf := newReleaseFiles(&Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: down.URL})
 			dir := filepath.Join(rf.folder, "0.12.0")
 			if err := os.MkdirAll(dir, 0o750); err != nil {
 				t.Fatal(err)
@@ -165,7 +166,7 @@ func changingReleases(t *testing.T) (*releaseFiles, map[string]string, *sync.Mut
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return newReleaseFiles(Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: srv.URL}), files, mu
+	return newReleaseFiles(&Config{Version: "0.12.0", ReleaseFolder: t.TempDir(), ReleaseSource: srv.URL}), files, mu
 }
 
 // put makes the release of a tarball and a zip.
@@ -314,7 +315,7 @@ func installFromReleases(t *testing.T, shell []string, path, tarball, sums, sig 
 	dir := t.TempDir()
 	bin, home := fakeLinuxBox(t, dir)
 	address := strings.ReplaceAll(strings.ReplaceAll(control.URL, ":", "%3A"), "/", "%2F")
-	args := append(shell[1:len(shell):len(shell)], "-s", "--", "agents-control:2:h:-:key:secret:"+address+":-:test", "box")
+	args := slices.Concat(shell[1:], []string{"-s", "--", "agents-control:2:h:-:key:secret:" + address + ":-:test", "box"})
 	cmd := exec.Command(shell[0], args...) //nolint:gosec // G204: a test's own script
 	cmd.Stdin = strings.NewReader(installScriptForTest())
 	cmd.Env = append([]string{"PATH=" + bin + ":" + path, "HOME=" + home, "TMPDIR=" + dir,

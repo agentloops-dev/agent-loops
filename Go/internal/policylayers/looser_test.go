@@ -11,7 +11,7 @@ import (
 
 func TestLooserFalseWhenNothingChanges(t *testing.T) {
 	r := wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelAsk)}
-	if Looser(r, r) {
+	if Looser(&r, &r) {
 		t.Fatal("the same rules must not be looser")
 	}
 }
@@ -19,7 +19,7 @@ func TestLooserFalseWhenNothingChanges(t *testing.T) {
 func TestLooserFalseWhenTighter(t *testing.T) {
 	approved := wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelAsk)}
 	next := wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelPlan)}
-	if Looser(approved, next) {
+	if Looser(&approved, &next) {
 		t.Fatal("a tighter mode must not be looser")
 	}
 }
@@ -27,7 +27,7 @@ func TestLooserFalseWhenTighter(t *testing.T) {
 func TestLooserTrueWhenARuleIsRelaxed(t *testing.T) {
 	approved := wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelPlan)}
 	next := wire.PolicyRules{PermissionMode: permissionLevel(wire.PermissionLevelBypassPermissions)}
-	if !Looser(approved, next) {
+	if !Looser(&approved, &next) {
 		t.Fatal("a looser mode must be looser")
 	}
 }
@@ -35,7 +35,7 @@ func TestLooserTrueWhenARuleIsRelaxed(t *testing.T) {
 func TestLooserTrueWhenARestrictionIsRemoved(t *testing.T) {
 	approved := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}}
 	next := wire.PolicyRules{}
-	if !Looser(approved, next) {
+	if !Looser(&approved, &next) {
 		t.Fatal("removing a restriction entirely must be looser")
 	}
 }
@@ -43,7 +43,7 @@ func TestLooserTrueWhenARestrictionIsRemoved(t *testing.T) {
 func TestLooserFalseWhenAddingARestriction(t *testing.T) {
 	approved := wire.PolicyRules{}
 	next := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}}
-	if Looser(approved, next) {
+	if Looser(&approved, &next) {
 		t.Fatal("adding a restriction must not be looser")
 	}
 }
@@ -51,11 +51,11 @@ func TestLooserFalseWhenAddingARestriction(t *testing.T) {
 func TestLooserListAllowingAnExtraNameIsLooser(t *testing.T) {
 	approved := wire.PolicyRules{Environment: &wire.PolicyEnvironment{PassThrough: []string{"API_KEY"}}}
 	next := wire.PolicyRules{Environment: &wire.PolicyEnvironment{PassThrough: []string{"API_KEY", "HOME"}}}
-	if !Looser(approved, next) {
+	if !Looser(&approved, &next) {
 		t.Fatal("allowing an extra name must be looser")
 	}
 	narrower := wire.PolicyRules{Environment: &wire.PolicyEnvironment{PassThrough: []string{"API_KEY"}}}
-	if Looser(approved, narrower) {
+	if Looser(&approved, &narrower) {
 		t.Fatal("the same list must not be looser")
 	}
 }
@@ -63,7 +63,7 @@ func TestLooserListAllowingAnExtraNameIsLooser(t *testing.T) {
 func TestLooserRuntimesAddingARuntimeIsLooser(t *testing.T) {
 	approved := wire.PolicyRules{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {}}}
 	next := wire.PolicyRules{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {}, "codex": {}}}
-	if !Looser(approved, next) {
+	if !Looser(&approved, &next) {
 		t.Fatal("allowing an extra runtime must be looser")
 	}
 }
@@ -80,7 +80,7 @@ func TestLooserRulesNamesOnlyTheLooserRules(t *testing.T) {
 		PermissionMode: permissionLevel(wire.PermissionLevelBypassPermissions),
 		Helpers:        &wire.PolicyHelpers{MostNotArchived: &two},
 	}
-	got := LooserRules(approved, next)
+	got := LooserRules(&approved, &next)
 	if len(got) != 1 || got[0] != wire.PolicyRuleNamePermissionMode {
 		t.Fatalf("LooserRules = %v, want only permissionMode", got)
 	}

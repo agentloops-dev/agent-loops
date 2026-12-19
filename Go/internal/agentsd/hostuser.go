@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -210,7 +210,7 @@ func (d *Daemon) hearsFor(w wire.Workflow) string {
 	for _, l := range w.RunsOn {
 		l = strings.ToLower(strings.TrimSpace(l))
 		for _, b := range u.Bots {
-			if strings.ToLower(b) == l {
+			if strings.EqualFold(b, l) {
 				return b
 			}
 		}
@@ -228,7 +228,7 @@ func (d *Daemon) claimsRuns(w wire.Workflow) bool { return len(w.RunsOn) > 0 && 
 
 // triggerID is the same words for the same trigger on every machine that heard it: a
 // schedule's due time, or the event's name and details. Run now has none.
-func triggerID(fr fireRequest, event *wire.Event) string {
+func triggerID(fr *fireRequest, event *wire.Event) string {
 	if fr.dueAt != nil {
 		return wire.ScheduleTriggerID(*fr.dueAt)
 	}

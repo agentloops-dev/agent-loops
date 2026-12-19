@@ -81,7 +81,7 @@ func (d *Daemon) sendFolder(folder string) (wire.FolderSummary, error) {
 	if !ok {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
 	}
-	tellFolderChanged(d, s)
+	tellFolderChanged(d, &s)
 	d.reconsider()
 	// Its project may have changed (#2317).
 	d.sendJoinedSoon()
@@ -90,7 +90,8 @@ func (d *Daemon) sendFolder(folder string) (wire.FolderSummary, error) {
 
 func titles(agents []wire.Agent) string {
 	var names []string
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.Title != nil && *a.Title != "" {
 			names = append(names, *a.Title)
 		} else {
@@ -119,9 +120,11 @@ func (d *Daemon) archiveFolder(folder string) (wire.FolderSummary, error) {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
 	}
 	var working []wire.Agent
-	for _, a := range d.liveAgentsOf(folder) {
+	list := d.liveAgentsOf(folder)
+	for i := range list {
+		a := &list[i]
 		if holdsRuntime(a.State) {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	if len(working) > 0 {
@@ -154,15 +157,17 @@ func (d *Daemon) deleteFolder(folder string) error {
 	}
 	agents := d.agentsOf(folder)
 	var working []wire.Agent
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if holdsRuntime(a.State) || a.State == wire.AgentStateQueued {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	if len(working) > 0 {
 		return &Error{Code: wire.FailureDeleteRefused, Message: folderRefusal(working, "It is still working. Stop it first.")}
 	}
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.State != wire.AgentStateArchived {
 			if err := d.archive(a.ID); err != nil {
 				log.Printf("folders: could not archive %s: %v", a.ID, err)
@@ -185,7 +190,8 @@ func (d *Daemon) deleteFolder(folder string) error {
 // folderRefusal is DeletionWords.folderRefusal.
 func folderRefusal(agents []wire.Agent, because string) string {
 	var named []string
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.Title != nil && strings.TrimSpace(*a.Title) != "" {
 			named = append(named, "“"+strings.TrimSpace(*a.Title)+"”")
 		} else {
@@ -649,16 +655,18 @@ func (d *Daemon) approvedConfig(folder string) (map[string]any, error) {
 // archiveApprovals is the sessions of a folder's agents asking to be archived, oldest first.
 func archiveApprovals(agents []wire.Agent) []wire.Approval {
 	var asking []wire.Agent
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if a.ArchiveRequest != nil && a.ArchiveRequest.Requested != nil && a.State != wire.AgentStateArchived {
-			asking = append(asking, a)
+			asking = append(asking, *a)
 		}
 	}
 	sort.Slice(asking, func(i, j int) bool {
 		return asking[i].ArchiveRequest.Requested.At < asking[j].ArchiveRequest.Requested.At
 	})
-	var out []wire.Approval
-	for _, a := range asking {
+	out := make([]wire.Approval, 0, len(asking))
+	for i := range asking {
+		a := &asking[i]
 		title, id, at := "Untitled", a.ID, a.ArchiveRequest.Requested.At
 		if a.Title != nil {
 			title = *a.Title
@@ -682,7 +690,7 @@ func (d *Daemon) dress(s *wire.FolderSummary, agents []wire.Agent) {
 		if _, ok := workflowIDInPath(c.Path); ok {
 			s.Approvals = append(s.Approvals, d.workflowApproval(folder, c))
 		} else {
-			s.Approvals = append(s.Approvals, fileApproval(c))
+			s.Approvals = append(s.Approvals, fileApproval(&c))
 		}
 	}
 	s.Approvals = append(s.Approvals, archiveApprovals(agents)...)
@@ -796,7 +804,7 @@ func (d *Daemon) registerFolders() {
 	})
 	On(d, wire.CallFoldersClones, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.CloneSummary, error) {
 		d.cloneMu.Lock()
-		out := []wire.CloneSummary{}
+		out := make([]wire.CloneSummary, 0, len(d.clones))
 		for _, c := range d.clones {
 			out = append(out, c)
 		}

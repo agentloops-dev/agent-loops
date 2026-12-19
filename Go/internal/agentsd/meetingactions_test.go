@@ -135,7 +135,8 @@ func waitForMeetingClose(t *testing.T, c *conn, itemID wire.UUID) {
 		if method != "meetings/changed" || json.Unmarshal(p, &n) != nil {
 			return false
 		}
-		for _, item := range n.ActionItems {
+		for i := range n.ActionItems {
+			item := &n.ActionItems[i]
 			if item.ID == itemID && item.State == wire.MeetingActionItemStateClosed && item.Issue != nil {
 				return true
 			}

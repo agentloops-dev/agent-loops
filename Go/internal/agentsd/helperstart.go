@@ -105,7 +105,7 @@ func (d *Daemon) unavailableRuntime(rt *runtimeDef) string {
 }
 
 func knownRuntimes() string {
-	var ids []string
+	ids := make([]string, 0, len(catalog))
 	for _, r := range catalog {
 		ids = append(ids, r.ID)
 	}
@@ -217,8 +217,8 @@ func (d *Daemon) helperLimitRefusalLocked(folder string, except wire.UUID) strin
 			return ""
 		}
 		var names []string
-		for _, a := range as {
-			names = append(names, quotedTitle(a.Title))
+		for i := range as {
+			names = append(names, quotedTitle(as[i].Title))
 		}
 		return " — " + strings.Join(names, ", ")
 	}
@@ -284,7 +284,7 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 		if err := json.Unmarshal(raw, &refs); err != nil {
 			return "", Invalid("Invalid work refs.")
 		}
-		if _, _, err := refChanges(wire.SetRefsRequest{Add: refs}); err != nil {
+		if _, _, err := refChanges(&wire.SetRefsRequest{Add: refs}); err != nil {
 			return "", err
 		}
 	}
@@ -540,7 +540,7 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		a.Title = &title
 	}
 	edit := wire.SetRefsRequest{Add: refs}
-	add, remove, err := refChanges(edit)
+	add, remove, err := refChanges(&edit)
 	if err != nil {
 		return "", err
 	}
@@ -559,7 +559,9 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 		d.record(a.ID, runtimeNote("Queued by "+d.holderName(caller.ID)+". It starts by itself when "+scopeWords(folder)+" has a place free."))
 	}
 	position := waiting + 1
-	for i, q := range d.helperQueue(folder) {
+	list := d.helperQueue(folder)
+	for i := range list {
+		q := &list[i]
 		if q.ID == a.ID {
 			position = i + 1
 		}
@@ -595,7 +597,7 @@ func (d *Daemon) saveQueuedHelper(a *wire.Agent, at wire.Date) error {
 // checkEveryQueue looks at every folder with a queue, as a restart does.
 func (d *Daemon) checkEveryQueue() {
 	seen := map[string]bool{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); a.State == wire.AgentStateQueued && !seen[f] {
 			seen[f] = true
 			d.checkQueueSoon(f)
@@ -627,7 +629,7 @@ func (d *Daemon) startFromQueue(folder string) {
 func (d *Daemon) startQueuesAfterLook() {
 	var folders []string
 	seen := map[string]bool{}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if f := folderPath(&a); a.State == wire.AgentStateQueued && a.StartedByAgent != nil && !seen[f] {
 			seen[f] = true
 			folders = append(folders, f)
@@ -650,7 +652,7 @@ func (d *Daemon) nextFromQueue(folder string) *wire.Agent {
 	defer d.queueMu.Unlock()
 	scope := limitScope(folder)
 	reserved := d.reservedInLocked(scope)
-	for _, q := range d.helperQueue(folder) {
+	for _, q := range d.helperQueue(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if _, starting := d.startingFromQueue[q.ID]; starting || d.broadcastStartHold(folderPath(&q), priorityRank(&q) == 0) != "" {
 			continue
 		}
@@ -754,7 +756,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	d.countProject(folder)
 	places := scopeTitle(folder) + " has " + d.helperPlaces(folder) + "."
 	var mine []wire.Agent
-	for _, a := range append(d.helpersIn(folder), d.helperQueue(folder)...) {
+	for _, a := range append(d.helpersIn(folder), d.helperQueue(folder)...) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if d.Store.Agent(a.ID) == nil {
 			continue
 		}
@@ -772,7 +774,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	}
 	lines := []string{places}
 	queue := d.helperQueue(folder)
-	for _, a := range mine {
+	for _, a := range mine { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		below := ""
 		if a.StartedByAgent != nil && *a.StartedByAgent != caller.ID {
 			below = ", started by " + d.holderName(*a.StartedByAgent)
@@ -794,8 +796,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 	}
 	switch a.State {
 	case wire.AgentStateQueued:
-		for i, q := range queue {
-			if q.ID == a.ID {
+		for i := range queue {
+			if queue[i].ID == a.ID {
 				return fmt.Sprintf("queued (position %d)", i+1)
 			}
 		}
@@ -814,6 +816,8 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 			why = " (" + strings.ToLower(s) + ")"
 		}
 		return "stopped" + why + said
+	case wire.AgentStateArchived:
+		// Nothing to do for these.
 	}
 	return "archived"
 }

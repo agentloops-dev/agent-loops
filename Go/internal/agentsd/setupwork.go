@@ -40,7 +40,8 @@ func (d *Daemon) askSetupWork(ctx context.Context) (wire.MachineSetupWork, error
 	if err != nil {
 		return work, err
 	}
-	return work, json.Unmarshal(raw, &work)
+	err = json.Unmarshal(raw, &work)
+	return work, err
 }
 
 // noSetupWork says err is from a control plane that has no machine/setupWork.
@@ -77,7 +78,7 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 		// A machine that no pool made has the steps its installer did not run (#7559).
 		o := d.setupOptions(home, &work)
 		deps := hostsetup.Deps{Call: d.callOwn}
-		if err := hostsetup.Continue(d.hostCtx(), o, deps, d.Store.Loc.Root, from); err != nil {
+		if err := hostsetup.Continue(d.hostCtx(), &o, &deps, d.Store.Loc.Root, from); err != nil {
 			log.Printf("set-up: from %s: %v", from, err)
 		}
 	})
@@ -124,7 +125,7 @@ func (d *Daemon) retrySetupStep(work *wire.MachineSetupWork) {
 		}
 		o := d.setupOptions(home, work)
 		deps := hostsetup.Deps{Call: d.callOwn, RootFolder: rootSetupFolder}
-		if err := hostsetup.RetryStep(d.hostCtx(), o, deps, d.Store.Loc.Root, step); err != nil {
+		if err := hostsetup.RetryStep(d.hostCtx(), &o, &deps, d.Store.Loc.Root, step); err != nil {
 			log.Printf("set-up: retry %s: %v", step, err)
 		}
 	})

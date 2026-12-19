@@ -88,7 +88,7 @@ func (d *Daemon) autopilotHear(e wire.Event) {
 // autopilotRun is one run: each folder whose mode is not off.
 func (d *Daemon) autopilotRun(ctx context.Context) {
 	for _, p := range d.Store.Folders() {
-		mode := autopilotModeOf(p)
+		mode := autopilotModeOf(&p)
 		if mode == wire.AutopilotModeOff || ctx.Err() != nil {
 			continue
 		}
@@ -130,9 +130,10 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	var epics []autopilotEpic
 	at := now()
 	restarts := d.autopilotRestarts(folder, at)
-	for _, r := range next.Rows {
-		if e, ok := d.autopilotEpicFor(folder, r, targets, cut, ledger, restarts, at); ok {
-			if l := leadElsewhereOf(r.Item, elsewhere); !e.led && l != nil {
+	for i := range next.Rows {
+		r := &next.Rows[i]
+		if e, ok := d.autopilotEpicFor(folder, *r, targets, cut, ledger, restarts, at); ok {
+			if l := leadElsewhereOf(&r.Item, elsewhere); !e.led && l != nil {
 				e.led, e.lead = true, l
 			}
 			e.priorityRank = ranks[r.Item.Node]
@@ -146,7 +147,8 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	plan := autopilotLeadPlan(epics, mode, room)
 	started := false
 	failed := ""
-	for _, o := range plan {
+	for i := range plan {
+		o := &plan[i]
 		if o.over {
 			d.autopilotPause(folder, o.epic.Node.Ref, wire.AutopilotRowKindLead, o.why, o.lead)
 			continue
@@ -159,7 +161,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		// the other pause path, and it records its own line.
 		pausing := o.paused && d.autopilotRowState(folder, o.epic.Node.Ref) != wire.AutopilotRowStatePaused
 		if o.start {
-			switch d.autopilotStartRow(folder, o, cut, at, &row) {
+			switch d.autopilotStartRow(folder, *o, cut, at, &row) {
 			case autopilotLedFirst:
 				continue
 			case autopilotLeadStarted:
@@ -276,7 +278,7 @@ func (d *Daemon) autopilotEpicOf(folder string, r wire.ForgeNextRow, ledger []wi
 	if prev != nil {
 		e.prev = prev.ID
 		e.capped = len(restarts[r.Item.Node.Ref]) >= autopilotMostRestarts
-		if e.led && !e.capped && e.over == "" && autopilotStalled(*prev, at) {
+		if e.led && !e.capped && e.over == "" && autopilotStalled(prev, at) {
 			if err := d.archiveBy(prev.ID, wire.AgentArchivedReasonByAgent); err != nil {
 				log.Printf("autopilot: %s: lead %s not archived: %v", folder, prev.ID, err)
 			} else {
@@ -305,16 +307,18 @@ func (d *Daemon) autopilotLeadsElsewhere(folder string) (leads []wire.ProjectSes
 
 // leadElsewhereOf is the first of leads, another machine's, that leads epic: a work ref of it
 // names the epic, or it has the epic's label #<n> beside lead, as Start lead gives (#8572).
-func leadElsewhereOf(epic wire.ForgeItem, leads []wire.ProjectSession) *wire.ForgeLead {
+func leadElsewhereOf(epic *wire.ForgeItem, leads []wire.ProjectSession) *wire.ForgeLead {
 	refs := forgeWorkRefs(epic)
 	label := ""
 	if _, n, ok := nodeOfRepo(epic.Node); ok {
 		label = "#" + strconv.Itoa(n)
 	}
-	for _, s := range leads {
+	for j := range leads {
+		s := &leads[j]
 		a := s.Session
 		named := label != "" && hasSessionLabel(&a, label)
-		for _, w := range a.WorksOn {
+		for i := range a.WorksOn {
+			w := &a.WorksOn[i]
 			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(r.Key, w.Ref.Key) })
 		}
 		if !named {
@@ -341,7 +345,7 @@ func sameRefKey(a, b wire.SessionRefKey) bool {
 // labels #<n> and lead, no worktree. The session's priority follows its issue's (#5846). A lead
 // that replaces one (before is its id) is told to read the last summary of the one before.
 func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) wire.StartRequest {
-	s := leadStartOf(epic)
+	s := leadStartOf(&epic)
 	if before != "" {
 		s.Prompt += "\n\nA lead of this epic stopped before you: session " + string(before) +
 			". Read its last summary with read_session first, then carry on its plan."
@@ -402,7 +406,7 @@ type autopilotOutcome struct {
 }
 
 func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
-	return mode != wire.AutopilotModeOff && priorityRank <= standingRank(wire.ForgeItem{Priority: new(string(mode))})
+	return mode != wire.AutopilotModeOff && priorityRank <= standingRank(&wire.ForgeItem{Priority: new(string(mode))})
 }
 
 // autopilotLeadPlan is one run's outcome for each epic with no lead, in
@@ -457,8 +461,8 @@ func (d *Daemon) autopilotLastLead(epic wire.ForgeItem) *wire.Agent {
 
 // autopilotStalled is whether a lead that is not archived has stopped or ended for
 // autopilotStalledFor. One a person stopped (EndedReasonCancelled) is not: the person meant it.
-func autopilotStalled(a wire.Agent, at wire.Date) bool {
-	switch a.State {
+func autopilotStalled(a *wire.Agent, at wire.Date) bool {
+	switch a.State { //nolint:exhaustive // the default takes the other values
 	case wire.AgentStateStopped:
 		if a.EndedReason != nil && *a.EndedReason == wire.EndedReasonCancelled {
 			return false
@@ -534,7 +538,7 @@ func (d *Daemon) autopilotRepair(folder string) {
 			noted[string(*r.Session)] = true
 		}
 	}
-	for _, a := range d.Store.LiveAgentsIn(folder) {
+	for _, a := range d.Store.LiveAgentsIn(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !isAutopilotLane(&a) || noted[string(a.ID)] {
 			continue
 		}
@@ -554,9 +558,10 @@ func (d *Daemon) autopilotRepair(folder string) {
 
 // autopilotLaneRef is the ref of the issue a lane works on, as its row names it; "" for none.
 func autopilotLaneRef(a *wire.Agent) string {
-	for _, ref := range a.WorksOn {
+	for i := range a.WorksOn {
+		ref := &a.WorksOn[i]
 		if ref.Ref.Key.ItemKind == "issue" {
-			return refNode(ref.Ref).Ref
+			return refNode(&ref.Ref).Ref
 		}
 	}
 	return ""

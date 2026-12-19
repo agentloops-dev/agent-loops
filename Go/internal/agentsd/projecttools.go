@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"os"
@@ -62,7 +63,7 @@ func (d *Daemon) heardProjects(m wire.MachineProjects) {
 	d.projectToolsMu.Lock()
 	before, _ := json.Marshal(d.projectToolsLocked())
 	after, _ := json.Marshal(next)
-	changed := string(before) != string(after)
+	changed := !bytes.Equal(before, after)
 	if changed {
 		d.projectTools = next
 		b, err := json.Marshal(m)

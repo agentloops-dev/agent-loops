@@ -1,6 +1,7 @@
 package gitlabmcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -236,7 +237,7 @@ func TestThePagesShareTheGitHubServersBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(ours) != string(theirs) {
+		if !bytes.Equal(ours, theirs) {
 			t.Errorf("pages/%s is not the github server's %s: copy it again", pair[0], pair[1])
 		}
 	}
@@ -353,7 +354,7 @@ func TestAMergeRequestsPageHasItsConversationDiscussionsAndPipeline(t *testing.T
 		t.Fatalf("threads %v", threads)
 	}
 	runs := page["checkRuns"].([]any)
-	states := []string{}
+	states := make([]string, 0, len(runs))
 	for _, r := range runs {
 		states = append(states, r.(map[string]any)["state"].(string))
 	}

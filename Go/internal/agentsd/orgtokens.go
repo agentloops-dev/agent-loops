@@ -53,7 +53,7 @@ func (d *Daemon) routeValues(r wire.DeliveredRoute) map[string]string {
 	return values
 }
 
-func tokenRoute(r wire.DeliveredRoute) orgtoken.Route {
+func tokenRoute(r *wire.DeliveredRoute) orgtoken.Route {
 	return orgtoken.Route{ID: r.ID, Kind: r.Kind, Vendor: r.Vendor, Settings: r.Settings}
 }
 
@@ -74,7 +74,7 @@ func (d *Daemon) routeToken(ctx context.Context, r wire.DeliveredRoute, values m
 		t = orgToken{sealVersion: r.SealVersion, field: field}
 	}
 	if t.expires.Sub(now) <= orgtoken.RenewBefore && !now.Before(t.retryAt) {
-		value, expires, err := orgtoken.Make(ctx, e, tokenRoute(r), values)
+		value, expires, err := orgtoken.Make(ctx, e, tokenRoute(&r), values)
 		if err == nil {
 			t = orgToken{sealVersion: r.SealVersion, field: field, value: value, expires: expires}
 			log.Printf("org route %s: a token made here, until %s", r.ID, expires.UTC().Format(time.TimeOnly))
@@ -112,5 +112,5 @@ func (d *Daemon) checkOrgRoute(params json.RawMessage) wire.OrgRouteCheck {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), orgCheckTimeout)
 	defer cancel()
-	return orgtoken.Check(ctx, d.tokenEndpoints(), tokenRoute(r), values)
+	return orgtoken.Check(ctx, d.tokenEndpoints(), tokenRoute(&r), values)
 }

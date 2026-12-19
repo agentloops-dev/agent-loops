@@ -137,7 +137,7 @@ func (f *live) loadOffers(ctx context.Context) ([]wire.ConfigOption, error) {
 	}
 	if a.RuntimeID == "" {
 		if len(a.AdvertisedOptions) == 0 {
-			return nil, fmt.Errorf("%s did not say what it offers", runtimeOf(a))
+			return nil, fmt.Errorf("%s did not say what it offers", runtimeOf(&a))
 		}
 		f.offers = a.AdvertisedOptions
 		f.updateSettings(a.RuntimeID, a.AdvertisedOptions)
@@ -282,11 +282,11 @@ func (f *live) commandResume(ctx context.Context) error {
 		return err
 	}
 	if f.t.keys == nil {
-		list, err := recentSessions(ctx, f.c, f.p)
+		list, err := recentSessions(ctx, f.c, &f.p)
 		if err != nil {
 			return err
 		}
-		printRecent(f.t.out, f.t.st, f.p, list, time.Now())
+		printRecent(f.t.out, f.t.st, &f.p, list, time.Now())
 		f.printCommand(f.t.st.paint(roleQuiet, "Use dragon -r <id> to resume one."))
 		return nil
 	}
@@ -298,7 +298,7 @@ func (f *live) commandResume(ctx context.Context) error {
 		f.printCommand(f.t.st.paint(roleQuiet, "Kept the current session."))
 		return nil
 	}
-	if err := f.attach(ctx, *a, 0); err != nil {
+	if err := f.attach(ctx, a, 0); err != nil {
 		return err
 	}
 	return nil
@@ -310,7 +310,7 @@ func (f *live) commandRename(ctx context.Context, arg string) error {
 	}
 	title := oneLine(arg)
 	if title == "" {
-		return fmt.Errorf("give a title: /rename <title>")
+		return errors.New("give a title: /rename <title>")
 	}
 	if _, err := f.c.Call(ctx, f.host(), "agents/rename", wire.RenameRequest{AgentID: f.id, Title: title}); err != nil {
 		return err
@@ -332,20 +332,20 @@ func (f *live) commandStatus(ctx context.Context) error {
 		f.offers = a.AdvertisedOptions
 		f.updateSettings(a.RuntimeID, f.offers)
 	}
-	settings := map[string]string{"runtime": runtimeOf(a)}
+	settings := map[string]string{"runtime": runtimeOf(&a)}
 	for k, v := range f.settings {
 		if v != "" {
 			settings[k] = v
 		}
 	}
 	f.printCommand(f.t.st.bold("Session "+f.short()),
-		fmt.Sprintf("  title:   %s", titleOf(a)),
-		fmt.Sprintf("  runtime: %s", settings["runtime"]),
-		fmt.Sprintf("  model:   %s", valueOr(settings["model"], "not set")),
-		fmt.Sprintf("  mode:    %s", valueOr(settings["mode"], "not set")),
-		fmt.Sprintf("  effort:  %s", valueOr(settings["effort"], "not set")),
-		fmt.Sprintf("  folder:  %s", f.p.folderName()),
-		fmt.Sprintf("  machine: %s", f.p.machineName()))
+		"  title:   "+titleOf(&a),
+		"  runtime: "+settings["runtime"],
+		"  model:   "+valueOr(settings["model"], "not set"),
+		"  mode:    "+valueOr(settings["mode"], "not set"),
+		"  effort:  "+valueOr(settings["effort"], "not set"),
+		"  folder:  "+f.p.folderName(),
+		"  machine: "+f.p.machineName())
 	return nil
 }
 
@@ -364,7 +364,7 @@ func (f *live) commandMode(ctx context.Context, arg string) error {
 	o := optionFor(offers, "mode")
 	choices := choicesOfOption(o)
 	if arg == "" {
-		f.printCommand(fmt.Sprintf("  Mode: %s", f.currentLabel("mode", o)))
+		f.printCommand("  Mode: " + f.currentLabel("mode", o))
 		f.printChoices("modes", choices)
 		return nil
 	}
@@ -382,7 +382,7 @@ func (f *live) commandMode(ctx context.Context, arg string) error {
 		return f.unsupported("mode", arg, choices)
 	}
 	if o == nil {
-		return fmt.Errorf("this runtime has no mode to set")
+		return errors.New("this runtime has no mode to set")
 	}
 	if _, err := f.c.Call(ctx, f.host(), "agents/setOption", wire.SetOptionRequest{AgentID: f.id, OptionID: o.ID, Value: jsonString(c.value)}); err != nil {
 		return err
@@ -400,7 +400,7 @@ func (f *live) commandModel(ctx context.Context, arg string) error {
 	o := optionFor(offers, "model")
 	choices := choicesOfOption(o)
 	if arg == "" {
-		f.printCommand(fmt.Sprintf("  Model: %s", f.currentLabel("model", o)))
+		f.printCommand("  Model: " + f.currentLabel("model", o))
 		f.printChoices("models", choices)
 		return nil
 	}
@@ -418,7 +418,7 @@ func (f *live) commandModel(ctx context.Context, arg string) error {
 		return f.unsupported("model", arg, choices)
 	}
 	if o == nil {
-		return fmt.Errorf("this runtime has no model to set")
+		return errors.New("this runtime has no model to set")
 	}
 	if _, err := f.c.Call(ctx, f.host(), "agents/setOption", wire.SetOptionRequest{AgentID: f.id, OptionID: o.ID, Value: jsonString(c.value)}); err != nil {
 		return err
@@ -436,7 +436,7 @@ func (f *live) commandEffort(ctx context.Context, arg string) error {
 	o := optionFor(offers, "effort")
 	choices := choicesOfOption(o)
 	if arg == "" {
-		f.printCommand(fmt.Sprintf("  Effort: %s", f.currentLabel("effort", o)))
+		f.printCommand("  Effort: " + f.currentLabel("effort", o))
 		f.printChoices("effort levels", choices)
 		return nil
 	}
@@ -445,7 +445,7 @@ func (f *live) commandEffort(ctx context.Context, arg string) error {
 		return f.unsupported("effort", arg, choices)
 	}
 	if o == nil {
-		return fmt.Errorf("this runtime has no effort to set")
+		return errors.New("this runtime has no effort to set")
 	}
 	if _, err := f.c.Call(ctx, f.host(), "agents/setOption", wire.SetOptionRequest{AgentID: f.id, OptionID: o.ID, Value: jsonString(c.value)}); err != nil {
 		return err
@@ -467,7 +467,7 @@ func (f *live) printChoices(what string, choices []cliChoice) {
 }
 
 func (f *live) unsupported(kind, arg string, choices []cliChoice) error {
-	var values []string
+	values := make([]string, 0, len(choices))
 	for _, c := range choices {
 		values = append(values, c.value)
 	}

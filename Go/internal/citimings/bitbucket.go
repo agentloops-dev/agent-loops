@@ -62,10 +62,10 @@ type BitbucketPipelines struct {
 }
 
 // Completed says the pipeline is done.
-func (p BitbucketPipeline) Completed() bool { return p.State.Name == "COMPLETED" }
+func (p *BitbucketPipeline) Completed() bool { return p.State.Name == "COMPLETED" }
 
 // Branch is the pipeline's branch or tag, or a pull request's source branch.
-func (p BitbucketPipeline) Branch() string {
+func (p *BitbucketPipeline) Branch() string {
 	if p.Target.RefName != "" {
 		return p.Target.RefName
 	}
@@ -73,16 +73,16 @@ func (p BitbucketPipeline) Branch() string {
 }
 
 // PullRequest says the pipeline ran for a pull request.
-func (p BitbucketPipeline) PullRequest() bool {
+func (p *BitbucketPipeline) PullRequest() bool {
 	return p.Target.Type == "pipeline_pullrequest_target" || p.Target.PullRequest != nil
 }
 
 // OnTag says the pipeline ran for a tag.
-func (p BitbucketPipeline) OnTag() bool { return p.Target.RefType == "tag" }
+func (p *BitbucketPipeline) OnTag() bool { return p.Target.RefType == "tag" }
 
 // workflow is the pipeline of bitbucket-pipelines.yml it ran: a custom pipeline's name, a
 // branch, tag or pull request pattern, or default.
-func (p BitbucketPipeline) workflow() string {
+func (p *BitbucketPipeline) workflow() string {
 	if p.Target.Selector.Pattern != "" {
 		return p.Target.Selector.Pattern
 	}
@@ -138,14 +138,15 @@ func bitbucketConclusion(result string) string {
 // FromBitbucket is each attempt of the pipeline, from its steps answers (every page): ref is
 // its ci-run ref, url its page; onDefault says it ran for the default branch. A step names the
 // run it ran in; the pipeline's own run is kept even with no step, and has its conclusion.
-func FromBitbucket(p BitbucketPipeline, stepPages [][]byte, ref, url string, onDefault bool) ([]Run, error) {
+func FromBitbucket(p *BitbucketPipeline, stepPages [][]byte, ref, url string, onDefault bool) ([]Run, error) {
 	made, err := time.Parse(time.RFC3339, p.CreatedOn)
 	if err != nil {
 		return nil, fmt.Errorf("pipeline %d: no made time", p.BuildNumber)
 	}
 	since := sinceMade(made, parseRFC3339)
 	latest := max(p.RunNumber, 1)
-	attempts := newAttempts(bitbucketBase(p, ref, url, onDefault, made))
+	base := bitbucketBase(p, ref, url, onDefault, made)
+	attempts := newAttempts(&base)
 	attempts.of(latest)
 	started := map[int]float64{}
 	for _, raw := range stepPages {
@@ -153,7 +154,8 @@ func FromBitbucket(p BitbucketPipeline, stepPages [][]byte, ref, url string, onD
 		if err := json.Unmarshal(raw, &steps); err != nil {
 			return nil, fmt.Errorf("pipeline %d: the steps answer: %v", p.BuildNumber, err)
 		}
-		for _, s := range steps.Values {
+		for i := range steps.Values {
+			s := &steps.Values[i]
 			n := latest
 			if s.RunNumber > 0 {
 				n = min(s.RunNumber, latest)
@@ -162,7 +164,7 @@ func FromBitbucket(p BitbucketPipeline, stepPages [][]byte, ref, url string, onD
 			if first, ok := started[n]; ran && (!ok || job.Started < first) {
 				started[n] = job.Started
 			}
-			attempts.addJob(n, job)
+			attempts.addJob(n, &job)
 		}
 	}
 	for n, r := range attempts.byN {
@@ -172,7 +174,7 @@ func FromBitbucket(p BitbucketPipeline, stepPages [][]byte, ref, url string, onD
 }
 
 // bitbucketBase is what each attempt of p has in common.
-func bitbucketBase(p BitbucketPipeline, ref, url string, onDefault bool, made time.Time) Run {
+func bitbucketBase(p *BitbucketPipeline, ref, url string, onDefault bool, made time.Time) Run {
 	base := Run{Ref: ref, ID: p.BuildNumber, Workflow: p.workflow(), Event: strings.ToLower(p.Trigger.Name),
 		Branch: p.Branch(), HeadSHA: p.Target.Commit.Hash, Default: onDefault, Tag: p.OnTag() && !onDefault, URL: url,
 		Made: made.Unix()}
@@ -186,7 +188,7 @@ func bitbucketBase(p BitbucketPipeline, ref, url string, onDefault bool, made ti
 }
 
 // bitbucketJob is a step as a job; ran says it started.
-func bitbucketJob(s bitbucketStep, since sinceFn) (Job, bool) {
+func bitbucketJob(s *bitbucketStep, since sinceFn) (Job, bool) {
 	job := Job{Name: s.Name}
 	if s.State.Result != nil {
 		job.Conclusion = bitbucketConclusion(s.State.Result.Name)
@@ -210,7 +212,7 @@ func bitbucketJob(s bitbucketStep, since sinceFn) (Job, bool) {
 
 // finishBitbucketAttempt gives an attempt its start, its end and its conclusion: the latest
 // the pipeline's, an earlier one its jobs'.
-func finishBitbucketAttempt(r *Run, started float64, latest bool, p BitbucketPipeline, since sinceFn) {
+func finishBitbucketAttempt(r *Run, started float64, latest bool, p *BitbucketPipeline, since sinceFn) {
 	s := summarize(r.Jobs, "failure")
 	r.Ended = math.Max(r.Ended, s.ended)
 	r.Started = started

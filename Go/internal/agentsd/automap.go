@@ -251,6 +251,8 @@ func levelsOf(field wire.AutoField) []string {
 		return permissionLevels
 	case wire.AutoFieldPermissionRequests:
 		return requestLevels
+	case wire.AutoFieldSandbox:
+		// Nothing to do for these.
 	}
 	return sandboxLevels
 }
@@ -315,7 +317,7 @@ func jsonString(s string) wire.JSONValue {
 
 // mapping is one cell for the runtime, the person's own where they set one, marked; offers
 // is what the runtime last offered.
-func cellMapping(runtimeID string, field wire.AutoField, level string, settings wire.AutoSettings, offers []wire.ConfigOption) wire.AutoMapping {
+func cellMapping(runtimeID string, field wire.AutoField, level string, settings *wire.AutoSettings, offers []wire.ConfigOption) wire.AutoMapping {
 	out := wire.AutoMapping{RuntimeID: runtimeID, Field: field, Level: level}
 	for _, o := range settings.Overrides {
 		if o.RuntimeID == runtimeID && o.Field == field && o.Level == level {
@@ -377,7 +379,7 @@ func newestOfFamily(offers []wire.ConfigOption, id, family string) string {
 	best, bestVersion := "", []int(nil)
 	for _, ch := range choices {
 		m := codexModel.FindStringSubmatch(ch.Value)
-		if m == nil || m[2] != family {
+		if len(m) < 3 || m[2] != family {
 			continue
 		}
 		var v []int
@@ -460,7 +462,7 @@ func (d *Daemon) autoMappings() wire.AutoMappings {
 		offers := d.runtimeOffers(id)
 		for _, f := range autoFields {
 			for _, l := range levelsOf(f) {
-				out.Cells = append(out.Cells, cellMapping(id, f, l, settings, offers))
+				out.Cells = append(out.Cells, cellMapping(id, f, l, &settings, offers))
 			}
 			out.Choices = append(out.Choices, nativeChoices(id, f, offers)...)
 		}
@@ -555,7 +557,7 @@ func (l *nativeChoiceList) addShippedCells() {
 		if c.mark == wire.AutoMarkNotPossible {
 			continue
 		}
-		m := cellMapping(l.runtimeID, l.field, lv, settings, l.offers)
+		m := cellMapping(l.runtimeID, l.field, lv, &settings, l.offers)
 		if m.Native != nil {
 			l.add(*m.Native)
 		}

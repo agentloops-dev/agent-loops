@@ -73,7 +73,7 @@ func teamMetaOf(meta mcp.Meta) teamMeta {
 // of is the control-plane person who is i. An Azure DevOps login is the sign-in email or the
 // display name (the connection's own is the display name), so either matches, and the
 // identity's id too.
-func (t teamMeta) of(i identity) (teamPerson, bool) {
+func (t teamMeta) of(i *identity) (teamPerson, bool) {
 	for _, login := range []string{i.UniqueName, i.DisplayName, i.ID} {
 		if login == "" {
 			continue
@@ -96,7 +96,7 @@ func agentOnOf(meta mcp.Meta, number int) string {
 }
 
 // named puts the control plane's name for the author on a row, and whether they are a bot.
-func named(j map[string]any, author identity, people teamMeta) {
+func named(j map[string]any, author *identity, people teamMeta) {
 	if isBot(author) {
 		j["authorBot"] = true
 	}
@@ -139,7 +139,7 @@ func (f *RealAzureDevOps) viewer(ctx context.Context, repo string) (viewerJSON, 
 	return viewerJSON{id: u.ID, name: name}, nil
 }
 
-func (v viewerJSON) is(i identity) bool { return v.id != "" && strings.EqualFold(i.ID, v.id) }
+func (v viewerJSON) is(i *identity) bool { return v.id != "" && strings.EqualFold(i.ID, v.id) }
 
 // MARK: The board
 
@@ -155,9 +155,9 @@ func failedBuild(runs []CheckRun) int {
 }
 
 // asksReview says whether the viewer is one of a pull request's reviewers and has not voted.
-func (p forgePullJSON) asksReview(me viewerJSON) bool {
+func (p *forgePullJSON) asksReview(me viewerJSON) bool {
 	for _, r := range p.Reviewers {
-		if me.is(r.identity) && r.Vote == 0 && !r.HasDeclined {
+		if me.is(&r.identity) && r.Vote == 0 && !r.HasDeclined {
 			return true
 		}
 	}
@@ -167,8 +167,8 @@ func (p forgePullJSON) asksReview(me viewerJSON) bool {
 // prSection is a pull request's section: Needs you when the viewer is a reviewer who has not
 // voted, or when the viewer's own has failing checks, a conflict, or a reviewer who rejected it
 // or waits for its author.
-func prSection(p forgePullJSON, checks string, me viewerJSON, people teamMeta) string {
-	mine := me.is(p.CreatedBy)
+func prSection(p *forgePullJSON, checks string, me viewerJSON, people teamMeta) string {
+	mine := me.is(&p.CreatedBy)
 	switch {
 	case p.asksReview(me):
 		return sectionNeedsYou
@@ -178,7 +178,7 @@ func prSection(p forgePullJSON, checks string, me viewerJSON, people teamMeta) s
 		return sectionYours
 	}
 	if len(people) > 0 {
-		if _, on := people.of(p.CreatedBy); !on {
+		if _, on := people.of(&p.CreatedBy); !on {
 			return sectionOthers
 		}
 	}
@@ -206,7 +206,8 @@ func (f *RealAzureDevOps) Board(ctx context.Context, repo string, meta mcp.Meta)
 	errs := make([]error, len(pulls))
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, boardReads)
-	for i, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		wg.Add(1)
 		gate <- struct{}{}
 		go func() {
@@ -218,21 +219,22 @@ func (f *RealAzureDevOps) Board(ctx context.Context, repo string, meta mcp.Meta)
 	people := teamMetaOf(meta)
 	out := make([]any, len(pulls))
 	needsYou := 0
-	for i, p := range pulls {
+	for i := range pulls {
+		p := &pulls[i]
 		if errs[i] != nil {
 			return nil, errs[i]
 		}
 		checks := combinedChecks(runs[i])
 		j := map[string]any{"number": p.ID, "title": p.Title, "url": f.prURL(repo, p.ID), "branch": branch(p.SourceRefName),
 			"base": branch(p.TargetRefName), "author": p.CreatedBy.name(), "updatedAt": mcpevents.Normalized(p.CreationDate), "draft": p.IsDraft,
-			"checks": checks, "conflicts": p.MergeStatus == "conflicts", "autoMerge": p.AutoCompleteSetBy != nil, "mine": me.is(p.CreatedBy)}
+			"checks": checks, "conflicts": p.MergeStatus == "conflicts", "autoMerge": p.AutoCompleteSetBy != nil, "mine": me.is(&p.CreatedBy)}
 		if id := failedBuild(runs[i]); id != 0 {
 			j["failedRunId"] = id
 		}
 		if review := p.review(); review != "" {
 			j["review"] = review
 		}
-		named(j, p.CreatedBy, people)
+		named(j, &p.CreatedBy, people)
 		section := prSection(p, checks, me, people)
 		j["section"] = section
 		if section == sectionNeedsYou {
@@ -252,14 +254,14 @@ func (f *RealAzureDevOps) Board(ctx context.Context, repo string, meta mcp.Meta)
 // MARK: A pull request's page
 
 // noteOf is a comment as the page draws it.
-func noteOf(c threadCommentJSON, url string) map[string]any {
-	return map[string]any{"author": c.Author.name(), "bot": isBot(c.Author), "body": c.Content, "at": mcpevents.Normalized(c.PublishedDate),
+func noteOf(c *threadCommentJSON, url string) map[string]any {
+	return map[string]any{"author": c.Author.name(), "bot": isBot(&c.Author), "body": c.Content, "at": mcpevents.Normalized(c.PublishedDate),
 		"url": url, "id": c.ID}
 }
 
 // said says whether a comment is a person's words: not deleted, not Azure DevOps's own (a
 // vote, a push), and not empty.
-func said(c threadCommentJSON) bool {
+func said(c *threadCommentJSON) bool {
 	return !c.IsDeleted && c.CommentType != "system" && strings.TrimSpace(c.Content) != ""
 }
 
@@ -285,7 +287,8 @@ func (f *RealAzureDevOps) PRPage(ctx context.Context, repo string, number int) (
 		}
 		link := fmt.Sprintf("%s?discussionId=%d", f.prURL(repo, number), t.ID)
 		var notes []any
-		for _, c := range t.Comments {
+		for k := range t.Comments {
+			c := &t.Comments[k]
 			if said(c) {
 				notes = append(notes, noteOf(c, link))
 			}
@@ -345,7 +348,7 @@ func (f *RealAzureDevOps) PRPage(ctx context.Context, repo string, number int) (
 		"base": branch(p.TargetRefName), "author": p.CreatedBy.name(), "state": st, "draft": p.IsDraft, "body": p.Description,
 		"createdAt": mcpevents.Normalized(p.CreationDate), "checks": checks, "squash": squash, "autoMerge": p.AutoCompleteSetBy != nil,
 		"checkRuns": runs, "files": files, "filesTotal": len(files), "filesCut": cut, "comments": conversation, "threads": lines,
-		"viewer": me.name, "mine": me.is(p.CreatedBy), "fromFork": p.fork(), "headSha": p.head(),
+		"viewer": me.name, "mine": me.is(&p.CreatedBy), "fromFork": p.fork(), "headSha": p.head(),
 	}
 	if id := failedBuild(checkRuns); id != 0 {
 		page["failedRunId"] = id

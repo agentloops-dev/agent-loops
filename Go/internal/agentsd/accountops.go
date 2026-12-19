@@ -105,6 +105,8 @@ func (d *Daemon) noteAccountOps(agent wire.UUID, ops []wire.AccountOperation) {
 				sentence = who + " changed the " + op.Service + " account."
 			case wire.AccountOperationWhatRemoved:
 				sentence = who + " removed the " + op.Service + " account."
+			case wire.AccountOperationWhatRead, wire.AccountOperationWhatAdded:
+				// Nothing to do for these.
 			}
 		}
 		d.raise(wire.EventDraft{Name: name, At: at, Scope: macScope(), Sentence: sentence, Details: details})
@@ -136,7 +138,7 @@ func (d *Daemon) noteSecretRead(e wire.Event) {
 
 // accountLastOp is an account's newest operation in the record ops: its own, or a read of its
 // secret or card.
-func accountLastOp(ops map[string]wire.AccountLastOp, a wire.OutsideAccount) *wire.AccountLastOp {
+func accountLastOp(ops map[string]wire.AccountLastOp, a *wire.OutsideAccount) *wire.AccountLastOp {
 	var newest *wire.AccountLastOp
 	if op, ok := ops[accountOpRecordKey(a.Service, a.Address)]; ok {
 		newest = &op

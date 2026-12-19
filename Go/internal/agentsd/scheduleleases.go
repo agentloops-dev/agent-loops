@@ -110,11 +110,11 @@ func (d *Daemon) changeScheduleLease(key string, due time.Time, used bool, next 
 }
 
 // nextSchedule is the first occurrence after due, including workflows with several schedules.
-func nextSchedule(w wire.Workflow, due time.Time) *wire.Date {
+func nextSchedule(w *wire.Workflow, due time.Time) *wire.Date {
 	var first time.Time
 	for _, t := range w.Triggers {
 		if t.Schedule != nil {
-			if at, ok := nextDue(t.Schedule.Value, due); ok && (first.IsZero() || at.Before(first)) {
+			if at, ok := nextDue(&t.Schedule.Value, due); ok && (first.IsZero() || at.Before(first)) {
 				first = at
 			}
 		}
@@ -134,7 +134,7 @@ func (d *Daemon) claimSchedule(folder string, fr fireRequest, w wire.Workflow, d
 	workflow := workflowName(folder, fr.id)
 	key := d.scheduleLeaseKey(workflow)
 	usingLease := dispatch == nil && d.hasScheduleLease(key, due)
-	info := wire.ScheduleClaim{NextDue: nextSchedule(w, due), UsingLease: &usingLease, Dispatch: dispatch}
+	info := wire.ScheduleClaim{NextDue: nextSchedule(&w, due), UsingLease: &usingLease, Dispatch: dispatch}
 	claim := wire.WorkflowClaim{Workflow: workflow, Trigger: wire.ScheduleTriggerID(due), Schedule: &info}
 	if claimed, answered := d.askScheduleClaim(claim); answered {
 		if !claimed.Won {
@@ -206,7 +206,7 @@ func (d *Daemon) waitForScheduleClaim(fr fireRequest) {
 }
 
 func (d *Daemon) retryScheduleClaimsLocked(due *workflowTickDue, at time.Time) {
-	for key, pending := range d.schedulePending {
+	for key, pending := range d.schedulePending { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		fr := pending.fire
 		if at.After(fr.dueAt.Add(scheduleLeaseGrace)) {
 			delete(d.schedulePending, key)
@@ -216,9 +216,9 @@ func (d *Daemon) retryScheduleClaimsLocked(due *workflowTickDue, at time.Time) {
 			continue
 		}
 		delete(d.schedulePending, key)
-		if f := d.fileLocked(fr.folder, fr.id); f != nil && !isOff(f.wf) && !isArchived(f.wf) {
+		if f := d.fileLocked(fr.folder, fr.id); f != nil && !isOff(&f.wf) && !isArchived(&f.wf) {
 			since := fr.dueAt.Add(-time.Second)
-			if retry, ok := scheduleDueOf(fr.folder, fr.id, f.wf, since, *fr.dueAt, d.windowLocked(f.wf)); ok {
+			if retry, ok := scheduleDueOf(fr.folder, fr.id, &f.wf, since, *fr.dueAt, d.windowLocked(f.wf)); ok {
 				due.fires = append(due.fires, retry)
 			}
 		}

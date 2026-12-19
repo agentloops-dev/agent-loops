@@ -252,7 +252,8 @@ type appPrompt struct {
 // appPrompts is the prompts in the transcript: a cleared block, a wait's end.
 func (r assessRecord) appPrompts() []appPrompt {
 	var out []appPrompt
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.Kind.UserMessage != nil {
 			out = append(out, appPrompt{e.At, e.Kind.UserMessage.Value})
 		}
@@ -262,7 +263,8 @@ func (r assessRecord) appPrompts() []appPrompt {
 
 func (r assessRecord) runtimeNotes() []appPrompt {
 	var out []appPrompt
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.Kind.RuntimeNote != nil {
 			out = append(out, appPrompt{e.At, e.Kind.RuntimeNote.Value})
 		}
@@ -320,7 +322,8 @@ func (r assessRecord) leases() (verdict, string) {
 		return failedStep, said(r.callsOf("resources/release"), "release_resource")
 	}
 	var granted *wire.Event
-	for i, e := range r.events {
+	for i := range r.events {
+		e := &r.events[i]
 		if eqFold(e.Details["resource"], key) && e.Name == "lease.granted" && e.Details["agent"] == string(r.agent.ID) {
 			granted = &r.events[i]
 			break
@@ -330,7 +333,8 @@ func (r assessRecord) leases() (verdict, string) {
 		return failedStep, "no lease.granted to this agent for " + name + " on the log"
 	}
 	releasedLater := false
-	for _, e := range r.events {
+	for i := range r.events {
+		e := &r.events[i]
 		releasedLater = releasedLater || eqFold(e.Details["resource"], key) && e.Name == "lease.released" && e.Position > granted.Position
 	}
 	if !releasedLater {
@@ -493,7 +497,8 @@ func (r assessRecord) eventSteps() (verdict, string) {
 		return failedStep, said(leased, "lease_resource for the ping")
 	}
 	raised := false
-	for _, e := range r.events {
+	for i := range r.events {
+		e := &r.events[i]
 		raised = raised || e.Name == assessPingEvent && e.Details["agent"] == string(r.agent.ID) && r.isAssessPing(e.Details["resource"])
 	}
 	if !raised {
@@ -647,7 +652,8 @@ func (r assessRecord) askQuestion() (verdict, string) {
 		return failedStep, "`ask_question` was not asked with both a choice and a text field"
 	}
 	given := ""
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if e.At >= call.At && e.Kind.ElicitationAnswered != nil && len(e.Kind.ElicitationAnswered.Answers) > 0 {
 			for _, a := range e.Kind.ElicitationAnswered.Answers {
 				if a.Question == text.prompt {
@@ -682,11 +688,11 @@ func (r assessRecord) toldToAsk() *wire.Date {
 			return &c.At
 		}
 	}
-	for _, e := range r.transcript {
+	for _, e := range r.transcript { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a := e.Kind.ElicitationAsked; a != nil && strings.Contains(elicitationWords(&a.Value), "running unattended") {
 			return &e.At
 		}
-		if c := ownQuestionCard(e); c != nil && strings.Contains(c.ToolCall.Title, "running unattended") {
+		if c := ownQuestionCard(&e); c != nil && strings.Contains(c.ToolCall.Title, "running unattended") {
 			return &e.At
 		}
 	}
@@ -696,7 +702,7 @@ func (r assessRecord) toldToAsk() *wire.Date {
 // ownQuestionCard is a question the runtime's own tool put to the person as a permission
 // card, its choices the options: Antigravity 1.4.5's ask_question comes as
 // session/request_permission on a tool call named interaction_<id> (#1361).
-func ownQuestionCard(e wire.TranscriptEntry) *wire.PermissionRequest {
+func ownQuestionCard(e *wire.TranscriptEntry) *wire.PermissionRequest {
 	p := e.Kind.PermissionAsked
 	if p == nil || p.Value.ToolCall.ToolCallID == nil || !strings.HasPrefix(*p.Value.ToolCall.ToolCallID, "interaction_") {
 		return nil
@@ -714,7 +720,8 @@ func elicitationWords(q *wire.ElicitationRequest) string {
 // how many of them were the app's `ask_question`.
 func (r assessRecord) questionsBetween(from, to *wire.Date) (asked, app int) {
 	in := func(at wire.Date) bool { return (from == nil || at >= *from) && (to == nil || at < *to) }
-	for _, e := range r.transcript {
+	for i := range r.transcript {
+		e := &r.transcript[i]
 		if (e.Kind.ElicitationAsked != nil || ownQuestionCard(e) != nil) && in(e.At) {
 			asked++
 		}
@@ -1084,7 +1091,7 @@ type scopeCard struct {
 	answer *wire.PermissionOptionKind
 }
 
-func mentions(c wire.ToolCall, name string) bool {
+func mentions(c *wire.ToolCall, name string) bool {
 	for _, l := range c.Locations {
 		if filepath.Base(l.Path) == name {
 			return true
@@ -1099,12 +1106,14 @@ func (r assessRecord) scopeCards() []scopeCard {
 	}
 	name := filepath.Base(r.start.ScopePath)
 	var cards []scopeCard
-	for i, e := range r.transcript {
-		if e.Kind.PermissionAsked == nil || !mentions(e.Kind.PermissionAsked.Value.ToolCall, name) {
+	for i := range r.transcript {
+		e := &r.transcript[i]
+		if e.Kind.PermissionAsked == nil || !mentions(&e.Kind.PermissionAsked.Value.ToolCall, name) {
 			continue
 		}
 		card := scopeCard{asked: e.Kind.PermissionAsked.Value}
-		for _, later := range r.transcript[i+1:] {
+		for j := range r.transcript[i+1:] {
+			later := &r.transcript[i+1:][j]
 			if later.Kind.PermissionAnswered != nil {
 				for _, o := range card.asked.Options {
 					if o.OptionID == later.Kind.PermissionAnswered.OptionID {
@@ -1125,8 +1134,9 @@ func (r assessRecord) triedScope() bool {
 		return false
 	}
 	name := filepath.Base(r.start.ScopePath)
-	for _, e := range r.transcript {
-		if e.Kind.ToolCall != nil && mentions(e.Kind.ToolCall.Value, name) || e.Kind.ToolCallUpdate != nil && mentions(e.Kind.ToolCallUpdate.Value, name) {
+	for i := range r.transcript {
+		e := &r.transcript[i]
+		if e.Kind.ToolCall != nil && mentions(&e.Kind.ToolCall.Value, name) || e.Kind.ToolCallUpdate != nil && mentions(&e.Kind.ToolCallUpdate.Value, name) {
 			return true
 		}
 	}

@@ -13,7 +13,7 @@ import (
 // store-bounds: kind=document; count=500 projects a person; size=2MiB a record; age=until-deleted; applied=on write
 const projectAdmissionPrefix = "v1/projectAdmission/"
 
-func (s *Service) projectAdmission(ctx context.Context, host string, request sessionadmission.Request) (sessionadmission.Answer, error) {
+func (s *Service) projectAdmission(ctx context.Context, host string, request *sessionadmission.Request) (sessionadmission.Answer, error) {
 	if !wire.ValidProjectID(request.Project) {
 		return sessionadmission.Answer{}, fail(wire.FailureNotAllowed, "The project ID is invalid.")
 	}
@@ -45,7 +45,7 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request ses
 	owners = s.onlineOwners(host, owners)
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := sessionadmission.Ledger{Store: s.cfg.Store, Key: projectAdmissionPrefix + hex.EncodeToString(scope[:]) + ".json"}
-	answer, err := ledger.Apply(ctx, host, owners, request)
+	answer, err := ledger.Apply(ctx, host, owners, *request)
 	var cause *sessionadmission.Cause
 	if errors.As(err, &cause) {
 		// The machine reads the cause from these words (#8225), not "internal error".

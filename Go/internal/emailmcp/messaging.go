@@ -2,6 +2,7 @@ package emailmcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -62,10 +63,11 @@ func addMessagingTools(server *mcp.Server, m *Mailbox) {
 			}
 			out := wire.MessagingConversations{Conversations: []wire.MessagingConversation{}}
 			var text strings.Builder
-			for _, t := range threads {
+			for i := range threads {
+				t := &threads[i]
 				unread := int64(t.Unread)
 				last := t.Newest.Date.Format(time.RFC3339)
-				sender := contractSender(t.Newest)
+				sender := contractSender(&t.Newest)
 				out.Conversations = append(out.Conversations, wire.MessagingConversation{Source: source, ID: t.ID,
 					Title: t.Title, Kind: wire.MessagingConversationKindThread, Unread: &unread, LastActivity: &last,
 					Sender: &sender})
@@ -86,7 +88,7 @@ func addMessagingTools(server *mcp.Server, m *Mailbox) {
 		func(ctx context.Context, in threadArgs) (*mcp.CallToolResult, error) {
 			conversation := strings.TrimSpace(in.Conversation)
 			if conversation == "" {
-				return nil, fmt.Errorf("conversation is the conversation's id, as list_conversations gives it")
+				return nil, errors.New("conversation is the conversation's id, as list_conversations gives it")
 			}
 			msgs, next, err := m.ThreadMessages(ctx, conversation, strings.TrimSpace(in.Cursor), in.Limit)
 			if err != nil {
@@ -94,9 +96,10 @@ func addMessagingTools(server *mcp.Server, m *Mailbox) {
 			}
 			out := wire.MessagingMessages{Conversation: conversation, Messages: []wire.MessagingMessage{}, Untrusted: true}
 			var text strings.Builder
-			for _, msg := range msgs {
+			for i := range msgs {
+				msg := &msgs[i]
 				out.Messages = append(out.Messages, wire.MessagingMessage{ID: msg.ID, Conversation: conversation,
-					Sender: contractSender(msg.Summary), Time: msg.Date.Format(time.RFC3339), Text: msg.Text})
+					Sender: contractSender(&msg.Summary), Time: msg.Date.Format(time.RFC3339), Text: msg.Text})
 				fmt.Fprintf(&text, "\nid: %s\nfrom: %s\ndate: %s\nsubject: %s\n%s\n", msg.ID, strings.Join(msg.From, ", "),
 					msg.Date.Format(time.RFC3339), msg.Subject, fence(msg.From, msg.Text))
 			}
@@ -122,7 +125,7 @@ func addMessagingTools(server *mcp.Server, m *Mailbox) {
 			case !in.All && conversation != "":
 				marked, err = m.MarkThreadRead(ctx, conversation)
 			default:
-				return nil, fmt.Errorf("give conversation, a conversation's id from list_conversations, or all true; not both")
+				return nil, errors.New("give conversation, a conversation's id from list_conversations, or all true; not both")
 			}
 			if err != nil {
 				return nil, err
@@ -134,7 +137,7 @@ func addMessagingTools(server *mcp.Server, m *Mailbox) {
 }
 
 // contractSender is senderOf as the wire's ChannelSender, with the name From gives.
-func contractSender(s Summary) wire.ChannelSender {
+func contractSender(s *Summary) wire.ChannelSender {
 	from := senderOf(s)
 	out := wire.ChannelSender{Channel: source, Identity: from["identity"].(string)}
 	if address := out.Identity; address != "" {

@@ -101,7 +101,7 @@ func (d *Daemon) forgeReleases(ctx context.Context, r wire.ForgeReleasesRequest)
 	}
 	markLatest(out.Releases)
 	slices.SortStableFunc(out.Releases, func(a, b wire.ForgeRelease) int {
-		return cmp.Or(cmp.Compare(releaseAt(b), releaseAt(a)), cmp.Compare(a.Node.Ref, b.Node.Ref))
+		return cmp.Or(cmp.Compare(releaseAt(&b), releaseAt(&a)), cmp.Compare(a.Node.Ref, b.Node.Ref))
 	})
 	d.forgeRemember(string(key), forgeAnswer{releases: &out})
 	return out, nil
@@ -126,7 +126,7 @@ func scopeNames(s forgeScope) bool {
 }
 
 // releaseAt is when a release was published, or a draft made: the list's order.
-func releaseAt(r wire.ForgeRelease) wire.Date {
+func releaseAt(r *wire.ForgeRelease) wire.Date {
 	return forgeDate(cmp.Or(deref(r.PublishedAt), deref(r.CreatedAt)))
 }
 
@@ -134,12 +134,13 @@ func releaseAt(r wire.ForgeRelease) wire.Date {
 // pre-release, as the forges' own Latest says it unless a person chose another.
 func markLatest(releases []wire.ForgeRelease) {
 	latest := map[string]int{}
-	for i, r := range releases {
+	for i := range releases {
+		r := &releases[i]
 		if r.Draft || r.Prerelease || r.PublishedAt == nil {
 			continue
 		}
 		repo := r.Forge + ":" + strings.ToLower(r.Repo)
-		if j, ok := latest[repo]; !ok || releaseAt(r) > releaseAt(releases[j]) {
+		if j, ok := latest[repo]; !ok || releaseAt(r) > releaseAt(&releases[j]) {
 			latest[repo] = i
 		}
 	}
@@ -186,9 +187,10 @@ func (d *Daemon) forgeRelease(ctx context.Context, r wire.ForgeReleaseRequest) (
 	}
 	// This repo's releases, newest first.
 	var mine []wire.ForgeRelease
-	for _, x := range list.Releases {
+	for i := range list.Releases {
+		x := &list.Releases[i]
 		if x.Forge == forge && strings.EqualFold(x.Repo, repo) {
-			mine = append(mine, x)
+			mine = append(mine, *x)
 		}
 	}
 	at := slices.IndexFunc(mine, func(x wire.ForgeRelease) bool { return x.Tag == tag })
@@ -261,7 +263,8 @@ func (g githubForge) Releases(ctx context.Context, scope forgeScope, limit int) 
 		if err != nil {
 			return out, err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			out = append(out, forgeReleaseOf("github", repo, s.folderOf[repo], r.Tag, r.Name, r.Body, r.Draft, r.Prerelease,
 				r.CreatedAt, r.PublishedAt, r.Author, r.AuthorAvatar, r.Assets, r.URL))
 		}
@@ -295,7 +298,8 @@ func (g gitlabForge) Releases(ctx context.Context, scope forgeScope, limit int) 
 		if err != nil {
 			return out, err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			out = append(out, forgeReleaseOf("gitlab", project, s.folderOf[strings.ToLower(project)], r.Tag, r.Name, r.Body, false,
 				r.Prerelease, r.CreatedAt, r.ReleasedAt, r.Author, r.AuthorAvatar, r.Assets, r.URL))
 		}
@@ -336,7 +340,8 @@ func (g forgejoForge) Releases(ctx context.Context, scope forgeScope, limit int)
 		if err != nil {
 			return out, err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			out = append(out, forgeReleaseOf("forgejo", repo, s.folderOf[strings.ToLower(repo)], r.Tag, r.Name, r.Body, r.Draft,
 				r.Prerelease, r.CreatedAt, r.PublishedAt, r.Author, r.AuthorAvatar, r.Assets, r.URL))
 		}

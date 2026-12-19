@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -217,7 +218,7 @@ func TestLeasesOverTheirLimitsAreRefused(t *testing.T) {
 		if why := d.leaseOverLimitLocked(a.ID, "r0", "r0", true); why != "" {
 			t.Fatalf("%d in line: %s", i, why)
 		}
-		e.Line = append(e.Line, waiter{AgentID: wire.UUID(fmt.Sprint(i))})
+		e.Line = append(e.Line, waiter{AgentID: wire.UUID(strconv.Itoa(i))})
 	}
 	if why := d.leaseOverLimitLocked(a.ID, "r0", "r0", true); why != leaseLineFull {
 		t.Errorf("a full line: %q", why)
@@ -225,16 +226,16 @@ func TestLeasesOverTheirLimitsAreRefused(t *testing.T) {
 
 	at := time.Now()
 	for i := range leaseNoticesMost + 1 {
-		d.leaveNotice(leaseNotice{Resource: wire.ResourceName(fmt.Sprint(i)), At: wire.DateOf(at)}, a.ID)
+		d.leaveNotice(leaseNotice{Resource: wire.ResourceName(strconv.Itoa(i)), At: wire.DateOf(at)}, a.ID)
 	}
 	if list := d.book.Notices[string(a.ID)]; len(list) != leaseNoticesMost || list[0].Resource != "1" {
 		t.Errorf("%d notices", len(list))
 	}
 	for i := range leaseNoticeAgents {
-		d.leaveNotice(leaseNotice{At: wire.DateOf(at.Add(-time.Duration(i+1) * time.Minute))}, wire.UUID(fmt.Sprint(i)))
+		d.leaveNotice(leaseNotice{At: wire.DateOf(at.Add(-time.Duration(i+1) * time.Minute))}, wire.UUID(strconv.Itoa(i)))
 	}
 	d.pruneNotices(at)
-	if _, oldest := d.book.Notices[fmt.Sprint(leaseNoticeAgents-1)]; oldest || len(d.book.Notices) != leaseNoticeAgents {
+	if _, oldest := d.book.Notices[strconv.Itoa(leaseNoticeAgents-1)]; oldest || len(d.book.Notices) != leaseNoticeAgents {
 		t.Errorf("%d agents with notices", len(d.book.Notices))
 	}
 	d.pruneNotices(at.Add(store.MaxAge + time.Second))
@@ -385,7 +386,7 @@ func TestAnMCPAnswerOverItsLimitsIsRefused(t *testing.T) {
 	}
 	recs := &mcpRecords{Subscriptions: map[string]*mcpRecord{}}
 	for i := range mcpSubscriptionsMost + 1 {
-		recs.Subscriptions[fmt.Sprint(i)] = &mcpRecord{LastNamedAt: wire.Date(float64(i))}
+		recs.Subscriptions[strconv.Itoa(i)] = &mcpRecord{LastNamedAt: wire.Date(float64(i))}
 	}
 	if got := recs.bounded(); len(got.Subscriptions) != mcpSubscriptionsMost || got.Subscriptions["0"] != nil || len(recs.Subscriptions) != mcpSubscriptionsMost+1 {
 		t.Errorf("%d subscriptions", len(got.Subscriptions))
@@ -476,11 +477,11 @@ func TestTheUserSettingsFilesOverTheirLimitsAreRefused(t *testing.T) {
 	home := t.TempDir()
 	config := func(size int) wire.JSONValue {
 		text := strings.Repeat("x", size)
-		return mustJSON(wire.UserAgentConfig{Instructions: &text, Personas: map[string]string{"p": fmt.Sprint(size)}})
+		return mustJSON(wire.UserAgentConfig{Instructions: &text, Personas: map[string]string{"p": strconv.Itoa(size)}})
 	}
 	must(t, errOnly(writeAgentConfig(home, config(agentConfigFileMost), nil)))
 	overLimit(t, errOnly(writeAgentConfig(home, config(agentConfigFileMost+1), nil)))
-	if got := readText(t, filepath.Join(home, ".agents", "personas", "p.md")); got != fmt.Sprint(agentConfigFileMost) {
+	if got := readText(t, filepath.Join(home, ".agents", "personas", "p.md")); got != strconv.Itoa(agentConfigFileMost) {
 		t.Errorf("the refused settings wrote %s", got)
 	}
 	many := map[string]string{}

@@ -249,7 +249,7 @@ type forgettingStore struct {
 func (s forgettingStore) Put(c connections.Connection) error {
 	defer s.d.forgetViewers()
 	if c.Provider == connections.GitHub {
-		s.d.keptEpics.use(timelineConn(c))
+		s.d.keptEpics.use(timelineConn(&c))
 	}
 	return s.Store.Put(c)
 }
@@ -416,8 +416,9 @@ func (d *Daemon) connectionsList() (wire.ConnectionsList, error) {
 		return wire.ConnectionsList{}, err
 	}
 	out := wire.ConnectionsList{Connections: []wire.Connection{}, Providers: slices.Clone(hostProviders)}
-	for _, c := range all {
-		out.Connections = append(out.Connections, wireConnection(c))
+	for i := range all {
+		c := &all[i]
+		out.Connections = append(out.Connections, wireConnection(*c))
 	}
 	return out, nil
 }
@@ -688,7 +689,7 @@ func (d *Daemon) spendCode(ctx context.Context, f *connectionFlow, code string) 
 // connectionSignInToken checks a personal access token with the GitLab at r.URL and keeps it.
 // The token is in no log and no answer; a failure says what failed, in words.
 func (d *Daemon) connectionSignInToken(ctx context.Context, r wire.ConnectionTokenRequest) (wire.ConnectionTokenAnswer, error) {
-	switch r.Provider {
+	switch r.Provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderAtlassian:
 		return d.connectionSignInJiraToken(ctx, r)
 	case wire.ConnectionProviderForgejo:

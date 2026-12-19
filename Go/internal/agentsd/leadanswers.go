@@ -61,7 +61,7 @@ func (d *Daemon) answerPermission(caller wire.UUID, args map[string]json.RawMess
 	if err != nil {
 		return "", err
 	}
-	if why := hardToUndo(req.ToolCall, store.FolderPath(helper.Cwd)); why != "" {
+	if why := hardToUndo(&req.ToolCall, store.FolderPath(helper.Cwd)); why != "" {
 		return "", Invalid("Nothing was answered: %s, which is hard to undo, so it stays with the person on %s's card. Do not ask them for it again: they see it already.", why, name)
 	}
 	option := ""
@@ -113,14 +113,16 @@ func pickRequest(waiting []wire.PermissionRequest, want wire.UUID, name string) 
 			return waiting[0], nil
 		}
 		var lines []string
-		for _, r := range waiting {
+		for i := range waiting {
+			r := &waiting[i]
 			lines = append(lines, string(r.ID)+": “"+r.ToolCall.Title+"”")
 		}
 		return wire.PermissionRequest{}, Invalid("Nothing was answered: %s waits on %d cards; name one in request: %s.", name, len(waiting), strings.Join(lines, "; "))
 	}
-	for _, r := range waiting {
+	for i := range waiting {
+		r := &waiting[i]
 		if r.ID == want {
-			return r, nil
+			return *r, nil
 		}
 	}
 	return wire.PermissionRequest{}, Invalid("Nothing was answered: %s has no card %s waiting; it was answered or ended.", name, want)
@@ -177,7 +179,7 @@ func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call wire.ToolCall) s
 // hardToUndo is why a tool call is a step only the person answers, or "" (#5440): a delete,
 // a file outside the helper's folder, a force push or a deleted branch or tag, a hard reset
 // or clean, an rm, a publish, a write to an outside service, or a payment.
-func hardToUndo(call wire.ToolCall, folder string) string {
+func hardToUndo(call *wire.ToolCall, folder string) string {
 	if call.Kind != nil && *call.Kind == "delete" {
 		return "it deletes"
 	}

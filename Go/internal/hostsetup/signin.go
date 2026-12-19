@@ -29,6 +29,8 @@ func RequestSignInYield(root string, retry wire.MachineSetupStepID) error {
 	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin,
 		wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDCompare,
 		wire.MachineSetupStepIDRoot, wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects:
+	case wire.MachineSetupStepIDSignIn, wire.MachineSetupStepIDSmoke, wire.MachineSetupStepIDUser:
+		return nil // Not a step before sign-in.
 	default:
 		return nil
 	}
@@ -63,10 +65,11 @@ func (r *Reporter) signInShouldYield() bool {
 // The step is running for KeyWait, which is the time a client takes to write a key it has,
 // and needs-you after it, with the runtimes that wait, so the person is told only when the
 // keys did not do it. The person has 24 hours from the first needs-you report.
-func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
+func SignIn(ctx context.Context, o *Options, deps *Deps, rep *Reporter, say func(string, ...any)) error {
+	d := *deps // SignIn fills it in for itself.
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
-	ids, err := runtimeIDs(o, d)
+	ids, err := runtimeIDs(o, &d)
 	if err != nil {
 		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 		return err
@@ -85,7 +88,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	wake := rep.retryWake(step)
 	retry := setupRetry{wake: func(at time.Time) bool { return rep.signInShouldYield() || wake(at) }}
 	for {
-		all, err := signInRuntimes(ctx, d, &retry, rep.signInShouldYield, func(next time.Time, detail string) {
+		all, err := signInRuntimes(ctx, &d, &retry, rep.signInShouldYield, func(next time.Time, detail string) {
 			if last == "" {
 				rep.Say(step, wire.MachineSetupStateRunning, "Checking runtime sign-in", "")
 			}
@@ -111,7 +114,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			asked = true
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithDeadlineCause(ctx, time.Now().Add(d.personWait), errPersonWait)
-			defer cancel()
+			defer cancel() //nolint:gocritic // runs once: asked is set just above
 		}
 		if state == wire.MachineSetupStateNeedsYou {
 			instructions = line
@@ -167,7 +170,7 @@ func OpenCodeDataHome(root string) string {
 	return filepath.Join(root, "runtimes", "opencode", "data")
 }
 
-func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, shouldYield func() bool, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
+func signInRuntimes(ctx context.Context, d *Deps, retry *setupRetry, shouldYield func() bool, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
 	for {
 		if shouldYield() {
 			return nil, errSignInYielded
@@ -209,8 +212,8 @@ func installedOf(all []wire.RuntimeStatus, ids []string) []string {
 	var out []string
 	for _, id := range ids {
 		missing := false
-		for _, r := range all {
-			if a := r.Availability; r.Runtime.ID == id {
+		for i := range all {
+			if a := all[i].Availability; all[i].Runtime.ID == id {
 				missing = a.InstallFailed != nil || a.Failed != nil || a.Missing != nil
 			}
 		}
@@ -228,12 +231,12 @@ func installedOf(all []wire.RuntimeStatus, ids []string) []string {
 func splitSignedIn(all []wire.RuntimeStatus, ids []string) (waiting, ready, out []string) {
 	for _, id := range ids {
 		name, signedIn, canRun := id, false, false
-		for _, r := range all {
-			if r.Runtime.ID == id {
+		for i := range all {
+			if r := &all[i]; r.Runtime.ID == id {
 				if r.Runtime.Name != "" {
 					name = r.Runtime.Name
 				}
-				signedIn, canRun = signedInOn(&r), RuntimeCanRun(&r)
+				signedIn, canRun = signedInOn(r), RuntimeCanRun(r)
 			}
 		}
 		switch {

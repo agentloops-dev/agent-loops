@@ -42,7 +42,7 @@ func workflowSummaryOf(t *testing.T, c *conn, id int, folder wire.URL, workflowI
 // event runs here, a server's event or a schedule goes to the team, and the rest are claimed.
 func checkTriggerScopes(t *testing.T, server wire.Event, due time.Time) {
 	t.Helper()
-	for _, tc := range []struct {
+	cases := []struct {
 		fr   fireRequest
 		want triggerScope
 	}{
@@ -52,8 +52,10 @@ func checkTriggerScopes(t *testing.T, server wire.Event, due time.Time) {
 		{fireRequest{dueAt: &due}, scopeTeam},
 		{fireRequest{event: &wire.Event{Name: "agent.finished"}}, scopeClaimed},
 		{fireRequest{event: &wire.Event{Name: "lease.granted", Details: map[string]string{"server": "x"}}}, scopeClaimed},
-	} {
-		if got := scopeOf(tc.fr); got != tc.want {
+	}
+	for i := range cases {
+		tc := &cases[i]
+		if got := scopeOf(&tc.fr); got != tc.want {
 			t.Errorf("%+v: %d, want %d", tc.fr.event, got, tc.want)
 		}
 	}
@@ -89,7 +91,7 @@ func TestABotsMachineSendsTeamEventsAndKeepsItsOwn(t *testing.T) {
 	// The same server event heard at another time, on another machine, is the same trigger.
 	later := server
 	later.Details = map[string]string{"server": "github", "subscription": "s1", "mcp_event_id": "e1", "time": "b", "missed_since": "c"}
-	if triggerID(fireRequest{}, &server) != triggerID(fireRequest{}, &later) {
+	if triggerID(&fireRequest{}, &server) != triggerID(&fireRequest{}, &later) {
 		t.Fatal("a server's event is two triggers")
 	}
 
@@ -150,7 +152,7 @@ func TestABotsMachineSendsTeamEventsAndKeepsItsOwn(t *testing.T) {
 		out, ok := d.Asked(wire.CallWorkflowsFire.Name, params)
 		return ok && out.(wire.TeamTriggerFired).Ran
 	}
-	fire := func(workflow string, e wire.Event) bool { return sendFire(workflow, triggerID(fireRequest{}, &e), e) }
+	fire := func(workflow string, e wire.Event) bool { return sendFire(workflow, triggerID(&fireRequest{}, &e), e) }
 	if _, ok := d.Asked("nothing/here", nil); ok {
 		t.Fatal("answered what it does not know")
 	}
@@ -323,7 +325,7 @@ func TestAPersonsMachineHearsABotsServerEventsAndOnlySendsThem(t *testing.T) {
 	// The same event, as the bot's credentials were shown it, is the same trigger.
 	mine := wire.Event{Name: "pr.merged", Details: map[string]string{"server": "ci", "event": "pr.merged", "subscription": "k", "mcp_event_id": "e2", "payload": "{}"}}
 	bots := wire.Event{Name: "pr.merged", Details: map[string]string{"server": "ci", "event": "pr.merged", "subscription": "other", "mcp_event_id": "e2", "payload": `{"private":true}`}}
-	if triggerID(fireRequest{}, &mine) != triggerID(fireRequest{}, &bots) {
+	if triggerID(&fireRequest{}, &mine) != triggerID(&fireRequest{}, &bots) {
 		t.Fatal("one server event is two triggers")
 	}
 
@@ -352,7 +354,7 @@ func TestATeamScheduleRunsOnlyWhenItIsDue(t *testing.T) {
 	now := time.Date(2026, 10, 21, 9, 10, 0, 0, time.Local)
 	at := func(due time.Time, trigger string) bool {
 		d := wire.DateOf(due)
-		_, ok := matchTeamTrigger("/w/app", "nightly", w, wire.TeamTrigger{Workflow: "app/nightly", Trigger: trigger, DueAt: &d}, now)
+		_, ok := matchTeamTrigger("/w/app", "nightly", &w, &wire.TeamTrigger{Workflow: "app/nightly", Trigger: trigger, DueAt: &d}, now)
 		return ok
 	}
 	nine := time.Date(2026, 10, 21, 9, 0, 0, 0, time.Local)

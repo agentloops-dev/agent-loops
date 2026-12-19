@@ -779,9 +779,9 @@ func TestARollupRowCarriesLimitTokens(t *testing.T) {
 	t.Parallel()
 
 	var r wire.UsageRollupRow
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(4))})
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(6))})
-	addRollupRow(&r, wire.UsageRollupRow{InputTokens: 5})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(4))})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5, LimitTokens: new(int64(6))})
+	addRollupRow(&r, &wire.UsageRollupRow{InputTokens: 5})
 	if r.LimitTokens == nil || *r.LimitTokens != 10 {
 		t.Fatalf("%+v", r.LimitTokens)
 	}
@@ -1020,7 +1020,8 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []wire.PolicyRefusal
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.PolicyStopped != nil {
 			out = append(out, e.Kind.PolicyStopped.Value)
 		}

@@ -16,7 +16,7 @@ import (
 
 const maxReferrers = 100
 
-func (s *Store) pinSubject(ctx context.Context, p Put) (*ocispec.Descriptor, error) {
+func (s *Store) pinSubject(ctx context.Context, p *Put) (*ocispec.Descriptor, error) {
 	if p.Subject == (Ref{}) {
 		return nil, nil
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -242,10 +243,10 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	}
 	if key, ok := stateKeys[e.Name]; ok {
 		was := polls.CursorIDs(p)
-		return s.pollDiff(e.Name, key, a, p, func() ([]state, error) { return s.states(ctx, e.Name, a, yours, was) })
+		return s.pollDiff(e.Name, key, &a, p, func() ([]state, error) { return s.states(ctx, e.Name, &a, yours, was) })
 	}
-	return s.poll(e, p, func(since string) ([]candidate, Listed, error) {
-		return candidates(ctx, s.Forgejo, e.Name, a, yours, since)
+	return s.poll(&e, p, func(since string) ([]candidate, Listed, error) {
+		return candidates(ctx, s.Forgejo, e.Name, &a, yours, since)
 	})
 }
 
@@ -258,7 +259,7 @@ func (s *Events) target(ctx context.Context, name string, a *args) (*Yours, *rpc
 		}
 		a.repo = repo
 	}
-	return s.yoursFor(ctx, name, *a)
+	return s.yoursFor(ctx, name, a)
 }
 
 // defaultRepo is the repo a poll with none names: the one this folder pushes to.
@@ -276,7 +277,7 @@ func (s *Events) defaultRepo(ctx context.Context) (string, *rpcError) {
 
 // yoursFor is mine's set: the token's owner's own open pull requests, asked once a poll
 // (#2034), or nil when the event does not need them.
-func (s *Events) yoursFor(ctx context.Context, name string, a args) (*Yours, *rpcError) {
+func (s *Events) yoursFor(ctx context.Context, name string, a *args) (*Yours, *rpcError) {
 	if !a.mine && name != "review.requested" && name != "issue.assigned" {
 		return nil, nil
 	}
@@ -298,7 +299,7 @@ var stateKeys = map[string]string{
 }
 
 // states finds the states of a state event (one in stateKeys); was is the ids the cursor had.
-func (s *Events) states(ctx context.Context, name string, a args, yours *Yours, was []string) ([]state, error) {
+func (s *Events) states(ctx context.Context, name string, a *args, yours *Yours, was []string) ([]state, error) {
 	switch name {
 	case "review.requested":
 		return reviewRequestedStates(yours), nil
@@ -321,14 +322,15 @@ func withAuthor(j map[string]any, author string) map[string]any {
 // reviewRequestedStates is review.requested's states: the pull requests that ask the owner's review.
 func reviewRequestedStates(yours *Yours) []state {
 	out := make([]state, 0, len(yours.Reviews))
-	for _, r := range yours.Reviews {
+	for i := range yours.Reviews {
+		r := &yours.Reviews[i]
 		out = append(out, state{mr: r.PR, on: new(true), json: withAuthor(r.PR.json(), r.Author)})
 	}
 	return out
 }
 
 // assignedStates is issue.assigned's states: the issues assigned to the owner.
-func assignedStates(a args, yours *Yours) []state {
+func assignedStates(a *args, yours *Yours) []state {
 	var out []state
 	for _, i := range yours.Assigned {
 		if a.wantsIssue(i.Number) {
@@ -339,11 +341,12 @@ func assignedStates(a args, yours *Yours) []state {
 }
 
 // blockedStates is pr.blocked's states; was is the ids the cursor had.
-func (s *Events) blockedStates(ctx context.Context, name string, a args, yours *Yours, was []string) ([]state, error) {
+func (s *Events) blockedStates(ctx context.Context, name string, a *args, yours *Yours, was []string) ([]state, error) {
 	prs, err := s.Forgejo.OpenPRs(ctx, a.repo)
 	var out []state
-	for _, m := range prs {
-		if !m.SkipsBlocked && a.keeps(m.PR, m.Trusted, yours) {
+	for i := range prs {
+		m := &prs[i]
+		if !m.SkipsBlocked && a.keeps(&m.PR, m.Trusted, yours) {
 			bs := mcpevents.Blocked(fmt.Sprintf("%s:%s:%d", name, a.repo, m.PR.Number), m.blocking(), was)
 			out = append(out, state{mr: m.PR, on: &bs.On, key: bs.Key, json: m.PR.json(), extra: bs.Data})
 		}
@@ -353,7 +356,7 @@ func (s *Events) blockedStates(ctx context.Context, name string, a args, yours *
 
 // keeps says whether a state event raises m: with mine, only the owner's own pull request;
 // else only a trusted one, unless anyone (#728).
-func (a args) keeps(m PR, trusted bool, yours *Yours) bool {
+func (a *args) keeps(m *PR, trusted bool, yours *Yours) bool {
 	if a.mine {
 		return a.byMe(m, yours)
 	}
@@ -361,11 +364,12 @@ func (a args) keeps(m PR, trusted bool, yours *Yours) bool {
 }
 
 // conflictedStates is pr.conflicted's states.
-func (s *Events) conflictedStates(ctx context.Context, a args, yours *Yours) ([]state, error) {
+func (s *Events) conflictedStates(ctx context.Context, a *args, yours *Yours) ([]state, error) {
 	prs, err := s.Forgejo.OpenPRs(ctx, a.repo)
 	var out []state
-	for _, m := range prs {
-		if a.keeps(m.PR, m.Trusted, yours) {
+	for i := range prs {
+		m := &prs[i]
+		if a.keeps(&m.PR, m.Trusted, yours) {
 			out = append(out, state{mr: m.PR, on: m.Conflicts, json: m.PR.json()})
 		}
 	}
@@ -373,10 +377,11 @@ func (s *Events) conflictedStates(ctx context.Context, a args, yours *Yours) ([]
 }
 
 // openedStates is pr.opened's states: each pull request is on when it is not a draft.
-func (s *Events) openedStates(ctx context.Context, a args) ([]state, error) {
+func (s *Events) openedStates(ctx context.Context, a *args) ([]state, error) {
 	prs, err := s.Forgejo.OpenPRs(ctx, a.repo)
 	var out []state
-	for _, m := range prs {
+	for i := range prs {
+		m := &prs[i]
 		if !a.anyone && !m.Trusted {
 			continue
 		}
@@ -389,7 +394,7 @@ func (s *Events) openedStates(ctx context.Context, a args) ([]state, error) {
 // poll is events/poll over a cursor (mcpevents.Poller.Poll). The first poll starts from the
 // start of this second: Forgejo gives times to the second, so a thing made in it would
 // otherwise be older than the cursor.
-func (s *Events) poll(e event, p pollParams, find func(since string) ([]candidate, Listed, error)) (map[string]any, *rpcError) {
+func (s *Events) poll(e *event, p pollParams, find func(since string) ([]candidate, Listed, error)) (map[string]any, *rpcError) {
 	return polls.Poll(e.Name, p, func() string { return mcpevents.TimeString(s.now().Truncate(time.Second)) },
 		func(since string) ([]candidate, mcpevents.Listed, error) {
 			found, listed, err := find(since)
@@ -415,7 +420,7 @@ type state struct {
 // last poll: the cursor's ids are the pull requests that were on then. A first poll takes
 // those already on as known. A conflict has no time on Forgejo, only a state, so pr.conflicted
 // diffs it; so does pr.opened, so a draft marked ready is raised as it is.
-func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() ([]state, error)) (map[string]any, *rpcError) {
+func (s *Events) pollDiff(name, key string, a *args, p pollParams, states func() ([]state, error)) (map[string]any, *rpcError) {
 	root := "pr"
 	if strings.HasPrefix(name, "issue.") {
 		root = "issue" // issue.assigned (#2034)
@@ -423,8 +428,9 @@ func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() 
 	return polls.Diff(name, key, p, func() string { return mcpevents.TimeString(s.now()) }, func() ([]mcpevents.State, error) {
 		prs, err := states()
 		var out []mcpevents.State
-		for _, st := range prs {
-			if !a.wantsPR(st.mr.Number) || (a.branch != "" && st.mr.Branch != a.branch) || !a.closesOne(st.mr) {
+		for i := range prs {
+			st := &prs[i]
+			if !a.wantsPR(st.mr.Number) || (a.branch != "" && st.mr.Branch != a.branch) || !a.closesOne(&st.mr) {
 				continue
 			}
 			id := fmt.Sprintf("%s:%s:%d", name, a.repo, st.mr.Number)
@@ -443,10 +449,12 @@ func (s *Events) pollDiff(name, key string, a args, p pollParams, states func() 
 }
 
 // The refs of what forgejo's events happen to (#4728, spec 4724-event-bus, "A ref").
-func prRef(repo string, n int) wire.Ref  { return mcpevents.Ref("forgejo", "pr", repo, fmt.Sprint(n)) }
-func runRef(repo string, n int) wire.Ref { return mcpevents.Ref("forgejo", "run", repo, fmt.Sprint(n)) }
+func prRef(repo string, n int) wire.Ref { return mcpevents.Ref("forgejo", "pr", repo, strconv.Itoa(n)) }
+func runRef(repo string, n int) wire.Ref {
+	return mcpevents.Ref("forgejo", "run", repo, strconv.Itoa(n))
+}
 func issueRef(repo string, n int) wire.Ref {
-	return mcpevents.Ref("forgejo", "issue", repo, fmt.Sprint(n))
+	return mcpevents.Ref("forgejo", "issue", repo, strconv.Itoa(n))
 }
 
 // diffRef is a state's subject: its issue for an issue's event, else its pr.
@@ -458,7 +466,7 @@ func diffRef(root, repo string, n int) wire.Ref {
 }
 
 // candidates finds what an event may raise at or after since.
-func candidates(ctx context.Context, f Forgejo, name string, a args, yours *Yours, since string) ([]candidate, Listed, error) {
+func candidates(ctx context.Context, f Forgejo, name string, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
 	if kind, ok := strings.CutPrefix(name, "issue."); ok {
 		return issueCandidates(ctx, f, name, IssueKind(kind), a, since)
 	}
@@ -482,26 +490,27 @@ func candidates(ctx context.Context, f Forgejo, name string, a args, yours *Your
 
 // wantedPR says whether an event about m is raised. mine: the owner's own pull request,
 // trusted or not, open or not (#3797); else the trust filter (#728). fixes narrows either.
-func wantedPR(a args, yours *Yours, m PR, trusted bool) bool {
+func wantedPR(a *args, yours *Yours, m *PR, trusted bool) bool {
 	return a.wantsPR(m.Number) && (a.branch == "" || m.Branch == a.branch) && a.closesOne(m) &&
 		(a.mine && a.byMe(m, yours) || !a.mine && (a.anyone || trusted))
 }
 
 // wantsActivity says whether an issue's activity is raised: the issue, who did it and the label.
-func wantsActivity(a args, it IssueActivity) bool {
+func wantsActivity(a *args, it *IssueActivity) bool {
 	return a.wantsIssue(it.Issue.Number) && (a.anyone || it.Trusted) &&
 		(a.label == "" || contains(it.Issue.Labels, a.label)) &&
 		(a.label == "" || it.Kind != IssueLabelled || it.Label == a.label)
 }
 
 // issueCandidates is an issue event's candidates.
-func issueCandidates(ctx context.Context, f Forgejo, name string, kind IssueKind, a args, since string) ([]candidate, Listed, error) {
+func issueCandidates(ctx context.Context, f Forgejo, name string, kind IssueKind, a *args, since string) ([]candidate, Listed, error) {
 	items, listed, err := f.IssueActivity(ctx, a.repo, kind, since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, it := range items {
+	for i := range items {
+		it := &items[i]
 		if at := mcpevents.Normalized(it.At); at != "" && wantsActivity(a, it) {
 			list = append(list, candidate{EventID: name + ":" + a.repo + ":" + it.ID, Time: at,
 				Data:    func() (map[string]any, error) { return it.data(), nil },
@@ -513,18 +522,19 @@ func issueCandidates(ctx context.Context, f Forgejo, name string, kind IssueKind
 
 // reviewCommentCandidates is review.comment's candidates. Trust is about who commented;
 // mine only narrows the pull request (#3797).
-func reviewCommentCandidates(ctx context.Context, f Forgejo, a args, yours *Yours, since string) ([]candidate, Listed, error) {
+func reviewCommentCandidates(ctx context.Context, f Forgejo, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
 	comments, listed, err := f.ReviewComments(ctx, a.repo, since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, c := range comments {
+	for i := range comments {
+		c := &comments[i]
 		if at := mcpevents.Normalized(c.At); at != "" && a.wantsPR(c.PR.Number) && (a.branch == "" || c.PR.Branch == a.branch) &&
-			a.closesOne(c.PR) && a.byMe(c.PR, yours) && (a.anyone || c.Trusted) {
+			a.closesOne(&c.PR) && a.byMe(&c.PR, yours) && (a.anyone || c.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("review.comment:%s:%d", a.repo, c.ID), Time: at,
 				Data:    func() (map[string]any, error) { return c.data(), nil },
-				Subject: prRef(a.repo, c.PR.Number), Key: fmt.Sprint(c.ID)})
+				Subject: prRef(a.repo, c.PR.Number), Key: strconv.Itoa(c.ID)})
 		}
 	}
 	return list, listed, nil
@@ -532,13 +542,14 @@ func reviewCommentCandidates(ctx context.Context, f Forgejo, a args, yours *Your
 
 // runCandidates is run.completed's candidates. Its finish time is in the id: a run again
 // (its failed jobs) is a new event.
-func runCandidates(ctx context.Context, f Forgejo, a args, since string) ([]candidate, Listed, error) {
+func runCandidates(ctx context.Context, f Forgejo, a *args, since string) ([]candidate, Listed, error) {
 	runs, listed, err := f.CompletedRuns(ctx, a.repo, a.workflow, a.branch, a.run, since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, c := range runs {
+	for i := range runs {
+		c := &runs[i]
 		if a.anyone || c.Trusted {
 			list = append(list, candidate{EventID: fmt.Sprintf("run.completed:%s:%d:%s", a.repo, c.Number, c.At), Time: c.At,
 				Data: mcpevents.Data(c.data()), Subject: runRef(a.repo, c.Number), Key: c.At})
@@ -549,14 +560,15 @@ func runCandidates(ctx context.Context, f Forgejo, a args, since string) ([]cand
 
 // failedCheckCandidates is checks.failed's candidates. The newest failed status's time is
 // in its id: run again and failed again, it is new.
-func failedCheckCandidates(ctx context.Context, f Forgejo, a args, yours *Yours, since string) ([]candidate, Listed, error) {
+func failedCheckCandidates(ctx context.Context, f Forgejo, a *args, yours *Yours, since string) ([]candidate, Listed, error) {
 	failed, listed, err := f.FailedChecks(ctx, a.repo, since)
 	if err != nil {
 		return nil, Listed{}, err
 	}
 	var list []candidate
-	for _, d := range failed {
-		if at := mcpevents.Normalized(d.At); at != "" && wantedPR(a, yours, d.PR, d.Trusted) {
+	for i := range failed {
+		d := &failed[i]
+		if at := mcpevents.Normalized(d.At); at != "" && wantedPR(a, yours, &d.PR, d.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("checks.failed:%s:%s:%s", a.repo, d.HeadSHA, at), Time: at,
 				Data:    func() (map[string]any, error) { return d.json(), nil },
 				Subject: prRef(a.repo, d.PR.Number), Key: d.HeadSHA + ":" + at})
@@ -566,10 +578,11 @@ func failedCheckCandidates(ctx context.Context, f Forgejo, a args, yours *Yours,
 }
 
 // mergedCandidates is pr.merged's candidates.
-func mergedCandidates(a args, yours *Yours, merged []MergedPR) []candidate {
+func mergedCandidates(a *args, yours *Yours, merged []MergedPR) []candidate {
 	var list []candidate
-	for _, m := range merged {
-		if at := mcpevents.Normalized(m.MergedAt); wantedPR(a, yours, m.PR, m.Trusted) && at != "" {
+	for i := range merged {
+		m := &merged[i]
+		if at := mcpevents.Normalized(m.MergedAt); wantedPR(a, yours, &m.PR, m.Trusted) && at != "" {
 			list = append(list, candidate{EventID: fmt.Sprintf("pr.merged:%s:%d", a.repo, m.PR.Number), Time: at,
 				Subject: prRef(a.repo, m.PR.Number),
 				Data: func() (map[string]any, error) {
@@ -582,10 +595,10 @@ func mergedCandidates(a args, yours *Yours, merged []MergedPR) []candidate {
 
 // closedCandidates is pr.closed's candidates. Its close time is in the id: a pull request
 // reopened and closed again is a new event.
-func closedCandidates(a args, yours *Yours, closed []ClosedPR) []candidate {
+func closedCandidates(a *args, yours *Yours, closed []ClosedPR) []candidate {
 	var list []candidate
 	for _, c := range closed {
-		if at := mcpevents.Normalized(c.ClosedAt); wantedPR(a, yours, c.PR, c.Trusted) && at != "" {
+		if at := mcpevents.Normalized(c.ClosedAt); wantedPR(a, yours, &c.PR, c.Trusted) && at != "" {
 			list = append(list, candidate{EventID: fmt.Sprintf("pr.closed:%s:%d:%s", a.repo, c.PR.Number, at), Time: at,
 				Subject: prRef(a.repo, c.PR.Number), Key: at,
 				Data: func() (map[string]any, error) {
@@ -613,6 +626,7 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: fe.Message, Data: map[string]any{"retryAfterMs": fe.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check repo", fe.Message)
+	case Failed: // the internal error below
 	}
 	return &rpcError{Code: -32603, Message: fe.Message}
 }

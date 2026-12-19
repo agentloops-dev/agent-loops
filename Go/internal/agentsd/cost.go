@@ -217,11 +217,11 @@ func (d *Daemon) usageLocked() *usageFile {
 	return d.usage
 }
 
-func addBucket(m map[string]map[string]wire.UsageBucket, key, runtime string, add wire.UsageBucket) {
+func addBucket(m map[string]map[string]wire.UsageBucket, key, runtime string, add *wire.UsageBucket) {
 	if m[key] == nil {
 		m[key] = map[string]wire.UsageBucket{}
 	}
-	addRow(m[key], runtime, periodRows, add, sumUsage)
+	addRow(m[key], runtime, periodRows, *add, sumUsage)
 }
 
 // sumUsage is b and add together, in maps of its own.
@@ -276,8 +276,8 @@ func addCount(to, add *int64) *int64 {
 func (d *Daemon) recordUsageLocked(runtime string, add wire.UsageBucket) {
 	u := d.usageLocked()
 	hour := hourStamp(time.Now())
-	addBucket(u.Hours, hour, runtime, add)
-	addBucket(u.Days, hour[:10], runtime, add)
+	addBucket(u.Hours, hour, runtime, &add)
+	addBucket(u.Days, hour[:10], runtime, &add)
 	pruneUsage(u, nowFunc())
 	u.Now = ""
 	d.saveUsageLocked()

@@ -24,7 +24,9 @@ var startsAgent = methodSet(
 // not asked fresh of a host, so the gate answers without a round trip.
 func (s *Service) runningAgents(ctx context.Context) int64 {
 	var n int64
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if copy := s.copies.current(ctx, h.ID); copy != nil && copy.Agents != nil {
 			n += runningInList(copy.Agents)
 		}

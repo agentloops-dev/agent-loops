@@ -282,7 +282,7 @@ func (d *Daemon) writeAttentionIfMoved() {
 }
 
 // line is ToolCall.line: its own description where it gives one, else its title.
-func line(tc wire.ToolCall) string {
+func line(tc *wire.ToolCall) string {
 	var in struct {
 		Description *string `json:"description"`
 	}
@@ -330,7 +330,7 @@ func truncating(h wire.Headline) wire.Headline {
 
 // permissionAnswers is QuickAnswer.answers(for:) for a card: its options, when there are
 // at most four.
-func permissionAnswers(r wire.PermissionRequest) []wire.QuickAnswer {
+func permissionAnswers(r *wire.PermissionRequest) []wire.QuickAnswer {
 	if len(r.Options) == 0 || len(r.Options) > mostQuickAnswer {
 		return nil
 	}
@@ -344,7 +344,7 @@ func permissionAnswers(r wire.PermissionRequest) []wire.QuickAnswer {
 
 // secretUseWanted is a secret use's line on its banner: the secret's name, never its
 // value, and where the value goes.
-func secretUseWanted(u wire.RequestSecretUse) string {
+func secretUseWanted(u *wire.RequestSecretUse) string {
 	if u.Use == wire.SecretUseCi {
 		return "Wants to use " + u.Name + " as a CI secret in " + u.Place
 	}
@@ -371,7 +371,7 @@ func secretUseWanted(u wire.RequestSecretUse) string {
 
 // secretUseAnswers is NeedRequest.SecretUse.actions: the row's answers, as the banner's
 // buttons. A session's own secret has no Always Approve: it is the same as for this session.
-func secretUseAnswers(u wire.RequestSecretUse) []wire.QuickAnswer {
+func secretUseAnswers(u *wire.RequestSecretUse) []wire.QuickAnswer {
 	if personChange(u.Use) || u.Use == wire.SecretUsePairing {
 		return []wire.QuickAnswer{{Kind: wire.QuickAnswerKindChoice, ID: secretUseOnce, Title: "Approve"},
 			{Kind: wire.QuickAnswerKindChoice, ID: secretUseDeny, Title: "Deny", IsDestructive: true}}
@@ -437,8 +437,8 @@ func (d *Daemon) needs() []wire.Need {
 	// What an agent told the person (#2805): posted as a need is, never a Needs you row.
 	notices := d.noticeNeedsLocked(c.at.Time())
 	c.found = append(c.found, notices...)
-	for _, n := range notices {
-		c.ids = append(c.ids, n.ID)
+	for i := range notices {
+		c.ids = append(c.ids, notices[i].ID)
 	}
 	// Forget the first-seen time of anything no longer outstanding.
 	live := map[string]bool{}
@@ -495,10 +495,12 @@ func (c *needsCollector) addLocked(id wire.NeedID, a *wire.Agent, kind wire.Need
 // reports that need the person, outside archived folders.
 func (c *needsCollector) addAgentNeedsLocked() {
 	d := c.d
-	for _, p := range d.pendingPermissions() {
+	list := d.pendingPermissions()
+	for i := range list {
+		p := &list[i]
 		if a := d.Store.Agent(p.AgentID); a != nil && !c.archived[folderPath(a)] {
 			id := p.ID
-			c.addLocked(wire.NeedID{Permission: &id}, a, wire.NeedKindPermission, "Wants to "+line(p.ToolCall), permissionAnswers(p))
+			c.addLocked(wire.NeedID{Permission: &id}, a, wire.NeedKindPermission, "Wants to "+line(&p.ToolCall), permissionAnswers(p))
 		}
 	}
 	for _, e := range d.pendingElicitations() {
@@ -510,7 +512,7 @@ func (c *needsCollector) addAgentNeedsLocked() {
 			c.addLocked(wire.NeedID{Elicitation: &id}, a, wire.NeedKindElicitation, "Asks: "+elicitationTitle(&e), formAnswers(&e))
 		}
 	}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State != wire.AgentStateFinished || a.Report == nil || !needsAPerson(a.Report.Outcome) || c.archived[folderPath(&a)] {
 			continue
 		}
@@ -541,7 +543,7 @@ func (c *needsCollector) addGuardedChangesLocked() {
 				}
 			}
 			c.found = append(c.found, wire.Need{ID: id, AgentID: g.AskedIn, Folder: fileURL(folder, true), Kind: wire.NeedKindGuardedChange,
-				RaisedAt: raised, Headline: truncating(wire.Headline{H1: filepath.Base(folder), H2: title, H3: guardedHeadline(g)})})
+				RaisedAt: raised, Headline: truncating(wire.Headline{H1: filepath.Base(folder), H2: title, H3: guardedHeadline(&g)})})
 		}
 	}
 }
@@ -549,7 +551,7 @@ func (c *needsCollector) addGuardedChangesLocked() {
 // addSecretUsesLocked adds each open request for a secret's use that waits on a person.
 func (c *needsCollector) addSecretUsesLocked() {
 	d := c.d
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		u := r.Detail.SecretUse
 		if r.Deferred != nil {
 			continue // in Later until it comes back (#4233)
@@ -559,7 +561,7 @@ func (c *needsCollector) addSecretUsesLocked() {
 			id := wire.NeedID{Request: &r.ID}
 			raised := c.seenLocked(id)
 			c.found = append(c.found, wire.Need{ID: id, Folder: wire.URL(r.Folder), Kind: wire.NeedKindRequest, RaisedAt: raised,
-				Headline: truncating(wire.Headline{H1: "Terminal", H2: u.Place, H3: secretUseWanted(*u), Answers: secretUseAnswers(*u)})})
+				Headline: truncating(wire.Headline{H1: "Terminal", H2: u.Place, H3: secretUseWanted(u), Answers: secretUseAnswers(u)})})
 			continue
 		}
 		if u == nil || r.AskedBy == nil {
@@ -567,7 +569,7 @@ func (c *needsCollector) addSecretUsesLocked() {
 		}
 		if a := d.Store.Agent(*r.AskedBy); a != nil && !c.archived[folderPath(a)] {
 			id := r.ID
-			c.addLocked(wire.NeedID{Request: &id}, a, wire.NeedKindRequest, secretUseWanted(*u), secretUseAnswers(*u))
+			c.addLocked(wire.NeedID{Request: &id}, a, wire.NeedKindRequest, secretUseWanted(u), secretUseAnswers(u))
 		}
 	}
 }
@@ -586,7 +588,8 @@ func (d *Daemon) attentionPending() wire.AttentionPending {
 	d.attentionMu.Lock()
 	defer d.attentionMu.Unlock()
 	out := wire.AttentionPending{Needs: d.needs(), Deliveries: []wire.AttentionDelivery{}}
-	for _, n := range out.Needs {
+	for i := range out.Needs {
+		n := &out.Needs[i]
 		if dv, ok := d.deliveries[token(n.ID)]; ok {
 			out.Deliveries = append(out.Deliveries, wire.AttentionDelivery{NeedID: n.ID, To: dv.To})
 		}
@@ -655,14 +658,15 @@ func (d *Daemon) reconsider() {
 	at := now().Time()
 	outstanding := d.needs()
 	live := map[string]bool{}
-	for _, n := range outstanding {
-		live[token(n.ID)] = true
+	for i := range outstanding {
+		live[token(outstanding[i].ID)] = true
 	}
 	r := &attentionRound{d: d, at: at, tell: d.tellControl.Load()}
 	r.dropMetLocked(live)
 	here := d.macHereLocked(at)
-	for _, n := range outstanding {
-		r.considerLocked(n, here)
+	for i := range outstanding {
+		n := &outstanding[i]
+		r.considerLocked(*n, here)
 	}
 	// Each recent turn that moved, for its Live Activity (#1744).
 	var turns []wire.AttentionTurn
@@ -898,7 +902,7 @@ func (d *Daemon) waitingCount() int64 {
 		}
 	}
 	var n int64
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived || archived[folderPath(&a)] {
 			continue
 		}
@@ -938,7 +942,9 @@ func (d *Daemon) ControlUplinkChanged(up bool) {
 		return
 	}
 	live := map[string]bool{}
-	for _, n := range d.needs() {
+	list := d.needs()
+	for i := range list {
+		n := &list[i]
 		live[token(n.ID)] = true
 	}
 	for t := range d.forwarded {

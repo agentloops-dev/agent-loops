@@ -174,7 +174,7 @@ func (d *Daemon) githubBotComplete(ctx context.Context, r wire.ConnectionBotComp
 	log.Printf("connections: github bot made")
 	// To the person's other machines, sealed to each (#3950).
 	d.goShareBotKey(true)
-	w := wireBot(bot, nil, nil)
+	w := wireBot(&bot, nil, nil)
 	w.KeyOn = d.botKeyOn(bot.AppID)
 	return w, nil
 }
@@ -199,15 +199,15 @@ func (d *Daemon) githubBot(ctx context.Context) (wire.ConnectionBot, error) {
 	var w wire.ConnectionBot
 	if err != nil {
 		why := err.Error() + "."
-		w = wireBot(bot, nil, &why)
+		w = wireBot(&bot, nil, &why)
 	} else {
-		w = wireBot(bot, list, nil)
+		w = wireBot(&bot, list, nil)
 	}
 	w.KeyOn = d.botKeyOn(bot.AppID)
 	return w, nil
 }
 
-func wireBot(b connections.Bot, list []connections.Installation, message *string) wire.ConnectionBot {
+func wireBot(b *connections.Bot, list []connections.Installation, message *string) wire.ConnectionBot {
 	name, slug, owner, install := b.Name(), b.Slug, b.Owner, b.InstallURL()
 	app := "https://github.com/settings/apps/" + slug
 	if owner != "" && owner != b.Person {

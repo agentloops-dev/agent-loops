@@ -385,7 +385,7 @@ func (d *Daemon) workflowsHearingServers() []hearingWorkflow {
 	for folder, files := range d.workflowFiles {
 		for id, f := range files {
 			w := f.wf
-			if !d.listedHere(w) || w.Problem != nil || isArchived(w) || isOff(w) {
+			if !d.listedHere(w) || w.Problem != nil || isArchived(&w) || isOff(&w) {
 				continue
 			}
 			var ts []mcpTrigger
@@ -632,7 +632,7 @@ func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
 // before, and, once for its pool, each event name that it may not raise.
 func (d *Daemon) logMCPListing(s eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
 	names := func(l []mcpEventDef) string {
-		var n []string
+		n := make([]string, 0, len(l))
 		for _, e := range l {
 			n = append(n, e.Name)
 		}
@@ -839,7 +839,7 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 			return mcpServerVerdict{line: &l}
 		}
 	}
-	id := addMCPWorkflowSubscription(wanted, w, t, name, f.server, def)
+	id := addMCPWorkflowSubscription(wanted, w, t, name, &f.server, def)
 	return mcpServerVerdict{line: &mcpLine{event: t.event, server: &server, subscription: id}}
 }
 
@@ -879,7 +879,7 @@ func findMCPEventDef(events []mcpEventDef, event string) (*mcpEventDef, []string
 // addMCPWorkflowSubscription adds the workflow w to the subscription of trigger t on the
 // server name, or adds a new one to wanted, and gives its id.
 func addMCPWorkflowSubscription(wanted map[string]*mcpSubscription, w hearingWorkflow, t mcpTrigger, name string,
-	src eventServer, def *mcpEventDef) string {
+	src *eventServer, def *mcpEventDef) string {
 	key := t.subscriptionKey(name)
 	id := mcpRecordKey(w.folder, key)
 	if s := wanted[id]; s != nil {
@@ -889,7 +889,7 @@ func addMCPWorkflowSubscription(wanted map[string]*mcpSubscription, w hearingWor
 		}
 	} else {
 		wanted[id] = &mcpSubscription{id: id, key: key, folder: w.folder, server: name, event: t.event,
-			arguments: t.arguments, workflows: []string{w.id}, pool: src.pool(), source: src}
+			arguments: t.arguments, workflows: []string{w.id}, pool: src.pool(), source: *src}
 	}
 	wanted[id].fingerprint = def.wireText() + "\n" + src.entry
 	return id
@@ -1453,11 +1453,12 @@ func (d *Daemon) endWaitsOnStoppedServers(s *mcpSubscription) {
 }
 
 func serverStoppedWords(w *wire.EventWait, at wire.Date, why []string) string {
-	words := "Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it."
+	var words strings.Builder
+	words.WriteString("Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it.")
 	for _, m := range why {
-		words += " " + strings.TrimSpace(m)
+		words.WriteString(" " + strings.TrimSpace(m))
 	}
-	return words + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
+	return words.String() + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
 }
 
 // setMCPLive keeps a subscription's state, in its record too, and tells the clients when it
@@ -1659,7 +1660,8 @@ func (d *Daemon) recoverMCPDelivering(ctx context.Context, s *mcpSubscription) {
 	d.mcpEvMu.Unlock()
 	logged := map[string]bool{}
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Details["subscription"] == s.key && e.Details["mcp_event_id"] != "" {
 			logged[e.Details["mcp_event_id"]] = true
 		}
@@ -1870,7 +1872,7 @@ func (d *Daemon) mcpTriggerStatuses(folder, id string) []wire.MCPTriggerStatus {
 // serverEventPrompt is a server's event (#383, research R7): its details as for any event,
 // then its data in a fence, marked as the server's and not the person's, and not
 // instructions.
-func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
+func serverEventPrompt(w *wire.Workflow, e *wire.Event, server string) string {
 	var keys []string
 	for k := range e.Details {
 		if k != "payload" && k != "payload_cut" {
@@ -1878,7 +1880,7 @@ func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
 		}
 	}
 	sort.Strings(keys)
-	var parts []string
+	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+": "+e.Details[k])
 	}

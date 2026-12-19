@@ -21,7 +21,7 @@ import (
 )
 
 func lifecycleNames(cs []lifecycleChange) []string {
-	var out []string
+	out := make([]string, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, c.name+" "+c.machine+" "+c.change)
 	}
@@ -321,9 +321,10 @@ func (d *Daemon) eventsNamed(name string) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == name {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out
@@ -355,7 +356,7 @@ func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
 		t.Fatal("by: provider heard an agent's stop")
 	}
 	byPerson := "person"
-	changes := powerChanges(machineSeen{name: "box-1", power: []wire.MachinePowerChange{
+	changes := powerChanges(&machineSeen{name: "box-1", power: []wire.MachinePowerChange{
 		{Key: 1, Type: "stopped", By: &byPerson},
 		{Key: 2, Type: "started"},
 		{Key: 3, Type: "stopped"},

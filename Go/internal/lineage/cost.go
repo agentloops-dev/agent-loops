@@ -29,7 +29,7 @@ const (
 )
 
 // Wasted says a PR's cost is waste: closed without a merge, or a merged revert.
-func Wasted(n wire.LineageCostNode) bool {
+func Wasted(n wire.LineageCostNode) bool { //nolint:gocritic // hugeParam: exported, and agentsd passes the node as a value
 	return n.Node.Kind == KindPR && n.Outcome != nil && (*n.Outcome == OutcomeClosed || *n.Outcome == OutcomeReverted)
 }
 
@@ -124,7 +124,8 @@ func IsReleaseRef(ref string) bool {
 func Rollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.LineageCostRollup {
 	r := emptyRollup(of)
 	in := rollupMembers(nodes, of)
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if in[n.Node] {
 			addToRollup(&r, n, of)
 		}
@@ -141,7 +142,8 @@ func InitiativeRollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.Li
 	if of.Kind == KindEpic {
 		own.Kind = KindIssue
 	}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		addToRollup(&r, n, own)
 	}
 	finishRollup(&r)
@@ -155,7 +157,8 @@ func IssueRollups(nodes []wire.LineageCostNode, issues []wire.LineageNode) map[w
 	for _, issue := range issues {
 		rollups[issue] = new(emptyRollup(issue))
 	}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if r := rollups[n.Node]; r != nil {
 			addToRollup(r, n, n.Node)
 		}
@@ -199,7 +202,8 @@ func rollupMembers(nodes []wire.LineageCostNode, of wire.LineageNode) map[wire.L
 	switch of.Kind {
 	case KindIssue:
 		in[of] = true
-		for _, n := range nodes {
+		for ix := range nodes {
+			n := &nodes[ix]
 			if n.Node.Kind == KindPR && slices.Contains(n.Fixes, of.Ref) {
 				in[n.Node] = true
 			}
@@ -208,7 +212,8 @@ func rollupMembers(nodes []wire.LineageCostNode, of wire.LineageNode) map[wire.L
 		in[of] = true
 		addReleaseMembers(in, nodes, of.Ref)
 	case KindRepo:
-		for _, n := range nodes {
+		for ix := range nodes {
+			n := &nodes[ix]
 			if n.Repo != nil && SameRepo(*n.Repo, of.Ref) {
 				in[n.Node] = true
 			}
@@ -222,7 +227,8 @@ func rollupMembers(nodes []wire.LineageCostNode, of wire.LineageNode) map[wire.L
 // addReleaseMembers adds the PRs that are part of the release ref, and the issues they fix.
 func addReleaseMembers(in map[wire.LineageNode]bool, nodes []wire.LineageCostNode, ref string) {
 	fixed := map[string]bool{}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind == KindPR && slices.Contains(n.PartOf, ref) {
 			in[n.Node] = true
 			for _, f := range n.Fixes {
@@ -230,7 +236,8 @@ func addReleaseMembers(in map[wire.LineageNode]bool, nodes []wire.LineageCostNod
 			}
 		}
 	}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind == KindIssue && fixed[n.Node.Ref] {
 			in[n.Node] = true
 		}
@@ -239,12 +246,12 @@ func addReleaseMembers(in map[wire.LineageNode]bool, nodes []wire.LineageCostNod
 
 // addToRollup adds one member node's cost, outcome and failed checks to the rollup of the
 // node of.
-func addToRollup(r *wire.LineageCostRollup, n wire.LineageCostNode, of wire.LineageNode) {
+func addToRollup(r *wire.LineageCostRollup, n *wire.LineageCostNode, of wire.LineageNode) {
 	if n.Node == of {
 		AddCost(&r.Own, n.Banked)
 	}
 	AddCost(&r.Total, n.Banked)
-	if Wasted(n) {
+	if Wasted(*n) {
 		AddCost(&r.Waste, n.Banked)
 	}
 	if n.Node.Kind == KindSession {
@@ -256,7 +263,7 @@ func addToRollup(r *wire.LineageCostRollup, n wire.LineageCostNode, of wire.Line
 	if n.FailedChecks != nil {
 		r.FailedChecks += *n.FailedChecks
 	}
-	r.Parts = append(r.Parts, n)
+	r.Parts = append(r.Parts, *n)
 }
 
 // countOutcome counts a PR's outcome in the rollup: a revert is a merge too.

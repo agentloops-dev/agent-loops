@@ -113,7 +113,7 @@ func driveDeniedWords(use wire.SecretUse) string {
 }
 
 // driveWaitWords is a call held on its request past the hold: wait, then call again.
-func driveWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
+func driveWaitWords(r *wire.RequestSecretUse, id wire.UUID) string {
 	return "Nothing was done yet: " + r.Place + " asks a person before an agent uses " + r.Name + ", and they have not answered yet. " +
 		requestWaitWords(id) + ". Then call again."
 }

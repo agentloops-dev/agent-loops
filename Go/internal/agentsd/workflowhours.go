@@ -379,7 +379,7 @@ func (d *Daemon) heldStartLocked(w wire.Workflow, st *workflowState, win *hoursW
 
 // scheduleAdmits is whether a schedule names the half hour c, in c's zone. A `between:`
 // past midnight belongs to the day it starts on, as `hours:` does.
-func scheduleAdmits(s wire.WorkflowSchedule, c time.Time) bool {
+func scheduleAdmits(s *wire.WorkflowSchedule, c time.Time) bool {
 	h, m := int64(c.Hour()), int64(c.Minute())
 	minuteOK := false
 	for _, x := range s.Minutes {
@@ -403,7 +403,7 @@ func scheduleAdmits(s wire.WorkflowSchedule, c time.Time) bool {
 }
 
 // nextDueOpen is the first due of a schedule after t that its workflow's hours admit.
-func nextDueOpen(s wire.WorkflowSchedule, win *hoursWindow, t time.Time) (time.Time, bool) {
+func nextDueOpen(s *wire.WorkflowSchedule, win *hoursWindow, t time.Time) (time.Time, bool) {
 	for range 8 * 48 {
 		due, ok := nextDue(s, t)
 		if !ok || win.open(due) {

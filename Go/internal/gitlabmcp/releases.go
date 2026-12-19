@@ -49,7 +49,8 @@ func (g *RealGitLab) Releases(ctx context.Context, project string, limit int) ([
 		return nil, err
 	}
 	out := make([]RepoRelease, len(list))
-	for i, r := range list {
+	for i := range list {
+		r := &list[i]
 		out[i] = RepoRelease{Tag: r.TagName, Name: r.Name, Body: r.Description, Prerelease: r.Upcoming, CreatedAt: r.CreatedAt,
 			ReleasedAt: r.ReleasedAt, Author: r.Author.Username, AuthorAvatar: r.Author.AvatarURL, Assets: r.Assets.Count, URL: r.Links.Self}
 	}

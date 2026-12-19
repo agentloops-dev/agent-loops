@@ -39,10 +39,10 @@ func (d *Daemon) projectPlaces(folder string) (string, bool) {
 	if err != nil {
 		return "no confirmed capacity (" + sessionadmission.Why(err) + "), so new starts wait", true
 	}
-	return admissionPlacesWords(answer), true
+	return admissionPlacesWords(&answer), true
 }
 
-func admissionPlacesWords(a sessionadmission.Answer) string {
+func admissionPlacesWords(a *sessionadmission.Answer) string {
 	words := fmt.Sprintf("%d working, %d of %d total", a.Working, a.Total, a.Limits.Total)
 	switch n := len(a.Starts); n {
 	case 0:
@@ -71,7 +71,9 @@ func (d *Daemon) pendingStartWaitWords(answer sessionadmission.Answer, id wire.U
 func (d *Daemon) myPendingStarts(caller *wire.Agent) []string {
 	answers := map[string]sessionadmission.Answer{}
 	var lines []string
-	for _, start := range d.admissionPendingStarts() {
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
 		if start.Starter == nil || !d.startedBelow(*start.Starter, caller.ID) {
 			continue
 		}

@@ -149,7 +149,7 @@ func (d *Daemon) admissionReady(folder string, scope admissionScope, state *admi
 		}
 	}
 	inventory := make(map[string]sessionadmission.Claim)
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !sameProject(folder, &a) || legacyPendingStart(&a) {
 			continue
 		}
@@ -633,9 +633,11 @@ func (d *Daemon) admissionReleased(folder string, except wire.UUID) {
 	}
 	d.goAfterTurn("project admission released", func() {
 		scope := d.admissionScope(folder)
-		for _, pending := range d.admissionPendingStarts() {
+		list := d.admissionPendingStarts()
+		for i := range list {
+			pending := &list[i]
 			if d.admissionScope(store.FolderPath(pending.Request.Cwd)).key == scope.key {
-				_ = d.retryAdmissionStart(pending)
+				_ = d.retryAdmissionStart(*pending)
 			}
 		}
 		d.wakeAdmittedTurns(folder, except)
@@ -647,7 +649,7 @@ func (d *Daemon) wakeAdmittedTurns(folder string, except wire.UUID) {
 	if state, err := d.admissionState(d.admissionScope(folder)); err != nil || state == nil {
 		return
 	}
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.ID != except && sameProject(folder, &a) && hasTurn(&a) && (a.CapacityWait != nil || a.State == wire.AgentStateStarting) {
 			d.live(a.ID).kick()
 		}
@@ -667,11 +669,13 @@ func (d *Daemon) syncAdmission() {
 		d.syncAdmissionFolder(folder)
 	}
 	d.sendAdmissionCancels()
-	for _, start := range d.admissionPendingStarts() {
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
 		if d.going() {
 			return
 		}
-		_ = d.retryAdmissionStart(start)
+		_ = d.retryAdmissionStart(*start)
 	}
 }
 
@@ -711,7 +715,9 @@ func (d *Daemon) syncAdmissionFolder(folder string) {
 		return
 	}
 	pending := make(map[wire.UUID]bool)
-	for _, start := range d.admissionPendingStarts() {
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
 		pending[start.ID] = true
 	}
 	for id := range state.Claims {

@@ -81,7 +81,9 @@ func (d *Daemon) measureStores() {
 		log.Printf("store-sizes.json: %v", err)
 	}
 	got := map[string]storesizes.Measure{}
-	for _, r := range d.storeRows() {
+	list := d.storeRows()
+	for i := range list {
+		r := &list[i]
 		if d.ctx.Err() != nil {
 			return
 		}
@@ -172,8 +174,9 @@ func (d *Daemon) listStoresTool(_ wire.UUID, args map[string]json.RawMessage) (s
 		Total  int64   `json:"total"`
 		Cursor *string `json:"cursor,omitempty"`
 	}{[]row{}, page.Total, page.Cursor}
-	for _, s := range page.Stores {
-		r := row{StoreSize: s}
+	for i := range page.Stores {
+		s := &page.Stores[i]
+		r := row{StoreSize: *s}
 		if s.MeasuredAt != nil {
 			r.MeasuredAt = s.MeasuredAt.Time().UTC().Format(time.RFC3339)
 		}

@@ -41,7 +41,7 @@ func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
 		if problem != 0 {
 			continue
 		}
-		ours, isOurs := oursForServer(s)
+		ours, isOurs := oursForServer(&s)
 		fits := true
 		if isOurs {
 			if !hostRead {
@@ -51,7 +51,7 @@ func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
 			// Linear's (#3311), so GitHub's, GitLab's, Forgejo's (#3753), Bitbucket's (#3786), Azure DevOps's (#3803) and Linear's rows for it go,
 			// and Jira's and Azure Boards' where the folder names their projects (#4911). A project's
 			// other repo keeps its row (#2669): Work lists only the folders' own.
-			fits = oursFits(ours, host) && !d.inWork(ours, folder)
+			fits = oursFits(&ours, host) && !d.inWork(ours, folder)
 		}
 		catalog := d.cachedViewCatalog(s)
 		if catalog == nil {
@@ -60,7 +60,7 @@ func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
 			}
 			continue
 		}
-		title := serverTitle(s, catalog, ours, isOurs)
+		title := serverTitle(&s, catalog, &ours, isOurs)
 		out = append(out, d.serverViewRows(folder, name, catalog, title, ours, isOurs, fits, pinned, hidden)...)
 	}
 	return out
@@ -114,7 +114,7 @@ func (d *Daemon) readServerViews(s viewServer, folder string) {
 }
 
 // oursForServer is the connector Agents makes that s runs, by its command.
-func oursForServer(s viewServer) (mcpcatalog.Ours, bool) {
+func oursForServer(s *viewServer) (mcpcatalog.Ours, bool) {
 	if s.filled.Stdio == nil {
 		return mcpcatalog.Ours{}, false
 	}
@@ -124,7 +124,7 @@ func oursForServer(s viewServer) (mcpcatalog.Ours, bool) {
 // oursFits says ours's views belong in a folder whose origin is on host: GitHub's on
 // github.com, Bitbucket's on bitbucket.org (Bitbucket Cloud only), GitLab's and Forgejo's on
 // any other host, the rest everywhere.
-func oursFits(o mcpcatalog.Ours, host string) bool {
+func oursFits(o *mcpcatalog.Ours, host string) bool {
 	switch o.ID {
 	case "agents/github":
 		return host == "github.com"
@@ -154,7 +154,7 @@ func (d *Daemon) inWork(o mcpcatalog.Ours, folder string) bool {
 }
 
 // serverTitle is the catalogue's title for one of ours, the server's own, or its name.
-func serverTitle(s viewServer, c *viewCatalog, ours mcpcatalog.Ours, isOurs bool) string {
+func serverTitle(s *viewServer, c *viewCatalog, ours *mcpcatalog.Ours, isOurs bool) string {
 	switch {
 	case isOurs:
 		return ours.Title

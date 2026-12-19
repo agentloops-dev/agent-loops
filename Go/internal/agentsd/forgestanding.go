@@ -134,19 +134,19 @@ func standingList(s string) []string {
 // standingMatches says the query takes i: an open issue that is not an epic, with the query's
 // labels and milestone. parent: none is said by standingParentless, as GitLab's and Forgejo's
 // lists do not read an issue's parent.
-func standingMatches(q wire.ForgeStanding, i wire.ForgeItem) bool {
-	if i.Node.Kind != lineage.KindIssue || i.State != "open" || deref(i.Level) == "epic" || hasLabel(i, "epic") {
+func standingMatches(q *wire.ForgeStanding, i wire.ForgeItem) bool {
+	if i.Node.Kind != lineage.KindIssue || i.State != "open" || deref(i.Level) == "epic" || hasLabel(&i, "epic") {
 		return false
 	}
 	for _, l := range q.Labels {
-		if !hasLabel(i, l) {
+		if !hasLabel(&i, l) {
 			return false
 		}
 	}
-	if len(q.Any) > 0 && !slices.ContainsFunc(q.Any, func(l string) bool { return hasLabel(i, l) }) {
+	if len(q.Any) > 0 && !slices.ContainsFunc(q.Any, func(l string) bool { return hasLabel(&i, l) }) {
 		return false
 	}
-	if slices.ContainsFunc(q.Not, func(l string) bool { return hasLabel(i, l) }) {
+	if slices.ContainsFunc(q.Not, func(l string) bool { return hasLabel(&i, l) }) {
 		return false
 	}
 	switch m := deref(q.Milestone); m {
@@ -161,13 +161,13 @@ func standingMatches(q wire.ForgeStanding, i wire.ForgeItem) bool {
 	}
 }
 
-func hasLabel(i wire.ForgeItem, name string) bool {
+func hasLabel(i *wire.ForgeItem, name string) bool {
 	return slices.ContainsFunc(i.Labels, func(l wire.ForgeLabel) bool { return strings.EqualFold(strings.TrimSpace(l.Name), name) })
 }
 
 // standingRank is the normalized priority order used by Work and forge/next: urgent, high,
 // medium, none, low, lowest (proved in verified/forgenext, #9311).
-func standingRank(i wire.ForgeItem) int {
+func standingRank(i *wire.ForgeItem) int {
 	return forgenext.PriorityRank(deref(i.Priority))
 }
 
@@ -198,8 +198,10 @@ func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.Forg
 		}
 	}
 	children := []planChild{}
-	for _, i := range items[:min(len(items), forgeListMost)] {
-		children = append(children, planChild{item: i})
+	list := items[:min(len(items), forgeListMost)]
+	for j := range list {
+		i := &list[j]
+		children = append(children, planChild{item: *i})
 	}
 	if err := d.standingBlockers(ctx, method, epic, children); err != nil {
 		return wire.ForgeStanding{}, nil, err
@@ -232,9 +234,10 @@ func (d *Daemon) standingCandidates(ctx context.Context, method string, epic wir
 		if err != nil {
 			return wire.ForgeStanding{}, nil, Invalid("%s: %v", method, strings.TrimPrefix(err.Error(), "forge/issues: "))
 		}
-		for _, i := range page.Items {
-			if refSource(i.Node.Ref) == source && i.Node != epic.Node && standingMatches(q, i) {
-				items = append(items, i)
+		for j := range page.Items {
+			i := &page.Items[j]
+			if refSource(i.Node.Ref) == source && i.Node != epic.Node && standingMatches(&q, *i) {
+				items = append(items, *i)
 			}
 		}
 		if page.Cursor == nil {
@@ -259,9 +262,10 @@ func (d *Daemon) standingParentless(ctx context.Context, method string, epic wir
 		if err := d.standingParents(ctx, method, epic, page); err != nil {
 			return nil, err
 		}
-		for _, i := range page {
+		for j := range page {
+			i := &page[j]
 			if i.Parent == nil {
-				out = append(out, i)
+				out = append(out, *i)
 			}
 		}
 	}
@@ -273,8 +277,8 @@ func (d *Daemon) standingParentless(ctx context.Context, method string, epic wir
 // depends on it. The items are on the epic's own repo or project.
 func (d *Daemon) standingParents(ctx context.Context, method string, epic wire.ForgeItem, items []wire.ForgeItem) error {
 	numbers := make([]int, len(items))
-	for n, i := range items {
-		numbers[n] = refNumber(i.Node.Ref)
+	for n := range items {
+		numbers[n] = refNumber(items[n].Node.Ref)
 	}
 	if repo, _, ok := forgejoOfNode(epic.Node); ok {
 		fj, named, _, err := d.forgejoOf(ctx, method, repo)
@@ -324,7 +328,8 @@ func (d *Daemon) standingBlockers(ctx context.Context, method string, epic wire.
 		return nil
 	}
 	refs := make([]forgeRef, len(children))
-	for n, c := range children {
+	for n := range children {
+		c := &children[n]
 		if refs[n], ok = f.Owns(c.item.Node); !ok {
 			return Invalid("%s: %s is not on the forge %s is on", method, c.item.Node.Ref, epic.Node.Ref)
 		}

@@ -63,7 +63,7 @@ type WorkItem struct {
 	UpdatedAt string
 }
 
-func (w WorkItem) json() map[string]any {
+func (w *WorkItem) json() map[string]any {
 	tags := w.Tags
 	if tags == nil {
 		tags = []string{}
@@ -101,7 +101,7 @@ type Activity struct {
 	Project string
 }
 
-func (a Activity) data() map[string]any {
+func (a *Activity) data() map[string]any {
 	d := map[string]any{"issue": a.WorkItem.json()}
 	at := mcpevents.Normalized(a.At)
 	switch a.Kind {
@@ -122,7 +122,7 @@ func (a Activity) data() map[string]any {
 
 // trusted says whether the thing was a person's doing (#728): its author's for a work item
 // opened, whoever did it for the rest.
-func (a Activity) trusted() bool {
+func (a *Activity) trusted() bool {
 	if a.Kind == Opened {
 		return a.WorkItem.Creator.trusted()
 	}
@@ -171,7 +171,7 @@ var botName = regexp.MustCompile(`build service|[-_ ]bot$|\[bot\]$`)
 
 // isBot says whether an identity is a bot: one named as one, a build service's (Build\…), or
 // a service or a group, whose descriptors start svc., s2s. or vssgp..
-func isBot(i identity) bool {
+func isBot(i *identity) bool {
 	unique, descriptor := strings.ToLower(i.UniqueName), strings.ToLower(i.Descriptor)
 	return i.IsContainer || strings.HasPrefix(unique, `build\`) || strings.HasPrefix(descriptor, "svc.") ||
 		strings.HasPrefix(descriptor, "s2s.") || strings.HasPrefix(descriptor, "vssgp.") ||

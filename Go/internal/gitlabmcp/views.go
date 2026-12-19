@@ -3,6 +3,7 @@ package gitlabmcp
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -125,7 +126,7 @@ func addViews(server *mcp.Server, g *RealGitLab, projectOf func(context.Context,
 				return nil, err
 			}
 			if in.Number < 1 {
-				return nil, fmt.Errorf("issue number must be positive")
+				return nil, errors.New("issue number must be positive")
 			}
 			var issue issueJSON
 			if err := g.get(ctx, fmt.Sprintf("projects/%s/issues/%d", pid(project), in.Number), false, &issue); err != nil {

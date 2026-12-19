@@ -91,7 +91,7 @@ func sumUses(a, b map[string]int64) map[string]int64 {
 
 // addReportRow adds to a row of an hour. With no room for it, its tokens and cost go on the row
 // of its runtime and route with the folder "other", and past that on "other" alone.
-func addReportRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow) {
+func addReportRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add *wire.UsageRollupRow) {
 	addReportPeriodRow(rows, folder, runtime, workflow, route, add, reportRows, reportRowsMost)
 }
 
@@ -117,7 +117,7 @@ func projectReportKey(key, project string) string {
 	return key + "\tproject:" + project
 }
 
-func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow, regular, most int) {
+func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add *wire.UsageRollupRow, regular, most int) {
 	charge, project := add.Charge, deref(add.Project)
 	k := projectReportKey(chargeReportKey(folder, runtime, workflow, route, charge), project)
 	if !boundmap.Fits(rows, k, regular, reportKeyBytes) {
@@ -160,7 +160,7 @@ func boundReport(r *reportFile) {
 	}
 	for hour, rows := range r.Hours {
 		if len(rows) <= reportRowsMost && !slices.ContainsFunc(slices.Collect(maps.Keys(rows)), func(k string) bool { return len(k) > reportKeyBytes }) {
-			for k, row := range rows {
+			for k, row := range rows { //nolint:gocritic // rangeValCopy: the body changes its own copy
 				cost := make(map[string]float64, len(row.Cost))
 				for _, c := range slices.Sorted(maps.Keys(row.Cost)) {
 					boundmap.AddMoney(cost, c, row.Cost[c])
@@ -173,7 +173,7 @@ func boundReport(r *reportFile) {
 		out := make(map[string]wire.UsageRollupRow, min(len(rows), reportRowsMost))
 		for _, k := range slices.Sorted(maps.Keys(rows)) {
 			row := rows[k]
-			addReportRow(out, row.Folder, row.Runtime, word(row.Workflow), word(row.Route), row)
+			addReportRow(out, row.Folder, row.Runtime, word(row.Workflow), word(row.Route), &row)
 		}
 		r.Hours[hour] = out
 	}

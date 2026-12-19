@@ -30,14 +30,14 @@ func projectOfFolderURL(u wire.URL) string {
 
 // tellRequestChanged is requests/changed for the project of the request's folder; a
 // request with no folder (a secret's, a terminal's) goes to every connection.
-func tellRequestChanged(d *Daemon, r wire.Request) {
-	BroadcastIn(d, projectOfFolderURL(wire.URL(r.Folder)), wire.NotifyRequestsChanged, wire.RequestUpdate{Request: r})
+func tellRequestChanged(d *Daemon, r *wire.Request) {
+	BroadcastIn(d, projectOfFolderURL(wire.URL(r.Folder)), wire.NotifyRequestsChanged, wire.RequestUpdate{Request: *r})
 }
 
 // tellFolderChanged is folder/changed for the folder's project. A folder in no project,
 // one with a problem, and one whose project is not the one this host last told go to
 // every connection: the windows of the project it left must hear that it left.
-func tellFolderChanged(d *Daemon, s wire.FolderSummary) {
+func tellFolderChanged(d *Daemon, s *wire.FolderSummary) {
 	project := ""
 	if s.Project != nil && s.ProjectProblem == nil {
 		project = *s.Project
@@ -45,5 +45,5 @@ func tellFolderChanged(d *Daemon, s wire.FolderSummary) {
 	if was, ok := d.folderToldProject.Swap(s.Folder.Folder, project); ok && was.(string) != project {
 		project = ""
 	}
-	BroadcastIn(d, project, wire.NotifyFolderChanged, s)
+	BroadcastIn(d, project, wire.NotifyFolderChanged, *s)
 }

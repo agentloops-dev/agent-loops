@@ -54,7 +54,8 @@ func (d *Daemon) allowancesLocked() map[string]wire.AllowanceState {
 		d.allowLow = map[string]map[string]bool{}
 		var list []storedAllowance
 		readStore(d.allowancesPath(), &list, "starting with every runtime available")
-		for _, record := range list {
+		for i := range list {
+			record := &list[i]
 			if s, ok := agedAllowance(record.AllowanceState, nowFunc()); ok {
 				d.allowances[s.CredentialKey] = s
 				d.allowLow[s.CredentialKey] = record.LowWindows
@@ -121,7 +122,7 @@ func agedAllowance(s wire.AllowanceState, at time.Time) (wire.AllowanceState, bo
 	if s.Reading != nil && old(s.Reading.At) {
 		s.Reading = nil
 	}
-	if s.LastRateLimit != nil && old(allowanceRateLimitAt(s)) {
+	if s.LastRateLimit != nil && old(allowanceRateLimitAt(&s)) {
 		s.LastRateLimit = nil
 	}
 	return s, true
@@ -129,7 +130,7 @@ func agedAllowance(s wire.AllowanceState, at time.Time) (wire.AllowanceState, bo
 
 // allowanceRateLimitAt is the last time that a rate limit could have been said: it has no time
 // of its own, so when it resets, or else when the record changed.
-func allowanceRateLimitAt(s wire.AllowanceState) wire.Date {
+func allowanceRateLimitAt(s *wire.AllowanceState) wire.Date {
 	if s.LastRateLimit.ResetsAt != nil {
 		return max(*s.LastRateLimit.ResetsAt, s.ChangedAt)
 	}
@@ -138,11 +139,11 @@ func allowanceRateLimitAt(s wire.AllowanceState) wire.Date {
 
 // boundAllowancesLocked holds the records to their limits.
 func (d *Daemon) boundAllowancesLocked(at time.Time) {
-	for key, s := range d.allowances {
+	for key, s := range d.allowances { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		s, ok := agedAllowance(s, at)
-		if ok && allowanceBytes(storedAllowance{s, d.allowLow[key]}) > allowanceMostBytes {
+		if ok && allowanceBytes(&storedAllowance{s, d.allowLow[key]}) > allowanceMostBytes {
 			s.LastRateLimit, s.Reading, s.Weeks, s.RateLimitStreak = nil, nil, nil, []wire.Date{}
-			ok = allowanceBytes(storedAllowance{s, d.allowLow[key]}) <= allowanceMostBytes
+			ok = allowanceBytes(&storedAllowance{s, d.allowLow[key]}) <= allowanceMostBytes
 		}
 		if !ok {
 			d.deleteAllowanceLocked(key)
@@ -163,8 +164,8 @@ func (d *Daemon) deleteAllowanceLocked(key string) {
 	delete(d.allowLow, key)
 }
 
-func allowanceBytes(s storedAllowance) int {
-	b, err := diskjson.Marshal(s)
+func allowanceBytes(s *storedAllowance) int {
+	b, err := diskjson.Marshal(*s)
 	if err != nil {
 		return allowanceMostBytes + 1
 	}
@@ -188,8 +189,8 @@ func (d *Daemon) sweepAllowances(at time.Time) {
 
 func (d *Daemon) saveAllowancesLocked() bool {
 	d.boundAllowancesLocked(nowFunc())
-	list := []storedAllowance{}
-	for key, s := range d.allowances {
+	list := make([]storedAllowance, 0, len(d.allowances))
+	for key, s := range d.allowances { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		list = append(list, storedAllowance{s, d.allowLow[key]})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].CredentialKey < list[j].CredentialKey })
@@ -220,7 +221,7 @@ func availableState(key string) wire.AllowanceState {
 func (d *Daemon) runtimeAccounts() []wire.RuntimeAccount {
 	d.allowMu.Lock()
 	defer d.allowMu.Unlock()
-	out := []wire.RuntimeAccount{}
+	out := make([]wire.RuntimeAccount, 0, len(catalog))
 	for _, r := range catalog {
 		a, ok := d.accounts[r.ID]
 		if !ok {
@@ -276,7 +277,7 @@ func (d *Daemon) unusable(runtime string, installed map[string]bool) *string {
 func (d *Daemon) runtimeAllowances() wire.RuntimeAllowances {
 	profiles := map[string]wire.AccountProfile{}
 	added := map[string]int{}
-	for i, p := range d.accountProfiles() {
+	for i, p := range d.accountProfiles() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		k := accountKey(p.RuntimeID, &p.ID)
 		profiles[k], added[k] = p, i
 	}
@@ -299,7 +300,7 @@ func (d *Daemon) runtimeAllowances() wire.RuntimeAllowances {
 	for k := range profiles {
 		keys[k] = true
 	}
-	var list []string
+	list := make([]string, 0, len(keys))
 	for k := range keys {
 		list = append(list, k)
 	}
@@ -413,7 +414,7 @@ func (d *Daemon) raiseAllowanceBack(key, how string) {
 		Details: details})
 }
 
-func isOutState(s wire.AllowanceState) bool { return s.Status.Out != nil }
+func isOutState(s *wire.AllowanceState) bool { return s.Status.Out != nil }
 
 // markAvailable is runtimes/markAvailable: the person says it works again.
 func (d *Daemon) markAvailable(key string) wire.RuntimeAllowances {

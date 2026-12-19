@@ -44,7 +44,7 @@ const stdinLimit = 1 << 20
 
 // checkPrintFlags refuses the print-mode flags without -p or --detach, and an unknown
 // --on-ask.
-func checkPrintFlags(o options) error {
+func checkPrintFlags(o *options) error {
 	switch o.onAsk {
 	case "", onAskWait, onAskFail:
 	default:
@@ -86,25 +86,25 @@ func promptOf(rest []string, stdin *os.File) (string, error) {
 }
 
 // printMode is dragon -p and dragon --detach.
-func printMode(ctx context.Context, w io.Writer, o options, rest []string) error {
+func printMode(ctx context.Context, w io.Writer, o *options, rest []string) error {
 	prompt, err := promptOf(rest, os.Stdin)
 	if err != nil {
 		return err
 	}
-	s, p, err := connect(ctx, &o)
+	s, p, err := connect(ctx, o)
 	if err != nil {
 		return err
 	}
 	l := newLink(s, o)
 	defer l.Close()
 	if p.folder == "" {
-		return notInFolder(p)
+		return notInFolder(&p)
 	}
-	return startAndFollow(ctx, w, l, l.notes(), p, o, prompt)
+	return startAndFollow(ctx, w, l, l.notes(), &p, o, prompt)
 }
 
 // startAndFollow starts the session and, unless --detach, follows its turn to the end.
-func startAndFollow(ctx context.Context, w io.Writer, c caller, notes <-chan controllink.Note, p place, o options, prompt string) error {
+func startAndFollow(ctx context.Context, w io.Writer, c caller, notes <-chan controllink.Note, p *place, o *options, prompt string) error {
 	id, err := startSession(ctx, c, p, o.runtime, o.mode, prompt)
 	if err != nil {
 		return err
@@ -138,7 +138,7 @@ func startAndFollow(ctx context.Context, w io.Writer, c caller, notes <-chan con
 
 // startSession is agents/start in the folder, by Auto (or --runtime), marked as started by
 // a script, at the kept levels or --mode (#6651).
-func startSession(ctx context.Context, c caller, p place, runtime, mode, prompt string) (wire.UUID, error) {
+func startSession(ctx context.Context, c caller, p *place, runtime, mode, prompt string) (wire.UUID, error) {
 	via := wire.StartedViaCLIPrint
 	if runtime == "" {
 		runtime = autoRuntime
@@ -235,7 +235,7 @@ func (f *follow) relink(ctx context.Context, notes <-chan controllink.Note, caus
 	if err == nil || hostOffline(err) {
 		hctx, cancel := context.WithDeadline(ctx, until)
 		id := f.id
-		err = waitHost(hctx, f.c, f.host, wire.PresenceReport{Active: false, Showing: &id})
+		err = waitHost(hctx, f.c, f.host, &wire.PresenceReport{Active: false, Showing: &id})
 		cancel()
 		if err != nil && !lost(err) && !hostOffline(err) {
 			fmt.Fprintf(os.Stderr, "dragon: the host may not send this session's entries as they come: %v\n", err)
@@ -325,7 +325,7 @@ func (f *follow) check(ctx context.Context, state bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return f.settle(a)
+	return f.settle(&a)
 }
 
 // read prints the entries from next on, a page at a time.
@@ -335,8 +335,8 @@ func (f *follow) read(ctx context.Context) error {
 		if err != nil {
 			return f.unreachable(err)
 		}
-		for _, e := range page.Entries {
-			f.take(e)
+		for i := range page.Entries {
+			f.take(&page.Entries[i])
 		}
 		f.next = page.FirstIndex + int64(len(page.Entries))
 		if len(page.Entries) == 0 || f.next >= page.Total {
@@ -363,7 +363,7 @@ func readFrom(ctx context.Context, c caller, host string, id wire.UUID, from int
 }
 
 // take is one entry: the printer keeps it, and a card opens or closes.
-func (f *follow) take(e wire.TranscriptEntry) {
+func (f *follow) take(e *wire.TranscriptEntry) {
 	k := e.Kind
 	switch {
 	case k.PermissionAsked != nil:
@@ -390,9 +390,9 @@ func (f *follow) agent(ctx context.Context) (wire.Agent, error) {
 	if err := json.Unmarshal(r, &list); err != nil {
 		return wire.Agent{}, err
 	}
-	for _, a := range list {
-		if strings.EqualFold(string(a.ID), string(f.id)) {
-			return a, nil
+	for i := range list {
+		if strings.EqualFold(string(list[i].ID), string(f.id)) {
+			return list[i], nil
 		}
 	}
 	return wire.Agent{}, f.end("gone", exitError, "The session is gone from its host (deleted?).")
@@ -400,8 +400,8 @@ func (f *follow) agent(ctx context.Context) (wire.Agent, error) {
 
 // settle is what a state means: the turn ended (exit 0, or 1 when it ended badly), a card
 // waits, or the turn goes on.
-func (f *follow) settle(a wire.Agent) (bool, error) {
-	switch a.State {
+func (f *follow) settle(a *wire.Agent) (bool, error) {
+	switch a.State { //nolint:exhaustive // a session that starts or works goes on
 	case wire.AgentStateFinished:
 		return true, f.done()
 	case wire.AgentStateStopped, wire.AgentStateArchived:
@@ -500,14 +500,14 @@ func (p *printer) line(v any) {
 	fmt.Fprintf(p.w, "%s\n", b)
 }
 
-func (p *printer) session(id wire.UUID, pl place) {
+func (p *printer) session(id wire.UUID, pl *place) {
 	p.line(map[string]any{"type": "session", "id": id, "folder": pl.folderName(), "machine": pl.machineName(), "startedVia": wire.StartedViaCLIPrint})
 }
 
 func (p *printer) card(text string) { p.line(map[string]any{"type": "card", "text": text}) }
 
 // entry keeps an entry: a chunk joins the open reply; a message or a tool call closes it.
-func (p *printer) entry(e wire.TranscriptEntry) {
+func (p *printer) entry(e *wire.TranscriptEntry) {
 	k := e.Kind
 	switch {
 	case k.AgentMessage != nil:

@@ -58,16 +58,16 @@ type scimTokenRecord struct {
 	Revoked  *wire.OrgRouteStamp `json:"revoked,omitempty"`
 }
 
-func (t scimTokenRecord) live(now time.Time) bool {
+func (t *scimTokenRecord) live(now time.Time) bool {
 	return t.Revoked == nil && (t.Ends == nil || now.Before(t.Ends.Time()))
 }
 
 // deadSince says it was revoked or ended before then.
-func (t scimTokenRecord) deadSince(then time.Time) bool {
+func (t *scimTokenRecord) deadSince(then time.Time) bool {
 	return t.Revoked != nil && t.Revoked.At.Time().Before(then) || t.Ends != nil && t.Ends.Time().Before(then)
 }
 
-func (t scimTokenRecord) onWire() wire.SCIMToken {
+func (t *scimTokenRecord) onWire() wire.SCIMToken {
 	return wire.SCIMToken{ID: t.ID, Provider: t.Provider, Name: t.Name, Made: t.Made, Ends: t.Ends, LastUse: t.LastUse, Revoked: t.Revoked}
 }
 
@@ -252,7 +252,8 @@ func (st *scimTokens) make(ctx context.Context, r wire.SCIMTokenMake, actor wire
 		return wire.SCIMTokenMade{}, err
 	}
 	live := 0
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		if t.live(now) {
 			live++
 		}
@@ -288,7 +289,8 @@ func (st *scimTokens) make(ctx context.Context, r wire.SCIMTokenMake, actor wire
 func (st *scimTokens) trim(ctx context.Context, all []scimTokenRecord, now time.Time) error {
 	sortNewestFirst(all)
 	kept := 0
-	for _, t := range all {
+	for i := range all {
+		t := &all[i]
 		if t.live(now) || kept < mostSCIMTokens && !t.deadSince(now.Add(-deadTokenKept)) {
 			kept++
 			continue
@@ -308,8 +310,9 @@ func (st *scimTokens) sweep(ctx context.Context, now time.Time) error {
 		return err
 	}
 	byProvider := map[string][]scimTokenRecord{}
-	for _, t := range all {
-		byProvider[t.Provider] = append(byProvider[t.Provider], t)
+	for i := range all {
+		t := &all[i]
+		byProvider[t.Provider] = append(byProvider[t.Provider], *t)
 	}
 	for provider, tokens := range byProvider {
 		kept, err := st.s.signIns.readOrgProvider(ctx, provider)
@@ -322,7 +325,8 @@ func (st *scimTokens) sweep(ctx context.Context, now time.Time) error {
 			}
 			continue
 		}
-		for _, t := range tokens {
+		for i := range tokens {
+			t := &tokens[i]
 			if err := st.s.cfg.Store.Delete(ctx, scimTokenKey(t.SHA256)); err != nil {
 				return err
 			}
@@ -451,7 +455,8 @@ func (m *Methods) scimMethod(ctx context.Context, method string, params json.Raw
 			return nil, err
 		}
 		out := wire.SCIMTokenList{Tokens: []wire.SCIMToken{}}
-		for _, t := range all {
+		for i := range all {
+			t := &all[i]
 			out.Tokens = append(out.Tokens, t.onWire())
 		}
 		return out, nil

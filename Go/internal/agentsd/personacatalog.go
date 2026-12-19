@@ -56,7 +56,7 @@ func (d *Daemon) registerPersonaCatalog() {
 			log.Printf("catalog: add persona %s refused: %v", st.Preview.Persona.ID, err)
 			return wire.PersonaAddAnswer{}, catalogRefusal(err)
 		}
-		log.Printf("catalog: add persona %s from %s @ %.7s → %s", p.ID, p.Source, st.Preview.Commit, personaPlaceName(place))
+		log.Printf("catalog: add persona %s from %s @ %.7s → %s", p.ID, p.Source, st.Preview.Commit, personaPlaceName(&place))
 		return wire.PersonaAddAnswer{Persona: p}, nil
 	})
 	On(d, wire.CallPersonasManaged, func(ctx context.Context, c *Client, r wire.SkillsListRequest) (wire.PersonasManagedAnswer, error) {
@@ -92,12 +92,12 @@ func (d *Daemon) registerPersonaCatalog() {
 		if err != nil {
 			return wire.SkillRemoveAnswer{}, catalogRefusal(err)
 		}
-		log.Printf("catalog: remove persona %s → %s", r.Name, personaPlaceName(place))
+		log.Printf("catalog: remove persona %s → %s", r.Name, personaPlaceName(&place))
 		return wire.SkillRemoveAnswer{TrashedTo: trashed}, nil
 	})
 }
 
-func personaPlaceName(place skillcatalog.Place) string {
+func personaPlaceName(place *skillcatalog.Place) string {
 	if place.Folder != "" {
 		return "folder " + filepath.Base(place.Folder)
 	}
@@ -136,7 +136,7 @@ func (d *Daemon) personasSearch(ctx context.Context, r wire.CatalogSearchRequest
 	return wire.CatalogSearchAnswer{Results: results}
 }
 
-func personaOrigin(place skillcatalog.Place) wire.PersonaOrigin {
+func personaOrigin(place *skillcatalog.Place) wire.PersonaOrigin {
 	if place.Folder != "" {
 		return wire.PersonaOriginFolder
 	}
@@ -146,7 +146,7 @@ func personaOrigin(place skillcatalog.Place) wire.PersonaOrigin {
 // stagePersona fetches a persona, works out what is at the destination, and keeps it for
 // personas/add.
 func (d *Daemon) stagePersona(ctx context.Context, result wire.CatalogResult, place skillcatalog.Place) (skillcatalog.StagedPersona, error) {
-	st, err := skillcatalog.StagePersona(ctx, d.catalogGitHub(), result, store.NewUUID(), personaOrigin(place), parsePersona, nowFunc())
+	st, err := skillcatalog.StagePersona(ctx, d.catalogGitHub(), result, store.NewUUID(), personaOrigin(&place), parsePersona, nowFunc())
 	if err != nil {
 		return st, err
 	}
@@ -179,7 +179,7 @@ func (d *Daemon) personasUpdatePreview(ctx context.Context, r wire.SkillNameRequ
 	if err != nil {
 		return wire.PersonaUpdatePreviewAnswer{}, catalogRefusal(err)
 	}
-	was := parsePersona(string(installed), r.Name, string(personaOrigin(place)))
+	was := parsePersona(string(installed), r.Name, string(personaOrigin(&place)))
 	return wire.PersonaUpdatePreviewAnswer{Preview: st.Preview, Installed: string(installed), Edited: m.Edited,
 		Changes: skillcatalog.PersonaSettingChanges(was.Settings, st.Preview.Persona.Settings)}, nil
 }

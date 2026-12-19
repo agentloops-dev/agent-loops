@@ -58,8 +58,9 @@ func (d *routesTold) count(host string) int {
 // route is the route id in what host was told last, or nil.
 func (d *routesTold) route(host, id string) *wire.DeliveredRoute {
 	delivery, _ := d.last(host)
-	for _, r := range delivery.Routes {
-		if r.ID == id {
+	for i := range delivery.Routes {
+		if delivery.Routes[i].ID == id {
+			r := delivery.Routes[i]
 			return &r
 		}
 	}
@@ -78,15 +79,15 @@ func (d *routesTold) sealed(host, id string) *wire.DeliveredRoute {
 // opened is what a delivered route's field opens to with the machine's own key.
 func opened(t *testing.T, box *fakeHost, r *wire.DeliveredRoute, field string) string {
 	t.Helper()
-	plain, err := openRoute(box.private, *r, box.member.Host, field)
+	plain, err := openRoute(box.private, r, box.member.Host, field)
 	if err != nil {
 		t.Fatalf("%s's %s does not open: %v", r.ID, field, err)
 	}
 	return string(plain)
 }
 
-func openRoute(private []byte, r wire.DeliveredRoute, host, field string) ([]byte, error) {
-	return controllink.Open(private, controllink.OrgRoutePurpose, controllink.DeliveredRouteAD(r, controllink.MachineRecipient(host), field),
+func openRoute(private []byte, r *wire.DeliveredRoute, host, field string) ([]byte, error) {
+	return controllink.Open(private, controllink.OrgRoutePurpose, controllink.DeliveredRouteAD(*r, controllink.MachineRecipient(host), field),
 		r.Sealed[field])
 }
 
@@ -116,14 +117,14 @@ func valueFingerprint(value string) string {
 
 // sealRoute is what an admin's client does (#3397): ask who the route is sealed to, and
 // seal each value to each of them, at sealVersion.
-func sealRoute(t *testing.T, s *controllink.Session, route wire.OrgRoute, values map[string]string, sealVersion int64) *wire.OrgRouteSealed {
+func sealRoute(t *testing.T, s *controllink.Session, route *wire.OrgRoute, values map[string]string, sealVersion int64) *wire.OrgRouteSealed {
 	t.Helper()
 	var recipients wire.SealRecipients
 	must(t, json.Unmarshal(call(t, s, "", "orgRoutes/recipients", wire.OrgRouteRecipientsRequest{Groups: route.Groups}), &recipients))
 	return sealTo(t, recipients.Recipients, route, values, sealVersion)
 }
 
-func sealTo(t *testing.T, recipients []wire.SealRecipient, route wire.OrgRoute, values map[string]string, sealVersion int64) *wire.OrgRouteSealed {
+func sealTo(t *testing.T, recipients []wire.SealRecipient, route *wire.OrgRoute, values map[string]string, sealVersion int64) *wire.OrgRouteSealed {
 	t.Helper()
 	id := route.ID
 	if id == "" {
@@ -149,9 +150,9 @@ func sealTo(t *testing.T, recipients []wire.SealRecipient, route wire.OrgRoute, 
 
 // setRoute adds or changes a route as an admin's client does: with its values sealed, one
 // seal version on from was, when there are values.
-func setRoute(t *testing.T, s *controllink.Session, route wire.OrgRoute, values map[string]string, rev *string, was int64) wire.OrgRouteKept {
+func setRoute(t *testing.T, s *controllink.Session, route *wire.OrgRoute, values map[string]string, rev *string, was int64) wire.OrgRouteKept {
 	t.Helper()
-	request := wire.OrgRouteSet{Route: route, Rev: rev}
+	request := wire.OrgRouteSet{Route: *route, Rev: rev}
 	if len(values) > 0 {
 		request.Sealed = sealRoute(t, s, route, values, was+1)
 	}
@@ -266,7 +267,7 @@ func TestAnAdminKeepsARouteAndNoValueComesBack(t *testing.T) {
 	} {
 		request := wire.OrgRouteSet{Route: bad.route}
 		if len(bad.secrets) > 0 {
-			request.Sealed = sealRoute(t, window, wire.OrgRoute{Name: bad.route.Name, Kind: bad.route.Kind, Vendor: bad.route.Vendor,
+			request.Sealed = sealRoute(t, window, &wire.OrgRoute{Name: bad.route.Name, Kind: bad.route.Kind, Vendor: bad.route.Vendor,
 				Settings: bad.route.Settings}, bad.secrets, 1)
 		}
 		if e := callError(t, window, "", "orgRoutes/set", request); !strings.Contains(e, "-32602") {
@@ -274,10 +275,10 @@ func TestAnAdminKeepsARouteAndNoValueComesBack(t *testing.T) {
 		}
 	}
 	// Sealed one version on from none, or for no recipient, is refused.
-	if e := callError(t, window, "", "orgRoutes/set", wire.OrgRouteSet{Route: good, Sealed: sealRoute(t, window, good, map[string]string{"apiKey": key}, 2)}); !strings.Contains(e, "-32093") {
+	if e := callError(t, window, "", "orgRoutes/set", wire.OrgRouteSet{Route: good, Sealed: sealRoute(t, window, &good, map[string]string{"apiKey": key}, 2)}); !strings.Contains(e, "-32093") {
 		t.Fatal(e)
 	}
-	if e := callError(t, window, "", "orgRoutes/set", wire.OrgRouteSet{Route: good, Sealed: sealTo(t, nil, good, map[string]string{"apiKey": key}, 1)}); !strings.Contains(e, "-32602") {
+	if e := callError(t, window, "", "orgRoutes/set", wire.OrgRouteSet{Route: good, Sealed: sealTo(t, nil, &good, map[string]string{"apiKey": key}, 1)}); !strings.Contains(e, "-32602") {
 		t.Fatal(e)
 	}
 	// A member changes nothing, and reads only the routes they may use, by name.
@@ -288,7 +289,7 @@ func TestAnAdminKeepsARouteAndNoValueComesBack(t *testing.T) {
 		}
 	}
 
-	first := setRoute(t, window, good, map[string]string{"apiKey": key}, nil, 0)
+	first := setRoute(t, window, &good, map[string]string{"apiKey": key}, nil, 0)
 	r := first.Route
 	if r.ID != "acme-anthropic" || deref(r.Version) != 1 || deref(r.SealVersion) != 1 || first.Rev == "" ||
 		!slices.Equal(r.SecretFields, []string{"apiKey"}) || r.Fingerprint["apiKey"] != valueFingerprint(key) || r.Created == nil ||
@@ -296,14 +297,14 @@ func TestAnAdminKeepsARouteAndNoValueComesBack(t *testing.T) {
 		t.Fatalf("%+v", first)
 	}
 	// The same id again, with no rev, is told to load it.
-	if e := callError(t, priya.window, "", "orgRoutes/set", wire.OrgRouteSet{Route: good, Sealed: sealRoute(t, priya.window, good, map[string]string{"apiKey": key}, 1)}); !strings.Contains(e, "-32093") {
+	if e := callError(t, priya.window, "", "orgRoutes/set", wire.OrgRouteSet{Route: good, Sealed: sealRoute(t, priya.window, &good, map[string]string{"apiKey": key}, 1)}); !strings.Contains(e, "-32093") {
 		t.Fatal(e)
 	}
 	// Two admins read the same rev; the second to save is told to load it again. A rename
 	// keeps the key, sealed as it was.
 	renamed := r
 	renamed.Name = "Acme"
-	second := setRoute(t, window, renamed, nil, &first.Rev, 0)
+	second := setRoute(t, window, &renamed, nil, &first.Rev, 0)
 	if deref(second.Route.Version) != 2 || deref(second.Route.SealVersion) != 1 || second.Route.Fingerprint["apiKey"] != r.Fingerprint["apiKey"] {
 		t.Fatalf("%+v", second.Route)
 	}
@@ -375,7 +376,7 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	// The admin's client is told whom to seal to: Sam's two machines and its own self.
 	var recipients wire.SealRecipients
 	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/recipients", wire.OrgRouteRecipientsRequest{Groups: []string{platform.ID}}), &recipients))
-	var ids []string
+	ids := make([]string, 0, len(recipients.Recipients))
 	for _, r := range recipients.Recipients {
 		ids = append(ids, r.ID)
 	}
@@ -389,7 +390,7 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	saved := time.Now()
 	route := wire.OrgRoute{ID: "platform-openai", Name: "Platform OpenAI", Kind: wire.OrgRouteKindKey,
 		Vendor: vendor(wire.OrgRouteVendorOpenai), Runtimes: []string{"codex"}, Groups: []string{platform.ID}}
-	setRoute(t, window, route, map[string]string{"apiKey": key}, nil, 0)
+	setRoute(t, window, &route, map[string]string{"apiKey": key}, nil, 0)
 	for _, m := range []*fakeHost{samAtA, samAtB} {
 		a.waitFor(func() bool { return told.sealed(m.member.Host, "platform-openai") != nil }, "Sam's machines told the route")
 	}
@@ -412,10 +413,10 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	}
 	// Another machine's key, another machine's id, another route's id, field or seal does
 	// not open it; nor does the route with its address, header or kind changed.
-	if _, err := openRoute(samAtA.private, *r, samAtB.member.Host, "apiKey"); err == nil {
+	if _, err := openRoute(samAtA.private, r, samAtB.member.Host, "apiKey"); err == nil {
 		t.Fatal("another machine's key opens it")
 	}
-	if _, err := openRoute(samAtB.private, *r, samAtA.member.Host, "apiKey"); err == nil {
+	if _, err := openRoute(samAtB.private, r, samAtA.member.Host, "apiKey"); err == nil {
 		t.Fatal("it opens as another machine's")
 	}
 	for what, edit := range map[string]func(r *wire.DeliveredRoute){
@@ -438,7 +439,7 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 		if what == "another field" {
 			field = "azureKey"
 		}
-		if _, err := openRoute(samAtB.private, changed, samAtB.member.Host, field); err == nil {
+		if _, err := openRoute(samAtB.private, &changed, samAtB.member.Host, field); err == nil {
 			t.Fatalf("it opens as %s", what)
 		}
 	}
@@ -546,12 +547,12 @@ func TestReplaceAndRemoveARoute(t *testing.T) {
 	const oldKey, newKey = "sk-ant-old-key-111111", "sk-ant-new-key-222222"
 	route := wire.OrgRoute{Name: "Acme", Kind: wire.OrgRouteKindKey, Vendor: vendor(wire.OrgRouteVendorAnthropic),
 		Runtimes: []string{"claude"}, Groups: []string{platform.ID}}
-	kept := setRoute(t, window, route, map[string]string{"apiKey": oldKey}, nil, 0)
+	kept := setRoute(t, window, &route, map[string]string{"apiKey": oldKey}, nil, 0)
 	p.waitFor(func() bool { return told.sealed(box.member.Host, "acme") != nil }, "the machine told the route")
 
 	var replaced wire.OrgRouteKept
 	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/replaceKey", wire.OrgRouteReplaceKey{ID: "acme",
-		Sealed: *sealRoute(t, window, kept.Route, map[string]string{"apiKey": newKey}, 2), Rev: kept.Rev}), &replaced))
+		Sealed: *sealRoute(t, window, &kept.Route, map[string]string{"apiKey": newKey}, 2), Rev: kept.Rev}), &replaced))
 	if deref(replaced.Route.Version) != 2 || deref(replaced.Route.SealVersion) != 2 || replaced.Route.Fingerprint["apiKey"] != valueFingerprint(newKey) ||
 		replaced.Route.Name != "Acme" {
 		t.Fatalf("%+v", replaced.Route)
@@ -562,7 +563,7 @@ func TestReplaceAndRemoveARoute(t *testing.T) {
 	}
 	// The old rev is spent.
 	if e := callError(t, window, "", "orgRoutes/replaceKey", wire.OrgRouteReplaceKey{ID: "acme",
-		Sealed: *sealRoute(t, window, kept.Route, map[string]string{"apiKey": oldKey}, 3), Rev: kept.Rev}); !strings.Contains(e, "-32093") {
+		Sealed: *sealRoute(t, window, &kept.Route, map[string]string{"apiKey": oldKey}, 3), Rev: kept.Rev}); !strings.Contains(e, "-32093") {
 		t.Fatal(e)
 	}
 
@@ -589,7 +590,7 @@ func TestReplaceAndRemoveARoute(t *testing.T) {
 	}
 	p.waitFor(func() bool {
 		h := p.s.records.Host(spare.member.Host)
-		return h != nil && len(appliedOrgRoutes(*h)) == 1
+		return h != nil && len(appliedOrgRoutes(h)) == 1
 	}, "the machine's routes noted")
 	call(t, sam.window, "", "machines/remove", map[string]string{"host": spare.member.Host})
 	for _, s := range []*controllink.Session{window, sam.window} {
@@ -637,7 +638,7 @@ func TestAControlPlaneWithNoKeyStillDeliversARoute(t *testing.T) {
 	// set before it is noted is sealed to no machine, and with no keeper stays so (#3636).
 	p.waitFor(func() bool { _, ok := told.last(box.member.Host); return ok }, "the machine told at its join")
 	const awsSecret = "aws-long-lived-secret-key"
-	setRoute(t, window, wire.OrgRoute{ID: "bedrock", Name: "Acme Bedrock", Kind: wire.OrgRouteKindBedrock, Runtimes: []string{"claude"},
+	setRoute(t, window, &wire.OrgRoute{ID: "bedrock", Name: "Acme Bedrock", Kind: wire.OrgRouteKindBedrock, Runtimes: []string{"claude"},
 		Settings: &wire.OrgRouteSettings{Region: optional("us-east-1")}},
 		map[string]string{"awsAccessKeyId": "AKIAEXAMPLE", "awsSecretAccessKey": awsSecret}, nil, 0)
 	p.waitFor(func() bool { return told.sealed(box.member.Host, "bedrock") != nil }, "the machine told the route")
@@ -670,7 +671,7 @@ func TestCheckARouteOnAMachine(t *testing.T) {
 	}
 	_, window := p.client("Alex's Mac")
 	alex := &person{id: p.s.localOwner(), window: window}
-	setRoute(t, window, wire.OrgRoute{Name: "Acme", Kind: wire.OrgRouteKindKey, Vendor: vendor(wire.OrgRouteVendorAnthropic),
+	setRoute(t, window, &wire.OrgRoute{Name: "Acme", Kind: wire.OrgRouteKindKey, Vendor: vendor(wire.OrgRouteVendorAnthropic),
 		Runtimes: []string{"claude"}}, map[string]string{"apiKey": "sk-ant-checked"}, nil, 0)
 	var check wire.OrgRouteCheck
 	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/check", wire.OrgRouteRequest{ID: "acme"}), &check))
@@ -682,7 +683,7 @@ func TestCheckARouteOnAMachine(t *testing.T) {
 		wire.OrgRoutesApplied{Routes: []wire.OrgRouteVersion{{ID: "acme", Version: 1}}}); err != nil {
 		t.Fatal(err)
 	}
-	p.waitFor(func() bool { h := p.s.records.Host(box.member.Host); return h != nil && len(appliedOrgRoutes(*h)) == 1 }, "the route noted")
+	p.waitFor(func() bool { h := p.s.records.Host(box.member.Host); return h != nil && len(appliedOrgRoutes(h)) == 1 }, "the route noted")
 	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/check", wire.OrgRouteRequest{ID: "acme"}), &check))
 	if !check.Ok || !strings.Contains(check.Words, "The provider took the key, checked on box MACHINE-2.") {
 		t.Fatalf("%+v", check)
@@ -707,16 +708,16 @@ func TestThePolicyReachAndAntigravityTerms(t *testing.T) {
 			t.Errorf("%+v: %s", bad, e)
 		}
 	}
-	kept := setPolicy(t, window, wire.OrgPolicy{Runtimes: map[string]wire.PolicyRuntimeRule{"codex": {}}}, nil)
+	kept := setPolicy(t, window, &wire.OrgPolicy{Runtimes: map[string]wire.PolicyRuntimeRule{"codex": {}}}, nil)
 	if !slices.Equal(kept.Policy.Requires, []string{CapHostPolicy}) {
 		t.Fatalf("%+v", kept.Policy.Requires)
 	}
 	orgOnly := []wire.PolicyReach{wire.PolicyReachOrgKey, wire.PolicyReachGateway}
-	kept = setPolicy(t, window, wire.OrgPolicy{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {Reach: orgOnly}}}, kept.Rev)
+	kept = setPolicy(t, window, &wire.OrgPolicy{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {Reach: orgOnly}}}, kept.Rev)
 	if !slices.Equal(kept.Policy.Requires, []string{CapHostPolicy, CapHostOrgRoutes}) || !slices.Equal(kept.Policy.Runtimes["claude"].Reach, orgOnly) {
 		t.Fatalf("%+v", kept.Policy)
 	}
-	kept = setPolicy(t, window, wire.OrgPolicy{Notices: &wire.PolicyNotices{AntigravityTerms: optional("accepted")}}, kept.Rev)
+	kept = setPolicy(t, window, &wire.OrgPolicy{Notices: &wire.PolicyNotices{AntigravityTerms: optional("accepted")}}, kept.Rev)
 	if !slices.Equal(kept.Policy.Requires, []string{CapHostPolicy, CapHostOrgRoutes}) || deref(kept.Policy.Notices.AntigravityTerms) != "accepted" {
 		t.Fatalf("%+v", kept.Policy)
 	}

@@ -68,7 +68,8 @@ func (d *Daemon) conflictRiskTool(caller wire.UUID, args map[string]json.RawMess
 	} else {
 		branch = strings.TrimPrefix(o.Head, "origin/")
 	}
-	for _, it := range list.Items {
+	for i := range list.Items {
+		it := &list.Items[i]
 		if p, ok := conflictRiskPR(repo.forge, it); ok {
 			if it.HeadRef != nil && *it.HeadRef == branch && branch != "" && branch != "HEAD" {
 				o.Self = p.Number
@@ -88,7 +89,7 @@ func (d *Daemon) conflictRiskTool(caller wire.UUID, args map[string]json.RawMess
 // conflictRiskPR is an open request as the core reads it, with what the forge fetches its
 // head by: GitHub and Forgejo's refs/pull/N/head, GitLab's refs/merge-requests/N/head, and
 // the branch for the rest.
-func conflictRiskPR(forge string, it wire.ForgeItem) (conflictrisk.PR, bool) {
+func conflictRiskPR(forge string, it *wire.ForgeItem) (conflictrisk.PR, bool) {
 	m := requestNumber.FindStringSubmatch(it.Node.Ref)
 	if m == nil {
 		return conflictrisk.PR{}, false

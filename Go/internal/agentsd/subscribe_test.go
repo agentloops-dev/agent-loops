@@ -134,17 +134,17 @@ func TestATriggerByTypeProviderAndTopic(t *testing.T) {
 	provider, topic := "github", "alexec/agents"
 	e := wire.Event{Name: "pr.merged", Provider: &provider, Topic: &topic, Subject: &subject,
 		Details: map[string]string{"bus_producer": "agents:machine:#b"}}
-	if !triggerMatches(ts[0], e) {
+	if !triggerMatches(ts[0], &e) {
 		t.Fatal("the bus's event did not fire the trigger")
 	}
 	m, _ = yamlnode.MappingFrom([]string{"on:", "  - type: pr.merged", "    provider: github", "    pr: 4702"})
 	narrowed, _ := parseTriggers(m["on"])
-	if triggerMatches(narrowed[0], e) {
+	if triggerMatches(narrowed[0], &e) {
 		t.Fatal("a trigger with where of its own fired on the bus")
 	}
 	m, _ = yamlnode.MappingFrom([]string{"on:", "  - pr.merged"})
 	bare, _ := parseTriggers(m["on"])
-	if triggerMatches(bare[0], e) {
+	if triggerMatches(bare[0], &e) {
 		t.Fatal("a bare trigger fired on the bus")
 	}
 }

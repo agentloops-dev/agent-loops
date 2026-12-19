@@ -12,13 +12,13 @@ import (
 // of GiveUp. Nothing is done for a workspace that is not listed stopped, that person may not
 // link, or a codespace whose provider a machine carries: `gh codespace ssh` on that machine
 // starts it (#3497). The step is said to clients as control/installProgress "start".
-func (p *Providers) StartToJoin(request wire.MachineInstall, person string) error {
+func (p *Providers) StartToJoin(request *wire.MachineInstall, person string) error {
 	if request.Provider == nil || request.Workspace == nil {
 		return nil
 	}
 	link := WorkspaceLink{Provider: string(*request.Provider), Workspace: *request.Workspace}
-	w := p.workspace(link)
-	if w == nil || w.State != "stopped" || p.carriedCodespace(link, request.Destination) != nil ||
+	w := p.workspace(&link)
+	if w == nil || w.State != "stopped" || p.carriedCodespace(&link, request.Destination) != nil ||
 		!p.mayLink(person, link.Provider, link.Workspace) {
 		return nil
 	}
@@ -34,7 +34,7 @@ func (p *Providers) StartToJoin(request wire.MachineInstall, person string) erro
 	every := 5 * p.timing.LookEvery
 	for waited := time.Duration(0); ; waited += every {
 		p.Refresh(link.Provider)
-		if now := p.workspace(link); now == nil || now.State == "running" {
+		if now := p.workspace(&link); now == nil || now.State == "running" {
 			return nil
 		}
 		if waited >= patience {

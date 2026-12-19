@@ -303,7 +303,7 @@ type identity struct {
 }
 
 // person is an identity as who did something: its sign-in name, else its display name.
-func (i identity) person() *Person {
+func (i *identity) person() *Person {
 	if i.ID == "" && i.DisplayName == "" && i.UniqueName == "" {
 		return nil
 	}
@@ -383,7 +383,7 @@ func rawWho(raw json.RawMessage) identity {
 
 // at is when an update was made: its ChangedDate's new value. Its revisedDate is when the
 // next one replaced it, not this one's time.
-func (u updateJSON) at() string { return rawText(u.Fields[fieldChanged].NewValue) }
+func (u *updateJSON) at() string { return rawText(u.Fields[fieldChanged].NewValue) }
 
 type commentJSON struct {
 	ID          int      `json:"id"`
@@ -539,11 +539,11 @@ func statesOf(states map[string]map[string]string, category string) []string {
 }
 
 func (f *RealBoards) workItem(project string, w workItemJSON, states map[string]map[string]string) WorkItem {
-	assignee := w.who(fieldAssigned)
+	assignee, creator := w.who(fieldAssigned), w.who(fieldCreatedBy)
 	kind, state := w.text(fieldType), w.text(fieldState)
 	return WorkItem{ID: w.ID, Title: w.text(fieldTitle), Type: kind, State: state, Closed: closedIn(states, kind, state),
 		Area: w.text(fieldArea), Tags: tags(w.text(fieldTags)), Assignee: assignee.person().name(), AssigneeID: assignee.ID,
-		URL: f.webURL(project, w.ID), CreatedAt: w.text(fieldCreated), Creator: w.who(fieldCreatedBy).person(),
+		URL: f.webURL(project, w.ID), CreatedAt: w.text(fieldCreated), Creator: creator.person(),
 		Category: states[kind][state], UpdatedAt: w.text(fieldChanged)}
 }
 
@@ -602,9 +602,9 @@ func (f *RealBoards) comments(ctx context.Context, project string, id, top int, 
 		return nil, err
 	}
 	out := list.Comments[:0]
-	for _, c := range list.Comments {
-		if !c.IsDeleted {
-			out = append(out, c)
+	for i := range list.Comments {
+		if !list.Comments[i].IsDeleted {
+			out = append(out, list.Comments[i])
 		}
 	}
 	return out, nil
@@ -641,7 +641,8 @@ func (f *RealBoards) Activity(ctx context.Context, kind Kind, since string) ([]A
 	}
 	var out []Activity
 	for _, w := range list {
-		found, more, err := f.activityOf(ctx, kind, project, f.workItem(project, w, states), since, me, states)
+		item := f.workItem(project, w, states)
+		found, more, err := f.activityOf(ctx, kind, project, &item, since, me, states)
 		if err != nil {
 			return nil, false, err
 		}
@@ -656,31 +657,32 @@ func (f *RealBoards) Activity(ctx context.Context, kind Kind, since string) ([]A
 
 // activityOf is what happened to one work item at or after since, of one kind, and whether
 // its updates went past what one read gives.
-func (f *RealBoards) activityOf(ctx context.Context, kind Kind, project string, item WorkItem, since, me string,
+func (f *RealBoards) activityOf(ctx context.Context, kind Kind, project string, item *WorkItem, since, me string,
 	states map[string]map[string]string) ([]Activity, bool, error) {
 	switch kind {
 	case Opened:
-		return []Activity{{ID: itoa(item.ID), At: item.CreatedAt, WorkItem: item, Kind: Opened, By: item.Creator}}, false, nil
+		return []Activity{{ID: itoa(item.ID), At: item.CreatedAt, WorkItem: *item, Kind: Opened, By: item.Creator}}, false, nil
 	case Commented:
 		out, err := f.commentActivity(ctx, project, item, since)
 		return out, false, err
-	default:
-		return f.updateActivity(ctx, kind, project, item, since, me, states)
+	case Labelled, Closed, Assigned:
 	}
+	return f.updateActivity(ctx, kind, project, item, since, me, states)
 }
 
 // commentActivity is the comments on one work item at or after since.
-func (f *RealBoards) commentActivity(ctx context.Context, project string, item WorkItem, since string) ([]Activity, error) {
+func (f *RealBoards) commentActivity(ctx context.Context, project string, item *WorkItem, since string) ([]Activity, error) {
 	comments, err := f.comments(ctx, project, item.ID, perPage, true)
 	if err != nil {
 		return nil, err
 	}
 	var out []Activity
-	for _, c := range comments {
+	for i := range comments {
+		c := &comments[i]
 		if mcpevents.Normalized(c.CreatedDate) < since {
 			break // newest first: the rest are older
 		}
-		out = append(out, Activity{ID: itoa(item.ID) + "/" + itoa(c.ID), At: c.CreatedDate, WorkItem: item, Kind: Commented,
+		out = append(out, Activity{ID: itoa(item.ID) + "/" + itoa(c.ID), At: c.CreatedDate, WorkItem: *item, Kind: Commented,
 			By: c.CreatedBy.person(), CommentURL: item.URL, CommentBody: clip(c.Text, commentChars)})
 	}
 	return out, nil
@@ -688,14 +690,15 @@ func (f *RealBoards) commentActivity(ctx context.Context, project string, item W
 
 // updateActivity is what the updates to one work item at or after since did of kind, and
 // whether there were more updates than one read gives.
-func (f *RealBoards) updateActivity(ctx context.Context, kind Kind, project string, item WorkItem, since, me string,
+func (f *RealBoards) updateActivity(ctx context.Context, kind Kind, project string, item *WorkItem, since, me string,
 	states map[string]map[string]string) ([]Activity, bool, error) {
 	updates, more, err := f.updates(ctx, project, item.ID)
 	if err != nil {
 		return nil, false, err
 	}
 	var out []Activity
-	for _, u := range updates {
+	for i := range updates {
+		u := &updates[i]
 		if at := u.at(); mcpevents.Normalized(at) >= since {
 			out = append(out, fromUpdate(kind, item, u, at, me, states)...)
 		}
@@ -705,7 +708,7 @@ func (f *RealBoards) updateActivity(ctx context.Context, kind Kind, project stri
 
 // fromUpdate is what one update did of kind: the tags it added, a move to a closed state, or
 // an assignment to me.
-func fromUpdate(kind Kind, item WorkItem, u updateJSON, at, me string, states map[string]map[string]string) []Activity {
+func fromUpdate(kind Kind, item *WorkItem, u *updateJSON, at, me string, states map[string]map[string]string) []Activity {
 	id := itoa(item.ID) + "/" + itoa(u.ID)
 	by := u.RevisedBy.person()
 	switch kind {
@@ -718,7 +721,7 @@ func fromUpdate(kind Kind, item WorkItem, u updateJSON, at, me string, states ma
 		var out []Activity
 		for _, t := range tags(rawText(change.NewValue)) {
 			if !containsFold(old, t) {
-				out = append(out, Activity{ID: id + "/" + strings.ToLower(t), At: at, WorkItem: item, Kind: Labelled, By: by, Label: t})
+				out = append(out, Activity{ID: id + "/" + strings.ToLower(t), At: at, WorkItem: *item, Kind: Labelled, By: by, Label: t})
 			}
 		}
 		return out
@@ -729,13 +732,14 @@ func fromUpdate(kind Kind, item WorkItem, u updateJSON, at, me string, states ma
 		}
 		state := rawText(change.NewValue)
 		if closedIn(states, item.Type, state) && !closedIn(states, item.Type, rawText(change.OldValue)) {
-			return []Activity{{ID: id, At: at, WorkItem: item, Kind: Closed, By: by, State: state}}
+			return []Activity{{ID: id, At: at, WorkItem: *item, Kind: Closed, By: by, State: state}}
 		}
 	case Assigned:
 		change, ok := u.Fields[fieldAssigned]
 		if ok && me != "" && rawWho(change.NewValue).ID == me && rawWho(change.OldValue).ID != me {
-			return []Activity{{ID: id, At: at, WorkItem: item, Kind: Assigned, By: by}}
+			return []Activity{{ID: id, At: at, WorkItem: *item, Kind: Assigned, By: by}}
 		}
+	case Opened, Commented:
 	}
 	return nil
 }
@@ -751,7 +755,7 @@ type Filter struct {
 }
 
 // List is the project's work items that filter names, changed last first, at most maxListed.
-func (f *RealBoards) List(ctx context.Context, filter Filter) ([]WorkItem, bool, error) {
+func (f *RealBoards) List(ctx context.Context, filter *Filter) ([]WorkItem, bool, error) {
 	project, err := f.Project(ctx)
 	if err != nil {
 		return nil, false, err
@@ -842,7 +846,8 @@ func (f *RealBoards) Get(ctx context.Context, id int, comments int) (WorkItem, s
 		}
 	}
 	out := make([]Comment, len(read))
-	for i, c := range read {
+	for i := range read {
+		c := &read[i]
 		p := c.CreatedBy.person()
 		out[i] = Comment{ID: c.ID, Author: p.name(), At: c.CreatedDate, Body: c.Text, AuthorIsBot: p != nil && p.Bot}
 	}

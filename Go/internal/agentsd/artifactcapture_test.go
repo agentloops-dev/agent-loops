@@ -87,7 +87,7 @@ func TestDocumentCheckoutKeepsAnEditMadeDuringSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := wire.ArtifactDocumentState{Layer: &wire.ArtifactLayer{Data: []byte("remote")}, Content: string(blobstore.Of([]byte("remote")))}
-	if err := installDocument(root, name, before, string(blobstore.Of([]byte("one"))), state); err == nil {
+	if err := installDocument(root, name, before, string(blobstore.Of([]byte("one"))), &state); err == nil {
 		t.Fatal("checkout replaced an edit")
 	}
 	data, err := root.ReadFile(name)
@@ -122,20 +122,20 @@ func TestTrackedRestoreRequiresACleanCheckoutOnTheSelectedBranch(t *testing.T) {
 	runGit("add", name)
 	runGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "Add plan")
 	doc := documentCheckout{root: dir, ask: wire.ArtifactDocumentAsk{Path: name, Branch: new("main")}}
-	if !cleanTrackedCheckout(doc) {
+	if !cleanTrackedCheckout(&doc) {
 		t.Fatal("restore would skip a clean checkout")
 	}
 	write("uncommitted edits")
-	if cleanTrackedCheckout(doc) {
+	if cleanTrackedCheckout(&doc) {
 		t.Fatal("restore would replace uncommitted edits")
 	}
 	runGit("add", name)
-	if cleanTrackedCheckout(doc) {
+	if cleanTrackedCheckout(&doc) {
 		t.Fatal("restore would replace staged edits")
 	}
 	runGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "Save changes")
 	runGit("switch", "-c", "draft")
-	if cleanTrackedCheckout(doc) {
+	if cleanTrackedCheckout(&doc) {
 		t.Fatal("restore would write to another branch")
 	}
 }

@@ -328,7 +328,7 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 		relayError(w, http.StatusUnauthorized, "authentication_error", "Your organisation removed this way to the model.")
 		return
 	}
-	if !relayAllows(route, req.Method, rest) {
+	if !relayAllows(&route, req.Method, rest) {
 		relayError(w, http.StatusNotFound, "not_found_error", "The model relay sends on only requests for a model's answers.")
 		return
 	}
@@ -351,12 +351,12 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 		relayError(w, http.StatusForbidden, "permission_error", policyWords(err))
 		return
 	}
-	target, err := upstreamURL(route, rest, req.URL.Query())
+	target, err := upstreamURL(&route, rest, req.URL.Query())
 	if err != nil {
 		relayError(w, http.StatusBadGateway, "api_error", err.Error())
 		return
 	}
-	body, target.Path = rewriteModels(route, body, target.Path)
+	body, target.Path = rewriteModels(&route, body, target.Path)
 	body = askForUsage(target.Path, body)
 	out, err := http.NewRequestWithContext(req.Context(), req.Method, target.String(), bytes.NewReader(body))
 	if err != nil {
@@ -474,7 +474,7 @@ var (
 
 // relayAllows is whether a request is one the relay sends on: a model's path, with no
 // "." or ".." in it, and on Vertex in the route's own Google Cloud project.
-func relayAllows(r wire.DeliveredRoute, method, p string) bool {
+func relayAllows(r *wire.DeliveredRoute, method, p string) bool {
 	if path.Clean(p) != p {
 		return false
 	}
@@ -611,6 +611,8 @@ func kindName(k wire.OrgRouteKind) string {
 		return "Vertex AI"
 	case wire.OrgRouteKindAzure:
 		return "Azure"
+	case wire.OrgRouteKindKey, wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	return "model"
 }
@@ -661,7 +663,7 @@ var vertexPublishers = regexp.MustCompile(`^/(v1|v1beta1)/publishers/`)
 
 // upstreamURL is where a request goes: the route's address, or its provider's for the
 // route's settings, then the path after the route.
-func upstreamURL(r wire.DeliveredRoute, path string, query url.Values) (*url.URL, error) {
+func upstreamURL(r *wire.DeliveredRoute, path string, query url.Values) (*url.URL, error) {
 	st := wire.OrgRouteSettings{}
 	if r.Settings != nil {
 		st = *r.Settings
@@ -680,6 +682,8 @@ func upstreamURL(r wire.DeliveredRoute, path string, query url.Values) (*url.URL
 		base, path = upstreamVertex(st, base, path)
 	case wire.OrgRouteKindAzure:
 		base, query = upstreamAzure(r, st, base, query)
+	case wire.OrgRouteKindBaseURL:
+		// Nothing to do for these.
 	}
 	if base == "" {
 		return nil, errors.New("The organisation's route says no address for this request.")
@@ -728,7 +732,7 @@ func upstreamVertex(st wire.OrgRouteSettings, base, path string) (string, string
 
 // upstreamAzure gives Azure's address for the route's resource when the route has no
 // address, and adds the route's API version to the query when the query has none.
-func upstreamAzure(r wire.DeliveredRoute, st wire.OrgRouteSettings, base string, query url.Values) (string, url.Values) {
+func upstreamAzure(r *wire.DeliveredRoute, st wire.OrgRouteSettings, base string, query url.Values) (string, url.Values) {
 	if base == "" && deref(st.Resource) != "" {
 		base = "https://" + deref(st.Resource) + ".openai.azure.com/openai"
 		if r.Vendor != nil && *r.Vendor == wire.OrgRouteVendorAnthropic {
@@ -758,7 +762,7 @@ var (
 
 // rewriteModels puts the gateway's model ids for the runtime's (the route's model map):
 // in a Bedrock or Vertex path, and in the body's "model".
-func rewriteModels(r wire.DeliveredRoute, body []byte, path string) ([]byte, string) {
+func rewriteModels(r *wire.DeliveredRoute, body []byte, path string) ([]byte, string) {
 	if len(r.Models) == 0 {
 		return body, path
 	}
@@ -951,7 +955,7 @@ func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r wi
 }
 
 func setVendorKey(req *http.Request, vendor wire.OrgRouteVendor, key string) {
-	switch vendor {
+	switch vendor { //nolint:exhaustive // the default takes the other values
 	case wire.OrgRouteVendorAnthropic:
 		req.Header.Set("X-Api-Key", key)
 	default:

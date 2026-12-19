@@ -54,7 +54,7 @@ type busPending struct {
 }
 
 // busEventOf is an event's envelope as the bus takes it; false for one with none.
-func busEventOf(e wire.Event) (wire.BusEvent, bool) {
+func busEventOf(e *wire.Event) (wire.BusEvent, bool) {
 	if e.ID == nil || e.Type == nil || e.Specversion == nil || e.Provider == nil {
 		return wire.BusEvent{}, false
 	}
@@ -73,7 +73,7 @@ func (d *Daemon) publishSoon(e wire.Event) {
 	if d.askControl.Load() == nil || !d.controlHas(wire.CapEventsBus1) {
 		return
 	}
-	b, ok := busEventOf(e)
+	b, ok := busEventOf(&e)
 	if !ok {
 		return
 	}

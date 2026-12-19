@@ -22,7 +22,8 @@ func approveAll(t *testing.T, c *conn, folder wire.URL) {
 	t.Helper()
 	var list []wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 90, "workflows/list", map[string]any{"folder": folder}), &list)
-	for i, s := range list {
+	for i := range list {
+		s := &list[i]
 		if s.AwaitingApproval != nil {
 			c.call(t, 91+i, "workflows/approve", map[string]any{"folder": folder, "workflowID": s.Workflow.WorkflowID, "digest": s.AwaitingApproval.Digest})
 		}

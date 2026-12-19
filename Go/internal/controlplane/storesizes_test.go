@@ -150,8 +150,9 @@ func everyStoreSize(t *testing.T, s *controllink.Session) map[string]wire.StoreS
 		if err := json.Unmarshal(call(t, s, "", "reports/storeSizes", q), &page); err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range page.Stores {
-			out[s.ID] = s
+		for i := range page.Stores {
+			s := &page.Stores[i]
+			out[s.ID] = *s
 		}
 		if q.Cursor = page.Cursor; q.Cursor == nil {
 			return out

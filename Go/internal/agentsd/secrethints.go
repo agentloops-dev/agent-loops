@@ -103,7 +103,7 @@ func (d *Daemon) secretsHeld() []wire.MachineSecretHeld {
 	mark := d.userMarkLocked()
 	d.userScopeMu.Unlock()
 	hints := readSecretHints(d.personalHome())
-	held := []wire.MachineSecretHeld{}
+	held := make([]wire.MachineSecretHeld, 0, len(mark.Secrets))
 	for _, n := range mark.Secrets {
 		h := wire.MachineSecretHeld{Name: wire.UserSecretName(n)}
 		version, hasVersion := mark.Versions[n]

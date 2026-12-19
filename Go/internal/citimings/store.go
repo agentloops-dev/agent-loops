@@ -98,17 +98,17 @@ type Run struct {
 }
 
 // MadeAt is when the run was made.
-func (r Run) MadeAt() time.Time { return time.Unix(r.Made, 0).UTC() }
+func (r *Run) MadeAt() time.Time { return time.Unix(r.Made, 0).UTC() }
 
 // key is the run's line in its day file: one per ci-run ref and attempt.
-func (r Run) key() string { return fmt.Sprintf("%s\t%d", r.Ref, r.Attempt) }
+func (r *Run) key() string { return fmt.Sprintf("%s\t%d", r.Ref, r.Attempt) }
 
 // pullRequest is a run that is neither on the default branch nor on a tag: the first to go.
-func (r Run) pullRequest() bool { return !r.Default && !r.Tag }
+func (r *Run) pullRequest() bool { return !r.Default && !r.Tag }
 
-func (r Run) hasSteps() bool {
-	for _, j := range r.Jobs {
-		if len(j.Steps) > 0 {
+func (r *Run) hasSteps() bool {
+	for i := range r.Jobs {
+		if len(r.Jobs[i].Steps) > 0 {
 			return true
 		}
 	}
@@ -167,11 +167,13 @@ func (s *Store) Put(r Repo, runs ...Run) error {
 		return err
 	}
 	byDay := map[string][]Run{}
-	for _, run := range runs {
+	for i := range runs {
+		run := &runs[i]
 		if run.Ref == "" || run.Attempt < 1 {
 			return fmt.Errorf("a run with no ref or attempt: %d", run.ID)
 		}
-		byDay[dayOf(run.MadeAt())] = append(byDay[dayOf(run.MadeAt())], run)
+		day := dayOf(run.MadeAt())
+		byDay[day] = append(byDay[day], *run)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,15 +184,16 @@ func (s *Store) Put(r Repo, runs ...Run) error {
 			return err
 		}
 		at := map[string]int{}
-		for i, k := range kept {
-			at[k.key()] = i
+		for i := range kept {
+			at[kept[i].key()] = i
 		}
-		for _, run := range put {
+		for j := range put {
+			run := &put[j]
 			if i, ok := at[run.key()]; ok {
-				kept[i] = run
+				kept[i] = *run
 			} else {
 				at[run.key()] = len(kept)
-				kept = append(kept, run)
+				kept = append(kept, *run)
 			}
 		}
 		if err := writeDay(path, kept); err != nil {
@@ -246,9 +249,9 @@ func (s *Store) Runs(r Repo, from, to time.Time) ([]Run, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, run := range runs {
-			if t := run.MadeAt(); !t.Before(from) && t.Before(to) {
-				out = append(out, run)
+		for j := range runs {
+			if t := runs[j].MadeAt(); !t.Before(from) && t.Before(to) {
+				out = append(out, runs[j])
 			}
 		}
 	}
@@ -274,9 +277,9 @@ func (s *Store) Find(r Repo, ref string) ([]Run, error) {
 			return nil, err
 		}
 		var found []Run
-		for _, run := range runs {
-			if run.Ref == ref {
-				found = append(found, run)
+		for j := range runs {
+			if runs[j].Ref == ref {
+				found = append(found, runs[j])
 			}
 		}
 		if len(found) > 0 {
@@ -423,12 +426,12 @@ func dropOldestRuns(d Days, kept []heldDay, changed []string, over int) ([]strin
 func dropOldest(runs []Run, onlyPRs bool, over int) ([]Run, int) {
 	sortRuns(runs)
 	var left []Run
-	for _, run := range runs {
-		if over > 0 && (!onlyPRs || run.pullRequest()) {
+	for i := range runs {
+		if over > 0 && (!onlyPRs || runs[i].pullRequest()) {
 			over--
 			continue
 		}
-		left = append(left, run)
+		left = append(left, runs[i])
 	}
 	return left, over
 }
@@ -446,8 +449,8 @@ func keepDayRuns(d Days, h *heldDay, left []Run) error {
 // pullRequestRuns is how many of runs are pull request runs.
 func pullRequestRuns(runs []Run) int {
 	n := 0
-	for _, run := range runs {
-		if run.pullRequest() {
+	for i := range runs {
+		if runs[i].pullRequest() {
 			n++
 		}
 	}
@@ -474,19 +477,20 @@ func stripSteps(day, stepsFrom string, runs []Run) ([]Run, bool) {
 	}
 	for i := range runs {
 		if runs[i].pullRequest() {
-			runs[i] = withoutSteps(runs[i])
+			runs[i] = withoutSteps(&runs[i])
 		}
 	}
 	return runs, true
 }
 
 // withoutSteps is run without its jobs' steps; the caller's jobs are left as they are.
-func withoutSteps(run Run) Run {
-	run.Jobs = slices.Clone(run.Jobs)
-	for j := range run.Jobs {
-		run.Jobs[j].Steps = nil
+func withoutSteps(run *Run) Run {
+	out := *run
+	out.Jobs = slices.Clone(run.Jobs)
+	for j := range out.Jobs {
+		out.Jobs[j].Steps = nil
 	}
-	return run
+	return out
 }
 
 // DayOK says day is a UTC day as the store names its files, YYYY-MM-DD.
@@ -598,11 +602,12 @@ func readDay(path string) ([]Run, error) {
 // lineOf is run's line, at most mostLine: without its steps when they do not fit, else without
 // its jobs, so the run keeps its times and is not read from the forge again. It is nil when the
 // run does not fit even so.
-func lineOf(run Run) ([]byte, error) {
-	bare := run
+func lineOf(run *Run) ([]byte, error) {
+	bare := *run
 	bare.Jobs = []Job{}
-	for _, r := range []Run{run, withoutSteps(run), bare} {
-		line, err := json.Marshal(r)
+	tries := []Run{*run, withoutSteps(run), bare}
+	for i := range tries {
+		line, err := json.Marshal(&tries[i])
 		if err != nil {
 			return nil, err
 		}
@@ -616,13 +621,13 @@ func lineOf(run Run) ([]byte, error) {
 func writeDay(path string, runs []Run) error {
 	sortRuns(runs)
 	var b bytes.Buffer
-	for _, run := range runs {
-		line, err := lineOf(run)
+	for i := range runs {
+		line, err := lineOf(&runs[i])
 		if err != nil {
 			return err
 		}
 		if line == nil {
-			log.Printf("build timings: run %d is over %d bytes and is left out", run.ID, mostLine)
+			log.Printf("build timings: run %d is over %d bytes and is left out", runs[i].ID, mostLine)
 		}
 		b.Write(line)
 	}

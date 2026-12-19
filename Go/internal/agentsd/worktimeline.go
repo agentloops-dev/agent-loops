@@ -29,7 +29,7 @@ var timelineWaitLabels = []string{"alex-todo", "needs-account"}
 const timelineGitHubOnly = " reads only GitHub's epics for now"
 
 // waitsForPerson is true for an open issue with one of timelineWaitLabels, else nil.
-func waitsForPerson(i wire.ForgeItem) *bool {
+func waitsForPerson(i *wire.ForgeItem) *bool {
 	if i.State == "open" && slices.ContainsFunc(i.Labels, func(l wire.ForgeLabel) bool {
 		return slices.Contains(timelineWaitLabels, strings.ToLower(l.Name))
 	}) {
@@ -99,7 +99,7 @@ func (d *Daemon) workTimeline(ctx context.Context, r wire.WorkTimelineRequest) (
 		out.Errors = append(out.Errors, githubmcp.NotConnected)
 		return out, nil
 	}
-	gh, conn := d.forgeGitHubAs(c.Access), timelineConn(c)
+	gh, conn := d.forgeGitHubAs(c.Access), timelineConn(&c)
 	d.keptEpics.use(conn)
 	d.timelineForgetGone()
 	var epics []timelineEpic
@@ -171,7 +171,7 @@ func timelinePlaces(method string, places *int64) (int, error) {
 func timelineAnswer(epics []timelineEpic, from, to wire.Date, forecast func(*timelineEpic)) []wire.WorkTimelineEpic {
 	out := []wire.WorkTimelineEpic{}
 	var held []wire.WorkTimelineEpic
-	for _, e := range epics {
+	for _, e := range epics { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		switch {
 		case e.held:
 			if len(e.wire.Children) == 0 || e.overlaps(from, to) {
@@ -183,7 +183,7 @@ func timelineAnswer(epics []timelineEpic, from, to wire.Date, forecast func(*tim
 		}
 	}
 	slices.SortStableFunc(out, func(a, b wire.WorkTimelineEpic) int {
-		return cmp.Or(cmp.Compare(firstStart(a), firstStart(b)), cmp.Compare(a.Item.Node.Ref, b.Item.Node.Ref))
+		return cmp.Or(cmp.Compare(firstStart(&a), firstStart(&b)), cmp.Compare(a.Item.Node.Ref, b.Item.Node.Ref))
 	})
 	slices.SortFunc(held, func(a, b wire.WorkTimelineEpic) int { return nextCompare(a.Item, b.Item) })
 	return append(out, held...)
@@ -317,14 +317,14 @@ func (d *Daemon) timelineEpicOf(e *githubmcp.TimelineEpic, folder string) timeli
 	out := timelineEpic{wire: wire.WorkTimelineEpic{Item: forgeItemOf(&e.Item, folder), StateReason: optional(e.StateReason),
 		CreatedAt: forgeDate(e.CreatedAt), ClosedAt: forgeDateOptional(e.ClosedAt), Children: []wire.WorkTimelineChild{},
 		Segments: []wire.WorkTimelineSegment{}}, notPlanned: e.StateReason == "not_planned", blockedBy: e.BlockedBy, more: e.More}
-	out.held = out.wire.Item.State == "open" && onHold(out.wire.Item)
+	out.held = out.wire.Item.State == "open" && onHold(&out.wire.Item)
 	for index := range e.Children {
 		c := &e.Children[index]
 		child := wire.WorkTimelineChild{Item: forgeItemOf(&c.Item, d.repoFolder(forgeRepo{"github", strings.ToLower(c.Repo)})),
 			StateReason: optional(c.StateReason), CreatedAt: forgeDate(c.CreatedAt), ClosedAt: forgeDateOptional(c.ClosedAt)}
 		var source string
 		child.StartedAt, source = d.childStarted(child.Item.Node, child.ClosedAt, c.PROpenedAt)
-		child.WaitsForPerson = waitsForPerson(child.Item)
+		child.WaitsForPerson = waitsForPerson(&child.Item)
 		out.wire.Children = append(out.wire.Children, child)
 		out.startSources = append(out.startSources, source)
 	}
@@ -462,7 +462,8 @@ func timelineHistory(epics []timelineEpic) ([]lineage.Span, []time.Time) {
 		if e.held {
 			continue
 		}
-		for _, k := range e.wire.Children {
+		for i := range e.wire.Children {
+			k := &e.wire.Children[i]
 			if k.ClosedAt != nil {
 				closes = append(closes, k.ClosedAt.Time())
 			}
@@ -508,7 +509,7 @@ func (d *Daemon) timelineBacktestAt(project string) time.Time {
 }
 
 // firstStart is when an epic's first line starts, for the order; one with no start goes last.
-func firstStart(e wire.WorkTimelineEpic) wire.Date {
+func firstStart(e *wire.WorkTimelineEpic) wire.Date {
 	for _, s := range e.Segments {
 		if s.StartedAt != nil {
 			return *s.StartedAt

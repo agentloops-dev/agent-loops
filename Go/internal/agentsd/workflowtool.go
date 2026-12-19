@@ -34,7 +34,7 @@ func clock12(hour, minute int64) string {
 }
 
 // scheduleSummary is WorkflowSchedule.summary.
-func scheduleSummary(s wire.WorkflowSchedule) string {
+func scheduleSummary(s *wire.WorkflowSchedule) string {
 	has := map[int64]bool{}
 	for _, m := range s.Minutes {
 		has[m] = true
@@ -79,7 +79,7 @@ func scheduleSummary(s wire.WorkflowSchedule) string {
 }
 
 // patternSummary is EventPattern.summary.
-func patternSummary(p waitPattern) string {
+func patternSummary(p *waitPattern) string {
 	meaning := p.name
 	if subject, ok := strings.CutSuffix(p.name, ".*"); ok && isSubject(subject) {
 		meaning = "Anything about " + subject + "s"
@@ -115,10 +115,10 @@ func lowercasedFirst(t string) string {
 // triggerSummary is WorkflowTrigger.summary.
 func triggerSummary(t wire.WorkflowTrigger) string {
 	if t.Schedule != nil {
-		return scheduleSummary(t.Schedule.Value)
+		return scheduleSummary(&t.Schedule.Value)
 	}
 	if p, ok := triggerPattern(t); ok {
-		return "When " + lowercasedFirst(patternSummary(p))
+		return "When " + lowercasedFirst(patternSummary(&p))
 	}
 	if mt, ok := serverTrigger(t); ok {
 		return mt.summary()
@@ -154,7 +154,7 @@ func cooldownWords(seconds float64) string {
 	return strings.Join(parts, " ")
 }
 
-func settingsSummary(s wire.WorkflowSettings) string {
+func settingsSummary(s *wire.WorkflowSettings) string {
 	var clauses []string
 	if s.PermissionMode != nil {
 		clauses = append(clauses, "in "+*s.PermissionMode+" mode")
@@ -168,7 +168,7 @@ func settingsSummary(s wire.WorkflowSettings) string {
 	if s.Effort != nil {
 		clauses = append(clauses, "at "+*s.Effort+" effort")
 	}
-	var ids []string
+	ids := make([]string, 0, len(s.Options))
 	for id := range s.Options {
 		ids = append(ids, id)
 	}
@@ -203,7 +203,7 @@ func problemMessage(p wire.WorkflowProblem) string {
 }
 
 // workflowSummaryWords is Workflow.summary.
-func workflowSummaryWords(w wire.Workflow) string {
+func workflowSummaryWords(w *wire.Workflow) string {
 	if w.Problem != nil {
 		return problemMessage(*w.Problem)
 	}
@@ -233,7 +233,7 @@ func workflowSummaryWords(w wire.Workflow) string {
 	if h := hoursWords(w.Hours); h != "" {
 		base += ", " + h
 	}
-	if s := settingsSummary(w.Settings); w.Mode != wire.WorkflowModeTriggering && s != "" {
+	if s := settingsSummary(&w.Settings); w.Mode != wire.WorkflowModeTriggering && s != "" {
 		base += ", " + s
 	}
 	return base
@@ -245,7 +245,7 @@ func outcomeWords(o wire.WorkflowOutcome) string {
 		return "Ran"
 	}
 	r, n := o.Refused.Value, o.Refused.Repeats
-	m := refusalWords(r)
+	m := refusalWords(&r)
 	switch {
 	case (r.CoolingDown != nil || r.OutsideHours != nil) && n > 1:
 		return fmt.Sprintf("Waiting — %d triggers held into one run, as %s", n, m)
@@ -265,7 +265,7 @@ func outcomeWords(o wire.WorkflowOutcome) string {
 	return "Did not run — " + m
 }
 
-func neverHereWorkflow(w wire.Workflow) string {
+func neverHereWorkflow(w *wire.Workflow) string {
 	var names []string
 	for _, t := range w.Triggers {
 		if p, ok := triggerPattern(t); ok && neverRaisedHere(p.name) {
@@ -321,15 +321,16 @@ func (d *Daemon) workflowToolList(folder string) (string, error) {
 	if len(list) == 1 {
 		lines[0] = "1 workflow:"
 	}
-	for _, s := range list {
+	for i := range list {
+		s := &list[i]
 		lines = append(lines, workflowToolListLine(s))
 	}
 	return strings.Join(lines, "\n"), nil
 }
 
 // workflowToolListLine is one workflow's line in manage_workflows' list.
-func workflowToolListLine(s wire.WorkflowSummary) string {
-	line := "- " + s.Workflow.WorkflowID + ": " + workflowSummaryWords(s.Workflow)
+func workflowToolListLine(s *wire.WorkflowSummary) string {
+	line := "- " + s.Workflow.WorkflowID + ": " + workflowSummaryWords(&s.Workflow)
 	if s.IsArchived {
 		line += " [archived]"
 	}
@@ -346,7 +347,7 @@ func workflowToolListLine(s wire.WorkflowSummary) string {
 	if s.OverLimit != nil {
 		line += " [over the limit, so it will not run]"
 	}
-	if n := neverHereWorkflow(s.Workflow); n != "" {
+	if n := neverHereWorkflow(&s.Workflow); n != "" {
 		line += " [" + n + "]"
 	}
 	if s.LastOutcome != nil {
@@ -447,6 +448,8 @@ func (d *Daemon) workflowToolEnable(a *wire.Agent, folder, id, action string) (s
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was written by an agent, so it starts off until the person turns it on from its page. Ask them to if it should run."}
 		case wire.WorkflowOffReasonPerson:
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was turned off by the person, so only they can turn it back on, from the folder page. Ask them to if it should run again."}
+		case wire.WorkflowOffReasonAgent:
+			// Nothing to do for these.
 		}
 		if refusal != nil {
 			return d.enableForPerson(a.ID, folder, id, refusal)
@@ -508,7 +511,7 @@ func (d *Daemon) runWorkflowForAgent(a *wire.Agent, folder, id string) (string, 
 	case o.Ran != nil:
 		return "Ran " + id + ": it started agent " + string(o.Ran.AgentID) + ". Use wait_for_event on agent.ended with that id in agent to wait for it to finish, or read_session to see it.", nil
 	}
-	return "", &Error{Code: wire.FailureNotAllowed, Message: "Nothing was run: " + id + " did not run, as " + refusalWords(o.Refused.Value) + "."}
+	return "", &Error{Code: wire.FailureNotAllowed, Message: "Nothing was run: " + id + " did not run, as " + refusalWords(&o.Refused.Value) + "."}
 }
 
 // writeWorkflow is manage_workflows' write: the whole file, checked, and a new one off.
@@ -524,22 +527,22 @@ func (d *Daemon) writeWorkflow(folder, id, content string) (string, error) {
 	if p := parsed.Problem; p != nil && p.Unreadable != nil {
 		return "", &Error{Code: wire.FailureWorkflowUnreadable, Message: "That front matter could not be read: " + p.Unreadable.Value + ". Nothing was written."}
 	}
-	if err := workflowWriteTriggerProblem(parsed); err != nil {
+	if err := workflowWriteTriggerProblem(&parsed); err != nil {
 		return "", err
 	}
-	if words := alarmWriteWords(parsed, d.personZone(), time.Now()); words != "" {
+	if words := alarmWriteWords(&parsed, d.personZone(), time.Now()); words != "" {
 		return "", Invalid("%s", words)
 	}
 	d.workflowMu.Lock()
 	d.scanLocked()
 	existing := d.fileLocked(folder, id)
-	archived := existing != nil && isArchived(existing.wf)
+	archived := existing != nil && isArchived(&existing.wf)
 	text := content
 	var err error
 	// A one-time workflow is on as soon as the person approves it (Alex, 2026-11-12, #4966):
 	// it runs once, so a second step to turn it on would only make it miss its time.
-	alarm := onceOnly(parsed)
-	text, err = workflowWriteKeepState(text, parsed, existing, alarm, archived)
+	alarm := onceOnly(&parsed)
+	text, err = workflowWriteKeepState(text, &parsed, existing, alarm, archived)
 	if err != nil {
 		d.workflowMu.Unlock()
 		return "", &Error{Code: wire.FailureWorkflowUnreadable, Message: "Nothing was written: " + err.Error() + "."}
@@ -574,12 +577,12 @@ func (d *Daemon) writeWorkflow(folder, id, content string) (string, error) {
 	awaiting, _ := d.approvalOf(folder, id, f)
 	d.workflowMu.Unlock()
 	d.tellWorkflow(folder, id)
-	return workflowWriteReply(id, parsed, existing == nil, archived, alarm, awaiting != nil), nil
+	return workflowWriteReply(id, &parsed, existing == nil, archived, alarm, awaiting != nil), nil
 }
 
 // workflowWriteTriggerProblem is the error for the first trigger of parsed that is not a
 // schedule or an event name this host knows, or nil.
-func workflowWriteTriggerProblem(parsed wire.Workflow) error {
+func workflowWriteTriggerProblem(parsed *wire.Workflow) error {
 	for _, t := range parsed.Triggers {
 		if t.Schedule == nil && !triggerSupported(t) && !isServerEventName(triggerName(t)) {
 			name := triggerName(t)
@@ -596,9 +599,9 @@ func workflowWriteTriggerProblem(parsed wire.Workflow) error {
 // workflowWriteKeepState is text with `enabled:` and `archived:` set as the app keeps
 // them: a new workflow starts off unless it is an alarm, and a changed one keeps its
 // off and archived state.
-func workflowWriteKeepState(text string, parsed wire.Workflow, existing *workflowFile, alarm, archived bool) (string, error) {
+func workflowWriteKeepState(text string, parsed *wire.Workflow, existing *workflowFile, alarm, archived bool) (string, error) {
 	var err error
-	off := (existing == nil && !alarm) || (existing != nil && isOff(existing.wf))
+	off := (existing == nil && !alarm) || (existing != nil && isOff(&existing.wf))
 	if isOff(parsed) != off {
 		if off {
 			text, err = setFrontMatter("enabled", strPtr("false"), text)
@@ -618,7 +621,7 @@ func workflowWriteKeepState(text string, parsed wire.Workflow, existing *workflo
 
 // workflowWriteReply is what manage_workflows' write tells the agent after it wrote the
 // file.
-func workflowWriteReply(id string, parsed wire.Workflow, created, archived, alarm, awaiting bool) string {
+func workflowWriteReply(id string, parsed *wire.Workflow, created, archived, alarm, awaiting bool) string {
 	verb := "Changed"
 	if created {
 		verb = "Created"

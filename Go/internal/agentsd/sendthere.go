@@ -109,15 +109,16 @@ func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackReq
 func (d *Daemon) packRest(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest,
 	sent func(done, total int64)) (wire.FolderSummary, error) {
 	packed, err := d.sendPack(pack)
-	for _, f := range []*wire.SendFile{packed.Bundle, packed.Patch} {
-		if f != nil {
-			defer func(id wire.UUID) {
-				if file, err := d.outgoingFile(id); err == nil {
-					os.Remove(file)
-				}
-			}(f.ID)
+	defer func() {
+		for _, f := range []*wire.SendFile{packed.Patch, packed.Bundle} {
+			if f == nil {
+				continue
+			}
+			if file, err := d.outgoingFile(f.ID); err == nil {
+				os.Remove(file)
+			}
 		}
-	}
+	}()
 	if err != nil {
 		return wire.FolderSummary{}, err
 	}

@@ -14,7 +14,7 @@ import (
 
 func entriesOf(t *testing.T, lines ...string) []wire.TranscriptEntry {
 	t.Helper()
-	var out []wire.TranscriptEntry
+	out := make([]wire.TranscriptEntry, 0, len(lines))
 	for i, l := range lines {
 		var e wire.TranscriptEntry
 		if err := json.Unmarshal([]byte(`{"id":"00000000-0000-0000-0000-00000000000`+string(rune('a'+i))+`","at":0,"kind":`+l+`}`), &e); err != nil {

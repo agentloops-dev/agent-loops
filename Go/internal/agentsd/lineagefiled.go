@@ -50,7 +50,7 @@ var (
 )
 
 // filesIssue says a tool call files a forge issue, from its command or its tool's name.
-func filesIssue(call wire.ToolCall) bool {
+func filesIssue(call *wire.ToolCall) bool {
 	name := call.Title
 	if call.Name != nil {
 		name += " " + *call.Name
@@ -67,7 +67,7 @@ func filesIssue(call wire.ToolCall) bool {
 
 // issuesIn is the forge issues whose addresses what a tool call gave back names, each once:
 // on the Forgejo whose root is forgejoRoot too, the connected one's ("" for none).
-func issuesIn(call wire.ToolCall, forgejoRoot string) []wire.LineageNode {
+func issuesIn(call *wire.ToolCall, forgejoRoot string) []wire.LineageNode {
 	texts := []string{string(call.RawOutput)}
 	for _, c := range call.Content {
 		if c.Content != nil && c.Content.Text != nil {
@@ -102,7 +102,7 @@ func (d *Daemon) noteIssueFiled(l *live, call wire.ToolCall) {
 	}
 	id := *call.ToolCallID
 	// fjRepo may ask git, so not under l.mu.
-	starts := filesIssue(call)
+	starts := filesIssue(&call)
 	var fj forgeRepo
 	if starts {
 		fj = d.fjRepo(l.id, call)
@@ -128,9 +128,9 @@ func (d *Daemon) noteIssueFiled(l *live, call wire.ToolCall) {
 		return
 	}
 	_, root := d.forgejoRoot()
-	issues := issuesIn(call, root)
+	issues := issuesIn(&call, root)
 	if fj.path != "" {
-		issues = append(issues, fjIssuesIn(call, fj)...)
+		issues = append(issues, fjIssuesIn(&call, fj)...)
 	}
 	if len(issues) > 0 {
 		d.noteFiledIssues(l.id, issues)
@@ -157,7 +157,7 @@ func (d *Daemon) fjRepo(id wire.UUID, call wire.ToolCall) forgeRepo {
 }
 
 // fjIssuesIn is the issue that fj's `created issue #12` names, on repo.
-func fjIssuesIn(call wire.ToolCall, repo forgeRepo) []wire.LineageNode {
+func fjIssuesIn(call *wire.ToolCall, repo forgeRepo) []wire.LineageNode {
 	texts := []string{string(call.RawOutput)}
 	for _, c := range call.Content {
 		if c.Content != nil && c.Content.Text != nil {

@@ -33,7 +33,7 @@ func Resolve(layers []Layer) wire.EffectivePolicy {
 func enumRules(layers []Layer) []wire.EffectiveRule {
 	return []wire.EffectiveRule{
 		scalar(wire.PolicyRuleNamePermissionMode, layers,
-			func(r wire.PolicyRules) (wire.PermissionLevel, bool) {
+			func(r *wire.PolicyRules) (wire.PermissionLevel, bool) {
 				if r.PermissionMode == nil {
 					return "", false
 				}
@@ -42,7 +42,7 @@ func enumRules(layers []Layer) []wire.EffectiveRule {
 			func(v wire.PermissionLevel) float64 { return float64(PermissionModeOrder(v)) },
 			permissionModeWords),
 		scalar(wire.PolicyRuleNamePermissionRequests, layers,
-			func(r wire.PolicyRules) (wire.ClientPermissionMode, bool) {
+			func(r *wire.PolicyRules) (wire.ClientPermissionMode, bool) {
 				if r.PermissionRequests == nil {
 					return "", false
 				}
@@ -51,7 +51,7 @@ func enumRules(layers []Layer) []wire.EffectiveRule {
 			func(v wire.ClientPermissionMode) float64 { return float64(PermissionRequestsOrder(v)) },
 			permissionRequestsWords),
 		scalar(wire.PolicyRuleNameSandbox, layers,
-			func(r wire.PolicyRules) (wire.SandboxChoice, bool) {
+			func(r *wire.PolicyRules) (wire.SandboxChoice, bool) {
 				if r.Sandbox == nil {
 					return "", false
 				}
@@ -67,7 +67,7 @@ func enumRules(layers []Layer) []wire.EffectiveRule {
 func budgetRules(layers []Layer) []wire.EffectiveRule {
 	return []wire.EffectiveRule{
 		scalar(wire.PolicyRuleNameBudgetsPerAgent, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.Budgets == nil || r.Budgets.PerAgent == nil {
 					return 0, false
 				}
@@ -75,7 +75,7 @@ func budgetRules(layers []Layer) []wire.EffectiveRule {
 			},
 			NumberTighterIsLess, moneyWords("per agent")),
 		scalar(wire.PolicyRuleNameBudgetsDaily, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.Budgets == nil || r.Budgets.Daily == nil {
 					return 0, false
 				}
@@ -83,7 +83,7 @@ func budgetRules(layers []Layer) []wire.EffectiveRule {
 			},
 			NumberTighterIsLess, moneyWords("a day")),
 		scalar(wire.PolicyRuleNameBudgetsPerAgentTokens, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.Budgets == nil || r.Budgets.PerAgentTokens == nil {
 					return 0, false
 				}
@@ -91,7 +91,7 @@ func budgetRules(layers []Layer) []wire.EffectiveRule {
 			},
 			NumberTighterIsLess, tokensWords("per agent")),
 		scalar(wire.PolicyRuleNameBudgetsDailyTokens, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.Budgets == nil || r.Budgets.DailyTokens == nil {
 					return 0, false
 				}
@@ -106,7 +106,7 @@ func budgetRules(layers []Layer) []wire.EffectiveRule {
 func limitRules(layers []Layer) []wire.EffectiveRule {
 	return []wire.EffectiveRule{
 		scalar(wire.PolicyRuleNameHelpersMostNotArchived, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.Helpers == nil || r.Helpers.MostNotArchived == nil {
 					return 0, false
 				}
@@ -114,7 +114,7 @@ func limitRules(layers []Layer) []wire.EffectiveRule {
 			},
 			NumberTighterIsLess, countWords("not archived")),
 		scalar(wire.PolicyRuleNameWorkflowsMostOn, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.Workflows == nil || r.Workflows.MostOn == nil {
 					return 0, false
 				}
@@ -122,7 +122,7 @@ func limitRules(layers []Layer) []wire.EffectiveRule {
 			},
 			NumberTighterIsLess, countWords("turned on")),
 		scalar(wire.PolicyRuleNameNoticeLimitsBurst, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.NoticeLimits == nil || r.NoticeLimits.Burst == nil {
 					return 0, false
 				}
@@ -130,7 +130,7 @@ func limitRules(layers []Layer) []wire.EffectiveRule {
 			},
 			NumberTighterIsLess, countWords("in a burst")),
 		scalar(wire.PolicyRuleNameNoticeLimitsWaitMinutes, layers,
-			func(r wire.PolicyRules) (float64, bool) {
+			func(r *wire.PolicyRules) (float64, bool) {
 				if r.NoticeLimits == nil || r.NoticeLimits.WaitMinutes == nil {
 					return 0, false
 				}
@@ -145,7 +145,7 @@ func limitRules(layers []Layer) []wire.EffectiveRule {
 func allowRules(layers []Layer) []wire.EffectiveRule {
 	return []wire.EffectiveRule{
 		scalar(wire.PolicyRuleNameArchiveMyChats, layers,
-			func(r wire.PolicyRules) (bool, bool) {
+			func(r *wire.PolicyRules) (bool, bool) {
 				if r.ArchiveMyChats == nil {
 					return false, false
 				}
@@ -155,14 +155,14 @@ func allowRules(layers []Layer) []wire.EffectiveRule {
 			boolWords),
 		resolveRuntimes(layers),
 		listPatterns(wire.PolicyRuleNameMarketplacesAllowed, layers,
-			func(r wire.PolicyRules) ([]string, bool) {
+			func(r *wire.PolicyRules) ([]string, bool) {
 				if r.Marketplaces == nil {
 					return nil, false
 				}
 				return r.Marketplaces.Allowed, true
 			}),
 		scalar(wire.PolicyRuleNameMarketplacesCustomServers, layers,
-			func(r wire.PolicyRules) (string, bool) {
+			func(r *wire.PolicyRules) (string, bool) {
 				if r.Marketplaces == nil || r.Marketplaces.CustomServers == "" {
 					return "", false
 				}
@@ -171,7 +171,7 @@ func allowRules(layers []Layer) []wire.EffectiveRule {
 			func(v string) float64 { return float64(CustomServersOrder(v)) },
 			customServersWords),
 		listPatterns(wire.PolicyRuleNameEnvironment, layers,
-			func(r wire.PolicyRules) ([]string, bool) {
+			func(r *wire.PolicyRules) ([]string, bool) {
 				if r.Environment == nil {
 					return nil, false
 				}
@@ -184,7 +184,7 @@ func allowRules(layers []Layer) []wire.EffectiveRule {
 
 // SessionEnvironments uses the list rule with exact environment names.
 func SessionEnvironments(layers []Layer) wire.EffectiveRule {
-	rule := listPatterns(wire.PolicyRuleNameSessionEnvironments, layers, func(r wire.PolicyRules) ([]string, bool) {
+	rule := listPatterns(wire.PolicyRuleNameSessionEnvironments, layers, func(r *wire.PolicyRules) ([]string, bool) {
 		names := sessionEnvironmentNames(r)
 		if names == nil {
 			return nil, false
@@ -200,7 +200,7 @@ func SessionEnvironments(layers []Layer) wire.EffectiveRule {
 	return rule
 }
 
-func sessionEnvironmentNames(r wire.PolicyRules) *[]string {
+func sessionEnvironmentNames(r *wire.PolicyRules) *[]string {
 	if r.SessionEnvironments == nil {
 		return nil
 	}
@@ -214,14 +214,15 @@ func sessionEnvironmentNames(r wire.PolicyRules) *[]string {
 // scalar resolves one rule whose value in a layer is a single comparable scalar: an enum, a
 // number, or a boolean (FR-005). get reads the layer's value, when the layer sets it; order
 // ranks it, tighter higher (FR-004); words is the value in the clients' words.
-func scalar[T any](rule wire.PolicyRuleName, layers []Layer, get func(wire.PolicyRules) (T, bool), order func(T) float64, words func(T) string) wire.EffectiveRule {
+func scalar[T any](rule wire.PolicyRuleName, layers []Layer, get func(*wire.PolicyRules) (T, bool), order func(T) float64, words func(T) string) wire.EffectiveRule {
 	out := wire.EffectiveRule{Rule: rule, Layers: make([]wire.EffectiveLayerValue, 0, len(layers))}
 	have := false
 	var bestOrder float64
 	var bestVal T
 	var bestLayer wire.PolicyLayerRef
-	for _, l := range layers {
-		v, ok := get(l.Rules)
+	for i := range layers {
+		l := &layers[i]
+		v, ok := get(&l.Rules)
 		if !ok {
 			out.Layers = append(out.Layers, wire.EffectiveLayerValue{Layer: l.Ref, Words: "Not set"})
 			continue
@@ -238,8 +239,9 @@ func scalar[T any](rule wire.PolicyRuleName, layers []Layer, get func(wire.Polic
 	out.Words = words(bestVal)
 	decides := bestLayer
 	out.Decides = &decides
-	for i, l := range layers {
-		if v, ok := get(l.Rules); ok && order(v) < bestOrder {
+	for i := range layers {
+		l := &layers[i]
+		if v, ok := get(&l.Rules); ok && order(v) < bestOrder {
 			out.Layers[i].Kept = true
 		}
 	}
@@ -252,13 +254,14 @@ func scalar[T any](rule wire.PolicyRuleName, layers []Layer, get func(wire.Polic
 // whose own list already equals the effective intersection; when none matches exactly (an
 // overlap no single layer's list states outright), the topmost layer that sets the rule
 // decides, because it is the first to narrow from "every name allowed".
-func listPatterns(rule wire.PolicyRuleName, layers []Layer, get func(wire.PolicyRules) ([]string, bool)) wire.EffectiveRule {
+func listPatterns(rule wire.PolicyRuleName, layers []Layer, get func(*wire.PolicyRules) ([]string, bool)) wire.EffectiveRule {
 	out := wire.EffectiveRule{Rule: rule, Layers: make([]wire.EffectiveLayerValue, 0, len(layers))}
 	var setRefs []wire.PolicyLayerRef
 	var effective []string
 	have := false
-	for _, l := range layers {
-		v, ok := get(l.Rules)
+	for i := range layers {
+		l := &layers[i]
+		v, ok := get(&l.Rules)
 		if !ok {
 			out.Layers = append(out.Layers, wire.EffectiveLayerValue{Layer: l.Ref, Words: "Not set"})
 			continue
@@ -277,15 +280,17 @@ func listPatterns(rule wire.PolicyRuleName, layers []Layer, get func(wire.Policy
 	out.Value = mustJSON(effective)
 	out.Words = listWords(effective)
 	decides := setRefs[0]
-	for _, l := range layers {
-		if v, ok := get(l.Rules); ok && sameSet(v, effective) {
+	for i := range layers {
+		l := &layers[i]
+		if v, ok := get(&l.Rules); ok && sameSet(v, effective) {
 			decides = l.Ref
 			break
 		}
 	}
 	out.Decides = &decides
-	for i, l := range layers {
-		if v, ok := get(l.Rules); ok && !sameSet(v, effective) {
+	for i := range layers {
+		l := &layers[i]
+		if v, ok := get(&l.Rules); ok && !sameSet(v, effective) {
 			out.Layers[i].Kept = true
 		}
 	}
@@ -303,7 +308,8 @@ func resolveRuntimes(layers []Layer) wire.EffectiveRule {
 		m   map[string]wire.PolicyRuntimeRule
 	}
 	var sets []setLayer
-	for _, l := range layers {
+	for i := range layers {
+		l := &layers[i]
 		if l.Rules.Runtimes == nil {
 			out.Layers = append(out.Layers, wire.EffectiveLayerValue{Layer: l.Ref, Words: "Not set"})
 			continue
@@ -333,14 +339,16 @@ func resolveRuntimes(layers []Layer) wire.EffectiveRule {
 	out.Value = mustJSON(effective)
 	out.Words = runtimesWords(effective)
 	decides := sets[0].ref
-	for _, l := range layers {
+	for i := range layers {
+		l := &layers[i]
 		if l.Rules.Runtimes != nil && sameRuntimes(l.Rules.Runtimes, effective) {
 			decides = l.Ref
 			break
 		}
 	}
 	out.Decides = &decides
-	for i, l := range layers {
+	for i := range layers {
+		l := &layers[i]
 		if l.Rules.Runtimes != nil && !sameRuntimes(l.Rules.Runtimes, effective) {
 			out.Layers[i].Kept = true
 		}

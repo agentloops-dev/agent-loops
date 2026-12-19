@@ -74,8 +74,8 @@ func linuxMachine(t *testing.T) (*mcpClient, *fillPage, *Daemon, *ecdsa.PrivateK
 		t.Fatal(err)
 	}
 	mac, phone := newLockKey(t), newLockKey(t)
-	c := []wire.LockEntry{lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil)}
-	for _, body := range []wire.LockBody{
+	c := append(make([]wire.LockEntry, 0, 3), lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil))
+	for _, body := range []wire.LockBody{ //nolint:gocritic // rangeValCopy: the body changes its own copy
 		{Kind: wire.LockEntryKindAddClient, Key: machinelock.PublicKey(phone), ID: new(phoneClient)},
 		{Kind: wire.LockEntryKindAddMachine, Key: key, SealingKey: key, ID: new("h-1")},
 	} {

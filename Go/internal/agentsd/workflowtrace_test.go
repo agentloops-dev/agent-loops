@@ -54,7 +54,7 @@ func (tr *workflowTrace) record(d *Daemon, dir, id, op string) {
 	if st := d.stateLocked(dir, id, false); st != nil {
 		held, queued = st.HeldFire != nil, len(st.QueuedFires)
 	}
-	enabled, labelled := !isOff(f.wf), isLabelled(f.wf)
+	enabled, labelled := !isOff(&f.wf), isLabelled(&f.wf)
 	closed := !d.windowLocked(f.wf).open(time.Now())
 	running := d.runningLocked(dir, id)
 	d.workflowMu.Unlock()

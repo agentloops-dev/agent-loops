@@ -162,15 +162,15 @@ func TestOurViewsShowWhereTheRepoFits(t *testing.T) {
 	gitlab, _ := mcpcatalog.OursByID("agents/gitlab")
 	linear, _ := mcpcatalog.OursByID("agents/linear")
 	forgejo, _ := mcpcatalog.OursByID("agents/forgejo")
-	if !oursFits(forgejo, "codeberg.org") || oursFits(forgejo, "github.com") || oursFits(forgejo, "") {
+	if !oursFits(&forgejo, "codeberg.org") || oursFits(&forgejo, "github.com") || oursFits(&forgejo, "") {
 		t.Fatal("forgejo fits")
 	}
 	bitbucket, _ := mcpcatalog.OursByID("agents/bitbucket")
-	if !oursFits(bitbucket, "bitbucket.org") || oursFits(bitbucket, "github.com") || oursFits(bitbucket, "") {
+	if !oursFits(&bitbucket, "bitbucket.org") || oursFits(&bitbucket, "github.com") || oursFits(&bitbucket, "") {
 		t.Fatal("bitbucket fits")
 	}
-	if !oursFits(github, "github.com") || oursFits(github, "gitlab.com") || oursFits(github, "") ||
-		!oursFits(gitlab, "git.acme.dev") || oursFits(gitlab, "github.com") || !oursFits(linear, "") {
+	if !oursFits(&github, "github.com") || oursFits(&github, "gitlab.com") || oursFits(&github, "") ||
+		!oursFits(&gitlab, "git.acme.dev") || oursFits(&gitlab, "github.com") || !oursFits(&linear, "") {
 		t.Fatal("fits")
 	}
 	// #3131, #3311: Work lists GitHub's and GitLab's issues and pull requests and Linear's

@@ -173,7 +173,7 @@ func cellWidth(r rune) int {
 	if r >= 0x1f1e6 && r <= 0x1f1ff {
 		return 1
 	}
-	switch width.LookupRune(r).Kind() {
+	switch width.LookupRune(r).Kind() { //nolint:exhaustive // the other kinds take one cell
 	case width.EastAsianWide, width.EastAsianFullwidth:
 		return 2
 	}

@@ -32,7 +32,7 @@ func personChange(use wire.SecretUse) bool {
 func changePlace(folder string) string { return filepath.Base(filepath.Clean(folder)) }
 
 // personChangeWaitWords is a call held on its request past the hold.
-func personChangeWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
+func personChangeWaitWords(r *wire.RequestSecretUse, id wire.UUID) string {
 	what, call := "turning on the workflow "+r.Name, "manage_workflows enable"
 	if r.Use == wire.SecretUseConnector {
 		what, call = "approving the connector "+r.Name, "manage_connectors approve"
@@ -136,9 +136,10 @@ func (d *Daemon) folderServer(dest wire.SkillDestination, name string) (wire.Fol
 	if err != nil {
 		return wire.FolderMCPServer{}, false
 	}
-	for _, s := range list.Servers {
+	for i := range list.Servers {
+		s := &list.Servers[i]
 		if s.Name == name {
-			return s, true
+			return *s, true
 		}
 	}
 	return wire.FolderMCPServer{}, false
@@ -166,8 +167,9 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 			return "This folder has no connectors. They live in .agents/mcp.json.", nil
 		}
 		lines := []string{}
-		for _, s := range list.Servers {
-			lines = append(lines, d.connectorLine(folder, s))
+		for i := range list.Servers {
+			s := &list.Servers[i]
+			lines = append(lines, d.connectorLine(folder, *s))
 		}
 		return strings.Join(lines, "\n"), nil
 	case "approve":
@@ -200,19 +202,20 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 // connectorLine is one server's line in manage_connectors list: its summary, its approval,
 // the secrets this machine lacks and, for a forge, its API budgets (#6179).
 func (d *Daemon) connectorLine(folder string, s wire.FolderMCPServer) string {
-	line := "- " + s.Name + ": " + s.Summary
+	var line strings.Builder
+	line.WriteString("- " + s.Name + ": " + s.Summary)
 	if s.Approval.Waiting != nil {
-		line += " [waiting for the person's approval]"
+		line.WriteString(" [waiting for the person's approval]")
 	} else {
-		line += " [approved]"
+		line.WriteString(" [approved]")
 	}
 	if len(s.MissingSecrets) > 0 {
-		line += " [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]"
+		line.WriteString(" [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]")
 	}
 	for _, b := range d.mcpBudgets(folder, s.Name) {
-		line += " [API budget " + mcpBudgetWords(b, time.Now()) + "]"
+		line.WriteString(" [API budget " + mcpBudgetWords(b, time.Now()) + "]")
 	}
-	return line
+	return line.String()
 }
 
 // enableForPerson is manage_workflows enable of a workflow that is the person's to turn on:

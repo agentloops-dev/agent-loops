@@ -54,12 +54,13 @@ func timelineSchedule(epics []timelineEpic, places int, now time.Time, incomplet
 	out := wire.WorkTimelineSchedule{Places: int64(places), ReadAt: wire.DateOf(now), Rows: []wire.WorkTimelineScheduleRow{}}
 	var all []*scheduleEpic
 	index := map[wire.LineageNode]int{}
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.wire.Item.State != "open" || e.wire.ClosedAt != nil {
 			continue
 		}
 		index[e.wire.Item.Node] = len(all)
-		s := &scheduleEpic{e: e, release: math.Inf(1), row: wire.WorkTimelineScheduleRow{Epic: e.wire.Item.Node}}
+		s := &scheduleEpic{e: *e, release: math.Inf(1), row: wire.WorkTimelineScheduleRow{Epic: e.wire.Item.Node}}
 		s.row.StartedAt, s.row.StartSource = e.started()
 		s.started = s.row.StartedAt != nil
 		s.holds = s.started && !e.held
@@ -100,7 +101,8 @@ func timelineSchedule(epics []timelineEpic, places int, now time.Time, incomplet
 func (e timelineEpic) started() (*wire.Date, *string) {
 	var at *wire.Date
 	var source string
-	for n, k := range e.wire.Children {
+	for n := range e.wire.Children {
+		k := &e.wire.Children[n]
 		if k.StartedAt != nil && (at == nil || *k.StartedAt < *at) {
 			at, source = k.StartedAt, e.startSources[n]
 		}

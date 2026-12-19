@@ -199,7 +199,7 @@ func keptLineageChanges(ctx context.Context, t *testing.T, mem store.Store, host
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []storedChanges
+	out := make([]storedChanges, 0, len(keys))
 	for _, k := range keys {
 		object, err := mem.Get(ctx, k.Key)
 		if err != nil || object == nil {
@@ -284,7 +284,7 @@ func TestLineageSyncWritesOnlyTheChange(t *testing.T) {
 		t.Helper()
 		counting.take()
 		// A timed write of the plane's between two changes is not a part of either (#6994).
-		p.s.keepControlCapacity(controlCapacity{at: time.Now()})
+		p.s.keepControlCapacity(&controlCapacity{at: time.Now()})
 		ended := linkTo(i)
 		end := wire.DateOf(now)
 		ended.EndedAt = &end
@@ -420,7 +420,7 @@ func endedLinks(links []wire.LineageLink) int {
 func TestLineageStatesAreBounded(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	var changes []wire.LineageStateChange
+	changes := make([]wire.LineageStateChange, 0, lineage.MostStates+10)
 	for i := range lineage.MostStates + 10 {
 		changes = append(changes, wire.LineageStateChange{Node: wire.LineageNode{Kind: "session", Ref: "agents:session:#x"},
 			State: wire.LineageSessionStateNameWorking, At: wire.DateOf(now.Add(time.Duration(i) * time.Second))})

@@ -13,8 +13,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func setupApprovalID(r wire.LockRecord) string {
-	return machinelock.ContentHash(machinelock.RecordData(r))
+func setupApprovalID(r *wire.LockRecord) string {
+	return machinelock.ContentHash(machinelock.RecordData(*r))
 }
 
 func (d *Daemon) storeSetupScript(ctx context.Context, delivery wire.SetupDeliver) error {
@@ -57,7 +57,7 @@ func (d *Daemon) publishSetupScript(ctx context.Context) error {
 	if kept.MadeRemoved != nil {
 		r, ok, text = *kept.MadeRemoved, true, ""
 	}
-	if !ok || d.setupPublished == setupApprovalID(r) {
+	if !ok || d.setupPublished == setupApprovalID(&r) {
 		return nil
 	}
 	state, _ := d.heldLock()
@@ -70,7 +70,7 @@ func (d *Daemon) publishSetupScript(ctx context.Context) error {
 	if err := d.storeSetupScript(ctx, wire.SetupDeliver{Script: "setup", Text: text, Approval: r}); err != nil {
 		return err
 	}
-	d.setupPublished = setupApprovalID(r)
+	d.setupPublished = setupApprovalID(&r)
 	return nil
 }
 
@@ -115,7 +115,7 @@ func (d *Daemon) pullSetupScript(ctx context.Context, ask askControl, rejected *
 		return nil
 	}
 	p := result.Delivery.Setup
-	id := setupApprovalID(p.Approval) + scriptHash(p.Text)
+	id := setupApprovalID(&p.Approval) + scriptHash(p.Text)
 	if id == *rejected {
 		return nil
 	}

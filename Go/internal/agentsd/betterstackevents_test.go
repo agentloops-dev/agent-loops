@@ -36,7 +36,7 @@ func TestAWaitOnABetterStackIncident(t *testing.T) {
 	t.Parallel()
 
 	var mu sync.Mutex
-	incidents := []map[string]any{}
+	incidents := make([]map[string]any, 0, 1)
 	reads := 0
 	bs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()

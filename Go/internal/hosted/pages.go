@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
@@ -84,7 +85,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, account string) {
 	if !validInvite(invite) {
 		invite = ""
 	}
-	s.page(w, http.StatusOK, s.welcome(page{Invite: invite}))
+	s.page(w, http.StatusOK, s.welcome(&page{Invite: invite}))
 }
 
 // signInLink starts a sign-in from a link; with Turnstile on, it goes back to the page,
@@ -120,7 +121,7 @@ func (s *Service) signInChecked(w http.ResponseWriter, r *http.Request) {
 		if !errors.Is(err, errNotPerson) {
 			problem, status = "The check that you are a person could not be made just now. Try again in a moment.", http.StatusServiceUnavailable
 		}
-		s.page(w, status, s.welcome(page{Invite: invite, Problem: problem}))
+		s.page(w, status, s.welcome(&page{Invite: invite, Problem: problem}))
 		return
 	}
 	s.startSignIn(w, r, r.PostFormValue("with"), invite)
@@ -143,20 +144,21 @@ func (s *Service) billingForm(w http.ResponseWriter, r *http.Request, account st
 // Upgrade and Manage Billing go on to Stripe, and with Turnstile on (#3388) the sign-up
 // form goes on to each provider; Turnstile's widget is a script and a frame of its own.
 func (s *Service) policy() string {
-	formAction := "'self'"
+	var formAction strings.Builder
+	formAction.WriteString("'self'")
 	if s.billingOn() {
-		formAction += " https://checkout.stripe.com https://billing.stripe.com"
+		formAction.WriteString(" https://checkout.stripe.com https://billing.stripe.com")
 	}
 	extra := ""
 	if s.turnstile != nil {
 		for _, p := range signin.Providers {
 			if s.offers(p) {
-				formAction += " " + origin(s.authorizeAt(p))
+				formAction.WriteString(" " + origin(s.authorizeAt(p)))
 			}
 		}
 		extra = "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin
 	}
-	return "default-src 'none'; style-src 'unsafe-inline'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'" + extra
+	return "default-src 'none'; style-src 'unsafe-inline'; form-action " + formAction.String() + "; frame-ancestors 'none'; base-uri 'none'" + extra
 }
 
 // authorizeAt is where a provider's sign-in starts.
@@ -177,7 +179,7 @@ func origin(at string) string {
 }
 
 // welcome is the sign-up page, with p's invite and problem.
-func (s *Service) welcome(p page) page {
+func (s *Service) welcome(p *page) *page {
 	p.Title, p.Welcome, p.Providers, p.Open = "Dragon Rider", true, s.offered(), s.cfg.SignUp == SignUpOpen
 	if s.turnstile != nil {
 		p.TurnstileKey, p.TurnstileScript = s.turnstile.siteKey, turnstileScript
@@ -191,7 +193,7 @@ func (s *Service) startSignIn(w http.ResponseWriter, r *http.Request, provider, 
 		provider = signin.GitHub
 	}
 	if !s.offers(provider) {
-		s.page(w, http.StatusServiceUnavailable, page{Title: "Dragon Rider", Problem: "Sign-up is not open yet."})
+		s.page(w, http.StatusServiceUnavailable, &page{Title: "Dragon Rider", Problem: "Sign-up is not open yet."})
 		return
 	}
 	if validInvite(invite) {
@@ -232,14 +234,14 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.Form
 	state := q.Get("state")
 	if !s.sessions.stateOK(r, state) || !s.offers(providerOf(state)) {
-		s.page(w, http.StatusBadRequest, s.welcome(page{Problem: "That sign-in was not started here, or took too long. Sign in again."}))
+		s.page(w, http.StatusBadRequest, s.welcome(&page{Problem: "That sign-in was not started here, or took too long. Sign in again."}))
 		return
 	}
 	endCookie(w, stateCookie)
 	provider := providerOf(state)
 	title := signin.Title(provider)
 	if q.Get("error") != "" || q.Get("code") == "" {
-		s.page(w, http.StatusOK, s.welcome(page{Problem: title + " did not sign you in. Try again."}))
+		s.page(w, http.StatusOK, s.welcome(&page{Problem: title + " did not sign you in. Try again."}))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
@@ -253,13 +255,13 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.log("sign-in with " + title + ": " + err.Error())
-		s.page(w, http.StatusBadGateway, s.welcome(page{Problem: title + " could not be asked who you are. Try again."}))
+		s.page(w, http.StatusBadGateway, s.welcome(&page{Problem: title + " could not be asked who you are. Try again."}))
 		return
 	}
-	acc, err := s.accounts.bySignIn(ctx, user)
+	acc, err := s.accounts.bySignIn(ctx, &user)
 	if err != nil {
 		s.log("accounts: " + errText(err))
-		s.page(w, http.StatusServiceUnavailable, s.welcome(page{Problem: "Your account could not be read or made. Try again in a moment."}))
+		s.page(w, http.StatusServiceUnavailable, s.welcome(&page{Problem: "Your account could not be read or made. Try again in a moment."}))
 		return
 	}
 	made := false
@@ -285,15 +287,15 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 			invite, _ = s.sessions.open(c.Value)
 		}
 		endCookie(w, inviteCookie)
-		got := s.gate(ctx, s.clientOf(r), user, invite)
+		got := s.gate(ctx, s.clientOf(r), &user, invite)
 		switch {
 		case got.refused != "":
 			s.metrics.refused(got.kind)
 			s.log(fmt.Sprintf("sign-up refused: %s: %s", user, got.refused))
-			s.page(w, got.status, s.welcome(page{Problem: got.refused}))
+			s.page(w, got.status, s.welcome(&page{Problem: got.refused}))
 			return
 		case got.account == nil:
-			s.page(w, http.StatusOK, page{Title: "The waitlist", Place: got.place, Why: whyText(got.why, s.cfg.MinGitHubAge)})
+			s.page(w, http.StatusOK, &page{Title: "The waitlist", Place: got.place, Why: whyText(got.why, s.cfg.MinGitHubAge)})
 			return
 		}
 		acc, made = got.account, got.made
@@ -421,7 +423,7 @@ func (s *Service) accountPage(w http.ResponseWriter, r *http.Request, account, p
 	acc, err := s.accounts.get(r.Context(), account)
 	if err != nil || acc == nil {
 		endCookie(w, sessionCookie)
-		s.page(w, http.StatusOK, s.welcome(page{Problem: "That account is gone. Sign up again."}))
+		s.page(w, http.StatusOK, s.welcome(&page{Problem: "That account is gone. Sign up again."}))
 		return
 	}
 	if problem == "" && acc.Certificate == nil && !s.certificateRoom() {
@@ -439,10 +441,10 @@ func (s *Service) accountPage(w http.ResponseWriter, r *http.Request, account, p
 		if acc.Suspended.Deletes != nil {
 			p.DeletesOn = shownDay(*acc.Suspended.Deletes)
 		}
-		s.page(w, http.StatusOK, p)
+		s.page(w, http.StatusOK, &p)
 		return
 	}
-	s.page(w, http.StatusOK, page{Title: "Your account", Account: acc, Address: s.accountURL(acc.ID),
+	s.page(w, http.StatusOK, &page{Title: "Your account", Account: acc, Address: s.accountURL(acc.ID),
 		LastUsed: p.LastUsed, Back: shownBack(r.URL.Query().Get("back")),
 		Token: s.sessions.form(acc.ID), Problem: problem, Use: &use, StorageUsed: bytesText(use.Storage),
 		StorageAllowed: bytesText(use.Plan.Storage), EventsDays: int(use.Plan.EventsKept / day),
@@ -473,7 +475,7 @@ func (s *Service) deleteAccount(w http.ResponseWriter, r *http.Request, account 
 	}
 	s.log("deleted: " + account)
 	endCookie(w, sessionCookie)
-	s.page(w, http.StatusOK, s.welcome(page{Problem: "Your account and its control plane are deleted."}))
+	s.page(w, http.StatusOK, s.welcome(&page{Problem: "Your account and its control plane are deleted."}))
 }
 
 func errText(err error) string {
@@ -520,7 +522,7 @@ type page struct {
 // offer is a provider on the sign-up page: its name in /signin?with=, and as people read it.
 type offer struct{ With, Title string }
 
-func (s *Service) page(w http.ResponseWriter, status int, p page) {
+func (s *Service) page(w http.ResponseWriter, status int, p *page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pageTemplate.Execute(w, p); err != nil {

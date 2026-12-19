@@ -105,7 +105,7 @@ func TestSearchMergesProjectsByTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	got := make([]string, 0, len(p.Items))
 	for _, i := range p.Items {
 		got = append(got, i.key())
 	}
@@ -132,7 +132,7 @@ func TestSearchMergesProjectsByTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = nil
+	got = make([]string, 0, len(p.Items))
 	for _, i := range p.Items {
 		got = append(got, i.key())
 	}

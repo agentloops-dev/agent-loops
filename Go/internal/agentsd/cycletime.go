@@ -34,15 +34,18 @@ func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHi
 	nodes, noStart := cycleNodes(d.costLedgerLocked().Nodes, repos, wire.DateOf(now.AddDate(0, 0, -usageDaysKept)))
 	index := cycleFixerIndexFrom(nodes)
 	covered := map[string]bool{}
-	for _, l := range lineage.Landings(nodes) {
+	list := lineage.Landings(nodes)
+	for i := range list {
+		l := &list[i]
 		if l.Cycle == nil {
 			continue
 		}
 		covered[l.Ref] = true
-		bounds.addSample(&h, l.At, index.sample(l))
+		bounds.addSample(&h, l.At, index.sample(*l))
 	}
 
-	for _, n := range noStart {
+	for i := range noStart {
+		n := &noStart[i]
 		if !cycleCovered(n.Fixes, covered) {
 			bounds.addNoStart(&h, n.EndedAt.Time())
 		}
@@ -60,11 +63,11 @@ func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHi
 func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wire.Date) (nodes, noStart []wire.LineageCostNode) {
 	issues := map[string]bool{}
 	parents := map[string]bool{}
-	for _, n := range ledger {
+	for _, n := range ledger { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if n.Parent != nil {
 			parents[*n.Parent] = true
 		}
-		if !cycleNoStart(n) || *n.EndedAt < since {
+		if !cycleNoStart(&n) || *n.EndedAt < since {
 			continue
 		}
 		for _, f := range n.Fixes {
@@ -75,7 +78,7 @@ func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wir
 		}
 	}
 	kept := map[string]bool{}
-	for _, n := range ledger {
+	for _, n := range ledger { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if n.Node.Kind != lineage.KindIssue || !issues[n.Node.Ref] || parents[n.Node.Ref] {
 			continue
 		}
@@ -89,7 +92,7 @@ func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wir
 			nodes = append(nodes, n)
 		}
 	}
-	for _, n := range ledger {
+	for _, n := range ledger { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if n.Node.Kind == lineage.KindPR && slices.ContainsFunc(n.Fixes, func(f string) bool { return kept[f] }) {
 			nodes = append(nodes, n)
 		}
@@ -167,7 +170,7 @@ func (bounds cycleTimeBounds) addNoStart(h *wire.CycleTimeHistory, at time.Time)
 	}
 }
 
-func cycleNoStart(n wire.LineageCostNode) bool {
+func cycleNoStart(n *wire.LineageCostNode) bool {
 	return n.Node.Kind == lineage.KindPR && n.Outcome != nil && n.EndedAt != nil &&
 		(*n.Outcome == lineage.OutcomeMerged || *n.Outcome == lineage.OutcomeReverted)
 }

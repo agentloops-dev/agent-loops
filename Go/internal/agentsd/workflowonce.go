@@ -173,7 +173,7 @@ func (a alarm) summary() string {
 
 // onceOnly says every trigger the workflow has is an alarm: it runs once, and so is on
 // as soon as the person approves it (Alex, 2026-11-12, #4966).
-func onceOnly(w wire.Workflow) bool {
+func onceOnly(w *wire.Workflow) bool {
 	if len(w.Triggers) == 0 {
 		return false
 	}
@@ -241,7 +241,7 @@ func (d *Daemon) alarmsDueLocked(at time.Time) []onceFire {
 	for folder, ws := range d.workflowFiles {
 		for id, f := range ws {
 			w := f.wf
-			if w.Problem != nil || isArchived(w) || !d.runsHere(w) {
+			if w.Problem != nil || isArchived(&w) || !d.runsHere(w) {
 				continue
 			}
 			if of, ok := d.alarmDueOfFileLocked(folder, id, f, at, zone); ok {
@@ -282,7 +282,7 @@ func (d *Daemon) alarmDueOfFileLocked(folder, id string, f *workflowFile, at tim
 		} else {
 			// Inside its grace it waits for the person's approval, or for them to
 			// turn it back on, and fires then.
-			if awaiting, denied := d.approvalOf(folder, id, f); awaiting != nil || denied != nil || isOff(w) {
+			if awaiting, denied := d.approvalOf(folder, id, f); awaiting != nil || denied != nil || isOff(&w) {
 				continue
 			}
 			of = onceFire{fr: fr}
@@ -357,7 +357,7 @@ func (d *Daemon) archiveAlarm(folder, id string) (wire.WorkflowSummary, error) {
 
 // alarmWriteWords is why writing a workflow with an alarm is refused: its time is past
 // its grace already. "" when it is not.
-func alarmWriteWords(w wire.Workflow, personZone string, at time.Time) string {
+func alarmWriteWords(w *wire.Workflow, personZone string, at time.Time) string {
 	for _, t := range w.Triggers {
 		a, ok := alarmOf(t)
 		if !ok {
@@ -373,7 +373,7 @@ func alarmWriteWords(w wire.Workflow, personZone string, at time.Time) string {
 }
 
 // alarmPromptWords is the note at the top of an alarm's prompt.
-func alarmPromptWords(fr fireRequest, personZone string, at time.Time) string {
+func alarmPromptWords(fr *fireRequest, personZone string, at time.Time) string {
 	a, ok := alarmOf(fr.trigger)
 	if !ok || fr.dueAt == nil {
 		return "of its one-time alarm.)"
