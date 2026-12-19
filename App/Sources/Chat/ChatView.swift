@@ -28,6 +28,8 @@ struct ChatView: View {
     @State private var finding = false
     /// The Prompts list is up over the chat (#1658).
     @State private var showingPrompts = false
+    /// Compare Before and After is up over the chat (#9654), with the picture chosen as After.
+    @State private var comparing: Data?
     @State private var formHeight: CGFloat = 0
     /// The open chat's views (#187), torn down when another chat opens.
     @State private var views = AppViewStore()
@@ -173,6 +175,12 @@ struct ChatView: View {
                             loadEarlier: { [model] in await model.loadEarlier() },
                             close: { showingPrompts = false },
                             branchNeedsUpdate: branchNeedsUpdate(agent))
+            }
+        }
+        .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
+            if let comparing {
+                ComparePicturesSheet(pictures: SessionPictures.collect((popped?.work ?? model.work).transcriptItems),
+                                     after: comparing)
             }
         }
         // A view read when the link dropped may never be answered: read it again (#978).
@@ -365,7 +373,16 @@ struct ChatView: View {
             },
             askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlRequests, ask) },
             undoTurn: undoTurn,
-            allowanceOut: allowanceOut)
+            allowanceOut: allowanceOut,
+            // Compare Before and After (#9654), from a picture in the chat.
+            comparePicture: comparePicture)
+    }
+
+    /// Compare Before and After (#9654): the picture becomes the sheet's After.
+    private var comparePicture: (@MainActor (Data) -> Void)? {
+        guard agent != nil else { return nil }
+        let comparing = $comparing
+        return { comparing.wrappedValue = $0 }
     }
 
     /// The buttons under "Its allowance ran out" (#5919, #7459). Nil unless this chat offers them

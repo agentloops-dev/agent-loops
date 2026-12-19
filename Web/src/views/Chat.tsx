@@ -74,6 +74,8 @@ import { PageTitle, chatCrumbs } from "./TopBar";
 import { capacityWaitWords, startLineWords } from "../model/capacity";
 import { Icon } from "./Icon";
 import { RecordLine } from "./chat/RecordLine";
+import { ComparePictures } from "./ComparePictures";
+import { sessionPictures } from "../model/sessionPictures";
 
 /** One opened turn's entries, so an earlier page can be put in front and drawn again (#291). */
 interface HeldTurn {
@@ -163,6 +165,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
   const failedTurns = useSignal<Record<string, true>>({});
   /** The subagent whose steps are open over the chat, as the phone's sheet (#544). */
   const subagent = useSignal<BackgroundItem | null>(null);
+  /** Compare Before and After is up (#9654), with the bytes of the picture chosen as After. */
+  const comparing = useSignal<string | null>(null);
   const openedTurns = useRef<string[]>([]);
   const earlierTurn = useRef<string | null>(null);
   /** The stored turn Find asked the steps of, so a miss is not asked again on every draw (#1532). */
@@ -262,6 +266,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
       } : undefined,
       // With no Mac, no window shows terminal output (#3425).
       hasMac: store.hasMac.value,
+      // Compare Before and After (#9654), from a picture in the chat.
+      comparePicture: (data) => { comparing.value = data; },
     };
   }, [host, session, agent?.pendingSandboxFailure, agent?.state, agent?.endedReason, agent?.continueWhenBack, agent?.allowanceHandoff,
     down, !agent || agent.state === "archived", store.has(host, Capability.chatBranch1),
@@ -774,6 +780,11 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
         {/* Under the Now card, on every chat (#1564): when it last did anything, and its age. */}
         {agent && <QuietLine since={lastActivity(agent)} startedAt={fromWireDate(agent.createdAt)} />}
       </div>
+      {comparing.value && (
+        // The chat's pictures: the turns opened from their summaries, then the page in hand.
+        <ComparePictures after={comparing.value} close={() => (comparing.value = null)}
+          pictures={sessionPictures([...rows.flatMap((turn) => fetched.value[turn.id]?.entries ?? []), ...store.entries.value])} />
+      )}
       {subagent.value && (
         <SubagentSteps store={store} item={agent?.background?.find((b) => b.id === subagent.value!.id) ?? subagent.value} close={() => (subagent.value = null)} />
       )}

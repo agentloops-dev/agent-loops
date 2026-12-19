@@ -144,6 +144,10 @@ struct ChatActions {
     /// The buttons under "Its allowance ran out" (#5919). Nil draws neither.
     var allowanceOut: AllowanceOutActions? = nil
     var openTasks: (@MainActor () -> Void)? = nil
+    /// Compare Before and After (#9654): a picture in the chat, by its bytes, as the After
+    /// of a side-by-side view of the session's pictures. Nil, where there is no such view
+    /// (the Remote: tier Mac + web), offers nothing.
+    var comparePicture: (@MainActor (Data) -> Void)? = nil
 }
 
 extension EnvironmentValues {
