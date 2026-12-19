@@ -121,7 +121,7 @@ func printable(s string, n int) string {
 
 // openPairingRequest is the open request for a terminal's pairing: the one opened before for
 // the same client id, when it is still open, so a call made again does not ask twice.
-func (d *Daemon) openPairingRequest(home string, ask wire.RequestSecretUse) (wire.UUID, error) {
+func (d *Daemon) openPairingRequest(home string, ask wire.RequestSecretUse) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.requests.mu.Lock()
 	for _, r := range d.requests.byID {
 		if s := r.Detail.SecretUse; s != nil && r.State == wire.RequestStateOpen && r.AskedBy == nil &&
@@ -150,7 +150,7 @@ func (d *Daemon) openPairingRequest(home string, ask wire.RequestSecretUse) (wir
 
 // answerPairing is requests/answer for a terminal's pairing: once with the code the window
 // made, or deny.
-func (d *Daemon) answerPairing(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerPairing(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	ask := *rec.Detail.SecretUse
 	var summary string
 	switch a.Action {

@@ -236,7 +236,7 @@ func (d *Daemon) busPollOf(e *wire.Event) string {
 // takeStandbyDelivery raises an event the bus delivered for a poll this machine stands by
 // on, as that subscription's own, so the waits that hold it wake as if this machine had
 // polled it. False when no subscription here stands by on it.
-func (d *Daemon) takeStandbyDelivery(e wire.BusEvent) bool {
+func (d *Daemon) takeStandbyDelivery(e wire.BusEvent) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if e.Poll == nil || *e.Poll == "" {
 		return false
 	}

@@ -40,7 +40,7 @@ func (d *Daemon) startNow(id wire.UUID) error {
 
 // holdStartNow is nextFromQueue for one session the person names: its place held, or why
 // not. Nil with no error when the queue is starting it already.
-func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) {
+func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.countProject(folder)
 	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()

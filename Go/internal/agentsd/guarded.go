@@ -468,7 +468,7 @@ func (d *Daemon) guardedChanges(folder string) []wire.GuardedChange {
 
 // byPath orders guarded changes by path. slices.SortFunc, not sort.Slice: needs sorts each
 // folder's on every change, and sort.Slice allocates even for none (#4510).
-func byPath(a, b wire.GuardedChange) int { return strings.Compare(a.Path, b.Path) }
+func byPath(a, b wire.GuardedChange) int { return strings.Compare(a.Path, b.Path) } //nolint:gocritic // hugeParam: the function is used as a value of this type
 
 // guardedFileChanges is the guarded files' changes waiting in a folder, by path.
 func (d *Daemon) guardedFileChanges(folder string) []wire.GuardedChange {

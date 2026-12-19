@@ -450,7 +450,7 @@ func startPriority(args map[string]json.RawMessage) (*wire.SessionPriority, erro
 }
 
 // withPriority is r with p set on the session it starts.
-func withPriority(r wire.StartRequest, p *wire.SessionPriority) wire.StartRequest {
+func withPriority(r wire.StartRequest, p *wire.SessionPriority) wire.StartRequest { //nolint:gocritic // hugeParam: the body changes its own copy
 	r.Priority = p
 	return r
 }
@@ -495,7 +495,7 @@ func knownEffortOptionID(runtimeID string) string {
 }
 
 // withEffort is r with the effort set, when there is one.
-func withEffort(r wire.StartRequest, id, value string) wire.StartRequest {
+func withEffort(r wire.StartRequest, id, value string) wire.StartRequest { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if id != "" && value != "" {
 		r.StartOptions.Values[id] = jsonString(value)
 	}
@@ -688,7 +688,7 @@ func (d *Daemon) reservedInLocked(scope string) int {
 
 // startQueued starts q in its own folder, which may be another folder here of folder's
 // project; folder's scope held its place.
-func (d *Daemon) startQueued(q wire.Agent, folder string) {
+func (d *Daemon) startQueued(q wire.Agent, folder string) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	defer func() {
 		d.queueMu.Lock()
 		delete(d.startingFromQueue, q.ID)
@@ -984,7 +984,7 @@ func upperFirst(s string) string {
 // it checks the folder's helper limits and reserves the place under queueMu in one step, as
 // startSession does, so a start_session landing between the check and the start cannot take the
 // place (#8112). It returns the refusal as an error when the folder has no place.
-func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) {
+func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	return d.startWithinLimitsBy(folder, &r, startedBy{owner: wire.SessionLabelOwnerAgent})
 }
 

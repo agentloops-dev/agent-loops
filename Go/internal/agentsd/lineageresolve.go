@@ -92,7 +92,7 @@ type lineageResolveBook struct {
 // resolvedGraph is g with resolved filled in from the cache, at once. The nodes the cache
 // lacks, or holds past resolveRecheck, are sent to be asked in the background, and resolving
 // says some are still to come.
-func (d *Daemon) resolvedGraph(g wire.LineageGraph) wire.LineageGraph {
+func (d *Daemon) resolvedGraph(g wire.LineageGraph) wire.LineageGraph { //nolint:gocritic // hugeParam: the body changes its own copy
 	resolved := map[string]wire.LineageResolved{}
 	var ask []wire.LineageNode
 	pending := false

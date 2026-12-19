@@ -115,7 +115,7 @@ func (d *Daemon) meetingSetState(id wire.UUID, state wire.MeetingState) (wire.Me
 // sendMeetingWords sends the segments after sentThroughSeq, through through, to the
 // meeting's agent: into its queued prompt of the meeting's words when there is one, else as a
 // new prompt. It moves sentThroughSeq, and is the meeting as it is then.
-func (d *Daemon) sendMeetingWords(m wire.Meeting, through int64, ended bool) wire.Meeting {
+func (d *Daemon) sendMeetingWords(m wire.Meeting, through int64, ended bool) wire.Meeting { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	from := m.SentThroughSeq + 1
 	prev, joining := d.meetingQueue[m.ID]
 	if joining && prev.fromSeq < from {

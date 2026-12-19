@@ -166,8 +166,8 @@ type forgejoScope struct {
 	folderOf map[string]string
 }
 
-func (s forgejoScope) Key() []any  { return []any{s.root, s.repos} }
-func (s forgejoScope) Empty() bool { return len(s.repos) == 0 }
+func (s forgejoScope) Key() []any  { return []any{s.root, s.repos} } //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
+func (s forgejoScope) Empty() bool { return len(s.repos) == 0 } //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 
 // Sources is the repositories of folders on the connected Forgejo, each once: a folder whose
 // remote is neither GitHub's nor GitLab's. Its token is for nowhere else: when no folder is on
@@ -207,7 +207,7 @@ func (g forgejoForge) Sources(ctx context.Context, folders []string, _ bool) (fo
 
 // List is a call for each repository, as Forgejo has no list across chosen repositories. Forgejo
 // has project boards, but its API cannot read them, so a board's list has no Forgejo items (#3835).
-func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(forgejoScope)
 	if f.Board != nil || s.Empty() {
 		return forgePage{}, nil

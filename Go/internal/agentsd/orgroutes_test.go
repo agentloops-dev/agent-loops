@@ -136,7 +136,7 @@ func credentialsFor(t *testing.T, secrets map[string]string) map[string]string {
 
 // sealed is r with secrets sealed to public, for r as it is now: a test that changes a
 // delivered route seals it again after.
-func sealed(t *testing.T, public []byte, r wire.DeliveredRoute, secrets map[string]string) wire.DeliveredRoute {
+func sealed(t *testing.T, public []byte, r wire.DeliveredRoute, secrets map[string]string) wire.DeliveredRoute { //nolint:gocritic // hugeParam: the body changes its own copy
 	t.Helper()
 	r.Sealed = map[string]wire.SealedEnvelope{}
 	for field, v := range credentialsFor(t, secrets) {

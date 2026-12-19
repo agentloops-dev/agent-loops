@@ -74,7 +74,7 @@ func (d *Daemon) signPersonApproval(kind, digest, name string) (wire.PersonAppro
 
 // takePersonApproval is an approval from the control plane, kept only when a machine of
 // this person's lock signed it: the control plane can store any bytes.
-func (d *Daemon) takePersonApproval(state *machinelock.State, a wire.PersonApproval) bool {
+func (d *Daemon) takePersonApproval(state *machinelock.State, a wire.PersonApproval) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.Kind != approvalKindWorkflow && a.Kind != approvalKindConnector || a.Digest == "" {
 		return false
 	}

@@ -88,7 +88,7 @@ func (d *Daemon) toldHostUser(params json.RawMessage) {
 // keepHostUser writes host-user.json. The bots' names and the labels are the parts that grow: one
 // too long is kept without the first, then without both, so whose machine this is stays known.
 // With fewer labels, fewer workflows run here. One that is too long without them is refused.
-func (d *Daemon) keepHostUser(u wire.MachineUser) error {
+func (d *Daemon) keepHostUser(u wire.MachineUser) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	b, err := json.Marshal(u)
 	if err == nil && tooLarge(hostUserFile, b, hostUserMostBytes) != nil {
 		u.Bots = nil

@@ -60,7 +60,7 @@ func tokenRoute(r *wire.DeliveredRoute) orgtoken.Route {
 // routeToken is a route's token for its cloud credential, made here when there is none
 // that lasts more than orgtoken.RenewBefore; "" and the error when none could be made.
 // field is awsSession, googleToken or entraToken.
-func (d *Daemon) routeToken(ctx context.Context, r wire.DeliveredRoute, values map[string]string) (string, error) {
+func (d *Daemon) routeToken(ctx context.Context, r wire.DeliveredRoute, values map[string]string) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	field := orgtoken.Field(r.Kind, values)
 	if field == "" {
 		return "", errors.New("this route needs no token")

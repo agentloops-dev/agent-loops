@@ -255,7 +255,7 @@ func (a azureBoardsForge) Sources(_ context.Context, folders []string, prs bool)
 // List is one query for every project. A board's list is of the work items under its team's area
 // paths (#3816), in its project, on the Azure DevOps the board is on: a work item of a project
 // that no folder names acts from the board's first folder.
-func (a azureBoardsForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (a azureBoardsForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(boardsScope)
 	if f.PRs {
 		return forgePage{}, nil

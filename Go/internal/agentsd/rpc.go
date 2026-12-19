@@ -184,7 +184,7 @@ func (d *Daemon) Accept(conn controllink.Conn) {
 	}
 }
 
-func (d *Daemon) dispatch(c *Client, m message) {
+func (d *Daemon) dispatch(c *Client, m message) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	h := d.handlers[m.Method]
 	var result any
 	var err error

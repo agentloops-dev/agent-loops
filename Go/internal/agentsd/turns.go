@@ -178,7 +178,7 @@ func (d *Daemon) live(id wire.UUID) *live {
 func now() wire.Date { return wire.DateOf(nowFunc()) }
 
 // record appends an entry to an agent's transcript and tells the clients showing it.
-func (d *Daemon) record(id wire.UUID, kind wire.TranscriptEntryKind) {
+func (d *Daemon) record(id wire.UUID, kind wire.TranscriptEntryKind) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.recordFrom(id, &kind, nil)
 }
 
@@ -341,11 +341,11 @@ type startedBy struct {
 	leadTarget *wire.LeadTarget
 }
 
-func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
+func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	return d.startForWorkflow(r, by, nil)
 }
 
-func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *string) (wire.UUID, error) {
+func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *string) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	original := r
 
 	// The same start sent again (a window retrying) is the agent it made.
@@ -405,7 +405,7 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 	return d.materializeStart(r, original, by, pick, client, policyNote, path, workflow)
 }
 
-func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick,
+func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	client *wire.ClientPermissionMode, policyNote, path string, workflow *string) (wire.UUID, error) {
 	edit := wire.SetRefsRequest{Add: r.WorksOn}
 	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
@@ -688,7 +688,7 @@ func titleFrom(prompt string) string {
 // enqueue keeps the words on the agent's record (QueuedPrompt), first or last, and sends
 // what is queued once the agent is free (DaemonCore.enqueue). The queue is the daemon's,
 // never the runtime's, and outlives a restart.
-func (d *Daemon) enqueue(id wire.UUID, q wire.QueuedPrompt, first bool) error {
+func (d *Daemon) enqueue(id wire.UUID, q wire.QueuedPrompt, first bool) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	if q.Attachments == nil {
 		q.Attachments = []wire.Attachment{}
 	}
@@ -1060,7 +1060,7 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 
 // recordTurnPrompt puts the prompt in the transcript, unless it is one sent again. It
 // returns the prompt's blocks, who sent it, the branch's preface and the prompt's entry.
-func (l *live) recordTurnPrompt(a *wire.Agent, q wire.QueuedPrompt, entry wire.UUID) ([]wire.ContentBlock, wire.PromptOrigin, *string, wire.UUID) {
+func (l *live) recordTurnPrompt(a *wire.Agent, q wire.QueuedPrompt, entry wire.UUID) ([]wire.ContentBlock, wire.PromptOrigin, *string, wire.UUID) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d := l.d
 	bs := blocks(&q)
 	from := q.From
@@ -1894,7 +1894,7 @@ func configOptions(v any) []wire.ConfigOption {
 }
 
 // Update turns one ACP session update into today's transcript records.
-func (l *live) Update(n sdk.SessionNotification) {
+func (l *live) Update(n sdk.SessionNotification) { //nolint:gocritic // hugeParam: the interface sets this signature
 	l.mu.Lock()
 	l.quietWork++
 	l.mu.Unlock()
@@ -2157,7 +2157,7 @@ func isAppToolTitle(title string) bool {
 
 // Permission asks the person, as a card, and waits for the answer: the option chosen, or
 // "" when the turn was stopped.
-func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) string {
+func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) string { //nolint:gocritic // hugeParam: the interface sets this signature
 	d := l.d
 	l.noteFirstOutput()
 	l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)

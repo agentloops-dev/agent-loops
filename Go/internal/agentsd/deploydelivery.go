@@ -143,7 +143,7 @@ func (d *Daemon) deployHealthSeen() map[string][]wire.Date {
 // deliveryMergesLocked sets the merges a succeeded deploy brought on fact, from the
 // brings cache. When the cache lacks them, waits is true, and ask is what to work out,
 // or nil when that is asked already.
-func (d *Daemon) deliveryMergesLocked(f *deploysFile, ref string, rec deployRecord, r wire.Ref, fact *wire.DeployDeliveryFact) (ask *deliveryBringsAsk, waits bool) {
+func (d *Daemon) deliveryMergesLocked(f *deploysFile, ref string, rec deployRecord, r wire.Ref, fact *wire.DeployDeliveryFact) (ask *deliveryBringsAsk, waits bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	prev, before, ok := deployBeforeLocked(f, ref, rec)
 	base, head := deploySHA(&before.Deploy), deploySHA(&rec.Deploy)
 	e, cached := d.brings[ref]

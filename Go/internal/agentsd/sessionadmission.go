@@ -101,7 +101,7 @@ func (d *Daemon) saveAdmissionState(scope admissionScope, state *admissionHostSt
 	return store.WriteAtomically(filepath.Join(d.admissionDir(), scope.key+".json"), data, 0o600)
 }
 
-func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Request) (sessionadmission.Answer, error) {
+func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Request) (sessionadmission.Answer, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	ctx, cancel := context.WithTimeout(d.ctx, admissionPatience)
 	defer cancel()
 	request.Project = scope.project

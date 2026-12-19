@@ -234,7 +234,7 @@ func toWords(to wire.WorkflowTo) string {
 }
 
 // broadcastText is what the sessions are told: who sent it and why, then the file's words.
-func (d *Daemon) broadcastText(w *wire.Workflow, fr fireRequest) string {
+func (d *Daemon) broadcastText(w *wire.Workflow, fr *fireRequest) string {
 	why := ""
 	var e *wire.Event
 	if fr.causingEvent != nil {
@@ -256,7 +256,7 @@ func (d *Daemon) broadcastText(w *wire.Workflow, fr fireRequest) string {
 
 // fireBroadcast is a labelled workflow's run, once fire has weighed it: a broadcast, and the
 // sessions told at once for steer and wake.
-func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
+func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	refuse := func(why string) {
 		d.recordOutcome(&fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: why}}, At: now()}}, nil)
@@ -277,7 +277,7 @@ func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 		to.Runtime, to.Account, to.EventCredential = &runtime, &account, nil
 		w.To = &to
 	}
-	text := d.broadcastText(&w, fr)
+	text := d.broadcastText(&w, &fr)
 	if n := utf8.RuneCountInString(text); n > broadcastTextMost {
 		refuse(fmt.Sprintf("its words are %d characters, and a labelled workflow sends at most %d", n, broadcastTextMost))
 		return
@@ -298,7 +298,7 @@ func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 
 // startBroadcast keeps a new broadcast, or says why it cannot. A start of an active one with
 // a worse level replaces its words, so its readers read it again: raised.
-func (d *Daemon) startBroadcast(fr *fireRequest, w wire.Workflow, text string) (b broadcast, raised bool, why string) {
+func (d *Daemon) startBroadcast(fr *fireRequest, w wire.Workflow, text string) (b broadcast, raised bool, why string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	at := nowFunc()
 	by := "person"
 	if !fr.byHand {
@@ -552,7 +552,7 @@ func (d *Daemon) unmarkBroadcastRead(id, session wire.UUID, was int64) {
 
 // noteBroadcastRan keeps the fire as the workflow's last, so its cooldown counts from it, and
 // says on the log who got it and who did not and why.
-func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) {
+func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.workflowMu.Lock()
 	st := d.stateLocked(fr.folder, fr.id, true)
 	t := now()
@@ -565,7 +565,7 @@ func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast,
 	st.LastOutcome, st.LastCausingEvent, st.DismissedFailure = nil, fr.causingEvent, nil
 	d.saveRecordsLocked(false)
 	d.workflowMu.Unlock()
-	sentence, details := d.broadcastHistory(&w, b, told, later, notTold)
+	sentence, details := d.broadcastHistory(&w, &b, told, later, notTold)
 	details["workflow"] = fr.id
 	d.raise(wire.EventDraft{Name: "workflow.ran", At: now(), Scope: folderScope(fr.folder), Sentence: sentence,
 		Details: details, ChainDepth: fr.depth + 1})
@@ -576,7 +576,7 @@ func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast,
 }
 
 // broadcastHistory is the run's history: the sentence and the details of workflow.ran.
-func (d *Daemon) broadcastHistory(w *wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
+func (d *Daemon) broadcastHistory(w *wire.Workflow, b *broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
 	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To) + " ("
 	switch b.Deliver { //nolint:exhaustive // the default takes the other values
 	case wire.WorkflowDeliverNextTurn:

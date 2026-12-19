@@ -17,7 +17,7 @@ func setProbe(d *Daemon, probe func(context.Context, string, *wire.AccountProfil
 	d.allowMu.Unlock()
 }
 
-func putOut(d *Daemon, s wire.AllowanceState) {
+func putOut(d *Daemon, s wire.AllowanceState) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	d.allowMu.Lock()
 	d.allowancesLocked()[s.CredentialKey] = s
 	d.saveAllowancesLocked()

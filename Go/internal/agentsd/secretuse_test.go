@@ -58,7 +58,7 @@ func openSecretUse(t *testing.T, d *Daemon) wire.Request {
 	return open[0]
 }
 
-func answerUse(t *testing.T, d *Daemon, r wire.Request, action string) {
+func answerUse(t *testing.T, d *Daemon, r wire.Request, action string) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	t.Helper()
 	if _, err := d.answerSecretUse(r, &wire.RequestSecretUseAnswer{Action: action}, nil); err != nil {
 		t.Fatal(err)

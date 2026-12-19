@@ -96,7 +96,7 @@ func (d *Daemon) loadBotCopiesLocked() botCopies {
 // botCopiesMostBytes bounds the file: a few words for each machine of the lock.
 const botCopiesMostBytes = 1 << 20
 
-func (d *Daemon) saveBotCopiesLocked(c botCopies) error {
+func (d *Daemon) saveBotCopiesLocked(c botCopies) error { //nolint:gocritic // hugeParam: callers pass values that have no address
 	b, err := json.Marshal(c)
 	if err == nil {
 		err = settingFits(d.botCopiesPath(), b, botCopiesMostBytes)
@@ -129,7 +129,7 @@ func BotKeyAD(person, host string, app, version int64) []byte {
 }
 
 // sealBot seals the bot to one machine of the lock, to the sealing key its addMachine names.
-func sealBot(b connections.Bot, person string, to machinelock.Member) (wire.ConnectionBotCopy, error) {
+func sealBot(b connections.Bot, person string, to machinelock.Member) (wire.ConnectionBotCopy, error) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	plain, err := json.Marshal(b)
 	if err != nil {
 		return wire.ConnectionBotCopy{}, err

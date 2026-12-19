@@ -30,7 +30,7 @@ func refusalNeedsAPerson(r *wire.WorkflowRefusal) bool {
 
 // failureOf is WorkflowFailure.of: from the workflow, its last outcome and that outcome's
 // agent, with no file read. False when nothing is wrong that a person must fix.
-func (d *Daemon) failureOf(w wire.Workflow, last *wire.WorkflowOutcome) (workflowFailure, bool) {
+func (d *Daemon) failureOf(w wire.Workflow, last *wire.WorkflowOutcome) (workflowFailure, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if isArchived(&w) {
 		return workflowFailure{}, false
 	}

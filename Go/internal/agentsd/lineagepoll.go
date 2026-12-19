@@ -201,7 +201,7 @@ func (d *Daemon) mergeLineagePage(ctx context.Context, items []wire.ForgeItem, n
 
 var lineageMarkdown = goldmark.New(goldmark.WithExtensions(extension.Linkify))
 
-func lineageForgeEdges(item wire.ForgeItem, detail wire.ForgeItemDetail, blockers []planRef) []wire.LineageLinkRequest {
+func lineageForgeEdges(item wire.ForgeItem, detail wire.ForgeItemDetail, blockers []planRef) []wire.LineageLinkRequest { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	var edges []wire.LineageLinkRequest
 	add := func(rel string, n wire.LineageNode) {
 		e := wire.LineageLinkRequest{To: n, Rel: rel}

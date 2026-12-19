@@ -88,7 +88,7 @@ func onMeeting[P, R any](d *Daemon, m wire.Method[P, R], h func(ctx context.Cont
 }
 
 // meetingChanged says a change to every client.
-func (d *Daemon) meetingChanged(m wire.Meeting, notes *wire.MeetingNotes, items []wire.MeetingActionItem) {
+func (d *Daemon) meetingChanged(m wire.Meeting, notes *wire.MeetingNotes, items []wire.MeetingActionItem) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	Broadcast(d, wire.NotifyMeetingsChanged, wire.MeetingChangedNotification{
 		MeetingID: m.ID, Meeting: &m, Notes: notes, ActionItems: items, LastSeq: m.LastSeq})
 }

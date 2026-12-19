@@ -25,7 +25,7 @@ var errNotFromAMachine = errors.New("a set-up script comes signed by one of your
 
 // checkSetupDelivery checks a delivery of script with text and its approval, from the request a
 // handler answers (ctx), and gives back the client that approved it. It notes nothing.
-func (d *Daemon) checkSetupDelivery(ctx context.Context, script, text string, approval wire.LockRecord, made bool) (machinelock.Member, error) {
+func (d *Daemon) checkSetupDelivery(ctx context.Context, script, text string, approval wire.LockRecord, made bool) (machinelock.Member, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	return d.setupDelivery(ctx, script, text, &approval, made, false)
 }
 

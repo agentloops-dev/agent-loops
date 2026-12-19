@@ -150,7 +150,7 @@ func (d *Daemon) sharedSnapshot() wire.SharedSnapshot {
 }
 
 // withManagedSkills marks each personal skill a lock says the app or `npx skills` added (059).
-func (d *Daemon) withManagedSkills(s wire.SharedSnapshot) wire.SharedSnapshot {
+func (d *Daemon) withManagedSkills(s wire.SharedSnapshot) wire.SharedSnapshot { //nolint:gocritic // hugeParam: callers pass values that have no address
 	place, err := d.skillPlace(wire.SkillDestination{Kind: wire.SkillDestinationKindPersonal})
 	if err != nil {
 		return s

@@ -82,7 +82,7 @@ func (d *Daemon) sendThere(me *wire.Agent, machine, folder string, b sendingBran
 // to date the folder there with it, which it answers with; me asks. sent, when not nil,
 // hears the bytes sent and the total after each part (#4613), and before that the bytes the
 // machine got from the folder's origin (#7119).
-func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest,
+func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	sent func(done, total int64)) (wire.FolderSummary, error) {
 	if receive.Origin != nil {
 		origin := withoutCredential(*receive.Origin)
@@ -106,7 +106,7 @@ func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackReq
 }
 
 // packRest is packThere once the machine has what the folder's origin gave it.
-func (d *Daemon) packRest(me *wire.Agent, machine string, pack *wire.SendPackRequest, receive wire.ReceiveRequest,
+func (d *Daemon) packRest(me *wire.Agent, machine string, pack *wire.SendPackRequest, receive wire.ReceiveRequest, //nolint:gocritic // hugeParam: the body changes its own copy
 	sent func(done, total int64)) (wire.FolderSummary, error) {
 	packed, err := d.sendPack(pack)
 	defer func() {

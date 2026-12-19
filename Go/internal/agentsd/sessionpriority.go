@@ -87,7 +87,7 @@ func (d *Daemon) issuePriority(n wire.LineageNode) (wire.SessionPriority, bool) 
 
 // labelIssues supplies the scheduler with issues from typed refs and the legacy labels
 // that still use the existing forge cache. A PR contributes the issues it fixes or closes.
-func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
+func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folder := folderPath(&a)
 	var out []wire.LineageNode
 	seen := make(map[wire.LineageNode]bool)
@@ -131,7 +131,7 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode {
 	return out
 }
 
-func (d *Daemon) workRefCacheNode(folder string, ref wire.SessionWorkRef) (wire.LineageNode, bool) {
+func (d *Daemon) workRefCacheNode(folder string, ref wire.SessionWorkRef) (wire.LineageNode, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if hasLegacyRefCoordinates(&ref.Ref) {
 		return refNode(&ref.Ref), true
 	}

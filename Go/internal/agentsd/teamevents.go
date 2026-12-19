@@ -56,7 +56,7 @@ func workflowName(folder, id string) string { return filepath.Base(folder) + "/"
 
 // sendTrigger is workflows/trigger. taken is true when the control plane sends it once;
 // ok is false when it could not be asked or did not answer.
-func (d *Daemon) sendTrigger(fr fireRequest, w wire.Workflow) (taken, ok bool) {
+func (d *Daemon) sendTrigger(fr fireRequest, w wire.Workflow) (taken, ok bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	ask := d.askControl.Load()
 	if ask == nil {
 		return false, false
@@ -116,7 +116,7 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 // fireFromControl runs a trigger the control plane took once: true when this machine has
 // the workflow, runs it here, and one of its triggers matches. Its refusals (a run still
 // going, the cap) are recorded here as for any trigger.
-func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool {
+func (d *Daemon) fireFromControl(t wire.TeamTrigger) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folderName, id, ok := strings.Cut(t.Workflow, "/")
 	if !ok || folderName == "" || id == "" {
 		return false
@@ -200,7 +200,7 @@ func matchTeamTrigger(folder, id string, w *wire.Workflow, t *wire.TeamTrigger, 
 
 // teamFire decides how a bot's machine runs a runs-on: trigger it heard itself: true to go
 // on and run it here.
-func (d *Daemon) teamFire(fr fireRequest, w wire.Workflow) bool {
+func (d *Daemon) teamFire(fr fireRequest, w wire.Workflow) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if fr.dueAt != nil {
 		key := d.scheduleLeaseKey(workflowName(fr.folder, fr.id))
 		if !d.hasScheduleLease(key, *fr.dueAt) {

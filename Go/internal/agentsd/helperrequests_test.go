@@ -53,7 +53,7 @@ func (f *requestsFixture) lead(runtime, mode string, edit func(a *wire.Agent)) w
 }
 
 // startSession is start_session by lead, and the id it gave.
-func (f *requestsFixture) startSession(lead wire.Agent, args map[string]any) wire.UUID {
+func (f *requestsFixture) startSession(lead wire.Agent, args map[string]any) wire.UUID { //nolint:gocritic // hugeParam: callers pass values that have no address
 	f.t.Helper()
 	m := appClient(f.t, f.d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)

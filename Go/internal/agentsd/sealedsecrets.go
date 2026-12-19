@@ -277,7 +277,7 @@ func (d *Daemon) openOuter(storeName, name string, s *sealedValue) ([]byte, erro
 	return openOuterWith(gcm, storeName, name, *s)
 }
 
-func openOuterWith(gcm cipher.AEAD, storeName, name string, s sealedValue) ([]byte, error) {
+func openOuterWith(gcm cipher.AEAD, storeName, name string, s sealedValue) ([]byte, error) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if len(s.Sealed) < gcm.NonceSize() {
 		return nil, errors.New("not a sealed value")
 	}
@@ -290,7 +290,7 @@ func openOuterWith(gcm cipher.AEAD, storeName, name string, s sealedValue) ([]by
 
 // openSealedSecret is the value. A value with a release layer opens only once a person's
 // signed approval released its key in this run of agentsd (releaseSealed).
-func (d *Daemon) openSealedSecret(storeName, name string, s sealedValue) (string, error) {
+func (d *Daemon) openSealedSecret(storeName, name string, s sealedValue) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	plain, err := d.openOuter(storeName, name, &s)
 	if err != nil {
 		return "", err

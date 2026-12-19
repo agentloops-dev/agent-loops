@@ -200,7 +200,7 @@ var cardKinds = []cardKind{
 }
 
 // raised is a listener's line that raises a card of k for agent (any agent when "").
-func (k cardKind) raised(agent wire.UUID) func(cardLine) bool {
+func (k cardKind) raised(agent wire.UUID) func(cardLine) bool { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	return func(h cardLine) bool {
 		if h.method != k.notification {
 			return false
@@ -211,7 +211,7 @@ func (k cardKind) raised(agent wire.UUID) func(cardLine) bool {
 }
 
 // gone is a listener's line that takes card down.
-func (k cardKind) gone(card wire.UUID) func(cardLine) bool {
+func (k cardKind) gone(card wire.UUID) func(cardLine) bool { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	return func(h cardLine) bool {
 		if h.method != k.notification {
 			return false
@@ -223,7 +223,7 @@ func (k cardKind) gone(card wire.UUID) func(cardLine) bool {
 
 // shown waits for the card on every client, within cardLimit of its ask, and for its one
 // offer to the control plane; it is the card's id.
-func (k cardKind) shown(t *testing.T, agent wire.UUID, control *offers, clients ...*listener) wire.UUID {
+func (k cardKind) shown(t *testing.T, agent wire.UUID, control *offers, clients ...*listener) wire.UUID { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	t.Helper()
 	var card wire.UUID
 	for i, l := range clients {
@@ -248,7 +248,7 @@ func (k cardKind) shown(t *testing.T, agent wire.UUID, control *offers, clients 
 	return card
 }
 
-func (k cardKind) start(t *testing.T, c *conn, id int, cwd string) wire.UUID {
+func (k *cardKind) start(t *testing.T, c *conn, id int, cwd string) wire.UUID {
 	t.Helper()
 	var agent wire.UUID
 	if err := json.Unmarshal(c.call(t, id, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + cwd,

@@ -192,7 +192,7 @@ type docsSearchError string
 func (e docsSearchError) Error() string { return string(e) }
 
 // searchDocsServer is one search of the server named name, as a session in folder reaches it.
-func (d *Daemon) searchDocsServer(ctx context.Context, name, folder string, secrets map[string]string, m docsMap, words string) (*wire.ConnectorProof, error) {
+func (d *Daemon) searchDocsServer(ctx context.Context, name, folder string, secrets map[string]string, m docsMap, words string) (*wire.ConnectorProof, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s, cwd, err := d.docsServerFor(name, folder, secrets)
 	if err != nil {
 		return nil, err

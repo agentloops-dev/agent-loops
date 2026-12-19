@@ -345,7 +345,7 @@ func deref(s *string) string {
 	return *s
 }
 
-func (b *historyBuilder) add(e wire.TranscriptEntry) {
+func (b *historyBuilder) add(e wire.TranscriptEntry) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if e.SubagentID != nil {
 		return
 	}

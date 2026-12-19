@@ -108,7 +108,7 @@ func (l linearForge) Sources(_ context.Context, folders []string, prs bool) (for
 
 // List is one query for every team. A board's list is of its team: an issue of a team that no
 // folder names acts from the board's first folder.
-func (l linearForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (l linearForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(linearScope)
 	if f.PRs {
 		return forgePage{}, nil

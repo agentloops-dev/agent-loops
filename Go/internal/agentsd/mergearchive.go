@@ -123,7 +123,7 @@ type mergedPR struct {
 
 // archiveMergedSessions settles every session on the branch a raised pr.merged event says
 // merged, in the event's folder, when the switch is on there.
-func (d *Daemon) archiveMergedSessions(e wire.Event) {
+func (d *Daemon) archiveMergedSessions(e wire.Event) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if e.Name != mergedEventName || e.Scope.Folder == nil || e.Details["server"] == "" {
 		return
 	}
@@ -153,7 +153,7 @@ func mayArchiveMerged(a *wire.Agent) bool {
 }
 
 // settleMerged archives a, or says in its chat that its pull request merged.
-func (d *Daemon) settleMerged(a wire.Agent, number int64) {
+func (d *Daemon) settleMerged(a wire.Agent, number int64) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	pr := "Its pull request"
 	if number > 0 {
 		pr += " #" + strconv.FormatInt(number, 10)

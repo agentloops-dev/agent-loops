@@ -69,7 +69,7 @@ func busEventOf(e *wire.Event) (wire.BusEvent, bool) {
 }
 
 // publishSoon keeps a new event of this machine's for the next bus/publish.
-func (d *Daemon) publishSoon(e wire.Event) {
+func (d *Daemon) publishSoon(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if d.askControl.Load() == nil || !d.controlHas(wire.CapEventsBus1) {
 		return
 	}

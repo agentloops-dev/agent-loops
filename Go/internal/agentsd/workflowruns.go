@@ -113,7 +113,7 @@ func refusalCode(r *wire.WorkflowRefusal) string {
 	return "unreadable"
 }
 
-func sameReason(a, b wire.WorkflowRefusal) bool {
+func sameReason(a, b wire.WorkflowRefusal) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if refusalCode(&a) != refusalCode(&b) {
 		return false
 	}
@@ -130,7 +130,7 @@ func workflowKey(folder, id string) string { return folder + "/" + id }
 
 // fireWorkflows is fireWorkflows(for:): every workflow with a trigger this event matches,
 // never on news of itself or of its own agents.
-func (d *Daemon) fireWorkflows(e wire.Event) {
+func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if d.ctx.Err() != nil {
 		return
 	}
@@ -208,7 +208,7 @@ func (d *Daemon) workflowEventFoldersLocked(e *wire.Event) []string {
 // workflowFireForEventLocked is the fire of the first trigger of w that e matches. ok is
 // false when none matches, when e is news of the workflow or of its own agents, or when
 // a burst holds the fire for later.
-func (d *Daemon) workflowFireForEventLocked(folder, id string, w *wire.Workflow, e wire.Event, triggering *wire.UUID) (fireRequest, bool) {
+func (d *Daemon) workflowFireForEventLocked(folder, id string, w *wire.Workflow, e wire.Event, triggering *wire.UUID) (fireRequest, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if strings.HasPrefix(e.Name, "workflow.") && e.Details["workflow"] == id {
 		return fireRequest{}, false
 	}
@@ -259,7 +259,7 @@ func (d *Daemon) isOwnAgentLocked(agent wire.UUID, folder string, w *wire.Workfl
 }
 
 // refusalLocked is refusalIfBlocked, in its order.
-func (d *Daemon) refusalLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRefusal {
+func (d *Daemon) refusalLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRefusal { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	w := f.wf
 	st := d.stateLocked(fr.folder, fr.id, false)
 	running := d.runningLocked(fr.folder, fr.id)
@@ -279,7 +279,7 @@ func (d *Daemon) refusalLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRe
 	if x := refusalOfBusy(&fr, &w, st, running, queued); x != nil {
 		return x
 	}
-	return d.refusalOfTriggerLocked(&fr, w)
+	return d.refusalOfTriggerLocked(&fr, &w)
 }
 
 // workflowRefusalSet is a new refusal that set fills.
@@ -322,7 +322,7 @@ func (d *Daemon) refusalOfStateLocked(fr *fireRequest, f *workflowFile) *wire.Wo
 }
 
 // refusalOfLimitsLocked is the refusal for a workflow over its limit, or outside its hours.
-func (d *Daemon) refusalOfLimitsLocked(fr *fireRequest, w wire.Workflow, st *workflowState) *wire.WorkflowRefusal {
+func (d *Daemon) refusalOfLimitsLocked(fr *fireRequest, w wire.Workflow, st *workflowState) *wire.WorkflowRefusal { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	r := workflowRefusalSet
 	if l, ok := d.ceilingsLocked()[workflowKey(fr.folder, fr.id)]; ok {
 		n := d.workflowTotal()
@@ -385,7 +385,7 @@ func refusalOfBusy(fr *fireRequest, w *wire.Workflow, st *workflowState, running
 
 // refusalOfTriggerLocked is the refusal for a trigger or mode the workflow cannot run, or
 // a triggering agent that is not there.
-func (d *Daemon) refusalOfTriggerLocked(fr *fireRequest, w wire.Workflow) *wire.WorkflowRefusal {
+func (d *Daemon) refusalOfTriggerLocked(fr *fireRequest, w *wire.Workflow) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	if w.Problem != nil {
 		name := triggerName(fr.trigger)
@@ -505,7 +505,7 @@ func (d *Daemon) fire(fr *fireRequest) {
 		d.recordOutcome(fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{Value: *refusedSetting, At: now()}}, nil)
 		return
 	}
-	d.attachRunAgent(fr, &run, w, agent)
+	d.attachRunAgent(fr, &run, &w, agent)
 }
 
 // holdRefusedFireLocked keeps a refused fire to run later: in the queue when the refusal
@@ -532,7 +532,7 @@ func (d *Daemon) holdRefusedFireLocked(fr *fireRequest, refused *wire.WorkflowRe
 
 // attachRunAgent closes the gap between starting an agent and identifying its run.
 // If the turn ended in that gap, the ending could not find this record.
-func (d *Daemon) attachRunAgent(fr *fireRequest, run *workflowRun, w wire.Workflow, agent wire.UUID) {
+func (d *Daemon) attachRunAgent(fr *fireRequest, run *workflowRun, w *wire.Workflow, agent wire.UUID) {
 	d.workflowMu.Lock()
 	delete(d.workflowStarting, run.ID)
 	for i := range d.recordsLocked().Runs {
@@ -604,7 +604,7 @@ func (d *Daemon) ranBy(a *wire.Agent) *wire.UUID {
 }
 
 // runAgent starts or prompts the run's agent, as the workflow's mode says.
-func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wire.UUID, *wire.WorkflowRefusal) {
+func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wire.UUID, *wire.WorkflowRefusal) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	prompt := d.runPrompt(w, fr)
 	if w.Mode == wire.WorkflowModeTriggering {
 		return d.runAgentPromptTriggering(&fr, prompt)
@@ -614,7 +614,7 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 			return id, nil
 		}
 	}
-	r, refused := d.runAgentStartRequest(&w, fr, prompt)
+	r, refused := d.runAgentStartRequest(&w, &fr, prompt)
 	if refused != nil {
 		return "", refused
 	}
@@ -630,7 +630,7 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 		_, msg := errMessage(err)
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: msg}}
 	}
-	d.runAgentNoteStarted(&w, &run, fr, id)
+	d.runAgentNoteStarted(&w, &run, &fr, id)
 	return id, nil
 }
 
@@ -666,7 +666,7 @@ func (d *Daemon) runAgentPromptStanding(fr *fireRequest, prompt string) (wire.UU
 
 // runAgentStartRequest is the request that starts the run's agent with the file's
 // settings, or the refusal of a setting this host cannot honour.
-func (d *Daemon) runAgentStartRequest(w *wire.Workflow, fr fireRequest, prompt string) (wire.StartRequest, *wire.WorkflowRefusal) {
+func (d *Daemon) runAgentStartRequest(w *wire.Workflow, fr *fireRequest, prompt string) (wire.StartRequest, *wire.WorkflowRefusal) {
 	settingRefused := func(setting, detail string) *wire.WorkflowRefusal {
 		return &wire.WorkflowRefusal{SettingRefused: &wire.WorkflowRefusalSettingRefused{Setting: setting, Detail: detail}}
 	}
@@ -724,7 +724,7 @@ func (d *Daemon) runAgentStartRequest(w *wire.Workflow, fr fireRequest, prompt s
 
 // runAgentNoteStarted marks a new agent as the run's: its workflow, run, chain depth,
 // title and mute, its lineage, and the standing agent of a standing workflow.
-func (d *Daemon) runAgentNoteStarted(w *wire.Workflow, run *workflowRun, fr fireRequest, id wire.UUID) {
+func (d *Daemon) runAgentNoteStarted(w *wire.Workflow, run *workflowRun, fr *fireRequest, id wire.UUID) {
 	depth := run.Depth + 1
 	wid, rid, name := w.WorkflowID, run.ID, w.Name
 	muted := w.Muted != nil && *w.Muted
@@ -776,7 +776,7 @@ func (d *Daemon) offeredMode(runtimeID, mode string) (string, string) {
 
 // runPrompt is the file's prompt, after a note that says why the run started (#1562,
 // #2407): the event and its details, the agent behind it, the schedule, or a run by hand.
-func (d *Daemon) runPrompt(w wire.Workflow, fr fireRequest) string {
+func (d *Daemon) runPrompt(w wire.Workflow, fr fireRequest) string { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	text := ""
 	started := "(You were started by the workflow \"" + w.Name + "\" because "
 	var e *wire.Event
@@ -1137,7 +1137,7 @@ func (d *Daemon) workflowTickOnce(at time.Time) {
 	d.retryScheduleClaimsLocked(&due, at)
 	alarms := d.alarmsDueLocked(at)
 	d.workflowMu.Unlock()
-	d.workflowTickAct(due, alarms, at)
+	d.workflowTickAct(&due, alarms, at)
 }
 
 // workflowTickDue is what one tick of the clock found to do.
@@ -1232,7 +1232,7 @@ func scheduleDueOf(folder, id string, w *wire.Workflow, since, at time.Time, win
 // workflowTickAct does what one tick found, with workflowMu not held: the alarms, the
 // waits whose time came, the held fires and queues, the missed and due schedules, and
 // the schedules sent to the control plane.
-func (d *Daemon) workflowTickAct(due workflowTickDue, alarms []onceFire, at time.Time) {
+func (d *Daemon) workflowTickAct(due *workflowTickDue, alarms []onceFire, at time.Time) {
 	for _, of := range alarms { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		of := of
 		d.goJob("workflow alarm", func() { d.runAlarm(&of) })

@@ -98,7 +98,7 @@ func timelineSchedule(epics []timelineEpic, places int, now time.Time, incomplet
 
 // started is when an epic's work started, the earliest of its children's starts, and where that came from; nil
 // while none has started.
-func (e timelineEpic) started() (*wire.Date, *string) {
+func (e *timelineEpic) started() (*wire.Date, *string) {
 	var at *wire.Date
 	var source string
 	for n := range e.wire.Children {
@@ -344,7 +344,7 @@ func (s *scheduleEpic) ready(all []*scheduleEpic, t float64) bool {
 
 // compareRows is the rows' order (#7067): the started epics by start, then those planned by planned start, then those
 // with no date, then those on hold; the sort is stable, so ties keep the order of forge/next.
-func compareRows(a, b wire.WorkTimelineScheduleRow) int {
+func compareRows(a, b wire.WorkTimelineScheduleRow) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	group := func(r wire.WorkTimelineScheduleRow) (int, wire.Date) {
 		switch {
 		case r.Reason != nil && *r.Reason == wire.WorkTimelineScheduleReasonOnHold:

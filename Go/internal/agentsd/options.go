@@ -323,7 +323,7 @@ type probe struct {
 	commands chan []wire.SlashCommand
 }
 
-func (p *probe) Update(n sdk.SessionNotification) {
+func (p *probe) Update(n sdk.SessionNotification) { //nolint:gocritic // hugeParam: the interface sets this signature
 	u := n.Update
 	switch {
 	case u.ConfigOptionUpdate != nil:

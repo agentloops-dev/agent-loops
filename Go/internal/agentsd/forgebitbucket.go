@@ -198,7 +198,7 @@ func (b bitbucketForge) Sources(ctx context.Context, folders []string, _ bool) (
 
 // List is a call for each repository, as Bitbucket has no list across repositories. Bitbucket
 // has no boards, so a board's list has no Bitbucket items (#3938).
-func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(bitbucketScope)
 	if f.Board != nil || s.Empty() {
 		return forgePage{}, nil

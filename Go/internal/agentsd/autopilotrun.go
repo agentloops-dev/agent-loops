@@ -319,7 +319,7 @@ func leadElsewhereOf(epic *wire.ForgeItem, leads []wire.ProjectSession) *wire.Fo
 		named := label != "" && hasSessionLabel(&a, label)
 		for i := range a.WorksOn {
 			w := &a.WorksOn[i]
-			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(r.Key, w.Ref.Key) })
+			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(&r.Key, &w.Ref.Key) })
 		}
 		if !named {
 			continue
@@ -335,7 +335,7 @@ func leadElsewhereOf(epic *wire.ForgeItem, leads []wire.ProjectSession) *wire.Fo
 }
 
 // sameRefKey says two work refs name the same item; the forge's names are not case sensitive.
-func sameRefKey(a, b wire.SessionRefKey) bool {
+func sameRefKey(a, b *wire.SessionRefKey) bool {
 	return strings.EqualFold(a.Provider, b.Provider) && strings.EqualFold(a.Instance, b.Instance) &&
 		strings.EqualFold(a.ScopeKind, b.ScopeKind) && strings.EqualFold(a.ScopeID, b.ScopeID) &&
 		strings.EqualFold(a.ItemKind, b.ItemKind) && strings.EqualFold(a.ItemID, b.ItemID)
@@ -344,7 +344,7 @@ func sameRefKey(a, b wire.SessionRefKey) bool {
 // autopilotLeadRequest is Start lead's request for an epic: Auto runtime, the lead prompt, the
 // labels #<n> and lead, no worktree. The session's priority follows its issue's (#5846). A lead
 // that replaces one (before is its id) is told to read the last summary of the one before.
-func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) wire.StartRequest {
+func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) wire.StartRequest { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s := leadStartOf(&epic)
 	if before != "" {
 		s.Prompt += "\n\nA lead of this epic stopped before you: session " + string(before) +

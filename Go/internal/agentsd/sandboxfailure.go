@@ -113,7 +113,7 @@ func lastBytes(s string, n int) string {
 }
 
 // takeCall keeps a finished call's output, once.
-func (e *turnEvidence) takeCall(c wire.ToolCall) {
+func (e *turnEvidence) takeCall(c wire.ToolCall) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if c.Status == nil || (*c.Status != "completed" && *c.Status != "failed") || c.ToolCallID == nil || len(e.outputs) >= 200 {
 		return
 	}

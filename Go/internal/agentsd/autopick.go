@@ -40,7 +40,7 @@ func (d *Daemon) autoSettings() wire.AutoSettings {
 
 // setAutoSettings is auto/set: runtimes this host does not know are kept, so a Mac that
 // sends the same file to each machine does not lose a server's runtime (FR-017).
-func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error) {
+func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if err := wire.ValidateAutoSelection(in.SelectionMode, in.Weights); err != nil {
 		return wire.AutoSettings{}, Invalid("%s", err)
 	}
@@ -60,7 +60,7 @@ func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error
 
 // normalAuto is Auto's settings as auto.json keeps them: no setBy, each runtime once, and
 // only the cells a field has.
-func normalAuto(in wire.AutoSettings) wire.AutoSettings {
+func normalAuto(in wire.AutoSettings) wire.AutoSettings { //nolint:gocritic // hugeParam: the body changes its own copy
 	in.SetBy = nil
 	seen := map[string]bool{}
 	order := []string{}
@@ -189,7 +189,7 @@ func nativeOf(cells []wire.AutoMapping) wire.NativeSetting {
 // cantHonour is why a runtime cannot give one of the cells, in short, or "".
 // cellsFor is the runtime's cells for the levels, and why it cannot honour them, or "". With a
 // folder, a Model cell that the cached offer drops is checked again with a fresh offer (#6891).
-func (d *Daemon) cellsFor(rt *runtimeDef, l wire.Levels, sandbox *wire.SandboxChoice, settings wire.AutoSettings, cwd wire.URL) ([]wire.AutoMapping, string) {
+func (d *Daemon) cellsFor(rt *runtimeDef, l wire.Levels, sandbox *wire.SandboxChoice, settings wire.AutoSettings, cwd wire.URL) ([]wire.AutoMapping, string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	cells := levelCells(rt.ID, l, sandbox, &settings, d.runtimeOffers(rt.ID))
 	why := cantHonour(cells)
 	if why == "" || cwd == "" || !droppedModel(cells) {
@@ -281,7 +281,7 @@ func (d *Daemon) refusesNeeds(id string, needs wire.ACPPromptCapabilities) strin
 // why each runtime was not used. A helper of a sandboxed agent still gets no No sandbox, at its
 // start (FR-021). With a folder (a start, not a preview), a model its cached offer lacks is
 // asked of the runtime again before the runtime is passed by (#6891).
-func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, smoke bool, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) {
+func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, smoke bool, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	weighted := settings.SelectionMode != nil && *settings.SelectionMode == wire.AutoSelectionModeWeighted
 	order := settings.Order
 	var policy *wire.OrgPolicy
@@ -501,7 +501,7 @@ func (d *Daemon) rematchLevels() {
 	}
 }
 
-func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choosing ...wire.Levels) *wire.Levels {
+func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choosing ...wire.Levels) *wire.Levels { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	offers := a.AdvertisedOptions
 	if len(offers) == 0 {
 		offers = d.runtimeOffers(a.RuntimeID)

@@ -75,7 +75,7 @@ func (r *deviceRecord) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (r deviceRecord) MarshalJSON() ([]byte, error) {
+func (r deviceRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	b, err := json.Marshal(r.Device)
 	if err != nil || len(r.extra) == 0 {
 		return b, err

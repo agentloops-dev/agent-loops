@@ -333,7 +333,7 @@ func (f *fakeRuntime) ListSessions(_ context.Context, r sdk.ListSessionsRequest)
 
 // LoadSession replays "theirs": the person's words in two chunks, then the reply. Its own,
 // "fake-session", it loads with no replay.
-func (f *fakeRuntime) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
+func (f *fakeRuntime) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	if r.SessionId == "fake-session" {
 		return sdk.LoadSessionResponse{}, nil
 	}
@@ -358,14 +358,14 @@ func (f *fakeRuntime) UnstableDeleteSession(_ context.Context, r sdk.UnstableDel
 	return sdk.UnstableDeleteSessionResponse{}, nil
 }
 
-func (f *fakeRuntime) UnstableForkSession(_ context.Context, r sdk.UnstableForkSessionRequest) (sdk.UnstableForkSessionResponse, error) {
+func (f *fakeRuntime) UnstableForkSession(_ context.Context, r sdk.UnstableForkSessionRequest) (sdk.UnstableForkSessionResponse, error) { //nolint:gocritic // hugeParam: an exported function keeps its signature
 	return sdk.UnstableForkSessionResponse{SessionId: "forked-" + r.SessionId}, nil
 }
 
 // ResumeSession has its own conversation, and no other. In a folder called reconnecting
 // it hands back a mode of its own ("default"), as a runtime's fresh process does before
 // the daemon re-pushes the agent's saved mode (#3082).
-func (f *fakeRuntime) ResumeSession(_ context.Context, r sdk.ResumeSessionRequest) (sdk.ResumeSessionResponse, error) {
+func (f *fakeRuntime) ResumeSession(_ context.Context, r sdk.ResumeSessionRequest) (sdk.ResumeSessionResponse, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	if r.SessionId != "fake-session" {
 		return sdk.ResumeSessionResponse{}, fmt.Errorf("no session %s", r.SessionId)
 	}
@@ -805,7 +805,7 @@ func fakeRuntimeProcesses(t testing.TB) {
 
 // attachFakeRuntime is a fake runtime in the test's process, with the launch's environment.
 // Its end closes both pipes, as a process's exit does.
-func attachFakeRuntime(l acp.Launch) (acp.Attached, error) {
+func attachFakeRuntime(l acp.Launch) (acp.Attached, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	return attachObservedFakeRuntime(&l, nil)
 }
 

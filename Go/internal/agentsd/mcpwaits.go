@@ -449,7 +449,7 @@ func (sc *mcpWaitScope) ownWhere(def *mcpEventDef) map[string][]string {
 
 // match matches one event name on every server that offers it. A server's event that names
 // nothing goes in unnamed.
-func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch {
+func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	var m mcpWaitNameMatch
 	probe := mcpTrigger{event: name, servers: sc.servedBy}
 	for _, server := range sc.servers {

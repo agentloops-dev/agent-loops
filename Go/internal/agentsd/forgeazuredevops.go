@@ -194,7 +194,7 @@ func (a azureDevOpsForge) Sources(ctx context.Context, folders []string, prs boo
 
 // List is a call for each repository, as Azure DevOps has no list across repositories. A
 // board's list is of the repositories of its project, on the Azure DevOps it is on (#4055).
-func (a azureDevOpsForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (a azureDevOpsForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(azureDevOpsScope)
 	if s.unsigned != nil {
 		return forgePage{}, s.unsigned

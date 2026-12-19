@@ -163,7 +163,7 @@ func carriedResult(v any, err error) wire.ProviderCarried {
 // carry is providers/carry: the call, on the provider's server here. What it answers goes
 // back with every secret's value taken out, so none reaches the
 // control plane from here.
-func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarried {
+func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarried { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	provider := string(request.Provider)
 	if len(request.Secrets) == 0 {
 		// An OAuth connection's token is refreshed first, when it is near its end (#6072):
@@ -186,7 +186,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 			values[k] = v
 		}
 	}
-	out := c.call(request)
+	out := c.call(&request)
 	if out.Error != nil && c.oauth.Connected(values) && strings.Contains(*out.Error, " answered 401") {
 		// The token was refused although it is fresh: the person removed Dragon Rider there.
 		code := provideroauth.Disconnected
@@ -266,7 +266,7 @@ func redacted(r providers.Redaction, out wire.ProviderCarried) wire.ProviderCarr
 	return out
 }
 
-func (c *carriedProviders) call(request wire.ProviderCarry) wire.ProviderCarried {
+func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarried {
 	var record providers.ProviderRecord
 	if err := json.Unmarshal(request.Record, &record); err != nil || record.ID != string(request.Provider) {
 		return carriedError("The control plane sent no provider record this machine can read.")
@@ -358,7 +358,7 @@ func carriedImage(connection *providers.Connection, options json.RawMessage) wir
 
 // connection is the provider's server as record says, made again when the record
 // changed. With the secrets an add or an update checks with, a new one that is not kept: true.
-func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byte, checking map[string]string) (*providers.Connection, bool, error) {
+func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byte, checking map[string]string) (*providers.Connection, bool, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folder := filepath.Join(c.home, ".agents", "providers")
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return nil, false, err

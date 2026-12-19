@@ -627,7 +627,7 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 
 // listed is one agent as agents/list gives it: lean when asked, and an archived agent's
 // commands left out unless asked for.
-func (d *Daemon) listed(a wire.Agent, r wire.ListRequest) wire.Agent {
+func (d *Daemon) listed(a wire.Agent, r wire.ListRequest) wire.Agent { //nolint:gocritic // hugeParam: the body changes its own copy
 	a = d.migratedSessionRefs(a)
 	if r.Lean {
 		return leaned(a)
@@ -663,7 +663,7 @@ func (d *Daemon) agentsList(r *wire.ListRequest) ([]wire.Agent, error) {
 // listAgents is agents/list: newest activity first, a page after a cursor. An archived-only
 // list is newest archived first (#2153), as the Archive shows it, so the page holds the ones
 // put away last.
-func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
+func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if r.AgentID != nil {
 		if a := d.Store.Agent(*r.AgentID); a != nil {
 			return []wire.Agent{withProject(d.listed(*a, r), projectOfFolder(folderPath(a)))}

@@ -22,7 +22,7 @@ import (
 // serverViews is folder's list views, the hidden ones marked, in the servers' order. It
 // reads only kept catalogs: a server whose views were not read yet is read in the
 // background, and pins/changed says the rows once it has been.
-func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
+func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView { //nolint:gocritic // hugeParam: callers pass values that have no address
 	pinned := map[string]bool{}
 	for _, e := range f.pins {
 		if e.view != nil {
@@ -102,7 +102,7 @@ func (d *Daemon) serverViewRows(folder, name string, catalog *viewCatalog, title
 
 // readServerViews reads s's views in the background, and says folder's pins again once
 // they are read. A server that failed is not asked again for five minutes (loadViewCatalog).
-func (d *Daemon) readServerViews(s viewServer, folder string) {
+func (d *Daemon) readServerViews(s viewServer, folder string) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.goJob("server views", func() {
 		if d.pinsHaveStopped() {
 			return

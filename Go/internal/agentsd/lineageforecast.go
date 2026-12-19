@@ -69,7 +69,7 @@ func (d *Daemon) whatIfOf(r *wire.LineageForecastWhatIf) lineage.WhatIf {
 }
 
 // forecastBurn is each allowance's burn at f's what-if's pace for its runtime.
-func (d *Daemon) forecastBurn(f wire.LineageForecast, now time.Time) []wire.LineageForecastBurn {
+func (d *Daemon) forecastBurn(f wire.LineageForecast, now time.Time) []wire.LineageForecastBurn { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	return d.allowanceBurn(now, func(key string) float64 { return lineage.BurnPace(f, burnRuntime(key)) })
 }
 

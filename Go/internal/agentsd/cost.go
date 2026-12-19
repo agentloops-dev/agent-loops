@@ -225,7 +225,7 @@ func addBucket(m map[string]map[string]wire.UsageBucket, key, runtime string, ad
 }
 
 // sumUsage is b and add together, in maps of its own.
-func sumUsage(b, add wire.UsageBucket) wire.UsageBucket {
+func sumUsage(b, add wire.UsageBucket) wire.UsageBucket { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	b.Cost = maps.Clone(b.Cost)
 	if b.Cost == nil {
 		b.Cost = map[string]float64{}
@@ -273,7 +273,7 @@ func addCount(to, add *int64) *int64 {
 	return &n
 }
 
-func (d *Daemon) recordUsageLocked(runtime string, add wire.UsageBucket) {
+func (d *Daemon) recordUsageLocked(runtime string, add wire.UsageBucket) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	u := d.usageLocked()
 	hour := hourStamp(time.Now())
 	addBucket(u.Hours, hour, runtime, &add)

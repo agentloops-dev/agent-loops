@@ -198,7 +198,7 @@ func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.Forg
 }
 
 // autopilotStartLane starts the lane on the machine its issue calls for, else here.
-func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wire.ForgeItem) (*wire.UUID, string, error) {
+func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wire.ForgeItem) (*wire.UUID, string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	var start *wire.ForgeStart
 	if detail, err := d.forgeItem(ctx, issue.Node.Kind, wire.ForgeItemRequest{Node: issue.Node}); err == nil {
 		start = detail.Start

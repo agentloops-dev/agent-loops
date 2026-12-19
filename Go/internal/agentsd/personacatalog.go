@@ -145,7 +145,7 @@ func personaOrigin(place *skillcatalog.Place) wire.PersonaOrigin {
 
 // stagePersona fetches a persona, works out what is at the destination, and keeps it for
 // personas/add.
-func (d *Daemon) stagePersona(ctx context.Context, result *wire.CatalogResult, place skillcatalog.Place) (skillcatalog.StagedPersona, error) {
+func (d *Daemon) stagePersona(ctx context.Context, result *wire.CatalogResult, place skillcatalog.Place) (skillcatalog.StagedPersona, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	st, err := skillcatalog.StagePersona(ctx, d.catalogGitHub(), *result, store.NewUUID(), personaOrigin(&place), parsePersona, nowFunc())
 	if err != nil {
 		return st, err

@@ -193,7 +193,7 @@ func folderPolicyOrdered(rules *wire.PolicyRules) ([]byte, error) {
 // the file (so a looser folder still reads back what the person chose) but marked capped
 // in the result's caller (policy/folder, Agents > Policy); this method itself only writes
 // and approves.
-func (d *Daemon) setFolderPolicy(r wire.SetFolderPolicyRequest) (wire.PolicyRules, error) {
+func (d *Daemon) setFolderPolicy(r wire.SetFolderPolicyRequest) (wire.PolicyRules, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folder := store.FolderPath(r.Folder)
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.PolicyRules{}, noSuchFolder(folder + " is not a folder.")

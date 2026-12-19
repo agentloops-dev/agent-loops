@@ -159,7 +159,7 @@ func (a forgeActions) on(action string) bool {
 }
 
 // wire is the capabilities of the forge called name as ForgeList.forges says them (#4361).
-func (c forgeCaps) wire(name string) wire.ForgeCapabilities {
+func (c forgeCaps) wire(name string) wire.ForgeCapabilities { //nolint:gocritic // hugeParam: callers pass values that have no address
 	out := wire.ForgeCapabilities{Forge: name, Issues: c.Issues, Pulls: c.PRs, LabelColors: c.LabelColors,
 		Avatars: c.Avatars, StateReason: c.StateReason, CommentCount: wire.ForgeCommentCount(c.CommentCount)}
 	if c.CommentsMost > 0 {
@@ -185,7 +185,7 @@ func (c forgeCaps) wire(name string) wire.ForgeCapabilities {
 // one reopens (a merged pull request does not). A transition needs a move that the workflow
 // allows now; a plan's writes are an issue's. Auto-merge turns off only while it is on, and only a
 // draft is marked ready (#4410).
-func (c forgeCaps) itemActions(d wire.ForgeItemDetail) []wire.ForgeAction {
+func (c forgeCaps) itemActions(d wire.ForgeItemDetail) []wire.ForgeAction { //nolint:gocritic // hugeParam: callers pass values that have no address
 	i := d.Item
 	a := c.Issue
 	if i.Node.Kind == lineage.KindPR {
@@ -393,7 +393,7 @@ type forgeFilter struct {
 
 // since and before are the bounds in RFC 3339, "" for none.
 func (f *forgeFilter) since() string  { return rfc3339(f.UpdatedSince) }
-func (f forgeFilter) before() string { return rfc3339(f.UpdatedBefore) }
+func (f *forgeFilter) before() string { return rfc3339(f.UpdatedBefore) }
 
 func rfc3339(t time.Time) string {
 	if t.IsZero() {

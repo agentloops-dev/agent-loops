@@ -127,7 +127,7 @@ func chargeFeature(a *wire.Agent) *string {
 	return nil
 }
 
-func assignedCharge(base wire.ChargeWork, a *wire.ChargeAssignment) wire.ChargeWork {
+func assignedCharge(base wire.ChargeWork, a *wire.ChargeAssignment) wire.ChargeWork { //nolint:gocritic // hugeParam: the body changes its own copy
 	base.Method = wire.ChargeMethodDirect
 	base.Node, base.Epic, base.Feature = &a.Target, a.Epic, a.Feature
 	return base

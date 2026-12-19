@@ -38,7 +38,7 @@ func sessionState(a *wire.Agent) wire.LineageSessionStateName {
 
 // noteSessionState records a's state in lineage when it is new, or not before's. A writer
 // agent is not in lineage.
-func (d *Daemon) noteSessionState(before *wire.Agent, a wire.Agent) {
+func (d *Daemon) noteSessionState(before *wire.Agent, a wire.Agent) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.Purpose != nil {
 		return
 	}

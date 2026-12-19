@@ -319,7 +319,7 @@ func (d *Daemon) forgetUnlistedMCPHealthLocked(listed map[string]bool) {
 
 // mcpHealthRowLocked is the health row of the entry e, in folder (nil for the person's), with
 // what its last check found, and its check when one is due. The caller holds healthMu.
-func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, waiting bool,
+func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, waiting bool, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	secrets map[string]string, at time.Time) (wire.MCPServerHealth, *mcpDue) {
 	h := wire.MCPServerHealth{Name: e.name, Folder: folder, Transport: e.kind, Hosted: e.hosted, Check: wire.MCPCheckStateUnchecked}
 	id := healthID(folder, e.name)
@@ -352,7 +352,7 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 
 // mcpHealthHostedLocked adds to h the levels of the hosted entry e's last check, and gives
 // its check when one is due. The caller holds healthMu.
-func (d *Daemon) mcpHealthHostedLocked(h *wire.MCPServerHealth, e mcpEntry, id, cwd string, filled sdk.McpServer, at time.Time) *mcpDue {
+func (d *Daemon) mcpHealthHostedLocked(h *wire.MCPServerHealth, e mcpEntry, id, cwd string, filled sdk.McpServer, at time.Time) *mcpDue { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	digest := serverDigest(filled)
 	kept, ok := d.results[id]
 	if ok && kept.digest == digest {
@@ -368,7 +368,7 @@ func (d *Daemon) mcpHealthHostedLocked(h *wire.MCPServerHealth, e mcpEntry, id, 
 
 // mcpHealthCheckedLocked adds to h what the entry e's last check found, and gives its check
 // when one is due. The caller holds healthMu.
-func (d *Daemon) mcpHealthCheckedLocked(h *wire.MCPServerHealth, e mcpEntry, id, cwd string, filled sdk.McpServer, at time.Time) *mcpDue {
+func (d *Daemon) mcpHealthCheckedLocked(h *wire.MCPServerHealth, e mcpEntry, id, cwd string, filled sdk.McpServer, at time.Time) *mcpDue { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	digest := serverDigest(filled)
 	kept, ok := d.results[id]
 	if ok && kept.digest == digest {

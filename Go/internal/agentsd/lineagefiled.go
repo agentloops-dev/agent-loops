@@ -96,7 +96,7 @@ func issuesIn(call *wire.ToolCall, forgejoRoot string) []wire.LineageNode {
 
 // noteIssueFiled links session l to the issues a tool call of its filed: the call's start
 // says it files one, and an update, or the start itself, gives the issue's address.
-func (d *Daemon) noteIssueFiled(l *live, call wire.ToolCall) {
+func (d *Daemon) noteIssueFiled(l *live, call wire.ToolCall) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if call.ToolCallID == nil {
 		return
 	}

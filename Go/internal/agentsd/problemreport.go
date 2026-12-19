@@ -46,7 +46,7 @@ func (d *Daemon) registerProblemReport() {
 }
 
 // problemReport is r as an issue, with log as its recent log lines.
-func problemReport(r wire.ProblemReportRequest, log []string, home string) wire.ProblemReport {
+func problemReport(r wire.ProblemReportRequest, log []string, home string) wire.ProblemReport { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	clean := func(s string) string { return cutHomes(redact.Text(s), home) }
 	title := clean(problemTitle(r.Happened))
 	runtime := "none"

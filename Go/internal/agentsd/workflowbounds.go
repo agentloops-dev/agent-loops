@@ -57,7 +57,7 @@ func (d *Daemon) loadRunsLocked(r *workflowRecords) {
 	slices.SortFunc(r.Runs, compareRuns)
 }
 
-func compareRuns(a, b workflowRun) int {
+func compareRuns(a, b workflowRun) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	if a.StartedAt != b.StartedAt {
 		if a.StartedAt < b.StartedAt {
 			return -1

@@ -166,7 +166,7 @@ func TestABitbucketFoldersConnectorSetUp(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	slots := slotsByKind(setup)
+	slots := slotsByKind(&setup)
 	if setup.Forge == nil || *setup.Forge != wire.ConnectionProviderBitbucket || deref(setup.Site) != "bitbucket.org" ||
 		deref(setup.Repository) != "agentstest/agents-walk" || deref(setup.RepositoryURL) != "https://bitbucket.org/agentstest/agents-walk" ||
 		setup.InstallURL != nil || slots[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNotConnected ||
@@ -180,7 +180,7 @@ func TestABitbucketFoldersConnectorSetUp(t *testing.T) {
 		t.Fatalf("a token went to the client: %s", raw)
 	}
 	mustUnmarshal(t, raw, &setup)
-	slots = slotsByKind(setup)
+	slots = slotsByKind(&setup)
 	tasks, review, ci := slots[wire.ConnectorSlotKindTasks], slots[wire.ConnectorSlotKindCodeReview], slots[wire.ConnectorSlotKindCi]
 	if tasks.State != wire.ConnectorSlotStateRead || tasks.Proof == nil || *tasks.Proof.Number != 4 ||
 		review.State != wire.ConnectorSlotStateRead || ci.Choice != "Bitbucket checks" {
@@ -203,7 +203,7 @@ func TestABitbucketFoldersConnectorSetUp(t *testing.T) {
 	bb.offTracker = true
 	bb.mu.Unlock()
 	mustUnmarshal(t, c.call(t, 4, "connectors/setup", map[string]any{"folder": folder, "reading": "fresh"}), &setup)
-	if tasks := slotsByKind(setup)[wire.ConnectorSlotKindTasks]; tasks.State != wire.ConnectorSlotStateFailed || tasks.Message == nil ||
+	if tasks := slotsByKind(&setup)[wire.ConnectorSlotKindTasks]; tasks.State != wire.ConnectorSlotStateFailed || tasks.Message == nil ||
 		!strings.HasPrefix(*tasks.Message, "agentstest/agents-walk has its issue tracker off.") {
 		t.Fatalf("a tracker that is off: %+v", tasks)
 	}

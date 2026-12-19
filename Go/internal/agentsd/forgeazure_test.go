@@ -27,7 +27,7 @@ type fakeForgeBoards struct {
 
 const boardsProjectName = "acme/web app"
 
-func (f *fakeForgeBoards) Search(_ context.Context, projects []string, sf azureboardsmcp.SearchFilter, after string, _ int) (azureboardsmcp.SearchPage, error) {
+func (f *fakeForgeBoards) Search(_ context.Context, projects []string, sf azureboardsmcp.SearchFilter, after string, _ int) (azureboardsmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, azureboardsmcp.SearchWhere(projects, sf, []string{"Closed"})+" after="+after)

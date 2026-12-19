@@ -40,7 +40,7 @@ func workflowSummaryOf(t *testing.T, c *conn, id int, folder wire.URL, workflowI
 
 // checkTriggerScopes fails the test unless each kind of trigger has its scope: a machine
 // event runs here, a server's event or a schedule goes to the team, and the rest are claimed.
-func checkTriggerScopes(t *testing.T, server wire.Event, due time.Time) {
+func checkTriggerScopes(t *testing.T, server wire.Event, due time.Time) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	t.Helper()
 	cases := []struct {
 		fr   fireRequest

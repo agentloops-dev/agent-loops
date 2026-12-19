@@ -112,7 +112,7 @@ type syncStream struct {
 }
 
 // id names the stream in a cursor.
-func (s syncStream) id() string {
+func (s *syncStream) id() string {
 	return s.forge.Name() + " " + map[bool]string{false: lineage.KindIssue, true: lineage.KindPR}[s.prs] + " " + s.source
 }
 
@@ -279,7 +279,7 @@ type sweepPage struct {
 // sweep reads up to limit items of streams from c, with base as each stream's filter, in at
 // most syncCallsMost forge calls. probe, when not nil, may answer a stream's first call with no
 // list (forgeChanges's GitHub probe).
-func (d *Daemon) sweep(ctx context.Context, streams []syncStream, base *forgeFilter, c syncCursor, limit int, ids bool,
+func (d *Daemon) sweep(ctx context.Context, streams []syncStream, base *forgeFilter, c syncCursor, limit int, ids bool, //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	probe func(ctx context.Context, s syncStream, f forgeFilter) (*sweepProbe, syncCall, bool)) (sweepPage, error) {
 	w := sweeper{streams: streams, base: *base, c: c, limit: limit, ids: ids, probe: probe, out: sweepPage{high: c.High, failed: c.Failed}}
 	if c.Stream != "" {
@@ -350,7 +350,7 @@ func (w *sweeper) step(ctx context.Context) {
 
 // readStream gives a background inventory page its own deadline and charges its
 // request against the daemon's inventory allowance.
-func (w *sweeper) readStream(ctx context.Context, s syncStream) (forgePage, bool, error) {
+func (w *sweeper) readStream(ctx context.Context, s syncStream) (forgePage, bool, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if s.inventory == nil {
 		return w.read(ctx, &s)
 	}
@@ -397,7 +397,7 @@ func (w *sweeper) read(ctx context.Context, s *syncStream) (forgePage, bool, err
 	return p, ended, nil
 }
 
-func (w *sweeper) list(ctx context.Context, s *syncStream, f forgeFilter, limit int) (forgePage, bool, error) {
+func (w *sweeper) list(ctx context.Context, s *syncStream, f forgeFilter, limit int) (forgePage, bool, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if g, ok := s.forge.(githubForge); w.ids && ok {
 		if p, used, err := g.idPage(ctx, s.scope, &f, w.c.At, limit); used {
 			// The repository list has no search result cap and needs no date windows.
@@ -405,7 +405,7 @@ func (w *sweeper) list(ctx context.Context, s *syncStream, f forgeFilter, limit 
 		}
 	}
 	p, err := s.forge.List(ctx, s.scope, f, w.c.At, limit)
-	p, ended := sinceBounded(p, f)
+	p, ended := sinceBounded(&p, f)
 	return p, ended, err
 }
 
@@ -449,9 +449,9 @@ func (w *sweeper) nextWindow(s *syncStream, read []wire.ForgeItem, ended bool) b
 // sinceBounded keeps the items of p within f's bounds, for a forge whose API does not narrow
 // its list by them. A list is the newest first, so an item older than UpdatedSince ends it:
 // ended says p ends there. A page with bounds has no total: a forge's count is of its whole list.
-func sinceBounded(p forgePage, f forgeFilter) (forgePage, bool) {
+func sinceBounded(p *forgePage, f forgeFilter) (forgePage, bool) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if f.UpdatedSince.IsZero() && f.UpdatedBefore.IsZero() {
-		return p, false
+		return *p, false
 	}
 	since, before := wire.DateOf(f.UpdatedSince), wire.DateOf(f.UpdatedBefore)
 	out := forgePage{forge: p.forge, next: p.next, err: p.err}
@@ -804,6 +804,6 @@ func (d *Daemon) listedChecks(ctx context.Context, s *syncStream, numbers []int)
 }
 
 // checksRow is a pull request's checks summary.
-func checksRow(i wire.ForgeItem) wire.ForgeChecksRow {
+func checksRow(i wire.ForgeItem) wire.ForgeChecksRow { //nolint:gocritic // hugeParam: callers pass values that have no address
 	return wire.ForgeChecksRow{Node: i.Node, State: optional(i.State), Checks: i.Checks, Review: i.Review, Mergeable: i.Mergeable, AutoMerge: i.AutoMerge}
 }

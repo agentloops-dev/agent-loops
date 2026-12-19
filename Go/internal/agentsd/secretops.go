@@ -185,7 +185,7 @@ func (d *Daemon) openSecretOpsPending() *store.JSONFile[wire.SecretOperation] {
 }
 
 // boundedSecretOp is op with an id, and its name and place cut to their longest.
-func boundedSecretOp(op wire.SecretOperation) wire.SecretOperation {
+func boundedSecretOp(op wire.SecretOperation) wire.SecretOperation { //nolint:gocritic // hugeParam: the body changes its own copy
 	if op.ID == nil || *op.ID == "" {
 		id := rand.Text()
 		op.ID = &id
@@ -249,7 +249,7 @@ func (b *secretOpBook) countingLocked() map[string]bool {
 }
 
 // keepSecretOpLocked gives op an id and keeps it until the audit answers.
-func (d *Daemon) keepSecretOpLocked(op wire.SecretOperation) {
+func (d *Daemon) keepSecretOpLocked(op wire.SecretOperation) { //nolint:gocritic // hugeParam: the body changes its own copy
 	b := &d.secretOps
 	op = boundedSecretOp(op)
 	if b.unsaved == nil {
@@ -369,7 +369,7 @@ func agentRef(agent wire.UUID) *wire.UUID {
 
 // noteSecretOp raises the operation's event, keeps it as its secret's last, and sends it to
 // the audit: a read in the next batch, anything else at once.
-func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
+func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) { //nolint:gocritic // hugeParam: the body changes its own copy
 	op.Name = strings.TrimSpace(op.Name)
 	if op.Name == "" {
 		return
@@ -420,7 +420,7 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 }
 
 // batchSecretOpLocked counts a read into its entry of the next batch, and starts the batch.
-func (d *Daemon) batchSecretOpLocked(op wire.SecretOperation) {
+func (d *Daemon) batchSecretOpLocked(op wire.SecretOperation) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	b := &d.secretOps
 	if b.open == nil {
 		b.open = map[string]string{}
@@ -629,7 +629,7 @@ type secretChange struct {
 
 // userSecretChanges is what a sync of the person's secrets changed here: a name new, one with
 // a newer version, and one gone.
-func userSecretChanges(before, after userSettingsSyncState) []secretChange {
+func userSecretChanges(before, after *userSettingsSyncState) []secretChange {
 	var out []secretChange
 	for _, n := range after.Secrets {
 		switch {

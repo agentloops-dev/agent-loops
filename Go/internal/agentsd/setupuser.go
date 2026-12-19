@@ -157,7 +157,7 @@ func (d *Daemon) fromPool() bool {
 var errSetupRuns = Invalid("setup.sh runs on this machine now: wait for it to end.")
 
 // takeUserSetup is setup/deliver: it checks the delivery, keeps the copy and starts its run.
-func (d *Daemon) takeUserSetup(ctx context.Context, p wire.SetupDeliver) error {
+func (d *Daemon) takeUserSetup(ctx context.Context, p wire.SetupDeliver) error { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	signer, err := d.requestFrom(ctx)
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func (d *Daemon) takeUserSetup(ctx context.Context, p wire.SetupDeliver) error {
 	})
 }
 
-func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bool, check func(bool) error) error {
+func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bool, check func(bool) error) error { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.userSetupMu.Lock()
 	defer d.userSetupMu.Unlock()
 	had, err := d.readUserSetup()
@@ -238,7 +238,7 @@ func (d *Daemon) resumeUserSetup() {
 }
 
 // startUserSetupLocked starts u's run in the background. userSetupMu is held.
-func (d *Daemon) startUserSetupLocked(u userSetup) {
+func (d *Daemon) startUserSetupLocked(u userSetup) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.userSetupRuns = true
 	d.userSetupChangedLocked()
 	d.goJob("your set-up", func() {
@@ -254,7 +254,7 @@ func (d *Daemon) startUserSetupLocked(u userSetup) {
 
 // runUserSetup runs u's text as this machine's user, says the step as it goes, and keeps how it
 // ended. A run that the host's end stopped says nothing: the next host runs it again.
-func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
+func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	root := d.Store.Loc.Root
 	say := hostsetup.MoreReports(ctx, root)
 	step := wire.MachineSetupStepIDUser

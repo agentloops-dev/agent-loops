@@ -144,7 +144,7 @@ func targetNowLocked(f *deploysFile, env string, refs []string) wire.DeployTarge
 
 // deployOnTargetLocked is a kept deploy as the page says it: rollback set when it is one, and
 // its release's lineage ref when a v* tag names its version.
-func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.DeployOnTarget {
+func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.DeployOnTarget { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	dep := rec.Deploy
 	if rollbackLocked(f, ref, &rec) {
 		dep.Rollback = new(true)

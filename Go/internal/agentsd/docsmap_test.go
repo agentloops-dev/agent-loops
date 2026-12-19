@@ -79,7 +79,7 @@ func TestADocsConnectorProvesItselfWithOneSearch(t *testing.T) {
 	read := func(id int, reading string) wire.ConnectorSlot {
 		var setup wire.ConnectorSetup
 		mustUnmarshal(t, c.call(t, id, "connectors/setup", map[string]any{"folder": folder, "reading": reading}), &setup)
-		return slotsByKind(setup)[wire.ConnectorSlotKindDocs]
+		return slotsByKind(&setup)[wire.ConnectorSlotKindDocs]
 	}
 
 	s := read(2, "fresh")

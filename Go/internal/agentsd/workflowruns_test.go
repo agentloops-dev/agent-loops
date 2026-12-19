@@ -217,7 +217,7 @@ func TestRunEndingBeforeAgentAttachmentReleasesRun(t *testing.T) {
 	if !d.runningOf(dir, "early") {
 		t.Fatal("the setup did not leave an unattached run")
 	}
-	d.attachRunAgent(&fireRequest{folder: dir, id: "early", byHand: true}, &run, w, agent.ID)
+	d.attachRunAgent(&fireRequest{folder: dir, id: "early", byHand: true}, &run, &w, agent.ID)
 	if d.runningOf(dir, "early") {
 		t.Fatal("the completed agent left its run in flight")
 	}

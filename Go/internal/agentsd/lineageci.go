@@ -57,7 +57,7 @@ type ciRunPayload struct {
 }
 
 // lineageCIEvent links the run a checks.* or run.completed event names.
-func (d *Daemon) lineageCIEvent(e wire.Event) {
+func (d *Daemon) lineageCIEvent(e wire.Event) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	var p ciRunPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.Run.ID <= 0 {
 		return
@@ -91,7 +91,7 @@ func (d *Daemon) lineageCIEvent(e wire.Event) {
 // made, and when the last of its runs that passed finished. A run of a new head commit starts
 // it again; a run of an older commit, made before the kept one, changes nothing. An event
 // with no head commit or no times (GitLab, Bitbucket, Azure DevOps) keeps nothing.
-func (d *Daemon) notePRCI(pr wire.LineageNode, p ciRunPayload, passed bool) {
+func (d *Daemon) notePRCI(pr wire.LineageNode, p ciRunPayload, passed bool) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	created, err := time.Parse(time.RFC3339, p.Run.CreatedAt)
 	if p.HeadSHA == "" || err != nil {
 		return

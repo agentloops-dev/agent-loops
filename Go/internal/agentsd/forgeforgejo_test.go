@@ -36,7 +36,7 @@ func (f *fakeForgeForgejo) note(to *[]string, s string) {
 	*to = append(*to, s)
 }
 
-func (f *fakeForgeForgejo) Search(_ context.Context, repos []string, sf forgejomcp.SearchFilter, after string, first int) (forgejomcp.SearchPage, error) {
+func (f *fakeForgeForgejo) Search(_ context.Context, repos []string, sf forgejomcp.SearchFilter, after string, first int) (forgejomcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.note(&f.searches, fmt.Sprintf("%v prs=%v label=%s after=%s first=%d", repos, sf.PRs, sf.Label, after, first))
 	page := forgejomcp.SearchPage{}
 	labels := []string{"bug"}

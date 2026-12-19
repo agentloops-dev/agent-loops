@@ -1225,7 +1225,7 @@ func (d *Daemon) deleteWorkflow(r wire.WorkflowRequest) error {
 }
 
 // workflowSettingsChange is workflows/settings: the file's keys set to what the sheet says.
-func (d *Daemon) workflowSettingsChange(r wire.WorkflowSettingsRequest, byPerson bool) (wire.WorkflowSummary, error) {
+func (d *Daemon) workflowSettingsChange(r wire.WorkflowSettingsRequest, byPerson bool) (wire.WorkflowSummary, error) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	folder := store.FolderPath(r.Folder)
 	d.workflowMu.Lock()
 	d.scanLocked()

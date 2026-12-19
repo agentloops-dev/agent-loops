@@ -429,7 +429,7 @@ func (d *Daemon) holdFormRequest(id wire.UUID) {
 
 // requestOpened tells the clients and raises request.opened, once the agent's lock is let go.
 // The clients get the request as it is now: an answer that came first ended it already.
-func (d *Daemon) requestOpened(opened wire.Request) {
+func (d *Daemon) requestOpened(opened wire.Request) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	c := opened
 	if cur := d.request(opened.ID); cur != nil {
 		c = *cur
@@ -561,7 +561,7 @@ func actorName(a *wire.AuditActor) string {
 	return a.User
 }
 
-func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string]string, by *wire.AuditActor) {
+func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string]string, by *wire.AuditActor) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	details := map[string]string{"request": string(r.ID), "kind": string(r.Kind), "source": string(r.Source), "title": r.Title}
 	if r.AskedBy != nil {
 		details["agent"] = string(*r.AskedBy)

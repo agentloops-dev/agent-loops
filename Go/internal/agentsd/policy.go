@@ -922,7 +922,7 @@ func folderLayerRef(folder string) wire.PolicyLayerRef {
 
 // effectiveRule is one rule of eff, or nil (every PolicyRuleName is in Resolve's output, so
 // this is only nil for a name Resolve does not know).
-func effectiveRule(eff wire.EffectivePolicy, rule wire.PolicyRuleName) *wire.EffectiveRule {
+func effectiveRule(eff wire.EffectivePolicy, rule wire.PolicyRuleName) *wire.EffectiveRule { //nolint:gocritic // hugeParam: callers pass values that have no address
 	for i := range eff.Rules {
 		if eff.Rules[i].Rule == rule {
 			return &eff.Rules[i]

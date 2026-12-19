@@ -42,7 +42,7 @@ func refRevision(a *wire.Agent) int64 {
 }
 
 // reconcileRefLinks runs under the session's tell lock on edits and during recovery.
-func (d *Daemon) reconcileRefLinks(a wire.Agent) {
+func (d *Daemon) reconcileRefLinks(a wire.Agent) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.RefsRevision == nil || len(a.WorksOn)+len(a.RemovedWorkRefs) == 0 {
 		return
 	}

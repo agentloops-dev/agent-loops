@@ -100,7 +100,7 @@ func (d *Daemon) leadTargetsDir() string { return filepath.Join(d.Store.Loc.Root
 
 // leadCall runs one operation on the scope's authority. A link that fails, or no control plane
 // to ask, is leadtargets.ErrUnavailable: the start is deferred, never made on a guess.
-func (d *Daemon) leadCall(scope admissionScope, request leadtargets.Request) (leadtargets.Answer, error) {
+func (d *Daemon) leadCall(scope admissionScope, request leadtargets.Request) (leadtargets.Answer, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	ctx, cancel := context.WithTimeout(d.ctx, admissionPatience)
 	defer cancel()
 	request.Project = scope.project
@@ -250,7 +250,7 @@ func (d *Daemon) workStartLead(r *wire.WorkStartLeadRequest, actor *wire.AuditAc
 // reserves the session ID for request with the scope's authority, then makes the start with
 // start, unless the target has a lead already: then that lead comes back, started false.
 func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadtargets.Target, request wire.UUID,
-	req wire.StartRequest, by startedBy, start func(wire.StartRequest, startedBy) (wire.UUID, error)) (wire.WorkStartLead, error) {
+	req wire.StartRequest, by startedBy, start func(wire.StartRequest, startedBy) (wire.UUID, error)) (wire.WorkStartLead, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	scope := d.admissionScope(folder)
 	session := d.leadSessionID(scope, request)
 

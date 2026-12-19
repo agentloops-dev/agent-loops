@@ -85,7 +85,7 @@ func (d *Daemon) checkMilestones(due []milestoneOf) {
 
 // tellMilestoneLate posts m's late notice when f's P85 date is after m's due date on its forge
 // and that due date was not told yet.
-func (d *Daemon) tellMilestoneLate(m milestoneOf, f wire.LineageForecast) {
+func (d *Daemon) tellMilestoneLate(m milestoneOf, f wire.LineageForecast) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if f.Lands == nil || f.Lands.Growing != nil && *f.Lands.Growing {
 		return
 	}

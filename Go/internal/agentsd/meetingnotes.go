@@ -95,7 +95,7 @@ func (d *Daemon) meetingNotes(agent wire.UUID, args map[string]json.RawMessage) 
 	case "add_actions":
 		note, err = d.meetingNotesAdd(&m, &a)
 	case "update_action":
-		note, err = d.meetingNotesUpdate(&m, a)
+		note, err = d.meetingNotesUpdate(&m, &a)
 	case "set_speaker":
 		note, err = d.meetingNotesSpeaker(&m, &a)
 	default:
@@ -215,7 +215,7 @@ func (d *Daemon) meetingNotesAdd(m *wire.Meeting, a *meetingNotesArgs) (string, 
 	return strings.Join(lines, "\n"), nil
 }
 
-func (d *Daemon) meetingNotesUpdate(m *wire.Meeting, a meetingNotesArgs) (string, error) {
+func (d *Daemon) meetingNotesUpdate(m *wire.Meeting, a *meetingNotesArgs) (string, error) {
 	d.meetingActionMu.Lock()
 	defer d.meetingActionMu.Unlock()
 	if a.ID == "" {

@@ -76,7 +76,7 @@ var conformGitHubItems = []githubmcp.Item{
 		CreatedAt: "2026-10-01T10:00:00Z", UpdatedAt: "2026-11-01T10:00:00Z", Comments: 2},
 }
 
-func (g conformGitHub) Search(_ context.Context, _ []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) {
+func (g conformGitHub) Search(_ context.Context, _ []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []githubmcp.Item
 	for index := range conformGitHubItems {
 		i := &conformGitHubItems[index]
@@ -177,7 +177,7 @@ var conformGitLabItems = []gitlabmcp.Item{
 		CreatedAt: "2026-10-01T10:00:00Z", UpdatedAt: "2026-11-01T10:00:00Z", Comments: 2},
 }
 
-func (g conformGitLab) Search(_ context.Context, _ []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) {
+func (g conformGitLab) Search(_ context.Context, _ []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []gitlabmcp.Item
 	for j := range conformGitLabItems {
 		i := &conformGitLabItems[j]
@@ -266,7 +266,7 @@ var conformForgejoItems = []forgejomcp.Item{
 		CreatedAt: "2026-10-01T10:00:00Z", UpdatedAt: "2026-11-01T10:00:00Z", Comments: 2},
 }
 
-func (g conformForgejo) Search(_ context.Context, _ []string, sf forgejomcp.SearchFilter, after string, first int) (forgejomcp.SearchPage, error) {
+func (g conformForgejo) Search(_ context.Context, _ []string, sf forgejomcp.SearchFilter, after string, first int) (forgejomcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []forgejomcp.Item
 	for j := range conformForgejoItems {
 		i := &conformForgejoItems[j]
@@ -350,7 +350,7 @@ var conformBitbucketItems = []bitbucketmcp.Item{
 		Author: "kim", AuthorAvatar: "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/k/48", Labels: []string{"task", "feature:Export"}, CreatedAt: "2026-10-01T10:00:00Z", UpdatedAt: "2026-11-01T10:00:00Z"},
 }
 
-func (g conformBitbucket) Search(_ context.Context, _ []string, sf bitbucketmcp.SearchFilter, after string, first int) (bitbucketmcp.SearchPage, error) {
+func (g conformBitbucket) Search(_ context.Context, _ []string, sf bitbucketmcp.SearchFilter, after string, first int) (bitbucketmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []bitbucketmcp.Item
 	for index := range conformBitbucketItems {
 		i := &conformBitbucketItems[index]
@@ -428,7 +428,7 @@ var conformAzureDevOpsItems = []azuredevopsmcp.Item{
 		Author: "kim@example.com", AuthorAvatar: "https://dev.azure.com/acme/_apis/GraphProfile/MemberAvatars/aad.aw0", Labels: []string{"ui"}, CreatedAt: "2026-10-01T10:00:00Z", UpdatedAt: "2026-11-03T10:00:00Z", Checks: "failing"},
 }
 
-func (g conformAzureDevOps) Search(_ context.Context, _ []string, sf azuredevopsmcp.SearchFilter, after string, first int) (azuredevopsmcp.SearchPage, error) {
+func (g conformAzureDevOps) Search(_ context.Context, _ []string, sf azuredevopsmcp.SearchFilter, after string, first int) (azuredevopsmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []azuredevopsmcp.Item
 	for j := range conformAzureDevOpsItems {
 		i := &conformAzureDevOpsItems[j]
@@ -495,7 +495,7 @@ var conformLinearItems = []linearmcp.Item{
 		Assignees: []string{"kim"}, CreatedAt: "2026-10-01T10:00:00Z", UpdatedAt: "2026-11-01T10:00:00Z", Comments: 2},
 }
 
-func (g conformLinear) Search(_ context.Context, _ []string, sf linearmcp.SearchFilter, after string, first int) (linearmcp.SearchPage, error) {
+func (g conformLinear) Search(_ context.Context, _ []string, sf linearmcp.SearchFilter, after string, first int) (linearmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []linearmcp.Item
 	for j := range conformLinearItems {
 		i := &conformLinearItems[j]
@@ -568,7 +568,7 @@ var conformJiraItems = []jiramcp.Item{
 		Author: "Kim", AuthorAvatar: "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/k/48", Labels: []string{"billing"}, Assignees: []string{"Kim"}, CreatedAt: "2026-10-01T10:00:00.000Z", UpdatedAt: "2026-11-01T10:00:00.000Z", Comments: 2},
 }
 
-func (g conformJira) Search(_ context.Context, _ []string, sf jiramcp.SearchFilter, after string, first int) (jiramcp.SearchPage, error) {
+func (g conformJira) Search(_ context.Context, _ []string, sf jiramcp.SearchFilter, after string, first int) (jiramcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []jiramcp.Item
 	for index := range conformJiraItems {
 		i := &conformJiraItems[index]
@@ -648,7 +648,7 @@ var conformBoardsItems = []azureboardsmcp.Item{
 		Assignees: []string{"Kim"}, CreatedAt: "2026-10-01T10:00:00.000Z", UpdatedAt: "2026-11-01T10:00:00.000Z", Comments: 2},
 }
 
-func (g conformBoards) Search(_ context.Context, _ []string, sf azureboardsmcp.SearchFilter, after string, first int) (azureboardsmcp.SearchPage, error) {
+func (g conformBoards) Search(_ context.Context, _ []string, sf azureboardsmcp.SearchFilter, after string, first int) (azureboardsmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	var kept []azureboardsmcp.Item
 	for j := range conformBoardsItems {
 		i := &conformBoardsItems[j]
@@ -861,10 +861,10 @@ func conformItem(t *testing.T, ctx context.Context, d *Daemon, c *conn, f Forge,
 		t.Fatal(err)
 	}
 	conformItemActions(t, caps, i, page.Actions)
-	conformComments(t, caps, i, page)
+	conformComments(t, caps, i, &page)
 	conformAvatars(t, d, caps, &page)
 	conformLinks(t, d, f, caps, page)
-	conformPull(t, d, f, caps, i, page)
+	conformPull(t, d, f, caps, i, &page)
 	return r
 }
 
@@ -1043,7 +1043,7 @@ func conformModel(t *testing.T, d *Daemon, caps *forgeCaps, i *wire.ForgeItem) {
 // list's count is the page's; capped, it is the page's up to commentsMost; detail, the list has
 // none, or the page's, as Bitbucket's pull requests have. The page's count is never less than the
 // comments it holds.
-func conformComments(t *testing.T, caps *forgeCaps, listed *wire.ForgeItem, page wire.ForgeItemDetail) {
+func conformComments(t *testing.T, caps *forgeCaps, listed *wire.ForgeItem, page *wire.ForgeItemDetail) {
 	t.Helper()
 	counted, held := page.Item.Comments, int64(len(page.Comments))
 	switch {
@@ -1074,7 +1074,7 @@ func conformComments(t *testing.T, caps *forgeCaps, listed *wire.ForgeItem, page
 // where the forge says it has them, absent elsewhere; each child is an issue and each linked pull
 // request a pull request of this forge (of any forge for a tracker with none, as Linear's
 // attachments name GitHub's, #4626), and each event of a kind the wire has.
-func conformLinks(t *testing.T, d *Daemon, f Forge, caps *forgeCaps, page wire.ForgeItemDetail) {
+func conformLinks(t *testing.T, d *Daemon, f Forge, caps *forgeCaps, page wire.ForgeItemDetail) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	t.Helper()
 	issue := page.Item.Node.Kind == lineage.KindIssue
 	for _, l := range []struct {
@@ -1134,7 +1134,7 @@ func conformEvents(t *testing.T, page *wire.ForgeItemDetail) {
 // its page (and the same on its row, where the list says them), who merged it and its merge commit
 // on a merged one only, its size, reviewers and the issues it closes on its page, and its checks'
 // times; an issue has none of them.
-func conformPull(t *testing.T, d *Daemon, f Forge, caps *forgeCaps, listed *wire.ForgeItem, page wire.ForgeItemDetail) {
+func conformPull(t *testing.T, d *Daemon, f Forge, caps *forgeCaps, listed *wire.ForgeItem, page *wire.ForgeItemDetail) {
 	t.Helper()
 	i, node := page.Item, page.Item.Node
 	pr, merged := node.Kind == lineage.KindPR, i.State == "merged"

@@ -152,7 +152,7 @@ func (ms *markSplit) add(kind, id string) {
 }
 
 // apply changes the state, the open tools and the open asks by the mark.
-func (ms *markSplit) apply(m timeMark) {
+func (ms *markSplit) apply(m *timeMark) {
 	switch m.kind {
 	case markState:
 		s := m.state
@@ -237,7 +237,7 @@ func splitMarks(marks []timeMark) ([]timeSegment, []timeMark) {
 			}
 		}
 		since = m.at
-		ms.apply(m)
+		ms.apply(&m)
 	}
 	return segments, ms.carry(since)
 }
@@ -351,7 +351,7 @@ func (d *Daemon) saveTimeLocked() {
 
 // noteTime is TimeLedger.note, for each entry recorded: banked, and written, when a turn
 // ends.
-func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime string) {
+func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	m, ok := timeMarkOf(&e)
 	if !ok {
 		return
@@ -413,7 +413,7 @@ func (d *Daemon) bankLocked(segments []timeSegment, runtime string, endsTurn boo
 
 // noteRecapLocked is the day's recap: how many agents worked, most at once, and the
 // longest stretch with work going and nothing waiting for the person.
-func (d *Daemon) noteRecapLocked(m timeMark, agent wire.UUID) {
+func (d *Daemon) noteRecapLocked(m timeMark, agent wire.UUID) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	day := dayStamp(m.at)
 	if t := d.timeTurns[agent]; t != nil {
 		open := d.timeWaiting[agent]

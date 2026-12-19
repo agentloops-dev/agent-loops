@@ -104,7 +104,7 @@ func (j jiraForge) Sources(_ context.Context, folders []string, prs bool) (forge
 
 // List is one search for every project. A board's list is of its filter (#3282), in place of the
 // projects: an issue of a project that no folder names acts from the board's first folder.
-func (j jiraForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (j jiraForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(jiraScope)
 	if f.PRs {
 		return forgePage{}, nil

@@ -268,7 +268,7 @@ func (d *Daemon) autopilotForget(folder string) {
 // and reason stay. It raises autopilot.started when the row starts a session, autopilot.paused
 // when it becomes paused and autopilot.resumed when it stops being paused. The status keeps the
 // newest 100 rows.
-func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error {
+func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	row.Ref = cutJSON(row.Ref, autopilotRefBytes)
 	row.Reason = cutJSON(row.Reason, autopilotWhyBytes)
 	at := now()

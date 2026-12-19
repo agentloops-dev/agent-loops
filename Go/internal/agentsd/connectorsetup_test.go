@@ -77,7 +77,7 @@ func gitFolder(t *testing.T, remote string) string {
 	return dir
 }
 
-func slotsByKind(s wire.ConnectorSetup) map[wire.ConnectorSlotKind]wire.ConnectorSlot {
+func slotsByKind(s *wire.ConnectorSetup) map[wire.ConnectorSlotKind]wire.ConnectorSlot {
 	out := map[wire.ConnectorSlotKind]wire.ConnectorSlot{}
 	for i := range s.Slots {
 		slot := &s.Slots[i]
@@ -111,7 +111,7 @@ func TestAFoldersConnectorSetUp(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	slots := slotsByKind(setup)
+	slots := slotsByKind(&setup)
 	if setup.Repository == nil || *setup.Repository != "alexec/agents-walk" || setup.Connection != nil || setup.Done != 3 ||
 		slots[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNotConnected ||
 		slots[wire.ConnectorSlotKindWorkspace].State != wire.ConnectorSlotStateRead ||
@@ -126,7 +126,7 @@ func TestAFoldersConnectorSetUp(t *testing.T) {
 		t.Fatalf("a token went to the client: %s", raw)
 	}
 	mustUnmarshal(t, raw, &setup)
-	slots = slotsByKind(setup)
+	slots = slotsByKind(&setup)
 	tasks, review, ci := slots[wire.ConnectorSlotKindTasks], slots[wire.ConnectorSlotKindCodeReview], slots[wire.ConnectorSlotKindCi]
 	if tasks.State != wire.ConnectorSlotStateRead || tasks.Proof == nil || *tasks.Proof.Number != 7 || tasks.Proof.Title != "Fix the walk" {
 		t.Fatalf("tasks: %+v", tasks)
@@ -161,7 +161,7 @@ func TestAFoldersConnectorSetUp(t *testing.T) {
 	gh.err = map[string]error{"issue": &githubmcp.GitHubError{Kind: githubmcp.Failed, Message: "GitHub: dial tcp: no route"}}
 	gh.mu.Unlock()
 	mustUnmarshal(t, c.call(t, 5, "connectors/setup", map[string]any{"folder": folder, "reading": "fresh"}), &setup)
-	slots = slotsByKind(setup)
+	slots = slotsByKind(&setup)
 	if s := slots[wire.ConnectorSlotKindTasks]; s.State != wire.ConnectorSlotStateRead || s.Proof == nil {
 		t.Fatalf("a lost read untick: %+v", s)
 	}
@@ -173,14 +173,14 @@ func TestAFoldersConnectorSetUp(t *testing.T) {
 	}
 
 	mustUnmarshal(t, c.call(t, 6, "connectors/setup/skip", map[string]any{"folder": folder, "slot": "codeReview", "skipped": true}), &setup)
-	if s := slotsByKind(setup)[wire.ConnectorSlotKindCodeReview]; s.State != wire.ConnectorSlotStateSkipped || setup.Done != 6 {
+	if s := slotsByKind(&setup)[wire.ConnectorSlotKindCodeReview]; s.State != wire.ConnectorSlotStateSkipped || setup.Done != 6 {
 		t.Fatalf("skipped: %+v %d", s, setup.Done)
 	}
 	if b, _ := os.ReadFile(filepath.Join(folder, ".agents", "folder.json")); !strings.Contains(string(b), `"codeReview"`) {
 		t.Fatalf("folder.json: %s", b)
 	}
 	mustUnmarshal(t, c.call(t, 7, "connectors/setup/skip", map[string]any{"folder": folder, "slot": "codeReview", "skipped": false}), &setup)
-	if s := slotsByKind(setup)[wire.ConnectorSlotKindCodeReview]; s.State != wire.ConnectorSlotStateRead {
+	if s := slotsByKind(&setup)[wire.ConnectorSlotKindCodeReview]; s.State != wire.ConnectorSlotStateRead {
 		t.Fatalf("set up again: %+v", s)
 	}
 	// Only the project id that adding the folder wrote (#2317) is left.
@@ -194,7 +194,7 @@ func TestAFoldersConnectorSetUp(t *testing.T) {
 	// Disconnected, the slots wait for the connection again.
 	must(t, file.Delete(connections.GitHub))
 	mustUnmarshal(t, c.call(t, 9, "connectors/setup", map[string]any{"folder": folder, "reading": "stored"}), &setup)
-	if s := slotsByKind(setup)[wire.ConnectorSlotKindTasks]; s.State != wire.ConnectorSlotStateNotConnected || setup.Done != 3 {
+	if s := slotsByKind(&setup)[wire.ConnectorSlotKindTasks]; s.State != wire.ConnectorSlotStateNotConnected || setup.Done != 3 {
 		t.Fatalf("disconnected: %+v", setup)
 	}
 }
@@ -241,7 +241,7 @@ func TestASetUpWithNoGitHubRemote(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	if setup.Repository != nil || slotsByKind(setup)[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNoRemote ||
+	if setup.Repository != nil || slotsByKind(&setup)[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNoRemote ||
 		gh.reads != 0 || setup.Events.State != wire.ConnectorEventsStateOff {
 		t.Fatalf("%+v", setup)
 	}
@@ -309,7 +309,7 @@ func TestAGitLabFoldersConnectorSetUp(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	slots := slotsByKind(setup)
+	slots := slotsByKind(&setup)
 	if setup.Forge == nil || *setup.Forge != wire.ConnectionProviderGitlab || deref(setup.Site) != "gitlab.com" ||
 		deref(setup.Repository) != "agentstest-group/agents-walk" || setup.InstallURL != nil ||
 		slots[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNotConnected ||
@@ -321,7 +321,7 @@ func TestAGitLabFoldersConnectorSetUp(t *testing.T) {
 	must(t, file.Put(connections.Connection{Provider: connections.GitLab, Login: "agentstest", Access: "glpat-other",
 		URL: "https://gitlab.example.com/", ConnectedAt: time.Now()}))
 	mustUnmarshal(t, c.call(t, 3, "connectors/setup", map[string]any{"folder": folder, "reading": "fresh"}), &setup)
-	if setup.Connection != nil || gl.reads != 0 || slotsByKind(setup)[wire.ConnectorSlotKindCi].State != wire.ConnectorSlotStateNotConnected {
+	if setup.Connection != nil || gl.reads != 0 || slotsByKind(&setup)[wire.ConnectorSlotKindCi].State != wire.ConnectorSlotStateNotConnected {
 		t.Fatalf("another GitLab's connection: %+v", setup)
 	}
 
@@ -332,7 +332,7 @@ func TestAGitLabFoldersConnectorSetUp(t *testing.T) {
 		t.Fatalf("a token went to the client: %s", raw)
 	}
 	mustUnmarshal(t, raw, &setup)
-	slots = slotsByKind(setup)
+	slots = slotsByKind(&setup)
 	tasks, review, ci := slots[wire.ConnectorSlotKindTasks], slots[wire.ConnectorSlotKindCodeReview], slots[wire.ConnectorSlotKindCi]
 	if tasks.State != wire.ConnectorSlotStateRead || tasks.Proof == nil || *tasks.Proof.Number != 3 ||
 		review.State != wire.ConnectorSlotStateRead || review.Choice != "GitLab merge requests" {
@@ -388,7 +388,7 @@ func TestAProjectsSlotsFillItsFolders(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder, "reading": "fresh"}), &setup)
-	slots := slotsByKind(setup)
+	slots := slotsByKind(&setup)
 	tasks, review, ci := slots[wire.ConnectorSlotKindTasks], slots[wire.ConnectorSlotKindCodeReview], slots[wire.ConnectorSlotKindCi]
 	if setup.Project == nil || *setup.Project != id || setup.ProjectName == nil || *setup.ProjectName != "Agents" {
 		t.Fatalf("project: %+v", setup)
@@ -428,7 +428,7 @@ func TestAProjectsSlotsFillItsFolders(t *testing.T) {
 	d.heardProjects(wire.MachineProjects{Projects: []wire.ProjectTools{{ID: id, Name: "Agents", Slots: []wire.ProjectSlot{}}}})
 	var again wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 4, "connectors/setup", map[string]any{"folder": folder}), &again)
-	if s := slotsByKind(again)[wire.ConnectorSlotKindCodeReview]; s.State != wire.ConnectorSlotStateNoRemote || s.FromProject != nil || s.Repository != nil {
+	if s := slotsByKind(&again)[wire.ConnectorSlotKindCodeReview]; s.State != wire.ConnectorSlotStateNoRemote || s.FromProject != nil || s.Repository != nil {
 		t.Fatalf("given back: %+v", s)
 	}
 }
