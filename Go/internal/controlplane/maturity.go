@@ -59,7 +59,7 @@ func (m *Methods) completeMaturity(ctx context.Context, params json.RawMessage, 
 	if actor == maturity.ActorOther {
 		completion.ActorRef = hashMaturityReference(person.ID)
 	}
-	_, err := m.maturity.Complete(ctx, request.FeatureID, completion, time.Now())
+	_, err := m.maturity.Complete(ctx, request.FeatureID, &completion, time.Now())
 	if errors.Is(err, maturity.ErrInvalid) || errors.Is(err, maturity.ErrNotCompleted) {
 		return nil, fail(invalidParams, "The maturity completion is not eligible.")
 	}
