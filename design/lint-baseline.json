@@ -1,11 +1,1 @@
-{
-  "Web/src/render/ImageViewer.tsx": {
-    "dialog": 1
-  },
-  "Web/src/views/ChargePicker.tsx": {
-    "dialog": 1
-  },
-  "Web/src/views/CommandMenu.tsx": {
-    "dialog": 1
-  }
-}
+{}

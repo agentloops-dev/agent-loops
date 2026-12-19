@@ -1,24 +1,21 @@
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import type { ForgeItem, LineageNode } from "../protocol/generated";
 import { absolutePath } from "../model/fileWatch";
 import type { Store } from "../model/store";
 import { FieldNote } from "./MessageKinds";
+import { Modal } from "./Modal";
 
 export function ChargePicker({ store, host, folder, forSession, close, choose }: {
   store: Store; host: string; folder: string; forSession: boolean;
   close: () => void; choose: (target: LineageNode) => Promise<void>;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const query = useSignal("");
   const items = useSignal<ForgeItem[]>([]);
   const selected = useSignal<LineageNode | null>(null);
   const problem = useSignal("");
   const loading = useSignal(true);
   const saving = useSignal(false);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   useEffect(() => {
     let current = true;
     loading.value = true;
@@ -49,7 +46,7 @@ export function ChargePicker({ store, host, folder, forSession, close, choose }:
       saving.value = false;
     }
   };
-  return <dialog class="sheet" ref={dialog} aria-label="Charge to" onClose={close}>
+  return <Modal label="Charge to" close={close}>
     <h2>Charge to…</h2>
     <label>Search issues and epics <input type="search" value={query.value}
       onInput={(event) => { query.value = event.currentTarget.value; }} /></label>
@@ -67,5 +64,5 @@ export function ChargePicker({ store, host, folder, forSession, close, choose }:
       <button type="button" class="prominent" disabled={!selected.value || loading.value || saving.value}
         onClick={() => void save()}>{forSession ? "Charge" : "Choose"}</button>
     </div>
-  </dialog>;
+  </Modal>;
 }

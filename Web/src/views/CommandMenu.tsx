@@ -19,6 +19,7 @@ import {
   appleKeys, commandFound, commandKey, commandKindWord, commandMenuWords, isCommandMenuKey, type CommandItem,
 } from "../model/commandMenu";
 import { orderedFolders } from "./Sidebar";
+import { Modal } from "./Modal";
 import { backgroundStartTitle, openBackgroundStart } from "./BackgroundStart";
 import { archiveAndLeave, runSessionAction } from "./SessionMenu";
 import { laterRequestOf } from "./ListKeys";
@@ -203,11 +204,6 @@ function CommandMenuSheet({ store, setup, close }: { store: Store; setup: MenuSe
   const { items, runs, repos } = commandItems(store, apple, setup);
   const found = commandFound(items, words.value, repos);
   useEffect(() => {
-    const d = dialog.current;
-    if (d && !d.open) d.showModal();
-    return () => d?.close();
-  }, []);
-  useEffect(() => {
     list.current?.querySelector(`[aria-selected="true"]`)?.scrollIntoView({ block: "nearest" });
   }, [at.value]);
   const pick = (item: CommandItem | undefined) => {
@@ -222,7 +218,7 @@ function CommandMenuSheet({ store, setup, close }: { store: Store; setup: MenuSe
     else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); pick(found[at.value]); }
   };
   return (
-    <dialog ref={dialog} class="command-menu" aria-label={commandMenuWords.label} onClose={close}
+    <Modal dialogRef={dialog} shape="command-menu" label={commandMenuWords.label} close={close}
       // A click on the backdrop, outside the box, closes it, as a menu would.
       onMouseDown={(e) => { if (e.target === dialog.current) close(); }}>
       <div class="command-menu-box">
@@ -247,6 +243,6 @@ function CommandMenuSheet({ store, setup, close }: { store: Store; setup: MenuSe
           </ul>
         ) : words.value.trim() ? <p class="command-menu-none">{commandMenuWords.nothing(words.value)}</p> : null}
       </div>
-    </dialog>
+    </Modal>
   );
 }
