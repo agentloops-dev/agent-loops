@@ -107,7 +107,8 @@ func (p *Providers) beginCoderSetup(op *coderOp, r *ProviderRecord, who string) 
 	}
 	p.startJoinWait(name, host, r.ID, deref(op.WorkspaceId), deadline, true)
 	p.log(fmt.Sprintf("workspace: coder set-up %s (%s) at %s by %s: begun as %s", op.ID, op.Name, r.Name, who, name))
-	go p.runCoderSetup(op.Person, op.ID, *r, host, name, command+" "+shellQuoted(name))
+	record := *r
+	go p.runCoderSetup(op.Person, op.ID, &record, host, name, command+" "+shellQuoted(name))
 	return op, nil
 }
 
@@ -161,7 +162,7 @@ func (p *Providers) askCoderSetup(r *ProviderRecord, call string, ask *coderconn
 // runCoderSetup takes a set-up from Coder's build to the install: Create machine, then
 // Install Agents with its SSH check first. Join machine then waits for the host, as for any
 // made machine. A cancel asked before Install Agents stops it there, and keeps the workspace.
-func (p *Providers) runCoderSetup(person, id string, r ProviderRecord, host, name, command string) {
+func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, name, command string) {
 	op, err := p.readCoderOp(context.Background(), person, id)
 	if err != nil || op == nil {
 		return
@@ -180,7 +181,7 @@ func (p *Providers) runCoderSetup(person, id string, r ProviderRecord, host, nam
 		p.setupStep(host, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning, "Uses your workspace "+workspace+": checking it runs", "")
 	}
 	var ready coderconnect.SetupResult
-	if err := p.askCoderSetup(&r, "coder_ready", &ask, &ready, coderReadyPatience); err != nil {
+	if err := p.askCoderSetup(r, "coder_ready", &ask, &ready, coderReadyPatience); err != nil {
 		fail(wire.MachineSetupStepIDCreate, errorWords(err))
 		return
 	}
@@ -202,7 +203,7 @@ func (p *Providers) runCoderSetup(person, id string, r ProviderRecord, host, nam
 	p.setupStep(host, wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Checking SSH from "+carrier, "")
 	ask.Command = command
 	var installed coderconnect.SetupResult
-	err = p.askCoderSetup(&r, "coder_install", &ask, &installed, coderInstallPatience)
+	err = p.askCoderSetup(r, "coder_install", &ask, &installed, coderInstallPatience)
 	switch {
 	case err != nil:
 		fail(wire.MachineSetupStepIDInstall, "SSH check failed: "+errorWords(err)+". Install did not start.")

@@ -78,13 +78,13 @@ type SetupResult struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-func setupFailed(out SetupResult, err error) SetupResult {
+func setupFailed(out *SetupResult, err error) SetupResult {
 	out.Reason = err.Error()
 	var f *Failure
 	if errors.As(err, &f) {
 		out.Code = f.Code
 	}
-	return out
+	return *out
 }
 
 // agentInfo is a workspace agent as Coder's API gives it.
@@ -175,6 +175,38 @@ func (c *Carrier) bound(ctx context.Context, client *Client, cred *Credential, a
 	return w, nil
 }
 
+// readyNext is what a workspace's latest build says Ready does next: return with its
+// connected agent, fail, start it, or (all empty) wait.
+type readyNext struct {
+	agent string
+	err   error
+	start bool
+}
+
+func readyStep(b *buildInfo, agentName string, started bool) readyNext {
+	switch {
+	case b.Transition == "start" && b.Status == "running":
+		if a := agentOf(b, agentName); a != nil && a.Status == "connected" {
+			return readyNext{agent: a.Name}
+		}
+	case b.Transition == "start" && (b.Status == "failed" || b.Status == "canceled"):
+		words := strings.TrimSpace(b.Job.Error)
+		if words == "" {
+			words = "it " + b.Status
+		}
+		return readyNext{err: failure(BuildFailed, "Coder: “%s” Build #%d failed.", cut(words, 512), b.BuildNumber)}
+	case b.Transition == "delete":
+		return readyNext{err: failure(Unknown, "Coder is deleting the workspace.")}
+	case b.Transition == "stop" && (b.Status == "stopped" || b.Status == "failed" || b.Status == "canceled"),
+		b.Transition == "start" && b.Status == "stopped":
+		if started {
+			return readyNext{err: failure(BuildFailed, "The workspace stopped again while it was starting.")}
+		}
+		return readyNext{start: true}
+	}
+	return readyNext{}
+}
+
 // Ready starts the operation's workspace when it is stopped (with no second build while one
 // runs) and waits, with a bounded backoff and at most ReadyWait, until its build runs and an
 // agent is connected.
@@ -183,7 +215,7 @@ func (c *Carrier) Ready(ctx context.Context, provider string, ask *SetupAsk) Set
 	defer cancel()
 	client, cred, err := c.client(ctx, provider)
 	if err != nil {
-		return setupFailed(SetupResult{}, err)
+		return setupFailed(&SetupResult{}, err)
 	}
 	poll := c.Poll
 	if poll <= 0 {
@@ -193,38 +225,24 @@ func (c *Carrier) Ready(ctx context.Context, provider string, ask *SetupAsk) Set
 	for {
 		w, err := c.bound(ctx, client, cred, ask)
 		if err != nil {
-			return setupFailed(out, err)
+			return setupFailed(&out, err)
 		}
 		b := &w.LatestBuild
 		out.Name, out.BuildID, out.Build, out.Template = w.Name, b.ID, b.BuildNumber, w.TemplateName
-		switch {
-		case b.Transition == "start" && b.Status == "running":
-			if a := agentOf(b, ask.Agent); a != nil && a.Status == "connected" {
-				out.Agent = a.Name
-				return out
+		switch next := readyStep(b, ask.Agent, out.Started); {
+		case next.agent != "":
+			out.Agent = next.agent
+			return out
+		case next.err != nil:
+			return setupFailed(&out, next.err)
+		case next.start:
+			if err := client.startBuild(ctx, w.ID); err != nil && status(err) != http.StatusConflict {
+				return setupFailed(&out, coderFailure(client, err, "start "+w.Name))
+			} else if err == nil {
+				// A 409 is another build begun meanwhile: it is waited for, not doubled.
+				out.Started = true
+				continue
 			}
-		case b.Transition == "start" && (b.Status == "failed" || b.Status == "canceled"):
-			words := strings.TrimSpace(b.Job.Error)
-			if words == "" {
-				words = "it " + b.Status
-			}
-			return setupFailed(out, failure(BuildFailed, "Coder: “%s” Build #%d of %s failed.", cut(words, 512), b.BuildNumber, w.Name))
-		case b.Transition == "delete":
-			return setupFailed(out, failure(Unknown, "Coder is deleting %s.", w.Name))
-		case b.Transition == "stop" && (b.Status == "stopped" || b.Status == "failed" || b.Status == "canceled"),
-			b.Transition == "start" && b.Status == "stopped":
-			if out.Started {
-				return setupFailed(out, failure(BuildFailed, "%s stopped again while it was starting.", w.Name))
-			}
-			if err := client.startBuild(ctx, w.ID); err != nil {
-				if status(err) == http.StatusConflict {
-					// Another build began meanwhile: it is waited for, not doubled.
-					break
-				}
-				return setupFailed(out, coderFailure(client, err, "start "+w.Name))
-			}
-			out.Started = true
-			continue
 		}
 		select {
 		case <-ctx.Done():
@@ -232,7 +250,7 @@ func (c *Carrier) Ready(ctx context.Context, provider string, ask *SetupAsk) Set
 			if ask.Agent != "" {
 				agent = "the agent “" + ask.Agent + "”"
 			}
-			return setupFailed(out, failure(NoAgent, "%s did not have %s connected to %s within %s.", out.Name, agent,
+			return setupFailed(&out, failure(NoAgent, "%s did not have %s connected to %s within %s.", out.Name, agent,
 				client.Deployment, ReadyWait))
 		case <-time.After(poll):
 		}
@@ -246,25 +264,25 @@ func (c *Carrier) Ready(ctx context.Context, provider string, ask *SetupAsk) Set
 func (c *Carrier) Install(ctx context.Context, provider string, ask *SetupAsk) SetupResult {
 	out := SetupResult{Name: ask.Name, Agent: ask.Agent}
 	if strings.TrimSpace(ask.Command) == "" {
-		return setupFailed(out, errors.New("the set-up sent no install line"))
+		return setupFailed(&out, errors.New("the set-up sent no install line"))
 	}
 	client, cred, err := c.client(ctx, provider)
 	if err != nil {
-		return setupFailed(out, err)
+		return setupFailed(&out, err)
 	}
 	cli := c.cli()
 	if cli == "" {
-		return setupFailed(out, failure(NoCLI, "The Coder CLI is not on this machine: install coder, then Re-run."))
+		return setupFailed(&out, failure(NoCLI, "The Coder CLI is not on this machine: install coder, then Re-run."))
 	}
 	w, err := c.bound(ctx, client, cred, ask)
 	if err != nil {
-		return setupFailed(out, err)
+		return setupFailed(&out, err)
 	}
 	// The name the tunnel goes to must still be this UUID's: a renamed or replaced
 	// workspace needs a fresh lookup.
 	named, err := client.WorkspaceByName(ctx, cred.UserID, w.Name)
 	if err != nil || named.ID != w.ID {
-		return setupFailed(out, failure(Renamed, "The workspace %s is no longer the one this set-up chose: it was renamed or replaced in Coder.", w.Name))
+		return setupFailed(&out, failure(Renamed, "The workspace %s is no longer the one this set-up chose: it was renamed or replaced in Coder.", w.Name))
 	}
 	agent := agentOf(&w.LatestBuild, ask.Agent)
 	if agent == nil || agent.Status != "connected" {
@@ -272,7 +290,7 @@ func (c *Carrier) Install(ctx context.Context, provider string, ask *SetupAsk) S
 		if agent != nil {
 			name = agent.Name
 		}
-		return setupFailed(out, failure(NoAgent, "the workspace agent “%s” is not connected to %s", name, client.Deployment))
+		return setupFailed(&out, failure(NoAgent, "the workspace agent “%s” is not connected to %s", name, client.Deployment))
 	}
 	out.Name, out.Agent = w.Name, agent.Name
 	out.Target = w.Name + "." + agent.Name
@@ -281,22 +299,22 @@ func (c *Carrier) Install(ctx context.Context, provider string, ask *SetupAsk) S
 	}
 	folder, err := os.MkdirTemp("", "agents-coder-")
 	if err != nil {
-		return setupFailed(out, err)
+		return setupFailed(&out, err)
 	}
 	defer os.RemoveAll(folder)
 	env := sshEnvironment(client.Deployment, client.Token, folder)
 	marker, err := randomMarker()
 	if err != nil {
-		return setupFailed(out, err)
+		return setupFailed(&out, err)
 	}
 	said, err := runCoderSSH(ctx, cli, env, out.Target, CheckWait, "echo "+marker, nil)
 	if err != nil || !strings.Contains(said, marker) {
-		return setupFailed(out, failure(SSHFailed, "%s", sshWords(said, err, client.Token)))
+		return setupFailed(&out, failure(SSHFailed, "%s", sshWords(said, err, client.Token)))
 	}
 	out.Checked = true
 	said, err = runCoderSSH(ctx, cli, env, out.Target, InstallWait, "sh -s", strings.NewReader(installScript(ask.Command)))
 	if err != nil || !strings.Contains(said, installBegan) {
-		return setupFailed(out, failure(SSHFailed, "%s", sshWords(said, err, client.Token)))
+		return setupFailed(&out, failure(SSHFailed, "%s", sshWords(said, err, client.Token)))
 	}
 	out.Installing = true
 	return out

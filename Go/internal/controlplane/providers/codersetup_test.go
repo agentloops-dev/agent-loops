@@ -2,6 +2,7 @@ package providers
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,7 +69,7 @@ func numberedHosts(h *harness) {
 		mu.Lock()
 		defer mu.Unlock()
 		n++
-		host := "h-made-" + string(rune('0'+n))
+		host := "h-made-" + strconv.Itoa(n)
 		return "install.sh 'agents-control:2:" + host + ":secret'", host, time.Now().Add(time.Hour), nil
 	}
 }

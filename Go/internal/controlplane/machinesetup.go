@@ -208,13 +208,11 @@ func (st *storedSetup) step(id wire.MachineSetupStepID) *storedSetupStep {
 // waitsFor is what step id waits for in this set-up when it has them: setupWaits, but projects do
 // not wait for a late set-up that starts after they began.
 func (st *storedSetup) waitsFor(id wire.MachineSetupStepID) []wire.MachineSetupStepID {
-	if st.InstallFirst {
-		switch id {
-		case wire.MachineSetupStepIDInstall:
-			return []wire.MachineSetupStepID{wire.MachineSetupStepIDCreate}
-		case wire.MachineSetupStepIDCompare:
-			return []wire.MachineSetupStepID{wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDJoin}
-		}
+	if st.InstallFirst && id == wire.MachineSetupStepIDInstall {
+		return []wire.MachineSetupStepID{wire.MachineSetupStepIDCreate}
+	}
+	if st.InstallFirst && id == wire.MachineSetupStepIDCompare {
+		return []wire.MachineSetupStepID{wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDJoin}
 	}
 	return slices.DeleteFunc(slices.Clone(setupWaits[id]), func(w wire.MachineSetupStepID) bool {
 		return w == wire.MachineSetupStepIDUser && st.userAfterProjects()

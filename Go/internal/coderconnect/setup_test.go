@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,7 +40,7 @@ func newFakeSetup(t *testing.T, status, transition string) *fakeSetup {
 
 // setBuild makes the latest build number n; a running start has its agent connected.
 func (f *fakeSetup) setBuild(n int, status, transition string) {
-	b := buildInfo{ID: "b-" + string(rune('0'+n)), BuildNumber: n, Status: status, Transition: transition}
+	b := buildInfo{ID: "b-" + strconv.Itoa(n), BuildNumber: n, Status: status, Transition: transition}
 	agent := agentInfo{ID: "a-1", Name: "main", Status: "disconnected"}
 	if status == "running" && transition == "start" {
 		agent.Status = "connected"
@@ -111,7 +112,7 @@ case "$last" in
 esac
 `
 	cli = filepath.Join(dir, "coder")
-	must(t, os.WriteFile(cli, []byte(script), 0o700))
+	must(t, os.WriteFile(cli, []byte(script), 0o700)) //nolint:gosec // G306: a fake coder must be executable
 	return cli, runs
 }
 
@@ -121,7 +122,7 @@ func cliRuns(t *testing.T, runs string) []cliRun {
 	t.Helper()
 	entries, err := os.ReadDir(runs)
 	must(t, err)
-	var out []cliRun
+	out := make([]cliRun, 0, len(entries))
 	for _, e := range entries {
 		read := func(name string) string {
 			b, _ := os.ReadFile(filepath.Join(runs, e.Name(), name))
