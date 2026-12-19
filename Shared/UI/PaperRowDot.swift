@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The 8 pt dot that leads a quiet row (#9832, flag `dot-rows`): one colour per `RowDot`, from
+/// The 8 pt dot at the right of a quiet row (#9832, #9943, flag `dot-rows`): one colour per `RowDot`, from
 /// the design tokens. Working pulses slowly, and is still with Reduce Motion; gone is a grey
 /// ring. A row draws it only under `.paperRowDots()`, which only the Mac sets until the port
 /// epic, so the Remote keeps its row.
@@ -64,7 +64,7 @@ extension View {
     }
 }
 
-/// A quiet list's loading row (#9832): a grey dot and a grey bar where the title will be, no
+/// A quiet list's loading row (#9832): a grey bar where the title will be and a grey dot, no
 /// spinner. Not a VoiceOver element: the list says it loads once.
 struct PaperRowSkeleton: View {
     /// How much of the row the bar takes, so the rows do not look like one block.
@@ -72,14 +72,15 @@ struct PaperRowSkeleton: View {
 
     var body: some View {
         HStack(spacing: Paper.Space.s) {
-            PaperRowDot(dot: .idle)
-                .frame(width: Paper.SidebarRow.mark, height: 16)
             GeometryReader { box in
                 Capsule()
                     .fill(Paper.wash)
                     .frame(width: box.size.width * share, height: 10)
                     .frame(maxHeight: .infinity)
             }
+            // The dot is at the row's right, as on a drawn row (#9943).
+            PaperRowDot(dot: .idle)
+                .frame(width: Paper.SidebarRow.mark, height: 16)
         }
         .padding(.horizontal, Paper.Space.s)
         .frame(height: Paper.Metrics.current.rowHeight)
