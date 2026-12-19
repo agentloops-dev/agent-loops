@@ -21,7 +21,7 @@ printf 'd532ba31aafe17afba1130f92410d9257454ff7393d1eb2fe032f0c07f352da5  %s\n' 
 
 go_status=0
 "$repo/Go/scripts/go.sh" test -count=1 -timeout=3m -v \
-    -run '^TestCard(Stop|TwoAnswers|Withdraw)Trace$' ./internal/agentsd >"$scratch/go.log" 2>&1 || go_status=$?
+    -run '^TestCard(Stop|TwoAnswers|Withdraw|LateAsk|StopFirst)Trace$' ./internal/agentsd >"$scratch/go.log" 2>&1 || go_status=$?
 cat "$scratch/go.log"
 [ "$go_status" -eq 0 ] || exit "$go_status"
 
@@ -48,6 +48,7 @@ check "$scratch" Fixed CardRaces 0 "$passes"
 check "$scratch" Current CardRaces 0 "$passes"
 check "$scratch" Progress CardRaces 0 "$passes"
 check "$scratch" LateAsk9724 CardRaces 12 'Invariant StoppedStaysStopped is violated'
+check "$scratch" StopFirst9724 CardRaces 12 'Invariant StoppedAsksNothing is violated'
 check "$scratch" StopGhost9725 CardRaces 12 'Invariant CardsGone is violated'
 check "$scratch" Stop6367 CardRaces 12 'Invariant StoppedStaysStopped is violated'
 check "$scratch" Twice6475 CardRaces 12 'Invariant OneAnswer is violated'
@@ -79,7 +80,7 @@ rows() { grep -c '^    \[op' "$scratch/$1/RecordedCardTrace.tla"; }
 # The row index of the first row with op $2.
 at() { grep '^    \[op' "$scratch/$1/RecordedCardTrace.tla" | grep -n "op |-> \"$2\"" | head -1 | cut -d: -f1; }
 
-for scenario in stop twice withdraw; do
+for scenario in stop twice withdraw late first; do
     recorded "$scenario"
     # The model of the code on main admits every row.
     reach "$scenario" Trace "$(rows "$scenario")"
@@ -96,3 +97,11 @@ stops twice TraceTwice6475 "$answer"
 down=$(at withdraw down)
 reach withdraw TraceWithdraw6832 $((down - 1))
 stops withdraw TraceWithdraw6832 "$down"
+# Before #9724 the card said after the stopped turn's end set the session waiting on you.
+show=$(at late show)
+reach late TraceLateAsk9724 $((show - 1))
+stops late TraceLateAsk9724 "$show"
+# Before #9724 a permission asked after the stop went into l.pending and stayed there.
+refuse=$(at first refuse)
+reach first TraceLateAsk9724 $((refuse - 1))
+stops first TraceLateAsk9724 "$refuse"

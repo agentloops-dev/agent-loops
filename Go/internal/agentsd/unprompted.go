@@ -74,7 +74,7 @@ func (l *live) beginUnpromptedSaying(late, note bool) bool {
 	l.turnSeq++
 	// prompting, so a stop sends session/cancel: the runtime has the turn.
 	l.inTurn, l.prompting, l.unprompted = true, true, true
-	l.stopped, l.reported, l.showedFile, l.heldBlock = false, false, false, nil
+	l.stopped, l.stopCame, l.reported, l.showedFile, l.heldBlock = false, false, false, false, nil
 	said, prefix := l.lastMessage.String(), l.latePrefix
 	l.lastMessage = strings.Builder{}
 	if late {

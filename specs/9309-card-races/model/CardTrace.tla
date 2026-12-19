@@ -17,6 +17,9 @@ LiveNext(i) == IF kind'[i] = "perm" THEN ph'[i] \in {"open", "taken"} ELSE ph'[i
 
 RowStep(r) ==
     CASE r.op = "show" -> PermShow(r.id) \/ FormShow(r.id)
+      [] r.op = "register" -> PermRegister(r.id) /\ ph'[r.id] = "open"
+      [] r.op = "refuse" -> PermRegister(r.id)
+      [] r.op = "wake" -> PermWake(r.id)
       [] r.op = "end" -> TurnEnd
       [] r.op = "move" -> PermMove(r.id)
       [] r.op = "take" -> \E c \in Clients : FormTake(c, r.id)
