@@ -56,7 +56,7 @@ const discoveryKept = time.Hour
 
 // ReadDiscovery reads issuer's /.well-known/openid-configuration.
 func ReadDiscovery(ctx context.Context, client *http.Client, issuer, name string) (*Discovery, error) {
-	unavailable := &Unavailable{fmt.Sprintf("%s cannot be reached: its discovery document could not be read. Try again later.", name)}
+	unavailable := &Unavailable{name + " cannot be reached: its discovery document could not be read. Try again later."}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(issuer, "/")+"/.well-known/openid-configuration", nil)
 	if err != nil {
 		return nil, unavailable
@@ -72,7 +72,7 @@ func ReadDiscovery(ctx context.Context, client *http.Client, issuer, name string
 	}
 	var f discoveryFile
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&f) != nil {
-		return nil, &Refused{fmt.Sprintf("%s's discovery document is not readable.", name)}
+		return nil, &Refused{name + "'s discovery document is not readable."}
 	}
 	return &Discovery{Issuer: f.IssuerURL, AuthorizationEndpoint: f.AuthURL, TokenEndpoint: f.TokenURL,
 		JWKSURI: f.JWKSURL, ResponseTypes: f.ResponseTypes, CodeChallengeMethods: f.CodeChallengeMethods,
@@ -199,11 +199,11 @@ func Exchange(ctx context.Context, client *http.Client, d *Discovery, clientID, 
 	}
 	switch {
 	case response.Status == 0 || response.Status >= 500:
-		return nil, &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
+		return nil, &Unavailable{name + " cannot be reached."}
 	case response.Status == http.StatusUnauthorized || answer.Error == "invalid_client":
-		return nil, &Refused{fmt.Sprintf("%s did not accept this control plane's client secret. An admin replaces it in Console ▸ Sign-In.", name)}
+		return nil, &Refused{name + " did not accept this control plane's client secret. An admin replaces it in Console ▸ Sign-In."}
 	case response.Status != http.StatusOK || decodeErr != nil || answer.IDToken == "":
-		return nil, &Refused{fmt.Sprintf("%s did not finish the sign-in. Sign in again.", name)}
+		return nil, &Refused{name + " did not finish the sign-in. Sign in again."}
 	}
 	return &answer.Tokens, nil
 }
@@ -233,7 +233,7 @@ func Refresh(ctx context.Context, client *http.Client, d *Discovery, clientID, s
 	case answer.Error == "invalid_grant":
 		return "", ErrInvalidGrant
 	case response.Status == 0 || response.Status >= 500 || response.Status == http.StatusTooManyRequests:
-		return "", &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
+		return "", &Unavailable{name + " cannot be reached."}
 	case response.Status != http.StatusOK || decodeErr != nil:
 		return "", &Unavailable{fmt.Sprintf("%s did not take the refresh (%d %s).", name, response.Status, answer.Error)}
 	case answer.RefreshToken != "":
