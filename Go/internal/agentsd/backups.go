@@ -560,7 +560,8 @@ func (d *Daemon) writeBackupArchive(path string, m *backupManifest, agents []wir
 	if err := addTarFile(tw, "manifest.json", head, m.MadeAt.Time()); err != nil {
 		return err
 	}
-	for _, a := range agents {
+	for i := range agents {
+		a := &agents[i]
 		if err := d.ctx.Err(); err != nil {
 			return err
 		}

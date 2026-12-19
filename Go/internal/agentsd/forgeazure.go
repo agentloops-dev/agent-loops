@@ -322,7 +322,7 @@ func (a azureBoardsForge) Item(ctx context.Context, r forgeRef, cursor string) (
 	if p.PriorityField {
 		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "1", "": "2", "low": "3", "lowest": "4"})
 	}
-	out.Start = boardsStart(out.Item)
+	out.Start = boardsStart(&out.Item)
 	for index := range p.Children {
 		c := &p.Children[index]
 		out.Children = append(out.Children, wire.ForgeLinked{Node: boardsNode(c.Project, c.ID), Title: c.Title, State: c.State, URL: optional(c.URL)})
@@ -521,7 +521,7 @@ func boardsItemID(ref string) (int, bool) {
 
 // boardsStart is the new-agent form for an Azure Boards work item, labelled AB#<id>, the mention
 // that links a pull request to it.
-func boardsStart(i wire.ForgeItem) *wire.ForgeStart {
+func boardsStart(i *wire.ForgeItem) *wire.ForgeStart {
 	_, id, ok := boardsOfNode(i.Node)
 	if !ok {
 		return nil

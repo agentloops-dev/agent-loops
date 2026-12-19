@@ -147,7 +147,7 @@ func TestForgeWritesAreThePersons(t *testing.T) {
 	if url, err := ado.RetryBuild(ctx, repo, 70); err != nil || url != "https://ado.test/build" {
 		t.Fatalf("retry %s %v", url, err)
 	}
-	var said []string
+	said := make([]string, 0, len(f.posted))
 	for _, b := range f.posted {
 		said = append(said, b["_method"].(string)+" "+strings.TrimPrefix(b["_path"].(string), gitRoot))
 	}

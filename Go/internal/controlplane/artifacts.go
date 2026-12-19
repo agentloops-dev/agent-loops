@@ -113,7 +113,7 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 	if err != nil {
 		return nil, err
 	}
-	put := artifactPut(request)
+	put := artifactPut(&request)
 	rec, err := m.artifacts.Record(ctx, put.Topic, put.ID)
 	if err != nil && !errors.Is(err, artifacts.ErrNotFound) {
 		return nil, artifactFailure(err)
@@ -188,8 +188,9 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 	}
 	out := wire.ArtifactVersionPage{Versions: make([]wire.ArtifactVersion, 0, len(entries))}
 	policy := m.artifactPolicyAccess(ref.Topic, ref.ID, person) == nil
-	for _, e := range entries {
-		out.Versions = append(out.Versions, versionWire(ref.Topic, e, nil, nil, policy))
+	for i := range entries {
+		e := &entries[i]
+		out.Versions = append(out.Versions, versionWire(ref.Topic, *e, nil, nil, policy))
 	}
 	if next > 0 {
 		n := int64(next)
@@ -198,7 +199,7 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 	return out, nil
 }
 
-func artifactPut(r wire.ArtifactPut) artifacts.Put {
+func artifactPut(r *wire.ArtifactPut) artifacts.Put {
 	p := artifacts.Put{Topic: r.Topic, ID: r.ID, Name: deref(r.Name), Kind: string(deref(r.Kind)), Labels: r.Labels,
 		Capture: string(deref(r.Capture)), Tombstone: deref(r.Tombstone), ResolutionBranch: deref(r.ResolutionBranch)}
 	for _, d := range r.Parents {
@@ -228,7 +229,7 @@ func artifactFailure(err error) error {
 	return err
 }
 
-func artifactWire(r artifacts.Record) wire.Artifact {
+func artifactWire(r artifacts.Record) wire.Artifact { //nolint:gocritic // hugeParam: its result points into its copy
 	out := wire.Artifact{ID: r.ID, Topic: r.Topic, Ref: artifacts.NameRef(r.Topic, r.ID).String(), Name: r.Name,
 		Kind: wire.ArtifactKind(r.Kind), Labels: r.Labels, Size: r.Size, Head: string(r.Head), Versions: int64(r.Versions),
 		Created: r.Created.UTC().Format(time.RFC3339Nano), Updated: r.Updated.UTC().Format(time.RFC3339Nano)}
@@ -254,7 +255,7 @@ func artifactWire(r artifacts.Record) wire.Artifact {
 	return out
 }
 
-func versionWire(topic string, e artifacts.Entry, layers []ocispec.Descriptor, content [][]byte, policy bool) wire.ArtifactVersion {
+func versionWire(topic string, e artifacts.Entry, layers []ocispec.Descriptor, content [][]byte, policy bool) wire.ArtifactVersion { //nolint:gocritic // hugeParam: its result points into its copy
 	out := wire.ArtifactVersion{Number: int64(e.Number), Digest: string(e.Digest), Ref: artifacts.VersionRef(topic, e.Digest).String(),
 		Created: e.Created.UTC().Format(time.RFC3339Nano), Author: e.Author}
 	if policy && (e.RetainUntil != nil || e.Hold) {

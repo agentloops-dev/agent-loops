@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,11 +12,11 @@ import (
 )
 
 func powerWords(cs []wire.MachinePowerChange) string {
-	out := ""
+	var out strings.Builder
 	for _, c := range cs {
-		out += fmt.Sprintf("%d %s;", c.Key, c.Type)
+		fmt.Fprintf(&out, "%d %s;", c.Key, c.Type)
 	}
-	return out
+	return out.String()
 }
 
 func TestPowerListDuringStartDoesNotCountAStop(t *testing.T) {

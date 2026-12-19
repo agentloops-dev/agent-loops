@@ -3,6 +3,7 @@ package azuredevopsmcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -86,7 +87,7 @@ type approveArgs struct {
 func headSha(sha string) (string, error) {
 	sha = strings.TrimSpace(sha)
 	if sha == "" {
-		return "", fmt.Errorf("sha is the head commit the person saw: read the pull request again")
+		return "", errors.New("sha is the head commit the person saw: read the pull request again")
 	}
 	return sha, nil
 }
@@ -250,7 +251,7 @@ func (f tools) listPullRequests(ctx context.Context, in listPRArgs) (map[string]
 	}
 	st, ok := map[string]string{"": "active", "open": "active", "merged": "completed", "abandoned": "abandoned", "all": "all"}[in.State]
 	if !ok {
-		return nil, fmt.Errorf("state is open, merged, abandoned or all")
+		return nil, errors.New("state is open, merged, abandoned or all")
 	}
 	q := url.Values{"searchCriteria.status": {st}, "$top": {strconv.Itoa(perPage)}}
 	if in.Branch != "" {
@@ -263,7 +264,8 @@ func (f tools) listPullRequests(ctx context.Context, in listPRArgs) (map[string]
 		return nil, err
 	}
 	out := []any{}
-	for _, p := range list.Value {
+	for k := range list.Value {
+		p := &list.Value[k]
 		if in.Label == "" || hasLabel(p, in.Label) {
 			out = append(out, f.prSummary(repo, p))
 		}
@@ -281,7 +283,7 @@ func (f tools) getPullRequest(ctx context.Context, in numberArgs) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	out := f.prSummary(repo, p)
+	out := f.prSummary(repo, &p)
 	out["description"] = clipDescription(p.Description)
 	out["labels"] = p.labels()
 	out["headSha"] = p.head()
@@ -306,7 +308,7 @@ func (f tools) getChecks(ctx context.Context, in checksArgs) (map[string]any, er
 	ref := "refs/heads/" + in.Branch
 	if in.Branch == "" {
 		if in.PR == 0 {
-			return nil, fmt.Errorf("branch or number is needed")
+			return nil, errors.New("branch or number is needed")
 		}
 		ref = fmt.Sprintf("refs/pull/%d/merge", in.PR)
 	}
@@ -315,7 +317,8 @@ func (f tools) getChecks(ctx context.Context, in checksArgs) (map[string]any, er
 		return nil, err
 	}
 	checks := []any{}
-	for _, b := range builds {
+	for k := range builds {
+		b := &builds[k]
 		checks = append(checks, map[string]any{"id": b.ID, "name": b.Definition.Name, "number": b.BuildNumber, "state": b.Status,
 			"result": b.Result, "sha": b.sha(), "url": b.Links.Web.Href, "finishedAt": b.FinishTime})
 	}
@@ -326,7 +329,8 @@ func (f tools) getChecks(ctx context.Context, in checksArgs) (map[string]any, er
 			return nil, err
 		}
 		list := []any{}
-		for _, s := range statuses {
+		for k := range statuses {
+			s := &statuses[k]
 			list = append(list, map[string]any{"name": s.name(), "state": s.State, "description": s.Description, "url": s.TargetURL})
 		}
 		out["statuses"] = list
@@ -341,7 +345,7 @@ func (f tools) getBuildLog(ctx context.Context, in buildLogArgs) (map[string]any
 		return nil, err
 	}
 	if in.Build <= 0 {
-		return nil, fmt.Errorf("buildId is needed")
+		return nil, errors.New("buildId is needed")
 	}
 	return f.buildLog(ctx, repo, in.Build)
 }
@@ -353,7 +357,7 @@ func (f tools) retryBuild(ctx context.Context, in buildLogArgs) (map[string]any,
 		return nil, err
 	}
 	if in.Build <= 0 {
-		return nil, fmt.Errorf("buildId is needed")
+		return nil, errors.New("buildId is needed")
 	}
 	link, err := f.RetryBuild(ctx, repo, in.Build)
 	if err != nil {
@@ -369,7 +373,7 @@ func (f tools) commentOnPullRequest(ctx context.Context, in commentArgs) (map[st
 		return nil, err
 	}
 	if strings.TrimSpace(in.Body) == "" {
-		return nil, fmt.Errorf("body is empty")
+		return nil, errors.New("body is empty")
 	}
 	var t threadJSON
 	if err := f.send(ctx, http.MethodPost, api(fmt.Sprintf("%s/pullRequests/%d/threads", repoPath(repo), in.Number), nil),
@@ -381,13 +385,13 @@ func (f tools) commentOnPullRequest(ctx context.Context, in commentArgs) (map[st
 }
 
 // createPullRequest answers create_pull_request.
-func (f tools) createPullRequest(ctx context.Context, in createPRArgs) (map[string]any, error) {
+func (f tools) createPullRequest(ctx context.Context, in *createPRArgs) (map[string]any, error) {
 	repo, err := f.repoOf(ctx, in.Repo)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(in.Branch) == "" || strings.TrimSpace(in.Title) == "" {
-		return nil, fmt.Errorf("branch and title are needed")
+		return nil, errors.New("branch and title are needed")
 	}
 	target := "refs/heads/" + in.Target
 	if in.Target == "" {
@@ -403,7 +407,7 @@ func (f tools) createPullRequest(ctx context.Context, in createPRArgs) (map[stri
 			"description": in.Description, "isDraft": in.Draft}, &p); err != nil {
 		return nil, err
 	}
-	return f.prSummary(repo, p), nil
+	return f.prSummary(repo, &p), nil
 }
 
 // listPullRequestComments answers list_pull_request_comments.
@@ -421,7 +425,8 @@ func (f tools) listPullRequestComments(ctx context.Context, in numberArgs) (map[
 		if !t.onALine() {
 			continue
 		}
-		for _, c := range t.Comments {
+		for k := range t.Comments {
+			c := &t.Comments[k]
 			if c.IsDeleted || c.CommentType == "system" {
 				continue
 			}
@@ -440,7 +445,7 @@ func (f tools) replyToPullRequestComment(ctx context.Context, in replyArgs) (map
 		return nil, err
 	}
 	if strings.TrimSpace(in.Body) == "" {
-		return nil, fmt.Errorf("body is empty")
+		return nil, errors.New("body is empty")
 	}
 	threads, err := f.threads(ctx, repo, in.Number, false)
 	if err != nil {
@@ -488,7 +493,7 @@ func (f tools) mergePullRequest(ctx context.Context, in mergeArgs) (map[string]a
 			return nil, err
 		}
 		if !strings.EqualFold(p.head(), sha) {
-			return nil, fmt.Errorf("the pull request has a newer commit than the person saw: read it again")
+			return nil, errors.New("the pull request has a newer commit than the person saw: read it again")
 		}
 		body["autoCompleteSetBy"] = map[string]any{"id": id}
 	} else {
@@ -517,7 +522,7 @@ func (f tools) approvePullRequest(ctx context.Context, in approveArgs) (map[stri
 		return nil, err
 	}
 	if !strings.EqualFold(p.head(), sha) {
-		return nil, fmt.Errorf("the pull request has a newer commit than the person saw: read it again")
+		return nil, errors.New("the pull request has a newer commit than the person saw: read it again")
 	}
 	id, err := f.me(ctx, repo)
 	if err != nil {
@@ -530,7 +535,7 @@ func (f tools) approvePullRequest(ctx context.Context, in approveArgs) (map[stri
 	return map[string]any{"approved": true, "number": in.Number}, nil
 }
 
-func hasLabel(p pullJSON, name string) bool {
+func hasLabel(p *pullJSON, name string) bool {
 	for _, l := range p.labels() {
 		if strings.EqualFold(l, name) {
 			return true
@@ -554,7 +559,7 @@ func voteWords(vote int) string {
 	return "no vote"
 }
 
-func (b buildJSON) sha() string {
+func (b *buildJSON) sha() string {
 	if sha := b.TriggerInfo["pr.sourceSha"]; sha != "" {
 		return sha
 	}
@@ -577,10 +582,11 @@ func (f *RealAzureDevOps) newestBuilds(ctx context.Context, repo, ref string) ([
 	}
 	seen := map[int]bool{}
 	var out []buildJSON
-	for _, b := range list.Value {
+	for k := range list.Value {
+		b := &list.Value[k]
 		if !seen[b.Definition.ID] {
 			seen[b.Definition.ID] = true
-			out = append(out, b)
+			out = append(out, *b)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Definition.Name < out[j].Definition.Name })
@@ -591,7 +597,8 @@ func (f *RealAzureDevOps) newestBuilds(ctx context.Context, repo, ref string) ([
 // "" for none.
 func combined(builds []buildJSON) string {
 	state := ""
-	for _, b := range builds {
+	for k := range builds {
+		b := &builds[k]
 		switch {
 		case b.Status != "completed":
 			if state != "failed" {
@@ -651,7 +658,7 @@ func logText(body []byte) string {
 	return string(body)
 }
 
-func (f *RealAzureDevOps) prSummary(repo string, p pullJSON) map[string]any {
+func (f *RealAzureDevOps) prSummary(repo string, p *pullJSON) map[string]any {
 	state := map[string]string{"active": "open", "completed": "merged", "abandoned": "abandoned"}[p.Status]
 	if state == "" {
 		state = p.Status

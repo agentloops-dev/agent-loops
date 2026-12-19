@@ -18,7 +18,7 @@ func TestFromForgejoTimesAJobByItsSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := FromForgejo(run, jobs, "forgejo:run:scratch/app#5", true, false)
+	got, err := FromForgejo(&run, jobs, "forgejo:run:scratch/app#5", true, false)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -56,7 +56,7 @@ func TestFromForgejoReadsGitea(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := FromForgejo(run, jobs, "forgejo:run:scratch/app#6", false, false)
+	got, err := FromForgejo(&run, jobs, "forgejo:run:scratch/app#6", false, false)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -77,7 +77,7 @@ func TestForgejoRunPullRequestFromItsPayload(t *testing.T) {
 	if r.PR() != 12 || r.Branch() != "feature" {
 		t.Fatalf("pr %d branch %q", r.PR(), r.Branch())
 	}
-	if (ForgejoRun{Status: "running"}).Result() != "" || (ForgejoRun{Status: "canceled"}).Result() != "cancelled" {
+	if (&ForgejoRun{Status: "running"}).Result() != "" || (&ForgejoRun{Status: "canceled"}).Result() != "cancelled" {
 		t.Fatal("result")
 	}
 }

@@ -183,7 +183,7 @@ func schemaProblem(values map[string]string, s jsonSchema, name string) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	takes := func(problem string) string { return schemaTakesWords(s, name, problem) }
+	takes := func(problem string) string { return schemaTakesWords(&s, name, problem) }
 	for _, r := range s.Required {
 		if _, ok := values[r]; !ok {
 			return takes(r + " is needed")
@@ -215,7 +215,7 @@ func schemaProblem(values map[string]string, s jsonSchema, name string) string {
 }
 
 // schemaTakesWords says the problem, after the arguments that s takes.
-func schemaTakesWords(s jsonSchema, name, problem string) string {
+func schemaTakesWords(s *jsonSchema, name, problem string) string {
 	var listed []string
 	props := make([]string, 0, len(s.Properties))
 	for k := range s.Properties {
@@ -263,7 +263,7 @@ func (p waitPattern) wire() wire.EventPattern {
 	return w
 }
 
-func patternOf(w wire.EventPattern) waitPattern {
+func patternOf(w *wire.EventPattern) waitPattern {
 	p := waitPattern{name: w.Name, filters: map[string][]string{}, bus: filterOfPattern(w)}
 	for k, v := range w.Filters {
 		p.filters[k] = []string{v}
@@ -277,7 +277,7 @@ func patternOf(w wire.EventPattern) waitPattern {
 }
 
 // label is EventPattern.label: "branch.moved branch main|develop".
-func (p waitPattern) label() string {
+func (p *waitPattern) label() string {
 	parts := []string{p.name}
 	keys := make([]string, 0, len(p.filters))
 	for k := range p.filters {
@@ -320,19 +320,19 @@ func (p waitPattern) matches(e wire.Event) bool {
 	}
 	// From another machine an event has its envelope only (#4730): a pattern that names
 	// the envelope and nothing of its own hears it.
-	if fromBus(e) {
+	if fromBus(&e) {
 		return p.bus.wide() && len(p.filters) == 0
 	}
 	for k, vs := range p.filters {
 		// A file event's paths are globs, and it matches when one of its files does (#3795).
 		if k == "paths" && strings.HasPrefix(e.Name, "file.") {
-			if !fileEventPathsMatch(e, vs) {
+			if !fileEventPathsMatch(&e, vs) {
 				return false
 			}
 			continue
 		}
 		v, ok := e.Details[k]
-		if !ok || !contains(vs, v) && !(repoKeys[k] && sameRepoDetail(e, vs, v)) {
+		if !ok || !contains(vs, v) && !(repoKeys[k] && sameRepoDetail(&e, vs, v)) {
 			return false
 		}
 	}
@@ -340,7 +340,7 @@ func (p waitPattern) matches(e wire.Event) bool {
 }
 
 // fileEventPathsMatch is whether one of a file event's files matches one of the globs.
-func fileEventPathsMatch(e wire.Event, globs []string) bool {
+func fileEventPathsMatch(e *wire.Event, globs []string) bool {
 	for _, rel := range eventPaths(e) {
 		if matchesAnyGlob(rel, globs) {
 			return true
@@ -353,7 +353,7 @@ func fileEventPathsMatch(e wire.Event, globs []string) bool {
 var repoKeys = map[string]bool{"repo": true, "project": true, "repository": true}
 
 // sameRepoDetail is whether v names one of vs's repos, by the repo's name now (#4957).
-func sameRepoDetail(e wire.Event, vs []string, v string) bool {
+func sameRepoDetail(e *wire.Event, vs []string, v string) bool {
 	provider := "github"
 	if e.Provider != nil {
 		provider = *e.Provider
@@ -456,7 +456,7 @@ func parsePattern(given string, filters map[string][]string) (waitPattern, strin
 		return unknown()
 	}
 	// A file event says which files it watches (#3795): only those are raised.
-	if words := fileGlobsWords(p); words != "" {
+	if words := fileGlobsWords(&p); words != "" {
 		return p, words
 	}
 	if problem := patternSchemaProblem(clean, name); problem != "" {
@@ -473,7 +473,7 @@ func parsePattern(given string, filters map[string][]string) (waitPattern, strin
 // unknownEventWords says that name is not an event, and which events are.
 func unknownEventWords(name string) string {
 	kinds, _ := catalogue()
-	var names []string
+	names := make([]string, 0, len(kinds))
 	for _, k := range kinds {
 		names = append(names, k.Name)
 	}
@@ -557,7 +557,7 @@ func ownWhere(name string, filters map[string][]string, appTaken map[string]bool
 
 // unnamedBranchWords is why a wait on branch.moved that names no branch, and does not set
 // any: true, is refused (#3797), or "": it woke on every branch an agent works on.
-func unnamedBranchWords(p waitPattern, filters map[string][]string) string {
+func unnamedBranchWords(p *waitPattern, filters map[string][]string) string {
 	if p.name != "branch.moved" && p.name != "branch.*" {
 		return ""
 	}
@@ -603,9 +603,9 @@ func endedWaitWords(names []string, filters map[string][]string, wakeOn string) 
 // The wait on the agent's record, and its words.
 
 func waitPatterns(w *wire.EventWait) []waitPattern {
-	var out []waitPattern
+	out := make([]waitPattern, 0, len(w.Patterns))
 	for _, p := range w.Patterns {
-		out = append(out, patternOf(p))
+		out = append(out, patternOf(&p))
 	}
 	return out
 }
@@ -614,7 +614,7 @@ func waitPatterns(w *wire.EventWait) []waitPattern {
 // place in a lease's line, "your turn with build" (#2361).
 func waitLabel(w *wire.EventWait) string {
 	if len(w.Patterns) == 1 {
-		p := patternOf(w.Patterns[0])
+		p := patternOf(&w.Patterns[0])
 		if who := p.filters["agent"]; len(who) == 1 {
 			if name, ok := lineWaitResource(w, wire.UUID(who[0])); ok {
 				return "your turn with " + string(name)
@@ -637,18 +637,18 @@ func waitLabel(w *wire.EventWait) string {
 
 // waitMatches is EventWait.matches: a server's event matches by the subscription that
 // raised it (#577), never by its details, since its `where` went to the server.
-func waitMatches(w *wire.EventWait, e wire.Event) bool {
+func waitMatches(w *wire.EventWait, e *wire.Event) bool {
 	if e.Position <= w.From {
 		return false
 	}
 	patterns := waitPatterns(w)
 	for _, se := range w.ServerEvents {
-		if mcpTriggerOfWire(se.Trigger).matches(e) && waitBus(patterns, se.Trigger.Event).envelopeMatches(e) {
+		if mcpTriggerOfWire(se.Trigger).matches(e) && waitBus(patterns, se.Trigger.Event).envelopeMatches(*e) {
 			return true
 		}
 	}
 	for _, p := range patterns {
-		if (len(w.ServerEvents) == 0 || !isServerPattern(p.name) || fromBus(e)) && p.matches(e) {
+		if (len(w.ServerEvents) == 0 || !isServerPattern(p.name) || fromBus(e)) && p.matches(*e) {
 			return true
 		}
 	}
@@ -674,7 +674,7 @@ func waitDebounce(w *wire.EventWait) time.Duration {
 	return most
 }
 
-func detailsLine(e wire.Event) string {
+func detailsLine(e *wire.Event) string {
 	keys := make([]string, 0, len(e.Details))
 	for k := range e.Details {
 		keys = append(keys, k)
@@ -692,7 +692,7 @@ func detailsLine(e wire.Event) string {
 
 // structuredDetails is each detail whose value is a JSON object or list (an MCP event's
 // payload), as YAML under its key, one after another; "" when there is none (#3569).
-func structuredDetails(e wire.Event) string {
+func structuredDetails(e *wire.Event) string {
 	keys := make([]string, 0, len(e.Details))
 	for k := range e.Details {
 		if _, ok := yamlBlock(e.Details[k]); ok {
@@ -707,7 +707,7 @@ func structuredDetails(e wire.Event) string {
 	return strings.Join(blocks, "\n")
 }
 
-func matchedWords(e wire.Event, waited *int) string {
+func matchedWords(e *wire.Event, waited *int) string {
 	after := ""
 	if waited != nil {
 		after = fmt.Sprintf(" after waiting %d s", *waited)
@@ -774,7 +774,7 @@ func neverHereWords(names []string) string {
 	return strings.Join(names, ", ") + " are only raised on a Mac, and this machine is a Linux server, so they never happen here."
 }
 
-func wakeWords(e wire.Event, extra int) string {
+func wakeWords(e *wire.Event, extra int) string {
 	lines := []string{"The event you were waiting for happened.", "",
 		fmt.Sprintf("%s at %s (position %d)", e.Name, clock(e.At), e.Position), e.Sentence}
 	keys := make([]string, 0, len(e.Details))
@@ -854,6 +854,8 @@ func endedWords(w *wire.EventWait, by wire.EventWaitEndingCanceller) string {
 		return "You were archived, which ended your wait for " + l + "."
 	case "archiveRequested":
 		return "You asked to be archived, which ended your wait for " + l + "."
+	case wire.EventWaitEndingCancellerAgent:
+		// Nothing to do for these.
 	}
 	return "Stopped waiting for " + l + "."
 }
@@ -864,7 +866,7 @@ func (d *Daemon) waitStatus(a *wire.Agent) *wire.WaitStatus {
 	if w == nil || w.Ending != nil {
 		// A block on agents reads the same, and goes when the person prompts.
 		if isOpenBlock(a.Report) && a.Report.Block != nil && len(a.Report.Block.Waits) > 0 {
-			var names []string
+			names := make([]string, 0, len(a.Report.Block.Waits))
 			for _, w := range a.Report.Block.Waits {
 				names = append(names, "\u201C"+d.waitName(w)+"\u201D")
 			}
@@ -906,7 +908,7 @@ func (d *Daemon) waitingAgents() []wire.WaitingAgent {
 		since wire.Date
 	}
 	var rows []row
-	for _, a := range d.Store.LiveAgents() {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived {
 			continue
 		}
@@ -925,7 +927,7 @@ func (d *Daemon) waitingAgents() []wire.WaitingAgent {
 		rows = append(rows, row{wire.WaitingAgent{AgentID: a.ID, Title: title, Folder: store.FolderURL(folderPath(&a)), Status: *s}, since})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].since < rows[j].since })
-	out := []wire.WaitingAgent{}
+	out := make([]wire.WaitingAgent, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r.w)
 	}
@@ -959,7 +961,7 @@ type eventWaitState struct {
 	retakes map[wire.UUID]*placeRetake
 }
 
-func (d *Daemon) inScope(e wire.Event, a *wire.Agent) bool {
+func (d *Daemon) inScope(e *wire.Event, a *wire.Agent) bool {
 	return e.Scope.Mac != nil || e.Scope.Folder != nil && store.FolderPath(e.Scope.Folder.Value) == folderPath(a)
 }
 
@@ -995,9 +997,10 @@ func (d *Daemon) missedServerEvent(w *wire.EventWait, a *wire.Agent, floor int64
 		}
 		start--
 	}
-	for _, e := range d.eventList[start:] {
+	for i := range d.eventList[start:] {
+		e := &d.eventList[start:][i]
 		if e.Details["server"] != "" && d.inScope(e, a) && waitMatches(&back, e) {
-			c := copyEvent(e)
+			c := copyEvent(*e)
 			return &c
 		}
 	}
@@ -1041,7 +1044,7 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 	if err != nil {
 		return "", err
 	}
-	patterns, serverNames, appTaken, err := eventWaitPatterns(req)
+	patterns, serverNames, appTaken, err := eventWaitPatterns(&req)
 	if err != nil {
 		return "", err
 	}
@@ -1099,7 +1102,7 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 		if prev != nil {
 			replaced = replacedWords(prev)
 		}
-		return warning + replaced + matchedWords(*hit, nil), nil
+		return warning + replaced + matchedWords(hit, nil), nil
 	}
 	prev := d.endWait(agent, "agent", true)
 	// Only one of EventWait and an open Block is ever current (#3094): the chat draws one
@@ -1240,7 +1243,7 @@ func readEventWaitRequest(args map[string]json.RawMessage) (eventWaitRequest, er
 
 // eventWaitPatterns is the pattern for each name of the wait, the names that are a
 // server's events, and the where keys the app's events take. The error is the refusal.
-func eventWaitPatterns(req eventWaitRequest) ([]waitPattern, []string, map[string]bool, error) {
+func eventWaitPatterns(req *eventWaitRequest) ([]waitPattern, []string, map[string]bool, error) {
 	var patterns []waitPattern
 	var serverNames []string
 	appTaken, hasServer := appWhereKeys(req.names, req.filters)
@@ -1257,7 +1260,7 @@ func eventWaitPatterns(req eventWaitRequest) ([]waitPattern, []string, map[strin
 		if problem != "" {
 			return nil, nil, nil, eventRefused(problem)
 		}
-		if words := unnamedBranchWords(p, req.filters); words != "" {
+		if words := unnamedBranchWords(&p, req.filters); words != "" {
 			return nil, nil, nil, eventRefused(words)
 		}
 		p.bus = req.bus
@@ -1339,7 +1342,7 @@ func branchMovedOnDefaultWords(a *wire.Agent, filters map[string][]string, patte
 // offer, `where` as their arguments. It is the check and its warning. One that names the
 // envelope also hears the bus (#4730), so a server here that cannot give it is said, not
 // refused.
-func (d *Daemon) checkEventWaitServers(serverNames []string, req eventWaitRequest, folder string, appTaken map[string]bool) (mcpWaitCheck, string, error) {
+func (d *Daemon) checkEventWaitServers(serverNames []string, req *eventWaitRequest, folder string, appTaken map[string]bool) (mcpWaitCheck, string, error) {
 	warning := ""
 	servers, err := d.checkMCPWait(serverNames, req.bus.localWhere(req.filters), folder, appTaken)
 	if err != nil && req.bus.wide() {
@@ -1385,9 +1388,10 @@ func (d *Daemon) eventWaitHitNow(agent wire.UUID, a *wire.Agent, wait *wire.Even
 	floor := d.wokeAt[agent]
 	d.waitMu.Unlock()
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if d.inScope(e, a) && waitMatches(wait, e) {
-			c := copyEvent(e)
+			c := copyEvent(*e)
 			hit = &c
 			break
 		}
@@ -1562,23 +1566,23 @@ func (d *Daemon) endWait(agent wire.UUID, by wire.EventWaitEndingCanceller, quie
 
 // matchWaits is every wait this event satisfies: the call answered when it is still open,
 // else the wait ended and the wake queued in one write.
-func (d *Daemon) matchWaits(e wire.Event) {
-	for _, a := range d.Store.LiveAgents() {
+func (d *Daemon) matchWaits(e *wire.Event) {
+	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		w := a.EventWait
-		if w == nil || !d.wakesOn(&a, w, e) {
+		if w == nil || !d.wakesOn(&a, w, *e) {
 			continue
 		}
 		if w.Ending == nil {
 			// A burst on one subject and type is held, and wakes it once (#4730).
 			if hold := waitDebounce(w); hold > 0 {
 				id, waitID := a.ID, w.ID
-				if d.holdBurst("wait:"+string(waitID), hold, e, func(last wire.Event, n int) { d.wakeHeld(id, waitID, last, n, hold) }) {
+				if d.holdBurst("wait:"+string(waitID), hold, *e, func(last wire.Event, n int) { d.wakeHeld(id, waitID, &last, n, hold) }) {
 					continue
 				}
 			}
-			d.wakeWait(a, w, e, "")
+			d.wakeWait(&a, w, *e, "")
 		} else if m := w.Ending.Matched; m != nil && w.ResumePromptID != nil && e.Position != m.Position {
-			d.countExtraWakeMatch(a, w, m, e)
+			d.countExtraWakeMatch(&a, w, m, *e)
 		}
 	}
 }
@@ -1588,13 +1592,13 @@ func (d *Daemon) matchWaits(e wire.Event) {
 // the end of its own background commands, which wakes only it (#4577).
 func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool {
 	own := e.Details["agent"] == string(a.ID)
-	return d.inScope(e, a) && waitMatches(w, e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
+	return d.inScope(&e, a) && waitMatches(w, &e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
 		(own || e.Name != backgroundEndedEvent)
 }
 
 // countExtraWakeMatch counts e in the wake prompt of a wait that was woken by the match m
 // and is not running yet: the prompt it will read says so.
-func (d *Daemon) countExtraWakeMatch(a wire.Agent, w *wire.EventWait, m *wire.EventWaitEndingMatched, e wire.Event) {
+func (d *Daemon) countExtraWakeMatch(a *wire.Agent, w *wire.EventWait, m *wire.EventWaitEndingMatched, e wire.Event) {
 	first := d.event(m.Position)
 	if first == nil {
 		return
@@ -1614,7 +1618,7 @@ func (d *Daemon) countExtraWakeMatch(a wire.Agent, w *wire.EventWait, m *wire.Ev
 				matched.ExtraMatches++
 				ending.Matched, w.Ending = &matched, &ending
 				a.EventWait = &w
-				prompts[i].Text = wakeWords(*first, int(matched.ExtraMatches)) + notice
+				prompts[i].Text = wakeWords(first, int(matched.ExtraMatches)) + notice
 			}
 		}
 		a.QueuedPrompts = prompts
@@ -1623,7 +1627,7 @@ func (d *Daemon) countExtraWakeMatch(a wire.Agent, w *wire.EventWait, m *wire.Ev
 
 // wakeWait ends the wait on e: the call answered when it is still open, else the wake
 // queued. burst says what a debounce held, or "".
-func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst string) {
+func (d *Daemon) wakeWait(a *wire.Agent, w *wire.EventWait, e wire.Event, burst string) {
 	title := "Untitled"
 	if a.Title != nil {
 		title = *a.Title
@@ -1631,7 +1635,7 @@ func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst s
 	if burst != "" {
 		burst = " " + burst
 	}
-	prompt := wire.QueuedPrompt{ID: store.NewUUID(), Text: wakeWords(e, 0) + burst + d.restartNotice(w), QueuedAt: now(), From: wire.PromptOriginApp,
+	prompt := wire.QueuedPrompt{ID: store.NewUUID(), Text: wakeWords(&e, 0) + burst + d.restartNotice(w), QueuedAt: now(), From: wire.PromptOriginApp,
 		Attachments: []wire.Attachment{}}
 	c, ended := d.endOpenWait(a.ID, w.ID, &wire.EventWaitEnding{Matched: &wire.EventWaitEndingMatched{Position: e.Position}}, &prompt)
 	if ended == nil {
@@ -1641,7 +1645,7 @@ func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst s
 	d.woke(a.ID, e.Position)
 	if c != nil {
 		waited := int(time.Since(c.started).Round(time.Second).Seconds())
-		c.answer <- matchedWords(e, &waited) + burst + d.restartNotice(w)
+		c.answer <- matchedWords(&e, &waited) + burst + d.restartNotice(w)
 	} else {
 		id, pos := a.ID, e.Position
 		d.goJob("event wake", func() { d.sendEventResume(id, prompt.ID, &pos) })
@@ -1652,12 +1656,12 @@ func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst s
 }
 
 // wakeHeld wakes the wait on the last of a burst, when it is still the open wait.
-func (d *Daemon) wakeHeld(id, waitID wire.UUID, last wire.Event, n int, held time.Duration) {
+func (d *Daemon) wakeHeld(id, waitID wire.UUID, last *wire.Event, n int, held time.Duration) {
 	a := d.Store.Agent(id)
 	if a == nil || a.EventWait == nil || a.EventWait.ID != waitID || a.EventWait.Ending != nil {
 		return
 	}
-	d.wakeWait(*a, a.EventWait, last, burstWords(n, held))
+	d.wakeWait(a, a.EventWait, *last, burstWords(n, held))
 }
 
 // sendEventResume sends a queued wake; one that cannot go drops the wait, records that the
@@ -1735,7 +1739,9 @@ func (d *Daemon) armWaitTimer() {
 	// A wait that ended may have held a server's subscription (#577).
 	d.kickMCPEvents()
 	var next *time.Time
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil && w.Ending == nil && w.Deadline != nil {
 			t := w.Deadline.Time()
 			if next == nil || t.Before(*next) {
@@ -1757,7 +1763,9 @@ func (d *Daemon) armWaitTimer() {
 
 // waitDeadlineDue says an open wait's deadline has come by at.
 func (d *Daemon) waitDeadlineDue(at time.Time) bool {
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil && w.Ending == nil && w.Deadline != nil && !w.Deadline.Time().After(at) {
 			return true
 		}
@@ -1769,7 +1777,9 @@ func (d *Daemon) waitDeadlineDue(at time.Time) bool {
 // hears it, and an agent whose turn has ended is started again to be told.
 func (d *Daemon) waitDeadlinesPassed() {
 	at := now()
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		w := a.EventWait
 		if w == nil || w.Ending != nil || w.Deadline == nil || w.Deadline.Time().After(at.Time()) {
 			continue
@@ -1833,7 +1843,7 @@ func (d *Daemon) endOpenWait(id, waitID wire.UUID, ending *wire.EventWaitEnding,
 // sent once; a deadline that passed while the host was down ends now.
 func (d *Daemon) resumeEventWaits() {
 	latest := wire.DateOf(time.Now().Add(waitMinutesHigh * time.Minute))
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		w := a.EventWait
 		if w == nil {
 			continue
@@ -1874,26 +1884,28 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 	}
 	var hits []wire.Event
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if w.Deadline != nil && e.At.Time().After(w.Deadline.Time()) {
 			continue
 		}
-		if d.wakesOn(a, w, e) {
-			hits = append(hits, copyEvent(e))
+		if d.wakesOn(a, w, *e) {
+			hits = append(hits, copyEvent(*e))
 		}
 	}
 	d.eventMu.Unlock()
 	if len(hits) == 0 {
 		return
 	}
-	d.wakeWait(*a, w, hits[0], "")
-	for _, e := range hits[1:] {
+	d.wakeWait(a, w, hits[0], "")
+	for i := range hits[1:] {
+		e := &hits[1:][i]
 		a := d.Store.Agent(id)
 		if a == nil || a.EventWait == nil || a.EventWait.ID != w.ID || a.EventWait.Ending == nil ||
 			a.EventWait.Ending.Matched == nil || a.EventWait.ResumePromptID == nil {
 			return
 		}
-		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, e)
+		d.countExtraWakeMatch(a, a.EventWait, a.EventWait.Ending.Matched, *e)
 	}
 }
 

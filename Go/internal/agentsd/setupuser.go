@@ -98,7 +98,7 @@ func (d *Daemon) registerUserSetup() {
 		return wire.Empty{}, d.runUserSetupAgain()
 	})
 	On(d, wire.CallSetupSend, func(ctx context.Context, _ *Client, p wire.SetupSend) (wire.Empty, error) {
-		return wire.Empty{}, d.sendSetup(ctx, p)
+		return wire.Empty{}, d.sendSetup(ctx, &p)
 	})
 	On(d, wire.CallSetupWanted, func(_ context.Context, _ *Client, p wire.SetupWanted) (wire.SetupWantedAnswer, error) {
 		if p.Host == "" {
@@ -129,8 +129,8 @@ func (d *Daemon) readUserSetup() (userSetup, error) {
 	return out, nil
 }
 
-func (d *Daemon) keepUserSetup(u userSetup) error {
-	b, err := json.Marshal(u)
+func (d *Daemon) keepUserSetup(u *userSetup) error {
+	b, err := json.Marshal(*u)
 	if err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func (d *Daemon) takeUserSetup(ctx context.Context, p wire.SetupDeliver) error {
 		return err
 	}
 	return d.keepSetupDelivery(p, signer, false, func(made bool) error {
-		_, err := d.takeSetupDelivery(ctx, p.Script, p.Text, p.Approval, made)
+		_, err := d.takeSetupDelivery(ctx, p.Script, p.Text, &p.Approval, made)
 		return err
 	})
 }
@@ -176,7 +176,7 @@ func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bo
 		log.Printf("set-up: %v; a new copy replaces it", err)
 		had = userSetup{}
 	}
-	if pulled && had.Text == p.Text && setupApprovalID(had.Approval) == setupApprovalID(p.Approval) {
+	if pulled && had.Text == p.Text && setupApprovalID(&had.Approval) == setupApprovalID(&p.Approval) {
 		return nil
 	}
 	if d.userSetupRuns {
@@ -187,7 +187,7 @@ func (d *Daemon) keepSetupDelivery(p wire.SetupDeliver, signer string, pulled bo
 		return err
 	}
 	u := userSetup{Text: p.Text, Hash: scriptHash(p.Text), Approval: p.Approval, From: signer, TookMade: had.TookMade || made, Running: true}
-	if err := d.keepUserSetup(u); err != nil {
+	if err := d.keepUserSetup(&u); err != nil {
 		return &Error{Code: wire.FailureCouldNotSave, Message: "setup.sh was not kept: " + err.Error()}
 	}
 	d.startUserSetupLocked(u)
@@ -218,7 +218,7 @@ func (d *Daemon) runUserSetupAgain() error {
 		return Invalid("No setup.sh was sent to this machine: use Send Set-up.")
 	}
 	u.Running, u.SecretsDeadline = true, nil
-	if err := d.keepUserSetup(u); err != nil {
+	if err := d.keepUserSetup(&u); err != nil {
 		return &Error{Code: wire.FailureCouldNotSave, Message: "setup.sh's run was not kept: " + err.Error()}
 	}
 	d.startUserSetupLocked(u)
@@ -276,7 +276,7 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 		}
 		at := time.Now()
 		now.Running, now.SecretsDeadline, now.Ran, now.Error = false, nil, &at, problem
-		if err := d.keepUserSetup(now); err != nil {
+		if err := d.keepUserSetup(&now); err != nil {
 			log.Printf("set-up: how setup.sh ended was not kept: %v", err)
 		}
 	}
@@ -290,7 +290,7 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 		if u.SecretsDeadline == nil {
 			u.SecretsDeadline = new(time.Now().Add(setupSecretsTimeout))
 			d.userSetupMu.Lock()
-			err = d.keepUserSetup(u)
+			err = d.keepUserSetup(&u)
 			d.userSetupMu.Unlock()
 			if err != nil {
 				end("setup.sh's secrets deadline was not kept: " + err.Error())
@@ -354,7 +354,7 @@ func (d *Daemon) runUserSetup(ctx context.Context, u userSetup) {
 
 // sendSetup is setup/send: Send Set-up from a person's client, with an approval of this
 // machine's setup.sh for the machine p.Host.
-func (d *Daemon) sendSetup(ctx context.Context, p wire.SetupSend) error {
+func (d *Daemon) sendSetup(ctx context.Context, p *wire.SetupSend) error {
 	scope := machinelock.ScopeOf(p.Host)
 	if p.Approval.Scope != scope {
 		return Invalid("The approval is not for %s.", p.Host)
@@ -362,7 +362,7 @@ func (d *Daemon) sendSetup(ctx context.Context, p wire.SetupSend) error {
 	if p.Host == d.ownHostID() {
 		return Invalid("This is the machine with your scripts: setup.sh is not sent to it.")
 	}
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "setup", Approval: p.Approval}); err != nil {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "setup", Approval: p.Approval}); err != nil {
 		return err
 	}
 	text, approval, err := d.approvedSetupScript("setup", scope)
@@ -370,9 +370,9 @@ func (d *Daemon) sendSetup(ctx context.Context, p wire.SetupSend) error {
 		return err
 	}
 	if d.controlHas(wire.CapMachineSetupScript1) {
-		return d.storeSetupScript(ctx, wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
+		return d.storeSetupScript(ctx, &wire.SetupDeliver{Script: "setup", Text: text, Approval: approval})
 	}
-	return d.deliverSetup(ctx, p.Host, text, approval, false, 2)
+	return d.deliverSetup(ctx, p.Host, text, &approval, false, 2)
 }
 
 // setupWanted is setup/wanted: a machine this one made, or one a person claimed from a warm pool,
@@ -389,7 +389,7 @@ func (d *Daemon) setupWanted(host string) bool {
 		return false
 	}
 	d.goJob("send set-up", func() {
-		if err := d.deliverSetup(d.hostCtx(), host, text, approval, true, setupDeliverTries); err != nil {
+		if err := d.deliverSetup(d.hostCtx(), host, text, &approval, true, setupDeliverTries); err != nil {
 			log.Printf("set-up: setup.sh was not sent to %s: %v", host, err)
 			return
 		}
@@ -402,7 +402,7 @@ func (d *Daemon) setupWanted(host string) bool {
 // the control plane. A refusal as not in the lock is tried again, tries times in all. The last try
 // says it is the last, so that the control plane fails the target's Your set-up when it fails
 // (#7528).
-func (d *Daemon) deliverSetup(ctx context.Context, host, text string, approval wire.LockRecord, made bool, tries int) error {
+func (d *Daemon) deliverSetup(ctx context.Context, host, text string, approval *wire.LockRecord, made bool, tries int) error {
 	for try := 1; ; try++ {
 		err := d.deliverSetupOnce(ctx, host, text, approval, made, try >= tries)
 		if err == nil || failureCode(err) != wire.FailureNotInLock || try >= tries {
@@ -416,12 +416,12 @@ func (d *Daemon) deliverSetup(ctx context.Context, host, text string, approval w
 	}
 }
 
-func (d *Daemon) deliverSetupOnce(ctx context.Context, host, text string, approval wire.LockRecord, made, last bool) error {
+func (d *Daemon) deliverSetupOnce(ctx context.Context, host, text string, approval *wire.LockRecord, made, last bool) error {
 	ask := d.askControl.Load()
 	if ask == nil {
 		return &Error{Code: wire.FailureNotSupported, Message: "This machine isn’t on a control plane."}
 	}
-	step := wire.SetupDeliver{Script: "setup", Text: text, Approval: approval}
+	step := wire.SetupDeliver{Script: "setup", Text: text, Approval: *approval}
 	if made {
 		step.Made = new(true)
 	}

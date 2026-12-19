@@ -22,7 +22,7 @@ func costWords(amount float64, currency string) string {
 }
 
 func spentWords(spent map[string]float64) string {
-	var parts []string
+	parts := make([]string, 0, len(spent))
 	for c, v := range spent {
 		parts = append(parts, costWords(v, c))
 	}
@@ -264,7 +264,9 @@ func (d *Daemon) drainHeld() {
 	d.costMu.Lock()
 	d.held = nil
 	d.costMu.Unlock()
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		if a.State != wire.AgentStateArchived && len(a.QueuedPrompts) > 0 && !inFlight(a.State) {
 			d.live(a.ID).kick()
 		}

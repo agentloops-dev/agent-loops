@@ -24,7 +24,7 @@ type PRReview struct {
 	Trusted bool // the repo's owner, a member or a collaborator, and not a bot (#728)
 }
 
-func (r PRReview) data() map[string]any {
+func (r *PRReview) data() map[string]any {
 	return map[string]any{"pr": r.PR.json(), "reviewedAt": r.At,
 		"review": map[string]any{"author": r.Author, "state": r.State, "body": r.Body, "url": r.URL, "commit": r.Commit}}
 }

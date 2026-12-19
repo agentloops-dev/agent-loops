@@ -67,7 +67,7 @@ type Change struct {
 }
 
 // Slower says the job's run time went up.
-func (c Change) Slower() bool { return c.MedianAfter > c.MedianBefore }
+func (c *Change) Slower() bool { return c.MedianAfter > c.MedianBefore }
 
 // Changes finds the change points of each job of each workflow, oldest first. runs is every
 // run the store has, oldest first.
@@ -75,7 +75,8 @@ func Changes(runs []Run) []Change {
 	type key struct{ workflow, job string }
 	series := map[key][]Point{}
 	var keys []key
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if !r.Default || r.Attempt > 1 || r.Conclusion != "success" {
 			continue
 		}
@@ -91,7 +92,7 @@ func Changes(runs []Run) []Change {
 			if series[k] == nil {
 				keys = append(keys, k)
 			}
-			series[k] = append(series[k], Point{Run: r, Ran: j.RunTime(), Queue: j.RunnerWait() + s.Turn})
+			series[k] = append(series[k], Point{Run: *r, Ran: j.RunTime(), Queue: j.RunnerWait() + s.Turn})
 		}
 	}
 	var out []Change
@@ -101,8 +102,8 @@ func Changes(runs []Run) []Change {
 			continue
 		}
 		logs := make([]float64, len(points))
-		for i, p := range points {
-			logs[i] = math.Log(math.Max(p.Ran, 1))
+		for i := range points {
+			logs[i] = math.Log(math.Max(points[i].Ran, 1))
 		}
 		var found []split
 		segment(logs, 0, len(logs), 0, &found)
@@ -166,8 +167,8 @@ func changeAt(runs []Run, workflow, job string, points []Point, s split) (Change
 	lo, hi := max(0, i-sideRuns), min(len(points), i+sideRuns)
 	median := func(ps []Point, of func(Point) float64) float64 {
 		v := make([]float64, len(ps))
-		for k, p := range ps {
-			v[k] = of(p)
+		for k := range ps {
+			v[k] = of(ps[k])
 		}
 		return StatOf(v).Median
 	}
@@ -184,12 +185,13 @@ func changeAt(runs []Run, workflow, job string, points []Point, s split) (Change
 	if j, ok := c.FirstSlow.Job(job); ok {
 		c.Runner = j.Runner
 	}
-	for _, r := range runs {
+	for k := range runs {
+		r := &runs[k]
 		if !r.Default || r.Workflow != workflow || r.Attempt > 1 || r.Made < c.LastFast.Made || r.Made > c.FirstSlow.Made ||
 			r.Ref == c.LastFast.Ref {
 			continue
 		}
-		b := Between{Run: r}
+		b := Between{Run: *r}
 		if j, ok := r.Job(job); ok && j.done() {
 			b.Ran, b.JobRun = true, j.RunTime()
 		}

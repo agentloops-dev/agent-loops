@@ -24,7 +24,7 @@ func TestTwoAsksOfOneListAtOnceSearchOnce(t *testing.T) {
 	lists := make([]wire.ForgeList, 2)
 	ask := func(n int) {
 		wg.Go(func() {
-			list, err := d.forgeList(context.Background(), true, wire.ForgeListRequest{Label: new("enhancement")})
+			list, err := d.forgeList(context.Background(), true, &wire.ForgeListRequest{Label: new("enhancement")})
 			if err != nil {
 				t.Error(err)
 			}
@@ -78,7 +78,7 @@ func TestForgeListSortsByPriorityOnlyWhenAsked(t *testing.T) {
 
 // forgeListCheckedSort is forgeListChecked's answer about the sort only.
 func forgeListCheckedSort(r wire.ForgeListRequest) (int, error) {
-	n, _, _, err := forgeListChecked("forge/issues", r)
+	n, _, _, err := forgeListChecked("forge/issues", &r)
 	return n, err
 }
 
@@ -101,7 +101,7 @@ func TestForgePagesMergeInPriorityOrder(t *testing.T) {
 			cursors: []string{"a", "b"}},
 	}
 	items, _, _ := mergeForgePagesBy(pages, forgeCursor{}, 10, true)
-	var got []string
+	got := make([]string, 0, len(items))
 	for _, i := range items {
 		got = append(got, i.Title)
 	}

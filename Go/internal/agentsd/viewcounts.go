@@ -106,10 +106,14 @@ func (d *Daemon) countViewsEvery(ctx context.Context) {
 // says a folder's pins again when one of its counts changed.
 func (d *Daemon) countViewsOnce(ctx context.Context) {
 	seen := map[string]bool{}
-	for _, s := range d.folders(false) {
+	items := d.folders(false)
+	for j := range items {
+		s := &items[j]
 		folder := store.FolderPath(s.Folder.Folder)
 		changed := false
-		for _, v := range d.serverViews(folder, d.readPins(folder)) {
+		list := d.serverViews(folder, d.readPins(folder))
+		for i := range list {
+			v := &list[i]
 			if v.Hidden != nil || ctx.Err() != nil {
 				continue
 			}
@@ -166,7 +170,7 @@ func (d *Daemon) readViewCount(ctx context.Context, folder string, v wire.ViewPi
 		return nil, nil, viewRefused(problem.words(v.Server))
 	}
 	var result json.RawMessage
-	err = withViewSession(ctx, s, func(m *viewSession) error {
+	err = withViewSession(ctx, &s, func(m *viewSession) error {
 		var err error
 		arguments := json.RawMessage("{}")
 		if len(v.Arguments) > 0 && string(v.Arguments) != "null" {

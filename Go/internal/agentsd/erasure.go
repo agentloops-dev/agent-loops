@@ -133,7 +133,7 @@ func (d *Daemon) heldSessions(agents []*wire.Agent) map[string]bool {
 		return nil
 	}
 	held := map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if hasRuntimeCopy(&a) {
 			held[a.RuntimeID+"\x00"+*a.RuntimeSessionID] = true
 		}
@@ -216,7 +216,7 @@ func (d *Daemon) eraseLoop() {
 				continue
 			}
 			tried[key] = true
-			results[key] = d.erase(p, e)
+			results[key] = d.erase(p, &e)
 			if len(results) >= eraseBatch {
 				d.noteErasures(results)
 				results = map[erasure]bool{}
@@ -275,7 +275,7 @@ type passSession struct {
 
 // session is the pass's runtime session for an entry, started the first time it is asked
 // for. It is nil, with no error, when the adapter is known not to delete.
-func (p *erasePass) session(e erasure, account *wire.AccountProfile) (*acp.Session, error) {
+func (p *erasePass) session(e *erasure, account *wire.AccountProfile) (*acp.Session, error) {
 	if e.AccountID != nil && account == nil {
 		return nil, errors.New("its account was removed")
 	}
@@ -323,7 +323,7 @@ func (p *erasePass) stop() {
 
 // erase asks the runtime to delete its copy, then removes the files known for it. It is
 // done when the runtime deleted it, or when the runtime's files are known and removed.
-func (d *Daemon) erase(p *erasePass, e erasure) bool {
+func (d *Daemon) erase(p *erasePass, e *erasure) bool {
 	ctx, cancel := context.WithTimeout(d.ctx, erasureWait)
 	defer cancel()
 	var account *wire.AccountProfile
@@ -349,7 +349,7 @@ func (d *Daemon) erase(p *erasePass, e erasure) bool {
 
 // eraseInRuntime is session/delete on the runtime, started as the agent ran. A runtime
 // that cannot delete a conversation is not an error: nothing more can be asked of it.
-func (d *Daemon) eraseInRuntime(ctx context.Context, p *erasePass, e erasure, account *wire.AccountProfile) error {
+func (d *Daemon) eraseInRuntime(ctx context.Context, p *erasePass, e *erasure, account *wire.AccountProfile) error {
 	s, err := p.session(e, account)
 	if err != nil || s == nil {
 		return err

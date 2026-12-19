@@ -9,6 +9,7 @@ digitalocean_groups.go). Scratch data only, kept in memory: a walk makes no outs
   (TEST-NET-1, RFC 5737), so no install can reach them.
 - Each pool's scaling history: two events.
 - /v2/droplets with no tag (the preset's own machines, tag agents) lists none.
+- /v2/snapshots lists none, so a tested image a walk puts in the store is gone at create (#9620).
 
 Add a provider with the digitalocean-api preset, its option api set to http://127.0.0.1:<port>
 and any DIGITALOCEAN_API_TOKEN. By hand:
@@ -156,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 rows = [d for p in POOLS if tag in ("", p["name"]) for d in droplets(p["id"])] if tag != "agents" else []
             return self.send(page("droplets", rows, query))
-        if url.path in ("/v2/sizes", "/v2/regions", "/v2/images", "/v2/ssh_keys"):
+        if url.path in ("/v2/sizes", "/v2/regions", "/v2/images", "/v2/ssh_keys", "/v2/snapshots"):
             key = parts[-1]
             return self.send(page(key, []))
         return self.send({"id": "not_found", "message": "Not in the fake."}, 404)

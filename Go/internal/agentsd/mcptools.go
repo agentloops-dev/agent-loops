@@ -208,7 +208,9 @@ type sessionTool struct {
 func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool {
 	layers := d.toolLevelLayers(folder)
 	var out []sessionTool
-	for _, e := range d.sessionEntries(folder, agent) {
+	list := d.sessionEntries(folder, agent)
+	for j := range list {
+		e := &list[j]
 		tools, _, _ := d.checkedTools(e.folder, e.name)
 		seen := map[string]bool{}
 		for _, t := range tools {
@@ -217,8 +219,8 @@ func (d *Daemon) sessionToolLevels(folder string, agent wire.UUID) []sessionTool
 			out = append(out, sessionTool{server: e.name, tool: t.name, level: level, decides: by})
 		}
 		var named []string
-		for _, l := range layers {
-			for t := range l.Rules.ConnectorTools[e.name].Tools {
+		for i := range layers {
+			for t := range layers[i].Rules.ConnectorTools[e.name].Tools {
 				if !seen[t] {
 					seen[t] = true
 					named = append(named, t)
@@ -323,7 +325,7 @@ func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) {
 		}
 	}
 	var hit *sessionTool
-	for _, c := range shapeCandidates(req.ToolCall, servers) {
+	for _, c := range shapeCandidates(&req.ToolCall, servers) {
 		for i := range tools {
 			if tools[i].server == c.server && tools[i].tool == c.tool {
 				hit = &tools[i]
@@ -361,6 +363,8 @@ func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) {
 		}
 		d.recordPolicyStop(l.id, err, "", words)
 		return option, true
+	case wire.ConnectorToolLevelAsk:
+		// Nothing to do for these.
 	}
 	return "", false
 }

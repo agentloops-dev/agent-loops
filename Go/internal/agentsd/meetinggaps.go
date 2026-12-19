@@ -106,6 +106,8 @@ func (d *Daemon) meetingSetState(id wire.UUID, state wire.MeetingState) (wire.Me
 		if m.LastSeq > m.SentThroughSeq {
 			m = d.sendMeetingWords(m, m.LastSeq, false)
 		}
+	case wire.MeetingStateListening:
+		// Nothing to do for these.
 	}
 	return m, nil
 }
@@ -126,9 +128,9 @@ func (d *Daemon) sendMeetingWords(m wire.Meeting, through int64, ended bool) wir
 	}
 	// The words for the queued prompt, from its first seq; and for a new prompt, from the
 	// first seq that has not gone, when the queued one went out before these words.
-	joinText := meetingWords(m, from, through, segs, ended)
+	joinText := meetingWords(&m, from, through, segs, ended)
 	fresh := slices.DeleteFunc(slices.Clone(segs), func(s wire.MeetingSegment) bool { return s.Seq <= m.SentThroughSeq })
-	q := wire.QueuedPrompt{ID: store.NewUUID(), Text: meetingWords(m, m.SentThroughSeq+1, through, fresh, ended),
+	q := wire.QueuedPrompt{ID: store.NewUUID(), Text: meetingWords(&m, m.SentThroughSeq+1, through, fresh, ended),
 		Attachments: []wire.Attachment{}, QueuedAt: now(), From: wire.PromptOriginApp}
 	next := meetingQueued{prompt: q.ID, fromSeq: m.SentThroughSeq + 1}
 	a := d.change(m.AgentID, func(a *wire.Agent) {
@@ -185,7 +187,7 @@ func (d *Daemon) meetingSegments(id wire.UUID, afterSeq, through int64) ([]wire.
 
 // meetingWords is the prompt of a gap: the meeting, the seq range, and a line a segment,
 // "[seq] Speaker <n> (<name>): <words>", so the agent can quote a line and name its seqs.
-func meetingWords(m wire.Meeting, from, through int64, segs []wire.MeetingSegment, ended bool) string {
+func meetingWords(m *wire.Meeting, from, through int64, segs []wire.MeetingSegment, ended bool) string {
 	var b strings.Builder
 	if through >= from {
 		fmt.Fprintf(&b, "Meeting %s, segments %d to %d:\n", m.ID, from, through)

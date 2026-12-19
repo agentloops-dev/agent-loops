@@ -148,7 +148,7 @@ func TestSourcesRefuseAfterTwentyFailedProofs(t *testing.T) {
 func TestSourcesCapSocketsWaitingForAuth(t *testing.T) {
 	t.Parallel()
 	table := newSources(nil, func(string) {})
-	var waiting []func(bool)
+	waiting := make([]func(bool), 0, waitingAllowed)
 	for range waitingAllowed {
 		proved, ok := table.enter("2001:db8::1")
 		if !ok {
@@ -359,7 +359,7 @@ func TestNoSecretReachesTheLog(t *testing.T) {
 	private := controllink.NewPrivateKey()
 	st := &countingStore{Store: store.NewMemory()}
 	p := startPlane(t, st, private)
-	var secrets []string
+	secrets := make([]string, 0, 10)
 	shown, err := p.s.Codes().Issue(context.Background(), false, false, testCodeLife)
 	if err != nil {
 		t.Fatal(err)

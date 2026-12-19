@@ -70,7 +70,8 @@ func (t *transcript) room() int {
 // rows is a line of words under a head, wrapped at the room there is, the rest indented.
 func (t *transcript) rows(head, text string) []string {
 	parts := wrap(text, t.room())
-	out := []string{head + parts[0]}
+	out := make([]string, 0, len(parts))
+	out = append(out, head+parts[0])
 	for _, p := range parts[1:] {
 		out = append(out, indent+p)
 	}
@@ -79,7 +80,7 @@ func (t *transcript) rows(head, text string) []string {
 
 // entry is the lines e adds; an entry seen before (from the page read on attach, then
 // live) adds nothing.
-func (t *transcript) entry(e wire.TranscriptEntry) []string {
+func (t *transcript) entry(e *wire.TranscriptEntry) []string {
 	if e.ID != "" {
 		if t.seen[e.ID] {
 			return nil
@@ -269,7 +270,8 @@ func (c *card) lines(st style, folder string, width int) []string {
 	num := func(i int, text string) string { return fmt.Sprintf(" %s  %s", st.bold(strconv.Itoa(i)), text) }
 	if c.permission != nil {
 		p := c.permission
-		body := []string{permissionAsk(p.ToolCall, folder)}
+		body := make([]string, 0, 1+len(p.Options))
+		body = append(body, permissionAsk(&p.ToolCall, folder))
 		for i, o := range p.Options {
 			body = append(body, num(i+1, o.Name))
 		}
@@ -320,7 +322,7 @@ func (c *card) lines(st style, folder string, width int) []string {
 }
 
 // permissionAsk is what a permission asks, in one line: "Run scripts/x.py in agent-loops?"
-func permissionAsk(tc wire.ToolCall, folder string) string {
+func permissionAsk(tc *wire.ToolCall, folder string) string {
 	what := oneLine(tc.Title)
 	if what == "" {
 		what = "this tool"

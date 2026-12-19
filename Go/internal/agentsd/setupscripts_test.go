@@ -69,7 +69,7 @@ func TestASenderKeepsOnlyAClientsApprovalOfTheTextThere(t *testing.T) {
 		t.Fatalf("a script no client approved is used: %v", err)
 	}
 	approve := func(r wire.LockRecord) (wire.SetupScript, error) {
-		return d.approveSetupScript(wire.SetupApprove{Script: "setup", Approval: r})
+		return d.approveSetupScript(&wire.SetupApprove{Script: "setup", Approval: r})
 	}
 	refused := func(name string, r wire.LockRecord, code int) {
 		t.Helper()
@@ -81,7 +81,7 @@ func TestASenderKeepsOnlyAClientsApprovalOfTheTextThere(t *testing.T) {
 	refused("an agent's key", approvalOf(t, agent, state, "setup", "made", 1, text), wire.FailureNotInLock)
 	refused("a machine's key", approvalOf(t, peer, state, "setup", "made", 1, text), wire.FailureNotInLock)
 	refused("another text", approvalOf(t, phone, state, "setup", "made", 1, "echo other\n"), wire.FailureSetupScriptChanged)
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "root", Approval: approvalOf(t, phone, state, "setup", "made", 1, text)}); codeOf(err) != CodeInvalidParams {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "root", Approval: approvalOf(t, phone, state, "setup", "made", 1, text)}); codeOf(err) != CodeInvalidParams {
 		t.Errorf("an approval of another script: %v", err)
 	}
 
@@ -142,7 +142,7 @@ func TestTheSameApprovalAgainDoesNotWriteTheApprovals(t *testing.T) {
 	r := approvalOf(t, phone, state, "setup", scope, 1, text)
 	approve := func(r wire.LockRecord) {
 		t.Helper()
-		if _, err := d.approveSetupScript(wire.SetupApprove{Script: "setup", Approval: r}); err != nil {
+		if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "setup", Approval: r}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,7 +185,7 @@ func TestASetUpScriptOverItsLimitIsNotUsed(t *testing.T) {
 	if s.Scripts[1].Size == nil || *s.Scripts[1].Size != 64<<10+1 {
 		t.Errorf("size %v", s.Scripts[1].Size)
 	}
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "setup", Approval: approvalOf(t, phone, state, "setup", "made", 1, text)}); codeOf(err) != wire.FailureSetupScriptChanged {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "setup", Approval: approvalOf(t, phone, state, "setup", "made", 1, text)}); codeOf(err) != wire.FailureSetupScriptChanged {
 		t.Fatalf("%v", err)
 	}
 }
@@ -218,7 +218,7 @@ func TestATargetChecksADeliveredScript(t *testing.T) {
 	refused("another machine", fromPeer, approvalOf(t, phone, state, "setup", "m:h-2", 3, text), false)
 	refused("made, to a machine in use", fromPeer, approvalOf(t, phone, state, "setup", "made", 3, text), false)
 
-	client, err := d.takeSetupDelivery(fromPeer, "setup", text, good, false)
+	client, err := d.takeSetupDelivery(fromPeer, "setup", text, &good, false)
 	if err != nil || client.ID != phoneClient {
 		t.Fatalf("%q %v", client.ID, err)
 	}
@@ -255,7 +255,7 @@ func TestAMakeRunsOnlyTheApprovedRootScript(t *testing.T) {
 	if _, _, err := d.rootBootForMake(); codeOf(err) != wire.FailureSetupScriptChanged {
 		t.Fatalf("a root.sh no client approved was sent: %v", err)
 	}
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "root", Approval: approvalOf(t, phone, state, "root", "made", 1, text)}); err != nil {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "root", Approval: approvalOf(t, phone, state, "root", "made", 1, text)}); err != nil {
 		t.Fatal(err)
 	}
 	lines, sent, err := d.rootBootForMake()
@@ -308,7 +308,7 @@ func TestAChangedScriptShowsBeforeAMake(t *testing.T) {
 	if err != nil || !strings.Contains(note, "setup.sh is new or changed") {
 		t.Fatalf("a setup.sh no client approved: %q %v", note, err)
 	}
-	if _, err := d.approveSetupScript(wire.SetupApprove{Script: "setup", Approval: approvalOf(t, phone, state, "setup", "made", 1, text)}); err != nil {
+	if _, err := d.approveSetupScript(&wire.SetupApprove{Script: "setup", Approval: approvalOf(t, phone, state, "setup", "made", 1, text)}); err != nil {
 		t.Fatal(err)
 	}
 	if note, err := d.scriptsBeforeMake("do"); note != "" || err != nil {

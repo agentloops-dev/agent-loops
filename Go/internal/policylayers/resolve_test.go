@@ -23,12 +23,12 @@ var (
 
 // layersWith builds the three layers, top down, with one of them holding tight and the
 // other two holding loose.
-func layersWith(tightKind string, tight, loose wire.PolicyRules) []Layer {
+func layersWith(tightKind string, tight, loose *wire.PolicyRules) []Layer {
 	pick := func(kind string) wire.PolicyRules {
 		if kind == tightKind {
-			return tight
+			return *tight
 		}
-		return loose
+		return *loose
 	}
 	return []Layer{
 		{Ref: orgRef, Rules: pick("organisation")},
@@ -37,7 +37,7 @@ func layersWith(tightKind string, tight, loose wire.PolicyRules) []Layer {
 	}
 }
 
-func ruleOf(ep wire.EffectivePolicy, rule wire.PolicyRuleName) wire.EffectiveRule {
+func ruleOf(ep *wire.EffectivePolicy, rule wire.PolicyRuleName) wire.EffectiveRule {
 	for _, r := range ep.Rules {
 		if r.Rule == rule {
 			return r
@@ -110,15 +110,16 @@ func TestResolveNeverLooserThanTheTightestLayer(t *testing.T) {
 	for _, c := range cases {
 		for _, kind := range kinds {
 			t.Run(c.name+"/"+kind, func(t *testing.T) {
-				ep := Resolve(layersWith(kind, c.tight, c.loose))
-				r := ruleOf(ep, c.rule)
+				ep := Resolve(layersWith(kind, &c.tight, &c.loose))
+				r := ruleOf(&ep, c.rule)
 				if r.Decides == nil {
 					t.Fatalf("no layer decides %s", c.name)
 				}
 				if r.Decides.Kind != kind {
 					t.Fatalf("%s: decides is %q, want %q (0 escapes)", c.name, r.Decides.Kind, kind)
 				}
-				wantTight := ruleOf(Resolve([]Layer{{Ref: wire.PolicyLayerRef{Kind: kind, Name: "x"}, Rules: c.tight}}), c.rule).Value
+				only := Resolve([]Layer{{Ref: wire.PolicyLayerRef{Kind: kind, Name: "x"}, Rules: c.tight}})
+				wantTight := ruleOf(&only, c.rule).Value
 				if string(r.Value) != string(wantTight) {
 					t.Fatalf("%s: effective value %s is looser than the tightest layer's %s", c.name, r.Value, wantTight)
 				}
@@ -147,8 +148,8 @@ func TestResolveRuleNoLayerSetsHasNoDecides(t *testing.T) {
 func TestResolveLooserLayerIsKeptNotUsed(t *testing.T) {
 	tight := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}}
 	loose := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(100)}}
-	ep := Resolve(layersWith("you", tight, loose))
-	r := ruleOf(ep, wire.PolicyRuleNameBudgetsDaily)
+	ep := Resolve(layersWith("you", &tight, &loose))
+	r := ruleOf(&ep, wire.PolicyRuleNameBudgetsDaily)
 	for _, lv := range r.Layers {
 		switch lv.Layer.Kind {
 		case "you":
@@ -197,7 +198,8 @@ func TestSessionEnvironmentsIntersectAndKeepAnEmptyList(t *testing.T) {
 		{[]Layer{org, you}, `["test"]`},
 		{[]Layer{org, you, folder}, `[]`},
 	} {
-		rule := ruleOf(Resolve(tc.layers), wire.PolicyRuleNameSessionEnvironments)
+		ep := Resolve(tc.layers)
+		rule := ruleOf(&ep, wire.PolicyRuleNameSessionEnvironments)
 		if string(rule.Value) != tc.want {
 			t.Fatalf("got %s, want %s", rule.Value, tc.want)
 		}

@@ -21,7 +21,7 @@ import (
 func accountAsks(a wire.OutsideAccount) bool { return a.AskBeforeUse == nil || *a.AskBeforeUse }
 
 // accountName is how a person's client names the account on its request: service and address.
-func accountName(a wire.OutsideAccount) string {
+func accountName(a *wire.OutsideAccount) string {
 	if a.Address != nil && strings.TrimSpace(*a.Address) != "" {
 		return a.Service + " (" + *a.Address + ")"
 	}
@@ -29,7 +29,7 @@ func accountName(a wire.OutsideAccount) string {
 }
 
 // accountCall is the request's manage_accounts call: get, when it says none.
-func accountCall(r wire.RequestSecretUse) string {
+func accountCall(r *wire.RequestSecretUse) string {
 	if r.Call != nil && *r.Call != "" {
 		return *r.Call
 	}
@@ -49,7 +49,7 @@ func (d *Daemon) approveAccountUse(agent wire.UUID, a wire.OutsideAccount, call 
 	if !accountAsks(a) {
 		return "", nil
 	}
-	ask := wire.RequestSecretUse{Name: accountName(a), Use: wire.SecretUseAccount, Place: accountID(a), Call: &call}
+	ask := wire.RequestSecretUse{Name: accountName(&a), Use: wire.SecretUseAccount, Place: accountID(a), Call: &call}
 	if d.secretUseAllowed(agent, ask.Name, ask.Use, ask.Place) {
 		return "", nil
 	}

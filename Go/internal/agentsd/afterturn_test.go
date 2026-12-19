@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -35,7 +36,7 @@ func TestShutdownWaitsForTheWritesAfterATurn(t *testing.T) {
 		t.Fatal("something started after Shutdown")
 	}
 	time.Sleep(200 * time.Millisecond)
-	if after, _ := os.ReadFile(d.eventsPath()); string(after) != string(b) {
+	if after, _ := os.ReadFile(d.eventsPath()); !bytes.Equal(after, b) {
 		t.Fatalf("events.jsonl was written after Shutdown returned:\n%s", after[len(b):])
 	}
 }

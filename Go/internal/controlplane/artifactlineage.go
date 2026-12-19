@@ -33,7 +33,7 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 		}
 		ref = artifacts.VersionRef(ref.Topic, version.Digest)
 		node.Ref = ref.String()
-		links, err = m.subjectLinks(ctx, node, ref, version)
+		links, err = m.subjectLinks(ctx, node, ref, &version)
 		if err != nil {
 			return node, artifactFailure(err)
 		}
@@ -57,7 +57,7 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 	return node, nil
 }
 
-func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref artifacts.Ref, version artifacts.Version) ([]wire.LineageLink, error) {
+func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref artifacts.Ref, version *artifacts.Version) ([]wire.LineageLink, error) {
 	var links []wire.LineageLink
 	if version.Subject != nil {
 		subject := artifacts.VersionRef(ref.Topic, blobstore.Digest(version.Subject.Digest))
@@ -67,7 +67,8 @@ func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref a
 		})
 	}
 	referrers, err := m.artifacts.Referrers(ctx, ref)
-	for _, dependent := range referrers {
+	for i := range referrers {
+		dependent := &referrers[i]
 		links = append(links, wire.LineageLink{
 			From: artifactNode(artifacts.VersionRef(ref.Topic, dependent.Digest)), To: node, Rel: lineage.RelBuiltFrom,
 			Source: lineage.SourceComputed, At: wire.DateOf(dependent.Created),
@@ -81,7 +82,8 @@ func (m *Methods) artifactDeployLinks(ctx context.Context, node wire.LineageNode
 		return cmp.Compare(b.At, a.At)
 	})
 	var links []wire.LineageLink
-	for _, fact := range deploys {
+	for i := range deploys {
+		fact := &deploys[i]
 		deploy := wire.LineageNode{Kind: lineage.KindDeploy, Ref: fact.Ref}
 		if node.Kind == lineage.KindDeploy && node != deploy {
 			continue

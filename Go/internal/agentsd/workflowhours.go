@@ -313,7 +313,7 @@ func zoneOfPart(v wire.JSONValue) string {
 }
 
 // windowLocked is a workflow's hours, in its zone.
-func (d *Daemon) windowLocked(w wire.Workflow) *hoursWindow {
+func (d *Daemon) windowLocked(w *wire.Workflow) *hoursWindow {
 	if w.Hours == nil {
 		return nil
 	}
@@ -367,7 +367,7 @@ func workingHoursIn(m map[string]any) (wire.WorkflowHours, bool) {
 
 // heldStartLocked is when a fire held now can start: the first moment its hours are open
 // once its cooldown is over (#4818).
-func (d *Daemon) heldStartLocked(w wire.Workflow, st *workflowState, win *hoursWindow, now time.Time) (time.Time, bool) {
+func (d *Daemon) heldStartLocked(w *wire.Workflow, st *workflowState, win *hoursWindow, now time.Time) (time.Time, bool) {
 	from := now
 	if w.Cooldown != nil && st != nil && st.LastFiredAt != nil {
 		if ends := st.LastFiredAt.Time().Add(time.Duration(*w.Cooldown * float64(time.Second))); ends.After(from) {
@@ -379,7 +379,7 @@ func (d *Daemon) heldStartLocked(w wire.Workflow, st *workflowState, win *hoursW
 
 // scheduleAdmits is whether a schedule names the half hour c, in c's zone. A `between:`
 // past midnight belongs to the day it starts on, as `hours:` does.
-func scheduleAdmits(s wire.WorkflowSchedule, c time.Time) bool {
+func scheduleAdmits(s *wire.WorkflowSchedule, c time.Time) bool {
 	h, m := int64(c.Hour()), int64(c.Minute())
 	minuteOK := false
 	for _, x := range s.Minutes {
@@ -403,7 +403,7 @@ func scheduleAdmits(s wire.WorkflowSchedule, c time.Time) bool {
 }
 
 // nextDueOpen is the first due of a schedule after t that its workflow's hours admit.
-func nextDueOpen(s wire.WorkflowSchedule, win *hoursWindow, t time.Time) (time.Time, bool) {
+func nextDueOpen(s *wire.WorkflowSchedule, win *hoursWindow, t time.Time) (time.Time, bool) {
 	for range 8 * 48 {
 		due, ok := nextDue(s, t)
 		if !ok || win.open(due) {

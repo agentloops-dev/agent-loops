@@ -63,7 +63,7 @@ func isoWhen(d wire.Date) string { return d.Time().UTC().Format("2006-01-02T15:0
 // folderSessions is SessionLookup.sessions: the folder's, most recent first.
 func (d *Daemon) folderSessions(folder string) []wire.Agent {
 	var out []wire.Agent
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if folderPath(&a) == folder {
 			out = append(out, a)
 		}
@@ -102,9 +102,10 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 		}
 	}
 	var titled []wire.Agent
-	for _, a := range live {
+	for i := range live {
+		a := &live[i]
 		if a.Title != nil && *a.Title == value {
-			titled = append(titled, a)
+			titled = append(titled, *a)
 		}
 	}
 	switch {
@@ -112,7 +113,7 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 		return &titled[0], ""
 	case len(titled) > 1:
 		var matches []string
-		for _, a := range titled {
+		for _, a := range titled { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			matches = append(matches, string(a.ID)+" — "+runtimeName(a.RuntimeID)+", "+sessionStatus(&a)+", "+isoWhen(a.LastActivityAt))
 		}
 		return nil, "More than one session is named “" + value + "”: " + strings.Join(matches, "; ") + ". Read one by id."
@@ -155,9 +156,9 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 	all := listSessionsArchivedLast(sorted)
 	from := 0
 	if after != "" {
-		at := -1
-		for i, a := range all {
-			if string(a.ID) == strings.ToUpper(after) {
+		at, afterID := -1, strings.ToUpper(after)
+		for i := range all {
+			if string(all[i].ID) == afterID {
 				at = i
 			}
 		}
@@ -173,7 +174,8 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 	}
 	holding := d.listSessionsLeaseHolders()
 	lines := []string{"Sessions in " + scope + ", not archived first, most recent first. Read one with read_session, by id or exact title."}
-	for _, l := range page {
+	for i := range page {
+		l := &page[i]
 		lines = append(lines, listSessionsLine(l, caller, folder, holding))
 	}
 	text := strings.Join(lines, "\n")
@@ -186,12 +188,14 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 // listSessionsGather is the project's sessions on this machine, then on the person's other
 // machines (#3277), most recent first, and the words for the machines it did not reach.
 func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []listedSession, notReached string) {
-	for _, a := range d.projectSessionsHere(folder) {
-		sorted = append(sorted, listedSession{Agent: a})
+	list := d.projectSessionsHere(folder)
+	for i := range list {
+		a := &list[i]
+		sorted = append(sorted, listedSession{Agent: *a})
 	}
 	elsewhere, unreached, asked, err := d.projectElsewhere(me, true)
-	for _, s := range elsewhere {
-		sorted = append(sorted, listedSession{Agent: s.Session, machine: s.MachineName})
+	for i := range elsewhere {
+		sorted = append(sorted, listedSession{Agent: elsewhere[i].Session, machine: elsewhere[i].MachineName})
 	}
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].LastActivityAt != sorted[j].LastActivityAt {
@@ -204,7 +208,7 @@ func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []lis
 		_, msg := errMessage(err)
 		notReached = "\n\nSessions on your other machines are not listed: " + strings.TrimSuffix(msg, ".") + "."
 	case len(unreached) > 0:
-		var names []string
+		names := make([]string, 0, len(unreached))
 		for _, m := range unreached {
 			names = append(names, m.MachineName)
 		}
@@ -217,14 +221,16 @@ func (d *Daemon) listSessionsGather(me *wire.Agent, folder string) (sorted []lis
 // part in its order.
 func listSessionsArchivedLast(sorted []listedSession) []listedSession {
 	var all []listedSession
-	for _, a := range sorted {
+	for i := range sorted {
+		a := &sorted[i]
 		if a.State != wire.AgentStateArchived {
-			all = append(all, a)
+			all = append(all, *a)
 		}
 	}
-	for _, a := range sorted {
+	for i := range sorted {
+		a := &sorted[i]
 		if a.State == wire.AgentStateArchived {
-			all = append(all, a)
+			all = append(all, *a)
 		}
 	}
 	return all
@@ -246,7 +252,7 @@ func (d *Daemon) listSessionsLeaseHolders() map[wire.UUID][]string {
 }
 
 // listSessionsLine is the line of list_sessions for one session.
-func listSessionsLine(l listedSession, caller wire.UUID, folder string, holding map[wire.UUID][]string) string {
+func listSessionsLine(l *listedSession, caller wire.UUID, folder string, holding map[wire.UUID][]string) string {
 	a := l.Agent
 	name := quoted(a.Title)
 	if a.ID == caller {
@@ -279,8 +285,8 @@ func listSessionsLine(l listedSession, caller wire.UUID, folder string, holding 
 // archived, and how to read the next page.
 func listSessionsMoreLine(rest, page []listedSession) string {
 	archived := 0
-	for _, a := range rest {
-		if a.State == wire.AgentStateArchived {
+	for i := range rest {
+		if rest[i].State == wire.AgentStateArchived {
 			archived++
 		}
 	}
@@ -321,7 +327,7 @@ type historyBuilder struct {
 	plan       *wire.Plan
 }
 
-func isTheAppsTool(tc wire.ToolCall) bool {
+func isTheAppsTool(tc *wire.ToolCall) bool {
 	for _, n := range []string{tc.Title, deref(tc.Name)} {
 		for _, p := range []string{"mcp__agents__", "agents_", "agents-", "agents/"} {
 			if strings.HasPrefix(n, p) {
@@ -356,13 +362,13 @@ func (b *historyBuilder) add(e wire.TranscriptEntry) {
 	switch {
 	case k.UserMessage != nil:
 		b.close()
-		b.current = []historyPiece{{line: "**" + historyUserWho(e) + ":** " + k.UserMessage.Value}}
+		b.current = []historyPiece{{line: "**" + historyUserWho(&e) + ":** " + k.UserMessage.Value}}
 	case k.AgentMessage != nil:
 		m := *k.AgentMessage
 		b.current = append(b.current, historyPiece{reply: &m})
 		b.replyOpen = true
 	case k.ToolCall != nil || k.ToolCallUpdate != nil:
-		b.addHistoryToolCall(k)
+		b.addHistoryToolCall(&k)
 	case k.WorkReported != nil:
 		r := k.WorkReported.Value
 		b.current = append(b.current, historyPiece{line: "*Said how the work went: " + string(r.Outcome) + ". " + r.Message + "*"})
@@ -378,7 +384,7 @@ func (b *historyBuilder) add(e wire.TranscriptEntry) {
 
 // historyUserWho is who sent a user message of the history: the person, the app or the
 // agent that sent it.
-func historyUserWho(e wire.TranscriptEntry) string {
+func historyUserWho(e *wire.TranscriptEntry) string {
 	k := e.Kind
 	who := "The person"
 	if k.UserMessage.From != nil {
@@ -391,6 +397,8 @@ func historyUserWho(e wire.TranscriptEntry) string {
 				name = e.Sender.Title
 			}
 			who = "“" + name + "”"
+		case wire.PromptOriginPerson:
+			// Nothing to do for these.
 		}
 	}
 	return who
@@ -398,7 +406,7 @@ func historyUserWho(e wire.TranscriptEntry) string {
 
 // addHistoryToolCall adds a tool call to the turn, or merges an update into the call it
 // updates. It leaves out the app's own tools.
-func (b *historyBuilder) addHistoryToolCall(k wire.TranscriptEntryKind) {
+func (b *historyBuilder) addHistoryToolCall(k *wire.TranscriptEntryKind) {
 	var call wire.ToolCall
 	if k.ToolCall != nil {
 		call = k.ToolCall.Value
@@ -409,7 +417,7 @@ func (b *historyBuilder) addHistoryToolCall(k wire.TranscriptEntryKind) {
 	if id != "" && b.suppressed[id] {
 		return
 	}
-	if isTheAppsTool(call) {
+	if isTheAppsTool(&call) {
 		if id != "" {
 			b.suppressed[id] = true
 		}
@@ -417,7 +425,7 @@ func (b *historyBuilder) addHistoryToolCall(k wire.TranscriptEntryKind) {
 	}
 	for i := len(b.current) - 1; i >= 0 && id != ""; i-- {
 		if t := b.current[i].tool; t != nil && deref(t.ToolCallID) == id {
-			b.current[i].tool = mergedHistoryToolCall(*t, call)
+			b.current[i].tool = mergedHistoryToolCall(t, &call)
 			return
 		}
 	}
@@ -427,8 +435,8 @@ func (b *historyBuilder) addHistoryToolCall(k wire.TranscriptEntryKind) {
 }
 
 // mergedHistoryToolCall is t with what call sets of title, status, locations and input.
-func mergedHistoryToolCall(t wire.ToolCall, call wire.ToolCall) *wire.ToolCall {
-	merged := t
+func mergedHistoryToolCall(t *wire.ToolCall, call *wire.ToolCall) *wire.ToolCall {
+	merged := *t
 	if call.Title != "" {
 		merged.Title = call.Title
 	}
@@ -452,7 +460,7 @@ func (b *historyBuilder) render(p historyPiece) string {
 		}
 		return "**" + b.runtime + ":** " + p.reply.Text
 	case p.tool != nil:
-		s := "- " + line(*p.tool)
+		s := "- " + line(p.tool)
 		if len(p.tool.Locations) > 0 {
 			s += " (`" + p.tool.Locations[0].Path + "`)"
 		}
@@ -600,8 +608,8 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 	// second request: the record can start with the daemon's notes before the first one
 	// (#8256).
 	firstEnd, asked := len(entries), false
-	for i, e := range entries {
-		if e.Kind.UserMessage == nil {
+	for i := range entries {
+		if entries[i].Kind.UserMessage == nil {
 			continue
 		}
 		if asked {
@@ -637,8 +645,9 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		start = read
 	}
 	b := historyBuilder{runtime: runtimeName(a.RuntimeID), suppressed: map[string]bool{}}
-	for _, e := range entries[:firstEnd] {
-		b.add(e)
+	for i := range entries[:firstEnd] {
+		e := &entries[:firstEnd][i]
+		b.add(*e)
 	}
 	b.replyOpen = false
 	b.close()
@@ -654,8 +663,9 @@ func history(a *wire.Agent, entries []wire.TranscriptEntry, header string) strin
 		b.add(entries[partial])
 		b.current = append(b.current, historyPiece{line: "*The start of this turn's work was left out to fit.*"})
 	}
-	for _, e := range entries[start:] {
-		b.add(e)
+	for i := range entries[start:] {
+		e := &entries[start:][i]
+		b.add(*e)
 	}
 	return b.document(header)
 }

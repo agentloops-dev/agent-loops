@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
@@ -234,7 +235,8 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 		hourly /= hoursPerMonth
 	}
 	working := 0.0
-	for _, r := range usage {
+	for i := range usage {
+		r := &usage[i]
 		if r.WorkingSeconds > 0 && !isCompute(r.Charge) {
 			working += r.WorkingSeconds
 		}
@@ -243,7 +245,8 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 	var rows []wire.UsageRollupRow
 	spent := 0.0
 	projects := map[string]bool{}
-	for _, r := range usage {
+	for i := range usage {
+		r := &usage[i]
 		if r.WorkingSeconds <= 0 || isCompute(r.Charge) {
 			continue
 		}
@@ -270,7 +273,7 @@ func computeRows(price wire.MachinePrice, usage []wire.UsageRollupRow, projectOf
 	return mergeComputeRows(rows)
 }
 
-func computeRow(folder string, charge wire.ChargeWork, currency string, amount float64) wire.UsageRollupRow {
+func computeRow(folder string, charge wire.ChargeWork, currency string, amount float64) wire.UsageRollupRow { //nolint:gocritic // hugeParam: its result points into its copy
 	return wire.UsageRollupRow{Folder: folder, Charge: &charge, Cost: map[string]float64{currency: amount}}
 }
 
@@ -281,7 +284,7 @@ func isCompute(c *wire.ChargeWork) bool {
 // mergeComputeRows adds up rows of the same folder and work, in a stable order.
 func mergeComputeRows(rows []wire.UsageRollupRow) []wire.UsageRollupRow {
 	byKey := map[string]*wire.UsageRollupRow{}
-	for _, r := range rows {
+	for _, r := range rows { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		charge, _ := json.Marshal(r.Charge)
 		key := r.Folder + "\x00" + string(charge)
 		if m := byKey[key]; m != nil {
@@ -303,5 +306,5 @@ func mergeComputeRows(rows []wire.UsageRollupRow) []wire.UsageRollupRow {
 func sameRows(a, b []wire.UsageRollupRow) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
-	return string(x) == string(y)
+	return bytes.Equal(x, y)
 }

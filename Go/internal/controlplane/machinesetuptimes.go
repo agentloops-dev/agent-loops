@@ -152,7 +152,8 @@ func (s *Service) setupTimes() store.TimeSeries { return setupTimeSeries{s.cfg.S
 func (s *Service) readSetupTimes(ctx context.Context, st *storedSetup) map[wire.MachineSetupStepID][]float64 {
 	out := map[wire.MachineSetupStepID][]float64{}
 	now := time.Now()
-	for _, step := range st.Steps {
+	for i := range st.Steps {
+		step := &st.Steps[i]
 		if step.State != wire.MachineSetupStateRunning {
 			continue
 		}

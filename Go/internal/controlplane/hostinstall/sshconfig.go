@@ -174,12 +174,12 @@ func (r Resolved) Display() string {
 // host an `ssh … bastion` ProxyCommand goes to.
 func (r Resolved) JumpHosts() []string {
 	var hosts []string
-	if jump, ok := r.Options["proxyjump"]; ok && strings.ToLower(jump) != "none" {
+	if jump, ok := r.Options["proxyjump"]; ok && !strings.EqualFold(jump, "none") {
 		for _, hop := range strings.Split(jump, ",") {
 			hosts = append(hosts, hostPart(hop))
 		}
 	}
-	if command, ok := r.Options["proxycommand"]; ok && strings.ToLower(command) != "none" {
+	if command, ok := r.Options["proxycommand"]; ok && !strings.EqualFold(command, "none") {
 		hosts = append(hosts, proxyCommandHosts(command)...)
 	}
 	var kept []string

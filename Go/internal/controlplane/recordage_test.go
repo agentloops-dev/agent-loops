@@ -3,6 +3,7 @@ package controlplane
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -145,11 +146,11 @@ func TestGovernanceAgesOutRequestsAndNotApprovals(t *testing.T) {
 	now := time.Now()
 	user := p.s.localOwner()
 	a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", User: &user, By: "admin", At: dateOf(now.Add(-400 * ageDay))}
-	must(t, p.s.keepApproval(t.Context(), a))
+	must(t, p.s.keepApproval(t.Context(), &a))
 	must(t, p.s.sweepApprovals(t.Context()))
 	keptKeys(t, st, map[string]bool{governanceApprovalKey(a.Kind, a.Name, "", user): true})
 	a.Name, a.By = "large", strings.Repeat("x", governanceRecordBytes)
-	if err := p.s.keepApproval(t.Context(), a); err == nil || !strings.Contains(err.Error(), "too large") {
+	if err := p.s.keepApproval(t.Context(), &a); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatal(err)
 	}
 	for id, age := range map[string]time.Duration{"old": 91 * ageDay, "new": 89 * ageDay} {
@@ -184,9 +185,12 @@ func TestLineageNodesAgeOutInTheSweep(t *testing.T) {
 		var kept storedLineage
 		must(t, json.Unmarshal(object.Data, &kept))
 		out := ""
+		var outSb187 strings.Builder
 		for _, n := range kept.Nodes {
-			out += n.Node.Ref[strings.Index(n.Node.Ref, "#"):]
+			_, number, _ := strings.Cut(n.Node.Ref, "#")
+			outSb187.WriteString("#" + number)
 		}
+		out += outSb187.String()
 		return out
 	}
 	if got := refs(); got != "#4#2#1" {
@@ -204,7 +208,7 @@ func TestLineageNodesAgeOutInTheSweep(t *testing.T) {
 	// The count and the bytes: the oldest go.
 	many := make([]wire.LineageCostNode, lineageNodesKept+1)
 	for i := range many {
-		many[i] = node(fmt.Sprint(i), time.Duration(i)*time.Second)
+		many[i] = node(strconv.Itoa(i), time.Duration(i)*time.Second)
 	}
 	if got, _ := boundLineage(many, now); len(got) != lineageNodesKept || !strings.HasSuffix(got[0].Node.Ref, "#0") {
 		t.Fatalf("%d", len(got))

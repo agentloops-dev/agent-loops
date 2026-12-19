@@ -147,7 +147,7 @@ func TestTokensOnlyTurnIsEstimated(t *testing.T) {
 	for _, rows := range d.reportLocked().Hours {
 		for _, r := range rows {
 			if r.Runtime == "codex" {
-				addRollupRow(&row, r)
+				addRollupRow(&row, &r)
 			}
 		}
 	}

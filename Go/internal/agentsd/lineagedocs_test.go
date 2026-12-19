@@ -40,9 +40,9 @@ func TestDocsASessionReadsOrLinksTo(t *testing.T) {
 		a.Worktree = &wire.AgentWorktree{Name: "w", Folder: store.FolderURL(folder)}
 	})
 	read := "read"
-	d.noteDocRead(a.ID, wire.ToolCall{Title: "Read", Kind: &read, Locations: []wire.ToolCallLocation{{Path: spec}, {Path: readme}}})
-	d.noteDocRead(a.ID, wire.ToolCall{Title: "notion fetch", RawInput: json.RawMessage(`{"url":"https://www.notion.so/acme/Design-abc123?pvs=4"}`)})
-	d.noteDocRead(a.ID, wire.ToolCall{Title: "fetch", RawInput: json.RawMessage(`{"url":"https://example.com/docs/x"}`)})
+	d.noteDocRead(a.ID, &wire.ToolCall{Title: "Read", Kind: &read, Locations: []wire.ToolCallLocation{{Path: spec}, {Path: readme}}})
+	d.noteDocRead(a.ID, &wire.ToolCall{Title: "notion fetch", RawInput: json.RawMessage(`{"url":"https://www.notion.so/acme/Design-abc123?pvs=4"}`)})
+	d.noteDocRead(a.ID, &wire.ToolCall{Title: "fetch", RawInput: json.RawMessage(`{"url":"https://example.com/docs/x"}`)})
 	d.noteDocLinks(a.ID, "I read docs/how-to/use-jira.md and `specs/missing/spec.md`, and the design at "+
 		"https://acme.atlassian.net/wiki/spaces/ENG/pages/12/Design. See https://acme.atlassian.net/browse/ENG-1 too.")
 

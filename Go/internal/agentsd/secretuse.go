@@ -65,7 +65,7 @@ func secretUseKey(agent wire.UUID, name string, use wire.SecretUse, place string
 func grantPlace(use wire.SecretUse, place string) string { return string(use) + ":" + place }
 
 // secretUseWords are what an agent reads when its use of a secret waits, or was refused.
-func secretUseWords(r wire.RequestSecretUse, id wire.UUID) string {
+func secretUseWords(r *wire.RequestSecretUse, id wire.UUID) string {
 	if r.Use == wire.SecretUseBrowser || r.Use == wire.SecretUseScreen {
 		return driveWaitWords(r, id)
 	}
@@ -143,7 +143,7 @@ func (d *Daemon) holdOnUse(agent wire.UUID, ask wire.RequestSecretUse, hold time
 		return d.afterSecretUse(agent, ask, id)
 	}
 	if hold <= 0 {
-		return secretUseWords(ask, id), nil
+		return secretUseWords(&ask, id), nil
 	}
 	timer := time.NewTimer(hold)
 	defer timer.Stop()
@@ -151,9 +151,9 @@ func (d *Daemon) holdOnUse(agent wire.UUID, ask wire.RequestSecretUse, hold time
 	case <-held:
 		return d.afterSecretUse(agent, ask, id)
 	case <-timer.C:
-		return secretUseWords(ask, id), nil
+		return secretUseWords(&ask, id), nil
 	case <-d.ctx.Done():
-		return secretUseWords(ask, id), nil
+		return secretUseWords(&ask, id), nil
 	}
 }
 
@@ -163,7 +163,7 @@ func (d *Daemon) afterSecretUse(agent wire.UUID, ask wire.RequestSecretUse, id w
 		return "", nil
 	}
 	if rec := d.request(id); rec != nil && rec.State == wire.RequestStateOpen {
-		return secretUseWords(ask, id), nil
+		return secretUseWords(&ask, id), nil
 	}
 	if ask.Use == wire.SecretUseAccount {
 		return "", errAccountUseDenied{ask.Name}
@@ -271,7 +271,7 @@ func (d *Daemon) openSecretUseRequest(agent wire.UUID, ask wire.RequestSecretUse
 		return "", err
 	}
 	log.Printf("secret use: %s asks to use %s at %s", agent, ask.Name, grantPlace(ask.Use, ask.Place))
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	d.raiseRequestEvent("request.opened", c, nil, nil)
 	d.reconsider() // its banner (#4017)
 	return r.ID, nil
@@ -313,7 +313,7 @@ func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswe
 		return wire.RequestUpdate{}, Invalid("The answer is once, session, always or deny.")
 	}
 	if a.Action != secretUseDeny {
-		if err := d.releaseForAnswer(rec, a); err != nil {
+		if err := d.releaseForAnswer(&rec, a); err != nil {
 			return wire.RequestUpdate{}, err
 		}
 	}
@@ -340,7 +340,7 @@ func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswe
 	}
 	d.secretUseMu.Unlock()
 	if ask.Use == wire.SecretUseMCP {
-		d.secretProxyAnswered(agent, ask, a.Action, always)
+		d.secretProxyAnswered(agent, &ask, a.Action, always)
 	}
 	if a.Action == secretUseDeny {
 		d.secretDenied(agent, ask.Name, ask.Use, ask.Place)
@@ -413,7 +413,7 @@ func (d *Daemon) changeGrant(name string, use wire.SecretUse, place string, add 
 	if add {
 		grants = append(grants, g)
 	}
-	sealed, err := d.regrant(sealedLocal, name, s, grants)
+	sealed, err := d.regrant(sealedLocal, name, &s, grants)
 	if err != nil {
 		return Invalid("%s does not open on this machine, so its grants were left as they are.", name)
 	}
@@ -443,7 +443,7 @@ func (d *Daemon) secretGrants() wire.SecretGrants {
 		if len(s.Grants) == 0 {
 			continue
 		}
-		if _, err := d.openOuter(sealedLocal, n, s); err != nil {
+		if _, err := d.openOuter(sealedLocal, n, &s); err != nil {
 			continue
 		}
 		for _, g := range s.Grants {

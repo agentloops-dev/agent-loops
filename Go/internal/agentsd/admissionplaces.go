@@ -39,10 +39,10 @@ func (d *Daemon) projectPlaces(folder string) (string, bool) {
 	if err != nil {
 		return "no confirmed capacity (" + sessionadmission.Why(err) + "), so new starts wait", true
 	}
-	return admissionPlacesWords(answer), true
+	return admissionPlacesWords(&answer), true
 }
 
-func admissionPlacesWords(a sessionadmission.Answer) string {
+func admissionPlacesWords(a *sessionadmission.Answer) string {
 	words := fmt.Sprintf("%d working, %d of %d total", a.Working, a.Total, a.Limits.Total)
 	switch n := len(a.Starts); n {
 	case 0:
@@ -55,7 +55,7 @@ func admissionPlacesWords(a sessionadmission.Answer) string {
 }
 
 // pendingStartWaitWords is why a pending start waits, as the ledger and this machine say.
-func (d *Daemon) pendingStartWaitWords(answer sessionadmission.Answer, id wire.UUID) string {
+func (d *Daemon) pendingStartWaitWords(answer *sessionadmission.Answer, id wire.UUID) string {
 	if d.capacityHold() != "" {
 		return sessionadmission.ErrMachine.Error()
 	}
@@ -71,7 +71,9 @@ func (d *Daemon) pendingStartWaitWords(answer sessionadmission.Answer, id wire.U
 func (d *Daemon) myPendingStarts(caller *wire.Agent) []string {
 	answers := map[string]sessionadmission.Answer{}
 	var lines []string
-	for _, start := range d.admissionPendingStarts() {
+	list := d.admissionPendingStarts()
+	for i := range list {
+		start := &list[i]
 		if start.Starter == nil || !d.startedBelow(*start.Starter, caller.ID) {
 			continue
 		}
@@ -91,7 +93,7 @@ func (d *Daemon) myPendingStarts(caller *wire.Agent) []string {
 		}
 		title := titleFrom(start.Request.Prompt)
 		lines = append(lines, "- "+string(start.ID)+": "+quotedTitle(&title)+below+" — pending start, "+
-			d.pendingStartWaitWords(answer, start.ID)+". It has no session yet; it starts by itself, with this ID, when the project has a place.")
+			d.pendingStartWaitWords(&answer, start.ID)+". It has no session yet; it starts by itself, with this ID, when the project has a place.")
 	}
 	return lines
 }

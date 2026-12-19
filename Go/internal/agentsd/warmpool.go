@@ -222,8 +222,11 @@ func (d *Daemon) warmKey(ctx context.Context, a *wire.Agent) string {
 	}
 	choice, _ := d.resolveSandbox(a.RuntimeID, a.SandboxOverride, a.StartedByAgent)
 	k["sandbox"] = choice
-	var servers []string
-	for _, e := range d.sessionEntries(folderPath(a), a.ID) {
+	// nil, not empty, with no servers: it is marshalled into the key, and a new key would cold-start every pool.
+	var servers []string //nolint:prealloc // see above
+	items := d.sessionEntries(folderPath(a), a.ID)
+	for i := range items {
+		e := &items[i]
 		b, _ := json.Marshal(e.server)
 		servers = append(servers, e.name+"="+string(b))
 	}

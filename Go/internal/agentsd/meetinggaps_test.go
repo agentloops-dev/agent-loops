@@ -53,10 +53,10 @@ func TestMeetingWords(t *testing.T) {
 		{Seq: 6, Source: "mic", Text: "Who?"},
 	}
 	want := "Meeting m1, segments 4 to 6:\n[4] Speaker 1: Hello.\n[5] Speaker 2 (Priya): Hi.\n[6] Unknown speaker: Who?"
-	if got := meetingWords(m, 4, 6, segs, false); got != want {
+	if got := meetingWords(&m, 4, 6, segs, false); got != want {
 		t.Fatalf("%q", got)
 	}
-	if got := meetingWords(m, 7, 6, nil, true); !strings.HasPrefix(got, "Meeting m1 ended") {
+	if got := meetingWords(&m, 7, 6, nil, true); !strings.HasPrefix(got, "Meeting m1 ended") {
 		t.Fatalf("%q", got)
 	}
 }

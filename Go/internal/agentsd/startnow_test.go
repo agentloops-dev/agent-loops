@@ -31,7 +31,7 @@ func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	first := helperID(text)
 	waitFor(t, "the first working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })
 	holdHelperStarts(d, true)
-	var queued []wire.UUID
+	queued := make([]wire.UUID, 0, 2)
 	for i, prompt := range []string{"second", "third"} {
 		text, isErr = m.tool(4+i, "start_session", map[string]any{"prompt": prompt})
 		if isErr || !strings.HasPrefix(text, "Queued ") {

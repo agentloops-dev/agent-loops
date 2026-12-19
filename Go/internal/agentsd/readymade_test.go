@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ func TestReadyMadeWorkflowsRead(t *testing.T) {
 	for _, id := range ids {
 		text, skill := readyMadeText(id)
 		w := parseWorkflow(text, id, "/p")
-		if w.Problem != nil || !isOff(w) || len(w.Triggers) == 0 || skill == "" {
+		if w.Problem != nil || !isOff(&w) || len(w.Triggers) == 0 || skill == "" {
 			t.Fatalf("%s: %+v", id, w)
 		}
 		if !strings.Contains(skill, "\nname: "+id+"\n") {
@@ -168,7 +169,7 @@ func TestReadyMadeWorkflowsLiveInUserFolderAndFoldersUseThem(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	after, _ := os.ReadFile(filepath.Join(userFolder, "work-an-issue.md"))
-	if string(original) != string(after) {
+	if !bytes.Equal(original, after) {
 		t.Fatal("enabling the folder copy changed the user's file")
 	}
 	other, err := d.oneWorkflow(second, "work-an-issue")
@@ -240,7 +241,7 @@ func TestReadyMadeSkillIsInstalledWhenItsWorkflowAlreadyExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.call(t, 1, "workflows/list", map[string]any{"scope": "user"})
-	if got, err := os.ReadFile(path); err != nil || string(got) != string(original) {
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, original) {
 		t.Fatalf("existing workflow was changed: %q, %v", got, err)
 	}
 	_, skill := readyMadeText(id)

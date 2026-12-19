@@ -51,12 +51,12 @@ type ciSlowedSent struct {
 }
 
 // ciSlowedID is the change's id: the same on every machine that finds it.
-func ciSlowedID(c citimings.Change) string {
+func ciSlowedID(c *citimings.Change) string {
 	return c.FirstSlow.Ref + "@" + ciSlowedName + "/" + c.Workflow + "/" + c.Job
 }
 
 // ciSlowedKey is the change's id as it is kept: its digest, when it is long.
-func ciSlowedKey(c citimings.Change) string {
+func ciSlowedKey(c *citimings.Change) string {
 	id := ciSlowedID(c)
 	if len(id) <= ciNameBytes {
 		return id
@@ -82,7 +82,8 @@ func (d *Daemon) ciSendSlowed(repo citimings.Repo) {
 			delete(st.Slowed, id)
 		}
 	}
-	for _, c := range changes {
+	for i := range changes {
+		c := &changes[i]
 		if !c.Slower() || now.Sub(c.FirstSlow.MadeAt()) > ciSlowedRecent || ciSlowedHas(st.Slowed, c) {
 			continue
 		}
@@ -90,7 +91,7 @@ func (d *Daemon) ciSendSlowed(repo citimings.Repo) {
 			st.Slowed = map[string]ciSlowedSent{}
 		}
 		st.Slowed[ciSlowedKey(c)] = ciSlowedSent{Workflow: cutJSON(c.Workflow, ciNameBytes), Job: cutJSON(c.Job, ciNameBytes), Made: c.FirstSlow.Made, At: now}
-		send = append(send, c)
+		send = append(send, *c)
 	}
 	if len(send) > 0 {
 		d.saveCIFileLocked()
@@ -100,7 +101,8 @@ func (d *Daemon) ciSendSlowed(repo citimings.Repo) {
 		return
 	}
 	folders := d.ciFoldersOf(repo)
-	for _, c := range send {
+	for i := range send {
+		c := &send[i]
 		for _, f := range folders {
 			d.raise(ciSlowedDraft(repo, branch, c, f))
 		}
@@ -108,7 +110,7 @@ func (d *Daemon) ciSendSlowed(repo citimings.Repo) {
 }
 
 // ciSlowedHas says c, or the same change found a run or two away, was sent.
-func ciSlowedHas(sent map[string]ciSlowedSent, c citimings.Change) bool {
+func ciSlowedHas(sent map[string]ciSlowedSent, c *citimings.Change) bool {
 	if _, ok := sent[ciSlowedKey(c)]; ok {
 		return true
 	}
@@ -138,7 +140,7 @@ func (d *Daemon) ciFoldersOf(repo citimings.Repo) []string {
 	return out
 }
 
-func ciSlowedDraft(repo citimings.Repo, branch string, c citimings.Change, folder string) wire.EventDraft {
+func ciSlowedDraft(repo citimings.Repo, branch string, c *citimings.Change, folder string) wire.EventDraft {
 	if branch == "" {
 		branch = c.FirstSlow.Branch
 	}
@@ -170,7 +172,7 @@ func (d *Daemon) ciSlowedSentAt(repo citimings.Repo, c citimings.Change) *wire.D
 	if st == nil {
 		return nil
 	}
-	if s, ok := st.Slowed[ciSlowedID(c)]; ok {
+	if s, ok := st.Slowed[ciSlowedID(&c)]; ok {
 		return new(wire.DateOf(s.At))
 	}
 	return nil
@@ -178,7 +180,7 @@ func (d *Daemon) ciSlowedSentAt(repo citimings.Repo, c citimings.Change) *wire.D
 
 // ciSlowedEnvelope is ci.slowed's subject and key: the first slow run, and the workflow and
 // job, so its id is the same on every machine that finds the change.
-func ciSlowedEnvelope(e wire.Event) (wire.Ref, string, bool) {
+func ciSlowedEnvelope(e *wire.Event) (wire.Ref, string, bool) {
 	ref, err := wire.ParseRef(e.Details["first_slow_run"])
 	if err != nil || e.Details["workflow"] == "" || e.Details["job"] == "" {
 		return wire.Ref{}, "", false

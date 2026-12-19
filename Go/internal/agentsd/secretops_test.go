@@ -20,9 +20,10 @@ func secretEvents(d *Daemon, name string) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == name {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out
@@ -159,8 +160,9 @@ func TestTheReadsBatchGoesOnItsTimer(t *testing.T) {
 func checkSecretChangesRecorded(t *testing.T, d *Daemon, agent wire.UUID) {
 	t.Helper()
 	changed := secretEvents(d, "secret.changed")
-	var changes []string
-	for _, e := range changed {
+	changes := make([]string, 0, len(changed))
+	for i := range changed {
+		e := &changed[i]
 		changes = append(changes, e.Details["name"]+" "+e.Details["change"])
 	}
 	if strings.Join(changes, ", ") != "API_TOKEN added, DOCS_KEY added, DOCS_KEY replaced, SESSION_KEY added" ||
@@ -172,7 +174,9 @@ func checkSecretChangesRecorded(t *testing.T, d *Daemon, agent wire.UUID) {
 // secretReadsByName is the use, place and agent of the last secret.read event of each secret.
 func secretReadsByName(d *Daemon) map[string]string {
 	out := map[string]string{}
-	for _, e := range secretEvents(d, "secret.read") {
+	list := secretEvents(d, "secret.read")
+	for i := range list {
+		e := &list[i]
 		out[e.Details["name"]] = e.Details["use"] + " " + e.Details["place"] + " " + e.Details["agent"]
 	}
 	return out
@@ -277,8 +281,9 @@ func TestUserSecretChanges(t *testing.T) {
 
 	before := userSettingsSyncState{Secrets: []string{"A", "B", "C"}, Versions: map[string]int64{"A": 1, "B": 2, "C": 1}}
 	after := userSettingsSyncState{Secrets: []string{"A", "B", "D"}, Versions: map[string]int64{"A": 1, "B": 3, "D": 1}}
-	var got []string
-	for _, c := range userSecretChanges(before, after) {
+	changes := userSecretChanges(before, after)
+	got := make([]string, 0, len(changes))
+	for _, c := range changes {
 		got = append(got, c.name+" "+string(c.what))
 	}
 	if strings.Join(got, ", ") != "B replaced, D added, C removed" {

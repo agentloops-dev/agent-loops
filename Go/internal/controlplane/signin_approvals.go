@@ -64,7 +64,7 @@ type signInApprovals struct {
 
 func newSignInApprovals(s *Service) *signInApprovals { return &signInApprovals{s: s, now: time.Now} }
 
-func (a *signInApprovals) open(r signInRequest) bool {
+func (a *signInApprovals) open(r *signInRequest) bool {
 	return r.Result == "" && a.now().Before(r.Expires.Time)
 }
 
@@ -103,15 +103,15 @@ func (a *signInApprovals) all(ctx context.Context) ([]signInRequest, error) {
 		out = append(out, *r)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created.Time) })
-	out = evictEnded(out, func(r signInRequest) bool { return !a.open(r) }, func(r signInRequest) {
+	out = evictEnded(out, func(r signInRequest) bool { return !a.open(&r) }, func(r signInRequest) {
 		// A key left is deleted by the next read.
 		_ = a.s.cfg.Store.Delete(ctx, signInRequestKey(r.ID))
 	})
 	return out, nil
 }
 
-func (a *signInApprovals) write(ctx context.Context, r signInRequest, condition store.Condition) error {
-	data, err := records.Encode(r)
+func (a *signInApprovals) write(ctx context.Context, r *signInRequest, condition store.Condition) error {
+	data, err := records.Encode(*r)
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (a *signInApprovals) write(ctx context.Context, r signInRequest, condition 
 	return nil
 }
 
-func (a *signInApprovals) row(r signInRequest) wire.SignInRequest {
+func (a *signInApprovals) row(r *signInRequest) wire.SignInRequest {
 	code := r.Code
 	if r.Provider == browserProvider {
 		// The person types the code the browser shows: the card never carries it (FR-014a).
@@ -160,7 +160,7 @@ func sameCode(typed, code string) bool {
 
 // unanswered is a browser's wait that no person can approve (FR-014b): an account nobody
 // has, or one with every place taken. It looks the same as one that waits for a person.
-func (a *signInApprovals) unanswered(conn *Conn, ask signInAsk) (*wire.Admitted, error) {
+func (a *signInApprovals) unanswered(conn *Conn, ask *signInAsk) (*wire.Admitted, error) {
 	expires := a.now().Add(joinLifetime)
 	conn.Reply(notification("control/signInWaiting", wire.SignInWaiting{Code: a.code(ask.public), Expires: dateOf(expires)}))
 	timer := time.NewTimer(time.Until(expires))
@@ -175,7 +175,7 @@ func (a *signInApprovals) unanswered(conn *Conn, ask signInAsk) (*wire.Admitted,
 
 // wait asks the person's clients, tells the new client the code, and waits until the
 // request is decided, runs out, or the connection goes.
-func (a *signInApprovals) wait(ctx context.Context, conn *Conn, ask signInAsk) (*wire.Admitted, error) {
+func (a *signInApprovals) wait(ctx context.Context, conn *Conn, ask *signInAsk) (*wire.Admitted, error) {
 	a.mu.Lock()
 	all, err := a.all(ctx)
 	if err != nil {
@@ -183,7 +183,8 @@ func (a *signInApprovals) wait(ctx context.Context, conn *Conn, ask signInAsk) (
 		return nil, fail(storeUnavailable, "The sign-ins waiting could not be read.")
 	}
 	waiting, forPerson := 0, 0
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if a.open(r) {
 			waiting++
 			if r.Person == ask.person {
@@ -202,13 +203,13 @@ func (a *signInApprovals) wait(ctx context.Context, conn *Conn, ask signInAsk) (
 	now := records.At(a.now())
 	r := signInRequest{ID: newJoinID(), Code: a.code(ask.public), Client: ask.client, PublicKey: ask.public, Name: cut(ask.name, requestNameMost), Kind: ask.kind,
 		Person: ask.person, Provider: ask.provider, Login: cut(ask.login, requestNameMost), Created: now, Expires: records.At(now.Add(joinLifetime))}
-	err = a.write(ctx, r, store.Absent)
+	err = a.write(ctx, &r, store.Absent)
 	a.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
 	conn.Reply(notification("control/signInWaiting", wire.SignInWaiting{Code: r.Code, Expires: dateOf(r.Expires.Time)}))
-	a.s.router.TellPerson(r.Person, "control/signInRequested", a.row(r))
+	a.s.router.TellPerson(r.Person, "control/signInRequested", a.row(&r))
 	if ask.provider == browserProvider {
 		a.s.log(ask.name + " asked to sign in as a person and waits for approval (request " + r.ID[:8] + ")")
 	} else {
@@ -232,7 +233,7 @@ func (a *signInApprovals) wait(ctx context.Context, conn *Conn, ask signInAsk) (
 			return &wire.Admitted{Client: new(wire.UUID(got.Client))}, nil
 		case got.Result == "denied":
 			return nil, fail(notPermitted, "The sign-in was denied on the person's other client.")
-		case !a.open(*got):
+		case !a.open(got):
 			a.end(r.ID, "expired")
 			return nil, fail(notPermitted, "Nobody approved the sign-in within 10 minutes. Sign in again.")
 		}
@@ -250,7 +251,7 @@ func (a *signInApprovals) end(id, result string) {
 		result = "expired"
 	}
 	r.Result = result
-	if a.write(ctx, *r, store.Matching(etag)) == nil {
+	if a.write(ctx, r, store.Matching(etag)) == nil {
 		a.s.router.TellPerson(r.Person, "control/signInDecided", wire.SignInDecided{Request: r.ID, Result: r.Result})
 	}
 }
@@ -262,7 +263,8 @@ func (a *signInApprovals) list(ctx context.Context, user string) ([]wire.SignInR
 		return nil, fail(storeUnavailable, "The sign-ins waiting could not be read: %v", err)
 	}
 	out := []wire.SignInRequest{}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if a.open(r) && r.Person == user {
 			out = append(out, a.row(r))
 		}
@@ -282,7 +284,7 @@ func (a *signInApprovals) decide(ctx context.Context, id, user string, approve b
 	if r == nil || r.Person != user {
 		return fail(invalidParams, "There is no such sign-in waiting.")
 	}
-	if !a.open(*r) {
+	if !a.open(r) {
 		return fail(notPermitted, "That sign-in has ended. The new client can sign in again.")
 	}
 	if p := a.s.records.Person(user); p != nil && p.IsRemoved() {
@@ -294,7 +296,7 @@ func (a *signInApprovals) decide(ctx context.Context, id, user string, approve b
 	r.By = user
 	if !approve {
 		r.Result = "denied"
-		if err := a.write(ctx, *r, store.Matching(etag)); err != nil {
+		if err := a.write(ctx, r, store.Matching(etag)); err != nil {
 			return err
 		}
 		a.s.router.TellPerson(r.Person, "control/signInDecided", wire.SignInDecided{Request: r.ID, Result: r.Result})
@@ -306,13 +308,13 @@ func (a *signInApprovals) decide(ctx context.Context, id, user string, approve b
 	}
 	r.Result = "approved"
 	// The request first: a second approval at another copy loses here, and pairs nothing.
-	if err := a.write(ctx, *r, store.Matching(etag)); err != nil {
+	if err := a.write(ctx, r, store.Matching(etag)); err != nil {
 		return err
 	}
 	owner := r.Person
 	record := records.ClientRecord{ID: r.Client, Name: r.Name, Kind: r.Kind, PublicKey: r.PublicKey, Paired: records.Now(),
 		Owner: &owner, Expires: a.s.newExpiry()}
-	if err := a.s.methods.Admit(ctx, record); err != nil {
+	if err := a.s.methods.Admit(ctx, &record); err != nil {
 		return err
 	}
 	a.s.announce("clientPaired", r.Client, "signin")

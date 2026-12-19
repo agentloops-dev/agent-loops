@@ -26,12 +26,12 @@ func TestEachPullRequestIsInTheFirstSectionThatFits(t *testing.T) {
 		{"an outside contributor's", BoardPR{Author: "stranger", authorInfo: authorOf("stranger", "CONTRIBUTOR", "User")}, sectionOthers},
 		{"a deleted account's", BoardPR{}, sectionOthers},
 	} {
-		if got := prSection(c.pr, "alexec", nil); got != c.want {
+		if got := prSection(&c.pr, "alexec", nil); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
 	// No viewer (the login could not be read): nobody's is mine.
-	if got := prSection(BoardPR{Author: "", Checks: "failing"}, "", nil); got != sectionOthers {
+	if got := prSection(&BoardPR{Author: "", Checks: "failing"}, "", nil); got != sectionOthers {
 		t.Errorf("no viewer: %s", got)
 	}
 }
@@ -51,7 +51,7 @@ func TestEachIssueIsInTheFirstSectionThatFits(t *testing.T) {
 		{"an owner's", issue("kim", "OWNER"), sectionTeam},
 		{"a first-timer's", issue("new", "FIRST_TIME_CONTRIBUTOR"), sectionOthers},
 	} {
-		if got := issueSection(c.issue, "alexec", nil); got != c.want {
+		if got := issueSection(&c.issue, "alexec", nil); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}

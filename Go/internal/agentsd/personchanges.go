@@ -32,7 +32,7 @@ func personChange(use wire.SecretUse) bool {
 func changePlace(folder string) string { return filepath.Base(filepath.Clean(folder)) }
 
 // personChangeWaitWords is a call held on its request past the hold.
-func personChangeWaitWords(r wire.RequestSecretUse, id wire.UUID) string {
+func personChangeWaitWords(r *wire.RequestSecretUse, id wire.UUID) string {
 	what, call := "turning on the workflow "+r.Name, "manage_workflows enable"
 	if r.Use == wire.SecretUseConnector {
 		what, call = "approving the connector "+r.Name, "manage_connectors approve"
@@ -56,14 +56,14 @@ func (e errPersonChangeDenied) Error() string {
 // askPersonChange is whether the person approved this change now: "" when they did (agentsd
 // made it already); the words to give the agent while the request is open; or an
 // errPersonChangeDenied. Nobody answers on a machine only agents use, so there it refuses.
-func (d *Daemon) askPersonChange(agent wire.UUID, ask wire.RequestSecretUse, refusal error) (string, error) {
+func (d *Daemon) askPersonChange(agent wire.UUID, ask *wire.RequestSecretUse, refusal error) (string, error) {
 	if d.agentsOnly() {
 		return "", refusal
 	}
 	if d.secretUseAllowed(agent, ask.Name, ask.Use, ask.Place) {
 		return "", nil
 	}
-	return d.holdOnUse(agent, ask, formHoldLimit)
+	return d.holdOnUse(agent, *ask, formHoldLimit)
 }
 
 // answerPersonChange is requests/answer for a workflow or a connector: Approve makes the
@@ -80,7 +80,7 @@ func (d *Daemon) answerPersonChange(rec wire.Request, a *wire.RequestSecretUseAn
 	summary := "Denied"
 	if a.Action == secretUseOnce {
 		var err error
-		if summary, err = d.makePersonChange(folder, ask); err != nil {
+		if summary, err = d.makePersonChange(folder, &ask); err != nil {
 			return wire.RequestUpdate{}, err
 		}
 	}
@@ -108,7 +108,7 @@ func (d *Daemon) answerPersonChange(rec wire.Request, a *wire.RequestSecretUseAn
 
 // makePersonChange is the change an Approve makes: the request's summary, or an error that
 // leaves the request open (the person can Deny it).
-func (d *Daemon) makePersonChange(folder string, ask wire.RequestSecretUse) (string, error) {
+func (d *Daemon) makePersonChange(folder string, ask *wire.RequestSecretUse) (string, error) {
 	if ask.Use == wire.SecretUseWorkflow {
 		if _, err := d.enableWorkflow(wire.WorkflowEnableRequest{Folder: store.FolderURL(folder), WorkflowID: ask.Name, Enabled: true}, "person"); err != nil {
 			return "", err
@@ -136,9 +136,10 @@ func (d *Daemon) folderServer(dest wire.SkillDestination, name string) (wire.Fol
 	if err != nil {
 		return wire.FolderMCPServer{}, false
 	}
-	for _, s := range list.Servers {
+	for i := range list.Servers {
+		s := &list.Servers[i]
 		if s.Name == name {
-			return s, true
+			return *s, true
 		}
 	}
 	return wire.FolderMCPServer{}, false
@@ -166,7 +167,8 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 			return "This folder has no connectors. They live in .agents/mcp.json.", nil
 		}
 		lines := []string{}
-		for _, s := range list.Servers {
+		for i := range list.Servers {
+			s := &list.Servers[i]
 			lines = append(lines, d.connectorLine(folder, s))
 		}
 		return strings.Join(lines, "\n"), nil
@@ -185,7 +187,7 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 		digest := row.EntryDigest
 		ask := wire.RequestSecretUse{Name: name, Use: wire.SecretUseConnector, Place: changePlace(folder), Digest: &digest}
 		refusal := &Error{Code: CodeNotPermitted, Message: "Nothing was changed: " + name + " waits for the person's approval in Project Settings ▸ Agent Configuration ▸ Connectors, and nobody answers on this machine."}
-		words, err := d.askPersonChange(caller, ask, refusal)
+		words, err := d.askPersonChange(caller, &ask, refusal)
 		if err != nil || words != "" {
 			return words, err
 		}
@@ -199,27 +201,28 @@ func (d *Daemon) manageConnectors(caller wire.UUID, args map[string]json.RawMess
 
 // connectorLine is one server's line in manage_connectors list: its summary, its approval,
 // the secrets this machine lacks and, for a forge, its API budgets (#6179).
-func (d *Daemon) connectorLine(folder string, s wire.FolderMCPServer) string {
-	line := "- " + s.Name + ": " + s.Summary
+func (d *Daemon) connectorLine(folder string, s *wire.FolderMCPServer) string {
+	var line strings.Builder
+	line.WriteString("- " + s.Name + ": " + s.Summary)
 	if s.Approval.Waiting != nil {
-		line += " [waiting for the person's approval]"
+		line.WriteString(" [waiting for the person's approval]")
 	} else {
-		line += " [approved]"
+		line.WriteString(" [approved]")
 	}
 	if len(s.MissingSecrets) > 0 {
-		line += " [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]"
+		line.WriteString(" [this machine has no secret " + strings.Join(s.MissingSecrets, ", ") + "]")
 	}
 	for _, b := range d.mcpBudgets(folder, s.Name) {
-		line += " [API budget " + mcpBudgetWords(b, time.Now()) + "]"
+		line.WriteString(" [API budget " + mcpBudgetWords(b, time.Now()) + "]")
 	}
-	return line
+	return line.String()
 }
 
 // enableForPerson is manage_workflows enable of a workflow that is the person's to turn on:
 // it asks them, and says what happened.
 func (d *Daemon) enableForPerson(caller wire.UUID, folder, id string, refusal error) (string, error) {
 	ask := wire.RequestSecretUse{Name: id, Use: wire.SecretUseWorkflow, Place: changePlace(folder)}
-	words, err := d.askPersonChange(caller, ask, refusal)
+	words, err := d.askPersonChange(caller, &ask, refusal)
 	if err != nil || words != "" {
 		return words, err
 	}

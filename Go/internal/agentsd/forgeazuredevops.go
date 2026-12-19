@@ -216,7 +216,8 @@ func (a azureDevOpsForge) List(ctx context.Context, scope forgeScope, f forgeFil
 	sf := azuredevopsmcp.SearchFilter{State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
 	page, err := a.d.forgeAzureDevOps(s.root).Search(ctx, repos, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for j := range page.Items {
+		i := &page.Items[j]
 		p.items = append(p.items, azureDevOpsItemOf(i, s.folderOf[strings.ToLower(i.Repo)]))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
@@ -242,7 +243,7 @@ func (a azureDevOpsForge) Item(ctx context.Context, r forgeRef, cursor string) (
 		}
 		return wire.ForgeItemDetail{}, err
 	}
-	out := wire.ForgeItemDetail{Item: azureDevOpsItemOf(p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before),
+	out := wire.ForgeItemDetail{Item: azureDevOpsItemOf(&p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before),
 		Checks: []wire.ForgeCheck{}}
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
@@ -464,7 +465,7 @@ func (d *Daemon) forgeAzureDevOps(root string) forgeAzureDevOps {
 }
 
 // azureDevOpsItemOf is an Azure Repos pull request in the one model, from folder.
-func azureDevOpsItemOf(i azuredevopsmcp.Item, folder string) wire.ForgeItem {
+func azureDevOpsItemOf(i *azuredevopsmcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: azureDevOpsNode(i.Repo, i.Number), Title: i.Title, State: i.State, URL: optional(i.URL),
 		Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, nil), Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), Assignees: []string{},
 		UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt), Comments: int64(i.Comments), Draft: new(i.Draft), AutoMerge: new(i.AutoMerge),

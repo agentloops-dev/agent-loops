@@ -45,7 +45,8 @@ func (g *RealGitHub) Releases(ctx context.Context, repo string, limit int) ([]Re
 		return nil, err
 	}
 	out := make([]RepoRelease, len(list))
-	for i, r := range list {
+	for i := range list {
+		r := &list[i]
 		out[i] = RepoRelease{Tag: r.TagName, Name: r.Name, Body: r.Body, Draft: r.Draft, Prerelease: r.Prerelease,
 			CreatedAt: r.CreatedAt, PublishedAt: r.PublishedAt, Author: r.Author.Login, AuthorAvatar: r.Author.AvatarURL,
 			Assets: len(r.Assets), URL: r.HTMLURL}

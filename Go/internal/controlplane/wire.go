@@ -55,7 +55,7 @@ func int64Of(n *int) *int64 {
 
 // hostIDs is a record's map of host ids on the wire; nil when it holds none.
 // clientOnWire is a ClientRecord as clients/list answers it.
-func clientOnWire(c records.ClientRecord) wire.ClientRecord {
+func clientOnWire(c *records.ClientRecord) wire.ClientRecord {
 	return wire.ClientRecord{ID: wire.UUID(c.ID), Name: c.Name, Kind: wire.ClientKind(c.Kind), PublicKey: c.PublicKey,
 		Paired: dateOf(c.Paired.Time), LastSeen: stampDate(c.LastSeen), MayNotify: c.MayNotify,
 		Owner: c.Owner, Rev: int64(c.Rev), Forgotten: c.Forgotten, ForgottenAt: stampDate(c.ForgottenAt),

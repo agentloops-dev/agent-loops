@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -127,7 +128,7 @@ func orgSecretKey(id string) string { return orgRoutesPrefix + id + orgSecretSuf
 
 // sameBinding says two routes send their keys to the same place: the kind, the vendor and
 // the settings that the secrets' associated data binds (#3397).
-func sameBinding(a, b wire.OrgRoute) bool {
+func sameBinding(a, b *wire.OrgRoute) bool {
 	return a.Kind == b.Kind && deref(a.Vendor) == deref(b.Vendor) &&
 		controllink.OrgRouteBinding(a.Settings) == controllink.OrgRouteBinding(b.Settings)
 }
@@ -186,13 +187,14 @@ func (m *Methods) orgRoutesMine(ctx context.Context, user string) (any, error) {
 		return nil, err
 	}
 	out := wire.OrgRoutesMine{Routes: []wire.OrgRouteMine{}}
-	for _, r := range routes {
-		if !m.s.mayUseRoute(user, r.route) {
+	for i := range routes {
+		r := &routes[i]
+		if !m.s.mayUseRoute(user, &r.route) {
 			continue
 		}
 		mine := wire.OrgRouteMine{ID: r.route.ID, Name: r.route.Name, Kind: r.route.Kind,
 			Runtimes: r.route.Runtimes, DefaultFor: nonNil(r.route.DefaultFor)}
-		if m.s.routeWaitsFor(ctx, r.route, func(owner string) bool { return owner == user }) > 0 {
+		if m.s.routeWaitsFor(ctx, &r.route, func(owner string) bool { return owner == user }) > 0 {
 			mine.Waiting = optional(true)
 		}
 		out.Routes = append(out.Routes, mine)
@@ -209,10 +211,11 @@ func (m *Methods) orgRoutesList(ctx context.Context) (any, error) {
 	}
 	held := m.s.routesHeld()
 	out := wire.OrgRouteList{Routes: []wire.OrgRouteKept{}}
-	for _, r := range routes {
+	for i := range routes {
+		r := &routes[i]
 		route := r.route
-		count := int64(held[route.ID+"|"+fmt.Sprint(deref(route.Version))])
-		waiting := int64(m.s.routeWaitsFor(ctx, route, nil))
+		count := int64(held[route.ID+"|"+strconv.FormatInt(deref(route.Version), 10)])
+		waiting := int64(m.s.routeWaitsFor(ctx, &route, nil))
 		route.Machines, route.Waiting = &count, &waiting
 		out.Routes = append(out.Routes, wire.OrgRouteKept{Route: route, Rev: r.rev})
 	}
@@ -255,7 +258,7 @@ func (m *Methods) orgRoutesSealed(ctx context.Context, params json.RawMessage, f
 	if record.SealVersion != deref(kept.route.SealVersion) || !hasFields(mine, kept.route.SecretFields) {
 		return nil, fail(notSupported, "This app has no copy of the route's key yet. Wait for another admin's app to seal it for this one, or enter the key again.")
 	}
-	return routeItem(kept.route, mine, []wire.SealRecipient{}), nil
+	return routeItem(&kept.route, mine, []wire.SealRecipient{}), nil
 }
 
 // orgRoutesCheck is orgRoutes/check: a machine that holds the route checks it.
@@ -272,7 +275,7 @@ func (m *Methods) orgRoutesCheck(ctx context.Context, actor wire.AuditActor, met
 		return nil, fail(invalidParams, "There is no route %q.", request.ID)
 	}
 	m.s.auditRoute(actor, method, kept.route.ID, "")
-	return m.s.checkOnMachine(kept.route), nil
+	return m.s.checkOnMachine(&kept.route), nil
 }
 
 // auditRoute keeps an org route's change in the audit, with what changed and no value.
@@ -290,7 +293,7 @@ func (s *Service) auditRoute(actor wire.AuditActor, method, id, what string) {
 
 // checkOnMachine is orgRoutes/check (#3397): the control plane cannot open the route's
 // credential, so it asks a machine here that holds the route's version, and gives its words.
-func (s *Service) checkOnMachine(r wire.OrgRoute) wire.OrgRouteCheck {
+func (s *Service) checkOnMachine(r *wire.OrgRoute) wire.OrgRouteCheck {
 	if len(r.SecretFields) == 0 && r.Kind != wire.OrgRouteKindBaseURL {
 		return wire.OrgRouteCheck{Words: "The route has no key yet."}
 	}
@@ -300,7 +303,7 @@ func (s *Service) checkOnMachine(r wire.OrgRoute) wire.OrgRouteCheck {
 		if h == nil || !s.takesOrgRoutes(host) {
 			continue
 		}
-		if !slices.ContainsFunc(appliedOrgRoutes(*h), func(v wire.OrgRouteVersion) bool { return v.ID == r.ID && v.Version == version }) {
+		if !slices.ContainsFunc(appliedOrgRoutes(h), func(v wire.OrgRouteVersion) bool { return v.ID == r.ID && v.Version == version }) {
 			continue
 		}
 		reply := s.router.Ask(host, wire.CallMachineOrgRouteCheck.Name, wire.OrgRouteRequest{ID: r.ID}, orgCheckPatience)
@@ -327,7 +330,7 @@ func cmpOr(a, b string) string {
 // setOrgRoute adds or changes a route, and its sealed secrets with it (FR-001 to FR-004,
 // #3397). keyOnly is orgRoutes/replaceKey: only the secrets change. sealed is nil to keep
 // the secrets as they are, which a change to where the key goes cannot.
-func (s *Service) setOrgRoute(ctx context.Context, actor wire.AuditActor, method string, next wire.OrgRoute,
+func (s *Service) setOrgRoute(ctx context.Context, actor wire.AuditActor, method string, next wire.OrgRoute, //nolint:gocritic // hugeParam: it changes its own copy
 	sealed *wire.OrgRouteSealed, rev *string, keyOnly bool) (wire.OrgRouteKept, error) {
 	if rev == nil && next.ID == "" {
 		next.ID = routeIDFrom(next.Name)
@@ -338,7 +341,7 @@ func (s *Service) setOrgRoute(ctx context.Context, actor wire.AuditActor, method
 	s.orgRoutes.adding.Lock()
 	defer s.orgRoutes.adding.Unlock()
 	for try := 0; ; try++ {
-		out, again, err := s.trySetOrgRoute(ctx, actor, method, next, sealed, rev, keyOnly, try)
+		out, again, err := s.trySetOrgRoute(ctx, actor, method, &next, sealed, rev, keyOnly, try)
 		if again {
 			continue
 		}
@@ -359,21 +362,21 @@ type routeSecrets struct {
 
 // trySetOrgRoute is one try of setOrgRoute. It says again when another admin's write of
 // the secrets won and the set may try once more.
-func (s *Service) trySetOrgRoute(ctx context.Context, actor wire.AuditActor, method string, next wire.OrgRoute,
+func (s *Service) trySetOrgRoute(ctx context.Context, actor wire.AuditActor, method string, next *wire.OrgRoute,
 	sealed *wire.OrgRouteSealed, rev *string, keyOnly bool, try int) (wire.OrgRouteKept, bool, error) {
 	kept, err := s.keptRouteToSet(ctx, next.ID, rev)
 	if err != nil {
 		return wire.OrgRouteKept{}, false, err
 	}
-	route := next
+	route := *next
 	if keyOnly {
 		route = kept.route
 	}
-	secrets, err := s.routeSecretsToSet(ctx, kept, route, next.ID, sealed)
+	secrets, err := s.routeSecretsToSet(ctx, kept, &route, next.ID, sealed)
 	if err != nil {
 		return wire.OrgRouteKept{}, false, err
 	}
-	if err := s.boundOrgRoute(route, secrets.fields); err != nil {
+	if err := s.boundOrgRoute(&route, secrets.fields); err != nil {
 		return wire.OrgRouteKept{}, false, err
 	}
 	stampOrgRoute(&route, kept, actor, secrets)
@@ -399,7 +402,7 @@ func (s *Service) trySetOrgRoute(ctx context.Context, actor wire.AuditActor, met
 			return wire.OrgRouteKept{}, false, routeKeyFailure(err)
 		}
 	}
-	out, err := s.putOrgRoute(ctx, actor, method, route, kept, undo, sealed != nil)
+	out, err := s.putOrgRoute(ctx, actor, method, &route, kept, undo, sealed != nil)
 	return out, false, err
 }
 
@@ -428,7 +431,7 @@ func (s *Service) keptRouteToSet(ctx context.Context, id string, rev *string) (*
 
 // routeSecretsToSet is the route's secrets after the set: those kept, or those the client
 // sealed now. A change to where the key goes needs the key sealed again.
-func (s *Service) routeSecretsToSet(ctx context.Context, kept *keptRoute, route wire.OrgRoute, id string,
+func (s *Service) routeSecretsToSet(ctx context.Context, kept *keptRoute, route *wire.OrgRoute, id string,
 	sealed *wire.OrgRouteSealed) (routeSecrets, error) {
 	out := routeSecrets{fingerprint: map[string]string{}}
 	if kept != nil {
@@ -436,7 +439,7 @@ func (s *Service) routeSecretsToSet(ctx context.Context, kept *keptRoute, route 
 		maps.Copy(out.fingerprint, kept.route.Fingerprint)
 	}
 	if sealed == nil {
-		if kept != nil && len(out.fields) > 0 && !sameBinding(kept.route, route) {
+		if kept != nil && len(out.fields) > 0 && !sameBinding(&kept.route, route) {
 			return routeSecrets{}, fail(invalidParams, "A change to the kind, the API or the settings seals the key again: save it from an admin's app that has a copy, or enter the key again.")
 		}
 		return out, nil
@@ -477,9 +480,9 @@ func stampOrgRoute(route *wire.OrgRoute, kept *keptRoute, actor wire.AuditActor,
 
 // putOrgRoute writes the route's record, undoes the secrets' write when that loses, and
 // audits, logs and tells of the change.
-func (s *Service) putOrgRoute(ctx context.Context, actor wire.AuditActor, method string, route wire.OrgRoute,
+func (s *Service) putOrgRoute(ctx context.Context, actor wire.AuditActor, method string, route *wire.OrgRoute,
 	kept *keptRoute, undo func(), resealed bool) (wire.OrgRouteKept, error) {
-	data, err := records.Encode(route)
+	data, err := records.Encode(*route)
 	if err != nil {
 		return wire.OrgRouteKept{}, err
 	}
@@ -504,7 +507,7 @@ func (s *Service) putOrgRoute(ctx context.Context, actor wire.AuditActor, method
 	s.auditRoute(actor, method, route.ID, routeChanges(before, route, resealed))
 	s.log(fmt.Sprintf("org route %s is now version %d", route.ID, deref(route.Version)))
 	s.orgRoutesChanged(route.ID, actor.User)
-	return wire.OrgRouteKept{Route: route, Rev: tag}, nil
+	return wire.OrgRouteKept{Route: *route, Rev: tag}, nil
 }
 
 // sealedFields is the fields a client sealed: those of its first recipient, which
@@ -532,7 +535,7 @@ func hasFields(mine map[string]wire.SealedEnvelope, fields []string) bool {
 // checkSealedRoute bounds what a client sealed for a route (#3397): one version more than
 // kept, the same fields for every recipient, a fingerprint for each, each envelope bounded.
 // A recipient that is not one now (a machine removed since the client asked) is left out.
-func (s *Service) checkSealedRoute(r wire.OrgRoute, sealed wire.OrgRouteSealed, kept int64) (*orgSecretRecord, error) {
+func (s *Service) checkSealedRoute(r *wire.OrgRoute, sealed wire.OrgRouteSealed, kept int64) (*orgSecretRecord, error) {
 	if sealed.SealVersion != kept+1 {
 		return nil, fail(changedElsewhere, "Another admin changed this route's key. Load it again, then save.")
 	}
@@ -659,7 +662,7 @@ func (s *Service) removeOrgRoute(ctx context.Context, actor wire.AuditActor, met
 
 // routeChanges is what a save changed, in words for the audit: the fields, and "key
 // replaced" for a secret, never its value.
-func routeChanges(before *wire.OrgRoute, after wire.OrgRoute, sealed bool) string {
+func routeChanges(before *wire.OrgRoute, after *wire.OrgRoute, sealed bool) string {
 	if before == nil {
 		return "added " + after.Name
 	}
@@ -719,7 +722,7 @@ func nonNil(list []string) []string {
 // boundOrgRoute refuses a route out of bounds or a kind a runtime cannot use, in words for
 // the admin (FR-002, the spec's table). fields is the secret fields it has: their values
 // are sealed, so the client checks what is in them.
-func (s *Service) boundOrgRoute(r wire.OrgRoute, fields []string) error {
+func (s *Service) boundOrgRoute(r *wire.OrgRoute, fields []string) error {
 	name := strings.TrimSpace(r.Name)
 	if name == "" || utf8.RuneCountInString(name) > mostRouteName || name != r.Name {
 		return fail(invalidParams, "A route's name is 1 to %d characters, with no space at either end.", mostRouteName)
@@ -760,7 +763,7 @@ func (s *Service) boundOrgRoute(r wire.OrgRoute, fields []string) error {
 
 // boundRouteRuntimes refuses a route's runtimes when there are none, one is named twice,
 // one cannot use the route's kind or vendor, or a default is for a runtime not named.
-func boundRouteRuntimes(r wire.OrgRoute) error {
+func boundRouteRuntimes(r *wire.OrgRoute) error {
 	if len(r.Runtimes) == 0 {
 		return fail(invalidParams, "Say which runtimes the route is for.")
 	}
@@ -791,7 +794,7 @@ func boundRouteRuntimes(r wire.OrgRoute) error {
 
 // boundRouteKindSecrets refuses a route whose secrets and settings are not those its kind
 // needs.
-func boundRouteKindSecrets(r wire.OrgRoute, fields []string) error {
+func boundRouteKindSecrets(r *wire.OrgRoute, fields []string) error {
 	has := func(f string) bool { return slices.Contains(fields, f) }
 	settings := deref(r.Settings)
 	switch r.Kind {
@@ -844,7 +847,7 @@ func boundAzureRoute(settings wire.OrgRouteSettings, has func(string) bool) erro
 
 // checkRouteSettings bounds the settings that are not secret. None holds a line break:
 // each is one line of the binding the secrets are sealed with (#3397).
-func checkRouteSettings(r wire.OrgRoute) error {
+func checkRouteSettings(r *wire.OrgRoute) error {
 	if r.Settings == nil {
 		return nil
 	}
@@ -944,7 +947,7 @@ func (s *Service) readRouteSecrets(ctx context.Context, id string) (orgSecretRec
 
 // mayUseRoute says a person (or bot) may use a route: it names no group, or one of theirs
 // (spec D6). A removed or suspended person may use none (D13).
-func (s *Service) mayUseRoute(user string, r wire.OrgRoute) bool {
+func (s *Service) mayUseRoute(user string, r *wire.OrgRoute) bool {
 	return s.mayUseGroups(user, r.Groups)
 }
 
@@ -966,12 +969,12 @@ func (s *Service) mayUseGroups(user string, groups []string) bool {
 // takesOrgRoutes says a machine keeps org routes.
 func (s *Service) takesOrgRoutes(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && slices.Contains(hostCapabilities(*h), CapHostOrgRoutes)
+	return h != nil && slices.Contains(hostCapabilities(h), CapHostOrgRoutes)
 }
 
 // routeItem is a route as sealing/work and orgRoutes/sealed give it: what makes its
 // associated data, the caller's copy, and who has none.
-func routeItem(r wire.OrgRoute, mine map[string]wire.SealedEnvelope, missing []wire.SealRecipient) wire.SealingItem {
+func routeItem(r *wire.OrgRoute, mine map[string]wire.SealedEnvelope, missing []wire.SealRecipient) wire.SealingItem {
 	kind := r.Kind
 	return wire.SealingItem{Item: wire.SealingItemKindOrgRoute, ID: r.ID, Version: deref(r.SealVersion), Kind: &kind,
 		Vendor: r.Vendor, Settings: r.Settings, Mine: mine, Missing: missing}
@@ -979,7 +982,7 @@ func routeItem(r wire.OrgRoute, mine map[string]wire.SealedEnvelope, missing []w
 
 // routeWaitsFor counts the machines that may use a route and have no copy of its
 // secrets: those whose owner passes of, or all when of is nil.
-func (s *Service) routeWaitsFor(ctx context.Context, r wire.OrgRoute, of func(owner string) bool) int {
+func (s *Service) routeWaitsFor(ctx context.Context, r *wire.OrgRoute, of func(owner string) bool) int {
 	if len(r.SecretFields) == 0 {
 		return 0
 	}
@@ -1017,9 +1020,10 @@ func (s *Service) orgDelivery(ctx context.Context, host string) (wire.OrgRouteDe
 	fmt.Fprintf(digest, "%s|%s|%x\n", host, user, h.PublicKey)
 	var waits []string
 	recipient := controllink.MachineRecipient(host)
-	for _, kept := range routes {
+	for i := range routes {
+		kept := &routes[i]
 		r := kept.route
-		if !s.mayUseRoute(user, r) {
+		if !s.mayUseRoute(user, &r) {
 			continue
 		}
 		d := wire.DeliveredRoute{ID: r.ID, Name: r.Name, Kind: r.Kind, Vendor: r.Vendor, Runtimes: r.Runtimes, Settings: r.Settings,
@@ -1035,7 +1039,7 @@ func (s *Service) orgDelivery(ctx context.Context, host string) (wire.OrgRouteDe
 			if record.SealVersion == d.SealVersion && hasFields(mine, r.SecretFields) {
 				d.Sealed = maps.Clone(mine)
 			} else {
-				d.Waiting, waits = optional(true), append(waits, routeAsk(r, recipient))
+				d.Waiting, waits = optional(true), append(waits, routeAsk(&r, recipient))
 			}
 		}
 		fmt.Fprintf(digest, "%s|%d|%d|%t\n", r.ID, d.Version, d.SealVersion, d.Waiting != nil)
@@ -1192,7 +1196,7 @@ func (s *Service) orgRoutesApplied(ctx context.Context, host string, applied wir
 }
 
 // appliedOrgRoutes is what a machine said it keeps.
-func appliedOrgRoutes(h records.MachineRecord) []wire.OrgRouteVersion {
+func appliedOrgRoutes(h *records.MachineRecord) []wire.OrgRouteVersion {
 	var list []wire.OrgRouteVersion
 	// None, or a list that does not read, is no routes kept.
 	_ = json.Unmarshal(h.Extra[orgRoutesApplied], &list)
@@ -1202,9 +1206,11 @@ func appliedOrgRoutes(h records.MachineRecord) []wire.OrgRouteVersion {
 // routesHeld counts the machines that keep each route's version, by "<id>|<version>".
 func (s *Service) routesHeld() map[string]int {
 	out := map[string]int{}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		for _, r := range appliedOrgRoutes(h) {
-			out[r.ID+"|"+fmt.Sprint(r.Version)]++
+			out[r.ID+"|"+strconv.FormatInt(r.Version, 10)]++
 		}
 	}
 	return out
@@ -1232,7 +1238,9 @@ func (s *Service) orgRoutesLeft(host, user, name string, held []wire.OrgRouteVer
 	left := wire.OrgRoutesLeft{Host: wire.MachineRef(host), Name: name, User: user, Routes: names}
 	s.log(fmt.Sprintf("%s was removed with %d org routes on it", host, len(names)))
 	told := map[string]bool{}
-	for _, p := range s.records.People() {
+	people := s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() && !p.IsRemoved() || p.ID == user {
 			s.router.TellPerson(p.ID, wire.NotifyControlOrgRoutesLeft.Name, left)
 			told[p.ID] = true

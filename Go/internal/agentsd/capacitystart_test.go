@@ -71,7 +71,7 @@ func TestALocalHelperStartIsRefusedOnlyAtTheTotal(t *testing.T) {
 	lead := seeded(t, d, dir, nil)
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	var started []wire.UUID
+	started := make([]wire.UUID, 0, 2)
 	for i := range 2 {
 		text := m.mustTool(t, 3+i, "start_session", map[string]any{"prompt": "wait for me"})
 		if !strings.HasPrefix(text, "Started ") {

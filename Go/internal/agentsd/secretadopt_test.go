@@ -154,7 +154,9 @@ func checkAgentActionAsks(t *testing.T, d *Daemon, a wire.Agent, step, name, val
 		t.Fatalf("%s: agents-secret %s should ask (%v): status %d, %q", step, name, asks, status, words)
 	}
 	inServer := false
-	for _, e := range d.sessionEntries(folderPath(&a), a.ID) {
+	list := d.sessionEntries(folderPath(&a), a.ID)
+	for i := range list {
+		e := &list[i]
 		if b, _ := json.Marshal(e.server); strings.Contains(string(b), value) {
 			inServer = true
 		}

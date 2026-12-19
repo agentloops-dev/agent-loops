@@ -60,7 +60,7 @@ func TestSomeRuntimesFailingWarnsAndTheSetUpGoesOnAndARetryClearsIt(t *testing.T
 	o.Projects = []string{project}
 	started, broken := 0, true
 	d := partialHost(t, l, &started, &broken, "antigravity")
-	if err := Run(context.Background(), o, d); err != nil {
+	if err := Run(context.Background(), &o, &d); err != nil {
 		t.Fatalf("a partial install failed the set-up: %v", err)
 	}
 	rs := reports(t, l)
@@ -77,7 +77,7 @@ func TestSomeRuntimesFailingWarnsAndTheSetUpGoesOnAndARetryClearsIt(t *testing.T
 	}
 
 	broken = false
-	if err := RetryStep(context.Background(), o, d, l.Root, wire.MachineSetupStepIDRuntimes); err != nil {
+	if err := RetryStep(context.Background(), &o, &d, l.Root, wire.MachineSetupStepIDRuntimes); err != nil {
 		t.Fatal(err)
 	}
 	r = lastOf(reports(t, l), wire.MachineSetupStepIDRuntimes)
@@ -93,7 +93,7 @@ func TestNoRuntimeInstalledFailsTheSetUp(t *testing.T) {
 	o, l := options(t)
 	o.Runtimes = []string{"claude", "antigravity"}
 	started, broken := 0, true
-	err := Run(context.Background(), o, partialHost(t, l, &started, &broken, "claude", "antigravity"))
+	err := Run(context.Background(), &o, new(partialHost(t, l, &started, &broken, "claude", "antigravity")))
 	if err == nil || !strings.Contains(err.Error(), "claude: npm said 404; antigravity: npm said 404") {
 		t.Fatalf("err = %v", err)
 	}
@@ -109,7 +109,7 @@ func TestSignInLeavesOutARuntimeThatDidNotInstall(t *testing.T) {
 	d := partialHost(t, l, &started, &broken, "antigravity")
 	rep, err := NewReporter(l.Root)
 	must(t, err)
-	if err := SignIn(t.Context(), o, d, rep, func(string, ...any) {}); err != nil {
+	if err := SignIn(t.Context(), &o, &d, rep, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
 	r := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn)

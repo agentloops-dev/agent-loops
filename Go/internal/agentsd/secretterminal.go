@@ -219,7 +219,7 @@ func (d *Daemon) openTerminalRequest(home string, ask wire.RequestSecretUse) (wi
 		return "", err
 	}
 	log.Printf("secret use: a caller with no session (%s) asks to read %s", ask.Place, ask.Name)
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	d.raiseRequestEvent("request.opened", c, nil, nil)
 	d.reconsider() // its banner
 	return r.ID, nil

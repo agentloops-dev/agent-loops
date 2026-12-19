@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -125,7 +126,7 @@ func (g restartGap) details() map[string]string {
 		details["down_since"] = g.DownSince.Time().UTC().Format(time.RFC3339)
 	}
 	if f, ok := g.downFor(); ok {
-		details["down_for"] = fmt.Sprint(int(math.Round(f)))
+		details["down_for"] = strconv.Itoa(int(math.Round(f)))
 	}
 	return details
 }
@@ -233,7 +234,9 @@ func (d *Daemon) noteRestart() restartGap {
 	d.machineMu.Unlock()
 	kept := map[string]bool{}
 	var open []string
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if w := a.EventWait; w != nil {
 			kept[string(w.ID)] = true
 			if w.Ending == nil {

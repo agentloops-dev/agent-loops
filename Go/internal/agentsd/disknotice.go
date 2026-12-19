@@ -18,7 +18,7 @@ const diskNoticePrefix = "disk:"
 
 // postDiskNotice posts the notice for a volume that became critical, unless it is posted
 // already.
-func (d *Daemon) postDiskNotice(a wire.DiskAlarm) {
+func (d *Daemon) postDiskNotice(a *wire.DiskAlarm) {
 	id := diskNoticePrefix + a.Reading.Mount
 	d.attentionMu.Lock()
 	for _, n := range d.notices {

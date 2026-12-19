@@ -43,7 +43,7 @@ type fireRequest struct {
 }
 
 // refusalWords is WorkflowRefusal.message.
-func refusalWords(r wire.WorkflowRefusal) string {
+func refusalWords(r *wire.WorkflowRefusal) string {
 	switch {
 	case r.ChainTooDeep != nil:
 		return fmt.Sprintf("this chain is already %d deep", r.ChainTooDeep.Depth)
@@ -98,7 +98,7 @@ func refusalWords(r wire.WorkflowRefusal) string {
 }
 
 // refusalCode is WorkflowRefusal.code, the reason workflow.refused carries.
-func refusalCode(r wire.WorkflowRefusal) string {
+func refusalCode(r *wire.WorkflowRefusal) string {
 	for code, set := range map[string]bool{"chain_too_deep": r.ChainTooDeep != nil, "run_in_flight": r.RunInFlight != nil,
 		"queued": r.Queued != nil, "queue_full": r.QueueFull != nil, "archived": r.Archived != nil, "disabled": r.Disabled != nil,
 		"over_limit": r.OverLimit != nil, "unreadable": r.Unreadable != nil, "trigger_not_supported": r.TriggerNotSupported != nil,
@@ -114,7 +114,7 @@ func refusalCode(r wire.WorkflowRefusal) string {
 }
 
 func sameReason(a, b wire.WorkflowRefusal) bool {
-	if refusalCode(a) != refusalCode(b) {
+	if refusalCode(&a) != refusalCode(&b) {
 		return false
 	}
 	switch {
@@ -140,7 +140,7 @@ func (d *Daemon) fireWorkflows(e wire.Event) {
 	if d.workflowFiles == nil {
 		d.scanLocked()
 	}
-	folders := d.workflowEventFoldersLocked(e)
+	folders := d.workflowEventFoldersLocked(&e)
 	var triggering *wire.UUID
 	if a := e.Details["agent"]; a != "" {
 		id := wire.UUID(a)
@@ -155,44 +155,45 @@ func (d *Daemon) fireWorkflows(e wire.Event) {
 		for _, id := range ids {
 			f := d.workflowFiles[folder][id]
 			w := f.wf
-			if w.Problem != nil || isArchived(w) {
+			if w.Problem != nil || isArchived(&w) {
 				continue
 			}
-			if !d.runsHere(w) {
+			if !d.runsHere(&w) {
 				// A bot's workflow heard here (#2027): a server's event its triggers match goes
 				// to the control plane, which runs it on one of the bot's machines. Nothing of
 				// it runs here.
-				if fr, ok := d.heardForBotLocked(folder, id, f, e); ok {
+				if fr, ok := d.heardForBotLocked(folder, id, f, &e); ok {
 					sends = append(sends, fr)
 				}
 				continue
 			}
 			// An until: event ends the broadcasts it is about (#6955).
-			if end, ok := broadcastEndForEventLocked(folder, id, w, e); ok {
+			if end, ok := broadcastEndForEventLocked(folder, id, &w, &e); ok {
 				ends = append(ends, end)
 			}
-			if fr, ok := d.workflowFireForEventLocked(folder, id, w, e, triggering); ok {
+			if fr, ok := d.workflowFireForEventLocked(folder, id, &w, e, triggering); ok {
 				fires = append(fires, fr)
 			}
 		}
 	}
 	d.workflowMu.Unlock()
-	for _, end := range ends {
-		d.endBroadcastsForEvent(end)
+	for i := range ends {
+		end := &ends[i]
+		d.endBroadcastsForEvent(*end)
 	}
-	for _, f := range fires {
+	for _, f := range fires { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		f := f
-		d.goAfterTurn("workflow fire", func() { d.fire(f) })
+		d.goAfterTurn("workflow fire", func() { d.fire(&f) })
 	}
-	for _, f := range sends {
+	for _, f := range sends { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		f := f
-		d.goJob("workflow event sent", func() { d.sendOthers(f) })
+		d.goJob("workflow event sent", func() { d.sendOthers(&f) })
 	}
 }
 
 // workflowEventFoldersLocked is the folders whose workflows hear e: its own folder, else
 // every folder with workflows, in order.
-func (d *Daemon) workflowEventFoldersLocked(e wire.Event) []string {
+func (d *Daemon) workflowEventFoldersLocked(e *wire.Event) []string {
 	if e.Scope.Folder != nil {
 		return []string{store.FolderPath(e.Scope.Folder.Value)}
 	}
@@ -207,7 +208,7 @@ func (d *Daemon) workflowEventFoldersLocked(e wire.Event) []string {
 // workflowFireForEventLocked is the fire of the first trigger of w that e matches. ok is
 // false when none matches, when e is news of the workflow or of its own agents, or when
 // a burst holds the fire for later.
-func (d *Daemon) workflowFireForEventLocked(folder, id string, w wire.Workflow, e wire.Event, triggering *wire.UUID) (fireRequest, bool) {
+func (d *Daemon) workflowFireForEventLocked(folder, id string, w *wire.Workflow, e wire.Event, triggering *wire.UUID) (fireRequest, bool) {
 	if strings.HasPrefix(e.Name, "workflow.") && e.Details["workflow"] == id {
 		return fireRequest{}, false
 	}
@@ -215,7 +216,7 @@ func (d *Daemon) workflowFireForEventLocked(folder, id string, w wire.Workflow, 
 		return fireRequest{}, false
 	}
 	for _, t := range w.Triggers {
-		if !triggerMatches(t, e) {
+		if !triggerMatches(t, &e) {
 			continue
 		}
 		pos := e.Position
@@ -226,7 +227,7 @@ func (d *Daemon) workflowFireForEventLocked(folder, id string, w wire.Workflow, 
 		if hold := triggerDebounce(t); hold > 0 && d.holdBurst("workflow:"+folder+"\n"+id, hold, e, func(last wire.Event, n int) {
 			pos := last.Position
 			fr.causingEvent, fr.event, fr.burst = &pos, &last, burstWords(n, hold)
-			d.goAfterTurn("workflow fire", func() { d.fire(fr) })
+			d.goAfterTurn("workflow fire", func() { d.fire(&fr) })
 		}) {
 			return fireRequest{}, false
 		}
@@ -237,7 +238,7 @@ func (d *Daemon) workflowFireForEventLocked(folder, id string, w wire.Workflow, 
 
 // isOwnAgentLocked is isOwnAgent: the agent a run of this workflow started, or one that
 // agent started.
-func (d *Daemon) isOwnAgentLocked(agent wire.UUID, folder string, w wire.Workflow) bool {
+func (d *Daemon) isOwnAgentLocked(agent wire.UUID, folder string, w *wire.Workflow) bool {
 	for _, r := range d.recordsLocked().Runs {
 		if store.FolderPath(r.Folder) == folder && r.WorkflowID == w.WorkflowID && r.AgentID != nil && *r.AgentID == agent {
 			return true
@@ -269,16 +270,16 @@ func (d *Daemon) refusalLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRe
 	if st != nil {
 		queued = len(st.QueuedFires)
 	}
-	if x := d.refusalOfStateLocked(fr, f); x != nil {
+	if x := d.refusalOfStateLocked(&fr, f); x != nil {
 		return x
 	}
-	if x := d.refusalOfLimitsLocked(fr, w, st); x != nil {
+	if x := d.refusalOfLimitsLocked(&fr, w, st); x != nil {
 		return x
 	}
-	if x := refusalOfBusy(fr, w, st, running, queued); x != nil {
+	if x := refusalOfBusy(&fr, &w, st, running, queued); x != nil {
 		return x
 	}
-	return d.refusalOfTriggerLocked(fr, w)
+	return d.refusalOfTriggerLocked(&fr, w)
 }
 
 // workflowRefusalSet is a new refusal that set fills.
@@ -290,13 +291,13 @@ func workflowRefusalSet(set func(*wire.WorkflowRefusal)) *wire.WorkflowRefusal {
 
 // refusalOfStateLocked is the refusal for the workflow's approval, its archived or off
 // state, an unreadable file or a folder that is gone.
-func (d *Daemon) refusalOfStateLocked(fr fireRequest, f *workflowFile) *wire.WorkflowRefusal {
+func (d *Daemon) refusalOfStateLocked(fr *fireRequest, f *workflowFile) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	w := f.wf
 	if f.scope == "user" && slices.Contains(retiredReadyMade, fr.id) {
 		return r(func(x *wire.WorkflowRefusal) { x.Disabled = &struct{}{} })
 	}
-	exempt := isArchived(w) || (!fr.byHand && isOff(w))
+	exempt := isArchived(&w) || (!fr.byHand && isOff(&w))
 	if !exempt {
 		awaiting, denied := d.approvalOf(fr.folder, fr.id, f)
 		if awaiting != nil {
@@ -307,9 +308,9 @@ func (d *Daemon) refusalOfStateLocked(fr fireRequest, f *workflowFile) *wire.Wor
 		}
 	}
 	switch {
-	case isArchived(w):
+	case isArchived(&w):
 		return r(func(x *wire.WorkflowRefusal) { x.Archived = &struct{}{} })
-	case !fr.byHand && isOff(w):
+	case !fr.byHand && isOff(&w):
 		return r(func(x *wire.WorkflowRefusal) { x.Disabled = &struct{}{} })
 	case w.Problem != nil && w.Problem.Unreadable != nil:
 		v := w.Problem.Unreadable.Value
@@ -321,7 +322,7 @@ func (d *Daemon) refusalOfStateLocked(fr fireRequest, f *workflowFile) *wire.Wor
 }
 
 // refusalOfLimitsLocked is the refusal for a workflow over its limit, or outside its hours.
-func (d *Daemon) refusalOfLimitsLocked(fr fireRequest, w wire.Workflow, st *workflowState) *wire.WorkflowRefusal {
+func (d *Daemon) refusalOfLimitsLocked(fr *fireRequest, w wire.Workflow, st *workflowState) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	if l, ok := d.ceilingsLocked()[workflowKey(fr.folder, fr.id)]; ok {
 		n := d.workflowTotal()
@@ -329,9 +330,9 @@ func (d *Daemon) refusalOfLimitsLocked(fr fireRequest, w wire.Workflow, st *work
 	}
 	// Outside its hours (#4818), a fire is held for when they open; Run now always runs.
 	if !fr.byHand {
-		if win := d.windowLocked(w); !win.open(time.Now()) {
+		if win := d.windowLocked(&w); !win.open(time.Now()) {
 			var until *wire.Date
-			if at, ok := d.heldStartLocked(w, st, win, time.Now()); ok {
+			if at, ok := d.heldStartLocked(&w, st, win, time.Now()); ok {
 				u := wire.DateOf(at)
 				until = &u
 			}
@@ -343,7 +344,7 @@ func (d *Daemon) refusalOfLimitsLocked(fr fireRequest, w wire.Workflow, st *work
 
 // refusalOfBusy is the refusal for a workflow that cools down, has a run in flight, has
 // fires queued, or is too deep in a chain.
-func refusalOfBusy(fr fireRequest, w wire.Workflow, st *workflowState, running bool, queued int) *wire.WorkflowRefusal {
+func refusalOfBusy(fr *fireRequest, w *wire.Workflow, st *workflowState, running bool, queued int) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	if w.Cooldown != nil && !fr.byHand {
 		if fr.depth > workflowChainLimit {
@@ -384,7 +385,7 @@ func refusalOfBusy(fr fireRequest, w wire.Workflow, st *workflowState, running b
 
 // refusalOfTriggerLocked is the refusal for a trigger or mode the workflow cannot run, or
 // a triggering agent that is not there.
-func (d *Daemon) refusalOfTriggerLocked(fr fireRequest, w wire.Workflow) *wire.WorkflowRefusal {
+func (d *Daemon) refusalOfTriggerLocked(fr *fireRequest, w wire.Workflow) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	if w.Problem != nil {
 		name := triggerName(fr.trigger)
@@ -426,10 +427,10 @@ func (d *Daemon) runOnRuntimeLocked(folder, id, runtimeID string) bool {
 }
 
 // fire is DaemonCore.fire: weighed, then a run or a refusal recorded.
-func (d *Daemon) fire(fr fireRequest) {
+func (d *Daemon) fire(fr *fireRequest) {
 	d.workflowMu.Lock()
 	f := d.fileLocked(fr.folder, fr.id)
-	if f == nil || !d.runsHere(f.wf) {
+	if f == nil || !d.runsHere(&f.wf) {
 		d.workflowMu.Unlock()
 		return
 	}
@@ -456,7 +457,7 @@ func (d *Daemon) fire(fr fireRequest) {
 				Value: wire.WorkflowRefusal{DayLimitReached: &struct{}{}}, At: now()}}, nil)
 			return
 		}
-		if d.claimsRuns(w) && !fr.byHand && !fr.fromControl && !d.teamFire(fr, w) {
+		if d.claimsRuns(&w) && !fr.byHand && !fr.fromControl && !d.teamFire(*fr, w) {
 			return
 		}
 		d.workflowMu.Lock()
@@ -471,18 +472,18 @@ func (d *Daemon) fire(fr fireRequest) {
 		// the usual duplicate-run protection.
 		d.clearStoppedRunLocked(fr.folder, fr.id)
 	}
-	if refused := d.refusalLocked(fr, f); refused != nil {
+	if refused := d.refusalLocked(*fr, f); refused != nil {
 		d.holdRefusedFireLocked(fr, refused)
 		name := f.wf.Name
 		d.workflowMu.Unlock()
 		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{Value: *refused, At: now()}}, nil)
 		return
 	}
-	if isLabelled(f.wf) {
+	if isLabelled(&f.wf) {
 		// A labelled workflow starts no agent: it sends its words to the sessions (#6954).
 		w := f.wf
 		d.workflowMu.Unlock()
-		d.fireBroadcast(fr, w)
+		d.fireBroadcast(*fr, w)
 		return
 	}
 	run := workflowRun{ID: store.NewUUID(), WorkflowID: fr.id, Folder: store.FolderURL(fr.folder), Trigger: fr.trigger,
@@ -498,19 +499,19 @@ func (d *Daemon) fire(fr fireRequest) {
 	d.workflowMu.Unlock()
 	d.tellWorkflow(fr.folder, fr.id)
 
-	agent, refusedSetting := d.runAgent(w, run, fr)
+	agent, refusedSetting := d.runAgent(w, run, *fr)
 	if refusedSetting != nil {
 		d.releaseRun(run.ID)
 		d.recordOutcome(fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{Value: *refusedSetting, At: now()}}, nil)
 		return
 	}
-	d.attachRunAgent(fr, run, w, agent)
+	d.attachRunAgent(fr, &run, w, agent)
 }
 
 // holdRefusedFireLocked keeps a refused fire to run later: in the queue when the refusal
 // is Queued, else as the held fire when it cools down or is outside its hours. It saves
 // the records.
-func (d *Daemon) holdRefusedFireLocked(fr fireRequest, refused *wire.WorkflowRefusal) {
+func (d *Daemon) holdRefusedFireLocked(fr *fireRequest, refused *wire.WorkflowRefusal) {
 	st := d.stateLocked(fr.folder, fr.id, true)
 	hf := heldFire{Trigger: fr.trigger, TriggeringAgentID: fr.triggeringAgent, Depth: fr.depth, CausingEvent: fr.causingEvent, HeldAt: now()}
 	if fr.dueAt != nil {
@@ -531,7 +532,7 @@ func (d *Daemon) holdRefusedFireLocked(fr fireRequest, refused *wire.WorkflowRef
 
 // attachRunAgent closes the gap between starting an agent and identifying its run.
 // If the turn ended in that gap, the ending could not find this record.
-func (d *Daemon) attachRunAgent(fr fireRequest, run workflowRun, w wire.Workflow, agent wire.UUID) {
+func (d *Daemon) attachRunAgent(fr *fireRequest, run *workflowRun, w wire.Workflow, agent wire.UUID) {
 	d.workflowMu.Lock()
 	delete(d.workflowStarting, run.ID)
 	for i := range d.recordsLocked().Runs {
@@ -606,14 +607,14 @@ func (d *Daemon) ranBy(a *wire.Agent) *wire.UUID {
 func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wire.UUID, *wire.WorkflowRefusal) {
 	prompt := d.runPrompt(w, fr)
 	if w.Mode == wire.WorkflowModeTriggering {
-		return d.runAgentPromptTriggering(fr, prompt)
+		return d.runAgentPromptTriggering(&fr, prompt)
 	}
 	if w.Mode == wire.WorkflowModeStanding {
-		if id, ok := d.runAgentPromptStanding(fr, prompt); ok {
+		if id, ok := d.runAgentPromptStanding(&fr, prompt); ok {
 			return id, nil
 		}
 	}
-	r, refused := d.runAgentStartRequest(w, fr, prompt)
+	r, refused := d.runAgentStartRequest(&w, fr, prompt)
 	if refused != nil {
 		return "", refused
 	}
@@ -622,20 +623,20 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 		event = d.event(*fr.causingEvent)
 	}
 	if event != nil {
-		r.WorksOn = d.eventWorkRefs(*event)
+		r.WorksOn = d.eventWorkRefs(event)
 	}
 	id, err := d.startForWorkflow(r, startedBy{owner: wire.SessionLabelOwnerAgent}, &w.WorkflowID)
 	if err != nil {
 		_, msg := errMessage(err)
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: msg}}
 	}
-	d.runAgentNoteStarted(w, run, fr, id)
+	d.runAgentNoteStarted(&w, &run, fr, id)
 	return id, nil
 }
 
 // runAgentPromptTriggering prompts the agent that triggered the run, for a workflow in
 // triggering mode.
-func (d *Daemon) runAgentPromptTriggering(fr fireRequest, prompt string) (wire.UUID, *wire.WorkflowRefusal) {
+func (d *Daemon) runAgentPromptTriggering(fr *fireRequest, prompt string) (wire.UUID, *wire.WorkflowRefusal) {
 	if fr.triggeringAgent == nil {
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: "Nothing triggered it, so there was no agent to resume."}}
 	}
@@ -648,7 +649,7 @@ func (d *Daemon) runAgentPromptTriggering(fr fireRequest, prompt string) (wire.U
 
 // runAgentPromptStanding prompts the standing workflow's agent when it is still there. ok
 // is false when a new agent must start.
-func (d *Daemon) runAgentPromptStanding(fr fireRequest, prompt string) (wire.UUID, bool) {
+func (d *Daemon) runAgentPromptStanding(fr *fireRequest, prompt string) (wire.UUID, bool) {
 	d.workflowMu.Lock()
 	st := d.stateLocked(fr.folder, fr.id, true)
 	standing := st.StandingAgentID
@@ -665,7 +666,7 @@ func (d *Daemon) runAgentPromptStanding(fr fireRequest, prompt string) (wire.UUI
 
 // runAgentStartRequest is the request that starts the run's agent with the file's
 // settings, or the refusal of a setting this host cannot honour.
-func (d *Daemon) runAgentStartRequest(w wire.Workflow, fr fireRequest, prompt string) (wire.StartRequest, *wire.WorkflowRefusal) {
+func (d *Daemon) runAgentStartRequest(w *wire.Workflow, fr fireRequest, prompt string) (wire.StartRequest, *wire.WorkflowRefusal) {
 	settingRefused := func(setting, detail string) *wire.WorkflowRefusal {
 		return &wire.WorkflowRefusal{SettingRefused: &wire.WorkflowRefusalSettingRefused{Setting: setting, Detail: detail}}
 	}
@@ -723,7 +724,7 @@ func (d *Daemon) runAgentStartRequest(w wire.Workflow, fr fireRequest, prompt st
 
 // runAgentNoteStarted marks a new agent as the run's: its workflow, run, chain depth,
 // title and mute, its lineage, and the standing agent of a standing workflow.
-func (d *Daemon) runAgentNoteStarted(w wire.Workflow, run workflowRun, fr fireRequest, id wire.UUID) {
+func (d *Daemon) runAgentNoteStarted(w *wire.Workflow, run *workflowRun, fr fireRequest, id wire.UUID) {
 	depth := run.Depth + 1
 	wid, rid, name := w.WorkflowID, run.ID, w.Name
 	muted := w.Muted != nil && *w.Muted
@@ -799,22 +800,22 @@ func (d *Daemon) runPrompt(w wire.Workflow, fr fireRequest) string {
 		}
 		text += started + d.agentWords(*fr.triggeringAgent) + " " + what + "."
 		if e != nil {
-			text += " The event was " + e.Name + ": " + e.Sentence + eventDetails(*e)
+			text += " The event was " + e.Name + ": " + e.Sentence + eventDetails(e)
 		}
 		text += ")"
 		if e != nil {
-			text += eventHintLines(*e, fr.burst)
+			text += eventHintLines(e, fr.burst)
 		}
 	case e != nil && e.Details["subscription"] != "" && e.Details["server"] != "":
-		return serverEventPrompt(w, *e, e.Details["server"]) + eventHintLines(*e, fr.burst)
+		return serverEventPrompt(&w, e, e.Details["server"]) + eventHintLines(e, fr.burst)
 	case e != nil:
-		text += started + "of the event " + e.Name + ": " + e.Sentence + eventDetails(*e) + ")" + eventHintLines(*e, fr.burst)
+		text += started + "of the event " + e.Name + ": " + e.Sentence + eventDetails(e) + ")" + eventHintLines(e, fr.burst)
 	case fr.byAgent != nil:
 		text += started + "the agent " + d.agentWords(*fr.byAgent) + " (id " + string(*fr.byAgent) + ") ran it.)"
 	case fr.byHand:
 		text += started + "the person ran it by hand, with Run now.)"
 	case fr.trigger.Unrecognised != nil && fr.trigger.Unrecognised.Name == onceTrigger:
-		text += started + alarmPromptWords(fr, d.personZone(), time.Now())
+		text += started + alarmPromptWords(&fr, d.personZone(), time.Now())
 	case fr.trigger.Schedule != nil && fr.dueAt != nil:
 		text += started + "of its schedule: the " + fr.dueAt.Local().Format("15:04") + " run.)"
 	case fr.trigger.Schedule != nil:
@@ -828,7 +829,7 @@ func (d *Daemon) runPrompt(w wire.Workflow, fr fireRequest) string {
 
 // eventHintLines is the event's ref and subject, that it is a hint, and what a debounce
 // held (#4730), as a paragraph; "" when it has no ref.
-func eventHintLines(e wire.Event, burst string) string {
+func eventHintLines(e *wire.Event, burst string) string {
 	hint := hintWords(e)
 	if burst != "" {
 		hint = strings.TrimSpace(hint + " " + burst)
@@ -848,7 +849,7 @@ func (d *Daemon) agentWords(id wire.UUID) string {
 }
 
 // eventDetails is " Its details are k: v; …." in key order, or nothing.
-func eventDetails(e wire.Event) string {
+func eventDetails(e *wire.Event) string {
 	if len(e.Details) == 0 {
 		return ""
 	}
@@ -865,7 +866,7 @@ func eventDetails(e wire.Event) string {
 }
 
 // recordOutcome is record(): the outcome kept, said on the log and on its causing event.
-func (d *Daemon) recordOutcome(fr fireRequest, name string, o wire.WorkflowOutcome, agent *wire.UUID) {
+func (d *Daemon) recordOutcome(fr *fireRequest, name string, o wire.WorkflowOutcome, agent *wire.UUID) {
 	d.workflowMu.Lock()
 	st := d.stateLocked(fr.folder, fr.id, true)
 	if o.Refused != nil {
@@ -906,8 +907,8 @@ func (d *Daemon) recordOutcome(fr fireRequest, name string, o wire.WorkflowOutco
 	} else {
 		r := o.Refused.Value
 		if r.Disabled == nil && r.CoolingDown == nil && r.OutsideHours == nil && r.Queued == nil {
-			d.raise(wire.EventDraft{Name: "workflow.refused", At: now(), Scope: scope, Sentence: "Workflow " + name + " did not run: " + refusalWords(r) + ".",
-				Details: map[string]string{"workflow": fr.id, "reason": refusalCode(r)}, ChainDepth: fr.depth + 1})
+			d.raise(wire.EventDraft{Name: "workflow.refused", At: now(), Scope: scope, Sentence: "Workflow " + name + " did not run: " + refusalWords(&r) + ".",
+				Details: map[string]string{"workflow": fr.id, "reason": refusalCode(&r)}, ChainDepth: fr.depth + 1})
 		}
 		if fr.causingEvent != nil {
 			d.addConsequence(wire.Consequence{Refused: &wire.ConsequenceRefused{WorkflowID: fr.id, Folder: store.FolderURL(fr.folder), Reason: r}}, *fr.causingEvent)
@@ -1002,9 +1003,9 @@ func (d *Daemon) releaseQueued(folder, id string) {
 	switch {
 	case f == nil:
 		drop = &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: "the workflow's file is gone"}}
-	case isArchived(f.wf):
+	case isArchived(&f.wf):
 		drop = &wire.WorkflowRefusal{Archived: &struct{}{}}
-	case isOff(f.wf):
+	case isOff(&f.wf):
 		drop = &wire.WorkflowRefusal{Disabled: &struct{}{}}
 	}
 	if drop != nil {
@@ -1035,7 +1036,7 @@ func (d *Daemon) releaseQueued(folder, id string) {
 		cooled := f.wf.Cooldown == nil || st.LastFiredAt == nil ||
 			!st.LastFiredAt.Time().Add(time.Duration(*f.wf.Cooldown*float64(time.Second))).After(time.Now())
 		// Held by its cooldown, its hours or both (#4818): it starts when both allow it.
-		if cooled && d.windowLocked(f.wf).open(time.Now()) {
+		if cooled && d.windowLocked(&f.wf).open(time.Now()) {
 			next, st.HeldFire = st.HeldFire, nil
 		}
 	}
@@ -1048,7 +1049,7 @@ func (d *Daemon) releaseQueued(folder, id string) {
 			due := next.DueAt.Time()
 			fr.dueAt = &due
 		}
-		d.goAfterTurn("workflow queue", func() { d.fire(fr) })
+		d.goAfterTurn("workflow queue", func() { d.fire(&fr) })
 	}
 }
 
@@ -1062,7 +1063,7 @@ func (d *Daemon) runWorkflow(r wire.WorkflowRequest) (wire.WorkflowSummary, erro
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, noSuchWorkflow(r.WorkflowID)
 	}
-	if !d.runsHere(f.wf) {
+	if !d.runsHere(&f.wf) {
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, &Error{Code: wire.FailureNoSuchWorkflow, Message: f.wf.Name + " runs on another computer."}
 	}
@@ -1073,7 +1074,7 @@ func (d *Daemon) runWorkflow(r wire.WorkflowRequest) (wire.WorkflowSummary, erro
 	if err := d.pinRefusal(); err != nil {
 		return wire.WorkflowSummary{}, err
 	}
-	d.fire(fireRequest{folder: folder, id: r.WorkflowID, byHand: true, trigger: byHandTrigger()})
+	d.fire(&fireRequest{folder: folder, id: r.WorkflowID, byHand: true, trigger: byHandTrigger()})
 	return d.oneWorkflow(folder, r.WorkflowID)
 }
 
@@ -1184,22 +1185,22 @@ func (d *Daemon) scheduleDueOfFileLocked(due *workflowTickDue, folder, id string
 		due.held[workflowKey(folder, id)] = true
 	}
 	w := f.wf
-	if w.Problem != nil || isArchived(w) {
+	if w.Problem != nil || isArchived(&w) {
 		return
 	}
 	// Another's runs-on: workflow, a bot's perhaps: a person's machine sends its
 	// schedule to the control plane, which starts a machine of the bot's for it
 	// when none is online (#2011, FR-034). Nothing of it runs here.
-	if !d.runsHere(w) {
-		if bot || away || isOff(w) || len(w.RunsOn) == 0 {
+	if !d.runsHere(&w) {
+		if bot || away || isOff(&w) || len(w.RunsOn) == 0 {
 			return
 		}
-		if fr, ok := scheduleDueOf(folder, id, w, since, at, nil); ok {
+		if fr, ok := scheduleDueOf(folder, id, &w, since, at, nil); ok {
 			due.sends = append(due.sends, fr)
 		}
 		return
 	}
-	if fr, ok := scheduleDueOf(folder, id, w, since, at, d.windowLocked(w)); ok {
+	if fr, ok := scheduleDueOf(folder, id, &w, since, at, d.windowLocked(&w)); ok {
 		if away {
 			due.missed = append(due.missed, fr)
 		} else {
@@ -1211,12 +1212,12 @@ func (d *Daemon) scheduleDueOfFileLocked(due *workflowTickDue, folder, id string
 // scheduleDueOf is the fire of the first schedule of w that came due after since and by
 // at. The schedule fires only when its own window and hours: both allow it (#4818); a nil
 // window is always open.
-func scheduleDueOf(folder, id string, w wire.Workflow, since, at time.Time, win *hoursWindow) (fireRequest, bool) {
+func scheduleDueOf(folder, id string, w *wire.Workflow, since, at time.Time, win *hoursWindow) (fireRequest, bool) {
 	for _, t := range w.Triggers {
 		if t.Schedule == nil {
 			continue
 		}
-		due, ok := nextDue(t.Schedule.Value, since)
+		due, ok := nextDue(&t.Schedule.Value, since)
 		if !ok || due.After(at) {
 			continue
 		}
@@ -1232,9 +1233,9 @@ func scheduleDueOf(folder, id string, w wire.Workflow, since, at time.Time, win 
 // waits whose time came, the held fires and queues, the missed and due schedules, and
 // the schedules sent to the control plane.
 func (d *Daemon) workflowTickAct(due workflowTickDue, alarms []onceFire, at time.Time) {
-	for _, of := range alarms {
+	for _, of := range alarms { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		of := of
-		d.goJob("workflow alarm", func() { d.runAlarm(of) })
+		d.goJob("workflow alarm", func() { d.runAlarm(&of) })
 	}
 	// A wait's timer does not count the time the Mac slept: the clock, which reads the
 	// wall, ends the waits whose time came meanwhile (#4966).
@@ -1247,20 +1248,21 @@ func (d *Daemon) workflowTickAct(due workflowTickDue, alarms []onceFire, at time
 			d.releaseQueued(folder, id)
 		}
 	}
-	for _, fr := range due.missed {
+	for i := range due.missed {
+		fr := &due.missed[i]
 		d.workflowMu.Lock()
 		name := d.fileLocked(fr.folder, fr.id).wf.Name
 		d.workflowMu.Unlock()
 		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{MissedWhileClosed: &struct{}{}}, At: now()}}, nil)
 	}
-	for _, fr := range due.fires {
+	for _, fr := range due.fires { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		fr := fr
-		d.goJob("workflow schedule", func() { d.fire(fr) })
+		d.goJob("workflow schedule", func() { d.fire(&fr) })
 	}
-	for _, fr := range due.sends {
+	for _, fr := range due.sends { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		fr := fr
-		d.goJob("workflow schedule sent", func() { d.sendOthers(fr) })
+		d.goJob("workflow schedule sent", func() { d.sendOthers(&fr) })
 	}
 }
 

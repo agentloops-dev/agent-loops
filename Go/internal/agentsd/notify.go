@@ -133,7 +133,7 @@ func (d *Daemon) setYourNoticeLimits(burst int64, cooldown time.Duration) error 
 // changed without them: a copy pushed from another machine, or policy/setYours. A rule
 // that is not set takes its key away, so clients show the default the host uses. Never
 // call with yoursMu held.
-func (d *Daemon) mirrorYoursToDisplay(rules wire.PolicyRules) {
+func (d *Daemon) mirrorYoursToDisplay(rules *wire.PolicyRules) {
 	change := map[string]wire.JSONValue{
 		noticeBurstKey: nil, noticeCooldownKey: nil, agentsMayArchiveMyChatsKey: nil,
 	}
@@ -273,7 +273,7 @@ func (d *Daemon) notify(id wire.UUID, args map[string]json.RawMessage) (string, 
 		notice.Outcome = wire.NoticeOutcomeSent
 		reply = fmt.Sprintf("Sent. %d more can go now; the next comes back at %s.", left, noticeTime(next))
 	}
-	d.recordEntry(id, entryID, wire.TranscriptEntryKind{Notified: &wire.TranscriptEntryKindNotified{Value: notice}}, nil)
+	d.recordEntry(id, entryID, &wire.TranscriptEntryKind{Notified: &wire.TranscriptEntryKindNotified{Value: notice}}, nil)
 	// Something new for the person, as a reply is (#70): unread until they look.
 	if notice.Outcome != wire.NoticeOutcomeShownHere {
 		d.change(id, func(a *wire.Agent) {

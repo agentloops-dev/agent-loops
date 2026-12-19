@@ -34,8 +34,8 @@ type attemptSet struct {
 	byN  map[int]*Run
 }
 
-func newAttempts(base Run) *attemptSet {
-	return &attemptSet{base: base, byN: map[int]*Run{}}
+func newAttempts(base *Run) *attemptSet {
+	return &attemptSet{base: *base, byN: map[int]*Run{}}
 }
 
 // of is attempt n, made from the base run the first time it is asked for.
@@ -49,14 +49,14 @@ func (a *attemptSet) of(n int) *Run {
 }
 
 // addJob adds job to attempt n.
-func (a *attemptSet) addJob(n int, job Job) {
+func (a *attemptSet) addJob(n int, job *Job) {
 	r := a.of(n)
-	r.Jobs = append(r.Jobs, job)
+	r.Jobs = append(r.Jobs, *job)
 }
 
 // sorted is every attempt, the first first.
 func (a *attemptSet) sorted() []Run {
-	var out []Run
+	out := make([]Run, 0, len(a.byN))
 	for _, r := range a.byN {
 		out = append(out, *r)
 	}

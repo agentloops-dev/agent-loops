@@ -2,8 +2,8 @@ package forgejomcp
 
 import (
 	"context"
-	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // RepoRelease is a release as forge/releases reads it (#4426): its tag, name and notes, whether
@@ -38,12 +38,13 @@ func (f *RealForgejo) Releases(ctx context.Context, repo string, limit int) ([]R
 		Assets  []struct{} `json:"assets"`
 		HTMLURL string     `json:"html_url"`
 	}
-	q := url.Values{"limit": {fmt.Sprint(min(max(limit, 1), MostReleases))}}
+	q := url.Values{"limit": {strconv.Itoa(min(max(limit, 1), MostReleases))}}
 	if err := f.get(ctx, repoPath(repo)+"/releases?"+q.Encode(), true, &list); err != nil {
 		return nil, err
 	}
 	out := make([]RepoRelease, len(list))
-	for i, r := range list {
+	for i := range list {
+		r := &list[i]
 		published := r.PublishedAt
 		if r.Draft {
 			// Forgejo gives a draft the time it was saved.

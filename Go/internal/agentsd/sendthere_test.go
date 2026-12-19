@@ -20,7 +20,7 @@ import (
 
 // sendThereFolderStep does one step of machines/sendFolder on this machine's own methods,
 // and adds its name to steps.
-func sendThereFolderStep(d *Daemon, s wire.MachineFolderSend, steps *[]string) (json.RawMessage, error) {
+func sendThereFolderStep(d *Daemon, s *wire.MachineFolderSend, steps *[]string) (json.RawMessage, error) {
 	var out wire.MachineFolderSent
 	switch {
 	case s.State != nil:
@@ -37,7 +37,7 @@ func sendThereFolderStep(d *Daemon, s wire.MachineFolderSend, steps *[]string) (
 		}
 	case s.Receive != nil:
 		*steps = append(*steps, "receive")
-		f, err := d.receive(*s.Receive)
+		f, err := d.receive(s.Receive)
 		if err != nil {
 			return nil, &controllink.AskError{Code: wire.FailureFolderInTheWay, Message: err.Error()}
 		}
@@ -88,7 +88,7 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 			}
 			var s wire.MachineFolderSend
 			mustUnmarshal(t, b, &s)
-			return sendThereFolderStep(d, s, &steps)
+			return sendThereFolderStep(d, &s, &steps)
 		case "machines/startSession":
 			var s wire.MachineSessionStart
 			mustUnmarshal(t, b, &s)

@@ -3,7 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+
 	"log"
 	"regexp"
 	"slices"
@@ -151,21 +151,22 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 			}
 			list, err = d.forgeListAsked(ctx, true, wire.ForgeListRequest{State: new("open"), Limit: new(int64(forgeListMost))}, login)
 		} else {
-			list, err = d.forgeList(ctx, false, wire.ForgeListRequest{State: new("open"), Label: new(l.label), Limit: new(int64(forgeListMost))})
+			list, err = d.forgeList(ctx, false, &wire.ForgeListRequest{State: new("open"), Label: new(l.label), Limit: new(int64(forgeListMost))})
 		}
 		if err != nil {
 			continue
 		}
 		seen := map[string]bool{}
 		var changed []forgeRequestItem
-		for _, i := range list.Items {
+		for j := range list.Items {
+			i := &list.Items[j]
 			repo, number, ok := nodeOfRepo(i.Node)
 			if !ok || repo.forge != "github" || i.URL == nil || i.Folder == nil || i.State != "open" || i.Draft != nil && *i.Draft {
 				continue
 			}
 			seen[*i.URL] = true
 			if old, read := d.forgeRequestUnchanged(l, i); read {
-				changed = append(changed, forgeRequestItem{i, repo, number, old})
+				changed = append(changed, forgeRequestItem{*i, repo, number, old})
 			}
 		}
 		d.forgeRequestsRead(ctx, l, changed)
@@ -174,7 +175,9 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 		if len(list.Errors) > 0 || list.Cursor != nil {
 			continue
 		}
-		for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+		items := d.listRequests(wire.RequestsListStateOpen, "")
+		for i := range items {
+			r := &items[i]
 			if l.of(r.Forge) && !seen[r.Forge.URL] {
 				d.forgeRequestGone(ctx, r)
 			}
@@ -220,7 +223,7 @@ type forgeRequestItem struct {
 
 // forgeRequestUnchanged marks an item's open request seen when the item has not changed since,
 // and says whether to read it: it is new or changed, and not past the limit of open requests.
-func (d *Daemon) forgeRequestUnchanged(l forgeRequestLabel, i wire.ForgeItem) (*wire.Request, bool) {
+func (d *Daemon) forgeRequestUnchanged(l forgeRequestLabel, i *wire.ForgeItem) (*wire.Request, bool) {
 	old := d.openForgeRequest(*i.URL, l)
 	if old != nil && old.Forge.UpdatedAt != nil && *old.Forge.UpdatedAt == i.UpdatedAt {
 		d.requests.mu.Lock()
@@ -252,24 +255,26 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 	}
 	byRepo := map[string][]forgeRequestItem{}
 	var repos []string
-	for _, it := range items {
+	for i := range items {
+		it := &items[i]
 		if _, ok := byRepo[it.repo.path]; !ok {
 			repos = append(repos, it.repo.path)
 		}
-		byRepo[it.repo.path] = append(byRepo[it.repo.path], it)
+		byRepo[it.repo.path] = append(byRepo[it.repo.path], *it)
 	}
 	for _, repo := range repos {
 		for chunk := range slices.Chunk(byRepo[repo], githubmcp.BodiesMost) {
 			numbers := make([]int, len(chunk))
-			for n, it := range chunk {
-				numbers[n] = it.number
+			for n := range chunk {
+				numbers[n] = chunk[n].number
 			}
 			bodies, err := gh.Bodies(ctx, repo, numbers)
 			if err != nil {
 				log.Printf("requests: %s: %v", repo, err)
 				continue
 			}
-			for _, it := range chunk {
+			for i := range chunk {
+				it := &chunk[i]
 				if body, ok := bodies[it.number]; ok {
 					d.forgeRequestSeen(l, it, body)
 				}
@@ -280,7 +285,7 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 
 // forgeRequestSeen opens the request for a new item the sweep saw, or updates it for one that
 // changed since, from its body.
-func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body string) {
+func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it *forgeRequestItem, body string) {
 	at := now()
 	i, repo, number, old := it.item, it.repo, it.number, it.old
 	kind := lineage.KindIssue
@@ -321,7 +326,7 @@ func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body
 	d.saveRequestLocked(r)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	tellRequestChanged(d, c)
+	tellRequestChanged(d, &c)
 	if opened {
 		d.raiseRequestEvent("request.opened", c, nil, nil)
 	}
@@ -331,7 +336,7 @@ func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body
 // requested review: closed, it is answered when every line is ticked and else dropped; open,
 // the label came off, or the person reviewed the pull request (the review is the answer) or the
 // request was taken off, and it is answered.
-func (d *Daemon) forgeRequestGone(ctx context.Context, r wire.Request) {
+func (d *Daemon) forgeRequestGone(ctx context.Context, r *wire.Request) {
 	kind := map[string]string{"issue": lineage.KindIssue, "pr": lineage.KindPR}[r.Forge.Item]
 	repo := forgeRepo{r.Forge.Provider, r.Forge.Repo}
 	node := repo.issue(int(r.Forge.Number))
@@ -370,7 +375,7 @@ func reviewAnswer(reviewers []wire.ForgeReviewer, login string) (string, bool) {
 		if !strings.EqualFold(rv.Login, login) {
 			continue
 		}
-		switch rv.State {
+		switch rv.State { //nolint:exhaustive // the default takes the other values
 		case wire.ForgeReviewerStateApproved:
 			return "approve", true
 		case wire.ForgeReviewerStateChangesRequested:
@@ -386,7 +391,7 @@ func reviewAnswer(reviewers []wire.ForgeReviewer, login string) (string, bool) {
 
 // answerForgeRequest is requests/answer for a forge request: a checklist or an approval, sent
 // to GitHub as the person.
-func (d *Daemon) answerForgeRequest(ctx context.Context, rec wire.Request, a wire.RequestAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerForgeRequest(ctx context.Context, rec *wire.Request, a wire.RequestAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
 	f := rec.Forge
 	if f.Provider != "github" {
 		return wire.RequestUpdate{}, Invalid("Only a GitHub request is answered here; answer it on %s.", f.URL)
@@ -399,7 +404,7 @@ func (d *Daemon) answerForgeRequest(ctx context.Context, rec wire.Request, a wir
 	switch {
 	case a.Checklist != nil && f.Item == lineage.KindIssue:
 		var open *wire.RequestUpdate
-		answer, open, err = d.answerForgeChecklist(ctx, gh, rec, a)
+		answer, open, err = d.answerForgeChecklist(ctx, gh, *rec, a)
 		if err != nil {
 			return wire.RequestUpdate{}, err
 		}
@@ -450,7 +455,7 @@ func (d *Daemon) answerForgeChecklist(ctx context.Context, gh forgeGitHub, rec w
 			rec = copyRequest(r)
 		}
 		d.requests.mu.Unlock()
-		tellRequestChanged(d, rec)
+		tellRequestChanged(d, &rec)
 		return "", &wire.RequestUpdate{Request: rec}, nil
 	}
 	if err := gh.SetLabels(ctx, f.Repo, number, nil, []string{f.Label}); err != nil {
@@ -517,7 +522,9 @@ func (d *Daemon) addForgeRequestWaiter(item, number string, agent wire.UUID) {
 	if err != nil {
 		return
 	}
-	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
+	list := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range list {
+		r := &list[i]
 		if r.Forge != nil && r.Forge.Item == item && r.Forge.Number == n {
 			d.addRequestWaiter(r.ID, agent)
 		}
@@ -525,11 +532,11 @@ func (d *Daemon) addForgeRequestWaiter(item, number string, agent wire.UUID) {
 }
 
 // forgeRequestDetails are a forge request's event details: pr or issue, and url.
-func forgeRequestDetails(r wire.Request, details map[string]string) {
+func forgeRequestDetails(r *wire.Request, details map[string]string) {
 	if r.Forge == nil {
 		return
 	}
-	details[r.Forge.Item] = fmt.Sprint(r.Forge.Number)
+	details[r.Forge.Item] = strconv.FormatInt(r.Forge.Number, 10)
 	details["url"] = r.Forge.URL
 }
 

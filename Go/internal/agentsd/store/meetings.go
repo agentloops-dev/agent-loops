@@ -229,7 +229,7 @@ func (s *meetingFiles) read(id wire.UUID) (wire.Meeting, string, error) {
 	return m, dir, err
 }
 
-func writeMeeting(dir string, m wire.Meeting) error {
+func writeMeeting(dir string, m *wire.Meeting) error {
 	b, err := diskjson.Marshal(m)
 	if err != nil {
 		return err
@@ -241,7 +241,7 @@ func writeMeeting(dir string, m wire.Meeting) error {
 	return WriteAtomically(filepath.Join(dir, "meeting.json"), b, 0o600)
 }
 
-func (s *meetingFiles) Create(m wire.Meeting) (wire.Meeting, error) {
+func (s *meetingFiles) Create(m wire.Meeting) (wire.Meeting, error) { //nolint:gocritic // hugeParam: the Meetings interface, which internal/agentsd (#9334's lane) calls with values
 	if m.ID == "" || m.AgentID == "" {
 		return m, meetingRefused(MeetingInvalid, "a meeting needs an id and a session")
 	}
@@ -270,7 +270,7 @@ func (s *meetingFiles) Create(m wire.Meeting) (wire.Meeting, error) {
 		}
 	}
 	dir := s.folder(m.AgentID)
-	if err := writeMeeting(dir, m); err != nil {
+	if err := writeMeeting(dir, &m); err != nil {
 		return m, err
 	}
 	idx[m.ID] = meetingEntry{AgentID: m.AgentID, StartedAt: m.StartedAt}
@@ -346,14 +346,18 @@ func (s *meetingFiles) PendingActions() ([]wire.MeetingActionItem, error) {
 			failures = append(failures, fmt.Errorf("meeting %s: %w", id, err))
 			continue
 		}
-		for _, item := range items {
+		for i := range items {
+			item := &items[i]
 			switch item.State {
 			case wire.MeetingActionItemStateProposed:
 				if item.FileAfter != nil && item.FilingError == nil {
-					pending = append(pending, item)
+					pending = append(pending, *item)
 				}
 			case wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling:
-				pending = append(pending, item)
+				pending = append(pending, *item)
+			case wire.MeetingActionItemStateApproved, wire.MeetingActionItemStateDismissed, wire.MeetingActionItemStateFiled,
+				wire.MeetingActionItemStateClosed:
+				// Not waiting on the filing lifecycle.
 			}
 		}
 	}
@@ -425,7 +429,8 @@ func (s *meetingFiles) change(id wire.UUID, at time.Time, edit func(m *wire.Meet
 		return m, err
 	}
 	m.UpdatedAt = meetingDate(at)
-	return m, writeMeeting(dir, m)
+	err = writeMeeting(dir, &m)
+	return m, err
 }
 
 func (s *meetingFiles) SetState(id wire.UUID, state wire.MeetingState, at time.Time) (wire.Meeting, error) {
@@ -867,7 +872,7 @@ func readMeetingActions(dir string) ([]wire.MeetingActionItem, error) {
 	return a.Items, err
 }
 
-func (s *meetingFiles) SetActionItem(id wire.UUID, item wire.MeetingActionItem, base *wire.Date, by wire.MeetingAuthor, at time.Time) (wire.MeetingActionItem, error) {
+func (s *meetingFiles) SetActionItem(id wire.UUID, item wire.MeetingActionItem, base *wire.Date, by wire.MeetingAuthor, at time.Time) (wire.MeetingActionItem, error) { //nolint:gocritic // hugeParam: the Meetings interface, which internal/agentsd (#9334's lane) calls with values
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, dir, err := s.read(id)
@@ -884,14 +889,14 @@ func (s *meetingFiles) SetActionItem(id wire.UUID, item wire.MeetingActionItem, 
 		return item, meetingRefused(MeetingInvalid, "an action item needs an id")
 	}
 	if i < 0 {
-		item, err = newItem(item, len(a.Items), base, by)
+		err = newItem(&item, len(a.Items), base, by)
 	} else {
-		item, err = changedItem(a.Items[i], item, base, by)
+		err = changedItem(&a.Items[i], &item, base, by)
 	}
 	if err != nil {
 		return item, err
 	}
-	if err := s.checkItem(m, dir, item, by, i < 0); err != nil {
+	if err := s.checkItem(&m, dir, &item, by, i < 0); err != nil {
 		return item, err
 	}
 	item.UpdatedAt = meetingDate(at)
@@ -916,32 +921,32 @@ func (s *meetingFiles) SetActionItem(id wire.UUID, item wire.MeetingActionItem, 
 // MeetingFilingAuthor is used by the daemon's filing lifecycle to update system fields.
 const MeetingFilingAuthor wire.MeetingAuthor = "filing"
 
-// newItem is a new item as it is kept, given how many the meeting has.
-func newItem(item wire.MeetingActionItem, have int, base *wire.Date, by wire.MeetingAuthor) (wire.MeetingActionItem, error) {
+// newItem makes item a new item as it is kept, given how many the meeting has.
+func newItem(item *wire.MeetingActionItem, have int, base *wire.Date, by wire.MeetingAuthor) error {
 	if base != nil {
-		return item, meetingRefused(MeetingChanged, "action item %s is gone", item.ID)
+		return meetingRefused(MeetingChanged, "action item %s is gone", item.ID)
 	}
 	if have >= MeetingActionItems {
-		return item, meetingRefused(MeetingInvalid, "a meeting has at most %d action items", MeetingActionItems)
+		return meetingRefused(MeetingInvalid, "a meeting has at most %d action items", MeetingActionItems)
 	}
 	if item.State == "" {
 		item.State = wire.MeetingActionItemStateProposed
 	}
 	item.EditedByPerson = nil
 	if by == wire.MeetingAuthorPerson {
-		item.EditedByPerson = itemFields(wire.MeetingActionItem{}, item)
+		item.EditedByPerson = itemFields(&wire.MeetingActionItem{}, item)
 	}
-	return item, nil
+	return nil
 }
 
-// changedItem is the change of was to item, as it is kept: the agent changes no field a
+// changedItem makes item the change of was to item, as it is kept: the agent changes no field a
 // person edited and no quote, and each field a person changes is then theirs.
-func changedItem(was, item wire.MeetingActionItem, base *wire.Date, by wire.MeetingAuthor) (wire.MeetingActionItem, error) {
+func changedItem(was, item *wire.MeetingActionItem, base *wire.Date, by wire.MeetingAuthor) error {
 	if base != nil && *base != was.UpdatedAt {
-		return item, meetingRefused(MeetingChanged, "action item %s changed since", item.ID)
+		return meetingRefused(MeetingChanged, "action item %s changed since", item.ID)
 	}
 	if by == MeetingFilingAuthor {
-		return item, nil
+		return nil
 	}
 	item.FileAfter, item.FilingRepo, item.FilingError = was.FileAfter, was.FilingRepo, was.FilingError
 	changed := itemFields(was, item)
@@ -952,29 +957,29 @@ func changedItem(was, item wire.MeetingActionItem, base *wire.Date, by wire.Meet
 				item.EditedByPerson = append(item.EditedByPerson, f)
 			}
 		}
-		return item, nil
+		return nil
 	}
 	if i := slices.IndexFunc(changed, func(f wire.MeetingActionItemField) bool {
 		return slices.Contains(was.EditedByPerson, f) && !filesApproved(was, item, f)
 	}); i >= 0 {
-		return item, meetingRefused(MeetingPersonEdited, "a person edited the %s of action item %s: the agent does not change it", changed[i], item.ID)
+		return meetingRefused(MeetingPersonEdited, "a person edited the %s of action item %s: the agent does not change it", changed[i], item.ID)
 	}
 	if item.Quote != was.Quote || !slices.Equal(item.SegmentSeqs, was.SegmentSeqs) {
-		return item, meetingRefused(MeetingInvalid, "an action item's quote does not change")
+		return meetingRefused(MeetingInvalid, "an action item's quote does not change")
 	}
-	return item, nil
+	return nil
 }
 
 // filesApproved is the one change of a field a person edited that the agent makes: an item
 // the person approved becomes filed, with its issue, as the approval asked (#7583).
-func filesApproved(was, item wire.MeetingActionItem, f wire.MeetingActionItemField) bool {
+func filesApproved(was, item *wire.MeetingActionItem, f wire.MeetingActionItemField) bool {
 	return f == wire.MeetingActionItemFieldState && was.State == wire.MeetingActionItemStateApproved &&
 		item.State == wire.MeetingActionItemStateFiled && item.Issue != nil
 }
 
 // checkItem holds an item to its limits, and a new one to its quote: the agent's quote is word
 // for word in the segments it names, and so is a person's when they give one.
-func (s *meetingFiles) checkItem(m wire.Meeting, dir string, item wire.MeetingActionItem, by wire.MeetingAuthor, isNew bool) error {
+func (s *meetingFiles) checkItem(m *wire.Meeting, dir string, item *wire.MeetingActionItem, by wire.MeetingAuthor, isNew bool) error {
 	switch item.State {
 	case wire.MeetingActionItemStateProposed, wire.MeetingActionItemStateApproved, wire.MeetingActionItemStateDismissed, wire.MeetingActionItemStateFiled,
 		wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling, wire.MeetingActionItemStateClosed:
@@ -1060,7 +1065,7 @@ func seqList(seqs []int64) string {
 }
 
 // itemFields is the fields a person can change that differ between was and is.
-func itemFields(was, is wire.MeetingActionItem) []wire.MeetingActionItemField {
+func itemFields(was, is *wire.MeetingActionItem) []wire.MeetingActionItemField {
 	var out []wire.MeetingActionItemField
 	if was.Text != is.Text {
 		out = append(out, wire.MeetingActionItemFieldText)
@@ -1113,7 +1118,7 @@ func (s *meetingFiles) Sweep(now time.Time) (int, error) {
 		delete(s.indexes, id)
 		m.SegmentsRemoved = new(true)
 		m.UpdatedAt = meetingDate(now)
-		if err := writeMeeting(dir, m); err != nil {
+		if err := writeMeeting(dir, &m); err != nil {
 			return aged, err
 		}
 		aged++

@@ -28,7 +28,7 @@ func legacyLeadTarget(labels []string, refs []wire.SessionRefInput) (wire.LeadTa
 	}
 	for _, ref := range refs {
 		if ref.Key.ItemKind == "issue" {
-			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(ref).Ref}
+			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(&ref).Ref}
 			return t, leadtargets.Target{Kind: t.Kind, Ref: t.Ref}.Valid()
 		}
 	}
@@ -57,7 +57,7 @@ func (d *Daemon) legacyLeads(scope admissionScope) map[leadtargets.Target][]wire
 		if d.admissionScope(folder).key != scope.key {
 			continue
 		}
-		for _, a := range d.Store.AgentsIn(folder) {
+		for _, a := range d.Store.AgentsIn(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 			t, ok := legacyLeadOf(&a)
 			switch {
 			case !ok:
@@ -68,7 +68,7 @@ func (d *Daemon) legacyLeads(scope admissionScope) map[leadtargets.Target][]wire
 			}
 		}
 	}
-	for t, a := range archived {
+	for t, a := range archived { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if len(live[t]) == 0 {
 			live[t] = []wire.Agent{a}
 		}
@@ -92,7 +92,8 @@ func (d *Daemon) importLegacyLeads(scope admissionScope) bool {
 	slices.SortFunc(targets, func(a, b leadtargets.Target) int { return cmp.Compare(a.Ref, b.Ref) })
 	var entries []leadtargets.ImportEntry
 	for _, t := range targets {
-		for _, a := range byTarget[t] {
+		for i := range byTarget[t] {
+			a := &byTarget[t][i]
 			state, _ := d.localLeadState(a.ID)
 			entries = append(entries, leadtargets.ImportEntry{Target: t, Session: string(a.ID), State: state})
 		}
@@ -171,7 +172,7 @@ func (d *Daemon) scopeCutOver(scope admissionScope) bool {
 // target's one reservation, and the lead already there or queued is the answer. handled is false
 // for a start that is not a lead's, or one in a scope that has not cut over: it is made as
 // before.
-func (d *Daemon) fencedLeadStart(r wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
+func (d *Daemon) fencedLeadStart(r *wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
 	target, ok := legacyLeadTarget(r.Labels, r.WorksOn)
 	if !ok {
 		return "", false, nil
@@ -185,7 +186,7 @@ func (d *Daemon) fencedLeadStart(r wire.StartRequest, by startedBy) (id wire.UUI
 	if r.RequestID != nil {
 		request = *r.RequestID
 	}
-	out, err := d.startLeadThrough(folder, target, leadtargets.Target{Kind: target.Kind, Ref: target.Ref}, request, r, by, d.startFor)
+	out, err := d.startLeadThrough(folder, target, leadtargets.Target{Kind: target.Kind, Ref: target.Ref}, request, *r, by, d.startFor)
 	switch {
 	case err != nil:
 		return "", true, err
@@ -259,7 +260,7 @@ func (d *Daemon) workSetIssueLeadAutopilot(r wire.WorkSetIssueLeadAutopilotReque
 	if answer.Refusal != "" {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: refusalOf(answer.Err()).Message}
 	}
-	d.autopilotHear(wire.Event{Name: "forge.changed"})
+	d.autopilotHear(&wire.Event{Name: "forge.changed"})
 	return d.leadAnswerLocked(scope, t)
 }
 
@@ -269,7 +270,7 @@ func (d *Daemon) leadAnswerLocked(scope admissionScope, t leadtargets.Target) (w
 	if err != nil {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: "The project's leads cannot be read now: " + err.Error()}
 	}
-	return workLeadAnswerOf(answer), nil
+	return workLeadAnswerOf(&answer), nil
 }
 
 // autopilotTargets is the folder's scope's issue leads by ref, for Autopilot, once the scope has
@@ -308,9 +309,10 @@ func (d *Daemon) autopilotTargets(folder string, next []wire.ForgeNextRow) (map[
 		}
 	}
 	out := make(map[string]leadtargets.Lead, len(answer.Leads))
-	for _, l := range answer.Leads {
+	for i := range answer.Leads {
+		l := &answer.Leads[i]
 		if l.Target.Kind == leadtargets.KindIssue {
-			out[l.Target.Ref] = l
+			out[l.Target.Ref] = *l
 		}
 	}
 	return out, true, nil
@@ -318,8 +320,8 @@ func (d *Daemon) autopilotTargets(folder string, next []wire.ForgeNextRow) (map[
 
 func (d *Daemon) enrollAutopilotTargets(scope admissionScope, next []wire.ForgeNextRow) error {
 	targets := make([]leadtargets.Target, 0, len(next))
-	for _, r := range next {
-		t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: r.Item.Node.Ref}
+	for i := range next {
+		t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: next[i].Item.Node.Ref}
 		if t.Valid() {
 			targets = append(targets, t)
 		}
@@ -364,7 +366,7 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 		e.lead = &wire.ForgeLead{Session: e.prev, State: wire.AgentStateRunning}
 	}
 	e.capped = len(restarts[r.Item.Node.Ref]) >= autopilotMostRestarts
-	if e.led && a != nil && !e.conflict && !e.capped && e.over == "" && autopilotStalled(*a, at) {
+	if e.led && a != nil && !e.conflict && !e.capped && e.over == "" && autopilotStalled(a, at) {
 		if err := d.archiveBy(a.ID, wire.AgentArchivedReasonByAgent); err != nil {
 			log.Printf("autopilot: %s: lead %s not archived: %v", folder, a.ID, err)
 			return e
@@ -383,16 +385,16 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 // autopilotStartTarget starts the epic's lead through its target's one reservation, within the
 // folder's limits. started is false when another start (Work, a lane lead, another machine)
 // holds the target: id is that lead.
-func (d *Daemon) autopilotStartTarget(folder string, epic wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
+func (d *Daemon) autopilotStartTarget(folder string, epic *wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
 	target := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: epic.Node.Ref}
-	return autopilotLeadResult(d.startAutopilotIssueLead(folder, target, autopilotLeadRequest(folder, epic, before)))
+	return autopilotLeadResult(d.startAutopilotIssueLead(folder, target, autopilotLeadRequest(folder, *epic, before)))
 }
 
 func (d *Daemon) startAutopilotIssueLead(folder string, target wire.LeadTarget, r wire.StartRequest) (wire.WorkStartLead, error) {
 	t := leadtargets.Target{Kind: target.Kind, Ref: target.Ref}
 	return d.startLeadThrough(folder, target, t, store.NewUUID(), r,
 		startedBy{owner: wire.SessionLabelOwnerAgent}, func(r wire.StartRequest, by startedBy) (wire.UUID, error) {
-			return d.startWithinLimitsBy(folder, r, by)
+			return d.startWithinLimitsBy(folder, &r, by)
 		})
 }
 

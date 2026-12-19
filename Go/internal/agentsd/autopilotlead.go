@@ -8,7 +8,7 @@ import (
 
 // leadStartOf is Start lead's form (Web/src/model/epicPlan.ts, leadStart): the epic's first
 // line, the lead skill and the epic's address, the labels #<n> and lead, no worktree.
-func leadStartOf(i wire.ForgeItem) wire.ForgeStart {
+func leadStartOf(i *wire.ForgeItem) wire.ForgeStart {
 	labels := []string{"lead"}
 	first := i.Title
 	if _, n, ok := nodeOfRepo(i.Node); ok {

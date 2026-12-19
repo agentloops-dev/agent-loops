@@ -427,7 +427,7 @@ func (d *Daemon) askThereWaits() {
 		return
 	}
 	var wg sync.WaitGroup
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}
@@ -596,8 +596,8 @@ func (d *Daemon) tellStarter(session wire.UUID, how wire.WaitEndingHow) {
 // fromStarter is agents/fromStarter: the agent on another machine that started a session
 // here reads, messages, stops or archives it, or asks how it stands. Only that agent.
 func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) {
-	if pending := d.pendingOfStarter(r); pending != nil {
-		return d.pendingFromStarter(*pending, r)
+	if pending := d.pendingOfStarter(&r); pending != nil {
+		return d.pendingFromStarter(pending, r)
 	}
 	var reply wire.SessionCallReply
 	from := d.startedFromOf(r.Session)
@@ -661,7 +661,7 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 
 // pendingOfStarter is the start that waits for a place here, with no session yet, that the
 // call names, when its asker started it (#8327); else nil.
-func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
+func (d *Daemon) pendingOfStarter(r *wire.SessionCall) *pendingAdmissionStart {
 	if d.Store.Agent(r.Session) != nil {
 		return nil
 	}
@@ -675,7 +675,7 @@ func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
 // pendingFromStarter is agents/fromStarter on a start that waits for a place on this machine
 // (#8327): it has an id and no session yet. Its starter sees that it waits and why; stop or
 // archive cancels it, as stop_session does here.
-func (d *Daemon) pendingFromStarter(pending pendingAdmissionStart, r wire.SessionCall) (wire.SessionCallReply, error) {
+func (d *Daemon) pendingFromStarter(pending *pendingAdmissionStart, r wire.SessionCall) (wire.SessionCallReply, error) {
 	row := pending.compatibilityRow()
 	reply := wire.SessionCallReply{Title: row.Title}
 	name := quotedTitle(row.Title)

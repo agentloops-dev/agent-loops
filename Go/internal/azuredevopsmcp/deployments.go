@@ -83,7 +83,8 @@ func (f *RealAzureDevOps) DeployRecords(ctx context.Context, repo, environment s
 		if err := f.get(ctx, api(path, url.Values{"top": {strconv.Itoa(mostRecords)}}), true, &records); err != nil {
 			return nil, err
 		}
-		for _, r := range records.Value {
+		for k := range records.Value {
+			r := &records.Value[k]
 			if r.PlanType != "" && r.PlanType != "Build" || r.Owner.ID == 0 {
 				continue
 			}
@@ -124,8 +125,8 @@ func deployResult(result string) (wire.DeployState, bool) {
 
 // forgeDeploy is the record in the model, with no commit yet: its start is deploy.started, its
 // result the event of its end. The pipeline and stage that deployed are its target's labels.
-func (r DeployRecord) forgeDeploy(repo string) mcpevents.ForgeDeploy {
-	out := mcpevents.ForgeDeploy{System: "azuredevops", Repo: repo, ID: fmt.Sprint(r.ID), Environment: r.Environment,
+func (r *DeployRecord) forgeDeploy(repo string) mcpevents.ForgeDeploy {
+	out := mcpevents.ForgeDeploy{System: "azuredevops", Repo: repo, ID: strconv.Itoa(r.ID), Environment: r.Environment,
 		Tier: mcpevents.TierByName(r.Environment), URL: r.URL, Labels: map[string]string{}}
 	if r.Pipeline != "" {
 		out.Labels["pipeline"] = r.Pipeline
@@ -144,13 +145,14 @@ func (r DeployRecord) forgeDeploy(repo string) mcpevents.ForgeDeploy {
 
 // deployCandidates are deploy.*'s candidates: the records the filter wants, each one's build
 // read only once its event is taken, and skipped when the build is of another repository.
-func deployCandidates(ctx context.Context, f AzureDevOps, name string, a args) ([]candidate, error) {
+func deployCandidates(ctx context.Context, f AzureDevOps, name string, a *args) ([]candidate, error) {
 	records, err := f.DeployRecords(ctx, a.repo, a.deploy.Environment)
 	if err != nil {
 		return nil, err
 	}
 	deploys := make([]mcpevents.ForgeDeploy, len(records))
-	for i, r := range records {
+	for i := range records {
+		r := &records[i]
 		deploys[i] = r.forgeDeploy(a.repo)
 		deploys[i].Complete = func(d *mcpevents.ForgeDeploy) (bool, error) {
 			ours, sha, ref, err := f.DeployBuild(ctx, a.repo, r.Build)

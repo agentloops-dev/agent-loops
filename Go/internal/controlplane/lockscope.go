@@ -158,7 +158,7 @@ func (s *Service) lockChangedHere(person string) {
 // takesLock says a machine checks machine/lock.
 func (s *Service) takesLock(host string) bool {
 	h := s.records.Host(host)
-	return h != nil && slices.Contains(hostCapabilities(*h), wire.CapHostLock1)
+	return h != nil && slices.Contains(hostCapabilities(h), wire.CapHostLock1)
 }
 
 // sendLock sends a machine its person's whole lock, on its channel 0. always sends even

@@ -1,7 +1,8 @@
 package agentsd
 
 import (
-	"fmt"
+	"strconv"
+
 	"math"
 	"os"
 	"path/filepath"
@@ -74,7 +75,7 @@ func TestARestartIsSaidAndAWaitOpenOverItIsTold(t *testing.T) {
 	d.restartMu.Lock()
 	startedAt := d.lastRestart.At
 	d.restartMu.Unlock()
-	downFor := fmt.Sprint(int(math.Round(startedAt.Time().Sub(stopped.Time()).Seconds())))
+	downFor := strconv.Itoa(int(math.Round(startedAt.Time().Sub(stopped.Time()).Seconds())))
 	d.SayRestarted()
 	e := lastEvent(d, "system.restarted")
 	if e == nil || e.Details["reason"] != "stopped" || e.Details["down_for"] != downFor || e.Details["down_for_text"] != "3 min" ||

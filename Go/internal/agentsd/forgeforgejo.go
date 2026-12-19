@@ -213,9 +213,10 @@ func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter,
 		return forgePage{}, nil
 	}
 	sf := forgejomcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
-	page, err := g.d.forgeForgejo(s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
+	page, err := g.d.forgeForgejo(&s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for j := range page.Items {
+		i := &page.Items[j]
 		p.items = append(p.items, forgejoItemOf(i, s.folderOf[strings.ToLower(i.Repo)]))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
@@ -240,21 +241,19 @@ func (g forgejoForge) Item(ctx context.Context, r forgeRef, cursor string) (wire
 		}
 		return wire.ForgeItemDetail{}, err
 	}
-	out := wire.ForgeItemDetail{Item: forgejoItemOf(p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
+	out := wire.ForgeItemDetail{Item: forgejoItemOf(&p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
 	if !p.PR {
-		out.Start = forgejoStart(out.Item, r.Number)
+		out.Start = forgejoStart(&out.Item, r.Number)
 		out.LinkedPulls, out.Events = []wire.ForgeLinked{}, []wire.ForgeEvent{}
 		for _, l := range p.LinkedPulls {
 			out.LinkedPulls = append(out.LinkedPulls, wire.ForgeLinked{Node: forgejoNode(l.Repo, l.Number, true), Title: l.Title, State: l.State, URL: optional(l.URL)})
 		}
-		for _, e := range p.Events {
-			ev := wire.ForgeEvent{Kind: wire.ForgeEventKind(e.Kind), Actor: optional(e.Actor), At: forgeDate(e.At), Assignee: optional(e.Assignee)}
-			if e.Label != "" {
-				ev.Label = &wire.ForgeLabel{Name: e.Label, Color: optional(e.LabelColor)}
-			}
+		for i := range p.Events {
+			e := &p.Events[i]
+			ev := forgeEventOf(e.Kind, e.Actor, e.At, e.Assignee, e.Label, e.LabelColor)
 			if e.SourceNumber > 0 {
 				ev.Source = new(forgejoNode(e.SourceRepo, e.SourceNumber, e.SourcePR))
 			}
@@ -311,10 +310,11 @@ func (g forgejoForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, er
 		}
 		return forgePlanAnswer{}, err
 	}
-	out := forgePlanAnswer{epic: forgejoItemOf(p.Epic, folder)}
+	out := forgePlanAnswer{epic: forgejoItemOf(&p.Epic, folder)}
 	done := 0
-	for _, c := range p.Children {
-		item := forgejoItemOf(c.Item, g.d.forgejoFolder(ctx, c.Repo, named, folder))
+	for i := range p.Children {
+		c := &p.Children[i]
+		item := forgejoItemOf(&c.Item, g.d.forgejoFolder(ctx, c.Repo, named, folder))
 		item.Parent = new(out.epic.Node)
 		if item.State == "closed" {
 			done++
@@ -535,7 +535,7 @@ func (d *Daemon) forgejoOf(ctx context.Context, method, repo string) (forgeForge
 			continue
 		}
 		if at, named := d.forgejoRepoAt(ctx, f, c.URL); at == root && strings.EqualFold(named, repo) {
-			return d.forgeForgejo(c, root), named, f, nil
+			return d.forgeForgejo(&c, root), named, f, nil
 		}
 	}
 	return nil, "", "", Invalid("%s: no folder here is on %s on the connected Forgejo, %s", method, repo, root)
@@ -543,7 +543,7 @@ func (d *Daemon) forgejoOf(ctx context.Context, method, repo string) (forgeForge
 
 // forgeForgejo is the Forgejo at root as connection c, which the caller read with root: read
 // again, it may have gone in between, and the call would go with no token.
-func (d *Daemon) forgeForgejo(c connections.Connection, root string) forgeForgejo {
+func (d *Daemon) forgeForgejo(c *connections.Connection, root string) forgeForgejo {
 	if d.newForgeForgejo != nil {
 		return d.newForgeForgejo(root, c.Access)
 	}
@@ -552,7 +552,7 @@ func (d *Daemon) forgeForgejo(c connections.Connection, root string) forgeForgej
 }
 
 // forgejoItemOf is a Forgejo item in the one model, from folder.
-func forgejoItemOf(i forgejomcp.Item, folder string) wire.ForgeItem {
+func forgejoItemOf(i *forgejomcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: forgejoNode(i.Repo, i.Number, i.PR), Title: i.Title, State: i.State, URL: optional(i.URL),
 		Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, i.LabelColors), Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), Assignees: i.Assignees,
 		Milestone: optional(i.Milestone), UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt), Comments: int64(i.Comments)}
@@ -592,7 +592,7 @@ func (d *Daemon) forgejoFolder(ctx context.Context, repo, named, folder string) 
 }
 
 // forgejoStart is the new-agent form's prompt for a Forgejo issue.
-func forgejoStart(i wire.ForgeItem, n int) *wire.ForgeStart {
+func forgejoStart(i *wire.ForgeItem, n int) *wire.ForgeStart {
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("#%d: %s\n\nWork on this Forgejo issue: %s", n, i.Title, deref(i.URL)),
 		Labels: []string{"#" + strconv.Itoa(n)}, Worktree: optional(strconv.Itoa(n) + " " + i.Title)}
 }

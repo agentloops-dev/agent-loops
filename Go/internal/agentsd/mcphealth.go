@@ -71,7 +71,7 @@ type mcpDue struct {
 }
 
 // mcpLevels is a row's five levels from what its check found; Tested is known for ours.
-func mcpLevels(h *wire.MCPServerHealth, e mcpEntry, kept *mcpHealthResult) {
+func mcpLevels(h *wire.MCPServerHealth, e *mcpEntry, kept *mcpHealthResult) {
 	ours, made := mcpcatalog.Ours{}, false
 	if e.server.Stdio != nil {
 		ours, made = mcpcatalog.OursByCommand(e.server.Stdio.Command)
@@ -118,7 +118,8 @@ func (d *Daemon) mcpHealthSnapshot() wire.MCPHealthSnapshot {
 func (d *Daemon) mcpHealthCheck(folder *string) wire.MCPHealthSnapshot {
 	snap, _ := d.mcpHealthPass()
 	d.healthMu.Lock()
-	for _, s := range snap.Servers {
+	for i := range snap.Servers {
+		s := &snap.Servers[i]
 		if !s.Hosted && ((folder == nil && s.Folder == nil) || (folder != nil && s.Folder != nil && *s.Folder == *folder)) {
 			d.forced[healthID(s.Folder, s.Name)] = true
 		}
@@ -162,7 +163,7 @@ func (d *Daemon) reconcileMCPHealth() {
 					snap.Servers[i].Check = wire.MCPCheckStateChecking
 				}
 			}
-			d.goJob("mcp health check", func() { d.checkMCPServer(item) })
+			d.goJob("mcp health check", func() { d.checkMCPServer(&item) })
 		}
 		changed := d.told == nil || !reflect.DeepEqual(d.told.Servers, snap.Servers) || !reflect.DeepEqual(d.told.Problems, snap.Problems)
 		d.told = &snap
@@ -182,7 +183,7 @@ func (d *Daemon) reconcileMCPHealth() {
 }
 
 // checkMCPServer is one check: connect, initialize, tools/list, end.
-func (d *Daemon) checkMCPServer(item mcpDue) {
+func (d *Daemon) checkMCPServer(item *mcpDue) {
 	d.healthMu.Lock()
 	timeout := d.healthTimeout
 	d.healthMu.Unlock()
@@ -264,11 +265,13 @@ func (d *Daemon) mcpHealthPass() (wire.MCPHealthSnapshot, []mcpDue) {
 		}
 		gate := d.personalGate()
 		for _, e := range entries {
-			row(e, nil, home, gate.waits(e))
+			row(e, nil, home, gate.waits(&e))
 		}
 	}
 	var folders []string
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		if p.Folder.ArchivedAt == nil {
 			folders = append(folders, store.FolderPath(p.Folder.Folder))
 		}
@@ -321,7 +324,7 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 	h := wire.MCPServerHealth{Name: e.name, Folder: folder, Transport: e.kind, Hosted: e.hosted, Check: wire.MCPCheckStateUnchecked}
 	id := healthID(folder, e.name)
 	h.Budgets = d.budgets[id]
-	mcpLevels(&h, e, nil)
+	mcpLevels(&h, &e, nil)
 	filled, gone := filledServer(e.server, secrets)
 	switch {
 	case e.hosted:
@@ -332,7 +335,8 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 		if waiting || len(gone) > 0 {
 			return h, nil
 		}
-		return h, d.mcpHealthHostedLocked(&h, e, id, cwd, filled, at)
+		err := d.mcpHealthHostedLocked(&h, e, id, cwd, filled, at)
+		return h, err
 	case e.kind == wire.MCPTransportNameSse:
 		h.Check = wire.MCPCheckStateOldTransport
 	case waiting:
@@ -340,7 +344,8 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 	case len(gone) > 0:
 		h.Check = wire.MCPCheckStateMissingSecret
 	default:
-		return h, d.mcpHealthCheckedLocked(&h, e, id, cwd, filled, at)
+		err := d.mcpHealthCheckedLocked(&h, e, id, cwd, filled, at)
+		return h, err
 	}
 	return h, nil
 }
@@ -351,7 +356,7 @@ func (d *Daemon) mcpHealthHostedLocked(h *wire.MCPServerHealth, e mcpEntry, id, 
 	digest := serverDigest(filled)
 	kept, ok := d.results[id]
 	if ok && kept.digest == digest {
-		mcpLevels(h, e, &kept)
+		mcpLevels(h, &e, &kept)
 	} else {
 		ok = false
 	}
@@ -375,7 +380,7 @@ func (d *Daemon) mcpHealthCheckedLocked(h *wire.MCPServerHealth, e mcpEntry, id,
 			n := int64(len(kept.tools))
 			h.Tools = &n
 		}
-		mcpLevels(h, e, &kept)
+		mcpLevels(h, &e, &kept)
 	} else {
 		ok = false
 	}

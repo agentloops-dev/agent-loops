@@ -3,6 +3,7 @@ package whatsappmcp
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -203,7 +204,7 @@ func readMessages(inbox *Inbox, in readArgs) (*mcp.CallToolResult, error) {
 	out := wire.MessagingMessages{Conversation: person, Messages: []wire.MessagingMessage{}, Untrusted: true}
 	var text strings.Builder
 	for i := end - 1; i >= start; i-- {
-		m := msgs[i]
+		m := &msgs[i]
 		out.Messages = append(out.Messages, contractMessage(number, m))
 		text.WriteString(messageLine(m))
 	}
@@ -228,14 +229,14 @@ func readFilter(in readArgs) (string, string, error) {
 	}
 	thread := strings.TrimSpace(in.Thread)
 	if thread != "" && !messageRule.MatchString(thread) {
-		return "", "", fmt.Errorf("thread must be a message's id, wamid.…")
+		return "", "", errors.New("thread must be a message's id, wamid.…")
 	}
 	return person, thread, nil
 }
 
 // messageLine is one message as read_messages' text gives it: its time, who sent it, and
 // its text with the untrusted-content marks broken.
-func messageLine(m Stored) string {
+func messageLine(m *Stored) string {
 	who := m.Person
 	if m.Name != "" {
 		who = m.Name + " (" + m.Person + ")"
@@ -274,7 +275,7 @@ func addReplyTool(server *mcp.Server, m *Meta, inbox *Inbox) {
 			if a, err := inbox.Account(); err == nil {
 				number = a.PhoneNumberID
 			}
-			out := contractMessage(number, Stored{ID: id, Person: to, Out: true, At: time.Now().Truncate(time.Second), Text: text, ReplyTo: quote})
+			out := contractMessage(number, &Stored{ID: id, Person: to, Out: true, At: time.Now().Truncate(time.Second), Text: text, ReplyTo: quote})
 			summary := fmt.Sprintf("sent: %s\nconversation: %s", id, to)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: summary}}, StructuredContent: out}, nil
 		})
@@ -320,7 +321,7 @@ func (c conversation) wire() wire.MessagingConversation {
 
 // contractMessage is a stored message as the contract says it. WhatsApp has no threads, and no link
 // to one message.
-func contractMessage(number string, m Stored) wire.MessagingMessage {
+func contractMessage(number string, m *Stored) wire.MessagingMessage {
 	out := wire.MessagingMessage{ID: m.ID, Conversation: m.Person, Time: m.At.UTC().Format(time.RFC3339), Text: m.Text,
 		Sender: wire.ChannelSender{Channel: Provider, Identity: m.Person}}
 	if m.Out {

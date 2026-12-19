@@ -96,14 +96,14 @@ func (d *Daemon) registerCatalog() {
 		return json.Marshal(answer)
 	})
 	On(d, wire.CallCatalogPreview, func(ctx context.Context, c *Client, r wire.CatalogPreviewRequest) (wire.CatalogPreviewAnswer, error) {
-		return d.catalogPreview(ctx, r), nil
+		return d.catalogPreview(ctx, &r), nil
 	})
 	On(d, wire.CallCatalogDestinationState, func(ctx context.Context, c *Client, r wire.DestinationStateRequest) (wire.DestinationStateAnswer, error) {
 		st, ok := d.catalog().staging.Get(r.PreviewID)
 		if !ok {
 			return wire.DestinationStateAnswer{}, catalogRefusal(skillcatalog.PreviewExpired())
 		}
-		return wire.DestinationStateAnswer{DestinationState: d.destinationState(st.Preview, r.Destination)}, nil
+		return wire.DestinationStateAnswer{DestinationState: d.destinationState(&st.Preview, r.Destination)}, nil
 	})
 	On(d, wire.CallSkillsAdd, func(ctx context.Context, c *Client, r wire.SkillAddRequest) (wire.SkillAddAnswer, error) {
 		return d.skillsAdd(r)
@@ -160,7 +160,7 @@ func (d *Daemon) catalogSearch(ctx context.Context, r wire.CatalogSearchRequest)
 	}
 	var results []wire.CatalogResult
 	var err error
-	switch m.Format {
+	switch m.Format { //nolint:exhaustive // the default takes the other values
 	case wire.MarketplaceFormatGithubSkills:
 		owner, repo, ok := skillcatalog.GitHubSource(m.URL)
 		if !ok {
@@ -195,7 +195,7 @@ func catalogWhy(err error) wire.CatalogError {
 
 // previewCatalog is skills.sh, for its copy of a skill's files, only when the skill was
 // found there.
-func (d *Daemon) previewCatalog(result wire.CatalogResult, dest wire.SkillDestination) *skillcatalog.SkillsSh {
+func (d *Daemon) previewCatalog(result *wire.CatalogResult, dest wire.SkillDestination) *skillcatalog.SkillsSh {
 	if result.Marketplace == nil && !d.marketplaceAllowed(skillcatalog.SkillsShID, "") {
 		return nil
 	}
@@ -211,11 +211,11 @@ func (d *Daemon) previewCatalog(result wire.CatalogResult, dest wire.SkillDestin
 	return nil
 }
 
-func (d *Daemon) catalogPreview(ctx context.Context, r wire.CatalogPreviewRequest) wire.CatalogPreviewAnswer {
+func (d *Daemon) catalogPreview(ctx context.Context, r *wire.CatalogPreviewRequest) wire.CatalogPreviewAnswer {
 	staging := d.catalog().staging
 	id := store.NewUUID()
 	folder := staging.FolderFor(id)
-	p := skillcatalog.Previewer{Catalog: d.previewCatalog(r.Result, r.Destination), GitHub: d.catalogGitHub()}
+	p := skillcatalog.Previewer{Catalog: d.previewCatalog(&r.Result, r.Destination), GitHub: d.catalogGitHub()}
 	st, err := p.Stage(ctx, r.Result, folder, id, nowFunc())
 	if err != nil {
 		os.RemoveAll(folder)
@@ -223,18 +223,18 @@ func (d *Daemon) catalogPreview(ctx context.Context, r wire.CatalogPreviewReques
 		why := catalogWhy(err)
 		return wire.CatalogPreviewAnswer{Error: &why}
 	}
-	st.Preview.DestinationState = d.destinationState(st.Preview, r.Destination)
+	st.Preview.DestinationState = d.destinationState(&st.Preview, r.Destination)
 	staging.Put(st)
 	log.Printf("catalog: preview %s @ %.7s", r.Result.ID, st.Preview.Commit)
 	return wire.CatalogPreviewAnswer{Preview: &st.Preview}
 }
 
-func (d *Daemon) destinationState(p wire.SkillPreview, dest wire.SkillDestination) wire.DestinationState {
+func (d *Daemon) destinationState(p *wire.SkillPreview, dest wire.SkillDestination) wire.DestinationState {
 	place, err := d.skillPlace(dest)
 	if err != nil {
 		return wire.DestinationState{Unavailable: &wire.DestinationStateUnavailable{Value: catalogWhy(err)}}
 	}
-	return d.skillInstaller().State(p, place)
+	return d.skillInstaller().State(*p, place)
 }
 
 // MARK: skills/add

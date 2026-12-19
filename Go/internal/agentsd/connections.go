@@ -249,7 +249,7 @@ type forgettingStore struct {
 func (s forgettingStore) Put(c connections.Connection) error {
 	defer s.d.forgetViewers()
 	if c.Provider == connections.GitHub {
-		s.d.keptEpics.use(timelineConn(c))
+		s.d.keptEpics.use(timelineConn(&c))
 	}
 	return s.Store.Put(c)
 }
@@ -416,8 +416,9 @@ func (d *Daemon) connectionsList() (wire.ConnectionsList, error) {
 		return wire.ConnectionsList{}, err
 	}
 	out := wire.ConnectionsList{Connections: []wire.Connection{}, Providers: slices.Clone(hostProviders)}
-	for _, c := range all {
-		out.Connections = append(out.Connections, wireConnection(c))
+	for i := range all {
+		c := &all[i]
+		out.Connections = append(out.Connections, wireConnection(*c))
 	}
 	return out, nil
 }
@@ -514,15 +515,15 @@ func (d *Daemon) connectionSignIn(ctx context.Context, p wire.ConnectionProvider
 	log.Printf("connections: %s sign-in started", p)
 	d.goJob("connection sign-in", func() {
 		defer cancel()
-		d.finishConnection(run, f, flow, s, code)
+		d.finishConnection(run, f, flow, s, &code)
 	})
 	state, _ := f.snapshot()
 	return state, nil
 }
 
-func (d *Daemon) finishConnection(ctx context.Context, f *connectionFlow, flow *connections.DeviceFlow, s connections.Store, code connections.DeviceCode) {
+func (d *Daemon) finishConnection(ctx context.Context, f *connectionFlow, flow *connections.DeviceFlow, s connections.Store, code *connections.DeviceCode) {
 	p := f.state.Provider
-	t, err := flow.Wait(ctx, code)
+	t, err := flow.Wait(ctx, *code)
 	switch {
 	case errors.Is(err, connections.ErrExpired):
 		log.Printf("connections: %s sign-in expired", p)
@@ -680,7 +681,7 @@ func (d *Daemon) spendCode(ctx context.Context, f *connectionFlow, code string) 
 	log.Printf("connections: %s connected", p)
 	w := wireConnection(c)
 	if p == wire.ConnectionProviderAtlassian {
-		w.Newest = d.newestJiraIssue(ctx, c)
+		w.Newest = d.newestJiraIssue(ctx, &c)
 	}
 	f.end(wire.ConnectionSignInStatusConnected, &w, "")
 }
@@ -688,7 +689,7 @@ func (d *Daemon) spendCode(ctx context.Context, f *connectionFlow, code string) 
 // connectionSignInToken checks a personal access token with the GitLab at r.URL and keeps it.
 // The token is in no log and no answer; a failure says what failed, in words.
 func (d *Daemon) connectionSignInToken(ctx context.Context, r wire.ConnectionTokenRequest) (wire.ConnectionTokenAnswer, error) {
-	switch r.Provider {
+	switch r.Provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderAtlassian:
 		return d.connectionSignInJiraToken(ctx, r)
 	case wire.ConnectionProviderForgejo:
@@ -951,7 +952,7 @@ func (d *Daemon) connectionSignInJiraToken(ctx context.Context, r wire.Connectio
 	}
 	log.Printf("connections: %s connected with a token", r.Provider)
 	w := wireConnection(c)
-	w.Newest = d.newestJiraIssue(ctx, c)
+	w.Newest = d.newestJiraIssue(ctx, &c)
 	return wire.ConnectionTokenAnswer{Connection: &w}, nil
 }
 
@@ -966,10 +967,10 @@ func (d *Daemon) jira(c connections.Connection) *jiramcp.RealJira {
 
 // newestJiraIssue is the one real read that proves an Atlassian connection: the site's newest
 // issue, or nil when it has none or the read failed (the connection is kept either way).
-func (d *Daemon) newestJiraIssue(ctx context.Context, c connections.Connection) *wire.ConnectorProof {
+func (d *Daemon) newestJiraIssue(ctx context.Context, c *connections.Connection) *wire.ConnectorProof {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	i, err := d.jira(c).NewestIssue(ctx)
+	i, err := d.jira(*c).NewestIssue(ctx)
 	if err != nil {
 		log.Printf("connections: %s newest issue not read", c.Provider)
 		return nil

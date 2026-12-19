@@ -392,7 +392,7 @@ type forgeFilter struct {
 }
 
 // since and before are the bounds in RFC 3339, "" for none.
-func (f forgeFilter) since() string  { return rfc3339(f.UpdatedSince) }
+func (f *forgeFilter) since() string  { return rfc3339(f.UpdatedSince) }
 func (f forgeFilter) before() string { return rfc3339(f.UpdatedBefore) }
 
 func rfc3339(t time.Time) string {
@@ -404,7 +404,7 @@ func rfc3339(t time.Time) string {
 
 // sinceMinutes is UpdatedSince as minutes before now, rounded up and one more, for a tracker
 // whose dates are in the person's time zone (Jira); 0 for none.
-func (f forgeFilter) sinceMinutes() int {
+func (f *forgeFilter) sinceMinutes() int {
 	if f.UpdatedSince.IsZero() {
 		return 0
 	}

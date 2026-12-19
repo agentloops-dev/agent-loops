@@ -75,7 +75,7 @@ func (d *deliveries) last(host string) (wire.MachineUserSettings, bool) {
 
 // secretsOf is what a machine opens of its delivery's secrets with its own key; a copy
 // that does not open is left out.
-func secretsOf(box *fakeHost, u wire.MachineUserSettings) map[string]string {
+func secretsOf(box *fakeHost, u *wire.MachineUserSettings) map[string]string {
 	out := map[string]string{}
 	for _, s := range u.Secrets {
 		ad := controllink.UserSecretAD(u.User, controllink.MachineRecipient(box.member.Host), string(s.Name), s.Version)
@@ -142,7 +142,7 @@ func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
 	waitNote(t, sam.window, wire.NotifyControlUserSettingsChanged.Name)
 	p.waitFor(func() bool {
 		u, _ := told.last(samBox.member.Host)
-		return secretsOf(samBox, u)["GITHUB_TOKEN"] == "ghp_sams-own-token" && u.Settings.McpServers != nil
+		return secretsOf(samBox, &u)["GITHUB_TOKEN"] == "ghp_sams-own-token" && u.Settings.McpServers != nil
 	}, "Sam's machine has the server and the token")
 
 	// Nobody else's machine gets them, nor one that does not take them.
@@ -173,7 +173,7 @@ func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
 	}
 	p.waitFor(func() bool {
 		u, _ := told.last(next.member.Host)
-		return secretsOf(next, u)["GITHUB_TOKEN"] == "ghp_sams-own-token"
+		return secretsOf(next, &u)["GITHUB_TOKEN"] == "ghp_sams-own-token"
 	}, "Sam's new machine has the token")
 
 	// The names, and the machines each went to; never a value.
@@ -223,7 +223,7 @@ func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
 	setSecret(t, sam, "GITHUB_TOKEN", "ghp_rotated", 1)
 	p.waitFor(func() bool {
 		u, _ := told.last(samBox.member.Host)
-		return secretsOf(samBox, u)["GITHUB_TOKEN"] == "ghp_rotated"
+		return secretsOf(samBox, &u)["GITHUB_TOKEN"] == "ghp_rotated"
 	}, "the new token")
 	if count() != before {
 		t.Fatal("a removed machine was sent the new token")

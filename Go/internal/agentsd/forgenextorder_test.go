@@ -204,7 +204,7 @@ func TestForgeNextBlockedView(t *testing.T) {
 	defaultView, err := d.forgeNextWithRanks(t.Context(), wire.ForgeNextRequest{Folder: folder}, ranks)
 	must(t, err)
 	rank, ok := ranks[repo.issue(12)]
-	if !ok || rank != standingRank(wire.ForgeItem{Priority: new("high")}) || !autopilotAllows(wire.AutopilotModeHigh, rank) {
+	if !ok || rank != standingRank(&wire.ForgeItem{Priority: new("high")}) || !autopilotAllows(wire.AutopilotModeHigh, rank) {
 		t.Fatalf("ready blocker eligibility: rank = %d, present = %v", rank, ok)
 	}
 	var readyProjection []wire.LineageNode
@@ -213,7 +213,7 @@ func TestForgeNextBlockedView(t *testing.T) {
 			readyProjection = append(readyProjection, row.Item.Node)
 		}
 	}
-	var defaultRows []wire.LineageNode
+	defaultRows := make([]wire.LineageNode, 0, len(defaultView.Rows))
 	for _, row := range defaultView.Rows {
 		defaultRows = append(defaultRows, row.Item.Node)
 	}

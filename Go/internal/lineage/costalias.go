@@ -26,7 +26,7 @@ func AliasRefText(ref string) string {
 
 // AliasCostNode is c with every ref by its repo's name now: its repo, the issues it fixes, what
 // it is part of, its parent, its sessions and the PR it reverts. canon names its node.
-func AliasCostNode(c wire.LineageCostNode, canon func(wire.LineageNode) wire.LineageNode) wire.LineageCostNode {
+func AliasCostNode(c wire.LineageCostNode, canon func(wire.LineageNode) wire.LineageNode) wire.LineageCostNode { //nolint:gocritic // hugeParam: exported, and agentsd passes the node as a value
 	c.Node = canon(c.Node)
 	text := func(p *string) *string {
 		if p == nil {
@@ -54,7 +54,7 @@ func AliasCostNode(c wire.LineageCostNode, canon func(wire.LineageNode) wire.Lin
 // checks added, the earliest start and the latest change, its issues, releases and sessions
 // once, and every other field from the one changed last, or from the other when that one has
 // none.
-func MergeCostNodes(a, b wire.LineageCostNode) wire.LineageCostNode {
+func MergeCostNodes(a, b wire.LineageCostNode) wire.LineageCostNode { //nolint:gocritic // hugeParam: exported, and agentsd passes the nodes as a value
 	newer, older := a, b
 	if b.LastAt > a.LastAt {
 		newer, older = b, a

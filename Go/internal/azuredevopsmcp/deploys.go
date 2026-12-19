@@ -103,7 +103,7 @@ type WaitingDeploy struct {
 }
 
 // key tells one wait from the next of the same build: the approvals it waits on.
-func (w WaitingDeploy) key() string {
+func (w *WaitingDeploy) key() string {
 	ids := make([]string, len(w.Environments))
 	for i, e := range w.Environments {
 		ids[i] = e.ID
@@ -112,7 +112,7 @@ func (w WaitingDeploy) key() string {
 }
 
 // data is deploy.waiting's payload, as the github server's; a build has no attempt.
-func (w WaitingDeploy) data() map[string]any {
+func (w *WaitingDeploy) data() map[string]any {
 	envs := make([]any, len(w.Environments))
 	for i, e := range w.Environments {
 		envs[i] = map[string]any{"id": e.ID, "name": e.Name, "url": e.URL}
@@ -151,7 +151,7 @@ const updatePermission = 2
 
 // canUpdate says whether the token's owner may answer it: the flags as a number, or as
 // their names ("view, update").
-func (a approvalJSON) canUpdate() bool {
+func (a *approvalJSON) canUpdate() bool {
 	var n int
 	if json.Unmarshal(a.Permissions, &n) == nil {
 		return n&updatePermission != 0
@@ -196,7 +196,7 @@ func (f *RealAzureDevOps) WaitingDeploys(ctx context.Context, repo, pipeline, br
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, waitingDeployOf(b, byBuild[id], records))
+		out = append(out, waitingDeployOf(&b, byBuild[id], records))
 	}
 	return out, nil
 }
@@ -221,7 +221,7 @@ func approvalsByBuild(approvals []approvalJSON) (map[int][]approvalJSON, []int) 
 
 // matches says whether a build is of the repository repoID, of pipeline (its name) when it
 // is set, and of branch (a branch or a tag) when it is set.
-func (b buildJSON) matches(repoID, pipeline, branch string) bool {
+func (b *buildJSON) matches(repoID, pipeline, branch string) bool {
 	if b.Repository.ID != repoID {
 		return false
 	}
@@ -232,7 +232,7 @@ func (b buildJSON) matches(repoID, pipeline, branch string) bool {
 }
 
 // waitingDeployOf is the wait of build b on its pending approvals, oldest first.
-func waitingDeployOf(b buildJSON, approvals []approvalJSON, records []timelineRecord) WaitingDeploy {
+func waitingDeployOf(b *buildJSON, approvals []approvalJSON, records []timelineRecord) WaitingDeploy {
 	sort.SliceStable(approvals, func(i, j int) bool {
 		return mcpevents.Normalized(approvals[i].CreatedOn) < mcpevents.Normalized(approvals[j].CreatedOn)
 	})
@@ -243,13 +243,13 @@ func waitingDeployOf(b buildJSON, approvals []approvalJSON, records []timelineRe
 		if at := mcpevents.Normalized(a.CreatedOn); at > w.Since {
 			w.Since = at
 		}
-		w.addReviewers(a)
+		w.addReviewers(&a)
 	}
 	return w
 }
 
 // addReviewers adds the approvers of a's steps that have not answered yet, each once.
-func (w *WaitingDeploy) addReviewers(a approvalJSON) {
+func (w *WaitingDeploy) addReviewers(a *approvalJSON) {
 	for _, s := range a.Steps {
 		if who := s.AssignedApprover.name(); who != "" && s.Status != "approved" && s.Status != "rejected" && !contains(w.Reviewers, who) {
 			w.Reviewers = append(w.Reviewers, who)
