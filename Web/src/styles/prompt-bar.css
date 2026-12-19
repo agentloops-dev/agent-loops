@@ -53,6 +53,7 @@
   padding: 0;
 }
 .send { background: var(--paper-raised); color: var(--accent); border-color: var(--line-accent); }
+.send.stop { color: var(--paper-ink); border-color: var(--paper-rule); }
 /* Send (or Stop) at the right of the action row, Attach at the left, as on the Mac and the Remote (#2751). */
 .prompt-actions .send { margin-left: auto; }
 

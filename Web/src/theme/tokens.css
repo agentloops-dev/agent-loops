@@ -17,7 +17,7 @@
   --paper-wash: #f1f0ec;
   /* The line that sets things apart, in place of a shadow (1.5:1): rows, cards, columns. */
   --paper-rule: #d6d2c9;
-  /* The edge of a field, a checkbox, a toggle's track: 3:1 or more, so a control can be found (WCAG 1.4.11). */
+  /* The outline of a field, checkbox or toggle track. It gives at least 3:1 contrast (WCAG 1.4.11). Standard buttons use rule. */
   --paper-edge: #7d786e;
   /* Text and icons: deep charcoal, 17:1 on the ground. */
   --paper-ink: #1a1918;

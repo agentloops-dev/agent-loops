@@ -6,7 +6,7 @@
       "need": "An action.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, the `edge` colour; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: \"Adding…\")` while it works."},
+      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, a 1 pt `rule`; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: \"Adding…\")` while it works."},
       "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`."}
     },
     {
