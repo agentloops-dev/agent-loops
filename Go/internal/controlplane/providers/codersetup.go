@@ -26,6 +26,7 @@ import (
 const (
 	coderReadyPatience   = coderconnect.ReadyWait + time.Minute
 	coderInstallPatience = coderconnect.CheckWait + coderconnect.InstallWait + time.Minute
+	coderWatchPatience   = coderconnect.CheckWait + coderconnect.InstallRunWait + time.Minute
 )
 
 // knownWorkspace says the operation's workspace is known and the operation is not cancelled.
@@ -229,7 +230,26 @@ func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, na
 	// A cancel that came between the check above and these steps did not see them run.
 	if p.coderSetupCancelled(person, id) {
 		p.stopCancelledSetup(host, workspace)
+		return
 	}
+
+	// The install line runs on its own in the workspace: one that ends with an error before
+	// the machine joined fails Install Agents with its log's last line (#9892), and Re-run.
+	ask.Command = ""
+	var ended coderconnect.SetupResult
+	if err := p.askCoderSetup(r, "coder_install_watch", &ask, &ended, coderWatchPatience); err != nil {
+		p.log(fmt.Sprintf("workspace: coder set-up %s at %s: the install is not watched: %s", id, r.Name, errorWords(err)))
+		return
+	}
+	if !ended.Ended || ended.Exit == 0 || p.records.Host(host) != nil {
+		return
+	}
+	if now, err := p.readCoderOp(context.Background(), person, id); err != nil || now == nil || !knownWorkspace(now) || deref(now.SetupId) != host {
+		// A cancel or a Re-run came meanwhile: its own steps say so.
+		return
+	}
+	fail(wire.MachineSetupStepIDInstall, "Install failed on "+workspace+": "+strings.TrimSuffix(ended.Reason, "."))
+	p.setupStep(host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateFailed, "", name+" did not join: Install Agents failed.")
 }
 
 // coderSetupCancelled says a cancel was asked for the operation (or it is gone) since its set-up began.
