@@ -247,6 +247,7 @@ const CapProvidersCarry7 = "providers.carry/7"
 const CapProvidersCarry8 = "providers.carry/8"
 const CapProvidersCoder1 = "providers.coder/1"
 const CapProvidersOauth1 = "providers.oauth/1"
+const CapProvidersOauth2 = "providers.oauth/2"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
@@ -1147,7 +1148,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"providers/list", "providers/1"},
 	{"providers/makeDefault", "providers/1"},
 	{"providers/oauthFinish", "providers.oauth/1"},
-	{"providers/oauthStart", "providers.oauth/1"},
+	{"providers/oauthStart", "providers.oauth/2"},
 	{"providers/options", "providers/1"},
 	{"providers/refresh", "providers/1"},
 	{"providers/remove", "providers/1"},

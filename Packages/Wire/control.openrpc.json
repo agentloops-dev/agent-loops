@@ -6764,13 +6764,13 @@
     },
     {
       "name": "providers/oauthStart",
-      "x-capability": "providers.oauth/1",
+      "x-capability": "providers.oauth/2",
       "tags": [
         {
           "name": "web"
         }
       ],
-      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none).",
+      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none). providers.oauth/2 (#9829) adds the preset coder-api, with its deployment and client.",
       "paramStructure": "by-name",
       "params": [
         {

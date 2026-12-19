@@ -248,6 +248,7 @@ public enum Capability {
     public static let providersCarry8 = "providers.carry/8"
     public static let providersCoder1 = "providers.coder/1"
     public static let providersOauth1 = "providers.oauth/1"
+    public static let providersOauth2 = "providers.oauth/2"
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
@@ -1086,7 +1087,7 @@ public enum Capability {
         "providers/list": "providers/1",
         "providers/makeDefault": "providers/1",
         "providers/oauthFinish": "providers.oauth/1",
-        "providers/oauthStart": "providers.oauth/1",
+        "providers/oauthStart": "providers.oauth/2",
         "providers/options": "providers/1",
         "providers/refresh": "providers/1",
         "providers/remove": "providers/1",
