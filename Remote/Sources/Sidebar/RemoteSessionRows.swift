@@ -80,6 +80,9 @@ private struct RemoteSessionListRow: View {
                               tree: tree, folds: folds, paper: true)
                 .listRowInsets(.init())
                 .listRowSeparator(.hidden)
+                #if DEBUG && targetEnvironment(simulator)
+                .onAppear { WalkCommands.markFirstList() }
+                #endif
         }
     }
 }
