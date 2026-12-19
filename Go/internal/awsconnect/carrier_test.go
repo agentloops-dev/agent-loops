@@ -72,6 +72,8 @@ type fakeAWS struct {
 	durations  []string
 	filters    []string
 	expiry     time.Duration
+	// ec2, when set, answers DescribeInstances, StartInstances and StopInstances (#9951).
+	ec2 *fakeEC2
 }
 
 func keyOf(r *http.Request) string {
@@ -87,6 +89,10 @@ func (f *fakeAWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action, key := r.Form.Get("Action"), keyOf(r)
+	if f.ec2 != nil && strings.HasSuffix(action, "Instances") {
+		f.ec2.serve(w, r, action, key)
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, action+" "+key)

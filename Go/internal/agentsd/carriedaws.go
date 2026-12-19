@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"strings"
 	"time"
@@ -124,4 +125,41 @@ func awsCoded(out *wire.ProviderCarried, guided bool) {
 		code := awsconnect.NeedsPermission
 		out.Code = &code
 	}
+}
+
+// carryAWS is providers/carry's aws_instances, aws_status and aws_power (#9951,
+// providers.carry/12), their arguments in options: a page of the scope's tagged instances,
+// the linked ones read by their IDs, and one Start or Stop after a read and a dry run. A
+// key, a session or an answer's body is never logged or sent back.
+func (c *carriedProviders) carryAWS(provider string, request *wire.ProviderCarry) wire.ProviderCarried {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	switch request.Call {
+	case "aws_instances":
+		var ask awsconnect.PageAsk
+		if len(request.Options) > 0 && json.Unmarshal(request.Options, &ask) != nil {
+			return carriedError("The AWS page asked for is not valid.")
+		}
+		page := c.aws.Instances(ctx, provider, ask)
+		log.Printf("providers: aws_instances for %s: %d, more=%t %s", provider, len(page.Instances), page.Next != "", page.Code)
+		return carriedResult(page, nil)
+	case "aws_status":
+		var ask awsconnect.StatusAsk
+		if json.Unmarshal(request.Options, &ask) != nil {
+			return carriedError("The AWS instances asked for are not valid.")
+		}
+		status := c.aws.Status(ctx, provider, ask.IDs)
+		log.Printf("providers: aws_status for %s: %d shown, %d untagged, %d missing %s", provider, len(status.Instances),
+			len(status.Untagged), len(status.Missing), status.Code)
+		return carriedResult(status, nil)
+	case "aws_power":
+		var ask awsconnect.PowerAsk
+		if json.Unmarshal(request.Options, &ask) != nil {
+			return carriedError("The AWS change asked for is not valid.")
+		}
+		out := c.aws.Power(ctx, provider, ask)
+		log.Printf("providers: aws_power %s %s for %s: %s sent=%t %s", ask.Action, ask.Instance, provider, out.Outcome, out.Sent, out.Code)
+		return carriedResult(out, nil)
+	}
+	return carriedError("No AWS call is called " + request.Call + ".")
 }

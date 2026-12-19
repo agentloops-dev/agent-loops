@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/awsconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -225,9 +226,15 @@ func (p *Providers) coderRecord(person, id string) (ProviderRecord, error) {
 
 // askCoder is one of a guided Coder provider's carry calls on its carrier.
 func (p *Providers) askCoder(r *ProviderRecord, call string, options, into any) error {
+	return p.askCarrier(r, wire.CapProvidersCarry9, "choose Coder workspaces", call, options, into, 2*time.Minute)
+}
+
+// askCarrier is one of a guided provider's carry calls on its carrier, which must say
+// capability to be asked; what is what it can't do without it.
+func (p *Providers) askCarrier(r *ProviderRecord, capability, what, call string, options, into any, patience time.Duration) error {
 	machine := deref(r.Machine)
-	if p.router.Online(machine) && !p.router.HostCan(machine, wire.CapProvidersCarry9) {
-		return providerFailure("%s can’t choose Coder workspaces: update Dragon Rider on it first.", p.hostName(machine))
+	if p.router.Online(machine) && !p.router.HostCan(machine, capability) {
+		return providerFailure("%s can’t %s: update Dragon Rider on it first.", p.hostName(machine), what)
 	}
 	record, err := json.Marshal(r)
 	if err != nil {
@@ -238,40 +245,48 @@ func (p *Providers) askCoder(r *ProviderRecord, call string, options, into any) 
 		return err
 	}
 	result, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersCarry.Name, wire.ProviderCarry{
-		Provider: wire.ProviderID(r.ID), Record: record, Call: call, Options: raw}, 2*time.Minute)
+		Provider: wire.ProviderID(r.ID), Record: record, Call: call, Options: raw}, patience)
 	if into != nil && len(result) != 0 && json.Unmarshal(result, into) != nil {
 		return providerFailure("%s answered with something this control plane can’t read.", p.hostName(machine))
 	}
 	return err
 }
 
-// coderPageFresh is how long a page read is shared before it is read again; a throttled
-// read waits coderconnect.ThrottledFor. At most coderPagesMost pages are held.
+// pageFresh is how long a page read is shared before it is read again; a throttled read
+// waits coderconnect.ThrottledFor (30 s, as awsconnect.ThrottledFor). At most pagesMost pages
+// are held.
 const (
-	coderPageFresh = 15 * time.Second
-	coderPagesMost = 200
+	pageFresh = 15 * time.Second
+	pagesMost = 200
 )
 
-// coderPages shares one carrier read of a page among the callers that ask for it at once,
-// and backs off after Coder throttled it (#7791: "a shared in-flight read per page and
-// backoff after throttling"). Held in memory only: Coder is the inventory.
-type coderPages struct {
+// pageReads shares one carrier read of a page among the callers that ask for it at once,
+// and backs off after the provider throttled it (#7791, #7792: "a shared in-flight read per
+// page and backoff after throttling"): a guided Coder provider's workspaces and templates,
+// a guided AWS provider's instances (#9951). Held in memory only: the provider is the
+// inventory.
+type pageReads[T any] struct {
 	mu   sync.Mutex
-	held map[string]*coderPage
+	held map[string]*pageRead[T]
 }
 
-type coderPage struct {
+type pageRead[T any] struct {
 	done      chan struct{}
 	at        time.Time
-	out       wire.CoderOptions
+	out       T
 	err       error
 	throttled time.Time
 }
 
-func (s *coderPages) read(key string, force bool, fetch func() (wire.CoderOptions, error)) (wire.CoderOptions, error) {
+// throttledFailure says err is a provider's throttling: by its data's reason, or its code.
+func throttledFailure(err error) bool {
+	return FailureReason(err) == coderconnect.Throttled || failureCode(err) == coderconnect.Throttled
+}
+
+func (s *pageReads[T]) read(key string, force bool, fetch func() (T, error)) (T, error) {
 	s.mu.Lock()
 	if s.held == nil {
-		s.held = map[string]*coderPage{}
+		s.held = map[string]*pageRead[T]{}
 	}
 	if e := s.held[key]; e != nil {
 		select {
@@ -279,8 +294,9 @@ func (s *coderPages) read(key string, force bool, fetch func() (wire.CoderOption
 			switch {
 			case time.Now().Before(e.throttled):
 				s.mu.Unlock()
-				return wire.CoderOptions{}, e.err
-			case !force && e.err == nil && time.Since(e.at) < coderPageFresh:
+				var none T
+				return none, e.err
+			case !force && e.err == nil && time.Since(e.at) < pageFresh:
 				s.mu.Unlock()
 				return e.out, nil
 			}
@@ -290,22 +306,22 @@ func (s *coderPages) read(key string, force bool, fetch func() (wire.CoderOption
 			return e.out, e.err
 		}
 	}
-	e := &coderPage{done: make(chan struct{})}
+	e := &pageRead[T]{done: make(chan struct{})}
 	s.held[key] = e
 	s.evict()
 	s.mu.Unlock()
 	e.out, e.err = fetch()
 	e.at = time.Now()
-	if FailureReason(e.err) == coderconnect.Throttled {
+	if throttledFailure(e.err) {
 		e.throttled = e.at.Add(coderconnect.ThrottledFor)
 	}
 	close(e.done)
 	return e.out, e.err
 }
 
-// evict drops the oldest finished pages past coderPagesMost; with s.mu held.
-func (s *coderPages) evict() {
-	for len(s.held) > coderPagesMost {
+// evict drops the oldest finished pages past pagesMost; with s.mu held.
+func (s *pageReads[T]) evict() {
+	for len(s.held) > pagesMost {
 		oldest := ""
 		for k, e := range s.held {
 			select {
@@ -335,7 +351,14 @@ func optionsAsk(request *wire.ProviderRequest) coderconnect.OptionsAsk {
 // options is providers/options: for a guided Coder provider, the New Machine form with its
 // Coder choices, and the person's open and recent operations on it.
 func (p *Providers) options(person string, request *wire.ProviderRequest) (any, error) {
+	if deref(request.ID) == "" && deref(request.Preset) == awsconnect.Preset {
+		// The region catalogue for Connect, before a provider is made (#9951).
+		return awsOptions(nil), nil
+	}
 	r, err := p.coderRecord(person, string(deref(request.ID)))
+	if err == nil && r.AWS != nil {
+		return awsOptions(&r), nil
+	}
 	if err != nil || r.Coder == nil {
 		return p.newMachineForm(person, string(deref(request.ID)))
 	}

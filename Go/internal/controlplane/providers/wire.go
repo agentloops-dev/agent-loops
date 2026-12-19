@@ -179,6 +179,7 @@ var WorkspaceMethods = map[string]bool{
 	MethodProvidersOAuthStart: true, MethodProvidersOAuthFinish: true,
 	MethodProvidersDiscover: true, MethodProvidersStage: true, MethodProvidersCancelCreate: true,
 	MethodProvidersAWSConnectStart: true, MethodProvidersAWSConnectCheck: true, MethodProvidersAWSConnectCancel: true,
+	MethodProvidersAWSInstances: true,
 }
 
 // AgentWorkspaceMethods is DaemonAPI.Method.agentWorkspaceMethods: what an agent may ask

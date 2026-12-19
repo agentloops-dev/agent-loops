@@ -6645,6 +6645,32 @@
       }
     },
     {
+      "name": "providers/awsInstances",
+      "x-capability": "providers.aws/2",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "#9951: one page of a guided AWS EC2 provider's instances with its tag, read by its carrier with one DescribeInstances call (at most 50; no call for each row), each with what Set Up can do with it. The cursor is bound to the person, the provider, its generation and its tag selector. Pages stop at 500 instances (limited). A page that AWS did not give says why in reason; the control plane keeps nothing of it. providers.aws/2 also means providers/options gives `aws`, providers/refresh reads linked instances by their IDs, machines/link reserves an instance for one machine, and machines/start and machines/stop read the instance and dry-run the action before the one change.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderAWSInstancesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderAWSInstances"
+        }
+      }
+    },
+    {
       "name": "providers/cancelCreate",
       "x-capability": "providers.coder/2",
       "description": "#9830: Cancel a guided Coder set-up operation. Before its create was sent, the reservation is released. After, the cancel is recorded and the operation stops once its workspace is known; the workspace is kept, never deleted. abandon gives up an unknown outcome. providers.coder/2 also means providers/options gives `coder` and providers/create takes `operation` and `coder`.",

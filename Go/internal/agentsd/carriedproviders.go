@@ -345,6 +345,11 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 		// credential kept here, no provider server.
 		return c.carryCoder(record.ID, request)
 	}
+	if strings.HasPrefix(request.Call, "aws_") {
+		// A guided AWS EC2 provider's instance pages, linked status and Start or Stop
+		// (#9951): EC2 with the session made here, no provider server.
+		return c.carryAWS(record.ID, request)
+	}
 	connection, checking, err := c.connection(record, request.Record, request.Secrets)
 	if err != nil {
 		return carriedError(err.Error())

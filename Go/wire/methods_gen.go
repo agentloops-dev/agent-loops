@@ -849,6 +849,7 @@ var CallProvidersAdd = Method[ProviderAdd, ProviderSummary]{"providers/add"}
 var CallProvidersAwsConnectCancel = Method[ProviderAWSConnectCancel, ProviderAWSAttempt]{"providers/awsConnectCancel"}
 var CallProvidersAwsConnectCheck = Method[ProviderAWSConnectCheck, ProviderAWSAttempt]{"providers/awsConnectCheck"}
 var CallProvidersAwsConnectStart = Method[ProviderAWSConnectStart, ProviderAWSAttempt]{"providers/awsConnectStart"}
+var CallProvidersAwsInstances = Method[ProviderAWSInstancesRequest, ProviderAWSInstances]{"providers/awsInstances"}
 var CallProvidersCancelCreate = Method[CoderCancel, CoderOperation]{"providers/cancelCreate"}
 var CallProvidersCreate = Method[ProviderCreate, ProviderCreated]{"providers/create"}
 var CallProvidersDeleteWorkspace = Method[ProviderWorkspaceRequest, Empty]{"providers/deleteWorkspace"}
