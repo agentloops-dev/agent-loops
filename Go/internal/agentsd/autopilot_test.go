@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,7 +143,7 @@ func TestAutopilotLeadPlan(t *testing.T) {
 func TestAutopilotLeadRequest(t *testing.T) {
 	t.Parallel()
 	r := autopilotLeadRequest("/x", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "o/r#7"}, Title: "Epic"}, "")
-	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || len(r.Labels) == 0 || r.Labels[len(r.Labels)-1] != "lead" {
+	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || deref(r.Persona) != leadPersona || !slices.Contains(r.Labels, "lead") {
 		t.Fatalf("%+v", r)
 	}
 }

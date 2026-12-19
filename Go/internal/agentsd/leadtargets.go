@@ -305,7 +305,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 
 // leadStartRequest is the session's start: the caller's form, or one written from the target.
 func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t leadtargets.Target) wire.StartRequest {
-	s := wire.ForgeStart{Labels: []string{"lead"}}
+	s := wire.ForgeStart{Labels: []string{legacyLeadLabel}}
 	if r.Start != nil {
 		s = *r.Start
 	} else {
@@ -318,9 +318,15 @@ func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t
 	if id := deref(r.RuntimeId); id != "" {
 		runtime = id
 	}
-	req := helperRequest(runtime, folder, s.Prompt, "", nil, nil, s.Labels)
-	req.WorksOn = s.WorksOn
-	return req
+	return leadRequest(runtime, folder, &s)
+}
+
+// leadRequest is a lead's start from its form: the Lead persona says it is a lead (#9857).
+func leadRequest(runtime, folder string, s *wire.ForgeStart) wire.StartRequest {
+	r := helperRequest(runtime, folder, s.Prompt, "", nil, nil, s.Labels)
+	r.WorksOn = s.WorksOn
+	r.Persona = new(leadPersona)
+	return r
 }
 
 // localLeadState is a reserved session's state from this machine's queue and session store:

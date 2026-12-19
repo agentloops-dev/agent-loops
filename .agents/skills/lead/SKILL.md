@@ -34,8 +34,10 @@ take up where it stopped.
 Only one lead per issue. The issue lead is the session in the issue's lead target record
 (#8108), not a label: read it with `work/lead`, and start one only through `work/start-lead`,
 which gives back the issue lead that is already there or queued. A label change does not make,
-move or end an issue lead. Until the project cuts over, a session labelled `#<epic>` and `lead`
-that is not archived is the issue lead.
+move or end an issue lead. The daemon knows a lead by its Lead persona or its lead target, and
+a lane by its Software Engineer persona, never by a `lead` or `lane` label (#9857). Until the
+project cuts over, a session with the Lead persona (or, made before #9857, the label `lead`)
+that works on the epic and is not archived is the issue lead.
 
 ## Rules for the whole run
 
