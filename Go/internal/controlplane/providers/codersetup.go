@@ -161,7 +161,8 @@ func (p *Providers) askCoderSetup(r *ProviderRecord, call string, ask *coderconn
 
 // runCoderSetup takes a set-up from Coder's build to the install: Create machine, then
 // Install Agents with its SSH check first. Join machine then waits for the host, as for any
-// made machine. A cancel asked before Install Agents stops it there, and keeps the workspace.
+// made machine. A cancel asked before Install Agents stops it there, and one asked while it
+// runs fails it and begins no Join machine (#9893); both keep the workspace.
 func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, name, command string) {
 	op, err := p.readCoderOp(context.Background(), person, id)
 	if err != nil || op == nil {
@@ -196,7 +197,7 @@ func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, na
 	p.setupStep(host, wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone, readyWords(op, &ready, workspace), "")
 
 	// Stop and Keep (#7798 W4): a cancel asked meanwhile stops before the install.
-	if now, err := p.readCoderOp(context.Background(), person, id); err == nil && now != nil && !knownWorkspace(now) {
+	if p.coderSetupCancelled(person, id) {
 		fail(wire.MachineSetupStepIDInstall, "Set-up was cancelled before Install Agents. "+workspace+" is kept in Coder.")
 		return
 	}
@@ -215,10 +216,54 @@ func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, na
 		fail(wire.MachineSetupStepIDInstall, "SSH check passed, but the install did not begin: "+installed.Reason)
 		return
 	}
+	// A cancel asked while the carrier installed (#9893): Join machine never begins.
+	if p.coderSetupCancelled(person, id) {
+		fail(wire.MachineSetupStepIDInstall, "Set-up was cancelled while Install Agents ran: the install began over coder ssh "+
+			installed.Target+", and nothing more is done. "+workspace+" is kept in Coder.")
+		return
+	}
 	p.setupStep(host, wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning,
 		"✓ SSH check from "+carrier+" (coder ssh "+installed.Target+") · Installing Dragon Rider", "")
 	p.setupStep(host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning, "Waiting for "+name+" to join", "")
 	p.log(fmt.Sprintf("workspace: coder set-up %s at %s: installing over coder ssh %s", id, r.Name, installed.Target))
+	// A cancel that came between the check above and these steps did not see them run.
+	if p.coderSetupCancelled(person, id) {
+		p.stopCancelledSetup(host, workspace)
+	}
+}
+
+// coderSetupCancelled says a cancel was asked for the operation (or it is gone) since its set-up began.
+func (p *Providers) coderSetupCancelled(person, id string) bool {
+	now, err := p.readCoderOp(context.Background(), person, id)
+	return err == nil && (now == nil || !knownWorkspace(now))
+}
+
+// stopCancelledSetup is Stop and Keep for a set-up that runs (#9893, epic #7791 "Cancel"): each
+// step that runs fails with the cancel's words, and the join wait ends. Steps not begun stay
+// waiting, and runCoderSetup begins none. A set-up whose machine joined is the machine's own.
+func (p *Providers) stopCancelledSetup(host, workspace string) {
+	if host == "" || p.records.Host(host) != nil {
+		return
+	}
+	p.stopJoinWait(host)
+	setup := p.hooks.Setup(host)
+	if setup == nil {
+		return
+	}
+	// The last report of a step is its state.
+	last := map[wire.MachineSetupStepID]wire.MachineSetupState{}
+	var order []wire.MachineSetupStepID
+	for _, s := range setup.Steps {
+		if _, seen := last[s.ID]; !seen {
+			order = append(order, s.ID)
+		}
+		last[s.ID] = s.State
+	}
+	for _, step := range order {
+		if last[step] == wire.MachineSetupStateRunning {
+			p.setupStep(host, step, wire.MachineSetupStateFailed, "", "Set-up was cancelled. "+workspace+" is kept in Coder.")
+		}
+	}
 }
 
 // readyWords is Create machine's words once the workspace runs with its agent connected.
