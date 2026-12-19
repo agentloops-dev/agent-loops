@@ -23,9 +23,6 @@ import (
 // stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
 // (#8111).
 
-// autopilotLaneLabel is the label a lane has besides its issue's number.
-const autopilotLaneLabel = "lane"
-
 // autopilotLanePersona is the persona of a lane (.agents/personas/software-engineer.md).
 const autopilotLanePersona = "software-engineer"
 
@@ -180,8 +177,13 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 	return out
 }
 
+// autopilotLaneLabel is the label a lane still gets besides its issue's number. The daemon
+// never reads it: the Software Engineer persona says a session is a lane (#9857). #9848 drops it.
+const autopilotLaneLabel = "lane"
+
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
-// prompt, the labels #<n> and lane, and the Software Engineer persona. It moves into its own worktree.
+// prompt, the labels #<n> and lane, the issue's work ref and the Software Engineer persona,
+// which says it is a lane (#9857). It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
 	prompt, labels := issue.Title, []string{autopilotLaneLabel}
 	if _, n, ok := nodeOfRepo(issue.Node); ok {

@@ -841,8 +841,9 @@ func controlMachineID() string {
 
 // runsAgents says whether a host on that machine has joined.
 func runsAgents(r *records.Records, machineID string) bool {
-	for _, h := range r.Hosts() {
-		if h.MachineID != nil && *h.MachineID == machineID {
+	hosts := r.Hosts()
+	for i := range hosts {
+		if h := &hosts[i]; h.MachineID != nil && *h.MachineID == machineID {
 			return true
 		}
 	}
@@ -880,12 +881,16 @@ func list(hosts bool) {
 		fail("%v", err)
 	}
 	if hosts {
-		for _, h := range r.Hosts() {
+		hosts := r.Hosts()
+		for i := range hosts {
+			h := &hosts[i]
 			fmt.Printf("%s\t%s\t%s\t%s\n", h.ID, h.Name, h.Platform, h.Version)
 		}
 		return
 	}
-	for _, c := range r.Clients() {
+	clients := r.Clients()
+	for i := range clients {
+		c := &clients[i]
 		fmt.Printf("%s\t%s\t%s\n", c.ID, c.Name, c.Kind)
 	}
 }

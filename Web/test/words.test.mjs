@@ -35,50 +35,30 @@ test("sandbox failure card explains the recovery and preserves the two choices",
   assert.equal(sandboxWords.continueWithout, "Continue without sandbox");
 });
 
-for (const { name, input, expected } of cases("background/words.json")) {
-  test(`background: ${name}`, () => {
-    assert.deepEqual({
-      mark: background.backgroundMark(input.items),
-      rows: input.items.map((item) => ({ id: item.id, noun: background.backgroundNoun(item),
-        ending: background.backgroundEnding(item), ended: background.backgroundEnded(item),
-        age: background.backgroundAge(item, input.now), isRunning: background.isRunning(item) })),
-    }, expected);
-  });
-}
+const sessionSearch = await load("src/model/sessionSearch.ts");
 
-for (const { name, input, expected } of cases("labels/policy.json")) {
-  test(`labels: ${name}`, () => {
-    const split = labels.splitTyped(input.typed);
-    assert.deepEqual({ ...split, accepted: labels.accepted(split.finished, input.existing) }, expected);
-  });
-}
+test("issue search uses refs and Lineage, and label syntax matches as text", () => {
+  const agent = { id: "a", title: "Fix the parser", labels: [{ value: "#12" }, { value: "bug" }] };
+  const issue = sessionSearch.parseQuery("issue:#12 parser");
+  assert.deepEqual(issue, { issue: 12, text: "parser" });
+  assert.equal(sessionSearch.queryMatches(issue, agent), false);
+  assert.equal(sessionSearch.queryMatches(issue, {
+    ...agent,
+    worksOn: [{ ref: { key: { itemKind: "issue", itemID: "12" } } }],
+  }), true);
+  assert.equal(sessionSearch.queryMatches({ ...issue, onIssue: { a: {} } }, agent), true);
 
-for (const { name, input, expected } of cases("labels/query.json")) {
-  test(`query: ${name}`, () => {
-    const query = labels.parseQuery(input.query);
-    const onIssue = Object.fromEntries((input.onIssue ?? []).map((id) => [id, { kind: "issue", ref: "github:o/r#9" }]));
-    assert.deepEqual({ ...query, matches: labels.queryMatches({ ...query, onIssue }, input.agent) }, expected);
-  });
-}
-
-for (const { name, input, expected } of cases("labels/toggle.json")) {
-  test(`label toggle: ${name}`, () => {
-    const toggled = labels.toggleLabel(input.query, input.label);
-    assert.deepEqual({ query: toggled, asks: labels.asksFor(labels.parseQuery(toggled), input.label) }, expected);
-  });
-}
+  const words = sessionSearch.parseQuery("label:bug");
+  assert.deepEqual(words, { issue: null, text: "label:bug" });
+  assert.equal(sessionSearch.queryMatches(words, agent), false);
+  assert.equal(sessionSearch.queryMatches(words, { ...agent, title: "Explain label:bug" }), true);
+});
 
 for (const { name, input, expected } of cases("labels/kind.json")) {
   test(`label kind: ${name}`, () => {
     assert.equal(labels.labelKind(input), expected);
   });
 }
-
-// One the agent added is outlined, not filled (#2997), as LabelChip draws it.
-test("label class: the agent's chip is marked, the person's is not", () => {
-  assert.equal(labels.labelClass({ value: "#12", owner: "agent" }), "chip label issue agent");
-  assert.equal(labels.labelClass({ value: "#12", owner: "person" }), "chip label issue");
-});
 
 // Who is asking at the head of a card (#121), as AgentsModel.askerLine says it.
 const asker = await load("src/model/asker.ts");

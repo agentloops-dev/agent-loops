@@ -7,12 +7,13 @@ import (
 )
 
 // leadStartOf is Start lead's form (Web/src/model/epicPlan.ts, leadStart): the epic's first
-// line, the lead skill and the epic's address, the labels #<n> and lead, no worktree.
+// line, the lead skill and the epic's address, the labels #<n> and lead, no worktree. The
+// start gives the Lead persona (leadRequest), which says it is a lead (#9857).
 func leadStartOf(i *wire.ForgeItem) wire.ForgeStart {
-	labels := []string{"lead"}
+	labels := []string{legacyLeadLabel}
 	first := i.Title
 	if _, n, ok := nodeOfRepo(i.Node); ok {
-		labels = []string{"#" + strconv.Itoa(n), "lead"}
+		labels = []string{"#" + strconv.Itoa(n), legacyLeadLabel}
 		first = "#" + strconv.Itoa(n) + ": " + i.Title
 	}
 	lead := "Lead this epic"

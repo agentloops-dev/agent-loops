@@ -88,7 +88,7 @@ func (d *Daemon) receiveAutopilotLead(r wire.MachineAutopilotLeadStart) (wire.Wo
 	if r.Host == "" || r.Host != d.controlMachine() {
 		return wire.WorkStartLead{}, &Error{Code: wire.FailureNoSuchHost, Message: "The lead start is for another machine."}
 	}
-	target, ok := legacyLeadTarget(r.Start.Labels, r.Start.WorksOn)
+	target, ok := leadStartTarget(&r.Start)
 	if !ok || !wire.ValidProjectID(r.Project) {
 		return wire.WorkStartLead{}, Invalid("An Autopilot lead start needs an issue target and a project.")
 	}

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
@@ -333,6 +335,10 @@ type Providers struct {
 	installing map[string]int
 	// The OAuth connections started and not finished yet (#6072), by state.
 	oauth oauthStarts
+	// The Coder credentials staged on carriers (#9829): whose and where, never a token.
+	coderStages coderStages
+	// The guided Coder pages read now or in the last seconds (#9830): shared, never kept.
+	coderPages coderPages
 	// The hosts whose codespaces their carrying machines are asked to keep awake (#4637).
 	awake map[string]keptAwake
 	// One make at a time on each provider, by its id (#4706): seven makes sent in one
@@ -868,6 +874,7 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		// The params are optional: none, or ones that do not read, are the defaults.
 		_ = decodeJSON(params, &request)
 		go p.Refresh(string(deref(request.ID)))
+		p.refreshCoder(&request)
 		return map[string]any{}, nil
 	case MethodProvidersAdd, MethodProvidersUpdate:
 		return p.answerSave(params, method == MethodProvidersUpdate, caller)
@@ -883,6 +890,18 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 			return nil, err
 		}
 		return p.oauthFinish(request, caller)
+	case MethodProvidersDiscover:
+		var request wire.ProviderDiscover
+		if err := requireParams(params, &request, "ProviderDiscover", "preset", "deployment"); err != nil {
+			return nil, err
+		}
+		return p.discover(request, caller)
+	case MethodProvidersStage:
+		var request wire.ProviderStage
+		if err := requireParams(params, &request, "ProviderStage", "preset", "deployment", "method"); err != nil {
+			return nil, err
+		}
+		return p.stage(request, caller)
 	case MethodProvidersMakeDefault:
 		return p.answerProviderID(params, func(id string) error { return p.makeDefault(caller.Person, id) })
 	case MethodProvidersRemove:
@@ -910,7 +929,9 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		if err := requireParams(params, &request, "ProviderRequest"); err != nil {
 			return nil, err
 		}
-		return p.newMachineForm(caller.Person, string(deref(request.ID)))
+		return p.options(caller.Person, &request)
+	case MethodProvidersCancelCreate:
+		return p.answerCancelCoder(params, caller.Person)
 	case MethodProvidersCreate:
 		var request ProviderCreate
 		if err := requireParams(params, &request, "ProviderCreate"); err != nil {
@@ -1179,7 +1200,8 @@ func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineIn
 	}
 	s := ProviderSummary{ID: wire.ProviderID(r.ID), Name: r.Name, Kind: r.Kind, Secrets: secrets, Capabilities: caps,
 		Contract: int64(r.Contract), Preset: optional(r.preset()), Workspaces: workspaces,
-		Current: l.current, Problem: optional(l.problem), Group: r.Group, Oauth: summaryOAuth(r, l)}
+		Current: l.current, Problem: optional(l.problem), Group: r.Group, Oauth: summaryOAuth(r, l),
+		Coder: p.summaryCoder(r, l)}
 	if machine := deref(r.Machine); machine != "" {
 		s.Machine = optional(wire.MachineRef(machine))
 		if h := p.records.Host(machine); h != nil {
@@ -1216,6 +1238,7 @@ type connectedSave struct {
 	machine string
 	names   []string
 	oauth   *OAuthConnection
+	coder   *CoderConnection
 }
 
 // saveConnected is save, for a provider whose machine keeps an OAuth connection's tokens
@@ -1233,6 +1256,13 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 		return ProviderSummary{}, err
 	}
 	defer release()
+	var coder *CoderConnection
+	staged := deref(request.Staged)
+	if staged != "" {
+		if coder, err = p.stagedSave(&request, heldBefore, caller); err != nil {
+			return ProviderSummary{}, err
+		}
+	}
 	var machine string
 	if connected != nil {
 		machine = connected.machine
@@ -1247,25 +1277,19 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if err != nil {
 		return ProviderSummary{}, err
 	}
+	if staged != "" {
+		names = unionSorted(names, []string{coderconnect.TokenSecret, coderconnect.ConnectionSecret})
+	}
 	record := ProviderRecord{ID: id, Name: trimSpaces(request.Name), Kind: request.Kind, SecretNames: names, Contract: 1,
 		Machine: &machine}
-	switch {
-	case connected != nil:
-		record.OAuth = connected.oauth
-		record.SecretNames = unionSorted(names, connected.names)
-	case heldBefore != nil && heldBefore.OAuth != nil && !pastesToken(&request):
-		record.OAuth = heldBefore.OAuth
-	case heldBefore != nil && heldBefore.OAuth != nil:
-		// A pasted token replaces the connection: its machine forgets the rest of it.
-		record.SecretNames = withoutOAuthNames(names)
-	}
+	connectionOf(&record, &request, heldBefore, given, connected, coder)
 	record.Commands = valueOf(request.Commands)
 	if problem := record.Problem(); problem != "" {
 		return ProviderSummary{}, invalid("%s", problem)
 	}
 	// Checked with what it was given, laid over what its machine keeps, before either keeps
 	// anything.
-	trying, err := p.hooks.Connect(record, given)
+	trying, err := p.hooks.Connect(record, withStaged(given, staged))
 	var checked Checked
 	if err == nil {
 		checked, err = trying.Check()
@@ -1294,11 +1318,8 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if err != nil {
 		return ProviderSummary{}, err
 	}
-	if len(given) > 0 {
-		if _, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersKeepSecrets.Name,
-			wire.ProviderSecretsKeep{Provider: wire.ProviderID(id), Secrets: given}, time.Minute); err != nil {
-			return ProviderSummary{}, invalid("%s", errorWords(err))
-		}
+	if err := p.keepGiven(id, machine, given, staged); err != nil {
+		return ProviderSummary{}, err
 	}
 	condition := store.Absent
 	if etag != "" {
@@ -1330,6 +1351,61 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	p.logSaved(&record, updating, len(checked.Workspaces))
 	p.changed()
 	return p.savedSummary(id)
+}
+
+// connectionOf sets record's OAuth or Coder connection and secret names: one an OAuth
+// finish or a staged Coder credential connected, or the one it had, unless a token given by
+// hand replaces it (its machine then forgets the rest of it).
+func connectionOf(record *ProviderRecord, request *ProviderAdd, before *ProviderRecord, given map[string]string,
+	connected *connectedSave, coder *CoderConnection) {
+	names := record.SecretNames
+	switch {
+	case connected != nil:
+		record.OAuth, record.Coder = connected.oauth, connected.coder
+		record.SecretNames = unionSorted(names, connected.names)
+	case coder != nil:
+		record.Coder = coder
+	case before != nil && before.Coder != nil && request.Secrets[coderconnect.TokenSecret] == "":
+		record.Coder = before.Coder
+	case before != nil && before.Coder != nil:
+		given[coderconnect.ConnectionSecret] = ""
+		record.SecretNames = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == coderconnect.ConnectionSecret })
+	case before != nil && before.OAuth != nil && !pastesToken(request):
+		record.OAuth = before.OAuth
+	case before != nil && before.OAuth != nil:
+		record.SecretNames = withoutOAuthNames(names)
+	}
+}
+
+// withStaged is the secrets a check is given, with a staged Coder credential's ID (#9829).
+func withStaged(given map[string]string, staged string) map[string]string {
+	if staged == "" {
+		return given
+	}
+	out := map[string]string{stagedSecret: staged}
+	for k, v := range given {
+		out[k] = v
+	}
+	return out
+}
+
+// keepGiven has the provider's machine keep the secrets it was given, and a staged Coder
+// credential (#9829), which is then spent here too.
+func (p *Providers) keepGiven(id, machine string, given map[string]string, staged string) error {
+	if len(given) == 0 && staged == "" {
+		return nil
+	}
+	keep := wire.ProviderSecretsKeep{Provider: wire.ProviderID(id), Secrets: given}
+	if staged != "" {
+		keep.Staged = &staged
+	}
+	if _, err := Ask(p.router, machine, p.hostName(machine), wire.CallProvidersKeepSecrets.Name, keep, time.Minute); err != nil {
+		return invalid("%s", errorWords(err))
+	}
+	if staged != "" {
+		p.coderStages.drop(staged)
+	}
+	return nil
 }
 
 // savedSummary is the summary of the provider that was just kept.
@@ -2105,6 +2181,10 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	person := ""
 	if caller != nil {
 		person = caller.Person
+	}
+	if request.Coder != nil {
+		// A guided Coder provider's New Machine (#9830).
+		return p.coderCreate(&request, person, who)
 	}
 	id := string(deref(request.ID))
 	if id == "" {

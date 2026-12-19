@@ -3,7 +3,7 @@ import { ChargePicker } from "./ChargePicker";
 // A new session (071 FR-026): the folder's empty pane is the new chat, as in the window (066):
 // the folder's name and folder in the middle, and the prompt bar at the foot (#108). Over the
 // input, where it works (the folder, a new worktree, or one already there), what else it
-// may reach and its labels on the left, and the runtime on the right; under it, the runtime's own
+// may reach on the left, and the runtime on the right; under it, the runtime's own
 // menus. Started on the folder's host with `agents/start`. A runtime is started behind the bar
 // so its choices are real ones (`agents/options`); a bar answered from memory is put right by
 // `agents/draftOptions`.
@@ -26,17 +26,15 @@ import { newSessionDraftKey } from "../model/drafts";
 import { fromWireDate } from "../protocol/dates";
 import { accountChoices, accountRows, choiceNote, defaultAccountName, formRuntime, newSessionRuntime, ownRow, ownSignInID, runtimeRuns, unavailableReason } from "../model/runtimes";
 import { formFor, keepForm, keepLevels, keptForm, keptLevels } from "../model/startForm";
-import { type AutoPick, autoLine, autoPersona, personaChoices, withPersonaLabels } from "../model/personas";
+import { type AutoPick, autoLine, autoPersona, personaChoices } from "../model/personas";
 import { sandboxCardTitle, sandboxChoiceWords, sandboxChoices, sandboxExplanation, sandboxOverrideWords, sandboxState,
   sandboxStateWords, sandboxWhy, startWithout, fixedSandbox, sandboxRefusedBy } from "../model/sandbox";
 import { autoID, autoWords, cellOf, fieldWords, followsSettings, levelMeaning, levelWords, matchLevel, sandboxValues } from "../model/levels";
 import type { ACPPromptCapabilities, AutoPreview, ClientPermissionMode, Levels } from "../protocol/generated";
 import { attachmentNeeds } from "../model/attachments";
-import { accepted } from "../model/labels";
 import type { Start } from "./chat/appViewBridge";
 import { go } from "../route";
 import { sizeWords } from "../model/worktrees";
-import { LabelField } from "./Labels";
 import { Huddle } from "./Huddle";
 import { Reach } from "./Reach";
 import { Prompt } from "./Prompt";
@@ -115,7 +113,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const whyNot = useSignal<string | undefined>(undefined);
   const isRepository = useSignal(false);
   const folders = useSignal<string[]>(left.folders);
-  const labels = useSignal<string[]>([]);
   const form = useSignal<Form>({ options: [], chosen: {}, state: "loading" });
   /** This session's own sandbox; none follows the runtime's default. */
   const sandbox = useSignal<SandboxChoice | undefined>(undefined);
@@ -170,7 +167,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     void store.loadRuntimes(host);
     where.value = { kind: "folder" };
     folders.value = keptForm(storage).folders;
-    labels.value = [];
     workRefs.value = undefined;
     offeredWorktree.current = undefined;
     listedFor.current = "";
@@ -241,8 +237,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     store.offeredStart.value = null;
     store.drafts.set(draftKey, { text: offered.start.prompt, attachments: [] });
     filled.value += 1;
-    // Added to those on the form, held to what a session takes, as a label typed here is.
-    labels.value = [...labels.value, ...accepted(offered.start.labels, labels.value)];
     workRefs.value = offered.start.worksOn;
     offeredWorktree.current = offered.start.branch ? { kind: "branch", name: offered.start.branch }
       : offered.start.worktree ? { kind: "named", name: offered.start.worktree } : undefined;
@@ -334,8 +328,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const choosePersona = (id: string, auto = false) => {
     if (!auto) personaAuto.value = false;
     const picked = personas.value.find((p) => p.id === id && p.problem === undefined);
-    const last = personas.value.find((p) => p.id === persona.value);
-    labels.value = withPersonaLabels(labels.value, last, picked);
     persona.value = picked?.id;
     pendingPersona.current = undefined;
     if (!picked) return;
@@ -454,7 +446,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       runtimeID: chosenRuntime, cwd: folder as never, prompt: text, attachments,
       startOptions: { values: isAuto ? {} : form.value.chosen, extraArguments: [] },
       ...(!isAuto && form.value.draftID ? { draftID: form.value.draftID as UUID } : {}),
-      additionalDirectories: folders.value as never[], mcpServers: [], labels: labels.value,
+      additionalDirectories: folders.value as never[], mcpServers: [], labels: [],
       ...(w.kind === "new" ? { worktree: { new: {} } } : w.kind === "existing" ? { worktree: { existing: { _0: w.root as never } } }
         : w.kind === "branch" ? { worktree: { branch: { _0: w.name } } } : w.kind === "named" ? { worktree: { named: { _0: w.name } } } : {}),
       ...(override ? { sandbox: override } : {}),
@@ -589,7 +581,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
           </p>
         )}
         <button type="button" disabled={down} onClick={() => { pickingCharge.value = true; }}>
-          Charge to · {chargePreview(workRefs.value, labels.value, chargePrompt.value, chargeCentreName(costCentres.value, project, labels.value))}
+          Charge to · {chargePreview(workRefs.value, chargePrompt.value, chargeCentreName(costCentres.value, project, []))}
         </button>
         {workRefs.value?.length ? <button type="button" onClick={() => { workRefs.value = undefined; }}>Clear charge choice</button> : null}
         {pickingCharge.value && <ChargePicker store={store} host={host} folder={folder} forSession={false}
@@ -657,10 +649,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
                 </label>
               )}
               <Reach folders={folders.value} change={(f) => { folders.value = f; note({ folders: f }); }} disabled={down} />
-              <LabelField store={store} host={host} folder={folder} disabled={down} listID={`labels-new-${folderKey(folder)}`}
-                labels={labels.value.map((value) => ({ value, owner: "person" }))}
-                add={(values) => (labels.value = [...labels.value, ...values])}
-                remove={(value) => (labels.value = labels.value.filter((l) => l.toLowerCase() !== value.toLowerCase()))} />
             </>
           )}
           runtime={(<>

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net"
 	"net/netip"
 	"runtime"
@@ -29,5 +28,5 @@ func homeURLFor(goos string, port int, localName func() string, address func() (
 	if host == "" {
 		host = localName()
 	}
-	return fmt.Sprintf("https://%s", net.JoinHostPort(host, strconv.Itoa(port)))
+	return "https://" + net.JoinHostPort(host, strconv.Itoa(port))
 }

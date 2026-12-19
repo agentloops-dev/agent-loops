@@ -150,7 +150,7 @@ func TestBucketOnARealEndpoint(t *testing.T) {
 		Credentials: credentials.NewStaticCredentialsProvider(os.Getenv("AGENTS_TEST_S3_ACCESS_KEY"), os.Getenv("AGENTS_TEST_S3_SECRET_KEY"), ""),
 	})
 	b := NewBucket(c, os.Getenv("AGENTS_TEST_S3_BUCKET"), "test-"+time.Now().UTC().Format("20060102T150405.000000000"))
-	var stored []Digest
+	stored := make([]Digest, 0, 3)
 	t.Cleanup(func() {
 		for _, d := range stored {
 			_ = b.Delete(ctx, d)

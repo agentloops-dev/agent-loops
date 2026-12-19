@@ -25,8 +25,7 @@ import { folds } from "../model/folds";
 import { smartGroupsOn } from "../model/smartGroups";
 import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice";
 import { Capability } from "../protocol/capabilities.generated";
-import { queryMatches, type LabelQuery } from "../model/labels";
-import { searchPrompt, sidebarSearch } from "../model/sessionSearch";
+import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
 import { inProject, pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
 import { newSessionProjectID } from "../model/projects";
@@ -125,8 +124,7 @@ function placeOf(places: ReadonlyMap<string, string>, host: ControlMachine, fold
 }
 
 export function Sidebar({ session, store, linkDown }: { session: Session; store: Store; linkDown: boolean }) {
-  // The model's, so a label's chip can set it (#3898).
-  const search = sidebarSearch;
+  const search = useSignal("");
   // What the folds filter by: the field's words once typing pauses, so a keystroke costs the
   // field and not a pass over every folder (#176, #193).
   const searched = useSignal("");
@@ -218,7 +216,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
           <button class="link back-all" aria-label="All folders" onClick={showAll}>‹ All</button>
           <h1 class="alone-title">{folders[0] ? folderLabel(folders[0].host, folders[0].folder, store.macHostID.value) : "Folder"}</h1>
         </> : <h1 class="sessions-heading">Sessions</h1>}
-        <input class="search" type="search" placeholder={searchPrompt} aria-label="Search sessions and workflows"
+        <input class="search" type="search" placeholder="Search" aria-label="Search sessions and workflows"
           value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
         <NewFolderMenu store={store} newSession={newSessionStart(store, folders, linkDown)} />
@@ -381,12 +379,12 @@ function inOpenSmartRow(store: Store, host: string, agent: Agent): boolean {
   return (["needsYou", "forReview", "working", "unread"] as const).some((row) => folds.isSmartOpen(row) && smartAgents(row, [agent], undefined, pins, on).length > 0);
 }
 
-/** A search narrows workflows by name and what they are; one asking for a label or an issue leaves them out. */
-export function workflowMatches(store: Store, host: string, query: LabelQuery | undefined): (w: WorkflowSummary) => boolean {
+/** A search narrows workflows by name and what they are; one asking for an issue leaves them out. */
+export function workflowMatches(store: Store, host: string, query: SessionQuery | undefined): (w: WorkflowSummary) => boolean {
   if (!query) return () => true;
   const runtimeName = (id: string) => (store.runtimes.value[host] ?? []).find((s) => s.runtime.id === id)?.runtime.name;
   const text = query.text.toLowerCase();
-  return (w) => query.label === null && query.issue === null && (!text
+  return (w) => query.issue === null && (!text
     || [w.workflow.name, workflowSummary(w.workflow, runtimeName)].some((t) => t.toLowerCase().includes(text)));
 }
 

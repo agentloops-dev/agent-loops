@@ -89,7 +89,7 @@ const (
 
 // Apply runs request for host on the ledger. A refusal comes back in the answer, so the
 // caller on the other side of a link can tell it from a link that failed.
-func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer, error) {
+func (l Ledger) Apply(ctx context.Context, host string, request *Request) (Answer, error) {
 	var lead Lead
 	var err error
 	answer := Answer{}
@@ -115,7 +115,7 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 	case OpSnapshot:
 		var r Record
 		if r, err = l.Snapshot(ctx); err == nil {
-			for _, lead := range r.Leads {
+			for _, lead := range r.Leads { //nolint:gocritic // rangeValCopy: a map value cannot be addressed, so reading it copies it anyway
 				if request.All || lead.Machine == host && lead.Session != "" {
 					answer.Leads = append(answer.Leads, lead)
 				}
@@ -179,7 +179,7 @@ func (l Ledger) stateOf(r Record, host string, answer *Answer) {
 }
 
 // Err is the refusal as the ledger's error, nil for none.
-func (a Answer) Err() error {
+func (a *Answer) Err() error {
 	switch a.Refusal {
 	case "":
 		return nil
@@ -196,7 +196,7 @@ func (a Answer) Err() error {
 }
 
 // applyMigration runs one operation of the move of the old leads and Autopilot (#8108).
-func (l Ledger) applyMigration(ctx context.Context, host string, request Request, answer *Answer) (Lead, error) {
+func (l Ledger) applyMigration(ctx context.Context, host string, request *Request, answer *Answer) (Lead, error) {
 	var lead Lead
 	var err error
 	switch request.Operation {

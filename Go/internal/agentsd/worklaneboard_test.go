@@ -335,7 +335,8 @@ func TestWorkLaneBoardReadsEachScopeOnce(t *testing.T) {
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
 		calls++
-		answer, err := ledger.Apply(ctx, "h", request.(leadtargets.Request))
+		req := request.(leadtargets.Request)
+		answer, err := ledger.Apply(ctx, "h", &req)
 		if err != nil {
 			return nil, err
 		}
