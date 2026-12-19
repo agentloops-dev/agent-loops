@@ -25,14 +25,14 @@ var connecting = 60 * time.Second
 // It is a master of its own with no forwards. Then our one forward is asked of it
 // (#610): the master's ClearAllForwardings would drop a -R on its own command line. A
 // forward the server refuses ends the session with ssh's words for it.
-func session(ctx context.Context, record Record, base sshCommand, folder string, up func()) string {
-	ssh := base
+func session(ctx context.Context, record *Record, base *sshCommand, folder string, up func()) string {
+	ssh := *base
 	ssh.options = join(base.options, sayErrors)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return "its folder could not be made: " + err.Error()
 	}
 	if record.KnownHosts == "" {
-		ssh.options = join(ssh.options, personsKnownHosts(ctx, ssh), []string{"-o", "StrictHostKeyChecking=yes"})
+		ssh.options = join(ssh.options, personsKnownHosts(ctx, &ssh), []string{"-o", "StrictHostKeyChecking=yes"})
 	} else {
 		knownHosts := filepath.Join(folder, record.ID+".known_hosts")
 		// store-bounds: not a store: a copy of the tunnel's record for ssh, in the process's temporary folder
@@ -94,7 +94,7 @@ func session(ctx context.Context, record Record, base sshCommand, folder string,
 	forwarded := make(chan *string, 1)
 	var opened atomic.Bool
 	go func() {
-		forwarded <- forward(forwardCtx, record, ssh, control, master, func() { opened.Store(true); up() })
+		forwarded <- forward(forwardCtx, record, &ssh, control, master, func() { opened.Store(true); up() })
 	}()
 
 	// ssh can exit before its last words are read. The session ends when it has exited
@@ -109,7 +109,7 @@ func session(ctx context.Context, record Record, base sshCommand, folder string,
 			done = nil
 			cancelForward()
 			if opened.Load() {
-				release(ssh, control, record.Port)
+				release(&ssh, control, record.Port)
 			}
 			master.terminate()
 		case <-exited:
@@ -169,7 +169,7 @@ var releasing = 3 * time.Second
 // (#1769). Through a provider's own tunnel, such as gcloud's start-tcp-tunnel, the server
 // may never see the connection close: its sshd would hold the port, and the next tunnel's
 // forward would be refused.
-func release(ssh sshCommand, control string, port int) {
+func release(ssh *sshCommand, control string, port int) {
 	ctx, cancel := context.WithTimeout(context.Background(), releasing)
 	defer cancel()
 	// Best effort: a forward that stays ends when the server's sshd does.
@@ -194,7 +194,7 @@ func (m *master) terminate() {
 // forward is HostTunnels.forward: once the master answers, it asks the master for the
 // tunnel's forward. It returns why the session must end, or nil when the forward is
 // open or the master ended by itself.
-func forward(ctx context.Context, record Record, ssh sshCommand, control string, master *master, up func()) *string {
+func forward(ctx context.Context, record *Record, ssh *sshCommand, control string, master *master, up func()) *string {
 	deadline := time.Now().Add(connecting)
 	for {
 		select {
@@ -236,9 +236,9 @@ func forward(ctx context.Context, record Record, ssh sshCommand, control string,
 // forwarding failed for listen port 8791".
 func forwardFailure(stderr string) string {
 	const failed = "forwarding request failed: "
-	var all []string
-	for _, line := range lines(stderr) {
-		all = append(all, strings.TrimSpace(line))
+	all := lines(stderr)
+	for i, line := range all {
+		all[i] = strings.TrimSpace(line)
 	}
 	for _, line := range all {
 		if _, after, ok := strings.Cut(line, failed); ok {

@@ -96,7 +96,7 @@ func (d *Daemon) loadBotCopiesLocked() botCopies {
 // botCopiesMostBytes bounds the file: a few words for each machine of the lock.
 const botCopiesMostBytes = 1 << 20
 
-func (d *Daemon) saveBotCopiesLocked(c botCopies) error {
+func (d *Daemon) saveBotCopiesLocked(c botCopies) error { //nolint:gocritic // hugeParam: callers pass values that have no address
 	b, err := json.Marshal(c)
 	if err == nil {
 		err = settingFits(d.botCopiesPath(), b, botCopiesMostBytes)
@@ -129,7 +129,7 @@ func BotKeyAD(person, host string, app, version int64) []byte {
 }
 
 // sealBot seals the bot to one machine of the lock, to the sealing key its addMachine names.
-func sealBot(b connections.Bot, person string, to machinelock.Member) (wire.ConnectionBotCopy, error) {
+func sealBot(b connections.Bot, person string, to machinelock.Member) (wire.ConnectionBotCopy, error) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	plain, err := json.Marshal(b)
 	if err != nil {
 		return wire.ConnectionBotCopy{}, err
@@ -204,7 +204,7 @@ func (d *Daemon) takeBot(r wire.ConnectionBotCopy) error {
 	defer d.connRenew.Unlock()
 	if held, ok, err := s.Get(connections.GitHubBot); err != nil {
 		return err
-	} else if have, isBot := connections.BotOf(held); ok && isBot {
+	} else if have, isBot := connections.BotOf(&held); ok && isBot {
 		if have.AppID == bot.AppID && have.MadeAt.UnixMilli() == r.Version {
 			return nil
 		}
@@ -239,7 +239,7 @@ func (d *Daemon) dropBot(app int64) error {
 	copies.forget(app)
 	d.connRenew.Lock()
 	held, ok, err := s.Get(connections.GitHubBot)
-	if have, isBot := connections.BotOf(held); err == nil && ok && isBot && have.AppID == app {
+	if have, isBot := connections.BotOf(&held); err == nil && ok && isBot && have.AppID == app {
 		err = s.Delete(connections.GitHubBot)
 	}
 	d.connRenew.Unlock()
@@ -263,7 +263,9 @@ func (d *Daemon) forgetBotEverywhere(app int64) error {
 	copies.forget(app)
 	if state != nil {
 		me := d.ownHostID()
-		for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+		list := state.Members(wire.LockEntryKindAddMachine)
+		for i := range list {
+			m := &list[i]
 			if m.ID != "" && m.ID != me {
 				copies.Tell[m.ID] = app
 			}
@@ -405,7 +407,9 @@ func (d *Daemon) shareBotKey(all bool, now time.Time) {
 	bot, ok := d.heldBot()
 	machines := map[string]string{}
 	if ok {
-		for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+		list := state.Members(wire.LockEntryKindAddMachine)
+		for i := range list {
+			m := &list[i]
 			if m.ID == "" || m.ID == me {
 				continue
 			}
@@ -417,7 +421,7 @@ func (d *Daemon) shareBotKey(all bool, now time.Time) {
 			if !all && was != botWaiting {
 				continue
 			}
-			sealed, err := sealBot(bot, state.Person, m)
+			sealed, err := sealBot(bot, state.Person, *m)
 			if err == nil {
 				err = d.botKeyAsk(d.ctx, m.ID, sealed)
 			}
@@ -460,7 +464,7 @@ func (d *Daemon) heldBot() (connections.Bot, bool) {
 	if err != nil || !ok {
 		return connections.Bot{}, false
 	}
-	return connections.BotOf(c)
+	return connections.BotOf(&c)
 }
 
 // botKeyOn is the person's machines and which hold the key, for connections/bot: this one
@@ -475,9 +479,10 @@ func (d *Daemon) botKeyOn(app int64) []wire.ConnectionBotMachine {
 	c := d.loadBotCopiesLocked()
 	d.botMu.Unlock()
 	here := true
-	out := []wire.ConnectionBotMachine{{Name: d.serverName(), Here: &here, Has: true}}
 	var others []wire.ConnectionBotMachine
-	for _, m := range state.Members(wire.LockEntryKindAddMachine) {
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		m := &list[i]
 		if m.ID == "" || m.ID == me {
 			continue
 		}
@@ -495,5 +500,5 @@ func (d *Daemon) botKeyOn(app int64) []wire.ConnectionBotMachine {
 		others = append(others, wire.ConnectionBotMachine{Name: name, Has: was == botHas})
 	}
 	sort.Slice(others, func(i, j int) bool { return others[i].Name < others[j].Name })
-	return append(out, others...)
+	return append([]wire.ConnectionBotMachine{{Name: d.serverName(), Here: &here, Has: true}}, others...)
 }

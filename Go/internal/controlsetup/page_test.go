@@ -38,13 +38,14 @@ func unpackRelease(t *testing.T, program, page string) string {
 		put(servers, p+"-linux-"+releaseArch()+".sha256", "sum")
 	}
 	put(servers, "VERSION", "0.0.0")
-	manifest := "agents-web 1\n"
+	var manifest strings.Builder
+	manifest.WriteString("agents-web 1\n")
 	for _, name := range []string{"index.html", "assets/app.js"} {
 		put(dist, name, page+name)
 		sum := sha256.Sum256([]byte(page + name))
-		manifest += "out " + hex.EncodeToString(sum[:]) + " Web/dist/" + name + "\n"
+		manifest.WriteString("out " + hex.EncodeToString(sum[:]) + " Web/dist/" + name + "\n")
 	}
-	put(dist, "MANIFEST", manifest)
+	put(dist, "MANIFEST", manifest.String())
 	tarball := filepath.Join(out, "release.tar.gz")
 	script := filepath.Join("..", "..", "..", "scripts", "release-linux-tarball.sh")
 	if b, err := exec.CommandContext(t.Context(), "sh", script, servers, dist, releaseArch(), tarball).CombinedOutput(); err != nil {

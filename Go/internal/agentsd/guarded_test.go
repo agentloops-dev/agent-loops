@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -56,7 +57,7 @@ func TestAChangeWhileAnAgentWorksWaitsForKeepOrUndo(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	c.call(t, 6, "approvals/answer", map[string]any{"folder": folder, "kind": "file", "key": ".agents/pins.json", "digest": reading.Digest, "action": "deny"})
-	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "pins.json")); string(b) != string(approved) {
+	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "pins.json")); !bytes.Equal(b, approved) {
 		t.Fatalf("%s", b)
 	}
 	if s, _ := d.summaryFor(dir); len(s.GuardedChanges) != 0 {
@@ -284,7 +285,7 @@ func TestDiffLines(t *testing.T) {
 	t.Parallel()
 
 	got := diffLines("a\nb\nc\n", "a\nB\nc\nd\n")
-	var s []string
+	s := make([]string, 0, len(got))
 	for _, l := range got {
 		s = append(s, string(l.Kind)+":"+l.Text)
 	}

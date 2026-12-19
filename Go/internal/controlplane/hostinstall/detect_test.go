@@ -33,8 +33,8 @@ Match host devbox exec "true"
 Include config
 `
 	must(t, os.WriteFile(filepath.Join(ssh, "config"), []byte(config), 0o600))
-	must(t, os.WriteFile(filepath.Join(ssh, "config.d/b"), []byte("Host gpu\n  ProxyJump bastion\nHost bastion\n"), 0o600))
-	must(t, os.WriteFile(filepath.Join(ssh, "config.d/a"), []byte("host a\nHOST = devbox\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(ssh, "config.d", "b"), []byte("Host gpu\n  ProxyJump bastion\nHost bastion\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(ssh, "config.d", "a"), []byte("host a\nHOST = devbox\n"), 0o600))
 
 	got := Aliases(filepath.Join(ssh, "config"), "", ssh)
 	want := []string{"a", "devbox", "gpu", "bastion", "build-1", "quoted", "with space"}
@@ -125,8 +125,8 @@ func TestOnlyWhatAnswersIsAddedAndBastionsNeverAre(t *testing.T) {
 		knownNames: func(context.Context) []string { return []string{"mine.lan"} },
 	}
 	results := d.run(context.Background())
-	var aliases []string
-	var outcomes []Outcome
+	aliases := make([]string, 0, len(results))
+	outcomes := make([]Outcome, 0, len(results))
 	for _, r := range results {
 		aliases = append(aliases, r.Alias)
 		outcomes = append(outcomes, r.Outcome)

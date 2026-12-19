@@ -45,7 +45,7 @@ func authorOf(login, association, typ string) author {
 
 // prSection is a pull request's section: Needs you when a review is asked of the viewer, or
 // when the viewer's own has failing checks, a conflict or changes requested.
-func prSection(p BoardPR, viewer string, people teamMeta) string {
+func prSection(p *BoardPR, viewer string, people teamMeta) string {
 	mine := viewer != "" && strings.EqualFold(p.Author, viewer)
 	switch {
 	case viewer != "" && slices.ContainsFunc(p.ReviewRequested, func(l string) bool { return strings.EqualFold(l, viewer) }):
@@ -59,7 +59,7 @@ func prSection(p BoardPR, viewer string, people teamMeta) string {
 }
 
 // issueSection is an issue's section: Needs you when it is assigned to the viewer.
-func issueSection(i ListedIssue, viewer string, people teamMeta) string {
+func issueSection(i *ListedIssue, viewer string, people teamMeta) string {
 	switch {
 	case viewer != "" && slices.ContainsFunc(i.Assignees, func(l string) bool { return strings.EqualFold(l, viewer) }):
 		return sectionNeedsYou

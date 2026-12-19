@@ -23,12 +23,12 @@ import (
 const budgetNoticePrefix = "budget:"
 
 // budgetNoticeKey is one crossing of a budget: its state in one period.
-func budgetNoticeKey(n wire.BudgetNotice) string {
+func budgetNoticeKey(n *wire.BudgetNotice) string {
 	return string(n.State) + "@" + n.Until.Time().UTC().Format(time.RFC3339)
 }
 
 // budgetNoticeTitle is a budget notice's title, under "Budget".
-func budgetNoticeTitle(n wire.BudgetNotice) string {
+func budgetNoticeTitle(n *wire.BudgetNotice) string {
 	if n.Stopped != nil && *n.Stopped {
 		return "Budget reached: new turns stopped"
 	}
@@ -45,9 +45,10 @@ func (d *Daemon) budgetNotices(at time.Time) []wire.BudgetNotice {
 		return nil
 	}
 	var out []wire.BudgetNotice
-	for _, n := range u.BudgetNotices {
+	for i := range u.BudgetNotices {
+		n := &u.BudgetNotices[i]
 		if at.Before(n.Until.Time()) {
-			out = append(out, n)
+			out = append(out, *n)
 		}
 	}
 	return out
@@ -55,7 +56,7 @@ func (d *Daemon) budgetNotices(at time.Time) []wire.BudgetNotice {
 
 // budgetCoversHere says the person works here on what a budget covers: every turn, their turns
 // in no project, or a project that a folder on this machine is in.
-func budgetCoversHere(n wire.BudgetNotice, projects func() []string) bool {
+func budgetCoversHere(n *wire.BudgetNotice, projects func() []string) bool {
 	if n.All != nil && *n.All || n.NoProject != nil && *n.NoProject {
 		return true
 	}
@@ -96,7 +97,8 @@ func (d *Daemon) noteBudgetNotices() {
 	current := map[string]string{}
 	d.eventMu.Lock()
 	posted := d.eventStateNow.BudgetNotices
-	for _, n := range told {
+	for i := range told {
+		n := &told[i]
 		key := budgetNoticeKey(n)
 		if posted[n.Budget] == key {
 			current[n.Budget] = key
@@ -106,7 +108,7 @@ func (d *Daemon) noteBudgetNotices() {
 			continue
 		}
 		current[n.Budget] = key
-		post = append(post, n)
+		post = append(post, *n)
 	}
 	changed := len(current) != len(posted)
 	for k, v := range current {
@@ -129,7 +131,8 @@ func (d *Daemon) noteBudgetNotices() {
 		kept = append(kept, n)
 	}
 	d.notices = kept
-	for _, n := range post {
+	for i := range post {
+		n := &post[i]
 		id := budgetNoticePrefix + n.Budget + "#" + budgetNoticeKey(n)
 		// A crossing to the next state takes the place of the budget's notice before it.
 		d.notices = slices.DeleteFunc(d.notices, func(p postedNotice) bool {

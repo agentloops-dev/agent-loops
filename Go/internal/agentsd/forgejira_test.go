@@ -25,7 +25,7 @@ type fakeForgeJira struct {
 	pages map[string]jiramcp.ItemDetail
 }
 
-func (f *fakeForgeJira) Search(_ context.Context, projects []string, sf jiramcp.SearchFilter, after string, _ int) (jiramcp.SearchPage, error) {
+func (f *fakeForgeJira) Search(_ context.Context, projects []string, sf jiramcp.SearchFilter, after string, _ int) (jiramcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, jiramcp.SearchJQL(projects, sf)+" after="+after)

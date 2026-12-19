@@ -43,7 +43,7 @@ func (f *inventoryFixture) request(ctx context.Context) error {
 	return nil
 }
 
-func (f *inventoryFixture) Search(ctx context.Context, repos []string, filter githubmcp.SearchFilter, cursor string, limit int) (githubmcp.SearchPage, error) {
+func (f *inventoryFixture) Search(ctx context.Context, repos []string, filter githubmcp.SearchFilter, cursor string, limit int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	// The daemon's background polls run outside the test clock: keep them out of the
 	// inventory request counts and injected failures (#7898).
 	if ctx.Value(inventoryCall{}) == nil {

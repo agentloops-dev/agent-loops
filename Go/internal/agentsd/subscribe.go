@@ -59,11 +59,11 @@ type busFilter struct {
 func (f busFilter) wide() bool { return f.provider != "" || len(f.topics) > 0 || f.subject != nil }
 
 // envelopeMatches is whether every field it names is the event's.
-func (f busFilter) envelopeMatches(e wire.Event) bool {
+func (f busFilter) envelopeMatches(e wire.Event) bool { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if f.provider != "" && (e.Provider == nil || *e.Provider != f.provider) {
 		return false
 	}
-	if len(f.topics) > 0 && (e.Topic == nil || !slices.ContainsFunc(f.topics, func(t string) bool { return sameTopic(e, t) })) {
+	if len(f.topics) > 0 && (e.Topic == nil || !slices.ContainsFunc(f.topics, func(t string) bool { return sameTopic(&e, t) })) {
 		return false
 	}
 	// A repo whose owner moved is one repo by either name (#4957).
@@ -74,7 +74,7 @@ func (f busFilter) envelopeMatches(e wire.Event) bool {
 }
 
 // sameTopic is whether the event's topic is t, by the repo's name now (#4957).
-func sameTopic(e wire.Event, t string) bool {
+func sameTopic(e *wire.Event, t string) bool {
 	provider := ""
 	if e.Provider != nil {
 		provider = *e.Provider
@@ -160,7 +160,7 @@ func parseDebounce(s string) (time.Duration, bool) {
 }
 
 // filterOfPattern and setFilter carry the filter on the wire's pattern.
-func filterOfPattern(w wire.EventPattern) busFilter {
+func filterOfPattern(w *wire.EventPattern) busFilter {
 	f := busFilter{topics: w.Topics, subject: w.Subject}
 	if w.Provider != nil {
 		f.provider = *w.Provider
@@ -233,14 +233,14 @@ func (f busFilter) localWhere(given map[string][]string) map[string][]string {
 }
 
 // fromBus is whether the bus delivered the event from another machine (toldBusDelivery).
-func fromBus(e wire.Event) bool {
+func fromBus(e *wire.Event) bool {
 	_, ok := e.Details["bus_producer"]
 	return ok
 }
 
 // hintWords is what an agent is told with every event (#4726): its ref and subject, and
 // that it is a hint.
-func hintWords(e wire.Event) string {
+func hintWords(e *wire.Event) string {
 	if e.ID == nil {
 		return ""
 	}
@@ -274,7 +274,7 @@ type heldBurst struct {
 }
 
 // burstKey is the subject and the type of an event, for owner.
-func burstKey(owner string, e wire.Event) string {
+func burstKey(owner string, e *wire.Event) string {
 	subject := ""
 	if e.Subject != nil {
 		subject = e.Subject.String()
@@ -286,8 +286,8 @@ func burstKey(owner string, e wire.Event) string {
 
 // holdBurst holds e for wait; deliver is called once, wait after the first, with the last
 // event and how many came. False when nothing is held (too many held): deliver now.
-func (d *Daemon) holdBurst(owner string, wait time.Duration, e wire.Event, deliver func(last wire.Event, count int)) bool {
-	key := burstKey(owner, e)
+func (d *Daemon) holdBurst(owner string, wait time.Duration, e wire.Event, deliver func(last wire.Event, count int)) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	key := burstKey(owner, &e)
 	d.debounceMu.Lock()
 	defer d.debounceMu.Unlock()
 	if b := d.bursts[key]; b != nil {
@@ -395,7 +395,9 @@ func (d *Daemon) busSubscriptions() []wire.BusSubscription {
 
 // busSubscriptionsOfWaits calls add for each pattern with no `where` of the open waits.
 func (d *Daemon) busSubscriptionsOfWaits(add func(id, name string, f busFilter)) {
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for j := range list {
+		a := &list[j]
 		w := a.EventWait
 		if w == nil || w.Ending != nil {
 			continue
@@ -414,7 +416,7 @@ func (d *Daemon) busSubscriptionsOfWorkflowsLocked(add func(id, name string, f b
 	for folder, files := range d.workflowFiles {
 		for id, f := range files {
 			w := f.wf
-			if w.Problem != nil || isArchived(w) || !d.runsHere(w) {
+			if w.Problem != nil || isArchived(&w) || !d.runsHere(&w) {
 				continue
 			}
 			for i, t := range w.Triggers {
@@ -460,9 +462,9 @@ func triggerBus(t wire.WorkflowTrigger) (busFilter, bool, bool) {
 // triggerMatches is whether an event fires the trigger: the app's event by its pattern, a
 // server's by its subscription here and its envelope, and one from the bus by its envelope
 // when the trigger names it and has no `where`.
-func triggerMatches(t wire.WorkflowTrigger, e wire.Event) bool {
+func triggerMatches(t wire.WorkflowTrigger, e *wire.Event) bool {
 	if p, ok := triggerPattern(t); ok {
-		return p.matches(e)
+		return p.matches(*e)
 	}
 	mt, ok := serverTrigger(t)
 	if !ok {
@@ -470,9 +472,9 @@ func triggerMatches(t wire.WorkflowTrigger, e wire.Event) bool {
 	}
 	bus, narrowed, _ := triggerBus(t)
 	if fromBus(e) {
-		return bus.wide() && !narrowed && mt.covers(e.Name) && bus.envelopeMatches(e)
+		return bus.wide() && !narrowed && mt.covers(e.Name) && bus.envelopeMatches(*e)
 	}
-	return mt.matches(e) && bus.envelopeMatches(e)
+	return mt.matches(e) && bus.envelopeMatches(*e)
 }
 
 // triggerDebounce is how long a trigger holds a burst; 0 for none.

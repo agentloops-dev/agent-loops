@@ -87,7 +87,7 @@ var chromeVersion = regexp.MustCompile(`Chrome/([0-9.]+)`)
 
 // userAgent is the device's user agent and client hints, from the browser's own: its
 // Chrome version and its brands, with the device's platform, model and mobile.
-func (d *Device) userAgent(own uaHints) (emulation.SetUserAgentOverrideParams, error) {
+func (d *Device) userAgent(own *uaHints) (emulation.SetUserAgentOverrideParams, error) {
 	m := chromeVersion.FindStringSubmatch(own.Agent)
 	if m == nil {
 		return emulation.SetUserAgentOverrideParams{}, fmt.Errorf("the browser's user agent names no Chrome: %q", own.Agent)
@@ -161,7 +161,7 @@ func (t *Tabs) apply(ctx context.Context, d *Device) error {
 	if err != nil {
 		return err
 	}
-	ua, err := d.userAgent(own)
+	ua, err := d.userAgent(&own)
 	if err != nil {
 		return err
 	}

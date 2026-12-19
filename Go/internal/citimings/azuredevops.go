@@ -63,19 +63,19 @@ type AzureBuildList struct {
 }
 
 // MadeAt is when the build was queued.
-func (b AzureBuild) MadeAt() (time.Time, bool) {
+func (b *AzureBuild) MadeAt() (time.Time, bool) {
 	t, err := time.Parse(time.RFC3339Nano, b.QueueTime)
 	return t, err == nil
 }
 
 // FinishedAt is when the build finished.
-func (b AzureBuild) FinishedAt() (time.Time, bool) {
+func (b *AzureBuild) FinishedAt() (time.Time, bool) {
 	t, err := time.Parse(time.RFC3339Nano, b.FinishTime)
 	return t, err == nil
 }
 
 // Branch is the build's branch or tag, with no refs/heads/ or refs/tags/.
-func (b AzureBuild) Branch() string {
+func (b *AzureBuild) Branch() string {
 	if tag, ok := strings.CutPrefix(b.SourceBranch, "refs/tags/"); ok {
 		return tag
 	}
@@ -83,10 +83,10 @@ func (b AzureBuild) Branch() string {
 }
 
 // OnTag says the build is of a tag.
-func (b AzureBuild) OnTag() bool { return strings.HasPrefix(b.SourceBranch, "refs/tags/") }
+func (b *AzureBuild) OnTag() bool { return strings.HasPrefix(b.SourceBranch, "refs/tags/") }
 
 // PullRequest is the build's pull request, from its trigger or its refs/pull/12/merge; 0 for none.
-func (b AzureBuild) PullRequest() int {
+func (b *AzureBuild) PullRequest() int {
 	var n int
 	if _, err := fmt.Sscanf(b.TriggerInfo["pr.number"], "%d", &n); err == nil && n > 0 {
 		return n
@@ -132,8 +132,8 @@ func AzureEarlierTimelines(raw []byte) []string {
 		return nil
 	}
 	var ids []string
-	for _, r := range t.Records {
-		for _, p := range r.PreviousAttempts {
+	for i := range t.Records {
+		for _, p := range t.Records[i].PreviousAttempts {
 			if p.TimelineID != "" && !slices.Contains(ids, p.TimelineID) && len(ids) < MostAzureTimelines {
 				ids = append(ids, p.TimelineID)
 			}
@@ -162,7 +162,7 @@ func AzureConclusion(result string) string {
 // FromAzureDevOps is each attempt of build, from its timeline and the timelines its earlier
 // attempts are in (keyed by id): ref is its ci-run ref; onDefault and onTag say what its branch
 // is.
-func FromAzureDevOps(b AzureBuild, timelineRaw []byte, earlier map[string][]byte, ref string, onDefault, onTag bool) ([]Run, error) {
+func FromAzureDevOps(b *AzureBuild, timelineRaw []byte, earlier map[string][]byte, ref string, onDefault, onTag bool) ([]Run, error) {
 	made, ok := b.MadeAt()
 	if !ok {
 		return nil, fmt.Errorf("build %d: no queue time", b.ID)
@@ -173,16 +173,18 @@ func FromAzureDevOps(b AzureBuild, timelineRaw []byte, earlier map[string][]byte
 	}
 	since := sinceMade(made, parseAzureTime)
 	reader := azureJobReader{since: since, runner: b.poolName()}
-	attempts := newAttempts(azureBase(b, ref, onDefault, onTag, made))
+	base := azureBase(b, ref, onDefault, onTag, made)
+	attempts := newAttempts(&base)
 	latest := 1
-	for _, rec := range now.Records {
+	for i := range now.Records {
+		rec := &now.Records[i]
 		if rec.Type != "Job" {
 			continue
 		}
 		n := max(rec.Attempt, 1)
 		latest = max(latest, n)
 		job := reader.job(now.Records, rec)
-		attempts.addJob(n, job)
+		attempts.addJob(n, &job)
 		reader.addEarlierTries(attempts, now.Records, rec, n, job.Name, earlier)
 	}
 	// The latest attempt is the build's: its result, its start and its end.
@@ -205,7 +207,7 @@ func parseAzureTime(s string) (time.Time, bool) {
 }
 
 // poolName is the build's agent pool, or its queue when it says no pool.
-func (b AzureBuild) poolName() string {
+func (b *AzureBuild) poolName() string {
 	if b.Queue.Pool.Name != "" {
 		return b.Queue.Pool.Name
 	}
@@ -213,7 +215,7 @@ func (b AzureBuild) poolName() string {
 }
 
 // azureBase is what each attempt of b has in common.
-func azureBase(b AzureBuild, ref string, onDefault, onTag bool, made time.Time) Run {
+func azureBase(b *AzureBuild, ref string, onDefault, onTag bool, made time.Time) Run {
 	base := Run{Ref: ref, ID: b.ID, Workflow: b.Definition.Name, Event: b.Reason, Branch: b.Branch(), HeadSHA: b.SourceVer,
 		Default: onDefault, Tag: onTag && !onDefault, PR: b.PullRequest(), URL: b.Links.Web.Href, Made: made.Unix()}
 	if sha := b.TriggerInfo["pr.sourceSha"]; sha != "" {
@@ -229,10 +231,10 @@ type azureJobReader struct {
 }
 
 // job is a job of one timeline: its phase, its stage and its tasks are in the same timeline.
-func (a azureJobReader) job(records []AzureRecord, rec AzureRecord) Job {
+func (a azureJobReader) job(records []AzureRecord, rec *AzureRecord) Job {
 	byID := map[string]AzureRecord{}
-	for _, r := range records {
-		byID[r.ID] = r
+	for i := range records {
+		byID[records[i].ID] = records[i]
 	}
 	job := Job{Name: rec.Name, Conclusion: AzureConclusion(rec.Result), Runner: a.runner}
 	phase, hasPhase := byID[rec.ParentID]
@@ -241,13 +243,13 @@ func (a azureJobReader) job(records []AzureRecord, rec AzureRecord) Job {
 			job.Name = stage.Name + " / " + rec.Name
 		}
 	}
-	a.setTimes(&job, rec, phase, hasPhase)
+	a.setTimes(&job, rec, &phase, hasPhase)
 	job.Steps = a.steps(records, rec.ID)
 	return job
 }
 
 // setTimes gives job its times: made when its phase started, started when an agent took it.
-func (a azureJobReader) setTimes(job *Job, rec, phase AzureRecord, hasPhase bool) {
+func (a azureJobReader) setTimes(job *Job, rec, phase *AzureRecord, hasPhase bool) {
 	var okStart, okMade, okEnd bool
 	job.Started, okStart = a.since(rec.StartTime)
 	if job.Made, okMade = a.since(phase.StartTime); !hasPhase || !okMade || job.Made > job.Started {
@@ -264,14 +266,15 @@ func (a azureJobReader) setTimes(job *Job, rec, phase AzureRecord, hasPhase bool
 // steps is the job jobID's tasks that say both times, in their order.
 func (a azureJobReader) steps(records []AzureRecord, jobID string) []Step {
 	var tasks []AzureRecord
-	for _, r := range records {
-		if r.ParentID == jobID && r.Type == "Task" {
-			tasks = append(tasks, r)
+	for i := range records {
+		if records[i].ParentID == jobID && records[i].Type == "Task" {
+			tasks = append(tasks, records[i])
 		}
 	}
 	sort.SliceStable(tasks, func(x, y int) bool { return tasks[x].Order < tasks[y].Order })
 	var steps []Step
-	for i, t := range tasks {
+	for i := range tasks {
+		t := &tasks[i]
 		started, okA := a.since(t.StartTime)
 		ended, okE := a.since(t.FinishTime)
 		if okA && okE {
@@ -287,7 +290,7 @@ func (a azureJobReader) steps(records []AzureRecord, jobID string) []Step {
 
 // addEarlierTries adds each earlier attempt of the job rec (attempt n, named name) to its
 // attempt, from the timeline it is in.
-func (a azureJobReader) addEarlierTries(attempts *attemptSet, now []AzureRecord, rec AzureRecord, n int, name string, earlier map[string][]byte) {
+func (a azureJobReader) addEarlierTries(attempts *attemptSet, now []AzureRecord, rec *AzureRecord, n int, name string, earlier map[string][]byte) {
 	for _, p := range rec.PreviousAttempts {
 		raw, ok := earlier[p.TimelineID]
 		if !ok || p.Attempt < 1 || p.Attempt >= n {
@@ -297,12 +300,13 @@ func (a azureJobReader) addEarlierTries(attempts *attemptSet, now []AzureRecord,
 		if json.Unmarshal(raw, &old) != nil {
 			continue
 		}
-		for _, o := range old.Records {
+		for i := range old.Records {
+			o := &old.Records[i]
 			if o.ID == p.RecordID && o.Type == "Job" {
 				// Its own timeline's phase first; the name is the newest one's, as it is one job.
 				job := a.job(append(append([]AzureRecord{}, now...), old.Records...), o)
 				job.Name = name
-				attempts.addJob(p.Attempt, job)
+				attempts.addJob(p.Attempt, &job)
 			}
 		}
 	}

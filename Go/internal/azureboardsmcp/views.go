@@ -64,7 +64,7 @@ const (
 
 // itemSection is a work item's section: Needs you is assigned to the viewer, the token's
 // owner; Yours is made by the viewer.
-func itemSection(w WorkItem, me string, people teamMeta) string {
+func itemSection(w *WorkItem, me string, people teamMeta) string {
 	switch {
 	case me != "" && w.AssigneeID == me:
 		return sectionNeedsYou
@@ -197,7 +197,7 @@ func showIssues(b *RealBoards) mcp.ToolHandlerFor[issuesArgs, any] {
 		if err != nil {
 			return failed(err), nil, nil
 		}
-		list, truncated, err := b.List(ctx, Filter{State: "open", Type: strings.TrimSpace(in.Type), Category: in.Category,
+		list, truncated, err := b.List(ctx, &Filter{State: "open", Type: strings.TrimSpace(in.Type), Category: in.Category,
 			Label: strings.TrimSpace(in.Label)})
 		if err != nil {
 			return failed(err), nil, nil
@@ -219,8 +219,8 @@ func showIssues(b *RealBoards) mcp.ToolHandlerFor[issuesArgs, any] {
 		// The count on the sidebar's row (#2033): the work items that need the viewer (#2453).
 		needsYou := 0
 		people := teamMetaOf(req.Params.Meta)
-		for i, w := range list {
-			j := issueRow(w, me, people, req.Params.Meta)
+		for i := range list {
+			j := issueRow(&list[i], me, people, req.Params.Meta)
 			if j["section"] == sectionNeedsYou {
 				needsYou++
 			}
@@ -234,7 +234,7 @@ func showIssues(b *RealBoards) mcp.ToolHandlerFor[issuesArgs, any] {
 
 // issueRow is one work item as the view draws it: its key, author, section for the viewer,
 // and who is on it when it is the viewer's.
-func issueRow(w WorkItem, me string, people teamMeta, meta mcp.Meta) map[string]any {
+func issueRow(w *WorkItem, me string, people teamMeta, meta mcp.Meta) map[string]any {
 	j := w.json()
 	j["key"] = "AB#" + itoa(w.ID)
 	j["statusCategory"], j["updatedAt"] = w.Category, mcpevents.Normalized(w.UpdatedAt)

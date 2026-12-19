@@ -36,7 +36,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 	}
 	folder, route, hour := reportFolder(a), reportRoute(a), utcHour(at)
 	d.bankWorkWithReport(a, cost, func(work []wire.LineageNode, shares []wire.LineageCost) {
-		lines := d.chargeShares(base, work, shares, cost.Cost)
+		lines := d.chargeShares(&base, work, shares, cost.Cost)
 		d.reportMu.Lock()
 		defer d.reportMu.Unlock()
 		if a != nil {
@@ -61,18 +61,18 @@ type spendShare struct {
 	cost   map[string]float64
 }
 
-func (d *Daemon) chargeShares(base wire.ChargeWork, work []wire.LineageNode, shares []wire.LineageCost, cost map[string]float64) []spendShare {
+func (d *Daemon) chargeShares(base *wire.ChargeWork, work []wire.LineageNode, shares []wire.LineageCost, cost map[string]float64) []spendShare {
 	if len(work) == 0 {
-		return []spendShare{{charge: base, cost: cost}}
+		return []spendShare{{charge: *base, cost: cost}}
 	}
 	var lines []spendShare
 	for i, node := range work {
 		issues := d.chargeIssues(node)
 		if len(issues) == 0 {
-			lines = append(lines, spendShare{charge: base, cost: shares[i].Cost})
+			lines = append(lines, spendShare{charge: *base, cost: shares[i].Cost})
 			continue
 		}
-		line := base
+		line := *base
 		line.Node, line.Method = &node, wire.ChargeMethodDirect
 		for j, share := range lineage.Split(shares[i], len(issues)) {
 			line.Epic, line.Feature = d.chargeInitiative(issues[j])
@@ -82,7 +82,7 @@ func (d *Daemon) chargeShares(base wire.ChargeWork, work []wire.LineageNode, sha
 	return lines
 }
 
-func withChargeFeature(line wire.ChargeWork, a *wire.Agent) wire.ChargeWork {
+func withChargeFeature(line wire.ChargeWork, a *wire.Agent) wire.ChargeWork { //nolint:gocritic // hugeParam: the body changes its own copy
 	if line.Method == wire.ChargeMethodUnassigned {
 		if feature := chargeFeature(a); feature != nil {
 			line.Method, line.Node, line.Feature = wire.ChargeMethodDirect, nil, feature
@@ -183,7 +183,9 @@ func (d *Daemon) localSpend(r wire.SpendRequest, now time.Time) (wire.SpendBreak
 		if at < first || at > last {
 			continue
 		}
-		for _, row := range rows(periods[at]) {
+		list := rows(periods[at])
+		for i := range list {
+			row := &list[i]
 			b.Add(row.Runtime, "", row.Charge, row.Cost)
 			if export != nil && row.Charge != nil {
 				c := row.Charge
@@ -216,7 +218,7 @@ func (d *Daemon) initiativeCost(of wire.LineageNode) wire.LineageCostRollup {
 			continue
 		}
 		at, _ := time.Parse(time.DateOnly, day)
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // Read charge and cost from a single map lookup.
 			c := row.Charge
 			if c == nil || c.Node == nil {
 				continue
@@ -242,7 +244,7 @@ func (d *Daemon) initiativeCost(of wire.LineageNode) wire.LineageCostRollup {
 	d.refreshCostLinksLocked()
 	f := d.costLedgerLocked()
 	nodes := make([]wire.LineageCostNode, 0, len(byNode))
-	for id, n := range byNode {
+	for id, n := range byNode { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		if kept, ok := f.Nodes[costKey(id)]; ok {
 			kept.Banked = n.Banked
 			n = kept

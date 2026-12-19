@@ -1,6 +1,7 @@
 package emailmcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -132,7 +133,7 @@ func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(ours) != string(theirs) {
+		if !bytes.Equal(ours, theirs) {
 			t.Errorf("%s is not the github server's", name)
 		}
 	}

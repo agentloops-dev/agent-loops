@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,17 +40,17 @@ func newLockPlane(t *testing.T, approve bool) *lockPlane {
 		t.Fatal(err)
 	}
 	p := &lockPlane{t: t, mac: mac, approve: approve, notes: make(chan controllink.Note, 16)}
-	p.add(wire.LockBody{Kind: wire.LockEntryKindRoot, Key: machinelock.PublicKey(mac), ID: new("MAC")})
+	p.add(&wire.LockBody{Kind: wire.LockEntryKindRoot, Key: machinelock.PublicKey(mac), ID: new("MAC")})
 	return p
 }
 
-func (p *lockPlane) add(body wire.LockBody) {
+func (p *lockPlane) add(body *wire.LockBody) {
 	body.Person, body.At = "sam", wire.DateOf(time.Now())
 	if n := len(p.entries); n > 0 {
 		h := machinelock.HashOf(p.entries[n-1])
 		body.Previous = h[:]
 	}
-	e, err := machinelock.Sign(p.mac, body)
+	e, err := machinelock.Sign(p.mac, *body)
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func (p *lockPlane) Call(_ context.Context, host, method string, params any) (js
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if host != "" {
-		return nil, fmt.Errorf("only the control plane is here")
+		return nil, errors.New("only the control plane is here")
 	}
 	var out any
 	switch method {
@@ -82,13 +83,13 @@ func (p *lockPlane) Call(_ context.Context, host, method string, params any) (js
 	case wire.CallLockJoinReveal.Name:
 		n := params.(wire.LockJoinNonce)
 		if p.row == nil || !bytes.Equal(machinelock.Commitment(p.row.Key, n.Nonce), p.row.Commitment) {
-			return nil, fmt.Errorf(`{"code":-32602,"message":"That nonce is not the one the request named."}`)
+			return nil, errors.New(`{"code":-32602,"message":"That nonce is not the one the request named."}`)
 		}
 		p.signerDigits = machinelock.Digits(p.row.Key, n.Nonce, p.row.Nonce)
 		key := p.row.Key
 		p.row = nil
 		if p.approve {
-			p.add(wire.LockBody{Kind: wire.LockEntryKindAddClient, Key: key, ID: new("LOOPS"), ClientKind: new("mac")})
+			p.add(&wire.LockBody{Kind: wire.LockEntryKindAddClient, Key: key, ID: new("LOOPS"), ClientKind: new("mac")})
 			p.notes <- controllink.Note{Method: wire.NotifyControlLockJoinDecided.Name, Params: mustJSON(wire.LockJoinDecided{Request: "r1", Result: "approved"})}
 		} else {
 			p.notes <- controllink.Note{Method: wire.NotifyControlLockJoinDecided.Name, Params: mustJSON(wire.LockJoinDecided{Request: "r1", Result: "denied"})}
@@ -126,7 +127,7 @@ func TestATerminalJoinsTheLockWithTheSixDigits(t *testing.T) {
 	p := newLockPlane(t, true)
 	h := &hosts{}
 	m := &controllink.ClientMembership{Client: "LOOPS", URL: "wss://cp.example"}
-	h.put(*m)
+	h.put(m)
 	var said bytes.Buffer
 	l, err := clientLock(t.Context(), p, p.notes, m, h, joinAsk, &said)
 	if err != nil || l == nil {
@@ -182,7 +183,7 @@ func TestATerminalThatIsNotApprovedSaysWhat(t *testing.T) {
 }
 
 func TestAMachinesRefusalSaysWhatToDoInATerminal(t *testing.T) {
-	refused := fmt.Errorf(`{"code":-32104,"message":"This machine takes requests only from your devices: the request is not signed by one of them. Open Dragon Rider on this device again; if it asks to join, approve it on another of your devices."}`)
+	refused := errors.New(`{"code":-32104,"message":"This machine takes requests only from your devices: the request is not signed by one of them. Open Dragon Rider on this device again; if it asks to join, approve it on another of your devices."}`)
 	err := unreachable("Sam's MacBook", refused)
 	if strings.Contains(err.Error(), "Open Dragon Rider") || !strings.Contains(err.Error(), "dragon auth status") || !strings.Contains(err.Error(), "Sam's MacBook") {
 		t.Fatalf("the refusal: %v", err)

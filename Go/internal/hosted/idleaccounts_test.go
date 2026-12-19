@@ -83,7 +83,7 @@ func TestAnIdleAccountIsPausedThenDeleted(t *testing.T) {
 	if keys, _ := st.List(context.Background(), accountsPrefix+id+"/"); len(keys) != 0 {
 		t.Fatalf("its store is left: %d records", len(keys))
 	}
-	if o, _ := st.Get(context.Background(), signInKey(gitHubSignIn(1000, ""))); o != nil {
+	if o, _ := st.Get(context.Background(), signInKey(new(gitHubSignIn(1000, "")))); o != nil {
 		t.Fatal("its sign-in link is left")
 	}
 	g, err := s.gone(context.Background(), id)
@@ -197,7 +197,7 @@ func TestASignInKeepsAPausedAccount(t *testing.T) {
 	b := newBrowser()
 	b.signIn("good")
 	ctx := context.Background()
-	acc, err := s.accounts.bySignIn(ctx, gitHubSignIn(42, ""))
+	acc, err := s.accounts.bySignIn(ctx, new(gitHubSignIn(42, "")))
 	if err != nil || acc == nil {
 		t.Fatal("no account", err)
 	}
@@ -276,7 +276,7 @@ func TestAPlansEndIsAUse(t *testing.T) {
 	var e billing.Event
 	e.Type = billing.SubscriptionDeleted
 	e.Data.Object = billing.Object{ID: "sub_1", Metadata: map[string]string{"account": ids[0]}}
-	if err := s.actOn(ctx, e); err != nil {
+	if err := s.actOn(ctx, &e); err != nil {
 		t.Fatal(err)
 	}
 	if acc := account(t, s, ids[0]); acc.Plan != PlanFree || acc.LastUsed != dayOf(now.Now()) {
@@ -296,7 +296,7 @@ func TestDeleteAccountLeavesATombstone(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 	data, _ := json.Marshal(acc)
-	if err := (Admin{Store: s.cfg.Store, Now: now.Now}).relinkDeleted(ctx, acc.ID, *acc, data); err != nil {
+	if err := (Admin{Store: s.cfg.Store, Now: now.Now}).relinkDeleted(ctx, acc.ID, acc, data); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := s.gone(ctx, ids[0]); g != nil {
@@ -331,7 +331,7 @@ func TestTheAccountPageSaysPausedAndWelcomeBack(t *testing.T) {
 	b := newBrowser()
 	b.signIn("good")
 	ctx := context.Background()
-	acc, err := s.accounts.bySignIn(ctx, gitHubSignIn(42, ""))
+	acc, err := s.accounts.bySignIn(ctx, new(gitHubSignIn(42, "")))
 	if err != nil || acc == nil {
 		t.Fatal("no account", err)
 	}

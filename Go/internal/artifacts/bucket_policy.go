@@ -68,10 +68,10 @@ func (s *Store) protectNewVersion(ctx context.Context, entry *Entry, policy Poli
 	entry.LockMode = policy.Mode
 	entry.Enforcement = BucketEnforcement
 	lock := VersionLock{RetainUntil: entry.RetainUntil, Hold: entry.InitialHold, Mode: policy.Mode}
-	return s.protectVersion(ctx, *entry, lock, lock.Hold)
+	return s.protectVersion(ctx, entry, lock, lock.Hold)
 }
 
-func (s *Store) setBucketVersionLock(ctx context.Context, u PolicyUpdate, had VersionLock, mode string) (VersionLock, error) {
+func (s *Store) setBucketVersionLock(ctx context.Context, u *PolicyUpdate, had VersionLock, mode string) (VersionLock, error) {
 	next := u.Lock
 	if had.Mode == complianceMode {
 		if next.RetainUntil == nil || next.RetainUntil.Before(*had.RetainUntil) {
@@ -92,32 +92,32 @@ func (s *Store) setBucketVersionLock(ctx context.Context, u PolicyUpdate, had Ve
 	return next, s.updateBucketLock(ctx, u, had.Hold, physical)
 }
 
-func (s *Store) bucketPolicyEntry(ctx context.Context, u PolicyUpdate) (Entry, error) {
+func (s *Store) bucketPolicyEntry(ctx context.Context, u *PolicyUpdate) (Entry, error) {
 	rec, err := s.Record(ctx, u.Topic, u.ID)
 	if err != nil {
 		return Entry{}, err
 	}
-	return s.entryAt(ctx, rec, u.Number)
+	return s.entryAt(ctx, &rec, u.Number)
 }
 
-func (s *Store) restoreBucketHold(ctx context.Context, u PolicyUpdate) error {
+func (s *Store) restoreBucketHold(ctx context.Context, u *PolicyUpdate) error {
 	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	entry, err := s.bucketPolicyEntry(recovery, u)
 	if err != nil {
 		return err
 	}
-	return s.protectVersion(recovery, entry, VersionLock{Hold: true}, true)
+	return s.protectVersion(recovery, &entry, VersionLock{Hold: true}, true)
 }
 
 // updateBucketLock restores a held version if the bucket rejects part of a lift.
 // Retention only extends, so retries never need to undo a retention write.
-func (s *Store) updateBucketLock(ctx context.Context, u PolicyUpdate, held bool, next VersionLock) error {
+func (s *Store) updateBucketLock(ctx context.Context, u *PolicyUpdate, held bool, next VersionLock) error {
 	entry, err := s.bucketPolicyEntry(ctx, u)
 	if err != nil {
 		return err
 	}
-	err = s.protectVersion(ctx, entry, next, true)
+	err = s.protectVersion(ctx, &entry, next, true)
 	if err == nil || !held || next.Hold {
 		return err
 	}
@@ -127,7 +127,7 @@ func (s *Store) updateBucketLock(ctx context.Context, u PolicyUpdate, held bool,
 // protectVersion applies a lock to the manifest and the objects it names.
 // Each held version has a reference under each digest. A lift can then check
 // this digest alone, including references from other projects in the tenant.
-func (s *Store) protectVersion(ctx context.Context, e Entry, lock VersionLock, changeHold bool) error {
+func (s *Store) protectVersion(ctx context.Context, e *Entry, lock VersionLock, changeHold bool) error {
 	manifest, err := s.manifest(ctx, e.Digest)
 	if err != nil {
 		return err

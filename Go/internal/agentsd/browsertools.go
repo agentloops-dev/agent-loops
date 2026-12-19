@@ -430,13 +430,13 @@ func (d *Daemon) browserTakeLease(agent wire.UUID) (string, bool, bool) {
 // browserCallTool does the browser tools that are agentsd's own, not Playwright's: the
 // secrets, pairing the web page, the passkey and the device. It returns true when name is
 // one of them.
-func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name string, args map[string]json.RawMessage, drive *browserDrive, fill secretFill, device *browser.Device) ([]any, bool, string, bool) {
+func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name string, args map[string]json.RawMessage, drive *browserDrive, fill secretFill, device *browser.Device) ([]any, bool, string, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	text := func(said string, isError bool) ([]any, bool, string, bool) {
 		return []any{map[string]any{"type": "text", "text": said}}, isError, said, true
 	}
 	switch name {
 	case fillSecretName:
-		words, isError, site := d.approveFill(ctx, agent, drive, fill, args)
+		words, isError, site := d.approveFill(ctx, agent, drive, &fill, args)
 		if words != "" {
 			return text(words, isError)
 		}
@@ -448,7 +448,7 @@ func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name stri
 			}
 		}
 		fill.agent, fill.site = agent, site
-		content, isError, said := d.fillSecret(ctx, drive, fill, args)
+		content, isError, said := d.fillSecret(ctx, drive, &fill, args)
 		return content, isError, said, true
 	case generateSecretName:
 		content, isError, said := d.generateSecret(ctx, drive, args)
@@ -635,7 +635,7 @@ func (d *Daemon) endBrowserDrive(agent wire.UUID) {
 // stopBrowserDrives ends every @playwright/mcp this host started (Daemon.Shutdown).
 func (d *Daemon) stopBrowserDrives() {
 	d.browserMu.Lock()
-	var agents []wire.UUID
+	agents := make([]wire.UUID, 0, len(d.browserDrives))
 	for a := range d.browserDrives {
 		agents = append(agents, a)
 	}

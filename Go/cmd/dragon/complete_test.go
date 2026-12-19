@@ -203,7 +203,7 @@ func TestFileTabCompletionUsesTheSessionFiles(t *testing.T) {
 func TestChangedRefreshesSlashCommands(t *testing.T) {
 	f := &live{}
 	f.commands = []wire.SlashCommand{{Name: "old"}}
-	f.changed(wire.Agent{State: wire.AgentStateRunning, AvailableCommands: []wire.SlashCommand{{Name: "compact"}}})
+	f.changed(&wire.Agent{State: wire.AgentStateRunning, AvailableCommands: []wire.SlashCommand{{Name: "compact"}}})
 	if len(f.commands) != 1 || f.commands[0].Name != "compact" {
 		t.Fatalf("the runtime's commands replace the old ones: %+v", f.commands)
 	}

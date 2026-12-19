@@ -15,7 +15,7 @@ import (
 )
 
 func TestUnitSelfSigned(t *testing.T) {
-	u := Unit(Options{})
+	u := Unit(&Options{})
 	for _, want := range []string{
 		"ExecStart=%h/.agents-server/bin/agents-control serve --home %h/.agents-control --bind 0.0.0.0 --port 8791\n",
 		"Restart=always", "WantedBy=default.target"} {
@@ -30,7 +30,7 @@ func TestUnitSelfSigned(t *testing.T) {
 
 func TestUnitDomainMakesItsOwnCertificate(t *testing.T) {
 	o := Options{Domain: "agents.example.com", ACMEEmail: "me@example.com", Name: "My plane"}
-	u := Unit(o)
+	u := Unit(&o)
 	for _, want := range []string{
 		"Environment=AGENTS_CONTROL_URL=https://agents.example.com\n",
 		"--port 443", "--acme-domain agents.example.com", "--acme-email me@example.com", `--name "My plane"`} {
@@ -116,7 +116,7 @@ func TestInstallFindsTheReleasesFileName(t *testing.T) {
 	if err := Install(context.Background(), Options{Home: home, Executable: filepath.Join(dir, "agentsd-linux-"+releaseArch())}, d); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(LayoutOf(home).Binary()); err != nil {
+	if _, err := os.Stat(new(LayoutOf(home)).Binary()); err != nil {
 		t.Error(err)
 	}
 }
@@ -171,7 +171,7 @@ func TestBothRolesPutTheControlPlaneFirst(t *testing.T) {
 			t.Errorf("drop-in lacks %q:\n%s", want, b)
 		}
 	}
-	u := Unit(o)
+	u := Unit(&o)
 	for _, want := range []string{"CPUWeight=400", "IOSchedulingClass=best-effort", "IOSchedulingPriority=0", "MemoryLow=128M"} {
 		if !strings.Contains(u, want+"\n") {
 			t.Errorf("unit lacks %q:\n%s", want, u)
@@ -195,7 +195,7 @@ func TestBothRolesPutTheControlPlaneFirst(t *testing.T) {
 func TestHostCodeStopsAtATeam(t *testing.T) {
 	home := t.TempDir()
 	l := LayoutOf(home)
-	if err := writeHostDropIn(l, true); err != nil {
+	if err := writeHostDropIn(&l, true); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
@@ -227,7 +227,7 @@ func TestAddressIsWhatTheUnitServes(t *testing.T) {
 		{Options{Domain: "ams3-1.example.dev", Name: "--port 1"}, "ams3-1.example.dev", 443},
 		{Options{Domain: "ams3-1.example.dev", Port: 8443}, "ams3-1.example.dev", 8443},
 	} {
-		a := addressOf(Unit(c.o))
+		a := addressOf(Unit(&c.o))
 		if a == nil {
 			t.Fatalf("%+v: no address", c.o)
 		}
@@ -243,7 +243,7 @@ func TestAddressIsWhatTheUnitServes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(unit), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(unit, []byte(Unit(Options{Port: 9001})), 0o600); err != nil {
+	if err := os.WriteFile(unit, []byte(Unit(&Options{Port: 9001})), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if a := Address(home); a == nil || a.Port != 9001 || a.Domain != nil {

@@ -79,7 +79,7 @@ func TestADocsConnectorProvesItselfWithOneSearch(t *testing.T) {
 	read := func(id int, reading string) wire.ConnectorSlot {
 		var setup wire.ConnectorSetup
 		mustUnmarshal(t, c.call(t, id, "connectors/setup", map[string]any{"folder": folder, "reading": reading}), &setup)
-		return slotsByKind(setup)[wire.ConnectorSlotKindDocs]
+		return slotsByKind(&setup)[wire.ConnectorSlotKindDocs]
 	}
 
 	s := read(2, "fresh")
@@ -157,7 +157,7 @@ func TestFirstDoc(t *testing.T) {
 			problem: "Its map's results.title is not in the first doc the search found."},
 		{name: "a long title", raw: text(`[{"title":"` + strings.Repeat("a", 200) + `"}]`), title: strings.Repeat("a", 119) + "…"},
 	} {
-		p, err := firstDoc(json.RawMessage(tc.raw), tc.r)
+		p, err := firstDoc(json.RawMessage(tc.raw), &tc.r)
 		switch {
 		case tc.problem != "":
 			if err == nil || err.Error() != tc.problem {

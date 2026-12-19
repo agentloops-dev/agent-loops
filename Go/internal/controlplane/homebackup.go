@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,7 +65,7 @@ type BackupList struct {
 }
 
 // backupFiles is each part's name in a backup.
-func backupFiles(p HomeParts) []struct{ from, name string } {
+func backupFiles(p *HomeParts) []struct{ from, name string } {
 	return []struct{ from, name string }{
 		{p.ControlKey, "control-key"}, {p.SecretsKey, "secrets-key"},
 		{p.TLSCert, filepath.Join("tls", "cert.pem")}, {p.TLSKey, filepath.Join("tls", "key.pem")},
@@ -74,7 +75,7 @@ func backupFiles(p HomeParts) []struct{ from, name string } {
 
 // Backup writes a backup of st and the parts into to, a folder that is missing or empty.
 // Run it with no copy changing the store, or the store copy says what changed under it.
-func Backup(ctx context.Context, st store.Store, parts HomeParts, to string) (*BackupList, error) {
+func Backup(ctx context.Context, st store.Store, parts HomeParts, to string) (*BackupList, error) { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	if entries, err := os.ReadDir(to); err == nil && len(entries) > 0 {
 		return nil, fmt.Errorf("%s is not empty: give a new folder for the backup", to)
 	}
@@ -93,7 +94,7 @@ func Backup(ctx context.Context, st store.Store, parts HomeParts, to string) (*B
 		}
 		list.Files = append(list.Files, "control-key")
 	}
-	for _, f := range backupFiles(parts) {
+	for _, f := range backupFiles(&parts) {
 		if f.from == "" || parts.GivenKey != nil && f.name == "control-key" {
 			continue
 		}
@@ -130,7 +131,7 @@ func Backup(ctx context.Context, st store.Store, parts HomeParts, to string) (*B
 // secret (a cloud machine's, read only): Kept says which were left. With newKeeper, the control key
 // sealed by the old KMS is left out, for the key exported with the backup to be sealed by a
 // new one; what the old KMS sealed (people's and providers' secrets) does not open.
-func Restore(ctx context.Context, from string, parts HomeParts, st store.Store, newKeeper bool) (*BackupList, error) {
+func Restore(ctx context.Context, from string, parts HomeParts, st store.Store, newKeeper bool) (*BackupList, error) { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	data, err := os.ReadFile(filepath.Join(from, BackupFileName))
 	if err != nil {
 		return nil, fmt.Errorf("%s is not a backup: it has no %s", from, BackupFileName)
@@ -140,7 +141,7 @@ func Restore(ctx context.Context, from string, parts HomeParts, st store.Store, 
 		return nil, fmt.Errorf("%s: %w", BackupFileName, err)
 	}
 	left := map[string]bool{}
-	for _, f := range backupFiles(parts) {
+	for _, f := range backupFiles(&parts) {
 		if f.from == "" {
 			continue
 		}
@@ -151,7 +152,7 @@ func Restore(ctx context.Context, from string, parts HomeParts, st store.Store, 
 		there, err := os.ReadFile(f.from)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-		case err == nil && string(there) == string(mine), f.name == "apns.p8", f.name == "webpush-key.pem":
+		case err == nil && bytes.Equal(there, mine), f.name == "apns.p8", f.name == "webpush-key.pem":
 			left[f.name] = true
 			list.Kept = append(list.Kept, f.from)
 		default:
@@ -167,7 +168,7 @@ func Restore(ctx context.Context, from string, parts HomeParts, st store.Store, 
 	if _, _, err := copyAll(ctx, store.NewFolder(filepath.Join(from, "store")), st); err != nil {
 		return nil, fmt.Errorf("the store: %w", err)
 	}
-	for _, f := range backupFiles(parts) {
+	for _, f := range backupFiles(&parts) {
 		if f.from == "" || left[f.name] {
 			continue
 		}

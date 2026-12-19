@@ -45,9 +45,11 @@ type StatementInput struct {
 }
 
 // Statement is the month's tables, one a currency, and its FOCUS CSV with how many lines it has.
+//
+//nolint:gocritic // hugeParam: callers outside this package build the input as a value.
 func Statement(in StatementInput) ([]wire.ReportStatementTable, string, int) {
-	parts := statementParts(in)
-	return statementTables(parts), statementCSV(in, parts), len(parts)
+	parts := statementParts(&in)
+	return statementTables(parts), statementCSV(&in, parts), len(parts)
 }
 
 // statementPart is one CSV line: one currency of a row, or of one basis of it, or a centre's
@@ -67,16 +69,17 @@ type statementPart struct {
 
 // statementParts is the rows of the month split by currency and basis, of the centres kept,
 // with ShareTo's part of the shared spend.
-func statementParts(in StatementInput) []statementPart {
+func statementParts(in *StatementInput) []statementPart {
 	first, next := in.Month+"-01", nextMonth(in.Month)+"-01"
 	rows := slices.DeleteFunc(slices.Clone(in.Rows), func(r wire.ReportRow) bool { return r.At < first || r.At >= next })
 	ledger := directLedger{direct: map[periodCentre]map[string]float64{}, base: map[string]map[string]float64{}}
 	var parts []statementPart
 	var shared []wire.ReportRow
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		centre := rowShareCentre(in.Resolve, row)
 		if ledger.add(row, centre) {
-			shared = append(shared, row)
+			shared = append(shared, *row)
 		}
 		if in.Keep == nil || in.Keep(centre) {
 			parts = append(parts, splitRow(row, centre, 1, false)...)
@@ -87,7 +90,7 @@ func statementParts(in StatementInput) []statementPart {
 	}
 	hidePeople(parts, in.ShowPeople)
 	slices.SortStableFunc(parts, func(a, b statementPart) int {
-		return cmp.Or(cmp.Compare(a.row.At, b.row.At), cmp.Compare(a.currency, b.currency), cmp.Compare(lineKey(a), lineKey(b)),
+		return cmp.Or(cmp.Compare(a.row.At, b.row.At), cmp.Compare(a.currency, b.currency), cmp.Compare(lineKey(&a), lineKey(&b)),
 			cmp.Compare(a.row.HostName, b.row.HostName), cmp.Compare(a.row.Folder, b.row.Folder))
 	})
 	return parts
@@ -104,7 +107,7 @@ type directLedger struct {
 
 // add counts a row's direct spend, and says whether the row is shared: overhead or idle of no
 // centre.
-func (l directLedger) add(row wire.ReportRow, centre string) bool {
+func (l directLedger) add(row *wire.ReportRow, centre string) bool {
 	method := wire.ChargeMethodDirect
 	if row.Charge != nil {
 		method = row.Charge.Method
@@ -133,16 +136,17 @@ func (l directLedger) add(row wire.ReportRow, centre string) bool {
 // direct spend of its period, in each currency.
 func (l directLedger) sharedParts(rows []wire.ReportRow, centre string) []statementPart {
 	var out []statementPart
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		for _, currency := range slices.Sorted(maps.Keys(row.Cost)) {
 			total := l.base[row.At][currency]
 			if total <= 0 {
 				continue
 			}
 			if fraction := l.direct[periodCentre{row.At, centre}][currency] / total; fraction > 0 {
-				one := row
+				one := *row
 				one.Cost = map[string]float64{currency: row.Cost[currency]}
-				out = append(out, splitRow(one, centre, fraction, true)...)
+				out = append(out, splitRow(&one, centre, fraction, true)...)
 			}
 		}
 	}
@@ -164,7 +168,7 @@ func hidePeople(parts []statementPart, show func(centre string) bool) {
 
 // splitRow is a row's parts, each currency split into the seat fee (#5524), the estimate and
 // what was reported, times fraction.
-func splitRow(row wire.ReportRow, centre string, fraction float64, shared bool) []statementPart {
+func splitRow(row *wire.ReportRow, centre string, fraction float64, shared bool) []statementPart {
 	var out []statementPart
 	idle := row.Charge != nil && row.Charge.Method == wire.ChargeMethodIdle
 	for _, currency := range slices.Sorted(maps.Keys(row.Cost)) {
@@ -178,7 +182,7 @@ func splitRow(row wire.ReportRow, centre string, fraction float64, shared bool) 
 			if idle && !isSeat {
 				basis = "idle"
 			}
-			out = append(out, statementPart{row: row, centre: centre, currency: currency, amount: amount * fraction, basis: basis, seat: isSeat, shared: shared, fraction: fraction})
+			out = append(out, statementPart{row: *row, centre: centre, currency: currency, amount: amount * fraction, basis: basis, seat: isSeat, shared: shared, fraction: fraction})
 		}
 		add(reported, "reported", false)
 		add(estimated, "estimated", false)
@@ -187,7 +191,7 @@ func splitRow(row wire.ReportRow, centre string, fraction float64, shared bool) 
 	return out
 }
 
-func rowShareCentre(resolve Resolver, row wire.ReportRow) string {
+func rowShareCentre(resolve Resolver, row *wire.ReportRow) string {
 	project := ""
 	if row.Project != nil {
 		project = *row.Project
@@ -205,7 +209,7 @@ func nextMonth(month string) string {
 }
 
 // lineKind is what a part adds up to in a table's lines.
-func lineKind(p statementPart) wire.ReportStatementKind {
+func lineKind(p *statementPart) wire.ReportStatementKind {
 	c := p.row.Charge
 	switch {
 	case c != nil && c.Adjustment != nil && *c.Adjustment:
@@ -230,18 +234,19 @@ var kindOrder = []wire.ReportStatementKind{wire.ReportStatementKindAi, wire.Repo
 	wire.ReportStatementKindCorrection, wire.ReportStatementKindOverhead, wire.ReportStatementKindUnassigned}
 
 // lineKey and lineName are a part's line: AI and seats by runtime, compute by machine.
-func lineKey(p statementPart) string {
+func lineKey(p *statementPart) string {
 	kind := lineKind(p)
 	switch kind {
 	case wire.ReportStatementKindAi, wire.ReportStatementKindSeat:
 		return string(kind) + ":" + p.row.Runtime
 	case wire.ReportStatementKindCompute:
 		return string(kind) + ":" + p.row.HostName
+	case wire.ReportStatementKindCorrection, wire.ReportStatementKindOverhead, wire.ReportStatementKindUnassigned, wire.ReportStatementKindWork:
 	}
 	return string(kind)
 }
 
-func lineName(p statementPart) string {
+func lineName(p *statementPart) string {
 	switch lineKind(p) {
 	case wire.ReportStatementKindAi:
 		return "AI: " + providerName(p.row.Runtime) + " (" + p.row.Runtime + ")"
@@ -256,23 +261,24 @@ func lineName(p statementPart) string {
 		return "Corrections"
 	case wire.ReportStatementKindOverhead:
 		return "Overhead"
+	case wire.ReportStatementKindUnassigned, wire.ReportStatementKindWork:
 	}
 	return "Unassigned"
 }
 
 // workKey and workName are a part's line of work: its project and epic.
-func workKey(p statementPart) string {
+func workKey(p *statementPart) string {
 	if p.shared {
 		return ":shared"
 	}
 	if lineKind(p) == wire.ReportStatementKindUnassigned {
 		return ":unassigned"
 	}
-	project, _ := rowProject(p.row)
+	project, _ := rowProject(&p.row)
 	return project + "\x00" + chargeText(p.row.Charge, func(c *wire.ChargeWork) *string { return c.Epic })
 }
 
-func workName(p statementPart) string {
+func workName(p *statementPart) string {
 	if p.shared {
 		// It was for no one work: overhead and idle of no cost centre, spread.
 		return "Shared cost"
@@ -280,7 +286,7 @@ func workName(p statementPart) string {
 	if lineKind(p) == wire.ReportStatementKindUnassigned {
 		return "Unassigned"
 	}
-	_, name := rowProject(p.row)
+	_, name := rowProject(&p.row)
 	if name == "" {
 		name = "No project"
 	}
@@ -290,7 +296,7 @@ func workName(p statementPart) string {
 	return name
 }
 
-func rowProject(r wire.ReportRow) (id, name string) {
+func rowProject(r *wire.ReportRow) (id, name string) {
 	if r.Project != nil {
 		id = *r.Project
 	}
@@ -336,7 +342,7 @@ func statementTables(parts []statementPart) []wire.ReportStatementTable {
 		total       wire.ReportStatementLine
 	}
 	byCurrency := map[string]*sums{}
-	add := func(to map[string]*wire.ReportStatementLine, key string, kind wire.ReportStatementKind, name string, p statementPart) {
+	add := func(to map[string]*wire.ReportStatementLine, key string, kind wire.ReportStatementKind, name string, p *statementPart) {
 		l := to[key]
 		if l == nil {
 			l = &wire.ReportStatementLine{Key: key, Kind: kind, Name: name}
@@ -344,7 +350,8 @@ func statementTables(parts []statementPart) []wire.ReportStatementTable {
 		}
 		addTo(l, p)
 	}
-	for _, p := range parts {
+	for i := range parts {
+		p := &parts[i]
 		s := byCurrency[p.currency]
 		if s == nil {
 			s = &sums{lines: map[string]*wire.ReportStatementLine{}, work: map[string]*wire.ReportStatementLine{},
@@ -355,7 +362,7 @@ func statementTables(parts []statementPart) []wire.ReportStatementTable {
 		add(s.work, workKey(p), wire.ReportStatementKindWork, workName(p), p)
 		addTo(&s.total, p)
 	}
-	out := []wire.ReportStatementTable{}
+	out := make([]wire.ReportStatementTable, 0, len(byCurrency))
 	for _, currency := range slices.Sorted(maps.Keys(byCurrency)) {
 		s := byCurrency[currency]
 		lines := slices.SortedFunc(maps.Values(s.lines), func(a, b *wire.ReportStatementLine) int {
@@ -377,7 +384,7 @@ func statementTables(parts []statementPart) []wire.ReportStatementTable {
 	return out
 }
 
-func addTo(l *wire.ReportStatementLine, p statementPart) {
+func addTo(l *wire.ReportStatementLine, p *statementPart) {
 	if p.shared {
 		l.Shared += p.amount
 	} else {
@@ -424,13 +431,13 @@ var focusColumns = []string{
 }
 
 // statementCSV is the parts as FOCUS lines, with the header even when there are none.
-func statementCSV(in StatementInput, parts []statementPart) string {
+func statementCSV(in *StatementInput, parts []statementPart) string {
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	// A csv.Writer to a bytes.Buffer does not fail.
 	_ = w.Write(focusColumns)
-	for _, p := range parts {
-		v := focusLine(in, p)
+	for i := range parts {
+		v := focusLine(in, &parts[i])
 		line := make([]string, len(focusColumns))
 		for i, col := range focusColumns {
 			line[i] = v[col]
@@ -444,8 +451,8 @@ func statementCSV(in StatementInput, parts []statementPart) string {
 func money(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
 
 // focusLine is one part's columns.
-func focusLine(in StatementInput, p statementPart) map[string]string {
-	r := p.row
+func focusLine(in *StatementInput, p *statementPart) map[string]string {
+	r := &p.row
 	v := map[string]string{
 		"BillingAccountId": in.AccountID, "BillingAccountName": in.AccountName, "BillingAccountType": "Organisation", "BillingCurrency": p.currency,
 		"PricingCurrency": p.currency, "PricingCurrencyEffectiveCost": money(p.amount),
@@ -472,8 +479,8 @@ func focusLine(in StatementInput, p statementPart) map[string]string {
 }
 
 // focusCharge fills what was charged: the category, the service and its provider.
-func focusCharge(v map[string]string, p statementPart) {
-	r := p.row
+func focusCharge(v map[string]string, p *statementPart) {
+	r := &p.row
 	v["ChargeCategory"], v["ChargeFrequency"] = "Usage", "Usage-Based"
 	provider := providerName(r.Runtime)
 	switch {
@@ -505,7 +512,7 @@ func focusCharge(v map[string]string, p statementPart) {
 }
 
 // focusWork fills the work the spend was for, and the runtime account.
-func focusWork(v map[string]string, r wire.ReportRow) {
+func focusWork(v map[string]string, r *wire.ReportRow) {
 	if c := r.Charge; c != nil {
 		v["SubAccountId"], v["SubAccountName"] = deref(c.Account), deref(c.Account)
 		if c.Model != nil {

@@ -52,7 +52,8 @@ func (f *RealAzureDevOps) RepoLabels(ctx context.Context, repo string) ([]string
 		return nil, err
 	}
 	names := []string{}
-	for _, p := range list.Value {
+	for k := range list.Value {
+		p := &list.Value[k]
 		for _, l := range p.labels() {
 			if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, l) }) {
 				names = append(names, l)

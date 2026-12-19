@@ -55,7 +55,7 @@ func TestOutcomesGoIntoTheHours(t *testing.T) {
 					if row.Folder != "shop" || row.Runtime != "claude" {
 						t.Fatalf("%+v", row)
 					}
-					addCounts(&c, *row.Counts)
+					addCounts(&c, row.Counts)
 				}
 			}
 		}
@@ -116,7 +116,7 @@ func TestWorkflowRunsAndFailuresGoIntoTheHours(t *testing.T) {
 			}
 			c := byWorkflow[w]
 			if row.Counts != nil {
-				addCounts(&c, *row.Counts)
+				addCounts(&c, row.Counts)
 			}
 			byWorkflow[w] = c
 			cost[w] += row.Cost["USD"]

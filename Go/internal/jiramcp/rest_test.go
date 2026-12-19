@@ -122,7 +122,7 @@ func TestOpenedIsReadByMinutesAgoAndCheckedToTheMillisecond(t *testing.T) {
 	// RealJira gives what JQL found, to the minute; the poll drops what is before since, by
 	// the times in mcpevents.TimeLayout, which sort as text.
 	e := &Events{Jira: j}
-	cand, _, _ := e.candidates(context.Background(), events[0], args{}, mcpevents.TimeString(since))
+	cand, _, _ := e.candidates(context.Background(), &events[0], args{}, mcpevents.TimeString(since))
 	if len(cand) != 2 || cand[1].eventID != "issue.opened:12" || !(cand[0].time < mcpevents.TimeString(since) && mcpevents.TimeString(since) < cand[1].time) {
 		t.Fatalf("candidates %+v", cand)
 	}
@@ -292,7 +292,7 @@ func TestTheViewReadsOpenIssuesProjectsAndADescription(t *testing.T) {
 	if list[0].Key != "ENG-2" || list[0].Priority != "High" || list[1].AssigneeID != "u1" {
 		t.Fatalf("newest updated first, by the time and not the text: %+v", list)
 	}
-	if issueSection(list[1].Issue, viewer, nil) != sectionNeedsYou || list[0].json()["updatedAt"] != "2026-11-01T16:00:00.000Z" {
+	if issueSection(&list[1].Issue, viewer, nil) != sectionNeedsYou || list[0].json()["updatedAt"] != "2026-11-01T16:00:00.000Z" {
 		t.Fatalf("ENG-1 is assigned to the viewer: %v", list[0].json())
 	}
 	projects, err := j.Projects(context.Background())

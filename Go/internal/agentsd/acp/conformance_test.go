@@ -164,7 +164,7 @@ type recorder struct {
 	once  sync.Once
 }
 
-func (r *recorder) Update(n sdk.SessionNotification) {
+func (r *recorder) Update(n sdk.SessionNotification) { //nolint:gocritic // hugeParam: Sink's signature
 	if m := n.Update.AgentMessageChunk; m != nil && m.Content.Text != nil {
 		r.mu.Lock()
 		r.said = append(r.said, m.Content.Text.Text)
@@ -175,7 +175,7 @@ func (r *recorder) Update(n sdk.SessionNotification) {
 	}
 }
 
-func (r *recorder) Permission(ctx context.Context, _ sdk.RequestPermissionRequest) string {
+func (r *recorder) Permission(ctx context.Context, _ sdk.RequestPermissionRequest) string { //nolint:gocritic // hugeParam: Sink's signature
 	r.mu.Lock()
 	r.asked++
 	r.mu.Unlock()

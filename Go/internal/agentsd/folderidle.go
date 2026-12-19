@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -74,7 +75,7 @@ func (d *Daemon) watchForIdle(folder string) {
 // workingIn is the agents starting or running in a folder, less the clean-up's own.
 func (d *Daemon) workingIn(folder string) []wire.UUID {
 	var out []wire.UUID
-	for _, a := range d.liveAgentsOf(folder) {
+	for _, a := range d.liveAgentsOf(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if (a.State == wire.AgentStateStarting || a.State == wire.AgentStateRunning) && !d.isIdleJob(&a) {
 			out = append(out, a.ID)
 		}
@@ -113,7 +114,7 @@ func (d *Daemon) raiseFolderIdle(folder string, period *busyPeriod) {
 	details := map[string]string{}
 	var tally []string
 	for _, k := range keys {
-		details[k] = fmt.Sprint(counts[k])
+		details[k] = strconv.Itoa(counts[k])
 		if counts[k] > 0 {
 			tally = append(tally, fmt.Sprintf("%d %s", counts[k], strings.ReplaceAll(k, "_", " ")))
 		}
@@ -123,7 +124,7 @@ func (d *Daemon) raiseFolderIdle(folder string, period *busyPeriod) {
 		ids[i] = string(id)
 	}
 	n := len(period.worked)
-	details["agents"] = fmt.Sprint(n)
+	details["agents"] = strconv.Itoa(n)
 	details["since"] = period.since.UTC().Format(time.RFC3339)
 	details["ids"] = strings.Join(ids, ",")
 	d.raise(wire.EventDraft{Name: "folder.idle", At: now(), Scope: folderScope(folder),
@@ -141,6 +142,8 @@ func (d *Daemon) idleStanding(a *wire.Agent) string {
 			return "stopped"
 		}
 		return "failed"
+	case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateFinished, wire.AgentStateArchived, wire.AgentStateQueued:
+		// Nothing to do for these.
 	}
 	if d.waitStatus(a) != nil {
 		return "waiting"
@@ -151,6 +154,8 @@ func (d *Daemon) idleStanding(a *wire.Agent) string {
 			return "waiting_on_you"
 		case wire.WorkOutcomeWaiting:
 			return "waiting"
+		case wire.WorkOutcomeDone, wire.WorkOutcomeNothingToDo:
+			// Nothing to do for these.
 		}
 	}
 	return "finished"

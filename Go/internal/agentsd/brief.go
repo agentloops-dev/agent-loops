@@ -100,7 +100,7 @@ const briefFileName = "brief.md"
 
 // withBriefFile is l with the brief written to the agent's folder and named in the
 // runtime's configuration, where runtimeID reads one (briefFileDelivery).
-func withBriefFile(l acp.Launch, runtimeID, folder, words string) (acp.Launch, error) {
+func withBriefFile(l acp.Launch, runtimeID, folder, words string) (acp.Launch, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	variable := briefFileDelivery[runtimeID]
 	if words == "" || variable == "" {
 		return l, nil

@@ -1,10 +1,3 @@
-// The Mac window's layout in a tab (071 US2, US6; #151, #235). As the window since #145: one
-// sidebar (New Session, Activity, the smart groups, a group per folder, the hosts' state at its
-// foot; #499), then the chat, a folder's new-session form, a workflow, its Archived Sessions or
-// Archived Workflows, an Activity page, a change's Review page (#1472), this browser's Settings (#846), or New Session with nothing chosen (#9588); the files pane a third column from 1440, over the chat below that. Below 760 the same
-// sidebar is the root list, as the iPhone Remote's is (#226), and what it picks takes its place,
-// with ‹ Agents back to it. Above it all, the bar of sections (#2141): this is Agents; the Overview
-// and every other section take the place of the sidebar and the chat.
 import { useEffect } from "preact/hooks";
 import type { Store } from "../model/store";
 import { folderKey } from "../model/groups";
@@ -32,13 +25,12 @@ import { MCPServersPage } from "./MCPServers";
 import { ReviewPage } from "./Review";
 import { newSessionTarget, orderedFolders, projectNameOf, Sidebar } from "./Sidebar";
 import { ContextMenu } from "./ContextMenu";
-import { AchievementCard } from "./AchievementCard";
-import { NavBar, PageView, SectionPage } from "./Nav";
+import { machinesNeedingYou, railStatus, NavBar, PageView, SectionPage } from "./Nav";
 import { Overview } from "./Overview";
 import { inProject } from "../model/projectPick";
 import { navPages } from "../model/nav";
 import { sectionOf } from "../route";
-import { ReachedBudgetNotices } from "./chat/PolicyStopCard";
+import { SectionRail } from "./SectionRail";
 import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
 import { ControlCapacityStrip } from "./ControlPlane";
@@ -47,6 +39,7 @@ import { RuntimeSignInPanel } from "./RuntimeSignInDialog";
 
 export function Columns({ session, store }: { session: Session; store: Store }) {
   const r = route.value;
+  const initialSessions = !location.hash;
   // Connecting with this device's copy on show (#4790) is drawn as down: greyed, sending off.
   const kind = session.state.value.kind;
   const down = kind === "down" || kind === "connecting" || kind === "loading";
@@ -54,7 +47,10 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
   const liveUntil = (host: string): number | undefined =>
     down ? pageReadAt(session.state.value, store.copyAt.value) : store.downSince.value[host];
   // What a narrow window shows: the list, or what the route opens in the chat's place.
-  const section = sectionOf(r);
+  const section = initialSessions ? "agents" : sectionOf(r);
+  useEffect(() => {
+    if (initialSessions && !location.hash) replace({ nav: "agents" });
+  }, [initialSessions]);
   const agentsPage = section === "agents" && !r.host ? navPages.agents.find((p) => p.id === r.section) : undefined;
   const depth = section !== "agents" || agentsPage || r.session || r.workflow || r.page || r.compose || r.archive || r.mcp || r.review ? "chat" : "list";
   const folder = r.host && r.folder
@@ -105,43 +101,45 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       {/* The page's banners, under its toolbar (docs/reference/design-system.md, "Messages"). */}
       {down && <Banner session={session} store={store} />}
       <OrgPolicyStrip store={store} />
-      <ReachedBudgetNotices />
       {/* The control plane moving to another machine, or just moved, for an admin (#6614). */}
       <ControlMoveStrip store={store} />
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}
       <ControlCapacityStrip store={store} down={down} />
       {store.newMachineAsk.value && <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />}
-      {section === "overview" ? <div class="columns overview-columns console" aria-busy={down}><Overview store={store} down={down} /></div>
-        : section !== "agents" ? <SectionPage store={store} section={section} down={down} /> : <div class="columns with-sidebar" aria-busy={down}>
-        <Sidebar session={session} store={store} linkDown={down} />
-        {agentsPage ? <PageView store={store} page={agentsPage} down={down} />
-          : r.host && r.folder && folder && r.review ? (
-            <ReviewPage key={`${r.host}|${r.review}`} store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name}
-              id={r.review} down={down || !store.hostIsOnline(r.host)} />
-          ) : r.host && r.session ? (store.agent(r.host, r.session)
-            ? <Chat store={store} host={r.host} session={r.session} down={down} />
-            : <MissingSession store={store} looked={!down && store.hostIsOnline(r.host)
-              && store.lookedFor.value?.host === r.host && store.lookedFor.value.session === r.session} />)
-          : r.host && r.folder && folder && r.workflow ? (
-            <WorkflowPage store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name}
-              workflowID={r.workflow} down={down || !store.hostIsOnline(r.host)} />
-          ) : r.host && r.folder && folder && r.page ? (
-            <PinnedPage store={store} host={r.host} folder={folder.folder.folder} path={r.page} down={down || !store.hostIsOnline(r.host)} />
-          ) : r.host && r.folder && folder && r.archive === "workflows" ? (
-            <ArchivedWorkflowsPage key={`${r.host}|${folder.folder.folder}`} store={store} host={r.host} folder={folder.folder.folder}
-              folderName={folder.name} down={down} liveUntil={liveUntil(r.host)} />
-          ) : r.host && r.folder && folder && r.archive ? (
-            // Keyed by folder: another folder's page starts with its own page held, filter and state.
-            <ArchivedSessionsPage key={`${r.host}|${folder.folder.folder}`} store={store} host={r.host} folder={folder.folder.folder}
-              folderName={folder.name} down={down} liveUntil={liveUntil(r.host)} />
-          ) : r.host && r.folder && folder && r.mcp ? (
-            <MCPServersPage store={store} host={r.host} folder={folder.folder.folder}
-              folderName={projectNameOf(folder.project) ?? folder.name} />
-          ) : composeHost && composeFolder ? (
-            <NewAgent store={store} host={composeHost} folder={composeFolder.folder.folder} folderName={composeFolder.name} down={down} />
-          ) : <div class="chat empty" />}
-        {r.host && r.session && r.files && <FilesPane store={store} host={r.host} session={r.session} />}
-      </div>}
+      <div class="section-workspace">
+        <SectionRail store={store} machines={machinesNeedingYou(store).size} status={railStatus(store)} />
+        {section === "overview" ? <div class="columns overview-columns console" aria-busy={down}><Overview store={store} down={down} /></div>
+          : section !== "agents" ? <SectionPage store={store} section={section} down={down} /> : <div class="columns with-sidebar" aria-busy={down}>
+          <Sidebar session={session} store={store} linkDown={down} />
+          {agentsPage ? <PageView store={store} page={agentsPage} down={down} />
+            : r.host && r.folder && folder && r.review ? (
+              <ReviewPage key={`${r.host}|${r.review}`} store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name}
+                id={r.review} down={down || !store.hostIsOnline(r.host)} />
+            ) : r.host && r.session ? (store.agent(r.host, r.session)
+              ? <Chat store={store} host={r.host} session={r.session} down={down} />
+              : <MissingSession store={store} looked={!down && store.hostIsOnline(r.host)
+                && store.lookedFor.value?.host === r.host && store.lookedFor.value.session === r.session} />)
+            : r.host && r.folder && folder && r.workflow ? (
+              <WorkflowPage store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name}
+                workflowID={r.workflow} down={down || !store.hostIsOnline(r.host)} />
+            ) : r.host && r.folder && folder && r.page ? (
+              <PinnedPage store={store} host={r.host} folder={folder.folder.folder} path={r.page} down={down || !store.hostIsOnline(r.host)} />
+            ) : r.host && r.folder && folder && r.archive === "workflows" ? (
+              <ArchivedWorkflowsPage key={`${r.host}|${folder.folder.folder}`} store={store} host={r.host} folder={folder.folder.folder}
+                folderName={folder.name} down={down} liveUntil={liveUntil(r.host)} />
+            ) : r.host && r.folder && folder && r.archive ? (
+              // Keyed by folder: another folder's page starts with its own page held, filter and state.
+              <ArchivedSessionsPage key={`${r.host}|${folder.folder.folder}`} store={store} host={r.host} folder={folder.folder.folder}
+                folderName={folder.name} down={down} liveUntil={liveUntil(r.host)} />
+            ) : r.host && r.folder && folder && r.mcp ? (
+              <MCPServersPage store={store} host={r.host} folder={folder.folder.folder}
+                folderName={projectNameOf(folder.project) ?? folder.name} />
+            ) : composeHost && composeFolder ? (
+              <NewAgent store={store} host={composeHost} folder={composeFolder.folder.folder} folderName={composeFolder.name} down={down} />
+            ) : <div class="chat empty" />}
+          {r.host && r.session && r.files && <FilesPane store={store} host={r.host} session={r.session} />}
+        </div>}
+      </div>
       <NewFolderDialog store={store} />
       <BackgroundStartDialog store={store} />
       <DropboxDialog store={store} />
@@ -150,7 +148,6 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       <RuntimeSignInPanel store={store} />
       <ExportImportDialog store={store} />
       <ContextMenu />
-      <AchievementCard store={store} />
       {/* The one toast and the alerts (#4740), over everything the page shows. */}
       <Toasts store={store} />
       <Alerts />

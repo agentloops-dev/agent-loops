@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -201,7 +202,7 @@ func TestFoldersBounds(t *testing.T) {
 	if err := s.SaveFolders(ps); err != nil {
 		t.Fatal(err)
 	}
-	more := append(ps, wire.Folder{Folder: "file:///w/more", AddedAt: 1})
+	more := append(slices.Clone(ps), wire.Folder{Folder: "file:///w/more", AddedAt: 1})
 	if err := s.SaveFolders(more); !errors.Is(err, ErrLimit) {
 		t.Fatalf("one over the count: %v", err)
 	}
@@ -214,7 +215,7 @@ func TestFoldersBounds(t *testing.T) {
 		t.Fatalf("an entry over its size: %v", err)
 	}
 
-	old := append(more, huge)
+	old := append(slices.Clone(more), huge)
 	b, _ := diskjson.Marshal(old)
 	if err := os.WriteFile(s.Loc.Folders(), b, 0o644); err != nil {
 		t.Fatal(err)

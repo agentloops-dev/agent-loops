@@ -19,7 +19,7 @@ type Carried struct {
 }
 
 // Line is {"carried":{…}}.
-func (c Carried) Line() string {
+func (c Carried) Line() string { //nolint:gocritic // hugeParam: callers outside the package call it on a Carried literal, which has no address
 	b, _ := json.Marshal(map[string]Carried{"carried": c})
 	return string(b)
 }

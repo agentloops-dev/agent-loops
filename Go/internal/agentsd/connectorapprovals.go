@@ -59,7 +59,7 @@ func (d *Daemon) readConnectorApproval(folder, name string) (wire.GuardedChangeR
 		if err != nil {
 			return wire.GuardedChangeReading{}, err
 		}
-		return entryReading("~/.agents/mcp.json", e), nil
+		return entryReading("~/.agents/mcp.json", &e), nil
 	}
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.GuardedChangeReading{}, noSuchFolder(folder + " is not a folder.")
@@ -70,7 +70,7 @@ func (d *Daemon) readConnectorApproval(folder, name string) (wire.GuardedChangeR
 	}
 	for _, e := range entries {
 		if e.name == name {
-			return entryReading(".agents/mcp.json", e), nil
+			return entryReading(".agents/mcp.json", &e), nil
 		}
 	}
 	return wire.GuardedChangeReading{}, Invalid("%s is not in this folder's .agents/mcp.json any more.", name)
@@ -78,7 +78,7 @@ func (d *Daemon) readConnectorApproval(folder, name string) (wire.GuardedChangeR
 
 // entryReading is a whole entry to read before it is approved: its keys sorted, or as it is
 // written when it repeats a field, no line left out, and a character that does not show written as its escape.
-func entryReading(path string, e mcpEntry) wire.GuardedChangeReading {
+func entryReading(path string, e *mcpEntry) wire.GuardedChangeReading {
 	digest, current := entryDigest(e.raw), canonicalEntry(e.raw)
 	if !plainEntry(e.raw) {
 		current = string(e.raw)

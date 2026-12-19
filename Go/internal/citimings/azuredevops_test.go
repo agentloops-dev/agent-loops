@@ -29,7 +29,7 @@ func TestFromAzureDevOpsKeepsEachAttempt(t *testing.T) {
 	if ids := AzureEarlierTimelines(now); len(ids) != 1 || ids[0] != "tl-1" {
 		t.Fatalf("earlier timelines %v", ids)
 	}
-	got, err := FromAzureDevOps(b, now, map[string][]byte{"tl-1": old}, "azuredevops:run:acme/web/app#70", true, false)
+	got, err := FromAzureDevOps(&b, now, map[string][]byte{"tl-1": old}, "azuredevops:run:acme/web/app#70", true, false)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}

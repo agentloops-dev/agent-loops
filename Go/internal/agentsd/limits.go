@@ -286,17 +286,18 @@ func refusal(err error) (*int, string) {
 	var re *sdk.RequestError
 	if errors.As(err, &re) {
 		code := re.Code
-		msg := re.Message
+		var msg strings.Builder
+		msg.WriteString(re.Message)
 		if s, ok := re.Data.(string); ok && s != "" {
-			msg += ": " + s
+			msg.WriteString(": " + s)
 		} else if m, ok := re.Data.(map[string]any); ok {
 			for _, k := range []string{"message", "error", "details"} {
 				if s, ok := m[k].(string); ok && s != "" {
-					msg += ": " + s
+					msg.WriteString(": " + s)
 				}
 			}
 		}
-		return &code, msg
+		return &code, msg.String()
 	}
 	return nil, ""
 }
@@ -348,7 +349,7 @@ func (d *Daemon) markOut(key string, why wire.AllowanceStateOutReason, until *wi
 	return s
 }
 
-func (d *Daemon) raiseAllowanceOut(key, reason string, s wire.AllowanceState) {
+func (d *Daemon) raiseAllowanceOut(key, reason string, s *wire.AllowanceState) {
 	details := allowanceEventDetails(key)
 	details["reason"] = reason
 	if o := s.Status.Out; o != nil && o.RetryAfter != nil {
@@ -381,7 +382,7 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 	switch lim.kind {
 	case limitSpent:
 		s := d.markOut(key, wire.AllowanceStateOutReasonAllowanceSpent, lim.resetsAt, wire.AllowanceStateSourceTypedFailure, window)
-		d.raiseAllowanceOut(key, "allowance spent", s)
+		d.raiseAllowanceOut(key, "allowance spent", &s)
 		note := name + "’s allowance ran out. It is tried again after " + poolTime(s.Status.Out.RetryAfter.Time(), at) + "."
 		if lim.resetsAt != nil {
 			note = name + "’s allowance ran out. Its provider says it resets at " + poolTime(lim.resetsAt.Time(), at) + "; the app checks before using it again."
@@ -390,12 +391,12 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 		return wire.EndedReasonAllowanceSpent, true, time.Time{}
 	case limitCreditGone:
 		s := d.markOut(key, wire.AllowanceStateOutReasonCreditUsedUp, nil, wire.AllowanceStateSourceWords, nil)
-		d.raiseAllowanceOut(key, "credit used up", s)
+		d.raiseAllowanceOut(key, "credit used up", &s)
 		d.record(l.id, runtimeNote(name+"’s credit is used up."))
 		return wire.EndedReasonAllowanceSpent, true, time.Time{}
 	case limitOverage:
 		s := d.markOut(key, wire.AllowanceStateOutReasonOverage, lim.resetsAt, wire.AllowanceStateSourceOverageReport, nil)
-		d.raiseAllowanceOut(key, "paid extra usage began", s)
+		d.raiseAllowanceOut(key, "paid extra usage began", &s)
 		d.record(l.id, runtimeNote(name+" started using paid extra usage, so it is treated as out."))
 		// The turn itself may have worked; then it stays worked.
 		return wire.EndedReasonAllowanceSpent, !worked, time.Time{}
@@ -422,7 +423,7 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 		l.mu.Unlock()
 		if persists {
 			s := d.markOut(key, wire.AllowanceStateOutReasonRateLimitPersisted, nil, wire.AllowanceStateSourceTypedFailure, nil)
-			d.raiseAllowanceOut(key, "still rate limited", s)
+			d.raiseAllowanceOut(key, "still rate limited", &s)
 			d.record(l.id, runtimeNote(name+" is still rate limited after retrying, so it is treated as out for an hour."))
 			return wire.EndedReasonRateLimited, true, time.Time{}
 		}
@@ -434,6 +435,8 @@ func (d *Daemon) applyLimit(l *live, lim limit, worked bool) (why wire.EndedReas
 		}
 		d.record(l.id, runtimeNote(name+" is rate limited. Trying again at "+poolTime(retryAt, at)+"."))
 		return wire.EndedReasonRateLimited, true, retryAt
+	case limitNone, limitOtherTyped:
+		// Nothing to do for these.
 	}
 	return "", false, time.Time{}
 }

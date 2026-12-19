@@ -13,7 +13,7 @@ import (
 
 // rememberProjectLimits keeps an active ledger's limits for its scope, and tells the clients
 // of the scope's folders when they changed.
-func (d *Daemon) rememberProjectLimits(scope admissionScope, answer sessionadmission.Answer) {
+func (d *Daemon) rememberProjectLimits(scope admissionScope, answer *sessionadmission.Answer) {
 	if !answer.Active || !answer.Limits.Valid() {
 		return
 	}

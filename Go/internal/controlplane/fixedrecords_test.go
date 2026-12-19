@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func TestAJoinRequestIsWithinItsLargest(t *testing.T) {
 	ctx := context.Background()
 	public, _ := controllink.PublicKey(controllink.NewPrivateKey())
 	ask := func(machine, from string) (*wire.MachineJoinTicket, error) {
-		return p.s.joins.ask(ctx, wire.MachineJoinAsk{Name: "Box", Platform: "linux", PublicKey: public, MachineID: &machine}, from)
+		return p.s.joins.ask(ctx, &wire.MachineJoinAsk{Name: "Box", Platform: "linux", PublicKey: public, MachineID: &machine}, from)
 	}
 	most := joinRecordMost - joinDecisionRoom
 	first, err := ask("", "198.51.100.1")
@@ -163,7 +164,7 @@ func TestCapacitySamplesAreSwept(t *testing.T) {
 	put("old", now.Add(-controlCapacityKept-time.Second))
 	put("edge", now.Add(-controlCapacityKept))
 	for i := range controlCapacityMost - 1 {
-		put(fmt.Sprint(i), now)
+		put(strconv.Itoa(i), now)
 	}
 	_, err := st.Put(ctx, controlCapacityKey("bad"), []byte("{"), store.Always)
 	must(t, err)
@@ -194,7 +195,7 @@ func TestACapacitySampleIsWithinItsLargest(t *testing.T) {
 		metrics: &Metrics{},
 	}
 	const big = 1.7976931348623157e+308
-	s.keepControlCapacity(controlCapacity{at: time.Now(), level: wire.CapacityLevelFull, reason: "pressure_memory",
+	s.keepControlCapacity(&controlCapacity{at: time.Now(), level: wire.CapacityLevelFull, reason: "pressure_memory",
 		load1: big, load5: big, pressureMemory: big, pressureIO: big, memoryAvailable: big, swapUsed: big, heapInuse: big, goroutines: 1 << 62, openFiles: 1 << 62,
 		pressureMemoryMeasured: true, pressureIOMeasured: true, openFilesMeasured: true})
 	o, err := st.Get(context.Background(), controlCapacityKey(s.copyID))

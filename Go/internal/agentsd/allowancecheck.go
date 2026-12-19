@@ -270,7 +270,7 @@ type probeListener struct {
 	window  *wire.RateLimitInfo
 }
 
-func (l *probeListener) Update(n sdk.SessionNotification) {
+func (l *probeListener) Update(n sdk.SessionNotification) { //nolint:gocritic // hugeParam: the interface sets this signature
 	u := n.Update
 	l.mu.Lock()
 	defer l.mu.Unlock()

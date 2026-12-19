@@ -33,7 +33,7 @@ func summariesRoot(t *testing.T) (string, *Store, []wire.UUID) {
 	}
 	about := "what it does"
 	byUser, endTurn := wire.AgentArchivedReasonByUser, wire.EndedReasonEndTurn
-	var ids []wire.UUID
+	ids := make([]wire.UUID, 0, 4)
 	for i := range 4 {
 		a := shape
 		a.ID, a.Cwd, a.MadeInRoot = NewUUID(), wire.URL(fmt.Sprintf("file:///src/folder-%d", i%2)), &s.RootID

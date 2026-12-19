@@ -100,9 +100,9 @@ func TestBotScheduleDispatchReservesForTheHostThatAccepted(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	trigger := wire.TeamTrigger{Workflow: "app/review", Trigger: wire.ScheduleTriggerID(now),
 		DueAt: new(wire.DateOf(now)), Dispatch: new("offer")}
-	won, err := p.s.updateScheduleDispatch(t.Context(), bot.User, "", trigger, true, now)
+	won, err := p.s.updateScheduleDispatch(t.Context(), bot.User, "", &trigger, true, now)
 	must(t, err)
-	if !won || p.s.sendTrigger(bot.User, trigger) {
+	if !won || p.s.sendTrigger(bot.User, &trigger) {
 		t.Fatal("the dispatch did not report a lost reply")
 	}
 	next := now.Add(time.Hour)

@@ -120,13 +120,13 @@ type Bot struct {
 
 // Connection is the bot as a store item. The key is the item's Access, so the store keeps it
 // as it keeps a token; the rest is the item's other fields.
-func (b Bot) Connection() Connection {
+func (b *Bot) Connection() Connection {
 	return Connection{Provider: GitHubBot, Login: b.Slug, Workspace: b.Owner, User: b.Person,
 		Resource: strconv.FormatInt(b.AppID, 10), Access: b.PrivateKey, ConnectedAt: b.MadeAt}
 }
 
 // BotOf is the bot that a store item keeps; ok is false when c is not one.
-func BotOf(c Connection) (Bot, bool) {
+func BotOf(c *Connection) (Bot, bool) {
 	id, err := strconv.ParseInt(c.Resource, 10, 64)
 	if c.Provider != GitHubBot || err != nil || c.Access == "" || c.Login == "" {
 		return Bot{}, false
@@ -135,21 +135,21 @@ func BotOf(c Connection) (Bot, bool) {
 }
 
 // Name is the bot's GitHub name: <slug>[bot].
-func (b Bot) Name() string { return b.Slug + "[bot]" }
+func (b *Bot) Name() string { return b.Slug + "[bot]" }
 
 // InstallURL is where the person installs the App on their repositories.
-func (b Bot) InstallURL() string {
+func (b *Bot) InstallURL() string {
 	return "https://github.com/apps/" + url.PathEscape(b.Slug) + "/installations/new"
 }
 
 // Trailer is the line a bot commit ends with, naming the person (spec 3856 §3: a commit has
 // no App badge).
-func (b Bot) Trailer() string {
+func (b *Bot) Trailer() string {
 	return "Co-authored-by: " + b.Person + " <" + b.Person + "@users.noreply.github.com>"
 }
 
 // Footer is what a bot comment, issue or pull request ends with, naming the person.
-func (b Bot) Footer() string {
+func (b *Bot) Footer() string {
 	return "<sub>Posted by the agents of @" + b.Person + ".</sub>"
 }
 
@@ -237,7 +237,7 @@ func (i Installation) SettingsURL() string {
 }
 
 // Installations is every account the bot is installed on (GET /app/installations).
-func (c *BotClient) Installations(ctx context.Context, b Bot) ([]Installation, error) {
+func (c *BotClient) Installations(ctx context.Context, b *Bot) ([]Installation, error) {
 	jwt, err := b.jwt(c.now())
 	if err != nil {
 		return nil, err
@@ -266,7 +266,7 @@ func (c *BotClient) Installations(ctx context.Context, b Bot) ([]Installation, e
 
 // InstallationToken is a token for one installation, at most an hour long
 // (POST /app/installations/{id}/access_tokens).
-func (c *BotClient) InstallationToken(ctx context.Context, b Bot, id int64) (string, time.Time, error) {
+func (c *BotClient) InstallationToken(ctx context.Context, b *Bot, id int64) (string, time.Time, error) {
 	jwt, err := b.jwt(c.now())
 	if err != nil {
 		return "", time.Time{}, err
@@ -324,7 +324,7 @@ func parseKey(p string) (*rsa.PrivateKey, error) {
 
 // jwt is the App's own token (RS256, 9 minutes, issued a minute back for clock drift), which
 // GitHub takes only to list installations and make their tokens.
-func (b Bot) jwt(now time.Time) (string, error) {
+func (b *Bot) jwt(now time.Time) (string, error) {
 	key, err := parseKey(b.PrivateKey)
 	if err != nil {
 		return "", err
@@ -368,7 +368,7 @@ func (t *BotTokens) Bot() (Bot, bool) {
 	if !ok {
 		return Bot{}, false
 	}
-	return BotOf(c)
+	return BotOf(&c)
 }
 
 // For is an installation token for account (a repository's owner), and the bot; "" when the
@@ -386,7 +386,7 @@ func (t *BotTokens) For(ctx context.Context, account string) (string, Bot) {
 		return h.token, b
 	}
 	if t.ids == nil || now.Sub(t.idsAt) > 5*time.Minute {
-		list, err := t.Client.Installations(ctx, b)
+		list, err := t.Client.Installations(ctx, &b)
 		if err != nil {
 			return "", Bot{}
 		}
@@ -399,7 +399,7 @@ func (t *BotTokens) For(ctx context.Context, account string) (string, Bot) {
 	if !ok {
 		return "", Bot{}
 	}
-	token, until, err := t.Client.InstallationToken(ctx, b, id)
+	token, until, err := t.Client.InstallationToken(ctx, &b, id)
 	if err != nil {
 		return "", Bot{}
 	}

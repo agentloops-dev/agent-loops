@@ -70,15 +70,15 @@ func (d *Daemon) said(id wire.UUID) []string {
 		if e.SubagentID != nil {
 			return
 		}
-		if joined := joinEntry(e, current); joined != nil {
+		if joined := joinEntry(&e, current); joined != nil {
 			current = joined
 			return
 		}
 		if current != nil {
-			kept = append(kept, findText(*current))
+			kept = append(kept, findText(current))
 		}
 		current, currentAt = nil, end
-		if findText(e) != "" {
+		if findText(&e) != "" {
 			c := e
 			current, currentAt = &c, start
 		}
@@ -91,7 +91,7 @@ func (d *Daemon) said(id wire.UUID) []string {
 	}
 	index = saidIndex{Offset: currentAt, Size: size, Messages: boundSaid(kept)}
 	if current != nil {
-		index.Tail = store.CutText(findText(*current), saidBytes)
+		index.Tail = store.CutText(findText(current), saidBytes)
 	}
 	if b, err := json.Marshal(index); err == nil {
 		// store-bounds: kind=cache; size=64KiB a session; age=90d; applied=on write (the tail is cut)
@@ -155,7 +155,7 @@ func (d *Daemon) saidSearch(r wire.SaidSearchRequest) wire.SaidSearchResult {
 		folders = d.projectFolders(p)
 	}
 	read := 0
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if r.Folder != nil && folderPath(&a) != store.FolderPath(*r.Folder) {
 			continue
 		}
@@ -176,7 +176,7 @@ func (d *Daemon) saidSearch(r wire.SaidSearchRequest) wire.SaidSearchResult {
 }
 
 // titleMatches is queryMatches without what was said: for sessions past saidSessions.
-func (d *Daemon) titleMatches(a wire.Agent, query string) bool {
+func (d *Daemon) titleMatches(a *wire.Agent, query string) bool {
 	words := strings.ToLower(strings.TrimSpace(query))
 	return words == "" || strings.Contains(words, "label:") ||
 		a.Title != nil && strings.Contains(strings.ToLower(*a.Title), words) ||
@@ -186,7 +186,7 @@ func (d *Daemon) titleMatches(a wire.Agent, query string) bool {
 // queryMatches is ListRequest.query as a session search reads it (#165, #1585): its title or
 // last report holds the words, or what was said does. A query that asks for a label is left to
 // the client, which knows how labels compare.
-func (d *Daemon) queryMatches(a wire.Agent, query string) bool {
+func (d *Daemon) queryMatches(a *wire.Agent, query string) bool {
 	if d.titleMatches(a, query) {
 		return true
 	}

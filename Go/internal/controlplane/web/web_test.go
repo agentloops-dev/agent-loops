@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -14,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -295,7 +297,7 @@ func TestNoCookieAndNoHTTPAuthenticationEitherWay(t *testing.T) {
 		h.Set("Authorization", "Basic c3RvbGVu")
 		plain := r.reply()
 		with := testGate.reply(r.method, r.host, r.uri, h)
-		if plain.status != with.status || string(plain.body) != string(with.body) {
+		if plain.status != with.status || !bytes.Equal(plain.body, with.body) {
 			t.Errorf("%s: differs with a cookie", r.uri)
 		}
 		for _, reply := range []plainReply{plain, with} {
@@ -374,7 +376,8 @@ func dist(t *testing.T) string {
 		"app.js":     "console.log(\"agents\");\n",
 	}
 	names := []string{"app.js", "index.html"}
-	lines := []string{"agents-web 1"}
+	lines := make([]string, 0, 1+len(names))
+	lines = append(lines, "agents-web 1")
 	for _, name := range names {
 		must(t, os.WriteFile(filepath.Join(folder, name), []byte(files[name]), 0o600))
 		lines = append(lines, "out "+hashOf([]byte(files[name]))+" Web/dist/"+name)
@@ -446,7 +449,7 @@ func TestACopyServesTheBuiltPage(t *testing.T) {
 	if l.Origin() != fmt.Sprintf("http://localhost:%d", port) {
 		t.Errorf("origin: %s", l.Origin())
 	}
-	if !log.has("web: serving the web remote at http://localhost:" + fmt.Sprint(port)) {
+	if !log.has("web: serving the web remote at http://localhost:" + strconv.Itoa(port)) {
 		t.Errorf("log: %v", log.all)
 	}
 	v4 := fmt.Sprintf("127.0.0.1:%d", port)
@@ -459,7 +462,7 @@ func TestACopyServesTheBuiltPage(t *testing.T) {
 	for header, want := range map[string]string{"Content-Type": "text/html; charset=utf-8",
 		"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin",
 		"Cross-Origin-Resource-Policy": "same-origin", "X-Frame-Options": "DENY", "Cache-Control": "no-cache",
-		"Content-Length": fmt.Sprint(len(body))} {
+		"Content-Length": strconv.Itoa(len(body))} {
 		if got := resp.Header.Get(header); got != want {
 			t.Errorf("%s: %q, want %q", header, got, want)
 		}
@@ -529,7 +532,7 @@ func TestItIsNotReachableOnAnotherAddress(t *testing.T) {
 			continue
 		}
 		tried++
-		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip.IP.String(), fmt.Sprint(l.Port())), 2*time.Second)
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip.IP.String(), strconv.Itoa(l.Port())), 2*time.Second)
 		if err == nil {
 			conn.Close()
 			t.Errorf("reached on %s", ip.IP)
@@ -735,7 +738,7 @@ func TestStatusJSONIsTheSwifts(t *testing.T) {
 func same(a, b Status) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
-	return string(x) == string(y)
+	return bytes.Equal(x, y)
 }
 
 // The page's origin as a browser writes it (#1459): no port when it is https's own, and

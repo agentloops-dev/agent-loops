@@ -23,7 +23,9 @@ const (
 
 // sweepDropboxes takes each folder's drop box under its age.
 func (d *Daemon) sweepDropboxes(now time.Time) {
-	for _, p := range d.folders(true) {
+	list := d.folders(true)
+	for i := range list {
+		p := &list[i]
 		folder := store.FolderPath(p.Folder.Folder)
 		n, err := sweepDropbox(folder, now)
 		if err != nil {

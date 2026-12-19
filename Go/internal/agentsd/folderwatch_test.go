@@ -47,9 +47,10 @@ func raised(d *Daemon, name string) []wire.Event {
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	var out []wire.Event
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == name {
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	return out
@@ -183,7 +184,7 @@ func TestWhatAFolderWatchLeavesOut(t *testing.T) {
 		".git/objects": true, ".git/logs": true, ".git/refs/remotes": true,
 		".agents/worktrees": true, ".agents/workflows": false, "node_modules": true, "src": false,
 	} {
-		if got := skipWatched("/p", filepath.Join("/p", rel), filepath.Base(rel)); got != skipped {
+		if got := skipWatched("/p", "/p/"+rel, filepath.Base(rel)); got != skipped {
 			t.Errorf("%s: skipped %v", rel, got)
 		}
 	}

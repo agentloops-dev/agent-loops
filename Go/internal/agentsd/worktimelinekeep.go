@@ -37,7 +37,7 @@ type keptEpic struct {
 }
 
 // timelineConn names a connection; a refresh of its token does not change it.
-func timelineConn(c connections.Connection) string {
+func timelineConn(c *connections.Connection) string {
 	return c.Login + " " + strconv.FormatInt(c.ConnectedAt.UnixNano(), 10)
 }
 

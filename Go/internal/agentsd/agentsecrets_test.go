@@ -44,7 +44,7 @@ func (a *personsApp) offered() []wire.AgentSecretOffer {
 }
 
 // open is what the person's client does with its copy of an offer.
-func (a *personsApp) open(t *testing.T, o wire.AgentSecretOffer) string {
+func (a *personsApp) open(t *testing.T, o *wire.AgentSecretOffer) string {
 	t.Helper()
 	ad := controllink.AgentSecretAD("sam", orgTestHost, a.id, string(o.Name), string(o.Offer), o.NeedsApproval != nil && *o.NeedsApproval)
 	plain, err := controllink.Open(a.private, controllink.AgentSecretPurpose, ad, o.Sealed[a.id])
@@ -102,7 +102,7 @@ func TestAnAgentsSecretIsOfferedToThePersonsApps(t *testing.T) {
 	}
 	waitFor(t, "the offer", func() bool { return sealedSecretsHere(home)["GITLAB_TOKEN"].Offer != "" })
 	offers := app.offered()
-	if len(offers) != 1 || offers[0].Name != "GITLAB_TOKEN" || len(offers[0].Sealed) != 1 || app.open(t, offers[0]) != "glpat-agent-saved" {
+	if len(offers) != 1 || offers[0].Name != "GITLAB_TOKEN" || len(offers[0].Sealed) != 1 || app.open(t, &offers[0]) != "glpat-agent-saved" {
 		t.Fatalf("%+v", offers)
 	}
 	for recipient := range offers[0].Sealed {
@@ -184,7 +184,7 @@ func TestOldSavesAreOfferedButNotPasskeysOrConnectorSecrets(t *testing.T) {
 	app := withPersonsApp(t, d)
 	d.offerWaitingAgentSecrets()
 	offers := app.offered()
-	if len(offers) != 1 || offers[0].Name != "OLD_TOKEN" || app.open(t, offers[0]) != "old-agent-save-1234" {
+	if len(offers) != 1 || offers[0].Name != "OLD_TOKEN" || app.open(t, &offers[0]) != "old-agent-save-1234" {
 		t.Fatalf("%+v", offers)
 	}
 	if s := sealedSecretsHere(home)["OLD_TOKEN"]; s.From != sealedFromAgent || s.Offer == "" {
@@ -326,7 +326,7 @@ func TestASaveAndADeliveryOfferOnce(t *testing.T) {
 	wg.Wait()
 	waitFor(t, "the offer", func() bool { return sealedSecretsHere(home)["LINEAR_API_KEY"].Offer != "" })
 	d.offerWaitingAgentSecrets()
-	if offers := app.offered(); len(offers) != 1 || app.open(t, offers[0]) != "lin_api_agent_save" {
+	if offers := app.offered(); len(offers) != 1 || app.open(t, &offers[0]) != "lin_api_agent_save" {
 		t.Fatalf("%d offers", len(offers))
 	}
 }

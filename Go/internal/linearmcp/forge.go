@@ -178,7 +178,7 @@ type forgeNode struct {
 	} `json:"children"`
 }
 
-func (n forgeNode) item() Item {
+func (n *forgeNode) item() Item {
 	i := Item{Identifier: n.Identifier, Title: n.Title, URL: n.URL, UpdatedAt: n.UpdatedAt, CreatedAt: n.CreatedAt, State: "open",
 		Labels: []string{}, LabelColors: map[string]string{}, Assignees: []string{}, Comments: len(n.CommentCount.Nodes)}
 	if n.Team != nil {
@@ -251,7 +251,7 @@ func stateReasonOf(stateType, name string) string {
 
 // SearchFilterOf is Linear's IssueFilter for teams (by key) and f; no teams is the whole
 // workspace (#3311).
-func SearchFilterOf(teams []string, f SearchFilter) map[string]any {
+func SearchFilterOf(teams []string, f *SearchFilter) map[string]any {
 	filter := map[string]any{}
 	if len(teams) > 0 {
 		filter["team"] = map[string]any{"key": map[string]any{"in": teams}}
@@ -290,9 +290,10 @@ func SearchFilterOf(teams []string, f SearchFilter) map[string]any {
 
 // Search is one page of the issues of teams (of the whole workspace for none, #3311), at most
 // first (1 to 100), after the cursor after ("" for the first page), in one query.
-func (l *RealLinear) Search(ctx context.Context, teams []string, f SearchFilter, after string, first int) (SearchPage, error) {
+// f stays a value: agentsd's forgeLinear interface takes it so.
+func (l *RealLinear) Search(ctx context.Context, teams []string, f SearchFilter, after string, first int) (SearchPage, error) { //nolint:gocritic // agentsd's forgeLinear interface passes the filter by value
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
-	vars := map[string]any{"filter": SearchFilterOf(teams, f), "first": max(1, min(first, perPage))}
+	vars := map[string]any{"filter": SearchFilterOf(teams, &f), "first": max(1, min(first, perPage))}
 	if after != "" {
 		vars["after"] = after
 	}
@@ -311,8 +312,8 @@ func (l *RealLinear) Search(ctx context.Context, teams []string, f SearchFilter,
 	if err := l.query(ctx, forgeSearch, vars, &out); err != nil {
 		return SearchPage{}, err
 	}
-	for _, e := range out.Issues.Edges {
-		if e.Node.Identifier != "" {
+	for index := range out.Issues.Edges {
+		if e := &out.Issues.Edges[index]; e.Node.Identifier != "" {
 			page.Items = append(page.Items, e.Node.item())
 			page.Cursors = append(page.Cursors, e.Cursor)
 		}
@@ -479,7 +480,8 @@ func (l *RealLinear) Plan(ctx context.Context, identifier string) (Plan, error) 
 		return Plan{}, &LinearError{Kind: NotFound, Message: fmt.Sprintf("Linear issue %s was not found", identifier)}
 	}
 	p := Plan{Epic: out.Issue.item(), Children: []PlanChild{}}
-	for _, c := range out.Issue.Plan.Nodes {
+	for index := range out.Issue.Plan.Nodes {
+		c := &out.Issue.Plan.Nodes[index]
 		if c.Identifier == "" {
 			continue
 		}
@@ -546,7 +548,7 @@ var (
 )
 
 // pull is the pull request or merge request the attachment links to, if it is one.
-func (a forgeAttachment) pull() (LinkedPull, bool) {
+func (a *forgeAttachment) pull() (LinkedPull, bool) {
 	forge, m := "", []string(nil)
 	switch strings.ToLower(a.SourceType) {
 	case "github":

@@ -121,7 +121,7 @@ func (d *Daemon) secretUsedIn(name string) []string {
 }
 
 // secretReadProject is the project of the session that read a secret, or "".
-func (d *Daemon) secretReadProject(op wire.SecretOperation) string {
+func (d *Daemon) secretReadProject(op *wire.SecretOperation) string {
 	if op.What != wire.SecretOperationWhatRead || op.Agent == nil || d.Store == nil {
 		return ""
 	}

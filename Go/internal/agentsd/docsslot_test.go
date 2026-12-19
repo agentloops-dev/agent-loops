@@ -36,7 +36,7 @@ func TestTheDocsSlot(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	if s := slotsByKind(setup)[wire.ConnectorSlotKindDocs]; s.State != wire.ConnectorSlotStateRead || s.Proof != nil ||
+	if s := slotsByKind(&setup)[wire.ConnectorSlotKindDocs]; s.State != wire.ConnectorSlotStateRead || s.Proof != nil ||
 		s.Choice != "This folder" || s.Servers != nil {
 		t.Fatalf("a folder with no docs: %+v", s)
 	}
@@ -55,7 +55,7 @@ func TestTheDocsSlot(t *testing.T) {
 		"playwright": {"command": "npx", "args": ["@playwright/mcp"]}}}`), 0o644))
 
 	mustUnmarshal(t, c.call(t, 3, "connectors/setup", map[string]any{"folder": folder, "reading": "fresh"}), &setup)
-	s := slotsByKind(setup)[wire.ConnectorSlotKindDocs]
+	s := slotsByKind(&setup)[wire.ConnectorSlotKindDocs]
 	if s.State != wire.ConnectorSlotStateRead || s.Proof == nil || s.Proof.Title != "docs/how-to/use-docs.md" || s.Proof.At == nil {
 		t.Fatalf("the newest doc: %+v %+v", s, s.Proof)
 	}
@@ -70,14 +70,14 @@ func TestTheDocsSlot(t *testing.T) {
 	// A fresh value each time: Unmarshal into the old one keeps the fields a slot no longer has.
 	setup = wire.ConnectorSetup{}
 	mustUnmarshal(t, c.call(t, 4, "connectors/setup/skip", map[string]any{"folder": folder, "slot": "docs", "skipped": true}), &setup)
-	if s := slotsByKind(setup)[wire.ConnectorSlotKindDocs]; s.State != wire.ConnectorSlotStateSkipped || s.Servers != nil {
+	if s := slotsByKind(&setup)[wire.ConnectorSlotKindDocs]; s.State != wire.ConnectorSlotStateSkipped || s.Servers != nil {
 		t.Fatalf("skipped: %+v", s)
 	}
 	if b, _ := os.ReadFile(filepath.Join(folder, ".agents", "folder.json")); !strings.Contains(string(b), `"docs"`) {
 		t.Fatalf("folder.json: %s", b)
 	}
 	mustUnmarshal(t, c.call(t, 5, "connectors/setup/skip", map[string]any{"folder": folder, "slot": "docs", "skipped": false}), &setup)
-	if s := slotsByKind(setup)[wire.ConnectorSlotKindDocs]; s.State != wire.ConnectorSlotStateRead {
+	if s := slotsByKind(&setup)[wire.ConnectorSlotKindDocs]; s.State != wire.ConnectorSlotStateRead {
 		t.Fatalf("set up again: %+v", s)
 	}
 }

@@ -1,6 +1,7 @@
 package azureboardsmcp
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(ours) != string(theirs) {
+		if !bytes.Equal(ours, theirs) {
 			t.Errorf("pages/%s is not the github server's: copy it again", name)
 		}
 	}
@@ -32,8 +33,9 @@ func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
 }
 
 func issueKeys(r map[string]any) []string {
-	var out []string
-	for _, w := range r["issues"].([]any) {
+	issues := r["issues"].([]any)
+	out := make([]string, 0, len(issues))
+	for _, w := range issues {
 		out = append(out, w.(map[string]any)["key"].(string))
 	}
 	return out

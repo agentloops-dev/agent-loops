@@ -37,7 +37,7 @@ func TestADevicesUserAgentKeepsTheBrowsersChrome(t *testing.T) {
 	own := uaHints{Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
 		Brands: brands, FullVersionList: brands}
 	phone, _ := DeviceNamed("phone")
-	p, err := phone.userAgent(own)
+	p, err := phone.userAgent(&own)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +49,14 @@ func TestADevicesUserAgentKeepsTheBrowsersChrome(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 	tablet, _ := DeviceNamed("tablet")
-	if p, _ := tablet.userAgent(own); p.UserAgentMetadata.Mobile || strings.Contains(p.UserAgent, "Mobile") {
+	if p, _ := tablet.userAgent(&own); p.UserAgentMetadata.Mobile || strings.Contains(p.UserAgent, "Mobile") {
 		t.Fatalf("a tablet is not mobile: %+v", p)
 	}
 	// With no brands read (a page that is not secure), no hints rather than wrong ones.
-	if p, _ := phone.userAgent(uaHints{Agent: own.Agent}); p.UserAgentMetadata != nil {
+	if p, _ := phone.userAgent(&uaHints{Agent: own.Agent}); p.UserAgentMetadata != nil {
 		t.Fatal("hints with no brands")
 	}
-	if _, err := phone.userAgent(uaHints{Agent: "Mozilla/5.0"}); err == nil {
+	if _, err := phone.userAgent(&uaHints{Agent: "Mozilla/5.0"}); err == nil {
 		t.Fatal("a user agent with no Chrome")
 	}
 }

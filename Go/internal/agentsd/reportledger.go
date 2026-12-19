@@ -89,7 +89,7 @@ func (d *Daemon) routeTokensToday(runtime, route string, at time.Time) int64 {
 		if hour < since {
 			continue
 		}
-		for _, row := range rows {
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 			if row.Runtime == runtime && row.Route != nil && *row.Route == route && row.LimitTokens != nil {
 				sum += *row.LimitTokens
 			}
@@ -136,7 +136,7 @@ func reportProject(a *wire.Agent) string {
 }
 
 // rowForProject is add with the project it is for, when it has one.
-func rowForProject(add wire.UsageRollupRow, project string) wire.UsageRollupRow {
+func rowForProject(add wire.UsageRollupRow, project string) wire.UsageRollupRow { //nolint:gocritic // hugeParam: the body changes its own copy
 	if project != "" {
 		add.Project = &project
 	}
@@ -170,7 +170,9 @@ func (d *Daemon) reportLocked() *reportFile {
 				if day <= oldest {
 					continue
 				}
-				for _, row := range rows(d.report.Hours[hour]) {
+				list := rows(d.report.Hours[hour])
+				for i := range list {
+					row := &list[i]
 					addReportDay(d.report, day, row.Folder, row.Runtime, deref(row.Workflow), deref(row.Route), row)
 				}
 				if seq := d.report.Unsent[hour]; seq > d.report.UnsentDays[day] {
@@ -183,7 +185,7 @@ func (d *Daemon) reportLocked() *reportFile {
 	return d.report
 }
 
-func addRollupRow(r *wire.UsageRollupRow, o wire.UsageRollupRow) {
+func addRollupRow(r *wire.UsageRollupRow, o *wire.UsageRollupRow) {
 	if r.Cost == nil {
 		r.Cost = map[string]float64{}
 	}
@@ -213,7 +215,7 @@ func addRollupRow(r *wire.UsageRollupRow, o wire.UsageRollupRow) {
 		if r.Counts == nil {
 			r.Counts = &wire.ReportCounts{}
 		}
-		addCounts(r.Counts, *o.Counts)
+		addCounts(r.Counts, o.Counts)
 	}
 }
 
@@ -237,23 +239,23 @@ func pruneReport(r *reportFile, now time.Time) {
 }
 
 // addReport adds to an agent's folder and runtime in the UTC hour at holds.
-func (d *Daemon) addReport(a *wire.Agent, runtime string, at time.Time, add wire.UsageRollupRow) {
+func (d *Daemon) addReport(a *wire.Agent, runtime string, at time.Time, add wire.UsageRollupRow) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	d.reportMu.Lock()
 	defer d.reportMu.Unlock()
 	d.addReportLocked(reportFolder(a), runtime, reportWorkflow(a), reportRoute(a), utcHour(at), rowForProject(add, reportProject(a)))
 	d.reportChangedLocked()
 }
 
-func (d *Daemon) addReportLocked(folder, runtime, workflow, route, hour string, add wire.UsageRollupRow) {
+func (d *Daemon) addReportLocked(folder, runtime, workflow, route, hour string, add wire.UsageRollupRow) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	r := d.reportLocked()
 	if r.Hours[hour] == nil {
 		r.Hours[hour] = map[string]wire.UsageRollupRow{}
 	}
-	addReportRow(r.Hours[hour], folder, runtime, workflow, route, add)
+	addReportRow(r.Hours[hour], folder, runtime, workflow, route, &add)
 	r.Seq++
 	r.Unsent[hour] = r.Seq
 	day := hour[:10]
-	addReportDay(r, day, folder, runtime, workflow, route, add)
+	addReportDay(r, day, folder, runtime, workflow, route, &add)
 	r.UnsentDays[day] = r.Seq
 }
 
@@ -377,7 +379,7 @@ func (d *Daemon) rollupLocked() (wire.UsageRollup, map[string]int64, map[string]
 
 func reportPeriods(periods map[string]map[string]wire.UsageRollupRow, unsent map[string]int64) ([]wire.UsageRollupPeriod, map[string]int64) {
 	keys := slices.Sorted(maps.Keys(unsent))
-	out := []wire.UsageRollupPeriod{}
+	out := make([]wire.UsageRollupPeriod, 0, min(len(keys), reportMostHours))
 	sent := map[string]int64{}
 	for _, key := range keys[:min(len(keys), reportMostHours)] {
 		out = append(out, wire.UsageRollupPeriod{At: key, Rows: rows(periods[key])})
@@ -390,7 +392,7 @@ func reportDayCutoff(now time.Time) string {
 	return now.UTC().AddDate(0, -13, 0).Format(time.DateOnly)
 }
 
-func addReportDay(r *reportFile, day, folder, runtime, workflow, route string, add wire.UsageRollupRow) {
+func addReportDay(r *reportFile, day, folder, runtime, workflow, route string, add *wire.UsageRollupRow) {
 	if r.Days[day] == nil {
 		r.Days[day] = map[string]wire.UsageRollupRow{}
 	}

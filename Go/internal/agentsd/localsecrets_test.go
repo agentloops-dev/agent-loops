@@ -87,7 +87,7 @@ func TestLocalSecretsRemoveTakesAnAgentsSaveOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := func(l wire.LocalSecrets) []string {
-		var out []string
+		out := make([]string, 0, len(l.Secrets))
 		for _, s := range l.Secrets {
 			out = append(out, s.Name)
 		}

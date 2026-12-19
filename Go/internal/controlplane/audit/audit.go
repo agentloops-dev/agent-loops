@@ -484,7 +484,7 @@ func NewQuery(q wire.AuditQuery, days int, now time.Time, export bool) Query {
 // export), and whether more were left out. It reads a day's keys at a time, from the
 // newest day, and stops once it has enough. A query for one person lists and reads only
 // that person's folder of each day, never the team's entries (#2051).
-func (l *Log) List(ctx context.Context, q Query, owner func(by string) wire.AuditActor) ([]wire.AuditEntry, bool, error) {
+func (l *Log) List(ctx context.Context, q *Query, owner func(by string) wire.AuditActor) ([]wire.AuditEntry, bool, error) {
 	log, err := l.entries()
 	if err != nil {
 		return nil, false, err
@@ -513,8 +513,8 @@ func (l *Log) List(ctx context.Context, q Query, owner func(by string) wire.Audi
 // Lines is entries as JSON lines (FR-041's export).
 func Lines(entries []wire.AuditEntry) string {
 	var b bytes.Buffer
-	for _, e := range entries {
-		line, err := json.Marshal(e)
+	for i := range entries {
+		line, err := json.Marshal(&entries[i])
 		if err != nil {
 			continue
 		}

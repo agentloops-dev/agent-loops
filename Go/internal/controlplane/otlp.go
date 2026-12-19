@@ -226,7 +226,8 @@ func (s *Service) otlpBody(ctx context.Context, now time.Time) ([]byte, error) {
 	usage := genAIUsage{}
 	runs := series("agents.workflow.runs", "{run}", "Workflow runs today, by runtime and outcome.")
 	seconds := series("agents.time", "s", "Seconds the agents worked, or waited for a person, today, by runtime.")
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		rt := r.Runtime
 		for currency, amount := range r.Cost {
 			cost.add(amount, "currency", currency, "runtime", rt)
@@ -304,7 +305,7 @@ func otlpAttributes(attrs map[string]string) []any {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	out := []any{}
+	out := make([]any, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, map[string]any{"key": k, "value": map[string]any{"stringValue": attrs[k]}})
 	}
@@ -344,7 +345,7 @@ type genAIPoint struct {
 // genAIUsage is the points of gen_ai.client.token.usage, by runtime and token type.
 type genAIUsage map[[2]string]*genAIPoint
 
-func (u genAIUsage) add(r wire.ReportRow) {
+func (u genAIUsage) add(r *wire.ReportRow) {
 	for _, kind := range []struct {
 		tokenType string
 		tokens    int64
@@ -376,7 +377,7 @@ func (u genAIUsage) histogram(start, at string) []any {
 	sort.Slice(keys, func(i, j int) bool {
 		return keys[i][0] < keys[j][0] || keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1]
 	})
-	points := []any{}
+	points := make([]any, 0, len(keys))
 	for _, k := range keys {
 		p := u[k]
 		provider := genAIProviders[p.runtime]

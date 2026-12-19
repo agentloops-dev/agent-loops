@@ -189,7 +189,7 @@ func (l *Listener) eventsAPI(ctx context.Context, payload json.RawMessage) {
 	if m.team == "" {
 		m.team = e.TeamID
 	}
-	l.message(ctx, m)
+	l.message(ctx, &m)
 }
 
 // incoming is a message as the events say it.
@@ -198,22 +198,23 @@ type incoming struct {
 	bot, mention                                         bool
 }
 
-func (l *Listener) message(ctx context.Context, m incoming) {
+func (l *Listener) message(ctx context.Context, m *incoming) {
 	me, _ := l.Workspace.whoami(ctx)
 	if m.bot || m.user == "" || m.user == me.user || m.channel == "" || m.ts == "" {
 		return
 	}
-	if m.channelType == "" && strings.HasPrefix(m.channel, "D") {
-		m.channelType = "im"
+	channelType := m.channelType
+	if channelType == "" && strings.HasPrefix(m.channel, "D") {
+		channelType = "im"
 	}
-	mentioned := m.mention || m.channelType == "im" || me.user != "" && strings.Contains(m.text, "<@"+me.user+">")
+	mentioned := m.mention || channelType == "im" || me.user != "" && strings.Contains(m.text, "<@"+me.user+">")
 	thread := ""
 	if m.threadTs != "" && m.threadTs != m.ts {
 		thread = m.threadTs
 	}
-	data := map[string]any{"channel": m.channel, "channelType": m.channelType, "user": m.user, "team": m.team,
+	data := map[string]any{"channel": m.channel, "channelType": channelType, "user": m.user, "team": m.team,
 		"ts": m.ts, "threadTs": thread, "mentioned": mentioned}
-	l.Inbox.add(item{id: MessageReceived + ":" + m.channel + ":" + m.ts, name: MessageReceived, at: tsTime(m.ts),
+	l.Inbox.add(&item{id: MessageReceived + ":" + m.channel + ":" + m.ts, name: MessageReceived, at: tsTime(m.ts),
 		data: data, sender: l.Workspace.sender(ctx, m.team, m.user),
 		channel: m.channel, user: m.user, thread: thread, mentioned: mentioned})
 }
@@ -257,7 +258,7 @@ func (l *Listener) interaction(ctx context.Context, payload json.RawMessage) {
 		option := act.Text.Text
 		data := map[string]any{"question": question, "channel": channel, "ts": ts, "threadTs": cb.Container.ThreadTS,
 			"user": cb.User.ID, "team": team, "option": option, "index": index}
-		l.Inbox.add(item{id: QuestionAnswered + ":" + question, name: QuestionAnswered, at: time.Now(), data: data,
+		l.Inbox.add(&item{id: QuestionAnswered + ":" + question, name: QuestionAnswered, at: time.Now(), data: data,
 			sender: l.Workspace.sender(ctx, team, cb.User.ID), channel: channel, user: cb.User.ID, question: question})
 		var questionText string
 		if cb.Message != nil {

@@ -42,10 +42,10 @@ func (d *Daemon) tokenEndpoints() *orgtoken.Endpoints {
 }
 
 // routeValues opens every one of a route's secrets, in memory, for one request.
-func (d *Daemon) routeValues(r wire.DeliveredRoute) map[string]string {
+func (d *Daemon) routeValues(r *wire.DeliveredRoute) map[string]string {
 	values := map[string]string{}
 	for field := range r.Sealed {
-		if v, ok := d.orgSecret(r, field); ok {
+		if v, ok := d.orgSecret(*r, field); ok {
 			values[field] = string(v)
 			clear(v)
 		}
@@ -53,14 +53,14 @@ func (d *Daemon) routeValues(r wire.DeliveredRoute) map[string]string {
 	return values
 }
 
-func tokenRoute(r wire.DeliveredRoute) orgtoken.Route {
+func tokenRoute(r *wire.DeliveredRoute) orgtoken.Route {
 	return orgtoken.Route{ID: r.ID, Kind: r.Kind, Vendor: r.Vendor, Settings: r.Settings}
 }
 
 // routeToken is a route's token for its cloud credential, made here when there is none
 // that lasts more than orgtoken.RenewBefore; "" and the error when none could be made.
 // field is awsSession, googleToken or entraToken.
-func (d *Daemon) routeToken(ctx context.Context, r wire.DeliveredRoute, values map[string]string) (string, error) {
+func (d *Daemon) routeToken(ctx context.Context, r wire.DeliveredRoute, values map[string]string) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	field := orgtoken.Field(r.Kind, values)
 	if field == "" {
 		return "", errors.New("this route needs no token")
@@ -74,7 +74,7 @@ func (d *Daemon) routeToken(ctx context.Context, r wire.DeliveredRoute, values m
 		t = orgToken{sealVersion: r.SealVersion, field: field}
 	}
 	if t.expires.Sub(now) <= orgtoken.RenewBefore && !now.Before(t.retryAt) {
-		value, expires, err := orgtoken.Make(ctx, e, tokenRoute(r), values)
+		value, expires, err := orgtoken.Make(ctx, e, tokenRoute(&r), values)
 		if err == nil {
 			t = orgToken{sealVersion: r.SealVersion, field: field, value: value, expires: expires}
 			log.Printf("org route %s: a token made here, until %s", r.ID, expires.UTC().Format(time.TimeOnly))
@@ -106,11 +106,11 @@ func (d *Daemon) checkOrgRoute(params json.RawMessage) wire.OrgRouteCheck {
 	if !ok {
 		return wire.OrgRouteCheck{Words: "This machine does not hold the route."}
 	}
-	values := d.routeValues(r)
+	values := d.routeValues(&r)
 	if len(values) != len(r.SecretFields) {
 		return wire.OrgRouteCheck{Words: "The route's key does not open on this machine."}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), orgCheckTimeout)
 	defer cancel()
-	return orgtoken.Check(ctx, d.tokenEndpoints(), tokenRoute(r), values)
+	return orgtoken.Check(ctx, d.tokenEndpoints(), tokenRoute(&r), values)
 }

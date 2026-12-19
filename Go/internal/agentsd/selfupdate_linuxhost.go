@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -125,7 +126,7 @@ func linkedVersion(current, next string) (string, error) {
 	}
 	fields := strings.Fields(string(out))
 	if len(fields) == 0 {
-		return "", fmt.Errorf("it says no version")
+		return "", errors.New("it says no version")
 	}
 	return fields[0], nil
 }

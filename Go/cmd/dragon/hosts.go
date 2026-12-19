@@ -161,15 +161,15 @@ func (h *hosts) write() error {
 }
 
 // put adds m, or replaces the pairing with the same control plane, and makes it the default.
-func (h *hosts) put(m controllink.ClientMembership) {
+func (h *hosts) put(m *controllink.ClientMembership) {
 	for i := range h.Hosts {
 		if h.Hosts[i].URL == m.URL {
-			h.Hosts[i] = m
+			h.Hosts[i] = *m
 			h.Default = m.URL
 			return
 		}
 	}
-	h.Hosts = append(h.Hosts, m)
+	h.Hosts = append(h.Hosts, *m)
 	h.Default = m.URL
 }
 
@@ -194,9 +194,9 @@ func (h *hosts) pick(control string) *controllink.ClientMembership {
 // remove takes out the pairing with this URL; the default moves to the first one left.
 func (h *hosts) remove(u string) {
 	kept := h.Hosts[:0]
-	for _, m := range h.Hosts {
-		if m.URL != u {
-			kept = append(kept, m)
+	for i := range h.Hosts {
+		if h.Hosts[i].URL != u {
+			kept = append(kept, h.Hosts[i])
 		}
 	}
 	h.Hosts = kept

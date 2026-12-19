@@ -80,9 +80,9 @@ func TestTwoPeoplesEventsDoNotFold(t *testing.T) {
 		Details: map[string]string{"server": "ci"}}
 	other := someone()
 	other.User = "ben"
-	d.raiseAs(draft, someone())
-	d.raiseAs(draft, someone())
-	d.raiseAs(draft, other)
+	d.raiseAs(&draft, someone())
+	d.raiseAs(&draft, someone())
+	d.raiseAs(&draft, other)
 	got := logged(d)
 	if len(got) != 2 || got[0].Actor.User != "ben" || got[1].Count != 2 {
 		t.Fatalf("%+v", got)

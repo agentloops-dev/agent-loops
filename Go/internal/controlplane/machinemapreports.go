@@ -134,7 +134,7 @@ func (s *Service) localMapRows(owner string, hosts []string, now time.Time) map[
 			}
 		} else if uplink.mapSeq != 0 {
 			row.ReportState = wire.MachineMapReportStateExpired
-		} else if record := s.records.Host(host); record != nil && slicesContains(hostCapabilities(*record), wire.CapMachinesMapLocal1) {
+		} else if record := s.records.Host(host); record != nil && slicesContains(hostCapabilities(record), wire.CapMachinesMapLocal1) {
 			row.ReportState = wire.MachineMapReportStateWaiting
 		}
 		if uplink.mapSeq != 0 {

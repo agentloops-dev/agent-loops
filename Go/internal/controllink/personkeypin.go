@@ -90,7 +90,7 @@ func PinPersonKey(root string, key []byte, from string, at time.Time) (*PinnedPe
 // AcceptPersonKeyRotation moves this machine's pin to rotation's new key, only when rotation
 // checks against the key already pinned (data-model.md "State transitions"). Refuses when
 // nothing is pinned yet: a rotation is never the first pin.
-func AcceptPersonKeyRotation(root string, rotation wire.PersonKeyRotation, at time.Time) (*PinnedPersonKey, error) {
+func AcceptPersonKeyRotation(root string, rotation wire.PersonKeyRotation, at time.Time) (*PinnedPersonKey, error) { //nolint:gocritic // hugeParam: exported, agentsd passes a value; once per rotation
 	pinned, err := LoadPinnedPersonKey(root)
 	if err != nil {
 		return nil, err

@@ -138,7 +138,7 @@ func trimOldest[V any](m map[string]V, at func(V) wire.Date) {
 }
 
 // secretOpKey is what one audit entry counts: a secret, a session, a use and a place.
-func secretOpKey(op wire.SecretOperation) string {
+func secretOpKey(op *wire.SecretOperation) string {
 	var agent wire.UUID
 	var use wire.SecretOperationUse
 	if op.Agent != nil {
@@ -185,7 +185,7 @@ func (d *Daemon) openSecretOpsPending() *store.JSONFile[wire.SecretOperation] {
 }
 
 // boundedSecretOp is op with an id, and its name and place cut to their longest.
-func boundedSecretOp(op wire.SecretOperation) wire.SecretOperation {
+func boundedSecretOp(op wire.SecretOperation) wire.SecretOperation { //nolint:gocritic // hugeParam: the body changes its own copy
 	if op.ID == nil || *op.ID == "" {
 		id := rand.Text()
 		op.ID = &id
@@ -249,7 +249,7 @@ func (b *secretOpBook) countingLocked() map[string]bool {
 }
 
 // keepSecretOpLocked gives op an id and keeps it until the audit answers.
-func (d *Daemon) keepSecretOpLocked(op wire.SecretOperation) {
+func (d *Daemon) keepSecretOpLocked(op wire.SecretOperation) { //nolint:gocritic // hugeParam: the body changes its own copy
 	b := &d.secretOps
 	op = boundedSecretOp(op)
 	if b.unsaved == nil {
@@ -369,18 +369,18 @@ func agentRef(agent wire.UUID) *wire.UUID {
 
 // noteSecretOp raises the operation's event, keeps it as its secret's last, and sends it to
 // the audit: a read in the next batch, anything else at once.
-func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
+func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) { //nolint:gocritic // hugeParam: the body changes its own copy
 	op.Name = strings.TrimSpace(op.Name)
 	if op.Name == "" {
 		return
 	}
 	op.At = wire.DateOf(nowFunc())
-	project := d.secretReadProject(op)
+	project := d.secretReadProject(&op)
 	who := d.secretWho(op.Agent)
 	if op.Agent == nil && op.Place != nil && strings.HasPrefix(*op.Place, setupSecretPlace+" ") {
 		who = setupSecretPlace
 	}
-	d.raise(secretOpEvent(op, who))
+	d.raise(secretOpEvent(&op, who))
 
 	d.secretOps.mu.Lock()
 	last := d.secretOpsLocked()
@@ -420,12 +420,12 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 }
 
 // batchSecretOpLocked counts a read into its entry of the next batch, and starts the batch.
-func (d *Daemon) batchSecretOpLocked(op wire.SecretOperation) {
+func (d *Daemon) batchSecretOpLocked(op wire.SecretOperation) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	b := &d.secretOps
 	if b.open == nil {
 		b.open = map[string]string{}
 	}
-	key := secretOpKey(op)
+	key := secretOpKey(&op)
 	// A count goes to disk with the next write of the file: a new entry's, the batch's end,
 	// or the stop.
 	if had, ok := b.unsaved[b.open[key]]; ok {
@@ -570,7 +570,7 @@ func (d *Daemon) secretWho(agent *wire.UUID) string {
 
 // secretOpEvent is an operation's event: name, machine, agent, use and place, and change for
 // secret.changed. Never the value, never its hint.
-func secretOpEvent(op wire.SecretOperation, who string) wire.EventDraft {
+func secretOpEvent(op *wire.SecretOperation, who string) wire.EventDraft {
 	details := map[string]string{"name": op.Name, "machine": accountMachine()}
 	if op.Agent != nil {
 		details["agent"] = string(*op.Agent)
@@ -586,7 +586,7 @@ func secretOpEvent(op wire.SecretOperation, who string) wire.EventDraft {
 		where += ")"
 	}
 	draft := wire.EventDraft{At: op.At, Scope: macScope(), Details: details}
-	switch op.What {
+	switch op.What { //nolint:exhaustive // the default takes the other values
 	case wire.SecretOperationWhatRead:
 		draft.Name, draft.Sentence = "secret.read", who+" read "+op.Name+where+"."
 	case wire.SecretOperationWhatDenied:
@@ -608,7 +608,8 @@ func (d *Daemon) noteStartSecrets(agent wire.UUID, entries []sessionEntry) {
 	for _, n := range slices.Sorted(maps.Keys(d.sessionSecretValues(agent))) {
 		d.secretRead(agent, n, wire.SecretOperationUseEnv, secretSessionPlace)
 	}
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		var names []string
 		for _, m := range secretRef.FindAllStringSubmatch(string(e.raw), -1) {
 			if !slices.Contains(e.flagged, m[1]) && !slices.Contains(names, m[1]) {
@@ -628,7 +629,7 @@ type secretChange struct {
 
 // userSecretChanges is what a sync of the person's secrets changed here: a name new, one with
 // a newer version, and one gone.
-func userSecretChanges(before, after userSettingsSyncState) []secretChange {
+func userSecretChanges(before, after *userSettingsSyncState) []secretChange {
 	var out []secretChange
 	for _, n := range after.Secrets {
 		switch {

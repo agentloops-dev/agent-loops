@@ -66,7 +66,7 @@ func putListed(ctx context.Context, st store.Store, key string, data []byte, pre
 }
 
 // putBlock blocks a sign-in.
-func putBlock(ctx context.Context, st store.Store, user SignIn, data []byte) error {
+func putBlock(ctx context.Context, st store.Store, user *SignIn, data []byte) error {
 	return putListed(ctx, st, blockedKey(user), data, blockedFolder, blockedEmailFolder, blockedMost, "unblock some sign-ins first")
 }
 

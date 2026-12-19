@@ -143,7 +143,7 @@ func TestLineageSessionsIssuesInTheEpicsOrder(t *testing.T) {
 	d.lineageSettle(2 * time.Second)
 	var got wire.LineageSessions
 	mustUnmarshal(t, c.call(t, 1, "lineage/sessions", wire.LineageSessionsRequest{Number: 3897}), &got)
-	var order []string
+	order := make([]string, 0, len(got.Issues))
 	for _, i := range got.Issues {
 		order = append(order, i.Node.Ref)
 	}

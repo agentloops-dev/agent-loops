@@ -422,6 +422,8 @@ func capacityLevelWords(level wire.CapacityLevel) string {
 		return thisMachine() + " is near capacity"
 	case wire.CapacityLevelFull:
 		return thisMachine() + " is at capacity"
+	case wire.CapacityLevelOk:
+		// Nothing to do for these.
 	}
 	return ""
 }

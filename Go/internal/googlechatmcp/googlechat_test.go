@@ -62,8 +62,9 @@ func poll(t *testing.T, e *Events, name string, args map[string]any, cursor any)
 	if err != nil {
 		t.Fatalf("poll %s: %v", name, err)
 	}
-	out := []map[string]any{}
-	for _, ev := range result["events"].([]any) {
+	evs := result["events"].([]any)
+	out := make([]map[string]any, 0, len(evs))
+	for _, ev := range evs {
 		data, _ := json.Marshal(ev)
 		var m map[string]any
 		_ = json.Unmarshal(data, &m)
@@ -293,7 +294,7 @@ func checkFrontInitialize(t *testing.T, c *frontClient) {
 func checkFrontLists(t *testing.T, c *frontClient) {
 	t.Helper()
 	listed := c.call(2, "events/list", map[string]any{})["result"].(map[string]any)["events"].([]any)
-	var events []string
+	events := make([]string, 0, len(listed))
 	for _, ev := range listed {
 		events = append(events, ev.(map[string]any)["name"].(string))
 	}
@@ -302,7 +303,7 @@ func checkFrontLists(t *testing.T, c *frontClient) {
 	}
 
 	tools := c.call(3, "tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any)
-	var names []string
+	names := make([]string, 0, len(tools))
 	for _, tl := range tools {
 		names = append(names, tl.(map[string]any)["name"].(string))
 	}

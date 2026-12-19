@@ -24,7 +24,7 @@ func (p *Providers) isAdmin(person string) bool {
 
 // MayUse says the person may start machines from the provider: they are in its group, or
 // it has none and they are an admin.
-func (p *Providers) MayUse(person string, r ProviderRecord) bool {
+func (p *Providers) MayUse(person string, r *ProviderRecord) bool {
 	if r.Group == nil || *r.Group == "" {
 		return p.isAdmin(person)
 	}
@@ -32,7 +32,7 @@ func (p *Providers) MayUse(person string, r ProviderRecord) bool {
 }
 
 // sees says the person is shown the provider at all.
-func (p *Providers) sees(person string, r ProviderRecord) bool {
+func (p *Providers) sees(person string, r *ProviderRecord) bool {
 	return p.isAdmin(person) || p.MayUse(person, r)
 }
 
@@ -50,27 +50,30 @@ func (p *Providers) SummariesFor(person string) []ProviderSummary {
 	admin := p.isAdmin(person)
 	chosen := p.defaultProvider(person)
 	out := []ProviderSummary{}
-	for _, s := range p.Summaries() {
+	ss := p.Summaries()
+	for i := range ss {
+		s := &ss[i]
 		r, ok := p.record(string(s.ID))
-		if !ok || !p.sees(person, r) {
+		if !ok || !p.sees(person, &r) {
 			continue
 		}
-		mayUse := p.MayUse(person, r)
+		mayUse := p.MayUse(person, &r)
 		s.MayUse = &mayUse
 		if string(s.ID) == chosen {
 			s.Default = new(true)
 		}
 		if !admin && p.hooks.OwnerOf != nil {
 			mine := []MachineInfo{}
-			for _, w := range s.Workspaces {
+			for i := range s.Workspaces {
+				w := &s.Workspaces[i]
 				if maker, failed := p.failedOwner(string(s.ID), w.ID); failed {
 					if maker == person {
-						mine = append(mine, w)
+						mine = append(mine, *w)
 					}
 					continue
 				}
 				if w.Host == nil || *w.Host == "" || p.hooks.OwnerOf(string(*w.Host)) == person {
-					mine = append(mine, w)
+					mine = append(mine, *w)
 				}
 			}
 			s.Workspaces = mine
@@ -78,7 +81,7 @@ func (p *Providers) SummariesFor(person string) []ProviderSummary {
 		for i := range s.Workspaces {
 			p.showPendingJoin(string(s.ID), person, &s.Workspaces[i])
 		}
-		out = append(out, s)
+		out = append(out, *s)
 	}
 	return out
 }
@@ -169,10 +172,10 @@ func (p *Providers) refuse(method string, params []byte, caller Caller) error {
 	if !ok {
 		return nil
 	}
-	if !p.sees(caller.Person, r) {
+	if !p.sees(caller.Person, &r) {
 		return invalid("There is no such provider.")
 	}
-	if !p.MayUse(caller.Person, r) {
+	if !p.MayUse(caller.Person, &r) {
 		if r.Group == nil || *r.Group == "" {
 			return fail(CodeNotPermitted, "%s is for admins only. An admin can give it to a group.", r.Name)
 		}
@@ -205,7 +208,7 @@ func (p *Providers) SetGroup(id string, group *string) error {
 	}
 	r.Group = group
 	r.Rev++
-	data, err := encodeWithin(r, &held.record)
+	data, err := encodeWithin(&r, &held.record)
 	if err != nil {
 		return err
 	}
@@ -233,7 +236,7 @@ func (p *Providers) SetGroup(id string, group *string) error {
 func (p *Providers) HasGroup(group string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, h := range p.providers {
+	for _, h := range p.providers { //nolint:gocritic // a map's values cannot be addressed
 		if h.record.Group != nil && *h.record.Group == group {
 			return h.record.Name
 		}
@@ -264,5 +267,5 @@ func (p *Providers) MayStartFor(person, host string) bool {
 	}
 	link := LinkOf(p.records.Host(host))
 	r, ok := p.record(link.Provider)
-	return ok && p.MayUse(person, r)
+	return ok && p.MayUse(person, &r)
 }

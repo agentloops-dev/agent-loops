@@ -147,7 +147,7 @@ func (e *NoAnswerError) Error() string {
 var dialWait = 10 * time.Second
 
 // Join dials and proves credentials: hello, auth, ok.
-func Join(ctx context.Context, base, pin string, cr Credentials) (*Lines, *OK, error) {
+func Join(ctx context.Context, base, pin string, cr Credentials) (*Lines, *OK, error) { //nolint:gocritic // hugeParam: exported, agentsd and controlplane pass a value; once per dial
 	origin, err := Origin(base)
 	if err != nil {
 		return nil, nil, err

@@ -179,7 +179,7 @@ func newSessionTrace(t *testing.T, scenario string) *sessionTrace {
 	testHooksOf(t).change(func(h *testHooks) {
 		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
 			<-tr.release
-			return attachObservedFakeRuntime(l, nil)
+			return attachObservedFakeRuntime(&l, nil)
 		}
 	})
 	return tr

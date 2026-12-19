@@ -169,7 +169,7 @@ func (d *Daemon) mcpSignInServer(t wire.MCPSignInTarget) (string, []sdk.HttpHead
 		if e.name != t.Entry.Name {
 			continue
 		}
-		if t.Entry.Destination.Kind == wire.SkillDestinationKindPersonal && d.personalGate().waits(e) {
+		if t.Entry.Destination.Kind == wire.SkillDestinationKindPersonal && d.personalGate().waits(&e) {
 			return "", nil, invalid("This server waits for your approval on this machine.")
 		}
 		filled, missing := filledServer(e.server, d.secrets())
@@ -322,7 +322,7 @@ func (d *Daemon) mcpSignIn(ctx context.Context, r wire.MCPSignInRequest) wire.MC
 	st.mu.Unlock()
 	time.AfterFunc(mcpSignInLifetime, d.jobFunc("mcpsignin timer", redirect.stop))
 	d.goJob("mcp sign-in", func() {
-		flow.complete(d.finishSignIn(flow, redirect, plan, registered, verifier, personsOwn))
+		flow.complete(d.finishSignIn(flow, redirect, &plan, registered, verifier, personsOwn))
 		redirect.linger()
 	})
 	log.Printf("mcp sign-in: %s waiting for the browser", name)
@@ -330,7 +330,7 @@ func (d *Daemon) mcpSignIn(ctx context.Context, r wire.MCPSignInRequest) wire.MC
 }
 
 // finishSignIn is the browser's return: the code exchanged, the grant kept, a page to say so.
-func (d *Daemon) finishSignIn(flow *signInFlow, redirect *loopback, plan mcpcatalog.Plan, client mcpcatalog.Client,
+func (d *Daemon) finishSignIn(flow *signInFlow, redirect *loopback, plan *mcpcatalog.Plan, client mcpcatalog.Client,
 	verifier string, given *mcpcatalog.Client) wire.MCPSignInStatus {
 	name := flow.name
 	query, ok := redirect.callback()
@@ -370,7 +370,7 @@ func (d *Daemon) finishSignIn(flow *signInFlow, redirect *loopback, plan mcpcata
 		return fail(&mcpcatalog.OAuthFailure{Kind: "malformed"})
 	}
 	st := d.signIn()
-	tokens, err := st.signIns.OAuth.Exchange(context.Background(), code, verifier, redirect.address(), client, plan)
+	tokens, err := st.signIns.OAuth.Exchange(context.Background(), code, verifier, redirect.address(), client, *plan)
 	if err != nil {
 		var f *mcpcatalog.OAuthFailure
 		if errors.As(err, &f) {
@@ -378,7 +378,7 @@ func (d *Daemon) finishSignIn(flow *signInFlow, redirect *loopback, plan mcpcata
 		}
 		return fail(&mcpcatalog.OAuthFailure{Kind: "unreachable"})
 	}
-	if err := st.signIns.Keep(flow.server, name, plan, client, tokens); err != nil {
+	if err := st.signIns.Keep(flow.server, name, *plan, client, tokens); err != nil {
 		redirect.finish("Sign-in didn't finish", "The sign-in couldn't be kept. You can close this tab.")
 		log.Printf("mcp sign-in: %s could not be kept", name)
 		if errors.Is(err, store.ErrLimit) {

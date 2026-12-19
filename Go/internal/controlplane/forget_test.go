@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -178,7 +179,7 @@ func TestTheSweepRemovesApprovalsOfPeopleAndGroupsThatAreGone(t *testing.T) {
 	}))
 	approve := func(group, user string) string {
 		a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", Group: optional(group), User: optional(user), By: "admin"}
-		if err := p.s.keepApproval(ctx, a); err != nil {
+		if err := p.s.keepApproval(ctx, &a); err != nil {
 			t.Fatal(err)
 		}
 		return governanceApprovalKey(a.Kind, a.Name, group, user)
@@ -230,7 +231,7 @@ func TestStartedSignInsHaveACount(t *testing.T) {
 	addOrg(t, owner, prov, wire.OrgProviderJoinAnyone)
 	st := p.s.cfg.Store
 	for i := range oidcStatesMost - 1 {
-		if _, err := st.Put(ctx, storeKeyHash(oidcStatePrefix, fmt.Sprint(i))+".json", []byte("{}"), store.Absent); err != nil {
+		if _, err := st.Put(ctx, storeKeyHash(oidcStatePrefix, strconv.Itoa(i))+".json", []byte("{}"), store.Absent); err != nil {
 			t.Fatal(err)
 		}
 	}

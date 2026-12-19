@@ -39,7 +39,7 @@ var sayErrors = []string{"-o", "LogLevel=error"}
 
 // destination is SSHCommand.destination: user@host:port is written ssh://user@host:port,
 // which ssh reads. An alias, or anything else, goes as typed.
-func (s sshCommand) destination() string {
+func (s *sshCommand) destination() string {
 	name := s.name
 	colon := strings.LastIndex(name, ":")
 	if strings.HasPrefix(name, "ssh://") || colon < 0 {
@@ -53,13 +53,13 @@ func (s sshCommand) destination() string {
 }
 
 // resolveArguments is SSHCommand.resolveArguments.
-func (s sshCommand) resolveArguments() []string { return []string{"-G", "--", s.destination()} }
+func (s *sshCommand) resolveArguments() []string { return []string{"-G", "--", s.destination()} }
 
 // tunnelMasterArguments is SSHCommand.tunnelMasterArguments: a master of its own on
 // control, never the person's. It opens no forward. ClearAllForwardings drops every
 // forward of the config, and would drop a -R given here too. So the tunnel's one
 // forward is asked for when the master is up (tunnelForwardArguments).
-func (s sshCommand) tunnelMasterArguments(control string) []string {
+func (s *sshCommand) tunnelMasterArguments(control string) []string {
 	return join(batch, s.options, quiet, []string{
 		"-M", "-N", "-S", control, "-o", "ControlPersist=no",
 		"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ExitOnForwardFailure=yes",
@@ -68,7 +68,7 @@ func (s sshCommand) tunnelMasterArguments(control string) []string {
 
 // tunnelForwardArguments is SSHCommand.tunnelForwardArguments: the server's
 // 127.0.0.1:remote reaches this machine's 127.0.0.1:local.
-func (s sshCommand) tunnelForwardArguments(control string, remotePort, localPort int) []string {
+func (s *sshCommand) tunnelForwardArguments(control string, remotePort, localPort int) []string {
 	return []string{"-S", control, "-O", "forward",
 		"-R", "127.0.0.1:" + strconv.Itoa(remotePort) + ":127.0.0.1:" + strconv.Itoa(localPort),
 		"--", s.destination()}
@@ -76,7 +76,7 @@ func (s sshCommand) tunnelForwardArguments(control string, remotePort, localPort
 
 // tunnelCancelArguments is tunnelForwardArguments' undoing: the master stops the
 // server's forward, and the server lets go of its port.
-func (s sshCommand) tunnelCancelArguments(control string, remotePort, localPort int) []string {
+func (s *sshCommand) tunnelCancelArguments(control string, remotePort, localPort int) []string {
 	args := s.tunnelForwardArguments(control, remotePort, localPort)
 	args[3] = "cancel"
 	return args
@@ -84,7 +84,7 @@ func (s sshCommand) tunnelCancelArguments(control string, remotePort, localPort 
 
 // tunnelControlArguments is SSHCommand.tunnelControlArguments: "-O check" or "-O exit",
 // asked of a tunnel's master.
-func (s sshCommand) tunnelControlArguments(control, operation string) []string {
+func (s *sshCommand) tunnelControlArguments(control, operation string) []string {
 	return []string{"-S", control, "-O", operation, "--", s.destination()}
 }
 
@@ -106,7 +106,7 @@ type output struct {
 // run is SSHCommand.run: ssh with these arguments, waited for. A program left running
 // in the background can hold a pipe open, so the pipes are waited for only a few
 // seconds past the exit.
-func (s sshCommand) run(ctx context.Context, args []string) (output, error) {
+func (s *sshCommand) run(ctx context.Context, args []string) (output, error) {
 	cmd := exec.CommandContext(ctx, s.executable, args...)
 	cmd.Env = s.env
 	var out, errs bytes.Buffer
@@ -145,7 +145,7 @@ func environment(inherited []string) []string {
 
 // personsKnownHosts is MachineInstall.personsKnownHosts: the person's own known_hosts, for
 // a server whose ssh config checks against none (#514).
-func personsKnownHosts(ctx context.Context, s sshCommand) []string {
+func personsKnownHosts(ctx context.Context, s *sshCommand) []string {
 	resolved, err := s.run(ctx, join(s.options, s.resolveArguments()))
 	if err != nil || resolved.status != 0 {
 		return nil
@@ -159,7 +159,7 @@ func knownHostsOverride(resolved string) []string {
 	var files []string
 	for _, line := range lines(resolved) {
 		key, value, ok := strings.Cut(line, " ")
-		if !ok || strings.ToLower(key) != "userknownhostsfile" {
+		if !ok || !strings.EqualFold(key, "userknownhostsfile") {
 			continue
 		}
 		files = strings.Fields(value)

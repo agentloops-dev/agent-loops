@@ -200,7 +200,7 @@ func signUpOnAnInvite(t *testing.T, u *signUps, st store.Store, admin Admin, pro
 	if !strings.Contains(res.Header.Get("Location"), "/#code=") {
 		t.Fatalf("%s: %d %s %s", provider, res.StatusCode, res.Header.Get("Location"), b.last)
 	}
-	acc, _ := u.s.accounts.bySignIn(context.Background(), SignIn{Provider: provider, Subject: subject})
+	acc, _ := u.s.accounts.bySignIn(context.Background(), &SignIn{Provider: provider, Subject: subject})
 	if acc == nil {
 		t.Fatalf("%s: no account", provider)
 	}
@@ -356,7 +356,7 @@ func TestOneAccountPerEmail(t *testing.T) {
 		t.Fatalf("%d accounts", n)
 	}
 
-	acc, _ := u.s.accounts.bySignIn(ctx, SignIn{Provider: signin.Google, Subject: "333444"})
+	acc, _ := u.s.accounts.bySignIn(ctx, &SignIn{Provider: signin.Google, Subject: "333444"})
 	if acc == nil || acc.EmailMark == "" {
 		t.Fatalf("%+v", acc)
 	}
@@ -443,7 +443,7 @@ func TestARefusedProviderSignInSignsNobodyIn(t *testing.T) {
 }
 
 // startServing is startWith, with the TLS server too.
-func startServing(t *testing.T, cfg Config) (*Service, func() *browser, *httptest.Server) {
+func startServing(t *testing.T, cfg Config) (*Service, func() *browser, *httptest.Server) { //nolint:gocritic // a test helper like startWith, which takes a value
 	t.Helper()
 	var server *httptest.Server
 	s, newBrowser := startWithServer(t, cfg, &server)
@@ -480,7 +480,7 @@ func proxyTo(t *testing.T, address string) {
 	t.Cleanup(func() { controllink.Proxy = was })
 }
 
-func aged(user SignIn, created time.Time) SignIn {
+func aged(user SignIn, created time.Time) SignIn { //nolint:gocritic // gives back its own copy with Created set
 	user.Created = created
 	return user
 }

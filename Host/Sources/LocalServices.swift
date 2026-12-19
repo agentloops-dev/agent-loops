@@ -124,7 +124,21 @@ struct LocalServices {
         return printed.status == 0 ? printed.text : printed.text + printed.errorText
     }
 
-    /// Its login item, as `SMAppService` has it. A scratch set-up has none.
+    /// Both login items, read off the main thread (#9817): each `SMAppService.status` is an
+    /// XPC call to smd, and on the main thread it held the window for 2 s.
+    func loginStatuses() async -> (control: LoginItemStatus, daemon: LoginItemStatus) {
+        let services = self
+        return await Self.offMain { (services.loginStatus(.control), services.loginStatus(.daemon)) }
+    }
+
+    /// Work that can block (an XPC call, a LaunchServices search) on a thread that is not the
+    /// main thread; the caller gets the result back where it waits (#9817).
+    static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await Task.detached(priority: .userInitiated, operation: work).value
+    }
+
+    /// Its login item, as `SMAppService` has it. A scratch set-up has none. It blocks: from
+    /// the main actor, use `loginStatuses()`.
     func loginStatus(_ job: Job) -> LoginItemStatus {
         if paths.scratch {
             #if DEBUG

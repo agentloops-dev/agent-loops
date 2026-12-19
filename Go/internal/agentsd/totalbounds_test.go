@@ -1,10 +1,12 @@
 package agentsd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -144,7 +146,7 @@ func TestFeaturesPastTheirCountAreCountedTogether(t *testing.T) {
 
 func TestALineageNodeOverItsLargestKeepsItsTotal(t *testing.T) {
 	t.Parallel()
-	var long []string
+	long := make([]string, 0, 2_000)
 	for i := range 2_000 {
 		long = append(long, fmt.Sprintf("github:issue:a/b#%d%s", i, strings.Repeat("<", 50)))
 	}
@@ -161,7 +163,7 @@ func TestALineageNodeOverItsLargestKeepsItsTotal(t *testing.T) {
 		t.Errorf("%+v", got.Banked)
 	}
 	// Read again and cut again, it is the same, so it is not sent again without end.
-	if again := boundCostNode(c); string(mustJSON(again)) != string(mustJSON(got)) || string(mustJSON(boundCostNode(got))) != string(mustJSON(got)) {
+	if again := boundCostNode(c); !bytes.Equal(mustJSON(again), mustJSON(got)) || !bytes.Equal(mustJSON(boundCostNode(got)), mustJSON(got)) {
 		t.Error("cut again, it is another")
 	}
 	// At the limits nothing is cut.
@@ -201,7 +203,7 @@ func TestUnsentLineagePastItsBoundsIsAWholeSend(t *testing.T) {
 		Rel: "fixes", Source: "agent", At: wire.DateOf(now)}
 	saved := func(l wire.LineageLink) lineageSyncFile {
 		d.syncMu.Lock()
-		d.syncFile = &lineageSyncFile{Kept: true, Refs: ledgerRefsFull, Links: map[string]wire.LineageLink{lineageSyncKey(l): l}}
+		d.syncFile = &lineageSyncFile{Kept: true, Refs: ledgerRefsFull, Links: map[string]wire.LineageLink{lineageSyncKey(&l): l}}
 		d.syncMu.Unlock()
 		d.saveLineageSync()
 		var f lineageSyncFile
@@ -231,7 +233,7 @@ func TestTheBuildTimingsStateIsBounded(t *testing.T) {
 	state := &ciTimingsFile{Repos: map[string]*ciRepoState{"old": {DefaultAt: now.AddDate(0, 0, -citimings.KeepDays-1)},
 		"named": {DefaultAt: now, Default: strings.Repeat("b", ciNameBytes+1), Slowed: map[string]ciSlowedSent{}}, "new": {}}}
 	for i := range ciSlowedKept + 1 {
-		state.Repos["named"].Slowed[fmt.Sprint(i)] = ciSlowedSent{Made: int64(i)}
+		state.Repos["named"].Slowed[strconv.Itoa(i)] = ciSlowedSent{Made: int64(i)}
 	}
 	for i := range ciReposKept {
 		sync.Repos[fmt.Sprintf("github:a/%d", i)] = &ciSyncRepo{}
@@ -250,7 +252,7 @@ func TestTheBuildTimingsStateIsBounded(t *testing.T) {
 		t.Errorf("%d changes", len(named.Slowed))
 	}
 	c := citimings.Change{Workflow: strings.Repeat("w", 4<<10), Job: "j"}
-	if k := ciSlowedKey(c); len(k) != 64 || !ciSlowedHas(map[string]ciSlowedSent{k: {}}, c) {
+	if k := ciSlowedKey(&c); len(k) != 64 || !ciSlowedHas(map[string]ciSlowedSent{k: {}}, &c) {
 		t.Errorf("the key of a long name is %d bytes", len(k))
 	}
 }

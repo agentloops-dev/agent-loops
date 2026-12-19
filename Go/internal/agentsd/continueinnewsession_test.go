@@ -73,7 +73,7 @@ func TestContinueInNewSessionKeepsTheWorktreeAndTheTitle(t *testing.T) {
 	if !isDir(root) {
 		t.Fatal("the worktree went when the old chat was archived")
 	}
-	if _, kept := d.sweepWorktree(*old, sweepArchived); kept == "" || !isDir(root) {
+	if _, kept := d.sweepWorktree(old, sweepArchived); kept == "" || !isDir(root) {
 		t.Fatalf("sweep removed it: %q", kept)
 	}
 }

@@ -150,15 +150,15 @@ func (b *backupStore) dataKey(ctx context.Context, create bool) (cipher.AEAD, er
 			if err := json.Unmarshal(o.Data, &held); err != nil {
 				return nil, fmt.Errorf("the backups' key is unreadable: %w", err)
 			}
-			if key = openDataKey(held, keys); key == nil {
+			if key = openDataKey(held, &keys); key == nil {
 				return nil, errors.New("the backups' key opens with neither this control plane's key nor the previous one")
 			}
 			when = store.Matching(o.ETag)
 		}
-		if next, changed, err := sealDataKey(held, key, keys); err != nil {
+		if next, changed, err := sealDataKey(held, key, &keys); err != nil {
 			return nil, err
 		} else if changed || o != nil && len(o.Data) > backupDataMost {
-			data, err := encodeDataKey(next, key, keys)
+			data, err := encodeDataKey(next, key, &keys)
 			if err != nil {
 				return nil, err
 			}
@@ -198,7 +198,7 @@ func make32() []byte {
 func dataKeyAD(public []byte) []byte { return append([]byte(backupDataKey+"\x00"), public...) }
 
 // openDataKey opens the backups' key with the current control key, else the previous one.
-func openDataKey(held storedDataKey, keys controlKeys) []byte {
+func openDataKey(held storedDataKey, keys *controlKeys) []byte {
 	for _, k := range [][2][]byte{{keys.private, keys.public}, {keys.previousPrivate, keys.previousPublic}} {
 		if k[0] == nil {
 			continue
@@ -222,7 +222,7 @@ func openDataKey(held storedDataKey, keys controlKeys) []byte {
 
 // sealDataKey is held with key sealed by the current control key, and with only the seals
 // of the current and the previous keys. changed says it differs from held.
-func sealDataKey(held storedDataKey, key []byte, keys controlKeys) (storedDataKey, bool, error) {
+func sealDataKey(held storedDataKey, key []byte, keys *controlKeys) (storedDataKey, bool, error) {
 	next := storedDataKey{}
 	for _, s := range held.Sealed {
 		if bytes.Equal(s.ControlKey, keys.public) {
@@ -247,7 +247,7 @@ func sealDataKey(held storedDataKey, key []byte, keys controlKeys) (storedDataKe
 
 // encodeDataKey is next as stored. One over backupDataMost is not refused, as it is the only
 // copy of the key: it becomes a single fresh seal, of a few hundred bytes.
-func encodeDataKey(next storedDataKey, key []byte, keys controlKeys) ([]byte, error) {
+func encodeDataKey(next storedDataKey, key []byte, keys *controlKeys) ([]byte, error) {
 	data, err := json.MarshalIndent(next, "", "  ")
 	if err != nil || len(data) <= backupDataMost {
 		return data, err
@@ -300,7 +300,7 @@ func (b *backupStore) said(method string, host string, params json.RawMessage) (
 		if err != nil {
 			return nil, err
 		}
-		return b.commit(ctx, owner, host, c)
+		return b.commit(ctx, owner, host, &c)
 	case "backups/download":
 		r, err := require[wire.BackupStorePartRequest](params, "BackupStorePartRequest")
 		if err != nil {
@@ -378,7 +378,7 @@ func (b *backupStore) openPart(ctx context.Context, key string, sealed []byte) (
 
 // commit writes the backup's .json once every part is there, then keeps the newest keep
 // of this host's backups.
-func (b *backupStore) commit(ctx context.Context, owner, host string, c wire.BackupStoreCommit) (wire.Backup, error) {
+func (b *backupStore) commit(ctx context.Context, owner, host string, c *wire.BackupStoreCommit) (wire.Backup, error) {
 	if !backupName.MatchString(c.Name) {
 		return wire.Backup{}, fail(invalidParams, "%q is not a backup's name.", c.Name)
 	}
@@ -415,7 +415,7 @@ func (b *backupStore) commit(ctx context.Context, owner, host string, c wire.Bac
 	return record.wire(host), nil
 }
 
-func (r storedBackup) wire(caller string) wire.Backup {
+func (r *storedBackup) wire(caller string) wire.Backup {
 	return wire.Backup{ID: r.Host + "/" + r.Name, Machine: r.Machine, RootID: r.RootID, MadeAt: r.MadeAt, Bytes: r.Bytes,
 		Agents: r.Agents, ThisMachine: r.Host == caller}
 }

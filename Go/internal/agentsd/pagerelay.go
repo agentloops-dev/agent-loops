@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -151,7 +152,7 @@ func carryPageDown(ctx context.Context, up *controllink.Lines, local *pageChanne
 		case afterOK:
 			at = past
 			if c, ok := controllink.ParseCarried(line); ok {
-				local.carried(c)
+				local.carried(&c)
 				proved.Store(true)
 				continue
 			}
@@ -293,14 +294,14 @@ func (o *pageOut) Close() {
 func (d *Daemon) dialForPage(ctx context.Context, private []byte, port int) (*controllink.Lines, string, error) {
 	member, err := controllink.LoadMembership(d.Store.Loc.Root)
 	if err != nil || member == nil || member.Host == "" {
-		return nil, "", fmt.Errorf("this machine has not joined a control plane")
+		return nil, "", errors.New("this machine has not joined a control plane")
 	}
 	key, err := controllink.HostKey(private, member.ControlKey, member.Host)
 	if err != nil {
 		return nil, "", err
 	}
 	page := int64(port)
-	err = fmt.Errorf("no address for the control plane")
+	err = errors.New("no address for the control plane")
 	for _, e := range member.EndpointsToDial() {
 		pin := ""
 		if e.Pin != nil {
@@ -342,7 +343,7 @@ type pageChannel struct {
 }
 
 // carried takes what the control plane said of the page.
-func (c *pageChannel) carried(said controllink.Carried) {
+func (c *pageChannel) carried(said *controllink.Carried) {
 	actor := said.Actor
 	c.actor = &actor
 	c.up = make(map[string]bool, len(said.Up))

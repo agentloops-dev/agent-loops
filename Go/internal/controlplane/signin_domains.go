@@ -137,7 +137,9 @@ func (si *signIns) forgetClaims() {
 // provedDomains are a provider's proved domains.
 func (si *signIns) provedDomains(ctx context.Context, provider string) []string {
 	out := []string{}
-	for _, c := range si.domainClaims(ctx, false) {
+	domainClaimsList := si.domainClaims(ctx, false)
+	for i := range domainClaimsList {
+		c := &domainClaimsList[i]
 		if c.claim.Provider == provider && c.claim.State == wire.DomainClaimStateProved {
 			out = append(out, c.claim.Domain)
 		}
@@ -151,16 +153,18 @@ func (si *signIns) claimFor(ctx context.Context, email string) *wire.DomainClaim
 	if d == "" {
 		return nil
 	}
-	for _, c := range si.domainClaims(ctx, false) {
-		if c.claim.Domain == d && c.claim.State == wire.DomainClaimStateProved {
-			return &c.claim
+	claims := si.domainClaims(ctx, false)
+	for i := range claims {
+		if c := &claims[i]; c.claim.Domain == d && c.claim.State == wire.DomainClaimStateProved {
+			claim := c.claim
+			return &claim
 		}
 	}
 	return nil
 }
 
-func (si *signIns) writeClaim(ctx context.Context, c wire.DomainClaim, checked *records.Stamp, when store.Condition) (string, error) {
-	data, err := records.Encode(domainStored{DomainClaim: c, Checked: checked})
+func (si *signIns) writeClaim(ctx context.Context, c *wire.DomainClaim, checked *records.Stamp, when store.Condition) (string, error) {
+	data, err := records.Encode(domainStored{DomainClaim: *c, Checked: checked})
 	if err != nil {
 		return "", err
 	}
@@ -207,7 +211,7 @@ func (si *signIns) claimDomain(ctx context.Context, r wire.SignInDomainClaim, ac
 	if err := records.Fits(ctx, si.s.cfg.Store, domainKey(domain), "The claim on "+domain, data, domainMostBytes); err != nil {
 		return wire.DomainClaim{}, err
 	}
-	if _, err := si.writeClaim(ctx, c, nil, store.Absent); err != nil {
+	if _, err := si.writeClaim(ctx, &c, nil, store.Absent); err != nil {
 		if store.IsConflict(err) {
 			return wire.DomainClaim{}, fail(changedElsewhere, "%s was claimed elsewhere a moment ago. Read the domains again.", domain)
 		}
@@ -218,7 +222,7 @@ func (si *signIns) claimDomain(ctx context.Context, r wire.SignInDomainClaim, ac
 }
 
 // proves says the domain's TXT record is there now. A lookup that fails is not a proof.
-func (si *signIns) proves(ctx context.Context, c wire.DomainClaim) bool {
+func (si *signIns) proves(ctx context.Context, c *wire.DomainClaim) bool {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	found, err := si.resolver().LookupTXT(ctx, c.TxtName)
@@ -231,12 +235,12 @@ func (si *signIns) proves(ctx context.Context, c wire.DomainClaim) bool {
 // checkClaim looks for a claim's record and keeps what it found (D8): found, it is
 // proved; not found, a claim not proved stays so, and a proved one fails until 7 days
 // have passed, when it goes back to notProved with its switches off.
-func (si *signIns) checkClaim(ctx context.Context, k keptClaim, actor wire.AuditActor) (wire.DomainClaim, error) {
+func (si *signIns) checkClaim(ctx context.Context, k *keptClaim, actor wire.AuditActor) (wire.DomainClaim, error) {
 	c := k.claim
 	now := si.clock()
 	stamp := records.At(now)
 	method, what := "", ""
-	if si.proves(ctx, c) {
+	if si.proves(ctx, &c) {
 		if c.State != wire.DomainClaimStateProved {
 			method, what = "signIn/domains/check", "proved"
 		}
@@ -250,7 +254,7 @@ func (si *signIns) checkClaim(ctx context.Context, k keptClaim, actor wire.Audit
 			method, what = "signIn/domains/lost", "its TXT record was not found for 7 days: not proved, and its switches are off"
 		}
 	}
-	if _, err := si.writeClaim(ctx, c, &stamp, store.Matching(k.rev)); err != nil {
+	if _, err := si.writeClaim(ctx, &c, &stamp, store.Matching(k.rev)); err != nil {
 		if store.IsConflict(err) {
 			return c, fail(changedElsewhere, "%s was changed elsewhere a moment ago. Check it again.", c.Domain)
 		}
@@ -272,7 +276,9 @@ func (si *signIns) checkClaim(ctx context.Context, k keptClaim, actor wire.Audit
 // checkDomains is the daily check (FR-010): each proved domain not checked for a day.
 func (si *signIns) checkDomains(ctx context.Context) {
 	now := si.clock()
-	for _, k := range si.domainClaims(ctx, true) {
+	domainClaimsList := si.domainClaims(ctx, true)
+	for i := range domainClaimsList {
+		k := &domainClaimsList[i]
 		if k.claim.State != wire.DomainClaimStateProved || k.checked != nil && now.Sub(k.checked.Time) < domainCheckEvery {
 			continue
 		}
@@ -354,7 +360,7 @@ func (si *signIns) setDomain(ctx context.Context, r wire.SignInDomainSet, actor 
 	if (c.SendHere || c.Require) && c.State != wire.DomainClaimStateProved {
 		return wire.DomainClaim{}, fail(notPermitted, "Prove %s first.", domain)
 	}
-	if _, err := si.writeClaim(ctx, c, k.checked, store.Matching(k.rev)); err != nil {
+	if _, err := si.writeClaim(ctx, &c, k.checked, store.Matching(k.rev)); err != nil {
 		if store.IsConflict(err) {
 			return wire.DomainClaim{}, fail(changedElsewhere, "%s was changed elsewhere a moment ago. Read it again.", domain)
 		}
@@ -404,7 +410,9 @@ func (si *signIns) removeDomain(ctx context.Context, r wire.SignInDomainRequest,
 
 func (si *signIns) listDomains(ctx context.Context) wire.SignInDomainList {
 	out := wire.SignInDomainList{Domains: []wire.DomainClaim{}}
-	for _, k := range si.domainClaims(ctx, true) {
+	domainClaimsList := si.domainClaims(ctx, true)
+	for i := range domainClaimsList {
+		k := &domainClaimsList[i]
 		out.Domains = append(out.Domains, k.claim)
 	}
 	slices.SortFunc(out.Domains, func(a, b wire.DomainClaim) int { return strings.Compare(a.Domain, b.Domain) })
@@ -412,7 +420,7 @@ func (si *signIns) listDomains(ctx context.Context) wire.SignInDomainList {
 }
 
 // builtInAt are a person's Google, Apple and GitHub sign-ins whose email is at domain.
-func builtInAt(p records.Person, domain string) []records.SignIn {
+func builtInAt(p *records.Person, domain string) []records.SignIn {
 	out := []records.SignIn{}
 	for _, in := range p.SignIns {
 		if outsideProvider(in.Provider) && emailDomain(in.Email) == domain {
@@ -431,7 +439,9 @@ func (si *signIns) previewDomain(ctx context.Context, r wire.SignInDomainRequest
 	}
 	out := wire.SignInDomainPreview{People: []wire.SignInDomainPreviewPerson{}}
 	owner := si.s.localOwner()
-	for _, p := range si.s.records.People() {
+	people := si.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.ID == owner || p.IsRemoved() || p.IsBot() {
 			continue
 		}
@@ -466,7 +476,9 @@ func (si *signIns) discover(ctx context.Context, r wire.SignInDiscover) wire.Sig
 // discovers says a proved domain sends people to a provider that is on: a client offers
 // Use an Email.
 func (si *signIns) discovers(ctx context.Context) bool {
-	for _, k := range si.domainClaims(ctx, false) {
+	domainClaimsList := si.domainClaims(ctx, false)
+	for i := range domainClaimsList {
+		k := &domainClaimsList[i]
 		if k.claim.State == wire.DomainClaimStateProved && k.claim.SendHere {
 			if _, err := si.orgProviderOn(ctx, k.claim.Provider); err == nil {
 				return true
@@ -516,9 +528,10 @@ func (si *signIns) refusesRenewal(ctx context.Context, person string) bool {
 	if len(claims) == 0 {
 		return false
 	}
-	for _, k := range claims {
+	for i := range claims {
+		k := &claims[i]
 		c := k.claim
-		if c.State != wire.DomainClaimStateProved || !c.Require || len(builtInAt(*p, c.Domain)) == 0 {
+		if c.State != wire.DomainClaimStateProved || !c.Require || len(builtInAt(p, c.Domain)) == 0 {
 			continue
 		}
 		if !slices.ContainsFunc(p.SignIns, func(in records.SignIn) bool { return in.Provider == c.Provider }) {

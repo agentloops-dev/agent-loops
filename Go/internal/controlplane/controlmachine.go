@@ -42,7 +42,7 @@ func (s *Service) ensureControlMachine(ctx context.Context) error {
 		// One copy over this store: every other control-only record is a copy that is gone.
 		s.dropControlMachines(ctx, func(records.MachineRecord) bool { return true })
 	}
-	for _, h := range s.records.Machines() {
+	for _, h := range s.records.Machines() { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
 		if h.MachineID == nil || *h.MachineID != s.cfg.MachineID {
 			continue
 		}
@@ -50,7 +50,7 @@ func (s *Service) ensureControlMachine(ctx context.Context) error {
 		if h.HasRole(records.RoleControl) {
 			return nil
 		}
-		h.Roles = records.NormalRoles(append(records.RolesOf(h), records.RoleControl))
+		h.Roles = records.NormalRoles(append(records.RolesOf(&h), records.RoleControl))
 		return s.records.SaveHost(ctx, h)
 	}
 	mid := s.cfg.MachineID
@@ -84,7 +84,7 @@ func controlPlatform() string {
 // takeOverControlMachine is a host that joins from the machine the control plane runs on,
 // when that machine's record has only the control role: the record becomes the host's, with
 // both roles, so the machine stays one record. It says whether it did.
-func (s *Service) takeOverControlMachine(ctx context.Context, record records.MachineRecord) (bool, error) {
+func (s *Service) takeOverControlMachine(ctx context.Context, record records.MachineRecord) (bool, error) { //nolint:gocritic // hugeParam: it changes its own copy
 	s.controlMu.Lock()
 	defer s.controlMu.Unlock()
 	old := s.records.Host(record.ID)
@@ -99,7 +99,7 @@ func (s *Service) takeOverControlMachine(ctx context.Context, record records.Mac
 // mergeControlMachine is for a host that enrolled under an id of its own on the machine the
 // control plane runs on: its record gets both roles and the control-only one is dropped, so
 // the machine is one record (#6609).
-func (s *Service) mergeControlMachine(ctx context.Context, host string, record records.MachineRecord) {
+func (s *Service) mergeControlMachine(ctx context.Context, host string, record *records.MachineRecord) {
 	// Only the home host (mac) takes the machine's record: one machine, one record.
 	mine := s.controlMachineID()
 	if host != "mac" || mine == "" || mine == host || record.MachineID == nil || s.cfg.MachineID == "" || *record.MachineID != s.cfg.MachineID {
@@ -171,8 +171,10 @@ func (s *Service) dropControlMachines(ctx context.Context, gone func(records.Mac
 		return h.ControlOnly() && len(h.PublicKey) == 0 && h.ID != mine &&
 			(h.MachineID == nil || s.cfg.MachineID == "" || *h.MachineID != s.cfg.MachineID)
 	}
-	for _, h := range s.records.Machines() {
-		if !stale(h) || !gone(h) {
+	machines := s.records.Machines()
+	for i := range machines {
+		h := &machines[i]
+		if !stale(*h) || !gone(*h) {
 			continue
 		}
 		s.controlMu.Lock()

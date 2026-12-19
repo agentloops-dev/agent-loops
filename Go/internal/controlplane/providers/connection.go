@@ -3,10 +3,10 @@ package providers
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -78,7 +78,7 @@ type Connection struct {
 // NewConnection is ProviderConnection.init: an error when the record cannot be reached as
 // it is, or no command provider to run. commandProvider is
 // CommandProvider's answer, "" for none.
-func NewConnection(record ProviderRecord, secrets map[string]string, cwd, dataDir string, timing CallTiming,
+func NewConnection(record *ProviderRecord, secrets map[string]string, cwd, dataDir string, timing CallTiming,
 	commandProvider string, log func(string)) (*Connection, error) {
 	server, err := serverFor(record, secrets, commandProvider)
 	if err != nil {
@@ -90,12 +90,12 @@ func NewConnection(record ProviderRecord, secrets map[string]string, cwd, dataDi
 	if log == nil {
 		log = func(string) {}
 	}
-	return &Connection{Record: record, server: server, mapping: ContractMapping, cwd: cwd, timing: timing, log: log}, nil
+	return &Connection{Record: *record, server: server, mapping: ContractMapping, cwd: cwd, timing: timing, log: log}, nil
 }
 
 // serverFor is ProviderConnection.server(for:): the command provider a record stands for,
 // with its secrets as environment.
-func serverFor(record ProviderRecord, secrets map[string]string, commandProvider string) (mcpServer, error) {
+func serverFor(record *ProviderRecord, secrets map[string]string, commandProvider string) (mcpServer, error) {
 	if record.Kind != KindCommands {
 		return mcpServer{}, providerFailure("It is no kind of provider this control plane knows.")
 	}
@@ -201,7 +201,7 @@ func checkContract(content any) (int, error) {
 	var words []string
 	for _, k := range Contracts {
 		known = known || k == said
-		words = append(words, fmt.Sprint(k))
+		words = append(words, strconv.Itoa(k))
 	}
 	if !known {
 		return 0, providerFailure("It follows contract %d; this control plane reads %s.", said, strings.Join(words, ", "))

@@ -263,7 +263,8 @@ func (m *Methods) machineAgents(ctx context.Context, host string, from Caller) (
 	if versions.Previous != nil {
 		out.Previous = versions.Previous
 	}
-	for _, d := range versions.Deploys {
+	for i := range versions.Deploys {
+		d := &versions.Deploys[i]
 		if d.Version.Name == nil {
 			continue
 		}
@@ -281,7 +282,9 @@ func (m *Methods) machineAgents(ctx context.Context, host string, from Caller) (
 		}
 	}
 	compared := 0
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if h.ID == host || !m.owns(from, h.ID) {
 			continue
 		}

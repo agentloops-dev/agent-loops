@@ -11,7 +11,7 @@ import (
 // machines/listKept pages, filters and counts (#5283).
 func TestListKeptPagesFiltersAndCounts(t *testing.T) {
 	t.Parallel()
-	var all []KeptRequest
+	all := make([]KeptRequest, 0, 450)
 	for i := range 450 {
 		kind := "prompt"
 		if i%3 == 0 {

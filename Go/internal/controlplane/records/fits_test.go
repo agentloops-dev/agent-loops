@@ -53,11 +53,11 @@ func TestTheSettingsHaveALargestSize(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	must(t, folders(1))
-	is, err := settingsSize(*r.Settings())
+	is, err := settingsSize(r.Settings())
 	must(t, err)
 	room := SettingsMostBytes - is + 1
 	must(t, folders(room))
-	if now, _ := settingsSize(*r.Settings()); now != SettingsMostBytes {
+	if now, _ := settingsSize(r.Settings()); now != SettingsMostBytes {
 		t.Fatalf("%d", now)
 	}
 	if err := folders(room + 1); !errors.As(err, &large) {
