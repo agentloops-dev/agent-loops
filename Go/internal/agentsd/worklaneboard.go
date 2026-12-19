@@ -16,7 +16,7 @@ type laneFilterCache struct {
 	entries map[[3]string]laneFilter
 }
 
-func (c *laneFilterCache) filter(s lineage.Snapshot) (laneFilter, error) {
+func (c *laneFilterCache) filter(s *lineage.Snapshot) (laneFilter, error) {
 	key := [3]string{s.Forge, s.Query, s.Order}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -110,14 +110,14 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 		}
 	}
 	var docs []lineage.Snapshot
-	for _, lane := range lanes {
-		if s, ok := st.Snapshot(lane.Ref); ok {
+	for i := range lanes {
+		if s, ok := st.Snapshot(lanes[i].Ref); ok {
 			docs = append(docs, s)
 		}
 	}
 	texts := d.planningTexts(project, lineage.KindLane, st, docs)
 	sessions := d.issueSessions()
-	for _, lane := range lanes {
+	for _, lane := range lanes { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		lane.Description, lane.Document, lane.DocRef = texts[lane.Ref].fields()
 		lane.noteUnordered(unordered[lane.Ref], graph.Resolved)
 		var ready int64
@@ -127,7 +127,7 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 			if openBlocker(links[row.Ref], known, graph.Resolved) {
 				row.Blocked = new(true)
 			}
-			if known[row.Ref].State == lineage.SnapshotOpen && canCountAsReady(*row) {
+			if known[row.Ref].State == lineage.SnapshotOpen && canCountAsReady(row) {
 				ready++
 			}
 		}
@@ -141,13 +141,14 @@ func (d *Daemon) workLaneBoard(project string) wire.WorkLaneBoard {
 }
 
 // canCountAsReady checks the common readiness flags of an open issue.
-func canCountAsReady(row wire.WorkLaneIssue) bool {
+func canCountAsReady(row *wire.WorkLaneIssue) bool {
 	return (row.OnHold == nil || !*row.OnHold) && (row.Blocked == nil || !*row.Blocked)
 }
 
 func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool) []boardLane {
 	var lanes []boardLane
-	for _, s := range snapshots {
+	for i := range snapshots {
+		s := &snapshots[i]
 		if s.Type != lineage.KindLane || s.State != lineage.SnapshotOpen || !scopes[planningScope(s.Ref)] {
 			continue
 		}
@@ -164,19 +165,20 @@ func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool
 
 func matchBoardIssues(st lineage.Store, lanes []boardLane, snapshots []lineage.Snapshot) (map[string]lineage.Snapshot, map[string][]wire.WorkLaneName) {
 	issues := map[string][]lineage.Snapshot{}
-	for _, lane := range lanes {
-		issues[lane.filter.topic] = nil
+	for i := range lanes {
+		issues[lanes[i].filter.topic] = nil
 	}
 	known := map[string]lineage.Snapshot{}
-	for _, s := range snapshots {
+	for i := range snapshots {
+		s := &snapshots[i]
 		if s.Type != lineage.KindIssue {
 			continue
 		}
-		known[s.Ref] = s
+		known[s.Ref] = *s
 		ref, err := wire.ParseRef(s.Ref)
 		if err == nil && ref.Provider == "github" && s.State != lineage.SnapshotDeleted {
 			if _, relevant := issues[ref.Topic]; relevant {
-				issues[ref.Topic] = append(issues[ref.Topic], s)
+				issues[ref.Topic] = append(issues[ref.Topic], *s)
 			}
 		}
 	}
@@ -192,7 +194,8 @@ func matchBoardIssues(st lineage.Store, lanes []boardLane, snapshots []lineage.S
 
 func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot, membership map[string][]wire.WorkLaneName) {
 	var matches []lineage.Snapshot
-	for _, issue := range issues {
+	for i := range issues {
+		issue := &issues[i]
 		var hasParent *bool
 		if lane.filter.parentless {
 			node := wire.LineageNode{Kind: lineage.KindIssue, Ref: issue.Ref}
@@ -203,7 +206,7 @@ func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot
 		match, uncertain := lane.filter.matches(issue.State, issue.Labels, len(issue.Labels) >= lineage.SnapshotLabelsMost, hasParent)
 		lane.Incomplete = lane.Incomplete || uncertain
 		if match {
-			matches = append(matches, issue)
+			matches = append(matches, *issue)
 			membership[issue.Ref] = append(membership[issue.Ref], wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
 		}
 	}
@@ -213,7 +216,8 @@ func (lane *boardLane) collectIssues(st lineage.Store, issues []lineage.Snapshot
 
 func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
 	items := make([]wire.ForgeItem, 0, len(matches))
-	for _, issue := range matches {
+	for i := range matches {
+		issue := &matches[i]
 		item := wire.ForgeItem{Node: wire.LineageNode{Kind: issue.Type, Ref: issue.Ref}, Title: issue.Title,
 			CreatedAt: issue.CreatedAt}
 		if issue.CreatedAt == nil {
@@ -230,7 +234,8 @@ func (lane *boardLane) collectForgeNextIssues(matches []lineage.Snapshot) {
 		items = append(items, item)
 	}
 	nextOrder(items)
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		lane.Issues = append(lane.Issues, laneIssueOf(item))
 	}
 }
@@ -252,7 +257,8 @@ func (d *Daemon) boardLinks(st lineage.Store, lanes []boardLane, known map[strin
 		}
 	}
 	unordered := map[string][]wire.LineageNode{}
-	for _, lane := range lanes {
+	for i := range lanes {
+		lane := &lanes[i]
 		for _, edge := range st.Reverse(wire.LineageNode{Kind: lineage.KindLane, Ref: lane.Ref}) {
 			if edge.Rel == lineage.RelReferences && edge.EndedAt == nil && edge.From.Kind == lineage.KindIssue {
 				if _, ok := known[edge.From.Ref]; !ok {
@@ -328,7 +334,8 @@ func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardL
 		return nil
 	}
 	var names []wire.WorkLaneName
-	for _, lane := range lanes {
+	for i := range lanes {
+		lane := &lanes[i]
 		match, _ := lane.filter.matches(lineage.SnapshotOpen, issue.Labels, false, nil)
 		if ref.Topic == lane.filter.topic && match {
 			names = append(names, wire.WorkLaneName{Ref: lane.Ref, Title: lane.Title})
@@ -337,7 +344,7 @@ func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardL
 	return names
 }
 
-func (f laneFilter) matches(state string, labels []string, truncated bool, hasParent *bool) (match, uncertain bool) {
+func (f *laneFilter) matches(state string, labels []string, truncated bool, hasParent *bool) (match, uncertain bool) {
 	if state == lineage.SnapshotDeleted || (f.state != "" && state != f.state) {
 		return false, false
 	}

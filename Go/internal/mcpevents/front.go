@@ -168,7 +168,7 @@ func (c *connection) handle(ctx context.Context, line []byte) error {
 		c.answering.Add(1)
 		go func() {
 			defer c.answering.Done()
-			c.write(c.front.answer(ctx, m))
+			c.write(c.front.answer(ctx, &m))
 		}()
 		return nil
 	}
@@ -201,7 +201,7 @@ func ReadLine(r *bufio.Reader) ([]byte, error) {
 }
 
 // answer is the line answering an events request.
-func (f *Front) answer(ctx context.Context, m message) []byte {
+func (f *Front) answer(ctx context.Context, m *message) []byte {
 	reply := map[string]any{"jsonrpc": "2.0", "id": m.ID}
 	if m.Method == "events/list" {
 		reply["result"] = f.List()

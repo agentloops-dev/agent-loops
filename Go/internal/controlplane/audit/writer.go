@@ -79,7 +79,7 @@ func NewWriter(l *Log, logf func(string)) *Writer {
 
 // Add queues an entry, and never waits. False when the queue is full or the writer has
 // stopped: the entry is lost, and the log says so.
-func (w *Writer) Add(p Pending) bool {
+func (w *Writer) Add(p Pending) bool { //nolint:gocritic // hugeParam: queued by value, so a caller cannot change an entry after Add
 	if p.At.IsZero() {
 		p.At = w.log.now()
 	}
@@ -112,12 +112,12 @@ func (w *Writer) run() {
 	for {
 		select {
 		case p := <-w.queue:
-			w.keep(w.take(p))
+			w.keep(w.take(&p))
 		case <-w.stop:
 			for {
 				select {
 				case p := <-w.queue:
-					w.keep(w.take(p))
+					w.keep(w.take(&p))
 				default:
 					return
 				}
@@ -127,8 +127,8 @@ func (w *Writer) run() {
 }
 
 // take is a batch: p and what else waits, at most writerBatch.
-func (w *Writer) take(p Pending) []Pending {
-	batch := []Pending{p}
+func (w *Writer) take(p *Pending) []Pending {
+	batch := []Pending{*p}
 	for len(batch) < writerBatch {
 		select {
 		case next := <-w.queue:
@@ -166,13 +166,13 @@ func (w *Writer) keep(batch []Pending) {
 	kept := make([]bool, len(linked))
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, writerPuts)
-	for i, one := range linked {
+	for i := range linked {
 		gate <- struct{}{}
 		w.started()
 		wg.Go(func() {
 			defer func() { <-gate }()
 			defer w.ended()
-			kept[i] = w.put(one)
+			kept[i] = w.put(&linked[i])
 		})
 	}
 	wg.Wait()
@@ -191,8 +191,8 @@ func (w *Writer) keep(batch []Pending) {
 	}
 	if l.Chain != nil && len(linked) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), PutPatience)
-		for _, one := range linked {
-			l.Chain.landed(ctx, l.Store, one)
+		for i := range linked {
+			l.Chain.landed(ctx, l.Store, &linked[i])
 		}
 		cancel()
 	}
@@ -202,7 +202,7 @@ func (w *Writer) keep(batch []Pending) {
 // answers "already there" landed on an earlier try whose answer was lost. The wait
 // starts at 200ms and grows to putWait. The entry is given up only when Close's
 // context has ended.
-func (w *Writer) put(one Linked) bool {
+func (w *Writer) put(one *Linked) bool {
 	for try := 0; ; try++ {
 		ctx, cancel := context.WithTimeout(context.Background(), PutPatience)
 		err := w.log.keep(ctx, one.Key, one.At, one.Data)
@@ -239,7 +239,7 @@ func (w *Writer) put(one Linked) bool {
 }
 
 // sayRefused logs the first time the store refuses one entry.
-func (w *Writer) sayRefused(one Linked) {
+func (w *Writer) sayRefused(one *Linked) {
 	if w.log.Chain != nil {
 		w.logf(fmt.Sprintf("audit: entry %d of chain %s (%s) was refused; trying again", one.Seq, w.log.Chain.ID, one.Key))
 		return

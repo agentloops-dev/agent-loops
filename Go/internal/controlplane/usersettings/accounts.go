@@ -54,7 +54,8 @@ func checkAccounts(value json.RawMessage) error {
 	if err := d.Decode(&part); err != nil {
 		return fmt.Errorf("%w: The accounts are not a list of accounts: %v", ErrInvalid, err)
 	}
-	for _, a := range part.Accounts {
+	for i := range part.Accounts {
+		a := &part.Accounts[i]
 		if strings.TrimSpace(a.Service) == "" {
 			return fmt.Errorf("%w: An account has no service.", ErrInvalid)
 		}
@@ -67,7 +68,7 @@ func checkAccounts(value json.RawMessage) error {
 	return nil
 }
 
-func accountTexts(a wire.OutsideAccount) []string {
+func accountTexts(a *wire.OutsideAccount) []string {
 	texts := []string{a.Service}
 	for _, p := range []*string{a.Description, a.Address, a.Username, a.Plan, a.Card, a.Secret, a.TwoFactor, a.Issue, a.Made, a.TokenExpires, a.Notes} {
 		if p != nil {
@@ -102,9 +103,10 @@ func (b *Book) AddAccounts(ctx context.Context, user string, add []wire.OutsideA
 	if err != nil || len(add) == 0 {
 		return part, false, err
 	}
-	for _, a := range add {
+	for k := range add {
+		a := add[k] // a copy: the caller's add stays as it was
 		a.LastOp = nil
-		i := accountIndex(part.Accounts, a)
+		i := accountIndex(part.Accounts, &a)
 		if i < 0 {
 			a.Edited = nil
 			part.Accounts = append(part.Accounts, a)
@@ -116,7 +118,7 @@ func (b *Book) AddAccounts(ctx context.Context, user string, add []wire.OutsideA
 		}
 		a.AddedBy = have.AddedBy
 		a.Edited = have.Edited
-		if !sameAccount(have, a) {
+		if !sameAccount(&have, &a) {
 			at := wire.DateOf(now)
 			a.Edited = &at
 		}
@@ -140,7 +142,7 @@ func (b *Book) RemoveAccounts(ctx context.Context, user string, remove []wire.Ac
 	before := len(part.Accounts)
 	part.Accounts = slices.DeleteFunc(part.Accounts, func(a wire.OutsideAccount) bool {
 		return slices.ContainsFunc(remove, func(k wire.AccountKey) bool {
-			return accountIndex([]wire.OutsideAccount{a}, wire.OutsideAccount{Service: k.Service, Address: k.Address}) == 0
+			return accountIndex([]wire.OutsideAccount{a}, &wire.OutsideAccount{Service: k.Service, Address: k.Address}) == 0
 		})
 	})
 	removed := before - len(part.Accounts)
@@ -168,7 +170,8 @@ func stampAccounts(had, value json.RawMessage, now time.Time, byMachine bool) js
 		return value
 	}
 	_ = json.Unmarshal(had, &old)
-	for i, a := range part.Accounts {
+	for i := range part.Accounts {
+		a := &part.Accounts[i]
 		a.LastOp = nil
 		j := accountIndex(old.Accounts, a)
 		if j < 0 {
@@ -176,10 +179,9 @@ func stampAccounts(had, value json.RawMessage, now time.Time, byMachine bool) js
 			if !byMachine {
 				a.AddedBy = nil
 			}
-			part.Accounts[i] = a
 			continue
 		}
-		have := old.Accounts[j]
+		have := &old.Accounts[j]
 		if a.Made == nil {
 			a.Made = have.Made
 		}
@@ -193,7 +195,6 @@ func stampAccounts(had, value json.RawMessage, now time.Time, byMachine bool) js
 			at := wire.DateOf(now)
 			a.Edited = &at
 		}
-		part.Accounts[i] = a
 	}
 	raw, err := json.Marshal(part)
 	if err != nil {
@@ -203,15 +204,17 @@ func stampAccounts(had, value json.RawMessage, now time.Time, byMachine bool) js
 }
 
 // sameAccount is whether two accounts are the same, but for when they were last changed.
-func sameAccount(a, b wire.OutsideAccount) bool {
+func sameAccount(pa, pb *wire.OutsideAccount) bool {
+	a, b := *pa, *pb
 	a.Edited, a.LastOp, b.Edited, b.LastOp = nil, nil, nil, nil
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return bytes.Equal(x, y)
 }
 
-func accountIndex(accounts []wire.OutsideAccount, a wire.OutsideAccount) int {
-	for i, have := range accounts {
+func accountIndex(accounts []wire.OutsideAccount, a *wire.OutsideAccount) int {
+	for i := range accounts {
+		have := &accounts[i]
 		if strings.EqualFold(have.Service, a.Service) && strings.EqualFold(text(have.Address), text(a.Address)) {
 			return i
 		}

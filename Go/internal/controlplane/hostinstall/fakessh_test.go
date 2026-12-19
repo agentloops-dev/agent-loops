@@ -171,7 +171,7 @@ func (f *fake) server(path string) string { return filepath.Join(f.home, ".agent
 
 func (f *fake) leftInstallFolders() []string {
 	entries, _ := os.ReadDir(filepath.Join(f.dir, "tmp"))
-	var left []string
+	left := make([]string, 0, len(entries))
 	for _, e := range entries {
 		left = append(left, e.Name())
 	}
@@ -208,7 +208,7 @@ func (t *fakeTunnels) LetGo(ctx context.Context, destination, name string) {
 	t.letGo = append(t.letGo, destination)
 }
 
-func (t *fakeTunnels) Add(ctx context.Context, record TunnelRecord) error {
+func (t *fakeTunnels) Add(ctx context.Context, record TunnelRecord) error { //nolint:gocritic // the Tunnels interface takes the record by value
 	if t.onAdd != nil {
 		t.onAdd()
 	}

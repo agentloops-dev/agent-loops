@@ -54,9 +54,9 @@ func statementResolver() Resolver {
 
 func table(t *testing.T, tables []wire.ReportStatementTable, currency string) wire.ReportStatementTable {
 	t.Helper()
-	for _, tb := range tables {
-		if tb.Currency == currency {
-			return tb
+	for i := range tables {
+		if tables[i].Currency == currency {
+			return tables[i]
 		}
 	}
 	t.Fatalf("no %s table in %+v", currency, tables)
@@ -164,9 +164,9 @@ func TestEmptyStatementHasTheHeaderOnly(t *testing.T) {
 }
 
 func tablesHas(tables []wire.ReportStatementTable, currency string) (wire.ReportStatementTable, bool) {
-	for _, tb := range tables {
-		if tb.Currency == currency {
-			return tb, true
+	for i := range tables {
+		if tables[i].Currency == currency {
+			return tables[i], true
 		}
 	}
 	return wire.ReportStatementTable{}, false

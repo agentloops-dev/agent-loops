@@ -76,7 +76,7 @@ func OrgRouteAD(route, recipient, field string, sealVersion int64, kind wire.Org
 }
 
 // DeliveredRouteAD is OrgRouteAD for a delivered route and one of its fields.
-func DeliveredRouteAD(r wire.DeliveredRoute, recipient, field string) []byte {
+func DeliveredRouteAD(r wire.DeliveredRoute, recipient, field string) []byte { //nolint:gocritic // hugeParam: exported, agentsd passes a value; once per route field
 	return OrgRouteAD(r.ID, recipient, field, r.SealVersion, r.Kind, r.Vendor, r.Settings)
 }
 

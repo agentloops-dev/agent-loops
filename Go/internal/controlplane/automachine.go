@@ -109,11 +109,11 @@ type autoMachine struct {
 }
 
 // known is whether the machine has a figure Auto trusts.
-func (m autoMachine) known(now time.Time) bool {
+func (m *autoMachine) known(now time.Time) bool {
 	return m.Level != "" && !m.Heard.IsZero() && now.Sub(m.Heard) <= capacityTrusted
 }
 
-func (m autoMachine) tier(now time.Time) wire.CapacityLevel {
+func (m *autoMachine) tier(now time.Time) wire.CapacityLevel {
 	if !m.known(now) {
 		return wire.CapacityLevelOk
 	}
@@ -182,7 +182,7 @@ func autoPick(machines []autoMachine, lastUsed, runtime, os string, now time.Tim
 		}
 		return none(wire.AutoMachineNoneNoRuntime, "No machine with this project has "+runtime+" installed and signed in.", nil)
 	}
-	best := slices.MinFunc(cands, func(a, b autoMachine) int { return compareAutoMachines(a, b, lastUsed, now) })
+	best := slices.MinFunc(cands, func(a, b autoMachine) int { return compareAutoMachines(&a, &b, lastUsed, now) })
 	tier := best.tier(now)
 	out := wire.AutoMachinePick{Machine: new(wire.MachineRef), MachineName: &best.Name, Tier: &tier, Single: &single}
 	*out.Machine = wire.MachineRef(best.ID)
@@ -230,7 +230,7 @@ func noOSText(os string, withFolder []autoMachine) string {
 
 // compareAutoMachines orders two machines for Auto, the better first: the lower capacity
 // tier, then the machine last used, then one with a trusted load, the lower load, the name.
-func compareAutoMachines(a, b autoMachine, lastUsed string, now time.Time) int {
+func compareAutoMachines(a, b *autoMachine, lastUsed string, now time.Time) int {
 	if c := cmp.Compare(tierOrder[a.tier(now)], tierOrder[b.tier(now)]); c != 0 {
 		return c
 	}
@@ -298,7 +298,9 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 	}
 	now := time.Now()
 	var machines []autoMachine
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if !m.owns(from, h.ID) || slices.Contains(request.ExcludeMachines, wire.MachineRef(h.ID)) {
 			continue
 		}
@@ -365,8 +367,9 @@ func (s *Service) runtimeReadyOn(host, runtime string) bool {
 	if json.Unmarshal(reply.Result, &list) != nil {
 		return false
 	}
-	for _, r := range list {
-		if runtime == "auto" && hostsetup.RuntimeCanRun(&r) {
+	for i := range list {
+		r := &list[i]
+		if runtime == "auto" && hostsetup.RuntimeCanRun(r) {
 			return true
 		}
 		if r.Runtime.ID == runtime && r.Availability.Available != nil {

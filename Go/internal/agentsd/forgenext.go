@@ -36,18 +36,18 @@ func (d *Daemon) registerForgeNext() {
 // none, low, lowest; size XS, S, M, L, XL, none last; the oldest first (createdAt, none last),
 // then the lowest number, then the ref, so the order is total. forgenext.Compare is proved
 // (#9311); the ref is the last tie-break, outside the proof.
-func nextCompare(a, b wire.ForgeItem) int {
+func nextCompare(a, b wire.ForgeItem) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	hasA, ageA, hasB, ageB := dateKeys(a.CreatedAt, b.CreatedAt)
 	return cmp.Or(forgenext.Compare(
-		boolRank(onHold(a)), standingRank(a), sizeRank(a), hasA, ageA, refNumber(a.Node.Ref),
-		boolRank(onHold(b)), standingRank(b), sizeRank(b), hasB, ageB, refNumber(b.Node.Ref)),
+		boolRank(onHold(&a)), standingRank(&a), sizeRank(&a), hasA, ageA, refNumber(a.Node.Ref),
+		boolRank(onHold(&b)), standingRank(&b), sizeRank(&b), hasB, ageB, refNumber(b.Node.Ref)),
 		cmp.Compare(a.Node.Ref, b.Node.Ref))
 }
 
 // nextKeys compares on hold, priority and size: the keys before the age.
-func nextKeys(a, b wire.ForgeItem) int {
-	return cmp.Or(cmp.Compare(boolRank(onHold(a)), boolRank(onHold(b))),
-		cmp.Compare(standingRank(a), standingRank(b)), cmp.Compare(sizeRank(a), sizeRank(b)))
+func nextKeys(a, b wire.ForgeItem) int { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	return cmp.Or(cmp.Compare(boolRank(onHold(&a)), boolRank(onHold(&b))),
+		cmp.Compare(standingRank(&a), standingRank(&b)), cmp.Compare(sizeRank(&a), sizeRank(&b)))
 }
 
 // nextSizes are the sizes of the points rubric (#4532), the smallest first.
@@ -55,7 +55,7 @@ var nextSizes = []string{"XS", "S", "M", "L", "XL"}
 
 // itemSize is the size of an item's size: label (#4532), in any case, as XS to XL: the larger of
 // two, and "" for none.
-func itemSize(i wire.ForgeItem) string {
+func itemSize(i *wire.ForgeItem) string {
 	size := -1
 	for _, l := range i.Labels {
 		name, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(l.Name)), "size:")
@@ -73,7 +73,7 @@ func itemSize(i wire.ForgeItem) string {
 }
 
 // sizeRank is an item's size as a rank, XS first and no size last.
-func sizeRank(i wire.ForgeItem) int { return forgenext.SizeRank(slices.Index(nextSizes, itemSize(i))) }
+func sizeRank(i *wire.ForgeItem) int { return forgenext.SizeRank(slices.Index(nextSizes, itemSize(i))) }
 
 func boolRank(b bool) int {
 	if b {
@@ -97,7 +97,7 @@ func nextOrder(items []wire.ForgeItem) { slices.SortStableFunc(items, nextCompar
 
 // nextReasons are the short words for the keys that put i where it is; aged says its age
 // put it above the next row, which ties with it on every key before the age.
-func nextReasons(i wire.ForgeItem, aged bool) []string {
+func nextReasons(i *wire.ForgeItem, aged bool) []string {
 	var out []string
 	if onHold(i) {
 		out = append(out, "on hold")
@@ -143,12 +143,12 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	epics := level == "epic"
 	taken := d.takenIssues()
 	keep := func(i wire.ForgeItem) bool {
-		if i.Node.Kind != lineage.KindIssue || i.State != "open" || len(i.Assignees) > 0 || taken[strings.ToLower(i.Node.Ref)] || slices.ContainsFunc(forgeWorkRefs(i), func(ref wire.SessionRefInput) bool {
-			return taken[refNode(ref).Ref]
+		if i.Node.Kind != lineage.KindIssue || i.State != "open" || len(i.Assignees) > 0 || taken[strings.ToLower(i.Node.Ref)] || slices.ContainsFunc(forgeWorkRefs(&i), func(ref wire.SessionRefInput) bool {
+			return taken[refNode(&ref).Ref]
 		}) {
 			return false
 		}
-		isEpic := deref(i.Level) == "epic" || hasLabel(i, "epic")
+		isEpic := deref(i.Level) == "epic" || hasLabel(&i, "epic")
 		return isEpic == epics && !d.prTakes(i.Node)
 	}
 
@@ -184,10 +184,11 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	}
 	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, blocked[i.Node]) })
 	collectNextRanks(ranks, ready, blocked)
-	for n, i := range items {
+	for n := range items {
+		i := &items[n]
 		lane := lanes[i.Node]
 		aged := (lane.ref == "" || lane.filter.forgeNext) && n+1 < len(items) &&
-			lanes[items[n+1].Node].ref == lane.ref && nextKeys(i, items[n+1]) == 0
+			lanes[items[n+1].Node].ref == lane.ref && nextKeys(*i, items[n+1]) == 0
 		reasons := nextReasons(i, aged)
 		if tree.heldByEpic[i.Node] {
 			reasons[0] = "epic on hold"
@@ -201,7 +202,7 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 			}
 			reasons = append(reasons, lane.title+" ("+order+")")
 		}
-		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i),
+		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: *i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i),
 			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(i, false)})
 	}
 	return out, nil
@@ -275,15 +276,15 @@ func (d *Daemon) nextBlockedRow(v *nextVertex, cyclic map[wire.LineageNode]bool,
 			return slices.ContainsFunc(v.blockers, func(n wire.LineageNode) bool { return n.Ref == w.Ref && closed[st.Canon(n)] })
 		})
 	}
-	reasons := nextReasons(v.item, false)
+	reasons := nextReasons(&v.item, false)
 	for _, wait := range waits {
 		reasons = append(reasons, nextWaitReasons(wait)...)
 	}
 	if v.effective != nil && v.effective != v && v.effective.key.compare(v.key) < 0 {
-		reasons = append([]string{fmt.Sprintf("first because it blocks #%d (%s)", refNumber(v.effective.item.Node.Ref), strings.Join(nextReasons(v.effective.item, false), ", "))}, reasons...)
+		reasons = append([]string{fmt.Sprintf("first because it blocks #%d (%s)", refNumber(v.effective.item.Node.Ref), strings.Join(nextReasons(&v.effective.item, false), ", "))}, reasons...)
 	}
-	return wire.ForgeNextRow{Item: v.item, Place: int64(place), Reasons: reasons, OnHold: onHold(v.item), Ready: len(waits) == 0 && !outside,
-		WaitsFor: waits, OwnKey: nextReasons(v.item, false)}
+	return wire.ForgeNextRow{Item: v.item, Place: int64(place), Reasons: reasons, OnHold: onHold(&v.item), Ready: len(waits) == 0 && !outside,
+		WaitsFor: waits, OwnKey: nextReasons(&v.item, false)}
 }
 
 func nextWaitReasons(wait wire.ForgeNextWait) []string {
@@ -319,19 +320,21 @@ func (d *Daemon) forgeNextEpicTree(ctx context.Context, method, folder string, e
 	tree := nextEpicTree{epics: map[wire.LineageNode]wire.ForgeItem{}, blocked: map[wire.LineageNode]bool{},
 		checked: map[wire.LineageNode]bool{}, heldByEpic: map[wire.LineageNode]bool{}}
 	all, err := d.forgeNextReadOpen(ctx, method, folder, true, func(i wire.ForgeItem) bool {
-		return i.Node.Kind == lineage.KindIssue && i.State == "open" && (deref(i.Level) == "epic" || hasLabel(i, "epic"))
+		return i.Node.Kind == lineage.KindIssue && i.State == "open" && (deref(i.Level) == "epic" || hasLabel(&i, "epic"))
 	}, out)
 	if err != nil {
 		return tree, err
 	}
 	tree.all = all
-	for _, e := range all {
-		tree.epics[e.Node] = e
+	for i := range all {
+		e := &all[i]
+		tree.epics[e.Node] = *e
 	}
 	if epicsOnly {
 		// Only ancestors need a separate live read. The selected epics are confirmed with the row batch.
 		parents := make(map[wire.LineageNode]bool)
-		for _, epic := range all {
+		for i := range all {
+			epic := &all[i]
 			if epic.Parent != nil {
 				parents[*epic.Parent] = true
 			}
@@ -346,7 +349,8 @@ func (d *Daemon) forgeNextEpicTree(ctx context.Context, method, folder string, e
 			return tree, err
 		}
 		maps.Copy(tree.blocked, blocked)
-		for _, i := range page {
+		for j := range page {
+			i := &page[j]
 			tree.checked[i.Node] = true
 		}
 	}
@@ -363,7 +367,7 @@ func (t nextEpicTree) from(node *wire.LineageNode) (held, blocked bool) {
 			break
 		}
 		seen[*node] = true
-		held = held || onHold(e)
+		held = held || onHold(&e)
 		blocked = blocked || t.blocked[*node]
 		node = e.Parent
 	}
@@ -374,12 +378,12 @@ func (t nextEpicTree) from(node *wire.LineageNode) (held, blocked bool) {
 // held and blocked are what the epic above them all says, when they share one.
 func (t nextEpicTree) apply(items []wire.ForgeItem, above func(wire.ForgeItem) (held, blocked bool)) []wire.ForgeItem {
 	var out []wire.ForgeItem
-	for _, i := range items {
+	for _, i := range items { //nolint:gocritic // rangeValCopy: the body changes its own copy
 		held, blocked := above(i)
 		if blocked {
 			continue
 		}
-		if held && !onHold(i) {
+		if held && !onHold(&i) {
 			i.OnHold = new(true)
 			t.heldByEpic[i.Node] = true
 		}
@@ -396,12 +400,13 @@ func (d *Daemon) forgeNextEpicChildren(ctx context.Context, method string, epic 
 		return nil, nil, err
 	}
 	held, blocked := tree.from(&e.Node)
-	held = held || onHold(e)
+	held = held || onHold(&e)
 	if blocked {
 		return nil, nil, nil
 	}
 	planBlocked := map[wire.LineageNode]bool{}
-	for _, c := range children {
+	for i := range children {
+		c := &children[i]
 		if keep(c.item) {
 			if slices.ContainsFunc(c.blockedBy, func(b planRef) bool { return b.open }) {
 				planBlocked[c.item.Node] = true
@@ -440,7 +445,7 @@ func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, e
 	}
 	var all []wire.ForgeItem
 	for range featureEpicPages {
-		page, err := d.forgeList(ctx, false, q)
+		page, err := d.forgeList(ctx, false, &q)
 		if err != nil {
 			return nil, Invalid("%s: %v", method, strings.TrimPrefix(err.Error(), "forge/issues: "))
 		}
@@ -449,9 +454,10 @@ func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, e
 				out.Errors = append(out.Errors, e)
 			}
 		}
-		for _, i := range page.Items {
-			if keep(i) {
-				all = append(all, i)
+		for j := range page.Items {
+			i := &page.Items[j]
+			if keep(*i) {
+				all = append(all, *i)
 			}
 		}
 		if page.Cursor == nil {
@@ -471,7 +477,8 @@ func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, e
 func (d *Daemon) forgeNextParents(ctx context.Context, method string, items []wire.ForgeItem, out *wire.ForgeNext) {
 	var repos []forgeRepo
 	at := map[forgeRepo][]int{}
-	for n, i := range items {
+	for n := range items {
+		i := &items[n]
 		repo, _, ok := nodeOfRepo(i.Node)
 		if i.Parent != nil || i.Node.Kind != lineage.KindIssue || !ok || repo.forge != "gitlab" {
 			continue
@@ -511,13 +518,14 @@ func (d *Daemon) forgeNextParents(ctx context.Context, method string, items []wi
 // takenIssues indexes current work refs and compatible legacy issue and PR links.
 func (d *Daemon) takenIssues() map[string]bool {
 	out := map[string]bool{}
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if a.State == wire.AgentStateArchived {
 			continue
 		}
-		for _, ref := range a.WorksOn {
+		for i := range a.WorksOn {
+			ref := &a.WorksOn[i]
 			if ref.Ref.Key.ItemKind == "issue" {
-				out[refNode(ref.Ref).Ref] = true
+				out[refNode(&ref.Ref).Ref] = true
 			}
 		}
 		for _, n := range d.labelIssues(a) {
@@ -562,7 +570,8 @@ func (d *Daemon) forgeBlockers(ctx context.Context, method string, items []wire.
 	}
 	var names []string
 	groups := map[string]*group{}
-	for _, i := range items {
+	for j := range items {
+		i := &items[j]
 		f, ref, ok := d.forgeOwning(i.Node)
 		if !ok {
 			continue
@@ -681,4 +690,4 @@ func (d *Daemon) joinedBlockers(ctx context.Context, f Forge, refs []forgeRef) (
 }
 
 // onHold says the item is on hold (#5747).
-func onHold(i wire.ForgeItem) bool { return i.OnHold != nil && *i.OnHold }
+func onHold(i *wire.ForgeItem) bool { return i.OnHold != nil && *i.OnHold }

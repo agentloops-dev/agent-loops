@@ -62,7 +62,7 @@ type groupJSON struct {
 	RemovedAt *Stamp       `json:"removedAt,omitempty"`
 }
 
-func (g Group) MarshalJSON() ([]byte, error) {
+func (g Group) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	members := g.Members
 	if members == nil {
 		members = []string{}

@@ -72,7 +72,7 @@ func (g *RealGitHub) MakePublicRepository(ctx context.Context, owner, name, desc
 		return Repository{}, false, err
 	}
 	if found.FullName == "" || found.CloneURL == "" {
-		return Repository{}, false, &GitHubError{Kind: Failed, Message: fmt.Sprintf("GitHub gave no address for %s", full)}
+		return Repository{}, false, &GitHubError{Kind: Failed, Message: "GitHub gave no address for " + full}
 	}
 	return Repository{FullName: found.FullName, CloneURL: found.CloneURL, Private: found.Private, Login: me.Login, UserID: me.ID}, made, nil
 }

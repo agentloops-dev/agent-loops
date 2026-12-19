@@ -116,7 +116,8 @@ func TestOpenCodeHasTheBriefAsAnInstructionsFile(t *testing.T) {
 func agentMessages(d *Daemon, id wire.UUID) string {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []string
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.AgentMessage != nil {
 			out = append(out, e.Kind.AgentMessage.Text)
 		}

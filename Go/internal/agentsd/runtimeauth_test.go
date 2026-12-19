@@ -132,9 +132,10 @@ func accountOf(t *testing.T, c *conn, runtimeID string) wire.RuntimeAccount {
 	t.Helper()
 	var all []wire.RuntimeAccount
 	mustUnmarshal(t, c.call(t, 99, "runtimes/accounts", nil), &all)
-	for _, a := range all {
+	for i := range all {
+		a := &all[i]
 		if a.RuntimeID == runtimeID {
-			return a
+			return *a
 		}
 	}
 	t.Fatalf("no account for %s", runtimeID)

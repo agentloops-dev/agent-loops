@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -32,7 +33,7 @@ func (f *fakeForgeBitbucket) note(to *[]string, s string) {
 	*to = append(*to, s)
 }
 
-func (f *fakeForgeBitbucket) Search(_ context.Context, repos []string, sf bitbucketmcp.SearchFilter, after string, first int) (bitbucketmcp.SearchPage, error) {
+func (f *fakeForgeBitbucket) Search(_ context.Context, repos []string, sf bitbucketmcp.SearchFilter, after string, first int) (bitbucketmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.note(&f.searches, fmt.Sprintf("%v prs=%v label=%s after=%s first=%d", repos, sf.PRs, sf.Label, after, first))
 	page := bitbucketmcp.SearchPage{}
 	labels := f.labels
@@ -57,7 +58,7 @@ func (f *fakeForgeBitbucket) ItemPage(_ context.Context, repo string, number int
 		return bitbucketmcp.ItemDetail{}, &bitbucketmcp.BitbucketError{Kind: bitbucketmcp.NotFound, Message: "not found on Bitbucket"}
 	}
 	d := bitbucketmcp.ItemDetail{Item: bitbucketmcp.Item{Repo: repo, Number: number, PR: pr, State: "open", Title: "Export",
-		URL: "https://bitbucket.org/" + repo + "/issues/" + fmt.Sprint(number), UpdatedAt: "2026-11-07T10:00:00Z"},
+		URL: "https://bitbucket.org/" + repo + "/issues/" + strconv.Itoa(number), UpdatedAt: "2026-11-07T10:00:00Z"},
 		Body: "The body.", Thread: []bitbucketmcp.Comment{{Author: "renovate-bot", Body: "Hi", At: "2026-11-07T09:00:00Z", Bot: true}}, Before: "2"}
 	if pr {
 		d.Checks, d.Review, d.Mergeable = "failing", "approved", "mergeable"

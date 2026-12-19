@@ -12,7 +12,7 @@ import (
 func retried(f *fakeForgejo) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	paths := []string{}
+	paths := make([]string, 0, len(f.posted))
 	for _, p := range f.posted {
 		paths = append(paths, p["_path"].(string))
 	}

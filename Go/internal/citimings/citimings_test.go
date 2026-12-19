@@ -156,7 +156,7 @@ func TestTrendLeavesReRunsOutOfTheTimes(t *testing.T) {
 	if s := StatOf([]float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}); s.Median != 5.5 || math.Abs(s.P90-9.1) > 1e-9 {
 		t.Fatalf("stat %+v", s)
 	}
-	if b, ok := Before(runs, pr); !ok || b.ID != 1 {
+	if b, ok := Before(runs, &pr); !ok || b.ID != 1 {
 		t.Fatalf("a PR with no run before on its branch compares with the default branch's: %+v", b)
 	}
 }
@@ -199,7 +199,7 @@ func TestChangesFindsAStepUpInOneJob(t *testing.T) {
 
 func TestASmallStepIsNotShown(t *testing.T) {
 	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	var runs []Run
+	runs := make([]Run, 0, 200)
 	for i := range 200 {
 		// 40 s to 50 s: 25 %, but under 30 s.
 		ran := 40.0
@@ -221,7 +221,7 @@ func TestFromGitHubKeepsEachAttempt(t *testing.T) {
 	 {"run_attempt":1,"name":"test","created_at":"2026-11-10T11:20:10Z","started_at":"2026-11-10T11:20:30Z","completed_at":"2026-11-10T11:24:00Z","conclusion":"failure","labels":["ubuntu-latest"],
 	  "steps":[{"name":"Test","number":1,"started_at":"2026-11-10T11:20:31Z","completed_at":"2026-11-10T11:24:00Z","conclusion":"failure"},{"name":"Never","number":2,"started_at":null,"completed_at":null}]},
 	 {"run_attempt":2,"name":"test","created_at":"2026-11-10T13:00:05Z","started_at":"2026-11-10T13:01:00Z","completed_at":"2026-11-10T13:05:00Z","conclusion":"success","labels":["ubuntu-latest"],"steps":[]}]}`)
-	got, err := FromGitHub(gr, jobs, "github:run:alexec/agents#36315623551", true, false)
+	got, err := FromGitHub(&gr, jobs, "github:run:alexec/agents#36315623551", true, false)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -241,7 +241,8 @@ func TestRunOverTheWireAndOnce(t *testing.T) {
 	at := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 	r := run(1, at, false, 60, "go", "lint")
 	r.Event, r.HeadSHA, r.URL, r.Jobs[0].Conclusion = "pull_request", "abc", "https://x/1", "failure"
-	back := RunFromWire(RunToWire(r))
+	w := RunToWire(&r)
+	back := RunFromWire(&w)
 	if fmt.Sprintf("%+v", back) != fmt.Sprintf("%+v", r) {
 		t.Fatalf("back\n%+v\nwant\n%+v", back, r)
 	}

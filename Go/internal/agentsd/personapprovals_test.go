@@ -14,7 +14,7 @@ import (
 func peerApproval(t *testing.T, state *machinelock.State, peer *ecdsa.PrivateKey, host, kind, digest string) wire.PersonApproval {
 	t.Helper()
 	a := wire.PersonApproval{Kind: kind, Digest: digest, Host: host, At: time.Now().Unix(), Key: machinelock.PublicKey(peer), HostName: new("Studio")}
-	sig, err := machinelock.SignData(peer, personApprovalSigned(state.Person, a))
+	sig, err := machinelock.SignData(peer, personApprovalSigned(state.Person, &a))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestAMachineTakesOnlyApprovalsASignerOfItsLockMade(t *testing.T) {
 	if !d.takePersonApproval(state, good) {
 		t.Fatal("a peer's approval was not taken")
 	}
-	if a, ok := d.sharedApproval(approvalKindWorkflow, digest); !ok || approvedByWords(a) != "Approved by you on Studio, "+time.Now().UTC().Format("2006-01-02") {
+	if a, ok := d.sharedApproval(approvalKindWorkflow, digest); !ok || approvedByWords(&a) != "Approved by you on Studio, "+time.Now().UTC().Format("2006-01-02") {
 		t.Fatalf("%+v", a)
 	}
 	other := newLockKey(t)

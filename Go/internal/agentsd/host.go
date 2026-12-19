@@ -120,10 +120,14 @@ func (d *Daemon) registerHost() {
 // holdingRuntimes is DaemonStatus's count: agents starting, running or waiting on the person.
 func (d *Daemon) holdingRuntimes() int {
 	n := 0
-	for _, a := range d.Store.LiveAgents() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
 		switch a.State {
 		case wire.AgentStateStarting, wire.AgentStateRunning, wire.AgentStateWaitingOnUser:
 			n++
+		case wire.AgentStateFinished, wire.AgentStateStopped, wire.AgentStateArchived, wire.AgentStateQueued:
+			// Nothing to do for these.
 		}
 	}
 	return n
@@ -171,20 +175,20 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 				continue
 			}
 			if a := d.Store.Agent(form.AgentID); a != nil && a.State == wire.AgentStateArchived &&
-				listAgentsKeeps(a, withArchive, nil, projects) {
+				listAgentsKeeps(a, &withArchive, nil, projects) {
 				s.Agents = append(s.Agents, withProject(d.listed(*a, list), projects.of(a)))
 				added[a.ID] = true
 			}
 		}
 	}
-	s.AgentChanges = d.agentChanges(list, s.Agents, at)
+	s.AgentChanges = d.agentChanges(&list, s.Agents, at)
 	for _, part := range r.Parts {
 		if part == "pins" {
 			s.Pins = []wire.FolderPins{}
-			for _, p := range folders {
+			for i := range folders {
 				// As pins/list: a folder with only server views, pull requests or the checks'
 				// suggestions for review (#3330, #3331) too.
-				if pp := d.folderPins(store.FolderPath(p.Folder.Folder)); len(pp.Pins)+len(pp.Sessions)+len(pp.Workflows)+len(pp.Views)+len(pp.Reviews) > 0 {
+				if pp := d.folderPins(store.FolderPath(folders[i].Folder.Folder)); len(pp.Pins)+len(pp.Sessions)+len(pp.Workflows)+len(pp.Views)+len(pp.Reviews) > 0 {
 					s.Pins = append(s.Pins, pp)
 				}
 			}
@@ -353,7 +357,9 @@ func (d *Daemon) alwaysApproves(runtimeID string) bool {
 
 func (d *Daemon) retentionState() wire.RetentionState {
 	s := wire.RetentionState{Settings: wire.RetentionSettings{KeepFor: d.keepFor()}}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateArchived {
 			s.ArchivedCount++
 			s.ArchivedBytes += folderBytes(d.Store.Loc.Agent(string(a.ID)))
@@ -476,7 +482,7 @@ func (d *Daemon) checkDisk() {
 	d.diskMu.Lock()
 	d.loadDiskLevelsLocked()
 	alarms := []wire.DiskAlarm{}
-	var volumes []wire.DiskAlarm
+	volumes := make([]wire.DiskAlarm, 0, len(mounts))
 	lowForWorkflows := map[string]bool{}
 	var crossedLow []wire.DiskAlarm
 	type crossedOK struct {
@@ -541,9 +547,9 @@ func (d *Daemon) checkDisk() {
 	d.saveEventStateLocked()
 	d.eventMu.Unlock()
 	for _, a := range crossedLow {
-		d.raiseDiskLow(a, noticed)
+		d.raiseDiskLow(&a, noticed)
 		if a.Level == wire.DiskLevelCritical {
-			d.postDiskNotice(a)
+			d.postDiskNotice(&a)
 		}
 	}
 	for _, c := range crossedBack {
@@ -594,7 +600,9 @@ func (d *Daemon) readDiskMounts() map[string]*diskMount {
 		}
 	}
 	look(d.Store.Loc.Root, diskThresholds{}, false)
-	for _, p := range d.folders(false) {
+	list := d.folders(false)
+	for i := range list {
+		p := &list[i]
 		folder := store.FolderPath(p.Folder.Folder)
 		t, has := folderThresholds(folder)
 		look(folder, t, has)
@@ -782,7 +790,9 @@ func (d *Daemon) putInDropbox(r wire.DropboxPutRequest) (wire.DropboxPutResponse
 		folder = real
 	}
 	known := false
-	for _, p := range d.folders(true) {
+	list := d.folders(true)
+	for i := range list {
+		p := &list[i]
 		f := store.FolderPath(p.Folder.Folder)
 		if real, err := store.Resolve(f); err == nil {
 			f = real
@@ -841,7 +851,7 @@ func textDigest(text string) string {
 // agentChanges is the catch-up's place in the order of changes (#4785): the records removed
 // since the point asked from, less any in the answer (made again since), or all when there
 // was no point.
-func (d *Daemon) agentChanges(list wire.ListRequest, agents []wire.Agent, at wire.ListRevision) *wire.AgentChanges {
+func (d *Daemon) agentChanges(list *wire.ListRequest, agents []wire.Agent, at wire.ListRevision) *wire.AgentChanges {
 	c := &wire.AgentChanges{Epoch: at.Epoch, Revision: at.Revision, Removed: []wire.UUID{}, All: list.ChangedSince == nil}
 	if c.All {
 		return c

@@ -2,7 +2,7 @@ package controlplane
 
 import (
 	"encoding/json"
-	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +60,7 @@ func TestALineageNodeIsAtMostItsLargestAsStored(t *testing.T) {
 	host, now := p.host("OWNERS-MAC").member.Host, time.Now()
 	many := make([]string, 15_000)
 	for i := range many {
-		many[i] = fmt.Sprint(i % 10)
+		many[i] = strconv.Itoa(i % 10)
 	}
 	must(t, p.s.keepWork(t.Context(), host, []wire.LineageCostNode{costNode("1", now, many...)}, now))
 	_, raw := keptLineage(t, st, host)
@@ -80,7 +80,7 @@ func TestTheSweepStoresAnOldLineageObjectAsMeasured(t *testing.T) {
 	host, now := p.host("OWNERS-MAC").member.Host, time.Now()
 	many := make([]string, 15_000)
 	for i := range many {
-		many[i] = fmt.Sprint(i % 10)
+		many[i] = strconv.Itoa(i % 10)
 	}
 	old, err := records.Encode(storedLineage{Nodes: []wire.LineageCostNode{costNode("1", now, many...), costNode("2", now)}, At: records.At(now)})
 	must(t, err)

@@ -32,7 +32,7 @@ func TestAHostedServersEventsComeThroughItsOneCopy(t *testing.T) {
 	conns.hosted = d.hostedEventConnect
 	var events []mcpEventDef
 	viaHost := false
-	if err := conns.with(s, func(c *mcpEventConn) error {
+	if err := conns.with(&s, func(c *mcpEventConn) error {
 		_, viaHost = c.c.(*hostedEventConn)
 		var err error
 		events, err = c.listEvents(conns.timeout)

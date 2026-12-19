@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,7 +51,7 @@ func ciFakeGitHub(t *testing.T, now time.Time) (*httptest.Server, *atomic.Int32)
 			at(-20*24*time.Hour), at(-20*24*time.Hour))
 	})
 	jobs := func(made time.Duration, attempts ...int) string {
-		var out []string
+		out := make([]string, 0, len(attempts))
 		for _, n := range attempts {
 			base := made + time.Duration(n-1)*time.Hour
 			conclusion := "success"
@@ -61,7 +62,7 @@ func ciFakeGitHub(t *testing.T, now time.Time) (*httptest.Server, *atomic.Int32)
 			 "steps":[{"name":"Test","number":1,"started_at":%q,"completed_at":%q,"conclusion":"success"}]}`,
 				n, at(base+10*time.Second), at(base+20*time.Second), at(base+5*time.Minute), conclusion, at(base+21*time.Second), at(base+5*time.Minute)))
 		}
-		return `{"total_count":` + fmt.Sprint(len(out)) + `,"jobs":[` + strings.Join(out, ",") + `]}`
+		return `{"total_count":` + strconv.Itoa(len(out)) + `,"jobs":[` + strings.Join(out, ",") + `]}`
 	}
 	mux.HandleFunc("/repos/alexec/agents/actions/runs/11/jobs", func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)

@@ -57,7 +57,8 @@ func (p *pageEdits) remember(agent wire.UUID, path, previous, written string) {
 				kept = append(kept, e)
 			}
 		}
-		edits = append(kept, pageEdit{path: path, first: ps.first, last: ps.last, text: ps.source})
+		kept = append(kept, pageEdit{path: path, first: ps.first, last: ps.last, text: ps.source})
+		edits = kept
 	}
 	if len(edits) > pageEditLimit {
 		edits = append([]pageEdit(nil), edits[len(edits)-pageEditLimit:]...)
@@ -171,7 +172,7 @@ func splitPassages(text string) []passage {
 			i++
 		case isBlankLine(line) && len(current) > 0 && !allBlank():
 			out = append(out, passage{source: strings.Join(current, "\n"), first: start, last: number - 1})
-			current = nil
+			current = current[:0]
 			for i < count && isBlankLine(lines[i]) {
 				i++
 			}

@@ -50,7 +50,7 @@ func (d *Daemon) openAutopilot() *store.JSONFile[autopilotRecord] {
 }
 
 // autopilotModeOf is the folder's mode: absent is off.
-func autopilotModeOf(p wire.Folder) wire.AutopilotMode {
+func autopilotModeOf(p *wire.Folder) wire.AutopilotMode {
 	if p.Autopilot == nil {
 		return wire.AutopilotModeOff
 	}
@@ -66,7 +66,7 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 	p, i, _ := d.folderRecord(folder)
 	st := wire.AutopilotStatus{Mode: wire.AutopilotModeOff, Rows: []wire.AutopilotRow{}}
 	if i >= 0 {
-		st.Mode = autopilotModeOf(p)
+		st.Mode = autopilotModeOf(&p)
 	}
 	if st.Mode == wire.AutopilotModeOff {
 		return st, nil
@@ -225,7 +225,7 @@ func (d *Daemon) resumeAutopilot(r wire.AutopilotResumeRequest) (wire.AutopilotS
 		at := now()
 		// A person resumed it. The reason stays empty, so the line names the item and not the old pause.
 		d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "", at)
-		d.autopilotHear(wire.Event{Name: "forge.changed"})
+		d.autopilotHear(&wire.Event{Name: "forge.changed"})
 	}
 	return d.autopilotStatus(wire.AutopilotRequest{Folder: r.Folder})
 }
@@ -268,7 +268,7 @@ func (d *Daemon) autopilotForget(folder string) {
 // and reason stay. It raises autopilot.started when the row starts a session, autopilot.paused
 // when it becomes paused and autopilot.resumed when it stops being paused. The status keeps the
 // newest 100 rows.
-func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error {
+func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	row.Ref = cutJSON(row.Ref, autopilotRefBytes)
 	row.Reason = cutJSON(row.Reason, autopilotWhyBytes)
 	at := now()

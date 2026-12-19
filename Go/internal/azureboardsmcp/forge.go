@@ -191,7 +191,8 @@ func stateReasonOf(category, reason string) string {
 func (f *RealBoards) forgeItem(org string, w workItemJSON, states map[string]map[string]string) Item {
 	project := w.project(org)
 	kind, state := w.text(fieldType), w.text(fieldState)
-	author := w.who(fieldCreatedBy).person()
+	creator := w.who(fieldCreatedBy)
+	author := creator.person()
 	i := Item{ID: w.ID, Project: project, State: "open", Status: state, Type: kind, Title: w.text(fieldTitle),
 		URL: f.webURL(project, w.ID), Author: author.name(), AuthorAvatar: author.avatar(), UpdatedAt: mcpevents.Normalized(w.text(fieldChanged)),
 		CreatedAt: mcpevents.Normalized(w.text(fieldCreated)),
@@ -200,7 +201,8 @@ func (f *RealBoards) forgeItem(org string, w workItemJSON, states map[string]map
 		i.State, i.StateReason = "closed", stateReasonOf(states[kind][state], w.text(fieldReason))
 		i.ClosedAt = mcpevents.Normalized(w.text(fieldStateChanged))
 	}
-	if a := w.who(fieldAssigned).person(); a != nil {
+	assignee := w.who(fieldAssigned)
+	if a := assignee.person(); a != nil {
 		i.Assignees = append(i.Assignees, a.name())
 	}
 	if _, ok := w.Fields[fieldPriority]; ok {
@@ -239,6 +241,8 @@ func (f *RealBoards) orgStates(ctx context.Context, projects []string) (map[stri
 
 // SearchWhere is the WIQL condition for projects (all of one organization) and f, with the
 // names of the closed states.
+//
+//nolint:gocritic // hugeParam: agentsd's forge passes it by value too (forgeazure.go), and it runs once per organization per page.
 func SearchWhere(projects []string, f SearchFilter, closed []string) string {
 	names := make([]string, len(projects))
 	for n, p := range projects {
@@ -372,6 +376,8 @@ func cursorText(offsets map[string]int) string {
 // Search is one page of the work items of projects (organization/project), at most first (1 to
 // 100), after the cursor after ("" for the first page): one query per organization, merged by
 // when they changed.
+//
+//nolint:gocritic // hugeParam: the agentsd forge interface (azureBoards in Go/internal/agentsd) takes the filter by value.
 func (f *RealBoards) Search(ctx context.Context, projects []string, sf SearchFilter, after string, first int) (SearchPage, error) {
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	offsets, err := cursorOffsets(after)

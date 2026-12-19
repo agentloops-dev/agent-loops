@@ -89,15 +89,15 @@ func (d *Daemon) meetingNotes(agent wire.UUID, args map[string]json.RawMessage) 
 	var err error
 	switch a.Action {
 	case "read":
-		note, err = d.meetingNotesRead(m, a)
+		note, err = d.meetingNotesRead(&m, &a)
 	case "write_notes":
-		note, err = d.meetingNotesWrite(m, a)
+		note, err = d.meetingNotesWrite(&m, &a)
 	case "add_actions":
-		note, err = d.meetingNotesAdd(m, a)
+		note, err = d.meetingNotesAdd(&m, &a)
 	case "update_action":
-		note, err = d.meetingNotesUpdate(m, a)
+		note, err = d.meetingNotesUpdate(&m, &a)
 	case "set_speaker":
-		note, err = d.meetingNotesSpeaker(m, a)
+		note, err = d.meetingNotesSpeaker(&m, &a)
 	default:
 		return "", Invalid("meeting_notes: action is read, write_notes, add_actions, update_action or set_speaker, not %q.", a.Action)
 	}
@@ -109,7 +109,7 @@ func (d *Daemon) meetingNotes(agent wire.UUID, args map[string]json.RawMessage) 
 
 // meetingNotesRead is the meeting as the agent reads it: its speakers by the number its
 // prompts give them, the notes, the items, and a page of segments as the prompts' lines.
-func (d *Daemon) meetingNotesRead(m wire.Meeting, a meetingNotesArgs) (string, error) {
+func (d *Daemon) meetingNotesRead(m *wire.Meeting, a *meetingNotesArgs) (string, error) {
 	r, err := d.readMeeting(m.ID)
 	if err != nil {
 		return "", err
@@ -149,7 +149,7 @@ func (d *Daemon) meetingNotesRead(m wire.Meeting, a meetingNotesArgs) (string, e
 	return string(b), err
 }
 
-func (d *Daemon) meetingNotesWrite(m wire.Meeting, a meetingNotesArgs) (string, error) {
+func (d *Daemon) meetingNotesWrite(m *wire.Meeting, a *meetingNotesArgs) (string, error) {
 	if a.Markdown == nil || a.BaseRevision == nil {
 		return "", Invalid("write_notes needs markdown and baseRevision, the revision read sees (0 before the first).")
 	}
@@ -166,7 +166,7 @@ func (d *Daemon) meetingNotesWrite(m wire.Meeting, a meetingNotesArgs) (string, 
 
 // meetingNotesAdd adds each item it can: one refused leaves the others kept, and the reply
 // names both.
-func (d *Daemon) meetingNotesAdd(m wire.Meeting, a meetingNotesArgs) (string, error) {
+func (d *Daemon) meetingNotesAdd(m *wire.Meeting, a *meetingNotesArgs) (string, error) {
 	if len(a.Items) == 0 || len(a.Items) > meetingActionsAdded {
 		return "", Invalid("add_actions takes 1 to %d items.", meetingActionsAdded)
 	}
@@ -203,7 +203,7 @@ func (d *Daemon) meetingNotesAdd(m wire.Meeting, a meetingNotesArgs) (string, er
 		accepted = true
 		added = append(added, kept)
 		items = append(items, kept)
-		d.scheduleMeetingAction(kept, kept.FileAfter.Time().Sub(at))
+		d.scheduleMeetingAction(&kept, kept.FileAfter.Time().Sub(at))
 		lines = append(lines, fmt.Sprintf("Item %d (%q) is action item %s.", i+1, kept.Text, kept.ID))
 	}
 	if !accepted {
@@ -215,7 +215,7 @@ func (d *Daemon) meetingNotesAdd(m wire.Meeting, a meetingNotesArgs) (string, er
 	return strings.Join(lines, "\n"), nil
 }
 
-func (d *Daemon) meetingNotesUpdate(m wire.Meeting, a meetingNotesArgs) (string, error) {
+func (d *Daemon) meetingNotesUpdate(m *wire.Meeting, a *meetingNotesArgs) (string, error) {
 	d.meetingActionMu.Lock()
 	defer d.meetingActionMu.Unlock()
 	if a.ID == "" {
@@ -270,7 +270,7 @@ func (d *Daemon) meetingNotesUpdate(m wire.Meeting, a meetingNotesArgs) (string,
 }
 
 // meetingNotesSpeaker names a speaker by the number the prompts give it ("Speaker 2").
-func (d *Daemon) meetingNotesSpeaker(m wire.Meeting, a meetingNotesArgs) (string, error) {
+func (d *Daemon) meetingNotesSpeaker(m *wire.Meeting, a *meetingNotesArgs) (string, error) {
 	if a.Index == nil || a.Name == nil {
 		return "", Invalid("set_speaker needs index, the n of \"Speaker <n>\", and name.")
 	}

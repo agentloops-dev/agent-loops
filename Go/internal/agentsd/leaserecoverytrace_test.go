@@ -27,7 +27,7 @@ func TestLeaseRecoveryTrace(t *testing.T) {
 	trace := leaseRecoveryTrace{t: t, root: root, resource: resource}
 	testHooksOf(t).change(func(h *testHooks) {
 		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
-			return attachObservedFakeRuntime(l, trace.observePrompt)
+			return attachObservedFakeRuntime(&l, trace.observePrompt)
 		}
 	})
 	d, _ := start(t, root)
@@ -153,7 +153,8 @@ func (r *leaseRecoveryTrace) record(d *Daemon, action string) *leaseEntry {
 	}
 	var positions []string
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Name == "lease.granted" && e.Details["resource"] == string(r.resource) && e.Details["agent"] == string(r.waiter) {
 			positions = append(positions, strconv.FormatInt(e.Position, 10))
 		}

@@ -197,7 +197,7 @@ func (d *Daemon) checkRecordsInProject() {
 		d.handlers[method] = func(ctx context.Context, c *Client, raw json.RawMessage) (any, error) {
 			var ask recordAsk
 			if len(raw) > 0 && json.Unmarshal(raw, &ask) == nil {
-				if err := d.recordInProject(kind, ask, raw); err != nil {
+				if err := d.recordInProject(kind, &ask, raw); err != nil {
 					return nil, err
 				}
 			}
@@ -207,7 +207,7 @@ func (d *Daemon) checkRecordsInProject() {
 }
 
 // recordInProject checks that the record a call names is in the project it names.
-func (d *Daemon) recordInProject(kind recordKind, ask recordAsk, raw json.RawMessage) error {
+func (d *Daemon) recordInProject(kind recordKind, ask *recordAsk, raw json.RawMessage) error {
 	id, err := askedProject(ask.Project)
 	if err != nil || id == "" {
 		return err

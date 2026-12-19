@@ -44,7 +44,7 @@ func (f *fakeForgeGitHub) Timeline(_ context.Context, repo, _, from string, skip
 	return t, nil
 }
 
-func (f *fakeForgeGitHub) TimelineRest(_ context.Context, _ string, t githubmcp.Timeline) (githubmcp.Timeline, error) {
+func (f *fakeForgeGitHub) TimelineRest(_ context.Context, _ string, t githubmcp.Timeline) (githubmcp.Timeline, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.timelineRests++
@@ -87,7 +87,7 @@ func checkTimelineFirst(t *testing.T, c *conn, gh *fakeForgeGitHub, req wire.Wor
 // checkTimelineOpenEpic checks the open epic of TestWorkTimelineForecastsTheOpenEpics: its
 // forecast, its one segment, its children's starts and the one that waits. firstPR is the
 // date of the first child's PR.
-func checkTimelineOpenEpic(t *testing.T, e wire.WorkTimelineEpic, now time.Time, firstPR wire.Date) {
+func checkTimelineOpenEpic(t *testing.T, e wire.WorkTimelineEpic, now time.Time, firstPR wire.Date) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	t.Helper()
 	if e.Forecast == nil || e.Forecast.Waits == nil || !(e.Forecast.Low <= e.Forecast.Mid && e.Forecast.Mid <= e.Forecast.High) || e.Forecast.Low < wire.DateOf(now) {
 		t.Fatalf("forecast %+v", e.Forecast)
@@ -143,7 +143,7 @@ func TestWorkTimelineForecastsTheOpenEpics(t *testing.T) {
 		}
 		return e
 	}
-	var epics []githubmcp.TimelineEpic
+	epics := make([]githubmcp.TimelineEpic, 0, 10)
 	// Four closed epics in the last 30 days, of 4 children each, to learn from.
 	for i := range 4 {
 		base := float64(-24 * (20 - 4*i))
@@ -195,7 +195,7 @@ func TestWorkTimelineForecastsTheOpenEpics(t *testing.T) {
 	if tl.Backtest == nil || tl.Backtest.Cuts == 0 || tl.Backtest.Error < 1 {
 		t.Fatalf("backtest %+v", tl.Backtest)
 	}
-	checkTimelineSchedule(t, tl, got)
+	checkTimelineSchedule(t, &tl, got)
 	var again wire.WorkTimeline
 	mustUnmarshal(t, c.call(t, 2, "work/timeline", req), &again)
 	gh.mu.Lock()
@@ -215,7 +215,7 @@ func TestWorkTimelineForecastsTheOpenEpics(t *testing.T) {
 
 // checkTimelineSchedule checks the schedule of TestWorkTimelineForecastsTheOpenEpics (#7525): the three open epics
 // that are read, the two started ones with their forecasts as finish, the one with no children undated.
-func checkTimelineSchedule(t *testing.T, tl wire.WorkTimeline, got map[int]wire.WorkTimelineEpic) {
+func checkTimelineSchedule(t *testing.T, tl *wire.WorkTimeline, got map[int]wire.WorkTimelineEpic) {
 	t.Helper()
 	s := tl.Schedule
 	if s == nil || s.Places != schedulePlaces || s.Incomplete != nil || len(s.Rows) != 3 {

@@ -102,7 +102,18 @@ struct MachinesMapMachine: Decodable, Identifiable {
         }
 
         private static func byteCount(_ count: Int64) -> String {
-            count.formatted(.byteCount(style: .binary, spellsOutZero: false))
+            let units = ["EiB", "PiB", "TiB", "GiB", "MiB", "KiB"]
+            var scale: UInt64 = 1 << 60
+            for unit in units {
+                if count.magnitude >= scale {
+                    let value = Double(count) / Double(scale)
+                    let format = FloatingPointFormatStyle<Double>.number
+                        .precision(.fractionLength(0...2)).rounded(rule: .towardZero)
+                    return "\(value.formatted(format)) \(unit)"
+                }
+                scale >>= 10
+            }
+            return "\(count.formatted()) B"
         }
     }
 

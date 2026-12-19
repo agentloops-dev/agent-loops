@@ -49,12 +49,12 @@ func (p *Providers) makeWithRetry(id, name, host, asking string, options any, fi
 		if next.Before(deadline) {
 			report.NextAttemptAt = new(wire.DateOf(next))
 		}
-		p.saySetupStep(host, report)
+		p.saySetupStep(host, &report)
 		if !p.sleep(time.Until(next)) || !time.Now().Before(deadline) {
 			return created, err
 		}
 		delay = min(2*delay, 30*time.Second)
-		p.saySetupStep(host, wire.MachineSetupReport{Step: wire.MachineSetupStepIDCreate,
+		p.saySetupStep(host, &wire.MachineSetupReport{Step: wire.MachineSetupStepIDCreate,
 			State: wire.MachineSetupStateRunning, Attempt: new(attempt + 1), Detail: &asking})
 	}
 }
@@ -78,7 +78,8 @@ func listCreated(c Provider, name string, created *CarriedCreate) error {
 	if err != nil {
 		return err
 	}
-	for _, workspace := range all {
+	for i := range all {
+		workspace := &all[i]
 		if created.Made != nil && created.Made.ID != "" {
 			if workspace.ID != created.Made.ID {
 				continue
@@ -86,7 +87,7 @@ func listCreated(c Provider, name string, created *CarriedCreate) error {
 		} else if workspace.Name != name && workspace.ID != name {
 			continue
 		}
-		created.Made = &workspace
+		created.Made = workspace
 		return nil
 	}
 	return &ProviderFailure{Words: name + " was made, but the list doesn't show it yet.", Code: RetryCreate}

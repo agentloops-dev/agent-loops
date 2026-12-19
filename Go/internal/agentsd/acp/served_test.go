@@ -19,7 +19,7 @@ type asker struct {
 }
 
 func (a *asker) Update(sdk.SessionNotification) {}
-func (a *asker) Permission(_ context.Context, r sdk.RequestPermissionRequest) string {
+func (a *asker) Permission(_ context.Context, r sdk.RequestPermissionRequest) string { //nolint:gocritic // hugeParam: Sink's signature
 	a.asked = append(a.asked, r)
 	return a.option
 }

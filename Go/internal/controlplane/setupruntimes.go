@@ -149,7 +149,9 @@ func (s *Service) workingRuntimesFor(person string) (ids []string, answered bool
 	if s.router == nil || s.records == nil || person == "" {
 		return nil, false, nil
 	}
-	for _, h := range s.records.Hosts() {
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if s.ownerOf(h.ID) != person || !macPlatform(h.Platform) {
 			continue
 		}
@@ -174,7 +176,9 @@ func (s *Service) accountRuntimesFor(person string) []string {
 		return nil
 	}
 	var hosts []string
-	for _, h := range s.records.Hosts() {
+	hostsList := s.records.Hosts()
+	for i := range hostsList {
+		h := &hostsList[i]
 		if s.ownerOf(h.ID) != person {
 			continue
 		}
@@ -207,7 +211,8 @@ func (s *Service) askHostsForAccounts(hosts []string) []string {
 				return
 			}
 			mu.Lock()
-			for _, p := range profiles {
+			for i := range profiles {
+				p := &profiles[i]
 				if p.RuntimeID != "" {
 					have[p.RuntimeID] = true
 				}
@@ -259,7 +264,8 @@ func (s *Service) askMacsForRuntimes(hosts []string) ([]string, bool) {
 // to sign in on the new machine. A missing runtime does not.
 func workingSetupRuntimes(list []wire.RuntimeStatus) []string {
 	have := map[string]bool{}
-	for _, r := range list {
+	for i := range list {
+		r := &list[i]
 		if r.Availability.Available == nil && r.Availability.NeedsSignIn == nil {
 			continue
 		}

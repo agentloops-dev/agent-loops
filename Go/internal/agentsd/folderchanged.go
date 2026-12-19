@@ -57,6 +57,6 @@ func (d *Daemon) sendFolderChanged(folder string) {
 		return
 	}
 	if s, ok := d.folderSummary(folder); ok {
-		tellFolderChanged(d, s)
+		tellFolderChanged(d, &s)
 	}
 }

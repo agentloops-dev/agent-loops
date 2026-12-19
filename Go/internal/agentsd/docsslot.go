@@ -120,7 +120,7 @@ func (d *Daemon) docsServerEntries(folder string, maps map[string]docsMap) []doc
 	var out []docsServerEntry
 	seen := map[string]bool{}
 	for _, e := range entries {
-		word, ok := docsKindOf(e.name, mcpSummary(e))
+		word, ok := docsKindOf(e.name, mcpSummary(&e))
 		if m, mapped := maps[e.name]; !ok && mapped && m.searchesAndReads() {
 			word, ok = e.name, true
 		}

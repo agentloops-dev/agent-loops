@@ -19,7 +19,7 @@ func TestASignedRequestGoesAsItCame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := signedRequest("kept-1", wire.LockDelivery{Method: "agents/prompt", Params: params, Lock: sig})
+	line := signedRequest("kept-1", &wire.LockDelivery{Method: "agents/prompt", Params: params, Lock: sig})
 	if !strings.Contains(line, `"params":`+params+`,"lock":`) {
 		t.Fatalf("the params changed: %s", line)
 	}

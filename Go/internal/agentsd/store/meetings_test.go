@@ -161,7 +161,7 @@ func TestMeetingLimits(t *testing.T) {
 func TestMeetingsListNewestFirstAndKeepTheirMost(t *testing.T) {
 	t.Parallel()
 	s, loc := meetingStore(t)
-	var ids []wire.UUID
+	ids := make([]wire.UUID, 0, 3)
 	for i := range 3 {
 		ids = append(ids, newMeeting(t, s, loc, meetingNow.Add(time.Duration(i)*time.Minute)).ID)
 	}
@@ -396,7 +396,7 @@ func TestMeetingPendingActionsSkipsMissingSessionsAndKeepsReadableActions(t *tes
 	if err == nil || !strings.Contains(err.Error(), string(broken.ID)) {
 		t.Fatalf("want an error for meeting %s, got %v", broken.ID, err)
 	}
-	var texts []string
+	texts := make([]string, 0, len(got))
 	for _, item := range got {
 		texts = append(texts, item.Text)
 	}

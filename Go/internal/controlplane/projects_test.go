@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -349,7 +350,7 @@ func TestAProjectChangeReadsAndTellsOnlyWhatChanged(t *testing.T) {
 
 	// Fifty folders on the box, fifty new ids of one name: one read of the projects, and
 	// fifty names.
-	var many []wire.JoinedFolder
+	many := make([]wire.JoinedFolder, 0, 50)
 	for i := range 50 {
 		many = append(many, wire.JoinedFolder{Folder: wire.URL(fmt.Sprintf("file:///home/a/app-%d/", i)), Name: "app", Project: fmt.Sprintf("p-app%d", i)})
 	}
@@ -402,7 +403,7 @@ func TestAPersonsProjectsAreBounded(t *testing.T) {
 	_, owner := p.client("Alex's Mac")
 	folders := make([]wire.JoinedFolder, 0, mostOwnedProjects+1)
 	for n := range mostOwnedProjects + 1 {
-		folders = append(folders, wire.JoinedFolder{Folder: wire.URL(fmt.Sprintf("file:///x/%d/", n)), Name: fmt.Sprint(n), Project: fmt.Sprintf("p-%d", n)})
+		folders = append(folders, wire.JoinedFolder{Folder: wire.URL(fmt.Sprintf("file:///x/%d/", n)), Name: strconv.Itoa(n), Project: fmt.Sprintf("p-%d", n)})
 	}
 	joinFolders(t, p, mac.member.Host, folders...)
 	if got := listedProjects(t, owner); len(got) != mostOwnedProjects {

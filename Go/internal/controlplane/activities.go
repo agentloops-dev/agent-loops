@@ -43,7 +43,9 @@ const keptAfterEnd = 15 * time.Minute
 // last one to end ends it, and its tokens are forgotten.
 func (s *Service) turnMoved(turn wire.AttentionTurn) {
 	agent := strings.ToUpper(string(turn.AgentID))
-	for _, c := range s.records.Clients() {
+	clients := s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		var tokens []string
 		for _, t := range c.ActivityTokens {
 			if t.Agent == agent && !slices.Contains(tokens, t.Token) {
@@ -88,6 +90,8 @@ func turnIsOver(phase wire.TurnPhase) bool {
 	switch phase {
 	case wire.TurnPhaseDone, wire.TurnPhaseNeedsYou, wire.TurnPhasePaused, wire.TurnPhaseFailed, wire.TurnPhaseGone:
 		return true
+	case wire.TurnPhaseWorking, wire.TurnPhaseQuestion, wire.TurnPhaseApproval:
+		return false
 	}
 	return false
 }

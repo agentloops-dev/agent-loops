@@ -1544,6 +1544,11 @@ final class AppModel {
     var autoSelectionWritesSupported: Bool?
     var allowanceContinuationWritesSupported = false
     var canRetryMachineSetupStep = false
+    /// The control plane has tested machine images (#9620, `machine-images/1`).
+    var machineImagesSupported = false
+    /// New Machine's tested images as read last, by provider and region (#9620): shown at once
+    /// when the sheet opens again, then read again. At most one per provider and region.
+    var machineImageReads: [String: NewMachineImageRead] = [:]
     var machineSetupReadAt: Date?
     /// What each part says of its levels, for Features (#6579): the control plane's and each
     /// host's. None without a control plane, and the window reads its own list.
@@ -4148,6 +4153,7 @@ final class AppModel {
         allowanceContinuationWritesSupported = status.capabilities?.contains(Capability.user8) == true
         autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
         canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
+        machineImagesSupported = status.capabilities?.contains(Capability.machineImages1) == true
         machineSetupReadAt = .now
         macHostJoin = status.thisMacHost
         controlPlaneMachine = status.machineID

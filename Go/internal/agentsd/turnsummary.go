@@ -122,7 +122,7 @@ func (it item) concise() wire.TranscriptEntry {
 		return *it.entry
 	}
 	call := it.calls[len(it.calls)-1]
-	said := describedAs(call)
+	said := describedAs(&call)
 	call.Content, call.Locations, call.RawInput, call.RawOutput, call.Raw = []wire.ToolCallContent{}, []wire.ToolCallLocation{}, nil, nil, nil
 	if s := said; s != "" {
 		call.RawInput, _ = json.Marshal(map[string]string{"description": s})
@@ -130,7 +130,7 @@ func (it item) concise() wire.TranscriptEntry {
 	return wire.TranscriptEntry{ID: it.runID, At: it.runAt, Kind: wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: call}}}
 }
 
-func describedAs(c wire.ToolCall) string {
+func describedAs(c *wire.ToolCall) string {
 	var in struct {
 		Description string `json:"description"`
 	}
@@ -231,7 +231,8 @@ func totalUsage(entries []wire.TranscriptEntry) *wire.TurnUsage {
 		}
 		return &n
 	}
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		u := e.Kind.UsageRecorded
 		if u == nil {
 			continue
@@ -293,13 +294,13 @@ type displayBuilder struct {
 	changesAt map[wire.UUID]int
 }
 
-func (b *displayBuilder) add(e wire.TranscriptEntry) {
+func (b *displayBuilder) add(e wire.TranscriptEntry) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	// Before anything else, including the join: a subagent's chunk arriving between two
 	// of the agent's is not part of either message.
 	if e.SubagentID != nil {
 		return
 	}
-	if joined := joinEntry(e, b.last); joined != nil {
+	if joined := joinEntry(&e, b.last); joined != nil {
 		b.last = joined
 		if len(b.drawn) > 0 {
 			b.drawn[len(b.drawn)-1] = item{entry: joined}
@@ -335,7 +336,7 @@ func (b *displayBuilder) add(e wire.TranscriptEntry) {
 		b.markTurnUndone(k.TurnUndone.Value)
 	case k.Compaction != nil:
 		if at := b.compactionAt(k.Compaction.ID); at >= 0 {
-			if merged := mergeCompaction(e, *b.drawn[at].entry); merged != nil {
+			if merged := mergeCompaction(&e, b.drawn[at].entry); merged != nil {
 				b.drawn[at] = item{entry: merged}
 				return
 			}
@@ -401,10 +402,10 @@ func (b *displayBuilder) addToolCall(e *wire.TranscriptEntry) {
 	}
 	switch {
 	case existing >= 0:
-		b.run[existing] = mergeCall(call, b.run[existing])
-	case update && call.ToolCallID != nil && b.mergeIntoClosedRun(call, *call.ToolCallID):
+		b.run[existing] = mergeCall(&call, &b.run[existing])
+	case update && call.ToolCallID != nil && b.mergeIntoClosedRun(&call, *call.ToolCallID):
 		return
-	case update && saysNothing(call):
+	case update && saysNothing(&call):
 		return
 	default:
 		b.run = append(b.run, call)
@@ -526,7 +527,7 @@ func (b *displayBuilder) compactionAt(id *string) int {
 	return -1
 }
 
-func (b *displayBuilder) mergeIntoClosedRun(update wire.ToolCall, id string) bool {
+func (b *displayBuilder) mergeIntoClosedRun(update *wire.ToolCall, id string) bool {
 	at, ok := b.closedRunAt[id]
 	if !ok || at >= len(b.drawn) || !b.drawn[at].isRun() {
 		return false
@@ -536,7 +537,7 @@ func (b *displayBuilder) mergeIntoClosedRun(update wire.ToolCall, id string) boo
 	if i < 0 {
 		return false
 	}
-	calls[i] = mergeCall(update, calls[i])
+	calls[i] = mergeCall(update, &calls[i])
 	b.drawn[at].calls = calls
 	return true
 }
@@ -546,7 +547,8 @@ func (b *displayBuilder) closeRun() {
 		return
 	}
 	// Only lines after a run are ever taken back off drawn, so its place holds.
-	for _, c := range b.run {
+	for i := range b.run {
+		c := &b.run[i]
 		if c.ToolCallID != nil {
 			b.closedRunAt[*c.ToolCallID] = len(b.drawn)
 		}
@@ -584,7 +586,7 @@ func (b *displayBuilder) items() []item {
 
 // joinEntry is TranscriptEntry.join: a chunk that continues the message or thought before
 // it, as one.
-func joinEntry(e wire.TranscriptEntry, previous *wire.TranscriptEntry) *wire.TranscriptEntry {
+func joinEntry(e *wire.TranscriptEntry, previous *wire.TranscriptEntry) *wire.TranscriptEntry {
 	if previous == nil {
 		return nil
 	}
@@ -609,7 +611,7 @@ func joinEntry(e wire.TranscriptEntry, previous *wire.TranscriptEntry) *wire.Tra
 }
 
 // mergeCompaction is TranscriptEntry.mergeCompaction.
-func mergeCompaction(e, earlier wire.TranscriptEntry) *wire.TranscriptEntry {
+func mergeCompaction(e, earlier *wire.TranscriptEntry) *wire.TranscriptEntry {
 	c, n := earlier.Kind.Compaction, e.Kind.Compaction
 	if c == nil || n == nil {
 		return nil
@@ -629,14 +631,14 @@ func mergeCompaction(e, earlier wire.TranscriptEntry) *wire.TranscriptEntry {
 			m.Error = n.Error
 		}
 	}
-	merged := earlier
+	merged := *earlier
 	merged.Kind = wire.TranscriptEntryKind{Compaction: &m}
 	return &merged
 }
 
 // mergeCall is TranscriptEntry.merge: an update to a call, onto the call as it stood.
-func mergeCall(update, existing wire.ToolCall) wire.ToolCall {
-	m := existing
+func mergeCall(update, existing *wire.ToolCall) wire.ToolCall {
+	m := *existing
 	if update.Title != "" && update.Title != "Tool call" {
 		m.Title = update.Title
 	}
@@ -667,7 +669,7 @@ func mergeCall(update, existing wire.ToolCall) wire.ToolCall {
 	return m
 }
 
-func saysNothing(c wire.ToolCall) bool {
+func saysNothing(c *wire.ToolCall) bool {
 	return (c.Title == "" || c.Title == "Tool call") && c.Name == nil && c.Kind == nil && c.Status == nil &&
 		len(c.Content) == 0 && len(c.Locations) == 0 && c.RawInput == nil && c.RawOutput == nil
 }

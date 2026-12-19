@@ -150,7 +150,7 @@ func TestAForgejoFoldersConnectorSetUp(t *testing.T) {
 
 	var setup wire.ConnectorSetup
 	mustUnmarshal(t, c.call(t, 2, "connectors/setup", map[string]any{"folder": folder}), &setup)
-	slots := slotsByKind(setup)
+	slots := slotsByKind(&setup)
 	if setup.Forge == nil || *setup.Forge != wire.ConnectionProviderForgejo || deref(setup.Site) != "codeberg.org" ||
 		deref(setup.Repository) != "agentstest/agents-walk" || deref(setup.RepositoryURL) != "https://codeberg.org/agentstest/agents-walk" ||
 		setup.InstallURL != nil || slots[wire.ConnectorSlotKindTasks].State != wire.ConnectorSlotStateNotConnected ||
@@ -162,7 +162,7 @@ func TestAForgejoFoldersConnectorSetUp(t *testing.T) {
 	must(t, file.Put(connections.Connection{Provider: connections.Forgejo, Login: "agentstest", Access: "fj-other",
 		URL: "https://git.example.com/", Workspace: "git.example.com", ConnectedAt: time.Now()}))
 	mustUnmarshal(t, c.call(t, 3, "connectors/setup", map[string]any{"folder": folder, "reading": "fresh"}), &setup)
-	if setup.Connection != nil || fj.reads != 0 || slotsByKind(setup)[wire.ConnectorSlotKindCi].State != wire.ConnectorSlotStateNotConnected {
+	if setup.Connection != nil || fj.reads != 0 || slotsByKind(&setup)[wire.ConnectorSlotKindCi].State != wire.ConnectorSlotStateNotConnected {
 		t.Fatalf("another Forgejo's connection: %+v", setup)
 	}
 
@@ -172,7 +172,7 @@ func TestAForgejoFoldersConnectorSetUp(t *testing.T) {
 		t.Fatalf("a token went to the client: %s", raw)
 	}
 	mustUnmarshal(t, raw, &setup)
-	slots = slotsByKind(setup)
+	slots = slotsByKind(&setup)
 	tasks, review, ci := slots[wire.ConnectorSlotKindTasks], slots[wire.ConnectorSlotKindCodeReview], slots[wire.ConnectorSlotKindCi]
 	if tasks.State != wire.ConnectorSlotStateRead || tasks.Proof == nil || *tasks.Proof.Number != 4 ||
 		review.State != wire.ConnectorSlotStateRead || review.Choice != "Forgejo pull requests" {

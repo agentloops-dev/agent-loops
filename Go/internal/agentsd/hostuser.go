@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -88,7 +88,7 @@ func (d *Daemon) toldHostUser(params json.RawMessage) {
 // keepHostUser writes host-user.json. The bots' names and the labels are the parts that grow: one
 // too long is kept without the first, then without both, so whose machine this is stays known.
 // With fewer labels, fewer workflows run here. One that is too long without them is refused.
-func (d *Daemon) keepHostUser(u wire.MachineUser) error {
+func (d *Daemon) keepHostUser(u wire.MachineUser) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	b, err := json.Marshal(u)
 	if err == nil && tooLarge(hostUserFile, b, hostUserMostBytes) != nil {
 		u.Bots = nil
@@ -192,7 +192,7 @@ var machineIDPattern = regexp.MustCompile(`^(?i:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 // Once approved here, its server triggers are heard with this machine's servers, and each
 // match goes to the control plane (workflows/trigger), which runs it on one of the bot's
 // machines. Nothing of it runs here; "" for any other.
-func (d *Daemon) hearsFor(w wire.Workflow) string {
+func (d *Daemon) hearsFor(w *wire.Workflow) string {
 	u := d.user()
 	if u == nil || u.Kind == kindBot || len(u.Bots) == 0 || len(w.RunsOn) == 0 || d.runsHere(w) {
 		return ""
@@ -210,7 +210,7 @@ func (d *Daemon) hearsFor(w wire.Workflow) string {
 	for _, l := range w.RunsOn {
 		l = strings.ToLower(strings.TrimSpace(l))
 		for _, b := range u.Bots {
-			if strings.ToLower(b) == l {
+			if strings.EqualFold(b, l) {
 				return b
 			}
 		}
@@ -220,15 +220,15 @@ func (d *Daemon) hearsFor(w wire.Workflow) string {
 
 // listedHere says a workflow is this machine's to show and approve: it runs here, or it is
 // heard here for a bot.
-func (d *Daemon) listedHere(w wire.Workflow) bool { return d.runsHere(w) || d.hearsFor(w) != "" }
+func (d *Daemon) listedHere(w *wire.Workflow) bool { return d.runsHere(w) || d.hearsFor(w) != "" }
 
 // claimsRuns says a run of this workflow is claimed first: a bot's machine, with runs-on:,
 // runs a trigger once across all of that bot's machines (FR-034).
-func (d *Daemon) claimsRuns(w wire.Workflow) bool { return len(w.RunsOn) > 0 && d.isBot() }
+func (d *Daemon) claimsRuns(w *wire.Workflow) bool { return len(w.RunsOn) > 0 && d.isBot() }
 
 // triggerID is the same words for the same trigger on every machine that heard it: a
 // schedule's due time, or the event's name and details. Run now has none.
-func triggerID(fr fireRequest, event *wire.Event) string {
+func triggerID(fr *fireRequest, event *wire.Event) string {
 	if fr.dueAt != nil {
 		return wire.ScheduleTriggerID(*fr.dueAt)
 	}

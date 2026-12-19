@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,15 +59,15 @@ func TestADayLogComesBackUnderItsBounds(t *testing.T) {
 	if n, err := l.Sweep(ctx, now, now.AddDate(0, 0, -90), 1000); n != 6 || err != nil || left(t, s) != 10 {
 		t.Fatal(n, err, left(t, s))
 	}
-	var got string
+	var got strings.Builder
 	for r, err := range l.Range(ctx, now, now, "", false) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got += string(r.Value)
+		got.Write(r.Value)
 	}
-	if got != "vutsrqponm" {
-		t.Fatal(got)
+	if got.String() != "vutsrqponm" {
+		t.Fatal(got.String())
 	}
 	// Another copy's sweep deleted two: the next counts them as gone.
 	keys, _ := s.List(ctx, "v1/log/")

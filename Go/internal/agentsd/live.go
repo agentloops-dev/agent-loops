@@ -101,7 +101,7 @@ func (d *Daemon) inFront(agent wire.UUID) map[int64]bool {
 
 // sendLive sends f to the connections with its agent in front, while the agent drives its
 // source. It says whether any connection got it.
-func (d *Daemon) sendLive(f wire.LiveFrame) bool {
+func (d *Daemon) sendLive(f wire.LiveFrame) bool { //nolint:gocritic // hugeParam: the body changes its own copy
 	if !d.isDriving(f.AgentID, f.Source) {
 		return false
 	}

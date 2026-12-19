@@ -454,13 +454,13 @@ func (f *fakeBitbucket) issuesAsked(query string) []obj {
 	kind := kindQuery.FindStringSubmatch(query)
 	for _, i := range f.issues {
 		// (kind="x" OR component.name="x"), as list_issues and show_issues ask.
-		if kind != nil && i["kind"] != kind[1] && (i["component"] == nil || i["component"].(obj)["name"] != kind[1]) {
+		if len(kind) > 1 && i["kind"] != kind[1] && (i["component"] == nil || i["component"].(obj)["name"] != kind[1]) {
 			continue
 		}
-		if since != nil && mcpevents.Before(i["updated_on"].(string), since[1]) {
+		if len(since) > 1 && mcpevents.Before(i["updated_on"].(string), since[1]) {
 			continue
 		}
-		if assignee != nil && (i["assignee"] == nil || i["assignee"].(obj)["uuid"] != assignee[1] || closedStates[i["state"].(string)]) {
+		if len(assignee) > 1 && (i["assignee"] == nil || i["assignee"].(obj)["uuid"] != assignee[1] || closedStates[i["state"].(string)]) {
 			continue
 		}
 		out = append(out, i)
@@ -596,8 +596,12 @@ func (p *poller) poll() ([]string, map[string]any) {
 	}
 	p.cursor = result["cursor"]
 	*p.clock = p.clock.Add(time.Minute)
-	var ids []string
-	for _, e := range result["events"].([]any) {
+	events := result["events"].([]any)
+	if len(events) == 0 {
+		return nil, result
+	}
+	ids := make([]string, 0, len(events))
+	for _, e := range events {
 		ids = append(ids, e.(map[string]any)["eventId"].(string))
 	}
 	return ids, result

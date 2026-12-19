@@ -296,6 +296,8 @@ func MarketplaceProblem(r wire.MarketplaceAddRequest) string {
 		if r.Token != nil && *r.Token != "" {
 			return "A file marketplace takes no token."
 		}
+	case wire.MarketplaceFormatMCPRegistry, wire.MarketplaceFormatSkillsSh:
+		fallthrough // a URL, as an unknown format is
 	default:
 		p, err := url.Parse(u)
 		if err != nil || p.Scheme == "" || p.Host == "" {

@@ -131,7 +131,7 @@ func TestLabelledWorkflowSendsAtTheNextTurn(t *testing.T) {
 
 	// A second start while it is active changes nothing, and says so.
 	mustUnmarshal(t, c.call(t, 5, "workflows/run", map[string]any{"folder": url, "workflowID": "stop"}), &s)
-	if s.LastOutcome == nil || s.LastOutcome.Refused == nil || !strings.Contains(refusalWords(s.LastOutcome.Refused.Value), "still active") {
+	if s.LastOutcome == nil || s.LastOutcome.Refused == nil || !strings.Contains(refusalWords(&s.LastOutcome.Refused.Value), "still active") {
 		t.Fatalf("%+v", s.LastOutcome)
 	}
 }
@@ -228,13 +228,13 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 
 	// The broadcast is kept with the delivery held, so the turn and the delivery race.
 	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Labels: []string{"lane"}}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
-	b, _, why := d.startBroadcast(fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
+	b, _, why := d.startBroadcast(&fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
 	if why != "" {
 		t.Fatal(why)
 	}
 	turn := make(chan string, 1)
 	go func() { turn <- d.broadcastTurnText(lane.ID) }()
-	told, _, _ := d.deliverBroadcast(b)
+	told, _, _ := d.deliverBroadcast(&b)
 	byTurn := <-turn != ""
 	if byTurn == (len(told) == 1) {
 		t.Fatalf("told by the turn %v and by the delivery %v", byTurn, told)
@@ -247,9 +247,11 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 // lastRan is the newest workflow.ran on the log.
 func lastRan(t *testing.T, d *Daemon) wire.Event {
 	t.Helper()
-	for _, e := range logged(d) {
+	list := logged(d)
+	for i := range list {
+		e := &list[i]
 		if e.Name == "workflow.ran" {
-			return e
+			return *e
 		}
 	}
 	t.Fatal("no workflow.ran")

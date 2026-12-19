@@ -217,8 +217,8 @@ func (d *Daemon) writeYoursLocked(b []byte) error {
 
 // saveYoursLocked signs next with this machine's person key and keeps it. Called with
 // yoursMu held.
-func (d *Daemon) saveYoursLocked(next wire.YourPolicy) error {
-	raw, err := json.Marshal(next)
+func (d *Daemon) saveYoursLocked(next *wire.YourPolicy) error {
+	raw, err := json.Marshal(*next)
 	if err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (d *Daemon) saveYoursLocked(next wire.YourPolicy) error {
 	}
 	kept := keptYourPolicy{Policy: raw, Signature: wire.PolicySignature{
 		Version: next.Revision, KeyID: controllink.KeyID(public), Alg: controllink.PolicyAlg, Sig: sig,
-	}, policy: next}
+	}, policy: *next}
 	b, err := json.Marshal(kept)
 	if err != nil {
 		return err
@@ -249,7 +249,7 @@ func (d *Daemon) saveYoursLocked(next wire.YourPolicy) error {
 	d.yoursRulesCache.Store(&rules)
 	d.yoursWas = yourPolicySeen{Revision: next.Revision, Moved: true}
 	d.saveYoursSeenLocked()
-	d.pushYoursAsync(kept)
+	d.pushYoursAsync(&kept)
 	return nil
 }
 
@@ -259,7 +259,7 @@ func (d *Daemon) saveYoursLocked(next wire.YourPolicy) error {
 // policy of the user settings, and pushes it on to the person's other machines within 5
 // seconds (SC-005). Nothing here blocks a save: with no control plane, or one that cannot
 // be reached, the layer stays local to this machine, as it always has.
-func (d *Daemon) pushYoursAsync(kept keptYourPolicy) {
+func (d *Daemon) pushYoursAsync(kept *keptYourPolicy) {
 	ask := d.askControl.Load()
 	if ask == nil {
 		return
@@ -281,18 +281,18 @@ func (d *Daemon) pushYoursAsync(kept keptYourPolicy) {
 // signature (no trusted key, or the signature does not check) or older (not a higher
 // revision than the one already here). This machine's own writes (editYoursLocked,
 // setYourPolicy, firstStartMoveLocked) go through saveYoursLocked directly, never here.
-func (d *Daemon) applySignedYours(signed wire.SignedYourPolicy, source string) (int64, error) {
+func (d *Daemon) applySignedYours(signed *wire.SignedYourPolicy, source string) (int64, error) {
 	revision, rules, err := d.takeSignedYours(signed, source)
 	if rules != nil {
 		// Done after yoursMu is let go: setPreferences takes settingsMu (#3161).
-		d.mirrorYoursToDisplay(*rules)
+		d.mirrorYoursToDisplay(rules)
 	}
 	return revision, err
 }
 
 // takeSignedYours is applySignedYours's check and save: the new rules when it kept them,
 // else nil.
-func (d *Daemon) takeSignedYours(signed wire.SignedYourPolicy, source string) (int64, *wire.PolicyRules, error) {
+func (d *Daemon) takeSignedYours(signed *wire.SignedYourPolicy, source string) (int64, *wire.PolicyRules, error) {
 	raw, err := base64.StdEncoding.DecodeString(signed.Policy)
 	if err != nil {
 		return 0, nil, &Error{Code: wire.FailureSignature, Message: "The policy is not base64."}
@@ -352,7 +352,7 @@ func (d *Daemon) takeSignedYours(signed wire.SignedYourPolicy, source string) (i
 // or, with no pin yet, signed's own key field, pinned now from source (research R3 paths 2
 // and 3: the window's direct link, or trust on first use from the control plane). Called
 // with yoursMu held.
-func (d *Daemon) resolveTrustedPersonKeyLocked(signed wire.SignedYourPolicy, source string) ([]byte, error) {
+func (d *Daemon) resolveTrustedPersonKeyLocked(signed *wire.SignedYourPolicy, source string) ([]byte, error) {
 	root := d.Store.Loc.Root
 	pinned, err := controllink.LoadPinnedPersonKey(root)
 	if err != nil {
@@ -471,7 +471,7 @@ func (d *Daemon) editYoursLocked(edit func(*wire.PolicyRules) error) error {
 	}
 	next := wire.YourPolicy{Rules: rules, Revision: revision + 1, Changed: wire.DateOf(nowFunc()),
 		ChangedFrom: changedFromFor(nil), Person: d.personIDLocked(), Keeper: d.machineID()}
-	err := d.saveYoursLocked(next)
+	err := d.saveYoursLocked(&next)
 	d.yoursMu.Unlock()
 	if err == nil {
 		d.policyChanged()
@@ -479,7 +479,7 @@ func (d *Daemon) editYoursLocked(edit func(*wire.PolicyRules) error) error {
 	return err
 }
 
-func (d *Daemon) setYourPolicy(c *Client, r wire.SetYourPolicyRequest) (wire.YourPolicy, error) {
+func (d *Daemon) setYourPolicy(c *Client, r *wire.SetYourPolicyRequest) (wire.YourPolicy, error) {
 	if err := forbiddenCallerRefusal(c); err != nil {
 		return wire.YourPolicy{}, err
 	}
@@ -515,14 +515,14 @@ func (d *Daemon) setYourPolicy(c *Client, r wire.SetYourPolicyRequest) (wire.You
 		Rules: r.Rules, Revision: currentRevision + 1, Changed: wire.DateOf(nowFunc()),
 		ChangedFrom: changedFromFor(c), Person: d.personIDLocked(), Keeper: me,
 	}
-	err = d.saveYoursLocked(next)
+	err = d.saveYoursLocked(&next)
 	d.yoursMu.Unlock()
 	if err != nil {
 		return wire.YourPolicy{}, &Error{Code: wire.FailureCouldNotSave, Message: yourPolicyFile + ": " + err.Error()}
 	}
 	// policyChanged re-marks every agent and tells clients; done after the lock is let go.
 	d.policyChanged()
-	d.mirrorYoursToDisplay(next.Rules)
+	d.mirrorYoursToDisplay(&next.Rules)
 	return next, nil
 }
 
@@ -531,7 +531,7 @@ func (d *Daemon) registerPolicyYours() {
 		return d.yourPolicyState(), nil
 	})
 	On(d, wire.CallPolicySetYours, func(_ context.Context, c *Client, r wire.SetYourPolicyRequest) (wire.YourPolicy, error) {
-		return d.setYourPolicy(c, r)
+		return d.setYourPolicy(c, &r)
 	})
 	On(d, wire.CallPolicySettleUntrustedYours, func(_ context.Context, c *Client, r wire.SettleUntrustedYourPolicyRequest) (wire.YourPolicyState, error) {
 		return d.settleUntrustedYours(c, r)
@@ -540,7 +540,7 @@ func (d *Daemon) registerPolicyYours() {
 		if err := forbiddenCallerRefusal(c); err != nil {
 			return wire.PolicyApplyYoursResult{}, err
 		}
-		revision, err := d.applySignedYours(r, controllink.PinFromWindow)
+		revision, err := d.applySignedYours(&r, controllink.PinFromWindow)
 		if err != nil {
 			return wire.PolicyApplyYoursResult{}, err
 		}
@@ -573,7 +573,7 @@ func (d *Daemon) firstStartMoveLocked() {
 		d.firstStartMoveDisplayLocked(&rules), d.firstStartMoveEnvironmentLocked(&rules)}
 
 	next := wire.YourPolicy{Rules: rules, Revision: 1, Changed: wire.DateOf(nowFunc()), Person: d.personIDLocked(), Keeper: d.machineID()}
-	if err := d.saveYoursLocked(next); err != nil {
+	if err := d.saveYoursLocked(&next); err != nil {
 		log.Printf("policy: the first-start move: %v", err)
 		return
 	}

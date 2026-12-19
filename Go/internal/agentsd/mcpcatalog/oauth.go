@@ -411,7 +411,7 @@ func (o OAuth) Register(ctx context.Context, endpoint, redirect string) (Client,
 }
 
 // AuthorizationURL is the page the person signs in on.
-func AuthorizationURL(p Plan, c Client, redirect, state, verifier string) (string, bool) {
+func AuthorizationURL(p Plan, c Client, redirect, state, verifier string) (string, bool) { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	u, err := url.Parse(p.Server.AuthorizationEndpoint)
 	if err != nil {
 		return "", false
@@ -432,7 +432,7 @@ func AuthorizationURL(p Plan, c Client, redirect, state, verifier string) (strin
 }
 
 // Exchange is the code for tokens, with PKCE's verifier and the resource.
-func (o OAuth) Exchange(ctx context.Context, code, verifier, redirect string, c Client, p Plan) (Tokens, error) {
+func (o OAuth) Exchange(ctx context.Context, code, verifier, redirect string, c Client, p Plan) (Tokens, error) { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	client := o.withTransport(func(transport http.RoundTripper, req *http.Request) (*http.Response, error) {
@@ -564,7 +564,7 @@ func formRequest(ctx context.Context, endpoint string, c Client, form [][2]strin
 			add("client_secret", *c.Secret)
 		}
 	}
-	var parts []string
+	parts := make([]string, 0, len(order))
 	for _, k := range order {
 		parts = append(parts, url.QueryEscape(k)+"="+url.QueryEscape(fields.Get(k)))
 	}

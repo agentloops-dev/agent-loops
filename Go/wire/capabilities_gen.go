@@ -179,6 +179,7 @@ const CapLockJoin1 = "lock-join/1"
 const CapLockReset1 = "lock-reset/1"
 const CapLock1 = "lock/1"
 const CapMac1 = "mac/1"
+const CapMachineImages1 = "machine-images/1"
 const CapMachineAccounts1 = "machine.accounts/1"
 const CapMachineAccounts2 = "machine.accounts/2"
 const CapMachineAgentSecrets1 = "machine.agent-secrets/1"
@@ -242,6 +243,7 @@ const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
 const CapProvidersCarry5 = "providers.carry/5"
 const CapProvidersCarry6 = "providers.carry/6"
+const CapProvidersCarry7 = "providers.carry/7"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
@@ -647,7 +649,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
-	{"providers/carry", "providers.carry/5"},
+	{"providers/carry", "providers.carry/7"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/3"},
@@ -1051,6 +1053,9 @@ var ControlCapabilities = pairs([][2]string{
 	{"machineGroups/remove", "machineGroups/1"},
 	{"machineGroups/set", "machineGroups/1"},
 	{"machineGroups/stopInstall", "machineGroups/1"},
+	{"machineImages/list", "machine-images/1"},
+	{"machineImages/refresh", "machine-images/1"},
+	{"machineImages/retire", "machine-images/1"},
 	{"machines/agents", "machines/1"},
 	{"machines/agentsChanges", "machines/1"},
 	{"machines/announce", "machines/1"},
@@ -1348,6 +1353,7 @@ var DeclaredCapabilities = map[string][]string{
 	"control": {
 		"user/8",
 		"machines.setup-step-retry/1",
+		"machine-images/1",
 		"providers.projects/1",
 		"machine.setup-attempt/1",
 		"attention/1",
@@ -1383,6 +1389,7 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.continuation/1",
 		"auto.weights/1",
 		"host.user-parts/1",
+		"providers.carry/5",
 		"providers.carry/4",
 		"providers.carry/2",
 		"project.scope/1",

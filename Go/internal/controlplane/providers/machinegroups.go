@@ -27,7 +27,7 @@ func (p *Providers) groupConnection(person string, id wire.ProviderID) (groupPag
 	if !ok {
 		return nil, providerFailure("That provider was removed.")
 	}
-	if !p.MayUse(person, record) {
+	if !p.MayUse(person, &record) {
 		return nil, providerFailure("You can no longer use the provider %s.", record.Name)
 	}
 	connection, err := p.connection(string(id))
@@ -35,7 +35,7 @@ func (p *Providers) groupConnection(person string, id wire.ProviderID) (groupPag
 		return nil, err
 	}
 	if !slices.Contains(record.Capabilities, "groups") {
-		if err := p.checkGroups(record, connection); err != nil {
+		if err := p.checkGroups(&record, connection); err != nil {
 			return nil, err
 		}
 	}
@@ -47,7 +47,7 @@ func (p *Providers) groupConnection(person string, id wire.ProviderID) (groupPag
 }
 
 // checkGroups runs the provider's Check again and keeps the capabilities it says.
-func (p *Providers) checkGroups(record ProviderRecord, connection Provider) error {
+func (p *Providers) checkGroups(record *ProviderRecord, connection Provider) error {
 	checked, err := connection.Check()
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (p *Providers) checkGroups(record ProviderRecord, connection Provider) erro
 	if checked.Contract != 0 {
 		updated.Contract = checked.Contract
 	}
-	data, err := encodeWithin(updated, &held.record)
+	data, err := encodeWithin(&updated, &held.record)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func (p *Providers) InstallGroupMember(_ context.Context, owner string, id wire.
 	if !ok {
 		return providerFailure("That provider was removed.")
 	}
-	if !p.MayUse(owner, record) {
+	if !p.MayUse(owner, &record) {
 		return providerFailure("The group's owner can no longer use the provider %s.", record.Name)
 	}
 	machine := deref(record.Machine)

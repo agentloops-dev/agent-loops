@@ -111,7 +111,7 @@ func checkFrontEvents(t *testing.T, c *frontClient) {
 func checkFrontLists(t *testing.T, c *frontClient) {
 	t.Helper()
 	tools := c.call(4, "tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any)
-	var names []string
+	names := make([]string, 0, len(tools))
 	for _, tl := range tools {
 		names = append(names, tl.(map[string]any)["name"].(string))
 	}

@@ -344,7 +344,7 @@ func TestAnUploadsPartsComeInAnyOrder(t *testing.T) {
 	must(t, part(0, "abc"))
 	must(t, part(9, "jkl"))
 	missing(d.wholeUploads(file))
-	_, err = d.receive(wire.ReceiveRequest{Folder: t.TempDir(), Bundle: &id, Checkout: "main",
+	_, err = d.receive(&wire.ReceiveRequest{Folder: t.TempDir(), Bundle: &id, Checkout: "main",
 		Branches: []wire.SentBranch{{Name: "main", Commit: strings.Repeat("a", 40)}}})
 	missing(err)
 	missing(part(3, "def")) // a receive takes its uploads, whatever it says

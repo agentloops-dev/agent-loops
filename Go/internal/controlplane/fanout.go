@@ -67,7 +67,9 @@ func (m *Methods) fanHosts(user, capability string) (asked []string, notAsked in
 
 // fanHostsOf is fanHosts of the machines in, or of all of them when in is nil.
 func (m *Methods) fanHostsOf(user, capability string, in map[string]bool) (asked []string, notAsked int) {
-	for _, h := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		h := &hosts[i]
 		if in != nil && !in[h.ID] || m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(h), capability) {
 			continue
 		}
@@ -126,7 +128,7 @@ func (m *Methods) hostName(host string) string {
 }
 
 func (m *Methods) fanProjectMachines(hosts []string) []wire.ProjectMachine {
-	out := []wire.ProjectMachine{}
+	out := make([]wire.ProjectMachine, 0, len(hosts))
 	for _, host := range hosts {
 		out = append(out, wire.ProjectMachine{Machine: wire.MachineRef(host), MachineName: m.hostName(host)})
 	}
@@ -324,7 +326,7 @@ func (m *Methods) docsListAll(request wire.DocsListAllRequest, user string, from
 		sources[host] = list.Sources
 		mu.Unlock()
 		return fanPage[wire.Doc]{Items: list.Docs, Next: deref(list.Cursor)}, true
-	}, func(a, b wire.Doc) bool { return docUpdated(a) > docUpdated(b) })
+	}, func(a, b wire.Doc) bool { return docUpdated(&a) > docUpdated(&b) })
 	out := wire.DocsListAll{Docs: []wire.MachineDoc{}, Sources: []wire.MachineDocsSource{}, NotAsked: int64(notAsked)}
 	if err != nil {
 		return out, err
@@ -344,7 +346,7 @@ func (m *Methods) docsListAll(request wire.DocsListAllRequest, user string, from
 	return out, nil
 }
 
-func docUpdated(d wire.Doc) float64 {
+func docUpdated(d *wire.Doc) float64 {
 	if d.Updated == nil {
 		return 0
 	}

@@ -168,21 +168,21 @@ func RolesOf(root string) []string {
 }
 
 // Enroll uses a host code once: proves the code's key, says machines/announce, keeps the answer.
-func Enroll(ctx context.Context, root string, code *Code, private []byte, hello MachineHello) (*Membership, error) {
+func Enroll(ctx context.Context, root string, code *Code, private []byte, hello MachineHello) (*Membership, error) { //nolint:gocritic // hugeParam: exported, agentsd and controlplane pass a value; once per join
 	return EnrollAs(ctx, root, code, private, hello, nil)
 }
 
 // EnrollAs is Enroll with the machine's roles (#7314); none means agents.
-func EnrollAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string) (*Membership, error) {
-	return enrollAs(ctx, root, code, private, hello, roles, false)
+func EnrollAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string) (*Membership, error) { //nolint:gocritic // hugeParam: exported, agentsd and controlplane pass a value; once per join
+	return enrollAs(ctx, root, code, private, &hello, roles, false)
 }
 
 // EnrollPreparedAs requires the key registered by the provider-created guest.
-func EnrollPreparedAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string) (*Membership, error) {
-	return enrollAs(ctx, root, code, private, hello, roles, true)
+func EnrollPreparedAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string) (*Membership, error) { //nolint:gocritic // hugeParam: exported, agentsd and controlplane pass a value; once per join
+	return enrollAs(ctx, root, code, private, &hello, roles, true)
 }
 
-func enrollAs(ctx context.Context, root string, code *Code, private []byte, hello MachineHello, roles []string, prepared bool) (*Membership, error) {
+func enrollAs(ctx context.Context, root string, code *Code, private []byte, hello *MachineHello, roles []string, prepared bool) (*Membership, error) {
 	if !code.Host {
 		return nil, errors.New("that is not a host code")
 	}
@@ -250,7 +250,8 @@ func enrollAs(ctx context.Context, root string, code *Code, private []byte, hell
 			return nil, err
 		}
 	}
-	return m, m.Save(root)
+	err = m.Save(root)
+	return m, err
 }
 
 // LockInviteFile is the invite from the code this machine joined with (#3491), in the root,

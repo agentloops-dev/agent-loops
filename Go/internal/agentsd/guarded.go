@@ -265,7 +265,8 @@ func (d *Daemon) guardedChangedLocked(folder, path string, s *guardedState, dige
 		if s.Pending == nil {
 			s.Pending = &guardedPending{Since: now(), ChangedByIDs: []wire.UUID{}, ChangedBy: []string{}}
 		}
-		for _, a := range working {
+		for i := range working {
+			a := &working[i]
 			addGuardedChanger(s.Pending, a)
 		}
 		s.Pending.Digest = digest
@@ -357,16 +358,18 @@ func gitIndexLocked(folder string) bool {
 // agent whose turn just ended.
 func (d *Daemon) guardedWorkingAgents(folder string, ended *wire.UUID) []wire.Agent {
 	var working []wire.Agent
-	for _, a := range d.agentsOf(folder) {
+	list := d.agentsOf(folder)
+	for i := range list {
+		a := &list[i]
 		if a.State == wire.AgentStateRunning || a.State == wire.AgentStateWaitingOnUser || (ended != nil && a.ID == *ended) {
-			working = append(working, a)
+			working = append(working, *a)
 		}
 	}
 	return working
 }
 
 // addGuardedChanger adds an agent to the agents that made a waiting change, once.
-func addGuardedChanger(p *guardedPending, a wire.Agent) {
+func addGuardedChanger(p *guardedPending, a *wire.Agent) {
 	for _, id := range p.ChangedByIDs {
 		if id == a.ID {
 			return
@@ -465,7 +468,7 @@ func (d *Daemon) guardedChanges(folder string) []wire.GuardedChange {
 
 // byPath orders guarded changes by path. slices.SortFunc, not sort.Slice: needs sorts each
 // folder's on every change, and sort.Slice allocates even for none (#4510).
-func byPath(a, b wire.GuardedChange) int { return strings.Compare(a.Path, b.Path) }
+func byPath(a, b wire.GuardedChange) int { return strings.Compare(a.Path, b.Path) } //nolint:gocritic // hugeParam: the function is used as a value of this type
 
 // guardedFileChanges is the guarded files' changes waiting in a folder, by path.
 func (d *Daemon) guardedFileChanges(folder string) []wire.GuardedChange {
@@ -506,7 +509,7 @@ func guardedNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-func guardedHeadline(c wire.GuardedChange) string {
+func guardedHeadline(c *wire.GuardedChange) string {
 	what := "changed " + c.Path
 	if c.Digest == nil {
 		what = "removed " + c.Path
@@ -521,7 +524,7 @@ func guardedHeadline(c wire.GuardedChange) string {
 }
 
 // fileApproval is the approval a waiting change is (DaemonCore+Approvals).
-func fileApproval(c wire.GuardedChange) wire.Approval {
+func fileApproval(c *wire.GuardedChange) wire.Approval {
 	since := c.Since
 	a := wire.Approval{Kind: wire.ApprovalKindFile, Key: c.Path, Title: c.Path, Digest: c.Digest, Since: &since,
 		Actions: []wire.ApprovalAction{wire.ApprovalActionApprove, wire.ApprovalActionDeny}, AgentID: c.AskedIn}
@@ -689,18 +692,20 @@ func (d *Daemon) registerGuarded() {
 			return d.readDeploy(ctx, store.FolderPath(r.Folder), r.Key)
 		case wire.ApprovalKindMcpServer:
 			return d.readConnectorApproval(store.FolderPath(r.Folder), r.Key)
+		case wire.ApprovalKindPlugin:
+			// Nothing to do for these.
 		}
 		return wire.GuardedChangeReading{}, Invalid("There is no such approval here.")
 	})
 	On(d, wire.CallApprovalsAnswer, func(ctx context.Context, c *Client, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
-		return d.answerApproval(ctx, r)
+		return d.answerApproval(ctx, &r)
 	})
 }
 
 // answerApproval is approvals/answer for what this host asks: a file's change, a workflow
 // waiting for an OK, a session asking to be archived, a workflow that failed (#989), and a
 // deploy waiting for an environment's reviewers (#3587), and a folder's connector (#5717).
-func (d *Daemon) answerApproval(ctx context.Context, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
+func (d *Daemon) answerApproval(ctx context.Context, r *wire.ApprovalAnswer) (wire.FolderSummary, error) {
 	folder := store.FolderPath(r.Folder)
 	// A failed workflow takes Dismiss and nothing else; nothing else takes Dismiss.
 	if failed := r.Kind == wire.ApprovalKindWorkflowFailed; failed != (r.Action == wire.ApprovalActionDismiss) {
@@ -737,13 +742,15 @@ func (d *Daemon) answerApproval(ctx context.Context, r wire.ApprovalAnswer) (wir
 		return d.answerConnector(ctx, folder, r.Key, r.Digest, r.Action == wire.ApprovalActionApprove)
 	case wire.ApprovalKindArchive:
 		return d.answerArchiveApproval(folder, r)
+	case wire.ApprovalKindPlugin:
+		// Nothing to do for these.
 	}
 	return wire.FolderSummary{}, Invalid("There is no such approval here.")
 }
 
 // askForFileChanges sends the person's note to the agent that made a file's change, and
 // leaves the change waiting.
-func (d *Daemon) askForFileChanges(folder string, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
+func (d *Daemon) askForFileChanges(folder string, r *wire.ApprovalAnswer) (wire.FolderSummary, error) {
 	if r.Note == nil || strings.TrimSpace(*r.Note) == "" {
 		return wire.FolderSummary{}, Invalid("Say what to change.")
 	}
@@ -758,7 +765,7 @@ func (d *Daemon) askForFileChanges(folder string, r wire.ApprovalAnswer) (wire.F
 	}
 	text := "Before approving your change to " + r.Key + ", I'd like changes:\n\n" + strings.TrimSpace(*r.Note) +
 		"\n\nIt stays waiting for approval; your next version of it asks again."
-	if err := d.prompt(wire.PromptRequest{AgentID: *asked, Text: text, From: wire.PromptOriginPerson}); err != nil {
+	if err := d.prompt(&wire.PromptRequest{AgentID: *asked, Text: text, From: wire.PromptOriginPerson}); err != nil {
 		return wire.FolderSummary{}, err
 	}
 	s, _ := d.summaryFor(folder)
@@ -766,7 +773,7 @@ func (d *Daemon) askForFileChanges(folder string, r wire.ApprovalAnswer) (wire.F
 }
 
 // answerArchiveApproval archives a session that asks for it, or clears its request.
-func (d *Daemon) answerArchiveApproval(folder string, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
+func (d *Daemon) answerArchiveApproval(folder string, r *wire.ApprovalAnswer) (wire.FolderSummary, error) {
 	id := wire.UUID(strings.ToUpper(r.Key))
 	a := d.Store.Agent(id)
 	if a == nil || a.ArchiveRequest == nil {

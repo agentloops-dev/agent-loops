@@ -21,7 +21,7 @@ const (
 // viewer only. With no control-plane people (#2951), Team is the site's users and its apps;
 // Others is customers and an issue with no creator. With control-plane people, Team is the
 // people and bots on this control plane instead, by their Jira login (#3313).
-func issueSection(i Issue, viewer *Person, people teamMeta) string {
+func issueSection(i *Issue, viewer *Person, people teamMeta) string {
 	switch {
 	case viewer != nil && viewer.ID != "" && i.AssigneeID == viewer.ID:
 		return sectionNeedsYou

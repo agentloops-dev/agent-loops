@@ -137,6 +137,8 @@ func narrowToBoard(b wire.ProjectBoard, in []string, prs bool) *forgeBoard {
 			// Azure DevOps the board is on (#4055).
 			board.forge = "azureboards"
 		}
+	case wire.ConnectionProviderEmail, wire.ConnectionProviderForgejo, wire.ConnectionProviderBitbucket:
+		// Nothing to do for these.
 	}
 	return board
 }

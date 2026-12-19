@@ -16,21 +16,21 @@ func TestTrackedDocumentBranchHeadsSurviveReplayAndRestore(t *testing.T) {
 	source := &Source{Folder: "repo", Path: "docs/plan.md", Mode: Tracked}
 	p := Put{Topic: "project", ID: "plan", Kind: "document", Source: source, Branch: "main",
 		Author: "unknown", Revision: "0123456789012345678901234567890123456789", Capture: "settled", CaptureID: "host/one", Layers: doc("one")}
-	_, one, _ := mustPut(t, s, p)
+	_, one, _ := mustPut(t, s, &p)
 	p.Parents, p.CaptureID, p.Layers = []blobstore.Digest{one.Digest}, "host/two", doc("two")
-	_, two, _ := mustPut(t, s, p)
+	_, two, _ := mustPut(t, s, &p)
 	p.Branch, p.Parents, p.CaptureID, p.Layers = "draft", nil, "host/three", doc("other branch")
-	rec, three, diverged := mustPut(t, s, p)
+	rec, three, diverged := mustPut(t, s, &p)
 	if rec.DocumentHead("main").Head != two.Digest || rec.DocumentHead("draft").Head != three.Digest || diverged {
 		t.Fatalf("branch heads: %+v", rec.Branches)
 	}
 	p.Branch, p.Parents, p.CaptureID, p.Layers = "main", []blobstore.Digest{one.Digest}, "host/two", doc("two")
-	rec, replay, _ := mustPut(t, s, p)
+	rec, replay, _ := mustPut(t, s, &p)
 	if replay.Digest != two.Digest || rec.Versions != 3 {
 		t.Fatalf("a replay appended version %d", rec.Versions)
 	}
 	p.CaptureID, p.Layers = "host/four", doc("offline")
-	rec, four, diverged := mustPut(t, s, p)
+	rec, four, diverged := mustPut(t, s, &p)
 	if !diverged || len(rec.DocumentHead("main").Heads) != 2 {
 		t.Fatalf("offline edit replaced a head: %+v", rec.Branches)
 	}
@@ -50,7 +50,7 @@ func TestTrackedDocumentBranchHeadsSurviveReplayAndRestore(t *testing.T) {
 		t.Fatalf("resolution on another branch: %v", err)
 	}
 	p.ResolutionBranch = "main"
-	rec, resolved, diverged := mustPut(t, s, p)
+	rec, resolved, diverged := mustPut(t, s, &p)
 	if diverged || !slices.Equal(resolved.Parents, p.Parents) || resolved.Branch != "main" || resolved.Restored {
 		t.Fatalf("resolution: %+v %+v", rec, resolved)
 	}

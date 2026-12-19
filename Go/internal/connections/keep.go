@@ -43,16 +43,16 @@ func RefreshIfDue(ctx context.Context, s Store, f Refresher, provider string, no
 	if c.Refresh == "" {
 		// An access token with no renewal (a GitLab personal access token) has ended: its end
 		// is kept, so the row says the token ended, not that a renewal was refused (#1865).
-		again := signInAgain(c)
+		again := signInAgain(&c)
 		again.AccessExpiresAt = c.AccessExpiresAt
 		return Refused, s.Put(again)
 	}
 	if !c.RefreshExpiresAt.IsZero() && !now.Before(c.RefreshExpiresAt) {
-		return Refused, s.Put(signInAgain(c))
+		return Refused, s.Put(signInAgain(&c))
 	}
 	t, err := f.Refresh(ctx, c.Refresh)
 	if errors.Is(err, ErrRefused) {
-		return Refused, s.Put(signInAgain(c))
+		return Refused, s.Put(signInAgain(&c))
 	}
 	if err != nil {
 		return Unchanged, err
@@ -66,7 +66,7 @@ func RefreshIfDue(ctx context.Context, s Store, f Refresher, provider string, no
 }
 
 // signInAgain is c with its tokens gone: the row stays and says "Sign in again".
-func signInAgain(c Connection) Connection {
+func signInAgain(c *Connection) Connection {
 	return Connection{Provider: c.Provider, Login: c.Login, Workspace: c.Workspace, URL: c.URL, Resource: c.Resource, User: c.User,
 		ConnectedAt: c.ConnectedAt, SignInAgain: true}
 }

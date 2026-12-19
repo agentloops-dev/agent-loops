@@ -75,6 +75,7 @@ func (b Breakdown) Add(runtime, project string, charge *wire.ChargeWork, cost ma
 			runtime, project, epic, feature = ":unassigned", ":unassigned", ":unassigned", ":unassigned"
 		case wire.ChargeMethodOverhead:
 			epic, feature = ":overhead", ":overhead"
+		case wire.ChargeMethodDirect, wire.ChargeMethodIdle:
 		}
 	}
 	b.runtime.add(runtime, cost)

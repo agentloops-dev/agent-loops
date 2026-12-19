@@ -35,7 +35,7 @@ func TestCycleTimeFromStartToMerge(t *testing.T) {
 	other.StartedAt = at(5 * time.Hour)
 	merged := story
 	merged.Banked = wire.LineageCost{Cost: map[string]float64{"USD": 1}}
-	mergeNode(&merged, other)
+	mergeNode(&merged, &other)
 	if *merged.StartedAt != *story.StartedAt || merged.Level == nil || *merged.Level != "story" {
 		t.Fatalf("merged %+v", merged)
 	}
@@ -199,10 +199,10 @@ func TestValueScoresTheKeptForecasts(t *testing.T) {
 	have := node("issue", "github:issue:o/r#x")
 	later := node("issue", "github:issue:o/r#x")
 	later.Forecast = &wire.LineageForecastKept{At: at(-day), P50: at(0), P85: at(day)}
-	mergeNode(&have, later)
+	mergeNode(&have, &later)
 	earlier := node("issue", "github:issue:o/r#x")
 	earlier.Forecast = &wire.LineageForecastKept{At: at(-2 * day), P50: at(0), P85: at(day)}
-	mergeNode(&have, earlier)
+	mergeNode(&have, &earlier)
 	if have.Forecast == nil || have.Forecast.At != at(-2*day) {
 		t.Fatalf("merged forecast %+v", have.Forecast)
 	}

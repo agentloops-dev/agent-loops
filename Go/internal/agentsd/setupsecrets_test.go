@@ -107,8 +107,9 @@ func TestSetUpScriptReadsOnlyTheSecretsItDeclares(t *testing.T) {
 	if code, out, said := ask("OTHER_KEY"); code != 1 || out != "" || !strings.Contains(said, "does not declare OTHER_KEY") {
 		t.Fatalf("OTHER_KEY: %d %q %q", code, out, said)
 	}
-	var reads []string
-	for _, e := range secretEvents(d, "secret.read") {
+	events := secretEvents(d, "secret.read")
+	reads := make([]string, 0, len(events))
+	for _, e := range events {
 		reads = append(reads, e.Details["name"]+" "+e.Details["place"]+" "+e.Details["agent"])
 	}
 	if strings.Join(reads, ", ") != "PLAIN_KEY setup.sh "+scriptHash(text)+" " {
@@ -256,7 +257,7 @@ func TestSetUpScriptResumesWithItsSavedSecretsDeadline(t *testing.T) {
 	d, _ := setUpScriptMachine(t)
 	synced(d, wire.UserSecretAbout{Name: "GH_TOKEN"})
 	const script = "# secrets: GH_TOKEN\ntouch ran.txt\n"
-	must(t, d.keepUserSetup(userSetup{
+	must(t, d.keepUserSetup(&userSetup{
 		Text: script, Hash: scriptHash(script), Running: true,
 		SecretsDeadline: new(time.Now().Add(-time.Minute)),
 	}))

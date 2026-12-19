@@ -40,7 +40,8 @@ const (
 // is green, or no run is known.
 func mainRedSince(runs []citimings.Run, workflow string) (time.Time, bool) {
 	latest := map[string]citimings.Run{}
-	for _, r := range runs {
+	for i := range runs {
+		r := &runs[i]
 		if !r.Default || r.Tag || r.Workflow != workflow || r.Event == "pull_request" {
 			continue
 		}
@@ -50,11 +51,11 @@ func mainRedSince(runs []citimings.Run, workflow string) (time.Time, bool) {
 			continue
 		}
 		if o, ok := latest[r.Ref]; !ok || r.Attempt > o.Attempt {
-			latest[r.Ref] = r
+			latest[r.Ref] = *r
 		}
 	}
 	list := make([]citimings.Run, 0, len(latest))
-	for _, r := range latest {
+	for _, r := range latest { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		list = append(list, r)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Made < list[j].Made })
@@ -136,7 +137,7 @@ func (d *Daemon) autopilotPause(folder, ref string, kind wire.AutopilotRowKind, 
 	}
 	if lead != nil && d.Store.Agent(lead.Session) != nil {
 		text := "Autopilot has paused this epic: " + why + " Start no new lane until the person raises the estimate or resumes it."
-		_ = d.prompt(wire.PromptRequest{AgentID: lead.Session, Text: text, From: wire.PromptOriginApp})
+		_ = d.prompt(&wire.PromptRequest{AgentID: lead.Session, Text: text, From: wire.PromptOriginApp})
 	}
 }
 

@@ -1,6 +1,7 @@
 package policylayers
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -39,7 +40,7 @@ func DefaultToolLevel(writes bool) wire.ConnectorToolLevel {
 
 // OwnToolLevel is what one layer's rules set for a tool: its own level, or, for a tool that
 // writes, the layer's writes switch. ok is false when the layer sets neither.
-func OwnToolLevel(r wire.PolicyRules, server, tool string, writes bool) (wire.ConnectorToolLevel, bool) {
+func OwnToolLevel(r *wire.PolicyRules, server, tool string, writes bool) (wire.ConnectorToolLevel, bool) {
 	rule, ok := r.ConnectorTools[server]
 	if !ok {
 		return "", false
@@ -58,8 +59,9 @@ func OwnToolLevel(r wire.PolicyRules, server, tool string, writes bool) (wire.Co
 // default applies.
 func ToolLevel(layers []Layer, server, tool string, writes bool) (wire.ConnectorToolLevel, *wire.PolicyLayerRef) {
 	level, decides := wire.ConnectorToolLevel(""), (*wire.PolicyLayerRef)(nil)
-	for _, l := range layers {
-		v, ok := OwnToolLevel(l.Rules, server, tool, writes)
+	for i := range layers {
+		l := &layers[i]
+		v, ok := OwnToolLevel(&l.Rules, server, tool, writes)
 		if !ok {
 			continue
 		}
@@ -78,7 +80,8 @@ func ToolLevel(layers []Layer, server, tool string, writes bool) (wire.Connector
 // none does.
 func WritesLevel(layers []Layer, server string) (wire.ConnectorToolLevel, *wire.PolicyLayerRef) {
 	level, decides := wire.ConnectorToolLevel(""), (*wire.PolicyLayerRef)(nil)
-	for _, l := range layers {
+	for i := range layers {
+		l := &layers[i]
 		rule, ok := l.Rules.ConnectorTools[server]
 		if !ok || rule.Writes == nil {
 			continue
@@ -110,7 +113,8 @@ func resolveConnectorTools(layers []Layer) wire.EffectiveRule {
 	out := wire.EffectiveRule{Rule: wire.PolicyRuleNameConnectorTools, Layers: make([]wire.EffectiveLayerValue, 0, len(layers))}
 	var setRefs []wire.PolicyLayerRef
 	effective := map[string]wire.PolicyConnectorRule{}
-	for _, l := range layers {
+	for i := range layers {
+		l := &layers[i]
 		if len(l.Rules.ConnectorTools) == 0 {
 			out.Layers = append(out.Layers, wire.EffectiveLayerValue{Layer: l.Ref, Words: "Not set"})
 			continue
@@ -214,7 +218,7 @@ func validateConnectorTools(m map[string]wire.PolicyConnectorRule) error {
 	known := func(v wire.ConnectorToolLevel) bool { _, ok := connectorToolLevelOrder[v]; return ok }
 	for server, rule := range m {
 		if server == "" {
-			return fmt.Errorf("policylayers: connectorTools has an empty name")
+			return errors.New("policylayers: connectorTools has an empty name")
 		}
 		if rule.Writes != nil && !known(*rule.Writes) {
 			return fmt.Errorf("policylayers: unknown connectorTools.%s.writes %q", server, *rule.Writes)

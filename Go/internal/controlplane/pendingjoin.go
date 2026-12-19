@@ -237,7 +237,7 @@ func (s *Service) pendingCode(id string) controllink.Code {
 		URL: s.codes.URL, Pin: s.codes.Pin, Name: s.codes.Name}
 }
 
-func (s *Service) retryManualJoin(ctx context.Context, setup string, pending pendingJoin) (*wire.ControlCodeShown, int64, error) {
+func (s *Service) retryManualJoin(ctx context.Context, setup string, pending pendingJoin) (*wire.ControlCodeShown, int64, error) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	lifetime := min(controllink.CodeLifetime, time.Until(pending.Deadline))
 	if lifetime <= 0 {
 		return nil, 0, fail(invalidParams, "The time to retry this join has ended.")
