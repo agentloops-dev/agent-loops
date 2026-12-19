@@ -40,7 +40,7 @@ type FolderLog struct {
 var _ kinds.Log = (*FolderLog)(nil)
 
 // OpenFolderLog is the log at file. Nothing is read or made until it is used.
-func OpenFolderLog(spec kinds.Spec, file string, lock sync.Locker, stamp func([]byte) (string, time.Time, bool)) (*FolderLog, error) {
+func OpenFolderLog(spec kinds.Spec, file string, lock sync.Locker, stamp func([]byte) (string, time.Time, bool)) (*FolderLog, error) { //nolint:gocritic // hugeParam: internal/agentsd (#9334's lane) calls it with values
 	if err := spec.Validate("log"); err != nil {
 		return nil, err
 	}
