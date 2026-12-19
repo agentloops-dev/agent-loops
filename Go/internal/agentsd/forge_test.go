@@ -93,7 +93,7 @@ func (f *fakeForgeGitHub) Milestones(context.Context, string) ([]githubmcp.Miles
 	return f.milestones, nil
 }
 
-func (f *fakeForgeGitHub) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) {
+func (f *fakeForgeGitHub) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	if f.hold != nil {
 		f.mu.Lock()
 		f.searches = append(f.searches, "held")
@@ -366,7 +366,7 @@ type fakeForgeGitLab struct {
 	wrote []string
 }
 
-func (f *fakeForgeGitLab) Search(_ context.Context, projects []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) {
+func (f *fakeForgeGitLab) Search(_ context.Context, projects []string, sf gitlabmcp.SearchFilter, after string, first int) (gitlabmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, strings.Join(projects, ",")+" after="+after)
@@ -418,7 +418,7 @@ type fakeForgeLinear struct {
 	wrote []string
 }
 
-func (f *fakeForgeLinear) Search(_ context.Context, teams []string, _ linearmcp.SearchFilter, after string, _ int) (linearmcp.SearchPage, error) {
+func (f *fakeForgeLinear) Search(_ context.Context, teams []string, _ linearmcp.SearchFilter, after string, _ int) (linearmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches = append(f.searches, strings.Join(teams, ",")+" after="+after)

@@ -686,7 +686,7 @@ func (d *Daemon) endLinks(n wire.LineageNode, keep func(wire.LineageLink) bool) 
 }
 
 // noteLineage makes the links a session's change says: before is nil for a new record.
-func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) {
+func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.Purpose != nil {
 		return
 	}
@@ -855,7 +855,7 @@ func eventPRURL(e *wire.Event) string {
 // (lineagedeploy.go), the health signals of
 // health.* (lineagehealth.go), and the approval wait of pr.labelled, pr.reviewed and
 // pr.commented (lineageapproval.go).
-func (d *Daemon) lineageEvent(e wire.Event) {
+func (d *Daemon) lineageEvent(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	switch e.Name {
 	case "issue.closed":
 		d.noteIssueClosed(e)

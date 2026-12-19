@@ -45,7 +45,7 @@ type viewCountBook struct {
 func viewCountKey(folder, server, uri string) string { return folder + "|" + server + "|" + uri }
 
 // withCount is v with the count held for it, if any.
-func (d *Daemon) withCount(folder string, v wire.PinView) wire.PinView {
+func (d *Daemon) withCount(folder string, v wire.PinView) wire.PinView { //nolint:gocritic // hugeParam: the body changes its own copy
 	d.viewCountMu.Lock()
 	c, ok := d.viewCounts[viewCountKey(folder, v.View.Server, v.Path)]
 	d.viewCountMu.Unlock()

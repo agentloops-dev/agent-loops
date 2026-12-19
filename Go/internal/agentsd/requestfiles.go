@@ -67,7 +67,7 @@ func (r *requestFiles) path(id string) (string, error) {
 	return filepath.Join(r.dir, id+".json"), nil
 }
 
-func (r requestFiles) Get(id string) ([]byte, error) {
+func (r requestFiles) Get(id string) ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	path, err := r.path(id)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (r requestFiles) Get(id string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-func (r requestFiles) Put(id string, data []byte) error {
+func (r requestFiles) Put(id string, data []byte) error { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	path, err := r.path(id)
 	if err != nil {
 		return err
@@ -92,7 +92,7 @@ func (r requestFiles) Put(id string, data []byte) error {
 	return store.WriteAtomically(path, data, 0o600)
 }
 
-func (r requestFiles) Delete(id string) error {
+func (r requestFiles) Delete(id string) error { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	path, err := r.path(id)
 	if err != nil {
 		return err
@@ -103,7 +103,7 @@ func (r requestFiles) Delete(id string) error {
 	return nil
 }
 
-func (r requestFiles) List(cursor string, limit int) ([]string, string, error) {
+func (r requestFiles) List(cursor string, limit int) ([]string, string, error) { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	entries, err := os.ReadDir(r.dir) // sorted by name
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, "", nil
@@ -125,7 +125,7 @@ func (r requestFiles) List(cursor string, limit int) ([]string, string, error) {
 	return out, "", nil
 }
 
-func (r requestFiles) Expire(before time.Time, isRecord func(id string) bool) {
+func (r requestFiles) Expire(before time.Time, isRecord func(id string) bool) { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	entries, _ := os.ReadDir(r.dir)
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".json")

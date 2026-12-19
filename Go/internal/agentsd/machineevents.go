@@ -286,7 +286,7 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		if n.power != nil {
 			out = append(out, powerChanges(&n, keys, key, was != nil && !before)...)
 		} else if before {
-			out = append(out, windowChanges(w, n, at, with)...)
+			out = append(out, windowChanges(&w, &n, at, with)...)
 		}
 		if was != nil && !w.restored {
 			out = append(out, setupChanges(w.setup, &n)...)
@@ -306,7 +306,7 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 // keys, so a change during the delete is not raised after, and it raises nothing once
 // deleted has begun. raise is deleted for a terminated row that is not a failed make.
 // done is false for an ordinary look (#9033).
-func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
+func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	terminated := machineTerminated(n.state)
 	priorTerminated := was != nil && before && machineTerminated(w.state)
 	if !machinestate.IgnoreAfterDelete(terminated, priorTerminated) {
@@ -359,7 +359,7 @@ func powerChanges(n *machineSeen, keys map[string]int64, key string, isNew bool)
 
 // windowChanges is a start or a stop between two looks at a row from an older control plane,
 // which has no power changes: keyed by the window it was seen in.
-func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
+func windowChanges(w, n *machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
 	switch machinestate.WindowChange(machinePower(w.state), machinePower(n.state)) {
 	case 1:
 		return []lifecycleChange{{name: machineStarted, machine: n.name, change: machineWindowKey(at),

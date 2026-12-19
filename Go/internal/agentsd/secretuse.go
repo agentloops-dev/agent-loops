@@ -121,7 +121,7 @@ func (d *Daemon) askSecretUse(agent wire.UUID, name string, use wire.SecretUse, 
 }
 
 // holdOnUse opens ask's request, or finds the one open, and holds the call on it up to hold.
-func (d *Daemon) holdOnUse(agent wire.UUID, ask wire.RequestSecretUse, hold time.Duration) (string, error) {
+func (d *Daemon) holdOnUse(agent wire.UUID, ask wire.RequestSecretUse, hold time.Duration) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	id, err := d.openSecretUseRequest(agent, ask)
 	if err != nil {
 		return "", err
@@ -158,7 +158,7 @@ func (d *Daemon) holdOnUse(agent wire.UUID, ask wire.RequestSecretUse, hold time
 }
 
 // afterSecretUse is the held call once its request ended.
-func (d *Daemon) afterSecretUse(agent wire.UUID, ask wire.RequestSecretUse, id wire.UUID) (string, error) {
+func (d *Daemon) afterSecretUse(agent wire.UUID, ask wire.RequestSecretUse, id wire.UUID) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if d.secretUseAllowed(agent, ask.Name, ask.Use, ask.Place) {
 		return "", nil
 	}
@@ -233,7 +233,7 @@ func (d *Daemon) isSessionSecret(agent wire.UUID, name string) bool {
 // openSecretUseRequest is the open request for this use: the one the session opened
 // before, when it is still open, so a call made again does not ask twice. That one is shown
 // again (raiseAgain, #4298).
-func (d *Daemon) openSecretUseRequest(agent wire.UUID, ask wire.RequestSecretUse) (wire.UUID, error) {
+func (d *Daemon) openSecretUseRequest(agent wire.UUID, ask wire.RequestSecretUse) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	a := d.Store.Agent(agent)
 	if a == nil || a.State == wire.AgentStateArchived {
 		return "", errors.New("this session cannot ask a person now")
@@ -279,7 +279,7 @@ func (d *Daemon) openSecretUseRequest(agent wire.UUID, ask wire.RequestSecretUse
 
 // answerSecretUse is requests/answer for a secret's use: it keeps what the person allowed,
 // ends the request, and wakes the call held on it.
-func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a == nil {
 		return wire.RequestUpdate{}, Invalid("This request takes a secretUse answer: once, session, always or deny.")
 	}

@@ -18,7 +18,7 @@ import (
 // before use; a replace waits on the person's Replace already (#4001), which counts.
 
 // accountAsks is whether an account has Ask before use: absent is on.
-func accountAsks(a wire.OutsideAccount) bool { return a.AskBeforeUse == nil || *a.AskBeforeUse }
+func accountAsks(a wire.OutsideAccount) bool { return a.AskBeforeUse == nil || *a.AskBeforeUse } //nolint:gocritic // hugeParam: callers pass values that have no address
 
 // accountName is how a person's client names the account on its request: service and address.
 func accountName(a *wire.OutsideAccount) string {
@@ -45,7 +45,7 @@ func (e errAccountUseDenied) Error() string {
 
 // approveAccountUse is whether agent may make call on the account now: "" when it may; the
 // words to give the agent when the request is still open; or an errAccountUseDenied.
-func (d *Daemon) approveAccountUse(agent wire.UUID, a wire.OutsideAccount, call string) (string, error) {
+func (d *Daemon) approveAccountUse(agent wire.UUID, a wire.OutsideAccount, call string) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if !accountAsks(a) {
 		return "", nil
 	}
@@ -57,7 +57,7 @@ func (d *Daemon) approveAccountUse(agent wire.UUID, a wire.OutsideAccount, call 
 }
 
 // answerAccountUse is requests/answer for an account's read: once, session, always or deny.
-func (d *Daemon) answerAccountUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerAccountUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if rec.AskedBy == nil {
 		return wire.RequestUpdate{}, Invalid("This request has no session.")
 	}

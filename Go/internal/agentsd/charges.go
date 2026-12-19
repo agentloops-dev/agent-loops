@@ -82,7 +82,7 @@ func (d *Daemon) chargeShares(base *wire.ChargeWork, work []wire.LineageNode, sh
 	return lines
 }
 
-func withChargeFeature(line wire.ChargeWork, a *wire.Agent) wire.ChargeWork {
+func withChargeFeature(line wire.ChargeWork, a *wire.Agent) wire.ChargeWork { //nolint:gocritic // hugeParam: the body changes its own copy
 	if line.Method == wire.ChargeMethodUnassigned {
 		if feature := chargeFeature(a); feature != nil {
 			line.Method, line.Node, line.Feature = wire.ChargeMethodDirect, nil, feature

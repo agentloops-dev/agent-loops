@@ -243,7 +243,7 @@ func (d *Daemon) startUnder(a *wire.Agent, parentID wire.UUID, t wire.Date) erro
 
 // startedUnder tells a new session's lead that it works under it. The session itself learns
 // it from its brief.
-func (d *Daemon) startedUnder(a wire.Agent, t wire.Date) {
+func (d *Daemon) startedUnder(a wire.Agent, t wire.Date) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	lead, ok := leadOf(&a)
 	if !ok {
 		return

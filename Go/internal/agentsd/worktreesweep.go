@@ -28,7 +28,7 @@ const (
 // sweepWorktreeSoon removes a's worktree off the caller, one sweep at a time.
 // It also sweeps the worktrees that runtimes made for themselves in its repository
 // (#9185, sweepRuntimeWorktreesSoon).
-func (d *Daemon) sweepWorktreeSoon(a wire.Agent, why worktreeSweep) {
+func (d *Daemon) sweepWorktreeSoon(a wire.Agent, why worktreeSweep) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.sweepRuntimeWorktreesSoon(a)
 	if a.Worktree == nil || !a.Worktree.MadeByApp || a.Worktree.Branch == nil {
 		return

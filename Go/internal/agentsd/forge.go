@@ -322,7 +322,7 @@ func (d *Daemon) forgeList(ctx context.Context, prs bool, r *wire.ForgeListReque
 
 // forgeListAsked is forgeList of the pull requests with a review requested from reviewer
 // (#5803), on GitHub; of every item for "".
-func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListRequest, reviewer string) (wire.ForgeList, error) {
+func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListRequest, reviewer string) (wire.ForgeList, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	method := map[bool]string{false: "forge/issues", true: "forge/pulls"}[prs]
 	limit, state, cursor, err := forgeListChecked(method, &r)
 	if err != nil {
@@ -367,7 +367,7 @@ func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListR
 }
 
 // forgeListRead reads a page of a list from each forge, merges them, and keeps the answer under key.
-func (d *Daemon) forgeListRead(ctx context.Context, moved []forgeListScoped, cursor forgeCursor, filter forgeFilter, limit int,
+func (d *Daemon) forgeListRead(ctx context.Context, moved []forgeListScoped, cursor forgeCursor, filter forgeFilter, limit int, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	key string) wire.ForgeList {
 	// When the forges were read, for a client's "Last update" (#6642): a kept answer keeps it.
 	out := wire.ForgeList{Items: []wire.ForgeItem{}, ReadAt: new(wire.DateOf(nowFunc()))}
@@ -511,7 +511,7 @@ func forgeListPages(ctx context.Context, moved []forgeListScoped, cursor forgeCu
 		p := forgePage{err: m.err}
 		if p.err == nil {
 			p, p.err = m.forge.List(ctx, m.scope, *filter, cursor.At[name], limit)
-			p, _ = sinceBounded(p, *filter)
+			p, _ = sinceBounded(&p, *filter)
 		}
 		p.forge = name
 		pages = append(pages, p)
@@ -1148,7 +1148,7 @@ func (d *Daemon) forgeCached(key string) (forgeAnswer, bool) {
 
 // forgeRemember keeps an answer for forgeCacheFor; an answer with an error is not kept, so
 // the next ask tries again.
-func (d *Daemon) forgeRemember(key string, a forgeAnswer) {
+func (d *Daemon) forgeRemember(key string, a forgeAnswer) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if a.list != nil && len(a.list.Errors) > 0 || a.releases != nil && len(a.releases.Errors) > 0 {
 		return
 	}

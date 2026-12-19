@@ -968,7 +968,7 @@ func connectorSetupForgeSlots(sources map[wire.ConnectorSlotKind]slotSource, ski
 // Tasks slot reads Azure Boards (#3816). Once only, and only where the folder names no tracker
 // (Azure Boards projects, Jira projects or Linear teams): a person who takes it out, or names
 // another, is not overruled.
-func (d *Daemon) nameBoardsProject(folder string, tasks slotSource, rec *setupRecord, slots []wire.ConnectorSlot) {
+func (d *Daemon) nameBoardsProject(folder string, tasks slotSource, rec *setupRecord, slots []wire.ConnectorSlot) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if tasks.f.provider != wire.ConnectionProviderAzuredevops || tasks.fromProject || rec.BoardsNamed {
 		return
 	}

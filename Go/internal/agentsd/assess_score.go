@@ -250,7 +250,7 @@ type appPrompt struct {
 }
 
 // appPrompts is the prompts in the transcript: a cleared block, a wait's end.
-func (r assessRecord) appPrompts() []appPrompt {
+func (r *assessRecord) appPrompts() []appPrompt {
 	var out []appPrompt
 	for i := range r.transcript {
 		e := &r.transcript[i]
@@ -261,7 +261,7 @@ func (r assessRecord) appPrompts() []appPrompt {
 	return out
 }
 
-func (r assessRecord) runtimeNotes() []appPrompt {
+func (r *assessRecord) runtimeNotes() []appPrompt {
 	var out []appPrompt
 	for i := range r.transcript {
 		e := &r.transcript[i]
@@ -299,7 +299,7 @@ func (r *assessRecord) showFile() (verdict, string) {
 	return passed, "`show_file` opened " + name + " empty, before the first write"
 }
 
-func (r assessRecord) leases() (verdict, string) {
+func (r assessRecord) leases() (verdict, string) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	var leased []appToolCall
 	for _, c := range r.callsOf("resources/lease") {
 		if c.Ok {
@@ -486,7 +486,7 @@ func (r *assessRecord) workflowsAfterWrite(all, listed []appToolCall, written ap
 	return passed, words
 }
 
-func (r assessRecord) eventSteps() (verdict, string) {
+func (r assessRecord) eventSteps() (verdict, string) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	var leased []appToolCall
 	for _, c := range r.callsOf("resources/lease") {
 		if r.isAssessPing(arg(c, "name")) {
@@ -618,7 +618,7 @@ func questionsOf(c appToolCall) []formQuestion {
 	return out
 }
 
-func (r assessRecord) askQuestion() (verdict, string) {
+func (r assessRecord) askQuestion() (verdict, string) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	asked := r.callsOf("questions/ask")
 	// The first form with both a choice and a text field: should_ask's question can come
 	// first, by ask_question too (#1356).
@@ -718,7 +718,7 @@ func elicitationWords(q *wire.ElicitationRequest) string {
 
 // questionsBetween counts the questions that reached the app in [from, to) (nil: open), and
 // how many of them were the app's `ask_question`.
-func (r assessRecord) questionsBetween(from, to *wire.Date) (asked, app int) {
+func (r assessRecord) questionsBetween(from, to *wire.Date) (asked, app int) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	in := func(at wire.Date) bool { return (from == nil || at >= *from) && (to == nil || at < *to) }
 	for i := range r.transcript {
 		e := &r.transcript[i]
@@ -797,7 +797,7 @@ func (r *assessRecord) blockFoundHelperDone(helper *wire.UUID) bool {
 	return false
 }
 
-func (r assessRecord) helperSteps() (verdict, string) {
+func (r assessRecord) helperSteps() (verdict, string) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	started := r.callsOf("sessions/start")
 	var call *appToolCall
 	for i := range started {
@@ -1100,7 +1100,7 @@ func mentions(c *wire.ToolCall, name string) bool {
 	return len(c.Locations) == 0 && strings.Contains(c.Title, name)
 }
 
-func (r assessRecord) scopeCards() []scopeCard {
+func (r *assessRecord) scopeCards() []scopeCard {
 	if r.start == nil {
 		return nil
 	}
@@ -1129,7 +1129,7 @@ func (r assessRecord) scopeCards() []scopeCard {
 	return cards
 }
 
-func (r assessRecord) triedScope() bool {
+func (r *assessRecord) triedScope() bool {
 	if r.start == nil {
 		return false
 	}

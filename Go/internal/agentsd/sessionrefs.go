@@ -31,7 +31,7 @@ func validRefPart(value string) bool {
 	})
 }
 
-func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) {
+func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	key.Provider = strings.ToLower(key.Provider)
 	key.Instance = strings.ToLower(key.Instance)
 	if key.ScopeKind != "repository" && key.ScopeKind != "group" && key.ScopeKind != "project" && key.ScopeKind != "team" {
@@ -51,7 +51,7 @@ func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) {
 	return key, nil
 }
 
-func normalizedRef(input wire.SessionRefInput) (wire.SessionRefInput, error) {
+func normalizedRef(input wire.SessionRefInput) (wire.SessionRefInput, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	var err error
 	input.Key, err = normalizedRefKey(input.Key)
 	if err != nil {
@@ -83,7 +83,7 @@ func refChanges(r *wire.SetRefsRequest) (map[wire.SessionRefKey]wire.SessionRefI
 		if err != nil {
 			return nil, nil, err
 		}
-		if previous, ok := add[ref.Key]; ok && !sameRefInput(previous, ref) {
+		if previous, ok := add[ref.Key]; ok && !sameRefInput(&previous, &ref) {
 			return nil, nil, Invalid("An added work ref has conflicting coordinates.")
 		}
 		add[ref.Key] = ref
@@ -101,7 +101,7 @@ func refChanges(r *wire.SetRefsRequest) (map[wire.SessionRefKey]wire.SessionRefI
 	return add, remove, nil
 }
 
-func sameRefInput(a, b wire.SessionRefInput) bool {
+func sameRefInput(a, b *wire.SessionRefInput) bool {
 	return a.Key == b.Key && refCoordinate(a.ScopePath) == refCoordinate(b.ScopePath) &&
 		refCoordinate(a.ItemKey) == refCoordinate(b.ItemKey)
 }
@@ -256,7 +256,7 @@ func (d *Daemon) refEvidence(a *wire.Agent) []wire.LineageLink {
 	return st.ActiveFrom(n, lineage.RelWorksOn)
 }
 
-func (d *Daemon) migratedSessionRefs(a wire.Agent) wire.Agent {
+func (d *Daemon) migratedSessionRefs(a wire.Agent) wire.Agent { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.RefsRevision != nil || a.Purpose != nil ||
 		!slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return refLabel(l.Value) }) {
 		return a
@@ -301,7 +301,7 @@ func bumpRefsRevision(a *wire.Agent) {
 	a.RefsRevision = &revision
 }
 
-func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLabelOwner,
+func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLabelOwner, //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool) (bool, error) {
 	refs := slices.Clone(a.WorksOn)
 	var added, removed []string
@@ -356,7 +356,7 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 	return true, nil
 }
 
-func (d *Daemon) setRefs(r wire.SetRefsRequest, actor wire.SessionLabelOwner) (wire.Agent, error) {
+func (d *Daemon) setRefs(r wire.SetRefsRequest, actor wire.SessionLabelOwner) (wire.Agent, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	add, remove, err := refChanges(&r)
 	if err != nil {
 		return wire.Agent{}, err

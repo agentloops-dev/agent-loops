@@ -81,7 +81,7 @@ type docsConnector struct {
 	mapped bool
 }
 
-func (c docsConnector) source() wire.DocsSource {
+func (c docsConnector) source() wire.DocsSource { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s := wire.DocsSource{ID: "mcp:" + c.name, Kind: wire.DocsSourceKindConnector, Name: c.name, Folder: &c.folder, State: wire.DocsSourceStateRead}
 	if !c.mapped {
 		s.State = wire.DocsSourceStateNotMapped
@@ -264,7 +264,7 @@ func (d *Daemon) askConnectors(ctx context.Context, cs []docsConnector, words st
 	return out
 }
 
-func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string) ([]foundDoc, error) {
+func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string) ([]foundDoc, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s, cwd, err := d.docsServerFor(c.name, c.folder, d.secrets())
 	if err != nil {
 		return nil, err
@@ -292,7 +292,7 @@ func (d *Daemon) askConnector(ctx context.Context, c docsConnector, words string
 }
 
 // connectorDoc is the Doc of what a connector found; false when it has no id to read it by.
-func connectorDoc(c docsConnector, f foundDoc) (wire.Doc, bool) {
+func connectorDoc(c docsConnector, f foundDoc) (wire.Doc, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if f.id == "" {
 		return wire.Doc{}, false
 	}
@@ -320,7 +320,7 @@ func connectorDoc(c docsConnector, f foundDoc) (wire.Doc, bool) {
 }
 
 // newerFirst orders docs the last updated first, then by title.
-func newerFirst(a, b wire.Doc) int {
+func newerFirst(a, b wire.Doc) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	switch {
 	case a.Updated != nil && b.Updated == nil:
 		return -1

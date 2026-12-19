@@ -315,7 +315,7 @@ func NewSetUp(ctx context.Context, root string, s Setup) (*Daemon, error) {
 }
 
 // newWith is New with its options given, not read from the process.
-func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, error) {
+func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	st, err := store.Open(root)
 	if err != nil {
 		return nil, err

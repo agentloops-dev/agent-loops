@@ -26,7 +26,7 @@ type schedEpic struct {
 
 func epicNode(n int) wire.LineageNode { return forgeRepo{"github", "o/r"}.issue(n) }
 
-func (s schedEpic) epic() timelineEpic {
+func (s schedEpic) epic() timelineEpic { //nolint:gocritic // hugeParam: callers pass values that have no address
 	item := wire.ForgeItem{Node: epicNode(s.n), State: "open", Labels: []wire.ForgeLabel{{Name: "epic"}}}
 	if s.priority != "" {
 		item.Priority = new(s.priority)

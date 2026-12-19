@@ -104,7 +104,7 @@ func (g githubForge) scopeOf(folders []string) githubScope {
 
 // List is one search for every repo, so a list costs one GitHub call however many folders there
 // are. A board's list is of its GitHub project.
-func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(githubScope)
 	gh, err := g.d.forgeGitHub()
 	if err != nil {

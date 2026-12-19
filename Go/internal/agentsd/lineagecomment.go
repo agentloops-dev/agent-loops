@@ -530,7 +530,7 @@ func markedComment(comments []forgeComment) string {
 	return ""
 }
 
-func githubCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) {
+func githubCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	gh := forgeCLI("gh")
 	if gh == "" {
 		return "", errors.New("gh is not installed")
@@ -573,7 +573,7 @@ func githubCostComment(ctx context.Context, r prCommentRecord, body string) (str
 	return commentID(out)
 }
 
-func gitlabCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) {
+func gitlabCostComment(ctx context.Context, r prCommentRecord, body string) (string, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	glab := forgeCLI("glab")
 	if glab == "" {
 		return "", errors.New("glab is not installed")

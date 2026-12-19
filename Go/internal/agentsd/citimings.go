@@ -803,7 +803,7 @@ func (d *Daemon) registerBuilds() {
 	})
 }
 
-func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory, error) {
+func (d *Daemon) buildsHistory(r wire.BuildsHistoryRequest) (wire.BuildsHistory, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	a, err := citimings.ReadHistoryAsk(&r)
 	if err != nil {
 		return wire.BuildsHistory{}, Invalid("builds/history: %v", err)

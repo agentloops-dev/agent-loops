@@ -57,7 +57,7 @@ func (c *laneFilterCache) resolveIssueLane(issue *issueLaneInput, explicit strin
 	return ref, ""
 }
 
-func (c *laneFilterCache) matchIssueLane(issue *issueLaneInput, lane lineage.Snapshot) (match, uncertain bool) {
+func (c *laneFilterCache) matchIssueLane(issue *issueLaneInput, lane lineage.Snapshot) (match, uncertain bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	filter, err := c.filter(&lane)
 	if err != nil || !strings.EqualFold(filter.topic, issue.repo.path) {
 		return false, false

@@ -443,7 +443,7 @@ type arrival struct {
 }
 
 // moveIn is agents/moveIn: the session in the uploaded export goes on here, in r.Folder.
-func (d *Daemon) moveIn(r wire.SessionMoveIn) error {
+func (d *Daemon) moveIn(r wire.SessionMoveIn) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	d.moveArrivalMu.Lock()
 	defer d.moveArrivalMu.Unlock()
 	path, err := d.incomingFile(r.Upload)

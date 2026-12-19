@@ -222,7 +222,7 @@ func (d *Daemon) heldOrgRoute(id string) (wire.DeliveredRoute, bool) {
 }
 
 // orgSecret opens one of a route's secrets, in memory, for one request.
-func (d *Daemon) orgSecret(r wire.DeliveredRoute, field string) ([]byte, bool) {
+func (d *Daemon) orgSecret(r wire.DeliveredRoute, field string) ([]byte, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	sealed, ok := r.Sealed[field]
 	if !ok {
 		return nil, false
@@ -303,7 +303,7 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 // settleDeliveredRouteLocked puts in next what this machine holds for one route of a
 // delivery, and in waiting a route with no copy for this machine yet. It is true when the
 // route does not open here, so the delivery must be asked for again. d.orgRouteMu is held.
-func (d *Daemon) settleDeliveredRouteLocked(id *machineIdentity, held map[string]heldRoute, r wire.DeliveredRoute,
+func (d *Daemon) settleDeliveredRouteLocked(id *machineIdentity, held map[string]heldRoute, r wire.DeliveredRoute, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	at wire.Date, next map[string]heldRoute, waiting map[string]wire.DeliveredRoute) bool {
 	if err := routeWellFormed(&r); err != nil {
 		log.Printf("machine/orgRoutes: %v", err)

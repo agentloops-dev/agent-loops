@@ -281,7 +281,7 @@ func TestUserSecretChanges(t *testing.T) {
 
 	before := userSettingsSyncState{Secrets: []string{"A", "B", "C"}, Versions: map[string]int64{"A": 1, "B": 2, "C": 1}}
 	after := userSettingsSyncState{Secrets: []string{"A", "B", "D"}, Versions: map[string]int64{"A": 1, "B": 3, "D": 1}}
-	changes := userSecretChanges(before, after)
+	changes := userSecretChanges(&before, &after)
 	got := make([]string, 0, len(changes))
 	for _, c := range changes {
 		got = append(got, c.name+" "+string(c.what))

@@ -136,7 +136,7 @@ func reportProject(a *wire.Agent) string {
 }
 
 // rowForProject is add with the project it is for, when it has one.
-func rowForProject(add wire.UsageRollupRow, project string) wire.UsageRollupRow {
+func rowForProject(add wire.UsageRollupRow, project string) wire.UsageRollupRow { //nolint:gocritic // hugeParam: the body changes its own copy
 	if project != "" {
 		add.Project = &project
 	}
@@ -239,14 +239,14 @@ func pruneReport(r *reportFile, now time.Time) {
 }
 
 // addReport adds to an agent's folder and runtime in the UTC hour at holds.
-func (d *Daemon) addReport(a *wire.Agent, runtime string, at time.Time, add wire.UsageRollupRow) {
+func (d *Daemon) addReport(a *wire.Agent, runtime string, at time.Time, add wire.UsageRollupRow) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	d.reportMu.Lock()
 	defer d.reportMu.Unlock()
 	d.addReportLocked(reportFolder(a), runtime, reportWorkflow(a), reportRoute(a), utcHour(at), rowForProject(add, reportProject(a)))
 	d.reportChangedLocked()
 }
 
-func (d *Daemon) addReportLocked(folder, runtime, workflow, route, hour string, add wire.UsageRollupRow) {
+func (d *Daemon) addReportLocked(folder, runtime, workflow, route, hour string, add wire.UsageRollupRow) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	r := d.reportLocked()
 	if r.Hours[hour] == nil {
 		r.Hours[hour] = map[string]wire.UsageRollupRow{}

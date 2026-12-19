@@ -359,7 +359,7 @@ var mcpVerifiedStore = struct {
 	m map[wire.UUID]mcpVerified
 }{m: map[wire.UUID]mcpVerified{}}
 
-func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MCPVerifyAnswer {
+func (d *Daemon) mcpVerify(ctx context.Context, r wire.MCPVerifyRequest) wire.MCPVerifyAnswer { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	refuse := func(err error) wire.MCPVerifyAnswer {
 		log.Printf("mcp: verify %s refused", r.Server.Name)
 		why := mcpWhy(err)

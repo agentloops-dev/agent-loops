@@ -200,7 +200,7 @@ func jsonSize(v any) int {
 
 // boundCostNode is a node at its largest. Each part has its own bound, so a part that is read
 // again is cut to the same. What is banked is never cut.
-func boundCostNode(c wire.LineageCostNode) wire.LineageCostNode {
+func boundCostNode(c wire.LineageCostNode) wire.LineageCostNode { //nolint:gocritic // hugeParam: the body changes its own copy
 	c.Fixes = firstWithin(c.Fixes, costListBytes)
 	c.PartOf = firstWithin(c.PartOf, costListBytes)
 	c.Sessions = firstWithin(c.Sessions, costListBytes)

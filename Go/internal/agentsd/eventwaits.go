@@ -177,7 +177,7 @@ func inputSchemaFor(name string) jsonSchema {
 }
 
 // schemaProblem is JSONSchemaSubset.check for an object of text values.
-func schemaProblem(values map[string]string, s jsonSchema, name string) string {
+func schemaProblem(values map[string]string, s jsonSchema, name string) string { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	keys := make([]string, 0, len(values))
 	for k := range values {
 		keys = append(keys, k)
@@ -248,7 +248,7 @@ type waitPattern struct {
 	bus busFilter
 }
 
-func (p waitPattern) wire() wire.EventPattern {
+func (p waitPattern) wire() wire.EventPattern { //nolint:gocritic // hugeParam: callers pass values that have no address
 	w := wire.EventPattern{Name: p.name, Filters: map[string]string{}}
 	p.bus.setOn(&w)
 	for k, vs := range p.filters {
@@ -299,7 +299,7 @@ func (p *waitPattern) label() string {
 	return strings.Join(parts, " ")
 }
 
-func (p waitPattern) matches(e wire.Event) bool {
+func (p *waitPattern) matches(e wire.Event) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	// A time, not an event (#4843): no event wakes it, whatever its name.
 	if p.name == timeReached {
 		return false
@@ -1582,7 +1582,7 @@ func (d *Daemon) matchWaits(e *wire.Event) {
 			}
 			d.wakeWait(&a, w, *e, "")
 		} else if m := w.Ending.Matched; m != nil && w.ResumePromptID != nil && e.Position != m.Position {
-			d.countExtraWakeMatch(&a, w, m, *e)
+			d.countExtraWakeMatch(&a, w, m, e)
 		}
 	}
 }
@@ -1590,7 +1590,7 @@ func (d *Daemon) matchWaits(e *wire.Event) {
 // wakesOn is whether e answers the agent's wait w. An agent's own events do not wake it,
 // but for its own grant, which is the one thing its place in a line waits for (#2361), and
 // the end of its own background commands, which wakes only it (#4577).
-func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool {
+func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	own := e.Details["agent"] == string(a.ID)
 	return d.inScope(&e, a) && waitMatches(w, &e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
 		(own || e.Name != backgroundEndedEvent)
@@ -1598,7 +1598,7 @@ func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool {
 
 // countExtraWakeMatch counts e in the wake prompt of a wait that was woken by the match m
 // and is not running yet: the prompt it will read says so.
-func (d *Daemon) countExtraWakeMatch(a *wire.Agent, w *wire.EventWait, m *wire.EventWaitEndingMatched, e wire.Event) {
+func (d *Daemon) countExtraWakeMatch(a *wire.Agent, w *wire.EventWait, m *wire.EventWaitEndingMatched, e *wire.Event) {
 	first := d.event(m.Position)
 	if first == nil {
 		return
@@ -1627,7 +1627,7 @@ func (d *Daemon) countExtraWakeMatch(a *wire.Agent, w *wire.EventWait, m *wire.E
 
 // wakeWait ends the wait on e: the call answered when it is still open, else the wake
 // queued. burst says what a debounce held, or "".
-func (d *Daemon) wakeWait(a *wire.Agent, w *wire.EventWait, e wire.Event, burst string) {
+func (d *Daemon) wakeWait(a *wire.Agent, w *wire.EventWait, e wire.Event, burst string) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	title := "Untitled"
 	if a.Title != nil {
 		title = *a.Title
@@ -1905,7 +1905,7 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 			a.EventWait.Ending.Matched == nil || a.EventWait.ResumePromptID == nil {
 			return
 		}
-		d.countExtraWakeMatch(a, a.EventWait, a.EventWait.Ending.Matched, *e)
+		d.countExtraWakeMatch(a, a.EventWait, a.EventWait.Ending.Matched, e)
 	}
 }
 

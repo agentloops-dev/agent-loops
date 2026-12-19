@@ -430,7 +430,7 @@ func (d *Daemon) answerForgeRequest(ctx context.Context, rec *wire.Request, a wi
 // a step is still open, it keeps the request open and gives its update as open.
 // When every step is done, it takes the label off, unassigns the person, comments,
 // and gives the answer.
-func (d *Daemon) answerForgeChecklist(ctx context.Context, gh forgeGitHub, rec wire.Request, a wire.RequestAnswer) (string, *wire.RequestUpdate, error) {
+func (d *Daemon) answerForgeChecklist(ctx context.Context, gh forgeGitHub, rec wire.Request, a wire.RequestAnswer) (string, *wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	f := rec.Forge
 	number := int(f.Number)
 	page, err := gh.ItemPage(ctx, f.Repo, number, "")

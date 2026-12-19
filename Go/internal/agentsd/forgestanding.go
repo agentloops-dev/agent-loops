@@ -134,7 +134,7 @@ func standingList(s string) []string {
 // standingMatches says the query takes i: an open issue that is not an epic, with the query's
 // labels and milestone. parent: none is said by standingParentless, as GitLab's and Forgejo's
 // lists do not read an issue's parent.
-func standingMatches(q *wire.ForgeStanding, i wire.ForgeItem) bool {
+func standingMatches(q *wire.ForgeStanding, i wire.ForgeItem) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if i.Node.Kind != lineage.KindIssue || i.State != "open" || deref(i.Level) == "epic" || hasLabel(&i, "epic") {
 		return false
 	}

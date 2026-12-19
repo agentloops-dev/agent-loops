@@ -423,7 +423,7 @@ func problems(s wire.ElicitationSchema, content map[string]wire.JSONValue) []str
 
 // isNote is Property.isNote(on:): the free-text box belonging to the question before it
 // (question_0_custom beside question_0).
-func isNote(p, previous wire.ElicitationSchemaProperty) bool {
+func isNote(p, previous *wire.ElicitationSchemaProperty) bool {
 	k := p.Kind.String
 	return !p.IsRequired && strings.HasPrefix(p.Name, previous.Name+"_") && k != nil &&
 		k.Format == nil && k.MinLength == nil && k.MaxLength == nil && k.Choices == nil
@@ -432,7 +432,7 @@ func isNote(p, previous wire.ElicitationSchemaProperty) bool {
 func pages(s wire.ElicitationSchema) [][]wire.ElicitationSchemaProperty {
 	var out [][]wire.ElicitationSchemaProperty
 	for _, p := range s.Properties {
-		if n := len(out); n > 0 && isNote(p, out[n-1][len(out[n-1])-1]) {
+		if n := len(out); n > 0 && isNote(&p, &out[n-1][len(out[n-1])-1]) {
 			out[n-1] = append(out[n-1], p)
 		} else {
 			out = append(out, []wire.ElicitationSchemaProperty{p})

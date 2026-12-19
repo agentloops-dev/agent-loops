@@ -37,7 +37,7 @@ func TestTheShippedAutoMapIsWholeAndSafe(t *testing.T) {
 
 // checkShippedAutoField checks that each cell of field f on runtime rtID is filled and gives
 // no more access than its value says.
-func checkShippedAutoField(t *testing.T, rtID string, f wire.AutoField, settings wire.AutoSettings) {
+func checkShippedAutoField(t *testing.T, rtID string, f wire.AutoField, settings wire.AutoSettings) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	t.Helper()
 	minRank := 99
 	for _, l := range levelsOf(f) {

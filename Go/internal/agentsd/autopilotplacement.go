@@ -84,7 +84,7 @@ func (d *Daemon) startAutopilotLeadThere(r *wire.MachineAutopilotLeadStart) (wir
 
 // receiveAutopilotLead makes the reservation on the destination, so its ledger entry
 // names the machine that can reconcile it. Without the shared ledger a remote start defers.
-func (d *Daemon) receiveAutopilotLead(r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) {
+func (d *Daemon) receiveAutopilotLead(r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if r.Host == "" || r.Host != d.controlMachine() {
 		return wire.WorkStartLead{}, &Error{Code: wire.FailureNoSuchHost, Message: "The lead start is for another machine."}
 	}

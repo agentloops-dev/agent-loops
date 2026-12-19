@@ -390,7 +390,7 @@ func (d *Daemon) noteCostLocked(n wire.LineageNode, at time.Time, change func(*w
 
 // noteIssueClosed updates only issues the machine already tracks. Use the forge's time so
 // a poll after midnight cannot move a close to another day.
-func (d *Daemon) noteIssueClosed(e wire.Event) {
+func (d *Daemon) noteIssueClosed(e wire.Event) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if e.Subject == nil || e.Subject.Type != "issue" || e.Time == nil {
 		return
 	}
@@ -626,7 +626,7 @@ func (d *Daemon) keepEstimatesLocked() {
 }
 
 // keepEstimateLocked puts kept on the node at k and marks it unsent.
-func (d *Daemon) keepEstimateLocked(k string, kept wire.LineageEstimateKept) {
+func (d *Daemon) keepEstimateLocked(k string, kept wire.LineageEstimateKept) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	f := d.costLedgerLocked()
 	c, ok := f.Nodes[k]
 	if !ok {

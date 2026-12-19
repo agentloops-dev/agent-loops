@@ -144,7 +144,7 @@ func TestAnAdoptedSecretUsesThePersonsAskBeforeUse(t *testing.T) {
 // checkAgentActionAsks checks that an agent's own uses of name follow asks: agents-secret
 // gives the value or refuses it, fill_secret and set_ci_secret ask a person (secretIsSealed),
 // and a stdio MCP server never gets a value that asks.
-func checkAgentActionAsks(t *testing.T, d *Daemon, a wire.Agent, step, name, value string, asks bool) {
+func checkAgentActionAsks(t *testing.T, d *Daemon, a wire.Agent, step, name, value string, asks bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	t.Helper()
 	if got := d.secretIsSealed(a.ID, name); got != asks {
 		t.Fatalf("%s: %s asks before use for an agent's action: %v, want %v", step, name, got, asks)

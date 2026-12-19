@@ -35,7 +35,7 @@ func (f *fakeForgeGitHub) ReviewDeployments(_ context.Context, repo string, runI
 	return f.deployErr
 }
 
-func (f *fakeForgeGitHub) AnswerApproval(_ context.Context, repo string, a githubmcp.DeployApproval, approve bool, comment string) error {
+func (f *fakeForgeGitHub) AnswerApproval(_ context.Context, repo string, a githubmcp.DeployApproval, approve bool, comment string) error { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.note("approval %s %d %s %s %t %s", repo, a.Deployment.ID, a.Workflow, a.Deployment.Ref, approve, comment)
 	return f.deployErr
 }

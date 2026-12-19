@@ -180,7 +180,7 @@ func (p projectsOfFolders) of(a *wire.Agent) string {
 
 // withProject is the agent with the project its folder is in now (#3276): a session
 // carries its project, so a list from many machines can be grouped by it.
-func withProject(a wire.Agent, id string) wire.Agent {
+func withProject(a wire.Agent, id string) wire.Agent { //nolint:gocritic // hugeParam: the body changes its own copy
 	a.Project = nil
 	if id != "" {
 		a.Project = &id

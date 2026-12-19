@@ -253,7 +253,7 @@ func planAccounts(have, add []wire.OutsideAccount) accountsPlan {
 			continue
 		}
 		a.AskBeforeUse = have[i].AskBeforeUse
-		if fields := accountFields(have[i], a); len(fields) > 0 {
+		if fields := accountFields(&have[i], &a); len(fields) > 0 {
 			plan.changed = append(plan.changed, accountChange{from: have[i], to: a, fields: fields})
 		} else {
 			plan.same++
@@ -263,14 +263,14 @@ func planAccounts(have, add []wire.OutsideAccount) accountsPlan {
 }
 
 // accountFields is each field that differs, as "name: old → new", "(none)" for an absent value.
-func accountFields(from, to wire.OutsideAccount) []string {
+func accountFields(from, to *wire.OutsideAccount) []string {
 	fields := func(a wire.OutsideAccount) map[string]any {
 		var m map[string]any
 		raw, _ := json.Marshal(a)
 		_ = json.Unmarshal(raw, &m)
 		return m
 	}
-	old, now := fields(from), fields(to)
+	old, now := fields(*from), fields(*to)
 	show := func(v any) string {
 		switch v := v.(type) {
 		case nil:
@@ -458,7 +458,7 @@ func fromOld(old map[string]any) wire.OutsideAccount {
 
 // accountID is an account's id (#4164): from its service and address, which name it on the control
 // plane too (usersettings.accountIndex), so it needs no field of its own and does not show the address.
-func accountID(a wire.OutsideAccount) string {
+func accountID(a wire.OutsideAccount) string { //nolint:gocritic // hugeParam: callers pass values that have no address
 	address := ""
 	if a.Address != nil {
 		address = *a.Address

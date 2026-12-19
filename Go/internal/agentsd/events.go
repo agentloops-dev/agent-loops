@@ -291,7 +291,7 @@ func (d *Daemon) addConsequenceLocked(c wire.Consequence, position int64) *wire.
 }
 
 // copyEvent is an event that shares no list with the log, to be sent while the log moves on.
-func copyEvent(e wire.Event) wire.Event {
+func copyEvent(e wire.Event) wire.Event { //nolint:gocritic // hugeParam: the body changes its own copy
 	e.Consequences = append([]wire.Consequence{}, e.Consequences...)
 	return e
 }
@@ -529,7 +529,7 @@ func sameMessage(a, b *string) bool {
 
 // raise is DaemonCore.raise: the event its place (or folded into the last when it is the
 // same again within a minute), written down, then told.
-func (d *Daemon) raise(draft wire.EventDraft) wire.Event { return d.raiseAs(&draft, nil) }
+func (d *Daemon) raise(draft wire.EventDraft) wire.Event { return d.raiseAs(&draft, nil) } //nolint:gocritic // hugeParam: the body takes the address of its own copy
 
 // raiseAs is raise for an event a person's call raised: it carries their actor (#1751).
 func (d *Daemon) raiseAs(draft *wire.EventDraft, actor *wire.AuditActor) wire.Event {
@@ -557,7 +557,7 @@ func (d *Daemon) raiseEnveloped(draft *wire.EventDraft, actor *wire.AuditActor, 
 // logEvent is raiseEnveloped's first half: the event (or a repeat of the last one) written
 // to events.jsonl under eventMu. Nothing has heard it yet: matchWaits runs after, with no
 // lock held. It says whether the event goes to the bus.
-func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) (wire.Event, bool) {
+func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) (wire.Event, bool) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if draft.Details == nil {
 		draft.Details = map[string]string{}
 	}
@@ -605,7 +605,7 @@ func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server 
 	return e, publish
 }
 
-func (d *Daemon) isRepeat(draft *wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool {
+func (d *Daemon) isRepeat(draft *wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	return last.Name == draft.Name && sameScope(last.Scope, draft.Scope) && sameDetails(last.Details, draft.Details) &&
 		sameActor(last.Actor, actor) &&
 		last.Publisher == nil && sameMessage(last.Message, draft.Message) && t.Sub(eventLatest(&last)) < eventRepeatWindow

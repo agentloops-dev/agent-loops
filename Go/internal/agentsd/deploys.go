@@ -63,7 +63,7 @@ func (w *waitingDeploy) key() string {
 
 // digest is the wait the person was shown: its attempt and environments. An answer to an
 // earlier one is refused.
-func (w waitingDeploy) digest() string {
+func (w waitingDeploy) digest() string { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	if a := w.Approval; a != nil {
 		return "deployment:" + strconv.FormatInt(a.Deployment.ID, 10) + ":" + strconv.FormatInt(a.Deployment.Statuses[len(a.Deployment.Statuses)-1].ID, 10)
 	}
@@ -74,7 +74,7 @@ func (w waitingDeploy) digest() string {
 	return strconv.Itoa(w.Run.Run.Attempt) + ":" + strings.Join(ids, ",")
 }
 
-func (w waitingDeploy) approval() wire.Approval {
+func (w waitingDeploy) approval() wire.Approval { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	title := w.Run.Run.Name
 	if title == "" {
 		title = w.Run.Workflow
@@ -183,7 +183,7 @@ func (d *Daemon) setDeploys(read map[string][]waitingDeploy, kept []string) {
 	}
 }
 
-func sameWait(a, b waitingDeploy) bool {
+func sameWait(a, b waitingDeploy) bool { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	return a.key() == b.key() && a.digest() == b.digest() && a.Run.Run.UpdatedAt == b.Run.Run.UpdatedAt
 }
 

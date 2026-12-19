@@ -145,8 +145,9 @@ func TestReadSessionWithATurnOfLongReplies(t *testing.T) {
 		entries = append(entries, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{
 			MessageID: &msg, Text: strings.Repeat("words ", 20)}}))
 	}
-	entries = append(entries, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: "The end."}}))
-	entries = append(entries, historyRequest("Thanks."))
+	entries = append(entries,
+		historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: "The end."}}),
+		historyRequest("Thanks."))
 
 	text := history(a, entries, "")
 	if !strings.Contains(text, "**The person:** Write it all down.\n*Some of this turn's work was left out to fit.*\n…") ||

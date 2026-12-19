@@ -200,7 +200,7 @@ type replaySink struct {
 	user strings.Builder
 }
 
-func (r *replaySink) Update(n sdk.SessionNotification) {
+func (r *replaySink) Update(n sdk.SessionNotification) { //nolint:gocritic // hugeParam: the interface sets this signature
 	if u := n.Update.UserMessageChunk; u != nil {
 		// The reply before it, held back for a token's sake (#1001), goes first.
 		r.live.flushHeld()

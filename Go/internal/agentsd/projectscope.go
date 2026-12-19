@@ -123,7 +123,7 @@ func projectRecord(caller wire.UUID, s *wire.ProjectSession) *startedThere {
 }
 
 // callMember is callThere for a session of caller's project it may not have started.
-func (d *Daemon) callMember(caller *wire.Agent, s *startedThere, call wire.SessionCall) (wire.SessionCallReply, error) {
+func (d *Daemon) callMember(caller *wire.Agent, s *startedThere, call wire.SessionCall) (wire.SessionCallReply, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	project := projectOfFolder(folderPath(caller))
 	call.Project = &project
 	return d.callThere(caller.ID, s, call, 0)

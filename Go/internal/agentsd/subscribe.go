@@ -59,7 +59,7 @@ type busFilter struct {
 func (f busFilter) wide() bool { return f.provider != "" || len(f.topics) > 0 || f.subject != nil }
 
 // envelopeMatches is whether every field it names is the event's.
-func (f busFilter) envelopeMatches(e wire.Event) bool {
+func (f busFilter) envelopeMatches(e wire.Event) bool { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if f.provider != "" && (e.Provider == nil || *e.Provider != f.provider) {
 		return false
 	}
@@ -286,7 +286,7 @@ func burstKey(owner string, e *wire.Event) string {
 
 // holdBurst holds e for wait; deliver is called once, wait after the first, with the last
 // event and how many came. False when nothing is held (too many held): deliver now.
-func (d *Daemon) holdBurst(owner string, wait time.Duration, e wire.Event, deliver func(last wire.Event, count int)) bool {
+func (d *Daemon) holdBurst(owner string, wait time.Duration, e wire.Event, deliver func(last wire.Event, count int)) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	key := burstKey(owner, &e)
 	d.debounceMu.Lock()
 	defer d.debounceMu.Unlock()

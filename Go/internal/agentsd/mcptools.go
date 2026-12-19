@@ -115,7 +115,7 @@ func (d *Daemon) mcpTools(dest wire.SkillDestination, name string) (wire.MCPTool
 
 // withToolLevel is rules with one level set, or cleared when level is nil: a tool's own, or
 // the writes switch when tool is nil. A connector left with nothing set is taken out.
-func withToolLevel(rules wire.PolicyRules, name string, tool *string, level *wire.ConnectorToolLevel) wire.PolicyRules {
+func withToolLevel(rules wire.PolicyRules, name string, tool *string, level *wire.ConnectorToolLevel) wire.PolicyRules { //nolint:gocritic // hugeParam: the body changes its own copy
 	all := map[string]wire.PolicyConnectorRule{}
 	for k, v := range rules.ConnectorTools {
 		all[k] = v
@@ -251,7 +251,7 @@ func (d *Daemon) offTools(a *wire.Agent) [][2]string {
 // disallowedTools on session/new (mcp__<server>__<tool>), Copilot's --deny-tool
 // (<server>(<tool>)) and OpenCode's tools switched off in its configuration
 // (<server>_<tool>). The others are refused when they ask (Permission).
-func withToolLevels(l acp.Launch, meta map[string]any, runtimeID string, off [][2]string) (acp.Launch, map[string]any) {
+func withToolLevels(l acp.Launch, meta map[string]any, runtimeID string, off [][2]string) (acp.Launch, map[string]any) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if len(off) == 0 {
 		return l, meta
 	}
@@ -308,7 +308,7 @@ func cutEnv(kv, key string) (string, bool) {
 
 // toolLevelAnswer is a permission request answered by its tool's level: the option to
 // choose and true for Allow and Off, false for Ask (or a call to no connector's tool).
-func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) {
+func (l *live) toolLevelAnswer(req wire.PermissionRequest) (string, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d := l.d
 	a := d.Store.Agent(l.id)
 	if a == nil {

@@ -44,7 +44,7 @@ func personChangeWaitWords(r *wire.RequestSecretUse, id wire.UUID) string {
 // errPersonChangeDenied is a change a person denied, or whose request was dropped.
 type errPersonChangeDenied struct{ ask wire.RequestSecretUse }
 
-func (e errPersonChangeDenied) Error() string {
+func (e errPersonChangeDenied) Error() string { //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 	if e.ask.Use == wire.SecretUseConnector {
 		return "The person did not approve the connector " + e.ask.Name + " in " + e.ask.Place +
 			" (they denied it, or its entry changed after you asked). Do not ask again for the same entry; carry on without it, or say what you cannot do without it."
@@ -68,7 +68,7 @@ func (d *Daemon) askPersonChange(agent wire.UUID, ask *wire.RequestSecretUse, re
 
 // answerPersonChange is requests/answer for a workflow or a connector: Approve makes the
 // change as the person, then ends the request and wakes the held call.
-func (d *Daemon) answerPersonChange(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerPersonChange(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if rec.AskedBy == nil {
 		return wire.RequestUpdate{}, Invalid("This request has no session.")
 	}

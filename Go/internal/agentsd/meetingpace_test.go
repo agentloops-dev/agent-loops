@@ -83,7 +83,7 @@ func (f *meetingForge) CreateIssue(_ context.Context, repo, _, body string, _ []
 	return n, fmt.Sprintf("https://github.com/%s/issues/%d", repo, n), nil
 }
 
-func (f *meetingForge) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, _ string, _ int) (githubmcp.SearchPage, error) {
+func (f *meetingForge) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, _ string, _ int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	marker, _, _ := strings.Cut(sf.Query, " ")

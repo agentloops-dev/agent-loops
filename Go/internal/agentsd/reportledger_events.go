@@ -153,7 +153,7 @@ func (d *Daemon) reportEventsAfter(seen int64) []wire.Event {
 }
 
 // reportEventAddOfAgent is the counts of an agent.started or agent.failed event.
-func (d *Daemon) reportEventAddOfAgent(e wire.Event) reportEventAdd {
+func (d *Daemon) reportEventAddOfAgent(e wire.Event) reportEventAdd { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	c := blankCounts()
 	workflow := ""
 	if a := d.Store.Agent(wire.UUID(e.Details["agent"])); a != nil {
@@ -171,7 +171,7 @@ func (d *Daemon) reportEventAddOfAgent(e wire.Event) reportEventAdd {
 }
 
 // reportEventAddOfWorkflowRan is the counts of a workflow.ran event.
-func (d *Daemon) reportEventAddOfWorkflowRan(e wire.Event) reportEventAdd {
+func (d *Daemon) reportEventAddOfWorkflowRan(e wire.Event) reportEventAdd { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	c := blankCounts()
 	c.WorkflowRuns = 1
 	runtime := ""

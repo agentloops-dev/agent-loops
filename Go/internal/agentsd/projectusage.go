@@ -120,7 +120,7 @@ type projectTally struct {
 	export            *csv.Writer
 }
 
-func (t *projectTally) matches(row wire.UsageRollupRow) bool {
+func (t *projectTally) matches(row wire.UsageRollupRow) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	return projectRowMatches(&row, t.project, t.names)
 }
 

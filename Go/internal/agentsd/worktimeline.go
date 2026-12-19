@@ -403,7 +403,7 @@ func (e *timelineEpic) segment() {
 // overlaps says whether the epic's block (#7058: one, from its first child's start to when its work stopped)
 // overlaps from to to. An epic with an open child has no end, and one with no start yet (a ghost, from now to
 // its predicted finish) always does.
-func (e timelineEpic) overlaps(from, to wire.Date) bool {
+func (e timelineEpic) overlaps(from, to wire.Date) bool { //nolint:gocritic // hugeParam: callers pass values that have no address
 	var last wire.Date
 	started := false
 	for _, s := range e.wire.Segments {
@@ -424,7 +424,7 @@ func (e timelineEpic) overlaps(from, to wire.Date) bool {
 
 // forecast sets an open epic's forecast, its open last segment's: its children that wait for a person are not
 // forecast, and the line does not join while one is open.
-func (e *timelineEpic) forecast(m lineage.Model, now time.Time, width float64) {
+func (e *timelineEpic) forecast(m lineage.Model, now time.Time, width float64) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	if e.wire.ClosedAt != nil || len(e.segments) == 0 || e.wire.Segments[len(e.segments)-1].ClosedAt != nil {
 		return
 	}

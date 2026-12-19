@@ -25,7 +25,7 @@ var pausingReasons = map[wire.EndedReason]bool{
 
 // turnPhase is TurnActivityContent.make's phase (AgentsKitCore/Widget): what waits on the
 // person first, the newest of it, then the session's state.
-func turnPhase(a wire.Agent, needs []wire.Need) wire.AttentionTurn {
+func turnPhase(a wire.Agent, needs []wire.Need) wire.AttentionTurn { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	turn := wire.AttentionTurn{AgentID: a.ID}
 	var newest *wire.Need
 	for i := range needs {

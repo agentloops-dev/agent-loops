@@ -75,7 +75,7 @@ const (
 )
 
 // allowanceNews is when a credential's record last heard something.
-func allowanceNews(s wire.AllowanceState) wire.Date {
+func allowanceNews(s wire.AllowanceState) wire.Date { //nolint:gocritic // hugeParam: callers pass values that have no address
 	at := s.ChangedAt
 	if s.Reading != nil {
 		at = max(at, s.Reading.At)
@@ -91,7 +91,7 @@ func fromTheFuture(d wire.Date, at time.Time) bool { return d.Time().Sub(at) > 2
 
 // agedAllowance is a credential's record without what is past 90 days; false when nothing is
 // left of it. One that is out until a time still to come stays, whatever its age.
-func agedAllowance(s wire.AllowanceState, at time.Time) (wire.AllowanceState, bool) {
+func agedAllowance(s wire.AllowanceState, at time.Time) (wire.AllowanceState, bool) { //nolint:gocritic // hugeParam: the body changes its own copy
 	old := func(d wire.Date) bool { return at.Sub(d.Time()) >= allowanceKept }
 	// A clock that was wrong must not keep a record for longer.
 	honest := func(d wire.Date) wire.Date {

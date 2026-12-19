@@ -196,7 +196,7 @@ func (d *Daemon) fileMarketplace(m *wire.Marketplace, dest *wire.SkillDestinatio
 }
 
 // declaredBy is what a checked copy of one of ours declared, or what it is written to declare.
-func (d *Daemon) declaredBy(o mcpcatalog.Ours) mcpcatalog.Declared {
+func (d *Daemon) declaredBy(o mcpcatalog.Ours) mcpcatalog.Declared { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	d.healthMu.Lock()
 	defer d.healthMu.Unlock()
 	for _, kept := range d.results { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
@@ -221,7 +221,7 @@ var mcpPreviews = struct {
 	m map[wire.UUID]mcpStaged
 }{m: map[wire.UUID]mcpStaged{}}
 
-func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.MCPPreviewAnswer {
+func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.MCPPreviewAnswer { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	fail := func(err error) wire.MCPPreviewAnswer {
 		log.Printf("mcp: preview %s failed: %v", r.Result.ID, err)
 		why := mcpWhy(err)
@@ -282,7 +282,7 @@ func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.
 }
 
 // stageMCPPreview keeps a built entry for half an hour, for mcp/add.
-func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Built, registryName, version string) wire.MCPPreviewAnswer {
+func (d *Daemon) stageMCPPreview(r wire.MCPPreviewRequest, built mcpcatalog.Built, registryName, version string) wire.MCPPreviewAnswer { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	fail := func(err error) wire.MCPPreviewAnswer {
 		log.Printf("mcp: preview %s failed: %v", r.Result.ID, err)
 		why := mcpWhy(err)
@@ -430,7 +430,7 @@ func (d *Daemon) mcpInstall(ctx context.Context, st *mcpStaged, r wire.MCPAddReq
 }
 
 // recordCatalogServer keeps where a server came from. A failure is only said.
-func (d *Daemon) recordCatalogServer(key string, r mcpcatalog.Record) {
+func (d *Daemon) recordCatalogServer(key string, r mcpcatalog.Record) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if err := mcpcatalog.UpdateSidecar(d.mcpSidecarPath(), func(m map[string]mcpcatalog.Record) { m[key] = r }); err != nil {
 		log.Printf("mcp: could not save %s: %v", d.mcpSidecarPath(), err)
 	}

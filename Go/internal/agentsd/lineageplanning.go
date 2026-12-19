@@ -26,7 +26,7 @@ type planningRecord struct {
 
 type planningRecords map[string]planningRecord
 
-func (records planningRecords) note(st lineage.Store, path string, s lineage.Snapshot, err error) {
+func (records planningRecords) note(st lineage.Store, path string, s lineage.Snapshot, err error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	if err != nil {
 		log.Printf("lineage planning: %q: %v", path, err)
 	}
@@ -86,7 +86,7 @@ func (records planningRecords) save(st lineage.Store, now time.Time, complete bo
 	for ref := range records {
 		snapshot := records[ref].snapshot
 		if snapshot.State == lineage.SnapshotOpen {
-			if old, ok := st.Snapshot(ref); !ok || !samePlanningDoc(old, snapshot) {
+			if old, ok := st.Snapshot(ref); !ok || !samePlanningDoc(&old, &snapshot) {
 				putPlanningDoc(st, snapshot, now)
 			}
 		}
@@ -104,12 +104,12 @@ func (records planningRecords) save(st lineage.Store, now time.Time, complete bo
 	}
 }
 
-func samePlanningDoc(a, b lineage.Snapshot) bool {
+func samePlanningDoc(a, b *lineage.Snapshot) bool {
 	return a.State == b.State && a.Title == b.Title && a.Path == b.Path &&
 		a.Forge == b.Forge && a.Query == b.Query && a.Order == b.Order
 }
 
-func putPlanningDoc(st lineage.Store, s lineage.Snapshot, now time.Time) {
+func putPlanningDoc(st lineage.Store, s lineage.Snapshot, now time.Time) { //nolint:gocritic // hugeParam: the body changes its own copy
 	s.UpdatedAt = wire.DateOf(now)
 	if err := st.PutSnapshot(s); err != nil {
 		log.Printf("lineage planning: store %s: %v", s.Ref, err)

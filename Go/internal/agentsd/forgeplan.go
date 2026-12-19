@@ -281,7 +281,7 @@ func planStepOf(n int, c *planChild, in map[wire.LineageNode]int, step []int) (i
 
 // leadOf prefers the session that holds the epic's lead target (#8108), then a running lead
 // of the epic, then the newest lead.
-func (d *Daemon) leadOf(epic wire.ForgeItem) *wire.ForgeLead {
+func (d *Daemon) leadOf(epic wire.ForgeItem) *wire.ForgeLead { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	var best *wire.Agent
 	holds := func(a *wire.Agent) bool { return a.LeadTarget != nil && a.LeadTarget.Ref == epic.Node.Ref }
 	for _, a := range d.epicLeads(epic, false) {

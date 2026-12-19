@@ -351,7 +351,7 @@ func (d *Daemon) enrollAutopilotTargets(scope admissionScope, next []wire.ForgeN
 // and its last lead the target's last session. A lead here that stalled is archived and its
 // target let go, to be replaced, unless the epic is capped or over budget; a lead on another
 // machine is that machine's to judge.
-func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec leadtargets.Lead, ledger []wire.LineageCostNode,
+func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec leadtargets.Lead, ledger []wire.LineageCostNode, //nolint:gocritic // hugeParam: callers pass values that have no address
 	restarts map[string][]wire.Date, at wire.Date) autopilotEpic {
 	e := autopilotEpic{row: r, led: rec.Live(), conflict: len(rec.Conflicts) > 0}
 	e.over = autopilotOverBudget(ledger, r.Item.Node)
@@ -390,7 +390,7 @@ func (d *Daemon) autopilotStartTarget(folder string, epic *wire.ForgeItem, befor
 	return autopilotLeadResult(d.startAutopilotIssueLead(folder, target, autopilotLeadRequest(folder, *epic, before)))
 }
 
-func (d *Daemon) startAutopilotIssueLead(folder string, target wire.LeadTarget, r wire.StartRequest) (wire.WorkStartLead, error) {
+func (d *Daemon) startAutopilotIssueLead(folder string, target wire.LeadTarget, r wire.StartRequest) (wire.WorkStartLead, error) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	t := leadtargets.Target{Kind: target.Kind, Ref: target.Ref}
 	return d.startLeadThrough(folder, target, t, store.NewUUID(), r,
 		startedBy{owner: wire.SessionLabelOwnerAgent}, func(r wire.StartRequest, by startedBy) (wire.UUID, error) {

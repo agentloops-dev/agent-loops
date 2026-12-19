@@ -430,7 +430,7 @@ func (d *Daemon) browserTakeLease(agent wire.UUID) (string, bool, bool) {
 // browserCallTool does the browser tools that are agentsd's own, not Playwright's: the
 // secrets, pairing the web page, the passkey and the device. It returns true when name is
 // one of them.
-func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name string, args map[string]json.RawMessage, drive *browserDrive, fill secretFill, device *browser.Device) ([]any, bool, string, bool) {
+func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name string, args map[string]json.RawMessage, drive *browserDrive, fill secretFill, device *browser.Device) ([]any, bool, string, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	text := func(said string, isError bool) ([]any, bool, string, bool) {
 		return []any{map[string]any{"type": "text", "text": said}}, isError, said, true
 	}

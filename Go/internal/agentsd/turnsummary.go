@@ -294,7 +294,7 @@ type displayBuilder struct {
 	changesAt map[wire.UUID]int
 }
 
-func (b *displayBuilder) add(e wire.TranscriptEntry) {
+func (b *displayBuilder) add(e wire.TranscriptEntry) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	// Before anything else, including the join: a subagent's chunk arriving between two
 	// of the agent's is not part of either message.
 	if e.SubagentID != nil {
@@ -336,7 +336,7 @@ func (b *displayBuilder) add(e wire.TranscriptEntry) {
 		b.markTurnUndone(k.TurnUndone.Value)
 	case k.Compaction != nil:
 		if at := b.compactionAt(k.Compaction.ID); at >= 0 {
-			if merged := mergeCompaction(e, *b.drawn[at].entry); merged != nil {
+			if merged := mergeCompaction(&e, b.drawn[at].entry); merged != nil {
 				b.drawn[at] = item{entry: merged}
 				return
 			}
@@ -402,7 +402,7 @@ func (b *displayBuilder) addToolCall(e *wire.TranscriptEntry) {
 	}
 	switch {
 	case existing >= 0:
-		b.run[existing] = mergeCall(call, b.run[existing])
+		b.run[existing] = mergeCall(&call, &b.run[existing])
 	case update && call.ToolCallID != nil && b.mergeIntoClosedRun(&call, *call.ToolCallID):
 		return
 	case update && saysNothing(&call):
@@ -537,7 +537,7 @@ func (b *displayBuilder) mergeIntoClosedRun(update *wire.ToolCall, id string) bo
 	if i < 0 {
 		return false
 	}
-	calls[i] = mergeCall(*update, calls[i])
+	calls[i] = mergeCall(update, &calls[i])
 	b.drawn[at].calls = calls
 	return true
 }
@@ -611,7 +611,7 @@ func joinEntry(e *wire.TranscriptEntry, previous *wire.TranscriptEntry) *wire.Tr
 }
 
 // mergeCompaction is TranscriptEntry.mergeCompaction.
-func mergeCompaction(e, earlier wire.TranscriptEntry) *wire.TranscriptEntry {
+func mergeCompaction(e, earlier *wire.TranscriptEntry) *wire.TranscriptEntry {
 	c, n := earlier.Kind.Compaction, e.Kind.Compaction
 	if c == nil || n == nil {
 		return nil
@@ -631,14 +631,14 @@ func mergeCompaction(e, earlier wire.TranscriptEntry) *wire.TranscriptEntry {
 			m.Error = n.Error
 		}
 	}
-	merged := earlier
+	merged := *earlier
 	merged.Kind = wire.TranscriptEntryKind{Compaction: &m}
 	return &merged
 }
 
 // mergeCall is TranscriptEntry.merge: an update to a call, onto the call as it stood.
-func mergeCall(update, existing wire.ToolCall) wire.ToolCall {
-	m := existing
+func mergeCall(update, existing *wire.ToolCall) wire.ToolCall {
+	m := *existing
 	if update.Title != "" && update.Title != "Tool call" {
 		m.Title = update.Title
 	}

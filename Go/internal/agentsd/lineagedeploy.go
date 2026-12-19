@@ -260,7 +260,7 @@ func deployNoticeEnvironments(repo forgeRepo, p *deployEventPayload) ([]string, 
 	return envs, refs
 }
 
-func addDeployArtifact(version *wire.DeployVersion, a wire.DeployArtifact) {
+func addDeployArtifact(version *wire.DeployVersion, a wire.DeployArtifact) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	if a.Ref != nil && !slices.ContainsFunc(version.Artifacts, func(x wire.DeployArtifact) bool { return x.Ref != nil && *x.Ref == *a.Ref }) {
 		version.Artifacts = append(version.Artifacts, a)
 	}
@@ -360,7 +360,7 @@ func deployRunNode(repo forgeRepo, dep *wire.Deploy) wire.LineageNode {
 // keepDeploy keeps rec as ref's last event, and says the record kept: an event that comes
 // after the deploy's end (a started polled late) does not take back its state, its artifacts
 // or the environments its job's notices named.
-func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord {
+func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.deployBookMu.Lock()
 	defer d.deployBookMu.Unlock()
 	err := d.deployStore.Update(func(m map[string]deployRecord) error {
@@ -394,7 +394,7 @@ func (d *Daemon) keepDeploy(ref string, rec deployRecord) deployRecord {
 }
 
 // deployTime is when a deploy happened: its end, else its start, else when it was seen.
-func deployTime(rec deployRecord) time.Time {
+func deployTime(rec deployRecord) time.Time { //nolint:gocritic // hugeParam: callers pass values that have no address
 	switch {
 	case rec.Deploy.Finished != nil:
 		return rec.Deploy.Finished.Time()
@@ -405,7 +405,7 @@ func deployTime(rec deployRecord) time.Time {
 }
 
 // deployStart is when a deploy began, for "the deploy before it": its start, else its end.
-func deployStart(rec deployRecord) time.Time {
+func deployStart(rec deployRecord) time.Time { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if rec.Deploy.Started != nil {
 		return rec.Deploy.Started.Time()
 	}
@@ -424,7 +424,7 @@ func deploySHA(dep *wire.Deploy) string {
 
 // deployBeforeLocked is the last deploy that succeeded in one of rec's environments before rec
 // began, and its ref; ok is false when there is none.
-func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, deployRecord, bool) {
+func deployBeforeLocked(f *deploysFile, ref string, rec deployRecord) (string, deployRecord, bool) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	start := deployStart(rec)
 	var best string
 	var bestRec deployRecord
@@ -519,7 +519,7 @@ func deployResolvedLocked(f *deploysFile, ref string, rec *deployRecord) wire.Li
 // and each environment's live and next deploys as live and next links (#5246).
 // A deploy whose brings the cache lacks, or holds for another deploy before it, or past
 // resolveRecheck, is worked out in the background, and resolving says some are still to come.
-func (d *Daemon) deployGraph(g wire.LineageGraph) wire.LineageGraph {
+func (d *Daemon) deployGraph(g wire.LineageGraph) wire.LineageGraph { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	var asks []deployBringsAsk
 	pending := false
 	now := nowFunc()
@@ -756,7 +756,7 @@ type liveVersion struct {
 
 // targetLabels is a deploy's target labels as one string, to tell the targets of one
 // environment node apart.
-func targetLabels(dep wire.Deploy) string {
+func targetLabels(dep wire.Deploy) string { //nolint:gocritic // hugeParam: callers pass values that have no address
 	keys := slices.Sorted(maps.Keys(dep.Target.Labels))
 	var b strings.Builder
 	for _, k := range keys {

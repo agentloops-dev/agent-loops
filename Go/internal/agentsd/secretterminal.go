@@ -198,7 +198,7 @@ func (d *Daemon) terminalAllowed(name string) bool {
 // openTerminalRequest is the open request for a terminal's use of name: the one opened before
 // for the same name and command, when it is still open, so a call made again does not ask
 // twice. It has no session; its folder is the personal home.
-func (d *Daemon) openTerminalRequest(home string, ask wire.RequestSecretUse) (wire.UUID, error) {
+func (d *Daemon) openTerminalRequest(home string, ask wire.RequestSecretUse) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.requests.mu.Lock()
 	for _, r := range d.requests.byID {
 		if s := r.Detail.SecretUse; s != nil && r.State == wire.RequestStateOpen && r.AskedBy == nil &&
@@ -226,7 +226,7 @@ func (d *Daemon) openTerminalRequest(home string, ask wire.RequestSecretUse) (wi
 }
 
 // answerTerminalUse is requests/answer for a terminal's use: once, hour or deny.
-func (d *Daemon) answerTerminalUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerTerminalUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	ask := *rec.Detail.SecretUse
 	summary := map[string]string{secretUseOnce: "Allowed once", secretUseHour: "Allowed for 1 hour", secretUseDeny: "Denied"}[a.Action]
 	if summary == "" {

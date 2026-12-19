@@ -44,7 +44,7 @@ func (f *fakeForgeGitHub) Timeline(_ context.Context, repo, _, from string, skip
 	return t, nil
 }
 
-func (f *fakeForgeGitHub) TimelineRest(_ context.Context, _ string, t githubmcp.Timeline) (githubmcp.Timeline, error) {
+func (f *fakeForgeGitHub) TimelineRest(_ context.Context, _ string, t githubmcp.Timeline) (githubmcp.Timeline, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.timelineRests++
@@ -87,7 +87,7 @@ func checkTimelineFirst(t *testing.T, c *conn, gh *fakeForgeGitHub, req wire.Wor
 // checkTimelineOpenEpic checks the open epic of TestWorkTimelineForecastsTheOpenEpics: its
 // forecast, its one segment, its children's starts and the one that waits. firstPR is the
 // date of the first child's PR.
-func checkTimelineOpenEpic(t *testing.T, e wire.WorkTimelineEpic, now time.Time, firstPR wire.Date) {
+func checkTimelineOpenEpic(t *testing.T, e wire.WorkTimelineEpic, now time.Time, firstPR wire.Date) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	t.Helper()
 	if e.Forecast == nil || e.Forecast.Waits == nil || !(e.Forecast.Low <= e.Forecast.Mid && e.Forecast.Mid <= e.Forecast.High) || e.Forecast.Low < wire.DateOf(now) {
 		t.Fatalf("forecast %+v", e.Forecast)

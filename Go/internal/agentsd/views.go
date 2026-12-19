@@ -104,7 +104,7 @@ func (d *Daemon) viewToolCall(r wire.ViewToolCallRequest) (wire.JSONValue, error
 // noteViewToolCall is a tool call from the runtime: if it is a call of a person's server's
 // tool with a view, its appView entry, written as it starts (when the runtime named the
 // server outright) and again when it is answered. The app never calls the tool itself.
-func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wire.ToolCall) {
+func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wire.ToolCall) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if incoming.ToolCallID == nil {
 		return
 	}
@@ -134,7 +134,7 @@ func (d *Daemon) noteViewToolCall(agentID wire.UUID, folder string, incoming wir
 	calls = d.viewCalls[agentID]
 	if held := calls[id]; held != nil {
 		known = held
-		known.call = mergedCall(known.call, incoming)
+		known.call = mergedCall(&known.call, &incoming)
 	}
 	if len(known.candidates) == 0 {
 		d.viewMu.Unlock()
@@ -164,8 +164,8 @@ func (d *Daemon) noteAgentViewCall(agentID wire.UUID, call *wire.ToolCall) {
 }
 
 // mergedCall is the later update over the earlier: a field it leaves out keeps what was there.
-func mergedCall(old, upd wire.ToolCall) wire.ToolCall {
-	call := old
+func mergedCall(old, upd *wire.ToolCall) wire.ToolCall {
+	call := *old
 	if upd.Title != "Tool call" {
 		call.Title = upd.Title
 	}
@@ -251,7 +251,7 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 		d.viewMu.Unlock()
 		return
 	}
-	if latest.view != nil && (latest.view.State == wire.AppViewCallStateDone || sameView(*latest.view, view)) {
+	if latest.view != nil && (latest.view.State == wire.AppViewCallStateDone || sameView(latest.view, &view)) {
 		d.viewMu.Unlock()
 		return
 	}
@@ -263,9 +263,9 @@ func (d *Daemon) writeThirdPartyView(id string, agentID wire.UUID, folder string
 	d.viewMu.Unlock()
 }
 
-func sameView(a, b wire.AppViewCall) bool {
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
+func sameView(a, b *wire.AppViewCall) bool {
+	x, _ := json.Marshal(*a)
+	y, _ := json.Marshal(*b)
 	return bytes.Equal(x, y)
 }
 
@@ -500,7 +500,7 @@ func (d *Daemon) viewAnswer(scope, server, uri, hash string) (string, bool) {
 }
 
 // answerViewShow is the person's Show or Don't Show, for this version of the view.
-func (d *Daemon) answerViewShow(r wire.ViewShowRequest) error {
+func (d *Daemon) answerViewShow(r wire.ViewShowRequest) error { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	folder, err := d.viewFolder(r.AgentID, r.Folder)
 	if err != nil {
 		return err
@@ -548,7 +548,7 @@ func (d *Daemon) callFromView(ctx context.Context, r *wire.ViewCallRequest) (wir
 	if err != nil {
 		return nil, err
 	}
-	if err := d.checkViewToolCall(ctx, &s, *r, name); err != nil {
+	if err := d.checkViewToolCall(ctx, &s, r, name); err != nil {
 		return nil, err
 	}
 	args := json.RawMessage("{}")
@@ -615,7 +615,7 @@ func (d *Daemon) viewIsOfServer(r *wire.ViewCallRequest, folder, name string) bo
 
 // checkViewToolCall gives an error when the server's catalog does not let a view call the
 // tool, or when the tool cannot feed a pinned view that asks to be fed by it.
-func (d *Daemon) checkViewToolCall(ctx context.Context, s *viewServer, r wire.ViewCallRequest, name string) error {
+func (d *Daemon) checkViewToolCall(ctx context.Context, s *viewServer, r *wire.ViewCallRequest, name string) error {
 	catalog := d.loadViewCatalog(ctx, s)
 	if catalog != nil && !catalog.appTool(r.Name) {
 		catalog = d.refreshViewCatalog(ctx, s)
@@ -727,7 +727,7 @@ func (d *Daemon) takeViewContext(agentID wire.UUID) string {
 
 // withViewContext puts what a view asked the agent to know before the person's next
 // message, and not in their bubble.
-func (d *Daemon) withViewContext(agentID wire.UUID, q wire.QueuedPrompt) wire.QueuedPrompt {
+func (d *Daemon) withViewContext(agentID wire.UUID, q wire.QueuedPrompt) wire.QueuedPrompt { //nolint:gocritic // hugeParam: the body changes its own copy
 	if q.From != wire.PromptOriginPerson {
 		return q
 	}
@@ -918,7 +918,7 @@ func policyOriginLabel(label string) bool {
 }
 
 // policyLogLine is AppViewPolicy.logLine: what this view may reach.
-func policyLogLine(p wire.AppViewPolicy) string {
+func policyLogLine(p wire.AppViewPolicy) string { //nolint:gocritic // hugeParam: callers pass values that have no address
 	var parts []string
 	for _, x := range []struct {
 		word string

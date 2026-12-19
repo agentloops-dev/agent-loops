@@ -87,7 +87,7 @@ func (d *Daemon) loadSessionDocuments() {
 
 // keepSessionDocument adds one checkout to a session's record. The same checkout
 // again changes nothing, so a retry is safe.
-func (d *Daemon) keepSessionDocument(id wire.UUID, doc sessionDocument) error {
+func (d *Daemon) keepSessionDocument(id wire.UUID, doc sessionDocument) error { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	s := &d.sessionDocs
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -346,7 +346,7 @@ func (d *Daemon) checkOutSessionDocument(ctx context.Context, folder, root strin
 }
 
 // checkOutDocument is the checkout itself. The caller holds d.documents.
-func (d *Daemon) checkOutDocument(ctx context.Context, doc documentCheckout) error {
+func (d *Daemon) checkOutDocument(ctx context.Context, doc documentCheckout) error { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	dir, err := os.OpenRoot(doc.root)
 	if err != nil {
 		return documentProblem("The session's folder is not there.")

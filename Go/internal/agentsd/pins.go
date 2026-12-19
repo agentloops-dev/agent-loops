@@ -252,7 +252,7 @@ func goodPinEntries(entries []pinEntry, room int) []pinEntry {
 }
 
 // tree is the file as PinsFile.encode writes it.
-func (f pinsFile) data() ([]byte, error) {
+func (f pinsFile) data() ([]byte, error) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	pins := make([]any, 0, len(f.pins)+len(f.unread))
 	asTree := func(v any) any {
 		b, _ := json.Marshal(v)
@@ -399,7 +399,7 @@ func (d *Daemon) pinnerView(p pinner) wire.PinnerView {
 	return wire.PinnerView{Kind: wire.PinnerKindPerson, ID: "", Name: "the person"}
 }
 
-func (d *Daemon) pinViews(folder string, f pinsFile) []wire.PinView {
+func (d *Daemon) pinViews(folder string, f pinsFile) []wire.PinView { //nolint:gocritic // hugeParam: callers pass values that have no address
 	out := make([]wire.PinView, 0, len(f.pins))
 	for _, e := range f.pins {
 		v := wire.PinView{Path: e.path, PinnedBy: d.pinnerView(e.pinnedBy), View: e.view}

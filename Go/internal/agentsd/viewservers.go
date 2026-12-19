@@ -478,7 +478,7 @@ func (d *Daemon) refreshViewCatalog(ctx context.Context, s *viewServer) *viewCat
 	return d.readViewCatalog(ctx, *s, true)
 }
 
-func (d *Daemon) readViewCatalog(ctx context.Context, s viewServer, refresh bool) *viewCatalog {
+func (d *Daemon) readViewCatalog(ctx context.Context, s viewServer, refresh bool) *viewCatalog { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	cached := d.cachedViewCatalog(&s)
 	if cached != nil && !refresh {
 		return cached

@@ -246,7 +246,7 @@ type forgettingStore struct {
 	d *Daemon
 }
 
-func (s forgettingStore) Put(c connections.Connection) error {
+func (s forgettingStore) Put(c connections.Connection) error { //nolint:gocritic // hugeParam: the interface sets this signature
 	defer s.d.forgetViewers()
 	if c.Provider == connections.GitHub {
 		s.d.keptEpics.use(timelineConn(&c))
@@ -370,7 +370,7 @@ func (d *Daemon) refresher(provider string) connections.Refresher {
 	return d.deviceFlow(wire.ConnectionProvider(provider))
 }
 
-func wireConnection(c connections.Connection) wire.Connection {
+func wireConnection(c connections.Connection) wire.Connection { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	w := wire.Connection{Provider: wire.ConnectionProvider(c.Provider), State: wire.ConnectionStateConnected,
 		ConnectedAt: wire.DateOf(c.ConnectedAt)}
 	if c.SignInAgain {
@@ -957,7 +957,7 @@ func (d *Daemon) connectionSignInJiraToken(ctx context.Context, r wire.Connectio
 }
 
 // jira is the Jira site c reaches, as c.
-func (d *Daemon) jira(c connections.Connection) *jiramcp.RealJira {
+func (d *Daemon) jira(c connections.Connection) *jiramcp.RealJira { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	j := jiramcp.NewRealJira(func() jiramcp.Auth { return jiramcp.ConnectionAuth(c) })
 	if d.jiraHTTP != nil {
 		j.Client = d.jiraHTTP

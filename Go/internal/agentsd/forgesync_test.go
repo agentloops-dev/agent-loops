@@ -32,7 +32,7 @@ type syncGitHub struct {
 	fail error
 }
 
-func (g *syncGitHub) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) {
+func (g *syncGitHub) Search(_ context.Context, repos []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.queries = append(g.queries, githubmcp.SearchQuery(repos, sf))
@@ -412,11 +412,11 @@ func TestSinceBounded(t *testing.T) {
 	}
 	p := forgePage{items: []wire.ForgeItem{item(1, 9), item(2, 7), item(3, 5), item(4, 2)}, cursors: []string{"a", "b", "c", "d"}, next: "d", total: new(9)}
 	f := forgeFilter{UpdatedSince: dateOf(at(5)).Time(), UpdatedBefore: dateOf(at(8)).Time()}
-	out, ended := sinceBounded(p, f)
+	out, ended := sinceBounded(&p, f)
 	if !ended || out.next != "" || out.total != nil || len(out.items) != 2 || out.items[0].Node.Ref != "x#2" || !slices.Equal(out.cursors, []string{"b", "c"}) {
 		t.Fatalf("bounded: %+v, ended %v", out, ended)
 	}
-	if out, ended = sinceBounded(p, forgeFilter{}); ended || len(out.items) != 4 || out.next != "d" {
+	if out, ended = sinceBounded(&p, forgeFilter{}); ended || len(out.items) != 4 || out.next != "d" {
 		t.Fatalf("no bounds: %+v", out)
 	}
 }

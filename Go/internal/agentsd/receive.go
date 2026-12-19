@@ -190,7 +190,7 @@ var errFolderChanged = errors.New("the folder has changes")
 
 // receiveInto is receive; with keepChanges it does nothing to a folder that has changes,
 // the last send's too, and says errFolderChanged (#6890).
-func (d *Daemon) receiveInto(r wire.ReceiveRequest, keepChanges bool) (summary wire.FolderSummary, err error) {
+func (d *Daemon) receiveInto(r wire.ReceiveRequest, keepChanges bool) (summary wire.FolderSummary, err error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	// The uploads go whatever the answer, also when a check below refuses (#1531).
 	var bundle, patch string
 	if r.Bundle != nil {

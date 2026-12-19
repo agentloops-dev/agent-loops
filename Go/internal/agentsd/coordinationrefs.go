@@ -79,7 +79,7 @@ func (d *Daemon) eventWorkRefs(e *wire.Event) []wire.SessionRefInput {
 }
 
 // eventPRRefs uses the same verified PR coordinates as Lineage's event reader.
-func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
+func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	raw := eventPRURL(&e)
 	if raw == "" {
 		return nil
@@ -93,7 +93,7 @@ func (d *Daemon) eventPRRefs(e wire.Event) []wire.SessionRefInput {
 
 // epicLeads uses Lineage's reverse lookup for candidates. A typed assignment is
 // current only while it is on the session record, even if an old edge still exists.
-func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent {
+func (d *Daemon) epicLeads(epic wire.ForgeItem, archived bool) []*wire.Agent { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	st := d.lineage()
 	nodes := []wire.LineageNode{st.Canon(epic.Node)}
 	for _, ref := range forgeWorkRefs(&epic) {

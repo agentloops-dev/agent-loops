@@ -331,7 +331,7 @@ func (d *Daemon) settleDocument(ctx context.Context, doc *documentCheckout) erro
 	return d.syncDocument(ctx, root, *doc, cursor, initialized)
 }
 
-func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCheckout, cursor documentCursor, initialized bool) error {
+func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCheckout, cursor documentCursor, initialized bool) error { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	key := doc.key()
 	pending, err := d.pendingDocument(key)
 	if err != nil || pending != nil {
@@ -393,7 +393,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 	return d.keepDocumentCursor(key, documentCursor{Head: state.Head, Content: digest, Accepted: cursor.Accepted})
 }
 
-func installSyncedDocument(root *os.Root, doc *documentCheckout, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error {
+func installSyncedDocument(root *os.Root, doc *documentCheckout, info os.FileInfo, digest string, state wire.ArtifactDocumentState) error { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if doc.ask.Mode == artifacts.Owned {
 		if err := excludeOwnedDocuments(doc.root, store.FolderPath(doc.ask.Folder)); err != nil {
 			return err

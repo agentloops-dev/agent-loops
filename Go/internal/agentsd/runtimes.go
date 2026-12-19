@@ -621,7 +621,7 @@ var toolPolicyVars = map[string]map[string]string{
 
 // withToolPolicy is the launch with the runtime's tool policy in its arguments and
 // environment.
-func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
+func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch { //nolint:gocritic // hugeParam: the body changes its own copy
 	l.Args = append(slices.Clone(l.Args), toolPolicyArgs[runtimeID]...)
 	for k, v := range toolPolicyEnv[runtimeID] {
 		b, _ := json.Marshal(v)

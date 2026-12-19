@@ -49,7 +49,7 @@ func (e *mcpEventDef) offersPoll() bool { return contains(e.Delivery, "poll") }
 
 // wireText is the definition as canonical JSON: part of what a stopped subscription waits
 // to see change.
-func (e mcpEventDef) wireText() string {
+func (e mcpEventDef) wireText() string { //nolint:gocritic // hugeParam: the body changes its own copy
 	if e.Delivery == nil {
 		e.Delivery = []string{}
 	}

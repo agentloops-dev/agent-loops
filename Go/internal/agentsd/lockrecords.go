@@ -50,7 +50,7 @@ func (d *Daemon) checkRecord(r *wire.LockRecord, made bool) (machinelock.Member,
 
 // takeRecord is checkRecord, and notes the record as taken before it answers: use the content
 // only once it did.
-func (d *Daemon) takeRecord(r wire.LockRecord, made bool) (machinelock.Member, error) {
+func (d *Daemon) takeRecord(r wire.LockRecord, made bool) (machinelock.Member, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.recordMu.Lock()
 	defer d.recordMu.Unlock()
 	signer, counters, err := d.checkRecordLocked(&r, made)

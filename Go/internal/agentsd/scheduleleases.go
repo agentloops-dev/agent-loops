@@ -125,7 +125,7 @@ func nextSchedule(w *wire.Workflow, due time.Time) *wire.Date {
 	return new(wire.DateOf(first))
 }
 
-func (d *Daemon) claimSchedule(folder string, fr *fireRequest, w wire.Workflow, dispatch *string) bool {
+func (d *Daemon) claimSchedule(folder string, fr *fireRequest, w wire.Workflow, dispatch *string) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	due := *fr.dueAt
 	root := d.Store.Loc.Root
 	if d.ctx.Err() != nil || !hostsetup.ReadyForSchedule(root) {

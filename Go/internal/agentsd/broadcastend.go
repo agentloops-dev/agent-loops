@@ -30,7 +30,7 @@ const (
 )
 
 // broadcastForOf is how long a broadcast of w lasts at most: for:, else 24 h.
-func broadcastForOf(w wire.Workflow) time.Duration {
+func broadcastForOf(w wire.Workflow) time.Duration { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if w.For == nil || *w.For <= 0 {
 		return broadcastFor
 	}
@@ -275,7 +275,7 @@ func broadcastEndForEventLocked(folder, id string, w *wire.Workflow, e *wire.Eve
 
 // endBroadcastsForEvent ends the workflow's active broadcasts that the event is about: those
 // with its match: details, or each one when the start had none.
-func (d *Daemon) endBroadcastsForEvent(end broadcastEnd) {
+func (d *Daemon) endBroadcastsForEvent(end broadcastEnd) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	key := broadcastMatchKey(end.match, &end.event)
 	at := nowFunc()
 	d.endBroadcastsWhere(func(b *broadcast) string {
@@ -373,7 +373,7 @@ func (d *Daemon) activeBroadcastLocked(folder, id string) bool {
 
 // untilServerTriggersLocked is the server events of w's until:, while it has an active
 // broadcast. Called with workflowMu held.
-func (d *Daemon) untilServerTriggersLocked(folder, id string, w wire.Workflow) []mcpTrigger {
+func (d *Daemon) untilServerTriggersLocked(folder, id string, w wire.Workflow) []mcpTrigger { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if !isLabelled(&w) || len(w.Until) == 0 {
 		return nil
 	}

@@ -166,7 +166,7 @@ func (d *Daemon) driveAllowed(key string) bool {
 }
 
 // answerDriveUse is requests/answer for the browser's or the screen's use.
-func (d *Daemon) answerDriveUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerDriveUse(rec wire.Request, a *wire.RequestSecretUseAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if rec.AskedBy == nil {
 		return wire.RequestUpdate{}, Invalid("This request has no session.")
 	}

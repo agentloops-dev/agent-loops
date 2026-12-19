@@ -74,7 +74,7 @@ func (a *ciAzure) store() citimings.Repo {
 }
 
 // count notes one call this hour.
-func (a ciAzure) count() {
+func (a *ciAzure) count() {
 	a.d.ciMu.Lock()
 	f := a.d.ciFileLocked()
 	a.d.ciHourLocked(f)
@@ -83,7 +83,7 @@ func (a ciAzure) count() {
 }
 
 // budgetLeft says the backfill may make another call this hour.
-func (a ciAzure) budgetLeft() bool {
+func (a *ciAzure) budgetLeft() bool {
 	a.d.ciMu.Lock()
 	defer a.d.ciMu.Unlock()
 	f := a.d.ciFileLocked()
@@ -91,7 +91,7 @@ func (a ciAzure) budgetLeft() bool {
 	return f.AzureDevOpsCalls < ciDefaultLimit/ciBackfillShare
 }
 
-func (a ciAzure) defaultBranch(ctx context.Context) (string, error) {
+func (a *ciAzure) defaultBranch(ctx context.Context) (string, error) {
 	a.d.ciMu.Lock()
 	st := a.d.ciRepoLocked(a.key)
 	def, at := st.Default, st.DefaultAt
@@ -132,7 +132,7 @@ func (a *ciAzure) list(ctx context.Context, order azuredevopsmcp.TimingsOrder, f
 const ciAzurePage = 100
 
 // live reads the newest finished builds, until a page has nothing new.
-func (a ciAzure) live(ctx context.Context, def string) error {
+func (a ciAzure) live(ctx context.Context, def string) error { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	var to time.Time
 	for page := 1; page <= ciLivePages; page++ {
 		builds, err := a.list(ctx, azuredevopsmcp.ByFinish, time.Time{}, to)
@@ -161,7 +161,7 @@ func (a ciAzure) live(ctx context.Context, def string) error {
 }
 
 // backfill reads older windows by queue time while the hour's budget lasts.
-func (a ciAzure) backfill(ctx context.Context, def string) error {
+func (a ciAzure) backfill(ctx context.Context, def string) error { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	for ctx.Err() == nil && a.budgetLeft() {
 		a.d.ciMu.Lock()
 		st := a.d.ciRepoLocked(a.key)
@@ -216,7 +216,7 @@ func (a ciAzure) backfill(ctx context.Context, def string) error {
 
 // keep reads the timeline of each build the store does not have as it finished, within its
 // bounds, and keeps its attempts; it says how many builds it kept.
-func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureBuild, now time.Time) (int, error) {
+func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureBuild, now time.Time) (int, error) { //nolint:gocritic // hugeParam: the body calls a pointer method on its own copy
 	repo := a.store()
 	added := 0
 	for _, b := range builds { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
@@ -273,7 +273,7 @@ func (a ciAzure) keep(ctx context.Context, def string, builds []citimings.AzureB
 
 // has says the store has the build as it finished: a job run again finishes it later, and the
 // build's id is the same, so its attempt is read again.
-func (a ciAzure) has(repo citimings.Repo, ref string, made, finished time.Time) bool {
+func (a *ciAzure) has(repo citimings.Repo, ref string, made, finished time.Time) bool {
 	at := time.Unix(made.Unix(), 0)
 	runs, err := a.d.ciTimings().Runs(repo, at, at.Add(time.Second))
 	if err != nil {

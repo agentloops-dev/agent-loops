@@ -75,7 +75,7 @@ func (d *Daemon) sweepSmallStores(now time.Time) {
 
 // smallFile opens a small file (store.JSONFile) that the hourly sweep holds to its limits. Only
 // newWith opens one.
-func smallFile[T any](d *Daemon, spec store.Spec, path func() string, at func(*T) *wire.Date) *store.JSONFile[T] {
+func smallFile[T any](d *Daemon, spec store.Spec, path func() string, at func(*T) *wire.Date) *store.JSONFile[T] { //nolint:gocritic // hugeParam: a generic function keeps its signature
 	f := store.OpenJSONFile(spec, path, at, func() time.Time { return nowFunc() })
 	d.smallFiles = append(d.smallFiles, f)
 	return f

@@ -35,7 +35,7 @@ func (d *Daemon) scheduleMeetingAction(item *wire.MeetingActionItem, after time.
 	d.scheduleMeetingActionCheck(*item, after, 0)
 }
 
-func (d *Daemon) scheduleMeetingActionCheck(item wire.MeetingActionItem, after time.Duration, check int) {
+func (d *Daemon) scheduleMeetingActionCheck(item wire.MeetingActionItem, after time.Duration, check int) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	run := d.jobFunc("meeting action", func() {
 		d.runMeetingAction(item.MeetingID, item.ID, check)
 	})
@@ -58,7 +58,7 @@ func (d *Daemon) meetingAction(meetingID, itemID wire.UUID) (wire.MeetingActionI
 	return items[i], nil
 }
 
-func (d *Daemon) saveMeetingFiling(item wire.MeetingActionItem) (wire.MeetingActionItem, error) {
+func (d *Daemon) saveMeetingFiling(item wire.MeetingActionItem) (wire.MeetingActionItem, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	saved, err := d.meetings().SetActionItem(item.MeetingID, item, &item.UpdatedAt, store.MeetingFilingAuthor, maxMeetingActionTime(nowFunc(), item.UpdatedAt.Time().Add(time.Millisecond)))
 	if err == nil {
 		d.sayMeeting(item.MeetingID, nil, []wire.MeetingActionItem{saved})
@@ -99,7 +99,7 @@ func (d *Daemon) withdrawMeetingAction(meetingID, itemID wire.UUID) (wire.Meetin
 	return item, err
 }
 
-func (d *Daemon) editMeetingAction(r wire.MeetingSetActionItemRequest) (wire.MeetingActionItem, error) {
+func (d *Daemon) editMeetingAction(r wire.MeetingSetActionItemRequest) (wire.MeetingActionItem, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	r.Item.FileAfter, r.Item.FilingRepo, r.Item.FilingError = nil, nil, nil
 	item, err := d.meetingAction(r.MeetingID, r.Item.ID)
 	if err == nil && item.FileAfter != nil &&

@@ -36,7 +36,7 @@ func (d *Daemon) registerForgeNext() {
 // none, low, lowest; size XS, S, M, L, XL, none last; the oldest first (createdAt, none last),
 // then the lowest number, then the ref, so the order is total. forgenext.Compare is proved
 // (#9311); the ref is the last tie-break, outside the proof.
-func nextCompare(a, b wire.ForgeItem) int {
+func nextCompare(a, b wire.ForgeItem) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	hasA, ageA, hasB, ageB := dateKeys(a.CreatedAt, b.CreatedAt)
 	return cmp.Or(forgenext.Compare(
 		boolRank(onHold(&a)), standingRank(&a), sizeRank(&a), hasA, ageA, refNumber(a.Node.Ref),
@@ -45,7 +45,7 @@ func nextCompare(a, b wire.ForgeItem) int {
 }
 
 // nextKeys compares on hold, priority and size: the keys before the age.
-func nextKeys(a, b wire.ForgeItem) int {
+func nextKeys(a, b wire.ForgeItem) int { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	return cmp.Or(cmp.Compare(boolRank(onHold(&a)), boolRank(onHold(&b))),
 		cmp.Compare(standingRank(&a), standingRank(&b)), cmp.Compare(sizeRank(&a), sizeRank(&b)))
 }

@@ -121,7 +121,7 @@ func (g gitlabForge) Sources(ctx context.Context, folders []string, _ bool) (for
 
 // List is a call for each project, as GitLab has no list across chosen projects. A board's list
 // is of its group's projects on the connected GitLab, in the board's scope.
-func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) {
+func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(gitlabScope)
 	sf := gitlabmcp.SearchFilter{MRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature,
 		UpdatedAfter: f.since()}

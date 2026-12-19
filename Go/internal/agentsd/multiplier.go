@@ -153,7 +153,7 @@ func (d *Daemon) multiplierMergesLocked() map[wire.LineageNode]lineage.Merge {
 // noteMergeLocked keeps how c, a PR whose outcome just changed, counts, and says whether it
 // is a merge or a merged revert the agents worked on: one that changes the figure. A session's
 // links to it say so, as its sessions are only refreshed for a send.
-func (d *Daemon) noteMergeLocked(c wire.LineageCostNode) bool {
+func (d *Daemon) noteMergeLocked(c wire.LineageCostNode) bool { //nolint:gocritic // hugeParam: the body changes its own copy
 	merges := d.multiplierMergesLocked()
 	delete(merges, c.Node)
 	if len(c.Sessions) == 0 {

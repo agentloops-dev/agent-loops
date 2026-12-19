@@ -462,7 +462,7 @@ func removeFolder(folder string) error {
 // linkShared links the person's own settings into an account's folder, where the folder
 // has none of its own: so a second Claude has the person's skills and CLAUDE.md, and only
 // its sign-in is its own. Done on every launch, so one added later is found too.
-func (d *Daemon) linkShared(p wire.AccountProfile) {
+func (d *Daemon) linkShared(p wire.AccountProfile) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	kind, ok := accountKinds[p.RuntimeID]
 	folder := accountFolder(&p)
 	home := d.personalHome()

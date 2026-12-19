@@ -142,7 +142,7 @@ func (d *Daemon) toldUserSettings(params json.RawMessage) {
 }
 
 // ApplyUserSettings writes what the control plane sent. Its errors never hold a secret.
-func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
+func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error { //nolint:gocritic // hugeParam: an exported function keeps its signature
 	// A person's Set, Replace… and Remove… in Status ▸ Secrets (#4156), raised once the lock
 	// is let go. The control plane's audit has them already, from the person's own call.
 	var changes []secretChange
@@ -199,7 +199,7 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 		keepSecretHintsHere(home, hints, names)
 	}
 	if err == nil && before.User == u.User {
-		changes = userSecretChanges(before, mark)
+		changes = userSecretChanges(&before, &mark)
 		// A name an agent's secret keeps here while its offer waits (#5308) was not removed.
 		held := sealedSecretsHere(home)
 		changes = slices.DeleteFunc(changes, func(c secretChange) bool {
@@ -228,7 +228,7 @@ func (d *Daemon) ApplyUserSettings(u wire.MachineUserSettings) error {
 }
 
 // saveUserMarkLocked writes the mark and keeps it. Called with userScopeMu held.
-func (d *Daemon) saveUserMarkLocked(mark userSettingsSyncState) error {
+func (d *Daemon) saveUserMarkLocked(mark userSettingsSyncState) error { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if err := d.writeUserMark(&mark); err != nil {
 		return err
 	}
@@ -723,7 +723,7 @@ func asJSON(v any) json.RawMessage {
 // applyUserSettingsPartsLocked writes each part of the settings that the control plane
 // sent, and gives note each part's error. It says whether the environment changed.
 // d.userScopeMu is held.
-func (d *Daemon) applyUserSettingsPartsLocked(home string, s *wire.UserSettings, before userSettingsSyncState, mark *userSettingsSyncState, note func(wire.UserSettingsPartName, error)) (envChanged bool) {
+func (d *Daemon) applyUserSettingsPartsLocked(home string, s *wire.UserSettings, before userSettingsSyncState, mark *userSettingsSyncState, note func(wire.UserSettingsPartName, error)) (envChanged bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if partSent(s.McpServers) {
 		note(wire.UserSettingsPartNameMcpServers, d.writeMCPServers(home, s.McpServers))
 	}

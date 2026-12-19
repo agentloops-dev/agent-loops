@@ -250,7 +250,7 @@ func (d *Daemon) refuse(c *Client, m *message, why string) bool {
 }
 
 // answerHello is lock/hello: a client of the lock opens a checked channel.
-func (d *Daemon) answerHello(c *Client, m message) {
+func (d *Daemon) answerHello(c *Client, m message) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	answer := func(result any, err error) {
 		if m.ID == nil {
 			return

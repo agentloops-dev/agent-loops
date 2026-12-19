@@ -344,7 +344,7 @@ func resolvedLaneNames(rawRef string, issue wire.LineageResolved, lanes []boardL
 	return names
 }
 
-func (f laneFilter) matches(state string, labels []string, truncated bool, hasParent *bool) (match, uncertain bool) {
+func (f *laneFilter) matches(state string, labels []string, truncated bool, hasParent *bool) (match, uncertain bool) {
 	if state == lineage.SnapshotDeleted || (f.state != "" && state != f.state) {
 		return false, false
 	}

@@ -83,7 +83,7 @@ func fakeMessagingTools(source string) []any {
 
 // fakeMessagingCall is a fake messaging server's result for a call to its tool name. False
 // for a tool it does not have.
-func fakeMessagingCall(source, name string, a fakeMessagingArgs, conversations []wire.MessagingConversation, marks []*fakeMarks) (any, bool) {
+func fakeMessagingCall(source, name string, a fakeMessagingArgs, conversations []wire.MessagingConversation, marks []*fakeMarks) (any, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	switch name {
 	case "list_conversations":
 		from, _ := strconv.Atoi(a.Cursor)

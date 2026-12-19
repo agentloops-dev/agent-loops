@@ -165,7 +165,7 @@ func ciSeconds(s float64) string {
 }
 
 // ciSlowedSentAt is when ci.slowed was sent for c, if it was.
-func (d *Daemon) ciSlowedSentAt(repo citimings.Repo, c citimings.Change) *wire.Date {
+func (d *Daemon) ciSlowedSentAt(repo citimings.Repo, c citimings.Change) *wire.Date { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	d.ciMu.Lock()
 	defer d.ciMu.Unlock()
 	st := d.ciFileLocked().Repos[repo.String()]
