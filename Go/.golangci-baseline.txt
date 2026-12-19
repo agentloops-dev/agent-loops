@@ -930,7 +930,6 @@ Go/internal/agentsd/worktrees.go: error is not nil (line 669) but it returns nil
 Go/internal/agentsd/worktrees_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/agentsd/worktrees_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/agentsd/worktreesweep_test.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
-Go/internal/apicalls/apicalls.go: hugeParam: b is heavy (80 bytes); consider passing it by pointer (gocritic)
 Go/internal/artifacts/artifacts.go: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
 Go/internal/artifacts/integrity.go: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
 Go/internal/azureboardsmcp/fake_test.go: G101: Potential hardcoded credentials (gosec)
