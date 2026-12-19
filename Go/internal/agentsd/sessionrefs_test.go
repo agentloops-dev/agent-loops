@@ -161,3 +161,41 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 		t.Fatalf("An ended assignment still identified a lead: %s", lead.ID)
 	}
 }
+
+// A release ref puts the session on its release node, where its cost goes (#9856, #4524).
+func TestSessionRefsReleaseGoesOnItsNode(t *testing.T) {
+	t.Parallel()
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	a := seeded(t, d, t.TempDir(), nil)
+	repo := forgeRepo{"github", "owner/repo"}
+	key := wire.SessionRefKey{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "Owner/Repo", ItemKind: "release", ItemID: "v1.24.0"}
+	got, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Add: []wire.SessionRefInput{{Key: key}}}, wire.SessionLabelOwnerAgent)
+	if err != nil || len(got.WorksOn) != 1 || len(got.Labels) != 0 {
+		t.Fatalf("Release ref: %v, %v, %v", got.WorksOn, got.Labels, err)
+	}
+	edges := d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn)
+	if len(edges) != 1 || edges[0].To != repo.release("v1.24.0") {
+		t.Fatalf("The release ref is not on its release node: %v", edges)
+	}
+	// Step 6 of the release skill picks another version: the old node's link ends.
+	next := key
+	next.ItemID = "v1.25.0"
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Add: []wire.SessionRefInput{{Key: next}},
+		Remove: []wire.SessionRefKey{key}}, wire.SessionLabelOwnerAgent); err != nil {
+		t.Fatal(err)
+	}
+	edges = d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn)
+	if len(edges) != 1 || edges[0].To != repo.release("v1.25.0") {
+		t.Fatalf("The changed release ref is not on the new node: %v", edges)
+	}
+	for _, bad := range []wire.SessionRefKey{
+		{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "owner/repo", ItemKind: "release", ItemID: "1.24.0"},
+		{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "owner/repo", ItemKind: "release", ItemID: "v1.24.0-rc.1"},
+		{Provider: "gitlab", Instance: "gitlab.com", ScopeKind: "group", ScopeID: "team", ItemKind: "release", ItemID: "v1.24.0"},
+	} {
+		if _, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Add: []wire.SessionRefInput{{Key: bad}}}, wire.SessionLabelOwnerAgent); err == nil {
+			t.Fatalf("Took a bad release ref: %+v", bad)
+		}
+	}
+}
