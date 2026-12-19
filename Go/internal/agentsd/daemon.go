@@ -27,6 +27,9 @@ type Daemon struct {
 	// docsFileSearched, when set, runs as docs/search opens a doc file: a test counts the
 	// reads (#7079).
 	docsFileSearched func(path string)
+	// starts are start_session calls still going, and the ones that just finished, so a
+	// lost reply is still one session (#9763).
+	starts startFlights
 
 	// folderToldProject is the project each folder/changed last named, by the folder's URL
 	// (tellFolderChanged, #8956): a folder that moves to another project is told to every
