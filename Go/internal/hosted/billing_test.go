@@ -27,13 +27,13 @@ type fakeStripe struct {
 	fail      bool
 }
 
-func (f *fakeStripe) Checkout(_ context.Context, c billing.Checkout) (string, error) { //nolint:gocritic // billing.Stripe's method; internal/hosted/billing has its own task (#9419)
+func (f *fakeStripe) Checkout(_ context.Context, c *billing.Checkout) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
 		return "", errors.New("stripe is down")
 	}
-	f.checkouts = append(f.checkouts, c)
+	f.checkouts = append(f.checkouts, *c)
 	return "https://checkout.stripe.com/c/pay/cs_test_1", nil
 }
 

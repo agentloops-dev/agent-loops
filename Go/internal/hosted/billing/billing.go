@@ -23,7 +23,7 @@ import (
 // Stripe is what the service asks of Stripe.
 type Stripe interface {
 	// Checkout makes a Checkout session for a subscription, and gives its address.
-	Checkout(ctx context.Context, c Checkout) (string, error)
+	Checkout(ctx context.Context, c *Checkout) (string, error)
 	// Portal makes a customer portal session, and gives its address.
 	Portal(ctx context.Context, customer, returnURL string) (string, error)
 }
@@ -56,7 +56,7 @@ type stripeHTTP struct {
 	client   *http.Client
 }
 
-func (s *stripeHTTP) Checkout(ctx context.Context, c Checkout) (string, error) {
+func (s *stripeHTTP) Checkout(ctx context.Context, c *Checkout) (string, error) {
 	form := url.Values{
 		"mode":                                 {"subscription"},
 		"line_items[0][price]":                 {c.Price},
