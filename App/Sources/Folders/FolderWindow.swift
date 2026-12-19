@@ -932,7 +932,10 @@ private struct FolderWindowSidebar: View {
                     .transition(.opacity)
                     .frame(maxHeight: .infinity)
 
-                    SectionListFoot(folders: folders)
+                    // Quiet rows (#9967, flag `dot-rows`) drop the foot line: the list ends at its last row.
+                    if !dotRowsOn {
+                        SectionListFoot(folders: folders)
+                    }
                 }
                 .modifier(ProjectSearch(searcher: window.searchID, scope: window.project, query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
