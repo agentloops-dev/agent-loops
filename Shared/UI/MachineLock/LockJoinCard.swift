@@ -47,6 +47,7 @@ struct LockJoinCard: View {
             }
             .disabled(isAnswering)
         }
+        .reviewingFromRow("Review Digits…")
         .accessibilityLabel(title)
     }
 
@@ -120,6 +121,7 @@ struct ThisDeviceLockCard: View {
                 EmptyView()
             }
         }
+        .reviewingFromRow("Review Machine Lock…")
         .heldAlert(LockWords.newLockTitle, isPresented: $confirmsNewLock) {
             Button(LockWords.startNewLock, role: .destructive, action: startNewLock)
             Button("Cancel", role: .cancel) {}

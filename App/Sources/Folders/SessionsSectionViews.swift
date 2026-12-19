@@ -255,3 +255,17 @@ enum SessionsSectionWords {
     /// The note while a session is over that line.
     static func pin(_ title: String) -> String { "Pin \u{201C}\(title)\u{201D}" }
 }
+
+/// The reason a Sessions write failed, after the list has restored the record.
+struct SessionWriteFailure: Identifiable {
+    let id = UUID()
+    let text: String
+
+    init(_ write: AgentWrite, agent: Agent, reason: String, restored: Bool = false) {
+        let action = "Could not \(write.verb) “\(SessionParents.title(agent))”."
+        let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let punctuation = why.last.map { ".!?".contains($0) } == true ? "" : "."
+        let detail = why.isEmpty ? "" : " \(why)\(punctuation)"
+        text = action + detail + (restored ? " It is back in the list." : "")
+    }
+}

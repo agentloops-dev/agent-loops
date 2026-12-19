@@ -54,6 +54,7 @@ struct SignInRequestCard: View {
                 .buttonStyle(.paperProminent)
                 .disabled(isAnswering || (request.needsCode && typedCode.isEmpty))
         }
+        .reviewingFromRow("Check Code and Approve…")
         .accessibilityLabel(SignInWords.title(request))
     }
 }

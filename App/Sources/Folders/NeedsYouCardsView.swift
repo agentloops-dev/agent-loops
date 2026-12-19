@@ -11,6 +11,7 @@ import SwiftUI
 struct NeedsYouCardsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.paperRowDots) private var dotRows
     let window: FolderWindowState
     /// Which secret offers show in this window (#8731).
     let showsOffer: (DaemonAPI.SecretOffer) -> Bool
@@ -41,7 +42,7 @@ struct NeedsYouCardsView: View {
             if NeedsYouCards.isEmpty(cards: cards.count, settled: lines.count, rowsWait: rowsWait) {
                 quietLine
             }
-            if !accounts.isEmpty {
+            if !dotRows, !accounts.isEmpty {
                 scopeLine
             }
             ForEach(split.shown) { card in
@@ -65,6 +66,7 @@ struct NeedsYouCardsView: View {
                 SettledCardLine(line: line)
             }
         }
+        .environment(\.askCardAsRow, dotRows)
         .environment(\.askCardTitleOnly, NeedsYouCards.showsTitlesOnly(search: window.search))
         .onChange(of: ids, initial: true) { _, ids in
             settled.update(ids, at: .now, inFront: appearsActive)

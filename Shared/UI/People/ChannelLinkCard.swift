@@ -50,6 +50,7 @@ struct ChannelLinkCard: View {
             }
             .disabled(isAnswering)
         }
+        .reviewingFromRow(request.forUser == nil ? "Choose Person and Send…" : nil)
         .accessibilityLabel(ChannelLinkWords.ask(request))
     }
 }

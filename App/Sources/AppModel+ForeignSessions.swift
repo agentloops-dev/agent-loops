@@ -341,7 +341,7 @@ extension AppModel {
                 if isConnected, (try? await work()) != nil { return true }
             }
             if quietWhenDown, host != .mac, hosts.isOffline(host) || OfflineWords.hostDown(error) { return false }
-            if let report { report(describe(error)) } else { fail(error, on: host) }
+            fail(error, on: host, report: report)
             return false
         }
     }
@@ -349,14 +349,14 @@ extension AppModel {
     /// A failure put in front of the person. A runtime of this Mac's that needs signing
     /// in gets its sign-in sheet; everything else is said in words. A server's runtime
     /// is signed in on the server, which this sheet cannot do, so it stays words.
-    func fail(_ error: any Error, on host: MachineRef) {
+    func fail(_ error: any Error, on host: MachineRef, report: ((String) -> Void)? = nil) {
         if error is SaidAlready { return }
         if host == .mac, let error = error as? JSONRPCError, error.code == DaemonAPI.Failure.needsSignIn,
            let runtimeID = error.data?["runtimeID"]?.stringValue {
             signInRuntimeID = runtimeID
             return
         }
-        problem = describe(error)
+        if let report { report(describe(error)) } else { problem = describe(error) }
     }
 
     /// The sign-in sheet, put away. Signed in or not, it does not come back for this

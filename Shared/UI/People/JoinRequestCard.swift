@@ -35,6 +35,7 @@ struct JoinRequestCard: View {
                 .buttonStyle(.paperProminent)
                 .disabled(isAnswering)
         }
+        .reviewingFromRow("Check Code and Approve…")
         .accessibilityLabel(PeopleWords.joinTitle(request, you: you))
     }
 }

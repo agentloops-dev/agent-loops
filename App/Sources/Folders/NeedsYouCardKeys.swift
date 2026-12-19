@@ -138,11 +138,14 @@ extension View {
 private struct PickableCard: ViewModifier {
     let id: String
     @Environment(\.sidebarPicks) private var picks
+    @Environment(\.paperRowDots) private var dotRows
 
     func body(content: Content) -> some View {
+        let picked = picks.items.contains(.card(id))
         content
+            .paperRowSelected(dotRows && picked)
             .overlay {
-                if picks.items.contains(.card(id)) {
+                if !dotRows, picked {
                     RoundedRectangle(cornerRadius: Paper.Radius.card)
                         .strokeBorder(Paper.accent, lineWidth: 2)
                         .allowsHitTesting(false)
