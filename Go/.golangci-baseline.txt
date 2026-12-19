@@ -1702,7 +1702,6 @@ Go/internal/whatsappmcp/whatsapp_test.go: comparing with != will fail on wrapped
 Go/internal/whatsappmcp/whatsapp_test.go: net.Listen must not be called. use (*net.ListenConfig).Listen (noctx)
 Go/internal/wiretest/wiretest.go: G301: Expect directory permissions to be 0750 or less (gosec)
 Go/internal/wiretest/wiretest.go: G306: Expect WriteFile permissions to be 0600 or less (gosec)
-Go/internal/wiretest/wiretest.go: missing cases in expression switch: reflect.Invalid, reflect.Uintptr, reflect.Complex64, reflect.Complex128, reflect.Chan, reflect.Func, reflect.UnsafePointer (exhaustive)
 Go/internal/workspacecommands/aws.go: G101: Potential hardcoded credentials (gosec)
 Go/internal/workspacecommands/aws.go: G101: Potential hardcoded credentials (gosec)
 Go/internal/workspacecommands/aws.go: G101: Potential hardcoded credentials (gosec)
