@@ -43,19 +43,19 @@ var mu sync.Mutex
 func Merge(path, label string, generated []byte) error {
 	config := strings.TrimSpace(string(generated))
 	if config == "" {
-		return fmt.Errorf("GitHub CLI returned no Codespaces SSH configuration")
+		return errors.New("GitHub CLI returned no Codespaces SSH configuration")
 	}
 	mu.Lock()
 	defer mu.Unlock()
 
 	current, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("Could not read SSH configuration")
+		return errors.New("Could not read SSH configuration")
 	}
 	block := Begin(label) + "\n" + config + "\n" + End(label)
 	text := replace(string(current), Begin(label), End(label), block)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("Could not prepare the SSH configuration folder")
+		return errors.New("Could not prepare the SSH configuration folder")
 	}
 	mode := os.FileMode(0o600)
 	if info, err := os.Stat(path); err == nil {
@@ -63,7 +63,7 @@ func Merge(path, label string, generated []byte) error {
 	}
 	// store-bounds: not a store: the person's own SSH configuration; this changes only its Dragon Rider block
 	if err := store.WriteAtomically(path, []byte(text), mode); err != nil {
-		return fmt.Errorf("Could not save the Codespaces SSH configuration")
+		return errors.New("Could not save the Codespaces SSH configuration")
 	}
 	return nil
 }
@@ -79,7 +79,7 @@ func Remove(path, label string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("Could not read SSH configuration")
+		return false, errors.New("Could not read SSH configuration")
 	}
 	lines := strings.Split(string(current), "\n")
 	first, last := -1, -1
@@ -108,7 +108,7 @@ func Remove(path, label string) (bool, error) {
 	}
 	// store-bounds: not a store: the person's own SSH configuration; this removes only its Dragon Rider block
 	if err := store.WriteAtomically(path, []byte(text), mode); err != nil {
-		return false, fmt.Errorf("Could not save the SSH configuration")
+		return false, errors.New("Could not save the SSH configuration")
 	}
 	return true, nil
 }
