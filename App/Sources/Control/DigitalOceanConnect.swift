@@ -140,28 +140,9 @@ struct DigitalOceanConnect: View {
     }
 
     /// Keeps the connection: a picker, or with one machine its name as a line (W2).
-    @ViewBuilder
     private var keeper: some View {
-        let choices = control.carriers
-        if choices.isEmpty {
-            LabeledContent(Words.keeps) {
-                Text(Words.noMachine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        } else if choices.count == 1, let only = choices.first {
-            LabeledContent(Words.keeps) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(only.name)
-                    Text(Words.keepsHelp).appText(.fine).foregroundStyle(.secondary)
-                }
-            }
-        } else {
-            LabeledContent(Words.keeps) {
-                VStack(alignment: .leading, spacing: 3) {
-                    CarrierPicker(control: control, carrier: $carrier).labelsHidden()
-                    Text(Words.keepsHelp).appText(.fine).foregroundStyle(.secondary)
-                }
-            }
-            .disabled(busy)
+        CarrierKeeper(control: control, carrier: $carrier, title: Words.keeps, help: Words.keepsHelp, disabled: busy) {
+            Text(Words.noMachine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
