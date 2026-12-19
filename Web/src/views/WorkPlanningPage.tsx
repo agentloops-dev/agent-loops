@@ -59,7 +59,7 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
   const startNew = () => {
     if (!folder) { setProblem("No folder of this project is here."); return; }
     setProblem(undefined);
-    const why = offerStart(store, folder.host, folder.folder, { prompt: planningStartPrompt(kind), labels: [] });
+    const why = offerStart(store, folder.host, folder.folder, { prompt: planningStartPrompt(kind) });
     if (why) setProblem(why);
   };
   return (

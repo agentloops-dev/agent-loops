@@ -446,7 +446,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       runtimeID: chosenRuntime, cwd: folder as never, prompt: text, attachments,
       startOptions: { values: isAuto ? {} : form.value.chosen, extraArguments: [] },
       ...(!isAuto && form.value.draftID ? { draftID: form.value.draftID as UUID } : {}),
-      additionalDirectories: folders.value as never[], mcpServers: [], labels: [],
+      additionalDirectories: folders.value as never[], mcpServers: [],
       ...(w.kind === "new" ? { worktree: { new: {} } } : w.kind === "existing" ? { worktree: { existing: { _0: w.root as never } } }
         : w.kind === "branch" ? { worktree: { branch: { _0: w.name } } } : w.kind === "named" ? { worktree: { named: { _0: w.name } } } : {}),
       ...(override ? { sandbox: override } : {}),

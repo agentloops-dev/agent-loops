@@ -45,7 +45,6 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 			}
 		}
 		for _, line := range lines {
-			line.charge = withChargeFeature(line.charge, a)
 			row := rowForProject(wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost}, base.Project)
 			if estimated {
 				row.EstimatedCost = line.cost
@@ -80,15 +79,6 @@ func (d *Daemon) chargeShares(base *wire.ChargeWork, work []wire.LineageNode, sh
 		}
 	}
 	return lines
-}
-
-func withChargeFeature(line wire.ChargeWork, a *wire.Agent) wire.ChargeWork { //nolint:gocritic // hugeParam: the body changes its own copy
-	if line.Method == wire.ChargeMethodUnassigned {
-		if feature := chargeFeature(a); feature != nil {
-			line.Method, line.Node, line.Feature = wire.ChargeMethodDirect, nil, feature
-		}
-	}
-	return line
 }
 
 // chargeWorkflow names the workflow or helper role for overhead.

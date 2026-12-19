@@ -27,12 +27,12 @@ func TestALeadStartsSessionsAndTheyQueue(t *testing.T) {
 	if text, isErr := m.tool(3, "start_session", map[string]any{"prompt": "x", "runtime": "nope"}); !isErr || !strings.HasPrefix(text, `Nothing was started: there is no runtime called "nope"`) {
 		t.Fatal(text)
 	}
-	text, _ := m.tool(4, "start_session", map[string]any{"prompt": "wait for me", "labels": []string{"helper"}})
+	text, _ := m.tool(4, "start_session", map[string]any{"prompt": "wait for me"})
 	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.HasSuffix(text, "This project now has 1 running, 2 of 5 not archived.") {
 		t.Fatal(text)
 	}
 	first := wire.UUID(strings.Fields(text)[5][:36])
-	if a := d.Store.Agent(first); a.StartedByAgent == nil || *a.StartedByAgent != lead.ID || a.Labels[0].Owner != wire.SessionLabelOwnerAgent {
+	if a := d.Store.Agent(first); a.StartedByAgent == nil || *a.StartedByAgent != lead.ID {
 		t.Fatalf("%+v", a)
 	}
 	waitFor(t, "the first working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })

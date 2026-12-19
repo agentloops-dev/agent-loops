@@ -177,23 +177,18 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 	return out
 }
 
-// autopilotLaneLabel is the label a lane still gets besides its issue's number. The daemon
-// never reads it: the Software Engineer persona says a session is a lane (#9857). #9848 drops it.
-const autopilotLaneLabel = "lane"
-
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
-// prompt, the labels #<n> and lane, the issue's work ref and the Software Engineer persona,
-// which says it is a lane (#9857). It moves into its own worktree.
+// prompt, its issue's work ref and the Software Engineer persona, which says it is a lane
+// (#9857). It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
-	prompt, labels := issue.Title, []string{autopilotLaneLabel}
+	prompt := issue.Title
 	if _, n, ok := nodeOfRepo(issue.Node); ok {
 		prompt = "#" + strconv.Itoa(n) + ": " + issue.Title
-		labels = []string{"#" + strconv.Itoa(n), autopilotLaneLabel}
 	}
 	if start != nil && strings.TrimSpace(start.Prompt) != "" {
 		prompt = start.Prompt
 	}
-	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil, labels)
+	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil)
 	r.Persona = new(autopilotLanePersona)
 	r.WorksOn = forgeWorkRefs(issue)
 	return r

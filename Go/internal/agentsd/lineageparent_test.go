@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -88,10 +89,9 @@ func TestLineageAsksEachGitHubIssueOnce(t *testing.T) {
 	d.issueLookup = forge.lookup
 	issue := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#12"}
 
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}, {Value: "ENG-4", Owner: wire.SessionLabelOwnerPerson}}
-	})
+	a := seeded(t, d, folder, nil)
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#12", "ENG-4")
 	settleParents(t, d)
 	s := sessionNode(a.ID)
 	wantLinks(t, active(d, issue),

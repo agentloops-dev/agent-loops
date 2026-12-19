@@ -4,8 +4,7 @@ import { isLead } from "./leadProgress";
 export function canAssignCharge(agent: Agent): boolean {
   return agent.state !== "archived" && !agent.purpose && !agent.startedByWorkflow && !agent.chargeAssignment
     && !agent.worksOn?.some(({ ref }) => ref.key.itemKind === "issue")
-    && !isLead(agent)
-    && !agent.labels?.some(({ value }) => value.startsWith("feature:") || /^#\d+$/.test(value));
+    && !isLead(agent);
 }
 
 export function showsUnassignedCharge(agent: Agent): boolean {

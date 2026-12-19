@@ -112,9 +112,3 @@ func (d *Daemon) pendingRefRemovals(a *wire.Agent, node wire.LineageNode) []wire
 		return !slices.ContainsFunc(active, func(edge wire.LineageLink) bool { return edge.To == node })
 	})
 }
-
-func mappedRefLabel(a *wire.Agent, label string) bool {
-	return slices.ContainsFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool {
-		return ref.LegacyLabel != nil && strings.EqualFold(*ref.LegacyLabel, label)
-	})
-}

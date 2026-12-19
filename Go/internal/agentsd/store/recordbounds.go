@@ -55,7 +55,6 @@ func boundedRecord(a *wire.Agent) ([]byte, error) {
 				c.ParentNotices = &n
 			}
 		}},
-		{"labels", func() { c.Labels = nil }},
 		{"directories", func() { c.AdditionalDirectories = nil }},
 		{"costs", func() { c.CostToDate = nil }},
 		{"start options", func() {

@@ -210,7 +210,9 @@ func (d *Daemon) issueSearchOf(query string) *issueSearch {
 
 func (s *issueSearch) matches(a *wire.Agent) bool {
 	return s.on[a.ID] || a.Title != nil && namesIssue(*a.Title, s.label) ||
-		slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return strings.TrimSpace(l.Value) == s.label })
+		slices.ContainsFunc(a.WorksOn, func(w wire.SessionWorkRef) bool {
+			return w.Ref.Key.ItemKind == "issue" && "#"+w.Ref.Key.ItemID == s.label
+		})
 }
 
 // namesIssue says text holds #<n> as a number of its own: #38 is not in "#3899".

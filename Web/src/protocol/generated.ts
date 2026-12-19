@@ -307,7 +307,6 @@ export interface Agent {
   runtimeID: string;
   cwd: URLString;
   title?: string;
-  labels?: SessionLabel[];
   /**
    * The priority the session goes by (#5846): prioritySet, else the highest priority of the issues
    * it is labelled with (#n, and the issues a P#n closes), else its starter's, else none (absent).
@@ -8935,16 +8934,6 @@ export interface KeptRequestID {
   id: UUID;
 }
 
-export interface LabelVocabularyRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-}
-
 /**
  * What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as
  * github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as
@@ -16288,7 +16277,6 @@ export interface QueuedStart {
   model?: string;
   effort?: string;
   worktree?: WorktreeChoice;
-  labels: string[];
 }
 
 export interface QuickAnswer {
@@ -18490,12 +18478,6 @@ export interface SessionEnded {
   title?: string;
 }
 
-export interface SessionLabel {
-  value: string;
-  owner: SessionLabelOwner;
-  addedAt: WireDate;
-}
-
 export type SessionLabelOwner =
   | "person"
   | "agent";
@@ -18809,17 +18791,6 @@ export interface SetHelperLimitsRequest {
   project?: string;
   folder: URLString;
   limits: HelperLimits;
-}
-
-export interface SetLabelsRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  agentID: UUID;
-  add: string[];
-  remove: string[];
 }
 
 /**
@@ -19915,7 +19886,6 @@ export interface StartRequest {
   worktree?: WorktreeChoice;
   requestID?: UUID;
   sandbox?: SandboxChoice;
-  labels: string[];
   /**
    * The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows
    * its issue, then its starter.
@@ -22643,7 +22613,6 @@ export interface Methods {
   "agents/fork": { params: AgentRequest; result: UUID };
   "agents/import": { params: AgentsImportRequest; result: BackupRestoreResult };
   "agents/importUpload": { params: ReceiveUploadRequest; result: Empty };
-  "agents/labelVocabulary": { params: LabelVocabularyRequest; result: string[] };
   "agents/list": { params: ListRequest; result: Agent[] };
   "agents/moveToMachine": { params: MoveToMachineRequest; result: MoveToMachineAnswer };
   "agents/moves": { params: Empty; result: MoveNotification[] };
@@ -22657,7 +22626,6 @@ export interface Methods {
   "agents/sendNow": { params: UnqueueRequest; result: Empty };
   "agents/setCeiling": { params: SetCeilingRequest; result: Agent };
   "agents/setClientPermission": { params: SetClientPermissionRequest; result: Agent };
-  "agents/setLabels": { params: SetLabelsRequest; result: Agent };
   "agents/setLevels": { params: SetLevelsRequest; result: Agent };
   "agents/setMuted": { params: SetMutedRequest; result: Empty };
   "agents/setOption": { params: SetOptionRequest; result: ConfigOption[] };
@@ -23181,7 +23149,6 @@ export const HostMethods = new Set<keyof Methods>([
   "agents/fork",
   "agents/import",
   "agents/importUpload",
-  "agents/labelVocabulary",
   "agents/list",
   "agents/moveToMachine",
   "agents/moves",
@@ -23195,7 +23162,6 @@ export const HostMethods = new Set<keyof Methods>([
   "agents/sendNow",
   "agents/setCeiling",
   "agents/setClientPermission",
-  "agents/setLabels",
   "agents/setLevels",
   "agents/setMuted",
   "agents/setOption",
@@ -23584,7 +23550,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -24162,7 +24128,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   KeptListQuery: { required: [], optional: ["query", "kind", "limit", "cursor"] },
   KeptRequest: { required: ["id", "host", "kind", "text", "at"], optional: ["agentID", "folder", "runtimeID", "failed"] },
   KeptRequestID: { required: ["host", "id"], optional: [] },
-  LabelVocabularyRequest: { required: ["folder"], optional: ["project"] },
   LeadTarget: { required: ["kind", "ref"], optional: [] },
   Lease: { required: ["resource", "displayName", "holder", "grantedAt", "expiresAt", "warned"], optional: [] },
   LeaseNameRequest: { required: ["token", "name"], optional: [] },
@@ -24686,7 +24651,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },
-  QueuedStart: { required: ["labels"], optional: ["runtimeID", "permissionMode", "model", "effort", "worktree"] },
+  QueuedStart: { required: [], optional: ["runtimeID", "permissionMode", "model", "effort", "worktree"] },
   QuickAnswer: { required: ["kind", "id", "title", "isDestructive"], optional: ["field"] },
   QuitRequest: { required: ["stopAgents"], optional: [] },
   RateLimitInfo: { required: [], optional: ["status", "resetsAt", "rateLimitType", "utilization", "overageStatus", "overageResetsAt", "isUsingOverage", "overageInUse", "overageDisabledReason"] },
@@ -24842,7 +24807,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionCall: { required: ["from", "session", "op"], optional: ["message", "replace", "reason", "project", "watch"] },
   SessionCallReply: { required: ["said"], optional: ["title", "ended"] },
   SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["project", "predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
-  SessionLabel: { required: ["value", "owner", "addedAt"], optional: [] },
   SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["project", "carryOn"] },
   SessionMoveResolve: { required: ["agentID", "upload"], optional: ["project"] },
   SessionMoveResolved: { required: [], optional: ["arrived"] },
@@ -24865,7 +24829,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetFolderPolicyRequest: { required: ["folder", "rules"], optional: ["project"] },
   SetFolderProjectRequest: { required: ["folder", "project"], optional: [] },
   SetHelperLimitsRequest: { required: ["folder", "limits"], optional: ["project"] },
-  SetLabelsRequest: { required: ["agentID", "add", "remove"], optional: ["project"] },
   SetLevelsRequest: { required: ["agentID", "levels"], optional: ["project"] },
   SetLimitsRequest: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   SetMutedRequest: { required: ["agentID", "muted"], optional: ["project"] },
@@ -24969,7 +24932,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SpendRequest: { required: ["range"], optional: ["exportCSV"] },
   SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },

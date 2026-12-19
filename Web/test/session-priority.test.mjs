@@ -2,11 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
+import { fromWords } from "./workrefs.mjs";
 
 const p = await load("src/model/sessionPriority.ts");
 
 const agent = (priority, { set, source, labels = [] } = {}) => ({
-  priority, prioritySet: set, prioritySource: source, labels: labels.map((value) => ({ value, owner: "agent", addedAt: "" })),
+  priority, prioritySet: set, prioritySource: source, ...fromWords(labels),
 });
 
 test("a chip for high and low only", () => {

@@ -136,6 +136,7 @@ func (d *Daemon) register() {
 	d.registerUserScope()
 	d.registerQuestionsAndRuntimes()
 	d.registerAgentCalls()
+	d.refuseStartLabels()
 	// Last: it wraps the handlers above of the methods that name a record (#8959).
 	d.checkRecordsInProject()
 	// And of the methods that name a session (#8958).
@@ -628,7 +629,6 @@ func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, swee
 // listed is one agent as agents/list gives it: lean when asked, and an archived agent's
 // commands left out unless asked for.
 func (d *Daemon) listed(a wire.Agent, r wire.ListRequest) wire.Agent { //nolint:gocritic // hugeParam: the body changes its own copy
-	a = d.migratedSessionRefs(a)
 	if r.Lean {
 		return leaned(a)
 	}

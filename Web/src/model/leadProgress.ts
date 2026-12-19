@@ -9,7 +9,7 @@ import { sessionIdOf } from "../protocol/ref";
 export const leadPersona = "lead";
 
 /** Whether a session is a lead: it has the Lead persona or a lead target (#9860), as the daemon's
- * isLead (#9857). Labels never make a lead. */
+ * isLead (#9857). Sessions have no labels (#9848). */
 export const isLead = (agent: Pick<Agent, "persona" | "leadTarget">) =>
   agent.persona === leadPersona || agent.leadTarget !== undefined;
 

@@ -366,7 +366,7 @@ struct StartAgentView: View {
     }
 
     private var choices: some View {
-        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: [],
+        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs,
                                                   prompt: text, costCentre: costCentre)
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
         let reach = folders.isEmpty ? "This folder" : ReachWords.pillTitle(folders: folders.count, servers: 0)

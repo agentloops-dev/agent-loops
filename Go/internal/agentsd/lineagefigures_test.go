@@ -21,14 +21,10 @@ func TestLineageFiguresOfARelease(t *testing.T) {
 	folder := t.TempDir()
 	repo := forgeRepo{"github", "alexec/agents"}
 	setRepos(d, map[string]forgeRepo{folder: repo})
-	session := func(runtime string, state wire.AgentState, labels ...string) wire.Agent {
-		a := seeded(t, d, folder, func(a *wire.Agent) {
-			a.RuntimeID, a.State = runtime, state
-			for _, l := range labels {
-				a.Labels = append(a.Labels, wire.SessionLabel{Value: l, Owner: wire.SessionLabelOwnerAgent})
-			}
-		})
+	session := func(runtime string, state wire.AgentState, words ...string) wire.Agent {
+		a := seeded(t, d, folder, func(a *wire.Agent) { a.RuntimeID, a.State = runtime, state })
 		d.noteLineage(nil, a)
+		worksOn(t, d, &a, lineage.SourceStart, words...)
 		return a
 	}
 	a := session("claude", wire.AgentStateRunning, "#12", "P#40")

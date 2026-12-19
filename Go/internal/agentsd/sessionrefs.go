@@ -3,12 +3,14 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -192,11 +194,11 @@ func publicRefInstance(provider string) string {
 	}
 }
 
-func migratedLabel(label wire.SessionLabel, ref *wire.SessionRefInput) wire.SessionWorkRef {
+func migratedLabel(label *store.LegacyLabel, ref *wire.SessionRefInput) wire.SessionWorkRef {
 	return wire.SessionWorkRef{Ref: *ref, Owner: label.Owner, AddedAt: label.AddedAt, LegacyLabel: &label.Value}
 }
 
-func migrateRefLabel(a *wire.Agent, label wire.SessionLabel, evidence []wire.LineageLink) {
+func migrateRefLabel(a *wire.Agent, label *store.LegacyLabel, evidence []wire.LineageLink) {
 	if !refLabel(label.Value) {
 		return
 	}
@@ -239,21 +241,27 @@ func migrateRefLabel(a *wire.Agent, label wire.SessionLabel, evidence []wire.Lin
 	}
 }
 
-func migrateRefLabels(a *wire.Agent, evidence []wire.LineageLink) bool {
+// migrateRefLabels makes a's refs from the labels it had before labels were removed (#7935,
+// #9848), once: a record with refs already keeps them.
+func migrateRefLabels(a *wire.Agent, labels []store.LegacyLabel, evidence []wire.LineageLink) bool {
 	if a.RefsRevision != nil {
 		return false
 	}
 	a.WorksOn = slices.Clone(a.WorksOn)
-	for _, label := range a.Labels {
-		migrateRefLabel(a, label, evidence)
+	for i := range labels {
+		migrateRefLabel(a, &labels[i], evidence)
 	}
 	revision := int64(1)
 	a.RefsRevision = &revision
 	return true
 }
 
-func (d *Daemon) refEvidence(a *wire.Agent) []wire.LineageLink {
-	if a.RefsRevision != nil || !slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return refLabel(l.Value) }) {
+func hasRefLabel(labels []store.LegacyLabel) bool {
+	return slices.ContainsFunc(labels, func(l store.LegacyLabel) bool { return refLabel(l.Value) })
+}
+
+func (d *Daemon) refEvidence(a *wire.Agent, labels []store.LegacyLabel) []wire.LineageLink {
+	if a.RefsRevision != nil || !hasRefLabel(labels) {
 		return nil
 	}
 	n := d.sessionNode(a.ID)
@@ -264,44 +272,26 @@ func (d *Daemon) refEvidence(a *wire.Agent) []wire.LineageLink {
 	return st.ActiveFrom(n, lineage.RelWorksOn)
 }
 
-func (d *Daemon) migratedSessionRefs(a wire.Agent) wire.Agent { //nolint:gocritic // hugeParam: the body takes the address of its own copy
-	if a.RefsRevision != nil || a.Purpose != nil ||
-		!slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return refLabel(l.Value) }) {
-		return a
-	}
-	evidence := d.refEvidence(&a)
-	migrated, err := d.editAgentRecord(a.ID, false, false, func(current *wire.Agent) (bool, error) {
-		// A legacy label edit can change the evidence while this read waits for the lock.
-		if current.RefsRevision != nil || !slices.Equal(current.Labels, a.Labels) {
-			return false, nil
+// removeStoredLabels deletes the session labels the store found on disk (#9848): the refs of
+// a record that has none yet are made from them first, as a read made them before.
+func (d *Daemon) removeStoredLabels() {
+	held := d.Store.TakeLegacyLabels()
+	for id, labels := range held {
+		current := d.Store.Agent(id)
+		if current == nil {
+			continue
 		}
-		return migrateRefLabels(current, evidence), nil
-	})
-	if err == nil {
-		fresh := d.Store.Agent(migrated.ID)
-		if fresh != nil {
-			return *fresh
+		evidence := d.refEvidence(current, labels)
+		if _, err := d.editAgentRecord(id, false, false, func(a *wire.Agent) (bool, error) {
+			migrateRefLabels(a, labels, evidence)
+			return true, nil
+		}); err != nil {
+			log.Printf("agent %s: could not delete its labels: %v", id, err)
 		}
 	}
-	return a
-}
-
-func compatibleRefLabel(a *wire.Agent, input *wire.SessionRefInput) string {
-	if a.LegacyRefScope == nil || scopeOfKey(&input.Key) != *a.LegacyRefScope ||
-		input.ScopePath != nil && *input.ScopePath != input.Key.ScopeID ||
-		input.ItemKey != nil && *input.ItemKey != input.Key.ItemID {
-		return ""
+	if len(held) > 0 {
+		log.Printf("made work refs from the labels of %d sessions, and deleted the labels (#9848)", len(held))
 	}
-	mark := "#"
-	if input.Key.ItemKind == "pullRequest" {
-		mark = "P#"
-	}
-	label := mark + input.Key.ItemID
-	ref, ok := scopedLabelRef(*a.LegacyRefScope, label)
-	if !ok || ref.Key != input.Key {
-		return ""
-	}
-	return label
 }
 
 func bumpRefsRevision(a *wire.Agent) {
@@ -312,7 +302,6 @@ func bumpRefsRevision(a *wire.Agent) {
 func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLabelOwner, //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool) (bool, error) {
 	refs := slices.Clone(a.WorksOn)
-	var added, removed []string
 	for i := range a.WorksOn {
 		ref := &a.WorksOn[i]
 		if !remove[workRefKey(ref)] {
@@ -321,9 +310,6 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 		}
 		if actor == wire.SessionLabelOwnerAgent && ref.Owner == wire.SessionLabelOwnerPerson {
 			return false, Invalid("An agent cannot remove a work ref that belongs to the person.")
-		}
-		if ref.LegacyLabel != nil {
-			removed = append(removed, *ref.LegacyLabel)
 		}
 	}
 	refs = slices.DeleteFunc(refs, func(ref wire.SessionWorkRef) bool { return remove[workRefKey(&ref)] })
@@ -337,30 +323,20 @@ func applyRefChanges(a *wire.Agent, r wire.SetRefsRequest, actor wire.SessionLab
 			continue
 		}
 		delete(add, key)
-		work := wire.SessionWorkRef{Ref: ref, Owner: actor, AddedAt: now()}
-		if label := compatibleRefLabel(a, &ref); label != "" && !hasSessionLabel(a, label) {
-			if _, err := changeLabelsAs(actor, a.Labels, append(added, label), removed, nil); err == nil {
-				added = append(added, label)
-				work.LegacyLabel = &label
-			}
-		}
-		refs = append(refs, work)
+		refs = append(refs, wire.SessionWorkRef{Ref: ref, Owner: actor, AddedAt: now()})
 	}
+	// keepLabels dismisses an unresolved ref: before labels were removed (#9848), its label stayed.
 	unresolved := slices.DeleteFunc(slices.Clone(a.UnresolvedRefs), func(ref wire.UnresolvedSessionRef) bool {
 		return slices.Contains(r.KeepLabels, ref.Label)
 	})
 	if len(unresolved) != len(a.UnresolvedRefs) && actor == wire.SessionLabelOwnerAgent {
-		return false, Invalid("Only the person can keep an unresolved work ref as a label.")
+		return false, Invalid("Only the person can dismiss an unresolved work ref.")
 	}
 	if slices.EqualFunc(refs, a.WorksOn, func(left, right wire.SessionWorkRef) bool { return workRefKey(&left) == workRefKey(&right) }) &&
 		len(unresolved) == len(a.UnresolvedRefs) {
 		return false, nil
 	}
-	labels, err := changeLabelsAs(actor, a.Labels, added, removed, nil)
-	if err != nil {
-		return false, err
-	}
-	a.Labels, a.WorksOn, a.UnresolvedRefs = labels, refs, unresolved
+	a.WorksOn, a.UnresolvedRefs = refs, unresolved
 	return true, nil
 }
 
@@ -373,13 +349,12 @@ func (d *Daemon) setRefs(r wire.SetRefsRequest, actor wire.SessionLabelOwner) (w
 	if current == nil || current.Purpose != nil {
 		return wire.Agent{}, noSuchAgent()
 	}
-	evidence := d.refEvidence(current)
 	node := d.sessionNode(r.AgentID)
 	got, err := d.editAgentRecord(r.AgentID, false, false, func(a *wire.Agent) (bool, error) {
 		if r.ExpectedRevision != nil && (a.RefsRevision == nil || *r.ExpectedRevision != *a.RefsRevision) {
 			return false, &Error{Code: wire.FailureChangedElsewhere, Message: "Work refs changed elsewhere. Read them again."}
 		}
-		migrated := migrateRefLabels(a, evidence)
+		migrated := migrateRefLabels(a, nil, nil)
 		before := slices.Clone(a.WorksOn)
 		changed, err := applyRefChanges(a, r, actor, maps.Clone(add), remove)
 		if changed {
@@ -388,7 +363,7 @@ func (d *Daemon) setRefs(r wire.SetRefsRequest, actor wire.SessionLabelOwner) (w
 			}
 			bumpRefsRevision(a)
 		}
-		return changed || migrated && len(a.UnresolvedRefs)+len(a.WorksOn) > 0, err
+		return changed || migrated, err
 	})
 	if err != nil {
 		return wire.Agent{}, err
@@ -435,75 +410,4 @@ func (d *Daemon) setSessionRefs(id wire.UUID, args map[string]json.RawMessage) (
 		Revision *int64                `json:"refsRevision"`
 	}{a.WorksOn, a.RefsRevision})
 	return string(result), err
-}
-
-// setRefLabels keeps the legacy API and typed refs in the same session transaction.
-func (d *Daemon) setRefLabels(id wire.UUID, add, remove []string, actor wire.SessionLabelOwner) (wire.Agent, error) {
-	current := d.Store.Agent(id)
-	if current == nil {
-		return wire.Agent{}, noSuchAgent()
-	}
-	folderLabels := vocabulary(folderPath(current), d.Store.Agents())
-	evidence := d.refEvidence(current)
-	node := d.sessionNode(id)
-	got, err := d.editAgentRecord(id, true, false, func(a *wire.Agent) (bool, error) {
-		labels, err := changeLabelsAs(actor, a.Labels, add, remove, folderLabels)
-		if err != nil {
-			return false, err
-		}
-		migrated := migrateRefLabels(a, evidence)
-		beforeRefs, beforeUnresolved := a.WorksOn, a.UnresolvedRefs
-		if err := syncRefLabels(a, labels, actor); err != nil {
-			return false, err
-		}
-		if !slices.Equal(beforeRefs, a.WorksOn) || !slices.Equal(beforeUnresolved, a.UnresolvedRefs) {
-			if err := d.recordRefRemovals(a, beforeRefs, node); err != nil {
-				return false, err
-			}
-			bumpRefsRevision(a)
-		}
-		changed := !slices.Equal(a.Labels, labels)
-		a.Labels = labels
-		return changed || migrated && len(a.UnresolvedRefs)+len(a.WorksOn) > 0, nil
-	})
-	if err != nil {
-		return wire.Agent{}, err
-	}
-	return *got, nil
-}
-
-// syncRefLabels applies legacy edits to their exact ref mappings.
-func syncRefLabels(a *wire.Agent, labels []wire.SessionLabel, actor wire.SessionLabelOwner) error {
-	a.WorksOn = slices.Clone(a.WorksOn)
-	byLabel := make(map[string]wire.SessionLabel, len(labels))
-	for _, label := range labels {
-		byLabel[labelKey(label.Value)] = label
-	}
-	taken := make(map[wire.SessionRefKey]bool)
-	for i := range a.WorksOn {
-		ref := &a.WorksOn[i]
-		if ref.LegacyLabel == nil {
-			continue
-		}
-		label, kept := byLabel[labelKey(*ref.LegacyLabel)]
-		if !kept {
-			if actor == wire.SessionLabelOwnerAgent && ref.Owner == wire.SessionLabelOwnerPerson {
-				return Invalid("An agent cannot remove a work ref that belongs to the person.")
-			}
-			taken[workRefKey(ref)] = true
-		} else if label.Owner == wire.SessionLabelOwnerPerson {
-			a.WorksOn[i].Owner = label.Owner
-		}
-	}
-	a.WorksOn = slices.DeleteFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool { return taken[workRefKey(&ref)] })
-	a.UnresolvedRefs = slices.DeleteFunc(slices.Clone(a.UnresolvedRefs), func(ref wire.UnresolvedSessionRef) bool {
-		_, kept := byLabel[labelKey(ref.Label)]
-		return !kept
-	})
-	for _, label := range labels {
-		if !hasSessionLabel(a, label.Value) {
-			migrateRefLabel(a, label, nil)
-		}
-	}
-	return nil
 }

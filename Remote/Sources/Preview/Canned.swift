@@ -103,7 +103,10 @@ enum Canned {
                 agent.goal = Goal(objective: "Both platforms build from one package", status: .active,
                                   tokensUsed: 41_000, tokenBudget: 200_000)
                 // High from its issue (#5849): the row's chip and Priority ▸ From issue (High).
-                agent.labels = [SessionLabel(value: "#412", owner: .agent)]
+                agent.worksOn = [SessionWorkRef(
+                    ref: SessionRefInput(key: SessionRefKey(provider: "github", instance: "github.com", scopeKind: "repository",
+                                                            scopeID: "alexec/Agents", itemKind: "issue", itemID: "412")),
+                    owner: .agent, addedAt: Date(), legacyLabel: nil)]
                 agent.priority = .high
                 agent.prioritySource = .issue
                 agent.background = [BackgroundItem(id: "sub-1", kind: .subagent, name: "reviewer",

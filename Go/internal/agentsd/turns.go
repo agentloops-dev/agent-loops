@@ -329,7 +329,7 @@ func (d *Daemon) startAs(r *wire.StartRequest, actor *wire.AuditActor) (wire.UUI
 }
 
 // startedBy is who a start is for: an agent that started it (a helper), the owner its
-// labels are given, and the queued record it takes the place of.
+// work refs are given, and the queued record it takes the place of.
 type startedBy struct {
 	agent    *wire.UUID
 	owner    wire.SessionLabelOwner
@@ -373,13 +373,6 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 		d.helperRequests(&r, starter)
 		d.inheritRequests(&r, starter)
 	}
-	// A start's labels are held to the same bounds as a later add (#7241): before, any number
-	// went on, and every add after that was refused.
-	if by.queued == nil {
-		if _, err := changeLabelsAs(by.owner, nil, r.Labels, nil, nil); err != nil {
-			return "", err
-		}
-	}
 	pick, client, levelsNote, err := d.resolveLevels(&r, by)
 	if err != nil {
 		return "", err
@@ -412,7 +405,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	client *wire.ClientPermissionMode, policyNote, path string, workflow *string) (wire.UUID, error) {
 	edit := wire.SetRefsRequest{Add: r.WorksOn}
 	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
-		edit.Add = d.promptChargeRefs(r.Prompt, r.Labels)
+		edit.Add = d.promptChargeRefs(r.Prompt)
 	}
 	add, remove, err := refChanges(&edit)
 	if err != nil {
@@ -497,16 +490,7 @@ func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit *wire.SetR
 	if a.Purpose != nil {
 		return nil
 	}
-	var evidence []wire.LineageLink
-	if by.queued != nil {
-		evidence = d.refEvidence(by.queued)
-	} else if a.LegacyRefScope == nil {
-		a.LegacyRefScope = d.startRefScope(folderPath(a))
-	}
-	if by.queued == nil && by.replaces == nil {
-		removeConflictingStartLabels(a, add)
-	}
-	migrateRefLabels(a, evidence)
+	migrateRefLabels(a, nil, nil)
 	_, err := applyRefChanges(a, *edit, by.owner, add, remove)
 	return err
 }
@@ -601,7 +585,7 @@ func (d *Daemon) startOptionValues(r *wire.StartRequest, by startedBy) wire.Star
 }
 
 // newStartedAgent is the record of the agent the start makes, not saved yet. An agent out
-// of the queue keeps its id, title, labels and priority.
+// of the queue keeps its id, title and priority.
 func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string, options wire.StartOptions,
 	pick *wire.AutoPick, client *wire.ClientPermissionMode, t wire.Date) wire.Agent {
 	title := titleFrom(r.Prompt)
@@ -630,7 +614,7 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 	if q := by.queued; q != nil {
 		// Out of the queue, the same agent: its id, its title, when it was asked for and the
 		// priority set on it (#5847).
-		a.ID, a.CreatedAt, a.Title, a.Labels = q.ID, q.CreatedAt, q.Title, q.Labels
+		a.ID, a.CreatedAt, a.Title = q.ID, q.CreatedAt, q.Title
 		a.PrioritySet, a.Priority, a.PrioritySource = q.PrioritySet, q.Priority, q.PrioritySource
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
@@ -641,11 +625,6 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title
-	}
-	if by.queued == nil {
-		for _, l := range r.Labels {
-			a.Labels = append(a.Labels, wire.SessionLabel{Value: l, Owner: by.owner, AddedAt: t})
-		}
 	}
 	return a
 }

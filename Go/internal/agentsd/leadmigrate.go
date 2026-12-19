@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"log"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -21,18 +20,11 @@ import (
 // through the records (autopilotTargets). A second claim on a target is kept as a conflict, with
 // both sessions, until a person confirms one lead (work/confirm-lead).
 
-// legacyLeadLabel is the label that named a lead before the Lead persona did (#9857). The daemon
-// reads it only to bring an old lead in (legacyLeadOf) and to know an older client's lead start
-// (leadStartTarget). A lead's start still gets it, for the clients that tell a lead by it until
-// #9860; #9848 drops it.
-const legacyLeadLabel = "lead"
-
-func isLegacyLeadLabel(label string) bool { return strings.EqualFold(label, legacyLeadLabel) }
-
-// leadStartTarget is the issue a lead start leads: a start with the Lead persona, or an older
-// client's start labelled lead, that works on an issue. ok is false for any other start.
+// leadStartTarget is the issue a lead start leads: a start with the Lead persona that works on
+// an issue (#9857; before #9848, an older client's label lead said so too). ok is false for any
+// other start.
 func leadStartTarget(r *wire.StartRequest) (wire.LeadTarget, bool) {
-	if deref(r.Persona) != leadPersona && !slices.ContainsFunc(r.Labels, isLegacyLeadLabel) {
+	if deref(r.Persona) != leadPersona {
 		return wire.LeadTarget{}, false
 	}
 	for _, ref := range r.WorksOn {
@@ -46,9 +38,9 @@ func leadStartTarget(r *wire.StartRequest) (wire.LeadTarget, bool) {
 
 // legacyLeadOf is the issue an old lead session leads; ok is false for a session that is not
 // one, or that work/start-lead started (it is in the records already). An old lead has the Lead
-// persona or, made before it had one, the label lead.
+// persona: one made before it had one got it when the store deleted its label lead (#9848).
 func legacyLeadOf(a *wire.Agent) (leadtargets.Target, bool) {
-	if a.LeadTarget != nil || !isLead(a) && !hasSessionLabel(a, legacyLeadLabel) {
+	if a.LeadTarget != nil || !isLead(a) {
 		return leadtargets.Target{}, false
 	}
 	t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: autopilotLaneRef(a)}

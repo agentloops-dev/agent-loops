@@ -117,8 +117,7 @@ func TestASessionStartedFromAnotherMachineSaysWho(t *testing.T) {
 		"labels": []string{"windows"}, "startedFrom": map[string]any{"machine": "Alex's Mac", "agent": string(starter),
 			"who": "Claude (fix-login)"}}), &id)
 	a := d.Store.Agent(id)
-	if a == nil || a.StartedByAgent == nil || *a.StartedByAgent != starter || a.Parent != nil ||
-		len(a.Labels) != 1 || a.Labels[0].Owner != wire.SessionLabelOwnerAgent {
+	if a == nil || a.StartedByAgent == nil || *a.StartedByAgent != starter || a.Parent != nil {
 		t.Fatalf("%+v", a)
 	}
 	// The list the control plane forwards is this record, lean: the starter stays on it.
@@ -156,7 +155,7 @@ func TestASessionStartedFromAnotherMachineKeepsTheAnswersItWasSent(t *testing.T)
 	}
 
 	gone := wire.UUID("BBBBBBBB-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
-	r := helperRequest(autoRuntimeID, dir, "local", "", nil, nil, nil)
+	r := helperRequest(autoRuntimeID, dir, "local", "", nil, nil)
 	r.Levels = &wire.Levels{PermissionRequests: yesToAll}
 	local, err := d.startFor(r, startedBy{agent: &gone, owner: wire.SessionLabelOwnerAgent})
 	if err != nil {

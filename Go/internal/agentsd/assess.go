@@ -30,7 +30,6 @@ import (
 // rest. The agent's report is read only for whether it is there and names the steps.
 
 const (
-	assessLabel       = "assess-runtime"
 	assessHelperLabel = "assess-runtime-helper"
 	assessPingEvent   = "lease.granted"
 	assessNeverEvent  = "branch.moved"
@@ -79,7 +78,6 @@ var appToolMethods = map[string]string{
 	"message_session":        "sessions/message",
 	"answer_permission":      "permissions/answer",
 	"cancel_message":         "sessions/cancelMessage",
-	"set_session_labels":     "sessions/setLabels",
 	"set_session_refs":       "sessions/setRefs",
 	"set_session_priority":   "sessions/setPriority",
 	"move_worktree":          "worktrees/move",
@@ -344,7 +342,7 @@ func (d *Daemon) assessRuntime(r wire.AssessRuntimeRequest) (wire.AssessRuntimeR
 	var version *string
 	brief := assessBrief(rt.ID, rt.Name, model, version, host, report, scope, escalationTools[rt.ID], shortID, day)
 	start := wire.StartRequest{RuntimeID: rt.ID, Cwd: store.FolderURL(folder), Prompt: brief, DraftID: &draft.DraftID,
-		Labels: []string{assessLabel}, Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}}
+		Attachments: []wire.Attachment{}, AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}}
 	if model != nil {
 		raw, _ := json.Marshal(*model)
 		start.StartOptions = wire.StartOptions{Values: map[string]wire.JSONValue{"model": raw}}
@@ -380,13 +378,9 @@ func (d *Daemon) scoreAssessmentIfDue(id wire.UUID) {
 	if a == nil || a.StartedByAgent != nil {
 		return
 	}
-	labelled := false
-	for _, l := range a.Labels {
-		if strings.EqualFold(strings.TrimSpace(l.Value), assessLabel) {
-			labelled = true
-		}
-	}
-	if !labelled || a.Report != nil && a.Report.Outcome == wire.WorkOutcomeWaiting {
+	// An assessing agent is one the assessments keep (before #9848, its label said so).
+	kept, err := d.assessments().Get(string(id))
+	if err != nil || kept.start == nil && kept.score == nil || a.Report != nil && a.Report.Outcome == wire.WorkOutcomeWaiting {
 		return
 	}
 	// A turn that ends on a wait still open (wait_for_event, "your place is kept") is not

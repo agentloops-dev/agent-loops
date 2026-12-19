@@ -76,10 +76,9 @@ func TestCostGoesOnTheActiveLinks(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}, {Value: "P#40", Owner: wire.SessionLabelOwnerPerson}}
-	})
+	a := seeded(t, d, folder, nil)
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#12", "P#40")
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 1, Currency: "USD"})
 	d.bankTurnUsage(a.ID, wire.TurnUsage{TotalTokens: 1001, InputTokens: 1000, OutputTokens: 1})
 
@@ -91,7 +90,8 @@ func TestCostGoesOnTheActiveLinks(t *testing.T) {
 	}
 
 	// The label off: what was banked stays; the next turn goes to the issue alone.
-	d.change(a.ID, func(a *wire.Agent) { a.Labels = a.Labels[:1] })
+	d.lineageDo(func() { d.unlink(sessionNode(a.ID), pr, lineage.RelWorksOn) })
+	d.lineageSettle(5 * time.Second)
 	// The session's running total: up 2.
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 3, Currency: "USD"})
 	if got := d.lineageCost(pr); usd(got.Own) != 0.5 {
@@ -122,17 +122,16 @@ func TestAHelpersCostGoesToItsParentsWork(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
-	parent := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
-	})
+	parent := seeded(t, d, folder, nil)
 	d.noteLineage(nil, parent)
+	worksOn(t, d, &parent, lineage.SourceStart, "#7")
 	helper := seeded(t, d, folder, func(a *wire.Agent) { a.StartedByAgent = &parent.ID })
 	d.noteLineage(nil, helper)
 	lane := seeded(t, d, folder, func(a *wire.Agent) {
 		a.StartedByAgent = &parent.ID
-		a.Labels = []wire.SessionLabel{{Value: "#8", Owner: wire.SessionLabelOwnerAgent}}
 	})
 	d.noteLineage(nil, lane)
+	worksOn(t, d, &lane, lineage.SourceStart, "#8")
 	d.bankSessionCost(helper.ID, wire.Cost{Amount: 2, Currency: "USD"})
 	d.bankSessionCost(lane.ID, wire.Cost{Amount: 5, Currency: "USD"})
 	if got := d.lineageCost(wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#7"}); usd(got.Own) != 2 {
@@ -156,9 +155,9 @@ func TestAnIssueAddsUpItsPRsAndTheirWaste(t *testing.T) {
 	branch := "agents/7-fix"
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Worktree = &wire.AgentWorktree{Name: "7-fix", Branch: &branch, Folder: store.FolderURL(folder)}
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
 	})
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#7")
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 1, Currency: "USD"})
 	event := func(name string, n int) wire.Event {
 		return wire.Event{Name: name, Details: map[string]string{"payload": `{"pr":{"number":` + strconv.Itoa(n) + `,"branch":"agents/7-fix",` +
@@ -264,10 +263,9 @@ func TestSentCostSaysSessionsAndResolved(t *testing.T) {
 	d.resolveLookup = func(context.Context, string, forgeRepo, string, int) (wire.LineageResolved, error) {
 		return wire.LineageResolved{}, errors.New("no forge in tests")
 	}
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}}
-	})
+	a := seeded(t, d, folder, nil)
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "#12")
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 1, Currency: "USD"})
 	d.lineageSettle(2 * time.Second)
 
@@ -545,9 +543,9 @@ func TestATurnThatStartsALaneGoesOnItsWork(t *testing.T) {
 	}
 	lane := seeded(t, d, folder, func(a *wire.Agent) {
 		a.StartedByAgent = &sm.ID
-		a.Labels = []wire.SessionLabel{{Value: "#8", Owner: wire.SessionLabelOwnerAgent}}
 	})
 	d.noteLineage(nil, lane)
+	worksOn(t, d, &lane, lineage.SourceStart, "#8")
 	d.bankSessionCost(sm.ID, wire.Cost{Amount: 1, Currency: "USD"})
 	issue := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#8"}
 	if got := d.lineageCost(issue); usd(got.Own) != 1 {
@@ -634,10 +632,9 @@ func TestAReleaseSessionsCostGoesOnItsRelease(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "v1.2.0", Owner: wire.SessionLabelOwnerAgent}}
-	})
+	a := seeded(t, d, folder, nil)
 	d.noteLineage(nil, a)
+	worksOn(t, d, &a, lineage.SourceStart, "v1.2.0")
 	d.bankSessionCost(a.ID, wire.Cost{Amount: 4, Currency: "USD"})
 	release := wire.LineageNode{Kind: lineage.KindRelease, Ref: "github:release:alexec/agents#v1.2.0"}
 	if got := d.lineageCost(release); usd(got.Own) != 4 || usd(got.Total) != 4 {

@@ -10,10 +10,8 @@ import (
 // line, the lead skill and the epic's address, the labels #<n> and lead, no worktree. The
 // start gives the Lead persona (leadRequest), which says it is a lead (#9857).
 func leadStartOf(i *wire.ForgeItem) wire.ForgeStart {
-	labels := []string{legacyLeadLabel}
 	first := i.Title
 	if _, n, ok := nodeOfRepo(i.Node); ok {
-		labels = []string{"#" + strconv.Itoa(n), legacyLeadLabel}
 		first = "#" + strconv.Itoa(n) + ": " + i.Title
 	}
 	lead := "Lead this epic"
@@ -22,5 +20,5 @@ func leadStartOf(i *wire.ForgeItem) wire.ForgeStart {
 	} else {
 		lead += "."
 	}
-	return wire.ForgeStart{Prompt: first + "\n\n" + lead, Labels: labels, WorksOn: forgeWorkRefs(i)}
+	return wire.ForgeStart{Prompt: first + "\n\n" + lead, Labels: []string{}, WorksOn: forgeWorkRefs(i)}
 }

@@ -42,9 +42,8 @@ type startFlight struct {
 	caller   wire.UUID
 	folder   string
 	title    string
-	labels   []string
 	worktree string // startWorktreeWord of the worktree it named
-	late     bool // a caller was told that it is still starting
+	late     bool   // a caller was told that it is still starting
 	done     chan struct{}
 	note     string
 	err      error
@@ -56,11 +55,11 @@ type startFlight struct {
 func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
 	me := d.Store.Agent(caller)
 	prompt := strings.TrimSpace(argString(args, "prompt"))
-	labels, err := stringList(args, "labels")
-	if me == nil || prompt == "" || err != nil {
-		return d.startSessionNow(caller, args) // it refuses these
+	// A start with labels is refused (#9848), as is one with no caller or prompt.
+	if labels, err := stringList(args, "labels"); me == nil || prompt == "" || err != nil || len(labels) > 0 {
+		return d.startSessionNow(caller, args)
 	}
-	f, again, err := d.beginStart(me, prompt, labels, args)
+	f, again, err := d.beginStart(me, prompt, args)
 	if err != nil {
 		return "", err
 	}
@@ -99,9 +98,9 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 
 // beginStart is the start that the same call already made (again is true), or a new one.
 // It refuses a worktree that a session or another start uses.
-func (d *Daemon) beginStart(me *wire.Agent, prompt string, labels []string, args map[string]json.RawMessage) (f *startFlight, again bool, err error) {
+func (d *Daemon) beginStart(me *wire.Agent, prompt string, args map[string]json.RawMessage) (f *startFlight, again bool, err error) {
 	folder := folderPath(me)
-	key := startFlightKey(me.ID, prompt, labels, args)
+	key := startFlightKey(me.ID, prompt, args)
 	word := ""
 	if !d.helperUsesMachine(args) {
 		word = startWorktreeWord(argString(args, "worktree"))
@@ -121,7 +120,7 @@ func (d *Daemon) beginStart(me *wire.Agent, prompt string, labels []string, args
 		return nil, false, &Error{Code: wire.FailureNotAWorktree, Message: "Nothing was started: " + who + " uses the worktree " +
 			strings.TrimSpace(argString(args, "worktree")) + ", and two sessions cannot share one. Stop that session first, or name another worktree."}
 	}
-	f = &startFlight{key: key, caller: me.ID, folder: folder, title: titleFrom(prompt), labels: labels, worktree: word, done: make(chan struct{})}
+	f = &startFlight{key: key, caller: me.ID, folder: folder, title: titleFrom(prompt), worktree: word, done: make(chan struct{})}
 	if d.starts.byKey == nil {
 		d.starts.byKey = map[string]*startFlight{}
 	}
@@ -153,17 +152,14 @@ func (d *Daemon) startEnded(f *startFlight) bool {
 	return a != nil && !usesWorktree(a.State)
 }
 
-// startFlightKey is the caller and every argument of the call, with the prompt trimmed
-// and the labels in any order. Another runtime, machine or worktree is another start.
-func startFlightKey(caller wire.UUID, prompt string, labels []string, args map[string]json.RawMessage) string {
+// startFlightKey is the caller and every argument of the call, with the prompt trimmed.
+// Another runtime, machine or worktree is another start.
+func startFlightKey(caller wire.UUID, prompt string, args map[string]json.RawMessage) string {
 	same := make(map[string]json.RawMessage, len(args))
 	for k, v := range args {
 		same[k] = v
 	}
-	sorted := append([]string(nil), labels...)
-	sort.Strings(sorted)
 	same["prompt"], _ = json.Marshal(prompt)
-	same["labels"], _ = json.Marshal(sorted)
 	raw, _ := json.Marshal(same)
 	return string(caller) + "\n" + canonicalJSON(raw)
 }
@@ -250,11 +246,7 @@ func (d *Daemon) startingLines(folder string, only wire.UUID) []string {
 		if !f.finished.IsZero() || (only != "" && f.caller != only) || !sameStartFolder(f.folder, folder) {
 			continue
 		}
-		labels := ""
-		if len(f.labels) > 0 {
-			labels = " Labels: " + strings.Join(f.labels, ", ") + "."
-		}
-		lines = append(lines, "- "+quotedTitle(&f.title)+" — starting, with no id yet."+labels+
+		lines = append(lines, "- "+quotedTitle(&f.title)+" — starting, with no id yet."+
 			" Do not start it again: the same start_session call gives back this session.")
 	}
 	sort.Strings(lines)

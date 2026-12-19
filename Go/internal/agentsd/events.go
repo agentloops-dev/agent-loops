@@ -753,20 +753,11 @@ func agentDetails(a *wire.Agent) map[string]string {
 	} else if a.StartedByWorkflow != nil {
 		startedBy = "workflow"
 	}
-	seen := map[string]bool{}
-	var labels []string
-	for _, l := range a.Labels {
-		if k := labelKey(l.Value); !seen[k] {
-			seen[k] = true
-			labels = append(labels, k)
-		}
-	}
-	sort.Strings(labels)
 	title := "Untitled"
 	if a.Title != nil {
 		title = *a.Title
 	}
-	return map[string]string{"agent": string(a.ID), "agent_title": title, "labels": strings.Join(labels, ","),
+	return map[string]string{"agent": string(a.ID), "agent_title": title,
 		"runtime": a.RuntimeID, "started_by": startedBy}
 }
 

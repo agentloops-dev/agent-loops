@@ -49,8 +49,8 @@ struct CostCentresTests {
     @Test func thePillShowsTheIssueElseTheCentreElseUnassigned() {
         let ref = SessionRefInput(key: SessionRefKey(provider: "github", instance: "github.com", scopeKind: "repository",
                                                      scopeID: "o/r", itemKind: "issue", itemID: "42"))
-        #expect(SessionWorkRefs.chargePreview(refs: [ref], labels: [], prompt: "", costCentre: "Finance") == "#42")
-        #expect(SessionWorkRefs.chargePreview(refs: nil, labels: [], prompt: "", costCentre: "Finance") == "Finance")
-        #expect(SessionWorkRefs.chargePreview(refs: nil, labels: [], prompt: "", costCentre: nil) == "Unassigned")
+        #expect(SessionWorkRefs.chargePreview(refs: [ref], prompt: "", costCentre: "Finance") == "#42")
+        #expect(SessionWorkRefs.chargePreview(refs: nil, prompt: "", costCentre: "Finance") == "Finance")
+        #expect(SessionWorkRefs.chargePreview(refs: nil, prompt: "", costCentre: nil) == "Unassigned")
     }
 }

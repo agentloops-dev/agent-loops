@@ -54,7 +54,7 @@ func TestASlowStartIsListedAndTheSameCallGivesItBack(t *testing.T) {
 	lead := seeded(t, d, dir, nil)
 	release := make(chan struct{})
 	d.starts.slow = func() { <-release }
-	args := startArgs(t, map[string]any{"prompt": "Fix it", "labels": []string{"b", "a"}})
+	args := startArgs(t, map[string]any{"prompt": "Fix it"})
 
 	text, err := d.startSession(lead.ID, args)
 	if err != nil || !strings.HasPrefix(text, "The session is still starting, and has no id yet. Do not start another") {
@@ -62,14 +62,14 @@ func TestASlowStartIsListedAndTheSameCallGivesItBack(t *testing.T) {
 	}
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	line := "- “Fix it” — starting, with no id yet. Labels: b, a."
+	line := "- “Fix it” — starting, with no id yet. Do not start it again"
 	for i, listArgs := range []map[string]any{{}, {"started_by": "me"}} {
 		if text, _ := m.tool(2+i, "list_sessions", listArgs); !strings.Contains(text, line) {
 			t.Fatal(text)
 		}
 	}
-	// The same call, with the labels in another order, is the same start.
-	again := startArgs(t, map[string]any{"prompt": " Fix it ", "labels": []string{"a", "b"}})
+	// The same call, with the prompt's spaces trimmed, is the same start.
+	again := startArgs(t, map[string]any{"prompt": " Fix it "})
 	if text, err := d.startSession(lead.ID, again); err != nil || !strings.HasPrefix(text, "The session is still starting") {
 		t.Fatal(text, err)
 	}

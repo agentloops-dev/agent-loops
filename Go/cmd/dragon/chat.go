@@ -520,7 +520,7 @@ func (f *live) startWith(ctx context.Context, text string, attachments []wire.At
 	via := wire.StartedViaCLI
 	req := wire.StartRequest{RuntimeID: runtime, Cwd: f.p.folder, Prompt: text, Attachments: attachments,
 		StartOptions:          wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
-		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, Labels: []string{}, StartedVia: &via,
+		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, StartedVia: &via,
 		Levels: startLevels(ctx, f.c, f.host(), f.o.mode)}
 	r, err := f.c.Call(ctx, f.host(), "agents/start", req)
 	if err != nil {

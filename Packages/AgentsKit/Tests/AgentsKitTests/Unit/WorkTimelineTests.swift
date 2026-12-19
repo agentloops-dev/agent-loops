@@ -664,7 +664,7 @@ struct WorkTimelineTests {
         }
         func agent(_ label: String, _ state: AgentState) -> Agent {
             var a = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
-            a.labels = [SessionLabel(value: label, owner: .agent)]
+            a.workOn([label])
             a.state = state
             return a
         }

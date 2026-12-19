@@ -37,7 +37,6 @@ function typed() {
   for (const c of cases("background/words.json")) {
     for (const [i, item] of c.input.items.entries()) add("BackgroundItem", item, `background/words ${c.name} #${i}`);
   }
-  for (const c of cases("labels/query.json")) add("Agent", c.input.agent, `labels/query ${c.name}`);
   for (const c of cases("reducer/streams.json")) {
     c.input.steps.forEach((step, i) => {
       if (step.notify) add(notified[step.notify.method], step.notify.params, `reducer ${c.name} #${i}`);

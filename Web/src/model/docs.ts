@@ -3,7 +3,6 @@
 // As the window's DocsModel: the same groups, words and refs.
 import type { Doc, DocsListAll, DocsSearchResult, DocsSource } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
-import { maximumLabelLength } from "./labels";
 import { legacyRef } from "../protocol/ref";
 
 export type DocsSort = "updated" | "title";
@@ -240,7 +239,7 @@ export function windowAddress(ref: string): string {
 }
 
 // Start Agent on a doc's page, and the Docs section on Work's issue and PR pages (#3322), as the
-// window's DocsStart: the three starts and their prompts, the doc: label, the docs an item's body
+// window's DocsStart: the three starts and their prompts, the docs an item's body
 // names, and the words its title is searched by.
 
 /** The three ways Start Agent ▾ starts a session from a doc. */
@@ -261,27 +260,6 @@ export function docStartPrompt(start: DocStart, ref: string): string {
     case "review": return `Review the doc ${ref}. Read it with the docs_read tool, find what is missing or wrong in it, and file each thing you find as an issue.`;
     case "ask": return `Read the doc ${ref} with the docs_read tool, then answer: `;
   }
-}
-
-/** Build this names the doc the session works from (doc:<short form>), as #<n> names an issue. */
-export function docStartLabels(start: DocStart, doc: Pick<Doc, "path" | "title">): string[] {
-  return start === "build" ? [docLabel(doc)] : [];
-}
-
-/** doc:<short form>, cut to a session label's length (24): a path keeps its last whole parts
- * (doc:3319-docs/spec.md), a file name too long keeps its end, a title its start. */
-export function docLabel(doc: Pick<Doc, "path" | "title">): string {
-  const room = maximumLabelLength - "doc:".length;
-  const short = [...shortForm(doc)];
-  if (short.length <= room) return `doc:${short.join("")}`;
-  if (!doc.path) return `doc:${short.slice(0, room).join("")}`;
-  let kept = "";
-  for (const part of short.join("").split("/").filter(Boolean).reverse()) {
-    const next = kept ? `${part}/${kept}` : part;
-    if ([...next].length > room) break;
-    kept = next;
-  }
-  return `doc:${kept || short.slice(-room).join("")}`;
 }
 
 /** The most docs an item's Docs section shows from its body, and from a search for its title. */

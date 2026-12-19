@@ -2,16 +2,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
+import { fromWords } from "./workrefs.mjs";
 
 const s = await load("src/model/workSessions.ts");
 const nav = await load("test/nav-entry.ts");
 
 const node = (n) => ({ kind: "issue", ref: `github:alexec/Agents#${n}` });
-// "lead" in a test's list gives the Lead persona (#9860); the rest are labels.
-const agent = (id, labels, state, at = 0) => ({ id, state, createdAt: at, ...labels.includes("lead") ? { persona: "lead" } : {},
-  labels: labels.filter((value) => value !== "lead").map((value) => ({ value, owner: "agent", addedAt: 0 })) });
+const agent = (id, words, state, at = 0) => ({ id, state, createdAt: at, ...fromWords(words) });
 
-test("the lead is the live Lead-persona session labelled with the epic", () => {
+test("the lead is the live lead session on the epic", () => {
   const ended = agent("ended", ["#3265", "lead"], "stopped", 100);
   const live = agent("live", ["#3265", "lead"], "running");
   const lane = agent("lane", ["#3265"], "running", 200);
@@ -24,7 +23,7 @@ test("the lead is the live Lead-persona session labelled with the epic", () => {
 });
 
 // #5453: a row in Work ▸ Issues shows the session that works on its item now.
-test("a row's session is a live one labelled with the item, one that needs you first", () => {
+test("a row's session is a live one on the item, one that needs you first", () => {
   const stopped = agent("stopped", ["#5453"], "stopped", 900);
   const old = agent("old", ["#5453"], "running", 100);
   const newer = agent("newer", ["#5453", "lane"], "starting", 200);

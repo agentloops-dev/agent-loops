@@ -58,9 +58,7 @@ func TestLineageWalkResolvesForgeNodes(t *testing.T) {
 	}}
 	d.resolveLookup = fake.lookup
 
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#12", Owner: wire.SessionLabelOwnerPerson}}
-	})
+	a := seeded(t, d, folder, nil)
 	s := sessionNode(a.ID)
 	c.call(t, 1, "lineage/link", wire.LineageLinkRequest{From: s, To: issue, Rel: "works-on", Source: "start"})
 	c.call(t, 2, "lineage/link", wire.LineageLinkRequest{From: s, To: pr, Rel: "opens", Source: "agent"})

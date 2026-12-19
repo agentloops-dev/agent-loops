@@ -5,7 +5,6 @@ import type { SessionRefInput } from "../../protocol/generated";
 // two are kept to it. Pure, so test/appViews.test.mjs reads every row.
 import type { Agent, AppViewCall, AppViewPolicy, JSONValue, UUID, ViewPin } from "../../protocol/generated";
 import { folderKey, folderPath } from "../../model/groups";
-import { setRefusal } from "../../model/labels";
 import type { Hunk } from "../../model/fileDiff";
 
 export const protocolVersion = "2026-01-26";
@@ -195,8 +194,6 @@ export interface Start {
   worksOn?: SessionRefInput[] | undefined;
   /** The prompt, as the person will see it in the field. */
   prompt: string;
-  /** Labels set on the form, such as `#834`. */
-  labels: string[];
   /** A new worktree's name, made with WorktreeChoice's named; unset leaves the form's place. */
   worktree?: string | undefined;
   /** A branch already there, for a new worktree on it (WorktreeChoice's branch, #837). It wins over `worktree`. */
@@ -205,8 +202,6 @@ export interface Start {
 
 /** The most a view may put in the field, in characters. */
 export const startPromptLimit = 8000;
-/** A session's own label rules (SessionLabelPolicy), so the form never holds a label its start would refuse. */
-export const startLabelLength = 24;
 
 /** Characters as Swift counts them. */
 const characters = (text: string) => [...new Intl.Segmenter().segment(text)].map((s) => s.segment);
@@ -216,20 +211,11 @@ export function readStart(params: Record<string, unknown>): { start: Start } | {
   const prompt = typeof params.prompt === "string" ? params.prompt.trim() : "";
   if (!prompt) return { refused: "agents/start-agent needs a prompt." };
   if (characters(prompt).length > startPromptLimit) return { refused: `The prompt is longer than ${startPromptLimit} characters.` };
-  const labels: string[] = [];
-  for (const value of Array.isArray(params.labels) ? params.labels : []) {
-    const label = typeof value === "string" ? value.trim() : "";
-    if (!label || characters(label).length > startLabelLength) {
-      return { refused: `Each label is text of 1 to ${startLabelLength} characters.` };
-    }
-    if (!labels.some((l) => l.toLowerCase() === label.toLowerCase())) labels.push(label);
-  }
-  const tooMany = setRefusal(labels);
-  if (tooMany) return { refused: tooMany };
+  // A view's labels are not read: sessions have none since #9848.
   const worktree = typeof params.worktree === "string" ? characters(params.worktree.trim()).slice(0, 100).join("") : "";
   const branch = typeof params.branch === "string" ? params.branch.trim() : "";
   if (characters(branch).length > branchLimit) return { refused: `The branch is longer than ${branchLimit} characters.` };
-  return { start: { prompt, labels, ...(worktree ? { worktree } : {}), ...(branch ? { branch } : {}) } };
+  return { start: { prompt, ...(worktree ? { worktree } : {}), ...(branch ? { branch } : {}) } };
 }
 
 /** What a view asked to send to the session on a branch (#837, `agents/message-agent`): AppViewAgentMessage. */

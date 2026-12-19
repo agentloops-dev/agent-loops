@@ -75,9 +75,8 @@ func TestStartLeadOnAnIssueNeedsNoLabelOrPlan(t *testing.T) {
 		if out.Lead.State != wire.WorkLeadStateActive || out.Lead.Machine != d.Store.RootID {
 			t.Fatalf("%s: %+v", target.Ref, out.Lead)
 		}
-		// A label on the issue, and one off the session, change nothing.
+		// A label on the issue changes nothing.
 		leadTargetIssue(t, d, n, []string{"epic", "priority:high"})
-		d.change(a.ID, func(a *wire.Agent) { a.Labels = nil })
 		if got := readLead(t, d, dir, target); got == nil || got.Session != a.ID {
 			t.Fatalf("%s: after the label changes: %+v", target.Ref, got)
 		}

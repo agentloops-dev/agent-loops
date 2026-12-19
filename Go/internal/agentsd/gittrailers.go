@@ -114,7 +114,7 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 		n := repo.pr(int(*pr))
 		prNode = &n
 	}
-	issues := d.sessionIssues(a, folder)
+	issues := sessionIssues(a)
 	if prNode != nil {
 		issues = appendNew(issues, d.prFixes(*prNode)...)
 	}
@@ -198,15 +198,12 @@ func spendTrailers(c wire.LineageCost) map[string]string {
 	return out
 }
 
-// sessionIssues is the issues a's #n labels name in its folder's repo, in the labels' order.
-func (d *Daemon) sessionIssues(a *wire.Agent, folder string) []wire.LineageNode {
+// sessionIssues is the issues a's work refs name, in their order (before #9848, its #n labels).
+func sessionIssues(a *wire.Agent) []wire.LineageNode {
 	var out []wire.LineageNode
-	for _, l := range a.Labels {
-		if !issueLabel.MatchString(l.Value) {
-			continue
-		}
-		if n, ok := d.labelNode(folder, l.Value); ok && n.Kind == lineage.KindIssue {
-			out = appendNew(out, n)
+	for i := range a.WorksOn {
+		if ref := &a.WorksOn[i].Ref; ref.Key.ItemKind == "issue" {
+			out = appendNew(out, refNode(ref))
 		}
 	}
 	return out

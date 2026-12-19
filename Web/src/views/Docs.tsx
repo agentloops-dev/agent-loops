@@ -13,7 +13,7 @@ import { hostAnswers } from "../model/capabilities";
 import { fileURL } from "../model/completions";
 import { folderKey } from "../model/groups";
 import {
-  hostDocsOf, docStartHelp, docStartLabels, docStartPrompt, docStarts, docStartTitle, docsGroups, docsProjects, docsSortTitle, isFolderDoc,
+  hostDocsOf, docStartHelp, docStartPrompt, docStarts, docStartTitle, docsGroups, docsProjects, docsSortTitle, isFolderDoc,
   linkedRefs, mapItPrompt, mergeResults, mergeSources, noDocs, noDocsHere, noResults, relatedDocs, resultsIn, searchSources, searchWords,
   shortForm, sourceProblem, titleBeside, underShelf, updatedWords, vendorName, windowAddress, type DocStart, type DocsSort,
   type HostDocs, type ProjectOf,
@@ -178,7 +178,7 @@ export function DocsList({ store }: { store: Store }) {
                 {g.source.kind === "connector" && problem && <span class="quiet small"> — {problem}</span>}
                 {g.source.state === "notMapped" && g.source.folder && (
                   <button type="button" class="link" title="Start an agent that maps this docs server's search and read tools"
-                    onClick={() => { offerStart(store, g.host, g.source.folder!, { prompt: mapItPrompt(g.source), labels: [], worktree: undefined }); }}>
+                    onClick={() => { offerStart(store, g.host, g.source.folder!, { prompt: mapItPrompt(g.source), worktree: undefined }); }}>
                     Map it…</button>
                 )}
               </h3>
@@ -397,7 +397,7 @@ export function DocPage({ store, docRef }: { store: Store; docRef: string }) {
 function StartMenu({ store, host, doc, said }: { store: Store; host: string; doc: Doc; said: (why: string | null) => void }) {
   const folderDoc = isFolderDoc(doc);
   const start = (s: DocStart, folder: string | undefined) => {
-    said(folder ? offerStart(store, host, folder, { prompt: docStartPrompt(s, doc.ref), labels: docStartLabels(s, doc), worktree: undefined })
+    said(folder ? offerStart(store, host, folder, { prompt: docStartPrompt(s, doc.ref), worktree: undefined })
       : "This doc has no folder here.");
   };
   const folders = (s: DocStart): MenuItem[] => (store.folders.value[host] ?? []).map((f) => ({

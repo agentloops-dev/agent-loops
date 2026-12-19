@@ -222,7 +222,7 @@ func goalReadyCount(issues []wire.WorkLaneIssue, blockers map[wire.LineageNode][
 }
 
 // issueSessions are the sessions on this machine that are not archived, by the issue each works
-// on or is labelled with (lower case), as forge/next counts an issue taken (#8027).
+// on (lower case), as forge/next counts an issue taken (#8027).
 func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
 	out := map[string][]wire.WorkLaneSession{}
 	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
@@ -244,7 +244,7 @@ func (d *Daemon) issueSessions() map[string][]wire.WorkLaneSession {
 				add(refNode(&ref.Ref).Ref)
 			}
 		}
-		for _, n := range d.labelIssues(a) {
+		for _, n := range d.refIssues(a) {
 			add(n.Ref)
 		}
 	}

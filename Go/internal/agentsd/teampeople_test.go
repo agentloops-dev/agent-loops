@@ -12,9 +12,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// "An agent is on it" (#2951): a non-archived session labelled #n or P#n, in a folder
-// whose repo is the one asked about, by number; an archived session is not on it any
-// more, and a label in another repo's folder does not match.
+// "An agent is on it" (#2951): a non-archived session with a work ref on the repo asked about,
+// by number; an archived session is not on it any more, and a ref on another repo does not
+// match (refs, not labels, since #9848).
 func TestAgentOnByNumber(t *testing.T) {
 	t.Parallel()
 
@@ -27,15 +27,15 @@ func TestAgentOnByNumber(t *testing.T) {
 	title := "Fix the cart totals"
 	seeded(t, d, folder, func(a *wire.Agent) {
 		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "#12"}, {Value: "P#40"}}
+		withRefs(a, "github", "alexec/agents", "#12", "P#40")
 	})
 	byUser := wire.AgentArchivedReasonByUser
 	seeded(t, d, folder, func(a *wire.Agent) {
 		a.State, a.ArchivedReason = wire.AgentStateArchived, &byUser
-		a.Labels = []wire.SessionLabel{{Value: "#99"}}
+		withRefs(a, "github", "alexec/agents", "#99")
 	})
 	seeded(t, d, other, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#12"}}
+		withRefs(a, "github", "alexec/other", "#12")
 	})
 
 	prs, issues, _ := d.agentOnIt(folder)
@@ -51,8 +51,8 @@ func TestAgentOnByNumber(t *testing.T) {
 	}
 }
 
-// A Forgejo remote is a forge's too (#3882): a session labelled #n or P#n in a folder that
-// pushes to the same Codeberg repo is on it, and one whose folder pushes to another is not.
+// A Forgejo remote is a forge's too (#3882): a session with a ref on the Codeberg repo the
+// folder pushes to is on it, and one with a ref on another is not.
 func TestAgentOnAForgejoRemote(t *testing.T) {
 	t.Parallel()
 
@@ -71,10 +71,10 @@ func TestAgentOnAForgejoRemote(t *testing.T) {
 	title := "Fix the cart totals"
 	seeded(t, d, worktree, func(a *wire.Agent) {
 		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "#7"}, {Value: "P#8"}}
+		withRefs(a, "forgejo", "alex/shop", "#7", "P#8")
 	})
 	seeded(t, d, other, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "#9"}}
+		withRefs(a, "forgejo", "alex/other", "#9")
 	})
 
 	prs, issues, _ := d.agentOnIt(folder)
@@ -86,7 +86,7 @@ func TestAgentOnAForgejoRemote(t *testing.T) {
 	}
 }
 
-// A Linear key is not one folder's own: a session labelled one is on it whichever
+// A Linear key is not one folder's own: a session with a ref on one is on it whichever
 // folder it is in.
 func TestAgentOnByLinearKey(t *testing.T) {
 	t.Parallel()
@@ -98,12 +98,17 @@ func TestAgentOnByLinearKey(t *testing.T) {
 	title := "Fix the totals"
 	seeded(t, d, folderA, func(a *wire.Agent) {
 		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "ENG-4"}, {Value: "AB#12"}}
+		a.WorksOn = []wire.SessionWorkRef{
+			{Ref: wire.SessionRefInput{Key: wire.SessionRefKey{Provider: "linear", Instance: "linear.app", ScopeKind: "team",
+				ScopeID: "acme/ENG", ItemKind: "issue", ItemID: "abc"}, ItemKey: new("ENG-4")}},
+			{Ref: wire.SessionRefInput{Key: wire.SessionRefKey{Provider: "azureboards", Instance: "dev.azure.com", ScopeKind: "project",
+				ScopeID: "acme/web", ItemKind: "issue", ItemID: "12"}}}}
 	})
 	byUser := wire.AgentArchivedReasonByUser
 	seeded(t, d, folderB, func(a *wire.Agent) {
 		a.State, a.ArchivedReason = wire.AgentStateArchived, &byUser
-		a.Labels = []wire.SessionLabel{{Value: "ENG-9"}}
+		a.WorksOn = []wire.SessionWorkRef{{Ref: wire.SessionRefInput{Key: wire.SessionRefKey{Provider: "linear", Instance: "linear.app",
+			ScopeKind: "team", ScopeID: "acme/ENG", ItemKind: "issue", ItemID: "def"}, ItemKey: new("ENG-9")}}}
 	})
 
 	_, _, got := d.agentOnIt(folderA)

@@ -172,7 +172,7 @@ func TestWorkflowRunNowOffTrace(t *testing.T) {
 	d, c, dir, _ := diskSetUp(t, t.TempDir())
 	t.Cleanup(d.Shutdown)
 	url := store.FolderURL(dir)
-	writeLabelledWorkflow(t, dir, "pause", "---\nname: Pause\non: manual\nenabled: false\nagent: labelled\nto:\n  labels: lane\n"+
+	writeLabelledWorkflow(t, dir, "pause", "---\nname: Pause\non: manual\nenabled: false\nagent: labelled\nto:\n  runtime: claude\n"+
 		"deliver: steer\nend-message: Carry on.\n---\nPause work.\n")
 	approveAll(t, c, url)
 

@@ -817,7 +817,7 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		r.Levels = &levels
 	}
 	if auto {
-		smoke := r.Prompt == hostsetup.SmokePrompt && slices.Contains(r.Labels, hostsetup.SmokeLabel)
+		smoke := r.Prompt == hostsetup.SmokePrompt
 		id, native, skipped := d.pickRuntime(levels, r.Sandbox, needsOf(r.Attachments), r.Cwd, settings, smoke, rand.Int64N)
 		if id == "" {
 			return nil, nil, "", noRuntime(skipped)

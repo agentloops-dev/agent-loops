@@ -85,9 +85,9 @@ func (d *Daemon) issuePriority(n wire.LineageNode) (wire.SessionPriority, bool) 
 	return p, true
 }
 
-// labelIssues supplies the scheduler with issues from typed refs and the legacy labels
-// that still use the existing forge cache. A PR contributes the issues it fixes or closes.
-func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+// refIssues supplies the scheduler with issues from the session's work refs, through the
+// existing forge cache. A PR contributes the issues it fixes or closes.
+func (d *Daemon) refIssues(a wire.Agent) []wire.LineageNode { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	folder := folderPath(&a)
 	var out []wire.LineageNode
 	seen := make(map[wire.LineageNode]bool)
@@ -113,13 +113,7 @@ func (d *Daemon) labelIssues(a wire.Agent) []wire.LineageNode { //nolint:gocriti
 			add(n)
 		}
 	}
-	if a.RefsRevision == nil {
-		for _, label := range a.Labels {
-			if n, ok := d.labelNode(folder, label.Value); ok {
-				add(n)
-			}
-		}
-	} else if len(a.UnresolvedRefs) > 0 {
+	if len(a.UnresolvedRefs) > 0 {
 		// Old links can still contribute while a label is unresolved. Do not
 		// infer new assignments from a folder's current origin.
 		for _, edge := range d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn) {
@@ -153,7 +147,7 @@ func (d *Daemon) effectivePriority(a *wire.Agent) (p *wire.SessionPriority, sour
 	}
 	known = true
 	var best wire.SessionPriority
-	for _, n := range d.labelIssues(*a) {
+	for _, n := range d.refIssues(*a) {
 		v, ok := d.issuePriority(n)
 		if !ok {
 			known = false

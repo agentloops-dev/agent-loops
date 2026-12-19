@@ -43,8 +43,8 @@ struct DictationVocabularyTests {
         let archivedFolder = DaemonAPI.FolderSummary(
             folder: Folder(folder: URL(fileURLWithPath: "/tmp/agents-dictation-old"), archivedAt: Date()),
             name: "Old", exists: true, lastActivityAt: Date(), counts: [:])
-        let live = Agent(runtimeID: "claude", cwd: folderURL, title: "Sidebar",
-                         labels: [SessionLabel(value: "#2515", owner: .person)], state: .running)
+        var live = Agent(runtimeID: "claude", cwd: folderURL, title: "Sidebar", state: .running)
+        live.workOn(["#2515"])
         let archived = Agent(runtimeID: "claude", cwd: folderURL, title: "Gone", state: .archived)
         let elsewhere = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/agents-dictation-other"),
                               title: "Other", state: .running)

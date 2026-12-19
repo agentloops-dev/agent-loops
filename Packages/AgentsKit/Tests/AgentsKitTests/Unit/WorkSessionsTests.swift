@@ -8,11 +8,10 @@ struct WorkSessionsTests {
     typealias Node = DaemonAPI.LineageNode
     let day = Date(timeIntervalSince1970: 1_793_000_000)
 
-    /// "lead" in the list gives the Lead persona (#9860); the rest are labels.
-    func agent(_ labels: [String], state: AgentState, at: TimeInterval = 0) -> Agent {
+    /// "lead" in the list gives the Lead persona (#9860); the rest are work refs' words (#9848).
+    func agent(_ words: [String], state: AgentState, at: TimeInterval = 0) -> Agent {
         var a = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
-        a.labels = labels.filter { $0 != "lead" }.map { SessionLabel(value: $0, owner: .agent) }
-        if labels.contains("lead") { a.persona = LeadProgress.persona }
+        a.workOn(words)
         a.state = state
         a.createdAt = day.addingTimeInterval(at)
         return a

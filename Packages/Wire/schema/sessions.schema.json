@@ -55,12 +55,6 @@
         "title": {
           "type": "string"
         },
-        "labels": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SessionLabel"
-          }
-        },
         "priority": {
           "$ref": "#/definitions/SessionPriority",
           "description": "The priority the session goes by (#5846): prioritySet, else the highest priority of the issues it is labelled with (#n, and the issues a P#n closes), else its starter's, else none (absent). prioritySource says which. The daemon works it out; a client only reads it."
@@ -1108,22 +1102,6 @@
       ],
       "additionalProperties": false
     },
-    "LabelVocabularyRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        }
-      },
-      "required": [
-        "folder"
-      ],
-      "additionalProperties": false
-    },
     "OptionsRequest": {
       "type": "object",
       "properties": {
@@ -1404,16 +1382,9 @@
         },
         "worktree": {
           "$ref": "reports.schema.json#/definitions/WorktreeChoice"
-        },
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
-        "labels"
       ],
       "additionalProperties": false
     },
@@ -1580,26 +1551,6 @@
         "session",
         "starter",
         "how"
-      ],
-      "additionalProperties": false
-    },
-    "SessionLabel": {
-      "type": "object",
-      "properties": {
-        "value": {
-          "type": "string"
-        },
-        "owner": {
-          "$ref": "#/definitions/SessionLabelOwner"
-        },
-        "addedAt": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "value",
-        "owner",
-        "addedAt"
       ],
       "additionalProperties": false
     },
@@ -1821,36 +1772,6 @@
       "required": [
         "runtimeID",
         "cwd"
-      ],
-      "additionalProperties": false
-    },
-    "SetLabelsRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "add": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "remove": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "agentID",
-        "add",
-        "remove"
       ],
       "additionalProperties": false
     },
@@ -2092,12 +2013,6 @@
         "sandbox": {
           "$ref": "org.schema.json#/definitions/SandboxChoice"
         },
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "priority": {
           "$ref": "#/definitions/SessionPriority",
           "description": "The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter."
@@ -2150,8 +2065,7 @@
         "attachments",
         "startOptions",
         "additionalDirectories",
-        "mcpServers",
-        "labels"
+        "mcpServers"
       ],
       "additionalProperties": false
     },

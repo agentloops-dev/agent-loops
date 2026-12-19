@@ -528,7 +528,7 @@ func (d *Daemon) takenIssues() map[string]bool {
 				out[refNode(&ref.Ref).Ref] = true
 			}
 		}
-		for _, n := range d.labelIssues(a) {
+		for _, n := range d.refIssues(a) {
 			out[strings.ToLower(n.Ref)] = true
 		}
 	}

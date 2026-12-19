@@ -30,9 +30,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// What the runtime, or a title derived at a turn's end, last named the session while
     /// the person's title stood. Nil when the title is not the person's.
     public var runtimeTitle: String?
-    /// The names attached to this conversation, with person or agent ownership.
-    /// Empty for records written before session labels existed.
-    public var labels: [SessionLabel]
     public var chargeAssignment: DaemonAPI.ChargeAssignment?
     public var worksOn: [SessionWorkRef]?
     public var refsRevision: Int?
@@ -370,7 +367,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         runtimeID = try c.decode(String.self, forKey: .runtimeID)
         cwd = try c.decode(URL.self, forKey: .cwd)
         title = try c.decodeIfPresent(String.self, forKey: .title)
-        labels = try c.decodeIfPresent([SessionLabel].self, forKey: .labels) ?? []
         chargeAssignment = try c.decodeIfPresent(DaemonAPI.ChargeAssignment.self, forKey: .chargeAssignment)
         worksOn = try c.decodeIfPresent([SessionWorkRef].self, forKey: .worksOn)
         refsRevision = try c.decodeIfPresent(Int.self, forKey: .refsRevision)
@@ -543,7 +539,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         try c.encode(runtimeID, forKey: .runtimeID)
         try c.encode(cwd, forKey: .cwd)
         try c.encodeIfPresent(title, forKey: .title)
-        if !labels.isEmpty { try c.encode(labels, forKey: .labels) }
         try c.encodeIfPresent(chargeAssignment, forKey: .chargeAssignment)
         try c.encodeIfPresent(worksOn, forKey: .worksOn)
         try c.encodeIfPresent(refsRevision, forKey: .refsRevision)
@@ -643,7 +638,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case chargeAssignment, worksOn, refsRevision, unresolvedRefs
-        case id, revision, runtimeID, cwd, title, labels, state, runtimeSessionID, runtimeKeepsCopy, startOptions
+        case id, revision, runtimeID, cwd, title, state, runtimeSessionID, runtimeKeepsCopy, startOptions
         case advertisedOptions, availableCommands, createdAt, lastActivityAt, browserUsedAt, isUnread, isMuted, reportSeenAt
         case endedReason, endedMessage, archivedReason
         case usage, lastTurnUsage, costToDate, costCeiling, tokensToDate, tokenCeiling, plans, additionalDirectories, mcpServers
@@ -700,7 +695,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
                 runtimeID: String,
                 cwd: URL,
                 title: String? = nil,
-                labels: [SessionLabel] = [],
                 state: AgentState = .starting,
                 runtimeSessionID: String? = nil,
                 startOptions: StartOptions = .none,
@@ -746,7 +740,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         self.runtimeID = runtimeID
         self.cwd = cwd
         self.title = title
-        self.labels = labels
         self.state = state
         self.runtimeSessionID = runtimeSessionID
         self.startOptions = startOptions

@@ -7,13 +7,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// A session's role comes from its persona and lead target, not from a label (#9857).
+// A session's role comes from its persona and lead target (#9857); sessions have no labels (#9848).
 func TestRolesComeFromPersonaAndLeadTarget(t *testing.T) {
 	t.Parallel()
-	labelled := wire.Agent{Labels: []wire.SessionLabel{{Value: "lead"}, {Value: "lane", Owner: wire.SessionLabelOwnerAgent}}}
-	if isLead(&labelled) || isAutopilotLane(&labelled) {
-		t.Fatal("a role label made a role")
-	}
 	if !isLead(&wire.Agent{Persona: new(leadPersona)}) {
 		t.Fatal("the Lead persona is not a lead")
 	}
@@ -34,16 +30,14 @@ func TestRolesComeFromPersonaAndLeadTarget(t *testing.T) {
 	if len(refs) == 0 {
 		t.Skip("no work ref for the node")
 	}
-	for _, r := range []wire.StartRequest{{Persona: new(leadPersona), WorksOn: refs}, {Labels: []string{"Lead"}, WorksOn: refs}} {
-		if _, ok := leadStartTarget(&r); !ok {
-			t.Fatalf("%+v is not a lead start", r)
-		}
+	if _, ok := leadStartTarget(&wire.StartRequest{Persona: new(leadPersona), WorksOn: refs}); !ok {
+		t.Fatal("a start with the Lead persona is not a lead start")
 	}
 	if _, ok := leadStartTarget(&wire.StartRequest{Persona: new(autopilotLanePersona), WorksOn: refs}); ok {
 		t.Fatal("a lane start is a lead start")
 	}
-	s := wire.ForgeStart{Prompt: "Lead", Labels: []string{"#7", "lead"}, WorksOn: refs}
-	if r := leadRequest(autoRuntimeID, "/x", &s); deref(r.Persona) != leadPersona || len(r.Labels) != 2 {
+	s := wire.ForgeStart{Prompt: "Lead", WorksOn: refs}
+	if r := leadRequest(autoRuntimeID, "/x", &s); deref(r.Persona) != leadPersona || len(r.WorksOn) != len(refs) {
 		t.Fatalf("%+v", r)
 	}
 }

@@ -2,23 +2,21 @@
 // which the window and the Remote hold. The row has a chip for urgent, high, low and lowest, with the look of the
 // Work rows' (#5690): medium and none are the usual, and a chip on every row would say nothing.
 import type { Agent, SessionPriority } from "../protocol/generated";
-import { labelKind } from "./labels";
+import { workRefWords } from "./workRefWords";
 import { priorityChoiceWords } from "./forgeNextOrder";
 
 export const priorityMenu = "Priority";
 
-type Prioritised = Pick<Agent, "priority" | "prioritySet" | "prioritySource" | "labels" | "worksOn">;
+type Prioritised = Pick<Agent, "priority" | "prioritySet" | "prioritySource" | "worksOn">;
 
 /** High or Low for the row's chip; null for medium and none. */
 export function priorityChip(agent: Prioritised): string | null {
   return agent.priority === "urgent" || agent.priority === "high" || agent.priority === "low" || agent.priority === "lowest" ? priorityChoiceWords(agent.priority) : null;
 }
 
-/** The first label that links the session to an issue, else to a pull request: #5849, ENG-4, P#5895. */
+/** The first work ref that links the session to an issue, else to a pull request: #5849, ENG-4, P#5895. */
 export function issueLabel(agent: Prioritised): string | null {
-  const labels = agent.labels ?? [];
-  return labels.find((l) => labelKind(l.value) === "issue")?.value
-    ?? labels.find((l) => labelKind(l.value) === "pullRequest")?.value ?? null;
+  return workRefWords(agent, "issue")[0] ?? workRefWords(agent, "pullRequest")[0] ?? null;
 }
 
 /** The chip's tooltip and spoken label: "High, from #5849", "Low, from the session that started it". */
@@ -33,9 +31,9 @@ export function priorityHelp(agent: Prioritised): string | null {
   }
 }
 
-/** Whether the session has an issue to follow: a label that links one, or a priority read from one. */
+/** Whether the session has an issue to follow: a work ref to one or a pull request, or a priority read from one. */
 export function hasIssue(agent: Prioritised): boolean {
-  return agent.prioritySource === "issue" || agent.worksOn?.some(({ ref }) => ref.key.itemKind === "issue") === true || issueLabel(agent) !== null;
+  return agent.prioritySource === "issue" || issueLabel(agent) !== null;
 }
 
 /** One item of Priority ▸: a level, or `follow`, which clears the set priority. */

@@ -43,15 +43,6 @@ func parentRefused(code int, format string, args ...any) error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }
 
-func hasSessionLabel(a *wire.Agent, value string) bool {
-	for _, l := range a.Labels {
-		if strings.EqualFold(l.Value, value) {
-			return true
-		}
-	}
-	return false
-}
-
 // leadOf is the lead a's parent names, when it names one: not the starter.
 func leadOf(a *wire.Agent) (wire.UUID, bool) {
 	if a.Parent == nil || a.Parent.ID == nil {
@@ -497,13 +488,6 @@ func (d *Daemon) noticeLine(to wire.UUID, n *wire.ParentNotice) string {
 		where := ""
 		if f := folderPath(c); f != "" {
 			where = ", in " + filepath.Base(f)
-		}
-		var labels []string
-		for _, l := range c.Labels {
-			labels = append(labels, l.Value)
-		}
-		if len(labels) > 0 {
-			where += ", labelled " + strings.Join(labels, ", ")
 		}
 		return fmt.Sprintf("%s (session %s%s) now works under you. Read it with read_session, and message it with message_session.", d.titleOf(n.About), n.About, where)
 	case wire.ParentNoticeChangeLeft:

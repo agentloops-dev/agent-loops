@@ -147,7 +147,7 @@ func startSession(ctx context.Context, c caller, p *place, runtime, mode, prompt
 		RuntimeID: runtime, Cwd: p.folder, Prompt: prompt,
 		Attachments:           []wire.Attachment{},
 		StartOptions:          wire.StartOptions{Values: map[string]wire.JSONValue{}, ExtraArguments: []string{}},
-		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, Labels: []string{},
+		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{},
 		StartedVia: &via,
 		Levels:     startLevels(ctx, c, string(p.machine.ID), mode),
 	}

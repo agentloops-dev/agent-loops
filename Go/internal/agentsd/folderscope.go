@@ -29,7 +29,6 @@ const (
 var folderMethods = map[string]folderKey{
 	wire.CallAgentConfigEditorSave.Name:            folderParam,
 	wire.CallAgentsImport.Name:                     folderParam,
-	wire.CallAgentsLabelVocabulary.Name:            folderParam,
 	wire.CallAgentsMoveIn.Name:                     folderParam,
 	wire.CallAgentsOptions.Name:                    folderCwd,
 	wire.CallApprovalsAnswer.Name:                  folderParam,

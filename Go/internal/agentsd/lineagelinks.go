@@ -23,9 +23,9 @@ import (
 
 // The links the host makes on its own (#2349), so agents and people seldom have to:
 //
-//   - A session's label #n, P#n, a Linear key (ENG-4) or a version tag (v1.2.0, #4524) is a
-//     works-on link to that issue, PR or release: from the start (the Issues and PR pages give one), or added later by the agent
-//     (set_session_labels) or the person. Taking the label off ends the link.
+//   - A session's work refs are works-on links to their issues and PRs (sessionreflineage.go):
+//     from the start, or added later by the agent (set_session_refs) or the person. Taking the
+//     ref off ends the link. (Before #9848, its labels #n, P#n, ENG-4 and v1.2.0 were too.)
 //   - A helper is started by its parent session, a workflow's session by its run, and the
 //     run is part of its workflow. A run started by a PR's checks.* or pr.* event works on
 //     that PR (#4524).
@@ -40,8 +40,7 @@ import (
 //     fixes links, as a PR closed without a merge fixed nothing. An archived session's
 //     links end.
 //
-// The work is done in order on one goroutine, off the agent lock: a label's issue needs
-// the folder's git remote.
+// The work is done in order on one goroutine, off the agent lock.
 
 // lineageJobsHeld bounds the work waiting; past it, a link is dropped and logged.
 const lineageJobsHeld = 1024
@@ -695,22 +694,10 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) { //nolint:gocrit
 	if before != nil {
 		was = *before
 	}
-	added, removed := sessionLabelChanges(was.Labels, a.Labels)
 	refsChanged := refRevision(&a) != refRevision(&was)
 	if refsChanged || was.State != a.State && (was.State == wire.AgentStateArchived || a.State == wire.AgentStateArchived) {
 		d.reconcileRefLinks(a)
 	}
-	// The ref projection owns links for exact compatibility labels.
-	added = slices.DeleteFunc(added, func(label wire.SessionLabel) bool {
-		return mappedRefLabel(&a, label.Value) || a.RefsRevision != nil && refLabel(label.Value)
-	})
-	removed = slices.DeleteFunc(removed, func(label string) bool {
-		return mappedRefLabel(&was, label) || slices.ContainsFunc(was.UnresolvedRefs, func(ref wire.UnresolvedSessionRef) bool {
-			return labelKey(ref.Label) == labelKey(label)
-		}) || slices.ContainsFunc(a.RemovedWorkRefs, func(ref wire.SessionWorkRef) bool {
-			return ref.LegacyLabel != nil && labelKey(*ref.LegacyLabel) == labelKey(label)
-		})
-	})
 	helper := newlySetUUID(a.StartedByAgent, was.StartedByAgent)
 	run := newlySetUUID(a.StartedByRun, was.StartedByRun)
 	var workflow *string
@@ -718,10 +705,10 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) { //nolint:gocrit
 		workflow = a.StartedByWorkflow
 	}
 	archived := before != nil && was.State != wire.AgentStateArchived && a.State == wire.AgentStateArchived
-	// A new record, a change of its labels, its starter or its set priority works its priority
+	// A new record, a change of its refs, its starter or its set priority works its priority
 	// out again (#5847), after the links below.
-	priority := before == nil || len(added) > 0 || len(removed) > 0 || refsChanged || helper != nil || !samePriority(was.PrioritySet, a.PrioritySet)
-	if len(added) == 0 && len(removed) == 0 && helper == nil && run == nil && workflow == nil && !archived && !priority {
+	priority := before == nil || refsChanged || helper != nil || !samePriority(was.PrioritySet, a.PrioritySet)
+	if helper == nil && run == nil && workflow == nil && !archived && !priority {
 		return
 	}
 	folder := folderPath(&a)
@@ -733,7 +720,6 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) { //nolint:gocrit
 		if workflow != nil || run != nil {
 			d.noteLineageStarter(s, folder, workflow, run)
 		}
-		d.noteLineageLabels(s, folder, added, removed, before != nil)
 		if archived {
 			d.endLinks(s, func(l wire.LineageLink) bool { return l.From == s })
 		}
@@ -741,28 +727,6 @@ func (d *Daemon) noteLineage(before *wire.Agent, a wire.Agent) { //nolint:gocrit
 			d.refreshPriorities(map[wire.UUID]bool{a.ID: true})
 		}
 	})
-}
-
-// sessionLabelChanges gives the labels in has that are not in had, and the values of the
-// labels in had that are not in has.
-func sessionLabelChanges(had, has []wire.SessionLabel) (added []wire.SessionLabel, removed []string) {
-	hadValue := map[string]bool{}
-	for _, l := range had {
-		hadValue[l.Value] = true
-	}
-	hasValue := map[string]bool{}
-	for _, l := range has {
-		hasValue[l.Value] = true
-		if !hadValue[l.Value] {
-			added = append(added, l)
-		}
-	}
-	for _, l := range had {
-		if !hasValue[l.Value] {
-			removed = append(removed, l.Value)
-		}
-	}
-	return added, removed
 }
 
 // newlySetUUID is now when it is set and is not then, else nil.
@@ -792,37 +756,6 @@ func (d *Daemon) noteLineageStarter(s wire.LineageNode, folder string, workflow 
 		}
 	default:
 		d.link(wf, s, lineage.RelStarted, lineage.SourceHelper)
-	}
-}
-
-// noteLineageLabels links the session s works-on what each added label names, and ends the
-// links of the removed labels. changed is false for a new record. It runs in lineageDo.
-func (d *Daemon) noteLineageLabels(s wire.LineageNode, folder string, added []wire.SessionLabel, removed []string, changed bool) {
-	for _, l := range added {
-		to, ok := d.labelNode(folder, l.Value)
-		if !ok {
-			continue
-		}
-		source := lineage.SourceStart
-		if changed {
-			source = lineage.SourcePerson
-			if l.Owner == wire.SessionLabelOwnerAgent {
-				source = lineage.SourceAgent
-			}
-		}
-		d.link(s, to, lineage.RelWorksOn, source)
-		d.lineageReportsHealth(s, to)
-		if to.Kind == lineage.KindIssue {
-			d.resolveSoon(to)
-		}
-		if repo, n, ok := issueOfNode(to); ok {
-			d.noteIssueParent(folder, repo, n)
-		}
-	}
-	for _, v := range removed {
-		if to, ok := d.labelNode(folder, v); ok {
-			d.unlink(s, to, lineage.RelWorksOn)
-		}
 	}
 }
 

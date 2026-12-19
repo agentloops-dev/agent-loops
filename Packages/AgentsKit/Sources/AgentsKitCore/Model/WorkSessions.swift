@@ -3,30 +3,29 @@ import Foundation
 /// The sessions that work on Work's items (#5453), and the lead of an epic (#3265), of those
 /// this app knows, as the web page's `model/workSessions.ts`.
 public enum WorkSessions {
-    /// The session that leads an epic, of those this app knows: a lead (#9860) labelled with the epic's short
-    /// ref (#3265, or ENG-5 on Linear), as Start lead labels it; not archived; a live one first,
-    /// then the newest.
+    /// The session that leads an epic, of those this app knows: a lead (#9860) with a work ref on the epic's
+    /// short ref (#3265, or ENG-5 on Linear); not archived; a live one first, then the newest.
     public static func lead(of epic: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
         let ref = WorkList.shortRef(epic.ref)
         return agents.filter { a in
-            a.state != .archived && LeadProgress.isLead(a) && a.labels.contains { $0.value == ref }
+            a.state != .archived && LeadProgress.isLead(a) && a.workRefWords("issue").contains(ref)
         }.max { a, b in
             a.state.holdsRuntime != b.state.holdsRuntime ? b.state.holdsRuntime : a.createdAt < b.createdAt
         }
     }
 
-    /// The label a session that works on an item has (#5453): "#12" for an issue (ENG-5 on
-    /// Linear), "P#12" for a pull request, as set_session_labels and Start Agent label it.
+    /// The word of a session's work ref on an item (#5453, #9848): "#12" for an issue (ENG-5 on
+    /// Linear), "P#12" for a pull request.
     public static func itemLabel(_ node: DaemonAPI.LineageNode) -> String {
         (node.kind == "pr" ? "P" : "") + WorkList.shortRef(node.ref)
     }
 
-    /// The session that works on a row's item now (#5453), of those this app knows: labelled
-    /// with the item's label and starting, running or waiting on a person. One that needs you
+    /// The session that works on a row's item now (#5453), of those this app knows: with a
+    /// work ref on the item and starting, running or waiting on a person. One that needs you
     /// first, then the newest; nil with none.
     public static func workingSession(on node: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
         let label = itemLabel(node)
-        return agents.filter { a in a.state.holdsRuntime && a.labels.contains { $0.value == label } }.max(by: before)
+        return agents.filter { a in a.state.holdsRuntime && a.workRefWords().contains(label) }.max(by: before)
     }
 
     /// The session that works on each item now, by the item's label (#9469): one pass over the sessions, so a list
@@ -34,7 +33,7 @@ public enum WorkSessions {
     public static func working(_ agents: [Agent]) -> [String: Agent] {
         var out: [String: Agent] = [:]
         for a in agents where a.state.holdsRuntime {
-            for label in Set(a.labels.map(\.value)) {
+            for label in Set(a.workRefWords()) {
                 if let had = out[label], !before(had, a) { continue }
                 out[label] = a
             }

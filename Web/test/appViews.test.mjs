@@ -41,8 +41,8 @@ test("agents/message-agent is read as AppViewAgentMessage reads it (#837)", () =
   assert.equal(refused({ branch: "b", text: "x".repeat(8001) }).kind, "malformed");
   assert.equal(refused({ branch: "b".repeat(256), text: "Fix" }).kind, "malformed");
   // A start may name a branch for its worktree (#837).
-  assert.deepEqual(ask("agents/start-agent", { prompt: "Fix PR #9", labels: ["P#9"], branch: " agents/fix-9 " }),
-    { kind: "startAgent", id: 1, start: { prompt: "Fix PR #9", labels: ["P#9"], branch: "agents/fix-9" } });
+  assert.deepEqual(ask("agents/start-agent", { prompt: "Fix PR #9", branch: " agents/fix-9 " }),
+    { kind: "startAgent", id: 1, start: { prompt: "Fix PR #9", branch: "agents/fix-9" } });
 });
 
 test("the message goes to the latest session on the branch, in the folder (#837)", () => {
@@ -58,10 +58,11 @@ test("the message goes to the latest session on the branch, in the folder (#837)
 });
 
 test("agents/start-agent is read as AppViewStart reads it (#834)", () => {
-  assert.deepEqual(ask("agents/start-agent", { prompt: "  Fix #834 \n", labels: [" #834 ", "#834", "ci"], worktree: " fix-834 " }),
-    { kind: "startAgent", id: 1, start: { prompt: "Fix #834", labels: ["#834", "ci"], worktree: "fix-834" } });
-  // Labels and worktree are optional; an empty worktree leaves the form's place.
-  assert.deepEqual(ask("agents/start-agent", { prompt: "Go", worktree: "  " }), { kind: "startAgent", id: 1, start: { prompt: "Go", labels: [] } });
+  // A view's labels are not read: sessions have none (#9848).
+  assert.deepEqual(ask("agents/start-agent", { prompt: "  Fix #834 \n", labels: [" #834 ", "ci"], worktree: " fix-834 " }),
+    { kind: "startAgent", id: 1, start: { prompt: "Fix #834", worktree: "fix-834" } });
+  // The worktree is optional; an empty one leaves the form's place.
+  assert.deepEqual(ask("agents/start-agent", { prompt: "Go", worktree: "  " }), { kind: "startAgent", id: 1, start: { prompt: "Go" } });
   const refused = (params) => ask("agents/start-agent", params);
   assert.deepEqual(refused({}), { kind: "malformed", id: 1, reason: "agents/start-agent needs a prompt." });
   assert.deepEqual(refused({ prompt: "   " }), { kind: "malformed", id: 1, reason: "agents/start-agent needs a prompt." });
@@ -70,15 +71,6 @@ test("agents/start-agent is read as AppViewStart reads it (#834)", () => {
   assert.equal(ask("agents/start-agent", { prompt: "x".repeat(8000) }).kind, "startAgent");
   // Counted in characters as Swift counts them: a flag is one, not four UTF-16 units.
   assert.equal(ask("agents/start-agent", { prompt: "🇬🇧".repeat(8000) }).kind, "startAgent");
-  assert.equal(refused({ prompt: "Go", labels: [" "] }).reason, "Each label is text of 1 to 24 characters.");
-  assert.equal(refused({ prompt: "Go", labels: ["x".repeat(25)] }).reason, "Each label is text of 1 to 24 characters.");
-  assert.equal(refused({ prompt: "Go", labels: [7] }).reason, "Each label is text of 1 to 24 characters.");
-  assert.equal(refused({ prompt: "Go", labels: Array.from({ length: 6 }, (_, i) => `l${i}`) }).reason,
-    "A session can have at most five labels, apart from links (#12, P#12) and merged, closed or archived. It has l0, l1, l2, l3, l4.");
-  // Links have a room of their own (#7241): five issues, lane, the PR and merged start.
-  assert.equal(ask("agents/start-agent", { prompt: "Go", labels: ["#1", "#2", "#3", "#4", "#5", "lane", "P#6", "merged"] }).start.labels.length, 8);
-  // Repeats are counted once, whatever their case, so six with a repeat are five.
-  assert.equal(ask("agents/start-agent", { prompt: "Go", labels: [...Array.from({ length: 5 }, (_, i) => `l${i}`), "L0"] }).start.labels.length, 5);
   assert.equal(ask("agents/start-agent", { prompt: "Go", worktree: "w".repeat(150) }).start.worktree, "w".repeat(100));
 });
 

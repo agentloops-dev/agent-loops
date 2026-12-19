@@ -38,7 +38,7 @@ test("sandbox failure card explains the recovery and preserves the two choices",
 const sessionSearch = await load("src/model/sessionSearch.ts");
 
 test("issue search uses refs and Lineage, and label syntax matches as text", () => {
-  const agent = { id: "a", title: "Fix the parser", labels: [{ value: "#12" }, { value: "bug" }] };
+  const agent = { id: "a", title: "Fix the parser" };
   const issue = sessionSearch.parseQuery("issue:#12 parser");
   assert.deepEqual(issue, { issue: 12, text: "parser" });
   assert.equal(sessionSearch.queryMatches(issue, agent), false);

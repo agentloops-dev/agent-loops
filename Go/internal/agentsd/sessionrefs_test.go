@@ -1,6 +1,9 @@
 package agentsd
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 
@@ -8,49 +11,52 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func TestSessionRefsMigrateOriginalLinksOnce(t *testing.T) {
+// The labels a build before #9848 kept on a session whose refs were never made from them are
+// made into refs once, at the next start, with the session's old links as evidence, and then
+// deleted from the record (#9848, Alex, 2026-12-18).
+func TestStoredLabelsBecomeRefsOnceAtStart(t *testing.T) {
 	t.Parallel()
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
+	root := t.TempDir()
+	d, _ := start(t, root)
 	folder := t.TempDir()
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		for _, word := range []string{"#12", "P#12", "OPS-42", "v1.2.3"} {
-			a.Labels = append(a.Labels, wire.SessionLabel{Value: word, Owner: wire.SessionLabelOwnerPerson, AddedAt: now()})
-		}
-	})
+	a := seeded(t, d, folder, nil)
 	node := d.sessionNode(a.ID)
 	old := forgeRepo{"github", "owner/original"}
 	other := forgeRepo{"github", "owner/other"}
 	d.link(node, old.issue(12), lineage.RelWorksOn, lineage.SourceStart)
 	d.link(node, old.pr(12), lineage.RelWorksOn, lineage.SourceStart)
 	d.link(node, other.pr(12), lineage.RelWorksOn, lineage.SourcePerson)
-	scope := wire.ListRequest{AgentID: &a.ID}
-	first := d.listAgents(scope)[0]
-	second := d.listAgents(scope)[0]
-	if refRevision(&first) != 1 || refRevision(&second) != 1 || *first.Revision != *second.Revision {
-		t.Fatal("Migration did not save exactly once")
-	}
-	if len(first.WorksOn) != 1 || first.WorksOn[0].Ref.Key.ScopeID != old.path ||
-		first.WorksOn[0].Owner != wire.SessionLabelOwnerPerson || !slices.Equal(first.Labels, a.Labels) {
-		t.Fatalf("Lost migration evidence or labels: %v, %v", first.WorksOn, first.Labels)
+	d.Shutdown()
+
+	record := d.Store.Loc.Record(string(a.ID))
+	b, err := os.ReadFile(record)
+	must(t, err)
+	var m map[string]json.RawMessage
+	must(t, json.Unmarshal(b, &m))
+	m["labels"] = json.RawMessage(`[{"value":"#12","owner":"person","addedAt":"2026-12-01T00:00:00Z"},` +
+		`{"value":"P#12","owner":"person","addedAt":"2026-12-01T00:00:00Z"},{"value":"OPS-42","owner":"agent","addedAt":"2026-12-01T00:00:00Z"},` +
+		`{"value":"perf","owner":"agent","addedAt":"2026-12-01T00:00:00Z"}]`)
+	delete(m, "refsRevision")
+	b, err = json.Marshal(m)
+	must(t, err)
+	must(t, os.WriteFile(record, b, 0o600))
+
+	d, _ = start(t, root)
+	defer d.Shutdown()
+	got := d.Store.Agent(a.ID)
+	if refRevision(got) != 1 || len(got.WorksOn) != 1 || got.WorksOn[0].Ref.Key.ScopeID != old.path ||
+		got.WorksOn[0].Owner != wire.SessionLabelOwnerPerson || deref(got.WorksOn[0].LegacyLabel) != "#12" {
+		t.Fatalf("refs from the labels: %+v", got.WorksOn)
 	}
 	want := []wire.UnresolvedSessionRef{{Label: "P#12", Reason: "conflictingLinks"}, {Label: "OPS-42", Reason: "trackerUnknown"}}
-	if !slices.Equal(first.UnresolvedRefs, want) {
-		t.Fatalf("Unresolved refs: %v", first.UnresolvedRefs)
+	if !slices.Equal(got.UnresolvedRefs, want) {
+		t.Fatalf("Unresolved refs: %v", got.UnresolvedRefs)
 	}
-	key := first.WorksOn[0].Ref.Key
-	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Remove: []wire.SessionRefKey{key}}, wire.SessionLabelOwnerAgent); err == nil {
+	if b, _ := os.ReadFile(record); bytes.Contains(b, []byte(`"labels"`)) {
+		t.Fatalf("the labels stayed on disk: %s", b)
+	}
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Remove: []wire.SessionRefKey{got.WorksOn[0].Ref.Key}}, wire.SessionLabelOwnerAgent); err == nil {
 		t.Fatal("An agent removed a person's migrated ref")
-	}
-	got, err := d.setLabels(wire.SetLabelsRequest{AgentID: a.ID, Remove: []string{"#12"}})
-	if err != nil || len(got.WorksOn) != 0 || refRevision(&got) != 2 {
-		t.Fatalf("Legacy removal did not remove the exact ref: %v, %v", got.WorksOn, err)
-	}
-	if got = d.listAgents(scope)[0]; len(got.WorksOn) != 0 || hasSessionLabel(&got, "#12") {
-		t.Fatal("A later read restored a removed ref")
-	}
-	if edges := d.lineage().ActiveFrom(node, lineage.RelWorksOn); len(edges) != 2 {
-		t.Fatalf("Did not keep both ambiguous links: %v", edges)
 	}
 }
 
@@ -58,9 +64,7 @@ func TestSessionRefsMixedEditsAndRetry(t *testing.T) {
 	t.Parallel()
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
-		a.LegacyRefScope = &wire.SessionRefScope{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "owner/repo"}
-	})
+	a := seeded(t, d, t.TempDir(), nil)
 	key := wire.SessionRefKey{Provider: "GitHub", Instance: "GitHub.COM", ScopeKind: "repository", ScopeID: "owner/repo", ItemKind: "issue", ItemID: "2"}
 	group := key
 	group.Provider, group.Instance, group.ScopeKind = "gitlab", "git.example.org", "group"
@@ -72,8 +76,8 @@ func TestSessionRefsMixedEditsAndRetry(t *testing.T) {
 	r := wire.SetRefsRequest{AgentID: a.ID, Add: add}
 	var got wire.Agent
 	mustUnmarshal(t, c.call(t, 1, "agents/setRefs", r), &got)
-	if len(got.WorksOn) != 4 || len(got.Labels) != 2 {
-		t.Fatalf("Wrong refs or compatibility labels: %v, %v", got.WorksOn, got.Labels)
+	if len(got.WorksOn) != 4 {
+		t.Fatalf("Wrong refs: %v", got.WorksOn)
 	}
 	rev := *got.RefsRevision
 	recordRev := *d.Store.Agent(a.ID).Revision
@@ -81,10 +85,10 @@ func TestSessionRefsMixedEditsAndRetry(t *testing.T) {
 	if refRevision(&got) != rev || *d.Store.Agent(a.ID).Revision != recordRev {
 		t.Fatal("Retry wrote the same refs again")
 	}
-	if _, err := d.setRefLabels(a.ID, nil, []string{"#2"}, wire.SessionLabelOwnerAgent); err == nil {
-		t.Fatal("An agent removed a person's ref through setLabels")
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Remove: []wire.SessionRefKey{pr}}, wire.SessionLabelOwnerAgent); err == nil {
+		t.Fatal("An agent removed a person's ref")
 	}
-	if _, err := d.setLabels(wire.SetLabelsRequest{AgentID: a.ID, Remove: []string{"#2"}}); err != nil {
+	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Remove: []wire.SessionRefKey{pr}}, wire.SessionLabelOwnerPerson); err != nil {
 		t.Fatal(err)
 	}
 	r.ExpectedRevision = &rev
@@ -95,11 +99,11 @@ func TestSessionRefsMixedEditsAndRetry(t *testing.T) {
 	if _, err := d.setRefs(r, wire.SessionLabelOwnerPerson); err != nil {
 		t.Fatal(err)
 	}
-	if got = *d.Store.Agent(a.ID); len(got.WorksOn) != 3 || hasSessionLabel(&got, "#2") {
-		t.Fatalf("Legacy removal changed unrelated refs: %v, %v", got.WorksOn, got.Labels)
+	if got = *d.Store.Agent(a.ID); len(got.WorksOn) != 2 {
+		t.Fatalf("A removal changed unrelated refs: %v", got.WorksOn)
 	}
-	if edges := d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn); len(edges) != 3 {
-		t.Fatalf("Lineage did not keep the three other identities: %v", edges)
+	if edges := d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn); len(edges) != 2 {
+		t.Fatalf("Lineage did not keep the two other identities: %v", edges)
 	}
 }
 
@@ -147,8 +151,8 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := d.Store.Agent(id)
-	if len(a.WorksOn) != 1 || workRefKey(&a.WorksOn[0]).ScopeID != remote.path || hasSessionLabel(a, "#12") {
-		t.Fatalf("The start assigned work in the wrong repository: %+v, %+v", a.WorksOn, a.Labels)
+	if len(a.WorksOn) != 1 || workRefKey(&a.WorksOn[0]).ScopeID != remote.path {
+		t.Fatalf("The start assigned work in the wrong repository: %+v", a.WorksOn)
 	}
 	if lead := d.leadOf(epic); lead == nil || lead.Session != id {
 		t.Fatalf("The typed assignment did not identify the lead: %+v", lead)
@@ -171,8 +175,8 @@ func TestSessionRefsReleaseGoesOnItsNode(t *testing.T) {
 	repo := forgeRepo{"github", "owner/repo"}
 	key := wire.SessionRefKey{Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "Owner/Repo", ItemKind: "release", ItemID: "v1.24.0"}
 	got, err := d.setRefs(wire.SetRefsRequest{AgentID: a.ID, Add: []wire.SessionRefInput{{Key: key}}}, wire.SessionLabelOwnerAgent)
-	if err != nil || len(got.WorksOn) != 1 || len(got.Labels) != 0 {
-		t.Fatalf("Release ref: %v, %v, %v", got.WorksOn, got.Labels, err)
+	if err != nil || len(got.WorksOn) != 1 {
+		t.Fatalf("Release ref: %v, %v", got.WorksOn, err)
 	}
 	edges := d.lineage().ActiveFrom(d.sessionNode(a.ID), lineage.RelWorksOn)
 	if len(edges) != 1 || edges[0].To != repo.release("v1.24.0") {

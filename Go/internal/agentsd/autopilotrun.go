@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -306,17 +305,13 @@ func (d *Daemon) autopilotLeadsElsewhere(folder string) (leads []wire.ProjectSes
 }
 
 // leadElsewhereOf is the first of leads, another machine's, that leads epic: a work ref of it
-// names the epic, or it has the epic's label #<n> beside lead, as Start lead gives (#8572).
+// names the epic (#8572).
 func leadElsewhereOf(epic *wire.ForgeItem, leads []wire.ProjectSession) *wire.ForgeLead {
 	refs := forgeWorkRefs(epic)
-	label := ""
-	if _, n, ok := nodeOfRepo(epic.Node); ok {
-		label = "#" + strconv.Itoa(n)
-	}
 	for j := range leads {
 		s := &leads[j]
 		a := s.Session
-		named := label != "" && hasSessionLabel(&a, label)
+		named := false
 		for i := range a.WorksOn {
 			w := &a.WorksOn[i]
 			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(&r.Key, &w.Ref.Key) })
@@ -342,7 +337,7 @@ func sameRefKey(a, b *wire.SessionRefKey) bool {
 }
 
 // autopilotLeadRequest is Start lead's request for an epic: Auto runtime, the lead prompt, the
-// labels #<n> and lead, no worktree. The session's priority follows its issue's (#5846). A lead
+// Lead persona, no worktree. The session's priority follows its issue's (#5846). A lead
 // that replaces one (before is its id) is told to read the last summary of the one before.
 func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) wire.StartRequest { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	s := leadStartOf(&epic)

@@ -222,7 +222,8 @@ func TestAQueuedSessionWithAHighIssueStartsBeforeAnOlderOne(t *testing.T) {
 	})
 	d.noteLineage(nil, older)
 	newer := seeded(t, d, folder, func(a *wire.Agent) {
-		a.State, a.StartedByAgent, a.CreatedAt, a.Labels = wire.AgentStateQueued, &starter, 20, labelled("#77")
+		a.State, a.StartedByAgent, a.CreatedAt = wire.AgentStateQueued, &starter, 20
+		withRefs(a, "github", "alexec/agents", "#77")
 	})
 	d.noteLineage(nil, newer)
 	settlePriorities(d)

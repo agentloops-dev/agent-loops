@@ -121,17 +121,6 @@ func (d *Daemon) findSession(value, folder string) (*wire.Agent, string) {
 	return nil, "There is no session named “" + value + "” in " + scopeWords(folder) + "."
 }
 
-func labelsLine(a *wire.Agent) string {
-	if len(a.Labels) == 0 {
-		return workRefsLine(a)
-	}
-	var each []string
-	for _, l := range a.Labels {
-		each = append(each, l.Value+" ("+string(l.Owner)+")")
-	}
-	return " Labels: " + strings.Join(each, ", ") + "." + workRefsLine(a)
-}
-
 // listSessions is list_sessions: not archived first, most recent first, a page at a time.
 func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
 	me := d.Store.Agent(caller)
@@ -282,7 +271,7 @@ func listSessionsLine(l *listedSession, caller wire.UUID, folder string, holding
 	if a.Report != nil {
 		line += " Last said: " + a.Report.Message
 	}
-	return line + labelsLine(&a) + waitingLine(&a, caller)
+	return line + workRefsLine(&a) + waitingLine(&a, caller)
 }
 
 // listSessionsMoreLine says how many sessions are after page (rest), how many of them are

@@ -16,10 +16,9 @@ struct LeadProgressTests {
               endedAt: ended ? day.addingTimeInterval(at + 1) : nil)
     }
 
-    @Test func aLeadHasTheLeadPersonaOrALeadTargetNotTheLabel() throws {
+    @Test func aLeadHasTheLeadPersonaOrALeadTarget() throws {
         var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
-        agent.labels = [SessionLabel(value: "lead", owner: .person)]
-        #expect(!LeadProgress.isLead(agent), "a label never makes a lead (#9860)")
+        #expect(!LeadProgress.isLead(agent))
         #expect(LeadProgress.turn(agent) == nil)
         agent.persona = "software-engineer"
         #expect(!LeadProgress.isLead(agent))

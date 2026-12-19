@@ -38,7 +38,7 @@ func summariesRoot(t *testing.T) (string, *Store, []wire.UUID) {
 		a := shape
 		a.ID, a.Cwd, a.MadeInRoot = NewUUID(), wire.URL(fmt.Sprintf("file:///src/folder-%d", i%2)), &s.RootID
 		title := fmt.Sprintf("Session %d", i)
-		a.Title, a.Labels = &title, []wire.SessionLabel{{Value: fmt.Sprintf("#%d", i)}}
+		a.Title = &title
 		a.AvailableCommands = []wire.SlashCommand{{Name: fmt.Sprintf("command-%d", i), Description: &about}}
 		a.CostToDate = map[string]float64{"USD": float64(i)}
 		if i == 0 {
