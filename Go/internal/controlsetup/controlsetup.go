@@ -105,7 +105,7 @@ func LayoutOf(home string) Layout {
 }
 
 // Binary is the installed agents-control.
-func (l Layout) Binary() string { return filepath.Join(l.Bin, "agents-control") }
+func (l *Layout) Binary() string { return filepath.Join(l.Bin, "agents-control") }
 
 func (o *Options) port() int {
 	switch {
@@ -149,7 +149,7 @@ IOSchedulingPriority=7
 
 // writeHostDropIn writes the host's drop-in with both roles, and removes it with one. A host
 // that runs takes it at its next start: the install does not stop its agents.
-func writeHostDropIn(l Layout, agents bool) error {
+func writeHostDropIn(l *Layout, agents bool) error {
 	if !agents {
 		if err := os.Remove(l.HostUnit); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -166,7 +166,7 @@ func writeHostDropIn(l Layout, agents bool) error {
 // Unit is the systemd user unit's text. Its weight, IO priority and kept memory are within
 // what a user manager allows with no root; it leaves out what it cannot apply (#6613). A
 // Nice below 0 needs a privilege, so the host is put lower instead (hostDropIn).
-func Unit(o Options) string {
+func Unit(o *Options) string {
 	args := []string{"serve", "--home", "%h/.agents-control", "--bind", "0.0.0.0", "--port", strconv.Itoa(o.port())}
 	if o.Name != "" {
 		args = append(args, "--name", strconv.Quote(o.Name))
@@ -216,7 +216,7 @@ func Installed(home string) bool {
 
 // Install puts agents-control in the host's bin and the web page beside it, writes the unit, starts it, and waits for
 // the store to be made, so that a host code can be issued. It does nothing a user cannot.
-func Install(ctx context.Context, o Options, d Deps) error {
+func Install(ctx context.Context, o Options, d Deps) error { //nolint:gocritic // hugeParam: agentsd calls it with a value, once per install
 	if o.Home == "" {
 		return errors.New("no home folder")
 	}
@@ -236,12 +236,12 @@ func Install(ctx context.Context, o Options, d Deps) error {
 	if o.Domain != "" && o.port() == 443 {
 		fmt.Fprintln(d.Out, "The unit listens on 443 as a user: allow it with `sysctl net.ipv4.ip_unprivileged_port_start=443` (root, once), or forward 443 and give --port.")
 	}
-	if err := place(o.Executable, l); err != nil {
+	if err := place(o.Executable, &l); err != nil {
 		return err
 	}
-	sayAddress(ctx, &o, l, d)
+	sayAddress(ctx, &o, &l, d)
 	var err error
-	if o.Page, err = placePage(o.Executable, l); err != nil {
+	if o.Page, err = placePage(o.Executable, &l); err != nil {
 		return err
 	}
 	if !o.Page {
@@ -254,10 +254,10 @@ func Install(ctx context.Context, o Options, d Deps) error {
 		return err
 	}
 	// store-bounds: not a store: the systemd unit file, one small file rewritten whole by each install
-	if err := os.WriteFile(l.Unit, []byte(Unit(o)), 0o600); err != nil {
+	if err := os.WriteFile(l.Unit, []byte(Unit(&o)), 0o600); err != nil {
 		return err
 	}
-	if err := writeHostDropIn(l, o.Agents); err != nil {
+	if err := writeHostDropIn(&l, o.Agents); err != nil {
 		return err
 	}
 	for _, step := range [][]string{{"daemon-reload"}, {"enable", UnitName}, {"restart", UnitName}} {
@@ -276,7 +276,7 @@ func Install(ctx context.Context, o Options, d Deps) error {
 // or there is none, as on a cloud VM behind NAT, it takes the public address that a control
 // plane saw this machine's uplink come from (#7493), else the one the cloud's metadata
 // service gives (#7638), when there is one.
-func sayAddress(ctx context.Context, o *Options, l Layout, d Deps) {
+func sayAddress(ctx context.Context, o *Options, l *Layout, d Deps) {
 	if o.Domain == "" && o.Address == "" {
 		if old, err := os.ReadFile(l.Unit); err == nil {
 			if a := addressOf(string(old)); a != nil && a.Domain == nil {
@@ -381,7 +381,7 @@ func HostCode(ctx context.Context, home string, d Deps) (string, error) {
 		}
 		// A team's control plane gives this machine no agents (#7305): no wait changes that.
 		if strings.Contains(out, machine.BothRolesRefused) {
-			_ = writeHostDropIn(l, false)
+			_ = writeHostDropIn(&l, false)
 			return "", fmt.Errorf("%s", machine.BothRolesRefused)
 		}
 		if time.Now().After(deadline) {
@@ -398,7 +398,7 @@ func HostCode(ctx context.Context, home string, d Deps) (string, error) {
 // place puts agents-control in the host's bin: agentsd's sibling (the release unpacked), also
 // in place of an older one, so that the install run again from a newer release updates it.
 // With no sibling, the one that is there stays; with neither, it says what is missing.
-func place(executable string, l Layout) error {
+func place(executable string, l *Layout) error {
 	if err := os.MkdirAll(l.Bin, 0o700); err != nil {
 		return err
 	}
@@ -437,7 +437,7 @@ func place(executable string, l Layout) error {
 // is there, so that the page and agents-control stay one release. It copies only what the
 // page's MANIFEST lists, with the hash it lists. With no folder beside agentsd, the page that is
 // there stays. It says whether there is a page.
-func placePage(executable string, l Layout) (bool, error) {
+func placePage(executable string, l *Layout) (bool, error) {
 	from := filepath.Join(filepath.Dir(executable), "web")
 	manifest, err := os.ReadFile(filepath.Join(from, "MANIFEST")) //nolint:gosec // G304: the release's own folder
 	if errors.Is(err, os.ErrNotExist) {

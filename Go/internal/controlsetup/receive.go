@@ -45,7 +45,7 @@ func Receive(home string, key []byte, move, url string, d Deps) (string, string,
 	if out, err := d.Run("systemctl", "--user", "stop", UnitName); err != nil {
 		return "", "", fmt.Errorf("systemctl stop: %v: %s", err, strings.TrimSpace(out))
 	}
-	if err := setStoreAside(l, move, time.Now()); err != nil {
+	if err := setStoreAside(&l, move, time.Now()); err != nil {
 		return "", "", err
 	}
 	if err := writeKey(filepath.Join(l.Control, "control-key"), key); err != nil {
@@ -77,7 +77,7 @@ func Receive(home string, key []byte, move, url string, d Deps) (string, string,
 // ReceiveUnit is the unit's drop-in that a move writes: the copy receives, at the address
 // that the control plane reached it at. It stays after the copy took over: a copy started
 // again to receive with its records serves.
-func (l Layout) ReceiveUnit() string {
+func (l *Layout) ReceiveUnit() string {
 	return filepath.Join(filepath.Dir(l.Unit), UnitName+".d", "20-receive.conf")
 }
 
@@ -96,7 +96,7 @@ var moveID = regexp.MustCompile(`^[0-9]{1,20}-[0-9a-f]{1,32}$`)
 
 // setStoreAside renames the copy's store, and removes any set aside by a move before.
 // store-bounds: kind=blob; count=1; age=90d; applied=at the next move, and the hourly sweep (Sweep) when its move is done or at 90 days
-func setStoreAside(l Layout, move string, now time.Time) error {
+func setStoreAside(l *Layout, move string, now time.Time) error {
 	current := filepath.Join(l.Control, "store")
 	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -131,7 +131,7 @@ func Sweep(home string, now time.Time) {
 		}
 		why := ""
 		switch {
-		case move != "" && moveDone(l, move):
+		case move != "" && moveDone(&l, move):
 			why = "its move is done"
 		case now.Sub(at) >= storeAsideAge:
 			why = "it was set aside 90 days ago"
@@ -163,7 +163,7 @@ func asideOf(name string) (time.Time, string) {
 
 // moveDone says whether the copy's store has the move's record, as the moving copy left it
 // there before the take, ended done or forwarding.
-func moveDone(l Layout, move string) bool {
+func moveDone(l *Layout, move string) bool {
 	data, err := os.ReadFile(filepath.Join(l.Control, "store", "v1", "moves", move+".json")) //nolint:gosec // G304: the copy's own store, a checked move ID
 	if err != nil {
 		return false
