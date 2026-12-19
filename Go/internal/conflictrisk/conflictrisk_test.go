@@ -82,7 +82,7 @@ func (s *scratch) mainMoves(file, body string) {
 	run(s.t, s.repo, "fetch", "-q", "origin")
 }
 
-func (s *scratch) analyse(o Options) Report {
+func (s *scratch) analyse(o Options) Report { //nolint:gocritic // hugeParam: every test passes an Options literal; a value reads best there.
 	s.t.Helper()
 	o.Repo = s.repo
 	rep, err := Analyse(context.Background(), o)
@@ -96,10 +96,10 @@ func pr(n int, soon bool) PR {
 	return PR{Number: n, FetchRef: "refs/heads/pr" + strconv.Itoa(n), LandsSoon: soon}
 }
 
-func byNumber(r Report, n int) Entry {
-	for _, e := range r.PRs {
-		if e.Number == n {
-			return e
+func byNumber(r *Report, n int) Entry {
+	for i := range r.PRs {
+		if r.PRs[i].Number == n {
+			return r.PRs[i]
 		}
 	}
 	return Entry{}
@@ -114,17 +114,17 @@ func TestAdviceForEachRequest(t *testing.T) {
 	s.branch("pr5", "main", map[string]string{"c.txt": lots("five")})     // overlaps, not near landing
 	rep := s.analyse(Options{Head: "lane", PRs: []PR{pr(1, true), pr(2, true), pr(3, true), pr(5, false)}})
 
-	if e := byNumber(rep, 1); e.State != Conflict || e.Advice != Wait || len(e.Files) != 1 || e.Files[0] != "a.txt" {
+	if e := byNumber(&rep, 1); e.State != Conflict || e.Advice != Wait || len(e.Files) != 1 || e.Files[0] != "a.txt" {
 		t.Errorf("#1 = %+v", e)
 	}
-	if e := byNumber(rep, 2); e.State != Clean || e.Advice != Go {
+	if e := byNumber(&rep, 2); e.State != Clean || e.Advice != Go {
 		t.Errorf("#2 = %+v", e)
 	}
-	if e := byNumber(rep, 3); e.State != Clean || e.Advice != Go || len(e.Ignored) != 1 {
+	if e := byNumber(&rep, 3); e.State != Clean || e.Advice != Go || len(e.Ignored) != 1 {
 		t.Errorf("#3 = %+v", e)
 	}
 	// #5 overlaps, its order is not known and the overlap is small: go, with a note.
-	if e := byNumber(rep, 5); e.State != Conflict || e.Advice != Go || !strings.Contains(e.Note, "small overlap") {
+	if e := byNumber(&rep, 5); e.State != Conflict || e.Advice != Go || !strings.Contains(e.Note, "small overlap") {
 		t.Errorf("#5 = %+v", e)
 	}
 	if rep.Advice != Wait || rep.AdviceFor != 1 || rep.RebaseNow {
@@ -203,10 +203,10 @@ func TestAProjectNamesFilesThatRegenerateAndAnUnfetchableRequestIsNotChecked(t *
 	s.branch("lane", "main", map[string]string{"b.txt": lots("lane")})
 	s.branch("pr2", "main", map[string]string{"b.txt": lots("two")})
 	rep := s.analyse(Options{Head: "lane", Ignore: []string{"b.*"}, PRs: []PR{pr(2, true), pr(9, false)}})
-	if e := byNumber(rep, 2); e.State != Clean || len(e.Ignored) != 1 {
+	if e := byNumber(&rep, 2); e.State != Clean || len(e.Ignored) != 1 {
 		t.Errorf("#2 = %+v", e)
 	}
-	if e := byNumber(rep, 9); e.State != Errored || e.Advice != Go {
+	if e := byNumber(&rep, 9); e.State != Errored || e.Advice != Go {
 		t.Errorf("#9 = %+v", e)
 	}
 	if !strings.Contains(rep.Words(), "#9: not checked") {
