@@ -17,8 +17,11 @@ CONSTANTS
     LostFormSkipsHeld,
     \* Since #6832 (#8497, #8703): a withdraw before the form is said waits for it.
     WithdrawWaitsForShown,
-    \* The proposed fix of #9724: a permission moves Running to WaitingOnUser with moveIf, as a form does.
+    \* Since #9724: a permission moves Running to WaitingOnUser with moveIf, as a form does.
     AskMovesIf,
+    \* Since #9724: a permission asked after the stop of its turn (l.stopCame) gets the
+    \* stop's answer at once, and no card.
+    StopAnswersAsk,
     \* The proposed fix of #9725: the stop leaves a form not said yet to showForm, as a withdraw does.
     CloseWaitsForShown
 
@@ -99,14 +102,18 @@ Ask(i, k) ==
     /\ UNCHANGED <<st, turn, turns, stops, shown, rec, held, wd, early, pans, clientVars, tallyVars>>
 
 \* ---------------------------------------------------------------- a permission card
-\* live.Permission puts the card in l.pending.
+\* live.Permission puts the card in l.pending. Since #9724 a stop that came first
+\* (l.stopCame: live.cancel ran in this turn, and no new turn began) answers it there: the
+\* call ends with the stop's "", and no card is recorded or said.
 PermRegister(i) ==
     /\ kind[i] = "perm" /\ ph[i] = "asked"
-    /\ ph' = Set(ph, i, "open")
-    /\ UNCHANGED <<st, turn, turns, stops, kind, shown, rec, held, wd, early, pans, clientVars, tallyVars>>
+    /\ IF StopAnswersAsk /\ turn # "on"
+       THEN ph' = Set(ph, i, "ended") /\ pans' = Set(pans, i, "stop")
+       ELSE ph' = Set(ph, i, "open") /\ UNCHANGED pans
+    /\ UNCHANGED <<st, turn, turns, stops, kind, shown, rec, held, wd, early, clientVars, tallyVars>>
 
 \* Then it records the ask, sets the session waiting on the person and says the card.
-\* The code calls setState(WaitingOnUser); AskMovesIf is moveIf(Running, WaitingOnUser).
+\* Before #9724 the code called setState(WaitingOnUser); AskMovesIf is moveIf(Running, WaitingOnUser).
 PermShow(i) ==
     /\ kind[i] = "perm" /\ ph[i] \in {"open", "taken"} /\ ~shown[i]
     /\ st' = IF AskMovesIf THEN MoveIf("running", "waiting") ELSE "waiting"
@@ -304,6 +311,10 @@ NoStaleAnswer == \A i \in Ids : got[i] \subseteq {i}
 
 \* After the stop's turn ends, nothing moves the session out of stopped but a new turn.
 StoppedStaysStopped == turn = "off" => st = "stopped"
+
+\* After the stopped turn has ended, no permission waits for an answer: the stop answered
+\* each one, the cards asked before it and those asked after it.
+StoppedAsksNothing == turn = "off" => \A i \in Ids : ~(kind[i] = "perm" /\ ph[i] = "open")
 
 \* Once a withdrawn form has ended and the clients heard all, no client shows it, and the
 \* session does not wait on the person for it.

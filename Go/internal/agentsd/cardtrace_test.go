@@ -98,6 +98,75 @@ func TestCardStopTrace(t *testing.T) {
 	tr.record(d, agent, card, true, "move")
 }
 
+// TestCardLateAskTrace (#9724): the stop comes, and the runtime ends its turn, after the
+// permission's card went into l.pending and before it is said, the same as
+// TestAPermissionSaidAfterTheStopLeavesItStopped. The card said then leaves it stopped.
+func TestCardLateAskTrace(t *testing.T) {
+	fakeRuntimes(t)
+	tr := cardTrace{t, "late"}
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	steps, release := permissionSteps(t, d, "registered", "said")
+	held, moved := permissionsLetGo(t, d)
+	var agent wire.UUID
+	if err := json.Unmarshal(c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, and end at once on a stop"}), &agent); err != nil {
+		t.Fatal(err)
+	}
+	awaitPermissionStep(t, steps, "registered")
+	pending := d.pendingPermissions()
+	if len(pending) != 1 {
+		t.Fatalf("the daemon waits on %d cards", len(pending))
+	}
+	card := pending[0].ID
+	tr.record(d, agent, card, true, "register")
+	c.call(t, 2, "agents/stop", map[string]any{"agentID": agent})
+	waitFor(t, "stopped", func() bool { return d.Store.Agent(agent).State == wire.AgentStateStopped })
+	tr.record(d, agent, card, true, "end")
+	release()
+	awaitPermissionStep(t, steps, "said")
+	tr.record(d, agent, card, true, "show")
+	release()
+	var move func()
+	select {
+	case move = <-held:
+	case <-afterLimit(t):
+		waitFailed(t, "the card was never let go")
+	}
+	tr.record(d, agent, card, true, "wake")
+	move()
+	moved()
+	tr.record(d, agent, card, true, "move")
+}
+
+// TestCardStopFirstTrace (#9724): the stop comes, and the runtime ends its turn, before the
+// permission's card goes into l.pending, the same as
+// TestAPermissionAskedBeforeTheStopGetsNoCard. The stop answers it: no card.
+func TestCardStopFirstTrace(t *testing.T) {
+	fakeRuntimes(t)
+	tr := cardTrace{t, "first"}
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	steps, register := permissionSteps(t, d, "asked")
+	var agent wire.UUID
+	if err := json.Unmarshal(c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, and end at once on a stop"}), &agent); err != nil {
+		t.Fatal(err)
+	}
+	awaitPermissionStep(t, steps, "asked")
+	// The card has no id on the daemon yet, and gets none: the rows are of a card not there.
+	card := store.NewUUID()
+	c.call(t, 2, "agents/stop", map[string]any{"agentID": agent})
+	waitFor(t, "stopped", func() bool { return d.Store.Agent(agent).State == wire.AgentStateStopped })
+	tr.record(d, agent, card, true, "end")
+	register()
+	awaitPermissionStep(t, steps, "refused")
+	if left := d.pendingPermissions(); len(left) != 0 {
+		t.Fatalf("the stopped agent still asks: %+v", left)
+	}
+	tr.record(d, agent, card, true, "refuse")
+}
+
 // TestCardTwoAnswersTrace (#6475): two clients answer one form. The first takes it and is
 // held in formTaken before it ends the request; the second comes then and is refused, not
 // taken for a lost form's answer. The first then ends it: one answer.
