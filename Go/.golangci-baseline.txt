@@ -67,7 +67,6 @@ Go/cmd/jira-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` w
 Go/cmd/linear-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/release-sign/main_test.go: concat-loop: string concatenation in a loop (perfsprint)
 Go/cmd/sentry-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
-Go/cmd/slack-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/whatsapp-mcp/main.go: exitAfterDefer: os.Exit will exit, and `defer stop()` will not run (gocritic)
 Go/cmd/wiregen/golang.go: Consider preallocating fields with capacity len(names) (prealloc)
 Go/cmd/wiregen/golang.go: Consider preallocating values with capacity len(s.Enum) (prealloc)
