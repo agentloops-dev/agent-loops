@@ -95,8 +95,12 @@ func noticeWords(n leaseNotice) string {
 	case n.Kind.EndedByPerson != nil:
 		return "You no longer hold " + n.DisplayName + ": the person ended your lease at " + clock(n.At) + "."
 	case n.Kind.Expired != nil:
+		until := wire.DateOf(n.At.Time().Add(leaseKeptWindow))
+		if n.KeptUntil != nil {
+			until = *n.KeptUntil
+		}
 		return "You no longer hold " + n.DisplayName + ": your lease ran out at " + clock(n.At) + ". Ask for it again by " +
-			clock(wire.DateOf(n.At.Time().Add(leaseKeptWindow))) + " to keep your place in its line."
+			clock(until) + " to keep your place in its line."
 	case n.Kind.EndingSoon != nil:
 		return "Your lease on " + n.DisplayName + " ends at " + clock(n.Kind.EndingSoon.ExpiresAt) +
 			". Extend it with lease_resource if you still need it."
