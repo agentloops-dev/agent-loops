@@ -41,6 +41,13 @@ final class TurnActivities {
 
     private typealias TurnActivity = Activity<TurnActivityAttributes>
 
+    /// False for the model of an iPad scene that holds its own project (#9521): the one
+    /// activity, and the turns kept for it, are the device's model's, so this one starts,
+    /// changes and ends none. The switch turned off still ends every one.
+    private let isDevices: Bool
+
+    init(isDevices: Bool = true) { self.isDevices = isDevices }
+
     typealias Turn = LiveActivityTurn
 
     /// Starts asked for from here, by `requestID`, until the session they make is heard of.
@@ -77,6 +84,7 @@ final class TurnActivities {
 
     /// A different project has its own activity. End the old one before accepting new turns.
     func useProject(_ next: ProjectWindowKey?) {
+        guard isDevices else { return }
         guard !knowsProject || project != next else { return }
         knowsProject = true
         startsAsked.removeAll()
@@ -123,6 +131,7 @@ final class TurnActivities {
     /// A prompt went from here to this session: a new turn, or one more for the turn
     /// running, which the daemon queues.
     func sent(to agentID: UUID, in model: AgentsModel) {
+        guard isDevices else { return }
         guard mayStart, let project, let agent = model.agent(agentID), includes(agent, in: model) else { return }
         if turns[agentID] != nil, current != nil, agent.state.holdsRuntime {
             // Mid-turn: the same turn, and its time goes on counting.
@@ -153,12 +162,14 @@ final class TurnActivities {
 
     /// A start went from here; its session is not known until the Mac answers.
     func askedToStart(_ requestID: UUID) {
+        guard isDevices else { return }
         guard mayStart, project != nil else { return }
         startsAsked.insert(requestID)
     }
 
     /// A session the Mac told us about, after a change to it or to what it asks.
     func changed(_ agentID: UUID, in model: AgentsModel) {
+        guard isDevices else { return }
         if let agent = model.agent(agentID), let request = agent.startRequestID, startsAsked.remove(request) != nil {
             sent(to: agentID, in: model)
         }
@@ -171,6 +182,7 @@ final class TurnActivities {
     /// before #2991, are one too many: all but one end at once, and an ended one still shown
     /// beside a running one goes.
     func settle(with model: AgentsModel) {
+        guard isDevices else { return }
         guard let project else { return }
         let live = live.filter { $0.attributes.project == project }
         for extra in live.dropFirst() {
@@ -199,6 +211,7 @@ final class TurnActivities {
     /// The activity's token again, for a control plane that may not have heard it: on each
     /// new link, and for one left from before a launch.
     func sayTokens() {
+        guard isDevices else { return }
         guard let activity = current else { return }
         if watching?.id != activity.id {
             watch(activity)

@@ -663,12 +663,6 @@ struct PromptBar: View {
         // The bar's padding is 10 × 12 (#8582).
         .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
         .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
-        // Typing: the edge becomes `edge`, with no glow (#8582).
-        .overlay {
-            if focused {
-                RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(Paper.edge, lineWidth: 1)
-            }
-        }
         // A file dragged onto the prompt is a file you are talking about.
         .dropDestination(for: URL.self) { urls, _ in
             for url in urls { attach(url) }
@@ -784,7 +778,7 @@ struct PromptBar: View {
         .accessibilityValue(isGoing ? Telling.words(doing: isNew ? AgentState.startingLabel : "Sending", host: recipient) : "")
     }
 
-    /// Stop on the approved design: round 28, `raised` with the `edge`, a square. Shown the
+    /// Stop on the approved design: round 28, `raised` with a `rule`, a square. Shown the
     /// whole time the agent works, beside Queue (#8582).
     private func stopButton(_ agent: Agent) -> some View {
         let acting = model.acting(agent.id)
@@ -801,7 +795,7 @@ struct PromptBar: View {
             }
             .frame(width: 28, height: 28)
         }
-        .buttonStyle(PromptRoundButtonStyle(kind: .stop)) // design-token-ignore button-style: The approved prompt bar's Stop, round 28, raised with the edge (#8582).
+        .buttonStyle(PromptRoundButtonStyle(kind: .stop)) // design-token-ignore button-style: The approved prompt bar's Stop, round 28, raised with a rule (#9843).
         // Held while something else is on its way to this agent; not while it is Stop (#86).
         .disabled(acting != nil && acting != .stop)
         .help(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : PromptWords.stopHelp + " (⌘.)")
@@ -1886,7 +1880,7 @@ private struct DraftFolderWatch: View {
 }
 
 /// Send and Stop on the approved prompt bar (#8582, "Send / Stop / Queue"): round 28. Send has
-/// the accent's fill, the one filled control; Stop is `raised` with the `edge`. Off is dimmed.
+/// the accent's fill, the one filled control; Stop is `raised` with a `rule`. Off is dimmed.
 struct PromptRoundButtonStyle: ButtonStyle {
     enum Kind { case send, stop }
     let kind: Kind
@@ -1904,7 +1898,7 @@ struct PromptRoundButtonStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(Paper.ink)
                 .background(Circle().fill(configuration.isPressed ? Paper.wash : Paper.raised))
-                .overlay(Circle().strokeBorder(Paper.edge, lineWidth: 1))
+                .overlay(Circle().strokeBorder(Paper.rule, lineWidth: 1))
                 .opacity(isEnabled ? 1 : 0.5)
                 .contentShape(Circle())
         }

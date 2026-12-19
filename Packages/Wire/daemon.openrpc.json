@@ -157,6 +157,11 @@
       "description": "The host accepts providers/oauth's start and finish for digitalocean-api (#6072). providers.carry/8 (#9829) adds coder-api, discover and stage."
     },
     {
+      "name": "providers.carry/12",
+      "by": "host",
+      "description": "The host accepts providers/oauth's discover for gcp-compute-api (#9932): it asks the Compute Engine metadata server for the identity attached to this machine (no secret), and it runs a gcp-compute-api provider whose commands say credential attached with tokens from that metadata server."
+    },
+    {
       "name": "providers.carry/4",
       "by": "host",
       "description": "The host accepts the original providers/carry calls, including joinMarker. Group reads require providers.carry/5."

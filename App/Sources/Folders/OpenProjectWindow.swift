@@ -51,6 +51,8 @@ struct OpenProjectWindow: View {
     @State private var query = ""
     @State private var picked: ProjectWindowKey?
     @FocusState private var searching: Bool
+    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     var body: some View {
         let lists = model.openProjectLists
@@ -67,6 +69,7 @@ struct OpenProjectWindow: View {
                 }
                 searchField(shown: shown, selected: selected)
                 content(lists: lists, shown: shown, selected: selected)
+                    .paperRowQuiet(dotRowsOn)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .padding(.horizontal, 16)

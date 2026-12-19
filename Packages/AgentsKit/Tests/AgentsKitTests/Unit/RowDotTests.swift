@@ -55,3 +55,46 @@ struct RowDotTests {
         #expect(dot(agent(.finished, report: .done, endedReason: .endTurn), listening: true) == .working)
     }
 }
+
+/// The other sidebar lists' dots (#9836, flag `dot-rows`): workflows, machines and Welcome's projects.
+@Suite("Row dot: workflows, machines, projects")
+struct OtherRowDotTests {
+    private func summary(archived: Bool = false, running: Bool = false, enabled: Bool = true,
+                         approval: Bool = false) -> WorkflowSummary {
+        let workflow = Workflow(workflowID: "nightly", folder: URL(fileURLWithPath: "/tmp/work"))
+        return WorkflowSummary(workflow: workflow, isArchived: archived, isEnabled: enabled, isRunning: running,
+                               awaitingApproval: approval ? WorkflowApproval(digest: "abc", isNew: true) : nil)
+    }
+
+    @Test func aWorkflowSaysItsState() {
+        #expect(RowDot.workflow(summary()) == .idle)
+        #expect(RowDot.workflow(summary(enabled: false)) == .idle)
+        #expect(RowDot.workflow(summary(running: true)) == .working)
+        #expect(RowDot.workflow(summary(approval: true)) == .attention)
+        #expect(RowDot.workflow(summary(archived: true, approval: true)) == .gone)
+    }
+
+    @Test func aMachineSaysItsOwnState() {
+        #expect(RowDot.machine(.online, failed: false, needsYou: false) == .done)
+        #expect(RowDot.machine(.online, failed: false, needsYou: true) == .attention)
+        #expect(RowDot.machine(.busy, failed: false, needsYou: false) == .working)
+        #expect(RowDot.machine(.stopped, failed: false, needsYou: false) == .idle)
+        #expect(RowDot.machine(.offline, failed: false, needsYou: false) == .gone)
+        #expect(RowDot.machine(.offline, failed: true, needsYou: false) == .failed)
+        #expect(RowDot.machine(.attention, failed: false, needsYou: false) == .attention)
+    }
+
+    @Test func aProjectSaysItsMostUrgentSession() {
+        #expect(RowDot.project(working: 0, needsYou: 0, isOffline: false) == .idle)
+        #expect(RowDot.project(working: 2, needsYou: 0, isOffline: false) == .working)
+        #expect(RowDot.project(working: 2, needsYou: 1, isOffline: false) == .attention)
+        #expect(RowDot.project(working: 2, needsYou: 1, isOffline: true) == .gone)
+    }
+}
+
+extension OtherRowDotTests {
+    @Test func theControlPlaneRowIsGoneWhenNotReached() {
+        #expect(ControlPlaneMachine.rowDot(nil, reached: false) == .gone)
+        #expect(ControlPlaneMachine.rowDot(nil, reached: true) == .done)
+    }
+}

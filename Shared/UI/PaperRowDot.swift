@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The 8 pt dot that leads a quiet row (#9832, flag `dot-rows`): one colour per `RowDot`, from
+/// The 8 pt dot at the right of a quiet row (#9832, #9943, flag `dot-rows`): one colour per `RowDot`, from
 /// the design tokens. Working pulses slowly, and is still with Reduce Motion; gone is a grey
 /// ring. A row draws it only under `.paperRowDots()`, which only the Mac sets until the port
 /// epic, so the Remote keeps its row.
@@ -54,6 +54,10 @@ struct PaperRowDot: View {
 extension EnvironmentValues {
     /// Set by a list whose rows are a dot and the title (#9832, flag `dot-rows`).
     @Entry var paperRowDots = false
+    /// Set by a list whose rows without status are a grey icon and the title (#9836).
+    @Entry var paperRowIcons = false
+    /// Set by a grey-icon row on its lead: a `PaperRowIcon` drops its tint (#9836).
+    @Entry var paperRowIconGrey = false
 }
 
 extension View {
@@ -62,9 +66,16 @@ extension View {
     func paperRowDots(_ isOn: Bool = true) -> some View {
         environment(\.paperRowDots, isOn)
     }
+
+    /// Draws every `PaperRow` in it as one mark and the title (#9836): a row with a `dot` as
+    /// the title and the dot at the right; a row without as a grey icon and the title, with no
+    /// count and no colour. Trouble on a page shows on the rail's badge and on the page.
+    func paperRowQuiet(_ isOn: Bool = true) -> some View {
+        environment(\.paperRowDots, isOn).environment(\.paperRowIcons, isOn)
+    }
 }
 
-/// A quiet list's loading row (#9832): a grey dot and a grey bar where the title will be, no
+/// A quiet list's loading row (#9832): a grey bar where the title will be and a grey dot, no
 /// spinner. Not a VoiceOver element: the list says it loads once.
 struct PaperRowSkeleton: View {
     /// How much of the row the bar takes, so the rows do not look like one block.
@@ -72,14 +83,15 @@ struct PaperRowSkeleton: View {
 
     var body: some View {
         HStack(spacing: Paper.Space.s) {
-            PaperRowDot(dot: .idle)
-                .frame(width: Paper.SidebarRow.mark, height: 16)
             GeometryReader { box in
                 Capsule()
                     .fill(Paper.wash)
                     .frame(width: box.size.width * share, height: 10)
                     .frame(maxHeight: .infinity)
             }
+            // The dot is at the row's right, as on a drawn row (#9943).
+            PaperRowDot(dot: .idle)
+                .frame(width: Paper.SidebarRow.mark, height: 16)
         }
         .padding(.horizontal, Paper.Space.s)
         .frame(height: Paper.Metrics.current.rowHeight)

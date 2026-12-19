@@ -24,7 +24,7 @@ struct RemoteApp: App {
     ///
     /// The real one is the control plane this phone paired with (058, US5), at its
     /// address. Until it pairs, there is nothing to reach.
-    @State private var model = RemoteModel(link: RemoteApp.link())
+    @State private var scenes = RemoteScenes()
 
     init() {
         // Paper v2's faces (#4992), before the first view draws.
@@ -46,127 +46,37 @@ struct RemoteApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            Group {
-                // The organisation turned this person's access off: only that (#1002, FR-029),
-                // in place of the screens, so VoiceOver reaches nothing under it and their
-                // sheets close (#2439).
-                if model.signIn.suspended {
-                    SuspendedPage(device: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")
-                } else {
-                    RemoteView()
-                }
-            }
-                .background(Paper.ground)
-                // The scene's toast (#4737): a failure, or Undo after Archive (#1534), above
-                // the prompt bar.
-                .modifier(RemoteToasts())
-                .modifier(BudgetAskPresentation { [model] ask in
-                    try await PolicyLayersWords.askForMore(on: model.controlPlane, ask)
-                })
-                .modifier(MoveToMachineAsk())
-                .modifier(RuntimeSignInAsk())
-                .modifier(ProjectSettingsAsk())
-                .environment(model)
-                // A new model on a new link once the phone pairs with a control plane.
-                .id(ObjectIdentifier(model))
-                .task {
-                    push.received = { [model] userInfo in await model.receivedPush(userInfo) }
-                    push.registered = { [model] token in model.pushTokenArrived(token) }
-                }
-                #if DEBUG && targetEnvironment(simulator)
-                // The walk simulator pairs with a scratch control plane's code (#1287): its
-                // Paste control takes no press but a finger's. Only with -walk.
-                .task {
-                    let args = ProcessInfo.processInfo.arguments
-                    guard args.contains("-walk"), let at = args.firstIndex(of: "-pair"), at + 1 < args.count,
-                          !model.pairedWithControlPlane, RemoteControl.link() == nil else { return }
-                    await model.pair(scanned: args[at + 1])
-                }
-                // A link as a widget row or a banner opens it (#1367), without the system's
-                // "Open in Agents?" that `simctl openurl` raises and no walk can press.
-                .task {
-                    let args = ProcessInfo.processInfo.arguments
-                    guard args.contains("-walk"), let at = args.firstIndex(of: "-open"), at + 1 < args.count,
-                          let url = URL(string: args[at + 1]) else { return }
-                    model.openedFromTheWidget(url)
-                }
-                // A folder alone (#2191), as its heading's long press opens it: a menu no walk
-                // can open. Named as its heading is, once the folders have come.
-                .task {
-                    let args = ProcessInfo.processInfo.arguments
-                    guard args.contains("-walk"), let at = args.firstIndex(of: "-alone"), at + 1 < args.count else { return }
-                    for _ in 0..<50 {
-                        if let folder = model.folders.first(where: { $0.name == args[at + 1] }) {
-                            model.phoneFolder = folder.key
-                            return
-                        }
-                        try? await Task.sleep(for: .milliseconds(200))
-                    }
-                }
-                // A folder's Project Settings… (2026-11-09), from the same long press.
-                .task {
-                    let args = ProcessInfo.processInfo.arguments
-                    guard args.contains("-walk"), let at = args.firstIndex(of: "-projectSettings"),
-                          at + 1 < args.count else { return }
-                    for _ in 0..<50 {
-                        if let folder = model.folders.first(where: { $0.name == args[at + 1] }) {
-                            model.projectSettingsFolder = folder.key
-                            return
-                        }
-                        try? await Task.sleep(for: .milliseconds(200))
-                    }
-                }
-                #endif
-                .onAppear { StartDraftKeeper.shared.refused = { [model] in model.report($0) } }
-                // An agent archived, here or anywhere, or more of them arrived: its draft goes,
-                // as on the Mac (#3749). Only the drafts that exist are looked at.
-                .onChange(of: model.work.archivals) { StartDraftKeeper.shared.sweep(agents: model.work) }
-                .onChange(of: model.work.agentCount) { StartDraftKeeper.shared.sweep(agents: model.work) }
-                .onChange(of: model.pairedWithControlPlane) { _, paired in
-                    guard paired else { return }
-                    // The old pairing's connections end with it rather than dialling on (#175).
-                    let old = model
-                    model = RemoteModel(link: RemoteApp.link())
-                    Task { await old.stop() }
-                }
-                // Forget This iPhone (#344): an unpaired model, so nothing of the old
-                // pairing stays on screen, and the one thing offered is a new code.
-                .onChange(of: model.forgotItself) { _, forgot in
-                    guard forgot else { return }
-                    let old = model
-                    model = RemoteModel(link: RemoteApp.link())
-                    Task { await old.stop() }
-                }
+        // The main scene, which takes the project it is opened with (#9521): none at launch,
+        // for the last pick; a project from Open in New Window, in a scene of its own, at its
+        // four columns. One scene per project: opening one already open brings it forward.
+        WindowGroup(id: RemoteScenes.sceneID, for: ProjectWindowKey.self) { $project in
+            RemoteMainScene(scenes: scenes, push: push, project: $project)
         }
         .commands { RemotePadCommands() }
         // The widget kept true with the app shut and no push coming (#1046).
-        .backgroundTask(.appRefresh(RemoteModel.widgetRefreshTask)) { [model] in
+        .backgroundTask(.appRefresh(RemoteModel.widgetRefreshTask)) { [scenes] in
             RemoteModel.scheduleWidgetRefresh()
-            await model.refreshInBackground()
+            await scenes.device.refreshInBackground()
         }
 
         // A session in a scene of its own on an iPad (#888), from a row's menu or a drag
         // out of the sidebar. One scene per session: opening one already open brings it
         // forward. The drag is the only thing this scene handles from outside.
         WindowGroup(id: PoppedChat.sceneID, for: UUID.self) { $id in
-            PoppedChatScene(id: $id)
-                .environment(model)
+            FromFrontScene(scenes: scenes) { PoppedChatScene(id: $id) }
         }
         .handlesExternalEvents(matching: [PoppedChat.activityType])
 
         // A folder in a scene of its own on an iPad (#1089), from its heading's menu. One
         // scene per folder: opening one already open brings it forward.
         WindowGroup(id: RemoteFolderState.sceneID, for: FolderKey.self) { $key in
-            RemoteFolderScene(key: key)
-                .environment(model)
+            FromFrontScene(scenes: scenes) { RemoteFolderScene(key: key) }
         }
 
         // A Work page in a scene of its own on an iPad (#5475), keyed by its kind and ref, from
         // Open in New Window or a drag out of a Work list. One scene per page.
         WindowGroup(id: OpenWorkWindow.sceneID, for: WorkWindowKey.self) { $key in
-            RemoteWorkScene(key: $key)
-                .environment(model)
+            FromFrontScene(scenes: scenes) { RemoteWorkScene(key: $key) }
         }
         .handlesExternalEvents(matching: [OpenWorkWindow.activityType])
 
@@ -174,8 +84,137 @@ struct RemoteApp: App {
         // tile or Open the page on a hand-off. One scene per session and source: opening one
         // already open brings it forward.
         WindowGroup(id: TakeOverKey.sceneID, for: TakeOverKey.self) { $key in
-            TakeOverView(key: key)
-                .environment(model)
+            FromFrontScene(scenes: scenes) { TakeOverView(key: key) }
+        }
+    }
+}
+
+/// One main scene (#9521): the model it draws, from `RemoteScenes`, and the screens on it.
+private struct RemoteMainScene: View {
+    let scenes: RemoteScenes
+    let push: PushDelegate
+    /// The project the scene was opened with, and is restored with. Nil in the scene that
+    /// shows the last pick.
+    @Binding var project: ProjectWindowKey?
+    /// This scene, among the app's main scenes.
+    @State private var scene = UUID()
+    @State private var held: RemoteModel?
+
+    var body: some View {
+        Group {
+            if let held {
+                screens(held)
+            } else {
+                Paper.ground.ignoresSafeArea()
+            }
+        }
+        .onAppear { held = scenes.open(scene, with: project) }
+        // A new pairing: a new model on a new link, for every scene.
+        .onChange(of: scenes.generation) { held = scenes.open(scene, with: project) }
+        .onDisappear {
+            scenes.close(scene)
+            held = nil
+        }
+        .onKeyWindowChange { isKey in
+            if isKey { scenes.becameFront(scene) }
+        }
+    }
+
+    private func screens(_ model: RemoteModel) -> some View {
+        Group {
+            // The organisation turned this person's access off: only that (#1002, FR-029),
+            // in place of the screens, so VoiceOver reaches nothing under it and their
+            // sheets close (#2439).
+            if model.signIn.suspended {
+                SuspendedPage(device: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")
+            } else {
+                RemoteView()
+            }
+        }
+        .background(Paper.ground)
+        // The scene's toast (#4737): a failure, or Undo after Archive (#1534), above
+        // the prompt bar.
+        .modifier(RemoteToasts())
+        .modifier(BudgetAskPresentation { [model] ask in
+            try await PolicyLayersWords.askForMore(on: model.controlPlane, ask)
+        })
+        .modifier(MoveToMachineAsk())
+        .modifier(RuntimeSignInAsk())
+        .modifier(ProjectSettingsAsk())
+        .environment(model)
+        // A new model on a new link once the phone pairs with a control plane.
+        .id(ObjectIdentifier(model))
+        // A push is the device's (#9521): its model takes it, whichever scene is open.
+        .task(id: scenes.generation) {
+            push.received = { [device = scenes.device] userInfo in await device.receivedPush(userInfo) }
+            push.registered = { [device = scenes.device] token in device.pushTokenArrived(token) }
+            // With only scenes of their own open, nothing else starts the device's link.
+            if model !== scenes.device { await scenes.connectDevice() }
+        }
+        #if DEBUG && targetEnvironment(simulator)
+        // The walk simulator pairs with a scratch control plane's code (#1287): its
+        // Paste control takes no press but a finger's. Only with -walk.
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("-walk"), let at = args.firstIndex(of: "-pair"), at + 1 < args.count,
+                  !model.pairedWithControlPlane, RemoteControl.link() == nil else { return }
+            await model.pair(scanned: args[at + 1])
+        }
+        // A link as a widget row or a banner opens it (#1367), without the system's
+        // "Open in Agents?" that `simctl openurl` raises and no walk can press.
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("-walk"), let at = args.firstIndex(of: "-open"), at + 1 < args.count,
+                  let url = URL(string: args[at + 1]) else { return }
+            model.openedFromTheWidget(url)
+        }
+        // A folder alone (#2191), as its heading's long press opens it: a menu no walk
+        // can open. Named as its heading is, once the folders have come.
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("-walk"), let at = args.firstIndex(of: "-alone"), at + 1 < args.count else { return }
+            for _ in 0..<50 {
+                if let folder = model.folders.first(where: { $0.name == args[at + 1] }) {
+                    model.phoneFolder = folder.key
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        // A folder's Project Settings… (2026-11-09), from the same long press.
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("-walk"), let at = args.firstIndex(of: "-projectSettings"),
+                  at + 1 < args.count else { return }
+            for _ in 0..<50 {
+                if let folder = model.folders.first(where: { $0.name == args[at + 1] }) {
+                    model.projectSettingsFolder = folder.key
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        #endif
+        .onAppear { StartDraftKeeper.shared.refused = { [model] in model.report($0) } }
+        // An agent archived, here or anywhere, or more of them arrived: its draft goes,
+        // as on the Mac (#3749). Only the drafts that exist are looked at.
+        .onChange(of: model.work.archivals) { StartDraftKeeper.shared.sweep(agents: model.work) }
+        .onChange(of: model.work.agentCount) { StartDraftKeeper.shared.sweep(agents: model.work) }
+        .onChange(of: model.pairedWithControlPlane) { _, paired in
+            // The old pairing's connections end with it rather than dialling on (#175).
+            if paired { scenes.renew(after: model, forgot: false) }
+        }
+        // Forget This iPhone (#344): an unpaired model, so nothing of the old
+        // pairing stays on screen, and the one thing offered is a new code.
+        .onChange(of: model.forgotItself) { _, forgot in
+            if forgot { scenes.renew(after: model, forgot: true) }
+        }
+        .environment(\.openedProject, project)
+        // A scene opened with a project names the project picked in it, so Open in New
+        // Window for that project brings this scene forward.
+        .onChange(of: model.pickedProject) { _, picked in
+            let next = ProjectScenes<UUID>.value(opened: project, picked: picked)
+            if next != project { project = next }
         }
     }
 }

@@ -40,9 +40,11 @@ final class DeviceNotifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    override init() {
+    /// `takesBanners` false for the model of an iPad scene that holds its own project (#9521):
+    /// a banner's tap and its buttons go to the device's model's notifier.
+    init(takesBanners: Bool = true) {
         super.init()
-        center.delegate = self
+        if takesBanners { center.delegate = self }
     }
 
     func apply(_ change: DaemonAPI.AttentionNotification, me: Surface) async {

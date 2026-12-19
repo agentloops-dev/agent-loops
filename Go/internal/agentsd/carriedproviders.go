@@ -36,9 +36,12 @@ type carriedProviders struct {
 	// The guided Coder connections here (#9829): discovery, staged tokens, Coder OAuth.
 	coder *coderconnect.Carrier
 	// The guided AWS EC2 connections here (#9950): staged attempts and sessions in memory.
-	aws     *awsconnect.Carrier
-	home    string
-	dataDir string
+	aws *awsconnect.Carrier
+	// googleMetadata is the Compute Engine metadata server's address (#9932);
+	// workspacecommands.GoogleMetadata when "".
+	googleMetadata string
+	home           string
+	dataDir        string
 	// The codespaces this machine keeps awake while their machines work (#4637).
 	awake awake
 	// rootBoot is the lines that run the person's root.sh on a machine this one makes (#7154),
@@ -258,6 +261,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		}
 	}
 	awsCoded(&out, c.aws.Current(provider) != nil)
+	googleCoded(&out, request.Record)
 	out = redacted(providers.NewRedaction(values), out)
 	logCarried(&request, out)
 	return out
@@ -269,6 +273,9 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.ProviderCarried { //nolint:gocritic // hugeParam: as the other asks
 	if request.Preset == coderconnect.Preset {
 		return c.connectCoder(&request)
+	}
+	if request.Preset == providers.GooglePreset {
+		return c.connectGoogle(&request)
 	}
 	switch request.Op {
 	case "start":

@@ -419,7 +419,7 @@ dialog.sheet:has(.work-log) { width: min(860px, calc(100vw - 32px)); }
 .blocked-image-actions button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .blocked-chip-anchor { position: relative; display: inline-block; }
 .blocked-chip { display: inline-flex; gap: 6px; align-items: center; padding: 0 7px; font-size: var(--type-supporting);
-  border: 1px solid var(--paper-edge); border-radius: var(--radius-control); background: var(--paper-raised); vertical-align: baseline; }
+  border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--paper-raised); vertical-align: baseline; }
 .popover.blocked-popover { display: flex; flex-direction: column; gap: 3px; width: min(370px, calc(100vw - 32px));
   padding: 12px 14px; border-radius: var(--radius-floating); white-space: normal; font-weight: normal; }
 .shown-once { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; margin: 4px 0 12px; font-size: var(--type-supporting); }

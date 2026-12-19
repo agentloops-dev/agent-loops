@@ -53,9 +53,11 @@ type ProviderRecord struct {
 	// When it was added, so the first one added is the default for New Machine (#3972).
 	// Nil for one added before it was kept.
 	AddedAt *records.Stamp
-	// Whose account its OAuth connection is for (#6072); nil for a pasted token. The
-	// tokens stay on its machine.
-	OAuth *OAuthConnection
+	// How it is connected (#9932, specs/7796-gce-guided-setup §3.1): an OAuth connection
+	// (#6072) or a Google Compute Engine credential; nil for a pasted token and any other.
+	// The credential stays on its machine. A record with only the older oauth field reads
+	// as method oauth.
+	Credential *Credential
 	// The deployment and Coder account a guided Coder provider is bound to (#9829); nil for
 	// any other, and for one added by hand. The credential stays on its machine.
 	Coder *CoderConnection
@@ -81,21 +83,52 @@ type providerJSON struct {
 	Group        *string        `json:"group,omitempty"`
 	Machine      *string        `json:"machine,omitempty"`
 	AddedAt      *records.Stamp `json:"addedAt,omitempty"`
-	OAuth        *OAuthConnection `json:"oauth,omitempty"`
-	Coder        *CoderConnection `json:"coder,omitempty"`
-	AWS          *AWSConnection   `json:"aws,omitempty"`
+	// oauth is what a build before #9932 wrote and reads: written beside credential for an
+	// OAuth connection, so an older build still sees it.
+	OAuth      *OAuthConnection `json:"oauth,omitempty"`
+	Coder      *CoderConnection `json:"coder,omitempty"`
+	AWS        *AWSConnection   `json:"aws,omitempty"`
+	Credential *Credential      `json:"credential,omitempty"`
 }
 
-// OAuthConnection is a provider connected with OAuth (#6072): the account and the team
+// OAuthConnection is the oauth field of a build before #9932: the account and the team
 // the person chose on the provider's consent page. Never a token.
 type OAuthConnection struct {
 	Account string `json:"account,omitempty"`
 	Team    string `json:"team,omitempty"`
 }
 
+// The credential methods (#9932, wire ProviderCredential.method).
+const (
+	CredentialOAuth             = "oauth"
+	CredentialAttached          = "attached"
+	CredentialFederation        = "federation"
+	CredentialServiceAccountKey = "serviceAccountKey"
+)
+
+// Credential is ProviderRecord.credential (#9932): how the provider is connected, whose
+// account, and its state when it was kept. Never a secret. State and CheckedAt come from
+// its last call and may be dropped and made again.
+type Credential struct {
+	Method  string `json:"method"`
+	Account string `json:"account,omitempty"`
+	// Team is DigitalOcean's: the team chosen on its consent page.
+	Team      string         `json:"team,omitempty"`
+	State     string         `json:"state,omitempty"`
+	CheckedAt *records.Stamp `json:"checkedAt,omitempty"`
+}
+
+// oauth is c's OAuth connection, or nil when it is none.
+func (c *Credential) oauth() *OAuthConnection {
+	if c == nil || c.Method != CredentialOAuth {
+		return nil
+	}
+	return &OAuthConnection{Account: c.Account, Team: c.Team}
+}
+
 func (p ProviderRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := providerJSON{p.ID, p.Name, p.Kind, p.Commands, p.SecretNames, p.Capabilities, p.Contract, p.Rev, p.Forgotten,
-		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.OAuth, p.Coder, p.AWS}
+		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.Credential.oauth(), p.Coder, p.AWS, p.Credential}
 	if j.SecretNames == nil {
 		j.SecretNames = []string{}
 	}
@@ -111,8 +144,13 @@ func (p *ProviderRecord) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	credential := j.Credential
+	if credential == nil && j.OAuth != nil {
+		// Written before #9932: the oauth field is the credential's older shape.
+		credential = &Credential{Method: CredentialOAuth, Account: j.OAuth.Account, Team: j.OAuth.Team}
+	}
 	*p = ProviderRecord{j.ID, j.Name, j.Kind, j.Commands, j.SecretNames, j.Capabilities, j.Contract, j.Rev, j.Forgotten,
-		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, j.OAuth, j.Coder, j.AWS, extra}
+		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, credential, j.Coder, j.AWS, extra}
 	return nil
 }
 

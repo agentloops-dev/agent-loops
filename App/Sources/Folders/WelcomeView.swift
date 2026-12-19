@@ -247,6 +247,7 @@ struct WelcomeView: View {
                     if !groups.isEmpty { WelcomeProjectHealthRows(groups: groups) }
                 }
                 .listStyle(.sidebar)
+                .modifier(WelcomeQuietRows())
                 // `PaperRow` draws its own selection grey under ink text (#9004).
                 .background(SidebarHighlightOff())
                 .scrollContentBackground(.hidden)
@@ -265,9 +266,13 @@ struct WelcomeView: View {
 
     private func projectRow(_ row: WelcomeWindow.Row) -> some View {
         let words = words(of: row)
+        // Its most urgent session's dot (#9836), drawn only under quiet rows.
+        let dot = row.key.group(in: model.allProjectGroups).map {
+            model.work.projectDot(in: $0.folders.map(\.key), isOffline: row.offline != nil)
+        } ?? RowDot.project(working: 0, needsYou: 0, isOffline: row.offline != nil)
         return PaperRow(row.title, detail: words.detail,
                         availability: row.offline.map { .offline(machine: $0) } ?? .available,
-                        icon: "folder", time: words.time)
+                        icon: "folder", time: words.time, dot: dot)
             .paperRowSelected(selection == row.key)
             .tag(row.key)
             .listRowInsets(EdgeInsets())

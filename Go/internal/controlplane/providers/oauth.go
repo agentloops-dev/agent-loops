@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/provideroauth"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -174,7 +175,8 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 	m := wire.MachineRef(started.machine)
 	request2.Machine = &m
 	summary, err := p.saveConnected(request2, updating, caller, &connectedSave{id: id, machine: started.machine,
-		names: connected.SecretNames, oauth: &OAuthConnection{Account: deref(connected.Account), Team: deref(connected.Team)}})
+		names: connected.SecretNames, credential: &Credential{Method: CredentialOAuth, Account: deref(connected.Account),
+			Team: deref(connected.Team), State: StateConnected, CheckedAt: new(records.Now())}})
 	if err != nil && !updating {
 		// Its machine kept tokens for a provider that was not added: revoked and forgotten.
 		p.forget(&ProviderRecord{ID: id, Machine: &started.machine})
@@ -184,14 +186,15 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 
 // summaryOAuth is a summary's oauth: disconnected when its last list was refused.
 func summaryOAuth(r *ProviderRecord, l *listed) *wire.ProviderOAuth {
-	if r.OAuth == nil {
+	o := r.Credential.oauth()
+	if o == nil {
 		return nil
 	}
-	state := "connected"
+	state := StateConnected
 	if l.code == provideroauth.Disconnected {
-		state = "disconnected"
+		state = StateDisconnected
 	}
-	return &wire.ProviderOAuth{Account: optional(r.OAuth.Account), Team: optional(r.OAuth.Team), State: state}
+	return &wire.ProviderOAuth{Account: optional(o.Account), Team: optional(o.Team), State: state}
 }
 
 // failureCode is err's code, when a client can act on it.

@@ -6065,6 +6065,11 @@ final class AppModel {
     /// The state and labels each lead was last asked at: asked again when they change, as a lead
     /// wakes for each child.
     @ObservationIgnored var leadAsked: [UUID: String] = [:]
+    /// What each session's open pull requests say, by session (#9943, flag `dot-rows`): its quiet
+    /// row shows one pull request icon while it has one. No entry for none.
+    var openPulls: [UUID: String] = [:]
+    /// The state and pull request refs each session's pull requests were last read at.
+    @ObservationIgnored var pullsAsked: [UUID: String] = [:]
 
 }
 

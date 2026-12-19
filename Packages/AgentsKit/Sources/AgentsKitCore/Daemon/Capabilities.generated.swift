@@ -254,6 +254,7 @@ public enum Capability {
     public static let providersCarry9 = "providers.carry/9"
     public static let providersCoder1 = "providers.coder/1"
     public static let providersCoder2 = "providers.coder/2"
+    public static let providersGoogle1 = "providers.google/1"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersOauth2 = "providers.oauth/2"
     public static let providersProjects1 = "providers.projects/1"
@@ -1551,6 +1552,7 @@ public enum Capability {
             "machines.setup-step-retry/1",
             "machine-images/1",
             "providers.projects/1",
+            "providers.google/1",
             "machine.setup-attempt/1",
             "attention/1",
             "folders.send-seed/1",
@@ -1591,6 +1593,7 @@ public enum Capability {
             "providers.carry/12",
             "providers.carry/10",
             "providers.carry/3",
+            "providers.carry/12",
             "providers.carry/4",
             "providers.carry/2",
             "project.scope/1",

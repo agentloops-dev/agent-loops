@@ -300,7 +300,7 @@ struct PromptBar: View {
                         }
                         .frame(width: 22, height: 22)
                     }
-                    .buttonStyle(.paperProminent)
+                    .buttonStyle(.paper)
                     .buttonBorderShape(.circle)
                     // Held while something else is on its way to this agent. Not while it is Stop: (#87).
                     // the one that went stays bright, as on the answer cards (#86), and the

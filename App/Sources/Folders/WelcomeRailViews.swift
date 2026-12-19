@@ -215,6 +215,16 @@ struct WelcomeWorkflowsList: View {
     }
 }
 
+/// Quiet rows (#9836, flag `dot-rows`) in a Welcome list: a dot or a grey icon, and the title.
+struct WelcomeQuietRows: ViewModifier {
+    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
+
+    func body(content: Content) -> some View {
+        content.paperRowQuiet(dotRowsOn)
+    }
+}
+
 /// The Projects list's links to each project's Autopilot and connector health.
 struct WelcomeProjectHealthRows: View {
     @Environment(AppModel.self) private var model
@@ -248,7 +258,8 @@ struct WelcomeProjectHealthRows: View {
 extension View {
     /// A Welcome rail list's look (#9092): the sidebar's list, its rows' own picks.
     fileprivate func welcomeRailList(pick: SidebarItem?) -> some View {
-        listStyle(.sidebar)
+        modifier(WelcomeQuietRows())
+            .listStyle(.sidebar)
             .background(SidebarHighlightOff())
             .environment(\.sidebarPicks, SidebarPicks(items: Set(pick.map { [$0] } ?? []), listFocused: false))
             .environment(\.sidebarRowSize, .small)

@@ -19,7 +19,7 @@ var paletteTokens = []paletteToken{
 	{"wash", "#f1f0ec", "#2e2e2c"},
 	// The line that sets things apart, in place of a shadow (1.5:1): rows, cards, columns.
 	{"rule", "#d6d2c9", "#3d3d3a"},
-	// The edge of a field, a checkbox, a toggle's track: 3:1 or more, so a control can be found (WCAG 1.4.11).
+	// The outline of a field, checkbox or toggle track. It gives at least 3:1 contrast (WCAG 1.4.11). Standard buttons use rule.
 	{"edge", "#7d786e", "#85817a"},
 	// Text and icons: deep charcoal, 17:1 on the ground.
 	{"ink", "#1a1918", "#f4f2ed"},

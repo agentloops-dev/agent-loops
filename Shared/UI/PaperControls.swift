@@ -68,7 +68,7 @@ extension View {
 
 /// The sharpened Paper look of a button (#8585, `docs/reference/design-system.md`, "Buttons
 /// (Approved, #8585)"): 24 high (20 small, 28 large), `radius.control`, 0 × 10 padding,
-/// `supporting` words. Standard: `raised` with a 1 pt `edge`, `wash` on hover, `selection`
+/// `supporting` words. Standard: `raised` with a 1 pt `rule`, `wash` on hover, `selection`
 /// pressed; destructive words in `tint.failure`, never a red fill. Prominent: the `accent`
 /// fill with `on-accent` words, semibold. Off is dimmed; the system draws focus.
 struct PaperSharpenedButton<Shape: InsettableShape>: View {
@@ -108,7 +108,7 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
             .frame(minHeight: Self.height(for: controlSize))
             .background(fill, in: shape)
             .overlay {
-                if kind == .standard { shape.paperButtonEdge(Paper.edge, lineWidth: 1) }
+                if kind == .standard { shape.paperButtonEdge(Paper.rule, lineWidth: 1) }
             }
             .contentShape(shape)
             // The 44 pt tap on iPhone and iPad round a small button (#2897, #9233).
