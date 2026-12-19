@@ -172,9 +172,36 @@ struct WorkflowListRow: View {
     let folder: FolderKey
     /// In its folder's Workflows fold: one level in, under the word Workflows (#1079).
     var isNested = false
-    @State private var confirmsDelete = false
+    /// Quiet rows (#9836, flag `dot-rows`): the list sets it; the row is the title and its dot.
+    @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {
+        Group {
+            if dotRows { quietRow } else { fullRow }
+        }
+        // A user workflow says it is in every folder (#2759), pinned or under Needs You too.
+        .help(summary.rowHelp)
+        .sidebarInk(.workflow(summary.id, in: folder))
+        .tag(SidebarItem.workflow(summary.id, in: folder))
+        .modifier(WorkflowRowActions(summary: summary, folder: folder, open: open))
+    }
+
+    /// The title and the dot at its right (#9836); the status glyph in its place with
+    /// "Differentiate without colour". What it last did is in the help tag.
+    private var quietRow: some View {
+        let words = summary.isUnapproved || !WorkflowBroadcastWords.hasStatus(summary) ? nil
+            : WorkflowBroadcastWords.row(summary, ending: model.endingWorkflowBroadcasts)
+        return PaperRow(summary.workflow.name, detail: words, isUnread: summary.awaitingApproval != nil && !summary.isArchived,
+                        level: isNested ? 1 : 0, trailingWords: summary.lastFiredAt.map { ActivityWords.short(since: $0) },
+                        dot: RowDot.workflow(summary)) {
+            WorkflowStatusIcon(summary: summary, accented: true)
+        } trailing: {
+            EmptyView()
+        }
+        .listRowInsets(EdgeInsets())
+    }
+
+    private var fullRow: some View {
         // Heavier only while it waits for an OK (#520), as a session's title is while unread.
         WorkRow(summary.workflow.name, emphasized: summary.awaitingApproval != nil && !summary.isArchived) {
             WorkflowStatusIcon(summary: summary, accented: true)
@@ -206,12 +233,22 @@ struct WorkflowListRow: View {
         }
         .padding(.leading, isNested ? 22 : 0)
         .listRowInsets(.vertical, 2)
-        // A user workflow says it is in every folder (#2759), pinned or under Needs You too.
-        .help(summary.rowHelp)
-        .sidebarInk(.workflow(summary.id, in: folder))
-        .tag(SidebarItem.workflow(summary.id, in: folder))
+        // The quiet row is one element of its own (`PaperRow`); a second label on it crashes AppKit.
         .accessibilityElement(children: .combine)
         .accessibilityValue(summary.scopeSentence ?? "")
+    }
+}
+
+/// A workflow row's swipes, menu and questions, the same on the full row and the quiet one (#9836).
+private struct WorkflowRowActions: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let summary: WorkflowSummary
+    let folder: FolderKey
+    let open: (SidebarItem) -> Void
+    @State private var confirmsDelete = false
+
+    func body(content: Content) -> some View {
+        content
         // Pin or Unpin (#432), from the other edge, as a session's row has it.
         .swipeActions(edge: .leading) {
             if !summary.isArchived {

@@ -53,10 +53,12 @@ struct PaperRowMark: Hashable, Sendable {
 struct PaperRowIcon: View {
     let icon: String
     var tint: Color?
+    /// A grey-icon row (#9836) has no colour.
+    @Environment(\.paperRowIconGrey) private var grey
 
     var body: some View {
         Image(icon: icon)
-            .foregroundStyle(tint ?? Paper.tertiary)
+            .foregroundStyle(grey ? Paper.tertiary : tint ?? Paper.tertiary)
     }
 }
 
@@ -120,6 +122,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     @Environment(\.paperRowTree) private var tree
     @Environment(\.paperInteraction) private var interaction
     @Environment(\.paperRowDots) private var dotsOn
+    @Environment(\.paperRowIcons) private var iconsOn
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColour
     #if os(macOS)
     @Environment(\.appearsActive) private var appearsActive
@@ -173,13 +176,15 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     private var clampedLevel: Int { min(max(level, 0), Self.maxLevel) }
     /// The dot and the title only (#9832): the list asks for it and the row has a dot.
     private var isQuiet: Bool { dotsOn && dot != nil && !isReading }
+    /// A grey icon and the title only (#9836): the list asks for it and the row has no status.
+    private var isIconRow: Bool { iconsOn && dot == nil && !isReading }
     /// The second line, which a quiet row keeps for its help tag.
-    private var shownDetail: String? { isQuiet ? nil : detail }
+    private var shownDetail: String? { isQuiet || isIconRow ? nil : detail }
     private var isGone: Bool { availability != .available || (isQuiet && dot == .gone) }
 
     var body: some View {
         Group {
-            if isQuiet { quietRow } else { fullRow }
+            if isQuiet || isIconRow { quietRow } else { fullRow }
         }
         .padding(.leading, isReading ? 10 : Paper.Space.s)
         .padding(.leading, tree.map { CGFloat(max($0.depth, 0)) * Self.indent } ?? CGFloat(clampedLevel) * Self.indent)
@@ -211,11 +216,15 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     }
 
     /// The title on the left and the dot (or, with "Differentiate without colour", the state
-    /// glyph) on the right (#9943). An open pull request puts one icon between them. The
-    /// trailing view (a lead's fold count) shows only on hover.
+    /// glyph) on the right (#9943, #9836). An open pull request puts one icon between them. The
+    /// trailing view (a lead's fold count) shows only on hover. A row with no status is a grey
+    /// icon and the title, and nothing at its end (#9836).
     private var quietRow: some View {
         HStack(alignment: .center, spacing: Paper.Space.s) {
             if let tree { treeChevron(tree) }
+            if isIconRow {
+                leadMark.environment(\.paperRowIconGrey, true)
+            }
             PaperRowMatch.title(title, words: matchWords)
                 .appText(.supporting)
                 .fontWeight(isUnread ? .semibold : .regular)
@@ -224,27 +233,29 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                 .truncationMode(.tail)
                 .layoutPriority(0)
             Spacer(minLength: 0)
-            if isHovered {
-                trailing
-                    .fixedSize()
-                    .layoutPriority(1)
-            }
-            if pullRequest != nil {
-                // The row's label says it (`accessibilityWords`); the row ignores its children.
-                PaperRowIcon(icon: "arrow.triangle.pull")
-                    .glyph(size: 12)
-                    .frame(width: 12, height: 16)
-                    .layoutPriority(1)
-            }
-            Group {
-                if withoutColour {
-                    leadMark
-                } else if let dot {
-                    PaperRowDot(dot: dot)
-                        .frame(width: Paper.SidebarRow.mark, height: 16)
+            if isQuiet {
+                if isHovered {
+                    trailing
+                        .fixedSize()
+                        .layoutPriority(1)
                 }
+                if pullRequest != nil {
+                    // The row's label says it (`accessibilityWords`); the row ignores its children.
+                    PaperRowIcon(icon: "arrow.triangle.pull")
+                        .glyph(size: 12)
+                        .frame(width: 12, height: 16)
+                        .layoutPriority(1)
+                }
+                Group {
+                    if withoutColour {
+                        leadMark
+                    } else if let dot {
+                        PaperRowDot(dot: dot)
+                            .frame(width: Paper.SidebarRow.mark, height: 16)
+                    }
+                }
+                .layoutPriority(1)
             }
-            .layoutPriority(1)
         }
     }
 
@@ -373,12 +384,12 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     }
 
     private var helpTag: String {
-        guard isQuiet else {
+        guard isQuiet || isIconRow else {
             let hidden = marks.dropFirst(Self.maxMarks).map(\.name)
             return ([title] + hidden).joined(separator: "\n")
         }
         return Self.quietHelpTag(title: title, detail: detail, place: place, availability: availability,
-                                 trailingWords: helpTime ?? trailingWords,
+                                 trailingWords: isIconRow ? nil : helpTime ?? trailingWords,
                                  marks: marks.map(\.name) + [pullRequest].compactMap { $0 })
     }
 

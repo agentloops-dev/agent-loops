@@ -501,6 +501,8 @@ private struct WaitingNow: View {
 /// of events: the log is read, it does not ask.
 struct EventsRow: View {
     @Environment(AppModel.self) private var model
+    /// Quiet rows (#9836, flag `dot-rows`): the title only; the line is in the help tag.
+    @Environment(\.paperRowIcons) private var titleOnly
 
     var body: some View {
         // The title (#587): only a session's row has something at its end. When the last
@@ -511,12 +513,16 @@ struct EventsRow: View {
                 Text("Events").foregroundStyle(.primary)
                 Spacer()
             }
-            if let waiting {
+            if let waiting, !titleOnly {
                 Text(waiting).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .accessibilityValue(waiting ?? "")
-        .help(model.work.lastEventAt.map { "Last at \(LeaseWords.clock($0)). What happened, what came of it, and who is waiting" }
-              ?? "What happened, what came of it, and who is waiting")
+        .help(titleOnly ? [waiting, help].compactMap(\.self).joined(separator: "\n") : help)
+    }
+
+    private var help: String {
+        model.work.lastEventAt.map { "Last at \(LeaseWords.clock($0)). What happened, what came of it, and who is waiting" }
+              ?? "What happened, what came of it, and who is waiting"
     }
 }

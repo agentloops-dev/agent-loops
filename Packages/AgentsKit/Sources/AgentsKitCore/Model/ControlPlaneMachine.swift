@@ -98,6 +98,17 @@ public enum ControlPlaneMachine {
         return MachineIcon.of(status.dot(online: .online), diskLow: false, capacity: status.isFailure ? nil : look?.level)
     }
 
+    /// The control plane row's dot under quiet rows (#9836): a ring while the window cannot reach
+    /// it, red at capacity, yellow near it, else green.
+    public static func rowDot(_ look: DaemonAPI.ControlCapacityCopy?, reached: Bool) -> RowDot {
+        guard reached else { return .gone }
+        switch look?.level {
+        case .full: return .failed
+        case .near: return .attention
+        case .ok, nil: return .done
+        }
+    }
+
     /// The control plane row's line (#9093): the level, or why there is no reading, with
     /// "Offline" first while the window cannot reach the control plane.
     public static func statusLine(_ look: DaemonAPI.ControlCapacityCopy?, reached: Bool, noReading: String) -> String {

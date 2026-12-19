@@ -52,4 +52,38 @@ public enum RowDot: String, Hashable, Sendable, CaseIterable {
         case .archived: return .gone
         }
     }
+
+    /// A workflow's dot (#9836): yellow while it waits for an OK or a person, red when its file
+    /// has a problem, blue while it runs, grey otherwise, a ring when archived.
+    public static func workflow(_ summary: WorkflowSummary) -> RowDot {
+        if summary.isArchived { return .gone }
+        if summary.workflow.problem != nil { return .failed }
+        if summary.needsAPerson { return .attention }
+        if summary.isRunning { return .working }
+        return .idle
+    }
+
+    /// A machine's dot (#9836): its own state, never its sessions' (#3971). It takes the place
+    /// of the machine's icon (reverses #4113). A failed set-up is red; offline is a ring; a
+    /// machine that needs you is yellow; starting, stopping or setting up is blue; stopped is
+    /// grey; online is green.
+    public static func machine(_ dot: MachineDot, failed: Bool, needsYou: Bool) -> RowDot {
+        if failed { return .failed }
+        switch dot {
+        case .offline: return .gone
+        case .stopped: return .idle
+        case .busy: return .working
+        case .attention: return .attention
+        case .online: return needsYou ? .attention : .done
+        }
+    }
+
+    /// A project's dot on Welcome (#9836): its most urgent session. A ring when its machine is
+    /// offline, yellow when a session needs you, blue when one works, else grey.
+    public static func project(working: Int, needsYou: Int, isOffline: Bool) -> RowDot {
+        if isOffline { return .gone }
+        if needsYou > 0 { return .attention }
+        if working > 0 { return .working }
+        return .idle
+    }
 }

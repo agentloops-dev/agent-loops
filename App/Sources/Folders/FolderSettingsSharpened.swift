@@ -178,6 +178,8 @@ struct FolderSettingsSharpened: View {
 /// A List, so ↑ and ↓ move through the rows, as in App Settings.
 private struct FolderSettingsRail: View {
     @Binding var chosen: FolderSettingsPane
+    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     var body: some View {
         List(selection: Binding(get: { chosen }, set: { if let next = $0 { chosen = next } })) {
@@ -195,6 +197,7 @@ private struct FolderSettingsRail: View {
         .listStyle(.sidebar)
         .background(SidebarHighlightOff())
         .environment(\.sidebarRowSize, .small)
+        .paperRowQuiet(dotRowsOn)
         .scrollContentBackground(.hidden)
         .padding(.top, Paper.Space.m)
         .frame(width: FolderSettingsSheet.sharpenedRail)
