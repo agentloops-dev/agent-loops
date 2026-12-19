@@ -148,7 +148,7 @@ func (r runner) text(ctx context.Context, args ...string) (string, error) {
 }
 
 // Analyse reads the repository and the open requests and says what each one means for the lane.
-func Analyse(ctx context.Context, o Options) (Report, error) {
+func Analyse(ctx context.Context, o Options) (Report, error) { //nolint:gocritic // hugeParam: cmd/conflict-risk and agentsd pass a value, once per call; the fix keeps to this package.
 	r := runner{dir: o.Repo}
 	var rep Report
 	rep.Version = Version
@@ -191,7 +191,7 @@ func Analyse(ctx context.Context, o Options) (Report, error) {
 	fetchAll(ctx, r, remote, refs, prs)
 
 	for _, p := range prs {
-		e := entry(ctx, r, p, refs, main, head, laneBase, mainLane, ignore, o)
+		e := entry(ctx, r, p, refs, main, head, laneBase, mainLane, ignore, &o)
 		if e.Head == head {
 			continue // the lane's own request
 		}
@@ -327,7 +327,7 @@ func fetchAll(ctx context.Context, r runner, remote, refs string, prs []PR) {
 	}
 }
 
-func entry(ctx context.Context, r runner, p PR, refs, main, head, laneBase string, mainLane map[string]bool, ignore []string, o Options) Entry {
+func entry(ctx context.Context, r runner, p PR, refs, main, head, laneBase string, mainLane map[string]bool, ignore []string, o *Options) Entry {
 	e := Entry{Number: p.Number, Base: p.Base, State: Errored, Files: []string{}, Ignored: []string{}, LandsSoon: p.LandsSoon, Advice: Go}
 	if e.Base == "" {
 		e.Base = "main"
@@ -377,12 +377,12 @@ func entry(ctx context.Context, r runner, p PR, refs, main, head, laneBase strin
 	if len(e.Files) > 0 {
 		e.State = Conflict
 	}
-	e.Advice, e.Note = advise(ctx, r, e, p, main, head, laneBase, sha, o)
+	e.Advice, e.Note = advise(ctx, r, &e, p, main, head, laneBase, sha, o)
 	return e
 }
 
 // advise is the spec's rules 1 to 4 for one request.
-func advise(ctx context.Context, r runner, e Entry, p PR, main, head, laneBase, sha string, o Options) (string, string) {
+func advise(ctx context.Context, r runner, e *Entry, p PR, main, head, laneBase, sha string, o *Options) (string, string) {
 	if len(e.Files) == 0 {
 		return Go, ""
 	}
@@ -414,7 +414,8 @@ func advise(ctx context.Context, r runner, e Entry, p PR, main, head, laneBase, 
 func overall(prs []Entry) (string, int) {
 	best, num, lines := Go, 0, -1
 	rank := map[string]int{Go: 0, Wait: 1, Stack: 2}
-	for _, e := range prs {
+	for i := range prs {
+		e := &prs[i]
 		switch {
 		case rank[e.Advice] > rank[best]:
 			best, num, lines = e.Advice, e.Number, e.Lines
@@ -600,12 +601,13 @@ func slicesCompact(s []string) []string {
 }
 
 // Words is the report as an agent or a person reads it: one line per request, then the advice.
-func (r Report) Words() string {
+func (r *Report) Words() string {
 	var b strings.Builder
 	if r.RebaseNow {
 		fmt.Fprintf(&b, "Rebase now: this change conflicts with the default branch in %s.\n", strings.Join(r.MainConflicts, ", "))
 	}
-	for _, e := range r.PRs {
+	for i := range r.PRs {
+		e := &r.PRs[i]
 		switch e.State {
 		case Clean:
 			fmt.Fprintf(&b, "#%d: no conflict.\n", e.Number)
