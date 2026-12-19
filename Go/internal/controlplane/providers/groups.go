@@ -157,7 +157,7 @@ func (p *Providers) refuse(method string, params []byte, caller Caller) error {
 	_ = decodeJSON(params, &named)
 	provider := ""
 	switch method {
-	case MethodProvidersOptions, MethodProvidersCreate, MethodProvidersDeleteWorkspace:
+	case MethodProvidersOptions, MethodProvidersCreate, MethodProvidersDeleteWorkspace, MethodProvidersAWSInstances:
 		provider = named.ID
 	case MethodHostsLink:
 		provider = named.Provider

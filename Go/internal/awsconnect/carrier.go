@@ -76,6 +76,11 @@ type Carrier struct {
 	NoIMDS bool
 	// HTTP is the client AWS is asked with; nil is a default with a body cap.
 	HTTP *http.Client
+	// ChangeWait bounds a Start's or Stop's one call (30 s when 0); Rereads and RereadEvery
+	// pace the reads after one AWS did not answer (4, 5 s apart, when 0) (#9951).
+	ChangeWait  time.Duration
+	Rereads     int
+	RereadEvery time.Duration
 
 	mu       sync.Mutex
 	staged   map[string]*staged

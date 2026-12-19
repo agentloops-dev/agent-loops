@@ -11602,6 +11602,12 @@ export interface MachineInfo {
    */
   idleTimeoutMinutes?: number;
   host?: MachineRef;
+  /**
+   * #9951: a guided AWS EC2 provider's linked instance that its last read did not show: tag_removed
+   * (AWS shows it without the provider's tag) or missing (AWS does not show it). Start and Stop are
+   * off until a read shows it again; the link stays until a person unlinks it.
+   */
+  lost?: "tag_removed" | "missing";
   /** Why the make failed, in the provider's words, when `state` is failed. */
   reason?: string;
   /**
@@ -15858,6 +15864,68 @@ export interface ProviderAWSConnectStart {
   name?: string;
 }
 
+/** One EC2 instance with the provider's tag (#9951). No tag other than Name and the selector's. */
+export interface ProviderAWSInstance {
+  instanceId: string;
+  /** Its Name tag. */
+  name?: string;
+  state: "pending" | "running" | "stopping" | "stopped" | "shutting-down" | "terminated";
+  instanceType?: string;
+  /** The value of the selector's tag on it. */
+  tagValue?: string;
+  privateIp?: string;
+  publicIp?: string;
+  privateDnsName?: string;
+  availabilityZone?: string;
+  rootDeviceType?: "ebs" | "instance-store";
+  /**
+   * eligible: running or stopped, with an EBS root, and not linked: it can be set up. transitional:
+   * pending or stopping: wait, then refresh. instance_store: Agent Loops cannot stop and start it.
+   * linked: linked to `machine` already (Added). enrolled: `machine`, one of the person's machines
+   * that is not linked, has the instance's Name tag or private DNS name as its name: Link it, with
+   * no install. gone: shutting-down or terminated.
+   */
+  eligibility: "eligible" | "transitional" | "instance_store" | "linked" | "enrolled" | "gone";
+  machine?: MachineRef;
+  machineName?: string;
+}
+
+/**
+ * providers/awsInstances' page (#9951, #7792 "Choose and set up"): one DescribeInstances call with
+ * the tag filter, and no call for each row. The carrier drops an instance without the tag, whatever
+ * AWS answered. The control plane keeps nothing of it.
+ */
+export interface ProviderAWSInstances {
+  provider: ProviderID;
+  instances: ProviderAWSInstance[];
+  /** The next page's cursor; none on the last page, or past 500 instances. */
+  nextCursor?: string;
+  /** More than 500 instances have the tag: give a tag value to see fewer. */
+  limited?: boolean;
+  /** The connection's generation the page was read with: a client drops a page of an older one. */
+  generation: number;
+  /** The provider record's revision. */
+  revision?: number;
+  fetchedAt: WireDate;
+  /** Why the page was not read. A client keeps its cached rows and shows why. */
+  reason?: "throttled" | "needs_permission" | "unreachable" | "disconnected" | "carrier_offline" | "expired";
+  problem?: string;
+  /** throttled: when to read again. */
+  retryAfterSeconds?: number;
+}
+
+/** providers/awsInstances (#9951). */
+export interface ProviderAWSInstancesRequest {
+  id: ProviderID;
+  /** At most this many instances on the page, 5 to 50; 50 when none. */
+  limit?: number;
+  /**
+   * The next page, as nextCursor gave it (at most 4 KiB); none for the first. It is bound to the
+   * person, the provider, its generation and its tag selector, and lasts 10 minutes.
+   */
+  cursor?: string;
+}
+
 /**
  * What the administrator does in IAM (#9950): the role to make, the trust and permissions to copy,
  * and the official IAM Console page. No state or credential is in the Console address.
@@ -15885,6 +15953,19 @@ export interface ProviderAWSInstructions {
   consoleUrl: string;
   /** AWS's page on revoking a role's sessions, for an urgent cut-off. */
   revokeSessionsUrl?: string;
+}
+
+/**
+ * providers/options' aws (#9951, #7792 "Choose and set up"): the commercial AWS regions to choose
+ * from, from a catalogue in the build (no DescribeRegions call), and, for a provider, its selector
+ * and what its role may do.
+ */
+export interface ProviderAWSOptions {
+  regions: string[];
+  region?: string;
+  tagKey?: string;
+  tagValue?: string;
+  capabilities?: ("list" | "start" | "stop")[];
 }
 
 /**
@@ -15960,9 +16041,12 @@ export interface ProviderCarry {
    * coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one
    * create, and its exact lookup, their arguments in `options`. coder_ready and coder_install
    * (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its
-   * agent, then check SSH and install over coder ssh.
+   * agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power
+   * (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its
+   * linked instances read by their IDs, and one Start or Stop after a read and a dry run, their
+   * arguments in `options`.
    */
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install";
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power";
   /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
@@ -16294,6 +16378,11 @@ export interface ProviderOptions {
    * one from.
    */
   coder?: CoderOptions;
+  /**
+   * #9951: a guided AWS EC2 provider's region catalogue and what its role may do; with `preset`
+   * aws-ec2-api and no `id`, the catalogue alone.
+   */
+  aws?: ProviderAWSOptions;
 }
 
 /**
@@ -16301,6 +16390,8 @@ export interface ProviderOptions {
  * #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces
  * (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the
  * parameters of `template`'s active version; providers/refresh reads the page at `cursor` again.
+ * #9951: for a guided AWS EC2 provider, providers/options gives `aws`, and providers/refresh reads
+ * its linked instances again by their IDs, 50 to a call.
  */
 export interface ProviderRequest {
   id?: ProviderID;
@@ -16314,6 +16405,11 @@ export interface ProviderRequest {
    * #9830: the Coder template's ID whose active version's parameters and external sign-ins to read.
    */
   template?: string;
+  /**
+   * #9951: with no `id`, aws-ec2-api gives providers/options' `aws` with the region catalogue
+   * alone, for Connect, before a provider is made.
+   */
+  preset?: string;
 }
 
 /**
@@ -23219,6 +23315,7 @@ export interface Methods {
   "providers/awsConnectCancel": { params: ProviderAWSConnectCancel; result: ProviderAWSAttempt };
   "providers/awsConnectCheck": { params: ProviderAWSConnectCheck; result: ProviderAWSAttempt };
   "providers/awsConnectStart": { params: ProviderAWSConnectStart; result: ProviderAWSAttempt };
+  "providers/awsInstances": { params: ProviderAWSInstancesRequest; result: ProviderAWSInstances };
   "providers/cancelCreate": { params: CoderCancel; result: CoderOperation };
   "providers/create": { params: ProviderCreate; result: ProviderCreated };
   "providers/deleteWorkspace": { params: ProviderWorkspaceRequest; result: Empty };
@@ -24563,7 +24660,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineImages: { required: ["images", "builds", "policy"], optional: ["updatedAt"] },
   MachineImagesList: { required: ["provider", "region"], optional: [] },
   MachineImagesRefresh: { required: ["provider", "region"], optional: ["idempotencyKey", "expectedVersion"] },
-  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "price", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
+  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "price", "idleTimeoutMinutes", "host", "lost", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
@@ -24870,7 +24967,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderAWSConnectCancel: { required: ["attempt", "expectedRevision"], optional: [] },
   ProviderAWSConnectCheck: { required: ["attempt", "expectedRevision"], optional: ["roleArn", "sourceKey"] },
   ProviderAWSConnectStart: { required: ["account", "region"], optional: ["machine", "id", "attempt", "tagKey", "tagValue", "sshUser", "name"] },
+  ProviderAWSInstance: { required: ["instanceId", "state", "eligibility"], optional: ["name", "instanceType", "tagValue", "privateIp", "publicIp", "privateDnsName", "availabilityZone", "rootDeviceType", "machine", "machineName"] },
+  ProviderAWSInstances: { required: ["provider", "instances", "generation", "fetchedAt"], optional: ["nextCursor", "limited", "revision", "reason", "problem", "retryAfterSeconds"] },
+  ProviderAWSInstancesRequest: { required: ["id"], optional: ["limit", "cursor"] },
   ProviderAWSInstructions: { required: ["roleName", "permissionsPolicy", "sourcePolicy", "consoleUrl"], optional: ["trustPolicy", "revokeSessionsUrl"] },
+  ProviderAWSOptions: { required: ["regions"], optional: ["region", "tagKey", "tagValue", "capabilities"] },
   ProviderAWSSourceKey: { required: ["accessKeyId", "secretAccessKey"], optional: [] },
   ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets", "staged"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
@@ -24895,8 +24996,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderOAuthFinish: { required: [], optional: ["state", "code", "error", "name"] },
   ProviderOAuthStart: { required: ["preset"], optional: ["deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
-  ProviderOptions: { required: ["schema"], optional: ["id", "values", "name", "coder"] },
-  ProviderRequest: { required: [], optional: ["id", "cursor", "templateCursor", "organization", "template"] },
+  ProviderOptions: { required: ["schema"], optional: ["id", "values", "name", "coder", "aws"] },
+  ProviderRequest: { required: [], optional: ["id", "cursor", "templateCursor", "organization", "template", "preset"] },
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
   ProviderSecretsKeep: { required: ["provider", "secrets"], optional: ["staged"] },

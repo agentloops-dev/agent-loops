@@ -101,6 +101,8 @@ public extension DaemonAPI.Method {
     static let providersAWSConnectCheck = "providers/awsConnectCheck"
     /// `ProviderAWSConnectCancel` → `ProviderAWSAttempt` (#9950): fence it.
     static let providersAWSConnectCancel = "providers/awsConnectCancel"
+    /// `ProviderAWSInstancesRequest` → `ProviderAWSInstances` (#9951): one page of a guided AWS EC2 provider's instances.
+    static let providersAWSInstances = "providers/awsInstances"
     /// `CoderCancel` → `CoderOperation` (#9830): cancel a guided Coder set-up; its workspace is kept.
     static let providersCancelCreate = "providers/cancelCreate"
     /// `{id?}`: list again, said as `control/providersChanged`.
@@ -177,6 +179,9 @@ public extension DaemonAPI {
         public var idleTimeoutMinutes: Int?
         /// The host it is linked to, in `providers/list`.
         public var host: MachineRef?
+        /// A guided AWS EC2 instance its last read did not show (#9951): `tag_removed` or
+        /// `missing`. Start and Stop are off; the link stays until a person unlinks it.
+        public var lost: String?
         /// Why the make failed, in the provider's words, when `state` is failed (#3973).
         public var reason: String?
         /// New Machine made it and the control plane waits for it to join (#4610): the row

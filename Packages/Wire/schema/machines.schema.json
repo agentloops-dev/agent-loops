@@ -4034,6 +4034,14 @@
         "host": {
           "$ref": "#/definitions/MachineRef"
         },
+        "lost": {
+          "type": "string",
+          "enum": [
+            "tag_removed",
+            "missing"
+          ],
+          "description": "#9951: a guided AWS EC2 provider's linked instance that its last read did not show: tag_removed (AWS shows it without the provider's tag) or missing (AWS does not show it). Start and Stop are off until a read shows it again; the link stays until a person unlinks it."
+        },
         "reason": {
           "type": "string",
           "description": "Why the make failed, in the provider's words, when `state` is failed."
@@ -5931,6 +5939,162 @@
       ],
       "additionalProperties": false
     },
+    "ProviderAWSInstance": {
+      "type": "object",
+      "description": "One EC2 instance with the provider's tag (#9951). No tag other than Name and the selector's.",
+      "properties": {
+        "instanceId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "Its Name tag."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "stopping",
+            "stopped",
+            "shutting-down",
+            "terminated"
+          ]
+        },
+        "instanceType": {
+          "type": "string"
+        },
+        "tagValue": {
+          "type": "string",
+          "description": "The value of the selector's tag on it."
+        },
+        "privateIp": {
+          "type": "string"
+        },
+        "publicIp": {
+          "type": "string"
+        },
+        "privateDnsName": {
+          "type": "string"
+        },
+        "availabilityZone": {
+          "type": "string"
+        },
+        "rootDeviceType": {
+          "type": "string",
+          "enum": [
+            "ebs",
+            "instance-store"
+          ]
+        },
+        "eligibility": {
+          "type": "string",
+          "enum": [
+            "eligible",
+            "transitional",
+            "instance_store",
+            "linked",
+            "enrolled",
+            "gone"
+          ],
+          "description": "eligible: running or stopped, with an EBS root, and not linked: it can be set up. transitional: pending or stopping: wait, then refresh. instance_store: Agent Loops cannot stop and start it. linked: linked to `machine` already (Added). enrolled: `machine`, one of the person's machines that is not linked, has the instance's Name tag or private DNS name as its name: Link it, with no install. gone: shutting-down or terminated."
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        },
+        "machineName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "instanceId",
+        "state",
+        "eligibility"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSInstances": {
+      "type": "object",
+      "description": "providers/awsInstances' page (#9951, #7792 \"Choose and set up\"): one DescribeInstances call with the tag filter, and no call for each row. The carrier drops an instance without the tag, whatever AWS answered. The control plane keeps nothing of it.",
+      "properties": {
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "instances": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/definitions/ProviderAWSInstance"
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "description": "The next page's cursor; none on the last page, or past 500 instances."
+        },
+        "limited": {
+          "type": "boolean",
+          "description": "More than 500 instances have the tag: give a tag value to see fewer."
+        },
+        "generation": {
+          "type": "integer",
+          "description": "The connection's generation the page was read with: a client drops a page of an older one."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "The provider record's revision."
+        },
+        "fetchedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "throttled",
+            "needs_permission",
+            "unreachable",
+            "disconnected",
+            "carrier_offline",
+            "expired"
+          ],
+          "description": "Why the page was not read. A client keeps its cached rows and shows why."
+        },
+        "problem": {
+          "type": "string"
+        },
+        "retryAfterSeconds": {
+          "type": "integer",
+          "description": "throttled: when to read again."
+        }
+      },
+      "required": [
+        "provider",
+        "instances",
+        "generation",
+        "fetchedAt"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSInstancesRequest": {
+      "type": "object",
+      "description": "providers/awsInstances (#9951).",
+      "properties": {
+        "id": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "At most this many instances on the page, 5 to 50; 50 when none."
+        },
+        "cursor": {
+          "type": "string",
+          "description": "The next page, as nextCursor gave it (at most 4 KiB); none for the first. It is bound to the person, the provider, its generation and its tag selector, and lasts 10 minutes."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
     "ProviderAWSInstructions": {
       "type": "object",
       "description": "What the administrator does in IAM (#9950): the role to make, the trust and permissions to copy, and the official IAM Console page. No state or credential is in the Console address.",
@@ -5965,6 +6129,43 @@
         "permissionsPolicy",
         "sourcePolicy",
         "consoleUrl"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSOptions": {
+      "type": "object",
+      "description": "providers/options' aws (#9951, #7792 \"Choose and set up\"): the commercial AWS regions to choose from, from a catalogue in the build (no DescribeRegions call), and, for a provider, its selector and what its role may do.",
+      "properties": {
+        "regions": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string"
+          }
+        },
+        "region": {
+          "type": "string"
+        },
+        "tagKey": {
+          "type": "string"
+        },
+        "tagValue": {
+          "type": "string"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "list",
+              "start",
+              "stop"
+            ]
+          }
+        }
+      },
+      "required": [
+        "regions"
       ],
       "additionalProperties": false
     },
@@ -6088,9 +6289,12 @@
             "coder_create",
             "coder_lookup",
             "coder_ready",
-            "coder_install"
+            "coder_install",
+            "aws_instances",
+            "aws_status",
+            "aws_power"
           ],
-          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh."
+          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`."
         },
         "workspace": {
           "type": "string",
@@ -6754,6 +6958,10 @@
         "coder": {
           "$ref": "#/definitions/CoderOptions",
           "description": "#9830: a guided Coder provider: the person's workspaces first, then the templates they may make one from."
+        },
+        "aws": {
+          "$ref": "#/definitions/ProviderAWSOptions",
+          "description": "#9951: a guided AWS EC2 provider's region catalogue and what its role may do; with `preset` aws-ec2-api and no `id`, the catalogue alone."
         }
       },
       "required": [
@@ -6763,7 +6971,7 @@
     },
     "ProviderRequest": {
       "type": "object",
-      "description": "providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again.",
+      "description": "providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again. #9951: for a guided AWS EC2 provider, providers/options gives `aws`, and providers/refresh reads its linked instances again by their IDs, 50 to a call.",
       "properties": {
         "id": {
           "$ref": "core.schema.json#/definitions/ProviderID"
@@ -6783,6 +6991,10 @@
         "template": {
           "type": "string",
           "description": "#9830: the Coder template's ID whose active version's parameters and external sign-ins to read."
+        },
+        "preset": {
+          "type": "string",
+          "description": "#9951: with no `id`, aws-ec2-api gives providers/options' `aws` with the region catalogue alone, for Connect, before a provider is made."
         }
       },
       "additionalProperties": false

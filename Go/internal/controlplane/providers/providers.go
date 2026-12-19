@@ -341,7 +341,9 @@ type Providers struct {
 	// The Coder credentials staged on carriers (#9829): whose and where, never a token.
 	coderStages coderStages
 	// The guided Coder pages read now or in the last seconds (#9830): shared, never kept.
-	coderPages coderPages
+	coderPages pageReads[wire.CoderOptions]
+	// awsPages shares a guided AWS provider's instance pages (#9951).
+	awsPages pageReads[awsconnect.Page]
 	// The hosts whose codespaces their carrying machines are asked to keep awake (#4637).
 	awake map[string]keptAwake
 	// One make at a time on each provider, by its id (#4706): seven makes sent in one
@@ -895,6 +897,8 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		return p.oauthFinish(request, caller)
 	case MethodProvidersAWSConnectStart, MethodProvidersAWSConnectCheck, MethodProvidersAWSConnectCancel:
 		return p.answerAWS(method, params, caller)
+	case MethodProvidersAWSInstances:
+		return p.answerAWSInstances(params, caller)
 	case MethodProvidersDiscover:
 		var request wire.ProviderDiscover
 		if err := requireParams(params, &request, "ProviderDiscover", "preset", "deployment"); err != nil {
@@ -918,6 +922,7 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		if err := requireParams(params, &request, "MachineRequest", "host"); err != nil {
 			return nil, err
 		}
+		p.releaseAWSLinkOf(string(request.Host), caller.Person)
 		return p.changeLink(string(request.Host), func(h *records.MachineRecord) { setLink(h, nil) }, nil)
 	case MethodHostsSetOptions:
 		return p.answerSetOptions(params)
@@ -997,6 +1002,10 @@ func (p *Providers) answerLink(params json.RawMessage, caller Caller) (any, erro
 	var request MachineLink
 	if err := requireParams(params, &request, "MachineLink", "host", "provider", "workspace"); err != nil {
 		return nil, err
+	}
+	if r, ok := p.record(string(request.Provider)); ok && r.AWS != nil {
+		// A guided AWS EC2 instance (#9951): reserved for one machine, and read again first.
+		return p.awsLinkMachine(request, &r, caller)
 	}
 	if !p.mayLink(caller.Person, string(request.Provider), request.Workspace) {
 		return nil, invalid("There is no such workspace.")
@@ -1592,9 +1601,14 @@ func (p *Providers) Refresh(only string) {
 		p.lists++
 		asked := p.lists
 		p.mu.Unlock()
+		list := connection.List
+		if r, ok := p.record(id); ok && r.AWS != nil {
+			// A guided AWS EC2 provider's linked instances, by their IDs (#9951).
+			list = func() ([]MachineInfo, error) { return p.awsLinked(&r, connection.List) }
+		}
 		go func() {
 			at := time.Now()
-			workspaces, err := connection.List()
+			workspaces, err := list()
 			results <- result{id, workspaces, err, asked, at}
 		}()
 	}
@@ -1992,6 +2006,12 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 		p.mu.Unlock()
 		return nil, fail(CodeProviderFailed, "%s is not started: its person's organisation turned their access off.", record.Name)
 	}
+	if w := p.workspaceLocked(link); w != nil && w.Lost != nil && kind != deleting && p.activities[host] == nil {
+		// A guided AWS instance that lost its tag or is gone (#9951): no writes until a read
+		// shows it again. The link stays.
+		p.mu.Unlock()
+		return nil, fail(CodeProviderFailed, "AWS does not show %s with its tag now, so it can’t be started or stopped: refresh, connect again or unlink it.", record.Name)
+	}
 	// One start or stop at a time per workspace (US1 AS4): a second press of the same joins
 	// the first; the other is refused, never dropped without a word.
 	if under := p.activities[host]; under != nil && under.kind != kind {
@@ -2064,12 +2084,18 @@ func (p *Providers) run(kind activityKind, host string, link *WorkspaceLink, who
 		verb = "start"
 	}
 	what := fmt.Sprintf("%s (%s/%s)", name, link.Provider, link.Workspace)
-	connection, err := p.connection(link.Provider)
-	if err == nil {
-		if kind == starting {
-			_, err = connection.Start(link.Workspace)
-		} else {
-			_, err = connection.Stop(link.Workspace)
+	var err error
+	if r, ok := p.record(link.Provider); ok && r.AWS != nil && p.router.HostCan(deref(r.Machine), wire.CapProvidersCarry12) {
+		// A guided AWS EC2 instance (#9951): read, dry run, then the one change, on the carrier.
+		err = p.awsPower(&r, link.Workspace, kind)
+	} else {
+		var connection Provider
+		if connection, err = p.connection(link.Provider); err == nil {
+			if kind == starting {
+				_, err = connection.Start(link.Workspace)
+			} else {
+				_, err = connection.Stop(link.Workspace)
+			}
 		}
 	}
 	p.finishPower(link.Provider, link.Workspace, change, err != nil)

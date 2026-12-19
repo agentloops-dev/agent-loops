@@ -11872,6 +11872,9 @@ type MachineInfo struct {
 
 	Host *MachineRef `json:"host,omitzero"`
 
+	// #9951: a guided AWS EC2 provider's linked instance that its last read did not show: tag_removed (AWS shows it without the provider's tag) or missing (AWS does not show it). Start and Stop are off until a read shows it again; the link stays until a person unlinks it.
+	Lost *string `json:"lost,omitzero"`
+
 	// Why the make failed, in the provider's words, when `state` is failed.
 	Reason *string `json:"reason,omitzero"`
 
@@ -16155,6 +16158,78 @@ type ProviderAWSConnectStart struct {
 	Name *string `json:"name,omitzero"`
 }
 
+// One EC2 instance with the provider's tag (#9951). No tag other than Name and the selector's.
+type ProviderAWSInstance struct {
+	InstanceId string `json:"instanceId"`
+
+	// Its Name tag.
+	Name *string `json:"name,omitzero"`
+
+	State string `json:"state"`
+
+	InstanceType *string `json:"instanceType,omitzero"`
+
+	// The value of the selector's tag on it.
+	TagValue *string `json:"tagValue,omitzero"`
+
+	PrivateIp *string `json:"privateIp,omitzero"`
+
+	PublicIp *string `json:"publicIp,omitzero"`
+
+	PrivateDnsName *string `json:"privateDnsName,omitzero"`
+
+	AvailabilityZone *string `json:"availabilityZone,omitzero"`
+
+	RootDeviceType *string `json:"rootDeviceType,omitzero"`
+
+	// eligible: running or stopped, with an EBS root, and not linked: it can be set up. transitional: pending or stopping: wait, then refresh. instance_store: Agent Loops cannot stop and start it. linked: linked to `machine` already (Added). enrolled: `machine`, one of the person's machines that is not linked, has the instance's Name tag or private DNS name as its name: Link it, with no install. gone: shutting-down or terminated.
+	Eligibility string `json:"eligibility"`
+
+	Machine *MachineRef `json:"machine,omitzero"`
+
+	MachineName *string `json:"machineName,omitzero"`
+}
+
+// providers/awsInstances' page (#9951, #7792 "Choose and set up"): one DescribeInstances call with the tag filter, and no call for each row. The carrier drops an instance without the tag, whatever AWS answered. The control plane keeps nothing of it.
+type ProviderAWSInstances struct {
+	Provider ProviderID `json:"provider"`
+
+	Instances []ProviderAWSInstance `json:"instances"`
+
+	// The next page's cursor; none on the last page, or past 500 instances.
+	NextCursor *string `json:"nextCursor,omitzero"`
+
+	// More than 500 instances have the tag: give a tag value to see fewer.
+	Limited *bool `json:"limited,omitzero"`
+
+	// The connection's generation the page was read with: a client drops a page of an older one.
+	Generation int64 `json:"generation"`
+
+	// The provider record's revision.
+	Revision *int64 `json:"revision,omitzero"`
+
+	FetchedAt Date `json:"fetchedAt"`
+
+	// Why the page was not read. A client keeps its cached rows and shows why.
+	Reason *string `json:"reason,omitzero"`
+
+	Problem *string `json:"problem,omitzero"`
+
+	// throttled: when to read again.
+	RetryAfterSeconds *int64 `json:"retryAfterSeconds,omitzero"`
+}
+
+// providers/awsInstances (#9951).
+type ProviderAWSInstancesRequest struct {
+	ID ProviderID `json:"id"`
+
+	// At most this many instances on the page, 5 to 50; 50 when none.
+	Limit *int64 `json:"limit,omitzero"`
+
+	// The next page, as nextCursor gave it (at most 4 KiB); none for the first. It is bound to the person, the provider, its generation and its tag selector, and lasts 10 minutes.
+	Cursor *string `json:"cursor,omitzero"`
+}
+
 // What the administrator does in IAM (#9950): the role to make, the trust and permissions to copy, and the official IAM Console page. No state or credential is in the Console address.
 type ProviderAWSInstructions struct {
 	// The expected name of the target role.
@@ -16174,6 +16249,19 @@ type ProviderAWSInstructions struct {
 
 	// AWS's page on revoking a role's sessions, for an urgent cut-off.
 	RevokeSessionsUrl *string `json:"revokeSessionsUrl,omitzero"`
+}
+
+// providers/options' aws (#9951, #7792 "Choose and set up"): the commercial AWS regions to choose from, from a catalogue in the build (no DescribeRegions call), and, for a provider, its selector and what its role may do.
+type ProviderAWSOptions struct {
+	Regions []string `json:"regions"`
+
+	Region *string `json:"region,omitzero"`
+
+	TagKey *string `json:"tagKey,omitzero"`
+
+	TagValue *string `json:"tagValue,omitzero"`
+
+	Capabilities []string `json:"capabilities,omitzero"`
 }
 
 // An IAM user's access key for iam_user (#9950): relayed once to the carrier, which keeps it. The control plane keeps none. A client clears its fields after submit.
@@ -16223,7 +16311,7 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
-	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh.
+	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`.
 	Call string `json:"call"`
 
 	// The provider group ID for group_members and group_history.
@@ -16556,9 +16644,12 @@ type ProviderOptions struct {
 
 	// #9830: a guided Coder provider: the person's workspaces first, then the templates they may make one from.
 	Coder *CoderOptions `json:"coder,omitzero"`
+
+	// #9951: a guided AWS EC2 provider's region catalogue and what its role may do; with `preset` aws-ec2-api and no `id`, the catalogue alone.
+	Aws *ProviderAWSOptions `json:"aws,omitzero"`
 }
 
-// providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again.
+// providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again. #9951: for a guided AWS EC2 provider, providers/options gives `aws`, and providers/refresh reads its linked instances again by their IDs, 50 to a call.
 type ProviderRequest struct {
 	ID *ProviderID `json:"id,omitzero"`
 
@@ -16573,6 +16664,9 @@ type ProviderRequest struct {
 
 	// #9830: the Coder template's ID whose active version's parameters and external sign-ins to read.
 	Template *string `json:"template,omitzero"`
+
+	// #9951: with no `id`, aws-ec2-api gives providers/options' `aws` with the region catalogue alone, for Connect, before a provider is made.
+	Preset *string `json:"preset,omitzero"`
 }
 
 // providers/ssh (#3398): the machine that carries a codespaces provider starts a codespace's agentsd over ssh (`start`), reads its host key (`hostKey`), installs Agents in it with a host code from the control plane (`install`, #3497), installs Agents on a machine group's member over the carrying machine's own ssh (`installMember`, #7971, providers.carry/6), or holds an ssh session to it that GitHub counts as use while its machine works (`keepAwake`, renewed each few minutes, and `letSleep`, #4637), with the token it keeps. Its result is ProviderSSHResult.
