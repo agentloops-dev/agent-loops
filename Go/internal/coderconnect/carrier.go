@@ -137,6 +137,10 @@ type Carrier struct {
 	Now   func() time.Time
 	// RedirectURI is the hand-back page; a test gives another.
 	RedirectURI string
+	// CLI finds the Coder CLI here for a set-up's coder ssh (#9831): "" when there is none.
+	CLI func() string
+	// Poll is the first wait between reads of a starting workspace; a test gives less.
+	Poll time.Duration
 
 	mu      sync.Mutex
 	pending map[string]pending

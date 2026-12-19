@@ -3974,6 +3974,12 @@ export interface CoderOperation {
   workspaceId?: string;
   buildId?: string;
   /**
+   * #9831: the machine set-up (machines/list's setupId) that sets up its workspace over coder ssh
+   * from the carrier: create, then Install Agents (its SSH check first), then join. Re-run on a
+   * failed set-up keeps the operation and the workspace and gives a new set-up ID.
+   */
+  setupId?: string;
+  /**
    * reserved: kept, not sent to Coder. dispatched: the create is on its way. unknown: Coder's
    * answer was lost; it is looked up by name until it is found, and never made again. created,
    * adopted (a lookup found the workspace this operation made) or selected (an existing workspace):
@@ -15722,9 +15728,11 @@ export interface ProviderCarry {
    * The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one
    * step of a tested machine image, its arguments in `options`. coder_options, coder_create and
    * coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one
-   * create, and its exact lookup, their arguments in `options`.
+   * create, and its exact lookup, their arguments in `options`. coder_ready and coder_install
+   * (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its
+   * agent, then check SSH and install over coder ssh.
    */
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup";
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install";
   /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
@@ -23818,7 +23826,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   CoderChoice: { required: ["choice"], optional: ["workspaceId", "organizationId", "templateId", "templateVersionId", "parameters"] },
   CoderCreateAccess: { required: ["allowed"], optional: ["reason", "quotaConsumed", "quotaBudget"] },
   CoderExternalAuth: { required: ["id", "authenticated"], optional: ["displayName"] },
-  CoderOperation: { required: ["id", "provider", "choice", "name", "state", "startedAt", "updatedAt"], optional: ["organizationId", "ownerId", "templateId", "templateVersionId", "workspaceId", "buildId", "cancelRequested", "reason", "code"] },
+  CoderOperation: { required: ["id", "provider", "choice", "name", "state", "startedAt", "updatedAt"], optional: ["organizationId", "ownerId", "templateId", "templateVersionId", "workspaceId", "buildId", "setupId", "cancelRequested", "reason", "code"] },
   CoderOptions: { required: ["workspaces", "create", "fetchedAt"], optional: ["nextCursor", "organization", "organizations", "templates", "nextTemplateCursor", "template", "operations"] },
   CoderParameter: { required: ["name", "type", "required", "supported"], optional: ["displayName", "description", "formType", "defaultValue", "mutable", "ephemeral", "options"] },
   CoderParameterOption: { required: ["name", "value"], optional: [] },

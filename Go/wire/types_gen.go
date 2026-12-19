@@ -4206,6 +4206,9 @@ type CoderOperation struct {
 
 	BuildId *string `json:"buildId,omitzero"`
 
+	// #9831: the machine set-up (machines/list's setupId) that sets up its workspace over coder ssh from the carrier: create, then Install Agents (its SSH check first), then join. Re-run on a failed set-up keeps the operation and the workspace and gives a new set-up ID.
+	SetupId *string `json:"setupId,omitzero"`
+
 	// reserved: kept, not sent to Coder. dispatched: the create is on its way. unknown: Coder's answer was lost; it is looked up by name until it is found, and never made again. created, adopted (a lookup found the workspace this operation made) or selected (an existing workspace): the workspace is known. failed: refused before Coder made anything. mismatch: a workspace with the name is not this operation's; a person resolves it. cancelled: stopped; any workspace is kept. abandoned: a person gave up an unknown outcome.
 	State string `json:"state"`
 
@@ -15981,7 +15984,7 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
-	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`.
+	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh.
 	Call string `json:"call"`
 
 	// The provider group ID for group_members and group_history.

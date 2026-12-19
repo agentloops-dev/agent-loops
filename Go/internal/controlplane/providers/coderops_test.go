@@ -26,6 +26,12 @@ type coderCarrierFake struct {
 	silent bool
 	// hold, when set, holds coder_create until it is closed.
 	hold chan struct{}
+	// ready and install answer coder_ready and coder_install (#9831); holdReady holds
+	// coder_ready until it is closed.
+	ready, install coderconnect.SetupResult
+	holdReady      chan struct{}
+	setups         []string
+	setupAsks      []coderconnect.SetupAsk
 }
 
 // addGuidedCoder adds a guided Coder provider whose carrier is fake.
@@ -64,6 +70,22 @@ func addGuidedCoder(t *testing.T, h *harness) (string, *coderCarrierFake) {
 			}
 			if silent {
 				return nil
+			}
+			return rawOf(wire.ProviderCarried{Result: rawOf(answer)})
+		case "coder_ready", "coder_install":
+			var ask coderconnect.SetupAsk
+			_ = json.Unmarshal(carry.Options, &ask)
+			f.setups = append(f.setups, carry.Call)
+			f.setupAsks = append(f.setupAsks, ask)
+			answer, hold := f.install, f.holdReady
+			if carry.Call == "coder_ready" {
+				answer = f.ready
+			} else {
+				hold = nil
+			}
+			f.mu.Unlock()
+			if hold != nil {
+				<-hold
 			}
 			return rawOf(wire.ProviderCarried{Result: rawOf(answer)})
 		default:

@@ -129,12 +129,17 @@
     {
       "name": "providers.carry/5",
       "by": "host",
-      "description": "The host accepts providers/carry's group reads (groups_list, group_members, group_history). providers.carry/7 (#9619) adds image: one step of a tested machine image. providers.carry/9 (#9830) adds coder_options, coder_create and coder_lookup for a guided Coder provider."
+      "description": "The host accepts providers/carry's group reads (groups_list, group_members, group_history). providers.carry/7 (#9619) adds image: one step of a tested machine image. providers.carry/9 (#9830) adds coder_options, coder_create and coder_lookup for a guided Coder provider. providers.carry/10 (#9831) adds coder_ready and coder_install."
     },
     {
       "name": "providers.carry/7",
       "by": "host",
-      "description": "The host accepts providers/carry's image (#9619): one step of a tested machine image. providers.carry/9 (#9830) adds coder_options, coder_create and coder_lookup."
+      "description": "The host accepts providers/carry's image (#9619): one step of a tested machine image. providers.carry/9 (#9830) adds coder_options, coder_create and coder_lookup. providers.carry/10 (#9831) adds coder_ready and coder_install."
+    },
+    {
+      "name": "providers.carry/9",
+      "by": "host",
+      "description": "The host accepts providers/carry's coder_options, coder_create and coder_lookup (#9830) for a guided Coder provider. providers.carry/10 (#9831) adds coder_ready and coder_install."
     },
     {
       "name": "providers.carry/3",
