@@ -78,7 +78,8 @@ func (d *Daemon) gitTrailers(ctx context.Context, r wire.GitTrailersRequest) (wi
 		return wire.GitTrailers{}, Invalid("git/trailers: pr %d is not a pull request's number", *r.Pr)
 	}
 	folder := folderPath(a)
-	on := policylayers.TrailersOn(d.effective(folder))
+	eff := d.effective(folder)
+	on := policylayers.TrailersOn(&eff)
 	values := d.trailerValues(ctx, a, folder, r.Pr, on)
 	lines := []string{}
 	for _, key := range trailerBlockOrder {
