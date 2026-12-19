@@ -273,7 +273,7 @@ func TestPersonas(t *testing.T) {
 	}
 	r := byID["reviewer"]
 	if *r.Description != "Reads code" || *r.Settings.Model != "opus" || r.Settings.Options["fast"] != "true" ||
-		strings.Join(r.Settings.Labels, ",") != "review" || r.Origin != "folder" ||
+		r.Origin != "folder" ||
 		strings.Join(r.Keywords, ",") != "review,#<n>" || byID["plain"].Keywords != nil {
 		t.Fatalf("%+v", r)
 	}

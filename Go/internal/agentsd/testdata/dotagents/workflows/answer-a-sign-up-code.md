@@ -26,7 +26,6 @@ on:
       from: "*@amazon.com"
       authenticated: "true"
 agent: new
-labels: [email]
 permission-mode: approve-for-me
 enabled: false
 when-done: archive

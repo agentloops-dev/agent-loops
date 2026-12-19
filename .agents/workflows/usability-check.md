@@ -3,7 +3,6 @@ enabled: false
 name: Usability check
 on: manual
 agent: new
-labels: [review, usability]
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
 when-done: archive
 ---

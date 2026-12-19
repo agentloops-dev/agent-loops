@@ -713,13 +713,13 @@ test("a workflow change redraws that folder's list and no other (#291)", async (
 
 test("a workflow whose runs-on: names other computers leaves this host's list (#317, #1761)", async () => {
   const THIS = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", OTHER = "1234567890abcdef1234567890abcdef";
-  const updated = { workflow: { folder: "file:///w/p", workflowID: "open", runsOn: [OTHER], settings: { options: {}, labels: [] } } };
+  const updated = { workflow: { folder: "file:///w/p", workflowID: "open", runsOn: [OTHER], settings: { options: {} } } };
   const link = fakeLink((method) => (method === "workflows/list" ? [] : method === "workflows/settings" ? updated : undefined));
   const store = new Store(link);
   store.hosts.value = [{ id: "mac", name: "Office", platform: "macOS", version: "1", state: "online", reach: "local", machineID: THIS }];
   store.holdWorkflows("mac", "file:///w/p");
   await wait(20);
-  const row = { workflow: { folder: "file:///w/p", workflowID: "open", settings: { options: {}, labels: [] } } };
+  const row = { workflow: { folder: "file:///w/p", workflowID: "open", settings: { options: {} } } };
   store.apply("workflow/changed", { workflow: { folder: "file:///w/p", workflowID: "here", runsOn: [THIS] } }, "mac");
   store.apply("workflow/changed", { workflow: { folder: "file:///w/p", workflowID: "there", runsOn: [OTHER] } }, "mac");
   store.apply("workflow/changed", row, "mac");

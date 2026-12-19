@@ -22,7 +22,7 @@ func TestLabelledWorkflowFile(t *testing.T) {
 	if good.Problem != nil || good.Mode != wire.WorkflowModeNew || good.To == nil || good.Deliver == nil || *good.Deliver != wire.WorkflowDeliverSteer {
 		t.Fatalf("%+v", good)
 	}
-	if len(good.To.Labels) != 0 || *good.To.Runtime != "claude" || *good.To.Account != "default" || len(good.UnknownFields) != 0 {
+	if *good.To.Runtime != "claude" || *good.To.Account != "default" || len(good.UnknownFields) != 0 {
 		t.Fatalf("%+v", *good.To)
 	}
 	if plain := parseWorkflow("---\nagent: labelled\nto:\n  runtime: claude\n---\nHi.\n", "p", "/tmp/f"); plain.Problem != nil || plain.Deliver != nil {
@@ -56,7 +56,7 @@ func TestBroadcastMatches(t *testing.T) {
 	session := func(state wire.AgentState, account *string) *wire.Agent {
 		return &wire.Agent{RuntimeID: "claude", Cwd: store.FolderURL("/tmp/f"), State: state, AccountID: account}
 	}
-	to := wire.WorkflowTo{Labels: []string{}, Runtime: &claude}
+	to := wire.WorkflowTo{Runtime: &claude}
 	for _, c := range []struct {
 		name string
 		to   wire.WorkflowTo
@@ -69,7 +69,6 @@ func TestBroadcastMatches(t *testing.T) {
 		{"default sign-in", wire.WorkflowTo{Account: &def}, session(wire.AgentStateRunning, nil), true},
 		{"not default", wire.WorkflowTo{Account: &def}, session(wire.AgentStateRunning, &profile), false},
 		{"its profile", wire.WorkflowTo{Account: &profile}, session(wire.AgentStateRunning, &profile), true},
-		{"labels kept from before", wire.WorkflowTo{Labels: []string{"#6951"}, Runtime: &claude}, session(wire.AgentStateRunning, nil), false},
 	} {
 		if got := broadcastMatches(c.to, "/tmp/f", c.a); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
@@ -77,6 +76,16 @@ func TestBroadcastMatches(t *testing.T) {
 	}
 	if broadcastMatches(to, "/tmp/other", session(wire.AgentStateFinished, nil)) {
 		t.Error("another folder's session")
+	}
+	for _, stored := range []string{`{"labels":["#6951"],"runtime":"claude"}`, `{"notLabels":["lead"],"runtime":"claude"}`} {
+		var kept broadcastRecipients
+		mustUnmarshal(t, []byte(stored), &kept)
+		if kept.matches("/tmp/f", session(wire.AgentStateRunning, nil)) {
+			t.Errorf("%s, stored before #9859, reached a session", stored)
+		}
+	}
+	if kept := (broadcastRecipients{WorkflowTo: to}); !kept.matches("/tmp/f", session(wire.AgentStateRunning, nil)) {
+		t.Error("a stored to: with no labels reached none")
 	}
 }
 
@@ -220,7 +229,7 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 	lane := seeded(t, d, dir, nil)
 
 	// The broadcast is kept with the delivery held, so the turn and the delivery race.
-	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Labels: []string{}, Runtime: ptr("claude")}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
+	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Runtime: ptr("claude")}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
 	b, _, why := d.startBroadcast(&fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
 	if why != "" {
 		t.Fatal(why)

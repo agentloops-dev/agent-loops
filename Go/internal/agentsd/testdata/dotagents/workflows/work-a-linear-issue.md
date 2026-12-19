@@ -5,7 +5,6 @@ on:
       server: linear
       label: agent
 agent: new
-labels: [linear]
 permission-mode: approve-for-me
 enabled: false
 when-done: park

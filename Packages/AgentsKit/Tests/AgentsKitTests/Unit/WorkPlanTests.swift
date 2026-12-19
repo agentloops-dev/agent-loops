@@ -242,7 +242,7 @@ struct WorkPlanTests {
     }
 
     @Test func startLeadFillsTheLeadSkillsForm() {
-        let start = DaemonAPI.ForgeStart(prompt: "#3100: Work pages\n\nWork on this GitHub issue.", labels: ["#3100"],
+        let start = DaemonAPI.ForgeStart(prompt: "#3100: Work pages\n\nWork on this GitHub issue.",
                                          worktree: "3100 Work pages")
         let lead = WorkPlan.leadStart(start, url: "https://github.com/alexec/Agents/issues/3100")
         #expect(lead.prompt == """
@@ -250,7 +250,6 @@ struct WorkPlanTests {
 
             Lead this epic: https://github.com/alexec/Agents/issues/3100
             """)
-        #expect(lead.labels == ["#3100", "lead"])
         #expect(lead.worktree == nil)
     }
 

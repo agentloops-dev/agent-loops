@@ -7,7 +7,7 @@ description: The persona file format, where personas live, and what picking one 
 # Personas
 
 A persona is a kind of session you pick when you start an agent. It sets the new session's
-runtime, model, effort, permission mode and labels in one go, and gives the agent a prompt
+runtime, model, effort and permission mode in one go, and gives the agent a prompt
 of its own.
 
 ## Where they live
@@ -33,7 +33,6 @@ runtime: codex
 model: gpt-5.5
 effort: high
 permission-mode: read-only
-labels: [review]
 keywords: ["review", "check this"]
 ---
 
@@ -46,7 +45,7 @@ changing anything.
 | `name` | The name on the choice. The id when left out. |
 | `description` | The line shown under the choice once it is picked. |
 | `keywords` | The words in a first prompt that make **Auto** pick this persona (#4559). `"#<n>"` stands for any issue number, such as `#123`. When left out, the words of five letters or more in `name` and `description` are used. |
-| `runtime`, `model`, `effort`, `permission-mode`, `options`, `labels` | The same settings, with the same values, as in a [workflow](workflows.md). |
+| `runtime`, `model`, `effort`, `permission-mode`, `options` | The same settings, with the same values, as in a [workflow](workflows.md). |
 
 Every key is optional, and so is the front matter: a file with none is all prompt.
 
@@ -69,8 +68,7 @@ Picking a persona:
 
 - sets every setting it names, as far as the runtime offers it; a model the runtime does not
   offer leaves the model as it was;
-- leaves every setting it does not name as the form had it;
-- adds its labels beside any already there.
+- leaves every setting it does not name as the form had it.
 
 You can still change anything before you start.
 

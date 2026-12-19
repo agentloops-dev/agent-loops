@@ -2,7 +2,7 @@
 // Remote's), in their order: its name and what it is; Run Now or Approve, the Enabled switch and
 // Archive or Unarchive; the status card, why it is or isn't running; a file that cannot be read,
 // as it is (#540); what it does (who gets the prompt and, for a standing one, its agent; the
-// prompt; its settings; its labels); what makes it run, a line a trigger, its cooldown, and which
+// prompt; its settings); what makes it run, a line a trigger, its cooldown, and which
 // computers run it; what its file says that this version does not know; and the sessions it
 // started. Every attribute is shown; the settings, cooldown and hosts are edited here as in
 // the window (#162, #317), what the workflow is (name, triggers, prompt, agent mode) is not.

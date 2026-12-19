@@ -1279,11 +1279,6 @@ func workflowSettingsText(r *wire.WorkflowSettingsRequest, old *wire.Workflow, t
 			return "", err
 		}
 	}
-	if r.Labels != nil {
-		if text, err = setFrontMatterList("labels", r.Labels, text); err != nil {
-			return "", err
-		}
-	}
 	if r.RunsOn != nil {
 		if text, err = workflowSettingsRunsOnText(r.RunsOn, text); err != nil {
 			return "", err

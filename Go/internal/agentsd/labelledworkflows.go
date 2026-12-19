@@ -131,7 +131,7 @@ func workflowApplyBroadcastEnd(w *wire.Workflow, m map[string]yamlnode.Node) str
 // with session labels (#9848): a file that still has them is refused, so that it sends to no
 // session it did not mean to.
 func parseWorkflowTo(n yamlnode.Node) (wire.WorkflowTo, string) {
-	to := wire.WorkflowTo{Labels: []string{}}
+	var to wire.WorkflowTo
 	if !n.IsMapping() {
 		return to, "`to:` must have `runtime:`, `account:` or `event-credential:` in a mapping"
 	}

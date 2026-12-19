@@ -369,7 +369,7 @@ export function workflowStatus(s: WorkflowSummary): { mark: string; words: strin
 
 /** Whose events a kind is: EventCatalogue's scope, and the details it carries (042). */
 /** What every agent event carries about its agent (073). */
-const context = ["labels", "runtime", "started_by"];
+const context = ["runtime", "started_by"];
 
 const catalogue: Record<string, { scope: "mac" | "folder" | "either"; details: string[] }> = {
   "agent.started": { scope: "folder", details: ["agent", ...context] },

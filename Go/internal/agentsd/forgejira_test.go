@@ -180,7 +180,7 @@ func TestForgeReadsAJiraIssue(t *testing.T) {
 	if len(i.Transitions) != 2 || i.Transitions[0].ID != "21" || i.Transitions[0].Name != "Start Progress" || deref(i.Transitions[1].Category) != "done" {
 		t.Fatalf("transitions: %+v", i.Transitions)
 	}
-	if i.Start == nil || !slices.Equal(i.Start.Labels, []string{"PROJ-7"}) || !strings.Contains(i.Start.Prompt, "Work on this Jira issue: https://acme.atlassian.net/browse/PROJ-7") {
+	if i.Start == nil || len(i.Start.WorksOn) != 1 || !strings.Contains(i.Start.Prompt, "Work on this Jira issue: https://acme.atlassian.net/browse/PROJ-7") {
 		t.Fatalf("start: %+v", i.Start)
 	}
 	if e := c.callError(t, 2, "forge/issue", wire.ForgeItemRequest{Node: wire.LineageNode{Kind: "issue", Ref: "jira:issue:proj#PROJ-404"}}); e == nil || !strings.Contains(e.Message, "forge/issue") {

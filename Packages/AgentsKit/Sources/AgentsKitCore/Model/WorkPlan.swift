@@ -347,12 +347,11 @@ public enum WorkPlan {
     }
 
     /// Start lead's form (the `lead` skill's "Starting a lead"): the issue's own first line,
-    /// "Lead this epic" and the epic's address, its labels and `lead`, and no worktree.
+    /// "Lead this epic" and the epic's address, its work refs, and no worktree.
     public static func leadStart(_ start: DaemonAPI.ForgeStart, url: String?) -> DaemonAPI.ForgeStart {
         let first = start.prompt.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? start.prompt
         let lead = "Lead this epic"
         let prompt = "\(first)\n\n\(lead)" + (url.map { ": \($0)" } ?? ".")
-        return DaemonAPI.ForgeStart(prompt: prompt, labels: start.labels + (start.labels.contains("lead") ? [] : ["lead"]),
-                                    worksOn: start.worksOn)
+        return DaemonAPI.ForgeStart(prompt: prompt, worksOn: start.worksOn)
     }
 }

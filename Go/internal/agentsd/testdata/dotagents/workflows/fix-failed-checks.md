@@ -5,7 +5,6 @@ on:
       server: [github, gitlab]
 agent: new
 cooldown: 5m
-labels: [dev-loop]
 permission-mode: approve-for-me
 enabled: false
 when-done: archive

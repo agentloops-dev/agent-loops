@@ -594,7 +594,7 @@ func (d *Daemon) forgejoFolder(ctx context.Context, repo, named, folder string) 
 // forgejoStart is the new-agent form's prompt for a Forgejo issue.
 func forgejoStart(i *wire.ForgeItem, n int) *wire.ForgeStart {
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("#%d: %s\n\nWork on this Forgejo issue: %s", n, i.Title, deref(i.URL)),
-		Labels: []string{"#" + strconv.Itoa(n)}, Worktree: optional(strconv.Itoa(n) + " " + i.Title)}
+		Worktree: optional(strconv.Itoa(n) + " " + i.Title)}
 }
 
 // SetPriority and SetHold are the labels: Forgejo has no field for either (#6091).

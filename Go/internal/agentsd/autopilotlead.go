@@ -20,5 +20,5 @@ func leadStartOf(i *wire.ForgeItem) wire.ForgeStart {
 	} else {
 		lead += "."
 	}
-	return wire.ForgeStart{Prompt: first + "\n\n" + lead, Labels: []string{}, WorksOn: forgeWorkRefs(i)}
+	return wire.ForgeStart{Prompt: first + "\n\n" + lead, WorksOn: forgeWorkRefs(i)}
 }

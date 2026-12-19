@@ -4,7 +4,6 @@ on:
   - machine.disk_low
 agent: new
 cooldown: 1h
-labels: [disk, clean-up]
 when-done: archive
 permission-mode: approve-for-me
 ---

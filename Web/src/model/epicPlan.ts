@@ -266,14 +266,13 @@ const leadState: Record<AgentState, string> = {
 export const leadWords = (state: AgentState) => leadState[state];
 
 /** Start lead's form (the lead skill's "Starting a lead"): the issue's own first line, "Lead this
- * epic" and the epic's address, its labels and lead, and no worktree. */
+ * epic" and the epic's address, its work refs, and no worktree. */
 export function leadStart(start: ForgeStart, url: string | undefined): ForgeStart {
   const first = start.prompt.split("\n", 1)[0] ?? start.prompt;
   const lead = "Lead this epic";
   return {
     ...(start.worksOn ? { worksOn: start.worksOn } : {}),
     prompt: `${first}\n\n${lead}${url ? `: ${url}` : "."}`,
-    labels: [...start.labels, ...start.labels.includes("lead") ? [] : ["lead"]],
   };
 }
 

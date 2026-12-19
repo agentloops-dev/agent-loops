@@ -1,6 +1,6 @@
 // The workflow page walk (#142): every attribute read-only, in the window's order, with Run now
 // or Approve, Enabled and Archive kept. On a run-app root seeded as specs/142-workflow-page says:
-// Nightly review (standing, labels, cooldown, notify:), Close landed issues (enabled: false) and
+// Nightly review (standing, cooldown, notify:), Close landed issues (enabled: false) and
 // Write release notes (new, waiting for its OK). Approve is pressed on the last.
 //
 //   node Web/test/walk/workflowpage.mjs <WEB_URL> <browser code> <out dir>
@@ -22,7 +22,7 @@ try {
   const visible = (selector) => page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})]
     .filter((el) => el.offsetParent !== null).map((el) => el.innerText.replace(/\\s+/g, " ").trim())`);
   const parts = ".workflow-page h1, .workflow-page .controls, .workflow-page .status-card li, .workflow-page .agent-mode, "
-    + ".workflow-page .settings div, .workflow-page .labels, .workflow-page .unknown-keys code";
+    + ".workflow-page .settings div, .workflow-page .unknown-keys code";
   for (const [name, file] of [["Nightly review", "on"], ["Close landed issues", "off-by-file"], ["Write release notes", "awaiting-approval"]]) {
     await page.eval(`[...document.querySelectorAll(".row.workflow")].find((r) => r.querySelector(".title")?.textContent.includes(${JSON.stringify(name)}))?.querySelector(".pick").click()`);
     await page.waitFor(`document.querySelector(".workflow-page h1")?.textContent === ${JSON.stringify(name)}`, 10_000);

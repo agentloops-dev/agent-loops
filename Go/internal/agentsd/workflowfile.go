@@ -338,7 +338,7 @@ func runsOnLabels(n yamlnode.Node) ([]string, error) {
 func parseWorkflow(text, id, folder string) wire.Workflow {
 	w := wire.Workflow{WorkflowID: id, Folder: store.FolderURL(folder), Name: defaultWorkflowName(id), Triggers: []wire.WorkflowTrigger{},
 		Mode: wire.WorkflowModeNew, UnknownFields: map[string]wire.JSONValue{},
-		Settings: wire.WorkflowSettings{Options: map[string]string{}, Labels: []string{}}}
+		Settings: wire.WorkflowSettings{Options: map[string]string{}}}
 	front, body, why := workflowFrontMatter(text)
 	if why != "" {
 		return workflowBroken(&w, front, why)
@@ -616,7 +616,7 @@ func workflowPriorityOf(t string) (p *wire.SessionPriority, valid bool) {
 // workflowCollectUnknownFields keeps each key of m that a workflow file does not know.
 func workflowCollectUnknownFields(w *wire.Workflow, m map[string]yamlnode.Node) {
 	known := map[string]bool{"on": true, "agent": true, "name": true, "permission-mode": true, "runtime": true, "model": true,
-		"labels": true, "effort": true, "options": true, "enabled": true, "archived": true, "cooldown": true, "hours": true, "runs-on": true, "when-done": true,
+		"effort": true, "options": true, "enabled": true, "archived": true, "cooldown": true, "hours": true, "runs-on": true, "when-done": true,
 		"continue-when-back": true, "permission-requests": true, "sandbox": true, "to": true, "deliver": true,
 		"until": true, "for": true, "match": true, "end-message": true, "hold-starts": true, "hold-starts-except-high": true, "priority": true}
 	for k, v := range m {

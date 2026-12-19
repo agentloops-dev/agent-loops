@@ -353,14 +353,12 @@ public extension DaemonAPI {
     /// The new-agent form for an issue (#3130, Start Agent), as a view's `agents/start-agent` fills it.
     struct ForgeStart: Codable, Sendable, Hashable {
         public var prompt: String
-        public var labels: [String]
         public var worktree: String?
 
         public var worksOn: [SessionRefInput]?
 
-        public init(prompt: String, labels: [String] = [], worktree: String? = nil, worksOn: [SessionRefInput]? = nil) {
+        public init(prompt: String, worktree: String? = nil, worksOn: [SessionRefInput]? = nil) {
             self.prompt = prompt
-            self.labels = labels
             self.worktree = worktree
             self.worksOn = worksOn
         }

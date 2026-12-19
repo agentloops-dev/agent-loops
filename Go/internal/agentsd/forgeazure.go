@@ -529,7 +529,7 @@ func boardsStart(i *wire.ForgeItem) *wire.ForgeStart {
 	key := "AB#" + strconv.Itoa(id)
 	return &wire.ForgeStart{Prompt: fmt.Sprintf("%s: %s\n\nWork on this Azure Boards work item: %s\n\n"+
 		"Name %s in the pull request's title, so Azure Boards links it.", key, i.Title, deref(i.URL), key),
-		Labels: []string{key}, Worktree: optional(strconv.Itoa(id) + " " + i.Title)}
+		Worktree: optional(strconv.Itoa(id) + " " + i.Title)}
 }
 
 // SetPriority is the work item's Priority field where its type has one, else the tags (#6091);

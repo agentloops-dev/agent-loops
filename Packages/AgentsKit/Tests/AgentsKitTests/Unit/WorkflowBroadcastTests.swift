@@ -43,9 +43,9 @@ struct WorkflowBroadcastWordsTests {
         var workflow = Workflow(workflowID: "standup", folder: URL(filePath: "/tmp/work/app"),
                                 settings: WorkflowSettings(permissionMode: "plan"))
         #expect(workflow.summary.contains("in a new agent"))
-        workflow.to = WorkflowTo(labels: ["ops", "oncall"], notLabels: ["bot"])
-        #expect(workflow.summary == "\(Workflow.byHandSummary), to sessions labelled ops and oncall, not labelled bot")
-        workflow.to = WorkflowTo(labels: [])
+        workflow.to = WorkflowTo(runtime: "claude", account: "work")
+        #expect(workflow.summary == "\(Workflow.byHandSummary), to the sessions it matches, on claude, account work")
+        workflow.to = WorkflowTo(eventCredential: true)
         #expect(workflow.summary == "\(Workflow.byHandSummary), to the sessions it matches")
     }
 

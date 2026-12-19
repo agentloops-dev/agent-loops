@@ -26,7 +26,6 @@ on:
       days: [mon, tue, wed, thu, fri]
 agent: new
 permission-mode: plan
-labels: [build, morning]
 ---
 
 Check the build and say whether it is green.
@@ -46,8 +45,8 @@ Check the build and say whether it is green.
 | `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Dragon Rider is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does, and is not sent to a bot's machines (`runs-on:` with a bot's name). |
 | `agent:` `triggering` | | Each run goes to the agent that set it off. For an event, it is the agent the event is about. A schedule, or an event with no agent, has no such agent, so it does not run. |
 | `agent:` `labelled` | `to:`, and optionally `deliver:` | Each run starts no agent: it sends the file's words to the sessions of the folder that match `to:`. See [Send to labelled sessions](#send-to-labelled-sessions). |
-| `to:` | `labels:` or `event-credential:`, with optional filters | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session matches when it has every label in `labels:`, none of `not-labels:`, ran on `runtime:` (the runtime Auto picked, on Auto), and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. |
-| `to: event-credential:` | `true` or `false` | With `true`, send to sessions that use the runtime and account in the trigger event. The event must supply both values. You can omit `labels:` or use it to limit delivery further. |
+| `to:` | `runtime:`, `account:` or `event-credential:` | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session in the folder matches when it ran on `runtime:` (the runtime Auto picked, on Auto) and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. Its `labels:` and `not-labels:` went with session labels (#9848, #9859): a file that has them stops the workflow, and its page says why. |
+| `to: event-credential:` | `true` or `false` | With `true`, send to sessions that use the runtime and account in the trigger event. The event must supply both values. |
 | `deliver:` | `next-turn`, `steer` or `wake` | For `agent: labelled` only. Without it, `next-turn`. See [Send to labelled sessions](#send-to-labelled-sessions). |
 | `until:` | Events, as `on:` takes them | For `agent: labelled` only (#6955): the events that end its broadcast. A server's event is heard only while a broadcast is active. See [When a broadcast ends](#when-a-broadcast-ends). |
 | `for:` | A length of time, such as `4h` or `2d` | For `agent: labelled` only: the most a broadcast lasts. Without it, 24 hours; 7 days at most. |
@@ -61,7 +60,6 @@ Check the build and say whether it is green.
 | `runtime:` | `auto`, `claude`, `codex`, `antigravity`, `grok`, `copilot`, `cursor`, `opencode` | The runtime the agent runs on. `auto` picks the first runtime in your Auto order that can take the run, each time it runs; with `auto`, `model:` and `permission-mode:` must be the shared words, and a runtime's own value (such as `model: opus`) stops the workflow, with a line that says to use one of the shared words. Without it, Auto (#2873): never the runtime another agent used last, and never the default runtime that a session a person starts gets. So a file with no `runtime:` takes the shared words too, and a runtime's own value stops the workflow when its file is read: its page says why. The workflow page says which runtime a run will use and why, for example "Runs on Auto (the default)", and under each run on Auto, the runtime Auto picked and why it did not take the ones before it, for example "Auto picked Codex. Claude: not signed in". A name this version does not know stops the workflow running, and its page marks it. A runtime it knows but that can't take an agent when the workflow runs (not installed, not signed in, or out of the pool) stops that run the same way: nothing starts, and the page says why and names the runtimes that can. See [Runtimes](runtimes.md). |
 | `model:` | `fast`, `balanced` or `smart`; or, on a named runtime, one of its own models | The model the agent uses. Without it, the runtime's own default. |
 | `effort:` | One of the runtime's levels, such as `low` or `high` | How hard the agent thinks, on a named runtime. Without it, the runtime's own default, or the model's: low for `fast`, high for `smart`. On Auto, effort follows `model:`, so `effort:` does nothing there, and the workflow page says so. |
-| `labels:` | A list of up to five names, each 1–24 characters | Each newly started workflow session gets these agent-owned labels. A standing or triggering run reusing an existing session keeps that session’s labels. |
 | `options:` | Any other option the runtime offers, by its id, such as `fast: true`, or Claude's `chrome: true` (Use Chrome, #1837) | Sets that option for the agent. |
 | `enabled:` | `true` or `false` | Its **Enabled** switch. `false` is turned off: none of its triggers run it, and **Run now** still does. Without it, or with `true`, it is on. The switch, **Turn Off** and **Turn On** write this line and nothing else: off adds `enabled: false`, on takes the line out. So the switch goes wherever the file goes, to another clone or another Mac or server, and shows in a commit. An agent cannot turn on a workflow whose file says `false` unless an agent turned it off, on this Mac or server, and the file has not changed since; only you can. Anything else stops the workflow running, and its page says what is wrong. |
 | `archived:` | `true` or `false` | Whether it is archived. **Archive** adds `archived: true` and **Unarchive** takes the line out, so it is archived wherever the file goes. See [Off and archived](#off-and-archived). Anything else stops the workflow running, and its page says what is wrong. |
@@ -192,7 +190,7 @@ Every run is told why it started, in a note at the end of its prompt (#1562):
 A queued or held run is told the cause of the trigger that queued it. The workflow file
 itself is not changed: there are no placeholders such as `{{event.pr}}` in its body.
 
-Every agent event carries the agent's `labels`, `runtime` and `started_by`, so
+Every agent event carries the agent's `runtime` and `started_by`, so
 `agent.failed` with `runtime: [codex, grok]` runs on a Codex or Grok agent's failure.
 The values each detail takes are on [Events](events.md).
 
@@ -294,8 +292,6 @@ on:
   - cost.allowance_out
 agent: labelled
 to:
-  labels: [lane]
-  not-labels: [lead]
   account: default
 deliver: next-turn
 ---
@@ -350,7 +346,7 @@ match: [volume]
 for: 4h
 agent: labelled
 to:
-  labels: [lead]
+  runtime: claude
 end-message: Disk space is normal again. Carry on.
 ---
 

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -304,7 +303,7 @@ func regularFileBytes(path string) ([]byte, bool) {
 
 func newPersona(id, origin string, problem *string) wire.Persona {
 	return wire.Persona{ID: id, Name: id, Origin: wire.PersonaOrigin(origin), Problem: problem,
-		Settings: wire.WorkflowSettings{Options: map[string]string{}, Labels: []string{}}}
+		Settings: wire.WorkflowSettings{Options: map[string]string{}}}
 }
 
 // parsePersona is PersonaFile.parse: front matter with name, description and the
@@ -377,7 +376,7 @@ func keywords(words []string) []string {
 
 // workflowSettings is WorkflowFile.settings(from:).
 func workflowSettings(m map[string]yamlnode.Node) (wire.WorkflowSettings, error) {
-	s := wire.WorkflowSettings{Options: map[string]string{}, Labels: []string{}}
+	s := wire.WorkflowSettings{Options: map[string]string{}}
 	setting := func(key string) (*string, error) {
 		n, ok := m[key]
 		if !ok {
@@ -413,9 +412,6 @@ func workflowSettings(m map[string]yamlnode.Node) (wire.WorkflowSettings, error)
 	if err := workflowSettingsOptions(m, s.Options); err != nil {
 		return s, err
 	}
-	if err := workflowSettingsLabels(m, &s); err != nil {
-		return s, err
-	}
 	return s, nil
 }
 
@@ -438,26 +434,6 @@ func workflowSettingsOptions(m map[string]yamlnode.Node, options map[string]stri
 		}
 		if text != "" {
 			options[id] = text
-		}
-	}
-	return nil
-}
-
-// workflowSettingsLabels adds the names under `labels:` to s.Labels.
-func workflowSettingsLabels(m map[string]yamlnode.Node, s *wire.WorkflowSettings) error {
-	n, ok := m["labels"]
-	if !ok {
-		return nil
-	}
-	values, ok := n.Values()
-	if !ok {
-		return &yamlnode.Failure{Message: "`labels:` must be a list of names"}
-	}
-	// Session labels were removed (#9848): a workflow's labels are kept for its page, and no
-	// session it starts has them.
-	for _, v := range values {
-		if v = strings.TrimSpace(v); v != "" && !slices.ContainsFunc(s.Labels, func(l string) bool { return strings.EqualFold(l, v) }) {
-			s.Labels = append(s.Labels, v)
 		}
 	}
 	return nil

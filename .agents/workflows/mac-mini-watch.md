@@ -8,7 +8,6 @@ on:
 agent: new
 cooldown: 3h
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
-labels: [autonomy, listing-watch]
 when-done: archive
 permission-mode: approve-for-me
 ---
