@@ -1320,7 +1320,6 @@ Go/internal/controlplane/web/web_test.go: response body must be closed (bodyclos
 Go/internal/controlplane/web/web_test.go: response body must be closed (bodyclose)
 Go/internal/controlplane/web/web_test.go: response body must be closed (bodyclose)
 Go/internal/controlplane/web/web_test.go: response body must be closed (bodyclose)
-Go/internal/controlplane/webpush/webpush.go: hugeParam: p is heavy (112 bytes); consider passing it by pointer (gocritic)
 Go/internal/controlplane/wire_golden_test.go: G301: Expect directory permissions to be 0750 or less (gosec)
 Go/internal/controlplane/wire_golden_test.go: G306: Expect WriteFile permissions to be 0600 or less (gosec)
 Go/internal/controlplane/workspaces.go: ST1005: error strings should not end with punctuation or newlines (staticcheck)

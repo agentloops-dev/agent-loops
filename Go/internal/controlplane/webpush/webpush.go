@@ -168,7 +168,7 @@ func parseKey(data []byte) (*ecdsa.PrivateKey, error) {
 func (c *Client) PublicKey() string { return base64.RawURLEncoding.EncodeToString(c.public) }
 
 // Send seals one push and posts it to the browser's push service.
-func (c *Client) Send(ctx context.Context, p Push) error {
+func (c *Client) Send(ctx context.Context, p Push) error { //nolint:gocritic // hugeParam: the controlplane interface it fills fixes its signature
 	body, err := Seal(p.Subscription, p.Payload)
 	if err != nil {
 		return err
