@@ -158,7 +158,7 @@ func TestProjectAdmissionTrace(t *testing.T) {
 	if err := ledger.Release(ctx, hostA, one.Session, one.Token, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.Reserve(ctx, hostA, Reserve{Session: one.Session, Token: wake, Working: true, At: time.Now().UTC()}); err != nil {
+	if _, err := ledger.Reserve(ctx, hostA, &Reserve{Session: one.Session, Token: wake, Working: true, At: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	tr.record("wake", 1, "admitted")

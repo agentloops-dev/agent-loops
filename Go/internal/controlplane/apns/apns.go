@@ -72,7 +72,7 @@ type Client struct {
 
 // New reads the key. A key that is not there, or not a P-256 private key, is an error
 // that names the file and never its contents.
-func New(cfg Config) (*Client, error) {
+func New(cfg Config) (*Client, error) { //nolint:gocritic // hugeParam: called once at start; the caller in cmd/agents-control passes a value
 	if !keyID.MatchString(cfg.KeyID) {
 		return nil, errors.New("the APNs Key ID is 10 letters and digits, as the developer account shows it")
 	}
@@ -182,7 +182,7 @@ func ActivityTopic(topic string) string { return topic + ".push-type.liveactivit
 
 // Payload is the JSON body: an aps that says only that an agent needs the person (or
 // nothing, for a background push), and the sealed item under "agents".
-func (p Push) Payload() []byte {
+func (p *Push) Payload() []byte {
 	if a := p.Activity; a != nil {
 		aps := map[string]any{"timestamp": a.Timestamp.Unix(), "event": "update", "content-state": a.State}
 		if a.End {
@@ -211,7 +211,7 @@ func ValidToken(token string) bool { return hexToken.MatchString(token) }
 
 // Send posts one push. A refusal is an error with Apple's reason; ErrGone when the token
 // should be forgotten.
-func (c *Client) Send(ctx context.Context, p Push) error {
+func (c *Client) Send(ctx context.Context, p Push) error { //nolint:gocritic // hugeParam: controlplane.Pusher, the interface it fills, fixes its signature
 	host, ok := c.hosts[p.Environment]
 	if !ok {
 		return fmt.Errorf("no APNs for %q", p.Environment)

@@ -2,6 +2,7 @@ package blobstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -50,7 +51,7 @@ func (b *Bucket) Protect(ctx context.Context, d Digest, until *time.Time, compli
 	}
 	api, ok := b.api.(objectLockAPI)
 	if !ok {
-		return fmt.Errorf("blobstore: the bucket client does not support Object Lock")
+		return errors.New("blobstore: the bucket client does not support Object Lock")
 	}
 	mode := types.ObjectLockRetentionModeGovernance
 	if compliance || head.ObjectLockMode == types.ObjectLockModeCompliance {

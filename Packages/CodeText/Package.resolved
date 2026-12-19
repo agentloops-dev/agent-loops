@@ -1,13 +1,12 @@
 {
-  "originHash" : "aa64fdd4705298e67b67c51b4b42581c4569ad643ad8fdb957ad165cafa9cf8c",
+  "originHash" : "a50d83af846a76f54e94ab8cc320420931ebc6796c5650efe2b4d242b61c0a15",
   "pins" : [
     {
       "identity" : "swift-tree-sitter",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/swift-tree-sitter",
       "state" : {
-        "revision" : "08ef81eb8620617b55b08868126707ad72bf754f",
-        "version" : "0.25.0"
+        "revision" : "08ef81eb8620617b55b08868126707ad72bf754f"
       }
     },
     {

@@ -11,7 +11,7 @@ import { putEntry } from "./keyValue";
 import type { ControlMachine, FolderSummary } from "../protocol/generated";
 import type { Agent, Approval, LineageNode, LineageSessionIssue, ReviewPull, WorkflowSummary } from "../protocol/generated";
 import { asksToArchive, byArchived, byStart, folderKey, groupOf, showsUnread } from "./groups";
-import { queryMatches, type LabelQuery } from "./labels";
+import { queryMatches, type SessionQuery } from "./sessionSearch";
 import { isSessionApproval, kindWords } from "./approvals";
 
 export type SmartRow = "pinned" | "needsYou" | "forReview" | "working" | "unread";
@@ -90,7 +90,7 @@ export function sessionMark(agent: Agent): SessionMark | null {
 }
 
 /** One folder's pinned sessions, held and not archived, in the order they were put in, as a search leaves them. */
-export function pinnedSessions(live: readonly Agent[], pins: readonly string[], query?: LabelQuery): Agent[] {
+export function pinnedSessions(live: readonly Agent[], pins: readonly string[], query?: SessionQuery): Agent[] {
   if (groupsByIssue(query)) return [];
   const pinned = pins.flatMap((id) => live.filter((a) => a.id === id && a.state !== "archived"));
   return query ? pinned.filter((a) => queryMatches(query, a)) : pinned;
@@ -105,7 +105,7 @@ export function pinnedWorkflows(held: readonly WorkflowSummary[], pins: readonly
  * A folder's live sessions as one list (#495), those a smart group lists too (#5917): newest started
  * first, not by last activity, so a working session does not climb past the pointer with every line (#357).
  */
-export function folderSessions(live: readonly Agent[], query?: LabelQuery): Agent[] {
+export function folderSessions(live: readonly Agent[], query?: SessionQuery): Agent[] {
   return live.filter((a) => a.state !== "archived" && (!query || queryMatches(query, a))).sort(byStart);
 }
 
@@ -126,7 +126,7 @@ export function keepsInUnread(agent: Agent, pins: readonly string[], on: Readonl
  * as they are listed in Pinned (#587): newest started first. With a group off (#846), each goes
  * where `home` puts it, the pinned too while Pinned is off; a group off gathers nothing.
  */
-export function smartAgents(row: Exclude<SmartRow, "pinned">, live: readonly Agent[], query?: LabelQuery,
+export function smartAgents(row: Exclude<SmartRow, "pinned">, live: readonly Agent[], query?: SessionQuery,
   pins: readonly string[] = [], on: ReadonlySet<SmartRow> = allSmartRows): Agent[] {
   if (groupsByIssue(query)) return [];
   const pinned = new Set(pins);
@@ -147,7 +147,7 @@ export interface IssueGroup {
 }
 
 /** Whether the search names an epic, so its folders group what it found by issue. */
-export function groupsByIssue(query?: LabelQuery): boolean {
+export function groupsByIssue(query?: SessionQuery): boolean {
   return !!query && query.issue !== null && (query.issueHeadings?.length ?? 0) > 1;
 }
 
@@ -161,7 +161,7 @@ export function issueGroupTitle(issue: LineageSessionIssue): string {
 }
 
 /** The sessions under their issues' headings, the headings with none left out. */
-export function issueGroups(found: readonly Agent[], query: LabelQuery): IssueGroup[] {
+export function issueGroups(found: readonly Agent[], query: SessionQuery): IssueGroup[] {
   const headings = query.issueHeadings ?? [];
   const epic = headings[0];
   if (!epic) return [];

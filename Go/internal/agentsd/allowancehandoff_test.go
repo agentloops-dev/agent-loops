@@ -160,7 +160,7 @@ func TestAutoAllowanceContinuesOnceWithTheSameParent(t *testing.T) {
 	defer d.Shutdown()
 	dir := repo(t)
 	parent := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.Persona = new(leadPersona)
 	})
 	setTestAllowanceContinuation(t, d, wire.AllowanceContinuationNewSession)
 	var id wire.UUID
@@ -294,7 +294,7 @@ func handOff(t *testing.T, root, title string) (*Daemon, *conn, wire.Agent, wire
 	d, c := start(t, root)
 	dir := repo(t)
 	parent := seeded(t, d, dir, func(a *wire.Agent) {
-		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.Persona = new(leadPersona)
 	})
 	setTestAllowanceContinuation(t, d, wire.AllowanceContinuationNewSession)
 	var id wire.UUID

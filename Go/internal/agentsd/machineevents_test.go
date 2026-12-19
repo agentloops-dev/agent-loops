@@ -900,3 +900,78 @@ func TestLifecycleChangesStuck(t *testing.T) {
 	got = lifecycleChanges(look(step(date(2*time.Minute))), look(ready), map[string]int64{}, at)
 	sameLifecycle(t, got, "machine.ready box-1 2026-12-06T10:00:00Z")
 }
+
+// #9026: a step that is slower than usual, that waits for the person for 30 minutes, or that
+// does not start 30 minutes after the steps before it are done raises machine.stuck once for
+// each stall, with its reason.
+func TestLifecycleChangesStalls(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	date := func(d time.Duration) *wire.Date { v := wire.DateOf(start.Add(d)); return &v }
+	done := wire.MachineSetupStep{ID: wire.MachineSetupStepIDCreate, State: wire.MachineSetupStateDone, EndedAt: date(time.Minute)}
+	setup := func(step wire.MachineSetupStep) *wire.MachineSetup {
+		return &wire.MachineSetup{StartedAt: wire.DateOf(start), Steps: []wire.MachineSetupStep{done, step}}
+	}
+	look := func(s *wire.MachineSetup, at time.Time) map[string]machineSeen {
+		return map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1", setup: s, seenAt: at}}
+	}
+	early, late := start.Add(20*time.Minute), start.Add(40*time.Minute)
+
+	// Slower than usual: raised when the control plane first says slower, once.
+	running := wire.MachineSetupStep{ID: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateRunning, StartedAt: date(time.Minute)}
+	slower := running
+	slower.Slower = new(true)
+	got := lifecycleChanges(look(setup(running), early), look(setup(slower), late), map[string]int64{}, late)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:01:00Z/running")
+	if d := got[0].details; d["reason"] != "slower" || d["state"] != "running" || d["step"] != "runtimes" {
+		t.Fatalf("slower details %v", d)
+	}
+	sameLifecycle(t, lifecycleChanges(look(setup(slower), early), look(setup(slower), late), map[string]int64{}, late))
+
+	// Waiting for the person: nothing before 30 minutes, one event after, none at the next look.
+	needs := wire.MachineSetupStep{ID: wire.MachineSetupStepIDSignIn, State: wire.MachineSetupStateNeedsYou, StartedAt: date(time.Minute),
+		Detail: new("Waiting for you: Claude, Codex, Grok")}
+	sameLifecycle(t, lifecycleChanges(look(setup(needs), start), look(setup(needs), early), map[string]int64{}, early))
+	got = lifecycleChanges(look(setup(needs), early), look(setup(needs), late), map[string]int64{}, late)
+	sameLifecycle(t, got, "machine.stuck box-1 signIn/2026-12-06T10:01:00Z/needs-you")
+	if d := got[0].details; d["reason"] != "needs-you" || d["detail"] != "Waiting for you: Claude, Codex, Grok" {
+		t.Fatalf("needs-you details %v", d)
+	}
+	sameLifecycle(t, lifecycleChanges(look(setup(needs), late), look(setup(needs), late.Add(time.Minute)), map[string]int64{}, late.Add(time.Minute)))
+
+	// A step that did not start after the steps before it ended.
+	waiting := wire.MachineSetupStep{ID: wire.MachineSetupStepIDProjects, State: wire.MachineSetupStateWaiting}
+	got = lifecycleChanges(look(setup(waiting), early), look(setup(waiting), late), map[string]int64{}, late)
+	sameLifecycle(t, got, "machine.stuck box-1 projects/2026-12-06T10:01:00Z/waiting")
+	// One that waits for a retry, or behind a step that is not done, is not stuck.
+	retry := waiting
+	retry.NextAttemptAt = date(time.Hour)
+	queued := waiting
+	queued.RetryQueued = new(true)
+	for _, s := range []*wire.MachineSetup{setup(retry), setup(queued),
+		{StartedAt: wire.DateOf(start), Steps: []wire.MachineSetupStep{running, waiting}}} {
+		sameLifecycle(t, lifecycleChanges(look(s, early), look(s, late), map[string]int64{}, late))
+	}
+
+	// A ready set-up has no stuck step.
+	ready := setup(needs)
+	ready.ReadyAt = date(time.Hour)
+	sameLifecycle(t, lifecycleChanges(look(setup(needs), late), look(ready, late), map[string]int64{}, late),
+		"machine.ready box-1 2026-12-06T10:00:00Z")
+}
+
+// #9026: list_machines says which step is stuck, so the Fix machine set-up workflow finds every
+// stuck machine, not only the one its note names.
+func TestSetupNoteStuck(t *testing.T) {
+	t.Parallel()
+	began := wire.DateOf(time.Now().Add(-time.Hour).Truncate(time.Second))
+	setup := &wire.MachineSetup{StartedAt: began, Steps: []wire.MachineSetupStep{
+		{ID: wire.MachineSetupStepIDCreate, State: wire.MachineSetupStateDone, EndedAt: &began},
+		{ID: wire.MachineSetupStepIDSignIn, State: wire.MachineSetupStateNeedsYou, StartedAt: &began,
+			Detail: new("Waiting for you: Claude, Codex, Grok")},
+	}}
+	want := ", set-up stuck at signIn (needs-you since " + began.Time().UTC().Format(time.RFC3339) + "): Waiting for you: Claude, Codex, Grok"
+	if got := setupNote(setup); got != want {
+		t.Fatalf("setupNote = %q, want %q", got, want)
+	}
+}

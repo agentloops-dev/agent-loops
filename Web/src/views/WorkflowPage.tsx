@@ -4,7 +4,7 @@
 // as it is (#540); what it does (who gets the prompt and, for a standing one, its agent; the
 // prompt; its settings; its labels); what makes it run, a line a trigger, its cooldown, and which
 // computers run it; what its file says that this version does not know; and the sessions it
-// started. Every attribute is shown; the settings, labels, cooldown and hosts are edited here as in
+// started. Every attribute is shown; the settings, cooldown and hosts are edited here as in
 // the window (#162, #317), what the workflow is (name, triggers, prompt, agent mode) is not.
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
@@ -12,7 +12,7 @@ import type { Agent } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { allMachineLabels } from "../model/machineLabels";
 import {
-  cooldownSentence, labelsNote, mcpMissedWords, mcpTriggerWords, agentModeWords, unknownLines, isUnapproved, canBeApproved, canBeDenied, workflowStatusLines, takeReadyMadeTitle, takeReadyMadeHelp, keepEditedTitle, keepEditedHelp, isOn, isSupportedTrigger, switchesSentence, scopeSentence, lastRanLine, nextLine, resumedAgent, scopeLine, triggerFilters, triggerGlyph,
+  cooldownSentence, mcpMissedWords, mcpTriggerWords, agentModeWords, unknownLines, isUnapproved, canBeApproved, canBeDenied, workflowStatusLines, takeReadyMadeTitle, takeReadyMadeHelp, keepEditedTitle, keepEditedHelp, isOn, isSupportedTrigger, switchesSentence, scopeSentence, lastRanLine, nextLine, resumedAgent, scopeLine, triggerFilters, triggerGlyph,
   runsOnParts, triggerSummary, workflowRunsOnSentence, workflowHostChoices, workflowSummary, alarmOf,
 } from "../model/workflows";
 import { go } from "../route";
@@ -240,7 +240,7 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
             </p>
             <pre class="prompt-text">{workflow.prompt || "(no prompt)"}</pre>
             <WorkflowSettingsForm store={store} host={host} summary={summary} disabled={locked} problem={problem.value?.workflowID === workflowID ? problem.value.text : null} change={change} />
-            <p class="quiet small">{workflow.problem ? "Its settings can be changed here once its file can be read." : labelsNote(workflow)}</p>
+            {workflow.problem && <p class="quiet small">Its settings can be changed here once its file can be read.</p>}
 
             <h2 class="section-head">Triggers</h2>
             {workflow.triggers.length === 0 ? <p class="hint">{workflow.problem ? "None could be read from the file." : "None: it runs only by hand, with Run Now."}</p> : (

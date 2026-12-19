@@ -1,6 +1,5 @@
 import type { Agent, AgentState, UUID } from "../protocol/generated";
 import { toWireDate } from "../protocol/dates";
-import { labelKey } from "./labels";
 
 /**
  * A change to one agent's record that a person asked for, drawn before its host answers
@@ -12,7 +11,6 @@ export type AgentWrite =
   | { kind: "unarchive" }
   | { kind: "stop" }
   | { kind: "rename"; title: string }
-  | { kind: "labels"; add: string[]; remove: string[] }
   | { kind: "mute"; muted: boolean }
   | { kind: "sendNow"; promptID: string }
   | { kind: "startNow" };
@@ -20,7 +18,6 @@ export type AgentWrite =
 /** The verb for the line that says what failed: "Could not archive". */
 export function writeVerb(write: AgentWrite): string {
   switch (write.kind) {
-    case "labels": return "change the labels";
     case "mute": return write.muted ? "mute" : "unmute";
     case "sendNow": return "send now";
     case "startNow": return "start it now";
@@ -83,16 +80,6 @@ export function applyWrite(agent: Agent, write: AgentWrite, now = new Date()): A
       const renamed = { ...omitting(agent, "runtimeTitle"), title, titleIsPersons: true };
       return theirs === undefined ? renamed : { ...renamed, runtimeTitle: theirs };
     }
-    case "labels": {
-      const gone = new Set(write.remove.map(labelKey));
-      const labels = (agent.labels ?? []).filter((l) => !gone.has(labelKey(l.value)));
-      for (const value of write.add) {
-        if (!labels.some((l) => labelKey(l.value) === labelKey(value))) {
-          labels.push({ value, owner: "person", addedAt: toWireDate(now) });
-        }
-      }
-      return { ...agent, labels };
-    }
     case "mute":
       return { ...agent, isMuted: write.muted };
     case "sendNow":
@@ -111,10 +98,6 @@ export function isSettled(agent: Agent, write: AgentWrite): boolean {
     case "rename": {
       const title = write.title.trim();
       return title ? !!agent.titleIsPersons && agent.title === title : !agent.titleIsPersons;
-    }
-    case "labels": {
-      const held = new Set((agent.labels ?? []).map((l) => labelKey(l.value)));
-      return write.add.every((v) => held.has(labelKey(v))) && write.remove.every((v) => !held.has(labelKey(v)));
     }
     case "mute": return !!agent.isMuted === write.muted;
     case "sendNow": return !(agent.queuedPrompts ?? []).some((p) => p.id === (write.promptID as UUID));

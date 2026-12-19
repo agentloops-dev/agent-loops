@@ -350,9 +350,7 @@ func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) 
 		s.Prompt += "\n\nA lead of this epic stopped before you: session " + string(before) +
 			". Read its last summary with read_session first, then carry on its plan."
 	}
-	r := helperRequest(autoRuntimeID, folder, s.Prompt, "", nil, nil, s.Labels)
-	r.WorksOn = s.WorksOn
-	return r
+	return leadRequest(autoRuntimeID, folder, &s)
 }
 
 // autopilotEpic is an open epic of forge/next with what the plan needs of it.

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/codespacessh"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/hostinstall"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
@@ -30,7 +31,9 @@ type carriedProviders struct {
 	held  map[string]*carriedConnection
 	store *providers.Secrets
 	// The providers here connected with OAuth (#6072): their verifiers, refreshes and revokes.
-	oauth   *provideroauth.Carrier
+	oauth *provideroauth.Carrier
+	// The guided Coder connections here (#9829): discovery, staged tokens, Coder OAuth.
+	coder   *coderconnect.Carrier
 	home    string
 	dataDir string
 	// The codespaces this machine keeps awake while their machines work (#4637).
@@ -58,7 +61,10 @@ func (d *Daemon) carried() *carriedProviders {
 		}
 		store := providers.NewSecrets(filepath.Join(home, ".agents-secrets"))
 		d.carriedHeld = &carriedProviders{held: map[string]*carriedConnection{}, home: home,
-			dataDir: d.machineSettingPath("providers"), store: store, oauth: provideroauth.NewCarrier(store), rootBoot: d.rootBootForMake}
+			dataDir: d.machineSettingPath("providers"), store: store, oauth: provideroauth.NewCarrier(store), coder: coderconnect.NewCarrier(store),
+			rootBoot: d.rootBootForMake}
+		// A guided Coder set-up's coder ssh (#9831): the person's coder on the search path.
+		d.carriedHeld.coder.CLI = func() string { return forgeCLI("coder") }
 	})
 	return d.carriedHeld
 }
@@ -137,8 +143,13 @@ func rootBootRefused(err error) wire.ProviderCarried {
 func carriedFailure(err error) wire.ProviderCarried {
 	out := carriedError(err.Error())
 	var f *provideroauth.Failure
-	if errors.As(err, &f) {
+	var cf *coderconnect.Failure
+	switch {
+	case errors.As(err, &f):
 		code := f.Code
+		out.Code = &code
+	case errors.As(err, &cf):
+		code := cf.Code
 		out.Code = &code
 	}
 	return out
@@ -170,6 +181,11 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		// the server is made again with the new one.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		refreshed, err := c.oauth.Fresh(ctx, provider)
+		if err == nil {
+			var again bool
+			again, err = c.coder.Fresh(ctx, provider)
+			refreshed = refreshed || again
+		}
 		cancel()
 		if err != nil {
 			out := redacted(providers.NewRedaction(c.store.Values(provider)), carriedFailure(err))
@@ -180,6 +196,24 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 			c.end(provider)
 		}
 	}
+	if staged := deref(request.Staged); staged != "" {
+		// A Coder credential providers/stage checked (#9829): this check uses it, and keeps it not.
+		given, ok := c.coder.StagedValues(staged)
+		if !ok {
+			out := carriedFailure(&coderconnect.Failure{Code: coderconnect.Expired,
+				Words: "That Coder credential was given too long ago, or to another machine: give it again."})
+			logCarried(&request, out)
+			return out
+		}
+		secrets := map[string]string{}
+		for k, v := range request.Secrets {
+			secrets[k] = v
+		}
+		for k, v := range given {
+			secrets[k] = v
+		}
+		request.Secrets = secrets
+	}
 	values := c.store.Values(provider)
 	for k, v := range request.Secrets {
 		if v != "" {
@@ -187,10 +221,17 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		}
 	}
 	out := c.call(&request)
-	if out.Error != nil && c.oauth.Connected(values) && strings.Contains(*out.Error, " answered 401") {
-		// The token was refused although it is fresh: the person removed Dragon Rider there.
-		code := provideroauth.Disconnected
-		out.Code = &code
+	if out.Error != nil && strings.Contains(*out.Error, " answered 401") {
+		switch {
+		case c.oauth.Connected(values):
+			// The token was refused although it is fresh: the person removed Dragon Rider there.
+			code := provideroauth.Disconnected
+			out.Code = &code
+		case deref(request.Staged) == "" && c.coder.Refused(provider) != "":
+			// A Coder credential refused (#9829): expired past its known end, else disconnected.
+			code := c.coder.Refused(provider)
+			out.Code = &code
+		}
 	}
 	out = redacted(providers.NewRedaction(values), out)
 	logCarried(&request, out)
@@ -200,7 +241,10 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 // connectOAuth is providers/oauth (#6072): start keeps a verifier here and gives the
 // address to open; finish spends the code and keeps the tokens here. Neither is logged
 // with a value.
-func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.ProviderCarried {
+func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.ProviderCarried { //nolint:gocritic // hugeParam: as the other asks
+	if request.Preset == coderconnect.Preset {
+		return c.connectCoder(&request)
+	}
 	switch request.Op {
 	case "start":
 		address, state, err := c.oauth.Start(request.Preset, deref(request.Origin))
@@ -271,6 +315,11 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 	if err := json.Unmarshal(request.Record, &record); err != nil || record.ID != string(request.Provider) {
 		return carriedError("The control plane sent no provider record this machine can read.")
 	}
+	if strings.HasPrefix(request.Call, "coder_") {
+		// A guided Coder provider's choices, create and lookup (#9830): Coder's API with the
+		// credential kept here, no provider server.
+		return c.carryCoder(record.ID, request)
+	}
 	connection, checking, err := c.connection(record, request.Record, request.Secrets)
 	if err != nil {
 		return carriedError(err.Error())
@@ -307,36 +356,7 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 		remove := request.RemoveMarker != nil && *request.RemoveMarker
 		return carriedResult(nil, connection.JoinMarker(workspace, deref(request.Marker), remove))
 	case "create":
-		name := ""
-		if request.Name != nil {
-			name = *request.Name
-		}
-		var options any
-		if len(request.Options) > 0 {
-			if err := json.Unmarshal(request.Options, &options); err != nil {
-				return carriedError("The options are not JSON: " + err.Error())
-			}
-		}
-		// The lines that run root.sh are this machine's to fill in (#7154): nothing in the
-		// control plane's request sets them.
-		rootBoot, sent := "", (*providers.RootBootSent)(nil)
-		if c.rootBoot != nil {
-			var err error
-			if rootBoot, sent, err = c.rootBoot(); err != nil {
-				return rootBootRefused(err)
-			}
-		}
-		made, err := connection.CreateRooted(name, options, request.FirstBoot, rootBoot)
-		made.Root = sent
-		out := carriedResult(made, nil)
-		if err != nil {
-			out.Error = new(err.Error())
-			var failure *providers.ProviderFailure
-			if errors.As(err, &failure) && failure.Code != "" {
-				out.Code = &failure.Code
-			}
-		}
-		return out
+		return c.carriedCreate(connection, request)
 	case "delete":
 		err := connection.Delete(workspace)
 		if err == nil {
@@ -415,6 +435,16 @@ func (c *carriedProviders) end(provider string) {
 
 // keep is providers/keepSecrets. Never logged.
 func (c *carriedProviders) keep(request wire.ProviderSecretsKeep) wire.ProviderCarried {
+	if staged := deref(request.Staged); staged != "" {
+		// A Coder credential providers/stage checked (#9829), kept before the secrets given.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_, err := c.coder.Keep(ctx, string(request.Provider), staged)
+		cancel()
+		if err != nil {
+			return carriedFailure(err)
+		}
+		log.Printf("providers: kept a Coder credential for %s", request.Provider)
+	}
 	if err := c.store.Set(string(request.Provider), c.oauth.Pasted(request.Secrets)); err != nil {
 		if limit := (store.LimitError{}); errors.As(err, &limit) {
 			return carriedError("This machine could not keep the provider's secrets: " + limit.Words + ".")
@@ -435,6 +465,10 @@ func (c *carriedProviders) forget(provider string) wire.ProviderCarried {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	if err := c.oauth.Revoke(ctx, provider); err != nil {
 		log.Printf("providers: %s's connection was not revoked: %v", provider, err)
+	}
+	if err := c.coder.Revoke(ctx, provider); err != nil {
+		// #9829: the person revokes it in Coder; the secrets here go all the same.
+		log.Printf("providers: %s's Coder credential was not revoked in Coder: %v", provider, err)
 	}
 	cancel()
 	if err := c.store.Remove(provider); err != nil {
@@ -536,4 +570,38 @@ func sshConfigPath() string {
 		home = "/"
 	}
 	return filepath.Join(home, ".ssh", "config")
+}
+
+// carriedCreate is providers/carry's create: the make, with the lines that run root.sh.
+func (c *carriedProviders) carriedCreate(connection *providers.Connection, request *wire.ProviderCarry) wire.ProviderCarried {
+	name := ""
+	if request.Name != nil {
+		name = *request.Name
+	}
+	var options any
+	if len(request.Options) > 0 {
+		if err := json.Unmarshal(request.Options, &options); err != nil {
+			return carriedError("The options are not JSON: " + err.Error())
+		}
+	}
+	// The lines that run root.sh are this machine's to fill in (#7154): nothing in the
+	// control plane's request sets them.
+	rootBoot, sent := "", (*providers.RootBootSent)(nil)
+	if c.rootBoot != nil {
+		var err error
+		if rootBoot, sent, err = c.rootBoot(); err != nil {
+			return rootBootRefused(err)
+		}
+	}
+	made, err := connection.CreateRooted(name, options, request.FirstBoot, rootBoot)
+	made.Root = sent
+	out := carriedResult(made, nil)
+	if err != nil {
+		out.Error = new(err.Error())
+		var failure *providers.ProviderFailure
+		if errors.As(err, &failure) && failure.Code != "" {
+			out.Code = &failure.Code
+		}
+	}
+	return out
 }

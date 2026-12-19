@@ -190,8 +190,6 @@ const CapMachineSetupWork2 = "machine.setup-work/2"
 const CapMachineUsage1 = "machine.usage/1"
 const CapMachine1 = "machine/1"
 const CapMachineGroups1 = "machineGroups/1"
-const CapMachinesMapLocal1 = "machines-map.local/1"
-const CapMachinesMap1 = "machines-map/1"
 const CapMachinesAll1 = "machines.all/1"
 const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
@@ -238,13 +236,19 @@ const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
 const CapProjects1 = "projects/1"
 const CapProvidersCarry1 = "providers.carry/1"
+const CapProvidersCarry10 = "providers.carry/10"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
 const CapProvidersCarry5 = "providers.carry/5"
 const CapProvidersCarry6 = "providers.carry/6"
 const CapProvidersCarry7 = "providers.carry/7"
+const CapProvidersCarry8 = "providers.carry/8"
+const CapProvidersCarry9 = "providers.carry/9"
+const CapProvidersCoder1 = "providers.coder/1"
+const CapProvidersCoder2 = "providers.coder/2"
 const CapProvidersOauth1 = "providers.oauth/1"
+const CapProvidersOauth2 = "providers.oauth/2"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
@@ -567,7 +571,6 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/open", "mac/1"},
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
-	{"machine/map", "machines-map.local/1"},
 	{"machine/usage", "machine.usage/1"},
 	{"mailbox/carry", "mailbox/1"},
 	{"marketplaces/add", "marketplaces/1"},
@@ -649,10 +652,10 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
-	{"providers/carry", "providers.carry/7"},
+	{"providers/carry", "providers.carry/10"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
-	{"providers/oauth", "providers.carry/3"},
+	{"providers/oauth", "providers.carry/8"},
 	{"providers/ssh", "providers.carry/6"},
 	{"reports/features", "features/1"},
 	{"reports/problem", "reports.problem/1"},
@@ -1024,7 +1027,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoin", "host.lock/2"},
 	{"machine/lockJoinReveal", "host.lock/2"},
 	{"machine/machines", "machine/1"},
-	{"machine/mapReport", "machines-map/1"},
 	{"machine/offerSecret", "machine.agent-secrets/1"},
 	{"machine/orgRouteCheck", "host.org-routes/2"},
 	{"machine/orgRoutesAgain", "host.org-routes/2"},
@@ -1076,7 +1078,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/link", "machines/1"},
 	{"machines/list", "machines/2"},
 	{"machines/listKept", "machines/2"},
-	{"machines/map", "machines-map/1"},
 	{"machines/previewStart", "auto-machine/1"},
 	{"machines/projectFolders", "sessions.project/1"},
 	{"machines/projectSessions", "sessions.project/1"},
@@ -1139,16 +1140,19 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
 	{"providers/add", "providers/1"},
+	{"providers/cancelCreate", "providers.coder/2"},
 	{"providers/create", "providers/2"},
 	{"providers/deleteWorkspace", "providers/2"},
+	{"providers/discover", "providers.coder/1"},
 	{"providers/list", "providers/1"},
 	{"providers/makeDefault", "providers/1"},
 	{"providers/oauthFinish", "providers.oauth/1"},
-	{"providers/oauthStart", "providers.oauth/1"},
+	{"providers/oauthStart", "providers.oauth/2"},
 	{"providers/options", "providers/1"},
 	{"providers/refresh", "providers/1"},
 	{"providers/remove", "providers/1"},
 	{"providers/setGroup", "groups/1"},
+	{"providers/stage", "providers.coder/1"},
 	{"providers/update", "providers/1"},
 	{"readApi/list", "readapi/1"},
 	{"readApi/make", "readapi/1"},
@@ -1390,6 +1394,9 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.weights/1",
 		"host.user-parts/1",
 		"providers.carry/5",
+		"providers.carry/7",
+		"providers.carry/9",
+		"providers.carry/3",
 		"providers.carry/4",
 		"providers.carry/2",
 		"project.scope/1",

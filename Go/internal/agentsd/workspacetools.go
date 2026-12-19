@@ -228,7 +228,7 @@ func (d *Daemon) currentMachineSetupResult(agent wire.UUID, name string) (string
 			return "", nil
 		}
 	}
-	for _, change := range setupChanges(nil, &machineSeen{name: machine.Name, setup: machine.Setup}) {
+	for _, change := range setupChanges(nil, &machineSeen{name: machine.Name, setup: machine.Setup}, nowFunc()) {
 		if change.name == machineSetupFailed {
 			return change.sentence + " Current state (machine.setup_failed): " + change.details["error"], nil
 		}
@@ -907,8 +907,9 @@ func stoppedNote(through *string) string {
 }
 
 // setupNote is ", set-up failed at <step>: <error>" for a machine whose set-up has a failed
-// step, or ", set-up trying <step> again" while a retry waits (#8711): what
-// retry_machine_setup acts on. Nothing for a set-up that is ready, or runs with no failure.
+// step, ", set-up trying <step> again" while a retry waits (#8711), or ", set-up stuck at <step>
+// (<reason> since <time>)" for a step that does not move (#9026): what the Fix machine set-up
+// workflow acts on. Nothing for a set-up that is ready, or runs with no failure and no stall.
 func setupNote(setup *wire.MachineSetup) string {
 	if setup == nil || setup.ReadyAt != nil {
 		return ""
@@ -929,6 +930,16 @@ func setupNote(setup *wire.MachineSetup) string {
 			note += ": " + text
 		}
 		return note
+	}
+	for i := range setup.Steps {
+		if stall := setupStall(setup, i, nowFunc()); stall != nil {
+			step := &setup.Steps[i]
+			note := ", set-up stuck at " + string(step.ID) + " (" + stall.reason + " since " + stall.since + ")"
+			if d := strings.Join(strings.Fields(deref(step.Detail)), " "); d != "" {
+				note += ": " + d
+			}
+			return note
+		}
 	}
 	return ""
 }

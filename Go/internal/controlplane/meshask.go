@@ -72,20 +72,6 @@ func (m *mesh) holderLink(ctx context.Context, host string) *peerLink {
 	return m.links[peer]
 }
 
-// movedFrom says a host is no longer held at link, by what this copy knows without the
-// store: it holds the host now, or its open proxy goes to another copy.
-func (m *mesh) movedFrom(host string, link *peerLink) bool {
-	if m.s.router.Holds(host) {
-		return true
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if p := m.proxies[host]; p != nil && p.isOpen() {
-		return m.links[p.peer] != link
-	}
-	return false
-}
-
 // askHolder asks the copy that holds host, and waits for its answer until ctx ends; false when
 // no copy answered with a result.
 func (m *mesh) askHolder(ctx context.Context, host, method string, params any) (json.RawMessage, bool) {
@@ -130,9 +116,7 @@ func (m *mesh) answerPeer(ask peerAsk, link *peerLink) {
 	out := peerAnswer{ID: ask.ID}
 	var result any
 	var ok bool
-	if ask.Method == mapPeerRead {
-		result, ok = m.s.mapReportsForPeer(ask.Params)
-	} else if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
+	if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
 		result, ok = f(context.Background(), m.s, ask.Host, ask.Params)
 	}
 	if ok {
