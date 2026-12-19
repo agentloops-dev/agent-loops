@@ -5473,27 +5473,41 @@ final class AppModel {
     private func act(_ act: AgentAct, on id: UUID, _ call: () async throws -> Void) async -> Bool {
         guard work.begin(act, on: id) else { return false }
         defer { work.end(act, on: id) }
-        let host = work.agent(id)?.host ?? .mac
         return await optimistic(act.write, on: id) {
-            await attempt(on: host) {
-                do {
-                    try await call()
-                } catch {
-                    // A queued start that went while this Mac did not hear it (#9007): gone.
-                    if !self.work.dropGoneQueued(id, after: act, failed: error) { throw error }
-                }
+            do {
+                try await call()
+            } catch {
+                // A queued start that went while this Mac did not hear it (#9007): gone.
+                if !self.work.dropGoneQueued(id, after: act, failed: error) { throw error }
             }
         }
     }
 
-    /// A change drawn on the agent's record at once, before its host answers (#4786):
-    /// the kit's one pending layer holds it, and puts the record back when the call
-    /// fails, with one line that says what failed.
+    /// Apply the write immediately. On failure, the model restores the host's record
+    /// before the Sessions list shows the reason.
     @discardableResult
-    private func optimistic(_ write: AgentWrite, on id: UUID, _ send: () async -> Bool) async -> Bool {
-        let sent = await work.optimistically(write, on: id, send)
-        if !sent, let said = problem { problem = write.failure(said) }
+    private func optimistic(_ write: AgentWrite, on id: UUID, _ send: () async throws -> Void) async -> Bool {
+        let agent = work.agent(id)
+        var reason: String?
+        let sent = await work.optimistically(write, on: id) {
+            await attempt(on: agent?.host ?? .mac, report: { reason = $0 }, send)
+        }
+        if !sent, let reason {
+            if let agent, let window = sessionWriteFailureWindow(for: agent) {
+                let restored = write == .archive && work.agent(id).map { $0.state != .archived } == true
+                window.sessionWriteFailure = SessionWriteFailure(write, agent: agent, reason: reason, restored: restored)
+            } else {
+                problem = write.failure(reason)
+            }
+        }
         return sent
+    }
+
+    func sessionWriteFailureWindow(for agent: Agent) -> FolderWindowState? {
+        guard WindowDefaults.store.bool(forKey: FeatureFlag.dotRows.key),
+              let window = ownWindow(of: FolderKey(host: agent.host, folder: agent.folderPath)),
+              window.section == .sessions else { return nil }
+        return window
     }
 
     /// What is on its way to this agent, if anything: for the control that sent it to
@@ -5709,9 +5723,7 @@ final class AppModel {
     func unarchive(_ id: UUID, offeringUndo: Bool = true) async {
         let undo = offeringUndo ? work.agent(id).flatMap(SessionUndo.unarchived) : nil
         let sent = await optimistic(.unarchive, on: id) {
-            await attempt(on: work.agent(id)?.host ?? .mac) {
-                try await self.client(forAgent: id).call(DaemonAPI.Method.agentsUnarchive, DaemonAPI.AgentRequest(agentID: id))
-            }
+            try await self.client(forAgent: id).call(DaemonAPI.Method.agentsUnarchive, DaemonAPI.AgentRequest(agentID: id))
         }
         if sent { offer(undo) }
     }
@@ -5735,10 +5747,8 @@ final class AppModel {
     func rename(_ id: UUID, to title: String, offeringUndo: Bool = true) async {
         let undo = offeringUndo ? work.agent(id).flatMap { SessionUndo.renamed($0, to: title) } : nil
         let sent = await optimistic(.rename(title), on: id) {
-            await attempt(on: work.agent(id)?.host ?? .mac) {
-                try await self.client(forAgent: id).call(DaemonAPI.Method.agentsRename,
-                                                         DaemonAPI.RenameRequest(agentID: id, title: title))
-            }
+            try await self.client(forAgent: id).call(DaemonAPI.Method.agentsRename,
+                                                     DaemonAPI.RenameRequest(agentID: id, title: title))
         }
         if sent { offer(undo) }
     }
@@ -5754,10 +5764,8 @@ final class AppModel {
     func setMuted(_ id: UUID, _ muted: Bool, offeringUndo: Bool = true) async {
         let undo = offeringUndo ? work.agent(id).flatMap { SessionUndo.muted($0, muted) } : nil
         let sent = await optimistic(.mute(muted), on: id) {
-            await attempt(on: work.agent(id)?.host ?? .mac) {
-                try await self.client(forAgent: id).call(DaemonAPI.Method.agentsSetMuted,
-                                                         DaemonAPI.SetMutedRequest(agentID: id, muted: muted))
-            }
+            try await self.client(forAgent: id).call(DaemonAPI.Method.agentsSetMuted,
+                                                     DaemonAPI.SetMutedRequest(agentID: id, muted: muted))
         }
         if sent { offer(undo) }
     }

@@ -75,7 +75,8 @@ func TestAStalledPageDoesNotHoldAnAgentChange(t *testing.T) {
 
 	// Still reading nothing, the page is let go: its socket is closed.
 	gone := make(chan struct{})
-	go func() {
+	var broadcasts sync.WaitGroup
+	broadcasts.Go(func() {
 		for {
 			select {
 			case <-gone:
@@ -84,8 +85,11 @@ func TestAStalledPageDoesNotHoldAnAgentChange(t *testing.T) {
 				Broadcast(d, wire.NotifyFolderChanged, wire.FolderSummary{Name: "x"})
 			}
 		}
+	})
+	defer func() {
+		close(gone)
+		broadcasts.Wait()
 	}()
-	defer close(gone)
 	rctx, rcancel := context.WithTimeout(ctx, 20*time.Second)
 	defer rcancel()
 	for {

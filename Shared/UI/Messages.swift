@@ -281,6 +281,7 @@ struct Toast<Actions: View>: View {
     var undo = false
     /// What VoiceOver says when it comes, when that is more than its words.
     var announcement: String?
+    var textLines: Int? = 3
     let dismiss: () -> Void
     @ViewBuilder let actions: () -> Actions
 
@@ -297,7 +298,7 @@ struct Toast<Actions: View>: View {
             Text(text)
                 .appText(.supporting)
                 .foregroundStyle(Paper.ink)
-                .lineLimit(3)
+                .lineLimit(textLines)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             actions()
@@ -340,8 +341,8 @@ struct Toast<Actions: View>: View {
 }
 
 extension Toast where Actions == EmptyView {
-    init(tone: MessageTone, text: String, id: AnyHashable, dismiss: @escaping () -> Void) {
-        self.init(tone: tone, text: text, id: id, dismiss: dismiss) { EmptyView() }
+    init(tone: MessageTone, text: String, id: AnyHashable, textLines: Int? = 3, dismiss: @escaping () -> Void) {
+        self.init(tone: tone, text: text, id: id, textLines: textLines, dismiss: dismiss) { EmptyView() }
     }
 }
 

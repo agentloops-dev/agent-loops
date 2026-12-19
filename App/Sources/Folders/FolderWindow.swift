@@ -93,6 +93,7 @@ final class FolderWindowState {
     var lastFolder: FolderKey?
     /// The rail's section on show (#8564): kept with the window.
     var section: SectionRail.Section = SectionRail.first
+    var sessionWriteFailure: SessionWriteFailure?
     /// The last page picked in each section (#9500): a section change shows that section's own
     /// page, or none, never the page of the section left (Achievements under Machines).
     var sectionPicks: [SectionRail.Section: SidebarItem] = [:]
@@ -1018,6 +1019,14 @@ private struct FolderWindowSidebar: View {
         .paperRowDots(dotRowsOn)
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if hasRail, dotRowsOn, let failure = window.sessionWriteFailure {
+                Toast(tone: .failure, text: failure.text, id: failure.id, textLines: nil) {
+                    if window.sessionWriteFailure?.id == failure.id { window.sessionWriteFailure = nil }
+                }
+                .padding(Paper.Space.s)
+            }
+        }
         .listStyle(.sidebar)
         // The rows draw the selection grey and keep their ink (#9004): without this the table's
         // own accent fill lay over them in a focused window, black text on blue.

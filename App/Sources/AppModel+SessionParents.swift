@@ -162,8 +162,12 @@ extension AppModel {
         }
         guard sent else {
             let line = SessionParents.couldNotMove(SessionParents.title(agent), refusal ?? "")
-            if showProblem { problem = line }
-            AccessibilityNotification.Announcement(line).post()
+            if let window = sessionWriteFailureWindow(for: agent), showProblem {
+                window.sessionWriteFailure = SessionWriteFailure(.parent(placement), agent: agent, reason: refusal ?? "")
+            } else {
+                if showProblem { problem = line }
+                AccessibilityNotification.Announcement(line).post()
+            }
             return line
         }
         offer(undo)

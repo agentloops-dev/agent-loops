@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The Mac project Sessions list draws its Needs you cards as rows under dot-rows.
+    @Entry var askCardAsRow = false
+}
+
 /// The one Ask card (#5031; `specs/session-cards/spec.md`, family 4): every question to the
 /// person has the same fixed head (glyph, title, asker), one body, and the same fixed foot (the
 /// ways to say no as links on the left, at most two buttons on the right, the primary last).
@@ -55,11 +60,46 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         self.buttons = buttons()
     }
 
+    @Environment(\.askCardAsRow) private var asRow
+    @State private var showsDetails = false
+    /// Opens the card before an action that requires input or a code check.
+    var rowReviewAction: String?
+
+    func reviewingFromRow(_ action: String?) -> Self {
+        var card = self
+        card.rowReviewAction = action
+        return card
+    }
+
     var body: some View {
-        if PaperSharpened.isOn {
-            sharp
+        if asRow {
+            row
+        } else if PaperSharpened.isOn {
+            sharp(titlesOnly: titleOnly)
         } else {
             today
+        }
+    }
+
+    private var row: some View {
+        let heading = (try? AttributedString(markdown: title)).map { String($0.characters) } ?? title
+        return Button { showsDetails = true } label: {
+            PaperRow(heading, detail: asker, state: "Needs you", icon: icon,
+                     tint: StateTint.attention.color, time: nil, dot: .attention)
+        }
+        .paperRowButton()
+        .contextMenu {
+            Button(rowReviewAction ?? "Show Details…") { showsDetails = true }
+            if hasFoot {
+                decline
+                if rowReviewAction == nil { buttons }
+            }
+        }
+        .popover(isPresented: $showsDetails, arrowEdge: .trailing) {
+            Group {
+                if PaperSharpened.isOn { sharp(titlesOnly: false) } else { today }
+            }
+            .frame(width: Paper.Size.sidebarWidth)
         }
     }
 
@@ -141,13 +181,13 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     /// The card on the sharpened look: `radius.card`, `raised` with a 1 pt `rule`, no shadow,
     /// the 3 pt edge of its kind. Compact in the sidebar (`space.m` inside, `supporting`
     /// title), full in the chat (`space.l`, `reading` title, at most `reading.width`).
-    @ViewBuilder private var sharp: some View {
+    @ViewBuilder private func sharp(titlesOnly: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.card)
         let inside = compact ? Paper.Space.m : Paper.Space.l
         Group {
             if case .answeredElsewhere(let line) = answer {
                 AskSettledLine(line: line, onSettled: onSettled)
-            } else if titleOnly {
+            } else if titlesOnly {
                 sharpTitleLine
             } else {
                 VStack(alignment: .leading, spacing: compact ? Paper.Space.s : Paper.Space.m) {
