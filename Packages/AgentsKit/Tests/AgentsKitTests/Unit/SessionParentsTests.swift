@@ -15,7 +15,7 @@ struct SessionParentsTests {
         var made = Agent(runtimeID: "claude", cwd: shop, title: title, state: state,
                          createdAt: t0.addingTimeInterval(offset), lastActivityAt: t0.addingTimeInterval(offset))
         if state == .finished { made.endedReason = .endTurn }
-        if lead { made.labels = [SessionLabel(value: "lead", owner: .person, addedAt: t0)] }
+        if lead { made.persona = LeadProgress.persona }
         made.startedByAgent = starter?.id
         if let parent { made.parent = SessionParent(id: parent.id, setAt: t0) }
         if top { made.parent = SessionParent(id: nil, setAt: t0) }

@@ -7,9 +7,11 @@ const s = await load("src/model/workSessions.ts");
 const nav = await load("test/nav-entry.ts");
 
 const node = (n) => ({ kind: "issue", ref: `github:alexec/Agents#${n}` });
-const agent = (id, labels, state, at = 0) => ({ id, state, createdAt: at, labels: labels.map((value) => ({ value, owner: "agent", addedAt: 0 })) });
+// "lead" in a test's list gives the Lead persona (#9860); the rest are labels.
+const agent = (id, labels, state, at = 0) => ({ id, state, createdAt: at, ...labels.includes("lead") ? { persona: "lead" } : {},
+  labels: labels.filter((value) => value !== "lead").map((value) => ({ value, owner: "agent", addedAt: 0 })) });
 
-test("the lead is the live session labelled lead and the epic", () => {
+test("the lead is the live Lead-persona session labelled with the epic", () => {
   const ended = agent("ended", ["#3265", "lead"], "stopped", 100);
   const live = agent("live", ["#3265", "lead"], "running");
   const lane = agent("lane", ["#3265"], "running", 200);

@@ -16,6 +16,28 @@ struct LeadProgressTests {
               endedAt: ended ? day.addingTimeInterval(at + 1) : nil)
     }
 
+    @Test func aLeadHasTheLeadPersonaOrALeadTargetNotTheLabel() throws {
+        var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
+        agent.labels = [SessionLabel(value: "lead", owner: .person)]
+        #expect(!LeadProgress.isLead(agent), "a label never makes a lead (#9860)")
+        #expect(LeadProgress.turn(agent) == nil)
+        agent.persona = "software-engineer"
+        #expect(!LeadProgress.isLead(agent))
+        agent.persona = "lead"
+        #expect(LeadProgress.isLead(agent))
+        #expect(LeadProgress.turn(agent) != nil)
+
+        // A lead target from the wire makes one too, and survives a round trip.
+        var targeted = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
+        targeted.leadTarget = DaemonAPI.LeadTarget(kind: "issue", ref: "github:issue:alexec/Agents#3265")
+        let back = try JSONDecoder().decode(Agent.self, from: JSONEncoder().encode(targeted))
+        #expect(back.leadTarget == targeted.leadTarget)
+        #expect(LeadProgress.isLead(back))
+        #expect(SessionParents.isLead(back))
+        targeted.state = .archived
+        #expect(!SessionParents.isLead(targeted), "the tree's leads are live ones")
+    }
+
     @Test func theEpicIsTheNewestIssueTheSessionWorksOn() {
         let me = LineageList.node(ofSession: lead)
         let lowered = Node(kind: "session", ref: me.ref.lowercased())

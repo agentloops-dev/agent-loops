@@ -1,9 +1,11 @@
 import type { Agent, SessionRefInput } from "../protocol/generated";
+import { isLead } from "./leadProgress";
 
 export function canAssignCharge(agent: Agent): boolean {
   return agent.state !== "archived" && !agent.purpose && !agent.startedByWorkflow && !agent.chargeAssignment
     && !agent.worksOn?.some(({ ref }) => ref.key.itemKind === "issue")
-    && !agent.labels?.some(({ value }) => value === "lead" || value.startsWith("feature:") || /^#\d+$/.test(value));
+    && !isLead(agent)
+    && !agent.labels?.some(({ value }) => value.startsWith("feature:") || /^#\d+$/.test(value));
 }
 
 export function showsUnassignedCharge(agent: Agent): boolean {

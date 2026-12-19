@@ -10,9 +10,11 @@ const lead = "8A1C0F7E-1111-2222-3333-444455556666";
 const me = { kind: "session", ref: `session:${lead}` };
 const link = (from, to, { rel = "works-on", at = 0, ended = false } = {}) => ({ from, to, rel, source: "start", at, ...ended ? { endedAt: at + 1 } : {} });
 
-test("a session labelled lead is a lead", () => {
-  assert.equal(p.isLead({ labels: [{ value: "#3265", owner: "person" }, { value: "lead", owner: "person" }] }), true);
-  assert.equal(p.isLead({ labels: [{ value: "#3265", owner: "person" }] }), false);
+test("a session with the Lead persona or a lead target is a lead, not one labelled lead", () => {
+  assert.equal(p.isLead({ persona: "lead" }), true);
+  assert.equal(p.isLead({ leadTarget: { kind: "issue", ref: "github:issue:alexec/Agents#3265" } }), true);
+  assert.equal(p.isLead({ persona: "software-engineer" }), false);
+  assert.equal(p.isLead({ labels: [{ value: "#3265", owner: "person" }, { value: "lead", owner: "person" }] }), false);
   assert.equal(p.isLead({}), false);
 });
 
