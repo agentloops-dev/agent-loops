@@ -67,20 +67,19 @@ to 900 KB.
 
 ## Mark a region of a picture
 
-On the Mac and in a browser, you can point the agent at one part of an attached picture,
-such as a control or a defect in a screenshot, before you send it.
+You can point the agent at one part of an attached picture, such as a control or a defect
+in a screenshot, before you send it.
 
-1. Click the **pencil** on the picture's attachment (**Mark a region of …**).
+1. Click or tap the **pencil** on the picture's attachment (**Mark a region of …**).
 2. Drag on the picture to draw a box round the region.
-3. Type a short note about the region, if you want one, and click **Mark**.
+3. Type a short note about the region, if you want one, and click or tap **Mark**.
 
 The agent gets a copy of the picture with the box on it and the note under it, as
-"Marked region: …". The file you attached is not changed. To change the mark, click the
-pencil again. To take it off, click the pencil and then **Remove Mark**.
+"Marked region: …". The file you attached is not changed. To change the mark, use the
+pencil again. To take it off, use the pencil and then **Remove Mark**.
 
 A picture has one marked region. On the Mac, a picture that goes as a file, because the
-runtime takes no pictures, has no pencil. On iPhone and iPad you cannot mark a picture
-yet; a marked picture shows there as any picture does.
+runtime takes no pictures, has no pencil.
 
 ## If it doesn't work
 

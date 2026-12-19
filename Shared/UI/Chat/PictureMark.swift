@@ -1,9 +1,13 @@
 import AgentsKitCore
-import AppKit
 import CoreText
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// One marked region of an attached picture and its note (#8797): what a person points an
 /// agent at before the picture is sent.
@@ -22,8 +26,12 @@ struct MarkedPicture: Equatable {
 }
 
 /// Makes the marked copy of a picture (#8797). The file that was attached is not changed: the
-/// copy goes in its place on the prompt, by value, as any pasted picture does.
+/// copy goes in its place on the prompt, by value, as any pasted picture does. One for the Mac
+/// and the Remote (#9948), so the two draw the same copy.
 enum PictureMarker {
+    /// A marked photograph's JPEG quality on the Mac.
+    static let jpegQuality: CGFloat = 0.9
+
     /// The least side of a region, in the unit space: a click is not a mark.
     static let leastSide: CGFloat = 0.01
 
@@ -55,17 +63,19 @@ enum PictureMarker {
 
     /// `attachment` with `mark` drawn on it: a box round the region, and the note in a band
     /// under the picture. The same id, so it takes the original's place. Nil when `attachment`
-    /// is not a picture that can be read.
-    static func marked(_ attachment: Attachment, with mark: PictureMark) -> Attachment? {
+    /// is not a picture that can be read. `jpegQuality` is a photograph's: the Remote gives
+    /// `PhoneAttachment`'s, so the copy stays about the size of the picture it shrank.
+    static func marked(_ attachment: Attachment, with mark: PictureMark, jpegQuality: CGFloat = jpegQuality) -> Attachment? {
         guard case .image(let data, let mimeType, _) = attachment.block,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let width = picture.width, height = picture.height
         let sizes = metrics(width: width, height: height)
         let caption = caption(mark.note).map { text in
+            // Core Text's own keys, which it reads the same on the Mac and on iOS.
             NSAttributedString(string: text, attributes: [
-                .font: NSFont.systemFont(ofSize: sizes.font, weight: .medium),
-                .foregroundColor: NSColor(cgColor: pixel(Paper.ink)) ?? .black,
+                NSAttributedString.Key(kCTFontAttributeName as String): font(ofSize: sizes.font),
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): pixel(Paper.ink),
             ])
         }
         let setter = caption.map { CTFramesetterCreateWithAttributedString($0) }
@@ -104,7 +114,7 @@ enum PictureMarker {
         guard let destination = CGImageDestinationCreateWithData(out, (jpeg ? UTType.jpeg : UTType.png).identifier as CFString, 1, nil)
         else { return nil }
         CGImageDestinationAddImage(destination, drawn,
-                                   jpeg ? [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary : nil)
+                                   jpeg ? [kCGImageDestinationLossyCompressionQuality: jpegQuality] as CFDictionary : nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
         var copy = Attachment.image(out as Data, mimeType: jpeg ? "image/jpeg" : "image/png", name: attachment.displayName)
         copy.id = attachment.id
@@ -114,9 +124,22 @@ enum PictureMarker {
     /// A token's colour as it is in the light appearance: a marked picture is the same picture
     /// whichever appearance the window has.
     private static func pixel(_ color: Color) -> CGColor {
+        #if os(macOS)
         var out = CGColor(gray: 0, alpha: 1)
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { out = NSColor(color).cgColor }
         return out
+        #else
+        UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).cgColor
+        #endif
+    }
+
+    /// The caption's face: the system's, medium.
+    private static func font(ofSize size: CGFloat) -> CTFont {
+        #if os(macOS)
+        NSFont.systemFont(ofSize: size, weight: .medium) as CTFont
+        #else
+        UIFont.systemFont(ofSize: size, weight: .medium) as CTFont
+        #endif
     }
 }
 
@@ -133,7 +156,7 @@ struct MarkPictureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var region: CGRect?
     @State private var note: String
-    @State private var picture: NSImage?
+    @State private var picture: PlatformImage?
     @FocusState private var noteFocused: Bool
 
     init(original: Attachment, mark: PictureMark?, done: @escaping (PictureMark?) -> Void) {
@@ -142,25 +165,27 @@ struct MarkPictureSheet: View {
         self.done = done
         _region = State(initialValue: mark?.region)
         _note = State(initialValue: mark?.note ?? "")
-        if case .image(let data, _, _) = original.block { _picture = State(initialValue: NSImage(data: data)) }
+        if case .image(let data, _, _) = original.block { _picture = State(initialValue: PlatformImage(data: data)) }
     }
 
     var body: some View {
-        PaperSheet(title: "Mark a region of \(original.displayName)",
+        PaperSheet(title: Self.title(original), size: .wide,
                    primary: PaperSheetPrimary(title: "Mark", busyVerb: "Marking…", isEnabled: region != nil) {
                        if let region { done(PictureMark(region: region, note: note)) }
                        dismiss()
                    },
                    content: {
-                       Text("Drag on the picture to mark the region. The agent gets a copy with the mark and the note. The picture itself is not changed.")
-                           .appText(.fine)
-                           .foregroundStyle(Paper.secondary)
-                           .fixedSize(horizontal: false, vertical: true)
-                       canvas
-                       TextField("Note about the region", text: $note)
-                           .textFieldStyle(.roundedBorder)
-                           .focused($noteFocused)
-                           .accessibilityLabel("Note about the region")
+                       #if os(macOS)
+                       parts
+                       #else
+                       // The bar has the title, Cancel and Mark; the parts scroll under it, so
+                       // the note stays in reach over the keyboard.
+                       ScrollView {
+                           VStack(alignment: .leading, spacing: Paper.Space.m) { parts }
+                               .paperPageEdge()
+                               .padding(.vertical, Paper.Space.m)
+                       }
+                       #endif
                    },
                    link: {
                        if mark != nil {
@@ -170,14 +195,41 @@ struct MarkPictureSheet: View {
                            }
                        }
                    })
+        #if os(macOS)
         .frame(width: Paper.SheetWidth.wide)
         .paperSheet()
+        #else
+        // A drag down on the picture draws a region: it does not pull the sheet away.
+        .interactiveDismissDisabled()
+        #endif
+    }
+
+    /// The sheet's title: on the Mac it names the picture; an iPhone's bar has no room for a name.
+    private static func title(_ original: Attachment) -> String {
+        #if os(macOS)
+        "Mark a region of \(original.displayName)"
+        #else
+        "Mark a Region"
+        #endif
+    }
+
+    /// How to, the picture, the note.
+    @ViewBuilder private var parts: some View {
+        Text("Drag on the picture to mark the region. The agent gets a copy with the mark and the note. The picture itself is not changed.")
+            .appText(.fine)
+            .foregroundStyle(Paper.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        canvas
+        TextField("Note about the region", text: $note)
+            .textFieldStyle(.roundedBorder)
+            .focused($noteFocused)
+            .accessibilityLabel("Note about the region")
     }
 
     /// The picture, as large as the sheet lets it be, with the region over it.
     @ViewBuilder private var canvas: some View {
         if let picture {
-            Image(nsImage: picture)
+            Image(platformImage: picture)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .overlay {
@@ -198,7 +250,13 @@ struct MarkPictureSheet: View {
                             .onChanged { drag in
                                 region = PictureMarker.region(from: drag.startLocation, to: drag.location, in: size) ?? region
                             }
-                            .onEnded { _ in noteFocused = true })
+                            .onEnded { _ in
+                                // The Mac goes on to the note. On iPhone and iPad the keyboard
+                                // would cover the picture while the region is still being drawn.
+                                #if os(macOS)
+                                noteFocused = true
+                                #endif
+                            })
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: 380)

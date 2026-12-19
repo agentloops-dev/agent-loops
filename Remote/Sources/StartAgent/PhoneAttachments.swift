@@ -143,6 +143,10 @@ struct AttachmentStrip: View {
     let capabilities: ACP.PromptCapabilities
     /// The runtime's name, for the refusal (#3162).
     var runtime: String?
+    /// The picture whose mark is being made or changed (#9948).
+    @State private var marking: Attachment?
+    /// Each marked picture as it was attached, by its id: a changed or removed mark starts from it.
+    @State private var marked: [UUID: MarkedPicture] = [:]
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -156,6 +160,18 @@ struct AttachmentStrip: View {
                             // text size still says which file it is.
                             Text(attachment.displayName).lineLimit(2)
                                 .accessibilityLabel(kind(of: attachment) + ", " + attachment.displayName)
+                            if case .image = attachment.block {
+                                let isMarked = marked[attachment.id] != nil
+                                Button {
+                                    marking = attachment
+                                } label: {
+                                    Image(icon: "pencil")
+                                }
+                                .paperIconButton(.inField)
+                                .foregroundStyle(isMarked ? Paper.accent : Paper.secondary)
+                                .accessibilityLabel(isMarked ? "Change the mark on \(attachment.displayName)"
+                                                             : "Mark a region of \(attachment.displayName)")
+                            }
                             Button {
                                 attachments.removeAll { $0.id == attachment.id }
                             } label: {
@@ -178,6 +194,31 @@ struct AttachmentStrip: View {
                 }
             }
         }
+        .sheet(item: $marking) { attachment in
+            let kept = marked[attachment.id]
+            MarkPictureSheet(original: kept?.original ?? attachment, mark: kept?.mark) { mark in
+                setMark(mark, on: kept?.original ?? attachment)
+            }
+        }
+        // A picture that was removed or sent keeps no original.
+        .onChange(of: attachments.map(\.id)) { _, ids in
+            marked = marked.filter { ids.contains($0.key) }
+        }
+    }
+
+    /// Draws `mark` on a copy of `original` and puts the copy in its place, as the Mac does
+    /// (#8797); nil puts the original back. The copy is a JPEG of the quality the picture was
+    /// shrunk at, so it stays inside what a phone may attach.
+    private func setMark(_ mark: PictureMark?, on original: Attachment) {
+        guard let index = attachments.firstIndex(where: { $0.id == original.id }) else { return }
+        guard let mark else {
+            marked[original.id] = nil
+            attachments[index] = original
+            return
+        }
+        guard let copy = PictureMarker.marked(original, with: mark, jpegQuality: PhoneAttachment.pictureQuality) else { return }
+        marked[original.id] = MarkedPicture(original: original, mark: mark)
+        attachments[index] = copy
     }
 
     private func kind(of attachment: Attachment) -> String {
