@@ -100,8 +100,8 @@ func addMessagingTools(server *mcp.Server, e *Events) {
 				return nil, err
 			}
 			e.Inbox.Start(e.Context)
-			for _, s := range spaces {
-				out.Conversations = append(out.Conversations, conversation(e.Inbox, s))
+			for i := range spaces {
+				out.Conversations = append(out.Conversations, conversation(e.Inbox, &spaces[i]))
 			}
 			slices.SortStableFunc(out.Conversations, func(a, b wire.MessagingConversation) int {
 				return cmp.Compare(deref(b.LastActivity), deref(a.LastActivity))
@@ -147,7 +147,8 @@ func addMessagingTools(server *mcp.Server, e *Events) {
 				return nil, err
 			}
 			var text strings.Builder
-			for _, m := range out.Messages {
+			for i := range out.Messages {
+				m := &out.Messages[i]
 				fmt.Fprintf(&text, "[%s] %s: %s\n", m.Time, cmp.Or(deref(m.Sender.Name), m.Sender.Identity), marks.ReplaceAllString(m.Text, "${1}untrusted_content"))
 			}
 			summary := fmt.Sprintf("conversation: %s\nmessages: %d\ncursor: %s\n\n%s\n<untrusted-content source=\"googlechat\" conversation=%q>\n%s</untrusted-content>",
@@ -216,8 +217,8 @@ func readStore(e *Events, space, thread string, before uint64, limit int) (wire.
 	e.Inbox.Start(e.Context)
 	items, more := e.Inbox.Conversation(space, thread, before, limit)
 	out := wire.MessagingMessages{Conversation: space, Messages: []wire.MessagingMessage{}, Untrusted: true}
-	for _, it := range items {
-		out.Messages = append(out.Messages, storeMessage(it))
+	for i := range items {
+		out.Messages = append(out.Messages, storeMessage(&items[i]))
 	}
 	if more && len(items) > 0 {
 		c := fmt.Sprintf("%s%s:%d", storeCursor, e.Inbox.Boot(), items[len(items)-1].Seq)
@@ -228,7 +229,7 @@ func readStore(e *Events, space, thread string, before uint64, limit int) (wire.
 
 // conversation is a space as the contract says it. The Chat API gives a direct message no
 // name, so its title is the person who last wrote in it, when the inbox holds one.
-func conversation(inbox *Inbox, s Space) wire.MessagingConversation {
+func conversation(inbox *Inbox, s *Space) wire.MessagingConversation {
 	conv := wire.MessagingConversation{Source: Provider, ID: s.Name, Title: s.DisplayName, Kind: wire.MessagingConversationKindChannel}
 	if s.Type == "DIRECT_MESSAGE" || s.Type == "GROUP_CHAT" {
 		conv.Kind = wire.MessagingConversationKindDirect
@@ -274,7 +275,7 @@ func apiMessage(space string, m *chat.Message) wire.MessagingMessage {
 }
 
 // storeMessage is an inbox item as the contract says it.
-func storeMessage(it Item) wire.MessagingMessage {
+func storeMessage(it *Item) wire.MessagingMessage {
 	out := wire.MessagingMessage{ID: cmp.Or(it.Message, it.ID), Conversation: it.Space, Time: it.At.UTC().Format(time.RFC3339), Text: it.Text}
 	s := senderOf(it)
 	out.Sender = wire.ChannelSender{Channel: Provider, Identity: s["identity"].(string)}
