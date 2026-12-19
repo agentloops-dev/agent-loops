@@ -22,13 +22,13 @@ type Runs struct {
 var runOrder = []wire.MCPRunKind{wire.MCPRunKindRemote, wire.MCPRunKindNpx, wire.MCPRunKindUvx, wire.MCPRunKindDocker}
 
 // AvailableRuns is MCPEntryBuilder.availableRuns, in a stable order.
-func AvailableRuns(s Server, tools Tools) Runs {
+func AvailableRuns(s Server, tools Tools) Runs { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	avail, unavail := map[wire.MCPRunKind]bool{}, map[wire.MCPRunKind]bool{}
 	var foreign *string
 	if len(s.Remotes) > 0 {
 		avail[wire.MCPRunKindRemote] = true
 		if u := s.Remotes[0].URL; u != nil {
-			if p, err := url.Parse(*u); err == nil && p.Host != "" && !ownHosts(s)[strings.ToLower(p.Hostname())] {
+			if p, err := url.Parse(*u); err == nil && p.Host != "" && !ownHosts(&s)[strings.ToLower(p.Hostname())] {
 				h := p.Hostname()
 				foreign = &h
 			}
@@ -78,7 +78,7 @@ type pair struct{ k, v string }
 
 // Build is MCPEntryBuilder.build: the entry for one way of running the server, with
 // ${NAME} where a secret goes.
-func Build(s Server, run wire.MCPRunKind, alreadySet func(string) bool) (Built, error) {
+func Build(s Server, run wire.MCPRunKind, alreadySet func(string) bool) (Built, error) { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	nameHere := slug(ShortName(s.Name))
 	if s.Title != nil {
 		nameHere = slug(*s.Title)
@@ -88,13 +88,15 @@ func Build(s Server, run wire.MCPRunKind, alreadySet func(string) bool) (Built, 
 	var err error
 	switch run {
 	case wire.MCPRunKindRemote:
-		b, err = buildRemote(s, mark)
+		b, err = buildRemote(&s, mark)
 	case wire.MCPRunKindNpx, wire.MCPRunKindUvx:
-		b, err = buildPackage(s, run, mark)
+		b, err = buildPackage(&s, run, mark)
 	case wire.MCPRunKindDocker:
-		b, err = buildDocker(s, mark)
-	default:
+		b, err = buildDocker(&s, mark)
+	case wire.MCPRunKindCommand:
 		// Only a server added by hand runs as a command of its own.
+		return Built{}, NoRunnableWay()
+	default:
 		return Built{}, NoRunnableWay()
 	}
 	if err != nil {
@@ -107,7 +109,7 @@ func Build(s Server, run wire.MCPRunKind, alreadySet func(string) bool) (Built, 
 type markFunc func(wire.MCPVariable) wire.MCPVariable
 
 // buildRemote is Build for the server's first remote.
-func buildRemote(s Server, mark markFunc) (Built, error) {
+func buildRemote(s *Server, mark markFunc) (Built, error) {
 	if len(s.Remotes) == 0 || s.Remotes[0].URL == nil {
 		return Built{}, NoRunnableWay()
 	}
@@ -138,7 +140,7 @@ func buildRemote(s Server, mark markFunc) (Built, error) {
 }
 
 // remoteHostLabel says whose host the remote's URL is on, or nil when it has none.
-func remoteHostLabel(s Server, u string) *string {
+func remoteHostLabel(s *Server, u string) *string {
 	p, err := url.Parse(u)
 	if err != nil || p.Host == "" {
 		return nil
@@ -152,7 +154,7 @@ func remoteHostLabel(s Server, u string) *string {
 }
 
 // buildPackage is Build for an npm package by npx, or a PyPI package by uvx.
-func buildPackage(s Server, run wire.MCPRunKind, mark markFunc) (Built, error) {
+func buildPackage(s *Server, run wire.MCPRunKind, mark markFunc) (Built, error) {
 	registryType, command := "npm", "npx"
 	if run == wire.MCPRunKindUvx {
 		registryType, command = "pypi", "uvx"
@@ -177,7 +179,7 @@ func buildPackage(s Server, run wire.MCPRunKind, mark markFunc) (Built, error) {
 }
 
 // buildDocker is Build for an OCI image by docker run.
-func buildDocker(s Server, mark markFunc) (Built, error) {
+func buildDocker(s *Server, mark markFunc) (Built, error) {
 	p, ok := packageOf(s, "oci")
 	if !ok {
 		return Built{}, NoRunnableWay()
@@ -202,7 +204,7 @@ func buildDocker(s Server, mark markFunc) (Built, error) {
 		Entry: stdioEntry("docker", args, env), Variables: append(vars, vs...)}, nil
 }
 
-func packageOf(s Server, registryType string) (Package, bool) {
+func packageOf(s *Server, registryType string) (Package, bool) {
 	for _, p := range s.Packages {
 		if deref(p.RegistryType) == registryType && p.Identifier != nil {
 			return p, true
@@ -271,7 +273,7 @@ func headerValue(h Header, publisher string) (string, []wire.MCPVariable) {
 		required = *h.IsRequired
 	}
 	v := wire.MCPVariable{Name: name, Description: deref(h.Description), Kind: wire.MCPVariableKindSecret, Required: required}
-	if strings.ToLower(header) == "authorization" {
+	if strings.EqualFold(header, "authorization") {
 		return "Bearer ${" + name + "}", []wire.MCPVariable{v}
 	}
 	return "${" + name + "}", []wire.MCPVariable{v}
