@@ -41,14 +41,14 @@ type sealingVectorFile struct {
 	Vectors    []sealingVector `json:"vectors"`
 }
 
-func (v sealingVector) ad() []byte {
+func (v *sealingVector) ad() []byte {
 	if v.Item == "userSecret" {
 		return UserSecretAD(v.User, v.Recipient, v.Field, v.Version)
 	}
 	return OrgRouteAD(v.ID, v.Recipient, v.Field, v.Version, v.Kind, v.Vendor, v.Settings)
 }
 
-func (v sealingVector) info() string {
+func (v *sealingVector) info() string {
 	if v.Item == "userSecret" {
 		return UserSecretPurpose
 	}

@@ -25,7 +25,7 @@ func TestHelloKeepsTheControlPlanesCapabilities(t *testing.T) {
 		addressed := make(chan string, 1)
 		u := &Uplink{OnCapabilities: func(list []string) { told <- list }, OnAddress: func(a string) { addressed <- a }}
 		u.out = &sender{out: make(chan queuedLine, 1), done: make(chan struct{})}
-		u.hello(context.Background(), MachineHello{Version: "1"})
+		u.hello(context.Background(), &MachineHello{Version: "1"})
 		if u.ControlCapabilities() != nil {
 			t.Fatal("a list before the control plane answered")
 		}

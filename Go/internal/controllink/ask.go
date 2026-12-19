@@ -26,7 +26,7 @@ type JoinAsk struct {
 // spec 736 FR-017): it says its key, shows the short code made from that key (shown,
 // JoinCode), and waits until the person approves or denies it, or 10 minutes pass. Once
 // approved, it keeps the membership, and connects as h:<id> with its own key.
-func AskToJoin(ctx context.Context, root string, ask JoinAsk, private []byte, hello MachineHello, shown func(code string)) (*Membership, error) {
+func AskToJoin(ctx context.Context, root string, ask JoinAsk, private []byte, hello MachineHello, shown func(code string)) (*Membership, error) { //nolint:gocritic // hugeParam: exported, agentsd and controlplane pass a value; once per join
 	pin := ask.Pin
 	if pin == "-" {
 		pin = ""
@@ -78,7 +78,8 @@ func AskToJoin(ctx context.Context, root string, ask JoinAsk, private []byte, he
 			if d.Name != nil {
 				m.Name = *d.Name
 			}
-			return m, m.Save(root)
+			err := m.Save(root)
+			return m, err
 		case "denied":
 			return nil, errors.New("the join was denied")
 		default:
