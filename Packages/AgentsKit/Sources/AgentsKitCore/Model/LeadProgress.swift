@@ -1,21 +1,22 @@
 import Foundation
 
-/// A lead's sidebar row (#3270, spec 3265): a session labelled `lead` that works on an epic shows
+/// A lead's sidebar row (#3270, spec 3265): a lead (the Lead persona or a lead target, #9860) that works on an epic shows
 /// the epic's progress after its title, "Work pages lead · 5/7", as the web page's
 /// `model/leadProgress.ts`. The epic is the issue the session works on (from Lineage); the figures are its plan's children closed of all of them, as the Plan section's header.
 public enum LeadProgress {
-    /// The label that makes a session a lead (the `lead` skill's "Starting a lead").
-    public static let label = "lead"
+    /// The persona that makes a session a lead (the `lead` skill's "Starting a lead").
+    public static let persona = "lead"
 
-    /// Whether a session is a lead.
+    /// Whether a session is a lead: it has the Lead persona or a lead target (#9860), as the
+    /// daemon's `isLead` (#9857). Labels never make a lead.
     public static func isLead(_ agent: Agent) -> Bool {
-        agent.labels.contains { $0.value == label }
+        agent.persona == persona || agent.leadTarget != nil
     }
 
-    /// What a lead's progress is asked again at: its state, labels and work ref revision, which change each time it
+    /// What a lead's progress is asked again at: its state and work ref revision, which change each time it
     /// wakes for a child. Nil for a session that is not a lead.
     public static func turn(_ agent: Agent) -> String? {
-        isLead(agent) ? "\(agent.state.rawValue)|\(agent.labels.map(\.value).joined(separator: ","))|\(agent.refsRevision ?? 0)" : nil
+        isLead(agent) ? "\(agent.state.rawValue)|\(agent.refsRevision ?? 0)" : nil
     }
 
     /// The epic a session works on: the newest issue it is linked to by `works-on` that has not

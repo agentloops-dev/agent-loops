@@ -27,11 +27,14 @@ type coderCarrierFake struct {
 	// hold, when set, holds coder_create until it is closed.
 	hold chan struct{}
 	// ready and install answer coder_ready and coder_install (#9831); holdReady holds
-	// coder_ready until it is closed.
+	// coder_ready until it is closed, and holdInstall coder_install.
 	ready, install coderconnect.SetupResult
-	holdReady      chan struct{}
-	setups         []string
-	setupAsks      []coderconnect.SetupAsk
+	// watch answers coder_install_watch (#9892); its zero value is an install still running.
+	watch       coderconnect.SetupResult
+	holdReady   chan struct{}
+	holdInstall chan struct{}
+	setups      []string
+	setupAsks   []coderconnect.SetupAsk
 }
 
 // addGuidedCoder adds a guided Coder provider whose carrier is fake.
@@ -72,16 +75,17 @@ func addGuidedCoder(t *testing.T, h *harness) (string, *coderCarrierFake) {
 				return nil
 			}
 			return rawOf(wire.ProviderCarried{Result: rawOf(answer)})
-		case "coder_ready", "coder_install":
+		case "coder_ready", "coder_install", "coder_install_watch":
 			var ask coderconnect.SetupAsk
 			_ = json.Unmarshal(carry.Options, &ask)
 			f.setups = append(f.setups, carry.Call)
 			f.setupAsks = append(f.setupAsks, ask)
-			answer, hold := f.install, f.holdReady
-			if carry.Call == "coder_ready" {
-				answer = f.ready
-			} else {
-				hold = nil
+			answer, hold := f.install, f.holdInstall
+			switch carry.Call {
+			case "coder_ready":
+				answer, hold = f.ready, f.holdReady
+			case "coder_install_watch":
+				answer, hold = f.watch, nil
 			}
 			f.mu.Unlock()
 			if hold != nil {

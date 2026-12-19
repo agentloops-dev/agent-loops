@@ -809,7 +809,10 @@ struct FolderWindowColumns: View {
             MCPServersView(folder: key).paperGround()
         case .review(let id, let key):
             ReviewDestination(id: id, folder: key).paperGround()
-        case .machine, .allMachines:
+        case .machine(let host):
+            // A machine's own page, from the list, the rail or its notification (#9913).
+            MachineDestination(host: host)
+        case .allMachines:
             MachinesListPage { window.pick = .machine($0) }
         case let pick? where hasRail && SectionPageDetail.shows(pick):
             // A page from the rail's Work, Machines, Reports or Status list (#8564).
@@ -855,6 +858,8 @@ struct FolderWindowColumns: View {
 private struct FolderWindowSidebar: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
+    /// Quiet rows (#9835): each session and needs-you row is a coloured dot and the title.
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
@@ -1008,6 +1013,7 @@ private struct FolderWindowSidebar: View {
         // The rail's rows are `PaperRow`s (#8738), which draw their own selection; the note at
         // the foot says what a drag's drop does.
         .environment(\.paperSessionList, hasRail)
+        .paperRowDots(dotRowsOn)
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)

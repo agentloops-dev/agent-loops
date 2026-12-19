@@ -52,6 +52,9 @@ struct SessionWorkRefsTests {
         #expect(SessionWorkRefs.node(of: SessionWorkRefs.input(of: issue)!) == issue.node)
         let group = SessionRefInput(key: key("gitlab", "git.example.org", "group", "platform/tools", "issue", "42"))
         #expect(SessionWorkRefs.node(of: group) == nil)
+        // A release ref is the release node, as the daemon's refNode makes it (#9858).
+        let release = SessionRefInput(key: key("github", "github.com", "repository", "Northstar/Search", "release", "v1.24.0"))
+        #expect(SessionWorkRefs.node(of: release) == .init(kind: "release", ref: "github:release:northstar/search#v1.24.0"))
     }
 
     @Test func aRowSaysItsForgeScopeAndItem() {
@@ -63,6 +66,9 @@ struct SessionWorkRefsTests {
         #expect(SessionWorkRefs.coordinate(group) == "GitLab · git.example.org · Group platform/tools · Issue #42")
         let mr = SessionRefInput(key: key("gitlab", "gitlab.com", "repository", "a/b", "pullRequest", "3"))
         #expect(SessionWorkRefs.coordinate(mr) == "GitLab · gitlab.com · a/b · MR !3")
+        let release = SessionRefInput(key: key("github", "github.com", "repository", "northstar/search", "release", "v1.24.0"))
+        #expect(SessionWorkRefs.item(release) == "Release v1.24.0")
+        #expect(SessionWorkRefs.coordinate(release) == "GitHub · northstar/search · Release v1.24.0")
         #expect(SessionWorkRefs.summary(0) == "No work refs")
         #expect(SessionWorkRefs.summary(1) == "1 work ref")
         #expect(SessionWorkRefs.count(3) == "3 of 32 refs")

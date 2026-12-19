@@ -24,3 +24,5 @@ What v2.39.7 does that a fake would not show:
 
 **Why:** the #7801 screens and later Coder lanes need a live deployment, and each lost time on these.
 **How to apply:** start from this recipe and the live test; delete the folder when done. See [[go-tests-on-the-mac-host]].
+
+- No devbox needed for a coder ssh check (#9892): a template with `coder_agent` (darwin, arm64) whose `terraform_data` local-exec starts this Mac's own `coder agent` in a scratch HOME (token from `coder_agent.main.token`, destroy provisioner kills it by pid file) gives a real workspace for `coder ssh`. Use database `postgres` in the URL (the zonky binaries have no `createdb`). Install.sh then fails ("Hosts other than Macs run Linux"), which suits failure checks only.

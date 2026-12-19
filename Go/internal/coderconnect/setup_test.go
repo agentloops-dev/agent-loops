@@ -286,3 +286,90 @@ func TestInstallWithNoCLI(t *testing.T) {
 		t.Fatalf("no CLI: %+v", out)
 	}
 }
+
+// workspaceCoderCLI is a coder whose ssh runs its command here, in a workspace home of its
+// own, as the workspace would: the install script's line runs on its own, as it does there.
+func workspaceCoderCLI(t *testing.T) (cli, home string) {
+	t.Helper()
+	dir := t.TempDir()
+	home = filepath.Join(dir, "home")
+	must(t, os.Mkdir(home, 0o700))
+	script := `#!/bin/sh
+last=""
+for a in "$@"; do last="$a"; done
+cd "` + home + `"
+export HOME="` + home + `"
+exec sh -c "$last"
+`
+	cli = filepath.Join(dir, "coder")
+	must(t, os.WriteFile(cli, []byte(script), 0o700)) //nolint:gosec // G306: a fake coder must be executable
+	return cli, home
+}
+
+// An install line that fails in the workspace is seen (#9892): coder_install_watch says it
+// ended with its exit status, and the last line of its log is the reason.
+func TestWatchSaysAFailedInstallWithItsLastLogLine(t *testing.T) {
+	f := newFakeSetup(t, "running", "start")
+	cli, home := workspaceCoderCLI(t)
+	c := setupCarrier(t, f, cli)
+	ask := setupAsk
+	ask.Agent = "main"
+	ask.Command = `echo "Fetching the host for aarch64-linux from https://127.0.0.1:57588…"
+echo "This control plane offers no host for aarch64-linux." >&2
+exit 1`
+	if out := c.Install(context.Background(), "p", &ask); !out.Installing {
+		t.Fatalf("install: %+v", out)
+	}
+	ask.Command = ""
+	out := c.Watch(context.Background(), "p", &ask)
+	if !out.Ended || out.Exit != 1 || out.Code != InstallFailed || out.Reason != "This control plane offers no host for aarch64-linux." ||
+		out.Target != "member/dev-box.main" {
+		t.Fatalf("watch: %+v", out)
+	}
+	// The line's file is gone with it; its log stays for the person.
+	left, err := filepath.Glob(filepath.Join(home, ".agents-coder", "install-*.sh"))
+	must(t, err)
+	if len(left) != 0 {
+		t.Fatalf("the install line is still in the workspace: %q", left)
+	}
+}
+
+// An install line that ends well is ended with no failure; a second install clears the first
+// one's status, so a Re-run's watch never reads the earlier run's.
+func TestWatchSaysAnInstallThatEndedWell(t *testing.T) {
+	f := newFakeSetup(t, "running", "start")
+	cli, _ := workspaceCoderCLI(t)
+	c := setupCarrier(t, f, cli)
+	ask := setupAsk
+	ask.Command = "exit 3"
+	_ = c.Install(context.Background(), "p", &ask)
+	if out := c.Watch(context.Background(), "p", &ask); out.Exit != 3 || out.Reason != "the install ended with status 3 and said nothing" {
+		t.Fatalf("first: %+v", out)
+	}
+	ask.Command = "echo installed"
+	_ = c.Install(context.Background(), "p", &ask)
+	if out := c.Watch(context.Background(), "p", &ask); !out.Ended || out.Exit != 0 || out.Code != "" || out.Reason != "" {
+		t.Fatalf("second: %+v", out)
+	}
+}
+
+// The watch's words: ended with a status and a line, still running, or nothing it said.
+func TestInstallEndedReadsTheWatch(t *testing.T) {
+	for _, tc := range []struct {
+		said           string
+		exit           int
+		last           string
+		ended, running bool
+	}{
+		{said: "agents-install-ended 1 No host here.\n", exit: 1, last: "No host here.", ended: true},
+		{said: "Warning: an old CLI\r\nagents-install-ended 0 \r\n", ended: true},
+		{said: "agents-install-running\n", running: true},
+		{said: "workspace agent main is not connected\n"},
+		{said: "agents-install-ended x y\n"},
+	} {
+		exit, last, ended, running := installEnded(tc.said)
+		if exit != tc.exit || last != tc.last || ended != tc.ended || running != tc.running {
+			t.Fatalf("%q: %d %q %t %t", tc.said, exit, last, ended, running)
+		}
+	}
+}

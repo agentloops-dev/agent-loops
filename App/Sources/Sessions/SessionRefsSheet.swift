@@ -107,7 +107,12 @@ struct SessionRefsSheet: View {
 
     private func refRow(_ row: SessionWorkRefs.Row) -> some View {
         let item = items[row.ref.key]
-        let isPull = row.ref.key.itemKind == "pullRequest"
+        // A release (#9858) is neither: it takes the quieter ink, as no chip names one.
+        let tint = switch row.ref.key.itemKind {
+        case "pullRequest": Paper.pull
+        case "release": Paper.secondary
+        default: Paper.issue
+        }
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item?.title ?? SessionWorkRefs.item(row.ref))
@@ -117,7 +122,7 @@ struct SessionRefsSheet: View {
                 Text(SessionWorkRefs.coordinate(row.ref))
                     .appText(.fine)
                     .monospaced()
-                    .foregroundStyle(isPull ? Paper.pull : Paper.issue)
+                    .foregroundStyle(tint)
                     .textSelection(.enabled)
                 Text(rowNote(row, item: item)).appText(.fine).foregroundStyle(.secondary)
             }

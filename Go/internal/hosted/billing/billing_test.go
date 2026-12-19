@@ -67,7 +67,7 @@ func TestStripeHTTP(t *testing.T) {
 	defer api.Close()
 	s := NewHTTP("sk_test_1", api.URL)
 	ctx := context.Background()
-	to, err := s.Checkout(ctx, Checkout{Price: "price_1", Account: "abcdefghij", SuccessURL: "https://x/account?upgraded=1",
+	to, err := s.Checkout(ctx, &Checkout{Price: "price_1", Account: "abcdefghij", SuccessURL: "https://x/account?upgraded=1",
 		CancelURL: "https://x/account"})
 	if err != nil || to != "https://checkout.stripe.com/c/pay/cs_1" {
 		t.Fatal(to, err)

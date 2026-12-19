@@ -211,7 +211,7 @@ func resetTime(v int64, now time.Time) time.Time {
 	return now.Add(time.Duration(v) * time.Second)
 }
 
-func (b Budget) words(now time.Time) string {
+func (b *Budget) words(now time.Time) string {
 	s := fmt.Sprintf("%d of %d left", b.Remaining, b.Limit)
 	if !b.Reset.IsZero() {
 		s += fmt.Sprintf(", full again in %s", b.Reset.Sub(now).Round(time.Minute))

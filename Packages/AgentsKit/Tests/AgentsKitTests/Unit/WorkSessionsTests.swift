@@ -8,15 +8,17 @@ struct WorkSessionsTests {
     typealias Node = DaemonAPI.LineageNode
     let day = Date(timeIntervalSince1970: 1_793_000_000)
 
+    /// "lead" in the list gives the Lead persona (#9860); the rest are labels.
     func agent(_ labels: [String], state: AgentState, at: TimeInterval = 0) -> Agent {
         var a = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
-        a.labels = labels.map { SessionLabel(value: $0, owner: .agent) }
+        a.labels = labels.filter { $0 != "lead" }.map { SessionLabel(value: $0, owner: .agent) }
+        if labels.contains("lead") { a.persona = LeadProgress.persona }
         a.state = state
         a.createdAt = day.addingTimeInterval(at)
         return a
     }
 
-    @Test func theLeadIsTheLiveSessionLabelledLeadAndTheEpic() {
+    @Test func theLeadIsTheLiveLeadLabelledWithTheEpic() {
         let epic = Node(kind: "issue", ref: "github:alexec/Agents#3265")
         let ended = agent(["#3265", "lead"], state: .stopped, at: 100)
         let live = agent(["#3265", "lead"], state: .running)

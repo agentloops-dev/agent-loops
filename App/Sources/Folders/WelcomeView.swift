@@ -166,7 +166,9 @@ struct WelcomeView: View {
     @ViewBuilder
     private func page(_ pick: SidebarItem) -> some View {
         switch pick {
-        case .machine, .allMachines:
+        // A machine's own page, from the list or the rail (#9913).
+        case .machine(let host): MachineDestination(host: host)
+        case .allMachines:
             MachinesListPage { self.pick = .machine($0) }
         // A personal workflow from Welcome.
         case .workflow(let id, _): WorkflowPage(workflowID: id).paperGround()

@@ -114,7 +114,7 @@ func fill(v reflect.Value, name string, depth int) {
 		v.SetBytes([]byte(`{"k":"v"}`))
 		return
 	}
-	switch t.Kind() {
+	switch t.Kind() { //nolint:exhaustive // a kind JSON cannot hold (complex, chan, func, uintptr, unsafe pointer) stays zero
 	case reflect.String:
 		if t.Name() == "UUID" {
 			v.SetString("6F9619FF-8B86-D011-B42D-00C04FC964FF")

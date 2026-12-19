@@ -1,5 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
 import AgentsKitCore
+import Darwin
 import Foundation
 import UIKit
 
@@ -10,6 +11,29 @@ import UIKit
 /// runs its items through `press` (#4381).
 @MainActor
 enum WalkCommands {
+    private static var markedFirstList = false
+
+    /// Log once when a real session row has appeared and the main run loop is idle.
+    static func markFirstList() {
+        guard !markedFirstList, ProcessInfo.processInfo.arguments.contains(WalkServer.argument) else { return }
+        markedFirstList = true
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else {
+            note("perf first-list unavailable (process start time)")
+            return
+        }
+        let start = info.kp_proc.p_un.__p_starttime
+        let started = Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue,
+                                                          false, CFIndex.max) { _, _ in
+            let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
+            note("perf first-list \(milliseconds) ms since launch")
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
     static func run(_ line: Data) -> Data {
         let reply: [String: Any]
         do {
@@ -298,6 +322,13 @@ enum WalkCommands {
             guard let found = try matches(request).last else { throw WalkError("nothing matched \(request["text"] ?? "")") }
             match = found
         }
+        if let step = request["sweep"] as? Double {
+            guard step.isFinite, step >= 1 else { throw WalkError("sweep step must be at least 1 point") }
+            guard let match, let list = WalkAX.enclosingScrollView(of: match.element) else {
+                throw WalkError("sweep needs a visible row in the list")
+            }
+            return try sweep(list, step: CGFloat(step))
+        }
         let scrollView: UIScrollView? = match.flatMap { WalkAX.enclosingScrollView(of: $0.element) } ?? biggestScrollView(in: window)
         guard let scrollView else { throw WalkError("no scroll view") }
         let inset = scrollView.adjustedContentInset
@@ -319,6 +350,38 @@ enum WalkCommands {
         }
         dragged(scrollView) { scrollView.setContentOffset(offset, animated: false) }
         return ["ok": true, "did": "scrolled \(type(of: scrollView))", "y": Int(scrollView.contentOffset.y)]
+    }
+
+    /// Time each step's layout and layer commit. A step over one 60 Hz frame is a hitch.
+    /// These timings measure main-thread work in the simulator.
+    private static func sweep(_ scroll: UIScrollView, step: CGFloat) throws -> [String: Any] {
+        func move(to y: CGFloat) {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            scroll.window?.layoutIfNeeded()
+            CATransaction.flush()
+        }
+
+        let top = -scroll.adjustedContentInset.top
+        move(to: top)
+        var times: [Double] = []
+        while scroll.contentOffset.y < -scroll.adjustedContentInset.top + range(scroll) {
+            let before = scroll.contentOffset.y
+            let bottom = -scroll.adjustedContentInset.top + range(scroll)
+            let started = ContinuousClock.now
+            move(to: min(before + step, bottom))
+            let (seconds, attoseconds) = (ContinuousClock.now - started).components
+            times.append(Double(seconds) * 1000 + Double(attoseconds) / 1e15)
+            guard scroll.contentOffset.y > before, times.count <= 10_000 else {
+                throw WalkError("sweep stopped before the bottom")
+            }
+        }
+        let sorted = times.sorted()
+        func percentile(_ fraction: Double) -> Double {
+            sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * fraction))]
+        }
+        return ["ok": true, "steps": times.count, "hitches": times.filter { $0 > 1000.0 / 60 }.count,
+                "median": percentile(0.5), "p95": percentile(0.95), "worst": sorted.last ?? 0,
+                "height": Int(scroll.contentSize.height)]
     }
 
     /// A move told to the scroll view's delegate as a drag that began and ended, as a finger

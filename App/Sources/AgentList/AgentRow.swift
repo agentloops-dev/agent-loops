@@ -64,7 +64,8 @@ struct AgentRow: View {
     /// The section rail's Sessions list (#8738): the row is a `PaperRow`.
     @Environment(\.paperSessionList) private var paperList
     @Environment(\.sidebarPicks) private var picks
-    private var drawsPaper: Bool { paperList && isCompact && model.renaming != Renaming(id: agent.id, place: .row(rowID)) }
+    /// With quiet rows on (#9835), the folder-only window's rows are `PaperRow`s too.
+    private var drawsPaper: Bool { (paperList || dotRows) && isCompact && model.renaming != Renaming(id: agent.id, place: .row(rowID)) }
 
     var body: some View {
         Group {
@@ -486,14 +487,18 @@ struct AgentRow: View {
         // has more than one folder; an archived search match says so there too (#9132).
         PaperRow(agent.title ?? "Untitled", detail: paperLine.led(by: paperPlace).text, marks: paperMarks,
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
-                 state: paperState, startsWithState: needsYouLine != nil) {
+                 state: paperState, startsWithState: needsYouLine != nil,
+                 dot: paperDot, helpTime: dotRows ? paperTimeWords : nil) {
             paperLead
         } trailing: {
             HStack(spacing: Paper.Space.xs) {
                 if let tree, tree.children > 0 {
                     FoldCount(tree: tree, toggle: toggleFold)
                 }
-                if showsArchivedTime {
+                // A quiet row (#9835) shows only the fold on hover; its time is in the help tag.
+                if dotRows {
+                    EmptyView()
+                } else if showsArchivedTime {
                     ArchivedTime(date: agent.archivedOrder)
                 } else {
                     ActivityTime(date: ActivityWords.lastActivity(of: agent))
@@ -501,6 +506,21 @@ struct AgentRow: View {
             }
         }
         .paperRowSelected(picks.items.contains(.session(agent.id)))
+    }
+
+    /// Quiet rows (#9835, flag `dot-rows`): the list sets it; the row is the dot and the title.
+    @Environment(\.paperRowDots) private var dotRows
+
+    /// The session's dot (#9832): its state in one of six colours.
+    private var paperDot: RowDot {
+        RowDot.session(agent, group: model.work.group(of: markAgent),
+                       isOffline: model.hostUnreachable(agent.host), isListening: meeting != nil)
+    }
+
+    /// The time the quiet row's help tag says: archived or last activity.
+    private var paperTimeWords: String? {
+        showsArchivedTime ? ArchivedPage.time(agent.archivedOrder, now: .now)
+            : ActivityWords.short(since: ActivityWords.lastActivity(of: agent), now: .now)
     }
 
     /// The place that leads the second line (#9131): an archived session, which shows only as a

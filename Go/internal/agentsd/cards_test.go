@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -462,6 +463,165 @@ func TestAPermissionCardLetGoAfterTheStopLeavesItStopped(t *testing.T) {
 	if a := d.Store.Agent(agent); a.State != wire.AgentStateStopped {
 		t.Fatalf("the card's late wake-up moved the stopped agent to %s", a.State)
 	}
+}
+
+// permissionSteps tells each step of d's permission calls (permissionAsk), and holds the
+// call at each step of hold until release lets that step go. A test that uses it does not
+// run in parallel: the hook is the package's.
+func permissionSteps(t *testing.T, d *Daemon, hold ...string) (steps <-chan string, release func()) {
+	t.Helper()
+	said, held := make(chan string, 8), make(chan struct{})
+	h := func(l *live, step string) {
+		if l.d != d {
+			return
+		}
+		said <- step
+		if slices.Contains(hold, step) {
+			<-held
+		}
+	}
+	permissionAsk.Store(&h)
+	t.Cleanup(func() {
+		close(held)
+		permissionAsk.CompareAndSwap(&h, nil)
+	})
+	return said, func() { held <- struct{}{} }
+}
+
+// permissionsLetGo holds d's permission calls as they let go of the card (permissionLetGo):
+// each sends its move back to running, and waits for moved to close.
+func permissionsLetGo(t *testing.T, d *Daemon) (held <-chan func(), moved func()) {
+	t.Helper()
+	moves, done := make(chan func(), 8), make(chan struct{})
+	h := func(l *live, move func()) {
+		if l.d != d {
+			move()
+			return
+		}
+		moves <- move
+		<-done
+	}
+	permissionLetGo.Store(&h)
+	moved = sync.OnceFunc(func() { close(done) })
+	t.Cleanup(func() {
+		moved()
+		permissionLetGo.CompareAndSwap(&h, nil)
+	})
+	return moves, moved
+}
+
+func awaitPermissionStep(t *testing.T, steps <-chan string, want string) {
+	t.Helper()
+	for {
+		select {
+		case step := <-steps:
+			if step == want {
+				return
+			}
+		case <-afterLimit(t):
+			waitFailed(t, "the permission never came to %q", want)
+		}
+	}
+}
+
+func permissionsAsked(d *Daemon, agent wire.UUID) int {
+	n := 0
+	entries, _, _ := d.Store.Transcript(agent, 0)
+	for i := range entries {
+		if entries[i].Kind.PermissionAsked != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// The stop comes, and the runtime ends its turn, after the permission's card went into
+// l.pending and before the card is said (#9724, the model's LateAsk9724). The card's ask
+// does not take the stopped session to waiting on you, and its wake does not take it to
+// running.
+func TestAPermissionSaidAfterTheStopLeavesItStopped(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	steps, say := permissionSteps(t, d, "registered")
+	held, moved := permissionsLetGo(t, d)
+	var agent wire.UUID
+	if err := json.Unmarshal(c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, and end at once on a stop"}), &agent); err != nil {
+		t.Fatal(err)
+	}
+	awaitPermissionStep(t, steps, "registered")
+	c.call(t, 2, "agents/stop", map[string]any{"agentID": agent})
+	waitFor(t, "stopped", func() bool { return d.Store.Agent(agent).State == wire.AgentStateStopped })
+	say()
+	var move func()
+	select {
+	case move = <-held:
+	case <-afterLimit(t):
+		waitFailed(t, "the card was never let go")
+	}
+	if a := d.Store.Agent(agent); a.State != wire.AgentStateStopped {
+		t.Fatalf("the card said after the stop moved the stopped agent to %s", a.State)
+	}
+	move()
+	moved()
+	if a := d.Store.Agent(agent); a.State != wire.AgentStateStopped {
+		t.Fatalf("the card's wake-up moved the stopped agent to %s", a.State)
+	}
+	if left := d.pendingPermissions(); len(left) != 0 {
+		t.Fatalf("the stopped agent still asks: %+v", left)
+	}
+}
+
+// The stop comes, and the runtime ends its turn, before the permission's card goes into
+// l.pending (#9724): the stop found no card to answer. The stop answers it there: no card
+// is said, no client waits on one, and the session stays stopped.
+func TestAPermissionAskedBeforeTheStopGetsNoCard(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	steps, register := permissionSteps(t, d, "asked")
+	var agent wire.UUID
+	if err := json.Unmarshal(c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, and end at once on a stop"}), &agent); err != nil {
+		t.Fatal(err)
+	}
+	awaitPermissionStep(t, steps, "asked")
+	c.call(t, 2, "agents/stop", map[string]any{"agentID": agent})
+	waitFor(t, "stopped", func() bool { return d.Store.Agent(agent).State == wire.AgentStateStopped })
+	register()
+	awaitPermissionStep(t, steps, "refused")
+	if a := d.Store.Agent(agent); a.State != wire.AgentStateStopped {
+		t.Fatalf("the permission asked before the stop moved the stopped agent to %s", a.State)
+	}
+	if left := d.pendingPermissions(); len(left) != 0 {
+		t.Fatalf("the stopped agent still asks: %+v", left)
+	}
+	if n := permissionsAsked(d, agent); n != 0 {
+		t.Fatalf("%d cards were said for a turn already stopped", n)
+	}
+}
+
+// A stop is of its own turn (#9724): the next turn's permission gets its card.
+func TestAPermissionOfTheTurnAfterAStopGetsItsCard(t *testing.T) {
+	fakeRuntimes(t)
+	k := cardKinds[0]
+	d, c := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	one := listen(t, d)
+	var agent wire.UUID
+	if err := json.Unmarshal(c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, and end at once on a stop"}), &agent); err != nil {
+		t.Fatal(err)
+	}
+	first := k.shown(t, agent, nil, one)
+	c.call(t, 2, "agents/stop", map[string]any{"agentID": agent})
+	waitFor(t, "stopped", func() bool { return d.Store.Agent(agent).State == wire.AgentStateStopped })
+	c.call(t, 3, "agents/prompt", map[string]any{"agentID": agent, "text": "Please ask, and end at once on a stop", "from": "person"})
+	waitFor(t, "asked again", func() bool {
+		p := d.pendingPermissions()
+		return len(p) == 1 && p[0].ID != first && d.Store.Agent(agent).State == wire.AgentStateWaitingOnUser
+	})
 }
 
 // A card that waits while the daemon restarts (failure mode 2) is on no client after it

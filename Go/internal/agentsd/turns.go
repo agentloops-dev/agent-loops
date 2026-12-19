@@ -106,6 +106,9 @@ type live struct {
 	rateLimitStreak   []time.Time
 	rateLimitAttempts int
 	stops             int
+	// stopCame is a stop of the turn in flight, or of the last one: a permission asked
+	// after it is answered at once, with no card (#9724). A new turn clears it.
+	stopCame bool
 	// briefDue is whether the next prompt carries the brief (brief.go): a new conversation
 	// on a runtime that takes no system prompt.
 	briefDue bool
@@ -962,6 +965,7 @@ func (l *live) resetForTurn(cancel context.CancelFunc) (noSession, early bool) {
 	noSession = l.session == nil
 	early = l.stopEarly
 	l.stopEarly = false
+	l.stopCame = early
 	return noSession, early
 }
 
@@ -2148,13 +2152,25 @@ func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) s
 	if option, ok := l.permissionAnswerWithoutCard(&req); ok {
 		return option
 	}
+	permissionStep(l, "asked")
 	pp := &pendingPermission{req: req, answer: make(chan string, 1)}
 	l.mu.Lock()
+	if l.stopCame {
+		// The stop came first (#9724): it found no card to answer, so the answer is its
+		// own now, and no client shows a card of a stopped turn.
+		l.mu.Unlock()
+		permissionStep(l, "refused")
+		return ""
+	}
 	l.pending[req.ID] = pp
 	l.mu.Unlock()
+	permissionStep(l, "registered")
 	d.record(l.id, wire.TranscriptEntryKind{PermissionAsked: &wire.TranscriptEntryKindPermissionAsked{Value: req}})
-	d.setState(l.id, wire.AgentStateWaitingOnUser)
+	// Only from running (#9724), as a form does (#4568): a stop can come, and the runtime
+	// end its turn, after the card went into l.pending, and the session stays stopped.
+	d.moveIf(l.id, wire.AgentStateRunning, wire.AgentStateWaitingOnUser)
 	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentPermission, wire.PermissionNotification{AgentID: l.id, Request: &req, RequestID: req.ID})
+	permissionStep(l, "said")
 	d.raiseAgentEvent("agent.asked_permission", l.id, "is asking for permission.",
 		map[string]string{"request": string(req.ID), "tool": req.ToolCall.Title})
 	d.reconsider()
@@ -2191,6 +2207,17 @@ func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) s
 // permissionLetGo runs as a permission card is let go, with the move back to running: a
 // test holds it there until the turn has ended, as a slow wake-up does (#6367).
 var permissionLetGo atomic.Pointer[func(*live, func())]
+
+// permissionAsk runs at Permission's steps (#9724): "asked" before the card goes into
+// l.pending, "registered" after it, "said" after the card is said, "refused" when a stop
+// that came first answers it. A test holds a step there while the stop comes and the turn ends.
+var permissionAsk atomic.Pointer[func(l *live, step string)]
+
+func permissionStep(l *live, step string) {
+	if hold := permissionAsk.Load(); hold != nil {
+		(*hold)(l, step)
+	}
+}
 
 // permissionAnswerWithoutCard is the answer to a request that needs no card: the app's
 // own tools, a bot's machine, a connector's tool level, and Always Approve. False when
@@ -2358,6 +2385,9 @@ func (l *live) cancel() {
 	l.closeForms(false)
 	l.mu.Lock()
 	l.stops++
+	if l.inTurn {
+		l.stopCame = true
+	}
 	s, stop, seq := l.session, l.stop, l.turnSeq
 	if l.unprompted {
 		// The runtime's own turn (#4323): no prompt waits to end it, so it ends here.

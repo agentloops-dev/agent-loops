@@ -40,6 +40,16 @@ func (f *coderCarrierFake) setupCalls() ([]string, []coderconnect.SetupAsk) {
 	return slices.Clone(f.setups), slices.Clone(f.setupAsks)
 }
 
+func countOf(calls []string, call string) int {
+	n := 0
+	for _, c := range calls {
+		if c == call {
+			n++
+		}
+	}
+	return n
+}
+
 func coderReady() coderconnect.SetupResult {
 	return coderconnect.SetupResult{Name: "build-box", Agent: "main", Build: 1, Template: "docker"}
 }
@@ -91,7 +101,7 @@ func TestACoderSetUpBuildsChecksSSHThenInstalls(t *testing.T) {
 	h.waitSteps("h-made-1 create running", "h-made-1 create done", "h-made-1 install running", "h-made-1 install running",
 		"h-made-1 join running")
 	calls, asks := f.setupCalls()
-	if !slices.Equal(calls, []string{"coder_ready", "coder_install"}) {
+	if len(calls) < 2 || !slices.Equal(calls[:2], []string{"coder_ready", "coder_install"}) {
 		t.Fatalf("calls: %q", calls)
 	}
 	if asks[0].Workspace != "w-new" || asks[0].Command != "" || asks[1].Agent != "main" ||
@@ -111,7 +121,7 @@ func TestACoderSetUpBuildsChecksSSHThenInstalls(t *testing.T) {
 	if creates, _ := f.counts(); creates != 1 || deref(again.Operation.SetupId) != "h-made-1" {
 		t.Fatalf("again: %d creates, %+v", creates, again.Operation)
 	}
-	if calls, _ := f.setupCalls(); len(calls) != 2 {
+	if calls, _ := f.setupCalls(); countOf(calls, "coder_ready") != 1 || countOf(calls, "coder_install") != 1 {
 		t.Fatalf("a second set-up: %q", calls)
 	}
 }
@@ -152,6 +162,69 @@ func TestAFailedSSHCheckStopsTheSetUpAndReRunKeepsTheWorkspace(t *testing.T) {
 	for _, a := range asks {
 		if a.Workspace != "w-new" {
 			t.Fatalf("another workspace: %+v", a)
+		}
+	}
+}
+
+// An install line that fails in the workspace before the machine joined fails Install
+// Agents with its log's last line, and Join machine with it (#9892): the person sees the
+// failure and Re-run, which sets up the same workspace again with a new host code.
+func TestAFailedInstallFailsInstallAgents(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	f.watch = coderconnect.SetupResult{Name: "build-box", Agent: "main", Target: "member/build-box.main", Ended: true, Exit: 1,
+		Code: coderconnect.InstallFailed, Reason: "This control plane offers no host for aarch64-linux."}
+	_, err := h.coderCreate(id, "op-setup-09", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 install running", "h-made-1 join running", "h-made-1 install failed", "h-made-1 join failed")
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDInstall); d != "Install failed on build-box: This control plane offers no host for aarch64-linux" {
+		t.Fatalf("install: %q", d)
+	}
+	calls, asks := f.setupCalls()
+	if !slices.Equal(calls, []string{"coder_ready", "coder_install", "coder_install_watch"}) {
+		t.Fatalf("calls: %q", calls)
+	}
+	// The watch goes to the same workspace and agent, and never carries the host code again.
+	if w := asks[2]; w.Workspace != "w-new" || w.Agent != "main" || w.Command != "" {
+		t.Fatalf("watch: %+v", w)
+	}
+	f.mu.Lock()
+	f.watch = coderconnect.SetupResult{}
+	f.mu.Unlock()
+	rerun, err := h.coderCreate(id, "op-setup-09", coderTemplate)
+	must(t, err)
+	if deref(rerun.Operation.SetupId) != "h-made-2" || deref(rerun.Operation.WorkspaceId) != "w-new" {
+		t.Fatalf("re-run: %+v", rerun.Operation)
+	}
+	h.waitSteps("h-made-2 install running", "h-made-2 join running")
+}
+
+// An install that ends well, or still runs when the watch ends, leaves the join wait to it.
+func TestAnInstallThatEndsWellKeepsWaitingForTheJoin(t *testing.T) {
+	for _, watch := range []coderconnect.SetupResult{{Ended: true}, {}} {
+		h := newHarness(t)
+		id, f := addGuidedCoder(t, h)
+		numberedHosts(h)
+		f.create = coderMade("w-new", "build-box")
+		f.ready, f.install, f.watch = coderReady(), coderInstalled(), watch
+		_, err := h.coderCreate(id, "op-setup-10", coderTemplate)
+		must(t, err)
+		h.waitSteps("h-made-1 join running")
+		deadline := time.Now().Add(5 * time.Second)
+		for calls, _ := f.setupCalls(); countOf(calls, "coder_install_watch") == 0; calls, _ = f.setupCalls() {
+			if time.Now().After(deadline) {
+				t.Fatalf("no watch: %q", calls)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		for _, s := range h.madeSteps() {
+			if strings.HasSuffix(s, " failed") {
+				t.Fatalf("%+v: %q", watch, h.madeSteps())
+			}
 		}
 	}
 }
@@ -218,6 +291,88 @@ func TestCancelDuringTheBuildStopsBeforeTheInstall(t *testing.T) {
 	}
 	if calls, _ := f.setupCalls(); !slices.Equal(calls, []string{"coder_ready"}) {
 		t.Fatalf("calls: %q", calls)
+	}
+}
+
+// lastStates is the last state of each of host's steps.
+func (h *harness) lastStates(host string) map[wire.MachineSetupStepID]wire.MachineSetupState {
+	h.setupMu.Lock()
+	defer h.setupMu.Unlock()
+	out := map[wire.MachineSetupStepID]wire.MachineSetupState{}
+	for _, s := range h.setupSteps {
+		if s.host == host {
+			out[s.report.Step] = s.report.State
+		}
+	}
+	return out
+}
+
+// joinWaits is the number of join waits the providers keep for host.
+func (h *harness) joinWaits(host string) int {
+	h.providers.mu.Lock()
+	defer h.providers.mu.Unlock()
+	n := 0
+	for _, j := range h.providers.joining {
+		if j.host == host {
+			n++
+		}
+	}
+	return n
+}
+
+// Stop and Keep while Join machine waits (#9893): the steps that run fail with the cancel's
+// words, the join wait ends, and the workspace is kept.
+func TestCancelAfterTheInstallStopsTheRunningSteps(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	_, err := h.coderCreate(id, "op-setup-07", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 install running", "h-made-1 join running")
+	cancelled := h.must(MethodProvidersCancelCreate, map[string]any{"operation": "op-setup-07"}).(wire.CoderOperation)
+	if cancelled.State != "cancelled" {
+		t.Fatalf("cancel: %+v", cancelled)
+	}
+	states := h.lastStates("h-made-1")
+	if states[wire.MachineSetupStepIDCreate] != wire.MachineSetupStateDone ||
+		states[wire.MachineSetupStepIDInstall] != wire.MachineSetupStateFailed || states[wire.MachineSetupStepIDJoin] != wire.MachineSetupStateFailed {
+		t.Fatalf("states: %v", states)
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDJoin); !strings.Contains(d, "cancelled") || !strings.Contains(d, "kept in Coder") {
+		t.Fatalf("join: %q", d)
+	}
+	if n := h.joinWaits("h-made-1"); n != 0 {
+		t.Fatalf("join waits: %d", n)
+	}
+}
+
+// Stop and Keep while the carrier installs (#9893): Install Agents fails with the cancel's
+// words, and Join machine never begins when the install's answer comes.
+func TestCancelDuringTheInstallBeginsNoJoin(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	f.holdInstall = make(chan struct{})
+	_, err := h.coderCreate(id, "op-setup-08", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create done", "h-made-1 install running")
+	h.must(MethodProvidersCancelCreate, map[string]any{"operation": "op-setup-08"})
+	if s := h.lastStates("h-made-1")[wire.MachineSetupStepIDInstall]; s != wire.MachineSetupStateFailed {
+		t.Fatalf("install: %s", s)
+	}
+	close(f.holdInstall)
+	// The install's answer is told, and then nothing more begins.
+	h.waitSteps("h-made-1 install failed", "h-made-1 install failed")
+	states := h.lastStates("h-made-1")
+	if _, began := states[wire.MachineSetupStepIDJoin]; began || states[wire.MachineSetupStepIDInstall] != wire.MachineSetupStateFailed {
+		t.Fatalf("states: %v, steps %q", states, h.madeSteps())
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDInstall); !strings.Contains(d, "cancelled") {
+		t.Fatalf("install: %q", d)
 	}
 }
 

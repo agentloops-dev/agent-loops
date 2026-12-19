@@ -11,6 +11,7 @@ import {
   sequenceCounter, sequenceStep, stepMagnification, swipeStep, viewerSize, zoomMost,
 } from "../model/pageImage";
 import { followSafariPinch } from "./safariPinch";
+import { Modal } from "../views/Modal";
 
 /** One image the viewer goes through. */
 export interface ViewerImage { src: string; alt: string; natural: { w: number; h: number } }
@@ -77,11 +78,9 @@ export function ImageViewer({ images, start, close }: {
   const shownNow = () => { const f = fitNow(), c = chosen.peek(); return c === null ? f : clampMagnification(c, f); };
 
   useEffect(() => {
-    const d = dialog.current;
-    if (d && !d.open) d.showModal();
     const resized = () => { window_.value = { w: innerWidth, h: innerHeight }; };
     addEventListener("resize", resized);
-    return () => { removeEventListener("resize", resized); d?.close(); };
+    return () => removeEventListener("resize", resized);
   }, []);
 
   useLayoutEffect(() => {
@@ -177,7 +176,7 @@ export function ImageViewer({ images, start, close }: {
   }, []);
 
   return (
-    <dialog class="image-viewer" ref={dialog} aria-label={label} onClose={close} tabIndex={-1}
+    <Modal shape="image-viewer" dialogRef={dialog} label={label} close={close} tabIndex={-1}
       style={{ /* design-token-ignore inline-style: The frame size follows the viewport. */ width: `${size.w}px`, height: `${size.h}px` }}
       // A click on the backdrop is a click on the dialog itself: outside, so it closes.
       onClick={(event) => { if (event.target === dialog.current) close(); }}
@@ -217,6 +216,6 @@ export function ImageViewer({ images, start, close }: {
           onClick={() => zoomTo(stepMagnification(shown, fit, 1))}>+</button>
         <button type="button" class="done" onClick={close}>Done</button>
       </div>
-    </dialog>
+    </Modal>
   );
 }
