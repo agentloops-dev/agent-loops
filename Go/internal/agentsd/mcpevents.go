@@ -502,7 +502,7 @@ type eventServer struct {
 	hosted bool
 }
 
-func (s eventServer) pool() string {
+func (s *eventServer) pool() string {
 	if s.hosted {
 		return s.scope + "|" + s.name + "|" + s.entry + "|hosted"
 	}

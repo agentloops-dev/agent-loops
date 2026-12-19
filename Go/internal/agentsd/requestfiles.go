@@ -60,7 +60,7 @@ func (d *Daemon) requestRecords() requestDocuments {
 	return requestFiles{d.requestsDir(), spec}
 }
 
-func (r requestFiles) path(id string) (string, error) {
+func (r *requestFiles) path(id string) (string, error) {
 	if id == "" || strings.HasPrefix(id, ".") || filepath.Base(id) != id {
 		return "", fmt.Errorf("%q is not a request's id", id)
 	}

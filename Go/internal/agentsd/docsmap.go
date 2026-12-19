@@ -78,13 +78,13 @@ type docsResults struct {
 }
 
 // searchesAndReads is whether the map says the server can search and read.
-func (m docsMap) searchesAndReads() bool {
+func (m *docsMap) searchesAndReads() bool {
 	return m.Search.Tool != "" && m.Search.Query != "" && m.Read.Tool != "" && m.Read.ID != ""
 }
 
 // digest is the map in a word, so that a changed map is searched again.
-func (m docsMap) digest() string {
-	b, _ := json.Marshal(m)
+func (m *docsMap) digest() string {
+	b, _ := json.Marshal(*m)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }

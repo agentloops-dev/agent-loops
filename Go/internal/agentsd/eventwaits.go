@@ -277,7 +277,7 @@ func patternOf(w *wire.EventPattern) waitPattern {
 }
 
 // label is EventPattern.label: "branch.moved branch main|develop".
-func (p waitPattern) label() string {
+func (p *waitPattern) label() string {
 	parts := []string{p.name}
 	keys := make([]string, 0, len(p.filters))
 	for k := range p.filters {

@@ -410,7 +410,7 @@ type mcpWaitNameMatch struct {
 // children's issues for issue.closed and their fixes for pr.merged in one wait. A key none
 // of them offers still goes to each, which says what it takes. The keys the wait's app
 // events take count too (#6032), as lease.granted's resource with pr.merged.
-func (sc mcpWaitScope) keysTakenBySome() map[string]bool {
+func (sc *mcpWaitScope) keysTakenBySome() map[string]bool {
 	takenBySome := map[string]bool{}
 	for k := range sc.appTaken {
 		takenBySome[k] = true
@@ -433,7 +433,7 @@ func (sc mcpWaitScope) keysTakenBySome() map[string]bool {
 
 // ownWhere is the where keys that go to one event: all of them for a wait on one event,
 // else those it offers and those no event takes.
-func (sc mcpWaitScope) ownWhere(def mcpEventDef) map[string][]string {
+func (sc *mcpWaitScope) ownWhere(def *mcpEventDef) map[string][]string {
 	if len(sc.names) <= 1 && len(sc.appTaken) == 0 {
 		return sc.given
 	}
@@ -457,7 +457,7 @@ func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch {
 			if !probe.covers(def.Name) || !def.offersPoll() {
 				continue
 			}
-			sc.matchDef(server, def, &m, unnamed)
+			sc.matchDef(server, &def, &m, unnamed)
 		}
 	}
 	if m.arguments == nil {
@@ -467,7 +467,7 @@ func (sc mcpWaitScope) match(name string, unnamed *[]string) mcpWaitNameMatch {
 }
 
 // matchDef matches one server's event, which the name covers, with the where keys.
-func (sc mcpWaitScope) matchDef(server string, def mcpEventDef, m *mcpWaitNameMatch, unnamed *[]string) {
+func (sc *mcpWaitScope) matchDef(server string, def *mcpEventDef, m *mcpWaitNameMatch, unnamed *[]string) {
 	own := sc.ownWhere(def)
 	typed := mcpWaitArguments(own, def.InputSchema)
 	if len(def.InputSchema) > 0 {

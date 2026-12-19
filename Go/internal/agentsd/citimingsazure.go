@@ -69,7 +69,7 @@ type ciAzure struct {
 	repo, key string
 }
 
-func (a ciAzure) store() citimings.Repo {
+func (a *ciAzure) store() citimings.Repo {
 	return citimings.Repo{Forge: a.h.repo.forge, Path: a.h.repo.path}
 }
 
@@ -115,7 +115,7 @@ func (a ciAzure) defaultBranch(ctx context.Context) (string, error) {
 	return def, nil
 }
 
-func (a ciAzure) list(ctx context.Context, order azuredevopsmcp.TimingsOrder, from, to time.Time) ([]citimings.AzureBuild, error) {
+func (a *ciAzure) list(ctx context.Context, order azuredevopsmcp.TimingsOrder, from, to time.Time) ([]citimings.AzureBuild, error) {
 	a.count()
 	raw, err := a.ado.TimingBuilds(ctx, a.repo, order, from, to)
 	if err != nil {

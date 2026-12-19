@@ -196,7 +196,7 @@ func blockerRank(r wire.WorkTimelineScheduleReason) int {
 }
 
 // allClosed says every child of the epic is closed.
-func (e timelineEpic) allClosed() bool {
+func (e *timelineEpic) allClosed() bool {
 	return len(e.wire.Children) > 0 && !slices.ContainsFunc(e.wire.Children, func(k wire.WorkTimelineChild) bool { return k.ClosedAt == nil })
 }
 

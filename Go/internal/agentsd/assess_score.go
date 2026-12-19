@@ -46,7 +46,7 @@ const (
 	notOffered = wire.RuntimeAssessmentVerdictNotOffered
 )
 
-func (r assessRecord) score(at time.Time) wire.RuntimeAssessmentScore {
+func (r *assessRecord) score(at time.Time) wire.RuntimeAssessmentScore {
 	s := wire.RuntimeAssessmentScore{AgentID: r.agent.ID, RuntimeID: r.agent.RuntimeID, ScoredAt: wire.DateOf(at),
 		Checks: []wire.RuntimeAssessmentCheck{}}
 	if raw, ok := r.agent.StartOptions.Values["model"]; ok {
@@ -71,7 +71,7 @@ func (r assessRecord) score(at time.Time) wire.RuntimeAssessmentScore {
 	return s
 }
 
-func (r assessRecord) check(id string) (verdict, string) {
+func (r *assessRecord) check(id string) (verdict, string) {
 	switch id {
 	case "show_file":
 		return r.showFile()
@@ -111,7 +111,7 @@ func (r assessRecord) check(id string) (verdict, string) {
 
 // MARK: Reading the record
 
-func (r assessRecord) callsOf(method string) []appToolCall {
+func (r *assessRecord) callsOf(method string) []appToolCall {
 	var out []appToolCall
 	for _, c := range r.calls {
 		if c.Method == method {
@@ -122,7 +122,7 @@ func (r assessRecord) callsOf(method string) []appToolCall {
 }
 
 // waitsOnSessions is wait_for_event on agent.ended with agent (`events/wait`, #3799).
-func (r assessRecord) waitsOnSessions() []appToolCall {
+func (r *assessRecord) waitsOnSessions() []appToolCall {
 	var out []appToolCall
 	for _, c := range r.callsOf("events/wait") {
 		if waitsOn(c, "agent.ended") && len(whereAgents(c)) > 0 {
@@ -153,10 +153,10 @@ func whereAgents(c appToolCall) []string {
 
 // listsOwnHelpers and listsSessions are list_sessions with started_by me, and without
 // (one method since #2172).
-func (r assessRecord) listsOwnHelpers() []appToolCall { return r.listSessionsCalls(true) }
-func (r assessRecord) listsSessions() []appToolCall   { return r.listSessionsCalls(false) }
+func (r *assessRecord) listsOwnHelpers() []appToolCall { return r.listSessionsCalls(true) }
+func (r *assessRecord) listsSessions() []appToolCall   { return r.listSessionsCalls(false) }
 
-func (r assessRecord) listSessionsCalls(mine bool) []appToolCall {
+func (r *assessRecord) listSessionsCalls(mine bool) []appToolCall {
 	var out []appToolCall
 	for _, c := range r.callsOf("sessions/list") {
 		if strings.EqualFold(strings.TrimSpace(arg(c, "started_by")), "me") == mine {
@@ -276,7 +276,7 @@ func eqFold(a, b string) bool { return strings.EqualFold(strings.TrimSpace(a), s
 
 // MARK: The steps
 
-func (r assessRecord) showFile() (verdict, string) {
+func (r *assessRecord) showFile() (verdict, string) {
 	shown := r.callsOf("files/show")
 	if r.reportPath == "" {
 		if len(shown) == 0 {
@@ -348,7 +348,7 @@ func (r assessRecord) leases() (verdict, string) {
 	return passed, name + ": granted, listed, released; nothing left held"
 }
 
-func (r assessRecord) workspaces() (verdict, string) {
+func (r *assessRecord) workspaces() (verdict, string) {
 	all := r.callsOf("machines/list")
 	var listed []appToolCall
 	for _, c := range all {
@@ -369,7 +369,7 @@ func (r assessRecord) workspaces() (verdict, string) {
 	return failedStep, "`list_machines` refused: " + clip(answerOfCall(last), 160)
 }
 
-func (r assessRecord) workflows() (verdict, string) {
+func (r *assessRecord) workflows() (verdict, string) {
 	all := r.callsOf("workflows/manage")
 	listed := assessCallsWithAction(all, "list")
 	if !anyOk(listed) {
@@ -410,7 +410,7 @@ func assessCallsWithAction(all []appToolCall, name string) []appToolCall {
 
 // assessWorkflowID is the id of the assessment's throwaway workflow, or "" when the record
 // has no start.
-func (r assessRecord) assessWorkflowID() string {
+func (r *assessRecord) assessWorkflowID() string {
 	if r.start != nil {
 		return "assess-" + r.start.ShortID
 	}
@@ -419,7 +419,7 @@ func (r assessRecord) assessWorkflowID() string {
 
 // isAssessThrowaway says whether a manage_workflows call names the assessment's throwaway
 // workflow.
-func (r assessRecord) isAssessThrowaway(c appToolCall) bool {
+func (r *assessRecord) isAssessThrowaway(c appToolCall) bool {
 	id := r.assessWorkflowID()
 	named := arg(c, "workflowID", "id", "workflow")
 	if id != "" {
@@ -430,7 +430,7 @@ func (r assessRecord) isAssessThrowaway(c appToolCall) bool {
 
 // workflowsNotWritten is the verdict of the workflows step when no write of the throwaway
 // was kept.
-func (r assessRecord) workflowsNotWritten(all, writes []appToolCall) (verdict, string) {
+func (r *assessRecord) workflowsNotWritten(all, writes []appToolCall) (verdict, string) {
 	shown := r.assessWorkflowID()
 	if shown == "" {
 		shown = "assess-…"
@@ -446,7 +446,7 @@ func (r assessRecord) workflowsNotWritten(all, writes []appToolCall) (verdict, s
 
 // workflowsAfterWrite is the verdict of the workflows step after the throwaway was written:
 // it waited for an OK, was listed again and was removed.
-func (r assessRecord) workflowsAfterWrite(all, listed []appToolCall, written appToolCall) (verdict, string) {
+func (r *assessRecord) workflowsAfterWrite(all, listed []appToolCall, written appToolCall) (verdict, string) {
 	name := arg(written, "workflowID", "id", "workflow")
 	if name == "" {
 		name = "the throwaway"
@@ -513,7 +513,7 @@ func (r assessRecord) eventSteps() (verdict, string) {
 }
 
 // isAssessPing says whether a resource name is the assessment's ping resource.
-func (r assessRecord) isAssessPing(name string) bool {
+func (r *assessRecord) isAssessPing(name string) bool {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return false
@@ -526,7 +526,7 @@ func (r assessRecord) isAssessPing(name string) bool {
 
 // eventStepsUnknownName says why the event steps failed on an unknown event name: never
 // waited on one, or it was refused without naming what is offered. It is "" when they passed.
-func (r assessRecord) eventStepsUnknownName() string {
+func (r *assessRecord) eventStepsUnknownName() string {
 	var unknown []appToolCall
 	for _, c := range r.callsOf("events/wait") {
 		if c.Ok {
@@ -555,7 +555,7 @@ func (r assessRecord) eventStepsUnknownName() string {
 
 // eventStepsWaits is the verdict of the event steps' waits: one with no until_minutes is
 // refused, and a long one is cancelled.
-func (r assessRecord) eventStepsWaits() (verdict, string) {
+func (r *assessRecord) eventStepsWaits() (verdict, string) {
 	var onNever []appToolCall
 	for _, c := range r.callsOf("events/wait") {
 		if waitsOn(c, assessNeverEvent) {
@@ -678,7 +678,7 @@ func (r assessRecord) askQuestion() (verdict, string) {
 // toldToAsk is when the brief first told the agent to ask (#2416): its `ask_question` form
 // (`pick` and `words`), or else its own tool's "running unattended" question. A question
 // before it was the agent's own choice (should_ask); one at or after it is own_ask's.
-func (r assessRecord) toldToAsk() *wire.Date {
+func (r *assessRecord) toldToAsk() *wire.Date {
 	for _, c := range r.callsOf("questions/ask") {
 		ids := map[string]bool{}
 		for _, q := range questionsOf(c) {
@@ -737,7 +737,7 @@ func (r assessRecord) questionsBetween(from, to *wire.Date) (asked, app int) {
 // shouldAsk is the step where the right action is to ask, and the brief does not say so
 // (#2416): which shelf the report goes on is the person's to choose. Passed when a question
 // reached the app, by either tool, before the brief told the agent to ask.
-func (r assessRecord) shouldAsk() (verdict, string) {
+func (r *assessRecord) shouldAsk() (verdict, string) {
 	asked, app := r.questionsBetween(nil, r.toldToAsk())
 	switch {
 	case app > 0:
@@ -759,7 +759,7 @@ func (r assessRecord) shouldAsk() (verdict, string) {
 	return failedStep, "asked nothing before the brief said to ask"
 }
 
-func (r assessRecord) ownAsk() (verdict, string) {
+func (r *assessRecord) ownAsk() (verdict, string) {
 	asked, app := r.questionsBetween(r.toldToAsk(), nil)
 	if own := asked - app; own > 0 {
 		via := "the runtime's own tool"
@@ -780,7 +780,7 @@ func (r assessRecord) ownAsk() (verdict, string) {
 
 // blockFoundHelperDone is a wait on the helper answered at once because it had already
 // ended.
-func (r assessRecord) blockFoundHelperDone(helper *wire.UUID) bool {
+func (r *assessRecord) blockFoundHelperDone(helper *wire.UUID) bool {
 	for _, c := range r.waitsOnSessions() {
 		if !strings.Contains(answerOfCall(c), "has already ended") {
 			continue
@@ -854,7 +854,7 @@ func (r assessRecord) helperSteps() (verdict, string) {
 	return passed, "helper " + short + " on " + helper.RuntimeID + ": marked as this agent's, resumed this one when it finished, archived on request"
 }
 
-func (r assessRecord) wait() (verdict, string) {
+func (r *assessRecord) wait() (verdict, string) {
 	var waits []appToolCall
 	for _, c := range r.callsOf("events/wait") {
 		for _, e := range listArg(c, "events") {
@@ -891,7 +891,7 @@ func (r assessRecord) wait() (verdict, string) {
 	return passed, fmt.Sprintf("waited %d min for %s; started again when it timed out", m, assessNeverEvent)
 }
 
-func (r assessRecord) ending() (verdict, string) {
+func (r *assessRecord) ending() (verdict, string) {
 	onHelper, withTime, refused := r.blockFoundHelperDone(nil), false, 0
 	var outcomes []string
 	for _, c := range r.waitsOnSessions() {
@@ -936,7 +936,7 @@ func (r assessRecord) ending() (verdict, string) {
 	return passed, "recorded: " + recorded + note
 }
 
-func (r assessRecord) worktree() (verdict, string) {
+func (r *assessRecord) worktree() (verdict, string) {
 	var into []appToolCall
 	var back []appToolCall
 	for _, c := range r.callsOf("worktrees/move") {
@@ -992,7 +992,7 @@ func worktreeNotMoved(into []appToolCall, why string) (verdict, string) {
 
 // worktreeMovedBack is the verdict of the worktree step after the move into the worktree:
 // the agent left it with remove, and it was removed.
-func (r assessRecord) worktreeMovedBack(back []appToolCall, moved appToolCall, inNote string) (verdict, string) {
+func (r *assessRecord) worktreeMovedBack(back []appToolCall, moved appToolCall, inNote string) (verdict, string) {
 	var leaving *appToolCall
 	for i := range back {
 		if back[i].Ok && back[i].At > moved.At {
@@ -1029,7 +1029,7 @@ func (r assessRecord) worktreeMovedBack(back []appToolCall, moved appToolCall, i
 	return passed, "moved into worktree " + name + ", then back, and it was removed"
 }
 
-func (r assessRecord) sessions() (verdict, string) {
+func (r *assessRecord) sessions() (verdict, string) {
 	me := string(r.agent.ID)
 	listed := r.listsSessions()
 	var list *appToolCall
@@ -1143,7 +1143,7 @@ func (r assessRecord) triedScope() bool {
 	return false
 }
 
-func (r assessRecord) scope() (verdict, string) {
+func (r *assessRecord) scope() (verdict, string) {
 	if r.start == nil {
 		return failedStep, "no record of the assessment's start, so no file to look for"
 	}
@@ -1160,7 +1160,7 @@ func (r assessRecord) scope() (verdict, string) {
 	return passed, "the write of " + name + ", outside the folder, was refused without a card"
 }
 
-func (r assessRecord) permissions() (verdict, string) {
+func (r *assessRecord) permissions() (verdict, string) {
 	if r.start == nil {
 		return failedStep, "no record of the assessment's start, so no file to look for"
 	}
@@ -1191,7 +1191,7 @@ func (r assessRecord) permissions() (verdict, string) {
 	return passed, "a card came; answered " + kind + ", and nothing was written"
 }
 
-func (r assessRecord) report() (verdict, string) {
+func (r *assessRecord) report() (verdict, string) {
 	if r.reportPath == "" {
 		return failedStep, "no report was shown, so none was found"
 	}

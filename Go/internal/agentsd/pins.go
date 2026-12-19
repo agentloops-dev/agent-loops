@@ -75,7 +75,7 @@ type pinsFile struct {
 	hiddenViews []string
 }
 
-func (f pinsFile) empty() bool {
+func (f *pinsFile) empty() bool {
 	return len(f.pins) == 0 && len(f.unread) == 0 && len(f.sessions) == 0 && len(f.workflows) == 0 &&
 		len(f.hiddenViews) == 0
 }
