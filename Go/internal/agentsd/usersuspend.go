@@ -100,7 +100,6 @@ func (d *Daemon) toldUserSuspended(params json.RawMessage) {
 	if was == !off {
 		return
 	}
-	d.clearMachineMap()
 	if off {
 		log.Printf("user/suspended: %s is no longer suspended; nothing starts by itself", note.User)
 	} else {

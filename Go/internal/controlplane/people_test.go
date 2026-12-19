@@ -313,7 +313,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 
 	// Methods that name no machine: answered for the caller alone.
 	namesNone := map[string]bool{
-		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/map": true, "machines/lastHeardAll": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
+		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/lastHeardAll": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
 		"machines/detect": true, "machines/sshHosts": true, "control/setFolderDetection": true, "clients/list": true,
 		"clients/startPairing": true, "clients/stopPairing": true, "clients/setGrant": true, "clients/forget": true,
 		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "clients/setWebPush": true, "clients/webPushKey": true, "devices/list": true,
@@ -326,7 +326,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"control/eligible": true, "control/move": true, "control/moves/list": true,
 		"control/connectAnother": true, "control/connectReport": true, "control/planeMove": true, "control/planeMoveReport": true,
 		"providers/list": true, "providers/refresh": true, "providers/add": true, "providers/update": true,
-		"providers/remove": true, "providers/options": true, "providers/create": true, "providers/deleteWorkspace": true, "providers/makeDefault": true, "providers/oauthStart": true, "providers/oauthFinish": true, "machines/listKept": true,
+		"providers/remove": true, "providers/options": true, "providers/create": true, "providers/deleteWorkspace": true, "providers/makeDefault": true, "providers/oauthStart": true, "providers/oauthFinish": true, "providers/discover": true, "providers/stage": true, "providers/cancelCreate": true, "machines/listKept": true,
 		"machines/retryKept": true, "machines/dropKept": true, "reports/usage": true, "reports/export": true, "reports/value": true, "reports/nodes": true, "reports/changes": true, "reports/output": true, "reports/statement": true, "reports/storeSizes": true, "reports/sendStoreSizes": true, "lineage/walkAll": true, "lineage/sessionsOn": true, "builds/historyAll": true, "builds/runAll": true, "deploys/deliveryAll": true, "bus/log": true,
 		"user/settings": true, "user/setSettings": true, "user/setAgentConfigFile": true, "user/setSecret": true, "user/removeSecret": true,
 		"user/secretNames": true, "groups/list": true, "groups/set": true, "groups/remove": true,

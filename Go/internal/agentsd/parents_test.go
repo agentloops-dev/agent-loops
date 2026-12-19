@@ -15,7 +15,7 @@ func seededLead(t *testing.T, d *Daemon, cwd, title string) wire.Agent {
 	t.Helper()
 	return seeded(t, d, cwd, func(a *wire.Agent) {
 		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: leadLabel, Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
+		a.Persona = new(leadPersona)
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 	"go/format"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // goGen makes Go/wire's generated files: a type per definition, and the methods.
@@ -176,7 +177,7 @@ func (g *goGen) nilable(t string) bool {
 
 func (g *goGen) enum(name string, s *Schema) {
 	fmt.Fprintf(&g.out, "type %s string\n\n", name)
-	var values []string
+	values := make([]string, 0, len(s.Enum))
 	seen := map[string]bool{}
 	for _, v := range s.Enum {
 		str := v.(string)
@@ -213,7 +214,7 @@ func (v *%[1]s) UnmarshalJSON(b []byte) error {
 // the value is.
 func (g *goGen) cases(name string, s *Schema, names []string, payloads []*Schema) {
 	fmt.Fprintf(&g.out, "type %s struct {\n", name)
-	var fields []string
+	fields := make([]string, 0, len(names))
 	for i, c := range names {
 		field := goName(c)
 		fields = append(fields, field)
@@ -437,7 +438,8 @@ func goName(s string) string {
 		r[0] = unicode.ToUpper(r[0])
 		b.WriteString(string(r))
 	}
-	if b.Len() == 0 || unicode.IsDigit([]rune(b.String())[0]) {
+	first, _ := utf8.DecodeRuneInString(b.String())
+	if b.Len() == 0 || unicode.IsDigit(first) {
 		return "V" + b.String()
 	}
 	return b.String()

@@ -1,0 +1,245 @@
+package providers
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// waitSteps waits, at most 5 s, until the made machines' steps have want, in order.
+func (h *harness) waitSteps(want ...string) []string {
+	h.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got := h.madeSteps()
+		at := 0
+		for _, s := range got {
+			if at < len(want) && s == want[at] {
+				at++
+			}
+		}
+		if at == len(want) {
+			return got
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("steps %q, want %q in order", got, want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func (f *coderCarrierFake) setupCalls() ([]string, []coderconnect.SetupAsk) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.setups), slices.Clone(f.setupAsks)
+}
+
+func coderReady() coderconnect.SetupResult {
+	return coderconnect.SetupResult{Name: "build-box", Agent: "main", Build: 1, Template: "docker"}
+}
+
+func coderInstalled() coderconnect.SetupResult {
+	return coderconnect.SetupResult{Name: "build-box", Agent: "main", Target: "member/build-box.main", Checked: true, Installing: true}
+}
+
+// detail is the words of the last report of host's step.
+func (h *harness) detail(host string, step wire.MachineSetupStepID) string {
+	h.setupMu.Lock()
+	defer h.setupMu.Unlock()
+	words := ""
+	for _, s := range h.setupSteps {
+		if s.host == host && s.report.Step == step {
+			words = deref(s.report.Detail) + deref(s.report.Error)
+		}
+	}
+	return words
+}
+
+// numberedHosts gives each set-up a host ID of its own, as the control plane does.
+func numberedHosts(h *harness) {
+	var mu sync.Mutex
+	n := 0
+	h.providers.hooks.HostCommand = func(string, bool) (string, string, time.Time, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		host := "h-made-" + strconv.Itoa(n)
+		return "install.sh 'agents-control:2:" + host + ":secret'", host, time.Now().Add(time.Hour), nil
+	}
+}
+
+// A made workspace is set up from its carrier (#9831): Create machine is Coder's build, then
+// Install Agents begins with the SSH check, the install line (with its host code and the
+// machine's name) goes to the carrier, and Join machine waits for the host.
+func TestACoderSetUpBuildsChecksSSHThenInstalls(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	created, err := h.coderCreate(id, "op-setup-01", coderTemplate)
+	must(t, err)
+	if deref(created.Operation.SetupId) != "h-made-1" || deref(created.Workspace.SetupId) != "h-made-1" || !created.Joining {
+		t.Fatalf("created: %+v", created)
+	}
+	h.waitSteps("h-made-1 create running", "h-made-1 create done", "h-made-1 install running", "h-made-1 install running",
+		"h-made-1 join running")
+	calls, asks := f.setupCalls()
+	if !slices.Equal(calls, []string{"coder_ready", "coder_install"}) {
+		t.Fatalf("calls: %q", calls)
+	}
+	if asks[0].Workspace != "w-new" || asks[0].Command != "" || asks[1].Agent != "main" ||
+		!strings.Contains(asks[1].Command, "agents-control:2:h-made-1:secret") || !strings.HasSuffix(asks[1].Command, "'"+created.Operation.Name+"'") {
+		t.Fatalf("asks: %+v", asks)
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDCreate); d != "Coder made build-box from docker · build #1 · agent “main” connected" {
+		t.Fatalf("create: %q", d)
+	}
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDInstall); !strings.Contains(d, "SSH check from carrier") ||
+		!strings.Contains(d, "coder ssh member/build-box.main") {
+		t.Fatalf("install: %q", d)
+	}
+	// A repeated submit while it runs begins no second set-up and no second create.
+	again, err := h.coderCreate(id, "op-setup-01", coderTemplate)
+	must(t, err)
+	if creates, _ := f.counts(); creates != 1 || deref(again.Operation.SetupId) != "h-made-1" {
+		t.Fatalf("again: %d creates, %+v", creates, again.Operation)
+	}
+	if calls, _ := f.setupCalls(); len(calls) != 2 {
+		t.Fatalf("a second set-up: %q", calls)
+	}
+}
+
+// A failed SSH check fails Install Agents and never begins the install; Re-run (the same
+// operation again) sets up the same workspace on a new set-up, and makes no second one.
+func TestAFailedSSHCheckStopsTheSetUpAndReRunKeepsTheWorkspace(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready = coderReady()
+	f.install = coderconnect.SetupResult{Code: coderconnect.SSHFailed, Reason: "the workspace agent “main” is not connected to coder.example.com"}
+	_, err := h.coderCreate(id, "op-setup-02", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create done", "h-made-1 install running", "h-made-1 install failed")
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDInstall); d != "SSH check failed: the workspace agent “main” is not connected to coder.example.com. Install did not start." {
+		t.Fatalf("failed: %q", d)
+	}
+	for _, s := range h.madeSteps() {
+		if s == "h-made-1 join running" {
+			t.Fatal("join began after a failed SSH check")
+		}
+	}
+	f.mu.Lock()
+	f.install = coderInstalled()
+	f.mu.Unlock()
+	rerun, err := h.coderCreate(id, "op-setup-02", coderTemplate)
+	must(t, err)
+	if deref(rerun.Operation.SetupId) != "h-made-2" || deref(rerun.Operation.WorkspaceId) != "w-new" {
+		t.Fatalf("re-run: %+v", rerun.Operation)
+	}
+	h.waitSteps("h-made-2 install running", "h-made-2 join running")
+	if creates, _ := f.counts(); creates != 1 {
+		t.Fatalf("%d creates", creates)
+	}
+	_, asks := f.setupCalls()
+	for _, a := range asks {
+		if a.Workspace != "w-new" {
+			t.Fatalf("another workspace: %+v", a)
+		}
+	}
+}
+
+// An existing workspace skips the make: Create machine says it uses it, started or not.
+func TestAnExistingWorkspaceIsSetUpWithoutAMake(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	// The carrier's create of an existing choice is its lookup.
+	f.create = coderconnect.CreateResult{Outcome: coderconnect.Selected, Owner: "u1", Organization: "o1",
+		Workspace: &wire.CoderWorkspace{ID: "w1", Name: "dev-box", OwnerId: "u1", OrganizationId: "o1"}}
+	f.ready = coderconnect.SetupResult{Name: "dev-box", Agent: "main", Started: true}
+	f.install = coderInstalled()
+	created, err := h.coderCreate(id, "op-setup-03", map[string]any{"choice": "existing", "workspaceId": "w1"})
+	must(t, err)
+	if created.Operation.State != "selected" {
+		t.Fatalf("%+v", created.Operation)
+	}
+	h.waitSteps("h-made-1 create running", "h-made-1 create done", "h-made-1 join running")
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDCreate); d != "Uses your workspace dev-box · started it · agent “main” connected" {
+		t.Fatalf("create: %q", d)
+	}
+	if f.asks[0].Choice != "existing" || f.asks[0].Template != "" {
+		t.Fatalf("not a make: %+v", f.asks[0])
+	}
+}
+
+// A build that fails fails Create machine with Coder's words; nothing is installed.
+func TestAFailedBuildFailsCreateMachine(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready = coderconnect.SetupResult{Code: coderconnect.BuildFailed, Reason: "Coder: “no provisioner daemons” Build #1 of build-box failed."}
+	_, err := h.coderCreate(id, "op-setup-04", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create running", "h-made-1 create failed")
+	if calls, _ := f.setupCalls(); !slices.Equal(calls, []string{"coder_ready"}) {
+		t.Fatalf("calls: %q", calls)
+	}
+}
+
+// Stop and Keep while Coder builds: the set-up stops before Install Agents, and the
+// workspace is kept.
+func TestCancelDuringTheBuildStopsBeforeTheInstall(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	f.holdReady = make(chan struct{})
+	_, err := h.coderCreate(id, "op-setup-05", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create running")
+	cancelled := h.must(MethodProvidersCancelCreate, map[string]any{"operation": "op-setup-05"}).(wire.CoderOperation)
+	if cancelled.State != "cancelled" {
+		t.Fatalf("cancel: %+v", cancelled)
+	}
+	close(f.holdReady)
+	h.waitSteps("h-made-1 create done", "h-made-1 install failed")
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDInstall); !strings.Contains(d, "cancelled") || !strings.Contains(d, "kept in Coder") {
+		t.Fatalf("install: %q", d)
+	}
+	if calls, _ := f.setupCalls(); !slices.Equal(calls, []string{"coder_ready"}) {
+		t.Fatalf("calls: %q", calls)
+	}
+}
+
+// A carrier from before providers.carry/10 is asked nothing: Create machine says to update it.
+func TestAnOldCarrierCannotSetUp(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	h.router.mu.Lock()
+	if h.router.lacks == nil {
+		h.router.lacks = map[string]bool{}
+	}
+	h.router.lacks[carrier+" "+wire.CapProvidersCarry10] = true
+	h.router.mu.Unlock()
+	_, err := h.coderCreate(id, "op-setup-06", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create failed")
+	if d := h.detail("h-made-1", wire.MachineSetupStepIDCreate); !strings.Contains(d, "update Dragon Rider") {
+		t.Fatalf("create: %q", d)
+	}
+	if calls, _ := f.setupCalls(); len(calls) != 0 {
+		t.Fatalf("calls: %q", calls)
+	}
+}

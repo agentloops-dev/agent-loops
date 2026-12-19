@@ -104,7 +104,7 @@ func TestABookSwiftWroteIsHandedOn(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 3, "resources/end", map[string]any{"name": "simulator:abc"}), &snap)
 	waitFor(t, "the next in line started", func() bool {
 		for _, m := range userMessages(d, next.ID) {
-			if strings.HasPrefix(m, "The event you were waiting for happened.") && strings.Contains(m, "You hold iPhone 17 until ") {
+			if strings.HasPrefix(m, "The event you were waiting for happened.") && strings.Contains(m, "You hold iPhone 17 for ") {
 				return true
 			}
 		}

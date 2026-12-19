@@ -49,19 +49,18 @@ type projectCounts struct {
 }
 
 // isAutopilotLane is a lane that Autopilot started (autopilotLaneRequest): it has no starting
-// agent, but it has the Software Engineer persona and the label lane that the loop gave it.
-// The folder's helper limits count it as they count an agent's helper (#8110).
+// agent, workflow or run, but it has the Software Engineer persona that the loop gave it (#9857:
+// its persona, not a label). The folder's helper limits count it as they count an agent's
+// helper (#8110).
 func isAutopilotLane(a *wire.Agent) bool {
 	return a.StartedByAgent == nil && a.StartedByWorkflow == nil && a.StartedByRun == nil &&
-		a.Persona != nil && *a.Persona == autopilotLanePersona &&
-		slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool {
-			return l.Value == autopilotLaneLabel && l.Owner == wire.SessionLabelOwnerAgent
-		})
+		deref(a.Persona) == autopilotLanePersona
 }
 
-// isLead says a is a lead (#3265). It counts in the total as every session does (#8784).
+// isLead says a is a lead (#3265): it holds a lead target (#8105), or it has the Lead persona
+// (#9857). It counts in the total as every session does (#8784).
 func isLead(a *wire.Agent) bool {
-	return slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "lead" })
+	return a.LeadTarget != nil || deref(a.Persona) == leadPersona
 }
 
 // limitScope is what folder's helper limits count in: its project, or the folder alone.

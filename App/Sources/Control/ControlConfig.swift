@@ -42,9 +42,16 @@ enum ControlConfig {
     /// The window's key in the keychain; a walk's window has its own, as it has its own pairing.
     private static var keyAccount: String { walk.map { "control-client-key.walk.\($0)" } ?? "control-client-key" }
 
-    static var endpoint: Endpoint? {
+    /// The pairing, kept in memory (#9818): read from the disk once, and changed by every
+    /// write and removal below, so a view or command body that asks never reads the disk.
+    /// Observable, so a body that asks draws again when a pairing is made or goes.
+    static let pairingStore: MembershipStore = {
         _ = retiredFileKey
-        guard let membership = ControlMembership.load(membershipFile), membership.client != nil, membership.url != nil else {
+        return MembershipStore(file: membershipFile, backedUp: false)
+    }()
+
+    static var endpoint: Endpoint? {
+        guard let membership = pairingStore.current, membership.client != nil, membership.url != nil else {
             return nil
         }
         return .remote(membership)
@@ -52,7 +59,7 @@ enum ControlConfig {
 
     /// An older build kept the key in `control-client-key`, which went into backups
     /// (#1031). It goes, once, with the pairing made under it, so the window asks how to
-    /// work again (v0.x, no migration).
+    /// work again (v0.x, no migration). Runs before the store first reads the file.
     private static let retiredFileKey: Void = {
         let old = folder.appendingPathComponent("control-client-key")
         guard FileManager.default.fileExists(atPath: old.path) else { return }
@@ -73,7 +80,7 @@ enum ControlConfig {
                   let dial = try? ControlCodeUse.clientDial(membership, privateKey: key, kind: "mac", dial: dial, keep: { newer in
                       // The control plane moved, or changed its certificate (R16): kept for next time,
                       // and tried again at the next answer if the disk refused it (#212).
-                      try newer.save(membershipFile, backedUp: false)
+                      try pairingStore.save(newer)
                   }) else { return nil }
             return ControlLink(dial: dial)
         }
@@ -128,7 +135,7 @@ enum ControlConfig {
     /// Why Forget This Mac is refused: the window is paired with the control plane its
     /// organisation pins (FR-027). Nil when it may go.
     static var leaveRefusal: String? {
-        guard let pin, pin.namesAControlPlane, let membership = ControlMembership.load(membershipFile),
+        guard let pin, pin.namesAControlPlane, let membership = pairingStore.current,
               pin.admits(membership) else { return nil }
         return pin.leaveRefusal
     }
@@ -155,7 +162,7 @@ enum ControlConfig {
     static func takeHerePairing() -> ControlMembership? {
         guard let membership = ControlMembership.load(herePairingFile), membership.client != nil, membership.url != nil else { return nil }
         do {
-            try membership.save(membershipFile, backedUp: false)
+            try pairingStore.save(membership)
         } catch {
             return nil
         }
@@ -165,16 +172,16 @@ enum ControlConfig {
 
     static func putBack(_ pairing: Data?) {
         if let pairing {
-            try? ControlMembership.write(pairing, to: membershipFile, backedUp: false)
+            try? pairingStore.write(pairing)
         } else {
-            try? FileManager.default.removeItem(at: membershipFile)
+            pairingStore.remove()
         }
     }
 
     static func forget() {
         // Its machine-lock pins go with it (#3670), named by the control plane while it is known.
         LockPins(defaults: WindowDefaults.store, name: lockPinName).clearAll()
-        try? FileManager.default.removeItem(at: membershipFile)
+        pairingStore.remove()
         try? FileManager.default.removeItem(at: herePairingFile)
     }
 
@@ -189,7 +196,7 @@ enum ControlConfig {
         // Given up on (Cancel, or the sheet's deadline): not kept, so the window does
         // not wake up paired with something the person walked away from (#84).
         try Task.checkCancellation()
-        try membership.save(membershipFile, backedUp: false)
+        try pairingStore.save(membership)
         return membership
     }
 
@@ -204,7 +211,7 @@ enum ControlConfig {
                                                       signIn: signIn, waiting: waiting)
         try Task.checkCancellation()
         try refuseUnpinned { $0.admits(membership) }
-        try membership.save(membershipFile, backedUp: false)
+        try pairingStore.save(membership)
         return membership
     }
 

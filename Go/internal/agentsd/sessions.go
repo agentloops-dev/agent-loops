@@ -150,6 +150,10 @@ func (d *Daemon) listSessions(caller wire.UUID, args map[string]json.RawMessage)
 	folder := folderPath(me)
 	scope := scopeWords(folder)
 	sorted, notReached := d.listSessionsGather(me, folder)
+	// The starts that have no session yet (#9763), on the first page.
+	if starting := d.startingLines(folder, ""); after == "" && len(starting) > 0 {
+		notReached = "\n\nStill starting (start_session has not answered yet):\n" + strings.Join(starting, "\n") + notReached
+	}
 	if len(sorted) == 0 {
 		return "There are no sessions in " + scope + "." + notReached, nil
 	}
@@ -596,7 +600,7 @@ func (d *Daemon) readSession(caller wire.UUID, args map[string]json.RawMessage) 
 	}
 	entries, _, err := d.Store.Transcript(a.ID, 0)
 	if err != nil {
-		return sessionUnavailable, nil
+		return sessionUnavailable, nil //nolint:nilerr // the answer says that the record cannot be read
 	}
 	return history(a, entries, historyHeader(a, caller)+workRefsLine(a)), nil
 }

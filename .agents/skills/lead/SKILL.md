@@ -34,8 +34,10 @@ take up where it stopped.
 Only one lead per issue. The issue lead is the session in the issue's lead target record
 (#8108), not a label: read it with `work/lead`, and start one only through `work/start-lead`,
 which gives back the issue lead that is already there or queued. A label change does not make,
-move or end an issue lead. Until the project cuts over, a session labelled `#<epic>` and `lead`
-that is not archived is the issue lead.
+move or end an issue lead. The daemon knows a lead by its Lead persona or its lead target, and
+a lane by its Software Engineer persona, never by a `lead` or `lane` label (#9857). Until the
+project cuts over, a session with the Lead persona (or, made before #9857, the label `lead`)
+that works on the epic and is not archived is the issue lead.
 
 ## Rules for the whole run
 
@@ -70,7 +72,7 @@ gh api repos/agentloops-dev/agent-loops/issues/<child>/dependencies/blocked_by \
   current step; they can run at the same time.
 - A blocker that is not a child of this epic (⊘) is a blocker all the same. Do not start
   its lane: it is another lead's or lane's issue. Say it in your report.
-- Look for each child's session and PR: a session labelled `#<child>` (`list_sessions`)
+- Look for each child's session and PR: a session that works on `#<child>` (`list_sessions`)
   or an open PR that fixes it (`gh pr list --search "<child> in:body"`). Such a child is
   taken (AGENTS.md, "An issue is taken"): do not start a second lane on it.
 
@@ -100,7 +102,7 @@ on hold: it sorts below every other row, and waits for Alex.
    #N`, tell the lane to base on #N's branch (#1777). A child with no branch yet has nothing
    to run: the lane runs it itself. It is advice, never a gate.
 2. Start its lane with `start_session`, with the prompt and labels from
-   `.agents/personas/software-engineer.md`. The first line of the prompt is
+   `.agents/personas/software-engineer.md`, and `works_on` the child's full forge ref (#9845). The first line of the prompt is
    `#<child>: <title>`, then a blank line and the persona's instructions; put nothing
    before the issue number and title. Title `#<child>: <title>`, worktree
    `fix-github-issue-<child>` (a bug) or `work-github-issue-<child>` (anything else), no

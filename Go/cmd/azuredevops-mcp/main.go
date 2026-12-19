@@ -38,11 +38,20 @@ func main() {
 		fmt.Println("azuredevops-mcp " + buildinfo.String())
 		return
 	}
+	if err := serve(*base); err != nil {
+		fmt.Fprintln(os.Stderr, "azuredevops-mcp:", err)
+		os.Exit(1)
+	}
+}
+
+// serve runs the server on stdio until stdin ends. main exits after it returns, so that
+// the signal context's stop runs first.
+func serve(base string) error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	root, token := azuredevopsmcp.Connected(*base)
+	root, token := azuredevopsmcp.Connected(base)
 	ado := azuredevopsmcp.NewRealAzureDevOps(root, token, azuredevopsmcp.GitRepo(root))
 	// Each call to the forge is counted, and the log gets a line every 10 minutes (#6164).
 	meter := apicalls.New("azuredevops", func(line string) { fmt.Fprintln(os.Stderr, line) })
@@ -58,8 +67,5 @@ func main() {
 		os.Exit(0)
 	}()
 	fmt.Fprintf(os.Stderr, "azuredevops-mcp %s on stdio, %s\n", buildinfo.String(), ado.Base)
-	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "azuredevops-mcp:", err)
-		os.Exit(1)
-	}
+	return front.Serve(ctx, os.Stdin, os.Stdout)
 }

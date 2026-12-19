@@ -207,6 +207,6 @@ The counts, the Dock badge and the widget are on [Statuses and groups](statuses.
 ## See also
 
 - [Statuses and groups](statuses.md)
-- [Label a session](../how-to/label-a-session.md)
+- [Rename a session](../how-to/rename-a-session.md)
 - [Stop and archive agents](../how-to/archive-and-stop.md)
 - [Settings](settings.md)

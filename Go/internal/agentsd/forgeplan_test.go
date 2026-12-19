@@ -186,7 +186,7 @@ func TestForgePlanStepsAndLead(t *testing.T) {
 	}
 	lead := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Title, a.State = new("Plans lead"), wire.AgentStateRunning
-		a.Labels = []wire.SessionLabel{{Value: "#3265", Owner: wire.SessionLabelOwnerAgent}, {Value: "lead", Owner: wire.SessionLabelOwnerAgent}}
+		a.Labels, a.Persona = []wire.SessionLabel{{Value: "#3265", Owner: wire.SessionLabelOwnerAgent}}, new(leadPersona)
 	})
 	lane := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "#3265", Owner: wire.SessionLabelOwnerAgent}}

@@ -426,6 +426,7 @@ test("plain search keeps every project match across pages with only 100 transcri
   const matches = spoken.map(({ session }) => session);
   const byID = (sessions) => sessions.map(({ id }) => id).sort();
   const saidRequests = [];
+  const listQueries = [];
   const link = fakeLink((method, params) => {
     if (method === "agents/said") {
       saidRequests.push(params);
@@ -433,6 +434,7 @@ test("plain search keeps every project match across pages with only 100 transcri
         .map(({ session, line }) => ({ agentID: session.id, line })) };
     }
     if (method === "agents/list") {
+      listQueries.push(params.query);
       const start = params.after ? matches.findIndex(({ id }) => id === params.after.id) + 1 : 0;
       return params.query === "other" ? [] : matches.slice(start, start + params.limit);
     }
@@ -458,6 +460,7 @@ test("plain search keeps every project match across pages with only 100 transcri
     await store.searchSessions(words);
     assert.deepEqual(shown(words), []);
   }
+  assert.ok(!listQueries.includes("label:bug zebra3"));
 });
 
 test("a search's reply for words no longer asked is dropped (#193)", async () => {

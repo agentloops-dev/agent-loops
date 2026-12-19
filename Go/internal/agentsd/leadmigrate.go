@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -20,13 +21,21 @@ import (
 // through the records (autopilotTargets). A second claim on a target is kept as a conflict, with
 // both sessions, until a person confirms one lead (work/confirm-lead).
 
-// legacyLeadTarget is the issue an old lead start leads: a start labelled lead that works on an
-// issue. ok is false for any other start.
-func legacyLeadTarget(labels []string, refs []wire.SessionRefInput) (wire.LeadTarget, bool) {
-	if !slices.Contains(labels, leadLabel) {
+// legacyLeadLabel is the label that named a lead before the Lead persona did (#9857). The daemon
+// reads it only to bring an old lead in (legacyLeadOf) and to know an older client's lead start
+// (leadStartTarget). A lead's start still gets it, for the clients that tell a lead by it until
+// #9860; #9848 drops it.
+const legacyLeadLabel = "lead"
+
+func isLegacyLeadLabel(label string) bool { return strings.EqualFold(label, legacyLeadLabel) }
+
+// leadStartTarget is the issue a lead start leads: a start with the Lead persona, or an older
+// client's start labelled lead, that works on an issue. ok is false for any other start.
+func leadStartTarget(r *wire.StartRequest) (wire.LeadTarget, bool) {
+	if deref(r.Persona) != leadPersona && !slices.ContainsFunc(r.Labels, isLegacyLeadLabel) {
 		return wire.LeadTarget{}, false
 	}
-	for _, ref := range refs {
+	for _, ref := range r.WorksOn {
 		if ref.Key.ItemKind == "issue" {
 			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(&ref).Ref}
 			return t, leadtargets.Target{Kind: t.Kind, Ref: t.Ref}.Valid()
@@ -36,9 +45,10 @@ func legacyLeadTarget(labels []string, refs []wire.SessionRefInput) (wire.LeadTa
 }
 
 // legacyLeadOf is the issue an old lead session leads; ok is false for a session that is not
-// one, or that work/start-lead started (it is in the records already).
+// one, or that work/start-lead started (it is in the records already). An old lead has the Lead
+// persona or, made before it had one, the label lead.
 func legacyLeadOf(a *wire.Agent) (leadtargets.Target, bool) {
-	if a.LeadTarget != nil || !isLead(a) {
+	if a.LeadTarget != nil || !isLead(a) && !hasSessionLabel(a, legacyLeadLabel) {
 		return leadtargets.Target{}, false
 	}
 	t := leadtargets.Target{Kind: leadtargets.KindIssue, Ref: autopilotLaneRef(a)}
@@ -173,7 +183,7 @@ func (d *Daemon) scopeCutOver(scope admissionScope) bool {
 // for a start that is not a lead's, or one in a scope that has not cut over: it is made as
 // before.
 func (d *Daemon) fencedLeadStart(r *wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
-	target, ok := legacyLeadTarget(r.Labels, r.WorksOn)
+	target, ok := leadStartTarget(r)
 	if !ok {
 		return "", false, nil
 	}
