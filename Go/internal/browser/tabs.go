@@ -155,7 +155,7 @@ func PlaywrightTab(list, url string) int {
 	found := -1
 	for _, line := range strings.Split(list, "\n") {
 		m := tabLine.FindStringSubmatch(strings.TrimSpace(line))
-		if m == nil || m[2] != url {
+		if len(m) < 3 || m[2] != url {
 			continue
 		}
 		if n, err := strconv.Atoi(m[1]); err == nil {
