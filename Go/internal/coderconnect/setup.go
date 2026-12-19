@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -21,7 +22,9 @@ import (
 // coder_ready starts the operation's workspace when it is stopped and waits for its build and
 // a connected agent; coder_install checks, just before the tunnel, that the workspace's name
 // still names its UUID, then runs `coder ssh` twice: an SSH check, then the control plane's
-// install line, sent on stdin and left running in the workspace. The Coder CLI owns the SSH
+// install line, sent on stdin and left running in the workspace; coder_install_watch then waits,
+// over one more coder ssh, for that line to end, and says its exit status and the last line of
+// its log (#9892): a failed install fails the step. The Coder CLI owns the SSH
 // transport. Its deployment and token are only in the child's environment, with a CLI config
 // folder of its own that is deleted after: never in argv, the global CLI config, an SSH
 // config, the install line or the workspace.
@@ -34,6 +37,8 @@ const (
 	CheckWait = 90 * time.Second
 	// InstallWait is the longest the install line takes to begin in the workspace.
 	InstallWait = 2 * time.Minute
+	// InstallRunWait is the longest coder_install_watch waits for the install line to end.
+	InstallRunWait = 10 * time.Minute
 	// outputMost is the most of a coder ssh's output that is kept, for its words.
 	outputMost = 4 << 10
 	pollFirst  = 2 * time.Second
@@ -47,6 +52,8 @@ const (
 	SSHFailed   = "ssh_failed"
 	NoCLI       = "no_cli"
 	Renamed     = "renamed"
+	// InstallFailed is an install line that ended with an error in the workspace (#9892).
+	InstallFailed = "install_failed"
 )
 
 // SetupAsk is coder_ready's and coder_install's arguments: the operation's bound workspace.
@@ -63,7 +70,8 @@ type SetupAsk struct {
 
 // SetupResult is what coder_ready and coder_install found. Started says coder_ready asked
 // Coder to start a stopped workspace. Checked says the SSH check passed; Installing, that
-// the install line began in the workspace.
+// the install line began in the workspace. Ended (coder_install_watch only) says the install
+// line ended, with its exit status in Exit; a failed one has the last line of its log in Reason.
 type SetupResult struct {
 	Name       string `json:"name,omitempty"`
 	Agent      string `json:"agent,omitempty"`
@@ -74,6 +82,8 @@ type SetupResult struct {
 	Started    bool   `json:"started,omitempty"`
 	Checked    bool   `json:"checked,omitempty"`
 	Installing bool   `json:"installing,omitempty"`
+	Ended      bool   `json:"ended,omitempty"`
+	Exit       int    `json:"exit,omitempty"`
 	Code       string `json:"code,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 }
@@ -266,23 +276,99 @@ func (c *Carrier) Install(ctx context.Context, provider string, ask *SetupAsk) S
 	if strings.TrimSpace(ask.Command) == "" {
 		return setupFailed(&out, errors.New("the set-up sent no install line"))
 	}
-	client, cred, err := c.client(ctx, provider)
+	run, err := c.tunnel(ctx, provider, ask, &out)
 	if err != nil {
 		return setupFailed(&out, err)
+	}
+	defer run.close()
+	marker, err := randomMarker()
+	if err != nil {
+		return setupFailed(&out, err)
+	}
+	said, err := run.ssh(ctx, CheckWait, "echo "+marker, nil)
+	if err != nil || !strings.Contains(said, marker) {
+		return setupFailed(&out, failure(SSHFailed, "%s", run.words(said, err)))
+	}
+	out.Checked = true
+	said, err = run.ssh(ctx, InstallWait, "sh -s", strings.NewReader(installScript(ask.Command)))
+	if err != nil || !strings.Contains(said, installBegan) {
+		return setupFailed(&out, failure(SSHFailed, "%s", run.words(said, err)))
+	}
+	out.Installing = true
+	return out
+}
+
+// Watch waits, at most InstallRunWait, for the install line that Install began to end in the
+// workspace, and says how it ended (#9892): Ended with its exit status, and for a failure the
+// last line of its log. A line still running at the end is neither ended nor failed.
+func (c *Carrier) Watch(ctx context.Context, provider string, ask *SetupAsk) SetupResult {
+	out := SetupResult{Name: ask.Name, Agent: ask.Agent}
+	run, err := c.tunnel(ctx, provider, ask, &out)
+	if err != nil {
+		return setupFailed(&out, err)
+	}
+	defer run.close()
+	said, err := run.ssh(ctx, CheckWait+InstallRunWait, "sh -s", strings.NewReader(watchScript(InstallRunWait)))
+	exit, last, ended, running := installEnded(said)
+	switch {
+	case running:
+		return out
+	case !ended:
+		return setupFailed(&out, failure(SSHFailed, "%s", run.words(said, err)))
+	}
+	out.Ended, out.Exit = true, exit
+	if exit != 0 {
+		words := strings.TrimSpace(run.hide(last))
+		if words == "" {
+			words = fmt.Sprintf("the install ended with status %d and said nothing", exit)
+		}
+		out.Code, out.Reason = InstallFailed, cut(words, 512)
+	}
+	return out
+}
+
+// sshRun is one tunnel's coder ssh: the CLI, the target and an environment with a CLI config
+// folder of its own, deleted by close.
+type sshRun struct {
+	cli, target, token, folder string
+	env                        []string
+}
+
+func (r *sshRun) close() { _ = os.RemoveAll(r.folder) }
+
+func (r *sshRun) ssh(ctx context.Context, limit time.Duration, command string, stdin io.Reader) (string, error) {
+	return runCoderSSH(ctx, r.cli, r.env, r.target, limit, command, stdin)
+}
+
+func (r *sshRun) words(said string, err error) string { return sshWords(said, err, r.token) }
+
+func (r *sshRun) hide(words string) string {
+	if r.token == "" {
+		return words
+	}
+	return strings.ReplaceAll(words, r.token, "[token]")
+}
+
+// tunnel finds the operation's workspace and checks, just before the tunnel, that its name
+// still names its UUID and its agent is connected; out gets the name, agent and target.
+func (c *Carrier) tunnel(ctx context.Context, provider string, ask *SetupAsk, out *SetupResult) (*sshRun, error) {
+	client, cred, err := c.client(ctx, provider)
+	if err != nil {
+		return nil, err
 	}
 	cli := c.cli()
 	if cli == "" {
-		return setupFailed(&out, failure(NoCLI, "The Coder CLI is not on this machine: install coder, then Re-run."))
+		return nil, failure(NoCLI, "The Coder CLI is not on this machine: install coder, then Re-run.")
 	}
 	w, err := c.bound(ctx, client, cred, ask)
 	if err != nil {
-		return setupFailed(&out, err)
+		return nil, err
 	}
 	// The name the tunnel goes to must still be this UUID's: a renamed or replaced
 	// workspace needs a fresh lookup.
 	named, err := client.WorkspaceByName(ctx, cred.UserID, w.Name)
 	if err != nil || named.ID != w.ID {
-		return setupFailed(&out, failure(Renamed, "The workspace %s is no longer the one this set-up chose: it was renamed or replaced in Coder.", w.Name))
+		return nil, failure(Renamed, "The workspace %s is no longer the one this set-up chose: it was renamed or replaced in Coder.", w.Name)
 	}
 	agent := agentOf(&w.LatestBuild, ask.Agent)
 	if agent == nil || agent.Status != "connected" {
@@ -290,7 +376,7 @@ func (c *Carrier) Install(ctx context.Context, provider string, ask *SetupAsk) S
 		if agent != nil {
 			name = agent.Name
 		}
-		return setupFailed(&out, failure(NoAgent, "the workspace agent “%s” is not connected to %s", name, client.Deployment))
+		return nil, failure(NoAgent, "the workspace agent “%s” is not connected to %s", name, client.Deployment)
 	}
 	out.Name, out.Agent = w.Name, agent.Name
 	out.Target = w.Name + "." + agent.Name
@@ -299,25 +385,10 @@ func (c *Carrier) Install(ctx context.Context, provider string, ask *SetupAsk) S
 	}
 	folder, err := os.MkdirTemp("", "agents-coder-")
 	if err != nil {
-		return setupFailed(&out, err)
+		return nil, err
 	}
-	defer os.RemoveAll(folder)
-	env := sshEnvironment(client.Deployment, client.Token, folder)
-	marker, err := randomMarker()
-	if err != nil {
-		return setupFailed(&out, err)
-	}
-	said, err := runCoderSSH(ctx, cli, env, out.Target, CheckWait, "echo "+marker, nil)
-	if err != nil || !strings.Contains(said, marker) {
-		return setupFailed(&out, failure(SSHFailed, "%s", sshWords(said, err, client.Token)))
-	}
-	out.Checked = true
-	said, err = runCoderSSH(ctx, cli, env, out.Target, InstallWait, "sh -s", strings.NewReader(installScript(ask.Command)))
-	if err != nil || !strings.Contains(said, installBegan) {
-		return setupFailed(&out, failure(SSHFailed, "%s", sshWords(said, err, client.Token)))
-	}
-	out.Installing = true
-	return out
+	return &sshRun{cli: cli, target: out.Target, token: client.Token, folder: folder,
+		env: sshEnvironment(client.Deployment, client.Token, folder)}, nil
 }
 
 // cli is the Coder CLI here: the carrier's own finder, else coder on PATH.
@@ -412,7 +483,8 @@ const installBegan = "agents-install-began"
 
 // installScript is the workspace's side of coder_install, read from stdin: it keeps the
 // install line in a file only its user reads, and runs it in a session of its own that
-// outlives this coder ssh. The file is deleted when the line ends; its output is in
+// outlives this coder ssh. The file is deleted when the line ends, and its exit status is
+// written to ~/.agents-coder/install.status (#9892); its output is in
 // ~/.agents-coder/install.log.
 func installScript(command string) string {
 	return `set -e
@@ -420,15 +492,63 @@ umask 077
 d="$HOME/.agents-coder"
 mkdir -p "$d"
 f="$d/install-$$.sh"
+s="$d/install.status"
+rm -f "$s"
 cat > "$f" <<'AGENTS_INSTALL_LINE'
 ` + command + `
 AGENTS_INSTALL_LINE
-run='sh "$1"; rm -f "$1"'
+run='sh "$1"; e=$?; rm -f "$1"; echo "$e" > "$2.new" && mv -f "$2.new" "$2"'
 if command -v setsid >/dev/null 2>&1; then
-  setsid sh -c "$run" sh "$f" > "$d/install.log" 2>&1 < /dev/null &
+  setsid sh -c "$run" sh "$f" "$s" > "$d/install.log" 2>&1 < /dev/null &
 else
-  nohup sh -c "$run" sh "$f" > "$d/install.log" 2>&1 < /dev/null &
+  nohup sh -c "$run" sh "$f" "$s" > "$d/install.log" 2>&1 < /dev/null &
 fi
 echo ` + installBegan + `
 `
+}
+
+// What the watch script says: the install line ended (its status and the last line of its
+// log follow), or it still runs.
+const (
+	installEndedWord   = "agents-install-ended"
+	installRunningWord = "agents-install-running"
+)
+
+// watchScript is the workspace's side of coder_install_watch, read from stdin: it waits, at
+// most limit, for the install line's status, then says it with the log's last line.
+func watchScript(limit time.Duration) string {
+	return `d="$HOME/.agents-coder"
+s="$d/install.status"
+n=` + fmt.Sprint(int(limit.Seconds())) + `
+while [ ! -s "$s" ] && [ "$n" -gt 0 ]; do sleep 1; n=$((n-1)); done
+if [ -s "$s" ]; then
+  last=$(grep -v '^[[:space:]]*$' "$d/install.log" 2>/dev/null | tail -n 1)
+  echo "` + installEndedWord + ` $(tr -d ' 
+' < "$s") $last"
+else
+  echo ` + installRunningWord + `
+fi
+`
+}
+
+// installEnded reads the watch script's words: the install line's exit status and its log's
+// last line when it ended, or that it still runs. Neither is a watch that did not run.
+func installEnded(said string) (exit int, last string, ended, running bool) {
+	for line := range strings.Lines(said) {
+		line = strings.TrimRight(line, "\r\n")
+		if line == installRunningWord {
+			return 0, "", false, true
+		}
+		rest, ok := strings.CutPrefix(line, installEndedWord+" ")
+		if !ok {
+			continue
+		}
+		status, words, _ := strings.Cut(rest, " ")
+		n, err := strconv.Atoi(status)
+		if err != nil {
+			continue
+		}
+		return n, words, true, false
+	}
+	return 0, "", false, false
 }
