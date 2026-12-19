@@ -976,7 +976,6 @@ Go/internal/browser/xvfb.go: ST1005: error strings should not be capitalized (st
 Go/internal/browser/xvfb.go: ST1005: error strings should not be capitalized (staticcheck)
 Go/internal/browser/xvfb.go: ST1005: error strings should not be capitalized (staticcheck)
 Go/internal/browser/xvfb_test.go: G306: Expect WriteFile permissions to be 0600 or less (gosec)
-Go/internal/capacity/capacity.go: missing cases in expression switch: wire.CapacityLevelOk (exhaustive)
 Go/internal/citimings/azuredevops.go: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
 Go/internal/citimings/bitbucket.go: non-wrapping format verb for fmt.Errorf. Use `%w` to format errors (errorlint)
 Go/internal/citimings/citimings_test.go: G404: Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand) (gosec)
