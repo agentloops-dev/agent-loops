@@ -1114,7 +1114,6 @@ Go/internal/controlplane/joins.go: QF1003: could use tagged switch on e.Code (st
 Go/internal/controlplane/joins.go: error is not nil (line 133) but it returns nil (nilerr)
 Go/internal/controlplane/kms/kms_test.go: G115: integer overflow conversion int -> byte (gosec)
 Go/internal/controlplane/kms/source.go: G703: Path traversal via taint analysis (gosec)
-Go/internal/controlplane/kms/source.go: sloppyReassign: re-assignment to `err` can be replaced with `err := writeKeyFile(path, key)` (gocritic)
 Go/internal/controlplane/kms/source_test.go: G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal (gosec)
 Go/internal/controlplane/kms/source_test.go: comparing with != will fail on wrapped errors. Use errors.Is to check for a specific error (errorlint)
 Go/internal/controlplane/limits_test.go: G104: Errors unhandled (gosec)
