@@ -66,6 +66,7 @@ private struct ProjectTitleMenuItems: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openedProject) private var openedProject
 
     var body: some View {
         let noProject = model.showsNoProject
@@ -92,10 +93,14 @@ private struct ProjectTitleMenuItems: View {
                     Button(ProjectTitleMenu.projectSettings, icon: ProjectTitleMenu.projectSettingsIcon) {
                         model.projectSettingsFolder = folder
                     }
-                    // An iPad scene of its own (#1089); an iPhone has one scene.
-                    if supportsMultipleWindows, UIDevice.current.userInterfaceIdiom == .pad {
+                    // An iPad scene of the whole project (#9521), at its four columns, or that
+                    // scene brought forward; an iPhone has one scene. The scene that names this
+                    // project has no item: it would bring only itself forward.
+                    if supportsMultipleWindows, UIDevice.current.userInterfaceIdiom == .pad,
+                       let shown = model.shownProject,
+                       ProjectScenes<UUID>.offersNewWindow(opened: openedProject, shown: shown) {
                         Button(ProjectTitleMenu.openInNewWindow, icon: ProjectTitleMenu.openInNewWindowIcon) {
-                            openWindow(id: RemoteFolderState.sceneID, value: folder)
+                            openWindow(id: RemoteScenes.sceneID, value: shown)
                         }
                     }
                 }

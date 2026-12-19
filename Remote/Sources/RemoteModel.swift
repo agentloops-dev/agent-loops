@@ -24,10 +24,13 @@ final class RemoteModel {
     @ObservationIgnored var localCopy: LocalCopyKeeper?
     /// Work's client cache (#6357, epic #6348): one SQLite file in the app's own `Caches`, beside the local copy, with
     /// the Remote's 50 MB bound. Nil when the file does not open: Work then reads as before.
-    @ObservationIgnored let workCacheStore: WorkCache? = {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return try? WorkCache(file: caches.appendingPathComponent("work-cache.sqlite"), bounds: .remote)
-    }()
+    /// A scene's own model (#9521) has none: one file, kept by the device's model.
+    @ObservationIgnored let workCacheStore: WorkCache?
+    /// Whether this is the device's model (#9521): the one that also does what is the device's
+    /// and not a scene's (banners, the badge, the widget, the Live Activity, the local copy,
+    /// the last pick kept). False for the model of an iPad scene that holds its own project:
+    /// a client of its own, as a web tab is, that does none of those.
+    @ObservationIgnored let ownsDevice: Bool
     @ObservationIgnored let workSavesStore = WorkSaves()
     /// The Secrets (#5257), Accounts (#5258) and Environment (#5260) pages' selected items, so a link from one, or from
     /// the ⌘K menu (#5261), opens an item on another.
@@ -145,9 +148,9 @@ final class RemoteModel {
     let client: DaemonClient
     /// 021: this device's banner, and its report of where the person is. Neither
     /// decides anything; the Mac routes and these two obey.
-    let notifier = DeviceNotifier()
+    let notifier: DeviceNotifier
     /// A turn sent from here, on the Lock Screen and in the Dynamic Island (#1657).
-    @ObservationIgnored let liveActivities = TurnActivities()
+    @ObservationIgnored let liveActivities: TurnActivities
     var presence: PresenceReporter?
     /// Which device this is, minted once and kept. Told to the Mac right after every
     /// connection (`surface/identify`), so every later request on it is this device's.
@@ -406,8 +409,19 @@ final class RemoteModel {
     /// The kept name at the start of a sentence, or "The Mac".
     nonisolated static var keptMacNameAtStart: String { ControlPlaneReach(homeName: keptHomeName).macNameAtStart }
 
-    init(link: any DaemonLink) {
+    /// The device's model, or with `scene` the model of an iPad scene that holds its own
+    /// project (#9521), which starts at `scene.project`.
+    init(link: any DaemonLink, scene: OwnScene? = nil) {
         baseLink = link
+        ownsDevice = scene == nil
+        notifier = DeviceNotifier(takesBanners: scene == nil)
+        liveActivities = TurnActivities(isDevices: scene == nil)
+        if scene == nil {
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            workCacheStore = try? WorkCache(file: caches.appendingPathComponent("work-cache.sqlite"), bounds: .remote)
+        } else {
+            workCacheStore = nil
+        }
         // Each request to the home host checked end to end once this device is in its lock (#3492),
         // and each line wrapped for it, as every other client's is (#3234).
         let lock = lock
@@ -416,19 +430,26 @@ final class RemoteModel {
         userScope.lock = lock
         files = RemoteFiles(client: client)
         pictures = PhonePictures(files: files)
-        // At once, so the list and a chat restored at launch draw before the Mac answers.
-        // An unpaired device has none: a forget deletes it.
-        let localCopy = LocalCopyKeeper(copy: .remote(), work: work)
-        self.localCopy = localCopy
-        Task { await localCopy.drawMachines() }
-        Self.sweepShared()
+        if let scene {
+            // The scene's own project, kept by the scene and not in the defaults.
+            pickedProject = scene.project
+        } else {
+            // At once, so the list and a chat restored at launch draw before the Mac answers.
+            // An unpaired device has none: a forget deletes it.
+            let localCopy = LocalCopyKeeper(copy: .remote(), work: work)
+            self.localCopy = localCopy
+            Task { await localCopy.drawMachines() }
+            Self.sweepShared()
+        }
         #if DEBUG
-        WalkNotify.model = work
-        WalkNotify.also = { [weak self] method, params in
-            guard method == DaemonAPI.Notification.moveChanged,
-                  let change = try? params?.decode(DaemonAPI.MoveNotification.self) else { return false }
-            self?.moveChanged(change)
-            return true
+        if ownsDevice {
+            WalkNotify.model = work
+            WalkNotify.also = { [weak self] method, params in
+                guard method == DaemonAPI.Notification.moveChanged,
+                      let change = try? params?.decode(DaemonAPI.MoveNotification.self) else { return false }
+                self?.moveChanged(change)
+                return true
+            }
         }
         #endif
         // From the start, not once connected: a banner tapped to launch or wake the app
@@ -459,6 +480,12 @@ final class RemoteModel {
             guard let self, isConnected else { return }
             Task { await self.sendActivityToken(agentID, token, startedAt, project: project) }
         }
+    }
+
+    /// An iPad scene that holds its own project (#9521), for its own model.
+    struct OwnScene {
+        /// The project the scene starts at: the one it was opened with.
+        var project: ProjectWindowKey?
     }
 
     /// Nothing to reach the control plane with: never paired, or forgotten (FR-009).
