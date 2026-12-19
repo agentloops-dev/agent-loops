@@ -147,7 +147,7 @@ private struct PhoneSearchRecent: View {
     }
 
     private static func work(_ model: RemoteModel) -> [(kind: WorkList.Kind, row: WorkList.Row)] {
-        PhoneSearchWork.finds(model, "").flatMap { found in found.rows.map { (found.kind, $0) } }.prefix(limit).map { $0 }
+        Array(PhoneSearchWork.finds(model, "").flatMap { found in found.rows.map { (found.kind, $0) } }.prefix(limit))
     }
 
     var body: some View {
