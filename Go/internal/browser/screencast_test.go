@@ -16,7 +16,7 @@ import (
 func TestAnAddressGetsAScheme(t *testing.T) {
 	for typed, want := range map[string]string{
 		"example.com":               "https://example.com",
-		" gitlab.com/users/sign_in": "https://gitlab.com/users/sign_in",
+		" gitlab.com/users/sign_in": "https://gitlab.com/users/sign_in", //nolint:gocritic // mapKey: the leading space is the test
 		"localhost:3000/x":          "http://localhost:3000/x",
 		"127.0.0.1:8080":            "http://127.0.0.1:8080",
 		"app.localhost":             "http://app.localhost",
@@ -51,19 +51,19 @@ func TestTheNewestPageIsWatched(t *testing.T) {
 }
 
 func TestAClickHoldsItsButtonUntilItIsReleased(t *testing.T) {
-	press := mouseParams(Input{Kind: "mouse", Type: "mousePressed", X: 1, Y: 2, Button: "left"})
+	press := mouseParams(&Input{Kind: "mouse", Type: "mousePressed", X: 1, Y: 2, Button: "left"})
 	if press.Type != input.DispatchMouseEventTypeMousePressed || press.Buttons != 1 || press.ClickCount != 1 || press.X != 1 {
 		t.Fatalf("%+v", press)
 	}
-	drag := mouseParams(Input{Kind: "mouse", Type: "mouseMoved", Button: "left"})
+	drag := mouseParams(&Input{Kind: "mouse", Type: "mouseMoved", Button: "left"})
 	if drag.Buttons != 1 || drag.ClickCount != 0 {
 		t.Fatalf("%+v", drag)
 	}
-	release := mouseParams(Input{Kind: "mouse", Type: "mouseReleased", Button: "left", ClickCount: 2})
+	release := mouseParams(&Input{Kind: "mouse", Type: "mouseReleased", Button: "left", ClickCount: 2})
 	if release.Buttons != 0 || release.ClickCount != 2 {
 		t.Fatalf("%+v", release)
 	}
-	hover := mouseParams(Input{Kind: "mouse"})
+	hover := mouseParams(&Input{Kind: "mouse"})
 	if hover.Type != input.DispatchMouseEventTypeMouseMoved || hover.Button != input.MouseButtonNone {
 		t.Fatalf("%+v", hover)
 	}
@@ -71,7 +71,7 @@ func TestAClickHoldsItsButtonUntilItIsReleased(t *testing.T) {
 
 func TestAVerticalWheelSaysBothDeltas(t *testing.T) {
 	// Chromium refuses a mouseWheel without deltaX (#7597).
-	b, err := json.Marshal(wheelParams(Input{Kind: "wheel", X: 5, Y: 6, DeltaY: 120}))
+	b, err := json.Marshal(wheelParams(&Input{Kind: "wheel", X: 5, Y: 6, DeltaY: 120}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,15 +81,15 @@ func TestAVerticalWheelSaysBothDeltas(t *testing.T) {
 }
 
 func TestAKeyWithTextTypesIt(t *testing.T) {
-	a := keyParams(Input{Kind: "key", Type: "keyDown", Key: "a", Code: "KeyA", KeyCode: 65, Text: "a"})
+	a := keyParams(&Input{Kind: "key", Type: "keyDown", Key: "a", Code: "KeyA", KeyCode: 65, Text: "a"})
 	if a.Type != input.DispatchKeyEventTypeKeyDown || a.Text != "a" || a.WindowsVirtualKeyCode != 65 {
 		t.Fatalf("%+v", a)
 	}
-	back := keyParams(Input{Kind: "key", Type: "keyDown", Key: "Backspace", Code: "Backspace", KeyCode: 8})
+	back := keyParams(&Input{Kind: "key", Type: "keyDown", Key: "Backspace", Code: "Backspace", KeyCode: 8})
 	if back.Type != input.DispatchKeyEventTypeRawKeyDown || back.Text != "" {
 		t.Fatalf("%+v", back)
 	}
-	up := keyParams(Input{Kind: "key", Type: "keyUp", Key: "a", Text: "a"})
+	up := keyParams(&Input{Kind: "key", Type: "keyUp", Key: "a", Text: "a"})
 	if up.Type != input.DispatchKeyEventTypeKeyUp || up.Text != "" {
 		t.Fatalf("%+v", up)
 	}
@@ -191,7 +191,7 @@ func castFieldValue(t *testing.T, ctx context.Context) string {
 // typeIntoTheField clicks into the field, types "hi", deletes the "i" and pastes " there".
 func typeIntoTheField(t *testing.T, cast *Cast) {
 	t.Helper()
-	for _, in := range []Input{
+	inputs := []Input{
 		{Kind: "mouse", Type: "mousePressed", X: 20, Y: 20, Button: "left"},
 		{Kind: "mouse", Type: "mouseReleased", X: 20, Y: 20, Button: "left"},
 		{Kind: "key", Type: "keyDown", Key: "h", Code: "KeyH", KeyCode: 72, Text: "h"},
@@ -201,15 +201,17 @@ func typeIntoTheField(t *testing.T, cast *Cast) {
 		{Kind: "key", Type: "keyDown", Key: "Backspace", Code: "Backspace", KeyCode: 8},
 		{Kind: "key", Type: "keyUp", Key: "Backspace", Code: "Backspace", KeyCode: 8},
 		{Kind: "text", Text: " there"},
-	} {
-		said, err := cast.Input(in)
+	}
+	for i := range inputs {
+		in := &inputs[i]
+		said, err := cast.Input(*in)
 		if err != nil {
-			t.Fatal(in, err)
+			t.Fatal(*in, err)
 		}
 		editing := said.Editing
 		// A click released in the field leaves the focus in it: a phone opens its keyboard.
 		if released := in.Type == "mouseReleased"; released != (editing != nil) || released && !*editing {
-			t.Fatalf("%v: editing %v", in, editing)
+			t.Fatalf("%v: editing %v", *in, editing)
 		}
 	}
 }
