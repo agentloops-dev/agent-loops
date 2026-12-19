@@ -3,13 +3,13 @@ import Foundation
 /// The sessions that work on Work's items (#5453), and the lead of an epic (#3265), of those
 /// this app knows, as the web page's `model/workSessions.ts`.
 public enum WorkSessions {
-    /// The session that leads an epic, of those this app knows: labelled lead and the epic's short
+    /// The session that leads an epic, of those this app knows: a lead (#9860) labelled with the epic's short
     /// ref (#3265, or ENG-5 on Linear), as Start lead labels it; not archived; a live one first,
     /// then the newest.
     public static func lead(of epic: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
         let ref = WorkList.shortRef(epic.ref)
         return agents.filter { a in
-            a.state != .archived && a.labels.contains { $0.value == "lead" } && a.labels.contains { $0.value == ref }
+            a.state != .archived && LeadProgress.isLead(a) && a.labels.contains { $0.value == ref }
         }.max { a, b in
             a.state.holdsRuntime != b.state.holdsRuntime ? b.state.holdsRuntime : a.createdAt < b.createdAt
         }

@@ -298,7 +298,8 @@ public extension Agent {
     var canAssignCharge: Bool {
         state != .archived && purpose == nil && startedByWorkflow == nil && chargeAssignment == nil
             && !(worksOn ?? []).contains { $0.ref.key.itemKind == "issue" }
-            && !labels.contains { $0.value == "lead" || $0.value.hasPrefix("feature:") || $0.value.range(of: #"^#\d+$"#, options: .regularExpression) != nil }
+            && !LeadProgress.isLead(self)
+            && !labels.contains { $0.value.hasPrefix("feature:") || $0.value.range(of: #"^#\d+$"#, options: .regularExpression) != nil }
     }
 
     var showsUnassignedCharge: Bool {

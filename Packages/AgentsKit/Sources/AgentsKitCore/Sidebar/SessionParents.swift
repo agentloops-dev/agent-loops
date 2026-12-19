@@ -10,11 +10,9 @@ public enum SessionParents {
     /// The most live sessions under one lead.
     public static let childrenMost = 100
     /// The label a parent has.
-    public static let leadLabel = "lead"
-
-    /// A live session with the label `lead`.
+    /// A live lead: the Lead persona or a lead target (#9860).
     public static func isLead(_ agent: Agent) -> Bool {
-        agent.state != .archived && agent.labels.contains { $0.value.caseInsensitiveCompare(leadLabel) == .orderedSame }
+        agent.state != .archived && LeadProgress.isLead(agent)
     }
 
     /// A session that can have sessions under it whatever its role (#7936): live, and not a

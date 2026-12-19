@@ -284,6 +284,9 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// else, and its runtime session, worktree and folder are somebody else's live work.
     /// The daemon shows it, stopped, and never starts a runtime for it.
     public var madeInRoot: String?
+    /// What it leads, when it is a lead started through `work/start-lead` (#8105). With the Lead
+    /// persona, it makes a session a lead (#9860).
+    public var leadTarget: DaemonAPI.LeadTarget?
     /// How a queued helper is to be started once a place frees (#362): what its starter
     /// asked for, kept so the daemon makes that agent later, after a restart too. Set
     /// only while `state` is `queued`. Its prompt is the first of `queuedPrompts`.
@@ -504,6 +507,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         titleIsPersons = try c.decodeIfPresent(Bool.self, forKey: .titleIsPersons) ?? false
         runtimeTitle = (try? c.decodeIfPresent(String.self, forKey: .runtimeTitle)) ?? nil
         madeInRoot = (try? c.decodeIfPresent(String.self, forKey: .madeInRoot)) ?? nil
+        leadTarget = (try? c.decodeIfPresent(DaemonAPI.LeadTarget.self, forKey: .leadTarget)) ?? nil
         queuedStart = (try? c.decodeIfPresent(QueuedStart.self, forKey: .queuedStart)) ?? nil
         branchedFrom = (try? c.decodeIfPresent(UUID.self, forKey: .branchedFrom)) ?? nil
         fileToSee = (try? c.decodeIfPresent(ShownFile.self, forKey: .fileToSee)) ?? nil
@@ -612,6 +616,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         if titleIsPersons { try c.encode(titleIsPersons, forKey: .titleIsPersons) }
         try c.encodeIfPresent(runtimeTitle, forKey: .runtimeTitle)
         try c.encodeIfPresent(madeInRoot, forKey: .madeInRoot)
+        try c.encodeIfPresent(leadTarget, forKey: .leadTarget)
         try c.encodeIfPresent(queuedStart, forKey: .queuedStart)
         try c.encodeIfPresent(branchedFrom, forKey: .branchedFrom)
         try c.encodeIfPresent(fileToSee, forKey: .fileToSee)
@@ -672,6 +677,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         case listsLeftOut
         case titleIsPersons, runtimeTitle
         case madeInRoot
+        case leadTarget
         case queuedStart
         case branchedFrom
         case fileToSee
