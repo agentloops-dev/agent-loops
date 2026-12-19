@@ -666,7 +666,7 @@ func (d *Daemon) reconsider() {
 	here := d.macHereLocked(at)
 	for i := range outstanding {
 		n := &outstanding[i]
-		r.considerLocked(*n, here)
+		r.considerLocked(n, here)
 	}
 	// Each recent turn that moved, for its Live Activity (#1744).
 	var turns []wire.AttentionTurn
@@ -776,7 +776,7 @@ type attentionRoute struct {
 
 // routeLocked climbs the ladder for one outstanding need. here says whether the person is
 // at the Mac.
-func (r *attentionRound) routeLocked(n wire.Need, here bool) attentionRoute {
+func (r *attentionRound) routeLocked(n *wire.Need, here bool) attentionRoute {
 	d := r.d
 	var route attentionRoute
 	for _, p := range d.presences {
@@ -807,7 +807,7 @@ func (r *attentionRound) routeLocked(n wire.Need, here bool) attentionRoute {
 
 // considerLocked routes one outstanding need: it offers it to the control plane or
 // withdraws it, waits a moment, or delivers it.
-func (r *attentionRound) considerLocked(n wire.Need, here bool) {
+func (r *attentionRound) considerLocked(n *wire.Need, here bool) {
 	d := r.d
 	t := token(n.ID)
 	route := r.routeLocked(n, here)
@@ -817,7 +817,7 @@ func (r *attentionRound) considerLocked(n wire.Need, here bool) {
 		if route.wait || route.to != nil || route.watched || route.muted {
 			r.withdrawLocked(t)
 		} else if _, ok := d.forwarded[t]; !ok {
-			need, buzz, headline := n, true, n.Headline
+			need, buzz, headline := *n, true, n.Headline
 			d.forwarded[t] = n.ID
 			r.told = append(r.told, wire.AttentionNeed{Need: &need, Headline: &headline, Buzz: &buzz})
 			log.Printf("attention: %s offered to the control plane", t)
@@ -843,10 +843,10 @@ func (r *attentionRound) considerLocked(n wire.Need, here bool) {
 }
 
 // deliverLocked records where the need with token t is shown now, and says so when it moved.
-func (r *attentionRound) deliverLocked(n wire.Need, t string, to *wire.Surface, alert bool) {
+func (r *attentionRound) deliverLocked(n *wire.Need, t string, to *wire.Surface, alert bool) {
 	d := r.d
 	dv, ok := d.deliveries[t]
-	need := n
+	need := *n
 	switch {
 	case ok && reflect.DeepEqual(dv.To, to):
 	case ok:
@@ -966,7 +966,7 @@ func (d *Daemon) ControlUplinkChanged(up bool) {
 
 // reportPresence is presence/report: where a window is and what it shows. A window that
 // comes to watch a chat has read it (markRead).
-func (d *Daemon) reportPresence(c *Client, r wire.PresenceReport) {
+func (d *Daemon) reportPresence(c *Client, r *wire.PresenceReport) {
 	d.devMu.Lock()
 	b, _ := d.callerDevice(c)
 	d.devMu.Unlock()
@@ -1064,7 +1064,7 @@ func (d *Daemon) registerAttention() {
 		return d.attentionPendingOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallPresenceReport, func(ctx context.Context, c *Client, r wire.PresenceReport) (wire.Empty, error) {
-		d.reportPresence(c, r)
+		d.reportPresence(c, &r)
 		return wire.Empty{}, nil
 	})
 }

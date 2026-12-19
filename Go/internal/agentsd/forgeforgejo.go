@@ -213,7 +213,7 @@ func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter,
 		return forgePage{}, nil
 	}
 	sf := forgejomcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
-	page, err := g.d.forgeForgejo(s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
+	page, err := g.d.forgeForgejo(&s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
 	for j := range page.Items {
 		i := &page.Items[j]
@@ -535,7 +535,7 @@ func (d *Daemon) forgejoOf(ctx context.Context, method, repo string) (forgeForge
 			continue
 		}
 		if at, named := d.forgejoRepoAt(ctx, f, c.URL); at == root && strings.EqualFold(named, repo) {
-			return d.forgeForgejo(c, root), named, f, nil
+			return d.forgeForgejo(&c, root), named, f, nil
 		}
 	}
 	return nil, "", "", Invalid("%s: no folder here is on %s on the connected Forgejo, %s", method, repo, root)
@@ -543,7 +543,7 @@ func (d *Daemon) forgejoOf(ctx context.Context, method, repo string) (forgeForge
 
 // forgeForgejo is the Forgejo at root as connection c, which the caller read with root: read
 // again, it may have gone in between, and the call would go with no token.
-func (d *Daemon) forgeForgejo(c connections.Connection, root string) forgeForgejo {
+func (d *Daemon) forgeForgejo(c *connections.Connection, root string) forgeForgejo {
 	if d.newForgeForgejo != nil {
 		return d.newForgeForgejo(root, c.Access)
 	}

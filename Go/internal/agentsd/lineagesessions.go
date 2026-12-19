@@ -208,7 +208,7 @@ func (d *Daemon) issueSearchOf(query string) *issueSearch {
 	return s
 }
 
-func (s *issueSearch) matches(a wire.Agent) bool {
+func (s *issueSearch) matches(a *wire.Agent) bool {
 	return s.on[a.ID] || a.Title != nil && namesIssue(*a.Title, s.label) ||
 		slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return strings.TrimSpace(l.Value) == s.label })
 }

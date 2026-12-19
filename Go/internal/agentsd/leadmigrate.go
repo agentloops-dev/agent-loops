@@ -172,7 +172,7 @@ func (d *Daemon) scopeCutOver(scope admissionScope) bool {
 // target's one reservation, and the lead already there or queued is the answer. handled is false
 // for a start that is not a lead's, or one in a scope that has not cut over: it is made as
 // before.
-func (d *Daemon) fencedLeadStart(r wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
+func (d *Daemon) fencedLeadStart(r *wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
 	target, ok := legacyLeadTarget(r.Labels, r.WorksOn)
 	if !ok {
 		return "", false, nil
@@ -186,7 +186,7 @@ func (d *Daemon) fencedLeadStart(r wire.StartRequest, by startedBy) (id wire.UUI
 	if r.RequestID != nil {
 		request = *r.RequestID
 	}
-	out, err := d.startLeadThrough(folder, target, leadtargets.Target{Kind: target.Kind, Ref: target.Ref}, request, r, by, d.startFor)
+	out, err := d.startLeadThrough(folder, target, leadtargets.Target{Kind: target.Kind, Ref: target.Ref}, request, *r, by, d.startFor)
 	switch {
 	case err != nil:
 		return "", true, err
@@ -260,7 +260,7 @@ func (d *Daemon) workSetIssueLeadAutopilot(r wire.WorkSetIssueLeadAutopilotReque
 	if answer.Refusal != "" {
 		return wire.WorkLeadAnswer{}, &Error{Code: wire.FailureNotAllowed, Message: refusalOf(answer.Err()).Message}
 	}
-	d.autopilotHear(wire.Event{Name: "forge.changed"})
+	d.autopilotHear(&wire.Event{Name: "forge.changed"})
 	return d.leadAnswerLocked(scope, t)
 }
 
@@ -385,16 +385,16 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 // autopilotStartTarget starts the epic's lead through its target's one reservation, within the
 // folder's limits. started is false when another start (Work, a lane lead, another machine)
 // holds the target: id is that lead.
-func (d *Daemon) autopilotStartTarget(folder string, epic wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
+func (d *Daemon) autopilotStartTarget(folder string, epic *wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
 	target := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: epic.Node.Ref}
-	return autopilotLeadResult(d.startAutopilotIssueLead(folder, target, autopilotLeadRequest(folder, epic, before)))
+	return autopilotLeadResult(d.startAutopilotIssueLead(folder, target, autopilotLeadRequest(folder, *epic, before)))
 }
 
 func (d *Daemon) startAutopilotIssueLead(folder string, target wire.LeadTarget, r wire.StartRequest) (wire.WorkStartLead, error) {
 	t := leadtargets.Target{Kind: target.Kind, Ref: target.Ref}
 	return d.startLeadThrough(folder, target, t, store.NewUUID(), r,
 		startedBy{owner: wire.SessionLabelOwnerAgent}, func(r wire.StartRequest, by startedBy) (wire.UUID, error) {
-			return d.startWithinLimitsBy(folder, r, by)
+			return d.startWithinLimitsBy(folder, &r, by)
 		})
 }
 

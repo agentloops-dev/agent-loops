@@ -234,7 +234,7 @@ func toWords(to wire.WorkflowTo) string {
 }
 
 // broadcastText is what the sessions are told: who sent it and why, then the file's words.
-func (d *Daemon) broadcastText(w wire.Workflow, fr fireRequest) string {
+func (d *Daemon) broadcastText(w *wire.Workflow, fr fireRequest) string {
 	why := ""
 	var e *wire.Event
 	if fr.causingEvent != nil {
@@ -258,7 +258,7 @@ func (d *Daemon) broadcastText(w wire.Workflow, fr fireRequest) string {
 // sessions told at once for steer and wake.
 func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 	refuse := func(why string) {
-		d.recordOutcome(fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
+		d.recordOutcome(&fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: why}}, At: now()}}, nil)
 	}
 	if fr.event == nil && fr.causingEvent != nil {
@@ -277,28 +277,28 @@ func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 		to.Runtime, to.Account, to.EventCredential = &runtime, &account, nil
 		w.To = &to
 	}
-	text := d.broadcastText(w, fr)
+	text := d.broadcastText(&w, fr)
 	if n := utf8.RuneCountInString(text); n > broadcastTextMost {
 		refuse(fmt.Sprintf("its words are %d characters, and a labelled workflow sends at most %d", n, broadcastTextMost))
 		return
 	}
-	b, raised, why := d.startBroadcast(fr, w, text)
+	b, raised, why := d.startBroadcast(&fr, w, text)
 	if why != "" {
 		refuse(why)
 		return
 	}
 	if !raised {
-		d.scheduleBroadcastEnd(b)
+		d.scheduleBroadcastEnd(&b)
 		// An until: of a server's event is subscribed to now that it is active.
 		d.kickMCPEvents()
 	}
-	told, later, notTold := d.deliverBroadcast(b)
-	d.noteBroadcastRan(fr, w, b, told, later, notTold)
+	told, later, notTold := d.deliverBroadcast(&b)
+	d.noteBroadcastRan(&fr, w, b, told, later, notTold)
 }
 
 // startBroadcast keeps a new broadcast, or says why it cannot. A start of an active one with
 // a worse level replaces its words, so its readers read it again: raised.
-func (d *Daemon) startBroadcast(fr fireRequest, w wire.Workflow, text string) (b broadcast, raised bool, why string) {
+func (d *Daemon) startBroadcast(fr *fireRequest, w wire.Workflow, text string) (b broadcast, raised bool, why string) {
 	at := nowFunc()
 	by := "person"
 	if !fr.byHand {
@@ -383,7 +383,7 @@ type broadcastNotTold struct {
 
 // deliverBroadcast tells the matching sessions at once, for steer and wake. It is the
 // sessions told, those that hear it at their next turn, and those not told now and why.
-func (d *Daemon) deliverBroadcast(b broadcast) (told []wire.UUID, later int, notTold []broadcastNotTold) {
+func (d *Daemon) deliverBroadcast(b *broadcast) (told []wire.UUID, later int, notTold []broadcastNotTold) {
 	var matching []wire.Agent
 	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if broadcastMatches(b.To, b.Folder, &a) {
@@ -410,7 +410,7 @@ func (d *Daemon) deliverBroadcast(b broadcast) (told []wire.UUID, later int, not
 
 // broadcastNowRefusal is why a session is not told at once: "next-turn" when it hears it at
 // its next turn as asked, else the reason, which it also hears then.
-func (d *Daemon) broadcastNowRefusal(b broadcast, a *wire.Agent, sent int) string {
+func (d *Daemon) broadcastNowRefusal(b *broadcast, a *wire.Agent, sent int) string {
 	switch {
 	case b.Deliver == wire.WorkflowDeliverNextTurn:
 		return "next-turn"
@@ -429,7 +429,7 @@ func (d *Daemon) broadcastNowRefusal(b broadcast, a *wire.Agent, sent int) strin
 // sendBroadcastNow tells one session at once: into its running turn, or, for wake, as a new
 // turn of an idle session. It marks the read first, so the turn's start does not tell it
 // again, and takes it back when the words did not go. It is "" when told, else why not.
-func (d *Daemon) sendBroadcastNow(b broadcast, a *wire.Agent) string {
+func (d *Daemon) sendBroadcastNow(b *broadcast, a *wire.Agent) string {
 	// A session that cannot take the words now is not marked, so the store is not written
 	// twice for nothing (#7887). sendBroadcastWords checks again after the mark, for a turn
 	// that started or ended in between.
@@ -450,7 +450,7 @@ func (d *Daemon) sendBroadcastNow(b broadcast, a *wire.Agent) string {
 // broadcastNotReady is why the session cannot take the words now, from its live state and
 // with no write: "" when it is in a turn that can be steered, or idle and the broadcast
 // wakes it. It gives the same reasons as sendBroadcastWords.
-func (d *Daemon) broadcastNotReady(b broadcast, id wire.UUID) string {
+func (d *Daemon) broadcastNotReady(b *broadcast, id wire.UUID) string {
 	l := d.live(id)
 	l.mu.Lock()
 	s, inTurn := l.session, l.inTurn
@@ -466,7 +466,7 @@ func (d *Daemon) broadcastNotReady(b broadcast, id wire.UUID) string {
 	return ""
 }
 
-func (d *Daemon) sendBroadcastWords(b broadcast, a *wire.Agent) string {
+func (d *Daemon) sendBroadcastWords(b *broadcast, a *wire.Agent) string {
 	l := d.live(a.ID)
 	l.mu.Lock()
 	s, inTurn := l.session, l.inTurn
@@ -552,7 +552,7 @@ func (d *Daemon) unmarkBroadcastRead(id, session wire.UUID, was int64) {
 
 // noteBroadcastRan keeps the fire as the workflow's last, so its cooldown counts from it, and
 // says on the log who got it and who did not and why.
-func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) {
+func (d *Daemon) noteBroadcastRan(fr *fireRequest, w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) {
 	d.workflowMu.Lock()
 	st := d.stateLocked(fr.folder, fr.id, true)
 	t := now()
@@ -565,7 +565,7 @@ func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, 
 	st.LastOutcome, st.LastCausingEvent, st.DismissedFailure = nil, fr.causingEvent, nil
 	d.saveRecordsLocked(false)
 	d.workflowMu.Unlock()
-	sentence, details := d.broadcastHistory(w, b, told, later, notTold)
+	sentence, details := d.broadcastHistory(&w, b, told, later, notTold)
 	details["workflow"] = fr.id
 	d.raise(wire.EventDraft{Name: "workflow.ran", At: now(), Scope: folderScope(fr.folder), Sentence: sentence,
 		Details: details, ChainDepth: fr.depth + 1})
@@ -576,7 +576,7 @@ func (d *Daemon) noteBroadcastRan(fr fireRequest, w wire.Workflow, b broadcast, 
 }
 
 // broadcastHistory is the run's history: the sentence and the details of workflow.ran.
-func (d *Daemon) broadcastHistory(w wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
+func (d *Daemon) broadcastHistory(w *wire.Workflow, b broadcast, told []wire.UUID, later int, notTold []broadcastNotTold) (string, map[string]string) {
 	sentence := "Workflow " + w.Name + " sent its words to the sessions " + toWords(b.To) + " ("
 	switch b.Deliver { //nolint:exhaustive // the default takes the other values
 	case wire.WorkflowDeliverNextTurn:

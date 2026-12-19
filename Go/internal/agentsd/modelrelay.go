@@ -365,7 +365,7 @@ func (d *Daemon) relayServe(r *modelRelay, w http.ResponseWriter, req *http.Requ
 	}
 	relayCopyRequestHeaders(out, req)
 	out.ContentLength = int64(len(body))
-	if err := d.addCredential(req.Context(), out, route, body); err != nil {
+	if err := d.addCredential(req.Context(), out, &route, body); err != nil {
 		var expired tokenFailure
 		if errors.As(err, &expired) {
 			d.markOut(key, wire.AllowanceStateOutReasonRuntimeFailed, nil, wire.AllowanceStateSourceExpiry, nil)
@@ -831,7 +831,7 @@ func (t tokenFailure) Error() string { return t.words }
 
 // addCredential puts in the route's credential for its kind (research R3), opened for this
 // request only. A cloud credential is made into a token here first (orgtokens.go).
-func (d *Daemon) addCredential(ctx context.Context, req *http.Request, r wire.DeliveredRoute, body []byte) error {
+func (d *Daemon) addCredential(ctx context.Context, req *http.Request, r *wire.DeliveredRoute, body []byte) error {
 	vendor := wire.OrgRouteVendor("")
 	if r.Vendor != nil {
 		vendor = *r.Vendor
@@ -866,8 +866,8 @@ func routeKeyMissing() error {
 
 // routeSecretText is the route's sealed field opened as text, or "" when it has none.
 // It clears the opened bytes.
-func (d *Daemon) routeSecretText(r wire.DeliveredRoute, field string) string {
-	v, ok := d.orgSecret(r, field)
+func (d *Daemon) routeSecretText(r *wire.DeliveredRoute, field string) string {
+	v, ok := d.orgSecret(*r, field)
 	if !ok {
 		return ""
 	}
@@ -877,9 +877,9 @@ func (d *Daemon) routeSecretText(r wire.DeliveredRoute, field string) string {
 }
 
 // routeCredentialToken is the route's token for its cloud credential, made here.
-func (d *Daemon) routeCredentialToken(ctx context.Context, r wire.DeliveredRoute) (string, error) {
+func (d *Daemon) routeCredentialToken(ctx context.Context, r *wire.DeliveredRoute) (string, error) {
 	values := d.routeValues(r)
-	value, err := d.routeToken(ctx, r, values)
+	value, err := d.routeToken(ctx, *r, values)
 	clear(values)
 	if err != nil {
 		return "", tokenFailure{fmt.Sprintf(orgExpiredWords, kindName(r.Kind)) + " (" + err.Error() + ")"}
@@ -889,7 +889,7 @@ func (d *Daemon) routeCredentialToken(ctx context.Context, r wire.DeliveredRoute
 
 // addBaseURLCredential puts in a base-URL route's key, when it has one: in the route's
 // header, or in the vendor's header.
-func (d *Daemon) addBaseURLCredential(req *http.Request, r wire.DeliveredRoute, vendor wire.OrgRouteVendor) {
+func (d *Daemon) addBaseURLCredential(req *http.Request, r *wire.DeliveredRoute, vendor wire.OrgRouteVendor) {
 	key := d.routeSecretText(r, "apiKey")
 	if key == "" {
 		return
@@ -907,7 +907,7 @@ func (d *Daemon) addBaseURLCredential(req *http.Request, r wire.DeliveredRoute, 
 
 // addBedrockCredential puts in a Bedrock route's API key, or signs the request with the
 // AWS session that its cloud credential makes.
-func (d *Daemon) addBedrockCredential(ctx context.Context, req *http.Request, r wire.DeliveredRoute, body []byte) error {
+func (d *Daemon) addBedrockCredential(ctx context.Context, req *http.Request, r *wire.DeliveredRoute, body []byte) error {
 	if key := d.routeSecretText(r, "apiKey"); key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 		return nil
@@ -933,7 +933,7 @@ func (d *Daemon) addBedrockCredential(ctx context.Context, req *http.Request, r 
 }
 
 // addAzureCredential puts in an Azure route's Entra token, or its API key.
-func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r wire.DeliveredRoute, vendor wire.OrgRouteVendor) error {
+func (d *Daemon) addAzureCredential(ctx context.Context, req *http.Request, r *wire.DeliveredRoute, vendor wire.OrgRouteVendor) error {
 	if _, ok := r.Sealed["entraClientSecret"]; ok {
 		value, err := d.routeCredentialToken(ctx, r)
 		if err != nil {

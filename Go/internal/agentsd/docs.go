@@ -447,7 +447,7 @@ func (d *Daemon) docsSearchIn(ctx context.Context, src docsSources, r wire.DocsS
 			if i == 0 {
 				out.Sources = append(out.Sources, a.source)
 			}
-			hits[i].addConnector(src.connectors, a)
+			hits[i].addConnector(src.connectors, &a)
 		}
 	}
 	for i := range hits {
@@ -497,16 +497,16 @@ type docsHits struct {
 	seen map[string]bool
 }
 
-func (h *docsHits) add(result wire.DocsSearchResult, count int) {
+func (h *docsHits) add(result *wire.DocsSearchResult, count int) {
 	if h.seen[result.Doc.Ref] {
 		return
 	}
 	h.seen[result.Doc.Ref] = true
-	h.hits = append(h.hits, docsHit{result, count})
+	h.hits = append(h.hits, docsHit{*result, count})
 }
 
 // addConnector adds what a connector found, a match each.
-func (h *docsHits) addConnector(cs []docsConnector, a connectorAnswer) {
+func (h *docsHits) addConnector(cs []docsConnector, a *connectorAnswer) {
 	for _, f := range a.found {
 		doc, ok := connectorDoc(connectorOf(cs, a.source.ID), f)
 		if !ok {
@@ -516,7 +516,7 @@ func (h *docsHits) addConnector(cs []docsConnector, a connectorAnswer) {
 		if f.snippet != "" {
 			res.Matches = append(res.Matches, wire.DocsMatch{Snippet: cutSnippet(f.snippet)})
 		}
-		h.add(res, 1)
+		h.add(&res, 1)
 	}
 }
 
@@ -545,7 +545,7 @@ func (d *Daemon) searchDocFolder(f string, searches [][]string, hits []docsHits)
 		}
 		for i, found := range searchDocFile(path, searches) {
 			if found.count > 0 {
-				hits[i].add(wire.DocsSearchResult{Doc: d.folderDoc(f, prefix, file), Matches: found.matches}, found.count)
+				hits[i].add(&wire.DocsSearchResult{Doc: d.folderDoc(f, prefix, file), Matches: found.matches}, found.count)
 			}
 		}
 	}

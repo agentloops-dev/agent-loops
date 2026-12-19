@@ -137,7 +137,7 @@ func (d *Daemon) autopilotPause(folder, ref string, kind wire.AutopilotRowKind, 
 	}
 	if lead != nil && d.Store.Agent(lead.Session) != nil {
 		text := "Autopilot has paused this epic: " + why + " Start no new lane until the person raises the estimate or resumes it."
-		_ = d.prompt(wire.PromptRequest{AgentID: lead.Session, Text: text, From: wire.PromptOriginApp})
+		_ = d.prompt(&wire.PromptRequest{AgentID: lead.Session, Text: text, From: wire.PromptOriginApp})
 	}
 }
 

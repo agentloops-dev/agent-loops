@@ -207,7 +207,7 @@ func (d *Daemon) startMeeting(r wire.MeetingStartRequest, actor *wire.AuditActor
 		}
 		title = name
 	}
-	agentID, err := d.startAs(wire.StartRequest{RuntimeID: runtimeID, Cwd: r.Folder, Prompt: meetingStarter(id, title)}, actor)
+	agentID, err := d.startAs(&wire.StartRequest{RuntimeID: runtimeID, Cwd: r.Folder, Prompt: meetingStarter(id, title)}, actor)
 	if err != nil {
 		return wire.MeetingStarted{}, err
 	}

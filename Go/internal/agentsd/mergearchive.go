@@ -92,7 +92,7 @@ func (d *Daemon) addMergeArchives(wanted map[string]*mcpSubscription, servers fu
 			if f.problem != "" {
 				continue
 			}
-			for _, def := range d.mcpEventListing(f.server).events {
+			for _, def := range d.mcpEventListing(&f.server).events {
 				if def.Name != mergedEventName || !def.offersPoll() {
 					continue
 				}

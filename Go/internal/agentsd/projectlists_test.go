@@ -177,7 +177,7 @@ func BenchmarkProjectLists(b *testing.B) {
 		})
 		b.Run("agentsList/"+scope.name, func(b *testing.B) {
 			report(b, func() any {
-				out, err := d.agentsList(wire.ListRequest{Lean: true, Project: scope.project})
+				out, err := d.agentsList(&wire.ListRequest{Lean: true, Project: scope.project})
 				if err != nil {
 					b.Fatal(err)
 				}

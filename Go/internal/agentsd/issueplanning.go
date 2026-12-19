@@ -22,7 +22,7 @@ type issueLaneInput struct {
 
 // resolveIssueLane accepts the lane documents in the issue's project. An explicit
 // ref takes precedence over queries. A missing result includes the reason.
-func (c *laneFilterCache) resolveIssueLane(issue issueLaneInput, explicit string, lanes []lineage.Snapshot) (ref, reason string) {
+func (c *laneFilterCache) resolveIssueLane(issue *issueLaneInput, explicit string, lanes []lineage.Snapshot) (ref, reason string) {
 	if explicit != "" {
 		return explicit, ""
 	}
@@ -57,8 +57,8 @@ func (c *laneFilterCache) resolveIssueLane(issue issueLaneInput, explicit string
 	return ref, ""
 }
 
-func (c *laneFilterCache) matchIssueLane(issue issueLaneInput, lane lineage.Snapshot) (match, uncertain bool) {
-	filter, err := c.filter(lane)
+func (c *laneFilterCache) matchIssueLane(issue *issueLaneInput, lane lineage.Snapshot) (match, uncertain bool) {
+	filter, err := c.filter(&lane)
 	if err != nil || !strings.EqualFold(filter.topic, issue.repo.path) {
 		return false, false
 	}
@@ -68,7 +68,7 @@ func (c *laneFilterCache) matchIssueLane(issue issueLaneInput, lane lineage.Snap
 // stampIssuePlanning adds attribution to a draft body. The caller supplies the goal
 // refs and optional explicit lane. If no lane can be determined, the goals still
 // appear in the body and the caller gets the reason for the missing lane.
-func (c *laneFilterCache) stampIssuePlanning(body string, goals []string, explicitLane string, issue issueLaneInput, lanes []lineage.Snapshot) (stamped, reason string, err error) {
+func (c *laneFilterCache) stampIssuePlanning(body string, goals []string, explicitLane string, issue *issueLaneInput, lanes []lineage.Snapshot) (stamped, reason string, err error) {
 	lines := make([]string, 0, len(goals)+1)
 	seen := make(map[string]bool, len(goals))
 	for _, goal := range goals {
@@ -146,7 +146,7 @@ func (d *Daemon) attributeNewIssue(repo forgeRepo, labels []string, body string,
 	}
 	slices.Sort(selected)
 	input := issueLaneInput{repo: repo, state: lineage.SnapshotOpen, labels: labels, hasParent: new(parent.Ref != "")}
-	stamped, _, err := d.laneFilters.stampIssuePlanning(body, selected, "", input, lanes)
+	stamped, _, err := d.laneFilters.stampIssuePlanning(body, selected, "", &input, lanes)
 	if err != nil {
 		return body
 	}

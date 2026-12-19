@@ -445,7 +445,7 @@ func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, e
 	}
 	var all []wire.ForgeItem
 	for range featureEpicPages {
-		page, err := d.forgeList(ctx, false, q)
+		page, err := d.forgeList(ctx, false, &q)
 		if err != nil {
 			return nil, Invalid("%s: %v", method, strings.TrimPrefix(err.Error(), "forge/issues: "))
 		}

@@ -870,7 +870,7 @@ func (d *Daemon) lineageEstimate(ctx context.Context, r wire.LineageEstimateRequ
 	}
 	e := lineage.EstimateEpic(history, nodes, r.Node, labels, children, start)
 	lineage.Load(&e, overhead, true)
-	e.Kept = d.keptEpic(history, nodes, own, haveOwn, r.Node, labels, children)
+	e.Kept = d.keptEpic(history, nodes, &own, haveOwn, r.Node, labels, children)
 	if closed {
 		actual := lineage.Rollup(nodes, r.Node).Total
 		for _, c := range children {
@@ -886,7 +886,7 @@ func (d *Daemon) lineageEstimate(ctx context.Context, r wire.LineageEstimateRequ
 // first start on it or any child; kept on its node when the store has one. None before work
 // starts. An estimate kept as an issue's (it had no children yet) is made again. One kept
 // before #4525, with no cycleTimeSeconds, is made again too (the backfill).
-func (d *Daemon) keptEpic(history []lineage.Past, nodes []wire.LineageCostNode, own wire.LineageCostNode, haveOwn bool,
+func (d *Daemon) keptEpic(history []lineage.Past, nodes []wire.LineageCostNode, own *wire.LineageCostNode, haveOwn bool,
 	of wire.LineageNode, labels []string, children []lineage.EpicChild) *wire.LineageEstimateKept {
 	if haveOwn && own.Estimate != nil && own.Estimate.MatchedBy == nil &&
 		(own.Estimate.CycleTimeSeconds != nil || own.Estimate.SetBy != nil) {

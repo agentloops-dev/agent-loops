@@ -133,7 +133,7 @@ func (d *Daemon) serveCapacityLine() {
 
 // capacityStateWords is the capacity lease in list_resources: what it is for, and whether
 // a lease is granted now. Under leaseMu.
-func (d *Daemon) capacityStateWords(s wire.ResourceState, caller wire.UUID) string {
+func (d *Daemon) capacityStateWords(s *wire.ResourceState, caller wire.UUID) string {
 	var words strings.Builder
 	words.WriteString("lease it before heavy work that no declared resource names (a long test suite, a Chromium, a simulator, a script that builds) — ")
 	if why := d.computeHeld(); why != "" {

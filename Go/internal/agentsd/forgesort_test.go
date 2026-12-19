@@ -24,7 +24,7 @@ func TestTwoAsksOfOneListAtOnceSearchOnce(t *testing.T) {
 	lists := make([]wire.ForgeList, 2)
 	ask := func(n int) {
 		wg.Go(func() {
-			list, err := d.forgeList(context.Background(), true, wire.ForgeListRequest{Label: new("enhancement")})
+			list, err := d.forgeList(context.Background(), true, &wire.ForgeListRequest{Label: new("enhancement")})
 			if err != nil {
 				t.Error(err)
 			}

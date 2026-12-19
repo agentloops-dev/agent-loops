@@ -361,7 +361,7 @@ func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime strin
 	if d.timeTurns == nil {
 		d.timeTurns, d.timeWaiting, d.seenAgents = map[wire.UUID]*timeTurn{}, map[wire.UUID]map[string]bool{}, map[wire.UUID]bool{}
 	}
-	ended := d.noteTurnLocked(m, agent, runtime)
+	ended := d.noteTurnLocked(&m, agent, runtime)
 	d.noteRecapLocked(m, agent)
 	if ended {
 		h := d.timeLocked()
@@ -370,17 +370,17 @@ func (d *Daemon) noteTime(e wire.TranscriptEntry, agent wire.UUID, runtime strin
 	}
 }
 
-func (d *Daemon) noteTurnLocked(m timeMark, agent wire.UUID, runtime string) bool {
+func (d *Daemon) noteTurnLocked(m *timeMark, agent wire.UUID, runtime string) bool {
 	t := d.timeTurns[agent]
 	if m.kind == markState && m.state == wire.AgentStateRunning && t == nil {
-		d.timeTurns[agent] = &timeTurn{marks: []timeMark{m}}
+		d.timeTurns[agent] = &timeTurn{marks: []timeMark{*m}}
 		return false
 	}
 	// Nothing is counted outside a turn.
 	if t == nil {
 		return false
 	}
-	t.marks = append(t.marks, m)
+	t.marks = append(t.marks, *m)
 	if m.kind == markState && !working(m.state) {
 		segments, _ := splitMarks(t.marks)
 		d.bankLocked(segments, runtime, true)
@@ -430,7 +430,7 @@ func (d *Daemon) noteRecapLocked(m timeMark, agent wire.UUID) {
 			d.noteRecapAgentStartedLocked(day, agent)
 		}
 	}
-	d.noteRecapClearLocked(m)
+	d.noteRecapClearLocked(&m)
 }
 
 // noteWaitingMark changes what waits for the person (open) by the mark.
@@ -479,7 +479,7 @@ func (d *Daemon) noteRecapAgentStartedLocked(day string, agent wire.UUID) {
 
 // noteRecapClearLocked starts or ends a clear stretch at the mark: work goes and
 // nothing waits for the person. An ended stretch can be the day's longest.
-func (d *Daemon) noteRecapClearLocked(m timeMark) {
+func (d *Daemon) noteRecapClearLocked(m *timeMark) {
 	quiet := len(d.timeTurns) > 0 && len(d.timeWaiting) == 0
 	switch {
 	case quiet && d.clearSince == nil:

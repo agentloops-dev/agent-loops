@@ -105,7 +105,7 @@ func (d *Daemon) noteIssueFiled(l *live, call wire.ToolCall) {
 	starts := filesIssue(&call)
 	var fj forgeRepo
 	if starts {
-		fj = d.fjRepo(l.id, call)
+		fj = d.fjRepo(l.id, &call)
 	}
 	l.mu.Lock()
 	held, filing := l.filing[id]
@@ -139,7 +139,7 @@ func (d *Daemon) noteIssueFiled(l *live, call wire.ToolCall) {
 
 // fjRepo is the Forgejo repository an `fj issue create` call files on: its --repo, or else
 // the session's folder's, when that is on Forgejo. It is none for any other call.
-func (d *Daemon) fjRepo(id wire.UUID, call wire.ToolCall) forgeRepo {
+func (d *Daemon) fjRepo(id wire.UUID, call *wire.ToolCall) forgeRepo {
 	text := string(call.RawInput) + "\n" + call.Title
 	at := fjIssueCreate.FindStringIndex(text)
 	if at == nil {

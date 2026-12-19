@@ -298,7 +298,7 @@ func helperLimitsProblem(l wire.HelperLimits) string {
 	return ""
 }
 
-func (d *Daemon) setHelperLimits(r wire.SetHelperLimitsRequest) (wire.FolderSummary, error) {
+func (d *Daemon) setHelperLimits(r *wire.SetHelperLimitsRequest) (wire.FolderSummary, error) {
 	folder := store.FolderPath(r.Folder)
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
@@ -688,7 +688,7 @@ func (d *Daemon) dress(s *wire.FolderSummary, agents []wire.Agent) {
 	s.GuardedChanges = d.guardedChanges(folder)
 	for _, c := range s.GuardedChanges {
 		if _, ok := workflowIDInPath(c.Path); ok {
-			s.Approvals = append(s.Approvals, d.workflowApproval(folder, c))
+			s.Approvals = append(s.Approvals, d.workflowApproval(folder, &c))
 		} else {
 			s.Approvals = append(s.Approvals, fileApproval(&c))
 		}
@@ -759,7 +759,7 @@ func (d *Daemon) registerFolders() {
 	})
 	On(d, wire.CallFoldersSetHelperLimits, func(ctx context.Context, c *Client, r wire.SetHelperLimitsRequest) (wire.FolderSummary, error) {
 		r.Folder = store.FolderURL(folderOf(r.Folder))
-		return d.setHelperLimits(r)
+		return d.setHelperLimits(&r)
 	})
 	On(d, wire.CallFoldersSetDiskSpace, func(ctx context.Context, c *Client, r wire.SetDiskSpaceRequest) (wire.FolderSummary, error) {
 		r.Folder = store.FolderURL(folderOf(r.Folder))

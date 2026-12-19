@@ -126,7 +126,7 @@ func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 }
 
 // idPage reads item numbers from one repository and makes Lineage nodes from them.
-func (g githubForge) idPage(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, bool, error) {
+func (g githubForge) idPage(ctx context.Context, scope forgeScope, f *forgeFilter, cursor string, limit int) (forgePage, bool, error) {
 	gh, err := g.d.forgeGitHub()
 	if err != nil {
 		return forgePage{}, true, err

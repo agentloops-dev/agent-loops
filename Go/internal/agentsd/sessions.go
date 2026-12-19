@@ -368,7 +368,7 @@ func (b *historyBuilder) add(e wire.TranscriptEntry) {
 		b.current = append(b.current, historyPiece{reply: &m})
 		b.replyOpen = true
 	case k.ToolCall != nil || k.ToolCallUpdate != nil:
-		b.addHistoryToolCall(k)
+		b.addHistoryToolCall(&k)
 	case k.WorkReported != nil:
 		r := k.WorkReported.Value
 		b.current = append(b.current, historyPiece{line: "*Said how the work went: " + string(r.Outcome) + ". " + r.Message + "*"})
@@ -406,7 +406,7 @@ func historyUserWho(e *wire.TranscriptEntry) string {
 
 // addHistoryToolCall adds a tool call to the turn, or merges an update into the call it
 // updates. It leaves out the app's own tools.
-func (b *historyBuilder) addHistoryToolCall(k wire.TranscriptEntryKind) {
+func (b *historyBuilder) addHistoryToolCall(k *wire.TranscriptEntryKind) {
 	var call wire.ToolCall
 	if k.ToolCall != nil {
 		call = k.ToolCall.Value

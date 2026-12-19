@@ -284,7 +284,7 @@ func TestAPersonsMachineHearsABotsServerEventsAndOnlySendsThem(t *testing.T) {
 	if len(d.workflowsHearingServers()) != 0 {
 		t.Fatal("heard before it was approved")
 	}
-	if changes := d.waitingWorkflowChanges(dir); len(changes) != 1 || !strings.Contains(d.workflowApproval(dir, changes[0]).Line, "for Review-Bot") {
+	if changes := d.waitingWorkflowChanges(dir); len(changes) != 1 || !strings.Contains(d.workflowApproval(dir, &changes[0]).Line, "for Review-Bot") {
 		t.Fatalf("%+v", changes)
 	}
 	merged("e1")

@@ -97,7 +97,7 @@ func (d *Daemon) resolveMachineMove(a *wire.Agent, mark *pendingMachineMove) (do
 	if !mark.Arrived {
 		check := wire.SessionMoveResolve{AgentID: a.ID, Upload: mark.Upload}
 		var out wire.MachineFolderSent
-		if err := d.askSend(asker, wire.MachineFolderSend{Host: mark.Machine, MoveResolve: &check}, &out); err != nil {
+		if err := d.askSend(asker, &wire.MachineFolderSend{Host: mark.Machine, MoveResolve: &check}, &out); err != nil {
 			return false, err
 		}
 		if out.MoveResolve == nil || out.MoveResolve.Arrived == nil {

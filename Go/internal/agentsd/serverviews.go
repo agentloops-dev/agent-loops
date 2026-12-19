@@ -51,9 +51,9 @@ func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
 			// Linear's (#3311), so GitHub's, GitLab's, Forgejo's (#3753), Bitbucket's (#3786), Azure DevOps's (#3803) and Linear's rows for it go,
 			// and Jira's and Azure Boards' where the folder names their projects (#4911). A project's
 			// other repo keeps its row (#2669): Work lists only the folders' own.
-			fits = oursFits(&ours, host) && !d.inWork(ours, folder)
+			fits = oursFits(&ours, host) && !d.inWork(&ours, folder)
 		}
-		catalog := d.cachedViewCatalog(s)
+		catalog := d.cachedViewCatalog(&s)
 		if catalog == nil {
 			if fits || d.projectFills(folder, ours.ID) {
 				d.readServerViews(s, folder)
@@ -61,7 +61,7 @@ func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
 			continue
 		}
 		title := serverTitle(&s, catalog, &ours, isOurs)
-		out = append(out, d.serverViewRows(folder, name, catalog, title, ours, isOurs, fits, pinned, hidden)...)
+		out = append(out, d.serverViewRows(folder, name, catalog, title, &ours, isOurs, fits, pinned, hidden)...)
 	}
 	return out
 }
@@ -69,7 +69,7 @@ func (d *Daemon) serverViews(folder string, f pinsFile) []wire.PinView {
 // serverViewRows is the rows of the views of server name in catalog for folder: each one
 // that feeds pins with no arguments, once, and not pinned. When the server does not fit the
 // folder, only a view that follows the folder's project is a row.
-func (d *Daemon) serverViewRows(folder, name string, catalog *viewCatalog, title string, ours mcpcatalog.Ours, isOurs, fits bool,
+func (d *Daemon) serverViewRows(folder, name string, catalog *viewCatalog, title string, ours *mcpcatalog.Ours, isOurs, fits bool,
 	pinned, hidden map[string]bool) []wire.PinView {
 	var out []wire.PinView
 	seen := map[string]bool{}
@@ -107,7 +107,7 @@ func (d *Daemon) readServerViews(s viewServer, folder string) {
 		if d.pinsHaveStopped() {
 			return
 		}
-		if d.loadViewCatalog(d.hostCtx(), s) != nil {
+		if d.loadViewCatalog(d.hostCtx(), &s) != nil {
 			d.pinsChanged(folder)
 		}
 	})
@@ -141,7 +141,7 @@ func oursFits(o *mcpcatalog.Ours, host string) bool {
 // Linear's, the whole workspace when no folder names linearTeams (#3311), in every folder they
 // fit; Jira's and Azure Boards' only in a folder that names their projects, jiraProjects or
 // azureBoardsProjects (#4358, #4359, #4911). Elsewhere Work does not list them, so the row stays.
-func (d *Daemon) inWork(o mcpcatalog.Ours, folder string) bool {
+func (d *Daemon) inWork(o *mcpcatalog.Ours, folder string) bool {
 	switch o.ID {
 	case "agents/github", "agents/gitlab", "agents/forgejo", "agents/bitbucket", "agents/azuredevops", "agents/linear":
 		return true

@@ -130,7 +130,7 @@ func TestLeaseLineOrdersSessionPriorities(t *testing.T) {
 	if got := lineOf(d, "build"); !slices.Equal(got, []wire.UUID{highID, none1, none2, lowID, lowestID}) {
 		t.Fatalf("line %v", got)
 	}
-	raised := d.raiseLeaseEvent(events[0])
+	raised := d.raiseLeaseEvent(&events[0])
 	if raised == nil || raised.Details["priority"] != "urgent" || raised.Details["waited_seconds"] == "" {
 		t.Fatalf("event %+v", raised)
 	}

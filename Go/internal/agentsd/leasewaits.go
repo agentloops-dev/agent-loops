@@ -242,8 +242,8 @@ func (d *Daemon) wakeSavedGrant(agent wire.UUID, name wire.ResourceName, l wire.
 	}
 	d.eventMu.Unlock()
 	if logged != nil {
-		d.wakeWait(*a, a.EventWait, *logged, "")
+		d.wakeWait(a, a.EventWait, *logged, "")
 		return
 	}
-	d.raiseLeaseEvent(leaseEvent{lease: l, granted: true})
+	d.raiseLeaseEvent(&leaseEvent{lease: l, granted: true})
 }

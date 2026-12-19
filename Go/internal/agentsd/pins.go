@@ -301,7 +301,7 @@ func (d *Daemon) readPins(folder string) pinsFile {
 }
 
 // writePins removes an empty file, writes only what differs, and tells every client.
-func (d *Daemon) writePins(f pinsFile, folder string) error {
+func (d *Daemon) writePins(f *pinsFile, folder string) error {
 	if !d.settled(folder, pinsFilePath) {
 		return pinRefused(guardedRefusal(pinsFilePath, "The pins were not changed: ").(*Error).Message)
 	}
@@ -603,7 +603,7 @@ func (d *Daemon) pinsCallUnpin(_ context.Context, _ *Client, r wire.PinPathReque
 	for i, e := range f.pins {
 		if e.path == key {
 			f.pins = append(f.pins[:i], f.pins[i+1:]...)
-			return wire.Empty{}, d.writePins(f, folder)
+			return wire.Empty{}, d.writePins(&f, folder)
 		}
 	}
 	return wire.Empty{}, pinRefused("Nothing was unpinned: " + r.Path + " is not pinned in this folder.")
@@ -634,7 +634,7 @@ func (d *Daemon) pinsCallHideView(_ context.Context, _ *Client, r wire.PinHideVi
 	default:
 		return wire.Empty{}, nil
 	}
-	return wire.Empty{}, d.writePins(f, folder)
+	return wire.Empty{}, d.writePins(&f, folder)
 }
 
 // pinsCallArrange answers wire.CallPinsArrange.
@@ -645,7 +645,7 @@ func (d *Daemon) pinsCallArrange(_ context.Context, _ *Client, r wire.PinArrange
 	}
 	f := d.readPins(folder)
 	f.pins = arrange(f.pins, func(e pinEntry) string { return e.path }, r.Paths)
-	return wire.Empty{}, d.writePins(f, folder)
+	return wire.Empty{}, d.writePins(&f, folder)
 }
 
 // pinsCallPinSession answers wire.CallPinsPinSession.
@@ -672,7 +672,7 @@ func (d *Daemon) pinsCallPinSession(_ context.Context, _ *Client, r wire.PinSess
 		return wire.Empty{}, pinRefused(lead + "this folder already has 10 pinned sessions, the most it can have. Unpin one first.")
 	}
 	f.sessions = append(f.sessions, sessionPin{Session: a.ID, PinnedBy: thePerson()})
-	return wire.Empty{}, d.writePins(f, folder)
+	return wire.Empty{}, d.writePins(&f, folder)
 }
 
 // pinsCallUnpinSession answers wire.CallPinsUnpinSession.
@@ -696,7 +696,7 @@ func (d *Daemon) pinsCallArrangeSessions(_ context.Context, _ *Client, r wire.Pi
 	}
 	f := d.readPins(folder)
 	f.sessions = arrange(f.sessions, func(s sessionPin) string { return strings.ToUpper(string(s.Session)) }, order)
-	return wire.Empty{}, d.writePins(f, folder)
+	return wire.Empty{}, d.writePins(&f, folder)
 }
 
 // pinsCallPinWorkflow answers wire.CallPinsPinWorkflow.
@@ -718,7 +718,7 @@ func (d *Daemon) pinsCallUnpinWorkflow(_ context.Context, _ *Client, r wire.Work
 	for i, w := range f.workflows {
 		if w.Workflow == r.WorkflowID {
 			f.workflows = append(f.workflows[:i], f.workflows[i+1:]...)
-			return wire.Empty{}, d.writePins(f, folder)
+			return wire.Empty{}, d.writePins(&f, folder)
 		}
 	}
 	return wire.Empty{}, nil
@@ -732,7 +732,7 @@ func (d *Daemon) pinsCallArrangeWorkflows(_ context.Context, _ *Client, r wire.P
 	}
 	f := d.readPins(folder)
 	f.workflows = arrange(f.workflows, func(w workflowPin) string { return w.Workflow }, r.WorkflowIDs)
-	return wire.Empty{}, d.writePins(f, folder)
+	return wire.Empty{}, d.writePins(&f, folder)
 }
 
 // pin is DaemonCore.pin: retitled where it is, or added under the limit.
@@ -755,14 +755,14 @@ func (d *Daemon) pin(entry pinEntry, folder, lead string) error {
 			if entry.view != nil {
 				f.pins[i].view = entry.view
 			}
-			return d.writePins(f, folder)
+			return d.writePins(&f, folder)
 		}
 	}
 	if len(f.pins)+len(f.unread) >= pinsPerFolder {
 		return pinRefused(lead + "this folder already has 10 pins, pages and views together, the most it can have. Unpin one first.")
 	}
 	f.pins = append(f.pins, entry)
-	return d.writePins(f, folder)
+	return d.writePins(&f, folder)
 }
 
 func (d *Daemon) unpinSession(folder string, id wire.UUID) error {
@@ -770,7 +770,7 @@ func (d *Daemon) unpinSession(folder string, id wire.UUID) error {
 	for i, s := range f.sessions {
 		if strings.EqualFold(string(s.Session), string(id)) {
 			f.sessions = append(f.sessions[:i], f.sessions[i+1:]...)
-			return d.writePins(f, folder)
+			return d.writePins(&f, folder)
 		}
 	}
 	return nil

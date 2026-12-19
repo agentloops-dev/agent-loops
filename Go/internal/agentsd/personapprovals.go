@@ -231,7 +231,7 @@ func (d *Daemon) adoptSharedWorkflowsLocked(files map[string]map[string]*workflo
 // approved its digest on another machine. It is true when it approved the file. With
 // workflowMu held.
 func (d *Daemon) adoptOneSharedWorkflowLocked(folder, id string, f *workflowFile) bool {
-	if f.digest == "" || !d.listedHere(f.wf) || d.hearsFor(f.wf) != "" {
+	if f.digest == "" || !d.listedHere(&f.wf) || d.hearsFor(&f.wf) != "" {
 		return false
 	}
 	a, ok := d.sharedApproval(approvalKindWorkflow, f.digest)

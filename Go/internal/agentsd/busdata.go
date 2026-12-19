@@ -134,7 +134,7 @@ func (d *Daemon) busDataTo() (person string, signer *ecdsa.PrivateKey, to []mach
 
 // openBusDelivery is this machine's copy of a delivered event's data, opened: none when it
 // has none, or it does not open.
-func (d *Daemon) openBusDelivery(e wire.BusEvent) json.RawMessage {
+func (d *Daemon) openBusDelivery(e *wire.BusEvent) json.RawMessage {
 	if len(e.Sealed) == 0 || d.HostKey == nil {
 		return nil
 	}

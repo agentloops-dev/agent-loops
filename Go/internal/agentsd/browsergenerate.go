@@ -313,7 +313,7 @@ func (d *Daemon) generateSecret(ctx context.Context, drive *browserDrive, args m
 	if err := d.saveAgentSecret("", name, value, true); err != nil {
 		return fillWords("Nothing was made: " + err.Error() + ".")
 	}
-	_, isError, note := d.fillSecret(ctx, drive, secretFill{label: name, value: value, hide: map[string]string{name: value}}, args)
+	_, isError, note := d.fillSecret(ctx, drive, &secretFill{label: name, value: value, hide: map[string]string{name: value}}, args)
 	if isError {
 		msg := name + " was made and saved, but not filled: " + strings.TrimPrefix(note, "Nothing was filled: ") + " Fill it with fill_secret."
 		return fillWords(msg)

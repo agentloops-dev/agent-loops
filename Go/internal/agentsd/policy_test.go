@@ -383,7 +383,7 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 	if len(list.Marketplaces) != 1 || list.Marketplaces[0].ID != "provided:github-mcp" {
 		t.Fatalf("%+v", list.Marketplaces)
 	}
-	if d.previewCatalog(wire.CatalogResult{}, wire.SkillDestination{Kind: wire.SkillDestinationKindPersonal}) != nil {
+	if d.previewCatalog(&wire.CatalogResult{}, wire.SkillDestination{Kind: wire.SkillDestinationKindPersonal}) != nil {
 		t.Fatal("a skill can be previewed from skills.sh, which is not allowed")
 	}
 
@@ -873,7 +873,7 @@ func TestSetYoursRefusesTheAgentSocketRole(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	for _, role := range []Role{RoleAgent, RoleHostApp, RoleStranger} {
 		agent := &Client{Role: role, d: d}
-		_, err := d.setYourPolicy(agent, wire.SetYourPolicyRequest{Rules: wire.PolicyRules{}, Revision: 0})
+		_, err := d.setYourPolicy(agent, &wire.SetYourPolicyRequest{Rules: wire.PolicyRules{}, Revision: 0})
 		e := asError(err)
 		if e == nil || e.Code != CodeNotPermitted {
 			t.Fatalf("%s: %+v, wanted notPermitted", role, err)
@@ -997,7 +997,7 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 		signed := wire.SignedYourPolicy{Policy: base64.StdEncoding.EncodeToString(raw), Signature: wire.PolicySignature{
 			Version: revision, KeyID: controllink.KeyID(public), Alg: controllink.PolicyAlg, Sig: sig,
 		}}
-		if _, err := d.applySignedYours(signed, controllink.PinFromControlPlane); err != nil {
+		if _, err := d.applySignedYours(&signed, controllink.PinFromControlPlane); err != nil {
 			t.Fatal(err)
 		}
 	}

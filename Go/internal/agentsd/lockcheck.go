@@ -211,7 +211,8 @@ func (d *Daemon) readChecked(c *Client, line string) (message, bool) {
 		return m, true // a reply: nothing here asks a client anything
 	}
 	if openErr != nil {
-		return m, d.refuse(c, m, openErr.Error())
+		err := d.refuse(c, &m, openErr.Error())
+		return m, err
 	}
 	if m.Method == wire.CallLockHello.Name {
 		d.answerHello(c, m)
@@ -225,7 +226,8 @@ func (d *Daemon) readChecked(c *Client, line string) (message, bool) {
 	case !pinned:
 		return m, true
 	case state == nil && !controlAsks[m.Method]:
-		return m, d.refuse(c, m, "it has not read your lock yet; try again in a moment")
+		err := d.refuse(c, &m, "it has not read your lock yet; try again in a moment")
+		return m, err
 	}
 	if s, ok := machinelock.SignatureOf(m.Lock); ok {
 		taken := d.takeSigned(c, state, &m, s)
@@ -234,11 +236,12 @@ func (d *Daemon) readChecked(c *Client, line string) (message, bool) {
 	if controlAsks[m.Method] {
 		return m, true
 	}
-	return m, d.refuse(c, m, "the request is not signed by one of them. Open Dragon Rider on this device again; if it asks to join, approve it on another of your devices")
+	err := d.refuse(c, &m, "the request is not signed by one of them. Open Dragon Rider on this device again; if it asks to join, approve it on another of your devices")
+	return m, err
 }
 
 // refuse answers a request with notInLock, and says false.
-func (d *Daemon) refuse(c *Client, m message, why string) bool {
+func (d *Daemon) refuse(c *Client, m *message, why string) bool {
 	log.Printf("lock: refused %s from the control plane: %s", m.Method, why)
 	if m.ID != nil {
 		c.send(message{JSONRPC: "2.0", ID: m.ID, Error: notInLock(why)})
@@ -337,18 +340,18 @@ func (d *Daemon) machineSigner() (*ecdsa.PrivateKey, error) {
 func (d *Daemon) takeSigned(c *Client, state *machinelock.State, m *message, s wire.LockSignature) bool {
 	host, _, _, ok := d.lockIdentity()
 	if !ok {
-		return d.refuse(c, *m, "this machine has not joined a control plane")
+		return d.refuse(c, m, "this machine has not joined a control plane")
 	}
 	now := nowFunc()
 	member, err := machinelock.CheckRequest(state, host, m.Method, m.Params, s, now)
 	if err != nil {
-		return d.refuse(c, *m, err.Error())
+		return d.refuse(c, m, err.Error())
 	}
 	if member.Client() && !clientSigned[m.Method] || !member.Client() && !machineSigned[m.Method] {
-		return d.refuse(c, *m, "that key may not sign "+m.Method)
+		return d.refuse(c, m, "that key may not sign "+m.Method)
 	}
 	if err := d.seeSigned(machinelock.SignedID(s), s.At, now); err != nil {
-		return d.refuse(c, *m, err.Error())
+		return d.refuse(c, m, err.Error())
 	}
 	m.signer = &requestSigner{member: member, to: deref(s.To)}
 	return true

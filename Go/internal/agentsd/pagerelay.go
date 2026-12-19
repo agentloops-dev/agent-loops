@@ -152,7 +152,7 @@ func carryPageDown(ctx context.Context, up *controllink.Lines, local *pageChanne
 		case afterOK:
 			at = past
 			if c, ok := controllink.ParseCarried(line); ok {
-				local.carried(c)
+				local.carried(&c)
 				proved.Store(true)
 				continue
 			}
@@ -343,7 +343,7 @@ type pageChannel struct {
 }
 
 // carried takes what the control plane said of the page.
-func (c *pageChannel) carried(said controllink.Carried) {
+func (c *pageChannel) carried(said *controllink.Carried) {
 	actor := said.Actor
 	c.actor = &actor
 	c.up = make(map[string]bool, len(said.Up))

@@ -256,7 +256,7 @@ func TestADeclaredResourceOverItsLimitIsRefused(t *testing.T) {
 		b, err := diskjson.Marshal(res)
 		must(t, err)
 		res.Description += strings.Repeat("d", max(0, size-len(b)))
-		_, err = d.declareResourceLocked(wire.DeclareResourceRequest{Resource: res, Replacing: replacing})
+		_, err = d.declareResourceLocked(&wire.DeclareResourceRequest{Resource: res, Replacing: replacing})
 		return err
 	}
 	must(t, declare("a", declaredMostBytes, nil))
@@ -404,11 +404,11 @@ func TestAnOrgRouteOverItsLimitLeavesTheOneHeld(t *testing.T) {
 	route := wire.DeliveredRoute{ID: "r", Name: "r", Version: 1}
 	base := len(mustJSON(route))
 	route.Name += strings.Repeat("n", orgRouteMostBytes-base)
-	must(t, d.keepOrgRoute(route))
+	must(t, d.keepOrgRoute(&route))
 	file := filepath.Join(d.orgRoutesDir(), "r.json")
 	was := readText(t, file)
 	route.Name += "n"
-	overLimit(t, d.keepOrgRoute(route))
+	overLimit(t, d.keepOrgRoute(&route))
 	if readText(t, file) != was {
 		t.Error("the refusal changed the file")
 	}
@@ -500,8 +500,8 @@ func TestTheUserSettingsFilesOverTheirLimitsAreRefused(t *testing.T) {
 	}
 	after := &userSettingsSyncState{}
 	text := func(n int) wire.JSONValue { return mustJSON(wire.UserEnvironment{Text: strings.Repeat("#", n)}) }
-	must(t, errOnly(d.writeYoursEnvLocked(home, text(envfile.FileMost), userSettingsSyncState{}, after)))
-	if err := errOnly(d.writeYoursEnvLocked(home, text(envfile.FileMost+1), *after, after)); err == nil {
+	must(t, errOnly(d.writeYoursEnvLocked(home, text(envfile.FileMost), &userSettingsSyncState{}, after)))
+	if err := errOnly(d.writeYoursEnvLocked(home, text(envfile.FileMost+1), after, after)); err == nil {
 		t.Error("an environment over its limit was written")
 	}
 	if got := readText(t, filepath.Join(home, envRel)); len(got) != envfile.FileMost {
@@ -545,15 +545,15 @@ func TestViewCatalogsStayWithinTheirLimits(t *testing.T) {
 	b, err := json.MarshalIndent(c, "", "  ")
 	must(t, err)
 	c.Server += strings.Repeat("s", viewCatalogMost-len(b))
-	must(t, d.writeViewCatalog("k", c))
+	must(t, d.writeViewCatalog("k", &c))
 	c.Server += "s"
-	overLimit(t, d.writeViewCatalog("k", c))
+	overLimit(t, d.writeViewCatalog("k", &c))
 	if fileExists(d.viewCatalogPath("k")) {
 		t.Error("the catalog before it stayed, and it is stale")
 	}
 	for i := range viewCatalogsMost + 1 {
 		key := fmt.Sprintf("k%03d", i)
-		must(t, d.writeViewCatalog(key, viewCatalog{Version: viewCatalogVersion, Server: key, MadeAt: clock.now()}))
+		must(t, d.writeViewCatalog(key, &viewCatalog{Version: viewCatalogVersion, Server: key, MadeAt: clock.now()}))
 		at := clock.now().Add(time.Duration(i) * time.Second)
 		must(t, os.Chtimes(d.viewCatalogPath(key), at, at))
 	}

@@ -698,14 +698,14 @@ func (d *Daemon) registerGuarded() {
 		return wire.GuardedChangeReading{}, Invalid("There is no such approval here.")
 	})
 	On(d, wire.CallApprovalsAnswer, func(ctx context.Context, c *Client, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
-		return d.answerApproval(ctx, r)
+		return d.answerApproval(ctx, &r)
 	})
 }
 
 // answerApproval is approvals/answer for what this host asks: a file's change, a workflow
 // waiting for an OK, a session asking to be archived, a workflow that failed (#989), and a
 // deploy waiting for an environment's reviewers (#3587), and a folder's connector (#5717).
-func (d *Daemon) answerApproval(ctx context.Context, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
+func (d *Daemon) answerApproval(ctx context.Context, r *wire.ApprovalAnswer) (wire.FolderSummary, error) {
 	folder := store.FolderPath(r.Folder)
 	// A failed workflow takes Dismiss and nothing else; nothing else takes Dismiss.
 	if failed := r.Kind == wire.ApprovalKindWorkflowFailed; failed != (r.Action == wire.ApprovalActionDismiss) {
@@ -750,7 +750,7 @@ func (d *Daemon) answerApproval(ctx context.Context, r wire.ApprovalAnswer) (wir
 
 // askForFileChanges sends the person's note to the agent that made a file's change, and
 // leaves the change waiting.
-func (d *Daemon) askForFileChanges(folder string, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
+func (d *Daemon) askForFileChanges(folder string, r *wire.ApprovalAnswer) (wire.FolderSummary, error) {
 	if r.Note == nil || strings.TrimSpace(*r.Note) == "" {
 		return wire.FolderSummary{}, Invalid("Say what to change.")
 	}
@@ -765,7 +765,7 @@ func (d *Daemon) askForFileChanges(folder string, r wire.ApprovalAnswer) (wire.F
 	}
 	text := "Before approving your change to " + r.Key + ", I'd like changes:\n\n" + strings.TrimSpace(*r.Note) +
 		"\n\nIt stays waiting for approval; your next version of it asks again."
-	if err := d.prompt(wire.PromptRequest{AgentID: *asked, Text: text, From: wire.PromptOriginPerson}); err != nil {
+	if err := d.prompt(&wire.PromptRequest{AgentID: *asked, Text: text, From: wire.PromptOriginPerson}); err != nil {
 		return wire.FolderSummary{}, err
 	}
 	s, _ := d.summaryFor(folder)
@@ -773,7 +773,7 @@ func (d *Daemon) askForFileChanges(folder string, r wire.ApprovalAnswer) (wire.F
 }
 
 // answerArchiveApproval archives a session that asks for it, or clears its request.
-func (d *Daemon) answerArchiveApproval(folder string, r wire.ApprovalAnswer) (wire.FolderSummary, error) {
+func (d *Daemon) answerArchiveApproval(folder string, r *wire.ApprovalAnswer) (wire.FolderSummary, error) {
 	id := wire.UUID(strings.ToUpper(r.Key))
 	a := d.Store.Agent(id)
 	if a == nil || a.ArchiveRequest == nil {

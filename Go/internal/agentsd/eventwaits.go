@@ -643,7 +643,7 @@ func waitMatches(w *wire.EventWait, e *wire.Event) bool {
 	}
 	patterns := waitPatterns(w)
 	for _, se := range w.ServerEvents {
-		if mcpTriggerOfWire(se.Trigger).matches(*e) && waitBus(patterns, se.Trigger.Event).envelopeMatches(*e) {
+		if mcpTriggerOfWire(se.Trigger).matches(e) && waitBus(patterns, se.Trigger.Event).envelopeMatches(*e) {
 			return true
 		}
 	}
@@ -961,7 +961,7 @@ type eventWaitState struct {
 	retakes map[wire.UUID]*placeRetake
 }
 
-func (d *Daemon) inScope(e wire.Event, a *wire.Agent) bool {
+func (d *Daemon) inScope(e *wire.Event, a *wire.Agent) bool {
 	return e.Scope.Mac != nil || e.Scope.Folder != nil && store.FolderPath(e.Scope.Folder.Value) == folderPath(a)
 }
 
@@ -999,7 +999,7 @@ func (d *Daemon) missedServerEvent(w *wire.EventWait, a *wire.Agent, floor int64
 	}
 	for i := range d.eventList[start:] {
 		e := &d.eventList[start:][i]
-		if e.Details["server"] != "" && d.inScope(*e, a) && waitMatches(&back, e) {
+		if e.Details["server"] != "" && d.inScope(e, a) && waitMatches(&back, e) {
 			c := copyEvent(*e)
 			return &c
 		}
@@ -1342,7 +1342,7 @@ func branchMovedOnDefaultWords(a *wire.Agent, filters map[string][]string, patte
 // offer, `where` as their arguments. It is the check and its warning. One that names the
 // envelope also hears the bus (#4730), so a server here that cannot give it is said, not
 // refused.
-func (d *Daemon) checkEventWaitServers(serverNames []string, req eventWaitRequest, folder string, appTaken map[string]bool) (mcpWaitCheck, string, error) {
+func (d *Daemon) checkEventWaitServers(serverNames []string, req *eventWaitRequest, folder string, appTaken map[string]bool) (mcpWaitCheck, string, error) {
 	warning := ""
 	servers, err := d.checkMCPWait(serverNames, req.bus.localWhere(req.filters), folder, appTaken)
 	if err != nil && req.bus.wide() {
@@ -1390,7 +1390,7 @@ func (d *Daemon) eventWaitHitNow(agent wire.UUID, a *wire.Agent, wait *wire.Even
 	d.eventMu.Lock()
 	for i := range d.eventList {
 		e := &d.eventList[i]
-		if d.inScope(*e, a) && waitMatches(wait, e) {
+		if d.inScope(e, a) && waitMatches(wait, e) {
 			c := copyEvent(*e)
 			hit = &c
 			break
@@ -1566,23 +1566,23 @@ func (d *Daemon) endWait(agent wire.UUID, by wire.EventWaitEndingCanceller, quie
 
 // matchWaits is every wait this event satisfies: the call answered when it is still open,
 // else the wait ended and the wake queued in one write.
-func (d *Daemon) matchWaits(e wire.Event) {
+func (d *Daemon) matchWaits(e *wire.Event) {
 	for _, a := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		w := a.EventWait
-		if w == nil || !d.wakesOn(&a, w, e) {
+		if w == nil || !d.wakesOn(&a, w, *e) {
 			continue
 		}
 		if w.Ending == nil {
 			// A burst on one subject and type is held, and wakes it once (#4730).
 			if hold := waitDebounce(w); hold > 0 {
 				id, waitID := a.ID, w.ID
-				if d.holdBurst("wait:"+string(waitID), hold, e, func(last wire.Event, n int) { d.wakeHeld(id, waitID, last, n, hold) }) {
+				if d.holdBurst("wait:"+string(waitID), hold, *e, func(last wire.Event, n int) { d.wakeHeld(id, waitID, &last, n, hold) }) {
 					continue
 				}
 			}
-			d.wakeWait(a, w, e, "")
+			d.wakeWait(&a, w, *e, "")
 		} else if m := w.Ending.Matched; m != nil && w.ResumePromptID != nil && e.Position != m.Position {
-			d.countExtraWakeMatch(a, w, m, e)
+			d.countExtraWakeMatch(&a, w, m, *e)
 		}
 	}
 }
@@ -1592,13 +1592,13 @@ func (d *Daemon) matchWaits(e wire.Event) {
 // the end of its own background commands, which wakes only it (#4577).
 func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool {
 	own := e.Details["agent"] == string(a.ID)
-	return d.inScope(e, a) && waitMatches(w, &e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
+	return d.inScope(&e, a) && waitMatches(w, &e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
 		(own || e.Name != backgroundEndedEvent)
 }
 
 // countExtraWakeMatch counts e in the wake prompt of a wait that was woken by the match m
 // and is not running yet: the prompt it will read says so.
-func (d *Daemon) countExtraWakeMatch(a wire.Agent, w *wire.EventWait, m *wire.EventWaitEndingMatched, e wire.Event) {
+func (d *Daemon) countExtraWakeMatch(a *wire.Agent, w *wire.EventWait, m *wire.EventWaitEndingMatched, e wire.Event) {
 	first := d.event(m.Position)
 	if first == nil {
 		return
@@ -1627,7 +1627,7 @@ func (d *Daemon) countExtraWakeMatch(a wire.Agent, w *wire.EventWait, m *wire.Ev
 
 // wakeWait ends the wait on e: the call answered when it is still open, else the wake
 // queued. burst says what a debounce held, or "".
-func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst string) {
+func (d *Daemon) wakeWait(a *wire.Agent, w *wire.EventWait, e wire.Event, burst string) {
 	title := "Untitled"
 	if a.Title != nil {
 		title = *a.Title
@@ -1656,12 +1656,12 @@ func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst s
 }
 
 // wakeHeld wakes the wait on the last of a burst, when it is still the open wait.
-func (d *Daemon) wakeHeld(id, waitID wire.UUID, last wire.Event, n int, held time.Duration) {
+func (d *Daemon) wakeHeld(id, waitID wire.UUID, last *wire.Event, n int, held time.Duration) {
 	a := d.Store.Agent(id)
 	if a == nil || a.EventWait == nil || a.EventWait.ID != waitID || a.EventWait.Ending != nil {
 		return
 	}
-	d.wakeWait(*a, a.EventWait, last, burstWords(n, held))
+	d.wakeWait(a, a.EventWait, *last, burstWords(n, held))
 }
 
 // sendEventResume sends a queued wake; one that cannot go drops the wait, records that the
@@ -1897,7 +1897,7 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 	if len(hits) == 0 {
 		return
 	}
-	d.wakeWait(*a, w, hits[0], "")
+	d.wakeWait(a, w, hits[0], "")
 	for i := range hits[1:] {
 		e := &hits[1:][i]
 		a := d.Store.Agent(id)
@@ -1905,7 +1905,7 @@ func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
 			a.EventWait.Ending.Matched == nil || a.EventWait.ResumePromptID == nil {
 			return
 		}
-		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, *e)
+		d.countExtraWakeMatch(a, a.EventWait, a.EventWait.Ending.Matched, *e)
 	}
 }
 

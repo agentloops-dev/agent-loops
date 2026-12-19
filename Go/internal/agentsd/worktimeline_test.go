@@ -195,7 +195,7 @@ func TestWorkTimelineForecastsTheOpenEpics(t *testing.T) {
 	if tl.Backtest == nil || tl.Backtest.Cuts == 0 || tl.Backtest.Error < 1 {
 		t.Fatalf("backtest %+v", tl.Backtest)
 	}
-	checkTimelineSchedule(t, tl, got)
+	checkTimelineSchedule(t, &tl, got)
 	var again wire.WorkTimeline
 	mustUnmarshal(t, c.call(t, 2, "work/timeline", req), &again)
 	gh.mu.Lock()
@@ -215,7 +215,7 @@ func TestWorkTimelineForecastsTheOpenEpics(t *testing.T) {
 
 // checkTimelineSchedule checks the schedule of TestWorkTimelineForecastsTheOpenEpics (#7525): the three open epics
 // that are read, the two started ones with their forecasts as finish, the one with no children undated.
-func checkTimelineSchedule(t *testing.T, tl wire.WorkTimeline, got map[int]wire.WorkTimelineEpic) {
+func checkTimelineSchedule(t *testing.T, tl *wire.WorkTimeline, got map[int]wire.WorkTimelineEpic) {
 	t.Helper()
 	s := tl.Schedule
 	if s == nil || s.Places != schedulePlaces || s.Incomplete != nil || len(s.Rows) != 3 {

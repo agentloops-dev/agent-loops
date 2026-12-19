@@ -34,8 +34,8 @@ func TestACriticalDiskIsOneNoticeUntilItClimbsBack(t *testing.T) {
 	defer d.Shutdown()
 	alarm := wire.DiskAlarm{Reading: wire.DiskReading{Volume: "Macintosh HD", Mount: "/", FreeBytes: 1_500_000_000, TotalBytes: 100e9},
 		Level: wire.DiskLevelCritical, Threshold: 2e9}
-	d.postDiskNotice(alarm)
-	d.postDiskNotice(alarm)
+	d.postDiskNotice(&alarm)
+	d.postDiskNotice(&alarm)
 	got := diskNotices(t, c, 1)
 	if len(got) != 1 || got[0].AgentID != nil || *got[0].ID.Notice != "disk:/" || got[0].Headline.H2 != diskNoticeTitle ||
 		got[0].Headline.H3 != "Macintosh HD has 1.5 GB free. Agents stop when it is full." {
@@ -50,7 +50,7 @@ func TestACriticalDiskIsOneNoticeUntilItClimbsBack(t *testing.T) {
 		t.Fatalf("still posted: %+v", got)
 	}
 	// Critical again: a new notice.
-	d.postDiskNotice(alarm)
+	d.postDiskNotice(&alarm)
 	if got := diskNotices(t, c, 3); len(got) != 1 {
 		t.Fatalf("%+v", got)
 	}
@@ -118,7 +118,7 @@ func TestADaemonATestMakesWithNewReadsARoomyDisk(t *testing.T) {
 	if alarms := d.diskState().Alarms; len(alarms) != 0 {
 		t.Fatalf("a daemon made with New has a low disk: %+v", alarms)
 	}
-	for _, e := range d.eventsPage(wire.EventsListRequest{}).Events {
+	for _, e := range d.eventsPage(&wire.EventsListRequest{}).Events {
 		if e.Name == "machine.disk_low" {
 			t.Fatalf("a daemon made with New raised %+v", e)
 		}

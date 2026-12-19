@@ -78,7 +78,7 @@ func TestMeetingActionTimerAndWithdrawal(t *testing.T) {
 		{Text: "Update the figures", Quote: "Private quote", SegmentSeqs: []int64{1}},
 	}}
 	for range 2 {
-		_, err := d.meetingNotesAdd(meeting, args)
+		_, err := d.meetingNotesAdd(&meeting, &args)
 		must(t, err)
 	}
 	items, err := d.meetings().ActionItems(meeting.ID)
@@ -114,7 +114,7 @@ func TestMeetingActionTimerAndWithdrawal(t *testing.T) {
 	d.runMeetingAction(meeting.ID, items[1].ID, 0)
 	withdraw(6, items[1]) // Uses the pending snapshot even though the issue has since been filed.
 	waitForMeetingClose(t, c, items[1].ID)
-	d.scheduleMeetingAction(items[2], 0)
+	d.scheduleMeetingAction(&items[2], 0)
 	select {
 	case <-postStarted:
 	case <-afterLimit(t):

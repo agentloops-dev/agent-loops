@@ -366,7 +366,7 @@ func (d *Daemon) checkOutDocument(ctx context.Context, doc documentCheckout) err
 		known := string(blobstore.Of(data))
 		ask.KnownContent = &known
 	}
-	state, err := d.askDocument(ctx, ask)
+	state, err := d.askDocument(ctx, &ask)
 	if err != nil {
 		var refused *controllink.AskError
 		if errors.As(err, &refused) && (refused.Code == CodeNotSupported || refused.Code == CodeNotPermitted) {

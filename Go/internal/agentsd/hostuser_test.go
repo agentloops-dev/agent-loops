@@ -61,7 +61,7 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 		t.Fatal("a shared schedule ran without ownership")
 	}
 	w := wire.Workflow{RunsOn: []string{"review-bot"}}
-	if !d.claimsRuns(w) || d.claimsRuns(wire.Workflow{}) {
+	if !d.claimsRuns(&w) || d.claimsRuns(&wire.Workflow{}) {
 		t.Fatal("which workflows claim")
 	}
 	var asked []wire.WorkflowClaim

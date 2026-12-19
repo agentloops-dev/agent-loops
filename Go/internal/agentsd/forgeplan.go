@@ -170,9 +170,9 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 	// no "done of total".
 	if epic.Standing != nil && *epic.Standing {
 		if forNext {
-			q, candidates, err := d.standingCandidates(ctx, method, epic)
+			q, candidates, err := d.standingCandidates(ctx, method, &epic)
 			if err == nil && q.Parent != nil {
-				candidates, err = d.standingParentless(ctx, method, epic, candidates, len(candidates))
+				candidates, err = d.standingParentless(ctx, method, &epic, candidates, len(candidates))
 			}
 			children = make([]planChild, 0, len(candidates))
 			for i := range candidates {
@@ -182,7 +182,7 @@ func (d *Daemon) readForgePlanFrom(ctx context.Context, method string, f Forge, 
 			return epic, children, &q, err
 		}
 		var q wire.ForgeStanding
-		if q, children, err = d.standingPlan(ctx, method, epic); err != nil {
+		if q, children, err = d.standingPlan(ctx, method, &epic); err != nil {
 			return wire.ForgeItem{}, nil, nil, err
 		}
 		standing, epic.Progress = &q, nil

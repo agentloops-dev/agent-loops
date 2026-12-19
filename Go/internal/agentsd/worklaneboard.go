@@ -16,7 +16,7 @@ type laneFilterCache struct {
 	entries map[[3]string]laneFilter
 }
 
-func (c *laneFilterCache) filter(s lineage.Snapshot) (laneFilter, error) {
+func (c *laneFilterCache) filter(s *lineage.Snapshot) (laneFilter, error) {
 	key := [3]string{s.Forge, s.Query, s.Order}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -152,7 +152,7 @@ func (d *Daemon) boardLanes(snapshots []lineage.Snapshot, scopes map[string]bool
 		if s.Type != lineage.KindLane || s.State != lineage.SnapshotOpen || !scopes[planningScope(s.Ref)] {
 			continue
 		}
-		filter, err := d.laneFilters.filter(*s)
+		filter, err := d.laneFilters.filter(s)
 		if err == nil {
 			lanes = append(lanes, boardLane{wire.WorkLaneColumn{Ref: s.Ref, Title: s.Title, Issues: []wire.WorkLaneIssue{}}, filter})
 		}

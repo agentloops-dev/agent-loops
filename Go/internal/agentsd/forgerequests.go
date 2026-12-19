@@ -151,7 +151,7 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 			}
 			list, err = d.forgeListAsked(ctx, true, wire.ForgeListRequest{State: new("open"), Limit: new(int64(forgeListMost))}, login)
 		} else {
-			list, err = d.forgeList(ctx, false, wire.ForgeListRequest{State: new("open"), Label: new(l.label), Limit: new(int64(forgeListMost))})
+			list, err = d.forgeList(ctx, false, &wire.ForgeListRequest{State: new("open"), Label: new(l.label), Limit: new(int64(forgeListMost))})
 		}
 		if err != nil {
 			continue
@@ -165,7 +165,7 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 				continue
 			}
 			seen[*i.URL] = true
-			if old, read := d.forgeRequestUnchanged(l, *i); read {
+			if old, read := d.forgeRequestUnchanged(l, i); read {
 				changed = append(changed, forgeRequestItem{*i, repo, number, old})
 			}
 		}
@@ -179,7 +179,7 @@ func (d *Daemon) sweepForgeRequests(ctx context.Context) {
 		for i := range items {
 			r := &items[i]
 			if l.of(r.Forge) && !seen[r.Forge.URL] {
-				d.forgeRequestGone(ctx, *r)
+				d.forgeRequestGone(ctx, r)
 			}
 		}
 	}
@@ -223,7 +223,7 @@ type forgeRequestItem struct {
 
 // forgeRequestUnchanged marks an item's open request seen when the item has not changed since,
 // and says whether to read it: it is new or changed, and not past the limit of open requests.
-func (d *Daemon) forgeRequestUnchanged(l forgeRequestLabel, i wire.ForgeItem) (*wire.Request, bool) {
+func (d *Daemon) forgeRequestUnchanged(l forgeRequestLabel, i *wire.ForgeItem) (*wire.Request, bool) {
 	old := d.openForgeRequest(*i.URL, l)
 	if old != nil && old.Forge.UpdatedAt != nil && *old.Forge.UpdatedAt == i.UpdatedAt {
 		d.requests.mu.Lock()
@@ -276,7 +276,7 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 			for i := range chunk {
 				it := &chunk[i]
 				if body, ok := bodies[it.number]; ok {
-					d.forgeRequestSeen(l, *it, body)
+					d.forgeRequestSeen(l, it, body)
 				}
 			}
 		}
@@ -285,7 +285,7 @@ func (d *Daemon) forgeRequestsRead(ctx context.Context, l forgeRequestLabel, ite
 
 // forgeRequestSeen opens the request for a new item the sweep saw, or updates it for one that
 // changed since, from its body.
-func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body string) {
+func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it *forgeRequestItem, body string) {
 	at := now()
 	i, repo, number, old := it.item, it.repo, it.number, it.old
 	kind := lineage.KindIssue
@@ -336,7 +336,7 @@ func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body
 // requested review: closed, it is answered when every line is ticked and else dropped; open,
 // the label came off, or the person reviewed the pull request (the review is the answer) or the
 // request was taken off, and it is answered.
-func (d *Daemon) forgeRequestGone(ctx context.Context, r wire.Request) {
+func (d *Daemon) forgeRequestGone(ctx context.Context, r *wire.Request) {
 	kind := map[string]string{"issue": lineage.KindIssue, "pr": lineage.KindPR}[r.Forge.Item]
 	repo := forgeRepo{r.Forge.Provider, r.Forge.Repo}
 	node := repo.issue(int(r.Forge.Number))
@@ -391,7 +391,7 @@ func reviewAnswer(reviewers []wire.ForgeReviewer, login string) (string, bool) {
 
 // answerForgeRequest is requests/answer for a forge request: a checklist or an approval, sent
 // to GitHub as the person.
-func (d *Daemon) answerForgeRequest(ctx context.Context, rec wire.Request, a wire.RequestAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
+func (d *Daemon) answerForgeRequest(ctx context.Context, rec *wire.Request, a wire.RequestAnswer, by *wire.AuditActor) (wire.RequestUpdate, error) {
 	f := rec.Forge
 	if f.Provider != "github" {
 		return wire.RequestUpdate{}, Invalid("Only a GitHub request is answered here; answer it on %s.", f.URL)
@@ -404,7 +404,7 @@ func (d *Daemon) answerForgeRequest(ctx context.Context, rec wire.Request, a wir
 	switch {
 	case a.Checklist != nil && f.Item == lineage.KindIssue:
 		var open *wire.RequestUpdate
-		answer, open, err = d.answerForgeChecklist(ctx, gh, rec, a)
+		answer, open, err = d.answerForgeChecklist(ctx, gh, *rec, a)
 		if err != nil {
 			return wire.RequestUpdate{}, err
 		}

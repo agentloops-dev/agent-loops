@@ -157,7 +157,7 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 		wire.SessionLabelOwnerAgent); err != nil {
 		t.Fatal(err)
 	}
-	if lead := d.autopilotLastLead(epic); lead != nil {
+	if lead := d.autopilotLastLead(&epic); lead != nil {
 		t.Fatalf("An ended assignment still identified a lead: %s", lead.ID)
 	}
 }

@@ -32,9 +32,9 @@ func TestMCPBudgetsAreKeptAndSaid(t *testing.T) {
 	}
 
 	d := &Daemon{}
-	d.keepMCPBudgets(eventServer{name: "github", scope: "/f"}, polled)
-	d.keepMCPBudgets(eventServer{name: "gitlab", scope: "~"}, polled[:1])
-	d.keepMCPBudgets(eventServer{name: "jira", scope: "/f"}, nil)
+	d.keepMCPBudgets(&eventServer{name: "github", scope: "/f"}, polled)
+	d.keepMCPBudgets(&eventServer{name: "gitlab", scope: "~"}, polled[:1])
+	d.keepMCPBudgets(&eventServer{name: "jira", scope: "/f"}, nil)
 	if b := d.mcpBudgets("/f", "github"); len(b) != 2 {
 		t.Fatalf("folder's %+v", b)
 	}

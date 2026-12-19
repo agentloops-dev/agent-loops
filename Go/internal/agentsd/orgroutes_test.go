@@ -70,9 +70,9 @@ func machineKeys(t *testing.T, root string) ([]byte, []byte) {
 
 // sealTo is an admin's client's seal of one of r's values for this machine (#3397): r is
 // as delivered, all but its sealed values.
-func sealTo(t *testing.T, public []byte, r wire.DeliveredRoute, host, field, value string) wire.SealedEnvelope {
+func sealTo(t *testing.T, public []byte, r *wire.DeliveredRoute, host, field, value string) wire.SealedEnvelope {
 	t.Helper()
-	e, err := controllink.Seal(public, orgRoutePurpose, controllink.DeliveredRouteAD(r, controllink.MachineRecipient(host), field), []byte(value))
+	e, err := controllink.Seal(public, orgRoutePurpose, controllink.DeliveredRouteAD(*r, controllink.MachineRecipient(host), field), []byte(value))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func sealed(t *testing.T, public []byte, r wire.DeliveredRoute, secrets map[stri
 	t.Helper()
 	r.Sealed = map[string]wire.SealedEnvelope{}
 	for field, v := range credentialsFor(t, secrets) {
-		r.Sealed[field] = sealTo(t, public, r, orgTestHost, field, v)
+		r.Sealed[field] = sealTo(t, public, &r, orgTestHost, field, v)
 	}
 	return r
 }
@@ -1564,7 +1564,7 @@ func TestTheMachineMakesItsOwnTokens(t *testing.T) {
 	route := testRoute(t, public, "vertex", 1, wire.OrgRouteKindVertex, "", "", map[string]string{"googleToken": "ya29.made-here"}, "claude")
 	deliver(t, d, route)
 	r, _ := d.heldOrgRoute("vertex")
-	token := func() (string, error) { return d.routeToken(t.Context(), r, d.routeValues(r)) }
+	token := func() (string, error) { return d.routeToken(t.Context(), r, d.routeValues(&r)) }
 	for range 3 {
 		if got, err := token(); err != nil || got != "ya29.made-here" {
 			t.Fatal(got, err)

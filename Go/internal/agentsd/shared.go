@@ -522,13 +522,13 @@ func sharedMCP(home string, present []sharedRule, secrets map[string]string, gat
 				clash[id] = ownFile
 			}
 			var sse bool
-			reach[id], sse = sharedServerReach(&e, r, taken, e.name == appName, ownFile)
+			reach[id], sse = sharedServerReach(&e, &r, taken, e.name == appName, ownFile)
 			if sse {
 				sseLeftOut[id] = append(sseLeftOut[id], e.name)
 			}
 		}
 		sharedServerClashLooks(home, e.name, clash, looks)
-		if gate.waits(e) {
+		if gate.waits(&e) {
 			for _, r := range present {
 				reach[r.id] = leftOut("waits for your approval")
 			}
@@ -546,7 +546,7 @@ func sharedMCP(home string, present []sharedRule, secrets map[string]string, gat
 
 // sharedServerReach says how one runtime gets the server e. The bool is true when
 // the runtime leaves it out because it takes no sse servers.
-func sharedServerReach(e *mcpEntry, r sharedRule, taken, appsName bool, ownFile string) (wire.SharedReach, bool) {
+func sharedServerReach(e *mcpEntry, r *sharedRule, taken, appsName bool, ownFile string) (wire.SharedReach, bool) {
 	id := r.id
 	switch {
 	case taken && appsName:

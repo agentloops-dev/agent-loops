@@ -333,7 +333,7 @@ func (g gitlabForge) ReleaseCommits(ctx context.Context, repo, base, head string
 // Releases are each repository's, one call for each.
 func (g forgejoForge) Releases(ctx context.Context, scope forgeScope, limit int) ([]wire.ForgeRelease, error) {
 	s, _ := scope.(forgejoScope)
-	fj := g.d.forgeForgejo(s.conn, s.root)
+	fj := g.d.forgeForgejo(&s.conn, s.root)
 	var out []wire.ForgeRelease
 	for _, repo := range s.repos {
 		list, err := fj.Releases(ctx, repo, min(limit, forgejomcp.MostReleases))

@@ -150,7 +150,7 @@ func (d *Daemon) fileGlobs(folder string) []string {
 	}
 	d.workflowMu.Lock()
 	for _, f := range d.workflowFiles[folder] {
-		if f.wf.Problem != nil || isArchived(&f.wf) || isOff(&f.wf) || !d.runsHere(f.wf) {
+		if f.wf.Problem != nil || isArchived(&f.wf) || isOff(&f.wf) || !d.runsHere(&f.wf) {
 			continue
 		}
 		for _, t := range f.wf.Triggers {

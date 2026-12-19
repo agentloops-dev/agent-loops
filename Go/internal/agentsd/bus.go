@@ -77,7 +77,7 @@ func (d *Daemon) publishSoon(e wire.Event) {
 	if !ok {
 		return
 	}
-	if poll := d.busPollOf(e); poll != "" {
+	if poll := d.busPollOf(&e); poll != "" {
 		b.Poll = &poll
 	}
 	d.busMu.Lock()
@@ -169,9 +169,9 @@ func (d *Daemon) toldBusDelivery(params json.RawMessage) {
 	if t, err := time.Parse(time.RFC3339Nano, e.Time); err == nil {
 		at = wire.DateOf(t)
 	}
-	data := d.openBusDelivery(e)
+	data := d.openBusDelivery(&e)
 	e.Sealed = nil
-	d.raiseEnveloped(wire.EventDraft{Name: e.Type, At: at, Scope: macScope(), Sentence: sentence, Details: details},
+	d.raiseEnveloped(&wire.EventDraft{Name: e.Type, At: at, Scope: macScope(), Sentence: sentence, Details: details},
 		nil, &serverEnvelope{bus: &e, busData: data})
 }
 

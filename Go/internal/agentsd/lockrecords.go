@@ -38,14 +38,14 @@ type lockRecords struct {
 // checkRecord checks a record against the lock this machine holds and the counters, and
 // gives back the client that signed it. made says that this machine was just made. It notes
 // nothing.
-func (d *Daemon) checkRecord(r wire.LockRecord, made bool) (machinelock.Member, error) {
+func (d *Daemon) checkRecord(r *wire.LockRecord, made bool) (machinelock.Member, error) {
 	d.recordMu.Lock()
 	defer d.recordMu.Unlock()
 	signer, counters, err := d.checkRecordLocked(r, made)
 	if err != nil {
 		return machinelock.Member{}, err
 	}
-	return signer, counters.Check(r)
+	return signer, counters.Check(*r)
 }
 
 // takeRecord is checkRecord, and notes the record as taken before it answers: use the content
@@ -53,7 +53,7 @@ func (d *Daemon) checkRecord(r wire.LockRecord, made bool) (machinelock.Member, 
 func (d *Daemon) takeRecord(r wire.LockRecord, made bool) (machinelock.Member, error) {
 	d.recordMu.Lock()
 	defer d.recordMu.Unlock()
-	signer, counters, err := d.checkRecordLocked(r, made)
+	signer, counters, err := d.checkRecordLocked(&r, made)
 	if err != nil {
 		return machinelock.Member{}, err
 	}
@@ -70,16 +70,16 @@ func (d *Daemon) takeRecord(r wire.LockRecord, made bool) (machinelock.Member, e
 	return signer, nil
 }
 
-func (d *Daemon) checkRecordLocked(r wire.LockRecord, made bool) (machinelock.Member, machinelock.Counters, error) {
+func (d *Daemon) checkRecordLocked(r *wire.LockRecord, made bool) (machinelock.Member, machinelock.Counters, error) {
 	state, _ := d.heldLock()
 	if state == nil {
 		return machinelock.Member{}, nil, errNoLock
 	}
-	signer, err := machinelock.CheckRecord(state, r)
+	signer, err := machinelock.CheckRecord(state, *r)
 	if err != nil {
 		return signer, nil, err
 	}
-	if err := machinelock.TakesRecord(r, d.ownHostID(), made); err != nil {
+	if err := machinelock.TakesRecord(*r, d.ownHostID(), made); err != nil {
 		return signer, nil, err
 	}
 	counters, err := d.recordCounters()

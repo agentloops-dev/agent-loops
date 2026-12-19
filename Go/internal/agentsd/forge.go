@@ -210,7 +210,7 @@ type forgeBook struct {
 func (d *Daemon) registerForge() {
 	list := func(prs bool) func(context.Context, *Client, wire.ForgeListRequest) (wire.ForgeList, error) {
 		return func(ctx context.Context, _ *Client, r wire.ForgeListRequest) (wire.ForgeList, error) {
-			return d.forgeList(ctx, prs, r)
+			return d.forgeList(ctx, prs, &r)
 		}
 	}
 	item := func(kind string) func(context.Context, *Client, wire.ForgeItemRequest) (wire.ForgeItemDetail, error) {
@@ -316,8 +316,8 @@ func cursorOf(s *string) (forgeCursor, error) {
 }
 
 // forgeList is a page of the issues or pull requests of r.folder, or of every folder.
-func (d *Daemon) forgeList(ctx context.Context, prs bool, r wire.ForgeListRequest) (wire.ForgeList, error) {
-	return d.forgeListAsked(ctx, prs, r, "")
+func (d *Daemon) forgeList(ctx context.Context, prs bool, r *wire.ForgeListRequest) (wire.ForgeList, error) {
+	return d.forgeListAsked(ctx, prs, *r, "")
 }
 
 // forgeListAsked is forgeList of the pull requests with a review requested from reviewer
@@ -328,7 +328,7 @@ func (d *Daemon) forgeListAsked(ctx context.Context, prs bool, r wire.ForgeListR
 	if err != nil {
 		return wire.ForgeList{}, err
 	}
-	folders, board, ok, err := d.forgeListFolders(method, prs, r)
+	folders, board, ok, err := d.forgeListFolders(method, prs, &r)
 	if err != nil {
 		return wire.ForgeList{}, err
 	}
@@ -419,7 +419,7 @@ func forgeListChecked(method string, r *wire.ForgeListRequest) (int, string, for
 
 // forgeListFolders is the folders a list request is of, and its board when it
 // names one. ok is false when the board is in none of the folders: the list is empty.
-func (d *Daemon) forgeListFolders(method string, prs bool, r wire.ForgeListRequest) ([]string, *forgeBoard, bool, error) {
+func (d *Daemon) forgeListFolders(method string, prs bool, r *wire.ForgeListRequest) ([]string, *forgeBoard, bool, error) {
 	folders := d.folderPaths()
 	if f := deref(r.Folder); f != "" {
 		if !slices.Contains(folders, f) {

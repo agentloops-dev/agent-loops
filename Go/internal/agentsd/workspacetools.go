@@ -379,7 +379,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if err := json.Unmarshal(out, &made); err != nil {
 			return "", err
 		}
-		d.raiseMade(agent, made.Workspace, found.Name, options)
+		d.raiseMade(agent, &made.Workspace, found.Name, options)
 		at := " list_machines gives its public addresses once its provider has them."
 		if len(made.Workspace.Addresses) > 0 {
 			at = " Its public addresses: " + strings.Join(made.Workspace.Addresses, ", ") + "."

@@ -191,17 +191,17 @@ func TestCooldownWithHours(t *testing.T) {
 	d := &Daemon{}
 	// At 16:00 the window is open, but the cooldown ends at 18:00, after it closes: the
 	// next morning.
-	if got, ok := d.heldStartLocked(w, st, win, at(16, 0)); !ok || !got.Equal(time.Date(2026, 11, 14, 9, 0, 0, 0, time.Local)) {
+	if got, ok := d.heldStartLocked(&w, st, win, at(16, 0)); !ok || !got.Equal(time.Date(2026, 11, 14, 9, 0, 0, 0, time.Local)) {
 		t.Fatal(got)
 	}
 	// At 07:00 the cooldown is over: the window's opening.
 	early := wire.DateOf(at(3, 0))
-	if got, _ := d.heldStartLocked(w, &workflowState{LastFiredAt: &early}, win, at(7, 0)); !got.Equal(at(9, 0)) {
+	if got, _ := d.heldStartLocked(&w, &workflowState{LastFiredAt: &early}, win, at(7, 0)); !got.Equal(at(9, 0)) {
 		t.Fatal(got)
 	}
 	// A cooldown that ends inside the window: its end.
 	morning := wire.DateOf(at(8, 0))
-	if got, _ := d.heldStartLocked(w, &workflowState{LastFiredAt: &morning}, win, at(9, 30)); !got.Equal(at(11, 0)) {
+	if got, _ := d.heldStartLocked(&w, &workflowState{LastFiredAt: &morning}, win, at(9, 30)); !got.Equal(at(11, 0)) {
 		t.Fatal(got)
 	}
 }
@@ -489,8 +489,8 @@ func TestTheProjectsWorkingHours(t *testing.T) {
 	tokyo, _ := time.LoadLocation("Asia/Tokyo")
 	working, outside := wire.WorkflowHoursNameWorking, wire.WorkflowHoursNameNotWorking
 	at := time.Date(2026, 11, 14, 9, 0, 0, 0, tokyo)
-	in := d.windowLocked(wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &working}})
-	out := d.windowLocked(wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &outside}})
+	in := d.windowLocked(&wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &working}})
+	out := d.windowLocked(&wire.Workflow{Folder: folder, Hours: &wire.WorkflowHours{Named: &outside}})
 	if !in.open(at) || out.open(at) || in.open(at.Add(8*time.Hour)) || !out.open(at.Add(8*time.Hour)) {
 		t.Fatal("the named windows do not follow the setting")
 	}

@@ -375,7 +375,7 @@ func (d *Daemon) noteSecretOp(op wire.SecretOperation, audit bool) {
 		return
 	}
 	op.At = wire.DateOf(nowFunc())
-	project := d.secretReadProject(op)
+	project := d.secretReadProject(&op)
 	who := d.secretWho(op.Agent)
 	if op.Agent == nil && op.Place != nil && strings.HasPrefix(*op.Place, setupSecretPlace+" ") {
 		who = setupSecretPlace

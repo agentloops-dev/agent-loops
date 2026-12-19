@@ -41,7 +41,7 @@ func (d *Daemon) waitingWorkflowChanges(folder string) []wire.GuardedChange {
 	}
 	out := []wire.GuardedChange{}
 	for id, f := range d.workflowFiles[folder] {
-		if !d.listedHere(f.wf) || isArchived(&f.wf) {
+		if !d.listedHere(&f.wf) || isArchived(&f.wf) {
 			continue
 		}
 		// A user workflow asks only where it is on: it is shown, off, in every forge folder.
@@ -75,7 +75,7 @@ func (d *Daemon) waitingWorkflowChanges(folder string) []wire.GuardedChange {
 
 // workflowApproval is a waiting workflow as an approval: titled by its name, New until
 // it has been approved once.
-func (d *Daemon) workflowApproval(folder string, c wire.GuardedChange) wire.Approval {
+func (d *Daemon) workflowApproval(folder string, c *wire.GuardedChange) wire.Approval {
 	id, _ := workflowIDInPath(c.Path)
 	title, isNew, bot := id, true, ""
 	d.workflowMu.Lock()
@@ -86,7 +86,7 @@ func (d *Daemon) workflowApproval(folder string, c wire.GuardedChange) wire.Appr
 		if awaiting, _ := d.approvalOf(folder, id, f); awaiting != nil {
 			isNew = awaiting.IsNew
 		}
-		bot = d.hearsFor(f.wf)
+		bot = d.hearsFor(&f.wf)
 	}
 	d.workflowMu.Unlock()
 	line := "Changed since you approved it"

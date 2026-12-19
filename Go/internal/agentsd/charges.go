@@ -36,7 +36,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 	}
 	folder, route, hour := reportFolder(a), reportRoute(a), utcHour(at)
 	d.bankWorkWithReport(a, cost, func(work []wire.LineageNode, shares []wire.LineageCost) {
-		lines := d.chargeShares(base, work, shares, cost.Cost)
+		lines := d.chargeShares(&base, work, shares, cost.Cost)
 		d.reportMu.Lock()
 		defer d.reportMu.Unlock()
 		if a != nil {
@@ -61,18 +61,18 @@ type spendShare struct {
 	cost   map[string]float64
 }
 
-func (d *Daemon) chargeShares(base wire.ChargeWork, work []wire.LineageNode, shares []wire.LineageCost, cost map[string]float64) []spendShare {
+func (d *Daemon) chargeShares(base *wire.ChargeWork, work []wire.LineageNode, shares []wire.LineageCost, cost map[string]float64) []spendShare {
 	if len(work) == 0 {
-		return []spendShare{{charge: base, cost: cost}}
+		return []spendShare{{charge: *base, cost: cost}}
 	}
 	var lines []spendShare
 	for i, node := range work {
 		issues := d.chargeIssues(node)
 		if len(issues) == 0 {
-			lines = append(lines, spendShare{charge: base, cost: shares[i].Cost})
+			lines = append(lines, spendShare{charge: *base, cost: shares[i].Cost})
 			continue
 		}
-		line := base
+		line := *base
 		line.Node, line.Method = &node, wire.ChargeMethodDirect
 		for j, share := range lineage.Split(shares[i], len(issues)) {
 			line.Epic, line.Feature = d.chargeInitiative(issues[j])

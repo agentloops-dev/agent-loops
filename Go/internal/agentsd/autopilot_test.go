@@ -151,9 +151,9 @@ func TestAutopilotLeadRequest(t *testing.T) {
 func TestAutopilotHear(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{autopilotKick: make(chan struct{}, 1)}
-	d.autopilotHear(wire.Event{Name: "agent.started"})
-	d.autopilotHear(wire.Event{Name: "pr.merged"})
-	d.autopilotHear(wire.Event{Name: "agent.ended"})
+	d.autopilotHear(&wire.Event{Name: "agent.started"})
+	d.autopilotHear(&wire.Event{Name: "pr.merged"})
+	d.autopilotHear(&wire.Event{Name: "agent.ended"})
 	if len(d.autopilotKick) != 1 {
 		t.Fatal("one wake")
 	}

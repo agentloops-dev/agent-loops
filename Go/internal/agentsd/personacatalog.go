@@ -34,7 +34,7 @@ func (d *Daemon) registerPersonaCatalog() {
 			why := catalogWhy(err)
 			return wire.PersonaPreviewAnswer{Error: &why}, nil
 		}
-		st, err := d.stagePersona(ctx, r.Result, place)
+		st, err := d.stagePersona(ctx, &r.Result, place)
 		if err != nil {
 			log.Printf("catalog: persona preview %s failed: %v", r.Result.ID, err)
 			why := catalogWhy(err)
@@ -145,8 +145,8 @@ func personaOrigin(place *skillcatalog.Place) wire.PersonaOrigin {
 
 // stagePersona fetches a persona, works out what is at the destination, and keeps it for
 // personas/add.
-func (d *Daemon) stagePersona(ctx context.Context, result wire.CatalogResult, place skillcatalog.Place) (skillcatalog.StagedPersona, error) {
-	st, err := skillcatalog.StagePersona(ctx, d.catalogGitHub(), result, store.NewUUID(), personaOrigin(&place), parsePersona, nowFunc())
+func (d *Daemon) stagePersona(ctx context.Context, result *wire.CatalogResult, place skillcatalog.Place) (skillcatalog.StagedPersona, error) {
+	st, err := skillcatalog.StagePersona(ctx, d.catalogGitHub(), *result, store.NewUUID(), personaOrigin(&place), parsePersona, nowFunc())
 	if err != nil {
 		return st, err
 	}
@@ -175,7 +175,7 @@ func (d *Daemon) personasUpdatePreview(ctx context.Context, r wire.SkillNameRequ
 	if err != nil {
 		return wire.PersonaUpdatePreviewAnswer{}, catalogRefusal(skillcatalog.NotManaged(r.Name))
 	}
-	st, err := d.stagePersona(ctx, result, place)
+	st, err := d.stagePersona(ctx, &result, place)
 	if err != nil {
 		return wire.PersonaUpdatePreviewAnswer{}, catalogRefusal(err)
 	}

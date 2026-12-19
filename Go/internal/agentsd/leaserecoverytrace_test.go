@@ -27,7 +27,7 @@ func TestLeaseRecoveryTrace(t *testing.T) {
 	trace := leaseRecoveryTrace{t: t, root: root, resource: resource}
 	testHooksOf(t).change(func(h *testHooks) {
 		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
-			return attachObservedFakeRuntime(l, trace.observePrompt)
+			return attachObservedFakeRuntime(&l, trace.observePrompt)
 		}
 	})
 	d, _ := start(t, root)

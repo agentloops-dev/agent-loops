@@ -173,14 +173,14 @@ func (d *Daemon) nextWait(st lineage.Store, node wire.LineageNode, cyclic map[wi
 func (d *Daemon) nextWaitWorkers(st lineage.Store, node wire.LineageNode) []wire.ForgeNextWorker {
 	workers := []wire.ForgeNextWorker{}
 	for _, edge := range st.Reverse(node) {
-		if worker, ok := d.nextWaitWorker(st, edge); ok {
+		if worker, ok := d.nextWaitWorker(st, &edge); ok {
 			workers = append(workers, worker)
 		}
 	}
 	return workers
 }
 
-func (d *Daemon) nextWaitWorker(st lineage.Store, edge wire.LineageLink) (wire.ForgeNextWorker, bool) {
+func (d *Daemon) nextWaitWorker(st lineage.Store, edge *wire.LineageLink) (wire.ForgeNextWorker, bool) {
 	kind := ""
 	if edge.From.Kind == lineage.KindSession && edge.Rel == lineage.RelWorksOn {
 		kind = "session"

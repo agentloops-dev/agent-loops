@@ -436,7 +436,7 @@ func runtimeEntry(k *wire.TranscriptEntryKind) bool {
 func (d *Daemon) noticeText(to wire.UUID, notices []wire.ParentNotice, more int64) string {
 	var lines []string
 	for _, n := range notices {
-		if line := d.noticeLine(to, n); line != "" {
+		if line := d.noticeLine(to, &n); line != "" {
 			if n.Again != nil && *n.Again {
 				line += " (Said again after a restart.)"
 			}
@@ -475,7 +475,7 @@ func (d *Daemon) titleOf(id wire.UUID) string {
 	return agentName(t)
 }
 
-func (d *Daemon) noticeLine(to wire.UUID, n wire.ParentNotice) string {
+func (d *Daemon) noticeLine(to wire.UUID, n *wire.ParentNotice) string {
 	switch n.Change {
 	case wire.ParentNoticeChangeReplaced:
 		return replacementNotice(n.About, n.ID, deref(n.RuntimeID))

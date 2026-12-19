@@ -409,7 +409,7 @@ func (d *Daemon) settle(events []leaseEvent) {
 	for _, e := range events {
 		l := e.lease
 		waited := e.granted && e.waiter != nil && d.waitsForGrant(l.Holder, l.Resource)
-		raised := d.raiseLeaseEvent(e)
+		raised := d.raiseLeaseEvent(&e)
 		if e.granted {
 			d.watchSimulator(l)
 		}
@@ -707,7 +707,7 @@ func (d *Daemon) registerLeases() {
 		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.removeWaiterByPersonLocked(r) })
 	})
 	On(d, wire.CallResourcesDeclare, func(ctx context.Context, c *Client, r wire.DeclareResourceRequest) (wire.LeaseSnapshot, error) {
-		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.declareResourceLocked(r) })
+		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.declareResourceLocked(&r) })
 	})
 	On(d, wire.CallResourcesRemove, func(ctx context.Context, c *Client, r wire.RemoveResourceRequest) (wire.LeaseSnapshot, error) {
 		return d.leaseChangeByPerson(func() ([]leaseEvent, error) { return d.removeDeclaredResourceLocked(r) })
@@ -837,7 +837,7 @@ func (d *Daemon) removeWaiterByPersonLocked(r wire.PersonRemoveRequest) ([]lease
 
 // declareResourceLocked is resources/declare: the person declares a resource, or changes
 // one. Call it with leaseMu held.
-func (d *Daemon) declareResourceLocked(r wire.DeclareResourceRequest) ([]leaseEvent, error) {
+func (d *Daemon) declareResourceLocked(r *wire.DeclareResourceRequest) ([]leaseEvent, error) {
 	res := r.Resource
 	res.DisplayName = strings.TrimSpace(res.DisplayName)
 	res.Description = strings.TrimSpace(res.Description)

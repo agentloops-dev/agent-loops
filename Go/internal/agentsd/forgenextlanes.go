@@ -36,7 +36,7 @@ func (d *Daemon) nextIssueLanes(items []wire.ForgeItem) map[wire.LineageNode]nex
 			_, docs := d.issuePlanningDocs(repo, st)
 			for i := range docs {
 				doc := &docs[i]
-				if filter, err := d.laneFilters.filter(*doc); err == nil {
+				if filter, err := d.laneFilters.filter(doc); err == nil {
 					lanes = append(lanes, nextLane{doc.Ref, doc.Title, filter})
 				}
 			}

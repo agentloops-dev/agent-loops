@@ -274,7 +274,7 @@ func (d *Daemon) mcpOfferedEvents(names []string, folder string) (map[string]off
 		s, problem := d.eventServerNamed(name, folder, secrets)
 		switch problem {
 		case "":
-			listing := d.mcpEventListing(s)
+			listing := d.mcpEventListing(&s)
 			if listing.offers {
 				var events []mcpEventDef
 				for _, e := range listing.events {

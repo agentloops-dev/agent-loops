@@ -285,7 +285,7 @@ func (d *Daemon) reconcileLineageInventory(ctx context.Context, source wire.Forg
 		r.Kinds = kinds
 	}
 	for len(missing) > 0 {
-		page, err := d.forgeIdsWithInventory(ctx, r, inventory)
+		page, err := d.forgeIdsWithInventory(ctx, &r, inventory)
 		if err != nil {
 			return err
 		}

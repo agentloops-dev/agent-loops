@@ -416,7 +416,7 @@ func (d *Daemon) busSubscriptionsOfWorkflowsLocked(add func(id, name string, f b
 	for folder, files := range d.workflowFiles {
 		for id, f := range files {
 			w := f.wf
-			if w.Problem != nil || isArchived(&w) || !d.runsHere(w) {
+			if w.Problem != nil || isArchived(&w) || !d.runsHere(&w) {
 				continue
 			}
 			for i, t := range w.Triggers {
@@ -474,7 +474,7 @@ func triggerMatches(t wire.WorkflowTrigger, e *wire.Event) bool {
 	if fromBus(e) {
 		return bus.wide() && !narrowed && mt.covers(e.Name) && bus.envelopeMatches(*e)
 	}
-	return mt.matches(*e) && bus.envelopeMatches(*e)
+	return mt.matches(e) && bus.envelopeMatches(*e)
 }
 
 // triggerDebounce is how long a trigger holds a burst; 0 for none.

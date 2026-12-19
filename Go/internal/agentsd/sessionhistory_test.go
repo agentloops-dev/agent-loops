@@ -16,21 +16,21 @@ import (
 // the end.
 
 // historyEntry is one transcript entry of kind k.
-func historyEntry(k wire.TranscriptEntryKind) wire.TranscriptEntry {
-	return wire.TranscriptEntry{Kind: k}
+func historyEntry(k *wire.TranscriptEntryKind) wire.TranscriptEntry {
+	return wire.TranscriptEntry{Kind: *k}
 }
 
 func historyNote(s string) wire.TranscriptEntry {
-	return historyEntry(wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: s}})
+	return historyEntry(&wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: s}})
 }
 
 func historyRequest(s string) wire.TranscriptEntry {
 	person := wire.PromptOriginPerson
-	return historyEntry(wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: s, From: &person}})
+	return historyEntry(&wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: s, From: &person}})
 }
 
 func historyState(s wire.AgentState, reason *wire.EndedReason) wire.TranscriptEntry {
-	return historyEntry(wire.TranscriptEntryKind{StateChanged: &wire.TranscriptEntryKindStateChanged{Value: s, Reason: reason}})
+	return historyEntry(&wire.TranscriptEntryKind{StateChanged: &wire.TranscriptEntryKindStateChanged{Value: s, Reason: reason}})
 }
 
 // historyChunkedWork is one stretch of agent work as Grok records it: many thought
@@ -39,18 +39,18 @@ func historyChunkedWork(n int, words string) []wire.TranscriptEntry {
 	var out []wire.TranscriptEntry
 	thought := fmt.Sprintf("t%d", n)
 	for i := 0; i < 10; i++ {
-		out = append(out, historyEntry(wire.TranscriptEntryKind{AgentThought: &wire.TranscriptEntryKindAgentThought{
+		out = append(out, historyEntry(&wire.TranscriptEntryKind{AgentThought: &wire.TranscriptEntryKindAgentThought{
 			MessageID: &thought, Text: strings.Repeat("thinking about the restart ", 80)}}))
 	}
 	msg := fmt.Sprintf("m%d", n)
 	for _, w := range strings.Fields(words) {
-		out = append(out, historyEntry(wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: w + " "}}))
+		out = append(out, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: w + " "}}))
 	}
 	call := fmt.Sprintf("c%d", n)
 	pending, done := "pending", "completed"
 	out = append(out,
-		historyEntry(wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: wire.ToolCall{ToolCallID: &call, Title: fmt.Sprintf("Read file %d", n), Status: &pending}}}),
-		historyEntry(wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: wire.ToolCall{ToolCallID: &call, Status: &done}}}))
+		historyEntry(&wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: wire.ToolCall{ToolCallID: &call, Title: fmt.Sprintf("Read file %d", n), Status: &pending}}}),
+		historyEntry(&wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: wire.ToolCall{ToolCallID: &call, Status: &done}}}))
 	return out
 }
 
@@ -142,10 +142,10 @@ func TestReadSessionWithATurnOfLongReplies(t *testing.T) {
 	entries := []wire.TranscriptEntry{historyNote("Starting Grok…"), historyRequest("Write it all down.")}
 	msg := "m"
 	for i := 0; i < 2_000; i++ {
-		entries = append(entries, historyEntry(wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{
+		entries = append(entries, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{
 			MessageID: &msg, Text: strings.Repeat("words ", 20)}}))
 	}
-	entries = append(entries, historyEntry(wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: "The end."}}))
+	entries = append(entries, historyEntry(&wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{MessageID: &msg, Text: "The end."}}))
 	entries = append(entries, historyRequest("Thanks."))
 
 	text := history(a, entries, "")

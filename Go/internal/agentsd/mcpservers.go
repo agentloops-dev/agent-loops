@@ -424,7 +424,7 @@ func (d *Daemon) personalMCP(secrets map[string]string, flagged func(string) boo
 	entries, problem := readMCPFile(filepath.Join(home, ".agents", "mcp.json"))
 	gate := d.personalGate()
 	for _, e := range entries {
-		if gate.waits(e) {
+		if gate.waits(&e) {
 			continue
 		}
 		s, gone, names := filledServerFlagged(e.server, secrets, flagged)

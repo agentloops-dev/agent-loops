@@ -231,7 +231,7 @@ func TestCarriedLine(t *testing.T) {
 		}
 	}
 	c := &pageChannel{}
-	c.carried(got)
+	c.carried(&got)
 	if c.Actor() == nil || c.Actor().User != "P1" {
 		t.Fatal("no actor")
 	}

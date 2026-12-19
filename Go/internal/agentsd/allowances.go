@@ -367,7 +367,7 @@ func (d *Daemon) markAllowanceRowsUnusable(rows []wire.RuntimeAllowancesRow, pro
 	for i := range rows {
 		rt := allowanceKeyRuntime(rows[i].CredentialKey)
 		if p, ok := profiles[rows[i].CredentialKey]; ok {
-			rows[i].Unusable = d.accountUnusable(p, installed)
+			rows[i].Unusable = d.accountUnusable(&p, installed)
 			// An org account has no plan reading: its tokens today instead (#999, FR-025).
 			if route := accountRoute(&p); route != "" {
 				rows[i].TokensToday = new(d.routeTokensToday(p.RuntimeID, route, time.Now()))

@@ -110,7 +110,7 @@ func (d *Daemon) dropSecretProxies(tokens []string, all bool) {
 // secretProxyAnswered is a person's answer to a server's use of a secret. A deny holds for
 // the session's routes of it that asked. An allowance starts again the runtime of each route
 // of it that was refused, the session's own or, for always, every session's.
-func (d *Daemon) secretProxyAnswered(agent wire.UUID, ask wire.RequestSecretUse, action string, always bool) {
+func (d *Daemon) secretProxyAnswered(agent wire.UUID, ask *wire.RequestSecretUse, action string, always bool) {
 	d.secretProxyMu.Lock()
 	defer d.secretProxyMu.Unlock()
 	for _, p := range d.secretProxies {

@@ -651,11 +651,11 @@ func (d *Daemon) connectionFor(f forge) (connections.Connection, bool) {
 // slotSources is what fills each of the forge's slots: the project's setting where its
 // project sets one (#2669), else the folder's own forge. A project's skip is the folder's
 // skip; a slot the project fills is not skipped by the folder's own.
-func (d *Daemon) slotSources(folder string, own forge, conn connections.Connection, connected bool, skipped map[wire.ConnectorSlotKind]bool) map[wire.ConnectorSlotKind]slotSource {
+func (d *Daemon) slotSources(folder string, own forge, conn *connections.Connection, connected bool, skipped map[wire.ConnectorSlotKind]bool) map[wire.ConnectorSlotKind]slotSource {
 	now := time.Now()
 	out := map[wire.ConnectorSlotKind]slotSource{}
 	for _, kind := range forgeSlots {
-		src := slotSource{f: own, conn: conn, usable: connected && conn.Usable(now)}
+		src := slotSource{f: own, conn: *conn, usable: connected && conn.Usable(now)}
 		if ps, set := d.projectSlot(folder, kind); set {
 			src.fromProject = true
 			skipped[kind] = ps.Skipped != nil && *ps.Skipped
@@ -833,7 +833,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 	recForge := forgeName(f)
 	skipped := d.skippedSlots(folder)
 	usable := connected && conn.Usable(time.Now())
-	sources := d.slotSources(folder, f, conn, connected, skipped)
+	sources := d.slotSources(folder, f, &conn, connected, skipped)
 	readable := false
 	for kind, src := range sources { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		readable = readable || (src.usable && src.f.repo != "" && !skipped[kind])
@@ -1045,7 +1045,7 @@ func (d *Daemon) readSetup(ctx context.Context, own forge, ownUsable bool, ownTo
 		if skipped[slot] || !src.usable || src.f.repo == "" {
 			continue
 		}
-		read := d.slotReader(src.f, src.conn, slot)
+		read := d.slotReader(src.f, &src.conn, slot)
 		n++
 		go func() {
 			newest, err := read(ctx, src.f.repo)
@@ -1092,7 +1092,7 @@ func (d *Daemon) readSetup(ctx context.Context, own forge, ownUsable bool, ownTo
 }
 
 // slotReader is the read that proves one slot on f's forge.
-func (d *Daemon) slotReader(f forge, conn connections.Connection, slot wire.ConnectorSlotKind) slotRead {
+func (d *Daemon) slotReader(f forge, conn *connections.Connection, slot wire.ConnectorSlotKind) slotRead {
 	token := conn.Access
 	switch f.provider {
 	case wire.ConnectionProviderGitlab:
@@ -1304,7 +1304,7 @@ func forgeSlot(f forge, kind wire.ConnectorSlotKind, connected, skipped bool, re
 func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *setupRecord, slots []wire.ConnectorSlot, turnOn bool) wire.ConnectorEvents {
 	ours, _ := mcpcatalog.OursByID(f.ours())
 	ev := wire.ConnectorEvents{State: wire.ConnectorEventsStateOff, Names: ours.Declares.Events, Workflows: []wire.ConnectorWorkflow{}}
-	server, taken := d.ourServerFor(folder, ours)
+	server, taken := d.ourServerFor(folder, &ours)
 	reads := false
 	for i := range slots {
 		s := &slots[i]
@@ -1319,7 +1319,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 		m := "A connector not made by Dragon Rider is already called " + ours.NameHere() + " in .agents/mcp.json, so it was left as it is."
 		ev.Message = &m
 	case turnOn && reads && !rec.EventsAdded:
-		if err := d.addOurConnector(ctx, folder, ours); err != nil {
+		if err := d.addOurConnector(ctx, folder, &ours); err != nil {
 			ev.State = wire.ConnectorEventsStateFailed
 			// The words alone: a person reads this, not the wire's error code.
 			why := err.Error()
@@ -1340,7 +1340,7 @@ func (d *Daemon) setupEvents(ctx context.Context, f forge, folder string, rec *s
 		}
 		d.saveSetupLocked()
 		d.setupMu.Unlock()
-		server, _ = d.ourServerFor(folder, ours)
+		server, _ = d.ourServerFor(folder, &ours)
 		if server != "" {
 			ev.State = wire.ConnectorEventsStateOn
 		}
@@ -1378,7 +1378,7 @@ func hearsAny(w *wire.Workflow, server string, names []string) bool {
 
 // ourServerFor is the name of the made-by-Agents connector ours (github's, gitlab's) that
 // reaches the folder (its own, then the person's), and whether its name is taken by another.
-func (d *Daemon) ourServerFor(folder string, ours mcpcatalog.Ours) (server string, taken bool) {
+func (d *Daemon) ourServerFor(folder string, ours *mcpcatalog.Ours) (server string, taken bool) {
 	entries, _ := readMCPFile(filepath.Join(folder, ".agents", "mcp.json"))
 	var personal []mcpEntry
 	if home := d.personalHome(); home != "" {
@@ -1402,9 +1402,9 @@ func (d *Daemon) ourServerFor(folder string, ours mcpcatalog.Ours) (server strin
 
 // addOurConnector adds the made-by-Agents connector ours to the folder, as Add Connector…
 // does: previewed, then added and approved as written.
-func (d *Daemon) addOurConnector(ctx context.Context, folder string, ours mcpcatalog.Ours) error {
+func (d *Daemon) addOurConnector(ctx context.Context, folder string, ours *mcpcatalog.Ours) error {
 	dest := wire.SkillDestination{Kind: wire.SkillDestinationKindFolder, Folder: &folder}
-	result := mcpcatalog.OursResult(ours, d.declaredBy(ours))
+	result := mcpcatalog.OursResult(*ours, d.declaredBy(*ours))
 	preview := d.mcpPreview(ctx, wire.MCPPreviewRequest{Result: result, Destination: dest})
 	if preview.Preview == nil {
 		return errors.New("its entry could not be prepared")
