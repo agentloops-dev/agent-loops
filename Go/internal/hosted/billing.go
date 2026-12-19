@@ -62,7 +62,7 @@ func (s *Service) upgrade(w http.ResponseWriter, r *http.Request, account string
 		return
 	}
 	back := "https://" + s.cfg.Domain + "/account"
-	to, err := s.stripe.Checkout(ctx, billing.Checkout{Price: s.cfg.StripePrice, Account: acc.ID,
+	to, err := s.stripe.Checkout(ctx, &billing.Checkout{Price: s.cfg.StripePrice, Account: acc.ID,
 		Customer: acc.StripeCustomer, SuccessURL: back + "?upgraded=1", CancelURL: back})
 	if err != nil {
 		s.log(acc.ID + ": checkout: " + err.Error())
