@@ -45,7 +45,7 @@ type mcpEventDef struct {
 	PayloadSchema json.RawMessage `json:"payloadSchema,omitempty"`
 }
 
-func (e mcpEventDef) offersPoll() bool { return contains(e.Delivery, "poll") }
+func (e *mcpEventDef) offersPoll() bool { return contains(e.Delivery, "poll") }
 
 // wireText is the definition as canonical JSON: part of what a stopped subscription waits
 // to see change.

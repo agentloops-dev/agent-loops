@@ -256,7 +256,7 @@ func (d *Daemon) boundDocuments(folder, directory string) []documentCheckout {
 	return docs
 }
 
-func (doc documentCheckout) key() string {
+func (doc *documentCheckout) key() string {
 	raw, _ := json.Marshal([]string{doc.root, string(doc.ask.Folder), doc.ask.Topic, doc.ask.ID, doc.ask.Path, doc.ask.Mode, deref(doc.ask.Branch)})
 	return strings.TrimPrefix(string(blobstore.Of(raw)), "sha256:")
 }

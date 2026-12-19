@@ -232,7 +232,7 @@ func (d *Daemon) notePendingWait(path string, pending pendingAdmissionStart, err
 // agent started it, and its labels are a person's (#8341). The host decides it from its own
 // record of the call, never from a field the caller sends. Helpers (an agent's
 // start_session, a lead, Autopilot, a workflow) are owned by an agent.
-func (p pendingAdmissionStart) byPerson() bool {
+func (p *pendingAdmissionStart) byPerson() bool {
 	return p.Starter == nil && p.Owner == wire.SessionLabelOwnerPerson
 }
 

@@ -103,8 +103,8 @@ func (d *Daemon) saveRunsLocked(runs []workflowRun) error {
 }
 
 // fits says whether workflow-runs.json takes the run.
-func (r workflowRun) fits() bool {
-	b, err := diskjson.Marshal(r)
+func (r *workflowRun) fits() bool {
+	b, err := diskjson.Marshal(*r)
 	return err == nil && len(r.ID)+len(b) <= workflowRunBytes
 }
 

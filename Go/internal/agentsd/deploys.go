@@ -54,7 +54,7 @@ type waitingDeploy struct {
 }
 
 // key is the approval's key: owner/name/<run id>.
-func (w waitingDeploy) key() string {
+func (w *waitingDeploy) key() string {
 	if w.Approval != nil {
 		return w.repo + "/deployment/" + strconv.FormatInt(w.Approval.Deployment.ID, 10)
 	}

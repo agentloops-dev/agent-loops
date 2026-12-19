@@ -345,7 +345,7 @@ func TestAHeldOfferHoldsNoClientTell(t *testing.T) {
 	}
 }
 
-func (k cardKind) offerBeforeWithdraw(t *testing.T) {
+func (k *cardKind) offerBeforeWithdraw(t *testing.T) {
 	t.Helper()
 	fakeRuntimes(t)
 	d, c := start(t, t.TempDir())
@@ -507,7 +507,7 @@ func TestACardAfterARestartShowsAgain(t *testing.T) {
 
 // readLate is failure mode 1: a client that was not there when the card was asked reads it,
 // and attention/pending holds one need for it.
-func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UUID) {
+func (k *cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UUID) {
 	t.Helper()
 	late := listen(t, d)
 	late.send(1, k.pending, map[string]any{})
@@ -539,7 +539,7 @@ func (k cardKind) readLate(t *testing.T, d *Daemon, c *conn, agent, card wire.UU
 
 // oneAnswerWins is failure modes 3 and 5: two clients answer at once, one answer wins,
 // both see the card go, and the control plane was offered it once and had it withdrawn.
-func (k cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent, card wire.UUID, one, two *listener) {
+func (k *cardKind) oneAnswerWins(t *testing.T, d *Daemon, control *offers, agent, card wire.UUID, one, two *listener) {
 	t.Helper()
 	for i, l := range []*listener{one, two} {
 		method, params := k.answer(card, i)

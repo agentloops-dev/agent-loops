@@ -215,8 +215,8 @@ type syncCursor struct {
 	Began  float64  `json:"t,omitempty"`
 }
 
-func (c syncCursor) text() *string {
-	b, _ := json.Marshal(c)
+func (c *syncCursor) text() *string {
+	b, _ := json.Marshal(*c)
 	s := base64.RawURLEncoding.EncodeToString(b)
 	return &s
 }
