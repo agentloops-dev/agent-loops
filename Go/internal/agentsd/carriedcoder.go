@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"time"
 
@@ -61,4 +62,39 @@ func (c *carriedProviders) connectCoder(request *wire.ProviderOAuthCarry) wire.P
 			SecretNames: []string{coderconnect.TokenSecret, coderconnect.ConnectionSecret}}, nil)
 	}
 	return carriedError("No Coder connection step is called " + request.Op + ".")
+}
+
+// carryCoder is providers/carry's coder_options, coder_create and coder_lookup (#9830,
+// providers.carry/9), their arguments in options. A create's or a lookup's result is always
+// a CreateResult, also when it failed: its sent says whether Coder may have made a workspace.
+func (c *carriedProviders) carryCoder(provider string, request *wire.ProviderCarry) wire.ProviderCarried {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	switch request.Call {
+	case "coder_options":
+		var ask coderconnect.OptionsAsk
+		if len(request.Options) > 0 && json.Unmarshal(request.Options, &ask) != nil {
+			return carriedError("The Coder options asked for are not valid.")
+		}
+		options, err := c.coder.Options(ctx, provider, ask)
+		if err != nil {
+			return carriedFailure(err)
+		}
+		return carriedResult(options, nil)
+	case "coder_create", "coder_lookup":
+		var ask coderconnect.CreateAsk
+		if json.Unmarshal(request.Options, &ask) != nil || ask.Operation == "" {
+			return carriedError("The Coder operation sent is not valid.")
+		}
+		var out coderconnect.CreateResult
+		if request.Call == "coder_create" {
+			out = c.coder.Create(ctx, provider, &ask)
+		} else {
+			out = c.coder.Lookup(ctx, provider, &ask)
+		}
+		// The operation's ID and outcome only: never a parameter's value.
+		log.Printf("providers: %s %s for %s: %s", request.Call, ask.Operation, provider, out.Outcome)
+		return carriedResult(out, nil)
+	}
+	return carriedError("No Coder call is called " + request.Call + ".")
 }

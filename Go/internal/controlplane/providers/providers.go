@@ -337,6 +337,8 @@ type Providers struct {
 	oauth oauthStarts
 	// The Coder credentials staged on carriers (#9829): whose and where, never a token.
 	coderStages coderStages
+	// The guided Coder pages read now or in the last seconds (#9830): shared, never kept.
+	coderPages coderPages
 	// The hosts whose codespaces their carrying machines are asked to keep awake (#4637).
 	awake map[string]keptAwake
 	// One make at a time on each provider, by its id (#4706): seven makes sent in one
@@ -872,6 +874,7 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		// The params are optional: none, or ones that do not read, are the defaults.
 		_ = decodeJSON(params, &request)
 		go p.Refresh(string(deref(request.ID)))
+		p.refreshCoder(&request)
 		return map[string]any{}, nil
 	case MethodProvidersAdd, MethodProvidersUpdate:
 		return p.answerSave(params, method == MethodProvidersUpdate, caller)
@@ -926,7 +929,9 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		if err := requireParams(params, &request, "ProviderRequest"); err != nil {
 			return nil, err
 		}
-		return p.newMachineForm(caller.Person, string(deref(request.ID)))
+		return p.options(caller.Person, &request)
+	case MethodProvidersCancelCreate:
+		return p.answerCancelCoder(params, caller.Person)
 	case MethodProvidersCreate:
 		var request ProviderCreate
 		if err := requireParams(params, &request, "ProviderCreate"); err != nil {
@@ -2176,6 +2181,10 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	person := ""
 	if caller != nil {
 		person = caller.Person
+	}
+	if request.Coder != nil {
+		// A guided Coder provider's New Machine (#9830).
+		return p.coderCreate(&request, person, who)
 	}
 	id := string(deref(request.ID))
 	if id == "" {

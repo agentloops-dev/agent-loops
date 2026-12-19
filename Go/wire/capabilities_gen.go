@@ -245,7 +245,9 @@ const CapProvidersCarry5 = "providers.carry/5"
 const CapProvidersCarry6 = "providers.carry/6"
 const CapProvidersCarry7 = "providers.carry/7"
 const CapProvidersCarry8 = "providers.carry/8"
+const CapProvidersCarry9 = "providers.carry/9"
 const CapProvidersCoder1 = "providers.coder/1"
+const CapProvidersCoder2 = "providers.coder/2"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersOauth2 = "providers.oauth/2"
 const CapProvidersProjects1 = "providers.projects/1"
@@ -652,7 +654,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
-	{"providers/carry", "providers.carry/7"},
+	{"providers/carry", "providers.carry/9"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/8"},
@@ -1142,6 +1144,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
 	{"providers/add", "providers/1"},
+	{"providers/cancelCreate", "providers.coder/2"},
 	{"providers/create", "providers/2"},
 	{"providers/deleteWorkspace", "providers/2"},
 	{"providers/discover", "providers.coder/1"},
@@ -1395,6 +1398,7 @@ var DeclaredCapabilities = map[string][]string{
 		"auto.weights/1",
 		"host.user-parts/1",
 		"providers.carry/5",
+		"providers.carry/7",
 		"providers.carry/3",
 		"providers.carry/4",
 		"providers.carry/2",

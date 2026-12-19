@@ -6609,6 +6609,32 @@
       }
     },
     {
+      "name": "providers/cancelCreate",
+      "x-capability": "providers.coder/2",
+      "description": "#9830: Cancel a guided Coder set-up operation. Before its create was sent, the reservation is released. After, the cancel is recorded and the operation stops once its workspace is known; the workspace is kept, never deleted. abandon gives up an unknown outcome. providers.coder/2 also means providers/options gives `coder` and providers/create takes `operation` and `coder`.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/CoderCancel"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/CoderOperation"
+        }
+      }
+    },
+    {
       "name": "providers/create",
       "x-capability": "providers/2",
       "tags": [

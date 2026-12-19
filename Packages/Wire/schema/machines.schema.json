@@ -1248,6 +1248,479 @@
       ],
       "additionalProperties": false
     },
+    "CoderCancel": {
+      "type": "object",
+      "description": "providers/cancelCreate (#9830).",
+      "properties": {
+        "operation": {
+          "type": "string"
+        },
+        "abandon": {
+          "type": "boolean",
+          "description": "Give up an unknown outcome: the person checks Coder for the workspace."
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    "CoderChoice": {
+      "type": "object",
+      "description": "#9830: what a guided Coder provider's New Machine chose.",
+      "properties": {
+        "choice": {
+          "type": "string",
+          "description": "existing: set up a workspace the person has; template: make one from a template.",
+          "enum": [
+            "existing",
+            "template"
+          ]
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "existing: the workspace's UUID."
+        },
+        "organizationId": {
+          "type": "string",
+          "description": "template: the organization; none for the account's first."
+        },
+        "templateId": {
+          "type": "string",
+          "description": "template: the template."
+        },
+        "templateVersionId": {
+          "type": "string",
+          "description": "template: the version the person saw; none for the active one."
+        },
+        "parameters": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/definitions/CoderParameterValue"
+          },
+          "description": "template: the parameter values. Sent to Coder with the one create and never kept."
+        }
+      },
+      "required": [
+        "choice"
+      ],
+      "additionalProperties": false
+    },
+    "CoderCreateAccess": {
+      "type": "object",
+      "properties": {
+        "allowed": {
+          "type": "boolean",
+          "description": "Coder's authcheck says this account may make a workspace in the organization, and its quota has room."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why not: no_permission (authcheck refused create), quota (the budget is spent), no_organization (the account is in none), too_many_templates (the organization has over 500: narrow it, or make the workspace in Coder).",
+          "enum": [
+            "no_permission",
+            "quota",
+            "no_organization",
+            "too_many_templates"
+          ]
+        },
+        "quotaConsumed": {
+          "type": "integer",
+          "description": "The quota credits in use, when the deployment has a quota."
+        },
+        "quotaBudget": {
+          "type": "integer",
+          "description": "The quota budget; 0 or none for no quota."
+        }
+      },
+      "required": [
+        "allowed"
+      ],
+      "additionalProperties": false
+    },
+    "CoderExternalAuth": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "authenticated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "authenticated"
+      ],
+      "additionalProperties": false
+    },
+    "CoderOperation": {
+      "type": "object",
+      "description": "#9830: one guided Coder set-up, kept by the control plane under the person and its ID: one provider and at most one workspace. At most 8 KiB, 100 a person, 20 not resolved.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "choice": {
+          "type": "string",
+          "enum": [
+            "existing",
+            "template"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "The Coder workspace name reserved for it: the name asked for and an opaque suffix from the operation's ID."
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "ownerId": {
+          "type": "string"
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "templateVersionId": {
+          "type": "string"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace's UUID, once Coder gave it or a lookup found it."
+        },
+        "buildId": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "reserved: kept, not sent to Coder. dispatched: the create is on its way. unknown: Coder's answer was lost; it is looked up by name until it is found, and never made again. created, adopted (a lookup found the workspace this operation made) or selected (an existing workspace): the workspace is known. failed: refused before Coder made anything. mismatch: a workspace with the name is not this operation's; a person resolves it. cancelled: stopped; any workspace is kept. abandoned: a person gave up an unknown outcome.",
+          "enum": [
+            "reserved",
+            "dispatched",
+            "unknown",
+            "created",
+            "adopted",
+            "selected",
+            "failed",
+            "mismatch",
+            "cancelled",
+            "abandoned"
+          ]
+        },
+        "cancelRequested": {
+          "type": "boolean",
+          "description": "Cancel was asked after the create was sent: it stops once the workspace is known, and keeps it."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it failed or stopped, for the person."
+        },
+        "code": {
+          "type": "string",
+          "description": "A failure a client can act on: needs_permission, quota, unreachable, disconnected, expired or unknown."
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "updatedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        }
+      },
+      "required": [
+        "id",
+        "provider",
+        "choice",
+        "name",
+        "state",
+        "startedAt",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "CoderOptions": {
+      "type": "object",
+      "description": "A guided Coder provider's choices for New Machine (#9830, #7791 \"Choose a machine\").",
+      "properties": {
+        "workspaces": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/definitions/CoderWorkspace"
+          },
+          "description": "One page of the account's workspaces, at most 50."
+        },
+        "nextCursor": {
+          "type": "string",
+          "description": "The next workspace page's cursor; none on the last page, or at 500 workspaces."
+        },
+        "organization": {
+          "type": "string",
+          "description": "The organization the templates are in."
+        },
+        "organizations": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string"
+          },
+          "description": "The account's organization IDs."
+        },
+        "create": {
+          "$ref": "#/definitions/CoderCreateAccess"
+        },
+        "templates": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/definitions/CoderTemplate"
+          },
+          "description": "One page of the templates the account may use, only when create.allowed. Coder's authcheck says which, never an empty list (a narrow scope lists none)."
+        },
+        "nextTemplateCursor": {
+          "type": "string",
+          "description": "The next template page's cursor."
+        },
+        "template": {
+          "$ref": "#/definitions/CoderTemplateInputs"
+        },
+        "operations": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/definitions/CoderOperation"
+          },
+          "description": "The person's set-up operations on this provider that are not resolved yet, and those resolved in the last day."
+        },
+        "fetchedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the carrier read Coder."
+        }
+      },
+      "required": [
+        "workspaces",
+        "create",
+        "fetchedAt"
+      ],
+      "additionalProperties": false
+    },
+    "CoderParameter": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "description": "At most 512 bytes."
+        },
+        "type": {
+          "type": "string",
+          "description": "string, number, bool or list(string)."
+        },
+        "formType": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "defaultValue": {
+          "type": "string"
+        },
+        "mutable": {
+          "type": "boolean"
+        },
+        "ephemeral": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/definitions/CoderParameterOption"
+          }
+        },
+        "supported": {
+          "type": "boolean",
+          "description": "New Machine can ask for it; when a required one is not, make the workspace in Coder (openInCoder)."
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "required",
+        "supported"
+      ],
+      "additionalProperties": false
+    },
+    "CoderParameterOption": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "CoderParameterValue": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "CoderTemplate": {
+      "type": "object",
+      "description": "A Coder template the account may use (#9830): at most 2 KiB.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "activeVersionId": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "description": "At most 512 bytes."
+        },
+        "deprecated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "organizationId",
+        "activeVersionId"
+      ],
+      "additionalProperties": false
+    },
+    "CoderTemplateInputs": {
+      "type": "object",
+      "description": "The inputs of a template's active version (#9830).",
+      "properties": {
+        "templateId": {
+          "type": "string"
+        },
+        "versionId": {
+          "type": "string",
+          "description": "The active version, the one a create uses."
+        },
+        "parameters": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/definitions/CoderParameter"
+          }
+        },
+        "externalAuth": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/definitions/CoderExternalAuth"
+          }
+        },
+        "openInCoder": {
+          "type": "string",
+          "description": "Where to make the workspace in Coder instead: when a parameter is not supported, or an external sign-in is not done. The person then chooses the workspace in the list."
+        }
+      },
+      "required": [
+        "templateId",
+        "versionId",
+        "parameters"
+      ],
+      "additionalProperties": false
+    },
+    "CoderWorkspace": {
+      "type": "object",
+      "description": "A Coder workspace (#9830): at most 2 KiB.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The workspace's UUID."
+        },
+        "name": {
+          "type": "string"
+        },
+        "ownerId": {
+          "type": "string"
+        },
+        "ownerName": {
+          "type": "string"
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "templateName": {
+          "type": "string"
+        },
+        "templateDisplayName": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "description": "Its latest build's status, as Coder says it: pending, starting, running, stopping, stopped, failed, canceling, canceled, deleting, deleted."
+        },
+        "transition": {
+          "type": "string",
+          "description": "Its latest build's transition: start, stop or delete."
+        },
+        "outdated": {
+          "type": "boolean",
+          "description": "Its template has a newer active version."
+        },
+        "lastUsedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "updatedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "ownerId",
+        "organizationId"
+      ],
+      "additionalProperties": false
+    },
     "ConnectionsListAll": {
       "type": "object",
       "description": "connections/listAll (#5592): each machine's connections/list. unreached is the machines that have the method but did not answer (offline, too slow or an error); notAsked counts the machines past the most one call asks (50), as in DocsListAll.",
@@ -5394,9 +5867,12 @@
             "groups_list",
             "group_members",
             "group_history",
-            "image"
+            "image",
+            "coder_options",
+            "coder_create",
+            "coder_lookup"
           ],
-          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`."
+          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`."
         },
         "workspace": {
           "type": "string",
@@ -5606,6 +6082,13 @@
         "imageId": {
           "type": "string",
           "description": "The catalog ID of the tested image the person chose; the ready one when absent."
+        },
+        "operation": {
+          "type": "string",
+          "description": "#9830: the set-up operation's stable ID, which a client makes once per New Machine and sends again with a repeated submit: letters, digits, - and _."
+        },
+        "coder": {
+          "$ref": "#/definitions/CoderChoice"
         }
       },
       "additionalProperties": false
@@ -5633,6 +6116,10 @@
             "not_supported"
           ],
           "description": "Why an auto create set up from scratch (#9619)."
+        },
+        "operation": {
+          "$ref": "#/definitions/CoderOperation",
+          "description": "#9830: a guided Coder provider's set-up operation."
         }
       },
       "required": [
@@ -6045,6 +6532,10 @@
         "name": {
           "type": "string",
           "description": "The name New Machine would give: the person's next `machine-N`. Not kept until a make uses it."
+        },
+        "coder": {
+          "$ref": "#/definitions/CoderOptions",
+          "description": "#9830: a guided Coder provider: the person's workspaces first, then the templates they may make one from."
         }
       },
       "required": [
@@ -6054,10 +6545,26 @@
     },
     "ProviderRequest": {
       "type": "object",
-      "description": "providers/remove, providers/refresh, providers/options (with no `id`, the default provider).",
+      "description": "providers/remove, providers/refresh, providers/options (with no `id`, the default provider). #9830: for a guided Coder provider, providers/options reads one page of the person's workspaces (`cursor`), then the templates they may use in `organization` (`templateCursor`), and the parameters of `template`'s active version; providers/refresh reads the page at `cursor` again.",
       "properties": {
         "id": {
           "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "cursor": {
+          "type": "string",
+          "description": "#9830: a guided Coder provider's workspace page, as nextCursor gave it; none for the first."
+        },
+        "templateCursor": {
+          "type": "string",
+          "description": "#9830: a guided Coder provider's template page, as nextTemplateCursor gave it."
+        },
+        "organization": {
+          "type": "string",
+          "description": "#9830: the Coder organization's ID the templates are read in; none for the account's first."
+        },
+        "template": {
+          "type": "string",
+          "description": "#9830: the Coder template's ID whose active version's parameters and external sign-ins to read."
         }
       },
       "additionalProperties": false
