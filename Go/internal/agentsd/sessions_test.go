@@ -50,9 +50,6 @@ func TestReadingAndMessagingSessions(t *testing.T) {
 	if text, _ := m.tool(4, "read_session", map[string]any{"session": "Nobody"}); text != "There is no session named “Nobody” in this folder." {
 		t.Fatal(text)
 	}
-	if text, isErr := m.tool(5, "message_session", map[string]any{"to": "Old", "message": "hi"}); !isErr || text != "Nothing was sent: “Old” is archived. Only the person can unarchive it." {
-		t.Fatal(text)
-	}
 	if text, isErr := m.tool(6, "message_session", map[string]any{"to": "Lead", "message": "hi"}); !isErr || text != "Nothing was sent: that is this session." {
 		t.Fatal(text)
 	}

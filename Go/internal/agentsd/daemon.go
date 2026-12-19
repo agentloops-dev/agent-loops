@@ -672,6 +672,16 @@ func (d *Daemon) Shutdown() {
 
 // once is true the first time a sendID is seen: a window sends a prompt again for 30 s
 // until it hears it was taken, and it must run once.
+// sentAlready is whether once has seen sendID; it marks nothing.
+func (d *Daemon) sentAlready(sendID *wire.UUID) bool {
+	if sendID == nil {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sent[*sendID]
+}
+
 func (d *Daemon) once(sendID *wire.UUID) bool {
 	if sendID == nil {
 		return true
