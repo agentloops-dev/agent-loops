@@ -18,3 +18,8 @@ neither value, so nothing tells an agent which ones work.
 **How to apply:** pass `itemKind: "pullRequest"` for a pull request and
 `"issue"` for an issue, with `provider`, `instance`, `scopeKind: "repository"`,
 `scopeID: "<owner>/<repo>"` and `itemID`.
+
+On 2026-12-19 the rate was about 6 times higher: 101 refusals in 39 sessions in 24
+hours, with `pr`, `pull_request` and `pull`; most were lanes of one epic. Agents did
+not read this file before the call. #8694 is open to name the two values in the
+schema and in the refusal.
