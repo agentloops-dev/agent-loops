@@ -72,12 +72,6 @@ try {
   await waitFile("cooldown: 1h");
   console.log("Cooldown → 1 hour: ok");
 
-  await page.focus(".workflow-page .label-field");
-  await page.type("nightly,");
-  await waitFile("nightly");
-  await page.eval(`document.querySelector(".workflow-page .chip.label button[aria-label='Remove the label review']").click()`);
-  await waitFile("review", true);
-  console.log(`labels: ${front().split("\n").find((l) => l.startsWith("labels"))}`);
   await sleep(400);
   console.log(`after:\n${front()}`);
   await page.shot(`${out}/web-after.png`);

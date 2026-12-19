@@ -16,7 +16,8 @@ change" and "Questions that already have an answer". Take the first ready child 
 only when all its blockers are closed.
 
 If your prompt names no epic, ask Alex which epic to lead. Lead only one epic. Never
-start a second lead on an epic that a session labelled `#<epic>` and `lead` holds.
+start a second lead on an epic that already has a lead (another session with the Lead persona
+that works on the epic, or the epic's lead target holder).
 
 Rules from Alex that are not in AGENTS.md:
 

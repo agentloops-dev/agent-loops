@@ -32,9 +32,8 @@ func TestAutopilotSeesALeadOnAnotherMachine(t *testing.T) {
 
 	d.SetMember(&controllink.Membership{Host: "h-mac"})
 	lead := wire.Agent{ID: there, Title: new("#800: Issue"), RuntimeID: "claude", State: wire.AgentStateWaitingOnUser,
-		Cwd: "file:///home/me/agents", Labels: []wire.SessionLabel{
-			{Value: "#800", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()},
-			{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}}
+		Cwd: "file:///home/me/agents", Persona: new(leadPersona), Labels: []wire.SessionLabel{
+			{Value: "#800", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}}
 	var mu sync.Mutex
 	listed, down := []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: lead}}, false
 	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
@@ -108,10 +107,10 @@ func TestLeadElsewhereOf(t *testing.T) {
 		t.Fatal("the epic has no work ref")
 	}
 	byRef := wire.Agent{ID: there, Title: new("Lead"), State: wire.AgentStateRunning,
-		Labels:  []wire.SessionLabel{{Value: "lead"}},
+		Persona: new(leadPersona),
 		WorksOn: []wire.SessionWorkRef{{Ref: refs[0]}}}
 	byLabel := wire.Agent{ID: "22222222-3333-4444-5555-666666666666", State: wire.AgentStateWaitingOnUser,
-		Labels: []wire.SessionLabel{{Value: "#800"}, {Value: "lead"}}}
+		Persona: new(leadPersona), Labels: []wire.SessionLabel{{Value: "#800"}}}
 	on := func(a wire.Agent) []wire.ProjectSession {
 		return []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: a}}
 	}

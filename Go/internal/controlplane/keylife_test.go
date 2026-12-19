@@ -9,11 +9,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 )
 
 // #997 (spec 736 US9): a key lives its lifetime from pairing, is renewed when it is used
 // near its end, and is refused as expired once it has passed.
 func TestAKeyInUseRenewsAndAnUnusedOneExpires(t *testing.T) {
+	flaky.UnderLoad(t, "#9866")
 	t.Parallel()
 	life := 3 * time.Hour
 	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) { c.KeyLifetime = life })

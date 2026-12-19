@@ -979,12 +979,6 @@ export function agentModeWords(mode: Workflow["mode"]): string {
     : "Resumes the agent that triggered it";
 }
 
-/** Workflow.labelsNote. */
-export function labelsNote(w: Workflow): string {
-  if (w.settings.labels.length === 0) return "No labels: each run's agent starts with none.";
-  return w.mode === "new" ? "Each run's new agent gets these labels." : "Given to an agent this workflow starts; one it reuses keeps its own.";
-}
-
 /** Workflow.unknownLines: each key the version does not know, as one line of what the file says. */
 export function unknownLines(w: Workflow): string[] {
   return Object.keys(w.unknownFields ?? {}).sort().map((key) => {

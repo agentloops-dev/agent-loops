@@ -85,7 +85,7 @@ test("smart groups gather by what a session wants, newest started first (#495)",
   assert.deepEqual(smartAgents("needsYou", live).map((a) => a.id), ["asked"]);
   assert.deepEqual(smartAgents("working", live).map((a) => a.id), ["new-work", "old-work"], "by start, not activity");
   assert.deepEqual(smartAgents("unread", live).map((a) => a.id), ["unread"]);
-  assert.deepEqual(smartAgents("working", live, { label: null, issue: null, text: "old" }).map((a) => a.id), ["old-work"], "a search narrows it");
+  assert.deepEqual(smartAgents("working", live, { issue: null, text: "old" }).map((a) => a.id), ["old-work"], "a search narrows it");
   assert.deepEqual(live.map(sessionMark), ["needsYou", "working", "working", "done", "done"], "one ring, read or not (#1323)");
   assert.equal(sessionMark(agent("paused", 1, { state: "stopped", endedReason: "cancelled" })), "paused", "in the accent (#630)");
   assert.equal(sessionMark(agent("queued", 1, { state: "queued" })), "queued", "its own mark (#630)");
@@ -746,7 +746,7 @@ test("a search for an epic groups what it found under each issue, the epic's own
   const lead = agent("lead", "running", 1), lane = agent("lane", "finished", 2), merged = agent("merged", "archived", 3, 9);
   const named = agent("named", "finished", 4), old = agent("old", "archived", 0, 5);
   const query = {
-    label: null, issue: 40, text: "",
+    issue: 40, text: "",
     onIssue: { lead: node(40), lane: node(42), merged: node(41), old: node(41) },
     issueHeadings: [{ node: node(40), title: "Epic" }, { node: node(41) }, { node: node(42), title: "Second" }],
   };

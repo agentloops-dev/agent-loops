@@ -5710,6 +5710,10 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "staged": {
+          "type": "string",
+          "description": "#9829: keep the credential providers/stage keeps here under this ID as the provider's, before `secrets` are laid over it. Requires providers.carry/8."
         }
       },
       "required": [

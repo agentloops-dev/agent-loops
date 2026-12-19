@@ -107,7 +107,18 @@ func (c *Carried) call(call string, request wire.ProviderCarry, into any) error 
 	}
 	request.Provider, request.Record, request.Call = wire.ProviderID(c.Record.ID), record, call
 	if len(c.Secrets) > 0 {
-		request.Secrets = c.Secrets
+		secrets := map[string]string{}
+		for k, v := range c.Secrets {
+			if k == stagedSecret {
+				// A staged Coder credential (#9829): its machine lays it over for this check.
+				request.Staged = &v
+			} else {
+				secrets[k] = v
+			}
+		}
+		if len(secrets) > 0 {
+			request.Secrets = secrets
+		}
 	}
 	result, err := Ask(c.Router, c.machine(), c.machineName(), wire.CallProvidersCarry.Name, request, c.patience())
 	if into != nil && len(result) != 0 && json.Unmarshal(result, into) != nil {

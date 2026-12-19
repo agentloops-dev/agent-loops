@@ -15582,6 +15582,11 @@ export interface ProviderAdd {
   commands?: JSONValue;
   machine?: MachineRef;
   secrets?: Record<string, string>;
+  /**
+   * A credential providers/stage checked and its machine keeps for 10 minutes (#9829): that machine
+   * keeps it as the provider's, and it is the machine that carries the provider.
+   */
+  staged?: string;
 }
 
 /**
@@ -15598,9 +15603,11 @@ export interface ProviderCarried {
    * refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the
    * account can't make machines yet, such as no payment method), expired (the sign-in was not
    * finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the
-   * text a client of their lock approved for new machines, so the make stopped).
+   * text a client of their lock approved for new machines, so the make stopped), needs_permission
+   * (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration
+   * first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment).
    */
-  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed";
+  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable";
 }
 
 /**
@@ -15627,6 +15634,61 @@ export interface ProviderCarry {
   marker?: string;
   removeMarker?: boolean;
   secrets?: Record<string, string>;
+  /**
+   * #9829: check with the credential providers/stage keeps here under this ID, laid over the
+   * secrets kept. Requires providers.carry/8.
+   */
+  staged?: string;
+}
+
+/**
+ * A guided Coder connection (#9829): the deployment, whose Coder account, the method, what the
+ * account may do and the connection's state. Never a token. The machine that carries the provider
+ * keeps the credential.
+ */
+export interface ProviderCoder {
+  /** The deployment's normalized address: scheme and host, no path. */
+  deployment: string;
+  /** The Coder user's UUID. A provider is one deployment and one Coder user. */
+  userId: string;
+  username?: string;
+  /** The Coder user's display name. */
+  name?: string;
+  method: "oauth" | "token" | "session" | "cli";
+  /** The credential's scopes, as Coder said them. all for a session. */
+  scopes?: string[];
+  /** What Coder's authcheck said the account may do with this credential. */
+  capabilities?: ("list" | "start" | "stop" | "ssh" | "create")[];
+  /**
+   * carrier_offline: the machine that keeps the credential is offline. unreachable: the deployment
+   * did not answer. expired: the credential's lifetime ended; give a new one. disconnected: Coder
+   * refused the credential (401); connect again. needs_permission: Coder refused a call (403) that
+   * a feature needs.
+   */
+  state: "unconnected" | "awaiting_consent" | "checking" | "connected" | "carrier_offline" | "unreachable" | "expired" | "disconnected" | "needs_permission";
+  /** When the credential was last checked with the deployment. */
+  checkedAt?: WireDate;
+  /** When the credential expires, when Coder said. */
+  expiresAt?: WireDate;
+}
+
+/** One way to connect a Coder deployment (#9829), as its discovery found it. */
+export interface ProviderConnectMethod {
+  method: "oauth" | "token" | "session" | "cli";
+  available: boolean;
+  /** Why it is not available, or what an admin must do first, in words for the person. */
+  reason?: string;
+  /** The exact scopes to give (token) or that are asked for (oauth). */
+  scopes?: string[];
+  /**
+   * The deployment's page to open: its OAuth apps page for an admin, or (session) its token page. A
+   * token made on Coder's token page is unscoped on v2.39.7, so it counts as a session token.
+   */
+  page?: string;
+  /** token: the Coder CLI command that makes the token. */
+  command?: string;
+  /** oauth: the callback to register with the deployment's OAuth app. */
+  callback?: string;
 }
 
 /**
@@ -15666,6 +15728,30 @@ export interface ProviderCreated {
   imageUsedId?: string;
   /** Why an auto create set up from scratch (#9619). */
   fallbackReason?: "no_image" | "incompatible" | "image_unavailable" | "not_supported";
+}
+
+/**
+ * providers/discover (#9829): the machine that will carry the provider reads a Coder deployment's
+ * sign-in methods, its OAuth server and its scopes. No credential.
+ */
+export interface ProviderDiscover {
+  preset: "coder-api";
+  deployment: string;
+  /** Give the scope set that makes workspaces from templates too. */
+  create?: boolean;
+  machine?: MachineRef;
+}
+
+/**
+ * providers/discover's result (#9829): the deployment's normalized address and version, and each
+ * way to connect it, in the order to offer them.
+ */
+export interface ProviderDiscovered {
+  deployment: string;
+  version?: string;
+  methods: ProviderConnectMethod[];
+  machine?: MachineRef;
+  machineName?: string;
 }
 
 /**
@@ -15746,6 +15832,12 @@ export interface ProviderOAuthCarried {
   team?: string;
   scope?: string;
   secretNames?: string[];
+  /** coder-api (#9829): finish and stage: the Coder account and what it may do. */
+  coder?: ProviderCoder;
+  /** discover (#9829): the deployment's sign-in methods. */
+  discovered?: ProviderDiscovered;
+  /** stage (#9829): the opaque ID of the credential kept for 10 minutes. */
+  staged?: string;
 }
 
 /**
@@ -15755,7 +15847,20 @@ export interface ProviderOAuthCarried {
  * ~/.agents-secrets). The verifier and the tokens never leave that machine.
  */
 export interface ProviderOAuthCarry {
-  op: "start" | "finish";
+  /**
+   * discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or
+   * check a Coder token and keep it for 10 minutes under an opaque ID.
+   */
+  op: "start" | "finish" | "discover" | "stage";
+  /** coder-api (#9829): the Coder deployment's address. */
+  deployment?: string;
+  clientId?: string;
+  clientSecret?: string;
+  create?: boolean;
+  /** stage: how the token was made. */
+  method?: "token" | "session" | "cli";
+  /** stage: the token, for token and session. */
+  token?: string;
   preset: string;
   provider?: ProviderID;
   /** start: the web page's origin, for the hand-back page; none for the Mac and the Remote. */
@@ -15783,10 +15888,26 @@ export interface ProviderOAuthFinish {
 /**
  * providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine`
  * carries it (the caller's first online one when none); `id` connects an existing provider again;
- * `origin` is the web page's.
+ * `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth
+ * app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it
+ * with the tokens; the control plane keeps none). With none, that machine registers a public client
+ * by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
  */
 export interface ProviderOAuthStart {
-  preset: "digitalocean-api";
+  preset: "digitalocean-api" | "coder-api";
+  /** coder-api: the Coder deployment's address. */
+  deployment?: string;
+  /**
+   * coder-api: the OAuth app registered on the deployment, with the hand-back page as its callback.
+   * None: dynamic registration.
+   */
+  clientId?: string;
+  /**
+   * coder-api: the confidential app's secret. Kept only on the machine that carries the provider.
+   */
+  clientSecret?: string;
+  /** coder-api: ask for the scope set that makes workspaces from templates too. */
+  create?: boolean;
   machine?: MachineRef;
   id?: ProviderID;
   origin?: string;
@@ -15875,6 +15996,56 @@ export interface ProviderSSHResult {
 export interface ProviderSecretsKeep {
   provider: ProviderID;
   secrets: Record<string, string>;
+  /**
+   * #9829: keep the credential providers/stage keeps here under this ID as the provider's, before
+   * `secrets` are laid over it. Requires providers.carry/8.
+   */
+  staged?: string;
+}
+
+/**
+ * providers/stage (#9829): give a Coder token to the machine that will carry the provider. That
+ * machine checks it with the deployment (the account, the token's scopes and expiry, and what the
+ * account may do), and keeps it for 10 minutes under the opaque `staged` ID that providers/add or
+ * providers/update then names. The control plane passes the token on and keeps none. Method `cli`
+ * gives no token: the machine reads the session of its own logged-in Coder CLI for that deployment.
+ */
+export interface ProviderStage {
+  preset: "coder-api";
+  /** The Coder deployment's address: its host, with https:// or without. */
+  deployment: string;
+  /**
+   * token: a scoped API token made for Agent Loops with the Coder CLI (refused with scope_missing
+   * when it is unscoped, such as one from Coder's token page). session: a Coder CLI, session or
+   * unscoped token, with all of the account's permissions (a compatibility option the person
+   * chose). cli: the carrier's own logged-in Coder CLI.
+   */
+  method: "token" | "session" | "cli";
+  /** The token for token and session. None for cli. */
+  token?: string;
+  /**
+   * Check the scope set that makes workspaces from templates too, not only the one that uses
+   * existing workspaces.
+   */
+  create?: boolean;
+  /**
+   * The machine that will carry it; none is the caller's first online one, or, with `id`, the one
+   * the provider has.
+   */
+  machine?: MachineRef;
+  /** The provider a new credential is for (a rotation or a reconnect). */
+  id?: ProviderID;
+}
+
+/**
+ * providers/stage's result (#9829): the opaque ID providers/add or providers/update names within 10
+ * minutes, the machine that keeps the credential, and the account it is for. Never a token.
+ */
+export interface ProviderStaged {
+  staged: string;
+  machine: MachineRef;
+  machineName?: string;
+  coder: ProviderCoder;
 }
 
 /** A provider for the Providers page, never its commands, headers or secrets' values. */
@@ -15925,6 +16096,12 @@ export interface ProviderSummary {
    * connection still works. Absent for a pasted token.
    */
   oauth?: ProviderOAuth;
+  /**
+   * A guided Coder connection (#9829): the deployment, the Coder account, the method and the
+   * connection's state. Absent for any other provider, and for a coder or coder-api provider added
+   * by hand.
+   */
+  coder?: ProviderCoder;
   /**
    * The ssh public key of the machine that carries it, as that machine said in its last hello
    * (#8093): its machine groups' member installs sign in with it, so the pool template must let it
@@ -22694,6 +22871,7 @@ export interface Methods {
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
   "providers/create": { params: ProviderCreate; result: ProviderCreated };
   "providers/deleteWorkspace": { params: ProviderWorkspaceRequest; result: Empty };
+  "providers/discover": { params: ProviderDiscover; result: ProviderDiscovered };
   "providers/list": { params: Empty; result: ProviderList };
   "providers/makeDefault": { params: ProviderRequest; result: Empty };
   "providers/oauthFinish": { params: ProviderOAuthFinish; result: ProviderSummary };
@@ -22702,6 +22880,7 @@ export interface Methods {
   "providers/refresh": { params: ProviderRequest; result: Empty };
   "providers/remove": { params: ProviderRequest; result: Empty };
   "providers/setGroup": { params: ProviderGroup; result: Empty };
+  "providers/stage": { params: ProviderStage; result: ProviderStaged };
   "providers/update": { params: ProviderAdd; result: ProviderSummary };
   "readApi/list": { params: Empty; result: ReadAPI };
   "readApi/make": { params: ReadTokenMake; result: ReadTokenMade };
@@ -24333,11 +24512,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },
-  ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets"] },
+  ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets", "staged"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
-  ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets"] },
+  ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets", "staged"] },
+  ProviderCoder: { required: ["deployment", "userId", "method", "state"], optional: ["username", "name", "scopes", "capabilities", "checkedAt", "expiresAt"] },
+  ProviderConnectMethod: { required: ["method", "available"], optional: ["reason", "scopes", "page", "command", "callback"] },
   ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository", "imagePreference", "imageId"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: ["imageUsedId", "fallbackReason"] },
+  ProviderDiscover: { required: ["preset", "deployment"], optional: ["create", "machine"] },
+  ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName"] },
   ProviderForget: { required: ["provider"], optional: [] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
   ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },
@@ -24347,17 +24530,19 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderList: { required: ["providers"], optional: [] },
   ProviderMachineGroup: { required: ["id", "name", "state"], optional: ["desired", "min", "max"] },
   ProviderOAuth: { required: ["state"], optional: ["account", "team"] },
-  ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames"] },
-  ProviderOAuthCarry: { required: ["op", "preset"], optional: ["provider", "origin", "state", "code", "error"] },
+  ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames", "coder", "discovered", "staged"] },
+  ProviderOAuthCarry: { required: ["op", "preset"], optional: ["deployment", "clientId", "clientSecret", "create", "method", "token", "provider", "origin", "state", "code", "error"] },
   ProviderOAuthFinish: { required: [], optional: ["state", "code", "error", "name"] },
-  ProviderOAuthStart: { required: ["preset"], optional: ["machine", "id", "origin"] },
+  ProviderOAuthStart: { required: ["preset"], optional: ["deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
   ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name"] },
   ProviderRequest: { required: [], optional: ["id"] },
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
   ProviderSSHResult: { required: [], optional: ["knownHosts", "needsTrust"] },
-  ProviderSecretsKeep: { required: ["provider", "secrets"], optional: [] },
-  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "machineSSHPublicKey"] },
+  ProviderSecretsKeep: { required: ["provider", "secrets"], optional: ["staged"] },
+  ProviderStage: { required: ["preset", "deployment", "method"], optional: ["token", "create", "machine", "id"] },
+  ProviderStaged: { required: ["staged", "machine", "coder"], optional: ["machineName"] },
+  ProviderSummary: { required: ["id", "name", "kind", "secrets", "capabilities", "contract", "workspaces", "current"], optional: ["preset", "listedAt", "problem", "group", "mayUse", "default", "machine", "machineName", "machineOffline", "sshToolMissing", "oauth", "coder", "machineSSHPublicKey"] },
   ProviderWorkspaceRequest: { required: ["id", "workspace"], optional: [] },
   PushToken: { required: ["environment"], optional: ["token"] },
   QueuedPrompt: { required: ["id", "text", "attachments", "queuedAt", "from"], optional: ["preface", "sender"] },
