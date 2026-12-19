@@ -10,6 +10,7 @@ import { shortAge, shortRef } from "./work";
 import { oneEach } from "./workLists";
 import { nextRank, onHoldWords, priorityWords } from "./forgeNextOrder";
 import { sessionIdOf } from "../protocol/ref";
+import { workRefWords } from "./workRefWords";
 
 const ms = (d: number | undefined) => d === undefined ? undefined : fromWireDate(d as never).getTime();
 const day = 86_400_000;
@@ -618,7 +619,7 @@ export function startedBySessions(timeline: WorkTimeline, sessions: readonly Lin
 /**
  * The epics and children a session is in a turn on now (#4265), by ref: every machine's sessions from
  * the control plane's copy whose state is working, and the page's own sessions that are running with a
- * `#<n>` label of one. A session that waits (on an event, on CI, on the person) is not in a turn, so it
+ * `#<n>` work ref of one. A session that waits (on an event, on CI, on the person) is not in a turn, so it
  * does not count. A session the page knows goes by its own state, which is newer than the copy's. As
  * the window's `WorkTimeline.workingNow`.
  */
@@ -628,7 +629,7 @@ export function workingNow(timeline: WorkTimeline, sessions: readonly LineageSes
   const out = new Set(sessions.filter((s) => s.state?.state === "working" && !known.has((sessionIdOf(s.node.ref) ?? s.node.ref).toUpperCase()))
     .flatMap((s) => s.on.map((n) => n.ref)));
   const labels = new Set(agents.filter((a) => a.state === "running" || a.state === "starting")
-    .flatMap((a) => (a.labels ?? []).map((l) => l.value)));
+    .flatMap((a) => workRefWords(a)));
   if (labels.size === 0) return out;
   for (const epic of timeline.epics) {
     for (const node of [epic.item.node, ...epic.children.map((c) => c.item.node)]) if (labels.has(shortRef(node.ref))) out.add(node.ref);

@@ -1,15 +1,15 @@
-// A lead's sidebar row (#3270, spec 3265), as the window's LeadProgress: a session labelled lead
+// A lead's sidebar row (#3270, spec 3265), as the window's LeadProgress: a lead session
 // that works on an epic shows the epic's progress after its title, "Work pages lead · 5/7". The
 // epic is the issue the session works on (from Lineage); the figures are its
 // plan's children closed of all of them, as the Plan section's header.
 import type { Agent, ForgePlan, LineageLink, LineageNode } from "../protocol/generated";
 import { sessionIdOf } from "../protocol/ref";
 
-/** The label that makes a session a lead (the lead skill's "Starting a lead"). */
-export const leadLabel = "lead";
+/** The persona of a lead (the lead skill's "Starting a lead"); the label "lead" went in #9848. */
+export const leadPersona = "lead";
 
-/** Whether a session is a lead. */
-export const isLead = (agent: Agent) => (agent.labels ?? []).some((l) => l.value === leadLabel);
+/** Whether a session is a lead: it has a lead target, or the lead persona, as the daemon's isLead. */
+export const isLead = (agent: Agent) => agent.leadTarget !== undefined || agent.persona === leadPersona;
 
 /** The epic a session works on: the newest issue it is linked to by works-on that has not ended. */
 export function leadEpic(session: string, links: readonly LineageLink[]): LineageNode | undefined {

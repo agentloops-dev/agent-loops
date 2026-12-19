@@ -183,11 +183,11 @@ export const sessionSearchMethods = {
     }
     this.issueHeadings.value = held;
   },
-  /** A lead's epic progress, asked of its host when its state, labels or work refs changed; undefined for another session. */
+  /** A lead's epic progress, asked of its host when its state or work refs changed; undefined for another session. */
   leadProgressOf(this: Store, host: string, agent: Agent): string | undefined {
     if (!isLead(agent) || agent.state === "archived") return undefined;
     const key = `${host}/${agent.id}`;
-    const turn = `${agent.state}|${(agent.labels ?? []).map((l) => l.value).join(",")}|${agent.refsRevision ?? 0}`;
+    const turn = `${agent.state}|${agent.refsRevision ?? 0}`;
     if (this.leadAsked.get(key) !== turn && this.has(host, Capability.lineage1) && this.has(host, Capability.forge1)) {
       this.leadAsked.set(key, turn);
       void this.askLeadProgress(host, agent.id, key, turn);

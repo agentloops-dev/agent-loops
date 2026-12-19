@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
+import { fromWords } from "./workrefs.mjs";
 
 const t = await load("src/model/workTimeline.ts");
 const nav = await load("src/model/nav.ts");
@@ -406,8 +407,8 @@ test("a line works only while a session is in a turn on it", () => {
   const ref = (n) => `github:alexec/Agents#${n}`;
   const on = (n, state, id = crypto.randomUUID()) => ({ node: { kind: "session", ref: `session:${id}` }, host: "BEAS-MAC",
     on: [{ kind: "issue", ref: ref(n) }], at: wire(-1), state: { state, at: wire(-1) } });
-  const agent = (label, state) => ({ id: crypto.randomUUID().toUpperCase(), runtimeID: "claude", cwd: "file:///tmp/work", state,
-    labels: [{ value: label, owner: "agent", addedAt: 0 }] });
+  const agent = (word, state) => ({ id: crypto.randomUUID().toUpperCase(), runtimeID: "claude", cwd: "file:///tmp/work", state,
+    ...fromWords([word]) });
   // Here: a lead on #4 between turns, and a lane on #7 in one. There: a lane on #3 in a turn, one on #5
   // waiting, and one that is #4's lead, whose old copy still says working.
   const lead = agent("#4", "finished");
