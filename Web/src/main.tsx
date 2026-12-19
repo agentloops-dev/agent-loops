@@ -14,6 +14,7 @@ import { forgetPins } from "./model/machineLock";
 import { forgetForm } from "./model/startForm";
 import { effect } from "@preact/signals";
 import { startAgentLinks } from "./model/agentLink";
+import { startMachineLinks } from "./model/loopbackLink";
 import { startSpinnerClock } from "./spinnerClock";
 import { LocalCopy, setWorkCopy, startLocalCopy } from "./model/localCopy";
 import { WorkCache, setWorkCache } from "./model/workCache";
@@ -26,6 +27,7 @@ startPresence(store);
 openPushedBudgetAsk();
 startPageNotices(store);
 startAgentLinks(store);
+startMachineLinks(store);
 startSpinnerClock();
 // This device's copy of the sessions (#4790): drawn at once, written only while signed in.
 const copy = new LocalCopy();

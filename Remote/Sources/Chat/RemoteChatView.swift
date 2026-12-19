@@ -199,8 +199,13 @@ struct RemoteChatView: View {
         .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         // A file a message links to is on the Mac: it opens in Files, as a file a tool
         // call touched does (#548), a bare absolute path too, as on the Mac (#2754).
-        // Links to the web are the system's.
-        .environment(\.openURL, OpenURLAction { [actions] url in
+        // Links to the web are the system's, but one to a server on the session's machine
+        // opens in that machine's browser (#8881).
+        .environment(\.openURL, OpenURLAction { [actions, model, agent] url in
+            if let agent, LoopbackLink.isLoopback(url) {
+                model.openOnMachine(url, for: agent.id)
+                return .handled
+            }
             guard let fileURL = ChatLinkURL.fileURL(from: url) else { return .systemAction }
             actions.open(ToolCallLocation(path: fileURL.path(percentEncoded: false)))
             return .handled
@@ -722,7 +727,9 @@ struct RemoteChatView: View {
             agentID: agent.id,
             call: { [model] method, params in try await model.viewCall(method, params) },
             send: { [model] text in await model.send(text, to: agent.id) },
-            openLink: { [openURL] url in openURL(url) },
+            openLink: { [openURL, model] url in
+                if LoopbackLink.isLoopback(url) { model.openOnMachine(url, for: agent.id) } else { openURL(url) }
+            },
             pin: { [model] view in await model.pinView(view, in: agent.folderPath) },
             // The folder's New session page, filled in (#834).
             startAgent: { [model] start in

@@ -11,6 +11,7 @@ import SwiftUI
 /// yet, so until one does, this pane is a record of what you gave it.
 struct ArtifactsPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
     @Environment(SidebarFrame.self) private var frame
     @Environment(\.openWindow) private var openWindow
     let agent: Agent
@@ -176,6 +177,11 @@ struct ArtifactsPane: View {
             state.openLine = nil
             frame.pane = .files
         case .web(let url):
+            // A server on another machine's session is that machine's (#8881): `openURL` knows.
+            if LoopbackLink.isLoopback(url), model.host(ofAgent: agent.id) != .mac {
+                openURL(url)
+                return
+            }
             state.browserURL = url
             frame.pane = .browser
         case .inPlace, .nowhere:

@@ -40,6 +40,10 @@ public final class MachineBrowser {
     @ObservationIgnored private var outbox: [DaemonAPI.BrowserInputRequest] = []
     @ObservationIgnored private var sender: Task<Void, Never>?
     @ObservationIgnored private var scrollEchoTimer: Task<Void, Never>?
+    /// The address a link asked for (#8881), by session, until that session's pane watches.
+    @ObservationIgnored private var asked: [UUID: String] = [:]
+    /// The host answered the watch of `session`: it takes an address for that session now.
+    @ObservationIgnored private var answered = false
 
     public init(client: DaemonClient, describe: @escaping @MainActor (any Error) -> String) {
         self.client = client
@@ -61,6 +65,7 @@ public final class MachineBrowser {
     }
 
     private func sayWatch() async {
+        answered = false
         do {
             state = try await client.call(DaemonAPI.Method.browserWatch,
                                           DaemonAPI.BrowserWatchRequest(width: size.width, height: size.height, agent: session),
@@ -69,8 +74,30 @@ public final class MachineBrowser {
             problem = nil
         } catch {
             problem = describe(error)
+            return
         }
+        // The host takes an address for the watcher's own session, so a link's address
+        // goes only after the watch (#8881).
+        answered = true
+        await goToAsked()
     }
+
+    /// A link to a server on this machine (#8881, `LoopbackLink`): `session`'s tab goes to
+    /// `address`, now when its pane watches, else when it next does. The client shows the
+    /// pane; the newest address asked for is the one that opens.
+    public func open(_ address: String, for session: UUID) {
+        asked[session] = address
+        guard watchers > 0, self.session == session, answered else { return }
+        Task { await self.goToAsked() }
+    }
+
+    private func goToAsked() async {
+        guard let session, let address = asked.removeValue(forKey: session) else { return }
+        await navigate(.go, to: address)
+    }
+
+    /// The address `open` holds for `session` until its pane watches.
+    public func addressAsked(for session: UUID) -> String? { asked[session] }
 
     /// A pane went off screen. The last one to go stops the frames.
     public func unwatch() async {

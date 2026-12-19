@@ -212,6 +212,14 @@ extension RemoteModel {
         return fresh
     }
 
+    /// A link to a server on the session's machine (#8881, `LoopbackLink`): the session's
+    /// Browser pane opens and goes there, where `localhost` is that machine. Never Safari
+    /// on this device, where nothing listens: with the machine away, the pane says so.
+    func openOnMachine(_ url: URL, for agentID: UUID) {
+        machineBrowser(for: agentID)?.open(url.absoluteString, for: agentID)
+        panes.state(for: agentID).show(.browser)
+    }
+
     func receivedBrowser(_ method: String, _ params: JSONValue?, from host: MachineRef) {
         machineBrowsers[host]?.received(method, params)
     }

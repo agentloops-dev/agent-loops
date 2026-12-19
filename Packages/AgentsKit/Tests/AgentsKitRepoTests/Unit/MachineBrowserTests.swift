@@ -43,6 +43,41 @@ struct MachineBrowserTests {
         await browser.unwatch()
     }
 
+    /// A link's address (#8881) waits for the host to answer its session's watch, and the newest wins.
+    @MainActor
+    @Test func aLinkWaitsForItsSessionsPane() async {
+        let browser = MachineBrowser(client: DaemonClient(link: DisconnectedLink())) { _ in "Offline" }
+        let session = UUID(), other = UUID()
+        browser.open("http://localhost:3000/", for: session)
+        browser.open("http://localhost:8080/docs", for: session)
+        #expect(browser.addressAsked(for: session) == "http://localhost:8080/docs")
+        // Another session's pane does not take it, and a watch that failed keeps it.
+        await browser.watch(session: other, width: 400, height: 600, adding: true)
+        #expect(browser.addressAsked(for: session) == "http://localhost:8080/docs")
+        await browser.watch(session: session, width: 400, height: 600, adding: false)
+        #expect(browser.addressAsked(for: session) == "http://localhost:8080/docs")
+        #expect(browser.addressAsked(for: other) == nil)
+        await browser.unwatch()
+    }
+
+    @Test(arguments: [
+        "http://localhost:3000", "https://localhost/", "http://LOCALHOST:8080/docs", "http://localhost./",
+        "http://app.localhost:3000/a?b=c", "http://127.0.0.1:8080/docs", "http://127.1.2.3/", "http://127.255.255.255:1",
+        "http://[::1]:3000/", "http://[0:0:0:0:0:0:0:1]/", "http://0.0.0.0:8000/",
+    ])
+    func aLinkToTheMachinesOwnServerIsLoopback(_ link: String) throws {
+        #expect(LoopbackLink.isLoopback(try #require(URL(string: link))))
+    }
+
+    @Test(arguments: [
+        "https://example.com/", "http://localhost.example.com/", "http://notlocalhost:3000/", "http://128.0.0.1/",
+        "http://127.0.0.256/", "http://127.0.0/", "http://10.0.0.1:3000/", "http://[::2]/", "http://192.168.1.127/",
+        "ftp://localhost/", "file:///Users/a/localhost", "localhost:3000", "agents://agent/localhost", "mailto:a@localhost",
+    ])
+    func everyOtherLinkIsNot(_ link: String) throws {
+        #expect(!LoopbackLink.isLoopback(try #require(URL(string: link))))
+    }
+
     private struct DisconnectedLink: DaemonLink {
         func transport() async throws -> any LineTransport { throw DaemonClient.ConnectError.couldNotConnect }
     }

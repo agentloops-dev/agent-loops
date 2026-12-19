@@ -139,3 +139,31 @@ private struct BrowserOwnWindow: View {
         return "Use the page in \(named). It goes back when you close this window."
     }
 }
+
+extension View {
+    /// A link in `agentID`'s chat or panes to a server on its machine (#8881,
+    /// `LoopbackLink`): when the session runs on another machine, the link opens in that
+    /// machine's browser, in the session's take-over window, where `localhost` is that
+    /// machine. A session on this Mac opens it as every other link.
+    func sessionMachineLinks(_ agentID: UUID?) -> some View {
+        modifier(SessionMachineLinks(agentID: agentID))
+    }
+}
+
+private struct SessionMachineLinks: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    let agentID: UUID?
+
+    func body(content: Content) -> some View {
+        content.machineLinks(open: open)
+    }
+
+    private var open: ((URL) -> Void)? {
+        guard let agentID, model.work.agent(agentID) != nil, model.host(ofAgent: agentID) != .mac else { return nil }
+        return { [model, openWindow] url in
+            model.machineBrowser(for: agentID).open(url.absoluteString, for: agentID)
+            openWindow(id: TakeOverKey.sceneID, value: TakeOverKey(agentID: agentID, source: .browser))
+        }
+    }
+}

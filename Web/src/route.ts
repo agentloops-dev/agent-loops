@@ -51,6 +51,8 @@ export interface Route {
   alone?: boolean | undefined;
   /** This tab takes over the session's agent browser or a simulator (#4141): Open on a live tile. */
   takeOver?: TakeOver | undefined;
+  /** The address a take-over tab's browser goes to once (#8881): a link to a server on the session's machine. */
+  address?: string | undefined;
 }
 
 /** What a take-over tab shows (#4141). */
@@ -134,6 +136,7 @@ export function parseRoute(hash: string): Route {
       case "o": route.alone = value === "1"; break;
       case "af": route.artifactFile = value; break;
       case "t": if (value === "browser" || value === "simulator") route.takeOver = value; break;
+      case "u": route.address = value; break;
     }
   }
   return route;
@@ -155,6 +158,7 @@ export function routeHash(route: Route, aloneIn: AloneFolder | undefined = alone
   if (route.review) return "#/" + parts.map(encodeURIComponent).join("/");
   if (route.host && route.folder && route.session && route.takeOver) {
     parts.push("t", route.takeOver);
+    if (route.takeOver === "browser" && route.address) parts.push("u", route.address);
     return "#/" + parts.map(encodeURIComponent).join("/");
   }
   if (route.session && route.files) parts.push("f", "1");
@@ -225,16 +229,17 @@ export function aloneURL(host: string, folder: string): string {
 }
 
 /** The address of a tab that takes over the session's agent browser or a simulator (#4141). */
-export function takeOverURL(host: string, folder: string, session: string, source: TakeOver): string {
-  return location.pathname + location.search + routeHash({ host, folder, session, takeOver: source }, undefined);
+export function takeOverURL(host: string, folder: string, session: string, source: TakeOver, address?: string): string {
+  return location.pathname + location.search + routeHash({ host, folder, session, takeOver: source, address }, undefined);
 }
 
 /**
  * Opens the take-over tab, or goes to it when it is open: one tab per session and source, by its
- * window name, as the window keeps one window per session and source.
+ * window name, as the window keeps one window per session and source. With `address` (#8881), the
+ * session's browser goes there.
  */
-export function openTakeOver(host: string, folder: string, session: string, source: TakeOver): void {
-  globalThis.open?.(takeOverURL(host, folder, session, source), `take-over-${session}-${source}`);
+export function openTakeOver(host: string, folder: string, session: string, source: TakeOver, address?: string): void {
+  globalThis.open?.(takeOverURL(host, folder, session, source, address), `take-over-${session}-${source}`);
 }
 
 /** ‹ All: the tab shows every folder again, at the folder it held. */
