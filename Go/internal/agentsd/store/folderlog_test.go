@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -36,7 +37,7 @@ func readIDs(t *testing.T, l *FolderLog, cursor string, limit int) (string, stri
 	t.Helper()
 	records, next, err := l.Read(context.Background(), cursor, limit)
 	must(t, err)
-	var ids []string
+	ids := make([]string, 0, len(records))
 	for _, r := range records {
 		ids = append(ids, r.ID)
 	}
@@ -57,7 +58,7 @@ func TestAFolderLogKeepsItsBounds(t *testing.T) {
 		t.Fatalf("over the record limit: %v", err)
 	}
 	for i := range 50 {
-		id, at := fmt.Sprint(i), logDay.Add(time.Duration(i)*time.Hour)
+		id, at := strconv.Itoa(i), logDay.Add(time.Duration(i)*time.Hour)
 		must(t, l.Append(ctx, id, at, line(id, at)))
 		must(t, l.Append(ctx, id, at, line(id, at))) // a retry is one record
 	}
@@ -95,7 +96,7 @@ func TestAFolderLogsCursorHoldsAcrossATrim(t *testing.T) {
 	l, line := logAt(t, smallBounds())
 	for i := range 6 {
 		at := logDay.Add(time.Duration(i) * time.Hour)
-		must(t, l.Append(ctx, fmt.Sprint(i), at, line(fmt.Sprint(i), at)))
+		must(t, l.Append(ctx, strconv.Itoa(i), at, line(strconv.Itoa(i), at)))
 	}
 	early := ""
 	if ids, next := readIDs(t, l, "", 1); ids != "0" {
@@ -132,7 +133,7 @@ func TestAppendsDuringTrimsAreKept(t *testing.T) {
 	go func() {
 		for i := range 300 {
 			at := logDay.Add(time.Duration(i) * time.Second)
-			if err := l.Append(ctx, fmt.Sprint(i), at, line(fmt.Sprint(i), at)); err != nil {
+			if err := l.Append(ctx, strconv.Itoa(i), at, line(strconv.Itoa(i), at)); err != nil {
 				done <- err
 				return
 			}
@@ -163,7 +164,7 @@ func TestATranscriptsIndexesHoldAcrossATrim(t *testing.T) {
 	now := logDay.Add(ConversationAge)
 	for i := range 6 {
 		must(t, errOnly(s.Append(id, wire.TranscriptEntry{ID: NewUUID(), At: wire.DateOf(logDay.Add(time.Duration(i-3) * time.Hour)),
-			Kind: wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{Text: fmt.Sprint(i)}}})))
+			Kind: wire.TranscriptEntryKind{AgentMessage: &wire.TranscriptEntryKindAgentMessage{Text: strconv.Itoa(i)}}})))
 	}
 	was, err := s.LineEnds(id)
 	must(t, err)
