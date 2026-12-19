@@ -137,7 +137,7 @@ func (j *joins) read(ctx context.Context, id string) (*joinRecord, string, error
 }
 
 // open says a request still waits.
-func (j *joins) open(r joinRecord) bool { return r.Result == "" && j.now().Before(r.Expires.Time) }
+func (j *joins) open(r *joinRecord) bool { return r.Result == "" && j.now().Before(r.Expires.Time) }
 
 // person is whom a machine names: a person's id, or the one name of a person.
 func (j *joins) person(named string) string {
@@ -146,11 +146,13 @@ func (j *joins) person(named string) string {
 		return ""
 	}
 	found := ""
-	for _, p := range j.s.records.People() {
+	people := j.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.Kind == records.KindBot {
 			continue
 		}
-		if p.ID == strings.ToLower(named) {
+		if p.ID == strings.ToLower(named) { //nolint:gocritic // equalFold: an id is lower case; a name in another case is not its id
 			return p.ID
 		}
 		if strings.EqualFold(p.Name, named) {
@@ -164,7 +166,7 @@ func (j *joins) person(named string) string {
 }
 
 // ask is POST /v1/join.
-func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*wire.MachineJoinTicket, error) {
+func (j *joins) ask(ctx context.Context, a *wire.MachineJoinAsk, from string) (*wire.MachineJoinTicket, error) {
 	name := strings.TrimSpace(a.Name)
 	if name == "" || len([]rune(name)) > 80 || len(a.Platform) > 80 || len(deref(a.Version)) > 80 {
 		return nil, fail(invalidParams, "Say the machine's name and platform.")
@@ -182,12 +184,13 @@ func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*w
 	// one name holds every place (#2150).
 	person := j.person(deref(a.Person))
 	waiting, forThem, counts, oldest := 0, 0, map[string]int{}, map[string]joinRecord{}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if j.open(r) {
 			waiting++
 			key := keyOf(r.From)
 			if counts[key] == 0 {
-				oldest[key] = r
+				oldest[key] = *r
 			}
 			counts[key]++
 			if person != "" && r.Person == person {
@@ -211,7 +214,7 @@ func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*w
 		if err := j.end(ctx, old.ID, "expired"); err != nil {
 			return nil, busy
 		}
-		j.tell(old, "control/joinDecided", wire.JoinDecided{Request: old.ID, Result: "expired"})
+		j.tell(&old, "control/joinDecided", wire.JoinDecided{Request: old.ID, Result: "expired"})
 		j.s.refusals.note("join-dropped", "", "ended the oldest request to join from "+heavy+": every place was taken")
 	}
 	now := records.At(j.now())
@@ -229,7 +232,7 @@ func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*w
 	// The oldest ended ones go to keep the count. No more than joinsOpen wait, so there is
 	// always one.
 	for over := len(all) + 1 - joinsMost; over > 0 && len(all) > 0; all = all[1:] {
-		if j.open(all[0]) {
+		if j.open(&all[0]) {
 			continue
 		}
 		if err := j.s.cfg.Store.Delete(ctx, joinKey(all[0].ID)); err != nil {
@@ -240,7 +243,7 @@ func (j *joins) ask(ctx context.Context, a wire.MachineJoinAsk, from string) (*w
 	if _, err := j.s.cfg.Store.Put(ctx, joinKey(r.ID), data, store.Absent); err != nil {
 		return nil, err
 	}
-	j.tell(r, "control/joinRequested", j.row(r))
+	j.tell(&r, "control/joinRequested", j.row(&r))
 	j.s.log("machine " + name + " asks to join (request " + r.ID[:8] + ")")
 	return &wire.MachineJoinTicket{Request: r.ID, Code: r.Code, Expires: dateOf(r.Expires.Time)}, nil
 }
@@ -265,14 +268,14 @@ func (j *joins) decision(ctx context.Context, id string) (*wire.MachineJoinDecis
 		return d, nil
 	case r.Result != "":
 		return &wire.MachineJoinDecision{Result: r.Result}, nil
-	case !j.open(*r):
+	case !j.open(r):
 		return &wire.MachineJoinDecision{Result: "expired"}, nil
 	}
 	return &wire.MachineJoinDecision{Result: "waiting"}, nil
 }
 
 // row is a request as a client's card shows it.
-func (j *joins) row(r joinRecord) wire.JoinRequest {
+func (j *joins) row(r *joinRecord) wire.JoinRequest {
 	row := wire.JoinRequest{Request: r.ID, Name: r.Name, Platform: r.Platform, Code: r.Code,
 		Expires: dateOf(r.Expires.Time), For: r.Person}
 	if name := j.s.personName(r.Person); name != "" {
@@ -283,7 +286,7 @@ func (j *joins) row(r joinRecord) wire.JoinRequest {
 
 // mayDecide says a person may approve or deny: the person named, or an admin when it
 // names nobody.
-func (j *joins) mayDecide(r joinRecord, user string) bool {
+func (j *joins) mayDecide(r *joinRecord, user string) bool {
 	if r.Person != "" {
 		return r.Person == user
 	}
@@ -291,12 +294,14 @@ func (j *joins) mayDecide(r joinRecord, user string) bool {
 }
 
 // tell tells the person named, or every admin, a request's change.
-func (j *joins) tell(r joinRecord, method string, params any) {
+func (j *joins) tell(r *joinRecord, method string, params any) {
 	if r.Person != "" {
 		j.s.router.TellPerson(r.Person, method, params)
 		return
 	}
-	for _, p := range j.s.records.People() {
+	people := j.s.records.People()
+	for i := range people {
+		p := &people[i]
 		if p.IsAdmin() {
 			j.s.router.TellPerson(p.ID, method, params)
 		}
@@ -313,7 +318,8 @@ func (j *joins) list(ctx context.Context, user string) ([]wire.JoinRequest, erro
 		return nil, fail(storeUnavailable, "The requests to join could not be read: %v", err)
 	}
 	out := []wire.JoinRequest{}
-	for _, r := range all {
+	for i := range all {
+		r := &all[i]
 		if j.open(r) && j.mayDecide(r, user) {
 			out = append(out, j.row(r))
 		}
@@ -330,19 +336,19 @@ func (j *joins) decide(ctx context.Context, id, user string, approve bool) (*wir
 	if err != nil {
 		return nil, err
 	}
-	if r == nil || !j.mayDecide(*r, user) {
+	if r == nil || !j.mayDecide(r, user) {
 		return nil, fail(invalidParams, "There is no such request to join.")
 	}
-	if !j.open(*r) {
+	if !j.open(r) {
 		return nil, fail(notPermitted, "That request has ended. The machine can ask again.")
 	}
 	r.By = user
 	if !approve {
 		r.Result = "denied"
-		if err := j.write(ctx, *r, etag); err != nil {
+		if err := j.write(ctx, r, etag); err != nil {
 			return nil, err
 		}
-		j.tell(*r, "control/joinDecided", wire.JoinDecided{Request: r.ID, Result: r.Result})
+		j.tell(r, "control/joinDecided", wire.JoinDecided{Request: r.ID, Result: r.Result})
 		j.s.log("machine " + r.Name + " was not let join")
 		return nil, nil
 	}
@@ -360,7 +366,7 @@ func (j *joins) decide(ctx context.Context, id, user string, approve bool) (*wir
 	host := records.NewHostID()
 	r.Result, r.Host = "approved", host
 	// The request first: a second approval at another copy loses here, and makes no host.
-	if err := j.write(ctx, *r, etag); err != nil {
+	if err := j.write(ctx, r, etag); err != nil {
 		return nil, err
 	}
 	record := records.MachineRecord{ID: host, Name: r.Name, PublicKey: r.PublicKey, Platform: r.Platform, Version: r.Version,
@@ -377,7 +383,7 @@ func (j *joins) decide(ctx context.Context, id, user string, approve bool) (*wir
 	j.s.announce("hostEnrolled", host, "join")
 	j.s.router.Know(host)
 	j.s.router.HoldToOwners()
-	j.tell(*r, "control/joinDecided", wire.JoinDecided{Request: r.ID, Result: r.Result})
+	j.tell(r, "control/joinDecided", wire.JoinDecided{Request: r.ID, Result: r.Result})
 	j.s.log("machine " + r.Name + " joined as " + host + " by approval")
 	return &wire.JoinApproved{Host: wire.MachineRef(host)}, nil
 }
@@ -389,11 +395,11 @@ func (j *joins) end(ctx context.Context, id, result string) error {
 		return fail(storeUnavailable, "The request could not be read.")
 	}
 	r.Result = result
-	return j.write(ctx, *r, etag)
+	return j.write(ctx, r, etag)
 }
 
-func (j *joins) write(ctx context.Context, r joinRecord, etag string) error {
-	data, err := records.Encode(r)
+func (j *joins) write(ctx context.Context, r *joinRecord, etag string) error {
+	data, err := records.Encode(*r)
 	if err != nil {
 		return err
 	}
@@ -412,11 +418,11 @@ func (j *joins) dropFor(ctx context.Context, user string) {
 	if err != nil {
 		return
 	}
-	for _, r := range all {
-		if r.Person == user && j.open(r) {
+	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
+		if r.Person == user && j.open(&r) {
 			if _, etag, err := j.read(ctx, r.ID); err == nil {
 				r.Result, r.By = "denied", ""
-				if err := j.write(ctx, r, etag); err != nil {
+				if err := j.write(ctx, &r, etag); err != nil {
 					j.s.log("join " + r.ID + ": could not be denied for a removed person: " + err.Error())
 				}
 			}
@@ -456,7 +462,7 @@ func (j *joins) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(err)
 			return
 		}
-		ticket, err := j.ask(ctx, a, j.s.sources.of(r))
+		ticket, err := j.ask(ctx, &a, j.s.sources.of(r))
 		if err != nil {
 			refuse(err)
 			return

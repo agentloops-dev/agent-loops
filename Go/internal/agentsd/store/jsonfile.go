@@ -48,7 +48,7 @@ type Spec struct {
 	Bounds            Bounds
 }
 
-func (s Spec) check() error {
+func (s *Spec) check() error {
 	b := s.Bounds
 	switch {
 	case s.Name == "" || s.Kind == "" || s.Scope == "":
@@ -78,7 +78,7 @@ type JSONFile[T any] struct {
 // OpenJSONFile is the store that spec declares. path is asked at each use. at is an entry's time
 // of creation: the store sets it on an entry that has none (a new one, or one from before the
 // store had limits) or a time still to come. A spec with no limits is a bug, so it panics.
-func OpenJSONFile[T any](spec Spec, path func() string, at func(*T) *wire.Date, now func() time.Time) *JSONFile[T] {
+func OpenJSONFile[T any](spec Spec, path func() string, at func(*T) *wire.Date, now func() time.Time) *JSONFile[T] { //nolint:gocritic // hugeParam: internal/agentsd (#9334's lane) calls it with values
 	if err := spec.check(); err != nil {
 		panic(fmt.Sprintf("store %q: %v", spec.Name, err))
 	}
@@ -113,10 +113,10 @@ func (f *JSONFile[T]) update(change func(map[string]T) error, limited bool) erro
 	defer f.mu.Unlock()
 	entries, old, err := f.read()
 	if errors.Is(err, errUndecodable) {
-		if err = f.setAside(); err != nil {
+		if err := f.setAside(); err != nil {
 			return err
 		}
-		entries, old = map[string]T{}, nil
+		entries, old, err = map[string]T{}, nil, nil
 	}
 	if err != nil {
 		return err

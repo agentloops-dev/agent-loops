@@ -55,7 +55,7 @@ func (d *Daemon) branchToSend(me *wire.Agent) (sendingBranch, error) {
 // person is, so they are never asked about what can't be done (#855).
 func (d *Daemon) readyThere(me *wire.Agent, machine, folder string) ([]string, error) {
 	var state wire.MachineFolderSent
-	if err := d.askSend(me, wire.MachineFolderSend{Host: machine, State: &wire.ReceiveStateRequest{Folder: folder}}, &state); err != nil {
+	if err := d.askSend(me, &wire.MachineFolderSend{Host: machine, State: &wire.ReceiveStateRequest{Folder: folder}}, &state); err != nil {
 		return nil, err
 	}
 	if state.State == nil {
@@ -82,23 +82,23 @@ func (d *Daemon) sendThere(me *wire.Agent, machine, folder string, b sendingBran
 // to date the folder there with it, which it answers with; me asks. sent, when not nil,
 // hears the bytes sent and the total after each part (#4613), and before that the bytes the
 // machine got from the folder's origin (#7119).
-func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest,
+func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest, //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	sent func(done, total int64)) (wire.FolderSummary, error) {
 	if receive.Origin != nil {
 		origin := withoutCredential(*receive.Origin)
 		receive.Origin = &origin
 	}
 	// The folder there gets what its origin has from there (#7119), and the bundle the rest.
-	heads, seed := d.seedThere(me, machine, pack, receive, sent)
+	heads, seed := d.seedThere(me, machine, &pack, &receive, sent)
 	if seed == nil {
-		return d.packRest(me, machine, pack, receive, sent)
+		return d.packRest(me, machine, &pack, receive, sent)
 	}
 	pack.LeavingOut = append(slices.Clone(pack.LeavingOut), heads...)
 	receive.Seed = seed
-	made, err := d.packRest(me, machine, pack, receive, sent)
+	made, err := d.packRest(me, machine, &pack, receive, sent)
 	if err != nil {
 		stop := wire.ReceiveSeedRequest{Seed: *seed, Folder: receive.Folder, Origin: *receive.Origin, Stop: new(true)}
-		if err := d.askSend(me, wire.MachineFolderSend{Host: machine, Seed: &stop}, nil); err != nil {
+		if err := d.askSend(me, &wire.MachineFolderSend{Host: machine, Seed: &stop}, nil); err != nil {
 			log.Printf("send: could not stop a seed: %v", err)
 		}
 	}
@@ -106,18 +106,19 @@ func (d *Daemon) packThere(me *wire.Agent, machine string, pack wire.SendPackReq
 }
 
 // packRest is packThere once the machine has what the folder's origin gave it.
-func (d *Daemon) packRest(me *wire.Agent, machine string, pack wire.SendPackRequest, receive wire.ReceiveRequest,
+func (d *Daemon) packRest(me *wire.Agent, machine string, pack *wire.SendPackRequest, receive wire.ReceiveRequest, //nolint:gocritic // hugeParam: the body changes its own copy
 	sent func(done, total int64)) (wire.FolderSummary, error) {
 	packed, err := d.sendPack(pack)
-	for _, f := range []*wire.SendFile{packed.Bundle, packed.Patch} {
-		if f != nil {
-			defer func(id wire.UUID) {
-				if file, err := d.outgoingFile(id); err == nil {
-					os.Remove(file)
-				}
-			}(f.ID)
+	defer func() {
+		for _, f := range []*wire.SendFile{packed.Patch, packed.Bundle} {
+			if f == nil {
+				continue
+			}
+			if file, err := d.outgoingFile(f.ID); err == nil {
+				os.Remove(file)
+			}
 		}
-	}
+	}()
 	if err != nil {
 		return wire.FolderSummary{}, err
 	}
@@ -153,7 +154,7 @@ func (d *Daemon) packRest(me *wire.Agent, machine string, pack wire.SendPackRequ
 	if err := d.hostCtx().Err(); err != nil {
 		return wire.FolderSummary{}, &Error{Code: wire.FailureNotSupported, Message: "this machine stopped before the send was done."}
 	}
-	if err := d.askSend(me, wire.MachineFolderSend{Host: machine, Receive: &receive}, &made); err != nil {
+	if err := d.askSend(me, &wire.MachineFolderSend{Host: machine, Receive: &receive}, &made); err != nil {
 		return wire.FolderSummary{}, err
 	}
 	if made.Folder == nil {
@@ -186,7 +187,7 @@ func (d *Daemon) uploadThere(me *wire.Agent, machine string, id wire.UUID, sent 
 		if _, err := f.ReadAt(buf, offset); err != nil && err != io.EOF {
 			return fileError(CodeFileNotReadable, err.Error())
 		}
-		answer, err := d.sendPartStep(ctx, me, wire.MachineFolderSend{Host: machine,
+		answer, err := d.sendPartStep(ctx, me, &wire.MachineFolderSend{Host: machine,
 			Upload: &wire.ReceiveUploadRequest{Upload: upload, Offset: offset, Data: buf}})
 		if err == nil && n == 0 {
 			atOnce = partsAtOnce(answer)
@@ -210,12 +211,12 @@ func (d *Daemon) uploadThere(me *wire.Agent, machine string, id wire.UUID, sent 
 }
 
 // askSend is one machines/sendFolder; out, when not nil, takes its answer.
-func (d *Daemon) askSend(me *wire.Agent, step wire.MachineFolderSend, out *wire.MachineFolderSent) error {
+func (d *Daemon) askSend(me *wire.Agent, step *wire.MachineFolderSend, out *wire.MachineFolderSent) error {
 	return d.askSendCtx(d.ctx, me, step, out)
 }
 
-func (d *Daemon) askSendCtx(ctx context.Context, me *wire.Agent, step wire.MachineFolderSend, out *wire.MachineFolderSent) error {
-	raw, err := d.askWorkspacesCtx(ctx, me.ID, sendFolderMethod, step)
+func (d *Daemon) askSendCtx(ctx context.Context, me *wire.Agent, step *wire.MachineFolderSend, out *wire.MachineFolderSent) error {
+	raw, err := d.askWorkspacesCtx(ctx, me.ID, sendFolderMethod, *step)
 	if err != nil || out == nil {
 		return err
 	}

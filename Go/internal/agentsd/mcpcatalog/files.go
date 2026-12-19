@@ -63,7 +63,7 @@ func Entry(path, name string) (skillcatalog.Value, bool, error) {
 }
 
 // Upsert puts name under mcpServers, in its place or at the end.
-func Upsert(path, name string, entry skillcatalog.Value) error {
+func Upsert(path, name string, entry skillcatalog.Value) error { //nolint:gocritic // hugeParam: exported, and internal/agentsd (#9334's lane) calls it with values
 	root, err := LoadFile(path)
 	if err != nil {
 		return err
@@ -74,7 +74,7 @@ func Upsert(path, name string, entry skillcatalog.Value) error {
 	}
 	servers.Set(name, entry)
 	root.Set("mcpServers", servers)
-	return write(root, path)
+	return write(&root, path)
 }
 
 // Remove takes name out.
@@ -89,7 +89,7 @@ func Remove(path, name string) error {
 	}
 	servers.Remove(name)
 	root.Set("mcpServers", servers)
-	return write(root, path)
+	return write(&root, path)
 }
 
 // MostBytes is the largest mcp.json the app writes. A file that is larger already can shrink.
@@ -104,7 +104,7 @@ func WriteError(path string, err error) *Error {
 }
 
 // write is whole and renamed over the old one, keeping the file's own permissions.
-func write(root skillcatalog.Value, path string) error {
+func write(root *skillcatalog.Value, path string) error {
 	mode := os.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
 		mode = info.Mode().Perm()

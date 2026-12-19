@@ -3,6 +3,7 @@ package bitbucketmcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -152,7 +153,7 @@ func prStates(state string) (string, error) {
 	case "all":
 		return "state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED", nil
 	}
-	return "", fmt.Errorf("state is open, merged, declined, closed or all")
+	return "", errors.New("state is open, merged, declined, closed or all")
 }
 
 // AddTools puts the tools and the views (views.go) on server; with person, also the tools only
@@ -283,7 +284,8 @@ func (t bbTools) listPullRequests(ctx context.Context, in listPRArgs) (map[strin
 		return nil, err
 	}
 	out := []any{}
-	for _, p := range list.Values {
+	for ix := range list.Values {
+		p := &list.Values[ix]
 		if in.Branch == "" || p.Source.Branch.Name == in.Branch {
 			out = append(out, prSummary(p))
 		}
@@ -300,7 +302,7 @@ func (t bbTools) getPullRequest(ctx context.Context, in numberArgs) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	out := prSummary(p)
+	out := prSummary(&p)
 	out["description"] = clipDescription(p.Description)
 	reviewers := []string{}
 	for _, r := range p.Reviewers {
@@ -325,7 +327,7 @@ func (t bbTools) getChecks(ctx context.Context, in checksArgs) (map[string]any, 
 	ref := in.Ref
 	if ref == "" {
 		if in.PR == 0 {
-			return nil, fmt.Errorf("ref or number is needed")
+			return nil, errors.New("ref or number is needed")
 		}
 		p, err := t.pull(ctx, repo, in.PR)
 		if err != nil {
@@ -345,13 +347,13 @@ func (t bbTools) getChecks(ctx context.Context, in checksArgs) (map[string]any, 
 	return map[string]any{"repo": repo, "sha": ref, "state": combined(statuses), "checks": checks}, nil
 }
 
-func (t bbTools) createPullRequest(ctx context.Context, in createPRArgs) (map[string]any, error) {
+func (t bbTools) createPullRequest(ctx context.Context, in *createPRArgs) (map[string]any, error) {
 	repo, err := t.repoOf(ctx, in.Repo)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(in.Branch) == "" || strings.TrimSpace(in.Title) == "" {
-		return nil, fmt.Errorf("branch and title are needed")
+		return nil, errors.New("branch and title are needed")
 	}
 	body := map[string]any{"title": in.Title, "description": in.Description, "draft": in.Draft,
 		"source": map[string]any{"branch": map[string]any{"name": in.Branch}}}
@@ -363,7 +365,7 @@ func (t bbTools) createPullRequest(ctx context.Context, in createPRArgs) (map[st
 	if err := t.b.send(ctx, http.MethodPost, repoPath(repo)+"/pullrequests", body, &p); err != nil {
 		return nil, err
 	}
-	return prSummary(p), nil
+	return prSummary(&p), nil
 }
 
 func (t bbTools) failedLog(ctx context.Context, _ *mcp.CallToolRequest, in logArgs) (*mcp.CallToolResult, any, error) {
@@ -372,7 +374,7 @@ func (t bbTools) failedLog(ctx context.Context, _ *mcp.CallToolRequest, in logAr
 		return failed(err), nil, nil
 	}
 	if in.PipelineID <= 0 {
-		return failed(fmt.Errorf("pipelineId is a Pipelines run's build number")), nil, nil
+		return failed(errors.New("pipelineId is a Pipelines run's build number")), nil, nil
 	}
 	text, err := t.b.FailedLog(ctx, repo, in.PipelineID, in.Step)
 	if err != nil {
@@ -387,7 +389,7 @@ func (t bbTools) retryPipeline(ctx context.Context, in retryArgs) (map[string]an
 		return nil, err
 	}
 	if in.PipelineID <= 0 {
-		return nil, fmt.Errorf("pipelineId is a Pipelines run's build number")
+		return nil, errors.New("pipelineId is a Pipelines run's build number")
 	}
 	return t.b.RetryPipeline(ctx, repo, in.PipelineID)
 }
@@ -402,7 +404,7 @@ func issueQuery(state, label string) ([]string, error) {
 		q = append(q, closedIssues)
 	case "all":
 	default:
-		return nil, fmt.Errorf("state is open, closed or all")
+		return nil, errors.New("state is open, closed or all")
 	}
 	if label != "" {
 		q = append(q, fmt.Sprintf("(kind=%q OR component.name=%q)", label, label))
@@ -431,7 +433,8 @@ func (t bbTools) listIssues(ctx context.Context, in listIssuesArgs) (map[string]
 		return nil, err
 	}
 	out := []any{}
-	for _, i := range list.Values {
+	for ix := range list.Values {
+		i := &list.Values[ix]
 		out = append(out, issueSummary(i))
 	}
 	return map[string]any{"repo": repo, "issues": out}, nil
@@ -450,7 +453,7 @@ func (t bbTools) getIssue(ctx context.Context, in numberArgs) (map[string]any, e
 	if err := t.b.get(ctx, fmt.Sprintf("%s/issues/%d/comments?sort=created_on&pagelen=%d", repoPath(repo), in.Number, perPage), false, &comments); err != nil {
 		return nil, err
 	}
-	out := issueSummary(i)
+	out := issueSummary(&i)
 	out["description"] = clipDescription(i.Content.Raw)
 	list := []any{}
 	for _, c := range comments.Values {
@@ -472,7 +475,7 @@ func (t bbTools) comment(kind string) func(ctx context.Context, in commentArgs) 
 			return nil, err
 		}
 		if strings.TrimSpace(in.Body) == "" {
-			return nil, fmt.Errorf("body is empty")
+			return nil, errors.New("body is empty")
 		}
 		var c commentJSON
 		if err := t.b.send(ctx, http.MethodPost, fmt.Sprintf("%s/%s/%d/comments", repoPath(repo), kind, in.Number),
@@ -492,7 +495,7 @@ func (t bbTools) listPullRequestComments(ctx context.Context, in numberArgs) (ma
 	if err != nil {
 		return nil, err
 	}
-	comments, err := t.b.inlineComments(ctx, repo, p, "")
+	comments, err := t.b.inlineComments(ctx, repo, &p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -511,7 +514,7 @@ func (t bbTools) replyToPullRequestComment(ctx context.Context, in replyArgs) (m
 		return nil, err
 	}
 	if strings.TrimSpace(in.Body) == "" {
-		return nil, fmt.Errorf("body is empty")
+		return nil, errors.New("body is empty")
 	}
 	var to commentJSON
 	if err := t.b.get(ctx, fmt.Sprintf("%s/pullrequests/%d/comments/%d", repoPath(repo), in.Number, in.CommentID), false, &to); err != nil {
@@ -534,7 +537,7 @@ func (t bbTools) replyToPullRequestComment(ctx context.Context, in replyArgs) (m
 // atHead is nil when the pull request's head is still the commit the person saw.
 func (t bbTools) atHead(ctx context.Context, repo string, number int, sha string) error {
 	if strings.TrimSpace(sha) == "" {
-		return fmt.Errorf("sha is the head commit the person saw: read the pull request again")
+		return errors.New("sha is the head commit the person saw: read the pull request again")
 	}
 	p, err := t.pull(ctx, repo, number)
 	if err != nil {
@@ -579,13 +582,13 @@ func (t bbTools) approvePullRequest(ctx context.Context, in approveArgs) (map[st
 	return map[string]any{"approved": true, "number": in.Number}, nil
 }
 
-func prSummary(p pullJSON) map[string]any {
+func prSummary(p *pullJSON) map[string]any {
 	return map[string]any{"number": p.ID, "title": p.Title, "branch": p.Source.Branch.Name, "target": p.Destination.Branch.Name,
 		"author": p.Author.name(), "draft": p.Draft, "state": strings.ToLower(p.State), "fork": p.fork(), "url": p.Links.HTML.Href,
 		"updatedAt": p.UpdatedOn}
 }
 
-func issueSummary(i issueJSON) map[string]any {
+func issueSummary(i *issueJSON) map[string]any {
 	component := ""
 	if i.Component != nil {
 		component = i.Component.Name

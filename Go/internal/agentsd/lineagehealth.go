@@ -82,7 +82,7 @@ type incidentPayload struct {
 }
 
 // incidentOf is a Better Stack event's payload and its health node.
-func incidentOf(e wire.Event) (incidentPayload, wire.LineageNode, bool) {
+func incidentOf(e *wire.Event) (incidentPayload, wire.LineageNode, bool) {
 	var p incidentPayload
 	if e.Name != "health.incident_started" && e.Name != "health.incident_resolved" ||
 		json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.Incident.ID == "" {
@@ -92,7 +92,7 @@ func incidentOf(e wire.Event) (incidentPayload, wire.LineageNode, bool) {
 }
 
 // healthNode is the health node a health.* event names, from any health source.
-func healthNode(e wire.Event) (wire.LineageNode, bool) {
+func healthNode(e *wire.Event) (wire.LineageNode, bool) {
 	if _, n, ok := healthOf(e); ok {
 		return n, true
 	}
@@ -101,7 +101,7 @@ func healthNode(e wire.Event) (wire.LineageNode, bool) {
 }
 
 // healthOf is a Sentry health.* event's payload and its health node.
-func healthOf(e wire.Event) (healthPayload, wire.LineageNode, bool) {
+func healthOf(e *wire.Event) (healthPayload, wire.LineageNode, bool) {
 	var p healthPayload
 	if e.Name != "health.issue_new" && e.Name != "health.issue_regressed" ||
 		json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.Org == "" || p.Issue.ID == "" {
@@ -112,8 +112,8 @@ func healthOf(e wire.Event) (healthPayload, wire.LineageNode, bool) {
 
 // lineageHealthStarted links health started session, for the session a health.* event's
 // workflow run started.
-func (d *Daemon) lineageHealthStarted(e wire.Event, session wire.UUID) {
-	if health, ok := healthNode(e); ok {
+func (d *Daemon) lineageHealthStarted(e wire.Event, session wire.UUID) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if health, ok := healthNode(&e); ok {
 		d.lineageDo(func() { d.link(health, d.sessionNode(session), lineage.RelStarted, lineage.SourceHelper) })
 	}
 }
@@ -132,8 +132,8 @@ func (d *Daemon) lineageReportsHealth(s, issue wire.LineageNode) {
 }
 
 // lineageHealthEvent links the health node a health.* event names.
-func (d *Daemon) lineageHealthEvent(e wire.Event) {
-	p, health, ok := healthOf(e)
+func (d *Daemon) lineageHealthEvent(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	p, health, ok := healthOf(&e)
 	if !ok {
 		return
 	}
@@ -203,8 +203,8 @@ func (d *Daemon) healthRelease(scoped, tag, project string) (wire.LineageNode, b
 
 // lineageIncidentEvent links the health node health.incident_started names seen-in the
 // release that was out when the incident started.
-func (d *Daemon) lineageIncidentEvent(e wire.Event) {
-	p, health, ok := incidentOf(e)
+func (d *Daemon) lineageIncidentEvent(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	p, health, ok := incidentOf(&e)
 	if !ok || e.Name != "health.incident_started" || e.Scope.Folder == nil {
 		return
 	}

@@ -70,10 +70,10 @@ func policyHello(name string) controllink.MachineHello {
 	return hello
 }
 
-func setPolicy(t *testing.T, s *controllink.Session, policy wire.OrgPolicy, rev *string) wire.PolicyKept {
+func setPolicy(t *testing.T, s *controllink.Session, policy *wire.OrgPolicy, rev *string) wire.PolicyKept {
 	t.Helper()
 	var kept wire.PolicyKept
-	must(t, json.Unmarshal(call(t, s, "", "policy/set", wire.PolicySet{Policy: policy, Rev: rev}), &kept))
+	must(t, json.Unmarshal(call(t, s, "", "policy/set", wire.PolicySet{Policy: *policy, Rev: rev}), &kept))
 	return kept
 }
 
@@ -162,7 +162,7 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 		// The kill switch and raises change only by their own methods; version is the plane's.
 		StopAll: &wire.PolicyStopAll{On: true}, Version: 41,
 	}
-	first := setPolicy(t, window, rules, nil)
+	first := setPolicy(t, window, &rules, nil)
 	if first.Policy == nil || first.Policy.Version != 1 || first.Rev == nil || first.Policy.StopAll != nil ||
 		!slices.Equal(first.Policy.Requires, []string{CapHostPolicy, wire.CapHostPolicyLayers1}) || first.Policy.ChangedBy.User != p.s.localOwner() {
 		t.Fatalf("%+v", first.Policy)
@@ -171,7 +171,7 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 	// Two admins read the same rev; the second to save is told to load it again.
 	var priyaRead wire.PolicyKept
 	must(t, json.Unmarshal(call(t, priya.window, "", "policy/get", nil), &priyaRead))
-	second := setPolicy(t, window, wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelAsk)}, first.Rev)
+	second := setPolicy(t, window, &wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelAsk)}, first.Rev)
 	if second.Policy.Version != 2 {
 		t.Fatalf("%+v", second.Policy)
 	}
@@ -182,7 +182,7 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 	if e := callError(t, priya.window, "", "policy/set", wire.PolicySet{Policy: rules}); !strings.Contains(e, "-32093") {
 		t.Fatal(e)
 	}
-	third := setPolicy(t, priya.window, rules, second.Rev)
+	third := setPolicy(t, priya.window, &rules, second.Rev)
 	if third.Policy.Version != 3 || third.Policy.ChangedBy.User != priya.id {
 		t.Fatalf("%+v", third.Policy)
 	}
@@ -252,7 +252,7 @@ func TestAPolicyReachesEveryMachineOnEveryCopy(t *testing.T) {
 		a.waitFor(func() bool { _, ok := told.last(m.member.Host); return ok }, "each machine told at its join")
 	}
 
-	kept := setPolicy(t, window, wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelApproveForMe)}, nil)
+	kept := setPolicy(t, window, &wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelApproveForMe)}, nil)
 	saved := time.Now()
 	for _, m := range machines {
 		a.waitFor(func() bool { return told.version(m.member.Host) == 1 }, "each machine told version 1")
@@ -264,7 +264,7 @@ func TestAPolicyReachesEveryMachineOnEveryCopy(t *testing.T) {
 		t.Fatal("an older machine was told the policy")
 	}
 
-	setPolicy(t, window, wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelAsk)}, kept.Rev)
+	setPolicy(t, window, &wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelAsk)}, kept.Rev)
 	later := b.hostSaying(policyHello("MACHINE-6"), nil)
 	a.waitFor(func() bool { return told.version(later.member.Host) == 2 }, "a later machine told the newest")
 	line, _ := told.last(later.member.Host)
@@ -306,7 +306,7 @@ func TestTheKillSwitchReachesEveryone(t *testing.T) {
 	}, "the machine told the switch is on")
 
 	// A save keeps the switch as it is.
-	kept = setPolicy(t, window, wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelApproveForMe)}, kept.Rev)
+	kept = setPolicy(t, window, &wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelApproveForMe)}, kept.Rev)
 	if kept.Policy.StopAll == nil || !kept.Policy.StopAll.On {
 		t.Fatalf("%+v", kept.Policy)
 	}
@@ -342,7 +342,7 @@ func TestARaiseIsForOnePersonAndToday(t *testing.T) {
 	if e := callError(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: sam.id, Daily: optional(80.0)}); !strings.Contains(e, "no budget") {
 		t.Fatal(e)
 	}
-	setPolicy(t, window, wire.OrgPolicy{Budgets: &wire.PolicyBudgets{Daily: optional(40.0)}}, nil)
+	setPolicy(t, window, &wire.OrgPolicy{Budgets: &wire.PolicyBudgets{Daily: optional(40.0)}}, nil)
 	if e := callError(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: "nobody", Daily: optional(80.0)}); !strings.Contains(e, "-32602") {
 		t.Fatal(e)
 	}
@@ -382,7 +382,7 @@ func TestAskForMoreIsAnsweredByARaiseOrARefusal(t *testing.T) {
 	if e := callError(t, sam.window, "", "policy/askForMore", wire.PolicyAskForMore{}); !strings.Contains(e, "no budget") {
 		t.Fatal(e)
 	}
-	setPolicy(t, window, wire.OrgPolicy{Budgets: &wire.PolicyBudgets{Daily: optional(40.0)}}, nil)
+	setPolicy(t, window, &wire.OrgPolicy{Budgets: &wire.PolicyBudgets{Daily: optional(40.0)}}, nil)
 	var asked, again wire.BudgetRequest
 	must(t, json.Unmarshal(call(t, sam.window, "", "policy/askForMore", wire.PolicyAskForMore{Why: optional("  the release  ")}), &asked))
 	if asked.State != wire.BudgetRequestStateWaiting || asked.User != sam.id || asked.UserName != "Sam" || deref(asked.Why) != "the release" {
@@ -444,7 +444,7 @@ func TestRequireFollowingRefusesAMachineBehind(t *testing.T) {
 	older := p.host("MACHINE-3")
 	host := box.member.Host
 
-	setPolicy(t, window, wire.OrgPolicy{RequireFollowing: optional(true)}, nil)
+	setPolicy(t, window, &wire.OrgPolicy{RequireFollowing: optional(true)}, nil)
 	for _, h := range []string{host, older.member.Host} {
 		e := callError(t, window, h, "agents/start", map[string]any{})
 		if !strings.Contains(e, "-32076") || !strings.Contains(e, "does not follow") {
@@ -480,7 +480,7 @@ func TestARotationSignsThePolicyAgain(t *testing.T) {
 	}
 	p := startPlaneWith(t, store.NewMemory(), key, func(c *Config) { c.KeyKeeper = keeper })
 	_, window := p.client("Window")
-	setPolicy(t, window, wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelApproveForMe)}, nil)
+	setPolicy(t, window, &wire.OrgPolicy{PermissionMode: optional(wire.PermissionLevelApproveForMe)}, nil)
 	call(t, window, "", "control/rotate", map[string]any{})
 	kept, err := p.s.readPolicy(t.Context())
 	if err != nil || kept.signature == nil {
@@ -559,7 +559,7 @@ func TestPolicySendsToOneMachineGoInOrder(t *testing.T) {
 func TestOrgHelperTotalRange(t *testing.T) {
 	t.Parallel()
 	for _, total := range []int64{0, 40, 1000} {
-		if err := checkPolicy(wire.OrgPolicy{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}); err != nil {
+		if err := checkPolicy(&wire.OrgPolicy{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}); err != nil {
 			t.Errorf("total %d: %v", total, err)
 		}
 	}

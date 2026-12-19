@@ -30,7 +30,7 @@ const (
 )
 
 // broadcastForOf is how long a broadcast of w lasts at most: for:, else 24 h.
-func broadcastForOf(w wire.Workflow) time.Duration {
+func broadcastForOf(w wire.Workflow) time.Duration { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if w.For == nil || *w.For <= 0 {
 		return broadcastFor
 	}
@@ -63,7 +63,7 @@ func worseLevel(was *string, now string) bool {
 }
 
 // broadcastEndText is what a session that read it is told once it ends.
-func broadcastEndText(w wire.Workflow) string {
+func broadcastEndText(w *wire.Workflow) string {
 	text := "(From the app: the workflow \"" + w.Name + "\" has ended; what it sent no longer holds.)"
 	if w.EndMessage != nil {
 		text += "\n\n" + *w.EndMessage
@@ -103,7 +103,7 @@ func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 	var err error
 	d.broadcastMu.Lock()
 	due := false
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if b.EndedAt == nil && by(&b) != "" {
 			due = true
 			break
@@ -111,7 +111,7 @@ func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 	}
 	if due {
 		err = d.updateBroadcastsLocked(func(m map[string]broadcast) error {
-			for k, b := range m {
+			for k, b := range m { //nolint:gocritic // rangeValCopy: the body changes its own copy
 				if b.EndedAt != nil {
 					continue
 				}
@@ -163,7 +163,8 @@ func (d *Daemon) noteBroadcastsEnded(ended []broadcast) {
 	sort.Slice(ended, func(i, j int) bool { return ended[i].StartedAt.Time().Before(ended[j].StartedAt.Time()) })
 	told := map[string]bool{}
 	released := map[string]bool{}
-	for _, b := range ended {
+	for i := range ended {
+		b := &ended[i]
 		by := ""
 		if b.EndedBy != nil {
 			by = *b.EndedBy
@@ -218,7 +219,7 @@ func (d *Daemon) endDueBroadcasts() {
 }
 
 // scheduleBroadcastEnd ends b when its for: time is up.
-func (d *Daemon) scheduleBroadcastEnd(b broadcast) {
+func (d *Daemon) scheduleBroadcastEnd(b *broadcast) {
 	wait := time.Until(b.EndsAt.Time())
 	if wait < 0 {
 		wait = 0
@@ -234,13 +235,14 @@ func (d *Daemon) scheduleBroadcastEnds() {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	var active []broadcast
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt == nil {
 			active = append(active, b)
 		}
 	}
 	d.broadcastMu.Unlock()
-	for _, b := range active {
+	for i := range active {
+		b := &active[i]
 		if b.active(at) {
 			d.scheduleBroadcastEnd(b)
 		}
@@ -259,13 +261,13 @@ type broadcastEnd struct {
 
 // broadcastEndForEventLocked is the end that e is for w, when one of its until: triggers
 // matches it. Called with workflowMu held.
-func broadcastEndForEventLocked(folder, id string, w wire.Workflow, e wire.Event) (broadcastEnd, bool) {
+func broadcastEndForEventLocked(folder, id string, w *wire.Workflow, e *wire.Event) (broadcastEnd, bool) {
 	if !isLabelled(w) || len(w.Until) == 0 || strings.HasPrefix(e.Name, "workflow.") && e.Details["workflow"] == id {
 		return broadcastEnd{}, false
 	}
 	for _, t := range w.Until {
 		if triggerMatches(t, e) {
-			return broadcastEnd{folder: folder, id: id, match: w.Match, event: e}, true
+			return broadcastEnd{folder: folder, id: id, match: w.Match, event: *e}, true
 		}
 	}
 	return broadcastEnd{}, false
@@ -273,7 +275,7 @@ func broadcastEndForEventLocked(folder, id string, w wire.Workflow, e wire.Event
 
 // endBroadcastsForEvent ends the workflow's active broadcasts that the event is about: those
 // with its match: details, or each one when the start had none.
-func (d *Daemon) endBroadcastsForEvent(end broadcastEnd) {
+func (d *Daemon) endBroadcastsForEvent(end broadcastEnd) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	key := broadcastMatchKey(end.match, &end.event)
 	at := nowFunc()
 	d.endBroadcastsWhere(func(b *broadcast) string {
@@ -291,7 +293,7 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 	}
 	d.broadcastMu.Lock()
 	keys := map[string][2]string{}
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.EndedAt == nil {
 			keys[workflowKey(b.Folder, b.WorkflowID)] = [2]string{b.Folder, b.WorkflowID}
 		}
@@ -309,11 +311,11 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 	for k, fw := range keys {
 		f := d.fileLocked(fw[0], fw[1])
 		switch {
-		case f == nil || !isLabelled(f.wf):
+		case f == nil || !isLabelled(&f.wf):
 			stopped[k] = endedByOff
-		case isArchived(f.wf):
+		case isArchived(&f.wf):
 			stopped[k] = endedByArchived
-		case isOff(f.wf):
+		case isOff(&f.wf):
 			off[k] = true
 		}
 	}
@@ -361,7 +363,7 @@ func (d *Daemon) activeBroadcastLocked(folder, id string) bool {
 	at := nowFunc()
 	d.broadcastMu.Lock()
 	defer d.broadcastMu.Unlock()
-	for _, b := range d.broadcastsLocked() {
+	for _, b := range d.broadcastsLocked() { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if b.Folder == folder && b.WorkflowID == id && b.active(at) {
 			return true
 		}
@@ -371,8 +373,8 @@ func (d *Daemon) activeBroadcastLocked(folder, id string) bool {
 
 // untilServerTriggersLocked is the server events of w's until:, while it has an active
 // broadcast. Called with workflowMu held.
-func (d *Daemon) untilServerTriggersLocked(folder, id string, w wire.Workflow) []mcpTrigger {
-	if !isLabelled(w) || len(w.Until) == 0 {
+func (d *Daemon) untilServerTriggersLocked(folder, id string, w wire.Workflow) []mcpTrigger { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if !isLabelled(&w) || len(w.Until) == 0 {
 		return nil
 	}
 	var ts []mcpTrigger

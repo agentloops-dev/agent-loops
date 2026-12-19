@@ -3,6 +3,7 @@ package githubmcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -73,7 +74,7 @@ type ReviewedPR struct {
 
 // round is what makes one review.posted: the head commit and the time its status was set
 // (so a full review of the same commit is a new one), or its review with no status.
-func (r ReviewedPR) round() string {
+func (r *ReviewedPR) round() string {
 	switch {
 	case r.StatusAt != "":
 		return r.HeadSHA + ":" + r.StatusAt
@@ -96,7 +97,7 @@ type CodeRabbitComment struct {
 	Trusted   bool
 }
 
-func (c CodeRabbitComment) data() map[string]any {
+func (c *CodeRabbitComment) data() map[string]any {
 	comment := map[string]any{"id": c.ID, "path": c.Path, "body": c.Body, "url": c.URL}
 	if c.Line != 0 {
 		comment["line"] = c.Line
@@ -150,7 +151,8 @@ func (g *RealGitHub) CodeRabbitPRs(ctx context.Context, repo string) ([]Reviewed
 		return nil, &GitHubError{Kind: NotFound, Message: "not found on GitHub"}
 	}
 	var out []ReviewedPR
-	for _, n := range answer.Data.Repository.PullRequests.Nodes {
+	for i := range answer.Data.Repository.PullRequests.Nodes {
+		n := &answer.Data.Repository.PullRequests.Nodes[i]
 		out = append(out, n.reviewed())
 	}
 	return out, nil
@@ -197,7 +199,7 @@ type gqlReviewedPR struct {
 }
 
 // reviewed is n as a ReviewedPR: whether CodeRabbit reviewed its head, and how.
-func (n gqlReviewedPR) reviewed() ReviewedPR {
+func (n *gqlReviewedPR) reviewed() ReviewedPR {
 	r := ReviewedPR{PR: PR{Number: n.Number, Title: n.Title, Branch: n.HeadRefName, URL: n.URL, Fixes: closingRefs(n.Body)}, HeadSHA: n.HeadRefOid}
 	if n.Author != nil {
 		r.PR.Author = n.Author.Login
@@ -258,7 +260,8 @@ func (g *RealGitHub) CodeRabbitComments(ctx context.Context, repo, since string)
 	}
 	var out []CodeRabbitComment
 	pulls := map[string]pull{}
-	for _, c := range items {
+	for i := range items {
+		c := &items[i]
 		slug := ""
 		if c.PerformedBy != nil {
 			slug = c.PerformedBy.Slug
@@ -366,10 +369,10 @@ func addCodeRabbitTools(server *mcp.Server, gh Views, repoOf func(context.Contex
 				return failed(err), nil, nil
 			}
 			if strings.TrimSpace(in.Body) == "" {
-				return failed(fmt.Errorf("write the answer first")), nil, nil
+				return failed(errors.New("write the answer first")), nil, nil
 			}
 			if in.CommentID <= 0 {
-				return failed(fmt.Errorf("commentId is the id of CodeRabbit's review comment")), nil, nil
+				return failed(errors.New("commentId is the id of CodeRabbit's review comment")), nil, nil
 			}
 			r, err := gh.ReplyInThread(ctx, repo, in.Number, in.CommentID, mentioned(in.Body))
 			if err != nil {
@@ -391,7 +394,8 @@ func addCodeRabbitTools(server *mcp.Server, gh Views, repoOf func(context.Contex
 
 // codeRabbitState is CodeRabbit's status in a PR's checks: reviewing, reviewed or failed; "" when it has none.
 func codeRabbitState(items []checkItem) string {
-	for _, c := range items {
+	for i := range items {
+		c := &items[i]
 		if c.Typename == "StatusContext" && c.Context == codeRabbitStatus {
 			switch c.state() {
 			case "passing":

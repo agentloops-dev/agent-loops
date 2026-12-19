@@ -38,7 +38,7 @@ const (
 )
 
 var (
-	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
+	escapes  = regexp.MustCompile("\x1b\\[[0-9;?]*[\\x20-\\x2f]*[\\x40-\\x7e]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
 	controls = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]")
 	// stamp is the time the runner puts before each line: 2026-11-07T11:34:20.0294070Z.
 	stamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z ?`)
@@ -122,7 +122,7 @@ type jobJSON struct {
 	} `json:"steps"`
 }
 
-func (j jobJSON) failed() bool { return j.Status == "failure" || j.Conclusion == "failure" }
+func (j *jobJSON) failed() bool { return j.Status == "failure" || j.Conclusion == "failure" }
 
 // FailedLog is the end of each failed job's log in the Actions run with number run, or of
 // one job by name.
@@ -150,7 +150,8 @@ func (f *RealForgejo) FailedLog(ctx context.Context, repo string, run int, job s
 		return "", err
 	}
 	var parts []string
-	for _, j := range jobs {
+	for i := range jobs {
+		j := &jobs[i]
 		if !j.failed() || (job != "" && j.Name != job) {
 			continue
 		}
@@ -171,7 +172,7 @@ func (f *RealForgejo) FailedLog(ctx context.Context, repo string, run int, job s
 
 // failedJobLog is one failed job's part of FailedLog: the end of its failed step's log, or of
 // the whole job's when the step has none, under a line that names the job and links it.
-func (f *RealForgejo) failedJobLog(ctx context.Context, repo string, srv forge, j jobJSON, page string) (string, error) {
+func (f *RealForgejo) failedJobLog(ctx context.Context, repo string, srv forge, j *jobJSON, page string) (string, error) {
 	logs := fmt.Sprintf("%s/actions/jobs/%d/logs", repoPath(repo), j.ID)
 	name, end := j.Name, ""
 	if srv.steps() {

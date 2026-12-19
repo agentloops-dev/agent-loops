@@ -19,6 +19,10 @@ struct NewMachineDraft: Equatable, Sendable {
     /// Start from a warm pool (#5366): claim a ready machine of this provider and size.
     var fromPool = false
     var poolID: String?
+    /// How it uses a tested image (#9620): nil where New Machine offers none.
+    var imagePreference: DaemonAPI.ImagePreference?
+    /// The tested image chosen, by its catalog ID.
+    var imageID: String?
 }
 
 /// The projects to pull, and the Mac's warm pools and set-up scripts.
@@ -28,6 +32,23 @@ struct NewMachineChoices {
     var pools: @MainActor () async -> [DaemonAPI.WarmPool] = { [] }
     /// The person's set-up scripts for a provider (#7157): nil when this Mac does not send them.
     var scripts: @MainActor (ProviderID?) -> NewMachineScripts? = { _ in nil }
+    /// The person's tested images for a provider (#9620): nil where New Machine offers none
+    /// (the Remote, the flag off, an older control plane, a provider with no images).
+    var images: @MainActor (ProviderID?) -> NewMachineImages? = { _ in nil }
+}
+
+/// A provider and region's tested images as read, and when (#9620, gate 2 of #9622).
+struct NewMachineImageRead: Equatable {
+    var images: DaemonAPI.MachineImages
+    var at: Date
+}
+
+/// The tested images of one provider, by region (#9620): the cached list at once, then the
+/// control plane's, and a refresh.
+struct NewMachineImages {
+    var cached: @MainActor (_ region: String) -> NewMachineImageRead?
+    var read: @MainActor (_ region: String) async -> Result<NewMachineImageRead, NewMachineRefusal>
+    var refresh: @MainActor (_ region: String, _ expectedVersion: Int?) async -> Result<NewMachineImageRead, NewMachineRefusal>
 }
 
 /// The person's set-up scripts on the machine that sends them (#7157, gate 2 boards *new machine
@@ -103,6 +124,18 @@ struct NewMachineSheet: View {
     @State private var makeAfterReview = false
     /// A make that failed opens the sheet again on its choices and its reason.
     private let again: NewMachineDraft?
+    /// Tested images (#9620): as read last, why not, and whether the person wants one.
+    @State private var imageRead: NewMachineImageRead?
+    @State private var imageScope: String?
+    @State private var imagesProblem: String?
+    @State private var useImage = true
+    /// A refresh asked for and not answered yet, and why one could not start.
+    @State private var refreshStarting = false
+    @State private var refreshProblem: String?
+    /// Bumped by a refresh, so the list is followed again while it builds.
+    @State private var imageFollow = 0
+    /// The chosen image went before the make: Continue with fresh setup is asked.
+    @State private var imageGone = false
 
     init(providers: [DaemonAPI.ProviderSummary], provider: ProviderID? = nil, again: NewMachineDraft? = nil,
          problem: String? = nil, choices: NewMachineChoices, defaultProject: String? = nil,
@@ -120,6 +153,10 @@ struct NewMachineSheet: View {
         _problem = State(initialValue: problem)
         _selectedProjects = State(initialValue: Set(again?.projects ?? []))
         _fromPool = State(initialValue: again?.fromPool ?? true)
+        _useImage = State(initialValue: again?.imagePreference != .fresh)
+        let gone = problem == MachineImageWords.unavailable
+        _imageGone = State(initialValue: gone)
+        if gone { _problem = State(initialValue: nil) }
     }
 
     /// One property of the schema: a string, integer, boolean or enum, with a title.
@@ -205,6 +242,10 @@ struct NewMachineSheet: View {
             guard showsMachineOptions, again == nil || again?.fromPool == true else { return }
             pools = await choices.pools()
         }
+        // The tested images of this provider and region, followed while one builds (#9620).
+        .task(id: "\(provider?.rawValue ?? "")·\(chosenRegion ?? "")·\(choices.images(provider) != nil)·\(imageFollow)") {
+            await followImages()
+        }
     }
 
     private var machineForm: some View {
@@ -245,6 +286,9 @@ struct NewMachineSheet: View {
                 Picker("Stop when idle", selection: $idleMinutes) {
                     ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
                 }
+            }
+            if !loading, !claimsFromPool, let images = choices.images(provider), let region = chosenRegion {
+                imageSection(images, region: region)
             }
             MachineProjectsSection(
                 list: projectList, selection: $selectedProjects, reading: readingProjects,
@@ -299,6 +343,154 @@ struct NewMachineSheet: View {
         #else
         .pickerStyle(.inline)
         #endif
+    }
+
+    /// The region the form has chosen, for the tested images.
+    private var chosenRegion: String? {
+        chosen["region"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The tested images of the chosen provider and region, when New Machine offers them.
+    private var imageChoice: MachineImageChoice? {
+        guard choices.images(provider) != nil, chosenRegion != nil, let imageRead else { return nil }
+        return MachineImageChoice(imageRead.images)
+    }
+
+    /// Make starts from the tested image: one is there, it is chosen, and no pool is claimed.
+    private var usesImage: Bool {
+        useImage && !claimsFromPool && imageChoice?.image != nil
+    }
+
+    /// *Start from a tested image* (gate 2 of #9622): the image or why there is none, Set up
+    /// from scratch, a refresh that runs or failed, and when the list was read.
+    @ViewBuilder
+    private func imageSection(_ source: NewMachineImages, region: String) -> some View {
+        Section(MachineImageWords.title) {
+            if let imageRead {
+                let choice = MachineImageChoice(imageRead.images)
+                Picker(MachineImageWords.title, selection: Binding(get: { useImage && choice.image != nil },
+                                                                   set: { useImage = $0; imageGone = false })) {
+                    Text(choice.image.map { MachineImageWords.imageLine($0) } ?? MachineImageWords.noImage).tag(true)
+                        .selectionDisabled(choice.image == nil)
+                    Text(MachineImageWords.fresh).tag(false)
+                }
+                .labelsHidden()
+                #if os(macOS)
+                .pickerStyle(.radioGroup)
+                #else
+                .pickerStyle(.inline)
+                #endif
+                if choice.image != nil {
+                    Text(MachineImageWords.privacy).appText(.fine).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if choice.belowSecurityFloor, choice.image == nil {
+                    Text(MachineImageWords.belowSecurityFloor).appText(.supporting).foregroundStyle(.secondary)
+                }
+                if let line = MachineImageWords.refreshingLine(choice) {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(line).appText(.supporting).foregroundStyle(.secondary)
+                    }
+                }
+                if let code = choice.failureCode {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(MachineImageWords.refreshFailed).appText(.supporting)
+                            .foregroundStyle(StateTint.failure.style(or: .secondary))
+                        Text(MachineImageWords.failureLine(code)).appText(.fine).foregroundStyle(.secondary)
+                    }
+                }
+                if imageGone {
+                    HStack(spacing: 10) {
+                        Text(MachineImageWords.unavailable).appText(.supporting)
+                            .foregroundStyle(StateTint.failure.style(or: .secondary))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button(MachineImageWords.continueFresh) { continueFresh() }.buttonStyle(.paper)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Text(MachineImageWords.lastUpdate(imageRead.at)).appText(.fine).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button(MachineImageWords.refreshTitle(choice)) { refreshImages(source, region: region) }
+                        .buttonStyle(.paper)
+                        .disabled(choice.refreshing || refreshStarting)
+                }
+                if let refreshProblem {
+                    Text("\(MachineImageWords.refreshCouldNotStart) \(refreshProblem)").appText(.fine)
+                        .foregroundStyle(StateTint.failure.style(or: .secondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if let imagesProblem {
+                Text(imagesProblem).appText(.supporting).foregroundStyle(.secondary)
+                Text(MachineImageWords.fresh).appText(.supporting)
+            } else {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(MachineImageWords.fresh).appText(.supporting).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// Shows the cached list at once, then reads it, and again every 10 seconds while a refresh
+    /// runs or waits. A late answer never undoes a newer one (the policy's version).
+    private func followImages() async {
+        imagesProblem = nil
+        guard let source = choices.images(provider), let region = chosenRegion else {
+            imageRead = nil
+            return
+        }
+        let scope = "\(provider?.rawValue ?? "")·\(region)"
+        if imageScope != scope {
+            imageScope = scope
+            imageRead = source.cached(region)
+        }
+        while !Task.isCancelled {
+            switch await source.read(region) {
+            case .success(let read):
+                guard !Task.isCancelled else { return }
+                if read.images.policy.version >= (imageRead?.images.policy.version ?? 0) {
+                    imageRead = read
+                }
+            case .failure(let refusal):
+                if imageRead == nil { imagesProblem = refusal.message }
+            }
+            guard let imageRead, MachineImageChoice(imageRead.images).refreshing else { return }
+            try? await Task.sleep(for: .seconds(10))
+        }
+    }
+
+    /// Refresh, Create a tested image or Retry: shows the refresh as asked at once, and puts the
+    /// status back with the reason when it could not start.
+    private func refreshImages(_ source: NewMachineImages, region: String) {
+        guard !refreshStarting, let before = imageRead else { return }
+        refreshStarting = true
+        refreshProblem = nil
+        var asked = before
+        asked.images.policy.refreshQueued = true
+        imageRead = asked
+        Task {
+            let result = await source.refresh(region, before.images.policy.version)
+            refreshStarting = false
+            switch result {
+            case .success(let read):
+                imageRead = read
+                imageFollow += 1
+            case .failure(let refusal):
+                imageRead = before
+                refreshProblem = refusal.message
+            }
+        }
+    }
+
+    /// Continue with fresh setup, after the chosen image went (gate 2: a deliberate choice,
+    /// never another image that was not checked).
+    private func continueFresh() {
+        useImage = false
+        imageGone = false
+        imageFollow += 1
+        makeNow()
     }
 
     /// What happens once it is made, and on iOS what it costs. The provider's refusal is the
@@ -504,11 +696,20 @@ struct NewMachineSheet: View {
         let draft = NewMachineDraft(provider: provider, name: trimmedName, values: chosen,
                                     stopWhenIdleMinutes: showsMachineOptions ? idleMinutes : nil,
                                     projects: claimsFromPool ? [] : selectedProjects.intersection(eligibleProjects).sorted(),
-                                    fromPool: claimsFromPool, poolID: claimsFromPool ? matchingPool?.id : nil)
+                                    fromPool: claimsFromPool, poolID: claimsFromPool ? matchingPool?.id : nil,
+                                    imagePreference: claimsFromPool || imageChoice == nil ? nil : (usesImage ? .tested : .fresh),
+                                    imageID: usesImage ? imageChoice?.image?.id : nil)
         Task {
             let refused = await make(draft)
             work.end()
-            if let refused { problem = refused } else { dismiss() }
+            if refused == MachineImageWords.unavailable {
+                imageGone = true
+                imageFollow += 1
+            } else if let refused {
+                problem = refused
+            } else {
+                dismiss()
+            }
         }
     }
 }

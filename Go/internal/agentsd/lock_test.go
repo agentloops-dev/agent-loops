@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"encoding/json"
 	"os"
@@ -58,7 +59,7 @@ func TestTheHostPinsTheHeadAndRefusesNothingYet(t *testing.T) {
 		t.Fatal("a lock that grows was not taken")
 	}
 	grown := d.LockPin()
-	if h := machinelock.HashOf(add); grown.Count != 2 || string(grown.Head) != string(h[:]) {
+	if h := machinelock.HashOf(add); grown.Count != 2 || !bytes.Equal(grown.Head, h[:]) {
 		t.Fatalf("pin after it grew: %+v", grown)
 	}
 	// A fork, a lock kept back and a forged entry are not taken, and leave the pin.
@@ -72,7 +73,7 @@ func TestTheHostPinsTheHeadAndRefusesNothingYet(t *testing.T) {
 		if d.TakeLock(wire.Lock{Person: "sam", Entries: lock}) {
 			t.Fatalf("%s was taken", name)
 		}
-		if pin := d.LockPin(); pin.Count != grown.Count || string(pin.Head) != string(grown.Head) {
+		if pin := d.LockPin(); pin.Count != grown.Count || !bytes.Equal(pin.Head, grown.Head) {
 			t.Fatalf("%s moved the pin: %+v", name, pin)
 		}
 	}
@@ -152,7 +153,7 @@ func TestAMachineAddsItselfWithTheInviteFromItsCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := state.Member(key); !ok || m.Kind != wire.LockEntryKindAddMachine || m.ID != "h-1" || string(m.SealingKey) != string(key) {
+	if m, ok := state.Member(key); !ok || m.Kind != wire.LockEntryKindAddMachine || m.ID != "h-1" || !bytes.Equal(m.SealingKey, key) {
 		t.Fatalf("%+v", m)
 	}
 	d.TakeLock(wire.Lock{Person: "sam", Entries: []wire.LockEntry{root, inv, add.Entries[0]}})

@@ -180,7 +180,7 @@ func (p projectsOfFolders) of(a *wire.Agent) string {
 
 // withProject is the agent with the project its folder is in now (#3276): a session
 // carries its project, so a list from many machines can be grouped by it.
-func withProject(a wire.Agent, id string) wire.Agent {
+func withProject(a wire.Agent, id string) wire.Agent { //nolint:gocritic // hugeParam: the body changes its own copy
 	a.Project = nil
 	if id != "" {
 		a.Project = &id
@@ -373,7 +373,7 @@ func (d *Daemon) setProject(r wire.SetFolderProjectRequest) (wire.FolderSummary,
 		return wire.FolderSummary{}, configWriteError(err)
 	}
 	// Its sessions carry the project they are in now (#3276).
-	for _, a := range d.agentsOf(folder) {
+	for _, a := range d.agentsOf(folder) { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		d.tellChanged(a, &a)
 	}
 	return d.sendFolder(folder)
@@ -382,9 +382,11 @@ func (d *Daemon) setProject(r wire.SetFolderProjectRequest) (wire.FolderSummary,
 // pendingPermissionsOf is pendingPermissions of project's sessions; "" is every one.
 func (d *Daemon) pendingPermissionsOf(project string) []wire.PermissionRequest {
 	out := []wire.PermissionRequest{}
-	for _, p := range d.pendingPermissions() {
+	list := d.pendingPermissions()
+	for i := range list {
+		p := &list[i]
 		if d.inProject(project, p.AgentID) {
-			out = append(out, p)
+			out = append(out, *p)
 		}
 	}
 	return out
@@ -409,9 +411,10 @@ func (d *Daemon) attentionPendingOf(project string) wire.AttentionPending {
 	}
 	out := wire.AttentionPending{Needs: []wire.Need{}, Deliveries: []wire.AttentionDelivery{}}
 	kept := map[wire.NeedID]bool{}
-	for _, n := range all.Needs {
+	for i := range all.Needs {
+		n := &all.Needs[i]
 		if projectOfFolder(store.FolderPath(n.Folder)) == project {
-			out.Needs = append(out.Needs, n)
+			out.Needs = append(out.Needs, *n)
 			kept[n.ID] = true
 		}
 	}

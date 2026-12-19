@@ -7,13 +7,13 @@ import "github.com/agentloops-dev/agent-loops/Go/wire"
 // .agents/policy.json applies at once (never looser) or waits for the person's OK. A rule
 // next does not set is never looser than one approved does not set either; a rule approved
 // sets that next removes is looser, because the restriction is lifted.
-func Looser(approved, next wire.PolicyRules) bool {
+func Looser(approved, next *wire.PolicyRules) bool {
 	return len(LooserRules(approved, next)) > 0
 }
 
 // LooserRules is every rule next sets looser than approved, in the Policy pane's order:
 // what a waiting folder change says it does (#2957, frame D, GuardedChange.policy).
-func LooserRules(approved, next wire.PolicyRules) []wire.PolicyRuleName {
+func LooserRules(approved, next *wire.PolicyRules) []wire.PolicyRuleName {
 	checks := []struct {
 		rule   wire.PolicyRuleName
 		looser bool
@@ -136,7 +136,7 @@ func looserRuntimes(approved, next map[string]wire.PolicyRuntimeRule) bool {
 	return false
 }
 
-func budgetPerAgent(r wire.PolicyRules) *float64 {
+func budgetPerAgent(r *wire.PolicyRules) *float64 {
 	if r.Budgets == nil || r.Budgets.PerAgent == nil {
 		return nil
 	}
@@ -144,7 +144,7 @@ func budgetPerAgent(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func budgetDaily(r wire.PolicyRules) *float64 {
+func budgetDaily(r *wire.PolicyRules) *float64 {
 	if r.Budgets == nil || r.Budgets.Daily == nil {
 		return nil
 	}
@@ -152,7 +152,7 @@ func budgetDaily(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func budgetPerAgentTokens(r wire.PolicyRules) *float64 {
+func budgetPerAgentTokens(r *wire.PolicyRules) *float64 {
 	if r.Budgets == nil || r.Budgets.PerAgentTokens == nil {
 		return nil
 	}
@@ -160,7 +160,7 @@ func budgetPerAgentTokens(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func budgetDailyTokens(r wire.PolicyRules) *float64 {
+func budgetDailyTokens(r *wire.PolicyRules) *float64 {
 	if r.Budgets == nil || r.Budgets.DailyTokens == nil {
 		return nil
 	}
@@ -168,7 +168,7 @@ func budgetDailyTokens(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func helpersMostNotArchived(r wire.PolicyRules) *float64 {
+func helpersMostNotArchived(r *wire.PolicyRules) *float64 {
 	if r.Helpers == nil || r.Helpers.MostNotArchived == nil {
 		return nil
 	}
@@ -176,7 +176,7 @@ func helpersMostNotArchived(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func workflowsMostOn(r wire.PolicyRules) *float64 {
+func workflowsMostOn(r *wire.PolicyRules) *float64 {
 	if r.Workflows == nil || r.Workflows.MostOn == nil {
 		return nil
 	}
@@ -184,7 +184,7 @@ func workflowsMostOn(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func noticeBurst(r wire.PolicyRules) *float64 {
+func noticeBurst(r *wire.PolicyRules) *float64 {
 	if r.NoticeLimits == nil || r.NoticeLimits.Burst == nil {
 		return nil
 	}
@@ -192,7 +192,7 @@ func noticeBurst(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func noticeWaitMinutes(r wire.PolicyRules) *float64 {
+func noticeWaitMinutes(r *wire.PolicyRules) *float64 {
 	if r.NoticeLimits == nil || r.NoticeLimits.WaitMinutes == nil {
 		return nil
 	}
@@ -200,9 +200,9 @@ func noticeWaitMinutes(r wire.PolicyRules) *float64 {
 	return &v
 }
 
-func archiveMyChats(r wire.PolicyRules) *bool { return r.ArchiveMyChats }
+func archiveMyChats(r *wire.PolicyRules) *bool { return r.ArchiveMyChats }
 
-func marketplacesAllowed(r wire.PolicyRules) *[]string {
+func marketplacesAllowed(r *wire.PolicyRules) *[]string {
 	if r.Marketplaces == nil {
 		return nil
 	}
@@ -210,7 +210,7 @@ func marketplacesAllowed(r wire.PolicyRules) *[]string {
 	return &v
 }
 
-func customServers(r wire.PolicyRules) *string {
+func customServers(r *wire.PolicyRules) *string {
 	if r.Marketplaces == nil || r.Marketplaces.CustomServers == "" {
 		return nil
 	}
@@ -218,7 +218,7 @@ func customServers(r wire.PolicyRules) *string {
 	return &v
 }
 
-func environmentPassThrough(r wire.PolicyRules) *[]string {
+func environmentPassThrough(r *wire.PolicyRules) *[]string {
 	if r.Environment == nil {
 		return nil
 	}

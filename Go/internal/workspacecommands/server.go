@@ -58,7 +58,7 @@ type Tool struct {
 }
 
 // JSON is the tool as tools/list gives it.
-func (t Tool) JSON() map[string]any {
+func (t *Tool) JSON() map[string]any {
 	properties := map[string]any{}
 	for _, p := range t.Properties {
 		o := map[string]any{"type": p.Kind}
@@ -85,7 +85,7 @@ func (t Tool) JSON() map[string]any {
 
 // check is arguments (null or missing as {}) once checked: required keys, no others,
 // types and lengths.
-func (t Tool) check(arguments any) (map[string]any, error) {
+func (t *Tool) check(arguments any) (map[string]any, error) {
 	var given map[string]any
 	switch a := arguments.(type) {
 	case nil:
@@ -156,7 +156,7 @@ type Server struct {
 }
 
 // NewServer is the server for a configuration, with its tools.
-func NewServer(config Config, timing Timing, run Runner, version string) *Server {
+func NewServer(config Config, timing Timing, run Runner, version string) *Server { //nolint:gocritic // hugeParam: exported, cmd/workspace-commands passes the parsed config as a value, once
 	id := []Property{{Name: "id", Kind: "string", Description: "The workspace's id, as workspaces_list gives it.", MaxLength: 512}}
 	readOnly := map[string]any{"readOnlyHint": true}
 	tools := []Tool{
@@ -206,6 +206,14 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 				Properties: []Property{group, cursor}, Required: []string{"id"}, Annotations: readOnly})
 		}
 	}
+	if config.images != nil {
+		text := func(name string, most int) Property { return Property{Name: name, Kind: "string", MaxLength: most} }
+		tools = append(tools, Tool{Name: "workspace_image", Title: "Build and keep tested machine images",
+			Description: "One step of a tested machine image (#9619): build, status, snapshot, inventory, delete_image or delete_builder.",
+			Properties: []Property{text("action", 32), text("id", 32), text("name", 80), text("region", 64),
+				text("base", 64), text("fingerprint", 64)},
+			Required: []string{"action"}, Annotations: map[string]any{"destructiveHint": true}})
+	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
 
@@ -233,9 +241,9 @@ func (s *Server) Handle(method string, params map[string]any) (any, error) {
 		return map[string]any{"tools": tools}, nil
 	case "tools/call":
 		name, ok := params["name"].(string)
-		for _, t := range s.tools {
-			if ok && t.Name == name {
-				return s.call(t, params["arguments"])
+		for i := range s.tools {
+			if ok && s.tools[i].Name == name {
+				return s.call(&s.tools[i], params["arguments"])
 			}
 		}
 		if !ok {
@@ -264,7 +272,7 @@ func (s *Server) Handle(method string, params map[string]any) (any, error) {
 	return nil, &RPCError{-32601, "no method " + method}
 }
 
-func (s *Server) call(tool Tool, arguments any) (any, error) {
+func (s *Server) call(tool *Tool, arguments any) (any, error) {
 	args, err := tool.check(arguments)
 	if err != nil {
 		return nil, err
@@ -277,8 +285,8 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 		var all []Workspace
 		if all, err = p.List(); err == nil {
 			listed := make([]any, len(all))
-			for i, w := range all {
-				listed[i] = w.JSON()
+			for i := range all {
+				listed[i] = all[i].JSON()
 			}
 			result = map[string]any{"contract": Contract, "workspaces": listed}
 		}
@@ -303,6 +311,8 @@ func (s *Server) call(tool Tool, arguments any) (any, error) {
 	case "groups_list", "group_members", "group_history":
 		cursor, _ := args["cursor"].(string)
 		result, err = p.Config.groups(p, tool.Name, id, cursor)
+	case "workspace_image":
+		result, err = p.Config.images(p, args)
 	case "workspace_join_marker":
 		marker, _ := args["marker"].(string)
 		remove, _ := args["remove"].(bool)

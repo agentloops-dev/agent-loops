@@ -28,7 +28,7 @@ func onMachine(args map[string]json.RawMessage) string {
 
 // startOnMachine is start_session with machine: r as a helper here would be, in the folder
 // it names on that machine.
-func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage, r wire.StartRequest) (string, error) {
+func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage, r wire.StartRequest) (string, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	machine := onMachine(args)
 	folder := strings.TrimSpace(argString(args, "folder"))
 	if d.askControl.Load() == nil {
@@ -200,7 +200,7 @@ func (d *Daemon) previewAutoMachine(agent wire.UUID, r wire.AutoMachineRequest) 
 }
 
 // startThere sends any requested branch, then starts the session.
-func (d *Daemon) startThere(me *wire.Agent, here, machine, folder, title string, r wire.StartRequest, sending *sendingBranch, autoWhy string) (string, error) {
+func (d *Daemon) startThere(me *wire.Agent, here, machine, folder, title string, r wire.StartRequest, sending *sendingBranch, autoWhy string) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	sent := ""
 	if autoWhy != "" {
 		sent = autoWhy + " "

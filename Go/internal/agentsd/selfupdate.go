@@ -770,7 +770,9 @@ func (d *Daemon) toldRelease(params json.RawMessage) {
 // Only a self-update asks (serveSelfUpdate).
 func (d *Daemon) turnsRunning() int {
 	n := 0
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if d.turnIsRunning(a.ID) {
 			n++
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -101,9 +102,9 @@ func scalePlane(t *testing.T, groups, members int) (*plane, *groupCountingStore,
 	for g := range groups {
 		pool := fmt.Sprintf("pool-%02d", g)
 		fake.pools = append(fake.pools, wire.ProviderMachineGroup{ID: pool, Name: "pool " + pool, State: "active"})
-		var ids []string
+		ids := make([]string, 0, members)
 		for m := range members {
-			ids = append(ids, fmt.Sprintf("%d", 100000+g*1000+m))
+			ids = append(ids, strconv.Itoa(100000+g*1000+m))
 		}
 		fake.set(pool, ids...)
 	}
@@ -152,7 +153,7 @@ func TestMachineGroupScaleInstall(t *testing.T) {
 		sizes = sizes[:1]
 	}
 	for _, members := range sizes {
-		t.Run(fmt.Sprint(members), func(t *testing.T) {
+		t.Run(strconv.Itoa(members), func(t *testing.T) {
 			p, counted, _ := scalePlane(t, 1, members)
 			installer := &countingInstaller{}
 			p.s.groupInstaller = installer
@@ -176,7 +177,7 @@ func TestMachineGroupScaleInstall(t *testing.T) {
 				must(t, err)
 				done = true
 				for _, member := range now.Members {
-					done = done && installState(member) == memberInstallInstalled
+					done = done && installState(&member) == memberInstallInstalled
 				}
 			}
 			took := time.Since(start)

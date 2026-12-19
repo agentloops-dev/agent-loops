@@ -41,7 +41,7 @@ func toolEnded(status *string) bool {
 }
 
 // noteToolCall is a tool_call (begun) or a tool_call_update (changed or ended).
-func (l *live) noteToolCall(call wire.ToolCall, begun bool) {
+func (l *live) noteToolCall(call wire.ToolCall, begun bool) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	if call.ToolCallID == nil {
 		return
 	}

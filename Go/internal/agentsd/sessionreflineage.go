@@ -9,7 +9,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func refNode(ref wire.SessionRefInput) wire.LineageNode {
+func refNode(ref *wire.SessionRefInput) wire.LineageNode {
 	k := ref.Key
 	kind, typ := lineage.KindIssue, "issue"
 	if k.ItemKind == "pullRequest" {
@@ -27,14 +27,14 @@ func refNode(ref wire.SessionRefInput) wire.LineageNode {
 }
 
 // These nodes match the existing forge cache without losing any part of the ref key.
-func hasLegacyRefCoordinates(ref wire.SessionRefInput) bool {
+func hasLegacyRefCoordinates(ref *wire.SessionRefInput) bool {
 	k := ref.Key
 	return k.ScopeKind == "repository" && k.Instance == publicRefInstance(k.Provider) &&
 		(ref.ScopePath == nil || *ref.ScopePath == k.ScopeID) &&
 		(ref.ItemKey == nil || *ref.ItemKey == k.ItemID)
 }
 
-func refRevision(a wire.Agent) int64 {
+func refRevision(a *wire.Agent) int64 {
 	if a.RefsRevision == nil {
 		return 0
 	}
@@ -42,7 +42,7 @@ func refRevision(a wire.Agent) int64 {
 }
 
 // reconcileRefLinks runs under the session's tell lock on edits and during recovery.
-func (d *Daemon) reconcileRefLinks(a wire.Agent) {
+func (d *Daemon) reconcileRefLinks(a wire.Agent) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if a.RefsRevision == nil || len(a.WorksOn)+len(a.RemovedWorkRefs) == 0 {
 		return
 	}
@@ -50,13 +50,14 @@ func (d *Daemon) reconcileRefLinks(a wire.Agent) {
 	st := d.lineage()
 	wanted := make(map[wire.LineageNode]wire.SessionWorkRef)
 	if a.State != wire.AgentStateArchived {
-		for _, ref := range a.WorksOn {
-			wanted[st.Canon(refNode(ref.Ref))] = ref
+		for i := range a.WorksOn {
+			ref := &a.WorksOn[i]
+			wanted[st.Canon(refNode(&ref.Ref))] = *ref
 		}
 	}
 	removed := make(map[wire.LineageNode]bool)
-	for _, ref := range a.RemovedWorkRefs {
-		removed[st.Canon(refNode(ref.Ref))] = true
+	for i := range a.RemovedWorkRefs {
+		removed[st.Canon(refNode(&a.RemovedWorkRefs[i].Ref))] = true
 	}
 	for _, edge := range st.ActiveFrom(s, lineage.RelWorksOn) {
 		if _, keep := wanted[edge.To]; keep {
@@ -80,7 +81,9 @@ func (d *Daemon) reconcileRefLinks(a wire.Agent) {
 }
 
 func (d *Daemon) recoverSessionRefLinks() {
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if len(a.WorksOn)+len(a.RemovedWorkRefs) == 0 {
 			continue
 		}
@@ -101,12 +104,12 @@ func (d *Daemon) pendingRefRemovals(a *wire.Agent, node wire.LineageNode) []wire
 	st := d.lineage()
 	active := st.ActiveFrom(node, lineage.RelWorksOn)
 	return slices.DeleteFunc(slices.Clone(a.RemovedWorkRefs), func(ref wire.SessionWorkRef) bool {
-		node := st.Canon(refNode(ref.Ref))
+		node := st.Canon(refNode(&ref.Ref))
 		return !slices.ContainsFunc(active, func(edge wire.LineageLink) bool { return edge.To == node })
 	})
 }
 
-func mappedRefLabel(a wire.Agent, label string) bool {
+func mappedRefLabel(a *wire.Agent, label string) bool {
 	return slices.ContainsFunc(a.WorksOn, func(ref wire.SessionWorkRef) bool {
 		return ref.LegacyLabel != nil && strings.EqualFold(*ref.LegacyLabel, label)
 	})

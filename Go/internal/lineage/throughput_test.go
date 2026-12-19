@@ -22,7 +22,7 @@ type landed struct {
 
 func landedNodes(ls ...landed) []wire.LineageCostNode {
 	closed, merged := "closed", OutcomeMerged
-	var out []wire.LineageCostNode
+	out := make([]wire.LineageCostNode, 0, 2*len(ls))
 	for _, l := range ls {
 		ref := "github:issue:o/r#" + strconv.Itoa(l.n)
 		start, end := wire.DateOf(l.at.Add(-time.Duration(l.cycle*float64(time.Second)))), wire.DateOf(l.at)
@@ -77,7 +77,7 @@ func TestForecastOfAnEpic(t *testing.T) {
 		return wire.LineageCostNode{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + strconv.Itoa(9000+e)}, Repo: new("github:repo:#o/r"),
 			Banked: blankCost(), Resolved: &wire.LineageResolved{Title: "epic", State: &closed, Labels: []string{"epic"}}}
 	}
-	var extra []wire.LineageCostNode
+	extra := make([]wire.LineageCostNode, 0, 5)
 	for e := range 5 {
 		ep := epicNode(e)
 		extra = append(extra, ep)
@@ -146,7 +146,7 @@ func TestForecastOfAnEpic(t *testing.T) {
 // #4526: a week and a month at the window's pace: $1 a day is $7 and $30.
 func TestSpendDrawsDays(t *testing.T) {
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-	var ls []landed
+	ls := make([]landed, 0, 20)
 	for d := range 20 {
 		ls = append(ls, landed{n: d + 1, level: "task", at: now.Add(-time.Duration(d)*24*time.Hour - time.Hour), usd: 1})
 	}

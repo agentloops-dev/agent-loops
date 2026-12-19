@@ -246,10 +246,10 @@ type forgettingStore struct {
 	d *Daemon
 }
 
-func (s forgettingStore) Put(c connections.Connection) error {
+func (s forgettingStore) Put(c connections.Connection) error { //nolint:gocritic // hugeParam: the interface sets this signature
 	defer s.d.forgetViewers()
 	if c.Provider == connections.GitHub {
-		s.d.keptEpics.use(timelineConn(c))
+		s.d.keptEpics.use(timelineConn(&c))
 	}
 	return s.Store.Put(c)
 }
@@ -370,7 +370,7 @@ func (d *Daemon) refresher(provider string) connections.Refresher {
 	return d.deviceFlow(wire.ConnectionProvider(provider))
 }
 
-func wireConnection(c connections.Connection) wire.Connection {
+func wireConnection(c connections.Connection) wire.Connection { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	w := wire.Connection{Provider: wire.ConnectionProvider(c.Provider), State: wire.ConnectionStateConnected,
 		ConnectedAt: wire.DateOf(c.ConnectedAt)}
 	if c.SignInAgain {
@@ -416,8 +416,9 @@ func (d *Daemon) connectionsList() (wire.ConnectionsList, error) {
 		return wire.ConnectionsList{}, err
 	}
 	out := wire.ConnectionsList{Connections: []wire.Connection{}, Providers: slices.Clone(hostProviders)}
-	for _, c := range all {
-		out.Connections = append(out.Connections, wireConnection(c))
+	for i := range all {
+		c := &all[i]
+		out.Connections = append(out.Connections, wireConnection(*c))
 	}
 	return out, nil
 }
@@ -514,15 +515,15 @@ func (d *Daemon) connectionSignIn(ctx context.Context, p wire.ConnectionProvider
 	log.Printf("connections: %s sign-in started", p)
 	d.goJob("connection sign-in", func() {
 		defer cancel()
-		d.finishConnection(run, f, flow, s, code)
+		d.finishConnection(run, f, flow, s, &code)
 	})
 	state, _ := f.snapshot()
 	return state, nil
 }
 
-func (d *Daemon) finishConnection(ctx context.Context, f *connectionFlow, flow *connections.DeviceFlow, s connections.Store, code connections.DeviceCode) {
+func (d *Daemon) finishConnection(ctx context.Context, f *connectionFlow, flow *connections.DeviceFlow, s connections.Store, code *connections.DeviceCode) {
 	p := f.state.Provider
-	t, err := flow.Wait(ctx, code)
+	t, err := flow.Wait(ctx, *code)
 	switch {
 	case errors.Is(err, connections.ErrExpired):
 		log.Printf("connections: %s sign-in expired", p)
@@ -680,7 +681,7 @@ func (d *Daemon) spendCode(ctx context.Context, f *connectionFlow, code string) 
 	log.Printf("connections: %s connected", p)
 	w := wireConnection(c)
 	if p == wire.ConnectionProviderAtlassian {
-		w.Newest = d.newestJiraIssue(ctx, c)
+		w.Newest = d.newestJiraIssue(ctx, &c)
 	}
 	f.end(wire.ConnectionSignInStatusConnected, &w, "")
 }
@@ -688,7 +689,7 @@ func (d *Daemon) spendCode(ctx context.Context, f *connectionFlow, code string) 
 // connectionSignInToken checks a personal access token with the GitLab at r.URL and keeps it.
 // The token is in no log and no answer; a failure says what failed, in words.
 func (d *Daemon) connectionSignInToken(ctx context.Context, r wire.ConnectionTokenRequest) (wire.ConnectionTokenAnswer, error) {
-	switch r.Provider {
+	switch r.Provider { //nolint:exhaustive // the default takes the other values
 	case wire.ConnectionProviderAtlassian:
 		return d.connectionSignInJiraToken(ctx, r)
 	case wire.ConnectionProviderForgejo:
@@ -951,12 +952,12 @@ func (d *Daemon) connectionSignInJiraToken(ctx context.Context, r wire.Connectio
 	}
 	log.Printf("connections: %s connected with a token", r.Provider)
 	w := wireConnection(c)
-	w.Newest = d.newestJiraIssue(ctx, c)
+	w.Newest = d.newestJiraIssue(ctx, &c)
 	return wire.ConnectionTokenAnswer{Connection: &w}, nil
 }
 
 // jira is the Jira site c reaches, as c.
-func (d *Daemon) jira(c connections.Connection) *jiramcp.RealJira {
+func (d *Daemon) jira(c connections.Connection) *jiramcp.RealJira { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	j := jiramcp.NewRealJira(func() jiramcp.Auth { return jiramcp.ConnectionAuth(c) })
 	if d.jiraHTTP != nil {
 		j.Client = d.jiraHTTP
@@ -966,10 +967,10 @@ func (d *Daemon) jira(c connections.Connection) *jiramcp.RealJira {
 
 // newestJiraIssue is the one real read that proves an Atlassian connection: the site's newest
 // issue, or nil when it has none or the read failed (the connection is kept either way).
-func (d *Daemon) newestJiraIssue(ctx context.Context, c connections.Connection) *wire.ConnectorProof {
+func (d *Daemon) newestJiraIssue(ctx context.Context, c *connections.Connection) *wire.ConnectorProof {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	i, err := d.jira(c).NewestIssue(ctx)
+	i, err := d.jira(*c).NewestIssue(ctx)
 	if err != nil {
 		log.Printf("connections: %s newest issue not read", c.Provider)
 		return nil

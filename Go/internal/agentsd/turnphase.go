@@ -25,10 +25,11 @@ var pausingReasons = map[wire.EndedReason]bool{
 
 // turnPhase is TurnActivityContent.make's phase (AgentsKitCore/Widget): what waits on the
 // person first, the newest of it, then the session's state.
-func turnPhase(a wire.Agent, needs []wire.Need) wire.AttentionTurn {
+func turnPhase(a wire.Agent, needs []wire.Need) wire.AttentionTurn { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	turn := wire.AttentionTurn{AgentID: a.ID}
 	var newest *wire.Need
-	for i, n := range needs {
+	for i := range needs {
+		n := &needs[i]
 		if n.AgentID != nil && *n.AgentID == a.ID && n.Kind != wire.NeedKindReport &&
 			(newest == nil || n.RaisedAt > newest.RaisedAt) {
 			newest = &needs[i]
@@ -73,13 +74,15 @@ func (d *Daemon) turnsMoved(needs []wire.Need, at time.Time) []wire.AttentionTur
 	since := wire.DateOf(at.Add(-turnWindow))
 	var moved []wire.AttentionTurn
 	here := map[wire.UUID]bool{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		here[a.ID] = true
 		if a.LastActivityAt < since {
 			delete(d.toldTurns, a.ID)
 			continue
 		}
-		turn := turnPhase(a, needs)
+		turn := turnPhase(*a, needs)
 		if told, ok := d.toldTurns[a.ID]; ok && told == turn.Phase {
 			continue
 		}

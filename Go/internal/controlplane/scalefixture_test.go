@@ -25,7 +25,7 @@ func TestScaleFixtureListsAThousandMachinesWithinBudget(t *testing.T) {
 	}
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, window := p.client("Window")
-	var times []time.Duration
+	times := make([]time.Duration, 0, 7)
 	for range 7 {
 		start := time.Now()
 		raw := call(t, window, "", "machines/list", map[string]any{"limit": 50})
@@ -117,7 +117,8 @@ func machinesThroughThePages(t *testing.T, list func(map[string]any) wire.Machin
 			q["cursor"] = cursor
 		}
 		page := list(q)
-		for _, m := range page.Machines {
+		for i := range page.Machines {
+			m := &page.Machines[i]
 			if seen[string(m.ID)] {
 				t.Fatalf("%s on two pages", m.ID)
 			}
@@ -136,11 +137,12 @@ func machinesThroughThePages(t *testing.T, list func(map[string]any) wire.Machin
 
 // assertLinuxAtTenFilter checks a page filtered by os=linux and version=0.10.0 has only those
 // machines, all of them, and counts that leave out only their own filter.
-func assertLinuxAtTenFilter(t *testing.T, page wire.MachineList) {
+func assertLinuxAtTenFilter(t *testing.T, page wire.MachineList) { //nolint:gocritic // hugeParam: its callers pass a call's result; a pointer would need a variable at each
 	t.Helper()
-	for _, m := range page.Machines {
+	for i := range page.Machines {
+		m := &page.Machines[i]
 		if m.Version != "0.10.0" || m.Os == nil || *m.Os != wire.MachineOS(wire.OSLinux) {
-			t.Fatalf("%+v passed os=linux version=0.10.0", m)
+			t.Fatalf("%+v passed os=linux version=0.10.0", *m)
 		}
 	}
 	if int64(len(page.Machines)) != page.Total || page.Total == 0 || page.Total >= 1000 {
@@ -173,7 +175,7 @@ func TestMachineLabelsAreSetByAPersonAndFiltered(t *testing.T) {
 		return page
 	}
 	all := list(map[string]any{"limit": 30})
-	var ids []string
+	ids := make([]string, 0, len(all.Machines))
 	for _, row := range all.Machines {
 		ids = append(ids, string(row.ID))
 		// A platform that names no os gives no os label (#8195).

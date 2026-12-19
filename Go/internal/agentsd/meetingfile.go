@@ -76,7 +76,7 @@ func meetingFileFree(path string, id wire.UUID) (bool, error) {
 
 // meetingFileName is the file of meeting m, relative to its folder: the one it has while it
 // is still free, else the first free name for its title.
-func meetingFileName(folder string, m wire.Meeting) (string, error) {
+func meetingFileName(folder string, m *wire.Meeting) (string, error) {
 	if m.NotesFile != nil && *m.NotesFile != "" {
 		free, err := meetingFileFree(filepath.Join(folder, filepath.FromSlash(*m.NotesFile)), m.ID)
 		if err != nil || free {
@@ -102,7 +102,7 @@ func meetingFileName(folder string, m wire.Meeting) (string, error) {
 }
 
 // meetingFileText is the file's Markdown: the meeting, its notes, and each issue once.
-func meetingFileText(m wire.Meeting, notes *wire.MeetingNotes, items []wire.MeetingActionItem) string {
+func meetingFileText(m *wire.Meeting, notes *wire.MeetingNotes, items []wire.MeetingActionItem) string {
 	var b strings.Builder
 	b.WriteString(meetingFileMarker(m.ID) + "\n\n")
 	fmt.Fprintf(&b, "# %s\n\n", strings.TrimSpace(m.Title))
@@ -115,7 +115,8 @@ func meetingFileText(m wire.Meeting, notes *wire.MeetingNotes, items []wire.Meet
 	}
 	b.WriteString("## Issues\n\n")
 	seen := map[wire.URL]bool{}
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if item.Issue == nil || item.Issue.URL == "" || seen[item.Issue.URL] {
 			continue
 		}
@@ -145,18 +146,18 @@ func (d *Daemon) writeMeetingFile(id wire.UUID) {
 	}
 	m := r.Meeting
 	hasIssue := false
-	for _, item := range r.ActionItems {
-		hasIssue = hasIssue || item.Issue != nil
+	for i := range r.ActionItems {
+		hasIssue = hasIssue || r.ActionItems[i].Issue != nil
 	}
 	if m.NotesFile == nil && !hasIssue && (r.Notes == nil || strings.TrimSpace(r.Notes.Markdown) == "") {
 		return
 	}
 	folder := store.FolderPath(m.Folder)
-	name, err := meetingFileName(folder, m)
+	name, err := meetingFileName(folder, &m)
 	if err == nil {
 		// store-bounds: not a store: the person's own Markdown file in their folder, one per meeting.
 		err = store.WriteAtomically(filepath.Join(folder, filepath.FromSlash(name)),
-			[]byte(meetingFileText(m, r.Notes, r.ActionItems)), 0o644)
+			[]byte(meetingFileText(&m, r.Notes, r.ActionItems)), 0o644)
 	}
 	var failure *string
 	if err != nil {

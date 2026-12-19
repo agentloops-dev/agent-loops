@@ -70,7 +70,7 @@ func TestALinkedAgentsFolderIsRefused(t *testing.T) {
 	if e := c.callError(t, 2, "folders/setDiskSpace", map[string]any{"folder": folder, "diskSpace": map[string]any{"lowPercent": 30, "criticalPercent": 1}}); !strings.Contains(e.Message, "is a link or a file") {
 		t.Fatal(e.Message)
 	}
-	if err := d.writePins(pinsFile{pins: []pinEntry{{path: "x.md"}}}, dir); err == nil || !strings.Contains(err.Error(), "is a link or a file") {
+	if err := d.writePins(&pinsFile{pins: []pinEntry{{path: "x.md"}}}, dir); err == nil || !strings.Contains(err.Error(), "is a link or a file") {
 		t.Fatal(err)
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {

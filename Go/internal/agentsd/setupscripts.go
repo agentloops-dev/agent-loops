@@ -72,7 +72,7 @@ func (d *Daemon) registerSetupScripts() {
 		return d.setupScripts()
 	})
 	On(d, wire.CallSetupApprove, func(ctx context.Context, _ *Client, p wire.SetupApprove) (wire.SetupScript, error) {
-		result, err := d.approveSetupScript(p)
+		result, err := d.approveSetupScript(&p)
 		if err == nil && p.Script == "setup" && p.Approval.Scope == machinelock.ScopeMade && d.controlHas(wire.CapMachineSetupScript1) {
 			err = d.publishSetupScript(ctx)
 		}
@@ -217,7 +217,7 @@ func inForce(a approvedScript, state *machinelock.State) []wire.LockRecord {
 	if state == nil {
 		return out
 	}
-	for _, r := range a.Approvals {
+	for _, r := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, err := machinelock.CheckRecord(state, r); err == nil {
 			out = append(out, r)
 		}
@@ -295,7 +295,7 @@ func setupScriptFile(name string) (file string, most int64, ok bool) {
 
 // approveSetupScript is setup/approve: it keeps an approval that a client of the lock this
 // machine holds signed, of the script's text as it is now.
-func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, error) {
+func (d *Daemon) approveSetupScript(p *wire.SetupApprove) (wire.SetupScript, error) {
 	file, most, ok := setupScriptFile(p.Script)
 	if !ok {
 		return wire.SetupScript{}, Invalid("There is no set-up script %q: it is root or setup.", p.Script)
@@ -332,7 +332,7 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 		return wire.SetupScript{}, Invalid("The approval of %s cannot be taken: %v", file, err)
 	}
 	a := approved.Scripts[p.Script]
-	if !taken && keptAlready(a, r, now.hash(), state) {
+	if !taken && keptAlready(a, &r, now.hash(), state) {
 		// The same approval again, as each try of a Send Set-up that waits gives (#7547): the
 		// file is not written again.
 		return scriptState(p.Script, now, approved, state), nil
@@ -351,7 +351,7 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 		a.Approvals[r.Scope] = r
 	}
 	// Only the approvals of the lock held now stay.
-	for scope, had := range a.Approvals {
+	for scope, had := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, err := machinelock.CheckRecord(state, had); err != nil {
 			delete(a.Approvals, scope)
 		}
@@ -375,14 +375,14 @@ func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, erro
 
 // keptAlready says that a keeps r as it is, for the text hash, and only approvals of the lock held
 // now: taking r again changes nothing.
-func keptAlready(a approvedScript, r wire.LockRecord, hash string, state *machinelock.State) bool {
-	if machinelock.Removed(r) || a.Hash != hash {
+func keptAlready(a approvedScript, r *wire.LockRecord, hash string, state *machinelock.State) bool {
+	if machinelock.Removed(*r) || a.Hash != hash {
 		return false
 	}
-	if had, ok := a.Approvals[r.Scope]; !ok || !reflect.DeepEqual(had, r) {
+	if had, ok := a.Approvals[r.Scope]; !ok || !reflect.DeepEqual(had, *r) {
 		return false
 	}
-	for _, had := range a.Approvals {
+	for _, had := range a.Approvals { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
 		if _, err := machinelock.CheckRecord(state, had); err != nil {
 			return false
 		}

@@ -185,8 +185,8 @@ func (s *State) Names(host string) bool {
 	if host == "" {
 		return false
 	}
-	for _, m := range s.members {
-		if m.Kind == wire.LockEntryKindAddMachine && m.ID == host {
+	for key := range s.members {
+		if m := s.members[key]; m.Kind == wire.LockEntryKindAddMachine && m.ID == host {
 			return true
 		}
 	}

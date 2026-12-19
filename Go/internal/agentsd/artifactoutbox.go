@@ -127,7 +127,7 @@ func (d *Daemon) readQueuedDocument(name string) (*queuedDocument, error) {
 	return &entry, nil
 }
 
-func (d *Daemon) queueDocument(root *os.Root, doc documentCheckout, cursor documentCursor, capture, author string) error {
+func (d *Daemon) queueDocument(root *os.Root, doc *documentCheckout, cursor documentCursor, capture, author string) error {
 	ask := doc.ask
 	info, err := root.Lstat(ask.Path)
 	if os.IsNotExist(err) {
@@ -173,16 +173,16 @@ func (d *Daemon) queueDocument(root *os.Root, doc documentCheckout, cursor docum
 	if pending != nil {
 		entry.After = deref(pending.Ask.CaptureID)
 	}
-	return d.appendDocumentOutbox(key, entry)
+	return d.appendDocumentOutbox(key, &entry)
 }
 
-func (d *Daemon) appendDocumentOutbox(key string, entry queuedDocument) error {
+func (d *Daemon) appendDocumentOutbox(key string, entry *queuedDocument) error {
 	dir := d.documentOutbox()
 	entries, err := listDocumentFiles(dir)
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(entry)
+	data, err := json.Marshal(*entry)
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,7 @@ func (d *Daemon) sendQueuedDocument(ctx context.Context, name, key string) error
 			}
 			entry.Ask.Head = &cursor.Head
 		}
-		state, err := d.askDocument(ctx, entry.Ask)
+		state, err := d.askDocument(ctx, &entry.Ask)
 		if err != nil {
 			return err
 		}

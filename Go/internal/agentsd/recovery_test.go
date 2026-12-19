@@ -44,7 +44,8 @@ func leftWorking(t *testing.T, root string, state wire.AgentState, session strin
 func notes(d *Daemon, id wire.UUID) []string {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []string
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if e.Kind.RuntimeNote != nil {
 			out = append(out, e.Kind.RuntimeNote.Value)
 		}
@@ -512,8 +513,8 @@ func endedAs(r *wire.EndedReason) string {
 func notices(d *Daemon, id wire.UUID) []string {
 	entries, _, _ := d.Store.Transcript(id, 0)
 	var out []string
-	for _, e := range entries {
-		if n := e.Kind.Notice; n != nil {
+	for i := range entries {
+		if n := entries[i].Kind.Notice; n != nil {
 			out = append(out, n.Value.Title)
 		}
 	}

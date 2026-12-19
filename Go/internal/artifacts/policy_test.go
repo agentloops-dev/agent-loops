@@ -29,7 +29,7 @@ func TestFolderPolicyPreservesLocksAndAppliesTheStricterDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := Put{Topic: "project", ID: "notes", Kind: "document", Author: "person:alex", Layers: doc("notes")}
-	_, first, _ := mustPut(t, s, p)
+	_, first, _ := mustPut(t, s, &p)
 	if first.RetainUntil == nil || !first.RetainUntil.Equal(now.AddDate(0, 0, 10)) {
 		t.Fatalf("first retention: %v", first.RetainUntil)
 	}
@@ -38,7 +38,7 @@ func TestFolderPolicyPreservesLocksAndAppliesTheStricterDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Parents = []blobstore.Digest{first.Digest}
-	_, second, _ := mustPut(t, s, p)
+	_, second, _ := mustPut(t, s, &p)
 	if second.RetainUntil == nil || !second.RetainUntil.Equal(*first.RetainUntil) {
 		t.Fatalf("second retention: %v", second.RetainUntil)
 	}
@@ -81,7 +81,7 @@ func TestFolderPolicyPreservesLocksAndAppliesTheStricterDefaults(t *testing.T) {
 	if _, lifted, err := s.SetPolicy(ctx, lock); err != nil || !lifted {
 		t.Fatalf("lift: %v, %v", lifted, err)
 	}
-	mustPut(t, s, p)
+	mustPut(t, s, &p)
 }
 
 func TestImmutableProjectPreventsASecondVersionAcrossFolderCopies(t *testing.T) {
@@ -116,7 +116,7 @@ func TestFolderIntegrityChecksLegacyEntriesAndSurvivesKeyRotation(t *testing.T) 
 	ctx := t.Context()
 	s, records := folderStore(t)
 	p := Put{Topic: "project", ID: "notes", Kind: "document", Author: "person:alex", Layers: doc("notes")}
-	_, first, _ := mustPut(t, s, p)
+	_, first, _ := mustPut(t, s, &p)
 	private := controllink.NewPrivateKey()
 	public, err := controllink.PublicKey(private)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestFolderIntegrityChecksLegacyEntriesAndSurvivesKeyRotation(t *testing.T) 
 	}
 	s.WithControlKey(func() ([]byte, []byte) { return private, public })
 	p.Parents = []blobstore.Digest{first.Digest}
-	rec, _, _ := mustPut(t, s, p)
+	rec, _, _ := mustPut(t, s, &p)
 	if rec.Seal == nil || rec.Last.Previous == "" {
 		t.Fatalf("unsigned history: %+v", rec)
 	}

@@ -135,7 +135,7 @@ func thereKey(list string, session, starter wire.UUID) string {
 	return list + "|" + string(session) + "|" + string(starter)
 }
 
-func putThere(m map[string]elsewhereEntry, list string, s startedThere) {
+func putThere(m map[string]elsewhereEntry, list string, s startedThere) { //nolint:gocritic // hugeParam: the body changes its own copy
 	s.Title, s.Ended = cut(s.Title, elsewhereNameMost), keptEnding(s.Ended)
 	m[thereKey(list, s.Session, s.Starter)] = elsewhereEntry{There: &s, Heard: now()}
 }
@@ -210,7 +210,7 @@ func heardAgain(m map[string]elsewhereEntry, key string) {
 
 // noteWatched keeps a session of the project on another machine that an agent here waits
 // on (#3277), once per waiter.
-func (d *Daemon) noteWatched(s startedThere) {
+func (d *Daemon) noteWatched(s startedThere) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.updateElsewhere(func(m map[string]elsewhereEntry) { putThere(m, elsewhereWatched, s) })
 }
 
@@ -236,7 +236,7 @@ func (d *Daemon) takeWatchers(id wire.UUID) []wire.StartedFrom {
 }
 
 // noteStartedThere keeps a session an agent here started on another machine.
-func (d *Daemon) noteStartedThere(s startedThere) {
+func (d *Daemon) noteStartedThere(s startedThere) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	d.updateElsewhere(func(m map[string]elsewhereEntry) { putThere(m, elsewhereStarted, s) })
 }
 
@@ -363,7 +363,7 @@ const statusProbePatience = 3 * time.Second
 // callThere is one agents/fromStarter on a session caller started on another machine,
 // through the control plane, and what it said is kept. patience is 0 to wait as long as the
 // control plane's own patience for the op allows, or a shorter bound for a status probe.
-func (d *Daemon) callThere(caller wire.UUID, s *startedThere, call wire.SessionCall, patience time.Duration) (wire.SessionCallReply, error) {
+func (d *Daemon) callThere(caller wire.UUID, s *startedThere, call wire.SessionCall, patience time.Duration) (wire.SessionCallReply, error) { //nolint:gocritic // hugeParam: the body changes its own copy
 	var reply wire.SessionCallReply
 	call.From, call.Session = wire.StartedFrom{Agent: caller}, s.Session
 	params := wire.MachineSessionCall{Host: s.Machine, Call: call}
@@ -400,7 +400,7 @@ func (d *Daemon) thereOp(caller wire.UUID, s *startedThere, op string) (string, 
 
 // thereStatus is how a session on another machine stands, asked now, with a short patience
 // of its own (P20261030-1); what was last heard, and why, when its machine can't say quickly.
-func (d *Daemon) thereStatus(caller wire.UUID, s startedThere) string {
+func (d *Daemon) thereStatus(caller wire.UUID, s startedThere) string { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	reply, err := d.callThere(caller, &s, wire.SessionCall{Op: "status"}, statusProbePatience)
 	if err == nil {
 		return reply.Said
@@ -427,7 +427,7 @@ func (d *Daemon) askThereWaits() {
 		return
 	}
 	var wg sync.WaitGroup
-	for _, a := range d.Store.Agents() {
+	for _, a := range d.Store.Agents() { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		if !isOpenBlock(a.Report) || a.Report.Block == nil {
 			continue
 		}
@@ -542,7 +542,7 @@ func (d *Daemon) spendMessage(caller wire.UUID) bool {
 
 // endedElsewhere is agents/endedElsewhere: a session an agent here started on another
 // machine has ended.
-func (d *Daemon) endedElsewhere(r wire.SessionEnded) error {
+func (d *Daemon) endedElsewhere(r wire.SessionEnded) error { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if r.SuccessorID != nil && r.PredecessorID != nil && r.RuntimeID != nil {
 		for _, s := range d.startedThereBy(r.Starter) {
 			if s.Session == r.Session && strings.EqualFold(s.Machine, r.Machine) &&
@@ -595,9 +595,9 @@ func (d *Daemon) tellStarter(session wire.UUID, how wire.WaitEndingHow) {
 
 // fromStarter is agents/fromStarter: the agent on another machine that started a session
 // here reads, messages, stops or archives it, or asks how it stands. Only that agent.
-func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) {
-	if pending := d.pendingOfStarter(r); pending != nil {
-		return d.pendingFromStarter(*pending, r)
+func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if pending := d.pendingOfStarter(&r); pending != nil {
+		return d.pendingFromStarter(pending, &r)
 	}
 	var reply wire.SessionCallReply
 	from := d.startedFromOf(r.Session)
@@ -661,7 +661,7 @@ func (d *Daemon) fromStarter(r wire.SessionCall) (wire.SessionCallReply, error) 
 
 // pendingOfStarter is the start that waits for a place here, with no session yet, that the
 // call names, when its asker started it (#8327); else nil.
-func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
+func (d *Daemon) pendingOfStarter(r *wire.SessionCall) *pendingAdmissionStart {
 	if d.Store.Agent(r.Session) != nil {
 		return nil
 	}
@@ -675,7 +675,7 @@ func (d *Daemon) pendingOfStarter(r wire.SessionCall) *pendingAdmissionStart {
 // pendingFromStarter is agents/fromStarter on a start that waits for a place on this machine
 // (#8327): it has an id and no session yet. Its starter sees that it waits and why; stop or
 // archive cancels it, as stop_session does here.
-func (d *Daemon) pendingFromStarter(pending pendingAdmissionStart, r wire.SessionCall) (wire.SessionCallReply, error) {
+func (d *Daemon) pendingFromStarter(pending *pendingAdmissionStart, r *wire.SessionCall) (wire.SessionCallReply, error) {
 	row := pending.compatibilityRow()
 	reply := wire.SessionCallReply{Title: row.Title}
 	name := quotedTitle(row.Title)
@@ -691,7 +691,7 @@ func (d *Daemon) pendingFromStarter(pending pendingAdmissionStart, r wire.Sessio
 		if err := d.cancelAdmissionStart(pending.ID, ""); err != nil {
 			if d.Store.Agent(pending.ID) != nil {
 				// It started while this was asked: ask again, and it answers as a session.
-				return d.fromStarter(r)
+				return d.fromStarter(*r)
 			}
 			return reply, err
 		}

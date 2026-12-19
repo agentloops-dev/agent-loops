@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -67,7 +68,7 @@ type ListedIssue struct {
 	UpdatedAt string
 }
 
-func (l ListedIssue) json() map[string]any {
+func (l *ListedIssue) json() map[string]any {
 	d := l.Issue.json()
 	d["statusCategory"], d["priority"], d["updatedAt"] = l.StatusCategory, l.Priority, normalized(l.UpdatedAt)
 	if l.Creator != nil && l.Creator.App {
@@ -151,7 +152,7 @@ func showIssues(jira Views) mcp.ToolHandlerFor[issuesArgs, any] {
 			return failed(fmt.Errorf("category must be one of %s", strings.Join(openCategories, ", "))), nil, nil
 		}
 		if in.Project != "" && !projectKey.MatchString(in.Project) {
-			return failed(fmt.Errorf("project must be a project key, as PROJ")), nil, nil
+			return failed(errors.New("project must be a project key, as PROJ")), nil, nil
 		}
 		list, viewer, err := jira.OpenIssues(ctx, strings.ToUpper(in.Project), in.Category, in.Label)
 		if err != nil {
@@ -166,8 +167,8 @@ func showIssues(jira Views) mcp.ToolHandlerFor[issuesArgs, any] {
 		issues := make([]any, len(list))
 		// The count on the sidebar's row (#2033): the issues that need the viewer (#2453).
 		needsYou := 0
-		for i, l := range list {
-			j, section := issueRow(req.Params.Meta, l, viewer, people)
+		for i := range list {
+			j, section := issueRow(req.Params.Meta, &list[i], viewer, people)
 			if section == sectionNeedsYou {
 				needsYou++
 			}
@@ -184,9 +185,9 @@ func showIssues(jira Views) mcp.ToolHandlerFor[issuesArgs, any] {
 
 // issueRow is one issue's row for show_issues: its section for the viewer, the control plane's
 // name for its author, and who is on it when it is the viewer's own.
-func issueRow(meta mcp.Meta, l ListedIssue, viewer *Person, people teamMeta) (map[string]any, string) {
+func issueRow(meta mcp.Meta, l *ListedIssue, viewer *Person, people teamMeta) (map[string]any, string) {
 	j := l.json()
-	section := issueSection(l.Issue, viewer, people)
+	section := issueSection(&l.Issue, viewer, people)
 	j["section"] = section
 	if tp, on := people.of(l.Creator); on {
 		j["authorName"] = tp.Name
@@ -206,7 +207,7 @@ func issueRow(meta mcp.Meta, l ListedIssue, viewer *Person, people teamMeta) (ma
 func showIssueDetails(jira Views) mcp.ToolHandlerFor[issueDetailsArgs, any] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in issueDetailsArgs) (*mcp.CallToolResult, any, error) {
 		if strings.TrimSpace(in.Key) == "" {
-			return failed(fmt.Errorf("issue key is required")), nil, nil
+			return failed(errors.New("issue key is required")), nil, nil
 		}
 		details, err := jira.IssueDetails(ctx, strings.TrimSpace(in.Key))
 		if err != nil {

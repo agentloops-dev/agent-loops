@@ -155,7 +155,9 @@ func (d *Daemon) processesSessionPids() map[int32]wire.UUID {
 // processesAgentTitles maps each agent that has a title to its title.
 func (d *Daemon) processesAgentTitles() map[wire.UUID]string {
 	titles := map[wire.UUID]string{}
-	for _, a := range d.Store.Agents() {
+	list := d.Store.Agents()
+	for i := range list {
+		a := &list[i]
 		if a.Title != nil {
 			titles[a.ID] = *a.Title
 		}

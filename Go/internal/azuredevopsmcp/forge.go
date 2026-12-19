@@ -110,7 +110,7 @@ type forgePullJSON struct {
 	AutoCompleteSetBy *identity `json:"autoCompleteSetBy"`
 }
 
-func (f *RealAzureDevOps) item(repo string, p forgePullJSON) Item {
+func (f *RealAzureDevOps) item(repo string, p *forgePullJSON) Item {
 	i := Item{Repo: repo, Number: p.ID, Title: p.Title, URL: f.prURL(repo, p.ID), Author: p.CreatedBy.name(), AuthorAvatar: p.CreatedBy.ImageURL, UpdatedAt: p.updated(),
 		CreatedAt: p.CreationDate,
 		Labels:    p.labels(), Draft: p.IsDraft, AutoMerge: p.AutoCompleteSetBy != nil, Review: p.review(), Mergeable: "unknown",
@@ -143,7 +143,7 @@ func (f *RealAzureDevOps) item(repo string, p forgePullJSON) Item {
 }
 
 // updated is the newest time a pull request says: when it closed, else when it was opened.
-func (p forgePullJSON) updated() string {
+func (p *forgePullJSON) updated() string {
 	if p.ClosedDate != "" {
 		return p.ClosedDate
 	}
@@ -153,7 +153,7 @@ func (p forgePullJSON) updated() string {
 // review is a pull request's review in a list's words: changes_requested when a reviewer
 // rejected it or waits for its author, approved when one approved (with suggestions too),
 // review_required while a reviewer is named and none has voted; "" with no reviewer.
-func (p forgePullJSON) review() string {
+func (p *forgePullJSON) review() string {
 	approved := false
 	for _, r := range p.Reviewers {
 		switch {
@@ -184,7 +184,7 @@ func listStatuses(state string) []string {
 }
 
 // labelsOf are the tags a pull request must have.
-func labelsOf(f SearchFilter) []string {
+func labelsOf(f *SearchFilter) []string {
 	var labels []string
 	if f.Label != "" {
 		labels = append(labels, f.Label)
@@ -196,7 +196,7 @@ func labelsOf(f SearchFilter) []string {
 }
 
 // matches says whether a pull request is one the filter lists.
-func (f SearchFilter) matches(i Item, description string) bool {
+func (f *SearchFilter) matches(i *Item, description string) bool {
 	for _, l := range labelsOf(f) {
 		if !slices.ContainsFunc(i.Labels, func(have string) bool { return strings.EqualFold(have, l) }) {
 			return false
@@ -252,7 +252,7 @@ type source struct {
 }
 
 // read reads one list from skip until it has first that the filter lists, or its end.
-func (f *RealAzureDevOps) read(ctx context.Context, repo, status string, filter SearchFilter, skip, first int) (source, error) {
+func (f *RealAzureDevOps) read(ctx context.Context, repo, status string, filter *SearchFilter, skip, first int) (source, error) {
 	s := source{key: repo + "|" + status, end: skip}
 	for range listPages {
 		q := url.Values{"searchCriteria.status": {status}, "$top": {strconv.Itoa(perPage)}, "$skip": {strconv.Itoa(s.end)}}
@@ -262,8 +262,9 @@ func (f *RealAzureDevOps) read(ctx context.Context, repo, status string, filter 
 		if err := f.get(ctx, api(repoPath(repo)+"/pullrequests", q), false, &list); err != nil {
 			return source{}, err
 		}
-		for n, p := range list.Value {
-			if i := f.item(repo, p); filter.matches(i, p.Description) {
+		for n := range list.Value {
+			p := &list.Value[n]
+			if i := f.item(repo, p); filter.matches(&i, p.Description) {
 				s.found = append(s.found, found{i, s.end + n})
 			}
 		}
@@ -279,13 +280,15 @@ func (f *RealAzureDevOps) read(ctx context.Context, repo, status string, filter 
 	return s, nil
 }
 
-func updated(i Item) time.Time {
+func updated(i *Item) time.Time {
 	t, _ := mcpevents.ParseTime(i.UpdatedAt)
 	return t
 }
 
 // Search is one page of the pull requests of repos (organization/project/name), at most first
 // (1 to 100), after the cursor after ("" for the first page): a call or more per list.
+//
+//nolint:gocritic // The agentsd forge interface takes the filter by value.
 func (f *RealAzureDevOps) Search(ctx context.Context, repos []string, filter SearchFilter, after string, first int) (SearchPage, error) {
 	page := SearchPage{Items: []Item{}, Cursors: []string{}}
 	if len(repos) == 0 || filter.Assignee != "" {
@@ -299,7 +302,7 @@ func (f *RealAzureDevOps) Search(ctx context.Context, repos []string, filter Sea
 	var sources []source
 	for _, repo := range repos {
 		for _, status := range listStatuses(filter.State) {
-			s, err := f.read(ctx, repo, status, filter, c[repo+"|"+status], first)
+			s, err := f.read(ctx, repo, status, &filter, c[repo+"|"+status], first)
 			if err != nil {
 				return SearchPage{}, err
 			}
@@ -314,7 +317,7 @@ func (f *RealAzureDevOps) Search(ctx context.Context, repos []string, filter Sea
 			if taken[n] == len(s.found) {
 				continue
 			}
-			if best < 0 || cmp.Or(updated(sources[best].found[taken[best]].item).Compare(updated(s.found[taken[n]].item)),
+			if best < 0 || cmp.Or(updated(&sources[best].found[taken[best]].item).Compare(updated(&s.found[taken[n]].item)),
 				cmp.Compare(s.key, sources[best].key)) < 0 {
 				best = n
 			}
@@ -365,7 +368,7 @@ func IsNotFound(err error) bool {
 
 // buildState is a build in the words of a check: passing, failing or running. A build
 // canceled failed; one that partly succeeded passed, with its warnings on its page.
-func buildState(b buildJSON) string {
+func buildState(b *buildJSON) string {
 	switch {
 	case b.Status != "completed":
 		return "running"
@@ -416,7 +419,8 @@ func (f *RealAzureDevOps) checkRuns(ctx context.Context, repo string, number int
 		return nil, err
 	}
 	runs := []CheckRun{}
-	for _, b := range builds {
+	for k := range builds {
+		b := &builds[k]
 		run := CheckRun{Name: b.Definition.Name, State: buildState(b), URL: b.Links.Web.Href, Build: b.ID, StartedAt: b.StartTime}
 		if run.State != "running" && b.StartTime != "" {
 			run.FinishedAt = b.FinishTime
@@ -428,9 +432,10 @@ func (f *RealAzureDevOps) checkRuns(ctx context.Context, repo string, number int
 		return nil, err
 	}
 	newest := map[string]statusJSON{}
-	for _, s := range statuses {
+	for k := range statuses {
+		s := &statuses[k]
 		if had, ok := newest[s.name()]; !ok || s.ID > had.ID {
-			newest[s.name()] = s
+			newest[s.name()] = *s
 		}
 	}
 	names := make([]string, 0, len(newest))
@@ -512,7 +517,7 @@ func (f *RealAzureDevOps) ItemPage(ctx context.Context, repo string, number int,
 	if err := f.get(ctx, api(fmt.Sprintf("%s/pullrequests/%d", repoPath(repo), number), nil), false, &p); err != nil {
 		return ItemDetail{}, err
 	}
-	d := ItemDetail{Item: f.item(repo, p), Body: p.Description, Thread: []Comment{}, Head: p.head(), Reviewers: reviewersOf(p.Reviewers)}
+	d := ItemDetail{Item: f.item(repo, &p), Body: p.Description, Thread: []Comment{}, Head: p.head(), Reviewers: reviewersOf(p.Reviewers)}
 	threads, err := f.threads(ctx, repo, number, false)
 	if err != nil {
 		return ItemDetail{}, err
@@ -529,12 +534,13 @@ func (f *RealAzureDevOps) ItemPage(ctx context.Context, repo string, number int,
 			}
 			continue
 		}
-		for _, c := range t.Comments {
+		for k := range t.Comments {
+			c := &t.Comments[k]
 			if c.IsDeleted || c.CommentType == "system" || strings.TrimSpace(c.Content) == "" {
 				continue
 			}
 			all = append(all, Comment{Author: c.Author.name(), Avatar: c.Author.ImageURL, Body: c.Content, At: c.PublishedDate,
-				URL: fmt.Sprintf("%s?discussionId=%d", f.prURL(repo, number), t.ID), Bot: isBot(c.Author)})
+				URL: fmt.Sprintf("%s?discussionId=%d", f.prURL(repo, number), t.ID), Bot: isBot(&c.Author)})
 		}
 	}
 	slices.SortStableFunc(all, func(a, b Comment) int {

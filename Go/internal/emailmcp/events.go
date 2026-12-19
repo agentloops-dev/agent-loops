@@ -144,7 +144,7 @@ func bare(address string) string {
 // address, and the DKIM result the receiving server found for it. A message with no From,
 // or more than one, names no one and passes no DKIM, so its link check refuses it: every
 // message has a sender.
-func senderOf(m Summary) map[string]any {
+func senderOf(m *Summary) map[string]any {
 	address := ""
 	if len(m.From) == 1 {
 		address = strings.ToLower(bare(m.From[0]))
@@ -165,7 +165,7 @@ func anyMatches(re *eventglob.Pattern, addresses []string) bool {
 	return false
 }
 
-func (a args) match(s Summary) bool {
+func (a args) match(s *Summary) bool {
 	return (!a.authenticated || s.Authenticated) &&
 		(a.from == nil || len(s.From) == 1 && anyMatches(a.from, s.From)) &&
 		(a.to == nil || anyMatches(a.to, s.To)) &&
@@ -352,7 +352,8 @@ func (s *Events) pollPlace(ctx context.Context, at *place, a args, live bool, ch
 		at.UID = max(at.UID, uint32(mark.Next)-1) // past mail deleted before it was seen, too
 	}
 	var events []any
-	for _, m := range found {
+	for i := range found {
+		m := &found[i]
 		at.UID = max(at.UID, uint32(m.uid))
 		if a.match(m) {
 			events = append(events, mcpevents.Enveloped(newMailEvent(m), s.messageRef(m), ""))
@@ -362,7 +363,7 @@ func (s *Events) pollPlace(ctx context.Context, at *place, a args, live bool, ch
 }
 
 // newMailEvent is the event of the new mail m, before its envelope.
-func newMailEvent(m Summary) map[string]any {
+func newMailEvent(m *Summary) map[string]any {
 	return map[string]any{
 		"eventId":   fmt.Sprintf("%s:%s", EventName, m.ID),
 		"name":      EventName,
@@ -385,7 +386,7 @@ func pollReply(out []any, c cursor, more, allLive bool) map[string]any {
 // messageRef is the ref of the mail an event is about (#4728): email:message:<mailbox>#<id>,
 // the mailbox being the account's user, in lower case, and the id its Message-ID (or the
 // server's own id for a mail with none). A mail comes once, so there is no key.
-func (s *Events) messageRef(m Summary) wire.Ref {
+func (s *Events) messageRef(m *Summary) wire.Ref {
 	id := m.messageID
 	if id == "" {
 		id = m.ID
@@ -439,6 +440,7 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32012, Message: m.Message, Data: map[string]any{"reason": "not connected"}}
 	case NotFound:
 		return invalidParams("%s: check folder", m.Message)
+	case Failed:
 	}
 	return &rpcError{Code: -32603, Message: m.Message}
 }

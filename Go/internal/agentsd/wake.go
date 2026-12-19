@@ -384,6 +384,8 @@ func sleepWords(v wakeVerdict) string {
 		return "a turn is in flight"
 	case verdictBatteryLow:
 		return fmt.Sprintf("battery at %d%%, at or below the floor", v.percent)
+	case verdictIdle:
+		// Nothing to do for these.
 	}
 	return "nothing is mid-turn"
 }

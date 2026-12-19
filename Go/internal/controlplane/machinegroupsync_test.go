@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -57,7 +58,7 @@ func (f *fakeGroupPools) ListGroupMembers(_ context.Context, _ string, _ wire.Pr
 func (f *fakeGroupPools) set(pool string, ids ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var members []wire.MachineInfo
+	members := make([]wire.MachineInfo, 0, len(ids))
 	for _, id := range ids {
 		members = append(members, wire.MachineInfo{ID: id, Name: "droplet-" + id, State: "running", Addresses: []string{"203.0.113." + id}})
 	}
@@ -100,7 +101,7 @@ func onWorkspace(t *testing.T, p *plane, host, workspace string) {
 	}))
 }
 
-func memberOf(group wire.MachineGroup, id string) *wire.MachineGroupMember {
+func memberOf(group *wire.MachineGroup, id string) *wire.MachineGroupMember {
 	for i := range group.Members {
 		if group.Members[i].ProviderId == id {
 			return &group.Members[i]
@@ -133,7 +134,7 @@ func TestMachineGroupDiscoverAndRegister(t *testing.T) {
 	if group.Name != "web" || group.Owner != owner || len(group.Members) != 2 || group.ListedAt == nil || deref(group.Desired) != 2 {
 		t.Fatalf("registered %+v", group)
 	}
-	if member := memberOf(group, "1"); member == nil || deref(member.Address) != "203.0.113.1" || member.Machine != nil {
+	if member := memberOf(&group, "1"); member == nil || deref(member.Address) != "203.0.113.1" || member.Machine != nil {
 		t.Fatalf("member 1 = %+v", member)
 	}
 	if _, err := m.registerMachineGroup(ctx, wire.MachineGroupRegister{Provider: "do", ProviderGroup: "pool-a",
@@ -155,7 +156,7 @@ func TestMachineGroupDiscoverShowsFiftyAndCountsTheRest(t *testing.T) {
 	p, pools := groupPlane(t)
 	pools.pools = nil
 	for i := range 53 {
-		pools.pools = append(pools.pools, wire.ProviderMachineGroup{ID: fmt.Sprint(i), Name: fmt.Sprint("pool ", i), State: "active"})
+		pools.pools = append(pools.pools, wire.ProviderMachineGroup{ID: strconv.Itoa(i), Name: fmt.Sprint("pool ", i), State: "active"})
 	}
 	found, err := p.s.methods.discoverMachineGroups(t.Context(), wire.MachineGroupDiscover{Provider: "do"}, p.s.localOwner())
 	must(t, err)
@@ -176,7 +177,7 @@ func TestMachineGroupLinksAnExistingMachineAndRepeats(t *testing.T) {
 	group, err := m.registerMachineGroup(ctx, wire.MachineGroupRegister{Provider: "do", ProviderGroup: "pool-a",
 		Environment: wire.MachineEnvironmentProduction}, owner)
 	must(t, err)
-	if member := memberOf(group, "1"); member == nil || deref(member.Machine) != wire.MachineRef(host) {
+	if member := memberOf(&group, "1"); member == nil || deref(member.Machine) != wire.MachineRef(host) {
 		t.Fatalf("member 1 = %+v", member)
 	}
 	record := p.s.records.Host(host)
@@ -186,7 +187,7 @@ func TestMachineGroupLinksAnExistingMachineAndRepeats(t *testing.T) {
 	for range 2 {
 		again, err := m.refreshMachineGroup(ctx, group.ID, owner)
 		must(t, err)
-		if len(again.Members) != 2 || deref(memberOf(again, "1").Machine) != wire.MachineRef(host) || again.ListProblem != nil {
+		if len(again.Members) != 2 || deref(memberOf(&again, "1").Machine) != wire.MachineRef(host) || again.ListProblem != nil {
 			t.Fatalf("repeated list = %+v", again)
 		}
 	}
@@ -206,7 +207,7 @@ func TestMachineGroupPartialListsKeepMembers(t *testing.T) {
 	pools.pageFails = true
 	after, err := m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	if len(after.Members) != 2 || memberOf(after, "2").MissingSince != nil || !strings.Contains(deref(after.ListProblem), "incomplete") ||
+	if len(after.Members) != 2 || memberOf(&after, "2").MissingSince != nil || !strings.Contains(deref(after.ListProblem), "incomplete") ||
 		deref(after.ListedAt) != listedAt {
 		t.Fatalf("after a partial list: %+v", after)
 	}
@@ -220,7 +221,7 @@ func TestMachineGroupPartialListsKeepMembers(t *testing.T) {
 	pools.mu.Lock()
 	pools.members["pool-a"] = make([]wire.MachineInfo, 501)
 	for i := range pools.members["pool-a"] {
-		pools.members["pool-a"][i] = wire.MachineInfo{ID: fmt.Sprint(i), Name: "d", State: "running"}
+		pools.members["pool-a"][i] = wire.MachineInfo{ID: strconv.Itoa(i), Name: "d", State: "running"}
 	}
 	pools.mu.Unlock()
 	after, err = m.refreshMachineGroup(ctx, group.ID, owner)
@@ -254,13 +255,13 @@ func TestMachineGroupRemovesAMemberGoneTwice(t *testing.T) {
 	pools.mu.Unlock()
 	after, err := m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	if memberOf(after, "1").State != "off" || memberOf(after, "2") == nil || memberOf(after, "2").MissingSince == nil {
+	if memberOf(&after, "1").State != "off" || memberOf(&after, "2") == nil || memberOf(&after, "2").MissingSince == nil {
 		t.Fatalf("after the first missing list: %+v", after.Members)
 	}
 	// A second list soon after keeps it.
 	after, err = m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	if memberOf(after, "2") == nil || p.s.records.Host(host) == nil {
+	if memberOf(&after, "2") == nil || p.s.records.Host(host) == nil {
 		t.Fatal("a member was removed by two lists less than 10 minutes apart")
 	}
 	// Ten minutes on, it is gone, and so is its machine.
@@ -275,7 +276,7 @@ func TestMachineGroupRemovesAMemberGoneTwice(t *testing.T) {
 	must(t, err)
 	after, err = m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	if memberOf(after, "2") != nil || memberOf(after, "1") == nil {
+	if memberOf(&after, "2") != nil || memberOf(&after, "1") == nil {
 		t.Fatalf("after ten minutes: %+v", after.Members)
 	}
 	if p.s.records.Host(host) != nil {
@@ -296,13 +297,13 @@ func TestMachineGroupOverlappingPools(t *testing.T) {
 	second, err := m.registerMachineGroup(ctx, wire.MachineGroupRegister{Provider: "do", ProviderGroup: "pool-b",
 		Environment: wire.MachineEnvironmentTest}, owner)
 	must(t, err)
-	if memberOf(second, "2") != nil || memberOf(second, "3") == nil ||
+	if memberOf(&second, "2") != nil || memberOf(&second, "3") == nil ||
 		!strings.Contains(deref(second.ListProblem), "1 member is in the machine group web") {
 		t.Fatalf("second group: %+v, %v", second.Members, second.ListProblem)
 	}
 	first, err = m.refreshMachineGroup(ctx, first.ID, owner)
 	must(t, err)
-	if memberOf(first, "2") == nil || first.ListProblem != nil {
+	if memberOf(&first, "2") == nil || first.ListProblem != nil {
 		t.Fatalf("first group: %+v", first)
 	}
 }
@@ -318,7 +319,7 @@ func TestMachineGroupLinkMember(t *testing.T) {
 	group, err := m.registerMachineGroup(ctx, wire.MachineGroupRegister{Provider: "do", ProviderGroup: "pool-a",
 		Environment: wire.MachineEnvironmentStaging}, owner)
 	must(t, err)
-	if memberOf(group, "1").Machine != nil {
+	if memberOf(&group, "1").Machine != nil {
 		t.Fatal("a machine with no workspace link was linked by itself")
 	}
 	if _, err := m.linkMachineGroupMember(ctx, wire.MachineGroupLinkMember{ID: group.ID, Member: "1", Machine: wire.MachineRef(host)}, "stranger"); err == nil {
@@ -326,7 +327,7 @@ func TestMachineGroupLinkMember(t *testing.T) {
 	}
 	linked, err := m.linkMachineGroupMember(ctx, wire.MachineGroupLinkMember{ID: group.ID, Member: "1", Machine: wire.MachineRef(host)}, owner)
 	must(t, err)
-	if deref(memberOf(linked, "1").Machine) != wire.MachineRef(host) {
+	if deref(memberOf(&linked, "1").Machine) != wire.MachineRef(host) {
 		t.Fatalf("linked = %+v", linked.Members)
 	}
 	if record := p.s.records.Host(host); deref(record.Group) != group.ID || record.EffectiveEnvironment() != wire.MachineEnvironmentStaging {
@@ -338,7 +339,7 @@ func TestMachineGroupLinkMember(t *testing.T) {
 	// The next list keeps the link.
 	again, err := m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	if deref(memberOf(again, "1").Machine) != wire.MachineRef(host) {
+	if deref(memberOf(&again, "1").Machine) != wire.MachineRef(host) {
 		t.Fatalf("after a list: %+v", again.Members)
 	}
 	// The person removes the machine: the member has none after the next list.
@@ -346,8 +347,8 @@ func TestMachineGroupLinkMember(t *testing.T) {
 	must(t, err)
 	again, err = m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	if memberOf(again, "1").Machine != nil {
-		t.Fatalf("a removed machine stayed linked: %+v", memberOf(again, "1"))
+	if memberOf(&again, "1").Machine != nil {
+		t.Fatalf("a removed machine stayed linked: %+v", memberOf(&again, "1"))
 	}
 }
 
@@ -371,8 +372,8 @@ func TestMachineGroupListKeepsLinkMadeDuringProviderCall(t *testing.T) {
 	pools.set("pool-a", "1", "2")
 	listed, err := m.refreshMachineGroup(ctx, group.ID, owner)
 	must(t, err)
-	member := memberOf(listed, "1")
-	if member == nil || deref(member.Machine) != wire.MachineRef(host) || memberOf(listed, "2") == nil {
+	member := memberOf(&listed, "1")
+	if member == nil || deref(member.Machine) != wire.MachineRef(host) || memberOf(&listed, "2") == nil {
 		t.Fatalf("the refresh must keep the link and add the new member: %+v", listed.Members)
 	}
 }
@@ -404,7 +405,7 @@ func TestMachineGroupRemoveKeepsTheEnvironment(t *testing.T) {
 	group, err = m.registerMachineGroup(ctx, wire.MachineGroupRegister{Provider: "do", ProviderGroup: "pool-a",
 		Environment: wire.MachineEnvironmentTest}, owner)
 	must(t, err)
-	if deref(memberOf(group, "1").Machine) != wire.MachineRef(host) {
+	if deref(memberOf(&group, "1").Machine) != wire.MachineRef(host) {
 		t.Fatalf("not linked again: %+v", group.Members)
 	}
 	_, err = m.removeMachineGroup(ctx, wire.MachineGroupRemove{ID: group.ID, Rev: group.Rev, RemoveMachines: true}, owner, Caller{Person: owner})

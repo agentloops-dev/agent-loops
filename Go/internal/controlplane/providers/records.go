@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -83,7 +84,7 @@ type OAuthConnection struct {
 	Team    string `json:"team,omitempty"`
 }
 
-func (p ProviderRecord) MarshalJSON() ([]byte, error) {
+func (p ProviderRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := providerJSON{p.ID, p.Name, p.Kind, p.Commands, p.SecretNames, p.Capabilities, p.Contract, p.Rev, p.Forgotten,
 		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.OAuth}
 	if j.SecretNames == nil {
@@ -205,7 +206,7 @@ func unstamp(s *records.Stamp) *time.Time {
 	return &t
 }
 
-func (l WorkspaceLink) MarshalJSON() ([]byte, error) {
+func (l WorkspaceLink) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := linkJSON{l.Provider, l.Workspace, l.StartWhenUsed, l.StopWhenIdleMinutes, l.StartForSchedules, nil,
 		l.MeasuredStartSeconds, stamp(l.WokeFor), l.KnownHosts}
 	if l.Schedule != nil {
@@ -234,7 +235,7 @@ func (l *WorkspaceLink) equal(o *WorkspaceLink) bool {
 	}
 	a, _ := json.Marshal(l)
 	b, _ := json.Marshal(o)
-	return string(a) == string(b)
+	return bytes.Equal(a, b)
 }
 
 // LinkOf is a host's workspace link, or nil.

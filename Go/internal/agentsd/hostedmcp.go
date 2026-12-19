@@ -224,7 +224,7 @@ func (d *Daemon) hostedStatus(folder *string, name string) *wire.HostedMCPStatus
 
 // hostedUse is HostedMCPServers.use: user (a session's token) uses server; the path it is
 // served at. Nothing starts until the first call.
-func (d *Daemon) hostedUse(server sdk.McpServerStdio, folder *string, cwd, user string) (string, error) {
+func (d *Daemon) hostedUse(server sdk.McpServerStdio, folder *string, cwd, user string) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	scope := "~"
 	if folder != nil {
 		scope = *folder
@@ -309,7 +309,8 @@ func (d *Daemon) stopHosted() {
 // which only the host's copy has (githubmcp.HostedEnv is never in a session's copy).
 func (d *Daemon) hostedSwapped(entries []sessionEntry, port int, token, runtimeID string) []sdk.McpServer {
 	out := make([]sdk.McpServer, 0, len(entries))
-	for _, e := range entries {
+	for i := range entries {
+		e := &entries[i]
 		if !e.hosted || e.server.Stdio == nil || token == "" {
 			out = append(out, withoutHostedEnv(e.server))
 			continue

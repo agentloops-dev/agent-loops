@@ -6,10 +6,10 @@
 import { useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
 import type { SignInRequest } from "../protocol/generated";
-import { account, liveSignIns, needsCode, typeCode, wants } from "../model/signIn";
+import { account, needsCode, typeCode, wants } from "../model/signIn";
 import { ApprovalMark } from "./Approval";
 
-function SignInCard({ store, request, down }: { store: Store; request: SignInRequest; down: boolean }) {
+export function SignInCard({ store, request, down }: { store: Store; request: SignInRequest; down: boolean }) {
   const title = `${request.name} ${wants} ${account(request)}`;
   const typed = useSignal("");
   const asksCode = needsCode(request);
@@ -42,16 +42,5 @@ function SignInCard({ store, request, down }: { store: Store; request: SignInReq
         </div>
       </div>
     </li>
-  );
-}
-
-/** Every GitHub sign-in waiting for this person, or nothing. */
-export function SignInRequests({ store, down }: { store: Store; down: boolean }) {
-  const waiting = liveSignIns(store.signInRequests.value);
-  if (waiting.length === 0) return null;
-  return (
-    <section class="join-requests" aria-label="Sign-ins waiting for approval">
-      <ul>{waiting.map((request) => <SignInCard key={request.request} store={store} request={request} down={down} />)}</ul>
-    </section>
   );
 }

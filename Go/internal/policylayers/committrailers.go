@@ -2,6 +2,7 @@ package policylayers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -77,7 +78,7 @@ func (t Trailer) TrailerOrder(on bool) float64 {
 
 // own is what one layer sets for the trailer; ok is false when it sets nothing, or a value
 // Validate would refuse.
-func (t Trailer) own(r wire.PolicyRules) (bool, bool) {
+func (t Trailer) own(r *wire.PolicyRules) (bool, bool) {
 	switch r.CommitTrailers[t.Key] {
 	case wire.CommitTrailerValueOn:
 		return true, true
@@ -98,7 +99,7 @@ func commitTrailerRules(layers []Layer) []wire.EffectiveRule {
 
 // TrailersOn is each trailer's value in force in eff (Resolve's answer), by its key: the
 // tightest value a layer sets, else its default.
-func TrailersOn(eff wire.EffectivePolicy) map[string]bool {
+func TrailersOn(eff *wire.EffectivePolicy) map[string]bool {
 	out := make(map[string]bool, len(Trailers))
 	for _, t := range Trailers {
 		out[t.Key] = t.Default
@@ -143,7 +144,7 @@ func trailerCapBinds(t Trailer, words string) bool {
 
 // looserCommitTrailers is every trailer whose rule next sets looser than approved: a tight
 // value removed, or changed to the loose one.
-func looserCommitTrailers(approved, next wire.PolicyRules) []wire.PolicyRuleName {
+func looserCommitTrailers(approved, next *wire.PolicyRules) []wire.PolicyRuleName {
 	var out []wire.PolicyRuleName
 	for _, t := range Trailers {
 		old, ok := t.own(approved)
@@ -172,7 +173,7 @@ func validateCommitTrailers(m wire.CommitTrailers) error {
 	}
 	for k := range m {
 		if k == "" {
-			return fmt.Errorf("policylayers: commitTrailers has an empty name")
+			return errors.New("policylayers: commitTrailers has an empty name")
 		}
 	}
 	return nil

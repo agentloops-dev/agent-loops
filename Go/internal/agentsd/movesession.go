@@ -268,7 +268,7 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 	if a == nil {
 		return noSuchAgent()
 	}
-	up, err := d.exportForMove(asker, order.machine, *a)
+	up, err := d.exportForMove(asker, order.machine, a)
 	if err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 	if err := d.saveMachineMove(id, &mark); err != nil {
 		return err
 	}
-	moveErr := d.askSend(asker, wire.MachineFolderSend{Host: order.machine, MoveIn: &in}, nil)
+	moveErr := d.askSend(asker, &wire.MachineFolderSend{Host: order.machine, MoveIn: &in}, nil)
 	mark.Arrived = moveErr == nil
 	done, err := d.resolveMachineMove(a, &mark)
 	if !done {
@@ -305,7 +305,7 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 
 // exportForMove writes a's record and transcript as an export and sends it to machine; it is
 // the upload's id there.
-func (d *Daemon) exportForMove(asker *wire.Agent, machine string, a wire.Agent) (wire.UUID, error) {
+func (d *Daemon) exportForMove(asker *wire.Agent, machine string, a *wire.Agent) (wire.UUID, error) {
 	sweepTransfers(d.outgoingFolder())
 	if err := os.MkdirAll(d.outgoingFolder(), 0o700); err != nil {
 		return "", err
@@ -314,7 +314,7 @@ func (d *Daemon) exportForMove(asker *wire.Agent, machine string, a wire.Agent) 
 	path, _ := d.outgoingFile(file)
 	defer os.Remove(path)
 	m := backupManifest{Format: backupFormat, RootID: d.Store.RootID, Machine: macName(), MadeAt: wire.DateOf(nowFunc().UTC())}
-	if err := d.writeBackupArchive(path, &m, []wire.Agent{a}, false); err != nil {
+	if err := d.writeBackupArchive(path, &m, []wire.Agent{*a}, false); err != nil {
 		return "", err
 	}
 	return d.uploadThere(asker, machine, file, nil)
@@ -443,7 +443,7 @@ type arrival struct {
 }
 
 // moveIn is agents/moveIn: the session in the uploaded export goes on here, in r.Folder.
-func (d *Daemon) moveIn(r wire.SessionMoveIn) error {
+func (d *Daemon) moveIn(r wire.SessionMoveIn) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	d.moveArrivalMu.Lock()
 	defer d.moveArrivalMu.Unlock()
 	path, err := d.incomingFile(r.Upload)

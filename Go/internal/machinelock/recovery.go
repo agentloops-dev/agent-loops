@@ -1,6 +1,7 @@
 package machinelock
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdsa"
@@ -99,7 +100,7 @@ func ParseRecovery(text string) ([]byte, error) {
 		return nil, ErrRecoveryTypo
 	}
 	secret := raw[:RecoverySecretSize]
-	if string(recoveryCheck(secret)) != string(raw[RecoverySecretSize:]) {
+	if !bytes.Equal(recoveryCheck(secret), raw[RecoverySecretSize:]) {
 		return nil, ErrRecoveryTypo
 	}
 	return secret, nil
@@ -149,7 +150,7 @@ func OpenRecovery(secret, public, sealed []byte) (*ecdsa.PrivateKey, error) {
 		return nil, ErrRecoveryNotThisLock
 	}
 	key, err := InviteKey(private)
-	if err != nil || string(PublicKey(key)) != string(public) {
+	if err != nil || !bytes.Equal(PublicKey(key), public) {
 		return nil, ErrRecoveryNotThisLock
 	}
 	return key, nil

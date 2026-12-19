@@ -32,7 +32,8 @@ func Overhead(nodes []wire.LineageCostNode, now time.Time) wire.LineageOverhead 
 		Uncounted: []string{UncountedPeopleTime, UncountedCIMinutes}}
 	x := indexOverhead(nodes)
 	own := blankCost()
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.LastAt < since {
 			continue
 		}
@@ -73,11 +74,12 @@ type overheadIndex struct {
 
 func indexOverhead(nodes []wire.LineageCostNode) overheadIndex {
 	x := overheadIndex{fixers: map[string][]wire.LineageCostNode{}, epics: map[string]bool{}, lastAt: map[string]wire.Date{}}
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		switch n.Node.Kind {
 		case KindPR:
 			for _, f := range n.Fixes {
-				x.fixers[f] = append(x.fixers[f], n)
+				x.fixers[f] = append(x.fixers[f], *n)
 			}
 		case KindIssue:
 			x.lastAt[n.Node.Ref] = n.LastAt
@@ -96,7 +98,8 @@ func indexOverhead(nodes []wire.LineageCostNode) overheadIndex {
 // that fix them, whenever they changed.
 func (x overheadIndex) childrenCost(nodes []wire.LineageCostNode, since wire.Date) wire.LineageCost {
 	children := blankCost()
-	for _, n := range nodes {
+	for ix := range nodes {
+		n := &nodes[ix]
 		if n.Node.Kind != KindIssue || n.Parent == nil || x.epics[n.Node.Ref] {
 			continue
 		}
@@ -104,7 +107,8 @@ func (x overheadIndex) childrenCost(nodes []wire.LineageCostNode, since wire.Dat
 			continue
 		}
 		AddCost(&children, n.Banked)
-		for _, pr := range x.fixers[n.Node.Ref] {
+		for ix := range x.fixers[n.Node.Ref] {
+			pr := &x.fixers[n.Node.Ref][ix]
 			AddCost(&children, pr.Banked)
 		}
 	}
@@ -130,7 +134,7 @@ func mainCurrency(c wire.LineageCost) string {
 // LoadFactor is what a direct figure is times all in: 1 + the unlinked ratio, and for an
 // epic's plan, which leaves its lead out, times 1 + the epic ratio. Not ok without an
 // unlinked ratio.
-func LoadFactor(o wire.LineageOverhead, epic bool) (float64, bool) {
+func LoadFactor(o *wire.LineageOverhead, epic bool) (float64, bool) {
 	if o.UnlinkedRatio == nil {
 		return 0, false
 	}
@@ -143,9 +147,9 @@ func LoadFactor(o wire.LineageOverhead, epic bool) (float64, bool) {
 
 // Load puts on e its cost loaded with o, and o (#4524). An epic's cost is its open children's
 // only, so it is loaded with the epic ratio too.
-func Load(e *wire.LineageEstimate, o wire.LineageOverhead, epic bool) {
+func Load(e *wire.LineageEstimate, o wire.LineageOverhead, epic bool) { //nolint:gocritic // hugeParam: exported, and agentsd passes the overhead as a value
 	e.Overhead = &o
-	f, ok := LoadFactor(o, epic)
+	f, ok := LoadFactor(&o, epic)
 	if !ok || len(e.Cost) == 0 {
 		return
 	}
@@ -166,9 +170,9 @@ func LoadRanges(m map[string]wire.LineageEstimateRange, f float64) map[string]wi
 
 // LoadForecast puts on f its loaded figures and o (#4524): the estimate to complete and the
 // spend, times 1 + the unlinked ratio. The estimate to complete has the lead's term already.
-func LoadForecast(f *wire.LineageForecast, o wire.LineageOverhead) {
+func LoadForecast(f *wire.LineageForecast, o wire.LineageOverhead) { //nolint:gocritic // hugeParam: exported, and agentsd passes the overhead as a value
 	f.Overhead = &o
-	factor, ok := LoadFactor(o, false)
+	factor, ok := LoadFactor(&o, false)
 	if !ok {
 		return
 	}

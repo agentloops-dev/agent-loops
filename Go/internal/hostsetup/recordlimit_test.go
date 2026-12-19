@@ -141,7 +141,7 @@ func TestInstallerResumesItsInterruptedStepFromDisk(t *testing.T) {
 	must(t, keepInstaller(root, &installCheckpoint{Name: "test", Digits: "123456", ControlOnly: true}))
 	must(t, os.WriteFile(filepath.Join(root, "control-host.json"), []byte("{}"), 0o600))
 	rep.Say(wire.MachineSetupStepIDInstall, wire.MachineSetupStateRunning, "Joining", "")
-	busy, err := ResumeInstaller(t.Context(), root, t.TempDir(), Deps{})
+	busy, err := ResumeInstaller(t.Context(), root, t.TempDir(), &Deps{})
 	must(t, err)
 	if busy {
 		t.Fatal("the interrupted installer still holds its lock")

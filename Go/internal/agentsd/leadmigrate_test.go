@@ -17,7 +17,7 @@ import (
 func legacyLead(t *testing.T, d *Daemon, dir string, target wire.LeadTarget, state wire.AgentState, created wire.Date) wire.UUID {
 	t.Helper()
 	item := wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}}
-	refs := forgeWorkRefs(item)
+	refs := forgeWorkRefs(&item)
 	if len(refs) != 1 {
 		t.Fatalf("%s: work refs %+v", target.Ref, refs)
 	}
@@ -59,7 +59,7 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 	states := map[int]wire.AgentState{70: wire.AgentStateRunning, 71: wire.AgentStateQueued, 72: wire.AgentStateWaitingOnUser}
 	want := map[int]wire.UUID{}
 	targets := map[int]wire.LeadTarget{}
-	var rows []wire.ForgeNextRow
+	rows := make([]wire.ForgeNextRow, 0, len(states))
 	for n, state := range states {
 		targets[n] = leadTargetIssue(t, d, n, []string{"epic"})
 		want[n] = legacyLead(t, d, dir, targets[n], state, at)
@@ -142,13 +142,13 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	if out := startLead(t, d, dir, target, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "conflict" {
 		t.Fatalf("work/start-lead while two claim it: %+v", out)
 	}
-	old := leadStartOf(wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"})
+	old := leadStartOf(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"})
 	r := helperRequest("claude", dir, old.Prompt, "", nil, nil, old.Labels)
 	r.WorksOn = old.WorksOn
-	if _, err := d.start(r); err == nil {
+	if _, err := d.start(&r); err == nil {
 		t.Fatal("an old Start lead while two claim it started a session")
 	}
-	if _, started, err := d.autopilotStartTarget(dir, wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}}, ""); err == nil || started {
+	if _, started, err := d.autopilotStartTarget(dir, &wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}}, ""); err == nil || started {
 		t.Fatalf("Autopilot started a lead while two claim it: %v", err)
 	}
 	if n := len(d.Store.Agents()); n != sessions {
@@ -169,7 +169,7 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	if a := d.Store.Agent(second); a.LeadTarget == nil || *a.LeadTarget != target {
 		t.Fatalf("the confirmed session does not hold the target: %+v", a.LeadTarget)
 	}
-	id, err := d.start(r)
+	id, err := d.start(&r)
 	must(t, err)
 	if id != second {
 		t.Fatalf("an old Start lead after the confirm got %s, want the lead %s", id, second)
@@ -193,7 +193,7 @@ func TestAutopilotAndManualStartsRaceToOneLead(t *testing.T) {
 	var auto wire.UUID
 	var autoErr error
 	wg.Go(func() { manual = startLead(t, d, dir, target, store.NewUUID()) })
-	wg.Go(func() { auto, _, autoErr = d.autopilotStartTarget(dir, epic, "") })
+	wg.Go(func() { auto, _, autoErr = d.autopilotStartTarget(dir, &epic, "") })
 	wg.Wait()
 	must(t, autoErr)
 	if manual.Lead == nil || manual.Lead.Session != auto {

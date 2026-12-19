@@ -96,7 +96,8 @@ func (m *Methods) discoverMachineGroups(ctx context.Context, request wire.Machin
 		return wire.MachineGroupDiscovery{}, fail(storeUnavailable, "The machine groups could not be read.")
 	}
 	registered := map[string]bool{}
-	for _, group := range groups {
+	for j := range groups {
+		group := &groups[j]
 		if group.Provider == request.Provider {
 			registered[group.ProviderGroup] = true
 		}
@@ -231,7 +232,7 @@ func (s *Service) syncAllMachineGroups(ctx context.Context) {
 		err   error
 	}
 	listed := map[source]listing{}
-	for i, group := range groups {
+	for i, group := range groups { //nolint:gocritic // rangeValCopy: the loop replaces groups[i] and reads its copy
 		key := source{group.Provider, group.Owner}
 		got, ok := listed[key]
 		if !ok {
@@ -326,7 +327,7 @@ func (s *Service) syncMachineGroup(ctx context.Context, id string, pools []wire.
 					return nil, err
 				}
 			}
-			plan = s.planMembers(*group, members, others, now)
+			plan = s.planMembers(group, members, others, now)
 			group.Desired, group.Min, group.Max = pool.Desired, pool.Min, pool.Max
 			group.Members, group.ListedAt, group.ListProblem = plan.members, new(wire.DateOf(now)), elsewhereWords(plan.elsewhere)
 		}
@@ -393,12 +394,14 @@ func workspaceKey(provider, workspace string) string { return provider + "\x00" 
 //     group's owner, in no other group, is linked to it;
 //   - a member missing from two lists in a row, at least 10 minutes apart, is gone, and
 //     its machine is removed.
-func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.MachineInfo, others []records.MachineGroupRecord, now time.Time) groupPlan {
+func (s *Service) planMembers(group *records.MachineGroupRecord, listed []wire.MachineInfo, others []records.MachineGroupRecord, now time.Time) groupPlan {
 	claimed := claimedMembers(group, others)
 	byWorkspace := map[string]records.MachineRecord{}
-	for _, host := range s.records.Hosts() {
-		if link := providers.LinkOf(&host); link != nil {
-			byWorkspace[workspaceKey(link.Provider, link.Workspace)] = host
+	hosts := s.records.Hosts()
+	for j := range hosts {
+		host := &hosts[j]
+		if link := providers.LinkOf(host); link != nil {
+			byWorkspace[workspaceKey(link.Provider, link.Workspace)] = *host
 		}
 	}
 	before := make(map[string]wire.MachineGroupMember, len(group.Members))
@@ -409,7 +412,8 @@ func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.Ma
 	linked := map[string]bool{}
 	seen := map[string]bool{}
 	stamp := wire.DateOf(now)
-	for _, info := range listed {
+	for i := range listed {
+		info := &listed[i]
 		if seen[info.ID] {
 			continue
 		}
@@ -425,7 +429,7 @@ func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.Ma
 		if was, ok := before[info.ID]; ok {
 			member.Machine, member.Install = was.Machine, was.Install
 		}
-		member.Machine = s.memberMachine(group, member, byWorkspace, linked)
+		member.Machine = s.memberMachine(*group, member, byWorkspace, linked)
 		if member.Machine != nil {
 			linked[string(*member.Machine)] = true
 			plan.link = append(plan.link, groupLink{machine: string(*member.Machine), member: info.ID})
@@ -438,9 +442,10 @@ func (s *Service) planMembers(group records.MachineGroupRecord, listed []wire.Ma
 
 // claimedMembers is the members that another group of the provider shows, by provider ID,
 // with that group's name.
-func claimedMembers(group records.MachineGroupRecord, others []records.MachineGroupRecord) map[string]string {
+func claimedMembers(group *records.MachineGroupRecord, others []records.MachineGroupRecord) map[string]string {
 	claimed := map[string]string{}
-	for _, other := range others {
+	for i := range others {
+		other := &others[i]
 		if other.ID == group.ID || other.Provider != group.Provider {
 			continue
 		}
@@ -479,7 +484,7 @@ func (plan *groupPlan) missing(members []wire.MachineGroupMember, seen, linked m
 
 // memberMachine is the member's machine: the one it has while that machine is still the
 // owner's and in no other group, else the owner's machine on the same workspace.
-func (s *Service) memberMachine(group records.MachineGroupRecord, member wire.MachineGroupMember, byWorkspace map[string]records.MachineRecord, linked map[string]bool) *wire.MachineRef {
+func (s *Service) memberMachine(group records.MachineGroupRecord, member wire.MachineGroupMember, byWorkspace map[string]records.MachineRecord, linked map[string]bool) *wire.MachineRef { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	fits := func(host records.MachineRecord) bool {
 		return !linked[host.ID] && s.ownerOf(host.ID) == group.Owner &&
 			(host.Group == nil || *host.Group == "" || *host.Group == group.ID)
@@ -496,7 +501,7 @@ func (s *Service) memberMachine(group records.MachineGroupRecord, member wire.Ma
 }
 
 // applyGroupPlan joins the linked machines to the group and removes the gone ones' machines.
-func (s *Service) applyGroupPlan(ctx context.Context, group records.MachineGroupRecord, plan groupPlan) {
+func (s *Service) applyGroupPlan(ctx context.Context, group records.MachineGroupRecord, plan groupPlan) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	joined := false
 	for _, link := range plan.link {
 		changed := false
@@ -579,7 +584,9 @@ func (m *Methods) removeMachineGroup(ctx context.Context, request wire.MachineGr
 		return nil, err
 	}
 	m.s.voidGroupRuns(ctx, group.ID)
-	for _, host := range m.records.Hosts() {
+	hosts := m.records.Hosts()
+	for i := range hosts {
+		host := &hosts[i]
 		if deref(host.Group) != group.ID {
 			continue
 		}

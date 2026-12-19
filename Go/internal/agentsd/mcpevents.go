@@ -385,7 +385,7 @@ func (d *Daemon) workflowsHearingServers() []hearingWorkflow {
 	for folder, files := range d.workflowFiles {
 		for id, f := range files {
 			w := f.wf
-			if !d.listedHere(w) || w.Problem != nil || isArchived(w) || isOff(w) {
+			if !d.listedHere(&w) || w.Problem != nil || isArchived(&w) || isOff(&w) {
 				continue
 			}
 			var ts []mcpTrigger
@@ -442,7 +442,7 @@ func (d *Daemon) addMCPWaits(wanted map[string]*mcpSubscription, servers func(fo
 				if !ok || f.problem != "" {
 					continue
 				}
-				d.addMCPWaitSubscriptions(wanted, sw, t, name, f.server)
+				d.addMCPWaitSubscriptions(wanted, sw, t, name, &f.server)
 			}
 		}
 	}
@@ -450,7 +450,7 @@ func (d *Daemon) addMCPWaits(wanted map[string]*mcpSubscription, servers func(fo
 
 // addMCPWaitSubscriptions adds to wanted a subscription for each event of the server name
 // that the wait sw's trigger t covers and that it can poll.
-func (d *Daemon) addMCPWaitSubscriptions(wanted map[string]*mcpSubscription, sw serverWait, t mcpTrigger, name string, src eventServer) {
+func (d *Daemon) addMCPWaitSubscriptions(wanted map[string]*mcpSubscription, sw serverWait, t mcpTrigger, name string, src *eventServer) {
 	listing := d.mcpEventListing(src)
 	for _, def := range listing.events {
 		if !t.covers(def.Name) || !isServerEventName(def.Name) || !def.offersPoll() {
@@ -467,7 +467,7 @@ func (d *Daemon) addMCPWaitSubscriptions(wanted map[string]*mcpSubscription, sw 
 			continue
 		}
 		wanted[id] = &mcpSubscription{id: id, key: key, folder: sw.folder, server: name, event: def.Name,
-			arguments: nt.arguments, waits: []wire.UUID{sw.agent}, waitIDs: []wire.UUID{sw.wait}, pool: src.pool(), source: src,
+			arguments: nt.arguments, waits: []wire.UUID{sw.agent}, waitIDs: []wire.UUID{sw.wait}, pool: src.pool(), source: *src,
 			fingerprint: def.wireText() + "\n" + src.entry}
 	}
 }
@@ -502,7 +502,7 @@ type eventServer struct {
 	hosted bool
 }
 
-func (s eventServer) pool() string {
+func (s *eventServer) pool() string {
 	if s.hosted {
 		return s.scope + "|" + s.name + "|" + s.entry + "|hosted"
 	}
@@ -563,7 +563,7 @@ func (d *Daemon) eventServerNamed(name, folder string, secrets map[string]string
 		personal, _ := readMCPFile(filepath.Join(home, ".agents", "mcp.json"))
 		for _, e := range personal {
 			if e.name == name {
-				if d.personalGate().waits(e) {
+				if d.personalGate().waits(&e) {
 					return eventServer{}, "waiting"
 				}
 				return ready(e, "~", home)
@@ -576,7 +576,7 @@ func (d *Daemon) eventServerNamed(name, folder string, secrets map[string]string
 // mcpEventListing is the server's events, listed again when the last listing is 10
 // minutes old or the server said they changed. A failed listing keeps the events from
 // before. Never with mcpEvMu held: it may connect.
-func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
+func (d *Daemon) mcpEventListing(s *eventServer) mcpListing {
 	at := time.Now()
 	pool := s.pool()
 	d.mcpEvMu.Lock()
@@ -630,9 +630,9 @@ func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
 
 // logMCPListing logs that the server s connected when its events are not those it listed
 // before, and, once for its pool, each event name that it may not raise.
-func (d *Daemon) logMCPListing(s eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
+func (d *Daemon) logMCPListing(s *eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
 	names := func(l []mcpEventDef) string {
-		var n []string
+		n := make([]string, 0, len(l))
 		for _, e := range l {
 			n = append(n, e.Name)
 		}
@@ -809,7 +809,7 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 		v.waiting = f.problem == "waiting"
 		return v
 	}
-	listing := d.mcpEventListing(f.server)
+	listing := d.mcpEventListing(&f.server)
 	if !listing.offers {
 		if listing.failure != nil {
 			v := fixed(wire.MCPTriggerFailureCodeUnreachable, mcpEventsWords(listing.failure, name), wire.MCPTriggerStatusStateRetrying)
@@ -839,7 +839,7 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 			return mcpServerVerdict{line: &l}
 		}
 	}
-	id := addMCPWorkflowSubscription(wanted, w, t, name, f.server, def)
+	id := addMCPWorkflowSubscription(wanted, w, t, name, &f.server, def)
 	return mcpServerVerdict{line: &mcpLine{event: t.event, server: &server, subscription: id}}
 }
 
@@ -879,7 +879,7 @@ func findMCPEventDef(events []mcpEventDef, event string) (*mcpEventDef, []string
 // addMCPWorkflowSubscription adds the workflow w to the subscription of trigger t on the
 // server name, or adds a new one to wanted, and gives its id.
 func addMCPWorkflowSubscription(wanted map[string]*mcpSubscription, w hearingWorkflow, t mcpTrigger, name string,
-	src eventServer, def *mcpEventDef) string {
+	src *eventServer, def *mcpEventDef) string {
 	key := t.subscriptionKey(name)
 	id := mcpRecordKey(w.folder, key)
 	if s := wanted[id]; s != nil {
@@ -889,7 +889,7 @@ func addMCPWorkflowSubscription(wanted map[string]*mcpSubscription, w hearingWor
 		}
 	} else {
 		wanted[id] = &mcpSubscription{id: id, key: key, folder: w.folder, server: name, event: t.event,
-			arguments: t.arguments, workflows: []string{w.id}, pool: src.pool(), source: src}
+			arguments: t.arguments, workflows: []string{w.id}, pool: src.pool(), source: *src}
 	}
 	wanted[id].fingerprint = def.wireText() + "\n" + src.entry
 	return id
@@ -1341,7 +1341,7 @@ func (d *Daemon) markMCPListingStale(pool string) {
 
 func (d *Daemon) mcpPoll(s *mcpSubscription, cursor *string) (mcpPollResult, *mcpEventsError) {
 	var result mcpPollResult
-	err := d.mcpConns.with(s.source, func(c *mcpEventConn) error {
+	err := d.mcpConns.with(&s.source, func(c *mcpEventConn) error {
 		var err error
 		result, err = c.poll(d.mcpConns.timeout, s.event, s.arguments, cursor)
 		return err
@@ -1352,7 +1352,7 @@ func (d *Daemon) mcpPoll(s *mcpSubscription, cursor *string) (mcpPollResult, *mc
 	if e := mcpPollTooLarge(result); e != nil {
 		return mcpPollResult{}, e
 	}
-	d.keepMCPBudgets(s.source, result.Budgets)
+	d.keepMCPBudgets(&s.source, result.Budgets)
 	return result, nil
 }
 
@@ -1453,11 +1453,12 @@ func (d *Daemon) endWaitsOnStoppedServers(s *mcpSubscription) {
 }
 
 func serverStoppedWords(w *wire.EventWait, at wire.Date, why []string) string {
-	words := "Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it."
+	var words strings.Builder
+	words.WriteString("Your wait for " + waitLabel(w) + " ended at " + clock(at) + " with no match: the server stopped sending it.")
 	for _, m := range why {
-		words += " " + strings.TrimSpace(m)
+		words.WriteString(" " + strings.TrimSpace(m))
 	}
-	return words + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
+	return words.String() + " Nothing would have woken you. Check by hand, or wait again once the server is fixed."
 }
 
 // setMCPLive keeps a subscription's state, in its record too, and tells the clients when it
@@ -1620,7 +1621,7 @@ func (d *Daemon) raiseMCPEvent(e mcpPolled, s *mcpSubscription, checks senderChe
 		}
 	}
 	d.mcpEvMu.Unlock()
-	raised := d.raiseEnveloped(wire.EventDraft{Name: s.event, At: now(), Scope: folderScope(s.folder),
+	raised := d.raiseEnveloped(&wire.EventDraft{Name: s.event, At: now(), Scope: folderScope(s.folder),
 		Sentence: sentence, Details: details}, nil, polledEnvelope(e, s.server))
 	d.lineageEvent(raised)
 	log.Printf("mcp events: %s %s evt %s raised (position %d, workflows: %s)", s.server, s.event, *e.EventID, raised.Position, strings.Join(s.workflows, ", "))
@@ -1659,7 +1660,8 @@ func (d *Daemon) recoverMCPDelivering(ctx context.Context, s *mcpSubscription) {
 	d.mcpEvMu.Unlock()
 	logged := map[string]bool{}
 	d.eventMu.Lock()
-	for _, e := range d.eventList {
+	for i := range d.eventList {
+		e := &d.eventList[i]
 		if e.Details["subscription"] == s.key && e.Details["mcp_event_id"] != "" {
 			logged[e.Details["mcp_event_id"]] = true
 		}
@@ -1870,7 +1872,7 @@ func (d *Daemon) mcpTriggerStatuses(folder, id string) []wire.MCPTriggerStatus {
 // serverEventPrompt is a server's event (#383, research R7): its details as for any event,
 // then its data in a fence, marked as the server's and not the person's, and not
 // instructions.
-func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
+func serverEventPrompt(w *wire.Workflow, e *wire.Event, server string) string {
 	var keys []string
 	for k := range e.Details {
 		if k != "payload" && k != "payload_cut" {
@@ -1878,7 +1880,7 @@ func serverEventPrompt(w wire.Workflow, e wire.Event, server string) string {
 		}
 	}
 	sort.Strings(keys)
-	var parts []string
+	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+": "+e.Details[k])
 	}

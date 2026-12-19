@@ -67,7 +67,7 @@ func (d *Daemon) personalGateLocked() personalGate {
 	return personalGate{synced: d.mcpPartLocked("synced"), approved: approved}
 }
 
-func (g personalGate) waits(e mcpEntry) bool {
+func (g personalGate) waits(e *mcpEntry) bool {
 	if g.all {
 		return true
 	}
@@ -208,7 +208,7 @@ func (d *Daemon) personalConnectorApprovals(folder string) []wire.Approval {
 	var out []wire.Approval
 	for _, e := range entries {
 		key, digest := personalMCPKey(e.name), entryDigest(e.raw)
-		if !gate.waits(e) || denied[key] == digest {
+		if !gate.waits(&e) || denied[key] == digest {
 			continue
 		}
 		line := "New in your settings"

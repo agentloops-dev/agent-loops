@@ -44,7 +44,7 @@ func webPushOf(s *records.WebPushSubscription) webpush.Subscription {
 
 // deliver queues one delivery for its browser. The item goes whole: Web Push seals it to
 // the browser's keys, so the push service reads none of it.
-func (p *webPushes) deliver(d notices.RelayDelivery) {
+func (p *webPushes) deliver(d *notices.RelayDelivery) {
 	client := p.s.records.Client(string(d.Device))
 	if client == nil || client.WebPush == nil {
 		p.s.log(fmt.Sprintf("notice: no Web Push subscription for %s", d.Device))
@@ -64,7 +64,7 @@ func (p *webPushes) deliver(d notices.RelayDelivery) {
 
 // webPushFor is a delivery as a browser's service worker reads it: a ControlPushItem.
 // One too big loses its buttons, then its words, before it is not sent.
-func webPushFor(d notices.RelayDelivery, s records.WebPushSubscription) (webpush.Push, error) {
+func webPushFor(d *notices.RelayDelivery, s records.WebPushSubscription) (webpush.Push, error) {
 	if d.Headline == nil {
 		return webpush.Push{}, errors.New("a browser gets no withdrawal")
 	}
@@ -100,7 +100,7 @@ func (p *webPushes) run() {
 	}
 }
 
-func (p *webPushes) send(push webpush.Push) {
+func (p *webPushes) send(push webpush.Push) { //nolint:gocritic // hugeParam: the interface it fills fixes its signature
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	err := p.sender.Send(ctx, push)
@@ -118,7 +118,9 @@ func (p *webPushes) send(push webpush.Push) {
 // forget takes a subscription its push service refused off the browser it was on. The
 // page subscribes again the next time it opens.
 func (p *webPushes) forget(endpoint string) {
-	for _, c := range p.s.records.Clients() {
+	clients := p.s.records.Clients()
+	for i := range clients {
+		c := &clients[i]
 		if c.WebPush == nil || c.WebPush.Endpoint != endpoint {
 			continue
 		}

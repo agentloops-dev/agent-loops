@@ -113,7 +113,7 @@ func lastBytes(s string, n int) string {
 }
 
 // takeCall keeps a finished call's output, once.
-func (e *turnEvidence) takeCall(c wire.ToolCall) {
+func (e *turnEvidence) takeCall(c wire.ToolCall) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	if c.Status == nil || (*c.Status != "completed" && *c.Status != "failed") || c.ToolCallID == nil || len(e.outputs) >= 200 {
 		return
 	}
@@ -125,7 +125,7 @@ func (e *turnEvidence) takeCall(c wire.ToolCall) {
 	}
 	e.seen[*c.ToolCallID] = true
 	changes := c.Kind != nil && slices.Contains([]string{"execute", "edit", "delete", "move"}, *c.Kind)
-	e.outputs = append(e.outputs, evidenceOutput{didWork: *c.Status == "completed" && changes, text: lastBytes(printedText(c), 8*1024)})
+	e.outputs = append(e.outputs, evidenceOutput{didWork: *c.Status == "completed" && changes, text: lastBytes(printedText(&c), 8*1024)})
 }
 
 func (e *turnEvidence) takeReply(text string) {
@@ -134,7 +134,7 @@ func (e *turnEvidence) takeReply(text string) {
 }
 
 // printedText is ToolCall.printedText: its text content, then its raw output.
-func printedText(c wire.ToolCall) string {
+func printedText(c *wire.ToolCall) string {
 	var parts []string
 	for _, item := range c.Content {
 		b, _ := json.Marshal(item)
