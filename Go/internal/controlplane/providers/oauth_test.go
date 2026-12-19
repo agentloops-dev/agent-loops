@@ -41,7 +41,8 @@ func TestAnOAuthConnectionIsMadeOnItsMachine(t *testing.T) {
 	summary := out.(ProviderSummary)
 	if summary.Name != "DigitalOcean" || deref(summary.Preset) != "digitalocean-api" || summary.Oauth == nil ||
 		deref(summary.Oauth.Account) != "agents@example.com" || deref(summary.Oauth.Team) != "My Team" ||
-		summary.Oauth.State != "connected" || !summary.Secrets["DIGITALOCEAN_OAUTH_REFRESH_TOKEN"] {
+		summary.Oauth.State != "connected" || !summary.Secrets["DIGITALOCEAN_OAUTH_REFRESH_TOKEN"] ||
+		summary.Credential == nil || summary.Credential.Method != CredentialOAuth || deref(summary.Credential.Team) != "My Team" {
 		t.Fatalf("%+v", summary)
 	}
 	if finished.Op != "finish" || deref(finished.Code) != "the-code" || deref(finished.State) != "s1" ||
@@ -109,7 +110,7 @@ func TestAnOAuthDenyAndAMachineTooOld(t *testing.T) {
 }
 
 func TestAnOAuthConnectionSaysWhenItIsDisconnected(t *testing.T) {
-	r := ProviderRecord{OAuth: &OAuthConnection{Account: "a@example.com"}}
+	r := ProviderRecord{Credential: &Credential{Method: CredentialOAuth, Account: "a@example.com"}}
 	if s := summaryOAuth(&r, &listed{}); s == nil || s.State != "connected" {
 		t.Fatalf("%+v", s)
 	}

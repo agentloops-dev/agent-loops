@@ -16301,7 +16301,7 @@ type ProviderCarried struct {
 
 	Error *string `json:"error,omitzero"`
 
-	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment).
+	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment), api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932: Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing is a token without the compute scope.
 	Code *string `json:"code,omitzero"`
 }
 
@@ -16366,9 +16366,16 @@ type ProviderCoder struct {
 	ExpiresAt *Date `json:"expiresAt,omitzero"`
 }
 
-// One way to connect a Coder deployment (#9829), as its discovery found it.
+// One way to connect a Coder deployment (#9829), or a Google Compute Engine provider (#9932), as its discovery found it.
 type ProviderConnectMethod struct {
+	// attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute Engine VM that carries the provider, which keeps no secret, and a service account's JSON key, which the carrier keeps.
 	Method string `json:"method"`
+
+	// attached (#9932): the email of the service account attached to the carrier.
+	Account *string `json:"account,omitzero"`
+
+	// attached (#9932): the carrier's own Google Cloud project id, to suggest as the provider's project.
+	Project *string `json:"project,omitzero"`
 
 	Available bool `json:"available"`
 
@@ -16432,11 +16439,30 @@ type ProviderCreated struct {
 	Operation *CoderOperation `json:"operation,omitzero"`
 }
 
-// providers/discover (#9829): the machine that will carry the provider reads a Coder deployment's sign-in methods, its OAuth server and its scopes. No credential.
+// How a provider is connected (#9932, specs/7796-gce-guided-setup §3.1): the method, whose account, and whether the connection still works. Never a secret: the machine that carries the provider keeps it, or (attached) there is none.
+type ProviderCredential struct {
+	// oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute Engine VM that carries it. federation: a workload identity federation credential configuration. serviceAccountKey: a service account's JSON key.
+	Method string `json:"method"`
+
+	// oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent when it is not known, as for a key given before #9932.
+	Account *string `json:"account,omitzero"`
+
+	// oauth: the team the person chose on DigitalOcean's consent page.
+	Team *string `json:"team,omitzero"`
+
+	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix.
+	State string `json:"state"`
+
+	// When its state was last known: its last list, or when it was connected.
+	CheckedAt *Date `json:"checkedAt,omitzero"`
+}
+
+// providers/discover (#9829): the machine that will carry the provider reads a Coder deployment's sign-in methods, its OAuth server and its scopes, or (gcp-compute-api, #9932) whether it has an attached Google identity. No credential.
 type ProviderDiscover struct {
 	Preset string `json:"preset"`
 
-	Deployment string `json:"deployment"`
+	// coder-api: the deployment's address. Required for coder-api; gcp-compute-api takes none.
+	Deployment *string `json:"deployment,omitzero"`
 
 	// Give the scope set that makes workspaces from templates too.
 	Create *bool `json:"create,omitzero"`
@@ -16444,7 +16470,7 @@ type ProviderDiscover struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 }
 
-// providers/discover's result (#9829): the deployment's normalized address and version, and each way to connect it, in the order to offer them.
+// providers/discover's result (#9829): the deployment's normalized address and version, and each way to connect it, in the order to offer them. For gcp-compute-api (#9932), deployment is the Compute Engine API's address.
 type ProviderDiscovered struct {
 	Deployment string `json:"deployment"`
 
@@ -16799,6 +16825,9 @@ type ProviderSummary struct {
 
 	// A guided Coder connection (#9829): the deployment, the Coder account, the method and the connection's state. Absent for any other provider, and for a coder or coder-api provider added by hand.
 	Coder *ProviderCoder `json:"coder,omitzero"`
+
+	// How it is connected (#9932): the method, the account and the state. Present for an OAuth connection (oauth stays beside it for older clients) and for every gcp-compute-api provider; absent for any other.
+	Credential *ProviderCredential `json:"credential,omitzero"`
 
 	// The ssh public key of the machine that carries it, as that machine said in its last hello (#8093): its machine groups' member installs sign in with it, so the pool template must let it in. Absent when that machine has no key, and from an older machine or control plane.
 	MachineSSHPublicKey *string `json:"machineSSHPublicKey,omitzero"`

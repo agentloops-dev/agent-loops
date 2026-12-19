@@ -149,7 +149,7 @@ func (p *Providers) discover(request wire.ProviderDiscover, caller Caller) (wire
 		return wire.ProviderDiscovered{}, err
 	}
 	raw, err := Ask(p.router, host, p.hostName(host), wire.CallProvidersOauth.Name, wire.ProviderOAuthCarry{Op: "discover",
-		Preset: coderconnect.Preset, Deployment: &request.Deployment, Create: request.Create}, time.Minute)
+		Preset: coderconnect.Preset, Deployment: request.Deployment, Create: request.Create}, time.Minute)
 	if err != nil {
 		return wire.ProviderDiscovered{}, err
 	}

@@ -205,6 +205,8 @@ type listed struct {
 	problem string
 	// code is the last failure's, when a client can act on it (#6072): disconnected.
 	code string
+	// checkedAt is when the last list ended, good or not (#9932).
+	checkedAt time.Time
 	// Which list it is, as lists counted them.
 	asked uint64
 }
@@ -900,11 +902,7 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 	case MethodProvidersAWSInstances:
 		return p.answerAWSInstances(params, caller)
 	case MethodProvidersDiscover:
-		var request wire.ProviderDiscover
-		if err := requireParams(params, &request, "ProviderDiscover", "preset", "deployment"); err != nil {
-			return nil, err
-		}
-		return p.discover(request, caller)
+		return p.answerDiscover(params, caller)
 	case MethodProvidersStage:
 		var request wire.ProviderStage
 		if err := requireParams(params, &request, "ProviderStage", "preset", "deployment", "method"); err != nil {
@@ -1215,7 +1213,7 @@ func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineIn
 	s := ProviderSummary{ID: wire.ProviderID(r.ID), Name: r.Name, Kind: r.Kind, Secrets: secrets, Capabilities: caps,
 		Contract: int64(r.Contract), Preset: optional(r.preset()), Workspaces: workspaces,
 		Current: l.current, Problem: optional(l.problem), Group: r.Group, Oauth: summaryOAuth(r, l),
-		Coder: p.summaryCoder(r, l), Aws: p.summaryAWS(r, l)}
+		Coder: p.summaryCoder(r, l), Aws: p.summaryAWS(r, l), Credential: summaryCredential(r, l)}
 	if machine := deref(r.Machine); machine != "" {
 		s.Machine = optional(wire.MachineRef(machine))
 		if h := p.records.Host(machine); h != nil {
@@ -1251,9 +1249,10 @@ type connectedSave struct {
 	id      string
 	machine string
 	names   []string
-	oauth   *OAuthConnection
-	coder   *CoderConnection
-	aws     *AWSConnection
+	// credential is an OAuth connection's (#6072, #9932).
+	credential *Credential
+	coder      *CoderConnection
+	aws        *AWSConnection
 }
 
 // saveConnected is save, for a provider whose machine keeps an OAuth connection's tokens
@@ -1298,6 +1297,9 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	record := ProviderRecord{ID: id, Name: trimSpaces(request.Name), Kind: request.Kind, SecretNames: names, Contract: 1,
 		Machine: &machine}
 	connectionOf(&record, &request, heldBefore, given, connected, coder)
+	if err := p.googleSave(&record, &request, heldBefore, given); err != nil {
+		return ProviderSummary{}, err
+	}
 	record.Commands = valueOf(request.Commands)
 	if problem := record.Problem(); problem != "" {
 		return ProviderSummary{}, invalid("%s", problem)
@@ -1357,7 +1359,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	old := p.connections[id]
 	p.connections[id] = connection
 	p.lists++
-	p.listed[id] = &listed{workspaces: checked.Workspaces, listedAt: &now, observedAt: now, current: true, asked: p.lists}
+	p.listed[id] = &listed{workspaces: checked.Workspaces, listedAt: &now, observedAt: now, current: true, asked: p.lists, checkedAt: now}
 	p.mu.Unlock()
 	if old != nil {
 		old.End()
@@ -1376,7 +1378,7 @@ func connectionOf(record *ProviderRecord, request *ProviderAdd, before *Provider
 	names := record.SecretNames
 	switch {
 	case connected != nil:
-		record.OAuth, record.Coder, record.AWS = connected.oauth, connected.coder, connected.aws
+		record.Credential, record.Coder, record.AWS = connected.credential, connected.coder, connected.aws
 		record.SecretNames = unionSorted(names, connected.names)
 	case before != nil && before.AWS != nil && request.Secrets[awsconnect.KeySecret] == "":
 		record.AWS = before.AWS
@@ -1391,9 +1393,9 @@ func connectionOf(record *ProviderRecord, request *ProviderAdd, before *Provider
 	case before != nil && before.Coder != nil:
 		given[coderconnect.ConnectionSecret] = ""
 		record.SecretNames = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == coderconnect.ConnectionSecret })
-	case before != nil && before.OAuth != nil && !pastesToken(request):
-		record.OAuth = before.OAuth
-	case before != nil && before.OAuth != nil:
+	case before != nil && before.Credential.oauth() != nil && !pastesToken(request):
+		record.Credential = before.Credential
+	case before != nil && before.Credential.oauth() != nil:
 		record.SecretNames = withoutOAuthNames(names)
 	}
 }
@@ -1625,13 +1627,15 @@ func (p *Providers) Refresh(only string) {
 			}
 			if r.err == nil {
 				now := time.Now()
-				l = &listed{workspaces: p.leaveOutDeletedLocked(r.id, r.workspaces, now), listedAt: &now, observedAt: r.at, current: true, asked: r.asked}
+				l = &listed{workspaces: p.leaveOutDeletedLocked(r.id, r.workspaces, now), listedAt: &now, observedAt: r.at, current: true,
+					asked: r.asked, checkedAt: now}
 				seen = append(seen, result{id: r.id, workspaces: l.workspaces, at: r.at})
 			} else {
 				l.current = l.listedAt == nil
 				l.problem = errorWords(r.err)
 				l.code = failureCode(r.err)
 				l.asked = r.asked
+				l.checkedAt = time.Now()
 			}
 			p.listed[r.id] = l
 		}

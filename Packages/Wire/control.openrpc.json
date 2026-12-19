@@ -27,6 +27,11 @@
       "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
     },
     {
+      "name": "providers.google/1",
+      "by": "control",
+      "description": "The control plane accepts gcp-compute-api in providers/discover (#9932): the carrier's attached Google identity and the service account key. It gives ProviderSummary.credential, gives a new gcp-compute-api provider the label agents-<its id>, and refuses a second provider for the same carrier and project with data.reason exists."
+    },
+    {
       "name": "machine.setup-attempt/1",
       "by": "control",
       "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
@@ -6755,7 +6760,7 @@
           "name": "web"
         }
       ],
-      "description": "An admin's (#9829): the machine that will carry a Coder provider reads the deployment's sign-in methods (OAuth, a scoped token, a session token, the Coder CLI), the scopes to give and the pages to open. No credential.",
+      "description": "An admin's (#9829): the machine that will carry a Coder provider reads the deployment's sign-in methods (OAuth, a scoped token, a session token, the Coder CLI), the scopes to give and the pages to open. No credential. With providers.google/1 (#9932), gcp-compute-api: the machine that will carry the provider says whether it has an attached Google identity (the account and the project from its metadata server), then the service account key. It needs providers.carry/12 on that machine.",
       "paramStructure": "by-name",
       "params": [
         {
