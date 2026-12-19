@@ -1355,7 +1355,7 @@
     },
     {
       "name": "work/start-lead",
-      "x-capability": "work.lead-targets/1",
+      "x-capability": "work.lead-targets/2",
       "tags": [
         {
           "name": "web"
@@ -1788,7 +1788,7 @@
     },
     {
       "name": "workflows/settings",
-      "x-capability": "workflows/1",
+      "x-capability": "workflows/2",
       "tags": [
         {
           "name": "web"

@@ -318,10 +318,12 @@ public enum Capability {
     public static let workLaneBoard1 = "work.lane-board/1"
     public static let workLeadMigration1 = "work.lead-migration/1"
     public static let workLeadTargets1 = "work.lead-targets/1"
+    public static let workLeadTargets2 = "work.lead-targets/2"
     public static let workTimeline1 = "work.timeline/1"
     public static let workflowBroadcasts1 = "workflow-broadcasts/1"
     public static let workflow1 = "workflow/1"
     public static let workflows1 = "workflows/1"
+    public static let workflows2 = "workflows/2"
     public static let worktrees1 = "worktrees/1"
 
     /// The capability of each method and notification in daemon.openrpc.json.
@@ -766,7 +768,7 @@ public enum Capability {
         "work/lane-board": "work.lane-board/1",
         "work/lead": "work.lead-targets/1",
         "work/set-issue-lead-autopilot": "work.lead-migration/1",
-        "work/start-lead": "work.lead-targets/1",
+        "work/start-lead": "work.lead-targets/2",
         "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
         "workflows/archive": "workflows/1",
@@ -782,7 +784,7 @@ public enum Capability {
         "workflows/run": "workflows/1",
         "workflows/setLimit": "workflows/1",
         "workflows/setMuted": "mute/1",
-        "workflows/settings": "workflows/1",
+        "workflows/settings": "workflows/2",
         "workflows/write": "workflows/1",
         "worktrees/all": "worktrees/1",
         "worktrees/check": "worktrees/1",
