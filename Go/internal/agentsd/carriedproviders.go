@@ -274,8 +274,8 @@ func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.Pr
 	if request.Preset == coderconnect.Preset {
 		return c.connectCoder(&request)
 	}
-	if request.Preset == providers.GooglePreset {
-		return c.connectGoogle(&request)
+	if request.Preset == providers.GooglePreset && request.Op == "discover" {
+		return c.connectGoogle()
 	}
 	switch request.Op {
 	case "start":

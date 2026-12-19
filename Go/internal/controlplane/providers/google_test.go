@@ -153,7 +153,7 @@ func TestTheAttachedIdentityIsRefusedWhenItCannotBeUsed(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	if _, err := h.call(MethodProvidersAdd, map[string]any{"name": "Google", "kind": "commands",
-		"commands": gcpCommands("p", "credential", "password")}); err == nil || !strings.Contains(err.Error(), "serviceAccountKey or attached") {
+		"commands": gcpCommands("p", "credential", "password")}); err == nil || !strings.Contains(err.Error(), "attached, oauth or federation") {
 		t.Fatalf("%v", err)
 	}
 	// A carrier too old to look for its identity.

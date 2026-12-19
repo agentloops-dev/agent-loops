@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/provideroauth"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The carrier's Google discover (#9932): on a Compute Engine VM, its attached identity first,
-// then the key; on any other machine, the key only.
+// The carrier's Google discover (#9932, #9935): on a Compute Engine VM, its attached identity
+// first; then a Google sign-in (not available in a build with no Google client), a credential
+// configuration file and the key.
 func TestTheCarrierDiscoversItsAttachedGoogleIdentity(t *testing.T) {
 	metadata := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Metadata-Flavor", "Google")
@@ -26,8 +29,8 @@ func TestTheCarrierDiscoversItsAttachedGoogleIdentity(t *testing.T) {
 	}))
 	t.Cleanup(metadata.Close)
 	discover := func(address string) []wire.ProviderConnectMethod {
-		c := &carriedProviders{googleMetadata: address}
-		out := c.connectGoogle(&wire.ProviderOAuthCarry{Op: "discover", Preset: "gcp-compute-api"})
+		c := &carriedProviders{googleMetadata: address, oauth: provideroauth.NewCarrier(nil)}
+		out := c.connectGoogle()
 		var carried wire.ProviderOAuthCarried
 		if out.Error != nil || json.Unmarshal(out.Result, &carried) != nil || carried.Discovered == nil {
 			t.Fatalf("%+v", out)
@@ -35,12 +38,18 @@ func TestTheCarrierDiscoversItsAttachedGoogleIdentity(t *testing.T) {
 		return carried.Discovered.Methods
 	}
 	methods := discover(metadata.URL)
-	if len(methods) != 2 || methods[0].Method != "attached" || methods[0].Available || deref(methods[0].Account) != "carrier@p.iam.gserviceaccount.com" ||
-		deref(methods[0].Project) != "p" || deref(methods[0].Reason) == "" || methods[1].Method != "serviceAccountKey" {
+	if len(methods) != 4 || methods[0].Method != "attached" || methods[0].Available || deref(methods[0].Account) != "carrier@p.iam.gserviceaccount.com" ||
+		deref(methods[0].Project) != "p" || deref(methods[0].Reason) == "" || methods[1].Method != "oauth" ||
+		methods[2].Method != "federation" || !methods[2].Available || methods[3].Method != "serviceAccountKey" {
 		t.Fatalf("%+v", methods)
 	}
+	// This test build has no Google client: the sign-in says so.
+	if signIn := methods[1]; provideroauth.GoogleClientID == "" && (signIn.Available || !strings.Contains(deref(signIn.Reason), "no Google sign-in")) ||
+		len(signIn.Scopes) != 4 {
+		t.Fatalf("%+v", signIn)
+	}
 	metadata.Close()
-	if methods := discover(metadata.URL); len(methods) != 1 || methods[0].Method != "serviceAccountKey" {
+	if methods := discover(metadata.URL); len(methods) != 3 || methods[0].Method != "oauth" || methods[2].Method != "serviceAccountKey" {
 		t.Fatalf("%+v", methods)
 	}
 }

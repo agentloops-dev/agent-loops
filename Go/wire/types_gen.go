@@ -16368,7 +16368,7 @@ type ProviderCoder struct {
 
 // One way to connect a Coder deployment (#9829), or a Google Compute Engine provider (#9932), as its discovery found it.
 type ProviderConnectMethod struct {
-	// attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute Engine VM that carries the provider, which keeps no secret, and a service account's JSON key, which the carrier keeps.
+	// attached and serviceAccountKey are gcp-compute-api's (#9932): the identity of the Compute Engine VM that carries the provider, which keeps no secret, and a service account's JSON key, which the carrier keeps. gcp-compute-api's oauth is a Google sign-in, and federation an external_account credential configuration file (#9935).
 	Method string `json:"method"`
 
 	// attached (#9932): the email of the service account attached to the carrier.
@@ -16624,6 +16624,9 @@ type ProviderOAuthFinish struct {
 // providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
 type ProviderOAuthStart struct {
 	Preset string `json:"preset"`
+
+	// gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not the default). The provider's own when id is given.
+	Commands JSONValue `json:"commands,omitzero"`
 
 	// coder-api: the Coder deployment's address.
 	Deployment *string `json:"deployment,omitzero"`

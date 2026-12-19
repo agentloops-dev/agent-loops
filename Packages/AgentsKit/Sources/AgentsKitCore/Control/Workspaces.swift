@@ -435,8 +435,12 @@ public extension DaemonAPI {
         public var clientSecret: String?
         /// coder-api: ask for the scope set that makes workspaces too.
         public var create: Bool?
+        /// gcp-compute-api (#9935): the new provider's project and zone.
+        public var commands: JSONValue?
         public init(preset: String, machine: MachineRef? = nil, id: ProviderID? = nil, origin: String? = nil,
-                    deployment: String? = nil, clientId: String? = nil, clientSecret: String? = nil, create: Bool? = nil) {
+                    deployment: String? = nil, clientId: String? = nil, clientSecret: String? = nil, create: Bool? = nil,
+                    commands: JSONValue? = nil) {
+            self.commands = commands
             self.deployment = deployment
             self.clientId = clientId
             self.clientSecret = clientSecret

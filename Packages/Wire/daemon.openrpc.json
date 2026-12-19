@@ -154,7 +154,12 @@
     {
       "name": "providers.carry/12",
       "by": "host",
-      "description": "The host accepts providers/oauth's discover for gcp-compute-api (#9932): it asks the Compute Engine metadata server for the identity attached to this machine (no secret), and it runs a gcp-compute-api provider whose commands say credential attached with tokens from that metadata server."
+      "description": "The host accepts providers/oauth's discover for gcp-compute-api (#9932): it asks the Compute Engine metadata server for the identity attached to this machine (no secret), and it runs a gcp-compute-api provider whose commands say credential attached with tokens from that metadata server. providers.carry/13 (#9935) adds Google sign-in and a credential configuration file."
+    },
+    {
+      "name": "providers.carry/13",
+      "by": "host",
+      "description": "The host accepts providers/oauth's start and finish for gcp-compute-api (#9935): a Google sign-in whose refresh token it keeps, refreshes and revokes, and discover gives the oauth and federation methods. It runs a gcp-compute-api provider whose commands say credential oauth (GOOGLE_OAUTH_ACCESS_TOKEN) or federation (GOOGLE_CREDENTIAL_CONFIG, an external_account file: short tokens from Google's STS)."
     },
     {
       "name": "providers.carry/4",

@@ -30,11 +30,18 @@ work=$root/Go/out/dragon
 rm -rf $work
 mkdir -p $work
 
+# The Google sign-in's OAuth client (#9935): build values, never in the repo. Unset, the
+# build has no Google sign-in and the Connect step offers the other ways.
+google_ldflags=""
+if [ -n "${AGENTS_GOOGLE_OAUTH_CLIENT_ID:-}" ]; then
+    google_ldflags=" -X github.com/agentloops-dev/agent-loops/Go/internal/provideroauth.GoogleClientID=$AGENTS_GOOGLE_OAUTH_CLIENT_ID -X github.com/agentloops-dev/agent-loops/Go/internal/provideroauth.GoogleClientSecret=${AGENTS_GOOGLE_OAUTH_CLIENT_SECRET:-}"
+fi
+
 for goos goarch in darwin arm64 darwin amd64 linux arm64 linux amd64; do
     print "building dragon for $goos-$goarch…"
     mkdir -p $work/$goos-$goarch
     CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch $root/Go/scripts/go.sh build -trimpath \
-        -ldflags "-s -w -X github.com/agentloops-dev/agent-loops/Go/internal/buildinfo.Version=$version" \
+        -ldflags "-s -w -X github.com/agentloops-dev/agent-loops/Go/internal/buildinfo.Version=$version$google_ldflags" \
         -o out/dragon/$goos-$goarch/dragon ./cmd/dragon
 done
 

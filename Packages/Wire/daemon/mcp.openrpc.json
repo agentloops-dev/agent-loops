@@ -1482,7 +1482,7 @@
     {
       "name": "providers/oauth",
       "x-capability": "providers.carry/8",
-      "description": "Asked by the control plane on channel 0 (#6072): start or finish an OAuth connection for a provider this machine will carry. The verifier and the tokens stay here; the tokens are refreshed here before a call, and revoked at the provider when the provider is forgotten. providers.carry/3 has start and finish for digitalocean-api; providers.carry/8 (#9829) adds coder-api, and discover and stage: a Coder deployment's sign-in methods, and a Coder token checked and kept here for 10 minutes.",
+      "description": "Asked by the control plane on channel 0 (#6072): start or finish an OAuth connection for a provider this machine will carry. providers.carry/13 (#9935) adds start and finish for gcp-compute-api (Google sign-in). The verifier and the tokens stay here; the tokens are refreshed here before a call, and revoked at the provider when the provider is forgotten. providers.carry/3 has start and finish for digitalocean-api; providers.carry/8 (#9829) adds coder-api, and discover and stage: a Coder deployment's sign-in methods, and a Coder token checked and kept here for 10 minutes.",
       "paramStructure": "by-name",
       "params": [
         {
