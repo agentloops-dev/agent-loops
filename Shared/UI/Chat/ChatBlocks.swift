@@ -21,6 +21,7 @@ struct BlocksView: View {
     let blocks: [ContentBlock]
     /// The window's: a sandboxed one sends a file on a host to that host (058, US1).
     @Environment(\.openURL) private var openURL
+    @Environment(\.chatActions) private var actions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -44,6 +45,12 @@ struct BlocksView: View {
                     .scaledToFit()
                     .frame(maxWidth: 420, maxHeight: 320)
                     .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
+                    .contextMenu {
+                        // Compare Before and After (#9654): this picture beside another of the session's.
+                        if let compare = actions.comparePicture {
+                            Button("Compare Before and After…") { compare(data) }
+                        }
+                    }
             } else {
                 Label("A picture that cannot be drawn here", icon: "photo")
                     .appText(.reading)

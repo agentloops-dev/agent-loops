@@ -33,6 +33,7 @@ import { TurnChangesCard } from "./TurnChangesCard";
 import { memo } from "../../render/memo";
 import { terminalOutput } from "../../model/onTheMac";
 import { Icon } from "../Icon";
+import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "../ContextMenu";
 import { nowPlan } from "../../model/nowWords";
 import { RecordLine } from "./RecordLine";
 import { continueHelp, continueInNewSession, continueInNewSessionHelp, continueOnAccount, continueOnAccountHelp } from "../../model/continueWhenBack";
@@ -41,7 +42,9 @@ import type { ContinueChoice } from "../../model/runtimes";
 /** The text of a message's blocks: text blocks as Markdown, anything else named. */
 export function Blocks({ blocks, text }: { blocks: ContentBlock[] | undefined; text: string }) {
   // A file a message links to opens in Files, as a file a call touched does (#548).
-  const openFile = useContext(CallActionsContext)?.open;
+  const actions = useContext(CallActionsContext);
+  const openFile = actions?.open;
+  const compare = actions?.comparePicture;
   if (!blocks?.length) return <Markdown text={text} openFile={openFile} />;
   return (
     <>
@@ -56,8 +59,12 @@ export function Blocks({ blocks, text }: { blocks: ContentBlock[] | undefined; t
         if (block.type === "resource") return <p key={index} class="attachment">📎 {block.resource.uri.split("/").pop()}</p>;
         // Drawn from its own bytes, as ChatBlocks does; a remote address stays unloaded (071 FR-030).
         if (block.type === "image") {
-          return block.data && /^image\/[a-z0-9.+-]+$/i.test(block.mimeType) ? <img key={index} class="message-image" alt="Image" src={`data:${block.mimeType};base64,${block.data}`} />
-            : <p key={index} class="attachment">[image]</p>;
+          if (!block.data || !/^image\/[a-z0-9.+-]+$/i.test(block.mimeType)) return <p key={index} class="attachment">[image]</p>;
+          // Compare Before and After (#9654): from the picture's menu, by a right click, a held finger or the menu key.
+          const menu = (): MenuItem[] => compare ? [{ label: "Compare Before and After…", run: () => compare(block.data) }] : [];
+          return <img key={index} class="message-image" alt="Image" src={`data:${block.mimeType};base64,${block.data}`}
+            {...(compare ? { tabIndex: 0, onContextMenu: (e: MouseEvent) => openContextMenu(e, menu()),
+              onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu()); }, ...holdForMenu(menu) } : {})} />;
         }
         return null;
       })}
@@ -184,6 +191,8 @@ export interface CallActions {
     /** Continue on another account (#7459), by the id it sends. */
     continueOn?: ((accountID: string) => Promise<void>) | undefined;
   } | undefined;
+  /** Compare Before and After (ChatActions.comparePicture, #9654): a picture in the chat, by its bytes, as the After. */
+  comparePicture?: ((data: string) => void) | undefined;
 }
 export const CallActionsContext = createContext<CallActions | null>(null);
 

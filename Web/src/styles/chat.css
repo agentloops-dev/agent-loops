@@ -236,3 +236,13 @@ a.wait-card-filters { color: var(--accent); opacity: 1; text-decoration: underli
   border-radius: var(--radius-round);
   vertical-align: middle;
 }
+
+/* Compare Before and After (#9654): two pictures side by side, as ComparePicturesSheet. */
+dialog.sheet:has(.compare-pictures) { width: min(var(--sheet-width-settings), calc(100vw - 32px)); max-height: calc(100vh - 64px); }
+.compare-pictures .compare-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.compare-pictures .compare-side { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.compare-pictures figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.compare-pictures figcaption select { min-width: 0; }
+.compare-pictures .compare-well { display: flex; align-items: center; justify-content: center; min-height: 240px; background: var(--paper-well); border-radius: var(--radius-card); overflow: hidden; }
+.compare-pictures .compare-well img { display: block; max-width: 100%; max-height: min(520px, 60vh); }
+@media (max-width: 600px) { .compare-pictures .compare-sides { grid-template-columns: 1fr; } }
