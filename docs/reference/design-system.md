@@ -68,7 +68,8 @@ iPhone and iPad have their own design epic, #9120: see "iPhone and iPad" below.
   transcript, a document that an agent writes. The ground is a warm near-white, not pure
   white, and the ink is a deep charcoal (17:1), not pure black.
 - **Rules and fills.** A rule (1.5:1) sets surfaces apart. A scrim dims the page behind a
-  modal surface. A control's edge is 3:1 or more (WCAG 1.4.11).
+  modal surface. Fields, checkboxes and toggle tracks use an edge of 3:1 or more (WCAG 1.4.11).
+  Standard buttons use a rule. Their text or icon identifies the control.
 - **Flat, with light greys.** There are no gradients. The large greys (the rail, the
   sidebar, a well, hover, the selection) are one small step from the page.
 - **Colour never fills.** Colour is only in text, icons and lines (a state's edge, the
@@ -516,7 +517,7 @@ lets one use through.
 <!-- design.sh gen: components -->
 | Component | For | Mac and Remote | Web | States | Tier |
 |---|---|---|---|---|---|
-| Button | An action. | `paper` (`PaperControls.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, the `edge` colour; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: "Adding…")` while it works. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
+| Button | An action. | `paper` (`PaperControls.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, a 1 pt `rule`; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: "Adding…")` while it works. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
 | Primary button | The primary action: at most one in a place, and it is last. | `paperProminent` (`PaperControls.swift`). `.buttonStyle(.paperProminent)`. On the Mac (#8720): the `accent` fill with `on-accent` words, semibold. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
 | Destructive button | An action that removes or deletes: Remove, Delete, Start a New Lock. | `paper` (`PaperControls.swift`). `Button(role: .destructive)` with `.buttonStyle(.paper)`. On the Mac (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill. | Not yet: the port epic of #8718. | normal, disabled | Mac only |
 | Link | The ways to say no or not now, help, navigation, or showing more in a line of text. It never starts work. | `AskDecline` (`Chat/AskCard.swift`). `AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
@@ -582,7 +583,7 @@ redesign built (#8720–#8725, #8866). The Mac draws only this look (#8727). Use
 
 | Kind | Anatomy | Use |
 |---|---|---|
-| Standard `.paper` | 24 high, `radius.control` 7, padding 0 × 10, `supporting`, `raised`, 1 pt `edge` | Every action that is not the primary. |
+| Standard `.paper` | 24 high, `radius.control` 7, padding 0 × 10, `supporting`, `raised`, 1 pt `rule` | Every action that is not the primary. |
 | Primary `.paperProminent` | The same size, `accent` fill, `on-accent` words, semibold | At most one in a place; it is last. |
 | Destructive | `tint.failure` words; an icon only when it helps (`trash-2`); never a red fill | Remove, Delete, Start a New Lock. |
 | Menu | Words + `chevron-down` 12 | Later ▾, a choice of answers. |
@@ -806,7 +807,7 @@ Mac window and the iPhone and iPad app hold the same value.
 | well | `--paper-well` | `Paper.well` | `#f6f5f2` | `#262625` | What is set into the page: code, your own message, a filled field. |
 | wash | `--paper-wash` | `Paper.wash` | `#f1f0ec` | `#2e2e2c` | Hover; a pressed quiet button. |
 | rule | `--paper-rule` | `Paper.rule` | `#d6d2c9` | `#3d3d3a` | The line that sets things apart, in place of a shadow (1.5:1): rows, cards, columns. |
-| edge | `--paper-edge` | `Paper.edge` | `#7d786e` | `#85817a` | The edge of a field, a checkbox, a toggle's track: 3:1 or more, so a control can be found (WCAG 1.4.11). |
+| edge | `--paper-edge` | `Paper.edge` | `#7d786e` | `#85817a` | The outline of a field, checkbox or toggle track. It gives at least 3:1 contrast (WCAG 1.4.11). Standard buttons use rule. |
 | ink | `--paper-ink` | `Paper.ink` | `#1a1918` | `#f4f2ed` | Text and icons: deep charcoal, 17:1 on the ground. |
 | secondary | `--paper-secondary` | `Paper.secondary` | `#4a4741` | `#bdb9b0` | A row's second line, a speaker's name, a section heading. |
 | tertiary | `--paper-tertiary` | `Paper.tertiary` | `#625e57` | `#a29e95` | Timestamps, counts, placeholders. |
