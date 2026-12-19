@@ -5331,6 +5331,10 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "staged": {
+          "type": "string",
+          "description": "A credential providers/stage checked and its machine keeps for 10 minutes (#9829): that machine keeps it as the provider's, and it is the machine that carries the provider."
         }
       },
       "required": [
@@ -5357,9 +5361,11 @@
             "scope_missing",
             "account_inactive",
             "expired",
-            "setup_script_changed"
+            "setup_script_changed",
+            "needs_permission",
+            "unreachable"
           ],
-          "description": "Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped)."
+          "description": "Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment)."
         }
       },
       "additionalProperties": false
@@ -5418,12 +5424,143 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "staged": {
+          "type": "string",
+          "description": "#9829: check with the credential providers/stage keeps here under this ID, laid over the secrets kept. Requires providers.carry/8."
         }
       },
       "required": [
         "provider",
         "record",
         "call"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderCoder": {
+      "type": "object",
+      "description": "A guided Coder connection (#9829): the deployment, whose Coder account, the method, what the account may do and the connection's state. Never a token. The machine that carries the provider keeps the credential.",
+      "properties": {
+        "deployment": {
+          "type": "string",
+          "description": "The deployment's normalized address: scheme and host, no path."
+        },
+        "userId": {
+          "type": "string",
+          "description": "The Coder user's UUID. A provider is one deployment and one Coder user."
+        },
+        "username": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "The Coder user's display name."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "oauth",
+            "token",
+            "session",
+            "cli"
+          ]
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The credential's scopes, as Coder said them. all for a session."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "list",
+              "start",
+              "stop",
+              "ssh",
+              "create"
+            ]
+          },
+          "description": "What Coder's authcheck said the account may do with this credential."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "unconnected",
+            "awaiting_consent",
+            "checking",
+            "connected",
+            "carrier_offline",
+            "unreachable",
+            "expired",
+            "disconnected",
+            "needs_permission"
+          ],
+          "description": "carrier_offline: the machine that keeps the credential is offline. unreachable: the deployment did not answer. expired: the credential's lifetime ended; give a new one. disconnected: Coder refused the credential (401); connect again. needs_permission: Coder refused a call (403) that a feature needs."
+        },
+        "checkedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the credential was last checked with the deployment."
+        },
+        "expiresAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the credential expires, when Coder said."
+        }
+      },
+      "required": [
+        "deployment",
+        "userId",
+        "method",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderConnectMethod": {
+      "type": "object",
+      "description": "One way to connect a Coder deployment (#9829), as its discovery found it.",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "oauth",
+            "token",
+            "session",
+            "cli"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is not available, or what an admin must do first, in words for the person."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The exact scopes to give (token) or that are asked for (oauth)."
+        },
+        "page": {
+          "type": "string",
+          "description": "The deployment's page to open: its OAuth apps page for an admin, or (session) its token page. A token made on Coder's token page is unscoped on v2.39.7, so it counts as a session token."
+        },
+        "command": {
+          "type": "string",
+          "description": "token: the Coder CLI command that makes the token."
+        },
+        "callback": {
+          "type": "string",
+          "description": "oauth: the callback to register with the deployment's OAuth app."
+        }
+      },
+      "required": [
+        "method",
+        "available"
       ],
       "additionalProperties": false
     },
@@ -5501,6 +5638,62 @@
       "required": [
         "workspace",
         "joining"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderDiscover": {
+      "type": "object",
+      "description": "providers/discover (#9829): the machine that will carry the provider reads a Coder deployment's sign-in methods, its OAuth server and its scopes. No credential.",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "coder-api"
+          ]
+        },
+        "deployment": {
+          "type": "string"
+        },
+        "create": {
+          "type": "boolean",
+          "description": "Give the scope set that makes workspaces from templates too."
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        }
+      },
+      "required": [
+        "preset",
+        "deployment"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderDiscovered": {
+      "type": "object",
+      "description": "providers/discover's result (#9829): the deployment's normalized address and version, and each way to connect it, in the order to offer them.",
+      "properties": {
+        "deployment": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderConnectMethod"
+          }
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        },
+        "machineName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment",
+        "methods"
       ],
       "additionalProperties": false
     },
@@ -5665,6 +5858,18 @@
           "items": {
             "type": "string"
           }
+        },
+        "coder": {
+          "$ref": "#/definitions/ProviderCoder",
+          "description": "coder-api (#9829): finish and stage: the Coder account and what it may do."
+        },
+        "discovered": {
+          "$ref": "#/definitions/ProviderDiscovered",
+          "description": "discover (#9829): the deployment's sign-in methods."
+        },
+        "staged": {
+          "type": "string",
+          "description": "stage (#9829): the opaque ID of the credential kept for 10 minutes."
         }
       },
       "additionalProperties": false
@@ -5677,8 +5882,37 @@
           "type": "string",
           "enum": [
             "start",
-            "finish"
-          ]
+            "finish",
+            "discover",
+            "stage"
+          ],
+          "description": "discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or check a Coder token and keep it for 10 minutes under an opaque ID."
+        },
+        "deployment": {
+          "type": "string",
+          "description": "coder-api (#9829): the Coder deployment's address."
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "create": {
+          "type": "boolean"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "token",
+            "session",
+            "cli"
+          ],
+          "description": "stage: how the token was made."
+        },
+        "token": {
+          "type": "string",
+          "description": "stage: the token, for token and session."
         },
         "preset": {
           "type": "string"
@@ -5729,13 +5963,30 @@
     },
     "ProviderOAuthStart": {
       "type": "object",
-      "description": "providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's.",
+      "description": "providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on.",
       "properties": {
         "preset": {
           "type": "string",
           "enum": [
-            "digitalocean-api"
+            "digitalocean-api",
+            "coder-api"
           ]
+        },
+        "deployment": {
+          "type": "string",
+          "description": "coder-api: the Coder deployment's address."
+        },
+        "clientId": {
+          "type": "string",
+          "description": "coder-api: the OAuth app registered on the deployment, with the hand-back page as its callback. None: dynamic registration."
+        },
+        "clientSecret": {
+          "type": "string",
+          "description": "coder-api: the confidential app's secret. Kept only on the machine that carries the provider."
+        },
+        "create": {
+          "type": "boolean",
+          "description": "coder-api: ask for the scope set that makes workspaces from templates too."
         },
         "machine": {
           "$ref": "#/definitions/MachineRef"
@@ -5877,6 +6128,77 @@
       },
       "additionalProperties": false
     },
+    "ProviderStage": {
+      "type": "object",
+      "description": "providers/stage (#9829): give a Coder token to the machine that will carry the provider. That machine checks it with the deployment (the account, the token's scopes and expiry, and what the account may do), and keeps it for 10 minutes under the opaque `staged` ID that providers/add or providers/update then names. The control plane passes the token on and keeps none. Method `cli` gives no token: the machine reads the session of its own logged-in Coder CLI for that deployment.",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "coder-api"
+          ]
+        },
+        "deployment": {
+          "type": "string",
+          "description": "The Coder deployment's address: its host, with https:// or without."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "token",
+            "session",
+            "cli"
+          ],
+          "description": "token: a scoped API token made for Agent Loops with the Coder CLI (refused with scope_missing when it is unscoped, such as one from Coder's token page). session: a Coder CLI, session or unscoped token, with all of the account's permissions (a compatibility option the person chose). cli: the carrier's own logged-in Coder CLI."
+        },
+        "token": {
+          "type": "string",
+          "description": "The token for token and session. None for cli."
+        },
+        "create": {
+          "type": "boolean",
+          "description": "Check the scope set that makes workspaces from templates too, not only the one that uses existing workspaces."
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef",
+          "description": "The machine that will carry it; none is the caller's first online one, or, with `id`, the one the provider has."
+        },
+        "id": {
+          "$ref": "core.schema.json#/definitions/ProviderID",
+          "description": "The provider a new credential is for (a rotation or a reconnect)."
+        }
+      },
+      "required": [
+        "preset",
+        "deployment",
+        "method"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderStaged": {
+      "type": "object",
+      "description": "providers/stage's result (#9829): the opaque ID providers/add or providers/update names within 10 minutes, the machine that keeps the credential, and the account it is for. Never a token.",
+      "properties": {
+        "staged": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef"
+        },
+        "machineName": {
+          "type": "string"
+        },
+        "coder": {
+          "$ref": "#/definitions/ProviderCoder"
+        }
+      },
+      "required": [
+        "staged",
+        "machine",
+        "coder"
+      ],
+      "additionalProperties": false
+    },
     "ProviderSummary": {
       "type": "object",
       "description": "A provider for the Providers page, never its commands, headers or secrets' values.",
@@ -5954,6 +6276,10 @@
         "oauth": {
           "$ref": "#/definitions/ProviderOAuth",
           "description": "It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token."
+        },
+        "coder": {
+          "$ref": "#/definitions/ProviderCoder",
+          "description": "A guided Coder connection (#9829): the deployment, the Coder account, the method and the connection's state. Absent for any other provider, and for a coder or coder-api provider added by hand."
         },
         "machineSSHPublicKey": {
           "type": "string",

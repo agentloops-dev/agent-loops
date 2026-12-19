@@ -4,7 +4,7 @@
 // A row opens the workflow's page, where Unarchive is.
 import { useEffect, useState } from "preact/hooks";
 import { archivedState, workflowCount, workflowsWords } from "../model/archivedPage";
-import { parseQuery } from "../model/labels";
+import { parseQuery } from "../model/sessionSearch";
 import type { Store } from "../model/store";
 import { go } from "../route";
 import { ArchivedFooter, ArchivedFrame } from "./ArchivedParts";

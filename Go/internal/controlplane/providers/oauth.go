@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/provideroauth"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -28,7 +29,9 @@ const oauthLife = 10 * time.Minute
 
 type oauthStarted struct {
 	machine, person, preset, provider string
-	until                             time.Time
+	// deployment is a coder-api start's (#9829).
+	deployment string
+	until      time.Time
 }
 
 type oauthStarts struct {
@@ -71,6 +74,9 @@ func coded(code, words string) *ProviderFailure { return &ProviderFailure{Words:
 // connection and gives the address to open.
 func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (wire.ProviderOAuthStarted, error) {
 	preset := string(request.Preset)
+	if preset == coderconnect.Preset {
+		return p.coderOAuthStart(request, caller)
+	}
 	flow := oauthFlows[preset]
 	if flow == nil {
 		return wire.ProviderOAuthStarted{}, invalid("%s can't be connected with a sign-in: give its token instead.", preset)
@@ -126,6 +132,9 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 	started, ok := p.oauth.take(state)
 	if !ok || started.person != caller.Person {
 		return ProviderSummary{}, coded(provideroauth.Expired, "That sign-in was started too long ago, or by someone else: start again.")
+	}
+	if started.preset == coderconnect.Preset {
+		return p.coderOAuthFinish(&started, request, caller)
 	}
 	flow := oauthFlows[started.preset]
 	request2 := ProviderAdd{Kind: KindCommands, Commands: jsonValue(map[string]any{"preset": started.preset})}

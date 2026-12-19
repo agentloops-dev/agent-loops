@@ -111,7 +111,7 @@ func (d *Daemon) leadCall(scope admissionScope, request leadtargets.Request) (le
 			Key:   scope.key + ".json",
 			Now:   nowFunc,
 		}
-		answer, err := ledger.Apply(ctx, d.Store.RootID, request)
+		answer, err := ledger.Apply(ctx, d.Store.RootID, &request)
 		if err != nil {
 			return leadtargets.Answer{}, fmt.Errorf("%w: %v", leadtargets.ErrUnavailable, err)
 		}

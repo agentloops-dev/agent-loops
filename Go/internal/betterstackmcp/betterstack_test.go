@@ -44,10 +44,10 @@ func (f *fakeBetterStack) account() *Account {
 	return &Account{Token: "bs_test", URL: f.server.URL}
 }
 
-func (f *fakeBetterStack) add(it fakeIncident) {
+func (f *fakeBetterStack) add(it *fakeIncident) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.incidents = append(f.incidents, it)
+	f.incidents = append(f.incidents, *it)
 }
 
 func (f *fakeBetterStack) resolve(id string, at time.Time) {
@@ -121,8 +121,9 @@ func mustPoll(t *testing.T, e *Events, name string, arguments map[string]any, cu
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	events := []map[string]any{}
-	for _, ev := range answer["events"].([]any) {
+	raw := answer["events"].([]any)
+	events := make([]map[string]any, 0, len(raw))
+	for _, ev := range raw {
 		events = append(events, ev.(map[string]any))
 	}
 	return events, answer["cursor"].(string)
@@ -133,7 +134,7 @@ func mustPoll(t *testing.T, e *Events, name string, arguments map[string]any, cu
 func TestAnIncidentIsRaisedOnceWhenItStartsAndWhenItEnds(t *testing.T) {
 	f := newFakeBetterStack(t)
 	c := &clock{now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
-	f.add(fakeIncident{id: "1", monitor: "7", name: "web", started: c.now.Add(-5 * time.Minute)})
+	f.add(&fakeIncident{id: "1", monitor: "7", name: "web", started: c.now.Add(-5 * time.Minute)})
 	e := &Events{Account: f.account(), Now: c.Now}
 
 	events, started := mustPoll(t, e, IncidentStarted, nil, nil)
@@ -142,7 +143,7 @@ func TestAnIncidentIsRaisedOnceWhenItStartsAndWhenItEnds(t *testing.T) {
 	}
 	_, resolved := mustPoll(t, e, IncidentResolved, nil, nil)
 	c.now = c.now.Add(time.Minute)
-	f.add(fakeIncident{id: "2", monitor: "7", name: "web", started: c.now.Add(-20 * time.Second)})
+	f.add(&fakeIncident{id: "2", monitor: "7", name: "web", started: c.now.Add(-20 * time.Second)})
 	events, started = mustPoll(t, e, IncidentStarted, nil, started)
 	want := map[string]any{"team": "Acme", "startedAt": "2026-11-06T12:00:40Z",
 		"incident": map[string]any{"id": "2", "name": "web", "cause": "Status 503", "url": "https://app.example.com/health", "monitor": "7"}}
@@ -177,7 +178,7 @@ func TestAnIncidentIsRaisedOnceWhenItStartsAndWhenItEnds(t *testing.T) {
 func TestALongIncidentIsRaisedWhenResolved(t *testing.T) {
 	f := newFakeBetterStack(t)
 	c := &clock{now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
-	f.add(fakeIncident{id: "3", monitor: "7", name: "api", started: c.now.Add(-3 * 24 * time.Hour)})
+	f.add(&fakeIncident{id: "3", monitor: "7", name: "api", started: c.now.Add(-3 * 24 * time.Hour)})
 	e := &Events{Account: f.account(), Now: c.Now}
 	_, cursor := mustPoll(t, e, IncidentResolved, nil, nil)
 	c.now = c.now.Add(time.Minute)
@@ -198,8 +199,8 @@ func TestTheMonitorFilter(t *testing.T) {
 	e := &Events{Account: f.account(), Now: c.Now}
 	args := map[string]any{"monitor": "8"}
 	_, cursor := mustPoll(t, e, IncidentStarted, args, nil)
-	f.add(fakeIncident{id: "4", monitor: "7", name: "web", started: c.now})
-	f.add(fakeIncident{id: "5", monitor: "8", name: "api", started: c.now})
+	f.add(&fakeIncident{id: "4", monitor: "7", name: "web", started: c.now})
+	f.add(&fakeIncident{id: "5", monitor: "8", name: "api", started: c.now})
 	c.now = c.now.Add(time.Minute)
 	events, _ := mustPoll(t, e, IncidentStarted, args, cursor)
 	if len(events) != 1 || events[0]["eventId"] != "health.incident_started:5" {
@@ -222,7 +223,7 @@ func TestPagesAndMoreThanOnePollsWorth(t *testing.T) {
 	e := &Events{Account: f.account(), Now: c.Now}
 	_, cursor := mustPoll(t, e, IncidentStarted, nil, nil)
 	for i := range 60 {
-		f.add(fakeIncident{id: strconv.Itoa(100 + i), monitor: "7", name: "web", started: c.now.Add(time.Duration(i) * time.Second)})
+		f.add(&fakeIncident{id: strconv.Itoa(100 + i), monitor: "7", name: "web", started: c.now.Add(time.Duration(i) * time.Second)})
 	}
 	c.now = c.now.Add(2 * time.Minute)
 	params, _ := json.Marshal(map[string]any{"name": IncidentStarted, "cursor": cursor, "maxEvents": 55})
@@ -235,7 +236,7 @@ func TestPagesAndMoreThanOnePollsWorth(t *testing.T) {
 		t.Fatalf("events: %d", len(events))
 	}
 	for i := range maxPages * perPage {
-		f.add(fakeIncident{id: strconv.Itoa(1000 + i), monitor: "7", name: "web", started: c.now})
+		f.add(&fakeIncident{id: strconv.Itoa(1000 + i), monitor: "7", name: "web", started: c.now})
 	}
 	if answer, err = poll(t, e, IncidentStarted, nil, nil); err != nil || answer["truncated"] != true {
 		t.Fatalf("%v %v", answer["truncated"], err)
@@ -321,7 +322,7 @@ func TestTheFrontOffersTheEvents(t *testing.T) {
 		t.Fatalf("initialize: %v", init)
 	}
 	listed := call(2, "events/list", map[string]any{})["result"].(map[string]any)["events"].([]any)
-	names := []string{}
+	names := make([]string, 0, len(listed))
 	for _, ev := range listed {
 		names = append(names, ev.(map[string]any)["name"].(string))
 	}
@@ -329,7 +330,7 @@ func TestTheFrontOffersTheEvents(t *testing.T) {
 		t.Fatalf("events/list: %v", names)
 	}
 	first := call(3, "events/poll", map[string]any{"name": IncidentStarted})["result"].(map[string]any)
-	f.add(fakeIncident{id: "9", monitor: "7", name: "web", started: time.Now().UTC()})
+	f.add(&fakeIncident{id: "9", monitor: "7", name: "web", started: time.Now().UTC()})
 	next := call(4, "events/poll", map[string]any{"name": IncidentStarted, "cursor": first["cursor"]})["result"].(map[string]any)
 	if events := next["events"].([]any); len(events) != 1 || next["nextPollMs"] != float64(nextPollMs) {
 		t.Fatalf("poll: %v", next)

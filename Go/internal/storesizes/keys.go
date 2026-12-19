@@ -34,14 +34,14 @@ const stopped = "The measurement was stopped."
 
 // Keys measures a family of keys from the store's listing alone: no object is read. A family
 // with Walk is listed a folder at a time, so memory holds one folder's keys.
-func (r Row) Keys(ctx context.Context, s store.Store, now time.Time) Measure {
+func (r *Row) Keys(ctx context.Context, s store.Store, now time.Time) Measure {
 	return r.KeysPaced(ctx, s, now, nil)
 }
 
 // KeysPaced is Keys, with pace told of each listing. The listing is of keys and sizes
 // (store.ListSizes): a folder store reads no file to hash it, where List reads each file
 // that changed. A cancelled ctx stops it as pace does.
-func (r Row) KeysPaced(ctx context.Context, s store.Store, now time.Time, pace Pace) Measure {
+func (r *Row) KeysPaced(ctx context.Context, s store.Store, now time.Time, pace Pace) Measure {
 	if ctx.Err() != nil {
 		return Unmeasured(now, stopped)
 	}

@@ -38,14 +38,14 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, c Caller) {
 		writeError(w, err)
 		return
 	}
-	matched, e := s.Directory.Users(r.Context(), c.Provider, func(u User) bool { return userMatches(u, clauses) })
+	matched, e := s.Directory.Users(r.Context(), c.Provider, func(u User) bool { return userMatches(&u, clauses) })
 	if e != nil {
 		writeError(w, asError(e))
 		return
 	}
 	var resources []any
 	for i := start - 1; i < len(matched) && len(resources) < count; i++ {
-		resources = append(resources, shape(r, s.userMap(matched[i])))
+		resources = append(resources, shape(r, s.userMap(&matched[i])))
 	}
 	writeJSON(w, http.StatusOK, listResponse(resources, len(matched), start))
 }
@@ -69,7 +69,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, c Caller, bo
 		return
 	}
 	w.Header().Set("Location", s.base()+"/Users/"+made.ID)
-	writeJSON(w, http.StatusCreated, s.userMap(*made))
+	writeJSON(w, http.StatusCreated, s.userMap(made))
 }
 
 // oneUser answers a request on /Users/<id>.
@@ -85,7 +85,7 @@ func (s *Server) oneUser(w http.ResponseWriter, r *http.Request, c Caller, id st
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, shape(r, s.userMap(*u)))
+		writeJSON(w, http.StatusOK, shape(r, s.userMap(u)))
 	case http.MethodPut, http.MethodPatch:
 		s.replaceUser(w, r, c, u, body)
 	case http.MethodDelete:
@@ -106,7 +106,7 @@ func (s *Server) replaceUser(w http.ResponseWriter, r *http.Request, c Caller, u
 	if r.Method == http.MethodPut {
 		m, err = readJSON(body)
 	} else {
-		m, err = s.patched(s.userMap(*u), body)
+		m, err = s.patched(s.userMap(u), body)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -124,7 +124,7 @@ func (s *Server) replaceUser(w http.ResponseWriter, r *http.Request, c Caller, u
 		writeError(w, asError(e))
 		return
 	}
-	writeJSON(w, http.StatusOK, s.userMap(*kept))
+	writeJSON(w, http.StatusOK, s.userMap(kept))
 }
 
 func (s *Server) refused(r *http.Request, err error) {
@@ -146,7 +146,7 @@ func meta(kind, location string, created, changed time.Time) map[string]any {
 }
 
 // userMap is a user as SCIM writes it.
-func (s *Server) userMap(u User) map[string]any {
+func (s *Server) userMap(u *User) map[string]any {
 	m := map[string]any{}
 	schemas := []string{SchemaUser}
 	for k, v := range u.Extra {
@@ -325,14 +325,14 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request, c Caller) {
 		writeError(w, err)
 		return
 	}
-	matched, e := s.Directory.Groups(r.Context(), c.Provider, func(g Group) bool { return groupMatches(g, clauses) })
+	matched, e := s.Directory.Groups(r.Context(), c.Provider, func(g Group) bool { return groupMatches(&g, clauses) })
 	if e != nil {
 		writeError(w, asError(e))
 		return
 	}
 	var resources []any
 	for i := start - 1; i < len(matched) && len(resources) < count; i++ {
-		resources = append(resources, shape(r, s.groupMap(matched[i])))
+		resources = append(resources, shape(r, s.groupMap(&matched[i])))
 	}
 	writeJSON(w, http.StatusOK, listResponse(resources, len(matched), start))
 }
@@ -356,7 +356,7 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request, c Caller, b
 		return
 	}
 	w.Header().Set("Location", s.base()+"/Groups/"+made.ID)
-	writeJSON(w, http.StatusCreated, s.groupMap(*made))
+	writeJSON(w, http.StatusCreated, s.groupMap(made))
 }
 
 // oneGroup answers a request on /Groups/<id>.
@@ -372,7 +372,7 @@ func (s *Server) oneGroup(w http.ResponseWriter, r *http.Request, c Caller, id s
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, shape(r, s.groupMap(*g)))
+		writeJSON(w, http.StatusOK, shape(r, s.groupMap(g)))
 	case http.MethodPut, http.MethodPatch:
 		s.replaceGroup(w, r, c, g, body)
 	case http.MethodDelete:
@@ -393,7 +393,7 @@ func (s *Server) replaceGroup(w http.ResponseWriter, r *http.Request, c Caller, 
 	if r.Method == http.MethodPut {
 		m, err = readJSON(body)
 	} else {
-		m, err = s.patched(s.groupMap(*g), body)
+		m, err = s.patched(s.groupMap(g), body)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -413,10 +413,10 @@ func (s *Server) replaceGroup(w http.ResponseWriter, r *http.Request, c Caller, 
 	}
 	// Entra reads nothing back from a PATCH: 204 would do, but 200 with the group
 	// is what Okta wants, and both take it.
-	writeJSON(w, http.StatusOK, shape(r, s.groupMap(*kept)))
+	writeJSON(w, http.StatusOK, shape(r, s.groupMap(kept)))
 }
 
-func (s *Server) groupMap(g Group) map[string]any {
+func (s *Server) groupMap(g *Group) map[string]any {
 	members := make([]any, 0, len(g.Members))
 	for _, m := range g.Members {
 		one := map[string]any{"value": m.Value, "$ref": s.base() + "/Users/" + m.Value, "type": "User"}

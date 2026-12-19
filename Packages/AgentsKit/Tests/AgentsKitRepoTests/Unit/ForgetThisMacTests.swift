@@ -24,7 +24,9 @@ struct ForgetThisMacTests {
         let config = try String(contentsOf: Self.root.appending(path: "App/Sources/Control/ControlConfig.swift"), encoding: .utf8)
         let forget = try #require(config.range(of: "static func forget()"))
         let body = config[forget.lowerBound...]
-        #expect(body.contains("removeItem(at: membershipFile)"))
+        // forget() removes the saved pairing through its store, which owns membershipFile (#9867).
+        #expect(config.contains("MembershipStore(file: membershipFile"))
+        #expect(body.contains("pairingStore.remove()"))
         #expect(body.contains("removeItem(at: herePairingFile)"))
     }
 }
