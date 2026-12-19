@@ -26,7 +26,6 @@ import { NowBar, NowFoot, NowHead, NowTop, useNowOpen } from "./Now";
 import { nowBackground, nowWorking } from "../model/nowWords";
 import { freshFrames } from "../model/liveTile";
 import { Telling } from "./Telling";
-import { Labels } from "./Labels";
 import { Prompt } from "./Prompt";
 import { PromptMenus } from "./PromptMenus";
 import { ContextMeter, costLimitApplies, CostLimitStrip, SandboxCapsule } from "./PromptStatus";
@@ -808,7 +807,6 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
           where={agent && (
             <>
               <Place store={store} host={host} agent={agent} />
-              {r.folder && <Labels store={store} host={host} agent={agent} folder={r.folder} disabled={down} />}
               {/* Why it waits for a place, in its host's words, as the window's SessionWorkLine (#8318). */}
               {agent.capacityWait && <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>}
             </>

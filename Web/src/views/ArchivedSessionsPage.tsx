@@ -4,7 +4,7 @@
 // with its menu (Unarchive among them).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { days, footer, hasMore, nextLimit, pageSize, sessionsWords, archivedState, readAt } from "../model/archivedPage";
-import { parseQuery, queryMatches } from "../model/labels";
+import { parseQuery, queryMatches } from "../model/sessionSearch";
 import type { Store } from "../model/store";
 import { route } from "../route";
 import { ArchivedFooter, ArchivedFrame } from "./ArchivedParts";
