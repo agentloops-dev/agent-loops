@@ -51,5 +51,5 @@ func (s *Service) projectLeadTargets(ctx context.Context, host string, request *
 	}
 	scope := sha256.Sum256([]byte(person + "\x00" + request.Project))
 	ledger := leadtargets.Ledger{Store: s.cfg.Store, Key: leadTargetsPrefix + hex.EncodeToString(scope[:]) + ".json", Machines: machines}
-	return ledger.Apply(ctx, host, *request)
+	return ledger.Apply(ctx, host, request)
 }

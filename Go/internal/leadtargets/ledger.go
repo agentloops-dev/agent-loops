@@ -110,11 +110,11 @@ type Claim struct {
 }
 
 // Live says the lead holds its target: pending, queued or active.
-func (l Lead) Live() bool { return l.Session != "" && l.State != Ended }
+func (l *Lead) Live() bool { return l.Session != "" && l.State != Ended }
 
 // kept says the record has something to keep past KeptEnded: a live lead, a claim or
 // Autopilot's choice.
-func (l Lead) kept() bool { return l.Live() || len(l.Conflicts) > 0 || l.Autopilot }
+func (l *Lead) kept() bool { return l.Live() || len(l.Conflicts) > 0 || l.Autopilot }
 
 // Record is a scope's leads by target.
 type Record struct {
@@ -195,7 +195,7 @@ func (r *Record) encode(now time.Time) ([]byte, error) {
 }
 
 func (r *Record) prune(now time.Time) {
-	for key, lead := range r.Leads {
+	for key, lead := range r.Leads { //nolint:gocritic // rangeValCopy: a map value cannot be addressed, so reading it copies it anyway
 		if !lead.kept() && (lead.Session == "" || now.Sub(lead.At) >= KeptEnded) {
 			delete(r.Leads, key)
 		}
@@ -212,7 +212,7 @@ func (r *Record) makeRoom(now time.Time) bool {
 	r.prune(now)
 	for len(r.Leads) >= MaxLeads {
 		oldest, found := "", false
-		for key, lead := range r.Leads {
+		for key, lead := range r.Leads { //nolint:gocritic // rangeValCopy: a map value cannot be addressed, so reading it copies it anyway
 			if lead.kept() {
 				continue
 			}
