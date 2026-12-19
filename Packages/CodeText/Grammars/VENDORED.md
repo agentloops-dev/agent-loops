@@ -34,7 +34,7 @@ The runtime these run on:
 
 | Package | Pin | Licence |
 |---|---|---|
-| tree-sitter/swift-tree-sitter | from 0.25.0 | BSD 3-Clause |
+| tree-sitter/swift-tree-sitter | revision 08ef81eb (the deleted 0.25.0 tag, #9757) | BSD 3-Clause |
 | tree-sitter/tree-sitter (its C runtime, pulled in by the above) | as resolved | MIT |
 
 **Left out on purpose** (research R1, R2): SQL (10.8 MB), Objective-C (5.2 MB) and Kotlin

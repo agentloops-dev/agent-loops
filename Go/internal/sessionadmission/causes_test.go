@@ -36,7 +36,7 @@ func TestLedgerSaysWhyItCannotReserve(t *testing.T) {
 	ctx := t.Context()
 	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
 	req := Reserve{Session: sessionA, Token: turnC, At: time.Now().UTC(), Total: true, Working: true}
-	if _, err := ledger.Reserve(ctx, hostA, req); err != ErrNotActive {
+	if _, err := ledger.Reserve(ctx, hostA, &req); err != ErrNotActive {
 		t.Fatalf("before cutover: %v, want %v", err, ErrNotActive)
 	}
 	if err := ledger.Configure(ctx, Limits{}); err != nil {
@@ -45,10 +45,10 @@ func TestLedgerSaysWhyItCannotReserve(t *testing.T) {
 	if err := ledger.Enroll(ctx, hostA, []string{hostA}, DefaultLimits(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.Reserve(ctx, hostB, req); err != ErrNotEnrolled {
+	if _, err := ledger.Reserve(ctx, hostB, &req); err != ErrNotEnrolled {
 		t.Fatalf("a machine that has not enrolled: %v, want %v", err, ErrNotEnrolled)
 	}
-	if _, err := ledger.Reserve(ctx, hostA, Reserve{Session: "x"}); err != ErrInvalid {
+	if _, err := ledger.Reserve(ctx, hostA, &Reserve{Session: "x"}); err != ErrInvalid {
 		t.Fatalf("a bad request: %v, want %v", err, ErrInvalid)
 	}
 }

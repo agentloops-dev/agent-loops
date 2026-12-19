@@ -238,7 +238,8 @@ func (s *Events) candidates(ctx context.Context, name, monitor string, since tim
 		return nil, false, err
 	}
 	out := []candidate{}
-	for _, it := range incidents {
+	for i := range incidents {
+		it := &incidents[i]
 		if monitor != "" && it.MonitorID() != monitor {
 			continue
 		}
@@ -281,6 +282,8 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: api.Message, Data: map[string]any{"retryAfterMs": api.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check BETTERSTACK_TEAM and the monitor", api.Message)
+	case Failed:
+		// An internal error, as below for a kind this switch does not know.
 	}
 	return &rpcError{Code: -32603, Message: api.Message}
 }
