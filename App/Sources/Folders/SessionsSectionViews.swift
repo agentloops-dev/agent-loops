@@ -17,6 +17,8 @@ extension EnvironmentValues {
 /// while searching, the archived sessions that match. A row names its folder when the project
 /// has more than one. While a session is dragged, a line at the top pins it on a drop. A session
 /// whose lead is listed is under it, with the lead's fold, and drags onto a lead (#9288).
+/// With quiet rows (#9968), two groups only: Pinned, then Recent, which starts with what waits
+/// that is not a session (`waits`) and lists every other session, the ones that need you too.
 struct RailSessionRows: View {
     @Environment(AppModel.self) private var model
     /// In a window that is not in front, the list at most once every 3 s (#8946, #8991).
@@ -34,6 +36,8 @@ struct RailSessionRows: View {
     /// The folds the window's search made for `query` (#9327): the list takes them, not
     /// making each folder's again.
     var made: [SidebarFolderFold] = []
+    /// With quiet rows (#9968): Needs you's cards and request rows, drawn at the top of Recent.
+    var waits: SmartFold?
     let showsOffer: (DaemonAPI.SecretOffer) -> Bool
     @State private var pinTargeted = false
     @State private var showsAllMatches = false
@@ -50,35 +54,36 @@ struct RailSessionRows: View {
     }
 
     private var list: SessionsRailList {
-        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query, made, folds] in
-            SessionsRailList(keys, labels: labels, in: model.work, query: query, made: made) { folds.isOpen(session: $0) }
+        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query, made, folds, dotRows] in
+            SessionsRailList(keys, labels: labels, in: model.work, query: query, made: made,
+                             waitsFirst: !dotRows) { folds.isOpen(session: $0) }
         }
         guard let pace, !pace.isLive else { return make() }
-        return pace.value(PacedRailList(folders: keys, query: query), read: make)
+        return pace.value(PacedRailList(folders: keys, query: query, groups: dotRows), read: make)
     }
 
     var body: some View {
         let list = list
         let places = folders.count > 1 ? labels : [:]
-        let firstAfterNeedsYou = firstRowAfterNeedsYou(in: list)
-        if dotRows, !model.firstListDrawn {
+        let firstAfterNeedsYou = dotRows ? nil : firstRowAfterNeedsYou(in: list)
+        // Quiet rows (#9835): bars while the first list loads, and a line when there is no session.
+        let loading = dotRows && !model.firstListDrawn
+        let empty = dotRows && !loading && draft == nil && !list.isSearching && list.pinned.isEmpty
+            && list.recentRows.isEmpty
+        if loading {
             ForEach(Self.loadingShares.indices, id: \.self) { index in
                 PaperRowSkeleton(share: Self.loadingShares[index])
                     .selectionDisabled()
             }
-        } else if dotRows, draft == nil, !list.isSearching, list.waitingRows.isEmpty, list.pinned.isEmpty,
-                  list.recentRows.isEmpty {
-            Text(SessionsRailList.emptyWords)
-                .appText(.supporting)
-                .foregroundStyle(Paper.tertiary)
-                .padding(.horizontal, Paper.Space.s)
-                .selectionDisabled()
         }
-        if let draft {
+        if !dotRows, let draft {
             DraftSessionRow(folder: draft, place: places[draft.key])
         }
         if model.parentDrag != nil, !list.isSearching {
             pinLine
+        }
+        if dotRows, !list.pinned.isEmpty {
+            groupHeader(SessionsSectionWords.pinned)
         }
         // A child that needs you has a row here too (#9288): another fold, so another row id.
         ForEach(FoldedRow.rows(list.waitingRows, in: .smart(.needsYou))) { row in
@@ -97,6 +102,20 @@ struct RailSessionRows: View {
                 let shown = Set(ids)
                 let rest = model.pinnedSessions(in: pins.folder.folder).filter { !shown.contains($0) }
                 Task { await model.arrangeSessionPins(ids + rest, in: pins.folder) }
+            }
+        }
+        if dotRows {
+            if !loading { groupHeader(SessionsSectionWords.recent) }
+            waits
+            if let draft {
+                DraftSessionRow(folder: draft, place: places[draft.key])
+            }
+            if empty {
+                Text(SessionsRailList.emptyWords)
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.tertiary)
+                    .padding(.horizontal, Paper.Space.s)
+                    .selectionDisabled()
             }
         }
         ForEach(FoldedRow.rows(list.recentRows, in: .sessions)) { row in
@@ -131,6 +150,14 @@ struct RailSessionRows: View {
         return hasNeedsYou ? first : nil
     }
 
+    /// The header of Pinned or Recent (#9968): a group that does not fold.
+    private func groupHeader(_ title: String) -> some View {
+        PaperGroupHeader(title, kind: .smart, isExpanded: .constant(true)) { EmptyView() }
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+    }
+
     /// "Drop here to pin", at the top while a session that is not pinned is dragged (#9131).
     private var pinLine: some View {
         Text(SessionsSectionWords.pinHere)
@@ -154,6 +181,8 @@ private struct RailRowID: Identifiable {
 private struct PacedRailList: Hashable {
     let folders: [FolderKey]
     let query: String
+    /// Pinned and Recent only (#9968).
+    let groups: Bool
 }
 
 /// One session of the rail's list: it reads its own session by id (#8922), so a line a session
@@ -251,6 +280,10 @@ private struct PinDropDelegate: DropDelegate {
 enum SessionsSectionWords {
     /// The line at the top of the list while a session is dragged (#9131).
     static let pinHere = "Drop here to pin"
+
+    /// The two groups of quiet rows (#9968).
+    static let pinned = "Pinned"
+    static let recent = "Recent"
 
     /// The note while a session is over that line.
     static func pin(_ title: String) -> String { "Pin \u{201C}\(title)\u{201D}" }
