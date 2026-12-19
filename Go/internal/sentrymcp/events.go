@@ -155,7 +155,7 @@ func (a args) query(name string, since time.Time) string {
 	return strings.Join(parts, " ")
 }
 
-func (a args) match(it Issue) bool {
+func (a args) match(it *Issue) bool {
 	return (a.project == "" || a.project == it.Project.Slug) && (a.level == "" || a.level == it.Level)
 }
 
@@ -249,9 +249,9 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 		return nil, eventsError(err)
 	}
 	fresh := []candidate{}
-	for _, cand := range found {
-		if !contains(c.IDs, cand.key) {
-			fresh = append(fresh, cand)
+	for i := range found {
+		if !contains(c.IDs, found[i].key) {
+			fresh = append(fresh, found[i])
 		}
 	}
 	sort.SliceStable(fresh, func(i, j int) bool { return fresh[i].at.Before(fresh[j].at) })
@@ -263,7 +263,8 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	}
 	out := []any{}
 	raised := map[string]bool{}
-	for _, cand := range taken {
+	for i := range taken {
+		cand := &taken[i]
 		data, err := cand.data(ctx)
 		if err != nil {
 			return nil, eventsError(err)
@@ -278,7 +279,8 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 		next = since // what is left is still after it
 	}
 	ids := []string{}
-	for _, cand := range found {
+	for i := range found {
+		cand := &found[i]
 		if (first || raised[cand.key] || contains(c.IDs, cand.key)) && !cand.at.Before(next.Add(-Lag)) {
 			ids = append(ids, cand.key)
 		}
@@ -301,7 +303,8 @@ func (s *Events) candidates(ctx context.Context, name string, a args, since time
 	truncated := len(issues) >= maxIssues
 	out := []candidate{}
 	lookups := 0
-	for _, it := range issues {
+	for i := range issues {
+		it := &issues[i]
 		if !a.match(it) {
 			continue
 		}
@@ -333,7 +336,7 @@ func (s *Events) candidates(ctx context.Context, name string, a args, since time
 		if err != nil {
 			return nil, false, err
 		}
-		at, release, ok := regression(d)
+		at, release, ok := regression(&d)
 		if !ok || at.Before(since) {
 			continue
 		}
@@ -344,13 +347,13 @@ func (s *Events) candidates(ctx context.Context, name string, a args, since time
 }
 
 // issueRef is the ref of an issue: sentry:issue:<org>/<project>#<id>.
-func (s *Events) issueRef(it Issue) wire.Ref {
+func (s *Events) issueRef(it *Issue) wire.Ref {
 	return mcpevents.Ref("sentry", "issue", s.Account.Org+"/"+it.Project.Slug, it.ID)
 }
 
 // regression is the issue's last set_regression: when, and the release it names, or the
 // release that last saw the issue.
-func regression(d Details) (time.Time, string, bool) {
+func regression(d *Details) (time.Time, string, bool) {
 	var at time.Time
 	release := ""
 	for _, act := range d.Activity {
@@ -373,7 +376,7 @@ func regression(d Details) (time.Time, string, bool) {
 	return at, release, true
 }
 
-func (s *Events) data(it Issue, release, key string, at time.Time) map[string]any {
+func (s *Events) data(it *Issue, release, key string, at time.Time) map[string]any {
 	return map[string]any{
 		"org": s.Account.Org, "project": it.Project.Slug, "release": release, key: at.Format(time.RFC3339),
 		"issue": map[string]any{"id": it.ID, "shortId": it.ShortID, "title": it.Title, "culprit": it.Culprit,
@@ -394,6 +397,7 @@ func eventsError(err error) *rpcError {
 		return &rpcError{Code: -32013, Message: api.Message, Data: map[string]any{"retryAfterMs": api.RetryAfterMs}}
 	case NotFound:
 		return invalidParams("%s: check SENTRY_ORG", api.Message)
+	case Failed:
 	}
 	return &rpcError{Code: -32603, Message: api.Message}
 }
