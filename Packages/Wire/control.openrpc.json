@@ -6567,6 +6567,84 @@
       }
     },
     {
+      "name": "providers/awsConnectCancel",
+      "x-capability": "providers.aws/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9950): fence a guided AWS EC2 connection attempt. Before its commit, the reservation and the key the carrier staged go; after, the connected provider stays. A stale expectedRevision is refused.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderAWSConnectCancel"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderAWSAttempt"
+        }
+      }
+    },
+    {
+      "name": "providers/awsConnectCheck",
+      "x-capability": "providers.aws/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9950): check a guided AWS EC2 connection attempt on its carrier, and commit the provider when it passes: one provider for each partition, account, region and tag selector; a matching manual aws-ec2-api provider is converted in place, keeping its ID and links. The carrier keeps the source key and the sessions; the control plane keeps none. A failure a client can act on is the attempt's reason.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderAWSConnectCheck"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderAWSAttempt"
+        }
+      }
+    },
+    {
+      "name": "providers/awsConnectStart",
+      "x-capability": "providers.aws/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "An admin's (#9950): reserve a guided AWS EC2 connection on a carrier (the caller's machine, with providers.carry/11) for 30 minutes, and give the administrator's IAM instructions and the IAM Console link, with no state in it. No AWS call. One pending attempt for each person and scope; at most 20 a person.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderAWSConnectStart"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderAWSAttempt"
+        }
+      }
+    },
+    {
       "name": "providers/cancelCreate",
       "x-capability": "providers.coder/2",
       "description": "#9830: Cancel a guided Coder set-up operation. Before its create was sent, the reservation is released. After, the cancel is recorded and the operation stops once its workspace is known; the workspace is kept, never deleted. abandon gives up an unknown outcome. providers.coder/2 also means providers/options gives `coder` and providers/create takes `operation` and `coder`.",

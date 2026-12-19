@@ -15939,6 +15939,256 @@ type PromptRequest struct {
 	Voice *bool `json:"voice,omitzero"`
 }
 
+// A guided AWS EC2 connection (#9950, epic #7792): the account, the role the carrier takes, the region and tag selector, the source the carrier takes the role with, and the connection's state. Never a key or a session. The machine that carries the provider keeps the source credential and makes the 15-minute sessions. One guided provider per partition, account, region and tag selector.
+type ProviderAWS struct {
+	// The AWS partition. The MVP uses commercial AWS only.
+	Partition string `json:"partition"`
+
+	// The verified 12-digit AWS account ID, from the session's GetCallerIdentity.
+	Account string `json:"account"`
+
+	// The target role the carrier assumes.
+	RoleArn string `json:"roleArn"`
+
+	SourceMode ProviderAWSSourceMode `json:"sourceMode"`
+
+	// The exact source role or IAM user ARN that the target role trusts.
+	SourcePrincipal *string `json:"sourcePrincipal,omitzero"`
+
+	Region string `json:"region"`
+
+	// The tag an instance must have. agents by default.
+	TagKey string `json:"tagKey"`
+
+	// The tag's value, when the selector has one; none is a key-only selector.
+	TagValue *string `json:"tagValue,omitzero"`
+
+	SshUser *string `json:"sshUser,omitzero"`
+
+	// The carrier generation: it counts the validated connections, and a carrier move or reconnect writes the next one. Only the committed generation dispatches.
+	Generation int64 `json:"generation"`
+
+	// The provider record's revision.
+	Revision *int64 `json:"revision,omitzero"`
+
+	// carrier_offline: the machine that keeps the connection is offline. unreachable: AWS did not answer. needs_permission: AWS refused an EC2 action the role needs. disconnected: AWS refused to give a session (trust removed, external ID changed or source key revoked): change it in IAM or connect again.
+	State string `json:"state"`
+
+	// The session's status, when known.
+	Credential *string `json:"credential,omitzero"`
+
+	// What the last check showed the session may do: list is DescribeInstances; start and stop are the dry runs on a tagged instance.
+	Capabilities []string `json:"capabilities,omitzero"`
+
+	// When the connection was last checked with AWS.
+	CheckedAt *Date `json:"checkedAt,omitzero"`
+}
+
+// A guided AWS EC2 connection attempt (#9950): one pending a person and scope, for 30 minutes. awaiting_admin: the instructions are shown and the role ARN is awaited. checking: the carrier is checking. validated: the provider was committed, and `provider` is it. cancelled and expired are fenced: a late result is dropped.
+type ProviderAWSAttempt struct {
+	// The opaque attempt ID.
+	Attempt string `json:"attempt"`
+
+	// The attempt's revision: awsConnectCheck and awsConnectCancel give it as expectedRevision.
+	Revision int64 `json:"revision"`
+
+	State string `json:"state"`
+
+	ExpiresAt Date `json:"expiresAt"`
+
+	// The carrier.
+	Machine MachineRef `json:"machine"`
+
+	MachineName *string `json:"machineName,omitzero"`
+
+	Partition string `json:"partition"`
+
+	Account string `json:"account"`
+
+	Region string `json:"region"`
+
+	TagKey string `json:"tagKey"`
+
+	TagValue *string `json:"tagValue,omitzero"`
+
+	SshUser *string `json:"sshUser,omitzero"`
+
+	SourceMode ProviderAWSSourceMode `json:"sourceMode"`
+
+	// The source role or IAM user ARN, once known.
+	SourcePrincipal *string `json:"sourcePrincipal,omitzero"`
+
+	// iam_user: the carrier keeps a source key for this attempt.
+	SourceKeyGiven *bool `json:"sourceKeyGiven,omitzero"`
+
+	// The per-connection external ID the carrier made. Not a secret; the trust policy names it.
+	ExternalId string `json:"externalId"`
+
+	// The target role ARN, once given.
+	RoleArn *string `json:"roleArn,omitzero"`
+
+	Instructions ProviderAWSInstructions `json:"instructions"`
+
+	// The last check's steps.
+	Checks []ProviderAWSCheck `json:"checks,omitzero"`
+
+	// Why the last check failed, when a client can act on it.
+	Reason *string `json:"reason,omitzero"`
+
+	// The last check's failure in words.
+	Problem *string `json:"problem,omitzero"`
+
+	// The manual aws-ec2-api provider this attempt converts in place, keeping its ID and links.
+	Converts *ProviderID `json:"converts,omitzero"`
+
+	// validated: the committed provider, with `aws`.
+	Provider *ProviderSummary `json:"provider,omitzero"`
+}
+
+// providers/aws's result (#9950), in ProviderCarried.result. Never a key or a session.
+type ProviderAWSCarried struct {
+	SourceMode *ProviderAWSSourceMode `json:"sourceMode,omitzero"`
+
+	SourcePrincipal *string `json:"sourcePrincipal,omitzero"`
+
+	ExternalId *string `json:"externalId,omitzero"`
+
+	// check: the session's account.
+	Account *string `json:"account,omitzero"`
+
+	RoleArn *string `json:"roleArn,omitzero"`
+
+	Capabilities []string `json:"capabilities,omitzero"`
+
+	Checks []ProviderAWSCheck `json:"checks,omitzero"`
+
+	Passed *bool `json:"passed,omitzero"`
+
+	Reason *string `json:"reason,omitzero"`
+
+	Problem *string `json:"problem,omitzero"`
+
+	// keep: the names of the secrets the provider now has here.
+	SecretNames []string `json:"secretNames,omitzero"`
+}
+
+// providers/aws (#9950), asked of a carrier: start makes the attempt's external ID and finds the source; check checks it; keep promotes it to the provider's connection as its generation; cancel drops what the attempt staged.
+type ProviderAWSCarry struct {
+	Op string `json:"op"`
+
+	Attempt string `json:"attempt"`
+
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	Generation *int64 `json:"generation,omitzero"`
+
+	Account *string `json:"account,omitzero"`
+
+	Region *string `json:"region,omitzero"`
+
+	TagKey *string `json:"tagKey,omitzero"`
+
+	TagValue *string `json:"tagValue,omitzero"`
+
+	RoleArn *string `json:"roleArn,omitzero"`
+
+	SourceKey *ProviderAWSSourceKey `json:"sourceKey,omitzero"`
+}
+
+// One step of a guided AWS EC2 check (#9950): what was asked and how it went. Never a response body.
+type ProviderAWSCheck struct {
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	// The IAM action a failed step needs, such as ec2:DescribeInstances.
+	Action *string `json:"action,omitzero"`
+
+	// A short reason, in words a person reads.
+	Detail *string `json:"detail,omitzero"`
+}
+
+// providers/awsConnectCancel (#9950): fence the attempt. Before commit, the reservation and the staged key go; after, the connected provider stays.
+type ProviderAWSConnectCancel struct {
+	Attempt string `json:"attempt"`
+
+	ExpectedRevision int64 `json:"expectedRevision"`
+}
+
+// providers/awsConnectCheck (#9950): check the attempt on its carrier (Check Again). With sourceKey and no roleArn, the carrier keeps the IAM user key for the attempt and gives its ARN for the trust policy. With roleArn, the carrier reads the source identity, assumes the role with the external ID and a session policy, reads the session identity, lists the tagged instances and dry-runs Start and Stop; a pass commits the provider.
+type ProviderAWSConnectCheck struct {
+	Attempt string `json:"attempt"`
+
+	ExpectedRevision int64 `json:"expectedRevision"`
+
+	// The target role ARN, when first given or changed.
+	RoleArn *string `json:"roleArn,omitzero"`
+
+	SourceKey *ProviderAWSSourceKey `json:"sourceKey,omitzero"`
+}
+
+// providers/awsConnectStart (#9950): reserve a guided AWS EC2 connection on a carrier and get the administrator's instructions. No AWS call. The same person and scope get the same pending attempt back.
+type ProviderAWSConnectStart struct {
+	// The carrier: an online machine of the caller's. None is the provider's carrier with `id`, else the caller's first online one.
+	Machine *MachineRef `json:"machine,omitzero"`
+
+	// The provider to connect again, move to another carrier, or convert in place (a manual aws-ec2-api provider).
+	ID *ProviderID `json:"id,omitzero"`
+
+	// An attempt to resume.
+	Attempt *string `json:"attempt,omitzero"`
+
+	// The 12-digit AWS account ID.
+	Account string `json:"account"`
+
+	Region string `json:"region"`
+
+	// agents when none.
+	TagKey *string `json:"tagKey,omitzero"`
+
+	TagValue *string `json:"tagValue,omitzero"`
+
+	// ec2-user when none.
+	SshUser *string `json:"sshUser,omitzero"`
+
+	// A new provider's name; AWS <account> <region> when none.
+	Name *string `json:"name,omitzero"`
+}
+
+// What the administrator does in IAM (#9950): the role to make, the trust and permissions to copy, and the official IAM Console page. No state or credential is in the Console address.
+type ProviderAWSInstructions struct {
+	// The expected name of the target role.
+	RoleName string `json:"roleName"`
+
+	// The target role's trust policy, as JSON to copy: the exact source principal and the external ID. Absent for iam_user until the source key is given, because the user's ARN is not known before.
+	TrustPolicy *string `json:"trustPolicy,omitzero"`
+
+	// The target role's permissions policy, as JSON to copy: DescribeInstances in the region, Start and Stop on instances with the tag.
+	PermissionsPolicy string `json:"permissionsPolicy"`
+
+	// The source role's or IAM user's only policy, as JSON to copy: sts:AssumeRole on the target role.
+	SourcePolicy string `json:"sourcePolicy"`
+
+	// The official IAM Console roles page, with no state in it.
+	ConsoleUrl string `json:"consoleUrl"`
+
+	// AWS's page on revoking a role's sessions, for an urgent cut-off.
+	RevokeSessionsUrl *string `json:"revokeSessionsUrl,omitzero"`
+}
+
+// An IAM user's access key for iam_user (#9950): relayed once to the carrier, which keeps it. The control plane keeps none. A client clears its fields after submit.
+type ProviderAWSSourceKey struct {
+	AccessKeyId string `json:"accessKeyId"`
+
+	SecretAccessKey string `json:"secretAccessKey"`
+}
+
+// How the carrier takes the target role (#9950): instance_profile is the carrier's own EC2 instance profile through IMDSv2; iam_user is a dedicated IAM user whose only right is sts:AssumeRole on the target role, its key kept on the carrier.
+type ProviderAWSSourceMode string
+
+const ProviderAWSSourceModeInstanceProfile ProviderAWSSourceMode = "instance_profile"
+const ProviderAWSSourceModeIamUser ProviderAWSSourceMode = "iam_user"
+
 // providers/add and providers/update. `machine` is the machine that carries the provider (#3398): it runs the provider's server, and `secrets` go on to it, never kept by the control plane. None picks the caller's first online machine; an update without it keeps the one it has.
 type ProviderAdd struct {
 	ID *ProviderID `json:"id,omitzero"`
@@ -16449,6 +16699,9 @@ type ProviderSummary struct {
 
 	// It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token.
 	Oauth *ProviderOAuth `json:"oauth,omitzero"`
+
+	// A guided AWS EC2 connection (#9950): the account, role, region, tag selector, carrier generation and state. Absent for any other provider, and for an aws-ec2-api provider added by hand.
+	Aws *ProviderAWS `json:"aws,omitzero"`
 
 	// A guided Coder connection (#9829): the deployment, the Coder account, the method and the connection's state. Absent for any other provider, and for a coder or coder-api provider added by hand.
 	Coder *ProviderCoder `json:"coder,omitzero"`

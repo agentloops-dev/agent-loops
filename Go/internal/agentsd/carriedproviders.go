@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/awsconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/codespacessh"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/hostinstall"
@@ -33,7 +34,9 @@ type carriedProviders struct {
 	// The providers here connected with OAuth (#6072): their verifiers, refreshes and revokes.
 	oauth *provideroauth.Carrier
 	// The guided Coder connections here (#9829): discovery, staged tokens, Coder OAuth.
-	coder   *coderconnect.Carrier
+	coder *coderconnect.Carrier
+	// The guided AWS EC2 connections here (#9950): staged attempts and sessions in memory.
+	aws     *awsconnect.Carrier
 	home    string
 	dataDir string
 	// The codespaces this machine keeps awake while their machines work (#4637).
@@ -62,7 +65,7 @@ func (d *Daemon) carried() *carriedProviders {
 		store := providers.NewSecrets(filepath.Join(home, ".agents-secrets"))
 		d.carriedHeld = &carriedProviders{held: map[string]*carriedConnection{}, home: home,
 			dataDir: d.machineSettingPath("providers"), store: store, oauth: provideroauth.NewCarrier(store), coder: coderconnect.NewCarrier(store),
-			rootBoot: d.rootBootForMake}
+			aws: awsconnect.NewCarrier(store), rootBoot: d.rootBootForMake}
 		// A guided Coder set-up's coder ssh (#9831): the person's coder on the search path.
 		d.carriedHeld.coder.CLI = func() string { return forgeCLI("coder") }
 	})
@@ -80,7 +83,7 @@ func (c *carriedProviders) carries(id string) bool {
 // said in machine/hello as providers.carry/1 and, for providers/ssh keepAwake (#4637), /2,
 // so the control plane asks only a host that has them; providers/oauth (#6072) is /3.
 var carriedMethods = []string{wire.CallProvidersCarry.Name, wire.CallProvidersForget.Name,
-	wire.CallProvidersKeepSecrets.Name, wire.CallProvidersOauth.Name, wire.CallProvidersSSH.Name}
+	wire.CallProvidersKeepSecrets.Name, wire.CallProvidersOauth.Name, wire.CallProvidersSSH.Name, wire.CallProvidersAws.Name}
 
 // askedProvider answers a providers/* ask; false for any other method.
 func (d *Daemon) askedProvider(method string, params json.RawMessage) (any, bool) {
@@ -110,6 +113,12 @@ func (d *Daemon) askedProvider(method string, params json.RawMessage) (any, bool
 			return carriedError("The control plane's request was not understood."), true
 		}
 		return c.connectOAuth(request), true
+	case wire.CallProvidersAws.Name:
+		var request wire.ProviderAWSCarry
+		if err := json.Unmarshal(params, &request); err != nil {
+			return carriedError("The control plane's request was not understood."), true
+		}
+		return c.connectAWS(&request), true
 	case wire.CallProvidersSSH.Name:
 		var request wire.ProviderSSH
 		if err := json.Unmarshal(params, &request); err != nil {
@@ -144,7 +153,13 @@ func carriedFailure(err error) wire.ProviderCarried {
 	out := carriedError(err.Error())
 	var f *provideroauth.Failure
 	var cf *coderconnect.Failure
+	var af *awsconnect.Failure
 	switch {
+	case errors.As(err, &af):
+		if af.Code != "" {
+			code := af.Code
+			out.Code = &code
+		}
 	case errors.As(err, &f):
 		code := f.Code
 		out.Code = &code
@@ -186,6 +201,12 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 			again, err = c.coder.Fresh(ctx, provider)
 			refreshed = refreshed || again
 		}
+		if err == nil {
+			// A guided AWS provider's 15-minute session (#9950), renewed here, kept in memory.
+			var again bool
+			_, again, err = c.aws.Session(ctx, provider)
+			refreshed = refreshed || again
+		}
 		cancel()
 		if err != nil {
 			out := redacted(providers.NewRedaction(c.store.Values(provider)), carriedFailure(err))
@@ -214,13 +235,16 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 		}
 		request.Secrets = secrets
 	}
-	values := c.store.Values(provider)
+	values := c.values(provider)
 	for k, v := range request.Secrets {
 		if v != "" {
 			values[k] = v
 		}
 	}
 	out := c.call(&request)
+	if again, ok := c.awsAgain(&request, out); ok {
+		values, out = c.values(provider), again
+	}
 	if out.Error != nil && strings.Contains(*out.Error, " answered 401") {
 		switch {
 		case c.oauth.Connected(values):
@@ -233,6 +257,7 @@ func (c *carriedProviders) carry(request wire.ProviderCarry) wire.ProviderCarrie
 			out.Code = &code
 		}
 	}
+	awsCoded(&out, c.aws.Current(provider) != nil)
 	out = redacted(providers.NewRedaction(values), out)
 	logCarried(&request, out)
 	return out
@@ -385,7 +410,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 	}
 	logf := func(s string) { log.Print(s) }
 	if len(checking) > 0 {
-		values := c.store.Values(record.ID)
+		values := c.values(record.ID)
 		for k, v := range checking {
 			if v != "" {
 				values[k] = v
@@ -405,7 +430,7 @@ func (c *carriedProviders) connection(record providers.ProviderRecord, raw []byt
 	if held != nil {
 		held.connection.End()
 	}
-	made, err := providers.NewConnection(&record, c.store.Values(record.ID), folder, c.dataDir, providers.StandardCalls,
+	made, err := providers.NewConnection(&record, c.values(record.ID), folder, c.dataDir, providers.StandardCalls,
 		providers.CommandProvider(), logf)
 	if err != nil {
 		return nil, false, err
@@ -471,6 +496,8 @@ func (c *carriedProviders) forget(provider string) wire.ProviderCarried {
 		log.Printf("providers: %s's Coder credential was not revoked in Coder: %v", provider, err)
 	}
 	cancel()
+	// A guided AWS session (#9950) goes from memory; one AWS gave lasts until it ends.
+	c.aws.Forget(provider)
 	if err := c.store.Remove(provider); err != nil {
 		return carriedError("This machine could not delete the provider's secrets.")
 	}

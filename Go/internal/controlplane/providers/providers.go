@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/awsconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/coderconnect"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -892,6 +893,8 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 			return nil, err
 		}
 		return p.oauthFinish(request, caller)
+	case MethodProvidersAWSConnectStart, MethodProvidersAWSConnectCheck, MethodProvidersAWSConnectCancel:
+		return p.answerAWS(method, params, caller)
 	case MethodProvidersDiscover:
 		var request wire.ProviderDiscover
 		if err := requireParams(params, &request, "ProviderDiscover", "preset", "deployment"); err != nil {
@@ -1203,7 +1206,7 @@ func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineIn
 	s := ProviderSummary{ID: wire.ProviderID(r.ID), Name: r.Name, Kind: r.Kind, Secrets: secrets, Capabilities: caps,
 		Contract: int64(r.Contract), Preset: optional(r.preset()), Workspaces: workspaces,
 		Current: l.current, Problem: optional(l.problem), Group: r.Group, Oauth: summaryOAuth(r, l),
-		Coder: p.summaryCoder(r, l)}
+		Coder: p.summaryCoder(r, l), Aws: p.summaryAWS(r, l)}
 	if machine := deref(r.Machine); machine != "" {
 		s.Machine = optional(wire.MachineRef(machine))
 		if h := p.records.Host(machine); h != nil {
@@ -1241,6 +1244,7 @@ type connectedSave struct {
 	names   []string
 	oauth   *OAuthConnection
 	coder   *CoderConnection
+	aws     *AWSConnection
 }
 
 // saveConnected is save, for a provider whose machine keeps an OAuth connection's tokens
@@ -1275,7 +1279,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	if heldBefore != nil && request.Kind == heldBefore.Kind && request.Commands == nil {
 		request.Commands = jsonValue(heldBefore.Commands)
 	}
-	given, names, err := savedSecrets(&request, heldBefore, machine)
+	given, names, err := savedSecrets(&request, secretsBefore(heldBefore, connected), machine)
 	if err != nil {
 		return ProviderSummary{}, err
 	}
@@ -1363,8 +1367,14 @@ func connectionOf(record *ProviderRecord, request *ProviderAdd, before *Provider
 	names := record.SecretNames
 	switch {
 	case connected != nil:
-		record.OAuth, record.Coder = connected.oauth, connected.coder
+		record.OAuth, record.Coder, record.AWS = connected.oauth, connected.coder, connected.aws
 		record.SecretNames = unionSorted(names, connected.names)
+	case before != nil && before.AWS != nil && request.Secrets[awsconnect.KeySecret] == "":
+		record.AWS = before.AWS
+	case before != nil && before.AWS != nil:
+		// Keys given by hand make it a manual provider again: its machine forgets the connection.
+		given[awsconnect.ConnectionSecret] = ""
+		record.SecretNames = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == awsconnect.ConnectionSecret })
 	case coder != nil:
 		record.Coder = coder
 	case before != nil && before.Coder != nil && request.Secrets[coderconnect.TokenSecret] == "":
@@ -1377,6 +1387,21 @@ func connectionOf(record *ProviderRecord, request *ProviderAdd, before *Provider
 	case before != nil && before.OAuth != nil:
 		record.SecretNames = withoutOAuthNames(names)
 	}
+}
+
+// secretsBefore is the provider as it was, for the secrets a save keeps: a guided AWS
+// connection (#9950) replaces the keys and the connection it had, which its machine keeps
+// already, also on a new carrier.
+func secretsBefore(before *ProviderRecord, connected *connectedSave) *ProviderRecord {
+	if before == nil || connected == nil || connected.aws == nil {
+		return before
+	}
+	out := *before
+	out.SecretNames = slices.DeleteFunc(slices.Clone(before.SecretNames), func(n string) bool {
+		return n == awsconnect.ConnectionSecret || n == awsconnect.KeySecret || n == awsconnect.SecretSecret ||
+			n == awsconnect.SessionSecret
+	})
+	return &out
 }
 
 // withStaged is the secrets a check is given, with a staged Coder credential's ID (#9829).

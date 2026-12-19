@@ -5478,6 +5478,521 @@
       ],
       "additionalProperties": false
     },
+    "ProviderAWS": {
+      "type": "object",
+      "description": "A guided AWS EC2 connection (#9950, epic #7792): the account, the role the carrier takes, the region and tag selector, the source the carrier takes the role with, and the connection's state. Never a key or a session. The machine that carries the provider keeps the source credential and makes the 15-minute sessions. One guided provider per partition, account, region and tag selector.",
+      "properties": {
+        "partition": {
+          "type": "string",
+          "enum": [
+            "aws"
+          ],
+          "description": "The AWS partition. The MVP uses commercial AWS only."
+        },
+        "account": {
+          "type": "string",
+          "description": "The verified 12-digit AWS account ID, from the session's GetCallerIdentity."
+        },
+        "roleArn": {
+          "type": "string",
+          "description": "The target role the carrier assumes."
+        },
+        "sourceMode": {
+          "$ref": "#/definitions/ProviderAWSSourceMode"
+        },
+        "sourcePrincipal": {
+          "type": "string",
+          "description": "The exact source role or IAM user ARN that the target role trusts."
+        },
+        "region": {
+          "type": "string"
+        },
+        "tagKey": {
+          "type": "string",
+          "description": "The tag an instance must have. agents by default."
+        },
+        "tagValue": {
+          "type": "string",
+          "description": "The tag's value, when the selector has one; none is a key-only selector."
+        },
+        "sshUser": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer",
+          "description": "The carrier generation: it counts the validated connections, and a carrier move or reconnect writes the next one. Only the committed generation dispatches."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "The provider record's revision."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "connected",
+            "carrier_offline",
+            "unreachable",
+            "needs_permission",
+            "disconnected"
+          ],
+          "description": "carrier_offline: the machine that keeps the connection is offline. unreachable: AWS did not answer. needs_permission: AWS refused an EC2 action the role needs. disconnected: AWS refused to give a session (trust removed, external ID changed or source key revoked): change it in IAM or connect again."
+        },
+        "credential": {
+          "type": "string",
+          "enum": [
+            "valid",
+            "renewing",
+            "expired",
+            "revoked"
+          ],
+          "description": "The session's status, when known."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "list",
+              "start",
+              "stop"
+            ]
+          },
+          "description": "What the last check showed the session may do: list is DescribeInstances; start and stop are the dry runs on a tagged instance."
+        },
+        "checkedAt": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the connection was last checked with AWS."
+        }
+      },
+      "required": [
+        "partition",
+        "account",
+        "roleArn",
+        "sourceMode",
+        "region",
+        "tagKey",
+        "generation",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSAttempt": {
+      "type": "object",
+      "description": "A guided AWS EC2 connection attempt (#9950): one pending a person and scope, for 30 minutes. awaiting_admin: the instructions are shown and the role ARN is awaited. checking: the carrier is checking. validated: the provider was committed, and `provider` is it. cancelled and expired are fenced: a late result is dropped.",
+      "properties": {
+        "attempt": {
+          "type": "string",
+          "description": "The opaque attempt ID."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "The attempt's revision: awsConnectCheck and awsConnectCancel give it as expectedRevision."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "awaiting_admin",
+            "checking",
+            "validated",
+            "cancelled",
+            "expired"
+          ]
+        },
+        "expiresAt": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "machine": {
+          "$ref": "#/definitions/MachineRef",
+          "description": "The carrier."
+        },
+        "machineName": {
+          "type": "string"
+        },
+        "partition": {
+          "type": "string",
+          "enum": [
+            "aws"
+          ]
+        },
+        "account": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "tagKey": {
+          "type": "string"
+        },
+        "tagValue": {
+          "type": "string"
+        },
+        "sshUser": {
+          "type": "string"
+        },
+        "sourceMode": {
+          "$ref": "#/definitions/ProviderAWSSourceMode"
+        },
+        "sourcePrincipal": {
+          "type": "string",
+          "description": "The source role or IAM user ARN, once known."
+        },
+        "sourceKeyGiven": {
+          "type": "boolean",
+          "description": "iam_user: the carrier keeps a source key for this attempt."
+        },
+        "externalId": {
+          "type": "string",
+          "description": "The per-connection external ID the carrier made. Not a secret; the trust policy names it."
+        },
+        "roleArn": {
+          "type": "string",
+          "description": "The target role ARN, once given."
+        },
+        "instructions": {
+          "$ref": "#/definitions/ProviderAWSInstructions"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderAWSCheck"
+          },
+          "maxItems": 6,
+          "description": "The last check's steps."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "trust_denied",
+            "source_invalid",
+            "account_mismatch",
+            "needs_permission",
+            "unreachable",
+            "carrier_offline",
+            "duplicate",
+            "expired",
+            "cancelled"
+          ],
+          "description": "Why the last check failed, when a client can act on it."
+        },
+        "problem": {
+          "type": "string",
+          "description": "The last check's failure in words."
+        },
+        "converts": {
+          "$ref": "core.schema.json#/definitions/ProviderID",
+          "description": "The manual aws-ec2-api provider this attempt converts in place, keeping its ID and links."
+        },
+        "provider": {
+          "$ref": "#/definitions/ProviderSummary",
+          "description": "validated: the committed provider, with `aws`."
+        }
+      },
+      "required": [
+        "attempt",
+        "revision",
+        "state",
+        "expiresAt",
+        "machine",
+        "partition",
+        "account",
+        "region",
+        "tagKey",
+        "sourceMode",
+        "externalId",
+        "instructions"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSCarried": {
+      "type": "object",
+      "description": "providers/aws's result (#9950), in ProviderCarried.result. Never a key or a session.",
+      "properties": {
+        "sourceMode": {
+          "$ref": "#/definitions/ProviderAWSSourceMode"
+        },
+        "sourcePrincipal": {
+          "type": "string"
+        },
+        "externalId": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string",
+          "description": "check: the session's account."
+        },
+        "roleArn": {
+          "type": "string"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "list",
+              "start",
+              "stop"
+            ]
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderAWSCheck"
+          },
+          "maxItems": 6
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        },
+        "secretNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "keep: the names of the secrets the provider now has here."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProviderAWSCarry": {
+      "type": "object",
+      "description": "providers/aws (#9950), asked of a carrier: start makes the attempt's external ID and finds the source; check checks it; keep promotes it to the provider's connection as its generation; cancel drops what the attempt staged.",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "start",
+            "check",
+            "keep",
+            "cancel"
+          ]
+        },
+        "attempt": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "account": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "tagKey": {
+          "type": "string"
+        },
+        "tagValue": {
+          "type": "string"
+        },
+        "roleArn": {
+          "type": "string"
+        },
+        "sourceKey": {
+          "$ref": "#/definitions/ProviderAWSSourceKey"
+        }
+      },
+      "required": [
+        "op",
+        "attempt"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSCheck": {
+      "type": "object",
+      "description": "One step of a guided AWS EC2 check (#9950): what was asked and how it went. Never a response body.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "source_identity",
+            "assume_role",
+            "session_identity",
+            "describe",
+            "start_dry_run",
+            "stop_dry_run"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "skipped"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "description": "The IAM action a failed step needs, such as ec2:DescribeInstances."
+        },
+        "detail": {
+          "type": "string",
+          "description": "A short reason, in words a person reads."
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSConnectCancel": {
+      "type": "object",
+      "description": "providers/awsConnectCancel (#9950): fence the attempt. Before commit, the reservation and the staged key go; after, the connected provider stays.",
+      "properties": {
+        "attempt": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attempt",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSConnectCheck": {
+      "type": "object",
+      "description": "providers/awsConnectCheck (#9950): check the attempt on its carrier (Check Again). With sourceKey and no roleArn, the carrier keeps the IAM user key for the attempt and gives its ARN for the trust policy. With roleArn, the carrier reads the source identity, assumes the role with the external ID and a session policy, reads the session identity, lists the tagged instances and dry-runs Start and Stop; a pass commits the provider.",
+      "properties": {
+        "attempt": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "roleArn": {
+          "type": "string",
+          "description": "The target role ARN, when first given or changed."
+        },
+        "sourceKey": {
+          "$ref": "#/definitions/ProviderAWSSourceKey"
+        }
+      },
+      "required": [
+        "attempt",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSConnectStart": {
+      "type": "object",
+      "description": "providers/awsConnectStart (#9950): reserve a guided AWS EC2 connection on a carrier and get the administrator's instructions. No AWS call. The same person and scope get the same pending attempt back.",
+      "properties": {
+        "machine": {
+          "$ref": "#/definitions/MachineRef",
+          "description": "The carrier: an online machine of the caller's. None is the provider's carrier with `id`, else the caller's first online one."
+        },
+        "id": {
+          "$ref": "core.schema.json#/definitions/ProviderID",
+          "description": "The provider to connect again, move to another carrier, or convert in place (a manual aws-ec2-api provider)."
+        },
+        "attempt": {
+          "type": "string",
+          "description": "An attempt to resume."
+        },
+        "account": {
+          "type": "string",
+          "description": "The 12-digit AWS account ID."
+        },
+        "region": {
+          "type": "string"
+        },
+        "tagKey": {
+          "type": "string",
+          "description": "agents when none."
+        },
+        "tagValue": {
+          "type": "string"
+        },
+        "sshUser": {
+          "type": "string",
+          "description": "ec2-user when none."
+        },
+        "name": {
+          "type": "string",
+          "description": "A new provider's name; AWS <account> <region> when none."
+        }
+      },
+      "required": [
+        "account",
+        "region"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSInstructions": {
+      "type": "object",
+      "description": "What the administrator does in IAM (#9950): the role to make, the trust and permissions to copy, and the official IAM Console page. No state or credential is in the Console address.",
+      "properties": {
+        "roleName": {
+          "type": "string",
+          "description": "The expected name of the target role."
+        },
+        "trustPolicy": {
+          "type": "string",
+          "description": "The target role's trust policy, as JSON to copy: the exact source principal and the external ID. Absent for iam_user until the source key is given, because the user's ARN is not known before."
+        },
+        "permissionsPolicy": {
+          "type": "string",
+          "description": "The target role's permissions policy, as JSON to copy: DescribeInstances in the region, Start and Stop on instances with the tag."
+        },
+        "sourcePolicy": {
+          "type": "string",
+          "description": "The source role's or IAM user's only policy, as JSON to copy: sts:AssumeRole on the target role."
+        },
+        "consoleUrl": {
+          "type": "string",
+          "description": "The official IAM Console roles page, with no state in it."
+        },
+        "revokeSessionsUrl": {
+          "type": "string",
+          "description": "AWS's page on revoking a role's sessions, for an urgent cut-off."
+        }
+      },
+      "required": [
+        "roleName",
+        "permissionsPolicy",
+        "sourcePolicy",
+        "consoleUrl"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSSourceKey": {
+      "type": "object",
+      "description": "An IAM user's access key for iam_user (#9950): relayed once to the carrier, which keeps it. The control plane keeps none. A client clears its fields after submit.",
+      "properties": {
+        "accessKeyId": {
+          "type": "string"
+        },
+        "secretAccessKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "accessKeyId",
+        "secretAccessKey"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderAWSSourceMode": {
+      "type": "string",
+      "enum": [
+        "instance_profile",
+        "iam_user"
+      ],
+      "description": "How the carrier takes the target role (#9950): instance_profile is the carrier's own EC2 instance profile through IMDSv2; iam_user is a dedicated IAM user whose only right is sts:AssumeRole on the target role, its key kept on the carrier."
+    },
     "ProviderAdd": {
       "type": "object",
       "description": "providers/add and providers/update. `machine` is the machine that carries the provider (#3398): it runs the provider's server, and `secrets` go on to it, never kept by the control plane. None picks the caller's first online machine; an update without it keeps the one it has.",
@@ -6486,6 +7001,10 @@
         "oauth": {
           "$ref": "#/definitions/ProviderOAuth",
           "description": "It is connected with OAuth (#6072), not a pasted token: whose account, and whether the connection still works. Absent for a pasted token."
+        },
+        "aws": {
+          "$ref": "#/definitions/ProviderAWS",
+          "description": "A guided AWS EC2 connection (#9950): the account, role, region, tag selector, carrier generation and state. Absent for any other provider, and for an aws-ec2-api provider added by hand."
         },
         "coder": {
           "$ref": "#/definitions/ProviderCoder",

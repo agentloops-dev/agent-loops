@@ -137,6 +137,7 @@ var adminMethods = map[string]bool{
 	MethodProvidersAdd: true, MethodProvidersUpdate: true, MethodProvidersRemove: true,
 	MethodProvidersOAuthStart: true, MethodProvidersOAuthFinish: true,
 	MethodProvidersDiscover: true, MethodProvidersStage: true,
+	MethodProvidersAWSConnectStart: true, MethodProvidersAWSConnectCheck: true, MethodProvidersAWSConnectCancel: true,
 }
 
 // refuse says why the caller may not ask method of a provider, or nil when they may.

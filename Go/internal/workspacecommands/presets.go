@@ -432,7 +432,7 @@ func coderAPI(o map[string]any) (Config, error) {
 // ec2Version is the EC2 Query API's version.
 const ec2Version = "2016-11-15"
 
-// awsEC2API is EC2 instances with a tag, in one region, through EC2's Query API, signed with
+// awsEC2API is EC2 instances with a tag (and its value, with tagValue), in one region, through EC2's Query API, signed with
 // SigV4 from an IAM user's keys in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (#1345):
 // nothing to install. Each is reached by plain ssh to its public address. It doesn't make
 // or delete instances.
@@ -450,6 +450,8 @@ func awsEC2API(o map[string]any) (Config, error) {
 	if !ok || tag == "" {
 		tag = "agents"
 	}
+	// A tag value (#9950) narrows the tag key to one value, as a guided provider's selector.
+	tagValue, _ := o["tagValue"].(string)
 	base, err := api(o, "https://ec2."+region+".amazonaws.com", "aws-ec2-api")
 	if err != nil {
 		return Config{}, err
@@ -466,8 +468,12 @@ func awsEC2API(o map[string]any) (Config, error) {
 	}
 	// Every instance with the tag that is not gone (terminated).
 	var filter strings.Builder
-	filter.WriteString("&Filter.1.Name=tag-key&Filter.1.Value.1=" + url.QueryEscape(tag) +
-		"&Filter.2.Name=instance-state-name")
+	if tagValue != "" {
+		filter.WriteString("&Filter.1.Name=" + url.QueryEscape("tag:"+tag) + "&Filter.1.Value.1=" + url.QueryEscape(tagValue))
+	} else {
+		filter.WriteString("&Filter.1.Name=tag-key&Filter.1.Value.1=" + url.QueryEscape(tag))
+	}
+	filter.WriteString("&Filter.2.Name=instance-state-name")
 	for i, state := range []string{"pending", "running", "stopping", "stopped", "shutting-down"} {
 		filter.WriteString("&Filter.2.Value." + strconv.Itoa(i+1) + "=" + state)
 	}

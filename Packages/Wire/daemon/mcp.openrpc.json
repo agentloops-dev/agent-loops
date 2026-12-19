@@ -1396,6 +1396,27 @@
       }
     },
     {
+      "name": "providers/aws",
+      "x-capability": "providers.carry/11",
+      "description": "Asked by the control plane on channel 0 (#9950): a guided AWS EC2 connection on the machine that will carry it. start makes the attempt's external ID and finds the source (this machine's EC2 instance profile through IMDSv2, else an IAM user key); check checks it with STS and EC2; keep makes it the provider's connection as its generation; cancel drops what the attempt staged. The source key stays here; the 15-minute sessions are kept in memory only.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ProviderAWSCarry"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ProviderCarried"
+        }
+      }
+    },
+    {
       "name": "providers/carry",
       "x-capability": "providers.carry/10",
       "description": "Asked by the control plane on channel 0 of the machine that carries a provider (#3398): call the provider's server, which runs here with the secrets kept here. providers.carry/9 (#9830) adds coder_options, coder_create and coder_lookup for a guided Coder provider. providers.carry/10 (#9831) adds coder_ready and coder_install.",

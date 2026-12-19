@@ -635,6 +635,10 @@ public extension DaemonAPI {
                 Row(Method.providersDiscover, params: ProviderDiscover.self, result: ProviderDiscovered.self,
                     kind: .controlRequest),
                 Row(Method.providersStage, params: ProviderStage.self, result: ProviderStaged.self, kind: .controlRequest),
+                // The guided AWS EC2 connect (#9950); its screens and Swift types are #7802.
+                Row(Method.providersAWSConnectStart, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                Row(Method.providersAWSConnectCheck, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                Row(Method.providersAWSConnectCancel, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.providersCancelCreate, params: CoderCancel.self, result: CoderOperation.self,
                     kind: .controlRequest),
                 // Prompts and starts kept for a stopped workspace (#691 US3).
