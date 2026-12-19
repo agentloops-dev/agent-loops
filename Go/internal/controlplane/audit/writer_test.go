@@ -170,7 +170,7 @@ func TestASealNamesOnlyALandedEntry(t *testing.T) {
 	if _, err := s.Put(context.Background(), one.Key, one.Data, store.Absent); err != nil {
 		t.Fatal(err)
 	}
-	c.landed(context.Background(), s, one)
+	c.landed(context.Background(), s, &one)
 	if _, err := c.link(&second, Key(at, "alex"), at); err != nil {
 		t.Fatal(err)
 	}

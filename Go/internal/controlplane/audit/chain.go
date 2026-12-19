@@ -94,7 +94,7 @@ func (c *Chain) write(ctx context.Context, log *Log, e *stored, key string, at t
 		return nil, err
 	}
 	c.seq, c.head, c.day = l.Seq, Hash(l.Data), l.Day
-	c.landLocked(ctx, log.Store, l, at)
+	c.landLocked(ctx, log.Store, &l, at)
 	return l.Data, nil
 }
 
@@ -121,7 +121,7 @@ func (c *Chain) linkLocked(e *stored, key string, at time.Time) (Linked, error) 
 
 // landed says the entries linked up to l are in the store (or were given up on): seals
 // name them from now. The first entry of a new day seals the day before.
-func (c *Chain) landed(ctx context.Context, s store.Store, l Linked) {
+func (c *Chain) landed(ctx context.Context, s store.Store, l *Linked) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if l.Seq > c.landedSeq {
@@ -129,7 +129,7 @@ func (c *Chain) landed(ctx context.Context, s store.Store, l Linked) {
 	}
 }
 
-func (c *Chain) landLocked(ctx context.Context, s store.Store, l Linked, at time.Time) {
+func (c *Chain) landLocked(ctx context.Context, s store.Store, l *Linked, at time.Time) {
 	if c.landedDay != "" && c.landedDay != l.Day {
 		// What the seal of the day before says can wait for the next tick when the store
 		// refuses it now; the entry is kept either way.
@@ -257,7 +257,7 @@ func (r *Report) readChains(ctx context.Context, s store.Store) (map[string][]li
 		}
 		var e stored
 		if json.Unmarshal(record.Value, &e) != nil {
-			r.Problems = append(r.Problems, fmt.Sprintf("%s can't be read: it was changed", key))
+			r.Problems = append(r.Problems, key + " can't be read: it was changed")
 			continue
 		}
 		if e.Kind != Kind {

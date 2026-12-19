@@ -408,7 +408,7 @@ func sameSink(a, b wire.AuditSink) bool {
 func (s *Sinks) Set(configs []wire.AuditSink) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var next []*Sink
+	next := make([]*Sink, 0, len(configs))
 	kept := map[*Sink]bool{}
 	for _, c := range configs {
 		var found *Sink
@@ -445,7 +445,7 @@ func (s *Sinks) Add(key string, data []byte) {
 func (s *Sinks) State() []wire.AuditSinkStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []wire.AuditSinkStatus{}
+	out := make([]wire.AuditSinkStatus, 0, len(s.list))
 	for _, k := range s.list {
 		out = append(out, k.Status())
 	}

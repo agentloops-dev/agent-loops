@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -30,7 +31,7 @@ func chained(t *testing.T, s store.Store, c *Chain, at time.Time, n int) []strin
 		t.Fatal(err)
 	}
 	keys, _ := s.List(context.Background(), Prefix)
-	var out []string
+	out := make([]string, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, k.Key)
 	}
@@ -81,7 +82,7 @@ func TestTheChainLinksEachCopysEntries(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	// Entries still list as they did.
-	all, _, _ := (&Log{Store: s}).List(context.Background(), NewQuery(wire.AuditQuery{}, 90, at.Add(time.Hour), false), owner)
+	all, _, _ := (&Log{Store: s}).List(context.Background(), new(NewQuery(wire.AuditQuery{}, 90, at.Add(time.Hour), false)), owner)
 	if len(all) != 5 {
 		t.Fatalf("listed %d", len(all))
 	}
@@ -200,7 +201,7 @@ func TestSealsAreBounded(t *testing.T) {
 	}
 	s = store.NewMemory()
 	for i := range mostSeals + 1 {
-		_, err := s.Put(ctx, sealKey(fmt.Sprintf("2026-10-%02d", 1+i%20), fmt.Sprint(i)), []byte("{}"), store.Always)
+		_, err := s.Put(ctx, sealKey(fmt.Sprintf("2026-10-%02d", 1+i%20), strconv.Itoa(i)), []byte("{}"), store.Always)
 		must(t, err)
 	}
 	if n, err := SweepSeals(ctx, s, "2026-01-01"); err != nil || n != 1 {
