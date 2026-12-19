@@ -23,7 +23,8 @@ const (
 	parentChildrenMost = 100
 	// parentNoticesMost is the most notices pending on a record; past it, "and N more".
 	parentNoticesMost = 32
-	// leadPersona is an epic lead's persona (#9848; before, its label lead).
+	// leadPersona is a lead's persona (.agents/personas/lead.md): with the lead target, it is
+	// how the daemon knows a lead (#9857). Labels name no role.
 	leadPersona = "lead"
 	// noticeTitleMost and noticeTextMost bound a notice's words.
 	noticeTitleMost = 80

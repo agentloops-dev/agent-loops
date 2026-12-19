@@ -13,6 +13,9 @@ import (
 // 2026-12-18). The summaries' version went up with the removal, so Open reads every record
 // in full once and finds them all.
 
+// legacyLeadLabel is the label a lead had before the Lead persona (lead) said so.
+const legacyLeadLabel = "lead"
+
 // LegacyLabel is one session label as a record from before the removal kept it.
 type LegacyLabel struct {
 	Value   string                 `json:"value"`

@@ -39,6 +39,8 @@ type Credential struct {
 	UserID       string    `json:"userId"`
 	Username     string    `json:"username,omitempty"`
 	Name         string    `json:"name,omitempty"`
+	// OrgIDs is the account's organizations (#9830), for New Machine's templates.
+	OrgIDs       []string  `json:"orgIds,omitempty"`
 	Scopes       []string  `json:"scopes,omitempty"`
 	Capabilities []string  `json:"capabilities,omitempty"`
 	ExpiresAt    time.Time `json:"expiresAt,omitzero"`
@@ -77,7 +79,7 @@ func (c *Credential) Summary(state string) wire.ProviderCoder {
 
 func credentialOf(checked *Checked, deployment string) Credential {
 	return Credential{Method: checked.Method, Deployment: deployment, UserID: checked.UserID, Username: checked.Username,
-		Name: checked.Name, Scopes: checked.Scopes, Capabilities: checked.Capabilities, ExpiresAt: checked.ExpiresAt,
+		Name: checked.Name, OrgIDs: checked.OrgIDs, Scopes: checked.Scopes, Capabilities: checked.Capabilities, ExpiresAt: checked.ExpiresAt,
 		CheckedAt: checked.CheckedAt}
 }
 
@@ -135,6 +137,10 @@ type Carrier struct {
 	Now   func() time.Time
 	// RedirectURI is the hand-back page; a test gives another.
 	RedirectURI string
+	// CLI finds the Coder CLI here for a set-up's coder ssh (#9831): "" when there is none.
+	CLI func() string
+	// Poll is the first wait between reads of a starting workspace; a test gives less.
+	Poll time.Duration
 
 	mu      sync.Mutex
 	pending map[string]pending

@@ -318,6 +318,7 @@ func (c *Client) DeleteKey(ctx context.Context) error {
 
 type authObject struct {
 	ResourceType   string `json:"resource_type"`
+	ResourceID     string `json:"resource_id,omitempty"`
 	OwnerID        string `json:"owner_id,omitempty"`
 	OrganizationID string `json:"organization_id,omitempty"`
 }

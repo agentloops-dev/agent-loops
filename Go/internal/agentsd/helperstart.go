@@ -260,8 +260,9 @@ func (d *Daemon) helperHold(folder string, priority *wire.SessionPriority) (full
 	return full, helperStartHold{}
 }
 
-// startSession is start_session.
-func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
+// startSessionNow is the work of start_session: startSession (startflights.go) runs it
+// once for the same call (#9763).
+func (d *Daemon) startSessionNow(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
 	me := d.Store.Agent(caller)
 	if me == nil {
 		return "", &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nothing was changed."}
@@ -758,6 +759,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 	}
 	runtimes := d.runtimeChoices(helperRuntimeID(caller, nil))
 	there := append(d.myPendingStarts(caller), d.listThere(caller.ID)...)
+	there = append(there, d.startingLines(folder, caller.ID)...)
 	if len(mine) == 0 && len(there) == 0 {
 		return "You have not started any sessions that are still here. " + places + "\n" + runtimes
 	}

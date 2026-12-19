@@ -625,7 +625,6 @@ func (s *Service) suspendedHere(user string) {
 	if !s.suspended(user) {
 		return
 	}
-	s.purgeMapReports(s.now())
 	p := s.records.Person(user)
 	s.router.TellPerson(user, wire.NotifyControlCutOff.Name, wire.ControlCutOff{Why: "suspended", Provider: optional(p.Suspended.Provider)})
 	time.AfterFunc(cutOffAfter, func() { s.router.CutOffPerson(user) })

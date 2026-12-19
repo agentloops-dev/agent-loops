@@ -54,7 +54,7 @@ type Device struct {
 	MayNotify *bool
 }
 
-func (d Device) eligible() bool { return d.MayNotify != nil && *d.MayNotify }
+func (d *Device) eligible() bool { return d.MayNotify != nil && *d.MayNotify }
 
 // Thresholds is AttentionThresholds.
 type Thresholds struct {
@@ -106,9 +106,9 @@ func Decide(need Need, presences map[Surface]Presence, devices []Device, deliver
 		return Decision{To: &to, Alert: alert(to, delivery, t, now)}
 	}
 	var eligible []Device
-	for _, d := range devices {
-		if d.eligible() {
-			eligible = append(eligible, d)
+	for i := range devices {
+		if devices[i].eligible() {
+			eligible = append(eligible, devices[i])
 		}
 	}
 	// 3. The device in hand: heard from most recently, and recently enough. A tie goes to
@@ -125,10 +125,10 @@ func Decide(need Need, presences map[Surface]Presence, devices []Device, deliver
 		}
 	}
 	if len(inHand) > 0 {
-		best := inHand[0]
-		for _, c := range inHand[1:] {
-			if later(best, c) {
-				best = c
+		best := &inHand[0]
+		for i := 1; i < len(inHand); i++ {
+			if later(best, &inHand[i]) {
+				best = &inHand[i]
 			}
 		}
 		to := best.p.Surface
@@ -169,7 +169,7 @@ type pair struct {
 	d Device
 }
 
-func later(a, b pair) bool {
+func later(a, b *pair) bool {
 	if !a.p.HeardAt.Equal(b.p.HeardAt) {
 		return a.p.HeardAt.Before(b.p.HeardAt)
 	}

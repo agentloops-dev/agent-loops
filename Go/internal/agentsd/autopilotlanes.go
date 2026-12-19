@@ -178,7 +178,8 @@ func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.Fo
 }
 
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
-// prompt, its issue's work ref, and the Software Engineer persona. It moves into its own worktree.
+// prompt, its issue's work ref and the Software Engineer persona, which says it is a lane
+// (#9857). It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
 	prompt := issue.Title
 	if _, n, ok := nodeOfRepo(issue.Node); ok {

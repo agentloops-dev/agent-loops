@@ -39,7 +39,15 @@ func normalizedRefKey(key wire.SessionRefKey) (wire.SessionRefKey, error) { //no
 	if key.ScopeKind != "repository" && key.ScopeKind != "group" && key.ScopeKind != "project" && key.ScopeKind != "team" {
 		return key, Invalid("Unknown work ref scope.")
 	}
-	if key.ItemKind != "issue" && key.ItemKind != "pullRequest" {
+	switch key.ItemKind {
+	case "issue", "pullRequest":
+	case "release":
+		// A release is a version tag of a repository, as v1.24.0 (#9856): its release node
+		// carries a release session's cost (#4524).
+		if key.ScopeKind != "repository" || !isReleaseTag(key.ItemID) {
+			return key, Invalid("A release work ref names a repository and a version tag, as v1.24.0.")
+		}
+	default:
 		return key, Invalid("Unknown work ref item kind.")
 	}
 	for _, value := range []string{key.Provider, key.Instance, key.ScopeID, key.ItemID} {

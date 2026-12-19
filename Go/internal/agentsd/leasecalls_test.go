@@ -189,7 +189,7 @@ func TestAPlaceInLineIsAWait(t *testing.T) {
 	holder.tool(3, "release_resource", map[string]any{"name": "screen"})
 	waitFor(t, "started with the event", func() bool {
 		for _, u := range userMessages(d, a.ID) {
-			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") && strings.Contains(u, "You hold Screen, mouse and keyboard until ") {
+			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") && strings.Contains(u, "You hold Screen, mouse and keyboard for ") {
 				return true
 			}
 		}

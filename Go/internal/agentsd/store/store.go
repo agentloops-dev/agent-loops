@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -207,8 +208,16 @@ func (s *Store) load(id string) (*wire.Agent, bool, error) {
 	changed := FillFolder(&a, b)
 	// A record from before session labels were removed (#9848) is saved again without
 	// them, unless its refs are still to be made from them (TakeLegacyLabels).
-	if labels, had := legacyLabels(b); had && !s.holdLegacyLabels(&a, labels) {
-		changed = true
+	if labels, had := legacyLabels(b); had {
+		// A lead made before it had the Lead persona said so by its label lead: it keeps
+		// the role as that persona (#9857).
+		if a.Persona == nil && slices.ContainsFunc(labels, func(l LegacyLabel) bool { return strings.EqualFold(l.Value, legacyLeadLabel) }) {
+			a.Persona = new(legacyLeadLabel)
+			changed = true
+		}
+		if !s.holdLegacyLabels(&a, labels) {
+			changed = true
+		}
 	}
 	return &a, changed, nil
 }

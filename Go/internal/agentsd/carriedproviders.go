@@ -63,6 +63,8 @@ func (d *Daemon) carried() *carriedProviders {
 		d.carriedHeld = &carriedProviders{held: map[string]*carriedConnection{}, home: home,
 			dataDir: d.machineSettingPath("providers"), store: store, oauth: provideroauth.NewCarrier(store), coder: coderconnect.NewCarrier(store),
 			rootBoot: d.rootBootForMake}
+		// A guided Coder set-up's coder ssh (#9831): the person's coder on the search path.
+		d.carriedHeld.coder.CLI = func() string { return forgeCLI("coder") }
 	})
 	return d.carriedHeld
 }
@@ -313,6 +315,11 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 	if err := json.Unmarshal(request.Record, &record); err != nil || record.ID != string(request.Provider) {
 		return carriedError("The control plane sent no provider record this machine can read.")
 	}
+	if strings.HasPrefix(request.Call, "coder_") {
+		// A guided Coder provider's choices, create and lookup (#9830): Coder's API with the
+		// credential kept here, no provider server.
+		return c.carryCoder(record.ID, request)
+	}
 	connection, checking, err := c.connection(record, request.Record, request.Secrets)
 	if err != nil {
 		return carriedError(err.Error())
@@ -349,36 +356,7 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 		remove := request.RemoveMarker != nil && *request.RemoveMarker
 		return carriedResult(nil, connection.JoinMarker(workspace, deref(request.Marker), remove))
 	case "create":
-		name := ""
-		if request.Name != nil {
-			name = *request.Name
-		}
-		var options any
-		if len(request.Options) > 0 {
-			if err := json.Unmarshal(request.Options, &options); err != nil {
-				return carriedError("The options are not JSON: " + err.Error())
-			}
-		}
-		// The lines that run root.sh are this machine's to fill in (#7154): nothing in the
-		// control plane's request sets them.
-		rootBoot, sent := "", (*providers.RootBootSent)(nil)
-		if c.rootBoot != nil {
-			var err error
-			if rootBoot, sent, err = c.rootBoot(); err != nil {
-				return rootBootRefused(err)
-			}
-		}
-		made, err := connection.CreateRooted(name, options, request.FirstBoot, rootBoot)
-		made.Root = sent
-		out := carriedResult(made, nil)
-		if err != nil {
-			out.Error = new(err.Error())
-			var failure *providers.ProviderFailure
-			if errors.As(err, &failure) && failure.Code != "" {
-				out.Code = &failure.Code
-			}
-		}
-		return out
+		return c.carriedCreate(connection, request)
 	case "delete":
 		err := connection.Delete(workspace)
 		if err == nil {
@@ -592,4 +570,38 @@ func sshConfigPath() string {
 		home = "/"
 	}
 	return filepath.Join(home, ".ssh", "config")
+}
+
+// carriedCreate is providers/carry's create: the make, with the lines that run root.sh.
+func (c *carriedProviders) carriedCreate(connection *providers.Connection, request *wire.ProviderCarry) wire.ProviderCarried {
+	name := ""
+	if request.Name != nil {
+		name = *request.Name
+	}
+	var options any
+	if len(request.Options) > 0 {
+		if err := json.Unmarshal(request.Options, &options); err != nil {
+			return carriedError("The options are not JSON: " + err.Error())
+		}
+	}
+	// The lines that run root.sh are this machine's to fill in (#7154): nothing in the
+	// control plane's request sets them.
+	rootBoot, sent := "", (*providers.RootBootSent)(nil)
+	if c.rootBoot != nil {
+		var err error
+		if rootBoot, sent, err = c.rootBoot(); err != nil {
+			return rootBootRefused(err)
+		}
+	}
+	made, err := connection.CreateRooted(name, options, request.FirstBoot, rootBoot)
+	made.Root = sent
+	out := carriedResult(made, nil)
+	if err != nil {
+		out.Error = new(err.Error())
+		var failure *providers.ProviderFailure
+		if errors.As(err, &failure) && failure.Code != "" {
+			out.Code = &failure.Code
+		}
+	}
+	return out
 }

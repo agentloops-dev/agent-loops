@@ -21,13 +21,15 @@ import (
 
 // Daemon is one host: its root, the clients connected to it, and what it serves them.
 type Daemon struct {
-	localMachineMap
 	// turnGoesRunning, when set, runs as a turn is about to go running, after its last look
 	// for a stop: a test's archive in that window (#8388).
 	turnGoesRunning func(wire.UUID)
 	// docsFileSearched, when set, runs as docs/search opens a doc file: a test counts the
 	// reads (#7079).
 	docsFileSearched func(path string)
+	// starts are start_session calls still going, and the ones that just finished, so a
+	// lost reply is still one session (#9763).
+	starts startFlights
 
 	// folderToldProject is the project each folder/changed last named, by the folder's URL
 	// (tellFolderChanged, #8956): a folder that moves to another project is told to every
@@ -412,7 +414,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.scheduleBroadcastEnds()
 	// The machine's capacity, ok, near or full (#4578).
 	d.watchCapacity()
-	d.goLoop("machine/mapReport", d.watchMachineMap)
 	// The person's machines made, ready, started, stopped and deleted elsewhere (#8710).
 	d.watchMachines()
 	// Autopilot starts a lead for the top epic with no lead (#5899).

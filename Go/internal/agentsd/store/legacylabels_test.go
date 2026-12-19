@@ -31,7 +31,7 @@ func withLabels(t *testing.T, s *Store, a *wire.Agent, labels string) {
 
 // The labels on disk are deleted at the first open after the removal (#9848): a record whose refs
 // were made already is saved again without them, archived ones too, and one whose refs are still
-// to be made keeps them until the daemon takes them.
+// to be made keeps them until the daemon takes them. A label lead is kept as the Lead persona.
 func TestStoredLabelsAreDeletedOnOpen(t *testing.T) {
 	root := t.TempDir()
 	s, _ := Open(root)
@@ -50,7 +50,8 @@ func TestStoredLabelsAreDeletedOnOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	labels := `[{"value":"#12","owner":"person","addedAt":"2026-12-01T00:00:00Z"},{"value":"perf","owner":"agent","addedAt":"2026-12-01T00:00:00Z"}]`
-	withLabels(t, s, &made, labels)
+	// made was a lead before it had the Lead persona: its label lead says so (#9857).
+	withLabels(t, s, &made, `[{"value":"Lead","owner":"person","addedAt":"2026-12-01T00:00:00Z"}]`)
 	withLabels(t, s, &waiting, labels)
 	// A build before the removal wrote its summaries at version 1.
 	b, err := os.ReadFile(s.Loc.Summaries())
@@ -65,6 +66,12 @@ func TestStoredLabelsAreDeletedOnOpen(t *testing.T) {
 	s, _ = Open(root)
 	if b, _ := os.ReadFile(s.Loc.Record(string(made.ID))); bytes.Contains(b, []byte(`"labels"`)) {
 		t.Fatalf("the labels of a record with refs stayed on disk: %s", b)
+	}
+	if p := s.Agent(made.ID).Persona; p == nil || *p != "lead" {
+		t.Fatalf("an old lead lost its role with its labels: %v", p)
+	}
+	if s.Agent(waiting.ID).Persona != nil {
+		t.Fatal("a session with no label lead got the Lead persona")
 	}
 	if b, _ := os.ReadFile(s.Loc.Record(string(waiting.ID))); !bytes.Contains(b, []byte(`"labels"`)) {
 		t.Fatalf("the labels of a record whose refs are still to be made went before the daemon took them: %s", b)

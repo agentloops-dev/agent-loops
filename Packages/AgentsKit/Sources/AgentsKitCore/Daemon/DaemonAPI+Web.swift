@@ -634,9 +634,12 @@ public extension DaemonAPI {
                     kind: .controlRequest),
                 Row(Method.providersOAuthFinish, params: ProviderOAuthFinish.self, result: ProviderSummary.self,
                     kind: .controlRequest),
-                // The guided Coder connect (#9829); its screens and Swift types are #7801.
-                Row(Method.providersDiscover, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.providersStage, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                // The guided Coder connect (#9829) and set-up (#9830), drawn by #7801.
+                Row(Method.providersDiscover, params: ProviderDiscover.self, result: ProviderDiscovered.self,
+                    kind: .controlRequest),
+                Row(Method.providersStage, params: ProviderStage.self, result: ProviderStaged.self, kind: .controlRequest),
+                Row(Method.providersCancelCreate, params: CoderCancel.self, result: CoderOperation.self,
+                    kind: .controlRequest),
                 // Prompts and starts kept for a stopped workspace (#691 US3).
                 Row(Method.hostsListKept, params: Empty.self, result: KeptList.self, kind: .controlRequest),
                 Row(Method.hostsDropKept, params: KeptRequestID.self, result: Empty.self, kind: .controlRequest),

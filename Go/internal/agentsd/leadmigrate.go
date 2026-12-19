@@ -20,13 +20,14 @@ import (
 // through the records (autopilotTargets). A second claim on a target is kept as a conflict, with
 // both sessions, until a person confirms one lead (work/confirm-lead).
 
-// legacyLeadTarget is the issue an old lead start leads: a start with the Lead persona (before
-// #9848, the label lead) that works on an issue. ok is false for any other start.
-func legacyLeadTarget(persona *string, refs []wire.SessionRefInput) (wire.LeadTarget, bool) {
-	if deref(persona) != leadPersona {
+// leadStartTarget is the issue a lead start leads: a start with the Lead persona that works on
+// an issue (#9857; before #9848, an older client's label lead said so too). ok is false for any
+// other start.
+func leadStartTarget(r *wire.StartRequest) (wire.LeadTarget, bool) {
+	if deref(r.Persona) != leadPersona {
 		return wire.LeadTarget{}, false
 	}
-	for _, ref := range refs {
+	for _, ref := range r.WorksOn {
 		if ref.Key.ItemKind == "issue" {
 			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(&ref).Ref}
 			return t, leadtargets.Target{Kind: t.Kind, Ref: t.Ref}.Valid()
@@ -36,7 +37,8 @@ func legacyLeadTarget(persona *string, refs []wire.SessionRefInput) (wire.LeadTa
 }
 
 // legacyLeadOf is the issue an old lead session leads; ok is false for a session that is not
-// one, or that work/start-lead started (it is in the records already).
+// one, or that work/start-lead started (it is in the records already). An old lead has the Lead
+// persona: one made before it had one got it when the store deleted its label lead (#9848).
 func legacyLeadOf(a *wire.Agent) (leadtargets.Target, bool) {
 	if a.LeadTarget != nil || !isLead(a) {
 		return leadtargets.Target{}, false
@@ -173,7 +175,7 @@ func (d *Daemon) scopeCutOver(scope admissionScope) bool {
 // for a start that is not a lead's, or one in a scope that has not cut over: it is made as
 // before.
 func (d *Daemon) fencedLeadStart(r *wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
-	target, ok := legacyLeadTarget(r.Persona, r.WorksOn)
+	target, ok := leadStartTarget(r)
 	if !ok {
 		return "", false, nil
 	}

@@ -242,6 +242,8 @@ type JoinWait struct {
 	Deadline                        time.Time
 	Failure                         string
 	Tracked                         bool
+	// InstallFirst: its carrier installs it over coder ssh before it joins (#9831).
+	InstallFirst bool
 }
 
 // joining is WorkspaceProviders.Joining: a workspace made here that installs on its first
@@ -337,6 +339,8 @@ type Providers struct {
 	oauth oauthStarts
 	// The Coder credentials staged on carriers (#9829): whose and where, never a token.
 	coderStages coderStages
+	// The guided Coder pages read now or in the last seconds (#9830): shared, never kept.
+	coderPages coderPages
 	// The hosts whose codespaces their carrying machines are asked to keep awake (#4637).
 	awake map[string]keptAwake
 	// One make at a time on each provider, by its id (#4706): seven makes sent in one
@@ -872,6 +876,7 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		// The params are optional: none, or ones that do not read, are the defaults.
 		_ = decodeJSON(params, &request)
 		go p.Refresh(string(deref(request.ID)))
+		p.refreshCoder(&request)
 		return map[string]any{}, nil
 	case MethodProvidersAdd, MethodProvidersUpdate:
 		return p.answerSave(params, method == MethodProvidersUpdate, caller)
@@ -926,7 +931,9 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		if err := requireParams(params, &request, "ProviderRequest"); err != nil {
 			return nil, err
 		}
-		return p.newMachineForm(caller.Person, string(deref(request.ID)))
+		return p.options(caller.Person, &request)
+	case MethodProvidersCancelCreate:
+		return p.answerCancelCoder(params, caller.Person)
 	case MethodProvidersCreate:
 		var request ProviderCreate
 		if err := requireParams(params, &request, "ProviderCreate"); err != nil {
@@ -2177,6 +2184,10 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	if caller != nil {
 		person = caller.Person
 	}
+	if request.Coder != nil {
+		// A guided Coder provider's New Machine (#9830).
+		return p.coderCreate(&request, person, who)
+	}
 	id := string(deref(request.ID))
 	if id == "" {
 		if id = p.defaultProvider(person); id == "" {
@@ -2283,7 +2294,7 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 		if !expires.IsZero() && expires.Before(deadline) {
 			deadline = expires
 		}
-		p.startJoinWait(name, madeHost, id, found.ID, deadline)
+		p.startJoinWait(name, madeHost, id, found.ID, deadline, false)
 	}
 	created := ProviderCreated{Workspace: *found, Joining: made.Runs, ImageUsedId: optional(imageUsed)}
 	if fallback != "" {
@@ -2318,11 +2329,12 @@ func (p *Providers) keepPulls(madeHost, person string, projects, extraClones, cl
 }
 
 // startJoinWait records the deadline before the provider's join watcher begins.
-func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time) {
+func (p *Providers) startJoinWait(name, madeHost, id, workspace string, deadline time.Time, installFirst bool) {
 	tracked := false
 	if madeHost != "" {
 		if p.hooks.KeepJoin != nil {
-			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline})
+			p.hooks.KeepJoin(JoinWait{Name: name, Host: madeHost, Provider: id, Workspace: workspace, Deadline: deadline,
+				InstallFirst: installFirst})
 		} else {
 			p.hooks.MadeFor(madeHost, id, workspace)
 		}

@@ -95,6 +95,8 @@ public extension DaemonAPI.Method {
     static let providersDiscover = "providers/discover"
     /// `ProviderStage` → `ProviderStaged` (#9829): a Coder token checked and kept on its carrier.
     static let providersStage = "providers/stage"
+    /// `CoderCancel` → `CoderOperation` (#9830): cancel a guided Coder set-up; its workspace is kept.
+    static let providersCancelCreate = "providers/cancelCreate"
     /// `{id?}`: list again, said as `control/providersChanged`.
     static let providersRefresh = "providers/refresh"
     /// `MachineLink` → `ControlMachine`. A workspace linked to another host moves here.
@@ -256,6 +258,9 @@ public extension DaemonAPI {
         /// member installs sign in with it, so the pool template must let it in. Nil when that
         /// machine has none, and from an older machine or control plane.
         public var machineSSHPublicKey: String?
+        /// A guided Coder connection (#9829): the deployment, the account, the method and its
+        /// state. Nil for any other provider, and for a Coder one added by hand.
+        public var coder: ProviderCoder?
 
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,
@@ -263,7 +268,8 @@ public extension DaemonAPI {
                     problem: String? = nil, group: String? = nil, mayUse: Bool? = nil,
                     sshToolMissing: String? = nil, machine: MachineRef? = nil, machineName: String? = nil,
                     machineOffline: Bool? = nil, default isDefault: Bool? = nil, oauth: ProviderOAuth? = nil,
-                    machineSSHPublicKey: String? = nil) {
+                    machineSSHPublicKey: String? = nil, coder: ProviderCoder? = nil) {
+            self.coder = coder
             self.machineSSHPublicKey = machineSSHPublicKey
             self.default = isDefault
             self.oauth = oauth
@@ -375,9 +381,12 @@ public extension DaemonAPI {
         public var machine: MachineRef?
         /// Name to value. Passed on to `machine`, which keeps them; never given back.
         public var secrets: [String: String]?
+        /// A credential `providers/stage` checked (#9829): its machine keeps it as this provider's.
+        public var staged: String?
 
         public init(id: ProviderID? = nil, name: String, kind: ProviderRecord.Kind, commands: JSONValue? = nil,
-                    machine: MachineRef? = nil, secrets: [String: String]? = nil) {
+                    machine: MachineRef? = nil, secrets: [String: String]? = nil, staged: String? = nil) {
+            self.staged = staged
             self.machine = machine
             self.id = id
             self.name = name
@@ -408,7 +417,19 @@ public extension DaemonAPI {
         public var machine: MachineRef?
         public var id: ProviderID?
         public var origin: String?
-        public init(preset: String, machine: MachineRef? = nil, id: ProviderID? = nil, origin: String? = nil) {
+        /// coder-api (#9829): the deployment, and the OAuth app its admin registered (with its
+        /// secret, which only the carrier keeps); none registers a public client.
+        public var deployment: String?
+        public var clientId: String?
+        public var clientSecret: String?
+        /// coder-api: ask for the scope set that makes workspaces too.
+        public var create: Bool?
+        public init(preset: String, machine: MachineRef? = nil, id: ProviderID? = nil, origin: String? = nil,
+                    deployment: String? = nil, clientId: String? = nil, clientSecret: String? = nil, create: Bool? = nil) {
+            self.deployment = deployment
+            self.clientId = clientId
+            self.clientSecret = clientSecret
+            self.create = create
             self.preset = preset
             self.machine = machine
             self.id = id
@@ -454,7 +475,20 @@ public extension DaemonAPI {
 
     struct ProviderRequest: Codable, Sendable, Hashable {
         public var id: ProviderID?
-        public init(id: ProviderID?) { self.id = id }
+        /// A guided Coder provider's pages (#9830): workspaces at `cursor`, templates in
+        /// `organization` at `templateCursor`, and `template`'s inputs.
+        public var cursor: String?
+        public var templateCursor: String?
+        public var organization: String?
+        public var template: String?
+        public init(id: ProviderID?, cursor: String? = nil, templateCursor: String? = nil,
+                    organization: String? = nil, template: String? = nil) {
+            self.id = id
+            self.cursor = cursor
+            self.templateCursor = templateCursor
+            self.organization = organization
+            self.template = template
+        }
     }
 
     /// `providers/deleteWorkspace` (#4610): one of a provider's workspaces that no machine is
@@ -519,6 +553,8 @@ public extension DaemonAPI {
         public var id: ProviderID?
         public var values: JSONValue?
         public var name: String?
+        /// A guided Coder provider's workspaces and templates (#9830).
+        public var coder: CoderOptions?
     }
 
     /// `providers/create`.
@@ -537,9 +573,16 @@ public extension DaemonAPI {
         public var imagePreference: ImagePreference?
         /// The catalog ID of the tested image the person chose.
         public var imageId: String?
+        /// A guided Coder set-up (#9830): its stable operation ID, sent again with Re-run, and
+        /// the workspace or template chosen.
+        public var operation: String?
+        public var coder: CoderChoice?
         public init(id: ProviderID, name: String, options: JSONValue? = nil, clones: [String]? = nil,
                     repository: String? = nil, projects: [String]? = nil,
-                    imagePreference: ImagePreference? = nil, imageId: String? = nil) {
+                    imagePreference: ImagePreference? = nil, imageId: String? = nil,
+                    operation: String? = nil, coder: CoderChoice? = nil) {
+            self.operation = operation
+            self.coder = coder
             self.imagePreference = imagePreference
             self.imageId = imageId
             self.id = id
@@ -560,7 +603,11 @@ public extension DaemonAPI {
         public var imageUsedId: String?
         /// Why an `auto` create set up from scratch: no_image, incompatible, image_unavailable, not_supported.
         public var fallbackReason: String?
-        public init(workspace: MachineInfo, joining: Bool, imageUsedId: String? = nil, fallbackReason: String? = nil) {
+        /// A guided Coder provider's set-up operation (#9830).
+        public var operation: CoderOperation?
+        public init(workspace: MachineInfo, joining: Bool, imageUsedId: String? = nil, fallbackReason: String? = nil,
+                    operation: CoderOperation? = nil) {
+            self.operation = operation
             self.workspace = workspace
             self.joining = joining
             self.imageUsedId = imageUsedId
