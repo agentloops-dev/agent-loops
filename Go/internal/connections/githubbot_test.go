@@ -171,7 +171,7 @@ func TestBotConversionTokensAndAUsedCode(t *testing.T) {
 	if _, err := c.Convert(ctx, "good", "alexec"); !errors.Is(err, ErrCodeUsed) {
 		t.Errorf("a code used twice: %v", err)
 	}
-	list, err := c.Installations(ctx, bot)
+	list, err := c.Installations(ctx, &bot)
 	if err != nil || len(list) != 2 || list[1].Account != "scratch-org" || !list[1].All || !list[1].Org || list[0].All {
 		t.Fatalf("Installations: %+v %v", list, err)
 	}
@@ -215,7 +215,7 @@ func TestBotKeyIsKeptOnlyInThisMachinesStore(t *testing.T) {
 		t.Errorf("the store's folder is %v", d.Mode().Perm())
 	}
 	c, ok, err := file.Get(GitHubBot)
-	if got, made := BotOf(c); !ok || err != nil || !made || got.PrivateKey != pemText || got.AppID != 42 {
+	if got, made := BotOf(&c); !ok || err != nil || !made || got.PrivateKey != pemText || got.AppID != 42 {
 		t.Fatalf("read back: %+v %v %v", got, ok, err)
 	}
 	entries, _ := os.ReadDir(dir)

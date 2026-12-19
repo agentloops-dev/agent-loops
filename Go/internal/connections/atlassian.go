@@ -129,7 +129,7 @@ func JiraSite(raw string) (string, error) {
 
 // JiraHeader is the Authorization header for a connection's token: Bearer for 3LO and a Data
 // Center personal access token, Basic for a Jira Cloud API token with its email.
-func JiraHeader(c Connection) string {
+func JiraHeader(c *Connection) string {
 	if c.Access == "" {
 		return ""
 	}
@@ -141,7 +141,7 @@ func JiraHeader(c Connection) string {
 
 // JiraAPI is where a connection's Jira requests go: api.atlassian.com/ex/jira/<cloud id> for
 // 3LO, else the site itself.
-func JiraAPI(c Connection) string {
+func JiraAPI(c *Connection) string {
 	if c.Resource != "" {
 		return AtlassianAPI + "/ex/jira/" + url.PathEscape(c.Resource)
 	}

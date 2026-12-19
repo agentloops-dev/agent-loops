@@ -66,7 +66,7 @@ func (d *Daemon) registerGitHubBot() {
 		}
 		log.Printf("connections: github bot removed")
 		// The person's other machines forget it too (#3950).
-		if bot, ok := connections.BotOf(held); ok {
+		if bot, ok := connections.BotOf(&held); ok {
 			if err := d.forgetBotEverywhere(bot.AppID); err != nil {
 				return wire.ConnectionBot{}, err
 			}
@@ -189,13 +189,13 @@ func (d *Daemon) githubBot(ctx context.Context) (wire.ConnectionBot, error) {
 	if err != nil {
 		return wire.ConnectionBot{}, err
 	}
-	bot, made := connections.BotOf(c)
+	bot, made := connections.BotOf(&c)
 	if !ok || !made {
 		return wire.ConnectionBot{Made: false}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	list, err := d.botClient().Installations(ctx, bot)
+	list, err := d.botClient().Installations(ctx, &bot)
 	var w wire.ConnectionBot
 	if err != nil {
 		why := err.Error() + "."

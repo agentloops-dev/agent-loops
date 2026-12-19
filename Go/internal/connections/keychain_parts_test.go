@@ -45,7 +45,7 @@ func fakeKeychain(t *testing.T) (*Keychain, string) {
 func items(t *testing.T, dir string) []string {
 	t.Helper()
 	es, _ := os.ReadDir(filepath.Join(dir, "items"))
-	var out []string
+	out := make([]string, 0, len(es))
 	for _, e := range es {
 		out = append(out, strings.TrimPrefix(e.Name(), "agents.connection.test__"))
 	}

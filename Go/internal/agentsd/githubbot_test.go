@@ -73,7 +73,7 @@ func TestMakingTheAgentsBot(t *testing.T) {
 		t.Fatalf("made: %s", raw)
 	}
 	kept, ok, _ := file.Get(connections.GitHubBot)
-	if b, isBot := connections.BotOf(kept); !ok || !isBot || b.PrivateKey != pemText || b.Person != "alexec" {
+	if b, isBot := connections.BotOf(&kept); !ok || !isBot || b.PrivateKey != pemText || b.Person != "alexec" {
 		t.Fatalf("kept: %+v", kept)
 	}
 	if msg := c.callErr(t, 6, "connections/bot/complete", map[string]any{"state": s.State, "code": "the-code"}); !strings.Contains(msg, "another request") {
