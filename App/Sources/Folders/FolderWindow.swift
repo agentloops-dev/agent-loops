@@ -858,6 +858,8 @@ struct FolderWindowColumns: View {
 private struct FolderWindowSidebar: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
+    /// Quiet rows (#9835): each session and needs-you row is a coloured dot and the title.
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
@@ -1011,6 +1013,7 @@ private struct FolderWindowSidebar: View {
         // The rail's rows are `PaperRow`s (#8738), which draw their own selection; the note at
         // the foot says what a drag's drop does.
         .environment(\.paperSessionList, hasRail)
+        .paperRowDots(dotRowsOn)
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)
