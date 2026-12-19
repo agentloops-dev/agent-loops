@@ -3,6 +3,7 @@
 import type { Route } from "../route";
 import { navSections, navTitle, pagesShown, sectionTitle, type NavSection } from "./nav";
 import type { Placed } from "./overview";
+import { byStart } from "./groups";
 
 export interface Found {
   kind: "page" | "machine" | "session";
@@ -53,3 +54,16 @@ export function searchFound(query: string, admin: boolean | null, machines: read
   return found.sort((a, b) => a.s - b.s || a.k - b.k || a.f.title.localeCompare(b.f.title)).slice(0, foundLimit).map((x) => x.f);
 }
 
+
+/** How many sessions an empty field lists under "Recent" (#9816). */
+export const recentLimit = 5;
+
+/** What an empty, focused field shows: the shown project's newest sessions, newest started first. */
+export function recentFound(sessions: readonly Placed[]): Found[] {
+  return [...sessions].sort((a, b) => byStart(a.agent, b.agent)).slice(0, recentLimit).map(({ host, folder, agent }) => ({
+    kind: "session" as const,
+    title: agent.title?.trim() || "New session",
+    detail: `${folder.name} · ${host.name}`,
+    to: { host: host.id, folder: folder.folder.folder, session: agent.id },
+  }));
+}

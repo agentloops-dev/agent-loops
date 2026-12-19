@@ -10,7 +10,7 @@ import { go, route, type Route } from "../route";
 import { folderKey } from "../model/groups";
 import { adminOf } from "../model/console";
 import { placedSessions } from "../model/overview";
-import { searchFound } from "../model/search";
+import { recentFound, searchFound } from "../model/search";
 import { navTitle } from "../model/nav";
 import { initialOf, type Crumb } from "../model/crumbs";
 import { reportProblem } from "./ReportProblemDialog";
@@ -38,8 +38,11 @@ export function SearchBox({ store }: { store: Store }) {
   const opened = useSignal(false);
   const field = useRef<HTMLInputElement>(null);
   useSlashKey(field, () => { opened.value = true; });
-  const found = focused.value ? searchFound(words.value, adminOf(store), store.hosts.value,
-    placedSessions(store.hosts.value, store.folders.value, (h, f) => store.folderView(h, f).headings.flatMap((x) => x.agents))) : [];
+  const placed = focused.value ? placedSessions(store.hosts.value, store.folders.value,
+    (h, f) => store.folderView(h, f).headings.flatMap((x) => x.agents)) : [];
+  // An empty field lists the newest sessions under "Recent"; words replace them (#9816).
+  const recent = !words.value.trim();
+  const found = focused.value ? (recent ? recentFound(placed) : searchFound(words.value, adminOf(store), store.hosts.value, placed)) : [];
   const pick = (to: Route) => {
     go(to);
     words.value = "";
@@ -65,8 +68,9 @@ export function SearchBox({ store }: { store: Store }) {
         onBlur={() => { setTimeout(() => { focused.value = false; if (!words.value) opened.value = false; }, 150); }}
         onKeyDown={onKey} />
       {!words.value && <kbd class="top-search-key" aria-hidden="true">/</kbd>}
-      {focused.value && words.value.trim() && (
-        <ul id="top-search-found" class="top-search-found" role="listbox" aria-label="Found">
+      {focused.value && (!recent || found.length > 0) && (
+        <ul id="top-search-found" class="top-search-found" role="listbox" aria-label={recent ? "Recent" : "Found"}>
+          {recent && <li class="heading" role="presentation">Recent</li>}
           {found.length === 0 && <li class="none">Nothing called that.</li>}
           {found.map((f, i) => (
             <li key={`${f.kind}|${f.title}|${f.detail}`} id={`found-${i}`} role="option" aria-selected={i === at.value}
