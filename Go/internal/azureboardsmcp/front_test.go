@@ -101,15 +101,17 @@ func TestTheFrontOffersEventsAndTools(t *testing.T) {
 		t.Fatalf("poll: %v", polled)
 	}
 
-	var names []string
-	for _, tool := range c.call("tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any) {
+	tools := c.call("tools/list", map[string]any{})["result"].(map[string]any)["tools"].([]any)
+	names := make([]string, 0, len(tools))
+	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
 	same(t, names, []string{"comment_on_work_item", "get_work_item", "list_work_items", "show_issue_details", "show_issues"})
 
 	ids := func(r map[string]any) []string {
-		var out []string
-		for _, w := range r["workItems"].([]any) {
+		items := r["workItems"].([]any)
+		out := make([]string, 0, len(items))
+		for _, w := range items {
 			out = append(out, w.(map[string]any)["key"].(string))
 		}
 		return out
