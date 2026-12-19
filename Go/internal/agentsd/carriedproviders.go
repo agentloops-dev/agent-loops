@@ -352,6 +352,9 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 		// credential kept here, no provider server.
 		return c.carryCoder(record.ID, request)
 	}
+	if request.Call == "aws_ssh" || request.Call == "aws_install" {
+		return c.setupAWS(&record, request)
+	}
 	if strings.HasPrefix(request.Call, "aws_") {
 		// A guided AWS EC2 provider's instance pages, linked status and Start or Stop
 		// (#9951): EC2 with the session made here, no provider server.

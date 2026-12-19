@@ -96,6 +96,7 @@ func (s *Service) makeProviders() *providers.Providers {
 				return command, host, shown.Expires.Time(), nil
 			},
 			SetupStep:        s.madeStep,
+			AWSSetup:         s.changeAWSSetup,
 			SetupNotSent:     s.setupNotSent,
 			KeepJoin:         s.keepJoinWait,
 			KeepPulls:        s.keepProjectPulls,

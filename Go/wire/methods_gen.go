@@ -769,6 +769,7 @@ var CallMachinesAgentsChanges = Method[AgentsChangesRequest, AgentsChanges]{"mac
 var CallMachinesAnnounce = Method[MachineAnnounce, Admitted]{"machines/announce"}
 var CallMachinesApproveJoin = Method[JoinRequestDecide, JoinApproved]{"machines/approveJoin"}
 var CallMachinesBotKey = Method[MachineBotKey, Empty]{"machines/botKey"}
+var CallMachinesCancelSetup = Method[MachineCancelSetup, MachineSetupRetryResult]{"machines/cancelSetup"}
 var CallMachinesCheckAgain = Method[MachineRequest, Empty]{"machines/checkAgain"}
 var CallMachinesDeleteMachine = Method[MachineRequest, Empty]{"machines/deleteMachine"}
 var CallMachinesDeletePreview = Method[MachineRequest, StartedMachinePreview]{"machines/deletePreview"}

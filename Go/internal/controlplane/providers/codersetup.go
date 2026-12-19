@@ -49,7 +49,8 @@ func (p *Providers) setupFailedBeforeJoin(host string) (step wire.MachineSetupSt
 		// Its record is gone (swept): nothing runs it.
 		return "", true
 	}
-	for _, s := range setup.Steps {
+	for i := range setup.Steps {
+		s := &setup.Steps[i]
 		if s.State == wire.MachineSetupStateFailed {
 			return s.ID, true
 		}
@@ -69,7 +70,8 @@ func (p *Providers) beginCoderSetup(op *coderOp, r *ProviderRecord, who string) 
 	if prev != "" {
 		if p.records.Host(prev) != nil {
 			if setup := p.hooks.Setup(prev); setup != nil && p.hooks.RetrySetup != nil {
-				for _, s := range setup.Steps {
+				for i := range setup.Steps {
+					s := &setup.Steps[i]
 					if s.State == wire.MachineSetupStateFailed {
 						return op, p.hooks.RetrySetup(prev, s.ID)
 					}
@@ -273,7 +275,8 @@ func (p *Providers) stopCancelledSetup(host, workspace string) {
 	// The last report of a step is its state.
 	last := map[wire.MachineSetupStepID]wire.MachineSetupState{}
 	var order []wire.MachineSetupStepID
-	for _, s := range setup.Steps {
+	for i := range setup.Steps {
+		s := &setup.Steps[i]
 		if _, seen := last[s.ID]; !seen {
 			order = append(order, s.ID)
 		}

@@ -125,6 +125,7 @@ type Hooks struct {
 	// SetupStep keeps a step of a made machine's set-up (#5765, epic #5353): 1, create
 	// machine, as the provider makes it, and 2, join machine, until it joins. Nil keeps none.
 	SetupStep func(host string, report wire.MachineSetupReport)
+	AWSSetup  func(host, person string, update *AWSSetupUpdate) (string, error)
 	// SetupNotSent is a machines/setupDeliver that the target refused, or that did not reach it
 	// (#7528): sender is the name of the machine that sent it, and last says the sender does
 	// not try again. Nil does nothing.

@@ -2420,7 +2420,7 @@ func (s *Service) hostEnrolled(ctx context.Context, id string, stored *storedCod
 		go s.groupMemberJoined(context.WithoutCancel(ctx), host, *stored.GroupMember)
 	}
 	if w != nil && s.providers != nil {
-		if stored.PendingSetup != "" && s.isReplacementJoin(ctx, host) {
+		if stored.PendingSetup != "" && (s.isReplacementJoin(ctx, host) || s.isAWSSetup(ctx, host)) {
 			go s.providers.LinkPreparedJoin(host, w.Provider, w.Workspace)
 			return
 		}

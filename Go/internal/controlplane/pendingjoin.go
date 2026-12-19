@@ -87,7 +87,8 @@ func (s *Service) claimPendingJoin(ctx context.Context, setup, code string, key 
 	}
 	st, err := s.changeMachineSetup(ctx, setup, false, func(st *storedSetup) error {
 		pending := st.PendingJoin
-		if pending == nil || pending.CodeID != code {
+		if pending == nil || pending.CodeID != code || st.AWS != nil && (deref(st.AWS.Cancelled) || len(pending.ClaimedKey) == 0 &&
+			(s.providers == nil || !s.providers.AllowsAWSJoin(st.AWS, pending.Owner))) {
 			return controllink.Refuse(controllink.Unknown)
 		}
 		if !pending.Deadline.After(time.Now()) || !pending.CodeExpiry.After(time.Now()) {

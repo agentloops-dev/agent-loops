@@ -394,7 +394,8 @@ func setupChanges(was *machineSeen, n *machineSeen, at time.Time) []lifecycleCha
 	}
 	var out []lifecycleChange
 	started := s.StartedAt.Time().UTC().Format(time.RFC3339)
-	for i, step := range s.Steps {
+	for i := range s.Steps {
+		step := &s.Steps[i]
 		if stall := setupStall(s, i, at); stall != nil {
 			prior := (*setupStuckLook)(nil)
 			if wasSetup != nil {
@@ -403,7 +404,7 @@ func setupChanges(was *machineSeen, n *machineSeen, at time.Time) []lifecycleCha
 				}
 			}
 			if machinestate.SetupStuck(true, prior != nil && prior.key == stall.key) {
-				out = append(out, stuckChange(n, &step, stall, started))
+				out = append(out, stuckChange(n, step, stall, started))
 			}
 		}
 		if step.State != wire.MachineSetupStateFailed {

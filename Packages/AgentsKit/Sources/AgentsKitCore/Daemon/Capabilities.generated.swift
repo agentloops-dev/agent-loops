@@ -192,6 +192,7 @@ public enum Capability {
     public static let machine1 = "machine/1"
     public static let machineGroups1 = "machineGroups/1"
     public static let machinesAll1 = "machines.all/1"
+    public static let machinesAwsSetup1 = "machines.aws-setup/1"
     public static let machinesLastHeard1 = "machines.last-heard/1"
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
@@ -661,7 +662,7 @@ public enum Capability {
         "presence/report": "presence/1",
         "processes/list": "processes/1",
         "providers/aws": "providers.carry/11",
-        "providers/carry": "providers.carry/12",
+        "providers/carry": "providers.carry/13",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/8",
@@ -1010,6 +1011,7 @@ public enum Capability {
         "machines/announce": "machines/1",
         "machines/approveJoin": "hosts.join/1",
         "machines/botKey": "connections.botkey/1",
+        "machines/cancelSetup": "machines.aws-setup/1",
         "machines/checkAgain": "machines/1",
         "machines/deleteMachine": "machines/1",
         "machines/deletePreview": "machines/1",
@@ -1590,6 +1592,7 @@ public enum Capability {
             "providers.carry/5",
             "providers.carry/7",
             "providers.carry/9",
+            "providers.carry/12",
             "providers.carry/10",
             "providers.carry/3",
             "providers.carry/12",
