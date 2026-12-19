@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -88,7 +89,7 @@ func PathHash(path string) string {
 	for _, b := range []byte(path) {
 		h = (h ^ uint64(b)) * 1099511628211
 	}
-	s := fmt.Sprintf("%x", h)
+	s := strconv.FormatUint(h, 16)
 	if len(s) > 8 {
 		s = s[len(s)-8:]
 	}

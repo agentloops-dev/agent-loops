@@ -43,7 +43,7 @@ func TestLinesTheDiskRefusesAreWrittenInOrderOnceThereIsSpace(t *testing.T) {
 		t.Fatalf("index %d, %v", n, err)
 	}
 	got, _, _ := s.Transcript(id, 0)
-	var texts []string
+	texts := make([]string, 0, len(got))
 	for _, e := range got {
 		texts = append(texts, e.Kind.AgentMessage.Text)
 	}
