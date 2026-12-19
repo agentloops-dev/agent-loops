@@ -41,7 +41,7 @@ func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHi
 			continue
 		}
 		covered[l.Ref] = true
-		bounds.addSample(&h, l.At, index.sample(*l))
+		bounds.addSample(&h, l.At, index.sample(l))
 	}
 
 	for i := range noStart {
@@ -122,7 +122,7 @@ func cycleFixerIndexFrom(nodes []wire.LineageCostNode) cycleFixerIndex {
 	return index
 }
 
-func (index cycleFixerIndex) sample(l lineage.Landing) wire.CycleTimeSample {
+func (index cycleFixerIndex) sample(l *lineage.Landing) wire.CycleTimeSample {
 	s := wire.CycleTimeSample{Cycle: *l.Cycle, Level: l.Level, Repo: l.Repo}
 	if s.Repo == "" {
 		s.Repo = lineage.RepoOf(index.byRef[l.Ref].Node)

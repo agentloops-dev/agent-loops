@@ -35,7 +35,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 		}
 		return json.Marshal(wire.WorkflowClaimed{Won: true, Reserved: new(true)})
 	})
-	if !d.claimSchedule("~", fr, w, nil) {
+	if !d.claimSchedule("~", &fr, w, nil) {
 		t.Fatal("the first claim failed")
 	}
 	d.SetControlAsk(func(context.Context, string, any) (json.RawMessage, error) {
@@ -47,7 +47,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 	var wins atomic.Int32
 	for range 2 {
 		wg.Go(func() {
-			if d.claimSchedule("~", fr, w, nil) {
+			if d.claimSchedule("~", &fr, w, nil) {
 				wins.Add(1)
 			}
 		})
@@ -57,7 +57,7 @@ func TestScheduleLeaseIsConsumedOnceWhenTheClaimReplyIsLost(t *testing.T) {
 		t.Fatalf("%d offline attempts won, want one", wins.Load())
 	}
 	d.SetControlAsk(nil)
-	if d.claimSchedule("~", fr, w, nil) {
+	if d.claimSchedule("~", &fr, w, nil) {
 		t.Fatal("the occurrence was still available after its lease was consumed on disk")
 	}
 }

@@ -51,9 +51,9 @@ func forgeWorkRefs(item *wire.ForgeItem) []wire.SessionRefInput {
 	return []wire.SessionRefInput{input}
 }
 
-func (d *Daemon) eventWorkRefs(e wire.Event) []wire.SessionRefInput {
+func (d *Daemon) eventWorkRefs(e *wire.Event) []wire.SessionRefInput {
 	if !strings.HasPrefix(e.Name, "issue.") {
-		return d.eventPRRefs(e)
+		return d.eventPRRefs(*e)
 	}
 	if e.Name == "issue.closed" {
 		return nil

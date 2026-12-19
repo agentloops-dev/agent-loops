@@ -94,13 +94,13 @@ func replyOf(t *testing.T, done chan browserReply) browserReply {
 
 // checkFillSecretUseRequest checks that r asks a person to approve the fill of
 // GITLAB_PASSWORD on shop.example.com, and does not hold the value.
-func checkFillSecretUseRequest(t *testing.T, r wire.Request) {
+func checkFillSecretUseRequest(t *testing.T, r *wire.Request) {
 	t.Helper()
 	if r.Kind != wire.RequestKindApprove || r.Source != wire.RequestSourceSecretUse || r.Title != "Fill GITLAB_PASSWORD on shop.example.com" ||
 		r.Detail.SecretUse.Place != "shop.example.com" || r.Detail.SecretUse.Use != wire.SecretUseFill || r.AskedBy == nil {
-		t.Fatalf("%+v", r)
+		t.Fatalf("%+v", *r)
 	}
-	if b, _ := json.Marshal(r); strings.Contains(string(b), filledValue) {
+	if b, _ := json.Marshal(*r); strings.Contains(string(b), filledValue) {
 		t.Fatalf("the request holds the value: %s", b)
 	}
 }
@@ -131,7 +131,7 @@ func TestAFlaggedFillWaitsOnAPerson(t *testing.T) {
 	// Approve: the held call fills.
 	done := fillAsync(m, 2)
 	r := openSecretUse(t, d)
-	checkFillSecretUseRequest(t, r)
+	checkFillSecretUseRequest(t, &r)
 	answerUse(t, d, r, secretUseOnce)
 	if got := replyOf(t, done); got.IsError || replyText(got) != "GITLAB_PASSWORD filled." || page.value != filledValue {
 		t.Fatalf("%+v %q", got, page.value)

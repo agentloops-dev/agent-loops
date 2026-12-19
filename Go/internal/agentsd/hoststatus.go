@@ -67,7 +67,7 @@ func (d *Daemon) nextScheduled() wire.MachineSchedule {
 	var name string
 	for folder, ws := range d.workflowFiles {
 		for id, f := range ws {
-			if folder != d.personalHome() && !d.listedHere(f.wf) {
+			if folder != d.personalHome() && !d.listedHere(&f.wf) {
 				continue
 			}
 			at := d.nextFireLocked(folder, id, f, over)

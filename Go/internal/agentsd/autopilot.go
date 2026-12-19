@@ -225,7 +225,7 @@ func (d *Daemon) resumeAutopilot(r wire.AutopilotResumeRequest) (wire.AutopilotS
 		at := now()
 		// A person resumed it. The reason stays empty, so the line names the item and not the old pause.
 		d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "", at)
-		d.autopilotHear(wire.Event{Name: "forge.changed"})
+		d.autopilotHear(&wire.Event{Name: "forge.changed"})
 	}
 	return d.autopilotStatus(wire.AutopilotRequest{Folder: r.Folder})
 }

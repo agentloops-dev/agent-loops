@@ -49,7 +49,7 @@ type approvalPayload struct {
 
 // lineageApprovalEvent notes a review requested from the person, or a person's review or
 // comment, on its PR.
-func (d *Daemon) lineageApprovalEvent(e wire.Event) {
+func (d *Daemon) lineageApprovalEvent(e *wire.Event) {
 	var p approvalPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil {
 		return

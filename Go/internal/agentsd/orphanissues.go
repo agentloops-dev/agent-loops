@@ -48,13 +48,13 @@ func (d *Daemon) sweepRepoOrphans(ctx context.Context, gh githubIssueWalker, rep
 	_, lanes := d.issuePlanningDocs(repo, d.lineage())
 	return gh.WalkRepoIssues(ctx, repo.path, func(number int, state, body string, labels []string, hasParent bool) {
 		issue := issueLaneInput{repo: repo, state: state, labels: labels, hasParent: &hasParent}
-		if !d.laneFilters.issueHasLane(issue, body, lanes) {
+		if !d.laneFilters.issueHasLane(&issue, body, lanes) {
 			report(number)
 		}
 	})
 }
 
-func (c *laneFilterCache) issueHasLane(issue issueLaneInput, body string, lanes []lineage.Snapshot) bool {
+func (c *laneFilterCache) issueHasLane(issue *issueLaneInput, body string, lanes []lineage.Snapshot) bool {
 	for i := range lanes {
 		lane := &lanes[i]
 		if match, _ := c.matchIssueLane(issue, *lane); match {

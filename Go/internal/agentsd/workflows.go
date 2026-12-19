@@ -157,7 +157,7 @@ func (d *Daemon) machineID() string {
 
 // runsHere says this machine matches the workflow's runs-on: (#1761, #2064): one of its
 // machine ids, and every other label. One with none runs on every machine of the person who turned it on, as before.
-func (d *Daemon) runsHere(w wire.Workflow) bool {
+func (d *Daemon) runsHere(w *wire.Workflow) bool {
 	return len(w.RunsOn) == 0 || d.runsOnHere(w.RunsOn)
 }
 
@@ -527,7 +527,7 @@ func (d *Daemon) approvalOf(folder, id string, f *workflowFile) (awaiting, denie
 		return nil, nil
 	}
 	approved := func(st *workflowState) *string { return st.ApprovedDigest }
-	if d.hearsFor(f.wf) != "" {
+	if d.hearsFor(&f.wf) != "" {
 		approved = func(st *workflowState) *string { return st.HeardDigest }
 	}
 	if st != nil && st.DeniedDigest != nil && *st.DeniedDigest == f.digest {
@@ -599,7 +599,7 @@ func (d *Daemon) ceilingsLocked() map[string]wire.WorkflowLimit {
 		approved := 0
 		for _, id := range ids {
 			f := d.workflowFiles[folder][id]
-			if isArchived(&f.wf) || !d.listedHere(f.wf) {
+			if isArchived(&f.wf) || !d.listedHere(&f.wf) {
 				continue
 			}
 			awaiting, denied := d.approvalOf(folder, id, f)
@@ -644,7 +644,7 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 	}
 	d.summaryApprovalLocked(&s, folder, id, f)
 	s.IsRunning = d.runningLocked(folder, id)
-	if bot := d.hearsFor(f.wf); bot != "" {
+	if bot := d.hearsFor(&f.wf); bot != "" {
 		s.HearsFor = &bot
 	}
 	s.McpTriggers = d.mcpTriggerStatuses(folder, id)
@@ -669,7 +669,7 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 		s.OffReason = &reason
 	}
 	// Outside its hours by the time its cooldown lets it, a fire waits for them (#4818).
-	win := d.windowLocked(f.wf)
+	win := d.windowLocked(&f.wf)
 	if win != nil {
 		d.summaryHoursOpenLocked(&s, f, st, win)
 	}
@@ -737,7 +737,7 @@ func (d *Daemon) summaryHoursOpenLocked(s *wire.WorkflowSummary, f *workflowFile
 		from = s.CooldownEndsAt.Time()
 	}
 	if !win.open(from) {
-		if at, ok := d.heldStartLocked(f.wf, st, win, time.Now()); ok {
+		if at, ok := d.heldStartLocked(&f.wf, st, win, time.Now()); ok {
 			v := wire.DateOf(at)
 			s.HoursOpenAt = &v
 		}
@@ -773,7 +773,7 @@ func (d *Daemon) nextFireLocked(folder, id string, f *workflowFile, over map[str
 	if awaiting, denied := d.approvalOf(folder, id, f); awaiting != nil || denied != nil {
 		return nil
 	}
-	win := d.windowLocked(f.wf)
+	win := d.windowLocked(&f.wf)
 	var next *wire.Date
 	for _, t := range f.wf.Triggers {
 		if at := d.summaryTriggerNextLocked(t, st, win); at != nil && (next == nil || *at < *next) {
@@ -839,7 +839,7 @@ func (d *Daemon) workflowSummariesWhere(keep func(folder string) bool) []wire.Wo
 			continue
 		}
 		for id, wf := range ws {
-			if f == d.personalHome() || d.listedHere(wf.wf) {
+			if f == d.personalHome() || d.listedHere(&wf.wf) {
 				out = append(out, d.summaryLocked(f, id, over))
 			}
 		}
@@ -951,7 +951,7 @@ func (d *Daemon) listedWorkflow(folder, id string) []wire.WorkflowSummary {
 	d.workflowMu.Lock()
 	defer d.workflowMu.Unlock()
 	f := d.fileLocked(folder, id)
-	if f == nil || folder != d.personalHome() && !d.listedHere(f.wf) {
+	if f == nil || folder != d.personalHome() && !d.listedHere(&f.wf) {
 		return []wire.WorkflowSummary{}
 	}
 	return []wire.WorkflowSummary{d.summaryLocked(folder, id, d.ceilingsLocked())}
@@ -1092,7 +1092,7 @@ func (d *Daemon) enableWorkflowLimitLocked(folder, workflowID string, f *workflo
 	}
 	approved := 0
 	for id, g := range d.workflowFiles[folder] {
-		if a, dd := d.approvalOf(folder, id, g); a == nil && dd == nil && !isOff(&g.wf) && !isArchived(&g.wf) && d.listedHere(g.wf) {
+		if a, dd := d.approvalOf(folder, id, g); a == nil && dd == nil && !isOff(&g.wf) && !isArchived(&g.wf) && d.listedHere(&g.wf) {
 			approved++
 		}
 	}
@@ -1416,7 +1416,7 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, err
 	}
-	if approve && d.hearsFor(f.wf) == "" && !d.copiesFit(f) {
+	if approve && d.hearsFor(&f.wf) == "" && !d.copiesFit(f) {
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, &Error{Code: wire.FailureCouldNotSave, Message: workflowCopiesNoRoom}
 	}
@@ -1430,7 +1430,7 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 			d.workflowRecs.ApprovalsBegan = &t
 		}
 		digest := f.digest
-		if d.hearsFor(f.wf) != "" {
+		if d.hearsFor(&f.wf) != "" {
 			// Heard here for a bot (#2027): approved to hear, not to run.
 			st.HeardDigest = &digest
 		} else {
@@ -1458,7 +1458,7 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 	if name == "" {
 		name = r.WorkflowID
 	}
-	heard := d.hearsFor(f.wf) != ""
+	heard := d.hearsFor(&f.wf) != ""
 	d.workflowMu.Unlock()
 	if approve && !heard {
 		d.sharePersonApproval(approvalKindWorkflow, r.Digest, name)
@@ -1544,7 +1544,7 @@ func (d *Daemon) unpinWorkflow(folder, id string) {
 	for i, w := range f.workflows {
 		if w.Workflow == id {
 			f.workflows = append(f.workflows[:i], f.workflows[i+1:]...)
-			if err := d.writePins(f, folder); err != nil {
+			if err := d.writePins(&f, folder); err != nil {
 				log.Printf("workflows: could not unpin %s in %s: %v", id, folder, err)
 			}
 			return

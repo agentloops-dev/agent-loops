@@ -58,7 +58,7 @@ func (d *Daemon) conflictRiskTool(caller wire.UUID, args map[string]json.RawMess
 	if repo.forge == "" {
 		return "", Invalid("Nothing analysed: this folder's repo is not on a forge this host reads (GitHub, GitLab, Forgejo, Bitbucket or Azure DevOps), so there is no list of open pull requests.")
 	}
-	list, err := d.forgeList(ctx, true, wire.ForgeListRequest{Folder: new(folderPath(a)), State: new("open"), Limit: new(int64(conflictRiskMost))})
+	list, err := d.forgeList(ctx, true, &wire.ForgeListRequest{Folder: new(folderPath(a)), State: new("open"), Limit: new(int64(conflictRiskMost))})
 	if err != nil {
 		return "", toolWords(err, "forge/pulls: ")
 	}

@@ -111,7 +111,7 @@ func (d *Daemon) recover() {
 	sort.SliceStable(left, func(i, j int) bool { return left[i].a.LastActivityAt > left[j].a.LastActivityAt })
 	for _, l := range left { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if l.a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&l.a) {
-			d.recoverStopLeftAgent(l)
+			d.recoverStopLeftAgent(&l)
 		}
 	}
 	// Those a start before this one told why they stopped, and died before it picked them up
@@ -149,7 +149,7 @@ func (d *Daemon) recoverLeftWorking() []leftAgent {
 
 // recoverStopLeftAgent says why an agent left working stopped, marks it stopped with the
 // daemon (when the last host did not), and puts it on the list to pick up when it may be.
-func (d *Daemon) recoverStopLeftAgent(l leftAgent) {
+func (d *Daemon) recoverStopLeftAgent(l *leftAgent) {
 	a := l.a
 	if l.was == wire.AgentStateWaitingOnUser && !waitedOnEvent(&a) {
 		d.record(a.ID, runtimeNote(questionWentUnanswered))

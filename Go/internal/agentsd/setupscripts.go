@@ -72,7 +72,7 @@ func (d *Daemon) registerSetupScripts() {
 		return d.setupScripts()
 	})
 	On(d, wire.CallSetupApprove, func(ctx context.Context, _ *Client, p wire.SetupApprove) (wire.SetupScript, error) {
-		result, err := d.approveSetupScript(p)
+		result, err := d.approveSetupScript(&p)
 		if err == nil && p.Script == "setup" && p.Approval.Scope == machinelock.ScopeMade && d.controlHas(wire.CapMachineSetupScript1) {
 			err = d.publishSetupScript(ctx)
 		}
@@ -295,7 +295,7 @@ func setupScriptFile(name string) (file string, most int64, ok bool) {
 
 // approveSetupScript is setup/approve: it keeps an approval that a client of the lock this
 // machine holds signed, of the script's text as it is now.
-func (d *Daemon) approveSetupScript(p wire.SetupApprove) (wire.SetupScript, error) {
+func (d *Daemon) approveSetupScript(p *wire.SetupApprove) (wire.SetupScript, error) {
 	file, most, ok := setupScriptFile(p.Script)
 	if !ok {
 		return wire.SetupScript{}, Invalid("There is no set-up script %q: it is root or setup.", p.Script)

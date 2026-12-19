@@ -101,7 +101,7 @@ func (d *Daemon) workflowFailures(folder string) []wire.Approval {
 	var out []wire.Approval
 	for _, id := range ids {
 		f := ws[id]
-		if !d.runsHere(f.wf) {
+		if !d.runsHere(&f.wf) {
 			continue
 		}
 		st := d.stateLocked(folder, id, false)

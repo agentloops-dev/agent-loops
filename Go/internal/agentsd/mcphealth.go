@@ -163,7 +163,7 @@ func (d *Daemon) reconcileMCPHealth() {
 					snap.Servers[i].Check = wire.MCPCheckStateChecking
 				}
 			}
-			d.goJob("mcp health check", func() { d.checkMCPServer(item) })
+			d.goJob("mcp health check", func() { d.checkMCPServer(&item) })
 		}
 		changed := d.told == nil || !reflect.DeepEqual(d.told.Servers, snap.Servers) || !reflect.DeepEqual(d.told.Problems, snap.Problems)
 		d.told = &snap
@@ -183,7 +183,7 @@ func (d *Daemon) reconcileMCPHealth() {
 }
 
 // checkMCPServer is one check: connect, initialize, tools/list, end.
-func (d *Daemon) checkMCPServer(item mcpDue) {
+func (d *Daemon) checkMCPServer(item *mcpDue) {
 	d.healthMu.Lock()
 	timeout := d.healthTimeout
 	d.healthMu.Unlock()
@@ -265,7 +265,7 @@ func (d *Daemon) mcpHealthPass() (wire.MCPHealthSnapshot, []mcpDue) {
 		}
 		gate := d.personalGate()
 		for _, e := range entries {
-			row(e, nil, home, gate.waits(e))
+			row(e, nil, home, gate.waits(&e))
 		}
 	}
 	var folders []string

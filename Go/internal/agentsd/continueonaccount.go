@@ -117,7 +117,7 @@ func (d *Daemon) continueInNewSessionOn(a *wire.Agent, account *string, requestI
 		start.Cwd = a.Worktree.Folder
 		start.Worktree = &wire.WorktreeChoice{Existing: &wire.WorktreeChoiceExisting{Value: a.Worktree.Root}}
 	}
-	id, err := d.start(start)
+	id, err := d.start(&start)
 	if err != nil {
 		return "", err
 	}

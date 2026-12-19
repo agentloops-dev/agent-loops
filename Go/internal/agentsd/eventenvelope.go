@@ -62,7 +62,7 @@ func (d *Daemon) envelope(e *wire.Event, server *serverEnvelope) {
 			topic, key, subject = s.Topic, k, &s
 			break
 		}
-		s := d.appSubject(*e)
+		s := d.appSubject(e)
 		topic, subject = s.Topic, &s
 	case isMachineLifecycle(e.Name) && e.Details["machine"] != "":
 		// The machine it is about, and a key from the change (#8710): the same id on the
@@ -70,7 +70,7 @@ func (d *Daemon) envelope(e *wire.Event, server *serverEnvelope) {
 		s := machineSubject(e.Details["machine"])
 		topic, key, subject = s.ID, e.Details["change"], &s
 	default:
-		s := d.appSubject(*e)
+		s := d.appSubject(e)
 		topic, subject = s.Topic, &s
 		if e.Scope.Mac != nil {
 			topic = d.envelopeMachine()
@@ -109,7 +109,7 @@ func (d *Daemon) envelopeOld(e *wire.Event) {
 // appSubject is the ref of what an app's own event happened to. Its topic is the folder's
 // project for an event in a folder; envelope puts the machine as the event's topic for one
 // on the Mac.
-func (d *Daemon) appSubject(e wire.Event) wire.Ref {
+func (d *Daemon) appSubject(e *wire.Event) wire.Ref {
 	noun, _, _ := strings.Cut(e.Name, ".")
 	if e.Scope.Mac != nil {
 		machine := d.envelopeMachine()

@@ -48,7 +48,7 @@ func (d *Daemon) registerForgeSync() {
 		return d.forgeChanges(ctx, r)
 	})
 	On(d, wire.CallForgeIds, func(ctx context.Context, _ *Client, r wire.ForgeIdsRequest) (wire.ForgeIds, error) {
-		return d.forgeIds(ctx, r)
+		return d.forgeIds(ctx, &r)
 	})
 	On(d, wire.CallForgeChecks, func(ctx context.Context, _ *Client, r wire.ForgeChecksRequest) (wire.ForgeChecks, error) {
 		return d.forgePullChecks(ctx, r)
@@ -279,9 +279,9 @@ type sweepPage struct {
 // sweep reads up to limit items of streams from c, with base as each stream's filter, in at
 // most syncCallsMost forge calls. probe, when not nil, may answer a stream's first call with no
 // list (forgeChanges's GitHub probe).
-func (d *Daemon) sweep(ctx context.Context, streams []syncStream, base forgeFilter, c syncCursor, limit int, ids bool,
+func (d *Daemon) sweep(ctx context.Context, streams []syncStream, base *forgeFilter, c syncCursor, limit int, ids bool,
 	probe func(ctx context.Context, s syncStream, f forgeFilter) (*sweepProbe, syncCall, bool)) (sweepPage, error) {
-	w := sweeper{streams: streams, base: base, c: c, limit: limit, ids: ids, probe: probe, out: sweepPage{high: c.High, failed: c.Failed}}
+	w := sweeper{streams: streams, base: *base, c: c, limit: limit, ids: ids, probe: probe, out: sweepPage{high: c.High, failed: c.Failed}}
 	if c.Stream != "" {
 		w.i = slices.IndexFunc(streams, func(s syncStream) bool { return s.id() == c.Stream })
 		if w.i < 0 {
@@ -343,7 +343,7 @@ func (w *sweeper) step(ctx context.Context) {
 	switch {
 	case p.next != "":
 		w.c.At = p.next
-	case !w.nextWindow(s, p.items, ended):
+	case !w.nextWindow(&s, p.items, ended):
 		w.nextStream()
 	}
 }
@@ -352,21 +352,21 @@ func (w *sweeper) step(ctx context.Context) {
 // request against the daemon's inventory allowance.
 func (w *sweeper) readStream(ctx context.Context, s syncStream) (forgePage, bool, error) {
 	if s.inventory == nil {
-		return w.read(ctx, s)
+		return w.read(ctx, &s)
 	}
 	if err := s.inventory.wait(ctx); err != nil {
 		return forgePage{}, false, err
 	}
 	pageCtx, cancel := context.WithTimeout(ctx, lineageInventoryPageTimeout)
 	defer cancel()
-	p, ended, err := w.read(pageCtx, s)
+	p, ended, err := w.read(pageCtx, &s)
 	s.inventory.pageFinished(err)
 	return p, ended, err
 }
 
 // read is one page of stream s where the cursor is: from the probe when it knows the answer,
 // else from the forge's list, cut at the bounds; ended says the bounds ended it.
-func (w *sweeper) read(ctx context.Context, s syncStream) (forgePage, bool, error) {
+func (w *sweeper) read(ctx context.Context, s *syncStream) (forgePage, bool, error) {
 	f := w.base
 	f.PRs = s.prs
 	if w.c.Before > 0 {
@@ -376,7 +376,7 @@ func (w *sweeper) read(ctx context.Context, s syncStream) (forgePage, bool, erro
 	if w.probe != nil && w.c.At == "" && w.c.Before == 0 {
 		var call syncCall
 		var ok bool
-		if known, call, ok = w.probe(ctx, s, f); ok {
+		if known, call, ok = w.probe(ctx, *s, f); ok {
 			w.out.calls = append(w.out.calls, call)
 		}
 	}
@@ -397,9 +397,9 @@ func (w *sweeper) read(ctx context.Context, s syncStream) (forgePage, bool, erro
 	return p, ended, nil
 }
 
-func (w *sweeper) list(ctx context.Context, s syncStream, f forgeFilter, limit int) (forgePage, bool, error) {
+func (w *sweeper) list(ctx context.Context, s *syncStream, f forgeFilter, limit int) (forgePage, bool, error) {
 	if g, ok := s.forge.(githubForge); w.ids && ok {
-		if p, used, err := g.idPage(ctx, s.scope, f, w.c.At, limit); used {
+		if p, used, err := g.idPage(ctx, s.scope, &f, w.c.At, limit); used {
 			// The repository list has no search result cap and needs no date windows.
 			return p, true, err
 		}
@@ -426,7 +426,7 @@ func (w *sweeper) take(read []wire.ForgeItem) {
 // nextWindow starts the next window of a stream whose window ended at the forge's limit: what
 // was updated at or before the last item read, which the forge has not given yet, leaving out
 // the items at that time that this window gave. false when the stream is done.
-func (w *sweeper) nextWindow(s syncStream, read []wire.ForgeItem, ended bool) bool {
+func (w *sweeper) nextWindow(s *syncStream, read []wire.ForgeItem, ended bool) bool {
 	most := s.forge.Caps().SearchMost
 	if most == 0 || ended || w.c.N < most || len(read) == 0 {
 		return false
@@ -508,7 +508,7 @@ func (d *Daemon) forgeChanges(ctx context.Context, r wire.ForgeChangesRequest) (
 	if since > 0 {
 		base.UpdatedSince = wire.Date(since).Time()
 	}
-	page, err := d.sweep(ctx, streams, base, c, limit, false, d.githubProbe(since))
+	page, err := d.sweep(ctx, streams, &base, c, limit, false, d.githubProbe(since))
 	if err != nil {
 		return wire.ForgeChanges{}, Invalid("%s: %v", method, err)
 	}
@@ -632,11 +632,11 @@ func (d *Daemon) githubProbe(since float64) func(context.Context, syncStream, fo
 
 // forgeIds is a page of the nodes of r.source's items now, of r.kinds in r.states. A stream
 // that fails fails the read: a short list would have a client remove items that are there.
-func (d *Daemon) forgeIds(ctx context.Context, r wire.ForgeIdsRequest) (wire.ForgeIds, error) {
+func (d *Daemon) forgeIds(ctx context.Context, r *wire.ForgeIdsRequest) (wire.ForgeIds, error) {
 	return d.forgeIdsWithInventory(ctx, r, nil)
 }
 
-func (d *Daemon) forgeIdsWithInventory(ctx context.Context, r wire.ForgeIdsRequest, inventory *githubLineageInventory) (wire.ForgeIds, error) {
+func (d *Daemon) forgeIdsWithInventory(ctx context.Context, r *wire.ForgeIdsRequest, inventory *githubLineageInventory) (wire.ForgeIds, error) {
 	const method = "forge/ids"
 	start := time.Now()
 	kinds, err := syncKinds(method, r.Kinds)
@@ -668,7 +668,7 @@ func (d *Daemon) forgeIdsWithInventory(ctx context.Context, r wire.ForgeIdsReque
 	if !found {
 		return wire.ForgeIds{}, Invalid("%s: %s is not a source on this machine (forge/sources says them)", method, r.Source)
 	}
-	page, err := d.sweep(ctx, streams, forgeFilter{State: state}, c, syncIdsPage, true, nil)
+	page, err := d.sweep(ctx, streams, &forgeFilter{State: state}, c, syncIdsPage, true, nil)
 	if err != nil {
 		return wire.ForgeIds{}, Invalid("%s: %v", method, err)
 	}
@@ -721,9 +721,9 @@ func (d *Daemon) forgePullChecks(ctx context.Context, r wire.ForgeChecksRequest)
 	}
 	out := wire.ForgeChecks{At: wire.DateOf(nowFunc())}
 	var calls []syncCall
-	out.Pulls, calls, err = d.githubChecks(ctx, streams[0], numbers)
+	out.Pulls, calls, err = d.githubChecks(ctx, &streams[0], numbers)
 	if out.Pulls == nil && err == nil {
-		out.Pulls, calls, err = d.listedChecks(ctx, streams[0], numbers)
+		out.Pulls, calls, err = d.listedChecks(ctx, &streams[0], numbers)
 	}
 	log.Printf("%s: %s, %d of %d pull requests, %s, in %s", method, r.Source, len(out.Pulls), len(numbers), syncCalls(calls),
 		time.Since(start).Round(time.Millisecond))
@@ -752,7 +752,7 @@ func checksNumbers(method string, asked []int64) ([]int, error) {
 
 // githubChecks are the checks of a GitHub stream's pull requests in one call; nil rows for a
 // stream of another forge, or a GitHub with no batched read.
-func (d *Daemon) githubChecks(ctx context.Context, s syncStream, numbers []int) ([]wire.ForgeChecksRow, []syncCall, error) {
+func (d *Daemon) githubChecks(ctx context.Context, s *syncStream, numbers []int) ([]wire.ForgeChecksRow, []syncCall, error) {
 	scope, ok := s.scope.(githubScope)
 	if !ok || s.forge.Name() != "github" {
 		return nil, nil, nil
@@ -777,7 +777,7 @@ func (d *Daemon) githubChecks(ctx context.Context, s syncStream, numbers []int) 
 }
 
 // listedChecks are the checks of a stream's open pull requests among numbers, from its list.
-func (d *Daemon) listedChecks(ctx context.Context, s syncStream, numbers []int) ([]wire.ForgeChecksRow, []syncCall, error) {
+func (d *Daemon) listedChecks(ctx context.Context, s *syncStream, numbers []int) ([]wire.ForgeChecksRow, []syncCall, error) {
 	rows := []wire.ForgeChecksRow{}
 	var calls []syncCall
 	want := slices.Clone(numbers)

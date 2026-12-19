@@ -106,7 +106,7 @@ func (d *Daemon) sendAdmissionCancels() {
 
 // reserveStart is called under the admission mutex. It writes the host intent before
 // reserving both places. If a place is full, the ledger allocates a pending start.
-func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retry bool) (bool, error) {
+func (d *Daemon) reserveStart(folder string, pending *pendingAdmissionStart, retry bool) (bool, error) {
 	scope := d.admissionScope(folder)
 	state, err := d.admissionState(scope)
 	if err != nil || state == nil {
@@ -126,7 +126,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 			return true, sessionadmission.ErrStale
 		}
 	}
-	data, err := json.Marshal(pending)
+	data, err := json.Marshal(*pending)
 	if err != nil {
 		return true, err
 	}
@@ -149,7 +149,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		return true, err
 	}
 	if linkLost {
-		d.notePendingWait(path, pending, sessionadmission.ErrNotConnected, retry)
+		d.notePendingWait(path, *pending, sessionadmission.ErrNotConnected, retry)
 		return true, sessionadmission.ErrNotConnected
 	}
 	token := string(pending.ID)
@@ -166,7 +166,7 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 	case d.broadcastStartHold(folder, pending.Request.Priority != nil && *pending.Request.Priority == wire.SessionPriorityHigh) != "":
 		hold = sessionadmission.ErrWorkflow.Error()
 	}
-	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+	_, err = d.admissionReserve(scope, &sessionadmission.Reserve{
 		Session: token, Token: token, At: pending.At, Total: true, Working: true, Queue: !person, Hold: hold,
 		Override: person,
 	})
@@ -182,12 +182,12 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 // unreservedStart is what a pending start's refused reservation leaves: refused at the
 // total (#8542) or with no place in the queue, the intent goes, and a start that waited has
 // its row taken away (#9007); a wait keeps the intent and says why.
-func (d *Daemon) unreservedStart(path string, pending pendingAdmissionStart, err error, retry bool) error {
+func (d *Daemon) unreservedStart(path string, pending *pendingAdmissionStart, err error, retry bool) error {
 	switch {
 	case errors.Is(err, sessionadmission.ErrTotal):
 		_ = os.Remove(path)
 		if retry {
-			d.dropRefusedStart(pending)
+			d.dropRefusedStart(*pending)
 		}
 		return &Error{Code: wire.FailureNotAllowed, Message: err.Error() + "."}
 	case errors.Is(err, sessionadmission.ErrQueue):
@@ -196,7 +196,7 @@ func (d *Daemon) unreservedStart(path string, pending pendingAdmissionStart, err
 			d.pendingStartGone(pending.ID)
 		}
 	case pendingStartWait(err):
-		d.notePendingWait(path, pending, err, retry)
+		d.notePendingWait(path, *pending, err, retry)
 	}
 	return err
 }
@@ -382,7 +382,7 @@ func pendingWaitWords(err error) string {
 	return sessionadmission.Why(err)
 }
 
-func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest, by startedBy) pendingAdmissionStart {
+func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request *wire.StartRequest, by startedBy) pendingAdmissionStart {
 	if by.pending != nil {
 		a.ID = by.pending.ID
 		return *by.pending
@@ -391,7 +391,7 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest
 		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
 		a.ID = d.admissionStartID(*request.RequestID)
 	}
-	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: request,
+	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: *request,
 		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget}
 }
 
@@ -431,7 +431,7 @@ func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending p
 	if by.replaces != nil {
 		admitted, err = d.reserveSession(folder, a.ID, true)
 	} else {
-		admitted, err = d.reserveStart(folder, pending, by.pending != nil)
+		admitted, err = d.reserveStart(folder, &pending, by.pending != nil)
 	}
 	if err != nil {
 		return "", admitted, err

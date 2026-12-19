@@ -55,7 +55,7 @@ func admissionPlacesWords(a *sessionadmission.Answer) string {
 }
 
 // pendingStartWaitWords is why a pending start waits, as the ledger and this machine say.
-func (d *Daemon) pendingStartWaitWords(answer sessionadmission.Answer, id wire.UUID) string {
+func (d *Daemon) pendingStartWaitWords(answer *sessionadmission.Answer, id wire.UUID) string {
 	if d.capacityHold() != "" {
 		return sessionadmission.ErrMachine.Error()
 	}
@@ -93,7 +93,7 @@ func (d *Daemon) myPendingStarts(caller *wire.Agent) []string {
 		}
 		title := titleFrom(start.Request.Prompt)
 		lines = append(lines, "- "+string(start.ID)+": "+quotedTitle(&title)+below+" — pending start, "+
-			d.pendingStartWaitWords(answer, start.ID)+". It has no session yet; it starts by itself, with this ID, when the project has a place.")
+			d.pendingStartWaitWords(&answer, start.ID)+". It has no session yet; it starts by itself, with this ID, when the project has a place.")
 	}
 	return lines
 }

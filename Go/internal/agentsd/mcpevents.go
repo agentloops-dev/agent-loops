@@ -385,7 +385,7 @@ func (d *Daemon) workflowsHearingServers() []hearingWorkflow {
 	for folder, files := range d.workflowFiles {
 		for id, f := range files {
 			w := f.wf
-			if !d.listedHere(w) || w.Problem != nil || isArchived(&w) || isOff(&w) {
+			if !d.listedHere(&w) || w.Problem != nil || isArchived(&w) || isOff(&w) {
 				continue
 			}
 			var ts []mcpTrigger
@@ -442,7 +442,7 @@ func (d *Daemon) addMCPWaits(wanted map[string]*mcpSubscription, servers func(fo
 				if !ok || f.problem != "" {
 					continue
 				}
-				d.addMCPWaitSubscriptions(wanted, sw, t, name, f.server)
+				d.addMCPWaitSubscriptions(wanted, sw, t, name, &f.server)
 			}
 		}
 	}
@@ -450,7 +450,7 @@ func (d *Daemon) addMCPWaits(wanted map[string]*mcpSubscription, servers func(fo
 
 // addMCPWaitSubscriptions adds to wanted a subscription for each event of the server name
 // that the wait sw's trigger t covers and that it can poll.
-func (d *Daemon) addMCPWaitSubscriptions(wanted map[string]*mcpSubscription, sw serverWait, t mcpTrigger, name string, src eventServer) {
+func (d *Daemon) addMCPWaitSubscriptions(wanted map[string]*mcpSubscription, sw serverWait, t mcpTrigger, name string, src *eventServer) {
 	listing := d.mcpEventListing(src)
 	for _, def := range listing.events {
 		if !t.covers(def.Name) || !isServerEventName(def.Name) || !def.offersPoll() {
@@ -467,7 +467,7 @@ func (d *Daemon) addMCPWaitSubscriptions(wanted map[string]*mcpSubscription, sw 
 			continue
 		}
 		wanted[id] = &mcpSubscription{id: id, key: key, folder: sw.folder, server: name, event: def.Name,
-			arguments: nt.arguments, waits: []wire.UUID{sw.agent}, waitIDs: []wire.UUID{sw.wait}, pool: src.pool(), source: src,
+			arguments: nt.arguments, waits: []wire.UUID{sw.agent}, waitIDs: []wire.UUID{sw.wait}, pool: src.pool(), source: *src,
 			fingerprint: def.wireText() + "\n" + src.entry}
 	}
 }
@@ -563,7 +563,7 @@ func (d *Daemon) eventServerNamed(name, folder string, secrets map[string]string
 		personal, _ := readMCPFile(filepath.Join(home, ".agents", "mcp.json"))
 		for _, e := range personal {
 			if e.name == name {
-				if d.personalGate().waits(e) {
+				if d.personalGate().waits(&e) {
 					return eventServer{}, "waiting"
 				}
 				return ready(e, "~", home)
@@ -576,7 +576,7 @@ func (d *Daemon) eventServerNamed(name, folder string, secrets map[string]string
 // mcpEventListing is the server's events, listed again when the last listing is 10
 // minutes old or the server said they changed. A failed listing keeps the events from
 // before. Never with mcpEvMu held: it may connect.
-func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
+func (d *Daemon) mcpEventListing(s *eventServer) mcpListing {
 	at := time.Now()
 	pool := s.pool()
 	d.mcpEvMu.Lock()
@@ -630,7 +630,7 @@ func (d *Daemon) mcpEventListing(s eventServer) mcpListing {
 
 // logMCPListing logs that the server s connected when its events are not those it listed
 // before, and, once for its pool, each event name that it may not raise.
-func (d *Daemon) logMCPListing(s eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
+func (d *Daemon) logMCPListing(s *eventServer, pool string, kept *mcpListing, events []mcpEventDef) {
 	names := func(l []mcpEventDef) string {
 		n := make([]string, 0, len(l))
 		for _, e := range l {
@@ -809,7 +809,7 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 		v.waiting = f.problem == "waiting"
 		return v
 	}
-	listing := d.mcpEventListing(f.server)
+	listing := d.mcpEventListing(&f.server)
 	if !listing.offers {
 		if listing.failure != nil {
 			v := fixed(wire.MCPTriggerFailureCodeUnreachable, mcpEventsWords(listing.failure, name), wire.MCPTriggerStatusStateRetrying)
@@ -1341,7 +1341,7 @@ func (d *Daemon) markMCPListingStale(pool string) {
 
 func (d *Daemon) mcpPoll(s *mcpSubscription, cursor *string) (mcpPollResult, *mcpEventsError) {
 	var result mcpPollResult
-	err := d.mcpConns.with(s.source, func(c *mcpEventConn) error {
+	err := d.mcpConns.with(&s.source, func(c *mcpEventConn) error {
 		var err error
 		result, err = c.poll(d.mcpConns.timeout, s.event, s.arguments, cursor)
 		return err
@@ -1352,7 +1352,7 @@ func (d *Daemon) mcpPoll(s *mcpSubscription, cursor *string) (mcpPollResult, *mc
 	if e := mcpPollTooLarge(result); e != nil {
 		return mcpPollResult{}, e
 	}
-	d.keepMCPBudgets(s.source, result.Budgets)
+	d.keepMCPBudgets(&s.source, result.Budgets)
 	return result, nil
 }
 
@@ -1621,7 +1621,7 @@ func (d *Daemon) raiseMCPEvent(e mcpPolled, s *mcpSubscription, checks senderChe
 		}
 	}
 	d.mcpEvMu.Unlock()
-	raised := d.raiseEnveloped(wire.EventDraft{Name: s.event, At: now(), Scope: folderScope(s.folder),
+	raised := d.raiseEnveloped(&wire.EventDraft{Name: s.event, At: now(), Scope: folderScope(s.folder),
 		Sentence: sentence, Details: details}, nil, polledEnvelope(e, s.server))
 	d.lineageEvent(raised)
 	log.Printf("mcp events: %s %s evt %s raised (position %d, workflows: %s)", s.server, s.event, *e.EventID, raised.Position, strings.Join(s.workflows, ", "))

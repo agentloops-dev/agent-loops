@@ -544,7 +544,7 @@ func (d *Daemon) credentialName(key string) string {
 
 // accountUnusable is why an added account cannot be used now, or nil; installed is as
 // for unusable.
-func (d *Daemon) accountUnusable(p wire.AccountProfile, installed map[string]bool) *string {
+func (d *Daemon) accountUnusable(p *wire.AccountProfile, installed map[string]bool) *string {
 	if runtimeByID(p.RuntimeID) == nil {
 		s := "not a runtime this app knows"
 		return &s

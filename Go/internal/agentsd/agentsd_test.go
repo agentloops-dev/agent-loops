@@ -70,7 +70,7 @@ func (c *conn) call(t testing.TB, id int, method string, params any) json.RawMes
 			var m message
 			mustUnmarshal(t, []byte(line), &m)
 			if string(m.ID) != strings.TrimSpace(string(mustJSON(id))) {
-				c.keep(m) // a notification, or another call's answer
+				c.keep(&m) // a notification, or another call's answer
 				continue
 			}
 			if m.Error != nil {
@@ -97,11 +97,11 @@ func (c *conn) forget() {
 	}
 }
 
-func (c *conn) keep(m message) {
+func (c *conn) keep(m *message) {
 	c.heardMu.Lock()
 	defer c.heardMu.Unlock()
 	if m.Method != "" {
-		c.heard = append(c.heard, m)
+		c.heard = append(c.heard, *m)
 	}
 }
 

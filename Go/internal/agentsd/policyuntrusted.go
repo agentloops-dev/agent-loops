@@ -129,7 +129,7 @@ func (d *Daemon) settleUntrustedYours(c *Client, r wire.SettleUntrustedYourPolic
 			ChangedFrom: changedFromFor(c), Person: d.personIDLocked(), Keeper: me,
 		}
 		// saveYoursLocked keeps an untrusted policy-yours.json aside before it writes.
-		if err := d.saveYoursLocked(next); err != nil {
+		if err := d.saveYoursLocked(&next); err != nil {
 			d.yoursMu.Unlock()
 			return wire.YourPolicyState{}, &Error{Code: wire.FailureCouldNotSave, Message: yourPolicyFile + ": " + err.Error()}
 		}
@@ -143,7 +143,7 @@ func (d *Daemon) settleUntrustedYours(c *Client, r wire.SettleUntrustedYourPolic
 	// Tells every client to load your layer again, so none still shows the copy.
 	d.policyChanged()
 	if r.Sign {
-		d.mirrorYoursToDisplay(shown.Rules)
+		d.mirrorYoursToDisplay(&shown.Rules)
 	}
 	return d.yourPolicyState(), nil
 }

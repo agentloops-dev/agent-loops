@@ -21,7 +21,7 @@ import (
 
 func (d *Daemon) registerProjectUsage() {
 	On(d, wire.CallUsageProject, func(_ context.Context, _ *Client, r wire.ProjectUsageRequest) (wire.ProjectUsage, error) {
-		return d.projectUsage(r, time.Now())
+		return d.projectUsage(&r, time.Now())
 	})
 }
 
@@ -183,7 +183,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 			}
 			addCost(t.byFolder[row.Folder], row.Cost)
 		}
-		t.write(at, row)
+		t.write(at, &row)
 	}
 	if used {
 		t.out.Periods = append(t.out.Periods, p)
@@ -191,7 +191,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 }
 
 // write is a row's lines of the CSV, one per currency, when it is asked for.
-func (t *projectTally) write(at string, row wire.UsageRollupRow) {
+func (t *projectTally) write(at string, row *wire.UsageRollupRow) {
 	if t.export == nil {
 		return
 	}
@@ -219,7 +219,7 @@ func (t *projectTally) answer() wire.ProjectUsage {
 	return t.out
 }
 
-func (d *Daemon) projectUsage(r wire.ProjectUsageRequest, now time.Time) (wire.ProjectUsage, error) {
+func (d *Daemon) projectUsage(r *wire.ProjectUsageRequest, now time.Time) (wire.ProjectUsage, error) {
 	first, hours, ok := spendreport.Span(r.Range, now)
 	if !ok {
 		return wire.ProjectUsage{}, Invalid("usage/project: unknown range.")

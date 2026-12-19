@@ -181,7 +181,7 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 			}
 		}
 	}
-	s.AgentChanges = d.agentChanges(list, s.Agents, at)
+	s.AgentChanges = d.agentChanges(&list, s.Agents, at)
 	for _, part := range r.Parts {
 		if part == "pins" {
 			s.Pins = []wire.FolderPins{}
@@ -547,9 +547,9 @@ func (d *Daemon) checkDisk() {
 	d.saveEventStateLocked()
 	d.eventMu.Unlock()
 	for _, a := range crossedLow {
-		d.raiseDiskLow(a, noticed)
+		d.raiseDiskLow(&a, noticed)
 		if a.Level == wire.DiskLevelCritical {
-			d.postDiskNotice(a)
+			d.postDiskNotice(&a)
 		}
 	}
 	for _, c := range crossedBack {
@@ -851,7 +851,7 @@ func textDigest(text string) string {
 // agentChanges is the catch-up's place in the order of changes (#4785): the records removed
 // since the point asked from, less any in the answer (made again since), or all when there
 // was no point.
-func (d *Daemon) agentChanges(list wire.ListRequest, agents []wire.Agent, at wire.ListRevision) *wire.AgentChanges {
+func (d *Daemon) agentChanges(list *wire.ListRequest, agents []wire.Agent, at wire.ListRevision) *wire.AgentChanges {
 	c := &wire.AgentChanges{Epoch: at.Epoch, Revision: at.Revision, Removed: []wire.UUID{}, All: list.ChangedSince == nil}
 	if c.All {
 		return c

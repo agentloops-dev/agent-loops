@@ -29,7 +29,7 @@ func TestAHostedServersViewsComeThroughItsOneCopy(t *testing.T) {
 	if problem != 0 || s.connect == nil {
 		t.Fatalf("a hosted server shows no views: %d", problem)
 	}
-	catalog := d.loadViewCatalog(context.Background(), s)
+	catalog := d.loadViewCatalog(context.Background(), &s)
 	if catalog == nil {
 		t.Fatalf("no catalog\n%s", hostedCopies(d))
 	}
@@ -99,7 +99,7 @@ func TestAChangedEntrysOldViewCatalogIsRemoved(t *testing.T) {
 		if problem != 0 {
 			t.Fatalf("no views: %d", problem)
 		}
-		if d.loadViewCatalog(context.Background(), s) == nil {
+		if d.loadViewCatalog(context.Background(), &s) == nil {
 			t.Fatalf("no catalog\n%s", hostedCopies(d))
 		}
 		last = s

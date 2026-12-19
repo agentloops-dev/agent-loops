@@ -91,7 +91,7 @@ func TestAWaitStandsByWhileAnotherMachinePollsAndTakesOverFromNow(t *testing.T) 
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	awaitLeaseTestAnswer(t, answered, "the wait was never answered")
-	checkBusEventLoggedOnce(t, d, bus, sub)
+	checkBusEventLoggedOnce(t, d, &bus, sub)
 
 	// A second wait stands by too, with no cursor: one from before goes at once.
 	answered2 := make(chan string, 1)
@@ -195,10 +195,10 @@ func awaitLeaseTestAnswer(t *testing.T, answered <-chan string, never string) {
 
 // checkBusEventLoggedOnce fails when the bus event is not in the log once, with the
 // subscription, the server and the producer.
-func checkBusEventLoggedOnce(t *testing.T, d *Daemon, bus wire.BusEvent, sub *mcpSubscription) {
+func checkBusEventLoggedOnce(t *testing.T, d *Daemon, bus *wire.BusEvent, sub *mcpSubscription) {
 	t.Helper()
 	n := 0
-	list := d.eventsPage(wire.EventsListRequest{Limit: 200}).Events
+	list := d.eventsPage(&wire.EventsListRequest{Limit: 200}).Events
 	for i := range list {
 		e := &list[i]
 		if e.ID != nil && *e.ID == bus.ID {

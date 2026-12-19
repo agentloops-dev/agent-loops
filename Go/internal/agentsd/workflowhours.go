@@ -313,7 +313,7 @@ func zoneOfPart(v wire.JSONValue) string {
 }
 
 // windowLocked is a workflow's hours, in its zone.
-func (d *Daemon) windowLocked(w wire.Workflow) *hoursWindow {
+func (d *Daemon) windowLocked(w *wire.Workflow) *hoursWindow {
 	if w.Hours == nil {
 		return nil
 	}
@@ -367,7 +367,7 @@ func workingHoursIn(m map[string]any) (wire.WorkflowHours, bool) {
 
 // heldStartLocked is when a fire held now can start: the first moment its hours are open
 // once its cooldown is over (#4818).
-func (d *Daemon) heldStartLocked(w wire.Workflow, st *workflowState, win *hoursWindow, now time.Time) (time.Time, bool) {
+func (d *Daemon) heldStartLocked(w *wire.Workflow, st *workflowState, win *hoursWindow, now time.Time) (time.Time, bool) {
 	from := now
 	if w.Cooldown != nil && st != nil && st.LastFiredAt != nil {
 		if ends := st.LastFiredAt.Time().Add(time.Duration(*w.Cooldown * float64(time.Second))); ends.After(from) {

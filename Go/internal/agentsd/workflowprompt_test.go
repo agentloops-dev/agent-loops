@@ -74,7 +74,7 @@ func TestAQueuedRunSaysWhyItStarted(t *testing.T) {
 		t.Fatalf("%q", u)
 	}
 	due := time.Date(2026, 10, 19, 9, 0, 0, 0, time.Local)
-	d.fire(fireRequest{folder: dir, id: "slow", trigger: wire.WorkflowTrigger{Schedule: &wire.WorkflowTriggerStoredSchedule{}}, dueAt: &due})
+	d.fire(&fireRequest{folder: dir, id: "slow", trigger: wire.WorkflowTrigger{Schedule: &wire.WorkflowTriggerStoredSchedule{}}, dueAt: &due})
 	d.workflowMu.Lock()
 	queued := len(d.stateLocked(dir, "slow", true).QueuedFires)
 	d.workflowMu.Unlock()

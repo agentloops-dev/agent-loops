@@ -86,9 +86,9 @@ func buildHandEntry(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) (han
 	var err error
 	switch hand.Kind {
 	case wire.MCPHandServerKindCommand:
-		err = h.setCommand(*hand, secrets)
+		err = h.setCommand(hand, secrets)
 	case wire.MCPHandServerKindURL:
-		err = h.setURL(*hand, secrets)
+		err = h.setURL(hand, secrets)
 	default:
 		return handEntry{}, invalid("A server is a command or a URL.")
 	}
@@ -132,7 +132,7 @@ func (h *handEntry) held(v wire.MCPHandValue, header bool, secrets skillcatalog.
 }
 
 // setCommand sets the entry of a local server: its command, args and env.
-func (h *handEntry) setCommand(hand wire.MCPHandServer, secrets skillcatalog.Secrets) error {
+func (h *handEntry) setCommand(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) error {
 	command := strings.TrimSpace(hand.Command)
 	if command == "" {
 		return invalid("A local server needs a command.")
@@ -195,7 +195,7 @@ func (h *handEntry) envPairs(values []wire.MCPHandValue, secrets skillcatalog.Se
 }
 
 // setURL sets the entry of a remote server: its url and headers.
-func (h *handEntry) setURL(hand wire.MCPHandServer, secrets skillcatalog.Secrets) error {
+func (h *handEntry) setURL(hand *wire.MCPHandServer, secrets skillcatalog.Secrets) error {
 	u := strings.TrimSpace(hand.URL)
 	p, err := url.Parse(u)
 	if err != nil || (!strings.EqualFold(p.Scheme, "http") && !strings.EqualFold(p.Scheme, "https")) || p.Host == "" {

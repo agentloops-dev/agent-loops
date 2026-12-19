@@ -109,7 +109,7 @@ func (d *Daemon) askedProvider(method string, params json.RawMessage) (any, bool
 		if err := json.Unmarshal(params, &request); err != nil {
 			return carriedError("The control plane's request was not understood."), true
 		}
-		return c.ssh(request, d.installProgress), true
+		return c.ssh(&request, d.installProgress), true
 	}
 	return nil, false
 }
@@ -455,7 +455,7 @@ func (d *Daemon) installProgress(name, step string) {
 // ssh is providers/ssh: a codespace reached through gh with the provider's token, which
 // stays here (#3347), or a machine group's member over this machine's own ssh (#7971).
 // progress says an install's steps.
-func (c *carriedProviders) ssh(request wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
+func (c *carriedProviders) ssh(request *wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
 	if request.Op == "installMember" {
 		return c.installMember(request, progress)
 	}

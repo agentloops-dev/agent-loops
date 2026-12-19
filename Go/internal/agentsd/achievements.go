@@ -326,7 +326,7 @@ func (d *Daemon) hasWorkflowHere() bool {
 	defer d.workflowMu.Unlock()
 	for _, ws := range d.workflowFiles {
 		for _, f := range ws {
-			if d.runsHere(f.wf) {
+			if d.runsHere(&f.wf) {
 				return true
 			}
 		}

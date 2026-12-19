@@ -146,7 +146,7 @@ func (d *Daemon) viewServerFor(name, folder string) (viewServer, viewTrouble) {
 		entries, _ := readMCPFile(filepath.Join(home, ".agents", "mcp.json"))
 		for _, e := range entries {
 			if e.name == name {
-				if d.personalGate().waits(e) {
+				if d.personalGate().waits(&e) {
 					return viewServer{}, viewWaiting
 				}
 				return ready(e, viewScope(""))
@@ -337,7 +337,7 @@ func (d *Daemon) viewCatalogPath(key string) string {
 }
 
 // cachedViewCatalog is the server's views as last read, without connecting.
-func (d *Daemon) cachedViewCatalog(s viewServer) *viewCatalog {
+func (d *Daemon) cachedViewCatalog(s *viewServer) *viewCatalog {
 	d.viewMu.Lock()
 	held, ok := d.viewCatalogs[s.entry]
 	d.viewMu.Unlock()
@@ -352,17 +352,17 @@ func (d *Daemon) cachedViewCatalog(s viewServer) *viewCatalog {
 	if json.Unmarshal(b, &c) != nil || c.Version != viewCatalogVersion || nowFunc().Sub(c.MadeAt) >= viewCatalogFresh {
 		return nil
 	}
-	d.keepViewCatalog(s.entry, c)
+	d.keepViewCatalog(s.entry, &c)
 	return &c
 }
 
-func (d *Daemon) keepViewCatalog(key string, c viewCatalog) {
+func (d *Daemon) keepViewCatalog(key string, c *viewCatalog) {
 	d.viewMu.Lock()
 	defer d.viewMu.Unlock()
 	if d.viewCatalogs == nil {
 		d.viewCatalogs = map[string]viewCatalog{}
 	}
-	d.viewCatalogs[key] = c
+	d.viewCatalogs[key] = *c
 	if len(d.viewCatalogs) > 32 {
 		oldest := ""
 		for k, v := range d.viewCatalogs { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
@@ -381,8 +381,8 @@ const (
 )
 
 // writeViewCatalog keeps c. One too large is not kept, and the one before it goes: it is stale.
-func (d *Daemon) writeViewCatalog(key string, c viewCatalog) error {
-	b, err := json.MarshalIndent(c, "", "  ")
+func (d *Daemon) writeViewCatalog(key string, c *viewCatalog) error {
+	b, err := json.MarshalIndent(*c, "", "  ")
 	if err == nil {
 		err = tooLarge(key+".json", b, viewCatalogMost)
 	}
@@ -423,14 +423,14 @@ func (d *Daemon) trimViewCatalogs(key string) {
 
 // sweepViewCatalogs holds mcp-views/ to its age and its count.
 func (d *Daemon) sweepViewCatalogs() {
-	d.pruneViewCatalogs("", viewCatalog{})
+	d.pruneViewCatalogs("", &viewCatalog{})
 }
 
 // pruneViewCatalogs removes, after kept was written as key, each catalog no read can use:
 // one of the same server and scope from an entry since changed, and one too old to be read
 // (an entry removed, or a catalog from before Scope). So mcp-views/ holds about one file for
 // each entry read in the last viewCatalogFresh (#3128).
-func (d *Daemon) pruneViewCatalogs(key string, kept viewCatalog) {
+func (d *Daemon) pruneViewCatalogs(key string, kept *viewCatalog) {
 	dir := filepath.Dir(d.viewCatalogPath(key))
 	names, err := os.ReadDir(dir)
 	if err != nil {
@@ -465,21 +465,21 @@ func (d *Daemon) pruneViewCatalogs(key string, kept viewCatalog) {
 // loadViewCatalog is the server's views, read from it when none is kept; nil when it
 // could not be read. A server that failed is not asked again for five minutes, and two
 // asking at once share one read.
-func (d *Daemon) loadViewCatalog(ctx context.Context, s viewServer) *viewCatalog {
-	return d.readViewCatalog(ctx, s, false)
+func (d *Daemon) loadViewCatalog(ctx context.Context, s *viewServer) *viewCatalog {
+	return d.readViewCatalog(ctx, *s, false)
 }
 
 // refreshViewCatalog reads the server's tool list again when a view asks for a tool
 // missing from the cache. A server can add an app-visible tool while the cache is fresh.
-func (d *Daemon) refreshViewCatalog(ctx context.Context, s viewServer) *viewCatalog {
+func (d *Daemon) refreshViewCatalog(ctx context.Context, s *viewServer) *viewCatalog {
 	if c := d.cachedViewCatalog(s); c != nil && nowFunc().Sub(c.MadeAt) < viewCatalogMissRefreshCooldown {
 		return c
 	}
-	return d.readViewCatalog(ctx, s, true)
+	return d.readViewCatalog(ctx, *s, true)
 }
 
 func (d *Daemon) readViewCatalog(ctx context.Context, s viewServer, refresh bool) *viewCatalog {
-	cached := d.cachedViewCatalog(s)
+	cached := d.cachedViewCatalog(&s)
 	if cached != nil && !refresh {
 		return cached
 	}
@@ -501,7 +501,7 @@ func (d *Daemon) readViewCatalog(ctx context.Context, s viewServer, refresh bool
 	if loading, ok := d.viewLoads[s.entry]; ok {
 		d.viewMu.Unlock()
 		<-loading
-		return d.cachedViewCatalog(s)
+		return d.cachedViewCatalog(&s)
 	}
 	if d.viewLoads == nil {
 		d.viewLoads, d.viewFailures = map[string]chan struct{}{}, map[string]time.Time{}
@@ -538,11 +538,11 @@ func (d *Daemon) readViewCatalog(ctx context.Context, s viewServer, refresh bool
 		d.viewMu.Unlock()
 		return cached
 	}
-	if err := d.writeViewCatalog(s.entry, c); err != nil {
+	if err := d.writeViewCatalog(s.entry, &c); err != nil {
 		log.Printf("mcp views: the catalog of %s could not be kept: %v", s.name, err)
 	}
-	d.pruneViewCatalogs(s.entry, c)
-	d.keepViewCatalog(s.entry, c)
+	d.pruneViewCatalogs(s.entry, &c)
+	d.keepViewCatalog(s.entry, &c)
 	d.viewMu.Lock()
 	delete(d.viewFailures, s.entry)
 	d.viewMu.Unlock()

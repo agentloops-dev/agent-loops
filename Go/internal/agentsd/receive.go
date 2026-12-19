@@ -181,8 +181,8 @@ func validBranch(name string) bool {
 	return err == nil
 }
 
-func (d *Daemon) receive(r wire.ReceiveRequest) (wire.FolderSummary, error) {
-	return d.receiveInto(r, false)
+func (d *Daemon) receive(r *wire.ReceiveRequest) (wire.FolderSummary, error) {
+	return d.receiveInto(*r, false)
 }
 
 // errFolderChanged says that receiveInto left a folder with changes as it is.
@@ -226,7 +226,7 @@ func (d *Daemon) receiveInto(r wire.ReceiveRequest, keepChanges bool) (summary w
 			return summary, errFolderChanged
 		}
 	}
-	return d.receiveIntoLocked(r, path, bundle, patch)
+	return d.receiveIntoLocked(&r, path, bundle, patch)
 }
 
 // receiveCheckBranches refuses a send with no branch, a branch name or commit this machine
@@ -250,7 +250,7 @@ func receiveCheckBranches(r *wire.ReceiveRequest) error {
 
 // receiveIntoLocked puts the sent branches, origin and changes into the folder at path.
 // When it fails, it removes what it made. Called with the folder's receive lock held.
-func (d *Daemon) receiveIntoLocked(r wire.ReceiveRequest, path, bundle, patch string) (result wire.FolderSummary, err error) {
+func (d *Daemon) receiveIntoLocked(r *wire.ReceiveRequest, path, bundle, patch string) (result wire.FolderSummary, err error) {
 	here := shortPath(path)
 	fresh, made, err := receivePrepareFolder(path, here)
 	if err != nil {
@@ -500,7 +500,7 @@ func (d *Daemon) registerReceive() {
 		return d.receiveState(r)
 	})
 	On(d, wire.CallFoldersReceive, func(ctx context.Context, c *Client, r wire.ReceiveRequest) (wire.FolderSummary, error) {
-		summary, err := d.receive(r)
+		summary, err := d.receive(&r)
 		if err == nil {
 			if path, err := receiveFolder(r.Folder); err == nil {
 				_ = d.afterReceive(path) // the send does not wait for the script

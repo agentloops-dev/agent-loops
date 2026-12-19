@@ -196,7 +196,7 @@ func (d *Daemon) registerAgentCalls() {
 	})
 
 	On(d, wire.CallAgentsList, func(ctx context.Context, c *Client, r wire.ListRequest) ([]wire.Agent, error) {
-		return d.agentsList(r)
+		return d.agentsList(&r)
 	})
 	On(d, wire.CallAgentsStart, func(ctx context.Context, c *Client, r wire.StartRequest) (wire.UUID, error) {
 		// An agent on another machine asked for it (#2887): its labels are an agent's, and
@@ -210,7 +210,7 @@ func (d *Daemon) registerAgentCalls() {
 			}
 			return id, err
 		}
-		return d.startAs(r, c.actor())
+		return d.startAs(&r, c.actor())
 	})
 	On(d, wire.CallAgentsStartAutopilotLead, func(_ context.Context, _ *Client, r wire.MachineAutopilotLeadStart) (wire.WorkStartLead, error) {
 		return d.receiveAutopilotLead(r)
@@ -653,11 +653,11 @@ func archivedOrder(a *wire.Agent) wire.Date {
 
 // agentsList is agents/list: a point the store cannot vouch for is refused (#4785), and the
 // client asks for the whole list.
-func (d *Daemon) agentsList(r wire.ListRequest) ([]wire.Agent, error) {
+func (d *Daemon) agentsList(r *wire.ListRequest) ([]wire.Agent, error) {
 	if r.ChangedSince != nil && !d.Store.Vouches(*r.ChangedSince) {
 		return nil, &Error{Code: wire.FailureRevisionGone, Message: "This host cannot say what changed since then. Ask for the whole list."}
 	}
-	return d.listAgents(r), nil
+	return d.listAgents(*r), nil
 }
 
 // listAgents is agents/list: newest activity first, a page after a cursor. An archived-only
@@ -690,7 +690,7 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 	read := 0
 	issue := d.issueSearchOf(query)
 	projects := projectsOfFolders{}
-	agents := d.listAgentsRecords(r)
+	agents := d.listAgentsRecords(&r)
 	for _, a := range agents { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		if !listAgentsKeeps(&a, &r, after, projects) {
 			continue
@@ -698,11 +698,11 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 		// A search (#165) asks for the sessions it matches; what was said is read for the
 		// most recently active saidSessions only (#1585).
 		if issue != nil {
-			if !issue.matches(a) {
+			if !issue.matches(&a) {
 				continue
 			}
 		} else if query != "" {
-			if read++; read > saidSessions && !d.titleMatches(a, query) || read <= saidSessions && !d.queryMatches(a, query) {
+			if read++; read > saidSessions && !d.titleMatches(&a, query) || read <= saidSessions && !d.queryMatches(&a, query) {
 				continue
 			}
 		}
@@ -716,7 +716,7 @@ func (d *Daemon) listAgents(r wire.ListRequest) []wire.Agent {
 
 // listAgentsRecords is the records agents/list reads, archived-only ones newest archived
 // first.
-func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
+func (d *Daemon) listAgentsRecords(r *wire.ListRequest) []wire.Agent {
 	var agents []wire.Agent
 	switch {
 	// Only what changed since (#4785), every one and archived ones too, whatever the list

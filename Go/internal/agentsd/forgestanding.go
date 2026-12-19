@@ -186,7 +186,7 @@ func refNumber(ref string) int {
 // (or Linear team, or Jira project) that it takes, in order, at most forgeListMost. The list is
 // read with forge/issues on the epic's folder, narrowed on the forge by the query's first label,
 // and the rest of the query is said here, so every forge reads it the same way.
-func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.ForgeItem) (wire.ForgeStanding, []planChild, error) {
+func (d *Daemon) standingPlan(ctx context.Context, method string, epic *wire.ForgeItem) (wire.ForgeStanding, []planChild, error) {
 	q, items, err := d.standingCandidates(ctx, method, epic)
 	if err != nil || q.Error != nil {
 		return q, nil, err
@@ -210,7 +210,7 @@ func (d *Daemon) standingPlan(ctx context.Context, method string, epic wire.Forg
 }
 
 // standingCandidates reads all matching issues, within the standing plan's page limit.
-func (d *Daemon) standingCandidates(ctx context.Context, method string, epic wire.ForgeItem) (wire.ForgeStanding, []wire.ForgeItem, error) {
+func (d *Daemon) standingCandidates(ctx context.Context, method string, epic *wire.ForgeItem) (wire.ForgeStanding, []wire.ForgeItem, error) {
 	detail, err := d.forgeItem(ctx, lineage.KindIssue, wire.ForgeItemRequest{Node: epic.Node})
 	if err != nil {
 		return wire.ForgeStanding{}, nil, err
@@ -230,7 +230,7 @@ func (d *Daemon) standingCandidates(ctx context.Context, method string, epic wir
 	source := refSource(epic.Node.Ref)
 	var items []wire.ForgeItem
 	for range standingPages {
-		page, err := d.forgeList(ctx, false, list)
+		page, err := d.forgeList(ctx, false, &list)
 		if err != nil {
 			return wire.ForgeStanding{}, nil, Invalid("%s: %v", method, strings.TrimPrefix(err.Error(), "forge/issues: "))
 		}
@@ -254,7 +254,7 @@ const standingParentsMost = 100
 
 // standingParentless keeps the items, in order, that are no issue's sub-issue (#4335), up to the
 // limit. GitLab and Forgejo need a separate parent read, stopping once enough items are kept.
-func (d *Daemon) standingParentless(ctx context.Context, method string, epic wire.ForgeItem, items []wire.ForgeItem, limit int) ([]wire.ForgeItem, error) {
+func (d *Daemon) standingParentless(ctx context.Context, method string, epic *wire.ForgeItem, items []wire.ForgeItem, limit int) ([]wire.ForgeItem, error) {
 	out := []wire.ForgeItem{}
 	for len(items) > 0 && len(out) < limit {
 		page := items[:min(len(items), standingParentsMost)]
@@ -275,7 +275,7 @@ func (d *Daemon) standingParentless(ctx context.Context, method string, epic wir
 // standingParents sets the parent of each of items on GitLab and Forgejo, whose lists do not
 // read it: one GraphQL query on GitLab, and on Forgejo a call for each, for the epic that
 // depends on it. The items are on the epic's own repo or project.
-func (d *Daemon) standingParents(ctx context.Context, method string, epic wire.ForgeItem, items []wire.ForgeItem) error {
+func (d *Daemon) standingParents(ctx context.Context, method string, epic *wire.ForgeItem, items []wire.ForgeItem) error {
 	numbers := make([]int, len(items))
 	for n := range items {
 		numbers[n] = refNumber(items[n].Node.Ref)
@@ -319,7 +319,7 @@ func (d *Daemon) standingParents(ctx context.Context, method string, epic wire.F
 // standingBlockers sets the blockers of a standing epic's children, which a list does not read:
 // one read for all of them on each forge (#4200, #4242). The children are on the epic's own repo,
 // project or team, so they are read where the epic is. Forgejo reads a child's at a time.
-func (d *Daemon) standingBlockers(ctx context.Context, method string, epic wire.ForgeItem, children []planChild) error {
+func (d *Daemon) standingBlockers(ctx context.Context, method string, epic *wire.ForgeItem, children []planChild) error {
 	if len(children) == 0 {
 		return nil
 	}

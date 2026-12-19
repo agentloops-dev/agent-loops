@@ -403,7 +403,7 @@ func (b *displayBuilder) addToolCall(e *wire.TranscriptEntry) {
 	switch {
 	case existing >= 0:
 		b.run[existing] = mergeCall(call, b.run[existing])
-	case update && call.ToolCallID != nil && b.mergeIntoClosedRun(call, *call.ToolCallID):
+	case update && call.ToolCallID != nil && b.mergeIntoClosedRun(&call, *call.ToolCallID):
 		return
 	case update && saysNothing(&call):
 		return
@@ -527,7 +527,7 @@ func (b *displayBuilder) compactionAt(id *string) int {
 	return -1
 }
 
-func (b *displayBuilder) mergeIntoClosedRun(update wire.ToolCall, id string) bool {
+func (b *displayBuilder) mergeIntoClosedRun(update *wire.ToolCall, id string) bool {
 	at, ok := b.closedRunAt[id]
 	if !ok || at >= len(b.drawn) || !b.drawn[at].isRun() {
 		return false
@@ -537,7 +537,7 @@ func (b *displayBuilder) mergeIntoClosedRun(update wire.ToolCall, id string) boo
 	if i < 0 {
 		return false
 	}
-	calls[i] = mergeCall(update, calls[i])
+	calls[i] = mergeCall(*update, calls[i])
 	b.drawn[at].calls = calls
 	return true
 }

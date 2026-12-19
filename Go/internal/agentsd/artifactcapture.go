@@ -119,7 +119,7 @@ func (d *Daemon) scanDocuments(ctx context.Context) {
 			doc := &list[i]
 			key := doc.key()
 			active[key] = true
-			if err := d.settleDocument(ctx, *doc); err != nil {
+			if err := d.settleDocument(ctx, doc); err != nil {
 				log.Printf("artifacts: %s: %v", doc.ask.ID, err)
 			}
 		}
@@ -157,7 +157,7 @@ func (d *Daemon) refreshOwnedDocuments(ctx context.Context, folder string) {
 	if d.documents.inventories == nil {
 		d.documents.inventories = make(map[string]documentInventory)
 	}
-	state, err := d.askDocument(ctx, wire.ArtifactDocumentAsk{
+	state, err := d.askDocument(ctx, &wire.ArtifactDocumentAsk{
 		Folder: store.FolderURL(folder), Topic: topic, Cursor: &inventory.cursor,
 	})
 	if err != nil {
@@ -286,7 +286,7 @@ func sameDocumentFile(before, after os.FileInfo) bool {
 		os.SameFile(before, after) && before.Size() == after.Size() && before.ModTime().Equal(after.ModTime())
 }
 
-func (d *Daemon) settleDocument(ctx context.Context, doc documentCheckout) error {
+func (d *Daemon) settleDocument(ctx context.Context, doc *documentCheckout) error {
 	root, err := os.OpenRoot(doc.root)
 	if err != nil {
 		return err
@@ -328,7 +328,7 @@ func (d *Daemon) settleDocument(ctx context.Context, doc documentCheckout) error
 		return nil
 	}
 	c.nextSync[key] = now.Add(documentSyncInterval)
-	return d.syncDocument(ctx, root, doc, cursor, initialized)
+	return d.syncDocument(ctx, root, *doc, cursor, initialized)
 }
 
 func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCheckout, cursor documentCursor, initialized bool) error {
@@ -347,7 +347,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		digest = string(blobstore.Of(data))
 		ask.KnownContent = &digest
 	}
-	state, err := d.askDocument(ctx, ask)
+	state, err := d.askDocument(ctx, &ask)
 	if err != nil {
 		return err
 	}
@@ -358,7 +358,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 	if initialized && cursor.Content != digest && info != nil {
 		// A local edit arrived before or during the read. Queue it against the
 		// saved base, even if the server now has a different head.
-		return d.queueDocument(root, doc, cursor, "settled", "unknown")
+		return d.queueDocument(root, &doc, cursor, "settled", "unknown")
 	}
 	switch {
 	case state.Diverged:
@@ -385,7 +385,7 @@ func (d *Daemon) syncDocument(ctx context.Context, root *os.Root, doc documentCh
 		if err := d.keepDocumentCursor(key, cursor); err != nil {
 			return err
 		}
-		return d.queueDocument(root, doc, cursor, "settled", "unknown")
+		return d.queueDocument(root, &doc, cursor, "settled", "unknown")
 	}
 	if cursor.Head == state.Head && cursor.Content == digest && initialized {
 		return nil
@@ -444,7 +444,7 @@ func installDocument(root *os.Root, path string, info os.FileInfo, digest string
 	return root.Rename(temp, path)
 }
 
-func (d *Daemon) askDocument(ctx context.Context, ask wire.ArtifactDocumentAsk) (wire.ArtifactDocumentState, error) {
+func (d *Daemon) askDocument(ctx context.Context, ask *wire.ArtifactDocumentAsk) (wire.ArtifactDocumentState, error) {
 	var state wire.ArtifactDocumentState
 	call := d.askControl.Load()
 	if call == nil || !d.controlHas(wire.CapArtifactsDocument1) {
@@ -455,7 +455,7 @@ func (d *Daemon) askDocument(ctx context.Context, ask wire.ArtifactDocumentAsk) 
 	// The capture loop is the only network consumer. Checkpoints may write to
 	// the outbox while it waits for an answer.
 	d.documents.Unlock()
-	raw, err := (*call)(ctx, wire.CallArtifactsDocument.Name, ask)
+	raw, err := (*call)(ctx, wire.CallArtifactsDocument.Name, *ask)
 	d.documents.Lock()
 	if err != nil {
 		return state, err
@@ -487,7 +487,7 @@ func (d *Daemon) checkpointDocuments(folder, directory, changed, author string) 
 			return err
 		}
 		if initialized {
-			if err := d.queueDocument(root, *doc, cursor, "checkpoint", author); err != nil {
+			if err := d.queueDocument(root, doc, cursor, "checkpoint", author); err != nil {
 				return err
 			}
 		}
@@ -518,7 +518,7 @@ func documentMediaType(path string) string {
 }
 
 // Only completed edit calls with explicit locations establish a session author.
-func (l *live) checkpointDocumentTool(call wire.ToolCall) {
+func (l *live) checkpointDocumentTool(call *wire.ToolCall) {
 	if call.ToolCallID == nil {
 		return
 	}

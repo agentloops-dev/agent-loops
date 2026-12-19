@@ -437,7 +437,7 @@ func TestAccountOpsAgeOut(t *testing.T) {
 	last := func(a wire.OutsideAccount) *wire.AccountLastOp { return accountLastOp(d.readAccountOps(), &a) }
 	secret := wire.OutsideAccount{Service: "other.com", Secret: new("TOKEN")}
 	d.noteAccountOps(wire.UUID("a"), []wire.AccountOperation{read(strings.Repeat("x", 2_000)), read("gitlab.com")})
-	d.noteSecretRead(wire.Event{Name: "secret.read", At: wire.DateOf(nowFunc()), Details: map[string]string{"name": "TOKEN"}})
+	d.noteSecretRead(&wire.Event{Name: "secret.read", At: wire.DateOf(nowFunc()), Details: map[string]string{"name": "TOKEN"}})
 	if last(wire.OutsideAccount{Service: "old.com"}) != nil || last(wire.OutsideAccount{Service: "GitLab.com"}) == nil || last(secret) == nil {
 		t.Fatal(d.readAccountOps())
 	}

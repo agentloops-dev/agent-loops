@@ -115,7 +115,7 @@ func (d *Daemon) noteAccountOps(agent wire.UUID, ops []wire.AccountOperation) {
 
 // noteSecretRead keeps a secret.read's time as the last read of that secret, for the accounts
 // that name it.
-func (d *Daemon) noteSecretRead(e wire.Event) {
+func (d *Daemon) noteSecretRead(e *wire.Event) {
 	name := strings.TrimSpace(e.Details["name"])
 	if e.Name != "secret.read" || name == "" {
 		return

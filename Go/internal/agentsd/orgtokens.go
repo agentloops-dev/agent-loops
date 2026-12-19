@@ -42,10 +42,10 @@ func (d *Daemon) tokenEndpoints() *orgtoken.Endpoints {
 }
 
 // routeValues opens every one of a route's secrets, in memory, for one request.
-func (d *Daemon) routeValues(r wire.DeliveredRoute) map[string]string {
+func (d *Daemon) routeValues(r *wire.DeliveredRoute) map[string]string {
 	values := map[string]string{}
 	for field := range r.Sealed {
-		if v, ok := d.orgSecret(r, field); ok {
+		if v, ok := d.orgSecret(*r, field); ok {
 			values[field] = string(v)
 			clear(v)
 		}
@@ -106,7 +106,7 @@ func (d *Daemon) checkOrgRoute(params json.RawMessage) wire.OrgRouteCheck {
 	if !ok {
 		return wire.OrgRouteCheck{Words: "This machine does not hold the route."}
 	}
-	values := d.routeValues(r)
+	values := d.routeValues(&r)
 	if len(values) != len(r.SecretFields) {
 		return wire.OrgRouteCheck{Words: "The route's key does not open on this machine."}
 	}

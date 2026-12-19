@@ -458,7 +458,7 @@ func optionOrder(id string) int {
 func (d *Daemon) autoMappings() wire.AutoMappings {
 	settings := d.autoSettings()
 	out := wire.AutoMappings{Cells: []wire.AutoMapping{}, Choices: []wire.AutoNativeChoice{}}
-	for _, id := range d.autoOrder(settings) {
+	for _, id := range d.autoOrder(&settings) {
 		offers := d.runtimeOffers(id)
 		for _, f := range autoFields {
 			for _, l := range levelsOf(f) {

@@ -36,7 +36,7 @@ func TestDocumentOutboxReplaysInOrderWithTheAcknowledgedParent(t *testing.T) {
 		if err := root.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := d.queueDocument(root, doc, documentCursor{}, "checkpoint", "unknown"); err != nil {
+		if err := d.queueDocument(root, &doc, documentCursor{}, "checkpoint", "unknown"); err != nil {
 			t.Fatal(err)
 		}
 	}

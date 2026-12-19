@@ -86,7 +86,7 @@ func (d *Daemon) registerLeadTargets() {
 		return d.workLead(r)
 	})
 	On(d, wire.CallWorkStartLead, func(_ context.Context, c *Client, r wire.WorkStartLeadRequest) (wire.WorkStartLead, error) {
-		return d.workStartLead(r, c.actor())
+		return d.workStartLead(&r, c.actor())
 	})
 	On(d, wire.CallWorkConfirmLead, func(_ context.Context, _ *Client, r wire.WorkConfirmLeadRequest) (wire.WorkLeadAnswer, error) {
 		return d.workConfirmLead(r)
@@ -230,7 +230,7 @@ func refusalOf(err error) *wire.WorkLeadRefusal {
 }
 
 // workStartLead starts the target's lead, through its one reservation.
-func (d *Daemon) workStartLead(r wire.WorkStartLeadRequest, actor *wire.AuditActor) (wire.WorkStartLead, error) {
+func (d *Daemon) workStartLead(r *wire.WorkStartLeadRequest, actor *wire.AuditActor) (wire.WorkStartLead, error) {
 	folder := store.FolderPath(r.Folder)
 	if err := d.checkAdmissionFolder(folder); err != nil {
 		return wire.WorkStartLead{}, err
@@ -304,7 +304,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 }
 
 // leadStartRequest is the session's start: the caller's form, or one written from the target.
-func (d *Daemon) leadStartRequest(r wire.WorkStartLeadRequest, folder string, t leadtargets.Target) wire.StartRequest {
+func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t leadtargets.Target) wire.StartRequest {
 	s := wire.ForgeStart{Labels: []string{"lead"}}
 	if r.Start != nil {
 		s = *r.Start

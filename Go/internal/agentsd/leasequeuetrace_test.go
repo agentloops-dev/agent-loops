@@ -34,7 +34,7 @@ func TestLeaseQueueTrace(t *testing.T) {
 		trace.roles[id] = role
 	}
 	_, err := d.leaseChangeByPerson(func() ([]leaseEvent, error) {
-		return d.declareResourceLocked(wire.DeclareResourceRequest{Resource: wire.DeclaredResource{
+		return d.declareResourceLocked(&wire.DeclareResourceRequest{Resource: wire.DeclaredResource{
 			Name: "y", DisplayName: "Y", Description: "A resource with two places, for the trace.", Holders: 2}})
 	})
 	must(t, err)

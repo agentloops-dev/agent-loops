@@ -241,7 +241,7 @@ func (d *Daemon) alarmsDueLocked(at time.Time) []onceFire {
 	for folder, ws := range d.workflowFiles {
 		for id, f := range ws {
 			w := f.wf
-			if w.Problem != nil || isArchived(&w) || !d.runsHere(w) {
+			if w.Problem != nil || isArchived(&w) || !d.runsHere(&w) {
 				continue
 			}
 			if of, ok := d.alarmDueOfFileLocked(folder, id, f, at, zone); ok {
@@ -310,7 +310,7 @@ func onceTriggerFiredAt(t wire.WorkflowTrigger, due time.Time) wire.WorkflowTrig
 
 // runAlarm fires an alarm, or records it missed, and archives its workflow: it never runs
 // again, and the archived workflow keeps the record of when it ran and what it started.
-func (d *Daemon) runAlarm(of onceFire) {
+func (d *Daemon) runAlarm(of *onceFire) {
 	fr := of.fr
 	if of.missed {
 		d.workflowMu.Lock()
@@ -319,10 +319,10 @@ func (d *Daemon) runAlarm(of onceFire) {
 			name = f.wf.Name
 		}
 		d.workflowMu.Unlock()
-		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
+		d.recordOutcome(&fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{MissedWhileClosed: &struct{}{}}, At: now()}}, nil)
 	} else {
-		d.fire(fr)
+		d.fire(&fr)
 	}
 	if _, err := d.archiveAlarm(fr.folder, fr.id); err != nil {
 		log.Printf("could not archive the one-time workflow %s after it came due: %v", fr.id, err)

@@ -147,7 +147,7 @@ func (t mcpTrigger) narrowed(name string) mcpTrigger {
 // matches is whether a raised event is one of its subscriptions': the same name, from a
 // server it hears, carrying that server's key, so an event never runs a workflow that did
 // not ask for it.
-func (t mcpTrigger) matches(e wire.Event) bool {
+func (t mcpTrigger) matches(e *wire.Event) bool {
 	server := e.Details["server"]
 	if !t.covers(e.Name) || server == "" || !t.hears(server) {
 		return false

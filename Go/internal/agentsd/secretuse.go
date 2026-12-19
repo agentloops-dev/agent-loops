@@ -313,7 +313,7 @@ func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswe
 		return wire.RequestUpdate{}, Invalid("The answer is once, session, always or deny.")
 	}
 	if a.Action != secretUseDeny {
-		if err := d.releaseForAnswer(rec, a); err != nil {
+		if err := d.releaseForAnswer(&rec, a); err != nil {
 			return wire.RequestUpdate{}, err
 		}
 	}
@@ -340,7 +340,7 @@ func (d *Daemon) answerSecretUse(rec wire.Request, a *wire.RequestSecretUseAnswe
 	}
 	d.secretUseMu.Unlock()
 	if ask.Use == wire.SecretUseMCP {
-		d.secretProxyAnswered(agent, ask, a.Action, always)
+		d.secretProxyAnswered(agent, &ask, a.Action, always)
 	}
 	if a.Action == secretUseDeny {
 		d.secretDenied(agent, ask.Name, ask.Use, ask.Place)
@@ -413,7 +413,7 @@ func (d *Daemon) changeGrant(name string, use wire.SecretUse, place string, add 
 	if add {
 		grants = append(grants, g)
 	}
-	sealed, err := d.regrant(sealedLocal, name, s, grants)
+	sealed, err := d.regrant(sealedLocal, name, &s, grants)
 	if err != nil {
 		return Invalid("%s does not open on this machine, so its grants were left as they are.", name)
 	}
@@ -443,7 +443,7 @@ func (d *Daemon) secretGrants() wire.SecretGrants {
 		if len(s.Grants) == 0 {
 			continue
 		}
-		if _, err := d.openOuter(sealedLocal, n, s); err != nil {
+		if _, err := d.openOuter(sealedLocal, n, &s); err != nil {
 			continue
 		}
 		for _, g := range s.Grants {

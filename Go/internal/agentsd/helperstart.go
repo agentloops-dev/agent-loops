@@ -399,7 +399,7 @@ func (d *Daemon) helperStartedNote(folder string, id wire.UUID) string {
 		answer, _, _ := d.admissionSnapshot(folder)
 		return fmt.Sprintf("Queued a start (id %s) until the project has a place: %s. %s now has %s. "+
 			"It has no session until then; list_sessions with started_by me shows it.",
-			id, d.pendingStartWaitWords(answer, id), scopeTitle(folder), d.helperPlaces(folder))
+			id, d.pendingStartWaitWords(&answer, id), scopeTitle(folder), d.helperPlaces(folder))
 	}
 	note := fmt.Sprintf("Started %s (id %s). %s now has %s.", quotedTitle(a.Title), id, scopeTitle(folder), d.helperPlaces(folder))
 	if w := a.Worktree; w != nil {
@@ -544,7 +544,7 @@ func (d *Daemon) queueHelper(caller *wire.Agent, prompt, runtimeID, model, effor
 	if err != nil {
 		return "", err
 	}
-	if err := d.prepareStartedRefs(&a, startedBy{owner: wire.SessionLabelOwnerAgent}, edit, add, remove); err != nil {
+	if err := d.prepareStartedRefs(&a, startedBy{owner: wire.SessionLabelOwnerAgent}, &edit, add, remove); err != nil {
 		return "", err
 	}
 	if err := d.saveQueuedHelper(&a, t); err != nil {
@@ -985,12 +985,12 @@ func upperFirst(s string) string {
 // startSession does, so a start_session landing between the check and the start cannot take the
 // place (#8112). It returns the refusal as an error when the folder has no place.
 func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) {
-	return d.startWithinLimitsBy(folder, r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	return d.startWithinLimitsBy(folder, &r, startedBy{owner: wire.SessionLabelOwnerAgent})
 }
 
 // startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
 // carries its reserved ID and target, #8108).
-func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by startedBy) (wire.UUID, error) {
+func (d *Daemon) startWithinLimitsBy(folder string, r *wire.StartRequest, by startedBy) (wire.UUID, error) {
 	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
 	// project admission, which would keep the start pending until the machine has room.
 	if why := d.autopilotCapacityRefusal(); why != "" {
@@ -1020,5 +1020,5 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 		d.reservedHelpers[scope]--
 		d.queueMu.Unlock()
 	}()
-	return d.startFor(r, by)
+	return d.startFor(*r, by)
 }

@@ -113,7 +113,7 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 		}
 		answer, err := ledger.Apply(ctx, host, []string{host}, request)
 		if err == nil {
-			d.rememberProjectLimits(scope, answer)
+			d.rememberProjectLimits(scope, &answer)
 		}
 		return answer, err
 	}
@@ -129,7 +129,7 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 	if json.Unmarshal(data, &answer) != nil {
 		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
 	}
-	d.rememberProjectLimits(scope, answer)
+	d.rememberProjectLimits(scope, &answer)
 	return answer, nil
 }
 
@@ -206,9 +206,9 @@ func (d *Daemon) admissionFolderLimits(folder string) sessionadmission.Limits {
 	return limits
 }
 
-func (d *Daemon) admissionReserve(scope admissionScope, reservation sessionadmission.Reserve) (sessionadmission.Claim, error) {
+func (d *Daemon) admissionReserve(scope admissionScope, reservation *sessionadmission.Reserve) (sessionadmission.Claim, error) {
 	answer, err := d.admissionCall(scope, sessionadmission.Request{
-		Operation: sessionadmission.ReservePlaces, Reservation: reservation,
+		Operation: sessionadmission.ReservePlaces, Reservation: *reservation,
 	})
 	if err != nil {
 		return sessionadmission.Claim{}, err
@@ -259,7 +259,7 @@ func (d *Daemon) reserveSession(folder string, id wire.UUID, working bool) (bool
 	if err := d.saveAdmissionState(scope, state); err != nil {
 		return true, err
 	}
-	_, err = d.admissionReserve(scope, sessionadmission.Reserve{
+	_, err = d.admissionReserve(scope, &sessionadmission.Reserve{
 		Session: string(id), Token: intent.Total, At: intent.WorkingAt, Total: true, Working: working,
 	})
 	if errors.Is(err, sessionadmission.ErrWorking) || errors.Is(err, sessionadmission.ErrTotal) {
@@ -349,12 +349,12 @@ func (d *Daemon) reserveAdmittedTurn(folder string, scope admissionScope, state 
 			return err
 		}
 	}
-	return d.reserveWorkingPlace(scope, state, snapshot, id)
+	return d.reserveWorkingPlace(scope, state, &snapshot, id)
 }
 
 // reserveWorkingPlace takes the turn's working place, or finds it held already. A token is
 // kept durably before it is sent, so a lost reply is read back by the same token.
-func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostState, snapshot sessionadmission.Answer, id wire.UUID) error {
+func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostState, snapshot *sessionadmission.Answer, id wire.UUID) error {
 	intent := state.Claims[id]
 	claim := snapshot.Claims[string(id)]
 	if claim.Total == "" || claim.Total != intent.Total {
@@ -379,7 +379,7 @@ func (d *Daemon) reserveWorkingPlace(scope admissionScope, state *admissionHostS
 		}
 		return nil
 	}
-	_, err := d.admissionReserve(scope, sessionadmission.Reserve{
+	_, err := d.admissionReserve(scope, &sessionadmission.Reserve{
 		Session: string(id), Token: intent.Working, At: intent.WorkingAt, Working: true,
 	})
 	return err
@@ -508,7 +508,7 @@ func (d *Daemon) reacquireWorking(id wire.UUID) (ended bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	return false, d.reserveWorkingPlace(scope, state, snapshot, id)
+	return false, d.reserveWorkingPlace(scope, state, &snapshot, id)
 }
 
 // freedSignal is closed when a place may have come free. Take it before trying, so a

@@ -102,11 +102,11 @@ func (d *Daemon) expireRequests(at time.Time) {
 		if at.Sub(r.AskedAt.Time()) < requestMaxAge {
 			return // the oldest first
 		}
-		d.expireRequest(*r)
+		d.expireRequest(r)
 	}
 }
 
-func (d *Daemon) expireRequest(r wire.Request) {
+func (d *Daemon) expireRequest(r *wire.Request) {
 	var l *live
 	var pe *pendingElicitation
 	for _, each := range d.everyLive() {
@@ -574,7 +574,7 @@ func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string
 	}
 	sentence := map[string]string{"request.opened": "A request was opened: ", "request.answered": "A request was answered: ",
 		"request.dropped": "A request was dropped: ", "request.deferred": "A request was deferred: "}[name] + r.Title
-	d.raiseAs(wire.EventDraft{Name: name, At: now(), Scope: folderScope(store.FolderPath(wire.URL(r.Folder))), Sentence: sentence, Details: details}, by)
+	d.raiseAs(&wire.EventDraft{Name: name, At: now(), Scope: folderScope(store.FolderPath(wire.URL(r.Folder))), Sentence: sentence, Details: details}, by)
 }
 
 // formAnswerSummary is the answer's summary on the record: never a secret's value.
@@ -763,7 +763,7 @@ func (d *Daemon) registerRequests() {
 	})
 	On(d, wire.CallRequestsAnswer, func(ctx context.Context, c *Client, r wire.RequestsAnswer) (wire.RequestUpdate, error) {
 		if rec := d.request(r.ID); rec != nil && rec.Forge != nil && rec.State == wire.RequestStateOpen {
-			return d.answerForgeRequest(ctx, *rec, r.Answer, c.actor())
+			return d.answerForgeRequest(ctx, rec, r.Answer, c.actor())
 		}
 		if rec := d.request(r.ID); rec != nil && rec.Detail.SecretUse != nil && rec.State == wire.RequestStateOpen {
 			if !askBeforeUseAllowed(c) {

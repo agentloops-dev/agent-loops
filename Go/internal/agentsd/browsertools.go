@@ -436,7 +436,7 @@ func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name stri
 	}
 	switch name {
 	case fillSecretName:
-		words, isError, site := d.approveFill(ctx, agent, drive, fill, args)
+		words, isError, site := d.approveFill(ctx, agent, drive, &fill, args)
 		if words != "" {
 			return text(words, isError)
 		}
@@ -448,7 +448,7 @@ func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name stri
 			}
 		}
 		fill.agent, fill.site = agent, site
-		content, isError, said := d.fillSecret(ctx, drive, fill, args)
+		content, isError, said := d.fillSecret(ctx, drive, &fill, args)
 		return content, isError, said, true
 	case generateSecretName:
 		content, isError, said := d.generateSecret(ctx, drive, args)

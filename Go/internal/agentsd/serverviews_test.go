@@ -178,8 +178,8 @@ func TestOurViewsShowWhereTheRepoFits(t *testing.T) {
 	azuredevops, _ := mcpcatalog.OursByID("agents/azuredevops")
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
-	if !d.inWork(github, dir) || !d.inWork(gitlab, dir) || !d.inWork(forgejo, dir) || !d.inWork(bitbucket, dir) ||
-		!d.inWork(azuredevops, dir) || !d.inWork(linear, dir) {
+	if !d.inWork(&github, dir) || !d.inWork(&gitlab, dir) || !d.inWork(&forgejo, dir) || !d.inWork(&bitbucket, dir) ||
+		!d.inWork(&azuredevops, dir) || !d.inWork(&linear, dir) {
 		t.Fatal("in Work")
 	}
 }
@@ -202,13 +202,13 @@ func TestJiraAndAzureBoardsRowsGoOnlyWhereTheFolderNamesTheirProjects(t *testing
 	must(t, os.WriteFile(filepath.Join(jiraOnly, ".agents", "folder.json"), []byte(`{"jiraProjects": ["PROJ"]}`), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	none := t.TempDir()
 
-	if !d.inWork(jira, named) || !d.inWork(boards, named) {
+	if !d.inWork(&jira, named) || !d.inWork(&boards, named) {
 		t.Fatal("a folder that names the projects keeps the rows")
 	}
-	if !d.inWork(jira, jiraOnly) || d.inWork(boards, jiraOnly) {
+	if !d.inWork(&jira, jiraOnly) || d.inWork(&boards, jiraOnly) {
 		t.Fatal("a folder that names only Jira's projects keeps the Azure Boards row only")
 	}
-	if d.inWork(jira, none) || d.inWork(boards, none) {
+	if d.inWork(&jira, none) || d.inWork(&boards, none) {
 		t.Fatal("a folder that names no projects lost the rows")
 	}
 }

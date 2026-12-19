@@ -349,7 +349,7 @@ func (d *Daemon) assessRuntime(r wire.AssessRuntimeRequest) (wire.AssessRuntimeR
 		raw, _ := json.Marshal(*model)
 		start.StartOptions = wire.StartOptions{Values: map[string]wire.JSONValue{"model": raw}}
 	}
-	id, err := d.start(start)
+	id, err := d.start(&start)
 	if err != nil {
 		return wire.AssessRuntimeResult{}, err
 	}

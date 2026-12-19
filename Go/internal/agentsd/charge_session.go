@@ -100,7 +100,7 @@ func (d *Daemon) chargeAssignment(ctx context.Context, a *wire.Agent, node wire.
 		}
 		assignment.Epic, assignment.Feature = d.chargeInitiative(node)
 	case lineage.KindFeature:
-		list, err := d.forgeList(ctx, false, wire.ForgeListRequest{
+		list, err := d.forgeList(ctx, false, &wire.ForgeListRequest{
 			Folder: new(folderPath(a)), State: new("open"), Feature: &node.Ref, Limit: new(int64(1)),
 		})
 		if err != nil {

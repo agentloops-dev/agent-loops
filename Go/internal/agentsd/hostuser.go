@@ -192,7 +192,7 @@ var machineIDPattern = regexp.MustCompile(`^(?i:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 // Once approved here, its server triggers are heard with this machine's servers, and each
 // match goes to the control plane (workflows/trigger), which runs it on one of the bot's
 // machines. Nothing of it runs here; "" for any other.
-func (d *Daemon) hearsFor(w wire.Workflow) string {
+func (d *Daemon) hearsFor(w *wire.Workflow) string {
 	u := d.user()
 	if u == nil || u.Kind == kindBot || len(u.Bots) == 0 || len(w.RunsOn) == 0 || d.runsHere(w) {
 		return ""
@@ -220,11 +220,11 @@ func (d *Daemon) hearsFor(w wire.Workflow) string {
 
 // listedHere says a workflow is this machine's to show and approve: it runs here, or it is
 // heard here for a bot.
-func (d *Daemon) listedHere(w wire.Workflow) bool { return d.runsHere(w) || d.hearsFor(w) != "" }
+func (d *Daemon) listedHere(w *wire.Workflow) bool { return d.runsHere(w) || d.hearsFor(w) != "" }
 
 // claimsRuns says a run of this workflow is claimed first: a bot's machine, with runs-on:,
 // runs a trigger once across all of that bot's machines (FR-034).
-func (d *Daemon) claimsRuns(w wire.Workflow) bool { return len(w.RunsOn) > 0 && d.isBot() }
+func (d *Daemon) claimsRuns(w *wire.Workflow) bool { return len(w.RunsOn) > 0 && d.isBot() }
 
 // triggerID is the same words for the same trigger on every machine that heard it: a
 // schedule's due time, or the event's name and details. Run now has none.

@@ -178,7 +178,7 @@ func deployNotice(notice string) (env string, a wire.DeployArtifact, ok bool) {
 var runOfJob = regexp.MustCompile(`/actions/runs/([0-9]+)(/|$)`)
 
 // lineageDeployEvent keeps a deploy.* event's deploy and links its nodes.
-func (d *Daemon) lineageDeployEvent(e wire.Event) {
+func (d *Daemon) lineageDeployEvent(e *wire.Event) {
 	var p deployEventPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.Deploy.Ref == nil {
 		return

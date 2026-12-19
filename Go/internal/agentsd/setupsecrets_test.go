@@ -257,7 +257,7 @@ func TestSetUpScriptResumesWithItsSavedSecretsDeadline(t *testing.T) {
 	d, _ := setUpScriptMachine(t)
 	synced(d, wire.UserSecretAbout{Name: "GH_TOKEN"})
 	const script = "# secrets: GH_TOKEN\ntouch ran.txt\n"
-	must(t, d.keepUserSetup(userSetup{
+	must(t, d.keepUserSetup(&userSetup{
 		Text: script, Hash: scriptHash(script), Running: true,
 		SecretsDeadline: new(time.Now().Add(-time.Minute)),
 	}))

@@ -61,7 +61,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 			}
 			continue
 		}
-		if epic, ok := d.autopilotStray(ctx, folder, r.Item); ok {
+		if epic, ok := d.autopilotStray(ctx, folder, &r.Item); ok {
 			top, why = &r, "child of "+epic+", which has no lead"
 			break
 		}
@@ -107,7 +107,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 // epic has no lead and does not need one, because the child is its only ready child and no other
 // open child waits for it. An epic whose row is paused (over budget, or its lead keeps stopping)
 // gets no lane (#8111). It returns the epic's ref.
-func (d *Daemon) autopilotStray(ctx context.Context, folder string, child wire.ForgeItem) (string, bool) {
+func (d *Daemon) autopilotStray(ctx context.Context, folder string, child *wire.ForgeItem) (string, bool) {
 	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil ||
 		d.autopilotRowState(folder, child.Parent.Ref) == wire.AutopilotRowStatePaused {
 		return "", false
@@ -159,7 +159,7 @@ func slicesAny[T any](s []T, f func(T) bool) bool {
 // autopilotStanding is the queries of the folder's open standing epics. One whose body does not
 // read takes nothing.
 func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.ForgeStanding {
-	page, err := d.forgeList(ctx, false, wire.ForgeListRequest{Folder: &folder, State: new("open"), Label: new(standingLabel), Limit: new(int64(forgeListMost))})
+	page, err := d.forgeList(ctx, false, &wire.ForgeListRequest{Folder: &folder, State: new("open"), Label: new(standingLabel), Limit: new(int64(forgeListMost))})
 	if err != nil {
 		return nil
 	}

@@ -499,7 +499,7 @@ func (d *Daemon) runWorkflowForAgent(a *wire.Agent, folder, id string) (string, 
 	if a.ChainDepth != nil {
 		depth = *a.ChainDepth
 	}
-	d.fire(fireRequest{folder: folder, id: id, byHand: true, byAgent: &a.ID, trigger: byHandTrigger(), depth: depth})
+	d.fire(&fireRequest{folder: folder, id: id, byHand: true, byAgent: &a.ID, trigger: byHandTrigger(), depth: depth})
 	after, err := d.oneWorkflow(folder, id)
 	if err != nil {
 		return "", err

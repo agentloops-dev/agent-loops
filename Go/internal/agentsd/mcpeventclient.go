@@ -205,7 +205,7 @@ func newMCPEventConns(heard func(string)) *mcpEventConns {
 
 // with runs body with a connected client of the server, connecting first if none is. A
 // session the server has forgotten is opened again, once.
-func (p *mcpEventConns) with(s eventServer, body func(*mcpEventConn) error) error {
+func (p *mcpEventConns) with(s *eventServer, body func(*mcpEventConn) error) error {
 	key := s.pool()
 	p.mu.Lock()
 	c := p.held[key]
@@ -240,7 +240,7 @@ func (p *mcpEventConns) with(s eventServer, body func(*mcpEventConn) error) erro
 
 // connect opens c: through the host's copy for a hosted entry, else a copy of its own. A
 // connection still open is ended first, so a server never has two copies here (#4516).
-func (p *mcpEventConns) connect(key string, c *mcpEventConn, es eventServer) error {
+func (p *mcpEventConns) connect(key string, c *mcpEventConn, es *eventServer) error {
 	heard := func(method string) {
 		if method == mcpEventsChanged && p.heard != nil {
 			p.heard(key)
@@ -252,7 +252,7 @@ func (p *mcpEventConns) connect(key string, c *mcpEventConn, es eventServer) err
 	}
 	s := es.filled
 	if es.hosted && p.hosted != nil {
-		hc, err := p.hosted(es, heard)
+		hc, err := p.hosted(*es, heard)
 		if err == nil {
 			c.c = hc
 		} else if !errors.Is(err, errHostedTooMany) {

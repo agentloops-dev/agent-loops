@@ -145,7 +145,7 @@ func (d *Daemon) workRefCacheNode(folder string, ref wire.SessionWorkRef) (wire.
 
 // effectivePriority is the priority a goes by and its source (both nil for none); known is false
 // when an issue it is labelled with has not been read yet, and a keeps what it has.
-func (d *Daemon) effectivePriority(a wire.Agent) (p *wire.SessionPriority, source *wire.SessionPrioritySource, known bool) {
+func (d *Daemon) effectivePriority(a *wire.Agent) (p *wire.SessionPriority, source *wire.SessionPrioritySource, known bool) {
 	src := func(s wire.SessionPrioritySource) *wire.SessionPrioritySource { return &s }
 	if a.PrioritySet != nil {
 		v := *a.PrioritySet
@@ -153,7 +153,7 @@ func (d *Daemon) effectivePriority(a wire.Agent) (p *wire.SessionPriority, sourc
 	}
 	known = true
 	var best wire.SessionPriority
-	for _, n := range d.labelIssues(a) {
+	for _, n := range d.labelIssues(*a) {
 		v, ok := d.issuePriority(n)
 		if !ok {
 			known = false
@@ -201,7 +201,7 @@ func (d *Daemon) refreshPriorities(only map[wire.UUID]bool) {
 			if only != nil && !only[a.ID] || a.Purpose != nil || a.State == wire.AgentStateArchived {
 				continue
 			}
-			p, source, known := d.effectivePriority(a)
+			p, source, known := d.effectivePriority(&a)
 			if !known || samePriority(p, a.Priority) && samePriority(source, a.PrioritySource) {
 				continue
 			}

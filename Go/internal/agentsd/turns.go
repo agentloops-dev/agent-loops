@@ -179,18 +179,18 @@ func now() wire.Date { return wire.DateOf(nowFunc()) }
 
 // record appends an entry to an agent's transcript and tells the clients showing it.
 func (d *Daemon) record(id wire.UUID, kind wire.TranscriptEntryKind) {
-	d.recordFrom(id, kind, nil)
+	d.recordFrom(id, &kind, nil)
 }
 
 // recordFrom is record with the agent that sent the words, for a message between agents.
-func (d *Daemon) recordFrom(id wire.UUID, kind wire.TranscriptEntryKind, sender *wire.MessageSender) {
+func (d *Daemon) recordFrom(id wire.UUID, kind *wire.TranscriptEntryKind, sender *wire.MessageSender) {
 	d.recordEntry(id, store.NewUUID(), kind, sender)
 }
 
 // recordEntry is record with the entry's id chosen first, for one named before it is
 // written: a notice's need is its entry, so a tap on its banner goes to its line (#2860).
-func (d *Daemon) recordEntry(id, entryID wire.UUID, kind wire.TranscriptEntryKind, sender *wire.MessageSender) {
-	e := wire.TranscriptEntry{ID: entryID, At: now(), Kind: kind, Sender: sender}
+func (d *Daemon) recordEntry(id, entryID wire.UUID, kind *wire.TranscriptEntryKind, sender *wire.MessageSender) {
+	e := wire.TranscriptEntry{ID: entryID, At: now(), Kind: *kind, Sender: sender}
 	n, e, err := d.Store.AppendOne(id, e)
 	if err != nil {
 		log.Printf("agent %s: could not record an entry: %v", id, err)
@@ -316,13 +316,13 @@ func (d *Daemon) saveChange(id wire.UUID, moveOn, mayUnarchive bool, edit func(a
 func reason(r wire.EndedReason) *wire.EndedReason { return &r }
 
 // start makes an agent and queues its first turn.
-func (d *Daemon) start(r wire.StartRequest) (wire.UUID, error) {
-	return d.startFor(r, startedBy{owner: wire.SessionLabelOwnerPerson})
+func (d *Daemon) start(r *wire.StartRequest) (wire.UUID, error) {
+	return d.startFor(*r, startedBy{owner: wire.SessionLabelOwnerPerson})
 }
 
 // startAs is start for a person's call: agent.started names them (#1751).
-func (d *Daemon) startAs(r wire.StartRequest, actor *wire.AuditActor) (wire.UUID, error) {
-	return d.startFor(r, startedBy{owner: wire.SessionLabelOwnerPerson, actor: actor})
+func (d *Daemon) startAs(r *wire.StartRequest, actor *wire.AuditActor) (wire.UUID, error) {
+	return d.startFor(*r, startedBy{owner: wire.SessionLabelOwnerPerson, actor: actor})
 }
 
 // startedBy is who a start is for: an agent that started it (a helper), the owner its
@@ -357,7 +357,7 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 	// A lead's start from an old path goes through its target's one reservation once the
 	// scope has cut over (#8108): the lead already there or queued is the answer.
 	if by.leadTarget == nil && by.queued == nil && by.pending == nil && by.replaces == nil {
-		if id, handled, err := d.fencedLeadStart(r, by); handled {
+		if id, handled, err := d.fencedLeadStart(&r, by); handled {
 			return id, err
 		}
 	}
@@ -418,7 +418,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	if r.DraftID != nil {
 		d.closeDraft(*r.DraftID)
 	}
-	options := d.startOptionValues(r, by)
+	options := d.startOptionValues(&r, by)
 	var wt *wire.AgentWorktree
 	if r.Worktree != nil {
 		wt, path, err = d.prepareWorktree(path, *r.Worktree, r.Prompt)
@@ -433,7 +433,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 		}
 	}()
 	t := now()
-	a := d.newStartedAgent(r, by, path, options, pick, client, t)
+	a := d.newStartedAgent(&r, by, path, options, pick, client, t)
 	a.StartedByWorkflow = workflow
 	a.Worktree = wt
 	// An attached owned document is checked out in the final folder before the session
@@ -444,10 +444,10 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	if by.replaces != nil {
 		prepareAllowanceSuccessor(&a, by.replaces, &r)
 	}
-	if err := d.prepareStartedRefs(&a, by, edit, add, remove); err != nil {
+	if err := d.prepareStartedRefs(&a, by, &edit, add, remove); err != nil {
 		return "", err
 	}
-	pending := d.identifyAdmissionStart(&a, original, by)
+	pending := d.identifyAdmissionStart(&a, &original, by)
 	id, admitted, err := d.saveAdmittedStart(&a, r, pending, by, t)
 	if err != nil {
 		if admitted && by.replaces == nil && pendingStartWait(err) && by.pending == nil && by.queued == nil {
@@ -468,7 +468,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	d.noteLineage(nil, a)
 	d.tellChanged(a, nil)
 	d.folderChanged(folderPath(&a))
-	d.recordStartNotes(a.ID, r, wt, pick, policyNote)
+	d.recordStartNotes(a.ID, &r, wt, pick, policyNote)
 	if r.Purpose == nil {
 		d.goJob("starting point", func() { d.takeStartingPoint(a.ID, path) })
 	}
@@ -489,7 +489,7 @@ func firstPrompt(r *wire.StartRequest, at wire.Date) wire.QueuedPrompt {
 }
 
 // prepareStartedRefs sets the refs before admission and the new session's durable save.
-func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit wire.SetRefsRequest,
+func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit *wire.SetRefsRequest,
 	add map[wire.SessionRefKey]wire.SessionRefInput, remove map[wire.SessionRefKey]bool) error {
 	if a.Purpose != nil {
 		return nil
@@ -504,7 +504,7 @@ func (d *Daemon) prepareStartedRefs(a *wire.Agent, by startedBy, edit wire.SetRe
 		removeConflictingStartLabels(a, add)
 	}
 	migrateRefLabels(a, evidence)
-	_, err := applyRefChanges(a, edit, by.owner, add, remove)
+	_, err := applyRefChanges(a, *edit, by.owner, add, remove)
 	return err
 }
 
@@ -579,7 +579,7 @@ func (d *Daemon) agentOfStartRequest(requestID *wire.UUID) (wire.UUID, bool) {
 
 // startOptionValues is the start's options, with none left nil, and with Codex's mode
 // set by the sandbox choice in force.
-func (d *Daemon) startOptionValues(r wire.StartRequest, by startedBy) wire.StartOptions {
+func (d *Daemon) startOptionValues(r *wire.StartRequest, by startedBy) wire.StartOptions {
 	values := r.StartOptions.Values
 	if values == nil {
 		values = map[string]wire.JSONValue{}
@@ -599,7 +599,7 @@ func (d *Daemon) startOptionValues(r wire.StartRequest, by startedBy) wire.Start
 
 // newStartedAgent is the record of the agent the start makes, not saved yet. An agent out
 // of the queue keeps its id, title, labels and priority.
-func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string, options wire.StartOptions,
+func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string, options wire.StartOptions,
 	pick *wire.AutoPick, client *wire.ClientPermissionMode, t wire.Date) wire.Agent {
 	title := titleFrom(r.Prompt)
 	a := wire.Agent{
@@ -649,7 +649,7 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 
 // recordStartNotes puts the start's notes in the new chat: what Auto chose, where it was
 // started from, its worktree, Auto's pick and the policy's note.
-func (d *Daemon) recordStartNotes(id wire.UUID, r wire.StartRequest, wt *wire.AgentWorktree, pick *wire.AutoPick, policyNote string) {
+func (d *Daemon) recordStartNotes(id wire.UUID, r *wire.StartRequest, wt *wire.AgentWorktree, pick *wire.AutoPick, policyNote string) {
 	// Auto picked this machine (#5375): the line the control plane made is the chat's first.
 	if r.AutoChose != nil && strings.TrimSpace(*r.AutoChose) != "" {
 		d.record(id, runtimeNote(strings.TrimSpace(*r.AutoChose)))
@@ -927,7 +927,7 @@ func (l *live) turn() bool {
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonCancelled)
 		return false
 	}
-	bs = l.turnPrefaceBlocks(bs, q, branch)
+	bs = l.turnPrefaceBlocks(bs, &q, branch)
 	l.noticeTurn.Store(nil)
 	if notices.text != "" {
 		bs = append([]wire.ContentBlock{textBlock(notices.text)}, bs...)
@@ -1084,7 +1084,7 @@ func (l *live) recordTurnPrompt(a *wire.Agent, q wire.QueuedPrompt, entry wire.U
 	branch := d.branchPreface(a)
 	turnEntry := entry
 	if !resent {
-		d.recordEntry(l.id, turnEntry, wire.TranscriptEntryKind{UserMessage: um}, q.Sender)
+		d.recordEntry(l.id, turnEntry, &wire.TranscriptEntryKind{UserMessage: um}, q.Sender)
 	} else if id, ok := d.lastPrompt(l.id); ok {
 		turnEntry = id
 		// The notices this turn took go with the prompt it sends again (#7538).
@@ -1132,7 +1132,7 @@ func blockToHold(a *wire.Agent, q *wire.QueuedPrompt) *wire.WorkReport {
 
 // turnPrefaceBlocks puts the notes before the prompt's blocks: the page edits, the undo
 // notes, the prompt's preface and the branch's preface, the last one first.
-func (l *live) turnPrefaceBlocks(bs []wire.ContentBlock, q wire.QueuedPrompt, branch *string) []wire.ContentBlock {
+func (l *live) turnPrefaceBlocks(bs []wire.ContentBlock, q *wire.QueuedPrompt, branch *string) []wire.ContentBlock {
 	d := l.d
 	// What the person changed on a live page since this agent's last turn (022 FR-016),
 	// whoever sent the prompt, told once: the edit itself is in the file.
@@ -1914,7 +1914,7 @@ func (l *live) Update(n sdk.SessionNotification) {
 	}
 	switch {
 	case u.AgentMessageChunk != nil || u.AgentThoughtChunk != nil:
-		l.updateMessageChunk(u)
+		l.updateMessageChunk(&u)
 	case u.ToolCall != nil:
 		l.updateToolCall(u.ToolCall)
 	case u.ToolCallUpdate != nil:
@@ -1942,7 +1942,7 @@ func (l *live) Update(n sdk.SessionNotification) {
 }
 
 // updateMessageChunk records a chunk of the agent's message or thought.
-func (l *live) updateMessageChunk(u sdk.SessionUpdate) {
+func (l *live) updateMessageChunk(u *sdk.SessionUpdate) {
 	d := l.d
 	var c sdk.ContentBlock
 	var id *string
@@ -1992,8 +1992,8 @@ func (l *live) updateToolCall(tc *sdk.SessionUpdateToolCall) {
 	d := l.d
 	call := toolCall(tc)
 	d.record(l.id, wire.TranscriptEntryKind{ToolCall: &wire.TranscriptEntryKindToolCall{Value: call}})
-	d.noteAgentViewCall(l.id, call)
-	d.noteDocRead(l.id, call)
+	d.noteAgentViewCall(l.id, &call)
+	d.noteDocRead(l.id, &call)
 	d.noteIssueFiled(l, call)
 	l.mu.Lock()
 	l.evidence.takeCall(call)
@@ -2004,7 +2004,7 @@ func (l *live) updateToolCall(tc *sdk.SessionUpdateToolCall) {
 	l.seen.Broadcast()
 	l.mu.Unlock()
 	l.noteToolCall(call, true)
-	l.checkpointDocumentTool(call)
+	l.checkpointDocumentTool(&call)
 	d.noteDocLinks(l.id, said)
 }
 
@@ -2013,14 +2013,14 @@ func (l *live) updateToolCallUpdate(tc *sdk.SessionToolCallUpdate) {
 	d := l.d
 	call := toolCall(tc)
 	d.record(l.id, wire.TranscriptEntryKind{ToolCallUpdate: &wire.TranscriptEntryKindToolCallUpdate{Value: call}})
-	d.noteAgentViewCall(l.id, call)
-	d.noteDocRead(l.id, call)
+	d.noteAgentViewCall(l.id, &call)
+	d.noteDocRead(l.id, &call)
 	d.noteIssueFiled(l, call)
 	l.mu.Lock()
 	l.evidence.takeCall(call)
 	l.mu.Unlock()
 	l.noteToolCall(call, false)
-	l.checkpointDocumentTool(call)
+	l.checkpointDocumentTool(&call)
 }
 
 // updatePlan keeps the runtime's plan as the agent's one current plan, and records it.
@@ -2166,7 +2166,7 @@ func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) s
 	for _, o := range p.Options {
 		req.Options = append(req.Options, wire.PermissionOption{OptionID: string(o.OptionId), Name: o.Name, Kind: wire.PermissionOptionKind(o.Kind)})
 	}
-	if option, ok := l.permissionAnswerWithoutCard(req); ok {
+	if option, ok := l.permissionAnswerWithoutCard(&req); ok {
 		return option
 	}
 	pp := &pendingPermission{req: req, answer: make(chan string, 1)}
@@ -2189,7 +2189,7 @@ func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) s
 	by := pp.by
 	l.mu.Unlock()
 	if option != "" {
-		l.recordPermissionAnswer(req, option, by)
+		l.recordPermissionAnswer(&req, option, by)
 	}
 	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentPermission, wire.PermissionNotification{AgentID: l.id, RequestID: req.ID})
 	d.reconsider()
@@ -2216,7 +2216,7 @@ var permissionLetGo atomic.Pointer[func(*live, func())]
 // permissionAnswerWithoutCard is the answer to a request that needs no card: the app's
 // own tools, a bot's machine, a connector's tool level, and Always Approve. False when
 // the person is asked.
-func (l *live) permissionAnswerWithoutCard(req wire.PermissionRequest) (string, bool) {
+func (l *live) permissionAnswerWithoutCard(req *wire.PermissionRequest) (string, bool) {
 	d := l.d
 	// The app's own tools are allowed with no question, as the Swift host does.
 	if isAppToolTitle(req.ToolCall.Title) {
@@ -2232,7 +2232,7 @@ func (l *live) permissionAnswerWithoutCard(req wire.PermissionRequest) (string, 
 		return l.refuseForBot(req), true
 	}
 	// A connector's tool is answered by its level (#4099): Allow and Off before a card.
-	if option, ok := l.toolLevelAnswer(req); ok {
+	if option, ok := l.toolLevelAnswer(*req); ok {
 		return option, true
 	}
 	// Always Approve answers before a card, for Cursor, Grok and OpenCode (061). A request
@@ -2250,7 +2250,7 @@ func (l *live) permissionAnswerWithoutCard(req wire.PermissionRequest) (string, 
 }
 
 // recordPermissionAnswer records the option chosen, and who chose it when a session did.
-func (l *live) recordPermissionAnswer(req wire.PermissionRequest, option string, by *permissionAnswerer) {
+func (l *live) recordPermissionAnswer(req *wire.PermissionRequest, option string, by *permissionAnswerer) {
 	d := l.d
 	name := option
 	for _, o := range req.Options {
@@ -2270,7 +2270,7 @@ func (l *live) recordPermissionAnswer(req wire.PermissionRequest, option string,
 }
 
 // noteDenied keeps the tool call the person refused, for carryOnAfterDeny.
-func (l *live) noteDenied(req wire.PermissionRequest, option string) {
+func (l *live) noteDenied(req *wire.PermissionRequest, option string) {
 	for _, o := range req.Options {
 		if o.OptionID == option {
 			l.mu.Lock()
@@ -2308,7 +2308,7 @@ func carryOnAfterDenyWords(tool string) string {
 
 // refuseForBot answers a permission on a bot's machine: its reject option, said in the
 // transcript; "" (the turn's own refusal) when it offers none.
-func (l *live) refuseForBot(req wire.PermissionRequest) string {
+func (l *live) refuseForBot(req *wire.PermissionRequest) string {
 	option := ""
 	for _, kind := range []wire.PermissionOptionKind{"reject_once", "reject_always"} {
 		for _, o := range req.Options {
@@ -2317,7 +2317,7 @@ func (l *live) refuseForBot(req wire.PermissionRequest) string {
 			}
 		}
 	}
-	l.d.record(l.id, wire.TranscriptEntryKind{PermissionAsked: &wire.TranscriptEntryKindPermissionAsked{Value: req}})
+	l.d.record(l.id, wire.TranscriptEntryKind{PermissionAsked: &wire.TranscriptEntryKindPermissionAsked{Value: *req}})
 	name := noOneAnswersWords
 	l.d.record(l.id, wire.TranscriptEntryKind{PermissionAnswered: &wire.TranscriptEntryKindPermissionAnswered{OptionID: option, OptionName: &name}})
 	return option

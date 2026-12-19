@@ -335,7 +335,7 @@ func (d *Daemon) settleDeliveredRouteLocked(id *machineIdentity, held map[string
 		next[r.ID] = old
 		return false
 	}
-	if err := d.keepOrgRoute(r); err != nil {
+	if err := d.keepOrgRoute(&r); err != nil {
 		log.Printf("machine/orgRoutes: keep %s: %v", r.ID, err)
 		if had {
 			next[r.ID] = old
@@ -347,11 +347,11 @@ func (d *Daemon) settleDeliveredRouteLocked(id *machineIdentity, held map[string
 }
 
 // keepOrgRoute writes a route as it came, still sealed, readable by this user only.
-func (d *Daemon) keepOrgRoute(r wire.DeliveredRoute) error {
+func (d *Daemon) keepOrgRoute(r *wire.DeliveredRoute) error {
 	if err := os.MkdirAll(d.orgRoutesDir(), 0o700); err != nil {
 		return err
 	}
-	b, err := json.Marshal(r)
+	b, err := json.Marshal(*r)
 	if err != nil {
 		return err
 	}

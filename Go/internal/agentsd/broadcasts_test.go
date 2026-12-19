@@ -228,13 +228,13 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 
 	// The broadcast is kept with the delivery held, so the turn and the delivery race.
 	w := wire.Workflow{Name: "wake", To: &wire.WorkflowTo{Labels: []string{"lane"}}, Deliver: ptr(wire.WorkflowDeliverWake), Prompt: "Look at main."}
-	b, _, why := d.startBroadcast(fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
+	b, _, why := d.startBroadcast(&fireRequest{folder: dir, id: "wake", byHand: true}, w, "Look at main.")
 	if why != "" {
 		t.Fatal(why)
 	}
 	turn := make(chan string, 1)
 	go func() { turn <- d.broadcastTurnText(lane.ID) }()
-	told, _, _ := d.deliverBroadcast(b)
+	told, _, _ := d.deliverBroadcast(&b)
 	byTurn := <-turn != ""
 	if byTurn == (len(told) == 1) {
 		t.Fatalf("told by the turn %v and by the delivery %v", byTurn, told)

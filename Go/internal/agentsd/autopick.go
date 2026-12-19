@@ -85,7 +85,7 @@ func normalAuto(in wire.AutoSettings) wire.AutoSettings {
 }
 
 // autoOrder is every runtime this host knows, in the person's order, then the shipped one.
-func (d *Daemon) autoOrder(s wire.AutoSettings) []string {
+func (d *Daemon) autoOrder(s *wire.AutoSettings) []string {
 	var out []string
 	add := func(id string) {
 		if runtimeByID(id) != nil && !slices.Contains(out, id) {
@@ -292,7 +292,7 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 	skipped := []wire.AutoSkip{}
 	var ready, limited []autoCandidate
 	skip := func(id, why string) { skipped = append(skipped, wire.AutoSkip{RuntimeID: id, Reason: why}) }
-	for _, id := range d.autoOrder(wire.AutoSettings{Order: order}) {
+	for _, id := range d.autoOrder(&wire.AutoSettings{Order: order}) {
 		weight := int64(1)
 		if configured, ok := settings.Weights[id]; weighted && ok {
 			weight = configured

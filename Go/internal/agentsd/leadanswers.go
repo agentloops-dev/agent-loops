@@ -66,7 +66,7 @@ func (d *Daemon) answerPermission(caller wire.UUID, args map[string]json.RawMess
 	}
 	option := ""
 	if answer == "allow" {
-		if why := d.leadMayNotAllow(lead, helper, req.ToolCall); why != "" {
+		if why := d.leadMayNotAllow(lead, helper, &req.ToolCall); why != "" {
 			return "", Invalid("Nothing was answered: %s. The person answers %s's card; you can still deny it.", why, name)
 		}
 		option = optionOfKind(req.Options, wire.PermissionOptionKindAllowOnce)
@@ -141,7 +141,7 @@ func optionOfKind(options []wire.PermissionOption, kinds ...wire.PermissionOptio
 
 // leadMayNotAllow is why the lead may not allow this tool call, or "": the policy asks the
 // person for each request, the lead's mode is not known, or its mode would ask for it too.
-func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call wire.ToolCall) string {
+func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call *wire.ToolCall) string {
 	if yr := d.yourPolicyRules().PermissionRequests; yr != nil && *yr == wire.ClientPermissionModeDefault {
 		return "your policy says Ask me for every permission request (Policy ▸ Permission requests)"
 	}
@@ -253,7 +253,7 @@ var hardCommands = []hardCommand{
 
 // noteLeadAnswered is the record of a lead's answer (#5440): agent.permission_answered, by
 // the lead's name, beside the tool call in the app-tool log.
-func (d *Daemon) noteLeadAnswered(helper wire.UUID, req wire.PermissionRequest, option string, by permissionAnswerer) {
+func (d *Daemon) noteLeadAnswered(helper wire.UUID, req *wire.PermissionRequest, option string, by permissionAnswerer) {
 	answer := "allow"
 	for _, o := range req.Options {
 		if o.OptionID == option && (o.Kind == wire.PermissionOptionKindRejectOnce || o.Kind == wire.PermissionOptionKindRejectAlways) {

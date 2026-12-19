@@ -866,7 +866,7 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 		d.kickCITimings()
 	case "deploy.waiting", "deploy.started", "deploy.succeeded", "deploy.failed":
 		// deploy.waiting makes a node only when it carries its deploy (#5246).
-		d.lineageDeployEvent(e)
+		d.lineageDeployEvent(&e)
 		return
 	case "health.issue_new", "health.issue_regressed":
 		d.lineageHealthEvent(e)
@@ -875,7 +875,7 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 		d.lineageIncidentEvent(e)
 		return
 	case "review.requested", "pr.reviewed", "pr.commented":
-		d.lineageApprovalEvent(e)
+		d.lineageApprovalEvent(&e)
 		return
 	}
 	switch e.Name {
@@ -931,12 +931,12 @@ func (d *Daemon) lineageEvent(e wire.Event) {
 			return
 		}
 		d.endLinks(pr, func(l wire.LineageLink) bool {
-			return d.endsWithPR(l, pr, e.Name == "pr.closed")
+			return d.endsWithPR(&l, pr, e.Name == "pr.closed")
 		})
 	})
 }
 
-func (d *Daemon) endsWithPR(link wire.LineageLink, pr wire.LineageNode, closed bool) bool {
+func (d *Daemon) endsWithPR(link *wire.LineageLink, pr wire.LineageNode, closed bool) bool {
 	if closed && link.From == pr && link.Rel == lineage.RelFixes {
 		return true
 	}

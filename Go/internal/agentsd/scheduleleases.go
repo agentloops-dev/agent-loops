@@ -125,7 +125,7 @@ func nextSchedule(w *wire.Workflow, due time.Time) *wire.Date {
 	return new(wire.DateOf(first))
 }
 
-func (d *Daemon) claimSchedule(folder string, fr fireRequest, w wire.Workflow, dispatch *string) bool {
+func (d *Daemon) claimSchedule(folder string, fr *fireRequest, w wire.Workflow, dispatch *string) bool {
 	due := *fr.dueAt
 	root := d.Store.Loc.Root
 	if d.ctx.Err() != nil || !hostsetup.ReadyForSchedule(root) {
@@ -191,7 +191,7 @@ type pendingSchedule struct {
 
 // waitForScheduleClaim keeps the newest occurrence of each workflow for a retry.
 // Only lack of an answer can reach here. An explicit loss ends the local attempt.
-func (d *Daemon) waitForScheduleClaim(fr fireRequest) {
+func (d *Daemon) waitForScheduleClaim(fr *fireRequest) {
 	d.workflowMu.Lock()
 	defer d.workflowMu.Unlock()
 	key := workflowKey(fr.folder, fr.id)
@@ -202,7 +202,7 @@ func (d *Daemon) waitForScheduleClaim(fr fireRequest) {
 	if d.schedulePending == nil {
 		d.schedulePending = make(map[string]pendingSchedule)
 	}
-	d.schedulePending[key] = pendingSchedule{fire: fr, retry: time.Now().Add(time.Minute)}
+	d.schedulePending[key] = pendingSchedule{fire: *fr, retry: time.Now().Add(time.Minute)}
 }
 
 func (d *Daemon) retryScheduleClaimsLocked(due *workflowTickDue, at time.Time) {
@@ -218,7 +218,7 @@ func (d *Daemon) retryScheduleClaimsLocked(due *workflowTickDue, at time.Time) {
 		delete(d.schedulePending, key)
 		if f := d.fileLocked(fr.folder, fr.id); f != nil && !isOff(&f.wf) && !isArchived(&f.wf) {
 			since := fr.dueAt.Add(-time.Second)
-			if retry, ok := scheduleDueOf(fr.folder, fr.id, &f.wf, since, *fr.dueAt, d.windowLocked(f.wf)); ok {
+			if retry, ok := scheduleDueOf(fr.folder, fr.id, &f.wf, since, *fr.dueAt, d.windowLocked(&f.wf)); ok {
 				due.fires = append(due.fires, retry)
 			}
 		}

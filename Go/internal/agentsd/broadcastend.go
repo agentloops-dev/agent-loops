@@ -219,7 +219,7 @@ func (d *Daemon) endDueBroadcasts() {
 }
 
 // scheduleBroadcastEnd ends b when its for: time is up.
-func (d *Daemon) scheduleBroadcastEnd(b broadcast) {
+func (d *Daemon) scheduleBroadcastEnd(b *broadcast) {
 	wait := time.Until(b.EndsAt.Time())
 	if wait < 0 {
 		wait = 0
@@ -244,7 +244,7 @@ func (d *Daemon) scheduleBroadcastEnds() {
 	for i := range active {
 		b := &active[i]
 		if b.active(at) {
-			d.scheduleBroadcastEnd(*b)
+			d.scheduleBroadcastEnd(b)
 		}
 	}
 	if len(active) > 0 {

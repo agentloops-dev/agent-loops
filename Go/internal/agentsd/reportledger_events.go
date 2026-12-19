@@ -105,7 +105,7 @@ func (d *Daemon) countReportEvents() {
 		case "workflow.ran":
 			adds = append(adds, d.reportEventAddOfWorkflowRan(*e))
 		case "pr.opened", "pr.merged":
-			if add, ok := d.reportEventAddOfPR(*e, &branches); ok {
+			if add, ok := d.reportEventAddOfPR(e, &branches); ok {
 				adds = append(adds, add)
 			}
 		}
@@ -183,7 +183,7 @@ func (d *Daemon) reportEventAddOfWorkflowRan(e wire.Event) reportEventAdd {
 
 // reportEventAddOfPR is the counts of a pr.opened or pr.merged event, when its branch is an
 // agent's. It reads the agents' branches into *branches the first time it needs them.
-func (d *Daemon) reportEventAddOfPR(e wire.Event, branches *map[string]*wire.Agent) (reportEventAdd, bool) {
+func (d *Daemon) reportEventAddOfPR(e *wire.Event, branches *map[string]*wire.Agent) (reportEventAdd, bool) {
 	var p prPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.PR.Branch == "" {
 		return reportEventAdd{}, false

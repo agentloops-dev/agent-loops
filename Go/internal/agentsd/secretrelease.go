@@ -173,7 +173,7 @@ func (d *Daemon) releasePending(agent wire.UUID, name string) bool {
 	if !ok || !s.Release {
 		return false
 	}
-	plain, err := d.openOuter(storeName, name, s)
+	plain, err := d.openOuter(storeName, name, &s)
 	if err != nil {
 		return false
 	}
@@ -184,7 +184,7 @@ func (d *Daemon) releasePending(agent wire.UUID, name string) bool {
 // releaseForAnswer checks a person's signed answer to a use of a value with a release layer,
 // and opens the value with the key the control plane releases for it, unless this run has
 // it already. It is called before the answer is kept, so a refusal leaves the request open.
-func (d *Daemon) releaseForAnswer(rec wire.Request, a *wire.RequestSecretUseAnswer) error {
+func (d *Daemon) releaseForAnswer(rec *wire.Request, a *wire.RequestSecretUseAnswer) error {
 	ask := *rec.Detail.SecretUse
 	agent := *rec.AskedBy
 	storeName, s, ok := d.secretRecord(agent, ask.Name)
@@ -216,7 +216,7 @@ func (d *Daemon) releaseForAnswer(rec wire.Request, a *wire.RequestSecretUseAnsw
 		approved.Place != ask.Place || approved.Action != a.Action {
 		return refuse("the signature is for another answer")
 	}
-	plain, err := d.openOuter(storeName, ask.Name, s)
+	plain, err := d.openOuter(storeName, ask.Name, &s)
 	if err != nil {
 		return refuse(ask.Name + " does not open on this machine")
 	}

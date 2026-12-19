@@ -157,7 +157,7 @@ func (d *Daemon) mcpCatalogSearch(ctx context.Context, r wire.CatalogSearchReque
 	var results []wire.MCPCatalogResult
 	var err error
 	if m.Format == wire.MarketplaceFormatFile {
-		results, err = d.fileMarketplace(m, r.Destination).Search(r.Query, mcpTools(), d.declaredBy)
+		results, err = d.fileMarketplace(&m, r.Destination).Search(r.Query, mcpTools(), d.declaredBy)
 	} else {
 		results, err = d.mcpRegistry(&m).Search(ctx, r.Query, mcpTools())
 	}
@@ -176,7 +176,7 @@ func (d *Daemon) mcpCatalogSearch(ctx context.Context, r wire.CatalogSearchReque
 
 // fileMarketplace is a marketplace of the format file (#2155): the Agents one inside agentsd,
 // or a path, from ~/ or, when relative, from the home (a person's) or the folder.
-func (d *Daemon) fileMarketplace(m wire.Marketplace, dest *wire.SkillDestination) mcpcatalog.FileMarketplace {
+func (d *Daemon) fileMarketplace(m *wire.Marketplace, dest *wire.SkillDestination) mcpcatalog.FileMarketplace {
 	if m.Origin == wire.MarketplaceOriginProvided && m.URL == skillcatalog.AgentsMarketplaceFile {
 		return mcpcatalog.FileMarketplace{Builtin: true}
 	}
@@ -250,7 +250,7 @@ func (d *Daemon) mcpPreview(ctx context.Context, r wire.MCPPreviewRequest) wire.
 	var err error
 	if market != nil && market.Format == wire.MarketplaceFormatFile {
 		var ours *mcpcatalog.Ours
-		server, ours, err = d.fileMarketplace(*market, &r.Destination).Detail(r.Result.ID)
+		server, ours, err = d.fileMarketplace(market, &r.Destination).Detail(r.Result.ID)
 		if err == nil && ours != nil {
 			return d.stageMCPPreview(r, mcpcatalog.BuildOurs(*ours, secrets.IsSet), ours.ID, "")
 		}
@@ -349,7 +349,7 @@ func (d *Daemon) mcpAdd(ctx context.Context, r wire.MCPAddRequest) (wire.MCPAddA
 	if !ok || time.Now().After(st.until) {
 		return wire.MCPAddAnswer{}, mcpRefusal(mcpcatalog.PreviewExpired())
 	}
-	server, err := d.mcpInstall(ctx, st, r)
+	server, err := d.mcpInstall(ctx, &st, r)
 	if err != nil {
 		log.Printf("mcp: add refused: %v", err)
 		return wire.MCPAddAnswer{}, mcpRefusal(err)
@@ -361,7 +361,7 @@ func (d *Daemon) mcpAdd(ctx context.Context, r wire.MCPAddRequest) (wire.MCPAddA
 
 // mcpInstall is MCPInstaller.add: its secrets into sealed.json, the entry into mcp.json, the
 // sidecar's record, and for a folder, the entry approved as it was written.
-func (d *Daemon) mcpInstall(ctx context.Context, st mcpStaged, r wire.MCPAddRequest) (wire.ManagedMCPServer, error) {
+func (d *Daemon) mcpInstall(ctx context.Context, st *mcpStaged, r wire.MCPAddRequest) (wire.ManagedMCPServer, error) {
 	home := d.personalHome()
 	if home == "" {
 		return wire.ManagedMCPServer{}, mcpcatalog.NoPersonalHome()
@@ -557,7 +557,7 @@ func (d *Daemon) mcpList(dest wire.SkillDestination) (wire.MCPListAnswer, error)
 				row.ApprovedFrom = d.mcpApprovedFromLocked(*dest.Folder, e.name, digest)
 				d.mcpMu.Unlock()
 			}
-		} else if gate.waits(e) {
+		} else if gate.waits(&e) {
 			_, had := gate.approved[personalMCPKey(e.name)]
 			row.Approval = wire.MCPApprovalState{Waiting: &wire.MCPApprovalStateWaiting{Digest: digest, IsNew: !had}}
 		}

@@ -200,7 +200,7 @@ func checkAfterKill(t *testing.T, p killPoint, id wire.UUID) {
 	wasLines, _ := transcriptLines(t, file)
 	d, _ := start(t, p.dir)
 	for wid, w := range was { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
-		checkAgentAfterKill(t, d, wid, w)
+		checkAgentAfterKill(t, d, wid, &w)
 	}
 	lines, bad := transcriptLines(t, file)
 	// A cut line stays, ended, and a read skips it: it is the only one that may not decode.
@@ -232,7 +232,7 @@ func checkAfterKill(t *testing.T, p killPoint, id wire.UUID) {
 
 // checkAgentAfterKill is one agent after the restart: there, resumed or stopped with a
 // reason, and with each queued prompt kept or sent.
-func checkAgentAfterKill(t *testing.T, d *Daemon, wid wire.UUID, w wire.Agent) {
+func checkAgentAfterKill(t *testing.T, d *Daemon, wid wire.UUID, w *wire.Agent) {
 	if d.Store.Agent(wid) == nil {
 		t.Fatalf("agent %s (%s) is not in the store after the restart", wid, w.State)
 	}

@@ -134,7 +134,7 @@ func (d *Daemon) docOfFile(folder string, roots []string, rel string) (wire.Line
 
 // noteDocRead links a session to the docs a tool call of its reads: a read of a doc file,
 // or a call whose input is a docs page's address.
-func (d *Daemon) noteDocRead(id wire.UUID, call wire.ToolCall) {
+func (d *Daemon) noteDocRead(id wire.UUID, call *wire.ToolCall) {
 	var paths []string
 	if call.Kind != nil && *call.Kind == "read" {
 		for _, l := range call.Locations {

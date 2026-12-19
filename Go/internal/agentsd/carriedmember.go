@@ -15,7 +15,7 @@ import (
 // group's owner. The owner's approval of the group's install is the trust of each member's
 // host key: the key the member offers the first time is taken, as the provider's API gave
 // its address. Nothing here keeps it: each try takes it again.
-func (c *carriedProviders) installMember(request wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
+func (c *carriedProviders) installMember(request *wire.ProviderSSH, progress func(name, step string)) wire.ProviderCarried {
 	if !c.carries(string(request.Provider)) {
 		return carriedError("This machine does not carry that provider.")
 	}

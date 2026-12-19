@@ -195,7 +195,7 @@ func TestAPersonsServersViewIsDrawnOnceShownAndCallsOnlyItsOwnServer(t *testing.
 func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppViewCall {
 	t.Helper()
 	// The runtime's call, named outright, then answered.
-	d.noteAgentViewCall(agentID, wire.ToolCall{ToolCallID: ptr("t1"), Title: "mcp__ci__board", Status: ptr("in_progress"),
+	d.noteAgentViewCall(agentID, &wire.ToolCall{ToolCallID: ptr("t1"), Title: "mcp__ci__board", Status: ptr("in_progress"),
 		RawInput: json.RawMessage(`{"pr":7}`)})
 	views := func() []wire.AppViewCall {
 		entries, _, _ := d.Store.Transcript(agentID, 0)
@@ -209,7 +209,7 @@ func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppView
 		return out
 	}
 	waitFor(t, "the running view", func() bool { return len(views()) == 1 })
-	d.noteAgentViewCall(agentID, wire.ToolCall{ToolCallID: ptr("t1"), Title: "Tool call", Status: ptr("completed"),
+	d.noteAgentViewCall(agentID, &wire.ToolCall{ToolCallID: ptr("t1"), Title: "Tool call", Status: ptr("completed"),
 		RawOutput: json.RawMessage(`"{\"prs\":[7]}"`)})
 	waitFor(t, "the answered view", func() bool { return len(views()) == 2 })
 	v := views()
@@ -219,7 +219,7 @@ func personsViewDrawn(t *testing.T, d *Daemon, agentID wire.UUID) []wire.AppView
 		t.Fatalf("%+v", v)
 	}
 	// A call of a tool without a view writes nothing.
-	d.noteAgentViewCall(agentID, wire.ToolCall{ToolCallID: ptr("t2"), Title: "mcp__ci__deploy", Status: ptr("completed"),
+	d.noteAgentViewCall(agentID, &wire.ToolCall{ToolCallID: ptr("t2"), Title: "mcp__ci__deploy", Status: ptr("completed"),
 		RawOutput: json.RawMessage(`"{}"`)})
 	return v
 }
@@ -265,7 +265,7 @@ func personsViewCalls(t *testing.T, d *Daemon, c *conn, agentID, viewID wire.UUI
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.keepViewCatalog(s.entry, viewCatalog{Version: viewCatalogVersion, Server: "ci", MadeAt: nowFunc().Add(-time.Hour), AppTools: []string{"refresh"}})
+	d.keepViewCatalog(s.entry, &viewCatalog{Version: viewCatalogVersion, Server: "ci", MadeAt: nowFunc().Add(-time.Hour), AppTools: []string{"refresh"}})
 	readsBeforeRefresh := catalogReads.Load()
 	if r, _ := call(5, "details", "ci"); !strings.Contains(string(r), `"called":"details"`) || calls.Load() != 1 || catalogReads.Load() != readsBeforeRefresh+1 {
 		t.Fatalf("%s: %d call(s), %d catalog read(s) after %d", r, calls.Load(), catalogReads.Load(), readsBeforeRefresh)

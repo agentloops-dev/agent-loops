@@ -85,7 +85,7 @@ func (d *Daemon) branchToBring(me *wire.Agent, args map[string]json.RawMessage) 
 		return b, err
 	}
 	var sent wire.MachineFolderSent
-	if err := d.askSend(me, wire.MachineFolderSend{Host: b.machine, Facts: &wire.SendFactsRequest{Folder: store.PathURL(b.folder)}}, &sent); err != nil {
+	if err := d.askSend(me, &wire.MachineFolderSend{Host: b.machine, Facts: &wire.SendFactsRequest{Folder: store.PathURL(b.folder)}}, &sent); err != nil {
 		code, msg := errMessage(err)
 		if code == wire.FailureHostOffline {
 			msg += " Start it with start_machine, then try again."
@@ -144,7 +144,7 @@ func (d *Daemon) bringPack(me *wire.Agent, machine, folder, path string, branche
 	if heads == nil {
 		pack.LeavingOut = []string{}
 	}
-	if err := d.askSend(me, wire.MachineFolderSend{Host: machine, Pack: &pack}, &sent); err != nil {
+	if err := d.askSend(me, &wire.MachineFolderSend{Host: machine, Pack: &pack}, &sent); err != nil {
 		return wire.BringBack{}, err
 	}
 	if sent.Pack == nil {
@@ -261,7 +261,7 @@ func (d *Daemon) readMiddle(machine string, total, size int64, atOnce int,
 
 // readPart reads the part at offset of machine's outgoing file into the upload here.
 func (d *Daemon) readPart(ctx context.Context, me *wire.Agent, machine string, file, upload wire.UUID, offset int64) (wire.MachineFolderSent, error) {
-	sent, err := d.sendPartStep(ctx, me, wire.MachineFolderSend{Host: machine, Read: &wire.SendReadRequest{ID: file, Offset: offset}})
+	sent, err := d.sendPartStep(ctx, me, &wire.MachineFolderSend{Host: machine, Read: &wire.SendReadRequest{ID: file, Offset: offset}})
 	if err == nil && sent.Read == nil {
 		err = &Error{Code: wire.FailureNotSupported, Message: "the control plane's answer could not be read."}
 	}

@@ -150,7 +150,7 @@ func (d *Daemon) raisePowerByAgent(agent wire.UUID, name, machine string, change
 
 // raiseMade is machine.created for make_machine: the machine made, at provider, with the
 // options it asked for.
-func (d *Daemon) raiseMade(agent wire.UUID, made wire.MachineInfo, provider string, options map[string]json.RawMessage) {
+func (d *Daemon) raiseMade(agent wire.UUID, made *wire.MachineInfo, provider string, options map[string]json.RawMessage) {
 	d.raiseMachineByAgent(agent, machineCreated, made.Name, made.ID,
 		d.agentWho(agent)+" made the machine "+made.Name+" at "+provider+".",
 		map[string]string{"id": made.ID, "provider": provider, "size": madeSize(options),
@@ -169,7 +169,7 @@ func madeSize(options map[string]json.RawMessage) string {
 }
 
 // raiseJoinRequested is machine.join_requested: this machine asks to join its person's lock.
-func (d *Daemon) raiseJoinRequested(r wire.LockJoinRequest) {
+func (d *Daemon) raiseJoinRequested(r *wire.LockJoinRequest) {
 	machine := strings.TrimSpace(r.Name)
 	if machine == "" {
 		machine = d.envelopeMachine()
