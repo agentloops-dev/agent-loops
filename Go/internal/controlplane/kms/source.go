@@ -89,8 +89,8 @@ func LocalKeeper(path string) (string, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		key = make([]byte, 32)
 		rand.Read(key)
-		if err = writeKeyFile(path, key); err != nil {
-			return "", err
+		if writeErr := writeKeyFile(path, key); writeErr != nil {
+			return "", writeErr
 		}
 	} else if err != nil {
 		return "", err
