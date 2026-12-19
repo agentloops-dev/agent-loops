@@ -144,7 +144,7 @@ func walk(t reflect.Type, tree any, f convert) (any, error) {
 	if t == dateType {
 		return f(tree)
 	}
-	switch t.Kind() {
+	switch t.Kind() { //nolint:exhaustive // only these kinds hold a date; the others stay as they are
 	case reflect.Struct:
 		return walkStruct(t, tree, f)
 	case reflect.Slice, reflect.Array:
