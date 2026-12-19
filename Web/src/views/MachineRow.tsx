@@ -17,6 +17,8 @@ import { MachineSheetDialog, type MachineSheet } from "./MachineSheets";
 import { chooseSettingsMachine } from "./settings/SettingsMachine";
 import { go } from "../route";
 import { ask } from "./MessageKinds";
+import { machineRowDot, quietHelp } from "../model/rowDot";
+import { RowDotMark } from "./QuietRow";
 
 /** Settings ▸ Machines' section for this machine (#3979): Backups… and Processes… open it there. */
 function openSettings(host: string, section: string) {
@@ -76,8 +78,11 @@ export function MachineIcon({ kind, tone }: { kind: MachineKind; tone: MachineIc
 
 /** The state in words, for a screen reader, as the window's row says it: the icon's colour is never the only sign. */
 
-export function MachineRow({ store, host, on, open, children }: {
+export function MachineRow({ store, host, on, open, children, quiet }: {
   store: Store; host: string; on: boolean; open: () => void; children: ComponentChildren;
+  /** A quiet row (#9836, #9839, flag `dot-rows`): no icon, the name and the machine's own dot at the right, its grey
+   *  line in its `title`. `needsYou` makes an online machine's dot yellow. */
+  quiet?: { needsYou: boolean; line: string | null } | undefined;
 }) {
   const row = store.hosts.value.find((h) => h.id === host);
   const { dx, swiped, handlers } = useSwipe();
@@ -94,6 +99,7 @@ export function MachineRow({ store, host, on, open, children }: {
   const diskLow = (store.disk.value[host]?.alarms ?? []).some((a) => a.level !== "ok");
   const capacity = store.hostIsOnline(host) ? store.capacity.value[host]?.level : undefined;
   const tone = machineIcon(dot, diskLow, capacity);
+  const quietDot = machineRowDot(dot, status.kind === "failed", quiet?.needsYou ?? false);
 
   const stop = async () => {
     const asked = await store.providers.stop(host);
@@ -149,8 +155,12 @@ export function MachineRow({ store, host, on, open, children }: {
             onClick={() => { if (swiped.current) { swiped.current = false; return; } open(); }}
             onContextMenu={(e) => openContextMenu(e, items())}
             onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, items()); }}>
-            <span class="machine-name"><MachineIcon kind={machineKind(row, store.macHostID.value)} tone={tone} />{name}
-              <span class="visually-hidden">, {status.text}</span></span>
+            {quiet ? <>
+              <span class="machine-name" title={quietHelp(quietDot, status.text, quiet.line)}>{name}
+                <span class="visually-hidden">, {quietHelp(quietDot, status.text, quiet.line)}</span></span>
+              <RowDotMark dot={quietDot} />
+            </> : <span class="machine-name"><MachineIcon kind={machineKind(row, store.macHostID.value)} tone={tone} />{name}
+              <span class="visually-hidden">, {status.text}</span></span>}
           </button>
           {!mac && <button type="button" class="machine-more" aria-label={`More for ${name}`}
             onClick={(e) => openContextMenu(e, items())}>···</button>}

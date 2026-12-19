@@ -50,7 +50,10 @@ import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./Contex
 import { CloningRows, EmptyFolders, NewFolderMenu } from "./NewFolder";
 import { putFilesInDropbox, useDropboxDrop } from "./DropboxDialog";
 import { exportFromMenu, importFromMenu } from "../model/exports";
-import { rowExtras, SessionRow } from "./SessionRow";
+import { QuietSessionRow, rowExtras, SessionRow } from "./SessionRow";
+import { QuietRow } from "./QuietRow";
+import { dotRowsOn } from "../model/rowDot";
+import { loadOpenPulls, openPulls, pullsTurn } from "../model/sessionPulls";
 import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
 import { markAgentOf, treeRows, type TreeRow } from "../model/tree";
@@ -208,6 +211,9 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   const macHost = store.hosts.value.find((h) => h.id === store.macHostID.value);
   const macNotice = store.macHostNotice.value;
   const query = searched.value;
+  // Quiet rows (#9839, flag `dot-rows`): Pinned and Recent, no Folders tree and no status groups (#9968).
+  const quiet = dotRowsOn();
+  const readSince = pageReadAt(session.state.value, store.copyAt.value);
   return (
     <nav class="sidebar" aria-label="Sidebar">
       <header class="column-head sidebar-head">
@@ -224,6 +230,21 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
       {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
       {!held && <AgentFilters store={store} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
+        {quiet ? <>
+          {folders.length > 0 && <SmartFold row="pinned" store={store} folders={folders} places={places} query={query}
+            linkDown={linkDown} inRail quiet heading={recentWords.pinned} />}
+          <RecentSessions store={store} folders={folders} places={places} query={query} linkDown={linkDown} readSince={readSince} />
+          <section class="folder-list quiet-pages-list" aria-label="Folders">
+            {groups.map(({ main: { host, folder }, others }) => (
+              <FolderFold key={`${host.id}|${folder.folder.folder}`} store={store} host={host} folder={folder}
+                query={query} linkDown={linkDown} alone={!!held} others={others} quiet
+                groupName={others.length > 0 ? places.get(placeKey(host.id, folder.folder.folder)) : undefined} />
+            ))}
+            {held && <Elsewhere store={store} folders={every.filter((p) => !folders.includes(p))} />}
+            {store.hosts.value.map((host) => <CloningRows key={host.id} store={store} host={host.id} />)}
+            <EmptyFolders store={store} />
+          </section>
+        </> : <>
         <section class="rail-needs-you" aria-labelledby="rail-needs-you-title">
           <h2 class="sidebar-head-label" id="rail-needs-you-title">
             Needs you
@@ -255,6 +276,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
           {store.hosts.value.map((host) => <CloningRows key={host.id} store={store} host={host.id} />)}
           <EmptyFolders store={store} />
         </section>
+        </>}
         {/* Folders put away, under their own heading, closed until opened, as the window's (#343). */}
         {!query && archived.length > 0 && (
           <details class="archived archived-folders" open={showsArchived}
@@ -268,8 +290,8 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         )}
         {/* Every person's running agents for an admin, and every project (#2141): pages in the chat's place. */}
         {!held && <section class="agents-pages" aria-label="More">
-          {adminOf(store) === true && <AgentsPageRow id="live" title="Live Now" icon="radio" />}
-          <AgentsPageRow id="projects" title="Projects" icon="layout-grid" />
+          {adminOf(store) === true && <AgentsPageRow id="live" title="Live Now" icon="radio" quiet={quiet} />}
+          <AgentsPageRow id="projects" title="Projects" icon="layout-grid" quiet={quiet} />
         </section>}
       </div>
       {/* What the hosts and this browser are doing, pinned at the foot: status lines rather than
@@ -334,8 +356,10 @@ function AgentFilters({ store }: { store: Store }) {
 }
 
 /** A row at the sidebar's foot that opens one of Agents' pages in the chat's place. */
-function AgentsPageRow({ id, title, icon }: { id: string; title: string; icon: IconName }) {
+function AgentsPageRow({ id, title, icon, quiet = false }: { id: string; title: string; icon: IconName; quiet?: boolean }) {
   const chosen = route.value.nav === "agents" && route.value.section === id;
+  if (quiet) return <QuietRow kind="activity-row" icon={icon} title={title} help={title} chosen={chosen}
+    onClick={() => go({ nav: "agents", section: id })} />;
   return (
     <button class={`row activity-row${chosen ? " chosen" : ""}`} aria-current={chosen} onClick={() => go({ nav: "agents", section: id })}>
       <Icon name={icon} class="activity-icon" />
@@ -420,8 +444,14 @@ function NeedsYouTotal({ store }: { store: Store }) {
   return count > 0 ? <span class="count needs">{count}</span> : null;
 }
 
-function SmartFold({ row, store, folders, places, query, linkDown, readSince, inRail = false }: {
+function SmartFold({ row, store, folders, places, query, linkDown, readSince, inRail = false, quiet = false, asksOnly = false, heading }: {
   row: SmartRow; store: Store; folders: Placed[]; query: string; linkDown: boolean;
+  /** Quiet rows (#9839, flag `dot-rows`): each row its title and its dot. */
+  quiet?: boolean;
+  /** Needs you's requests and approvals alone, not its sessions: Recent lists every session once (#9968). */
+  asksOnly?: boolean;
+  /** In the rail, a heading that does not fold (Pinned, #9968), drawn only with rows under it. */
+  heading?: string;
   /** Each folder's group name (#3278), which a row says after its title. */
   places: ReadonlyMap<string, string>;
   /** When the link was lost: Needs You says its count was last true then (#1163). */
@@ -487,7 +517,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
       host.id === kept!.host && folderKey(folder.folder.folder) === agentFolderPath(keptAgent)) : undefined;
     // Each under the session that started it when this group lists that too (#835).
     const listed = withKept([...found.keys()].sort(byStart), keptPlace ? keptAgent : undefined);
-    lines = treeRows(listed, (id) => startedByOf(store, id), (id) => folds.isSessionOpen(id))
+    lines = asksOnly ? [] : treeRows(listed, (id) => startedByOf(store, id), (id) => folds.isSessionOpen(id))
       .map((tree): SmartLine => ({ ...(found.get(tree.agent) ?? keptPlace!), kind: "session", agent: tree.agent, tree }));
   }
   // Each request to the person, each folder's, before the sessions (#3864). A search matches the title.
@@ -528,7 +558,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
         const host = on.id;
         return <RequestRow key={`${host}|${request.id}`} store={store} host={host} folder={placed?.folder.folder.folder ?? ""} request={request}
           place={placed ? placeOf(places, placed.host, placed.folder, store.macHostID.value) : ""}
-          chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} />;
+          chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} quiet={quiet} />;
       })}
       {open && lines.map((line) => {
         const host = line.host.id;
@@ -537,10 +567,10 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
         const place = placeOf(places, line.host, line.folder, store.macHostID.value);
         return line.kind === "session" ? (
           <SidebarSession key={`${host}|${line.agent.id}`} store={store} host={host} folder={folder} agent={line.agent}
-            chosen={r.host === host && r.session === line.agent.id} down={down} pinnedAt={line.pins} place={place} tree={line.tree} />
+            chosen={r.host === host && r.session === line.agent.id} down={down} pinnedAt={line.pins} place={place} tree={line.tree} quiet={quiet} />
         ) : (
           <div class="nav-item" key={`${host}|${line.summary.workflow.workflowID}`}>
-            <WorkflowRow store={store} host={host} summary={line.summary} disabled={down} place={place}
+            <WorkflowRow store={store} host={host} summary={line.summary} disabled={down} place={place} quiet={quiet}
               chosen={r.host === host && r.workflow === line.summary.workflow.workflowID} pinnedAt={line.pins}
               onPick={() => go({ host, folder: folder, workflow: line.summary.workflow.workflowID })} />
           </div>
@@ -555,11 +585,11 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
         if (opensItsSubject(approval)) {
           const agentID = approval.agentID as string | undefined;
           return (
-            <FailedWorkflowRow key={key} store={store} host={host} folder={folder} approval={approval} place={place} down={down}
+            <FailedWorkflowRow key={key} store={store} host={host} folder={folder} approval={approval} place={place} down={down} quiet={quiet}
               chosen={agentID ? r.host === host && r.session === agentID : r.host === host && r.workflow === approval.key} />
           );
         }
-        return <ApprovalRow key={key} store={store} host={host} folder={folder} approval={approval} place={place} down={down}
+        return <ApprovalRow key={key} store={store} host={host} folder={folder} approval={approval} place={place} down={down} quiet={quiet}
           chosen={r.host === host && r.review === approvalID(approval) && r.folder !== undefined && folderKey(r.folder) === folderKey(folder)} />;
       })}
       {open && pulls.map(({ folder: placed, pull }) => {
@@ -572,10 +602,16 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
           const host = on.id;
           return <RequestRow key={`${host}|${request.id}`} store={store} host={host} folder={placed?.folder.folder.folder ?? ""} request={request}
             place={placed ? placeOf(places, placed.host, placed.folder, store.macHostID.value) : ""}
-            chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} />;
+            chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} quiet={quiet} />;
         })}
       </LaterGroup>}
   </>;
+  if (inRail && heading) return (
+    <section class="quiet-group" aria-labelledby={`quiet-${row}`}>
+      <h2 class="sidebar-head-label" id={`quiet-${row}`}>{heading}</h2>
+      {rows}
+    </section>
+  );
   if (inRail) return <>{readAt !== undefined && <LastUpdate at={readAt} />}{rows}</>;
   return (
     <details class={`smart ${row}`} role="group" aria-label={title} open={open}
@@ -593,6 +629,81 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
     </details>
   );
 }
+
+/**
+ * Recent (#9968, flag `dot-rows`): Needs you's cards, requests and approvals at its top, then every live session of the
+ * project that is not pinned, newest started first, each under the session that started it (#835), each once. While
+ * searching, the archived matches follow, a few at a time. Its heading does not fold.
+ */
+function RecentSessions({ store, folders, places, query, linkDown, readSince }: {
+  store: Store; folders: Placed[]; places: ReadonlyMap<string, string>; query: string; linkDown: boolean;
+  readSince?: number | undefined;
+}) {
+  const r = route.value;
+  const parsed = query ? store.sidebarQuery(query) : undefined;
+  const showsAllMatches = useSignal(false);
+  useEffect(() => { showsAllMatches.value = false; }, [query]);
+  const placed = new Map<string, Placed>();
+  const live: Agent[] = [];
+  const archived: Agent[] = [];
+  for (const at of folders) {
+    const host = at.host.id;
+    const folder = at.folder.folder.folder;
+    const pins = new Set(store.sessionPinsIn(host, folder));
+    for (const agent of folderSessions(liveSessions(store, host, folder), parsed)) {
+      if (pins.has(agent.id)) continue;
+      placed.set(agent.id, at);
+      live.push(agent);
+    }
+    if (parsed) {
+      for (const agent of store.folderView(host, folder).archived.filter((a) => queryMatches(parsed, a))) {
+        placed.set(agent.id, at);
+        archived.push(agent);
+      }
+    }
+  }
+  live.sort(byStart);
+  const several = folders.length > 1;
+  const row = (agent: Agent, tree?: TreeRow) => {
+    const at = placed.get(agent.id)!;
+    const host = at.host.id;
+    return (
+      <SidebarSession key={`${host}|${agent.id}`} store={store} host={host} folder={at.folder.folder.folder} agent={agent}
+        chosen={r.host === host && r.session === agent.id} down={linkDown || !store.hostIsOnline(host)} tree={tree}
+        place={several ? placeOf(places, at.host, at.folder, store.macHostID.value) : undefined} quiet />
+    );
+  };
+  const rows = treeRows(live, (id) => startedByOf(store, id), (id) => folds.isSessionOpen(id));
+  const shownArchived = archived.slice(0, showsAllMatches.value ? archived.length : matchesShown);
+  const asks = needsYouBadge(store) > 0;
+  return (
+    <section class="quiet-group" aria-labelledby="quiet-recent">
+      <h2 class="sidebar-head-label" id="quiet-recent">{recentWords.title}</h2>
+      {!query && <NeedsYouCards store={store} down={linkDown} empty={false} />}
+      <SmartFold row="needsYou" store={store} folders={projectPlaces(store)} places={places} query={query}
+        linkDown={linkDown} readSince={readSince} inRail quiet asksOnly />
+      {rows.map((tree) => row(tree.agent, tree))}
+      {shownArchived.map((agent) => row(agent))}
+      {!showsAllMatches.value && archived.length > matchesShown && (
+        <button class="link show-all" onClick={() => (showsAllMatches.value = true)}>Show all {archived.length}</button>
+      )}
+      {query && Object.keys(store.searchNext.value).length > 0 && (
+        <button class="link more-matches" onClick={() => void store.searchMore()}>More matches…</button>
+      )}
+      {rows.length === 0 && archived.length === 0 && !asks && (
+        <p class="quiet-empty">{query ? recentWords.noMatches : recentWords.empty}</p>
+      )}
+    </section>
+  );
+}
+
+/** The words of the quiet Sessions list (#9968), as the Mac's SessionsSectionWords. */
+export const recentWords = {
+  pinned: "Pinned",
+  title: "Recent",
+  empty: "No sessions yet. Press + to start one.",
+  noMatches: "No sessions match",
+} as const;
 
 /**
  * Needs You's folded Later group (#4236), at its end, as the window's LaterRows: its heading folds it
@@ -623,7 +734,10 @@ function LaterGroup({ open, count, children }: { open: boolean; count: number; c
  * nothing of its sessions (#170). `query` is the search's words, already trimmed.
  */
 const FolderFold = memo(function FolderFold({ store, host, folder: summary, query, linkDown, alone: isAlone = false,
-  others = [], groupName }: {
+  others = [], groupName, quiet = false }: {
+  /** Quiet rows (#9839, flag `dot-rows`): no folder row and no sessions (Pinned and Recent list them), only the
+   *  folder's pages, each a grey icon and its title. */
+  quiet?: boolean;
   store: Store; host: ControlMachine; folder: FolderSummary; query: string; linkDown: boolean;
   /** In a tab holding this folder alone (#1089): its rows under a Sessions heading, always open. */
   alone?: boolean;
@@ -639,7 +753,7 @@ const FolderFold = memo(function FolderFold({ store, host, folder: summary, quer
   const macID = store.macHostID.value;
   const hostName = (id: string) => store.hosts.value.find((h) => h.id === id)?.name ?? id;
   const searching = query !== "";
-  const unfolded = searching || isAlone || folds.isOpen(host.id, folder);
+  const unfolded = !quiet && (searching || isAlone || folds.isOpen(host.id, folder));
   const down = linkDown || !store.hostIsOnline(host.id);
   // Every match on show, past the first few; a new search shows the few again.
   const showsAllMatches = useSignal(false);
@@ -699,6 +813,7 @@ const FolderFold = memo(function FolderFold({ store, host, folder: summary, quer
   const groupsSessions = !isAlone && sessions.length > 0;
   const sessionsOpen = searching || folds.isSessionsOpen(host.id, folder);
   const nameMatches = label.toLowerCase().includes(query.toLowerCase());
+  if (quiet && searching) return null;
   if (searching && sessions.length === 0 && archived.length === 0 && byIssue.length === 0 && workflows.length === 0
     && archivedWorkflows.length === 0 && !nameMatches) return null;
 
@@ -788,6 +903,40 @@ const FolderFold = memo(function FolderFold({ store, host, folder: summary, quer
       <WorkflowRow store={store} host={host.id} summary={summary} disabled={down}
         chosen={here && r.workflow === summary.workflow.workflowID}
         onPick={() => go({ host: host.id, folder: folder, workflow: summary.workflow.workflowID })} />
+    </div>
+  );
+  // A quiet page row: a grey icon and the title; what it would count is its `title` (#9836).
+  const quietPage = (icon: IconName, title: string, help: string, chosen: boolean, open: () => void, menu?: MenuItem[]) => (
+    <div class="nav-item">
+      <div class="row page-row quiet-wrap">
+        <QuietRow kind="pick" icon={icon} title={title} help={help} chosen={chosen} onClick={open}
+          {...menu ? { onContextMenu: (e: MouseEvent) => openContextMenu(e, menu), ...holdForMenu(() => menu),
+            onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu); } } : {}} />
+      </div>
+    </div>
+  );
+  if (quiet) return (
+    <div class={`folder-fold quiet-pages${down && !linkDown ? " greyed" : ""}${drop.targeted ? " drop-target" : ""}`} role="group"
+      aria-label={label} data-host={host.id} data-folder={folder} {...drop.props}>
+      {settingsOpen.value === "project" && <ProjectSettingsModal store={store} host={host.id} folder={folder} summary={summary}
+        down={down} close={() => { settingsOpen.value = null; }}
+        openFolder={(h, f) => {
+          settingsOpen.value = null;
+          if (h === host.id && folderKey(f) === folderKey(folder)) settingsOpen.value = "folder";
+          else otherFolderSettings.value = { host: h, folder: f };
+        }} />}
+      {settingsOpen.value === "folder" && <FolderSettingsModal store={store} host={host.id} folder={folder} summary={summary}
+        down={down} close={() => { settingsOpen.value = null; }} openProject={() => { settingsOpen.value = "project"; }} />}
+      <PinnedPageRows store={store} host={host.id} folder={folder} down={down} chosen={here ? r.page : undefined} />
+      <ServerViewRows store={store} host={host.id} folder={folder} down={down} chosen={here ? r.page : undefined} />
+      {quietPage("plug", "Connectors", connectorsWords, connectorsHere && !!r.mcp,
+        () => go({ host: connectorsHost, folder: connectorsFolder, mcp: true }))}
+      {archivedSessionCount > 0 && quietPage("archive", sessionsWords.title, sessionCount(archivedSessionCount),
+        here && r.archive === "sessions", () => go({ host: host.id, folder: folder, archive: "sessions" }))}
+      {/* The folder's menu (New Session, Project Settings, Archive…) on the row that opens its settings. */}
+      {quietPage("folder", label, [folderPath(folder), !summary.exists ? "Folder is missing" : null].filter(Boolean).join(". "),
+        false, () => { settingsOpen.value = "project"; }, folderMenu)}
+      <DropNote note={drop.note} />
     </div>
   );
   return (
@@ -963,8 +1112,10 @@ export const deleteFolderMessage = "Every session in it is deleted, with its con
  * One session's row in the sidebar, drawn again only when the agent, whether it is chosen, or its
  * host's state changes, or something is on its way to it: not when its neighbours change.
  */
-export const SidebarSession = memo(function SidebarSession({ store, host, folder, agent, chosen, down, pinnedAt, place, tree, archivedTime }: {
+export const SidebarSession = memo(function SidebarSession({ store, host, folder, agent, chosen, down, pinnedAt, place, tree, archivedTime, quiet = false }: {
   store: Store; host: string; folder: string; agent: Agent; chosen: boolean; down: boolean;
+  /** A quiet row (#9839, flag `dot-rows`): the title, a pull request icon and the dot. */
+  quiet?: boolean;
   /** On the Archived Sessions page (#4451): the time is when it was archived, not its last activity. */
   archivedTime?: boolean | undefined;
   /** Where it sits in its list's tree (#835): a parent with its count and fold, or a child one indent in. */
@@ -1020,6 +1171,13 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
   // A folded parent's mark is the most urgent of it and the sessions it started (#835).
   const markAgent = parent && !tree.isUnfolded ? markAgentOf(agent, startedBy(store, host, agent)) : undefined;
   const treeClass = `${tree?.isChild ? " child" : ""}${parent ? " parent" : ""}`;
+  // A quiet row's pull request icon (#9943): read again when its refs or its state change.
+  const turn = quiet ? pullsTurn(agent) ?? "" : "";
+  useEffect(() => {
+    if (!quiet || down) return;
+    void loadOpenPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item));
+  }, [quiet, down, turn]);
+  const pick = () => { if (chosen) store.toEndAsks.value++; store.putAwayMove(agent.id); go({ host, folder: folder, session: agent.id }); };
   return (
     <>
     <div class={`nav-item${treeClass}${drop.targeted ? " drop-target" : ""}`}
@@ -1036,7 +1194,9 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
       {/* No wait lines: in the sidebar a session's row is its title and one line (#587). */}
       {renaming && store.renaming.value?.row === self
         ? <div class="row session renaming"><RenameInput store={store} host={host} agent={agent} /></div>
-        : <SessionRow agent={agent} chosen={chosen} onPick={() => { if (chosen) store.toEndAsks.value++; store.putAwayMove(agent.id); go({ host, folder: folder, session: agent.id }); }} going={going}
+        : quiet ? <QuietSessionRow agent={agent} chosen={chosen} onPick={pick} going={going} extras={rowExtras(store, host, agent)}
+          place={place} markAgent={markAgent} offline={!store.hostIsOnline(host)} pull={openPulls.value[agent.id]} />
+        : <SessionRow agent={agent} chosen={chosen} onPick={pick} going={going}
         extras={rowExtras(store, host, agent)}
         inSidebar place={place} markAgent={markAgent} archivedTime={archivedTime} />}
       {parent && (
