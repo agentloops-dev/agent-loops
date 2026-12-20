@@ -125,7 +125,7 @@ struct RemoteSessionRows: View {
 private struct RemoteSessionPlaceholders: View {
     var body: some View {
         ForEach(0..<3) { _ in
-            PaperRow("Session title", detail: "Session summary", icon: "circle", time: "")
+            PaperRow("Session title", detail: "Session detail", icon: "circle", time: "")
                 .redacted(reason: .placeholder)
                 .accessibilityHidden(true)
                 .listRowSeparator(.hidden)

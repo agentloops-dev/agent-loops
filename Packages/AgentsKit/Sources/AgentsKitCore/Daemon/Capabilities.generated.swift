@@ -287,7 +287,6 @@ public enum Capability {
     public static let runtimes1 = "runtimes/1"
     public static let sandbox1 = "sandbox/1"
     public static let sealing1 = "sealing/1"
-    public static let sessionSummary1 = "session-summary/1"
     public static let sessionsAdmission1 = "sessions.admission/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
     public static let sessionsMoveResolve1 = "sessions.move-resolve/1"
@@ -387,7 +386,6 @@ public enum Capability {
         "agents/startNow": "agents.start-now/1",
         "agents/stop": "agents/1",
         "agents/stopBackground": "agents/1",
-        "agents/summarise": "session-summary/1",
         "agents/touchedPaths": "agents/1",
         "agents/transcript": "agents/1",
         "agents/turns": "agents/1",
@@ -1270,7 +1268,6 @@ public enum Capability {
         "agents/startNow",
         "agents/stop",
         "agents/stopBackground",
-        "agents/summarise",
         "agents/touchedPaths",
         "agents/transcript",
         "agents/turns",

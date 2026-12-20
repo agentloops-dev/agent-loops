@@ -67,7 +67,6 @@ var sessionMethods = map[string]sessionKind{
 	wire.CallAgentsStartNow.Name:             sessionAgentID,
 	wire.CallAgentsStop.Name:                 sessionAgentID,
 	wire.CallAgentsStopBackground.Name:       sessionAgentID,
-	wire.CallAgentsSummarise.Name:            sessionAgentID,
 	wire.CallAgentsTouchedPaths.Name:         sessionAgentID,
 	wire.CallAgentsTranscript.Name:           sessionAgentID,
 	wire.CallAgentsTurns.Name:                sessionAgentID,

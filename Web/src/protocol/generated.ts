@@ -479,11 +479,6 @@ export interface Agent {
    * for a folder in no project.
    */
   project?: string;
-  /**
-   * What is going on in the session, in a few sentences, sent by the working agent when its status
-   * changes. Absent until one is written.
-   */
-  summary?: SessionSummary;
   worksOn?: SessionWorkRef[];
   chargeAssignment?: ChargeAssignment;
   refsRevision?: number;
@@ -18787,35 +18782,6 @@ export interface SessionSecrets {
   secrets: SessionSecret[];
 }
 
-/**
- * A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the
- * turn that supplied it, and the model when known. State writing with no text means a SITREP was
- * asked for and has not come; failed means the ask failed and may be sent again.
- */
-export interface SessionSummary {
-  /**
-   * The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first
-   * is written.
-   */
-  text: string;
-  /** When the text was written: the view's Last update. */
-  at?: WireDate;
-  /** The turn that supplied the recap. */
-  throughTurn?: UUID;
-  state: SessionSummaryState;
-  /** The model that wrote the text. */
-  model?: string;
-}
-
-/**
- * Where a session's summary is: being written; written; or the last try failed, and the text of the
- * one before it stays.
- */
-export type SessionSummaryState =
-  | "writing"
-  | "written"
-  | "failed";
-
 export interface SessionWorkRef {
   ref: SessionRefInput;
   owner: SessionLabelOwner;
@@ -23468,7 +23434,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -24735,7 +24701,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionSecretRemoveRequest: { required: ["agentID", "name"], optional: ["project"] },
   SessionSecretSetRequest: { required: ["agentID", "name", "value"], optional: ["project", "needsApproval", "description"] },
   SessionSecrets: { required: ["secrets"], optional: [] },
-  SessionSummary: { required: ["text", "state"], optional: ["at", "throughTurn", "model"] },
   SessionWorkRef: { required: ["ref", "owner", "addedAt"], optional: ["legacyLabel"] },
   SessionsListRequest: { required: ["runtimeID", "cwd"], optional: ["project"] },
   SetCeilingRequest: { required: ["agentID"], optional: ["project", "ceiling", "tokenCeiling"] },

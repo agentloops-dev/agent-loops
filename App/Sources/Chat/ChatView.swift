@@ -33,21 +33,6 @@ struct ChatView: View {
     @State private var formHeight: CGFloat = 0
     /// The open chat's views (#187), torn down when another chat opens.
     @State private var views = AppViewStore()
-    /// Whether the person turned the Session summary flag on (`FeatureFlag`, #7322).
-    @AppStorage(FeatureFlag.sessionSummary.key, store: WindowDefaults.store) private var summaryOn = false
-    /// The person's last Summary / Chat choice (#7576), kept with their display choices.
-    @AppStorage(DisplayPreference.sessionSummaryMode, store: WindowDefaults.store) private var summaryMode = ""
-    /// The chat shown for a jump to one place (a find, a message asked for), which keeps no choice.
-    @State private var jumpedToChat = false
-    private var showsChat: Bool { jumpedToChat || summaryMode == DisplayPreference.sessionSummaryModeChat }
-    private var chatChoice: Binding<Bool> {
-        Binding(get: { showsChat },
-                set: { chat in
-                    jumpedToChat = false
-                    model.displayMirror.set([DisplayPreference.sessionSummaryMode:
-                        .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
-                })
-    }
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
 
     /// Find in Chat (#1532) is in the main window's chat and in a project's window (#8747); not in a session's own window, which shares the main
@@ -58,7 +43,7 @@ struct ChatView: View {
         Group {
             if let agent {
                 ZStack(alignment: .bottom) {
-                    page(for: agent)
+                    Transcript(agent: agent, bottomInset: formHeight, cards: cards)
                         // Voice mode speaks a turn's reply when it ends (#2322), and its
                         // questions and permissions, whether the summary or the chat is
                         // shown (#7479): above the choice, so a switch does not end it.
@@ -97,11 +82,8 @@ struct ChatView: View {
                                                 close: { finding = false })
                                 }
                                 // What it works towards: the goal (#2742) and the plan
-                                // (#341), one Now card with two rows (#5033). The summary
-                                // draws it under its paragraph (#7322).
-                                if !showsSummary(agent) {
-                                    NowTopCard(agent: agent)
-                                }
+                                // (#341), one Now card with two rows (#5033).
+                                NowTopCard(agent: agent)
                             }
                             // On the page's own paper, across the whole pane: the
                             // transcript scrolls under this strip, and without a ground
@@ -146,18 +128,12 @@ struct ChatView: View {
         }
         .onChange(of: agent?.id) {
             views.tearDownAll()
-            // A session opens on the person's last choice (#7576).
-            jumpedToChat = false
         }
         .onChange(of: requests.wantsChatFind) {
             guard requests.wantsChatFind, findsHere else { return }
             requests.wantsChatFind = false
             finding = true
-            // A match is a place in the chat.
-            jumpedToChat = true
         }
-        // A message asked for (the artifacts pane, the Prompts list) is a place in the chat.
-        .onChange(of: model.focusedEntry) { if popped == nil, model.focusedEntry != nil { jumpedToChat = true } }
         .onChange(of: requests.wantsPrompts) {
             guard requests.wantsPrompts, popped == nil else { return }
             requests.wantsPrompts = false
@@ -475,69 +451,15 @@ struct ChatView: View {
         .padding(.top, kinds.isEmpty ? 0 : 8)
     }
 
-    /// Whether this session can open on its summary (#7322): the flag is on and its host
-    /// writes summaries (`session-summary/1`).
-    private func offersSummary(_ agent: Agent) -> Bool {
-        summaryOn && model.agent(agent.id, has: Capability.sessionSummary1)
-    }
-
-    private func showsSummary(_ agent: Agent) -> Bool { offersSummary(agent) && !showsChat }
-
-    /// The summary in the transcript's place (#7322), or the transcript.
-    @ViewBuilder
-    private func page(for agent: Agent) -> some View {
-        if showsSummary(agent) {
-            let work = popped?.work ?? model.work
-            SessionSummaryPage(agent: agent,
-                               firstPrompt: Self.firstPrompt(work),
-                               turnCount: work.hasMoreOfTheConversation ? nil : work.turns.count,
-                               isComingBack: model.isComingBack(agent),
-                               cards: cards,
-                               bottomInset: formHeight,
-                               openChat: { jumpedToChat = true })
-                // Once when Summary opens with no SITREP saved (#8003); a failed ask clears
-                // its pending state and the next open asks again.
-                .task(id: agent.id) {
-                    guard agent.summary?.text.isEmpty ?? true else { return }
-                    await model.requestSitrep(agent.id)
-                }
-        } else {
-            Transcript(agent: agent, bottomInset: formHeight, cards: cards)
-        }
-    }
-
-    /// The person's first prompt, under a summary not written yet: the first turn's ask, else
-    /// the first message the person sent, never a note of the app's or the runtime's.
-    private static func firstPrompt(_ work: AgentsModel) -> String? {
-        if let ask = work.turns.first?.ask, case .userMessage(let text, _, _) = ask.kind { return text }
-        for entry in work.entries {
-            if case .userMessage(let text, _, _) = entry.kind { return text }
-        }
-        return nil
-    }
-
     /// What can be done to the chat as a whole, at the right-hand edge of its column.
     @ViewBuilder
     private func actions(for agent: Agent) -> some View {
-        if agent.state == .archived || offersSummary(agent) {
+        if agent.state == .archived {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                if offersSummary(agent) {
-                    // The summary or the whole chat (#7322).
-                    Picker(SessionSummaryWords.pickerHelp, selection: chatChoice) {
-                        Text(SessionSummaryWords.summary).tag(false)
-                        Text(SessionSummaryWords.chat).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .help(SessionSummaryWords.pickerHelp)
-                }
                 // Matching the phone: an archived chat's own page is where Unarchive lives,
                 // not only on the row you left it from.
-                if agent.state == .archived {
-                    unarchive(agent)
-                }
+                unarchive(agent)
             }
             .chatColumn()
             .padding(.vertical, 8)

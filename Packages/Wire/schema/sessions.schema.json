@@ -329,10 +329,6 @@
           "type": "string",
           "description": "The project its folder is in (#3276), as the folder's .agents/folder.json names it now. Absent for a folder in no project."
         },
-        "summary": {
-          "$ref": "#/definitions/SessionSummary",
-          "description": "What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written."
-        },
         "worksOn": {
           "type": "array",
           "items": {
@@ -1692,45 +1688,6 @@
         "scopeID"
       ],
       "additionalProperties": false
-    },
-    "SessionSummary": {
-      "type": "object",
-      "description": "A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.",
-      "properties": {
-        "text": {
-          "type": "string",
-          "description": "The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written."
-        },
-        "at": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When the text was written: the view's Last update."
-        },
-        "throughTurn": {
-          "$ref": "core.schema.json#/definitions/UUID",
-          "description": "The turn that supplied the recap."
-        },
-        "state": {
-          "$ref": "#/definitions/SessionSummaryState"
-        },
-        "model": {
-          "type": "string",
-          "description": "The model that wrote the text."
-        }
-      },
-      "required": [
-        "text",
-        "state"
-      ],
-      "additionalProperties": false
-    },
-    "SessionSummaryState": {
-      "type": "string",
-      "enum": [
-        "writing",
-        "written",
-        "failed"
-      ],
-      "description": "Where a session's summary is: being written; written; or the last try failed, and the text of the one before it stays."
     },
     "SessionWorkRef": {
       "type": "object",

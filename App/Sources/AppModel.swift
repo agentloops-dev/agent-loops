@@ -2893,8 +2893,6 @@ final class AppModel {
         }
     }
 
-    @ObservationIgnored private var lastSummaryPreference: Bool?
-
     func refreshDisplayPreferences() async {
         guard let preferences = try? await macClient.call(DaemonAPI.Method.preferencesGet, Optional<String>.none,
                                                        returning: DaemonAPI.DisplayPreferences.self) else { return }
@@ -3961,11 +3959,6 @@ final class AppModel {
         case DaemonAPI.Notification.preferencesChanged:
             guard let preferences = try? params?.decode(DaemonAPI.DisplayPreferences.self) else { return }
             displayMirror.hostSaid(preferences)
-            let enabled = FeatureFlag.sessionSummary.isOn(in: preferences)
-            if lastSummaryPreference != enabled {
-                lastSummaryPreference = enabled
-                Task { await sendRuntimeChoicesToMachines() }
-            }
 
         case DaemonAPI.Notification.sandboxChanged:
             guard let settings = try? params?.decode(SandboxSettings.self) else { return }
@@ -5426,20 +5419,6 @@ final class AppModel {
         await act(.startNow, on: agentID) {
             try await self.client(forAgent: agentID).call(DaemonAPI.Method.agentsStartNow,
                                        DaemonAPI.AgentRequest(agentID: agentID))
-        }
-    }
-
-    /// Asks the session for its SITREP (#8003, `agents/summarise`) when Summary opens with none
-    /// saved. The host shares one request among every view and reconnect, and answers at once;
-    /// `agents/changed` brings the text. A saved SITREP is only read, so nothing asks then.
-    func requestSitrep(_ agentID: UUID) async {
-        guard agent(agentID, has: Capability.sessionSummary1) else { return }
-        do {
-            _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
-                                                         DaemonAPI.AgentRequest(agentID: agentID),
-                                                         returning: SessionSummary.self)
-        } catch {
-            Self.chatLog.info("agent \(agentID, privacy: .public): no SITREP asked: \(error.localizedDescription, privacy: .public)")
         }
     }
 
