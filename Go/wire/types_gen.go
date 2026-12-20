@@ -389,9 +389,6 @@ type Agent struct {
 	// The project its folder is in (#3276), as the folder's .agents/folder.json names it now. Absent for a folder in no project.
 	Project *string `json:"project,omitzero"`
 
-	// What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written.
-	Summary *SessionSummary `json:"summary,omitzero"`
-
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
 	ChargeAssignment *ChargeAssignment `json:"chargeAssignment,omitzero"`
@@ -19024,30 +19021,6 @@ type SessionSecretSetRequest struct {
 type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
-
-// A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.
-type SessionSummary struct {
-	// The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written.
-	Text string `json:"text"`
-
-	// When the text was written: the view's Last update.
-	At *Date `json:"at,omitzero"`
-
-	// The turn that supplied the recap.
-	ThroughTurn *UUID `json:"throughTurn,omitzero"`
-
-	State SessionSummaryState `json:"state"`
-
-	// The model that wrote the text.
-	Model *string `json:"model,omitzero"`
-}
-
-// Where a session's summary is: being written; written; or the last try failed, and the text of the one before it stays.
-type SessionSummaryState string
-
-const SessionSummaryStateWriting SessionSummaryState = "writing"
-const SessionSummaryStateWritten SessionSummaryState = "written"
-const SessionSummaryStateFailed SessionSummaryState = "failed"
 
 type SessionWorkRef struct {
 	Ref SessionRefInput `json:"ref"`

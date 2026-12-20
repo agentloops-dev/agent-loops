@@ -298,15 +298,14 @@ func TestTheBriefSaysTheRestWhereItApplies(t *testing.T) {
 // toolsBriefSkips are the app's tools no brief line names, each with where an agent is told
 // of it instead (#3608).
 var toolsBriefSkips = map[string]string{
-	"update_session_summary": "the current turn prompt, when session summary is enabled",
-	"hang_up":                "voice mode's own words (agents.go)",
-	"cancel_wait":            "every wait's answer",
-	"cancel_message":         "message_session's refusal of a second message",
-	"list_stores":            "its own description: only work on the app's own stores uses it",
-	"list_resources":         "lease_resource's description; the declared resources are in the brief",
-	"publish_artifact":       "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
-	"read_artifacts":         "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
-	"set_session_labels":     "none: agents link work with set_session_refs; #9848 removes the tool (#9845)",
+	"hang_up":            "voice mode's own words (agents.go)",
+	"cancel_wait":        "every wait's answer",
+	"cancel_message":     "message_session's refusal of a second message",
+	"list_stores":        "its own description: only work on the app's own stores uses it",
+	"list_resources":     "lease_resource's description; the declared resources are in the brief",
+	"publish_artifact":   "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
+	"read_artifacts":     "artifactsBrief, said only where the folder's project keeps artifacts for the person (#5959)",
+	"set_session_labels": "none: agents link work with set_session_refs; #9848 removes the tool (#9845)",
 }
 
 // Every tool this host can list is named in the brief, or skipped above with a reason, so a

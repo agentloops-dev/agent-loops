@@ -83,7 +83,6 @@ func (d *Daemon) register() {
 	d.registerContinueOnAccount()
 	d.registerMCP()
 	d.registerOptions()
-	d.registerSummary()
 	d.registerInstall()
 	d.registerSandbox()
 	d.registerDesktopControl()
