@@ -363,3 +363,52 @@ func TestABlockedAgentAsksForHelp(t *testing.T) {
 		t.Fatalf("the request is still open: %+v", rs)
 	}
 }
+
+// A screenshot on a question (#9653): the card carries the path of one image inside the agent's
+// folders, and an image outside them, a missing one or a text file refuses the call.
+func TestAskingAQuestionWithAnImage(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := t.TempDir()
+	a := seeded(t, d, dir, func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
+	l := d.live(a.ID)
+	l.mu.Lock()
+	l.inTurn = true
+	l.mu.Unlock()
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	shot := filepath.Join(dir, "shot.png")
+	if err := os.WriteFile(shot, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(notes, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "other.png")
+	if err := os.WriteFile(outside, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(image string) map[string]any {
+		return map[string]any{"image": image, "questions": []any{map[string]any{"id": "ok", "prompt": "Is this right?"}}}
+	}
+	for i, bad := range []string{"shot.png", notes, outside, filepath.Join(dir, "none.png")} {
+		if text, isErr := m.tool(10+i, "ask_question", ask(bad)); !isErr || !strings.HasPrefix(text, "Nobody was asked") && !strings.HasPrefix(text, "Outside") && !strings.HasPrefix(text, "There is no image") {
+			t.Fatalf("%s: %q", bad, text)
+		}
+	}
+	answered := make(chan string, 1)
+	go func() { text, _ := m.tool(3, "ask_question", ask(shot)); answered <- text }()
+	var pending []wire.ElicitationRequest
+	waitFor(t, "the form", func() bool {
+		mustUnmarshal(t, c.call(t, 1, "elicitations/pending", nil), &pending)
+		return len(pending) == 1
+	})
+	if pending[0].ImagePath == nil || *pending[0].ImagePath != filepath.Clean(shot) {
+		t.Fatalf("%+v", pending[0].ImagePath)
+	}
+	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept", "content": map[string]any{"ok": "yes"}})
+	<-answered
+}

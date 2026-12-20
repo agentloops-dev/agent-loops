@@ -246,6 +246,10 @@
           "description": "Why you are making this call, in one short sentence for the person.",
           "type": "string"
         },
+        "image": {
+          "description": "Optional. The absolute path of one existing image (a screenshot) inside your folders that the question is about. It shows on the question card in Needs you, on every client. The question stays answerable when the image cannot be read.",
+          "type": "string"
+        },
         "questions": {
           "description": "One or more questions. Keep it short.",
           "items": {

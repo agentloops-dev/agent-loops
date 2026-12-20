@@ -8,8 +8,9 @@
 import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { pictureFromReading } from "../model/pageImage";
 import type {
-  ElicitationHandOff, ElicitationRequest, ElicitationSchema, ElicitationSchemaProperty, ElicitationSchemaPropertyChoice, ElicitationSecret, JSONValue,
+  ElicitationHandOff, ElicitationRequest, ElicitationSchema, ElicitationSchemaProperty, ElicitationSchemaPropertyChoice, ElicitationSecret, FileReading, JSONValue,
   PermissionOption, PermissionRequest, UUID,
 } from "../protocol/generated";
 import type { Store } from "../model/store";
@@ -162,6 +163,8 @@ export function useWaitingCards({ store, host, session, down = false, handOffsOn
           answer={(option) => send(card.request.id, option.optionID, (sendID) => store.link.call("permissions/answer",
             { permissionID: card.request.id, optionID: option.optionID, sendID }, host))} />
       : <ElicitationCard key={card.request.id} request={card.request} asker={asker(card.request.agentID)}
+          // The screenshot the agent attached (#9653), read as the agent, so its folder rules apply.
+          readImage={(path) => store.readFile(host, card.request.agentID, path)}
           // The agent browser in a tab of its own, at the agent's tab (#3529, #4141).
           openBrowser={handOffsOnly ? undefined : () => {
             const agent = store.agent(host, session);
@@ -325,8 +328,9 @@ function defaultsOf(request: ElicitationRequest): Record<string, JSONValue> {
   return defaults;
 }
 
-function ElicitationCard({ request, asker, hold, answer, openBrowser }: {
+function ElicitationCard({ request, asker, hold, answer, openBrowser, readImage }: {
   request: ElicitationRequest; asker: string | null; hold: Hold;
+  readImage?: (path: string) => Promise<FileReading>;
   answer: (key: string, action: Action, content: Record<string, JSONValue>, reason?: string) => void;
   /** Open the page; none where the page is open already (#4141). */
   openBrowser: (() => void) | undefined;
@@ -474,10 +478,41 @@ function ElicitationCard({ request, asker, hold, answer, openBrowser }: {
   return (
     <Ask glyph={glyph} title={head} asker={asker} label="Question" inert={inertOf(hold)}>
       {!request.secret && !request.handOff && message && <Markdown text={message} />}
+      {request.imagePath && readImage && <AskImage path={request.imagePath} read={readImage} />}
       {body}
       <AnsweredNote answered={hold.answered} />
     </Ask>
   );
+}
+
+/**
+ * The screenshot an agent attached to its question (#9653), as the Mac's and the Remote's AskImage.
+ * It is read through `files/read` as the asking agent. When it cannot be read, nothing is drawn
+ * but a line, and the question stays answerable.
+ */
+function AskImage({ path, read }: { path: string; read: (path: string) => Promise<FileReading> }) {
+  const shown = useSignal<{ kind: "loading" } | { kind: "picture"; src: string } | { kind: "gone" }>({ kind: "loading" });
+  useEffect(() => {
+    let current = true;
+    let made: string | null = null;
+    shown.value = { kind: "loading" };
+    read(path).then((reading) => {
+      if (!current) return;
+      const picture = pictureFromReading(path, reading);
+      if (!picture) { shown.value = { kind: "gone" }; return; }
+      made = URL.createObjectURL(new Blob([picture.bytes as BlobPart], { type: picture.type }));
+      shown.value = { kind: "picture", src: made };
+    }, () => { if (current) shown.value = { kind: "gone" }; });
+    return () => {
+      current = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [path]);
+  const name = path.split("/").filter(Boolean).pop() ?? path;
+  const now = shown.value;
+  if (now.kind === "gone") return <span class="quiet small">The screenshot is not available now.</span>;
+  if (now.kind === "loading") return <span class="quiet small">Reading the screenshot…</span>;
+  return <img class="ask-image" src={now.src} alt={`Screenshot ${name}`} />;
 }
 
 /** One of a card's answers, as ElicitationCard's `button` gives it. */

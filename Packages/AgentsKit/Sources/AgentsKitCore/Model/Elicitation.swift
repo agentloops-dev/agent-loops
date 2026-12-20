@@ -27,6 +27,9 @@ public struct ElicitationRequest: Codable, Hashable, Sendable, Identifiable {
     public var handOff: HandOff?
     /// A workflow help request remains open after its session is archived.
     public var keepOnArchive: Bool?
+    /// The absolute path of one image the agent attached to its question (#9653), read with
+    /// `files/read` as the asking agent. Nil for a question with none.
+    public var imagePath: String?
 
     /// One step on a page, handed to the person.
     public struct HandOff: Codable, Hashable, Sendable {

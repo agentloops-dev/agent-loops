@@ -29,6 +29,7 @@ dialog.sheet:has(.subagent-steps) { width: min(720px, calc(100vw - 32px)); max-h
 .ask-title p { margin: 0; }
 .ask-asker { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-fine); color: var(--paper-secondary); }
 .ask p { margin: 0; }
+.ask-image { display: block; max-width: 100%; max-height: 240px; object-fit: contain; align-self: flex-start; border-radius: var(--radius-control); }
 .ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--paper-rule); padding-top: 8px; margin-top: 2px; }
 .ask-foot .spacer { flex: 1; }
 .ask-decline { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; font-size: var(--type-fine); color: var(--paper-secondary); }

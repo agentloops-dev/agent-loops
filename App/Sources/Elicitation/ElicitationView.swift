@@ -63,6 +63,9 @@ struct ElicitationView: View {
                 if let message = request.message, message != request.title {
                     MarkdownText(markdown: message).appText(.reading)
                 }
+                if let image = request.imagePath {
+                    AskImage(path: image)
+                }
                 if let description = schema.description {
                     Text(description).appText(.supporting).foregroundStyle(Paper.secondary)
                 }
@@ -148,6 +151,10 @@ struct ElicitationView: View {
                 } else {
                     if let message = request.message, message != request.title {
                         MarkdownText(markdown: message).appText(.reading)
+                    }
+
+                    if let image = request.imagePath {
+                        AskImage(path: image)
                     }
 
                     switch request.mode {
