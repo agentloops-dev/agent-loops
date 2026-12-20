@@ -27,7 +27,7 @@ var paletteTokens = []paletteToken{
 	{"secondary", "#4a4741", "#bdb9b0"},
 	// Timestamps, counts, placeholders.
 	{"tertiary", "#625e57", "#a29e95"},
-	// The picked row, with a 3px accent bar at its edge. Every text colour is 4.5:1 or more on it.
+	// The picked row: this grey only, with no accent bar at its edge (#9993). Every text colour is 4.5:1 or more on it.
 	{"selection", "#ebe9e4", "#363633"},
 	// The app icon's cobalt: links, focus, the chosen control, a switch that is on.
 	{"accent", "#1a52c0", "#86b4ff"},

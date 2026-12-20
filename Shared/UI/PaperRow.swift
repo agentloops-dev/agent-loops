@@ -124,9 +124,6 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     @Environment(\.paperRowDots) private var dotsOn
     @Environment(\.paperRowIcons) private var iconsOn
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColour
-    #if os(macOS)
-    @Environment(\.appearsActive) private var appearsActive
-    #endif
     @State private var hovering = false
 
     /// The most marks a row shows; the others are in its help tag.
@@ -364,23 +361,11 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     @ViewBuilder private var surface: some View {
         if isSelected {
-            Paper.selection
-                .overlay(alignment: .leading) {
-                    selectionBar.frame(width: 3)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
+            // The grey only: no leading accent bar (#9993).
+            RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.selection)
         } else if isHovered {
             RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
         }
-    }
-
-    /// The accent, or tertiary when the window is behind.
-    private var selectionBar: Color {
-        #if os(macOS)
-        appearsActive ? Paper.accent : Paper.tertiary
-        #else
-        Paper.accent
-        #endif
     }
 
     private var helpTag: String {

@@ -213,7 +213,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   Machines, Reports, Status** (#8909): project work first, then the app's places. When space
   is limited, the section items scroll. The Settings cog stays at the bottom of each rail (#9586). It opens Project
   Settings in a project window and App Settings in Welcome. The chosen
-  item has `selection` and the 3 pt accent bar. The window's close, minimise and zoom
+  item has `selection`, with no accent bar (#9993). The window's close, minimise and zoom
   buttons are wider than the rail, so the title bar is one band in the rail's colour with
   the buttons on it, and the list and the page start under it, with a rule (#9005). Number badges (Sessions, Machines) are a
   ring in `tint.attention`, "99+" over 99. A dot badge (Status) is in the failure or
@@ -411,7 +411,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   (`PaperRow` with `placeOnDetail`). A divider follows Needs you when it and the pinned
   or recent rows both have content (#9246).
 - **Selection:** on iPhone a press is `selection` grey and no selection stays. On iPad the
-  rail and the list keep the Mac's grey and 3 pt accent bar.
+  rail and the list keep the Mac's grey, with no accent bar (#9993).
 - **Swipes** use token fills. Leading: Pin (accent), Mark as Unread. Trailing: Archive (a
   full swipe, with an Undo toast), More. Every swipe is also in the long-press menu,
   because a swipe alone cannot be found.
@@ -656,8 +656,7 @@ work item, inspector rows.
 - **Sidebar session rows are one line.** Only a row that waits on you, a move, a failed
   action or a search match in the text has a second line. "What it said" goes to the help
   tag and the folder page.
-- **States:** hover `wash`; selected `selection` + the 3 pt accent bar (tertiary when the
-  window is behind); drop target a 2 pt accent line, no fill; an offline machine `cloud-off`
+- **States:** hover `wash`; selected `selection` only, with no accent bar (#9993); drop target a 2 pt accent line, no fill; an offline machine `cloud-off`
   + words in tertiary (no opacity, no red); a missing folder `folder-x` + "Folder is
   missing".
 - **Reading size** (the folder page's agent list, Work item rows): 46 or more, title
@@ -792,7 +791,7 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
   the primary. States: busy, failed (a sheet note, the choices stay, Try Again), warning.
 - **Alerts** only for what cannot be undone.
 - **Settings** apply at once and close with Done. The settings rail is 220: a search field,
-  then `PaperGroupHeader` + `PaperRow` with the grey selection and the 3 pt bar (this
+  then `PaperGroupHeader` + `PaperRow` with the grey selection and no bar (#9993; this
   replaces the accent fill). A count is yellow only when it needs you. States: empty,
   failed, a search with no match (it names other places to look), narrow at 860 × 600.
 
@@ -816,7 +815,7 @@ Mac window and the iPhone and iPad app hold the same value.
 | ink | `--paper-ink` | `Paper.ink` | `#1a1918` | `#f4f2ed` | Text and icons: deep charcoal, 17:1 on the ground. |
 | secondary | `--paper-secondary` | `Paper.secondary` | `#4a4741` | `#bdb9b0` | A row's second line, a speaker's name, a section heading. |
 | tertiary | `--paper-tertiary` | `Paper.tertiary` | `#625e57` | `#a29e95` | Timestamps, counts, placeholders. |
-| selection | `--paper-selection` | `Paper.selection` | `#ebe9e4` | `#363633` | The picked row, with a 3px accent bar at its edge. Every text colour is 4.5:1 or more on it. |
+| selection | `--paper-selection` | `Paper.selection` | `#ebe9e4` | `#363633` | The picked row: this grey only, with no accent bar at its edge (#9993). Every text colour is 4.5:1 or more on it. |
 | accent | `--accent` | `AccentColor.colorset` | `#1a52c0` | `#86b4ff` | The app icon's cobalt: links, focus, the chosen control, a switch that is on. |
 | line.accent | `--line-accent` | `Paper.lineAccent` | `#a9c2ee` | `#3d5687` | The chosen thing, a link card. |
 | line.attention | `--line-attention` | `Paper.lineAttention` | `#e3d196` | `#615326` | Needs you: the yellow's line (#5016). |
@@ -929,8 +928,8 @@ a 3px bar cannot have the card's radius, so it stops before the corners.
 - **Swift:** `.paperEdge(color, cornerRadius:)` (`Shared/UI/PaperControls.swift`) after the card's
   border.
 
-A picked row (`selection`) keeps its accent bar clipped to the row's shape (#5237): a row
-is not a card, and its radius is small.
+A picked row (`selection`) has no edge (#9993): it is the grey of `selection` only. Keyboard
+focus, a search match, a status or warning tint and a drop target keep their own marks.
 
 ## Space
 
