@@ -54,8 +54,7 @@ struct WelcomeRailView: View {
         .accessibilityLabel("Sections")
     }
 
-    /// Each item's badge, across all projects: what Welcome's Needs you lists (#9328), and the
-    /// Status dot (runtimes and allowances, #8774).
+    /// Each item's badge, across all projects, and the Status dot (runtimes and allowances, #8774).
     private var badges: [WelcomeRail.Section: SectionRail.Badge] {
         let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
         let status = model.statusDot
@@ -84,42 +83,26 @@ extension AppModel {
         return dot
     }
 
-    /// What Welcome's Needs you lists and its rail's badges count (#9328): each project's
-    /// Needs you, as its window counts it; each machine that needs something; the machine and
-    /// account cards that ask. A terminal's request counts in its folder's project only.
+    /// Counts for the Welcome rail (#9328): project requests, machines that need attention,
+    /// and account requests. A terminal's request counts in its folder's project only.
     func welcomeNeeds(on: Set<SidebarSmartRow>) -> WelcomeRail.Needs {
         let terminal = work.terminalRequests.map { FolderKey(folder: $0.folder) }
-        let projects = allProjectGroups.map { group in
+        let projectRequests = allProjectGroups.reduce(0) { total, group in
             let keys = group.folders.map(\.key)
-            // `count` adds every terminal request to each call: keep only this project's.
-            let count = SidebarSmartRow.needsYou.count(in: work, folders: keys, on: on)
-                - terminal.count + terminal.count { keys.contains($0) }
-            let name = SidebarProjects.label(group, projectName: projectNames.name(of: group.main.project),
-                                             hostLabel: { hosts.label($0) })
-            return WelcomeRail.ProjectNeed(key: ProjectWindowKey(group.main), name: name, count: count)
+            let count = SidebarSmartRow.needsYou.count(in: work, folders: keys, on: on,
+                                                       includesTerminalRequests: false)
+            let terminalCount = terminal.count { keys.contains($0) }
+            return total + max(0, count + terminalCount)
         }
         let machines = ((hasMacHost ? [MachineRef.mac] : []) + hosts.servers)
-            .filter { !showsControlPlanePage($0) && need(of: $0) != nil }
-        return WelcomeRail.Needs(projects: projects, machines: machines,
+            .count { !showsControlPlanePage($0) && need(of: $0) != nil }
+        return WelcomeRail.Needs(projectRequests: projectRequests, machines: machines,
                                  askingCards: askingAccountCards { _ in true })
-    }
-
-    /// A project's window at Sessions, whose top is Needs you (#9328): brought forward or opened.
-    @discardableResult
-    func showNeedsYou(inProjectWindow key: ProjectWindowKey) -> Bool {
-        guard let openProjectWindow else { return false }
-        if let window = projectWindows[key] {
-            window.section = .sessions
-        } else {
-            projectWindowSections[key] = .sessions
-        }
-        openProjectWindow(key)
-        return true
     }
 }
 
 /// Welcome's Machines (#9092): every machine of every project, then All Machines. A row opens
-/// its page beside the list; with none picked, the machine and account cards show there.
+/// its page beside the list; with none picked, the start actions show there.
 struct WelcomeMachinesList: View {
     @Environment(AppModel.self) private var model
     @Binding var pick: SidebarItem?
@@ -222,36 +205,6 @@ struct WelcomeQuietRows: ViewModifier {
 
     func body(content: Content) -> some View {
         content.paperRowQuiet(dotRowsOn)
-    }
-}
-
-/// The Projects list's links to each project's Autopilot and connector health.
-struct WelcomeProjectHealthRows: View {
-    @Environment(AppModel.self) private var model
-    let groups: [SidebarProjects.Group]
-
-    var body: some View {
-        Section {
-            ForEach(groups, id: \.main.key) { group in projectRow(group) }
-        } header: {
-            Text("Project status").appText(.label).foregroundStyle(Paper.secondary)
-        }
-    }
-
-    private func projectRow(_ group: SidebarProjects.Group) -> some View {
-        let name = SidebarProjects.label(group, projectName: model.projectNames.name(of: group.main.project),
-                                         hostLabel: { model.hosts.label($0) })
-        let place = SectionPagesList.connectorsPlace(group.folders, model: model) ?? group.main.key
-        let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
-        let open = { _ = model.showInProjectWindow(folder: place, at: .folderMCPServers(place)) }
-        return PaperRow(name, detail: WelcomeRail.projectHealth(autopilot: .of(group.folders.map(\.folder)), connectors: tally?.words),
-                        icon: "folder", tint: tally?.failing == true ? StateTint.failure.color : nil, time: nil)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: open)
-            .help(WelcomeRail.projectHelp(name))
-            .listRowInsets(EdgeInsets())
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { open() }
     }
 }
 
