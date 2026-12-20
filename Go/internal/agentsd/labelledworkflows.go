@@ -1,7 +1,6 @@
 package agentsd
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/yamlnode"
@@ -10,14 +9,6 @@ import (
 
 // Labelled workflows (#7599, epic #6951): a workflow with agent: labelled sends a message to
 // the sessions with its labels. They are always on since #8898.
-
-// flagOn says whether the person's flag key (flag:<name>) is true in the display settings. A
-// flag that is absent, or not a bool, is off.
-func (d *Daemon) flagOn(key string) bool {
-	var on bool
-	v, ok := d.preferences()[key]
-	return ok && json.Unmarshal(v, &on) == nil && on
-}
 
 // workflowApplyLabelled reads to: and deliver: (#6954) for agent: labelled. The mode stays new
 // on the wire, and to: beside it says labelled, so a client that does not know the mode still

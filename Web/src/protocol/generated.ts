@@ -479,11 +479,6 @@ export interface Agent {
    * for a folder in no project.
    */
   project?: string;
-  /**
-   * What is going on in the session, in a few sentences, sent by the working agent when its status
-   * changes. Absent until one is written.
-   */
-  summary?: SessionSummary;
   worksOn?: SessionWorkRef[];
   chargeAssignment?: ChargeAssignment;
   refsRevision?: number;
@@ -18787,35 +18782,6 @@ export interface SessionSecrets {
   secrets: SessionSecret[];
 }
 
-/**
- * A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the
- * turn that supplied it, and the model when known. State writing with no text means a SITREP was
- * asked for and has not come; failed means the ask failed and may be sent again.
- */
-export interface SessionSummary {
-  /**
-   * The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first
-   * is written.
-   */
-  text: string;
-  /** When the text was written: the view's Last update. */
-  at?: WireDate;
-  /** The turn that supplied the recap. */
-  throughTurn?: UUID;
-  state: SessionSummaryState;
-  /** The model that wrote the text. */
-  model?: string;
-}
-
-/**
- * Where a session's summary is: being written; written; or the last try failed, and the text of the
- * one before it stays.
- */
-export type SessionSummaryState =
-  | "writing"
-  | "written"
-  | "failed";
-
 export interface SessionWorkRef {
   ref: SessionRefInput;
   owner: SessionLabelOwner;
@@ -21710,191 +21676,6 @@ export interface WorkStartLeadRequest {
   runtimeId?: string;
 }
 
-/**
- * work/timeline (#4172, specs/time-stream/wireframe.md sections 4, 7 to 9): the epics of a project
- * that overlap from to to, each from its first child's start to when its work stopped (#7058), with
- * its children, its segments and, while open, its forecast (M10); and the releases published in the
- * window. timeZone is the working clock's: this host's, an IANA name, absent when it has none.
- * backtest is how the forecast did on the epics whose work ended in the last 30 days, run again at
- * most once a day; absent when there are too few. errors are the forges that could not be read, as
- * forge/issues says them. partial (#7027): an answer to a first ask that did not read the
- * forecast's history, so it has no forecast and no backtest, and not each epic whose block ends
- * after its close; a host from before it gives all of it.
- */
-export interface WorkTimeline {
-  epics: WorkTimelineEpic[];
-  releases: WorkTimelineRelease[];
-  timeZone?: string;
-  backtest?: WorkTimelineBacktest;
-  errors?: string[];
-  partial?: boolean;
-  schedule?: WorkTimelineSchedule;
-  /**
-   * What was read (#7029): one entry per repo, as forge:name (github:example/shop). Two machines
-   * with the same scopes give the same epics, so a client asks one of them. Absent when a repo
-   * could not be read, and from an earlier daemon.
-   */
-  scopes?: string[];
-}
-
-/**
- * work/timeline's backtest (#4172): the forecast stopped just after 25, 50, 75 and 90% of each past
- * segment's children closed, made from what had ended before that moment, and set against the real
- * close. error is the median of forecast/actual or actual/forecast, whichever is more than 1 (×2.2
- * says off by a factor of 2.2). cuts is how many forecasts it made, of epics segments; holds how
- * many closes fell in P10 to P90. width is the factor that widens the band around P50 (in log
- * terms) until it holds 8 in 10 of them; each forecast's band is already widened by it. at is when
- * it ran.
- */
-export interface WorkTimelineBacktest {
-  error: number;
-  width: number;
-  cuts: number;
-  holds: number;
-  epics: number;
-  at: WireDate;
-}
-
-/**
- * A child of an epic in work/timeline (#4172). item has only its node, state, stateReason, dates
- * and labels (no colours): its title is empty, as no client draws a child (#7026). stateReason is
- * completed or not_planned, where the forge says it. startedAt is the earliest of the first session
- * linked to it in lineage, the opening of the first pull request that closes it, and its close;
- * absent while nothing has started it. waitsForPerson: it is open and labelled alex-todo or
- * needs-account, so it is not forecast.
- */
-export interface WorkTimelineChild {
-  item: ForgeItem;
-  stateReason?: string;
-  createdAt: WireDate;
-  startedAt?: WireDate;
-  closedAt?: WireDate;
-  waitsForPerson?: boolean;
-}
-
-/**
- * An epic in work/timeline (#4172). children are its sub-issues (at most 100). segments are its
- * lines, the first first: a segment starts at its first child's start (absent when none has
- * started) and ends at its last child's close (absent while one is open); a child filed after a
- * segment ended starts a new one. forecast is the open segment's close, absent when it has no child
- * to forecast or there is too little history.
- */
-export interface WorkTimelineEpic {
-  item: ForgeItem;
-  stateReason?: string;
-  createdAt: WireDate;
-  closedAt?: WireDate;
-  children: WorkTimelineChild[];
-  segments: WorkTimelineSegment[];
-  forecast?: WorkTimelineForecast;
-}
-
-/**
- * An open epic's forecast in work/timeline (#4172, M10): mid is the P50 of its close, low to high
- * the band (P10 to P90, widened by the backtest's width) that holds the close 8 times in 10. waits
- * says that children wait for a person: the line stops there and does not join, and mid is when the
- * rest close.
- */
-export interface WorkTimelineForecast {
-  low: WireDate;
-  mid: WireDate;
-  high: WireDate;
-  waits?: boolean;
-}
-
-/**
- * A release in work/timeline (#4172): its tag, when it was published, on which repo (owner/name).
- */
-export interface WorkTimelineRelease {
-  tag: string;
-  at: WireDate;
-  repo: string;
-  url?: string;
-}
-
-/**
- * work/timeline (#4172): the epics of a project (its id, from a folder's .agents/folder.json) that
- * overlap from to to. With first, the answer can be partial (#7027): ask again without it for all
- * of it. With onHold (#7335), the open epics on hold come too, each with its children and with no
- * forecast, after the others in the order of forge/next; with none, an epic on hold is left out and
- * its children are not read. Either way they are not in the forecast's history.
- */
-export interface WorkTimelineRequest {
-  project: string;
-  from: WireDate;
-  to: WireDate;
-  first?: boolean;
-  onHold?: boolean;
-  /** How many epics are worked at once in the schedule (#7525), 1 to 20: 3 when absent. */
-  places?: number;
-}
-
-/**
- * work/timeline's schedule (#7525, epic #7067): when each open epic starts and finishes if places
- * epics are worked at once. A started epic holds a place from its start to its predicted finish,
- * whatever blocks it. The others take the free places in the order of forge/next (level: epic),
- * each no earlier than now and the predicted finish of its last open epic blocker; places that free
- * at the same time go to the next in that order. readAt is the time of the read. incomplete says a
- * list was cut short (more than 100 open epics, a repo not read): no row is dated then. Rows: the
- * started epics, then those planned, by planned start, then those with no date; ties in the order
- * of forge/next. Absent from a partial answer and from an earlier daemon.
- */
-export interface WorkTimelineSchedule {
-  places: number;
-  readAt: WireDate;
-  incomplete?: boolean;
-  rows: WorkTimelineScheduleRow[];
-}
-
-/**
- * Why an open epic has no date in the schedule (#7525): onHold, it is on hold (shown only with
- * onHold); noIssues, it has no sub-issues; blockerOnHold, an open blocker is on hold;
- * blockerNotEpic, an open blocker is not an epic; blockerNotRead, an open blocker epic is not in
- * the read (another project, or more than the read gives); cycle, its blockers lead back to it;
- * blockerUndated, an open blocker epic has no date; noForecast, there is too little history to
- * forecast it; noPlace, no place frees (every place is held by a started epic with no forecast);
- * incomplete, a list was cut short.
- */
-export type WorkTimelineScheduleReason =
-  | "onHold"
-  | "noIssues"
-  | "blockerOnHold"
-  | "blockerNotEpic"
-  | "blockerNotRead"
-  | "cycle"
-  | "blockerUndated"
-  | "noForecast"
-  | "noPlace"
-  | "incomplete";
-
-/**
- * An open epic in the schedule (#7525). startedAt is its observed start, the earliest of its
- * children's, and startSource where that came from: session (a session linked to the child in
- * lineage), pullRequest (a pull request that closes the child opened) or closed (the child closed);
- * both absent while it has not started. plannedStart is when a not-started epic takes a place.
- * finish is its predicted finish: low to high the band, mid the P50; for a planned epic its
- * forecast from its planned start. blockers are its open blockers, of every kind, for the arrows.
- * reason says why it has no finish; absent when it has one.
- */
-export interface WorkTimelineScheduleRow {
-  epic: LineageNode;
-  startedAt?: WireDate;
-  startSource?: "session" | "pullRequest" | "closed";
-  plannedStart?: WireDate;
-  finish?: WorkTimelineForecast;
-  blockers?: LineageNode[];
-  reason?: WorkTimelineScheduleReason;
-}
-
-/**
- * A line of an epic in work/timeline (#4172): from its first child's start to its last child's
- * close.
- */
-export interface WorkTimelineSegment {
-  startedAt?: WireDate;
-  closedAt?: WireDate;
-}
-
 export interface Workflow {
   workflowID: string;
   folder: URLString;
@@ -23026,7 +22807,6 @@ export interface Methods {
   "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
   "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
   "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
-  "work/timeline": { params: WorkTimelineRequest; result: WorkTimeline };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
   "workflows/delete": { params: WorkflowRequest; result: Empty };
@@ -23353,7 +23133,6 @@ export const HostMethods = new Set<keyof Methods>([
   "work/lead",
   "work/set-issue-lead-autopilot",
   "work/start-lead",
-  "work/timeline",
   "workflows/approve",
   "workflows/archive",
   "workflows/delete",
@@ -23470,7 +23249,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -24737,7 +24516,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionSecretRemoveRequest: { required: ["agentID", "name"], optional: ["project"] },
   SessionSecretSetRequest: { required: ["agentID", "name", "value"], optional: ["project", "needsApproval", "description"] },
   SessionSecrets: { required: ["secrets"], optional: [] },
-  SessionSummary: { required: ["text", "state"], optional: ["at", "throughTurn", "model"] },
   SessionWorkRef: { required: ["ref", "owner", "addedAt"], optional: ["legacyLabel"] },
   SessionsListRequest: { required: ["runtimeID", "cwd"], optional: ["project"] },
   SetCeilingRequest: { required: ["agentID"], optional: ["project", "ceiling", "tokenCeiling"] },
@@ -24961,16 +24739,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: ["project"] },
   WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
   WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["project", "start", "runtimeId"] },
-  WorkTimeline: { required: ["epics", "releases"], optional: ["timeZone", "backtest", "errors", "partial", "schedule", "scopes"] },
-  WorkTimelineBacktest: { required: ["error", "width", "cuts", "holds", "epics", "at"], optional: [] },
-  WorkTimelineChild: { required: ["item", "createdAt"], optional: ["stateReason", "startedAt", "closedAt", "waitsForPerson"] },
-  WorkTimelineEpic: { required: ["item", "createdAt", "children", "segments"], optional: ["stateReason", "closedAt", "forecast"] },
-  WorkTimelineForecast: { required: ["low", "mid", "high"], optional: ["waits"] },
-  WorkTimelineRelease: { required: ["tag", "at", "repo"], optional: ["url"] },
-  WorkTimelineRequest: { required: ["project", "from", "to"], optional: ["first", "onHold", "places"] },
-  WorkTimelineSchedule: { required: ["places", "readAt", "rows"], optional: ["incomplete"] },
-  WorkTimelineScheduleRow: { required: ["epic"], optional: ["startedAt", "startSource", "plannedStart", "finish", "blockers", "reason"] },
-  WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
   Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: ["project"] },

@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// The 8 pt dot at the right of a quiet row (#9832, #9943, flag `dot-rows`): one colour per `RowDot`, from
-/// the design tokens. Working pulses slowly, and is still with Reduce Motion; gone is a grey
+/// the design tokens. Working and Needs You pulse slowly, and are still with Reduce Motion; gone is a grey
 /// ring. A row draws it only under `.paperRowDots()`, which the Mac and the Remote (#9838) set
 /// while the flag is on.
 struct PaperRowDot: View {
@@ -11,12 +11,9 @@ struct PaperRowDot: View {
     /// The dot's size.
     static var size: CGFloat { 8 }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulsing = false
-
     var body: some View {
         Group {
-            if dot == .gone {
+            if dot == .gone || dot == .disabled {
                 Circle().strokeBorder(Paper.tertiary, lineWidth: 1.5)
             } else {
                 Circle().fill(colour)
@@ -24,30 +21,56 @@ struct PaperRowDot: View {
         }
         .frame(width: Self.size, height: Self.size)
         .background {
-            if dot == .working {
-                // A halo that breathes once each 2 s (`motion` is slow on purpose: a list of
-                // working rows must not flicker). Still with Reduce Motion.
-                Circle()
-                    .fill(Paper.lineAccent)
-                    .frame(width: Self.size + 6, height: Self.size + 6)
-                    .opacity(reduceMotion ? 1 : (pulsing ? 1 : 0.2))
+            if let halo {
+                // A new halo for each state, so a row that changes state never keeps a stale pulse (#10047).
+                PaperRowDotHalo(colour: halo, diameter: Self.size + 6).id(dot)
             }
-        }
-        .onAppear {
-            guard dot == .working, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { pulsing = true }
         }
         .accessibilityHidden(true)
     }
 
+    /// The halo's colour: Working and Needs You pulse the same way (#10047); the other states have none.
+    private var halo: Color? {
+        switch dot {
+        case .working: Paper.lineAccent
+        case .attention: Paper.lineAttention
+        default: nil
+        }
+    }
+
     private var colour: Color {
         switch dot {
-        case .attention: StateTint.attention.color ?? Paper.accent
+        case .attention: Paper.rowDotAttention
         case .working: Paper.accent
-        case .idle, .gone: Paper.tertiary
+        case .idle: Paper.rowDotIdle
+        case .gone, .disabled: Paper.tertiary
         case .done: StateTint.vouched.color ?? Paper.tertiary
         case .failed: StateTint.failure.color ?? Paper.tertiary
         }
+    }
+}
+
+/// The halo behind a pulsing dot (#9832, #10047): it breathes once each 2 s (slow on purpose: a list of
+/// pulsing rows must not flicker). With Reduce Motion it is steady.
+private struct PaperRowDotHalo: View {
+    let colour: Color
+    let diameter: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
+    var body: some View {
+        Circle()
+            .fill(colour)
+            .frame(width: diameter, height: diameter)
+            .opacity(reduceMotion ? 1 : (pulsing ? 1 : 0.2))
+            .onAppear(perform: start)
+            .onChange(of: reduceMotion) { start() }
+    }
+
+    private func start() {
+        guard !reduceMotion else { pulsing = false; return }
+        withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { pulsing = true }
     }
 }
 

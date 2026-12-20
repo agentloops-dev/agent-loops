@@ -47,6 +47,10 @@
   --tint-failure: light-dark(#b0222a, #f4878d);
   /* Approved, done: an ending the app can vouch for. */
   --tint-vouched: light-dark(#25684f, #92ccad);
+  /* A strong yellow for the Needs You dot. */
+  --paper-row-dot-attention: light-dark(#6b5700, #ffd447);
+  /* A muted grey for the Idle dot, with at least 3:1 contrast on a selected row. */
+  --paper-row-dot-idle: light-dark(#83817c, #858481);
   /* Text for the Urgent priority chip. */
   --paper-priority-urgent: light-dark(#8c2354, #f0a0c5);
   /* Border for the Urgent priority chip. */
@@ -117,46 +121,12 @@
   --code-property: light-dark(#52627a, #bac5d7);
   /* Punctuation and operators. */
   --code-punctuation: light-dark(#5e6470, #a9b2bd);
-  /* Every one-series chart, Input, the Timeline's bands. */
+  /* Every one-series chart, Input. */
   --chart-1: light-dark(#2a78d6, #3987e5);
   /* Output. */
   --chart-2: light-dark(#eb6834, #d95926);
   /* Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view. */
   --chart-3: light-dark(#1baf7a, #199e70);
-  /* The plot behind the lines. */
-  --timeline-plot: light-dark(#ffffff, #0d1429);
-  /* The axis's marks. */
-  --timeline-faint: light-dark(#8c8c8c, #999999);
-  /* The trunk every feature leaves from. */
-  --timeline-trunk: light-dark(#999999, #e7e8ea);
-  /* A release's ring on the trunk. */
-  --timeline-release: light-dark(#000000, #ffffff);
-  /* The Now line. */
-  --timeline-now: light-dark(#8c8c8c, #8c8c8c);
-  /* A feature's blue. */
-  --timeline-feature-blue: light-dark(#007aff, #007aff);
-  /* A feature's purple. */
-  --timeline-feature-purple: light-dark(#af52de, #af52de);
-  /* A feature's pink. */
-  --timeline-feature-pink: light-dark(#ff2d55, #ff2d55);
-  /* A feature's orange. */
-  --timeline-feature-orange: light-dark(#ff9500, #ff9500);
-  /* A feature's green. */
-  --timeline-feature-green: light-dark(#34c759, #34c759);
-  /* A feature's teal. */
-  --timeline-feature-teal: light-dark(#30b0c7, #30b0c7);
-  /* A feature's indigo. */
-  --timeline-feature-indigo: light-dark(#5856d6, #5856d6);
-  /* A feature's mint. */
-  --timeline-feature-mint: light-dark(#00c7be, #00c7be);
-  /* A feature's brown. */
-  --timeline-feature-brown: light-dark(#a2845e, #a2845e);
-  /* A feature's cyan. */
-  --timeline-feature-cyan: light-dark(#32ade6, #32ade6);
-  /* A feature's red. */
-  --timeline-feature-red: light-dark(#ff3b30, #ff3b30);
-  /* An epic with no feature, or on hold. */
-  --timeline-feature-grey: light-dark(#8e8e93, #8e8e93);
   /* The ring's width. */
   --focus-width: 2px;
   /* The gap between the control and the ring. */

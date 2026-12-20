@@ -28,9 +28,9 @@ test("one notice under the header: offline first, then an old Dragon Rider", () 
 });
 
 test("the folded groups' summary lines", () => {
-  assert.equal(m.softwareLine(2, 14), "2 runtimes · 14 worktrees");
-  assert.equal(m.softwareLine(1, null), "1 runtime");
-  assert.equal(m.softwareLine(null, null), "Dragon Rider, runtimes and worktrees");
+  assert.equal(m.softwareLine(2), "2 runtimes");
+  assert.equal(m.softwareLine(1), "1 runtime");
+  assert.equal(m.softwareLine(null), "Dragon Rider and runtimes");
   assert.equal(m.identityLine(["linux", "gpu"], "Codespaces: my-space"), "linux, gpu · Codespaces: my-space");
   assert.equal(m.identityLine([], null), "No labels");
 });

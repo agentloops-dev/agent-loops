@@ -342,7 +342,7 @@ struct SectionPagesList: View {
         switch window.section {
         case .sessions: return true
         case .work:
-            return WorkSectionList.Group.allCases.flatMap(WorkSectionList.rows)
+            return WorkSectionList.Group.allCases.flatMap(WorkSectionList.macRows)
                 .contains { finds.shows($0, title: SectionSearchFinds.title($0)) }
         case .machines:
             return finds.projectMachines.contains(where: finds.shows)
@@ -395,7 +395,7 @@ struct SectionPagesList: View {
     private var work: some View {
         let finds = finds
         ForEach(WorkSectionList.Group.allCases, id: \.self) { group in
-            let rows = WorkSectionList.rows(group).filter { finds.shows($0, title: title($0)) }
+            let rows = WorkSectionList.macRows(group).filter { finds.shows($0, title: title($0)) }
             if !rows.isEmpty {
                 // A search holds every group open, so a match is never folded away.
                 Section(isExpanded: finds.isSearching ? .constant(true) : folded(group.rawValue)) {
@@ -541,13 +541,19 @@ struct SectionPagesList: View {
     @ViewBuilder
     private var artifacts: some View {
         let finds = finds
-        if !finds.shows(page: "All artifacts") {
-            EmptyView()
-        } else if let main = folders.first(where: { $0.project != nil }) {
-            pageRow("All artifacts", icon: "shippingbox", item: .projectArtifacts(main.key), count: nil,
-                    help: "Every build output, image, package and report the project keeps")
-        } else {
-            SectionListEmpty(words: "Artifacts are kept for a project. This folder is in none.")
+        let main = folders.first(where: { $0.project != nil })
+        if finds.shows(page: "All artifacts") {
+            if let main {
+                pageRow("All artifacts", icon: "shippingbox", item: .projectArtifacts(main.key), count: nil,
+                        help: "Every build output, image, package and report the project keeps")
+            } else {
+                SectionListEmpty(words: "Artifacts are kept for a project. This folder is in none.")
+            }
+        }
+        // Docs (#10024, was in Work, #3321): the folders' docs and the docs connectors'.
+        if finds.shows(page: "Docs") {
+            pageRow("Docs", icon: "doc.text", item: .docs, count: nil,
+                    help: "Every folder’s Markdown docs and your docs connectors’ pages, read only")
         }
     }
 
@@ -986,7 +992,7 @@ struct SectionSearchFinds {
     func shows(page title: String) -> Bool { !isSearching || SectionSearch.matches(title, words) }
 
     static let reportPages = ["Cost", "Velocity", "Cycle time", "Achievements"]
-    static let artifactPages = ["All artifacts"]
+    static let artifactPages = ["All artifacts", "Docs"]
     static let connectorPages = ["All connectors"]
 
     // MARK: Workflows
@@ -1010,7 +1016,7 @@ struct SectionSearchFinds {
         var counts: [WorkList.Kind: Int] = [:]
         for kind in Self.workKinds { counts[kind] = work(kind).count }
         let items = counts.values.reduce(0, +)
-        let workPages = WorkSectionList.Group.allCases.flatMap(WorkSectionList.rows)
+        let workPages = WorkSectionList.Group.allCases.flatMap(WorkSectionList.macRows)
             .count { SectionSearch.matches(Self.title($0), words) }
         return [
             .init(.sessions, count: sessions, noun: .session),
@@ -1074,4 +1080,10 @@ struct SectionNoMatch: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+extension WorkSectionList {
+    /// The rows of a group on the Mac: Docs is in Artifacts there (#10024). The Remote keeps
+    /// it in Work until the one-window port.
+    static func macRows(_ group: Group) -> [Row] { rows(group).filter { $0 != .docs } }
 }

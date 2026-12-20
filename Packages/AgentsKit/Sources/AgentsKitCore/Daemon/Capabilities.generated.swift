@@ -287,7 +287,6 @@ public enum Capability {
     public static let runtimes1 = "runtimes/1"
     public static let sandbox1 = "sandbox/1"
     public static let sealing1 = "sealing/1"
-    public static let sessionSummary1 = "session-summary/1"
     public static let sessionsAdmission1 = "sessions.admission/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
     public static let sessionsMoveResolve1 = "sessions.move-resolve/1"
@@ -324,7 +323,6 @@ public enum Capability {
     public static let workLeadMigration1 = "work.lead-migration/1"
     public static let workLeadTargets1 = "work.lead-targets/1"
     public static let workLeadTargets2 = "work.lead-targets/2"
-    public static let workTimeline1 = "work.timeline/1"
     public static let workflowBroadcasts1 = "workflow-broadcasts/1"
     public static let workflow1 = "workflow/1"
     public static let workflows1 = "workflows/1"
@@ -386,7 +384,6 @@ public enum Capability {
         "agents/startNow": "agents.start-now/1",
         "agents/stop": "agents/1",
         "agents/stopBackground": "agents/1",
-        "agents/summarise": "session-summary/1",
         "agents/touchedPaths": "agents/1",
         "agents/transcript": "agents/1",
         "agents/turns": "agents/1",
@@ -764,7 +761,6 @@ public enum Capability {
         "work/lead": "work.lead-targets/1",
         "work/set-issue-lead-autopilot": "work.lead-migration/1",
         "work/start-lead": "work.lead-targets/2",
-        "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
         "workflows/archive": "workflows/1",
         "workflows/delete": "workflows/1",
@@ -1268,7 +1264,6 @@ public enum Capability {
         "agents/startNow",
         "agents/stop",
         "agents/stopBackground",
-        "agents/summarise",
         "agents/touchedPaths",
         "agents/transcript",
         "agents/turns",

@@ -58,6 +58,8 @@ struct ProjectWindowTests {
         #expect(ProjectWindowTitle.section(of: .session(UUID())) == .sessions)
         #expect(ProjectWindowTitle.section(of: .archivedWorkflows(key)) == .workflows)
         #expect(ProjectWindowTitle.section(of: .projectArtifacts(key)) == .artifacts)
+        // Docs moved from Work to Artifacts (#10024).
+        #expect(ProjectWindowTitle.section(of: .docs) == .artifacts)
         #expect(ProjectWindowTitle.section(of: .folderMCPServers(key)) == .connectors)
         #expect(ProjectWindowTitle.fixedPage(of: .folder(key)) == "New Session")
         #expect(ProjectWindowTitle.fixedPage(of: .session(UUID())) == nil)

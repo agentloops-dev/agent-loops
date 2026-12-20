@@ -37,10 +37,12 @@ start of a prompt: `dragon fix the test` starts a session with the prompt "fix t
 | `dragon auth logout` | Deletes the pairing and the machine lock key here, and removes this terminal from the control plane's clients. When the control plane does not answer, it deletes them here only. |
 | `dragon auth status` | The profile, the pairing, this machine, and the folder of the directory here. |
 | `dragon folders add [dir]` | Adds this directory, or `dir`, as a folder of this machine. |
+| `dragon api [--machine M] <method> ['<json>'\|-]` | Calls one wire method with its params as they are (JSON as a word, or `-` for stdin) and writes the result as JSON on standard output. With `--machine` the call goes to that machine, with none to the control plane. It is this terminal's own pairing, so it can do no more than the other commands: the control plane and the machine check the method and its confirmation as they do for any client. A refusal exits 1 with the method's own words on standard error. |
 | `dragon -p "<prompt>"` | Print mode: starts a new session here, waits until its turn ends, and writes the agent's last reply. Also `--print`. |
 | `dragon sessions create -p "<prompt>"` | Print mode with the noun-verb form. |
 | `dragon --detach "<prompt>"` | Starts a new session here, writes its id, and stops at once. |
 | `dragon sessions create --detach "<prompt>"` | The noun-verb form of `--detach`. |
+| `dragon completion <zsh\|bash\|fish>` | Prints the shell's completion script: commands, verbs and flags. The page [The dragon command tree](dragon-commands.md) is made from the same tree. |
 | `dragon help` | The commands, flags and exit codes. Also `-h` and `--help`. |
 
 `dragon sessions list` shows the columns `ID`, `TITLE`, `STATE`, `RUNTIME`, `FOLDER` and

@@ -145,22 +145,6 @@ extension AppModel {
         return forgeMachines.filter { narrows.contains($0.id) }
     }
 
-    /// The machines that draw Work ▸ Timeline (#4173), This Mac first.
-    var timelineMachines: [(id: MachineRef, name: String)] {
-        let draws = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workTimeline1) }.map(\.id))
-        return forgeMachines.filter { draws.contains($0.id) }
-    }
-
-    var laneBoardMachines: [MachineRef] {
-        let capable = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workLaneBoard1) }.map(\.id))
-        return forgeMachines.map(\.id).filter { capable.contains($0) }
-    }
-
-    var goalStripMachines: [MachineRef] {
-        let capable = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.workGoalStrip1) }.map(\.id))
-        return forgeMachines.map(\.id).filter { capable.contains($0) }
-    }
-
     /// The machines that say their deploys' targets for Work ▸ Deploys (#5270), This Mac first.
     var deploysMachines: [(id: MachineRef, name: String)] {
         let keeps = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.deploysTargets1) }.map(\.id))
@@ -332,14 +316,6 @@ extension AppModel {
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes? {
         guard let controlRequests else { return nil }
         return try await controlRequests.call(DaemonAPI.Method.reportsNodes, query, returning: DaemonAPI.ReportNodes.self)
-    }
-
-    /// Every machine's sessions on these nodes, from the control plane's merged copy (#4276): Work ▸
-    /// Timeline's starts; nil with no control plane, or one from before it.
-    func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? {
-        guard let controlRequests, !nodes.isEmpty else { return nil }
-        return try? await controlRequests.call(DaemonAPI.Method.lineageSessionsOn, DaemonAPI.LineageSessionsOnRequest(nodes: nodes),
-                                               returning: DaemonAPI.LineageSessionsOn.self)
     }
 
 

@@ -31,9 +31,6 @@ export type PageDraw =
   | { kind: "builds" }
   | { kind: "delivery" }
   | { kind: "work"; work: WorkKind }
-  | { kind: "timeline" }
-  | { kind: "goals" }
-  | { kind: "lanes" }
   | { kind: "deploys" }
   | { kind: "next" }
   | { kind: "autopilot" }
@@ -73,11 +70,8 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   // Every issue and pull request from the forges, with lineage on top, and the releases lineage knows
   // (#3119). The page's id is the lineage kind, so #/work/pr/<ref> is a PR's page.
   // Deploys (#5270) after Releases: every component in every environment, from deploys/targets.
-  // Timeline (#4206) after Lanes, which follows Issues (#8027): the epics in time, from work/timeline.
   // Docs and Messages first (#5267), as the window's Work group has them; were sections of their own.
   work: [
-    // Goals at the top of Work (Alex, 2026-12-01, #8027); Lanes and Timeline after Issues.
-    { id: "goals", title: "Goals", group: "Work", draw: { kind: "goals" } },
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
     { id: "docs", title: "Docs", group: "Work", draw: { kind: "docs" } },
     // The messaging connectors' conversations (#4344), with a reply (#4345); #/work/messages/<key> is a conversation's.
@@ -86,8 +80,6 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
       { id: k, title: workKindTitle[k], group: "Work", draw: { kind: "work", work: k } },
       // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
       ...k === "issue" ? [
-        { id: "lanes", title: "Lanes", group: "Work", draw: { kind: "lanes" } } satisfies NavPage,
-        { id: "timeline", title: "Timeline", group: "Work", draw: { kind: "timeline" } } satisfies NavPage,
         { id: "next", title: "Autopilot", group: "Work", draw: { kind: "next" } } satisfies NavPage,
         // Autopilot activity (#8276) after Next: what Autopilot did on each run, and why; Next's summary opens it.
         { id: "autopilot", title: "Autopilot activity", group: "Work", draw: { kind: "autopilot" } } satisfies NavPage,
@@ -198,7 +190,7 @@ export function openPage(section: NavSection, id: string | undefined, admin: boo
 
 /** The page a section opens on when it is not its first: Settings, below the You group (#3998); Work's Issues, after Docs and
  * Messages (#5267). */
-const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "issue" };
+const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "next" };
 
 /** Whether a page is for admins only and this person is not one (or not known yet). */
 export function gated(page: NavPage, admin: boolean | null): boolean {

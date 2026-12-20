@@ -172,8 +172,9 @@ inbox, no cross-project Work view and no All Folders window.
   `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
   selected session, else the last folder used. The draft is a "New session" row at the top
   of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
-  prompt bar in a small window. It opens in the front project. The Project menu changes where
-  the draft starts. The prompt stays through a change of project, folder or persona (#9437).
+  prompt bar in a small window. It opens in the front project. The Project pill changes where the
+  draft starts. Machine lists Auto with an OS preference and the named machines. The draft
+  text stays with its project when the person selects another machine (#5376).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,
@@ -234,7 +235,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     stays a card at the top of Recent. When the project has more than
     one folder, a row's second line starts with its folder ("api · …"). A row that waits on
     you says so on its second line.
-  - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
+  - **Work:** Plan (Next, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
     Welcome's rail (Projects, Workflows, Machines and Status, #9548).
@@ -337,7 +338,7 @@ Remote's values. The Mac and the web use the token without `-touch`.
 | One-line row | 28 | **44** | `size.row.height-touch` |
 | Two-line row (a session, #8914) | 46 | **60** | `size.row.height-two-line-touch` |
 | A card's or a sheet's button | — | **44**; small **32** with a 44 hit area | `size.button.touch`, `size.button.touch-small` |
-| Pill (model, level, Charge to, Reach) | — | **28**, with a 44 hit area | `size.pill.touch` |
+| Pill (model, level, Charge to, Reach, work ref) | — | **28**, with a 44 hit area | `size.pill.touch` |
 | A page's edge | `space.xxxl` on a wide page | **16** compact, **20** regular | `space.page`, `space.page-regular` |
 | Row radius | 6 | **10** | `radius.row-touch` |
 | Rail (iPad) | 56, items 40 × 44 | **72**, items **60 × 56** | `size.rail.width-touch`, `size.rail.item-width-touch`, `size.rail.item-height-touch` |
@@ -427,12 +428,13 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   pane. On iPhone, **one panes sheet** with Tasks first (then Changes, Files, Terminal,
   More) opens from the Now card's "Tasks n of m" or the panel-right button in the chat's
   bar, at the medium detent. There is no pull from the right edge.
-- **The prompt bar** floats above the home indicator and rides the keyboard. On iPhone the
-  mic is in the field's row, and one row of pills (model, level, Charge to with the cost
-  centre, Reach) scrolls sideways; its right edge fades. Charge to and Reach open
-  medium-detent sheets. `PromptPillRow` draws the scroll and trailing fade in both
-  chat and New Session. An Ask card is never under the keyboard. A message that was not
-  sent shows "Not sent", Try Again and Edit.
+- **The prompt bar** floats above the home indicator and rides the keyboard. New Session
+  puts linked work refs above the prompt on the left and Charge to on the right. Attach
+  and the placement controls sit below the prompt on the left. Runtime, model options,
+  Dictate, Voice mode, and Send sit on the right where available. On iPhone the placement
+  pills scroll sideways so Send stays in view. Charge to and Reach open sheets. Each
+  work ref opens its item on the forge. An Ask card stays above the keyboard. A message
+  that failed to send shows "Not sent", Try Again and Edit.
 
 ### Sheets and Settings
 
@@ -459,7 +461,7 @@ The Mac's approved pages (#8587, #8588) at touch sizes. Each shows only the proj
 no Project filter, no "All projects", no total over projects, no Dashboard (#8894).
 
 - **Work:** Next with the Autopilot card, the Timeline as a list of cards in one hue with
-  Show as Table, Goals and Lanes that push their detail, Deploys by environment with a
+  Show as Table, Deploys by environment with a
   failure card (Open Job, Try Again), Messages and Docs for the project's connectors and
   folders. On a phone, Label and Assignee fold into More.
 - **Machines:** Needs you (one card on a phone, then "N more"), This project, Other machines
@@ -533,8 +535,8 @@ lets one use through.
 | Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |
 | Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). In Mac project Sessions with `dot-rows`, Needs you uses a `PaperRow` with the title and a yellow dot on the right. The row opens the card, and its context menu has the actions. Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
 | Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
-| Switch | One setting that is on or off. | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See the On hold switch in `Work/WorkTimelineView.swift`. | `.switch-row` (`Web/src/styles/sheets.css`). `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. | on, off, disabled | Core |
-| Picker | One choice from a set: a menu, a radio group or a segmented control. | `ProjectPicker` (`ProjectPicker.swift`). SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…. | `MachinePicker` (`MachinePicker.tsx`). A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). | normal, disabled | Core |
+| Switch | One setting that is on or off. | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See `App/Sources/Commands/ReportProblemSheet.swift`. | `.switch-row` (`Web/src/styles/sheets.css`). `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkNext.tsx`. | on, off, disabled | Core |
+| Picker | One choice from a set: a menu, a radio group or a segmented control. | `ProjectPicker` (`ProjectPicker.swift`). SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…. At a prompt, use `SelectCapsule` with `SelectChoice` rows, or `SelectCapsuleLabel` for a picker with its own popover or sheet. | `MachinePicker` (`MachinePicker.tsx`). A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). At a prompt, use `label.pill.select` for a native select or `MachinePicker` with its `pill` option. | normal, disabled | Core |
 | Field | Words or a value that the person types, or a search. | A labelled SwiftUI `TextField`, `SecureField` or `TextEditor`: 26 high, the label always shown, checked on blur or on the primary. `.searchable` for a search field. | `class="field"` (`Cards.tsx`). A labelled native `<input>` or `<textarea>` in a `<label class="field">`; `base.css` draws it. | normal, focused, disabled, failure | Core |
 | Popover | More about one thing, next to it: a machine chip, a meter. | `paperPopover` (`PopoverAndHelpTag.swift`). `.paperPopover(isPresented:) { … }` in place of a bare `.popover` (#8724): `raised`, `space.l` padding; at most one primary, never a form of more than 2 fields (then it is a sheet). | Not yet: the port epic of #8718. | open | Mac only |
 | Help tag | The name, the key and why it is off, for every icon-only control and every off control. | `helpTag` (`PopoverAndHelpTag.swift`). `.helpTag(name, key:, off:)`, the system's tool tip: "Archive (⌘⌫)", with the reason on a second line (#8724). | Not yet: the port epic of #8718. | normal | Mac only |
@@ -826,6 +828,8 @@ Mac window and the iPhone and iPad app hold the same value.
 | tint.warning | `--tint-warning` | `StateTint.orange` | `#a3400e` | `#f3a672` | A warning: something is wrong or nearly so, and a person should know. Not a request (#5016). |
 | tint.failure | `--tint-failure` | `StateTint.red` | `#b0222a` | `#f4878d` | Failed. |
 | tint.vouched | `--tint-vouched` | `StateTint.green` | `#25684f` | `#92ccad` | Approved, done: an ending the app can vouch for. |
+| row-dot.attention | `--paper-row-dot-attention` | `Paper.rowDotAttention` | `#6b5700` | `#ffd447` | A strong yellow for the Needs You dot. |
+| row-dot.idle | `--paper-row-dot-idle` | `Paper.rowDotIdle` | `#83817c` | `#858481` | A muted grey for the Idle dot, with at least 3:1 contrast on a selected row. |
 | priority.urgent | `--paper-priority-urgent` | `Paper.priorityUrgent` | `#8c2354` | `#f0a0c5` | Text for the Urgent priority chip. |
 | priority.urgent-line | `--paper-priority-urgent-line` | `Paper.linePriorityUrgent` | `#d9a1ba` | `#79445e` | Border for the Urgent priority chip. |
 | priority.lowest | `--paper-priority-lowest` | `Paper.priorityLowest` | `#426172` | `#a5bdca` | Text for the Lowest priority chip. |
@@ -861,26 +865,9 @@ Mac window and the iPhone and iPad app hold the same value.
 | code.function | `--code-function` | `InkValues.function` | `#5b4bb5` | `#b3a6f0` | A function. |
 | code.property | `--code-property` | `InkValues.property` | `#52627a` | `#bac5d7` | A property. |
 | code.punctuation | `--code-punctuation` | `InkValues.punctuation` | `#5e6470` | `#a9b2bd` | Punctuation and operators. |
-| chart.1 | `--chart-1` | `Paper.chart1` | `#2a78d6` | `#3987e5` | Every one-series chart, Input, the Timeline's bands. |
+| chart.1 | `--chart-1` | `Paper.chart1` | `#2a78d6` | `#3987e5` | Every one-series chart, Input. |
 | chart.2 | `--chart-2` | `Paper.chart2` | `#eb6834` | `#d95926` | Output. |
 | chart.3 | `--chart-3` | `Paper.chart3` | `#1baf7a` | `#199e70` | Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view. |
-| timeline.plot | `--timeline-plot` | `none: WorkTimelinePane.plot` | `#ffffff` | `#0d1429` | The plot behind the lines. |
-| timeline.faint | `--timeline-faint` | `none: WorkTimelinePane.faint` | `#8c8c8c` | `#999999` | The axis's marks. |
-| timeline.trunk | `--timeline-trunk` | `none: WorkTimelinePane's trunk` | `#999999` | `#e7e8ea` | The trunk every feature leaves from. |
-| timeline.release | `--timeline-release` | `none: WorkTimelinePane's release` | `#000000` | `#ffffff` | A release's ring on the trunk. |
-| timeline.now | `--timeline-now` | `none: WorkTimelinePane.nowGrey` | `#8c8c8c` | `#8c8c8c` | The Now line. |
-| timeline.feature.blue | `--timeline-feature-blue` | `Paper.timelineBlue` | `#007aff` | `#007aff` | A feature's blue. |
-| timeline.feature.purple | `--timeline-feature-purple` | `Paper.timelinePurple` | `#af52de` | `#af52de` | A feature's purple. |
-| timeline.feature.pink | `--timeline-feature-pink` | `Paper.timelinePink` | `#ff2d55` | `#ff2d55` | A feature's pink. |
-| timeline.feature.orange | `--timeline-feature-orange` | `Paper.timelineOrange` | `#ff9500` | `#ff9500` | A feature's orange. |
-| timeline.feature.green | `--timeline-feature-green` | `Paper.timelineGreen` | `#34c759` | `#34c759` | A feature's green. |
-| timeline.feature.teal | `--timeline-feature-teal` | `Paper.timelineTeal` | `#30b0c7` | `#30b0c7` | A feature's teal. |
-| timeline.feature.indigo | `--timeline-feature-indigo` | `Paper.timelineIndigo` | `#5856d6` | `#5856d6` | A feature's indigo. |
-| timeline.feature.mint | `--timeline-feature-mint` | `Paper.timelineMint` | `#00c7be` | `#00c7be` | A feature's mint. |
-| timeline.feature.brown | `--timeline-feature-brown` | `Paper.timelineBrown` | `#a2845e` | `#a2845e` | A feature's brown. |
-| timeline.feature.cyan | `--timeline-feature-cyan` | `Paper.timelineCyan` | `#32ade6` | `#32ade6` | A feature's cyan. |
-| timeline.feature.red | `--timeline-feature-red` | `Paper.timelineRed` | `#ff3b30` | `#ff3b30` | A feature's red. |
-| timeline.feature.grey | `--timeline-feature-grey` | `Paper.timelineGrey` | `#8e8e93` | `#8e8e93` | An epic with no feature, or on hold. |
 <!-- /design.sh gen -->
 
 ### New colours (Approved, #8580, #8584, #8585)
@@ -891,8 +878,8 @@ Mac window and the iPhone and iPad app hold the same value.
 `#1a1918` in dark, because white on the dark accent `#86b4ff` is only 2.1:1.
 
 The chart colours pass the `dataviz` validator on `ground` and `raised`, light and dark
-(worst colour-blind pair ΔE 9.1 light, 8.4 dark). The Mac's Timeline draws in `chart.1`
-(#8764); the `timeline.*` colours stay only for the web's Timeline, and go with its port.
+(worst colour-blind pair ΔE 9.1 light, 8.4 dark). Work ▸ Timeline and its `timeline.*`
+colours were removed (#10003).
 
 ## Shape
 
@@ -991,7 +978,7 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 <!-- /design.sh gen -->
 
 The window's break points are rules, not tokens: under **860 pt** the list hides; under
-**1060 pt** the inspector opens over the chat; under **700 pt** a split page (Goals, Lanes)
+**1060 pt** the inspector opens over the chat; under **700 pt** a split page
 shows the list or the detail.
 
 ## Depth and focus

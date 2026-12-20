@@ -10,7 +10,6 @@ struct ContentView: View {
     let requests: WindowRequests
     let frame: SidebarFrame
     /// The folder's own shell under the page (#418).
-    let terminal: FolderTerminalFrame
     @State private var sidebarStates = SidebarStates()
     @State private var webHolders = WebHolders()
 
@@ -74,7 +73,6 @@ struct ContentView: View {
         .windowFloor(height: 420)
         .hostLooking(model.needsFirstRun ? nil : HostScenes.recoveryModel)
         .environment(frame)
-        .environment(terminal)
         .environment(requests)
         .environment(sidebarStates)
         .environment(webHolders)
@@ -163,23 +161,10 @@ struct ContentView: View {
                 MoveUnderLeadSheet(agent: agent).paperSheet()
             }
         }
-        .sheet(isPresented: Binding(get: { model.editingRefs != nil },
-                                    set: { if !$0 { model.editingRefs = nil } })) {
-            if let id = model.editingRefs, let agent = model.work.agent(id) {
-                SessionRefsSheet(agent: agent).paperSheet()
-            }
-        }
         .sheet(isPresented: Binding(get: { model.chargingSession != nil },
                                     set: { if !$0 { model.chargingSession = nil } })) {
             if let id = model.chargingSession, let agent = model.work.agent(id) {
-                ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
-                    try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
-                                              on: agent.host)
-                } choose: { target, _ in
-                    let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
-                    _ = try await model.client(forAgent: id).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
-                }
-                .paperSheet()
+                SessionChargeSheet(agent: agent)
             }
         }
         // An agent that needs its runtime signed in gets the sign-in, not an error.
@@ -206,5 +191,24 @@ struct MachineDestination: View {
         } else {
             MachinePage(host: host).id(host).paperGround()
         }
+    }
+}
+
+/// Charge to for a session that has run (#8970): the picker, charging the session to the
+/// issue chosen. The main window's sheet and the chat's Unassigned pill (#10002) open it.
+struct SessionChargeSheet: View {
+    @Environment(AppModel.self) private var model
+    let agent: Agent
+
+    var body: some View {
+        let id = agent.id
+        ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
+            try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
+                                      on: agent.host)
+        } choose: { target, _ in
+            let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
+            _ = try await model.client(forAgent: id).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
+        }
+        .paperSheet()
     }
 }

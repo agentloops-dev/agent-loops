@@ -32,6 +32,7 @@ struct StartInPill: View {
     let place: StartInPlace
     /// The draft's folder: the window's pick.
     let current: FolderKey
+    var showsProject = false
 
     @State private var isOpen = false
 
@@ -50,10 +51,16 @@ struct StartInPill: View {
         let folders = folders
         let hasMenu = StartIn.hasMenu(folders)
         if let chosen = StartIn.row(current, in: folders) {
-            let title = StartIn.title(folder: chosen.folder.name, machine: chosen.row.machine, isNarrow: place.isNarrow)
+            let title = showsProject ? projectName : StartIn.title(folder: chosen.folder.name, machine: chosen.row.machine, isNarrow: place.isNarrow)
             Group {
                 if hasMenu {
-                    Button { isOpen = true } label: { StartInPillLabel(title: title, hasMenu: true) }
+                    Button { isOpen = true } label: {
+                        if showsProject {
+                            SelectCapsuleLabel(title: title) { Image(icon: "folder").glyph(size: 12) }
+                        } else {
+                            StartInPillLabel(title: title, hasMenu: true)
+                        }
+                    }
                         .paperRowButton()
                         .paperPopover(isPresented: $isOpen) {
                             StartInList(folders: folders, current: current, project: projectName,
@@ -64,7 +71,7 @@ struct StartInPill: View {
                 }
             }
             .help(StartIn.help(folder: chosen.folder.name, row: chosen.row, hasMenu: hasMenu))
-            .accessibilityLabel(StartIn.heading)
+            .accessibilityLabel(showsProject ? "Project" : StartIn.heading)
             .accessibilityValue("\(chosen.folder.name), \(chosen.row.machine)")
             // File ▸ Start In… (⌃⌘P).
             .onChange(of: place.requests.wantsStartIn, initial: true) { _, wants in

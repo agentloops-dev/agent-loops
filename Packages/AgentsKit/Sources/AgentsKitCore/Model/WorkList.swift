@@ -9,11 +9,24 @@ public enum WorkList {
     public enum Kind: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
         /// Deploys (#5270) is every component in every environment (`WorkDeploys`), Mac + web; its
         /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
-        /// Timeline (#4173) is the epics on a time axis (`WorkTimeline`), Core since #6044.
-        /// The order is the sidebar's (Alex, 2026-12-01, #8027): Goals first, then Lanes and
-        /// Timeline after Issues. Next (#8211) follows Timeline, as the web page's Work group does,
-        /// and Autopilot activity (#8276) follows Next.
-        case goals, issue, lanes, timeline, next, autopilot, pr, release, deploy
+        /// Next (#8211) follows Issues, as the web page's Work group does, and Autopilot
+        /// activity (#8276) follows Next. Timeline (#10003), Goals and Lanes were removed.
+        case issue, next, autopilot, pr, release, deploy
+
+        /// The kind a word names. "timeline", "goals" and "lanes", Work's words before they were removed
+        /// (#10003), name Issues, so a saved place, a window or a link from an older build opens a page
+        /// that is there.
+        public init?(rawValue: String) {
+            if Self.removed.contains(rawValue) {
+                self = .issue
+                return
+            }
+            guard let kind = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+            self = kind
+        }
+
+        /// The words of Work's lists that were removed: Timeline (#10003), Goals and Lanes (#10059).
+        public static let removed: Set<String> = ["timeline", "goals", "lanes"]
 
         public var id: Self { self }
 
@@ -23,9 +36,6 @@ public enum WorkList {
             case .pr: "Pull requests"
             case .release: "Releases"
             case .deploy: "Deploys"
-            case .timeline: "Timeline"
-            case .goals: "Goals"
-            case .lanes: "Lanes"
             case .next: "Autopilot"
             case .autopilot: "Autopilot activity"
             }
@@ -700,7 +710,7 @@ public enum WorkList {
     /// The Work list a node's page is in: an issue, a PR or a release; nil for any other.
     public static func kind(of node: DaemonAPI.LineageNode) -> Kind? {
         Kind(rawValue: node.kind).flatMap {
-            $0 == .deploy || $0 == .timeline || $0 == .goals || $0 == .lanes || $0 == .next || $0 == .autopilot ? nil : $0
+            $0 == .deploy || $0 == .next || $0 == .autopilot ? nil : $0
         }
     }
 

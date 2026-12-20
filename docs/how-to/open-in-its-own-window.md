@@ -97,7 +97,7 @@ The window has a sidebar of only that folder: its **Pinned** and
 **Needs You**, its sessions, its workflows, **Archived Sessions** and **Archived Workflows**, and **Project Settings…** at the
 foot. A session you start or select there opens in that window. The window has its own
 inspector, and it keeps the pane and the width for that folder. Its toolbar has
-**New Session** over the sidebar, and the folder's shell (Control-`).
+and **New Session** over the sidebar.
 
 When a session in another folder needs you, the toolbar shows **✋ N elsewhere**. Click it
 to go to the first of them.
@@ -137,7 +137,6 @@ Do one of these:
 
 - In Work ▸ Issues, Pull requests or Releases, right-click the row and choose **Open in New
   Window**. Or hold Command and click the row.
-- In Work ▸ Timeline, right-click an epic and choose **Open in New Window**.
 - In Docs, right-click a doc or a search result and choose **Open in New Window**. Or hold
   Command and click it. A doc on an item's page has it too.
 - On the item's page or the doc's page, click **Open in New Window** in the toolbar. A link on the page to a

@@ -46,8 +46,7 @@ ROLE_TIERS = {
     "Admin": ("Web + Mac link", "Web only"),
     "Report reader": ("Web + Mac link",),
 }
-# Goals and Lanes keep the Core tier of the views that were part of Timeline.
-LEAD_CORE = ("Velocity", "Timeline", "Work ▸ Goals (#7906)", "Work ▸ Lanes (#7907)")
+LEAD_CORE = ("Velocity",)
 # What each tier draws: (Mac, Remote, Web), a link on the Mac for Web + Mac link.
 DRAWS = {
     "Core": ("native", "native", "native"),

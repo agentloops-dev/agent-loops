@@ -15,6 +15,7 @@ struct RemoteMachinePickerRow: View {
     let value: MachineRef?
     /// The row's words for `value`; nil says its name.
     var shown: String?
+    var pill = false
     var keep: (DaemonAPI.ControlMachine) -> Bool = { _ in true }
     var any: RemoteMachinePickerList.AnyRow?
     var disabled = false
@@ -29,16 +30,20 @@ struct RemoteMachinePickerRow: View {
 
     var body: some View {
         Button { open = true } label: {
-            LabeledContent(label) {
-                HStack(spacing: 6) {
-                    if let row = value.flatMap({ model.machineRow($0) }) { MachinePickerDot(row, size: 8) }
-                    Text(words).foregroundStyle(Paper.secondary).lineLimit(1)
-                    Image(icon: "chevron.right").imageScale(.small).foregroundStyle(Paper.secondary)
-                        .accessibilityHidden(true)
+            if pill {
+                SelectCapsuleLabel(title: words, fitsWidth: true) { dot }
+            } else {
+                LabeledContent(label) {
+                    HStack(spacing: 6) {
+                        dot
+                        Text(words).foregroundStyle(Paper.secondary).lineLimit(1)
+                        Image(icon: "chevron.right").imageScale(.small).foregroundStyle(Paper.secondary)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .appText(.reading)
+                .contentShape(Rectangle())
             }
-            .appText(.reading)
-            .contentShape(Rectangle())
         }
         .paperRowButton()
         .disabled(disabled)
@@ -49,6 +54,10 @@ struct RemoteMachinePickerRow: View {
                 onPick(picked)
             }
         }
+    }
+
+    @ViewBuilder private var dot: some View {
+        if let row = value.flatMap({ model.machineRow($0) }) { MachinePickerDot(row, size: 8) }
     }
 }
 

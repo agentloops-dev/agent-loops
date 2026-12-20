@@ -20,12 +20,6 @@ struct WorkView: View {
                 WorkItemPage(model: model, place: place).id(place)
             } else if place.kind == .deploy {
                 WorkDeploysPane(model: model, state: model.workLists.deploys)
-            } else if place.kind == .timeline {
-                WorkTimelinePane(model: model, state: model.workLists.timeline)
-            } else if place.kind == .goals {
-                WorkGoalsPage(model: model, selection: model.workLists.timeline)
-            } else if place.kind == .lanes {
-                WorkLanesPage(model: model, selection: model.workLists.timeline)
             } else if place.kind == .next {
                 // Not a forge list: the subscript would read `reports/nodes` of kind `next` (#8211).
                 WorkNextPage(model: model)
@@ -98,9 +92,6 @@ extension WorkList.Kind {
         case .pr: "arrow.triangle.pull"
         case .release: "shippingbox"
         case .deploy: "server.rack"
-        case .timeline: "timeline.selection"
-        case .goals: "target"
-        case .lanes: "rectangle.split.3x1"
         case .next: "list.number"
         case .autopilot: "clock.arrow.circlepath"
         }
@@ -116,9 +107,6 @@ extension WorkList.Kind {
         case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
-        case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
-        case .goals: "Goals and their issue counts"
-        case .lanes: "Lanes and their ordered issues"
         case .next: "The epics Autopilot works on, in the order it starts them, and why each one waits"
         case .autopilot: "What Autopilot started, paused, resumed or skipped, and why"
         }
@@ -577,7 +565,7 @@ extension View {
     func workFooterBar() -> some View { modifier(WorkFooterBarLook()) }
 }
 
-/// The footer bar of a Work page that is not a list (Deploys, Timeline; #5969): on the left, the read (Loading…,
+/// The footer bar of a Work page that is not a list (Deploys; #5969): on the left, the read (Loading…,
 /// Updating…, Reading 2 of 3 machines…, From this device, or what failed with Try again); on the right, the count,
 /// then "Last update 72 min ago" (#5139) once a read has ended.
 struct WorkPageBar: View {

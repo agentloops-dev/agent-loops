@@ -448,7 +448,7 @@ public enum WorkLook {
         case loading
         case updating
         case fromDevice
-        /// A page that asks several machines (Timeline, #5969): "Reading 2 of 3 machines…" while some have answered.
+        /// A page that asks several machines (#5969): "Reading 2 of 3 machines…" while some have answered.
         case readingMachines(answered: Int, of: Int)
         /// A read failed with rows on screen: "Could not update: GitHub said 502." with Try again; `help` has every line.
         case couldNotUpdate(line: String, help: String)
@@ -499,7 +499,7 @@ public enum WorkLook {
         return drawn && read > 0 ? .updating : .loading
     }
 
-    /// The footer's state for a page that is not a list (Deploys, Timeline; #5969): `drawn` whether anything is on
+    /// The footer's state for a page that is not a list (Deploys; #5969): `drawn` whether anything is on
     /// screen; `answered` of `machines` the machines that answered the read that runs. A read of several machines that
     /// some have answered says how many; one that failed with something drawn says what, with Try again.
     public static func pageFooterState(drawn: Bool, reading: Bool, fromDevice: Bool, lines: [String],

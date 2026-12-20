@@ -2,9 +2,9 @@
 // One layout on every client (#8547): the header and its one notice, then Now, Capacity, Software, Identity & links and
 // Control plane, in the order of design/machine-page-layout.json (model/machinePageLayout.ts).
 // A summary first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it closed until the
-// person opens it: the disk that matters with the others folded, a row per folder's worktrees (#3627), the runtimes
-// installed there (#3629), resources only when one is declared or held, and its processes (#3453). The Dragon Rider version
-// it runs, since when and with what changes, after the summary (#5273). Read with
+// person opens it: the disk that matters with the others folded, the runtimes installed there (#3629) and its processes (#3453).
+// The Dragon Rider version it runs, since when and with what changes, after the summary (#5273). No sessions, worktrees,
+// resources or version history (#10054): the sidebar, the chat and the project's worktrees have those. Read with
 // machine/usage when it opens and every few seconds while it is open and the tab is seen. A read that fails says when
 // the last one worked (#5146): the page reads every 3 s, so it shows no line while they work.
 import { useEffect, useState } from "preact/hooks";
@@ -18,15 +18,11 @@ import type { DiskAlarm, MachineUsageState } from "../protocol/generated";
 import { go } from "../route";
 import { MachineProcesses } from "./settings/Processes";
 import { chooseSettingsMachine } from "./settings/SettingsMachine";
-import { WorktreesList } from "./Worktrees";
-import { MachineSessionsSection } from "./MachineSessions";
 import { MachineAgents } from "./MachineAgents";
 import { MachineLabels } from "./MachineLabels";
 import { LastUpdate } from "./LastUpdate";
-import { Resources } from "./Resources";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { isInstalled, machineRuntimeLine, offersMachineSignIn, offersUpdate, signInOnTheMac } from "../model/runtimes";
-import { forCleanup, pageLine, tally, worktreesIntro } from "../model/worktrees";
 import { isReady, machineShownStatus } from "../model/machineSetup";
 import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
 import { MachineSetupSection } from "./MachineSetup";
@@ -74,7 +70,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
     && !store.folders.value[host]?.some((folder) => !!folder.project);
   // The disk the summary names and Disks shows open: the worst, or the folders' own; the others fold (#3743).
   const disks = usage?.disks ?? [];
-  const top = headline(disks, (store.worktreeLists.value[host] ?? []).map((g) => decodeURIComponent(new URL(g.folder, "file:///").pathname)));
+  const top = headline(disks, (store.folders.value[host] ?? []).map((f) => decodeURIComponent(new URL(f.folder.folder, "file:///").pathname)));
   const shownDisks = disks.filter((d) => d.level !== "ok" || d === top);
   const otherDisks = disks.filter((d) => !shownDisks.includes(d));
   // The level and why at near and full, and the starts that wait for a place (#4582, #4377).
@@ -103,8 +99,6 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
   const runtimes = online ? store.runtimes.value[host]?.filter(isInstalled) : undefined;
   const signs = store.has(host, Capability.runtimesSignIn1);
   const softwareActs = (runtimes ?? []).some((s) => (offersMachineSignIn(s) && signs) || offersUpdate(s));
-  const lists = online ? store.worktreeLists.value[host] : undefined;
-  const worktreeCount = lists ? lists.reduce((n, g) => n + g.worktrees.length, 0) : null;
   const linked = machine.workspace;
   const identityActs = !!linked?.problem;
   return (
@@ -122,7 +116,6 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       </p>}
       <MachineGroup id="now">
         {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
-        <MachineSessionsSection store={store} host={host} name={name} online={online} />
         {online && asks && (
           <section aria-labelledby="machine-summary">
             <h3 class="section-head visually-hidden" id="machine-summary">Summary</h3>
@@ -166,13 +159,11 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
           {showsProcesses && <MachineProcesses store={store} host={host} name={name} showsTotals={false} folds />}
         </MachineGroup>
       )}
-      <MachineGroup id="software" open={softwareActs} line={softwareLine(runtimes ? runtimes.length : null, worktreeCount)}>
+      <MachineGroup id="software" open={softwareActs} line={softwareLine(runtimes ? runtimes.length : null)}>
         {/* What it runs, from the control plane, offline or not (#5273). */}
         <MachineAgents store={store} host={host} name={name}
           asksUpdate={online && hostHas(hosts, host, Capability.hostUpdate1)} />
         {online && <MachineRuntimes store={store} host={host} name={name} />}
-        {online && <MachineWorktrees store={store} host={host} />}
-        {online && <Resources store={store} host={host} />}
       </MachineGroup>
       <MachineGroup id="identityLinks" open={identityActs}
         line={identityLine(machine.labels ?? [], linked ? `${linked.providerName}: ${linked.workspaceName}` : null)}>
@@ -246,21 +237,6 @@ function MachineProviderSection({ store, machine }: { store: Store; machine: Con
       </label>
       {linked.problem && <p class="hint">{linked.problem}</p>}
       {awake && <p class="hint">{awake}</p>}
-    </section>
-  );
-}
-
-/** The machine's worktrees (#3627): how much they hold, Refresh, and a closed row per folder (#3743). */
-function MachineWorktrees({ store, host }: { store: Store; host: string }) {
-  const groups = forCleanup(store.worktreeLists.value[host] ?? [], store.worktreeSizes.value[host]);
-  return (
-    <section aria-labelledby="machine-worktrees">
-      <h3 class="section-head" id="machine-worktrees" title={worktreesIntro}>Worktrees</h3>
-      <div class="setting">
-        <span>{pageLine(tally(groups.flatMap((g) => g.worktrees)))}</span>
-        <button type="button" title="List the worktrees again" onClick={() => void store.loadWorktrees(host)}>Refresh</button>
-      </div>
-      <WorktreesList store={store} host={host} />
     </section>
   );
 }

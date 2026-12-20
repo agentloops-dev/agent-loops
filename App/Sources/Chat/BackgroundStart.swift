@@ -140,7 +140,7 @@ struct BackgroundStartWindow: View {
         let projects = BackgroundStart.projects(model.allProjectGroups, chosen: project) { key in
             model.projectWindowName(key) ?? ""
         }
-        return SelectCapsule(name: BackgroundStart.projectField, title: projectName) { dismiss in
+        return SelectCapsule(name: BackgroundStart.projectField, title: projectName, fitsWidth: true) { dismiss in
             ForEach(projects) { choice in
                 SelectChoice(title: choice.name, description: nil, isChosen: choice.key == project) {
                     dismiss()

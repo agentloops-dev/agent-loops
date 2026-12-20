@@ -12,7 +12,7 @@ import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
 import { hostAnswers } from "../model/capabilities";
-import { anyFilter, choices, filterRows, lineageWords, openOnWords, shortRef, workKindTitle, type WorkFilter } from "../model/work";
+import { anyFilter, choices, filterRows, lineageWords, openOnWords, shortRef, type WorkFilter } from "../model/work";
 import {
   compareUrl, figuresWords, latest, noPipeline, noPulls, noRun, notesElsewhere, pipeline, previous, pullRequests, pullsWords, rangeWords,
   runtimesWords, stateWords,
@@ -168,14 +168,6 @@ export function WorkReleasePage({ store, ref }: { store: Store; ref: string }) {
     <article class={`work-page work-item-page work-release-page work-footed${waiting ? " loading" : ""}`} aria-busy={waiting}>
       <div class="work-release-grid">
         <div class="work-page-bar">
-          {/* The place (note 22): Releases / v0.42.0, Releases a link to the list as it was. On a 390 px page: ‹ Releases. */}
-          <nav class="work-place" aria-label="Place">
-            <a href={routeHash({ nav: "work", section: "release" })} title="All releases"
-              onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go({ nav: "work", section: "release" }); }}>
-              <Icon name="chevron-left" class="back" />{workKindTitle.release}</a>
-            <span class="sep" aria-hidden="true">/</span>
-            <span class="here">{tag}</span>
-          </nav>
           <Stepper store={store} kind="release" at={ref} />
           {url && <a class="work-open-icon" href={url} target="_blank" rel="noopener noreferrer" title={openOn} aria-label={openOn}><OpenGlyph /></a>}
           <RefreshButton busy={reading.value || list.loading.value} onClick={refresh} />

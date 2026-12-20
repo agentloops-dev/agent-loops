@@ -117,8 +117,6 @@ final class AppModel {
     /// The names of the person's warm pools (#5366): their machines are not in the sidebar
     /// until a claim makes one the person's.
     var warmPoolNames: [String] = []
-    /// Goes up on each `control/lineageChanged` (#4276): Work ▸ Timeline reads the sessions again.
-    var lineageChanges = 0
     /// A runtime of this Mac's that refused for want of a sign-in: the window answers
     /// with its sign-in sheet rather than an error nobody can act on.
     var signInRuntimeID: String?
@@ -603,15 +601,16 @@ final class AppModel {
         openWorkflow = Folder.standardize(folder).path + "/" + workflowID
     }
 
-    /// The resources a capsule or the Go menu asked to be shown on This Mac's page (#3629),
-    /// at one resource or the section. Scrolled to, once.
+    /// The resources a capsule or the Go menu asked Settings ▸ Resources to show (#3629,
+    /// #10054), at one resource or the held list. Scrolled to, once.
     var resourcesAsked: ResourcesAsk?
 
-    /// This Mac's resources, on its machine page (#3629), at one resource if a chat's capsule
-    /// asked for it. A capsule names a lease on this Mac, where the window's agents hold them.
+    /// This Mac's resources, in Settings ▸ Resources (#10054: no longer on its machine page), at
+    /// one resource if a chat's capsule asked for it. A capsule names a lease on this Mac, where
+    /// the window's agents hold them. The caller opens Settings.
     func showResources(at name: ResourceName? = nil) {
         resourcesAsked = ResourcesAsk(name: name)
-        machinePage = .mac
+        settingsPaneAsked = .resources
     }
 
     /// Status ▸ Runtimes (#3631), from the prompt bar's warning about starting on one
@@ -808,7 +807,8 @@ final class AppModel {
             case .messages:
                 showsMessages = true
             case .resources:
-                // The Remote's row (#3629): on the Mac, This Mac's page at its Resources.
+                // The Remote's row (#3629): on the Mac, Settings ▸ Resources (#10054), shown
+                // when Settings is open.
                 showResources()
             case .events:
                 showEvents()
@@ -1249,7 +1249,6 @@ final class AppModel {
         draftPersona = nil
         draftPersonas = []
         draftPersonaAuto = true
-        draftAutoPick = nil
         draftWorktreesAnswered = false
         draftPersonasAnswered = false
         Task { await loadDraftWorktrees() }
@@ -1281,7 +1280,6 @@ final class AppModel {
     /// The live pick (#4559, #4721): always on for a new draft, until a segment is picked
     /// by hand, and the pick it made from the prompt as it is typed.
     var draftPersonaAuto = true
-    var draftAutoPick: Persona.AutoPick?
     /// The draft's prompt, as the live pick last read it, so new personas are read against it.
     var draftPromptWords = ""
     /// Where in the folder the next agent works, when not the folder (030).
@@ -1592,7 +1590,7 @@ final class AppModel {
     /// Where an agent lives: the host it was listed from, or, for one not yet listed
     /// (just started, say), the selected folder's host when there is no Mac host.
     func host(ofAgent id: UUID?) -> MachineRef {
-        work.agent(id)?.host ?? id.flatMap { folderShellHosts[$0] } ?? (hasMacHost ? .mac : selectedFolderHost)
+        work.agent(id)?.host ?? (hasMacHost ? .mac : selectedFolderHost)
     }
     /// The name `control/status` last gave, so the away strip can still say it.
     private(set) var controlPlaneName: String?
@@ -1870,10 +1868,6 @@ final class AppModel {
     /// screen's worth of emulator.
     @ObservationIgnored private var parkedShells: [ShellKey] = []
     private static let parkedShellLimit = 6
-
-    /// The host of each folder shell this window has made (#418): it has no agent to
-    /// say which.
-    @ObservationIgnored private var folderShellHosts: [UUID: MachineRef] = [:]
 
     struct ShellKey: Hashable {
         var agentID: UUID
@@ -2896,8 +2890,6 @@ final class AppModel {
             problem = DisplayPreferenceMirror.failure(describe(error))
         }
     }
-
-    @ObservationIgnored private var lastSummaryPreference: Bool?
 
     func refreshDisplayPreferences() async {
         guard let preferences = try? await macClient.call(DaemonAPI.Method.preferencesGet, Optional<String>.none,
@@ -3965,11 +3957,6 @@ final class AppModel {
         case DaemonAPI.Notification.preferencesChanged:
             guard let preferences = try? params?.decode(DaemonAPI.DisplayPreferences.self) else { return }
             displayMirror.hostSaid(preferences)
-            let enabled = FeatureFlag.sessionSummary.isOn(in: preferences)
-            if lastSummaryPreference != enabled {
-                lastSummaryPreference = enabled
-                Task { await sendRuntimeChoicesToMachines() }
-            }
 
         case DaemonAPI.Notification.sandboxChanged:
             guard let settings = try? params?.decode(SandboxSettings.self) else { return }
@@ -5433,20 +5420,6 @@ final class AppModel {
         }
     }
 
-    /// Asks the session for its SITREP (#8003, `agents/summarise`) when Summary opens with none
-    /// saved. The host shares one request among every view and reconnect, and answers at once;
-    /// `agents/changed` brings the text. A saved SITREP is only read, so nothing asks then.
-    func requestSitrep(_ agentID: UUID) async {
-        guard agent(agentID, has: Capability.sessionSummary1) else { return }
-        do {
-            _ = try await client(forAgent: agentID).call(DaemonAPI.Method.agentsSummarise,
-                                                         DaemonAPI.AgentRequest(agentID: agentID),
-                                                         returning: SessionSummary.self)
-        } catch {
-            Self.chatLog.info("agent \(agentID, privacy: .public): no SITREP asked: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
     /// Whether Start now is offered on this session: queued by an agent, on a host that has it.
     func canStartNow(_ agent: Agent) -> Bool {
         HelperLimit.canStartNow(agent) && self.agent(agent.id, has: Capability.agentsStartNow1)
@@ -5664,8 +5637,6 @@ final class AppModel {
     @ObservationIgnored lazy var draftLeadOffer = Derived { [weak self] in self?.offersDraftLeadNow ?? false }
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
-    /// The session whose Edit Work Refs sheet is open (#7938).
-    var editingRefs: UUID?
     var chargingSession: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
@@ -5877,39 +5848,9 @@ final class AppModel {
         return fresh
     }
 
-    /// One of the folder's own shells (#418), on the folder's host, made once per
-    /// folder and tab per window and held by the same count as an agent's.
-    func acquireFolderShell(_ folder: FolderKey, shell: Int = 0) -> ShellClient {
-        let id = FolderShell.id(for: folder.folder)
-        let key = ShellKey(agentID: id, shell: shell)
-        folderShellHosts[id] = folder.host
-        if shellClients[key] == nil {
-            shellClients[key] = ShellClient(agentID: id, shell: shell, folderContext: folder.folder,
-                                            client: client(for: folder.host),
-                                            describe: { [weak self] error in self?.describeForShell(error) ?? "\(error)" })
-        }
-        return acquireShell(for: id, shell: shell)
-    }
-
-    /// The shells the folder's host holds for the folder, so the panel opens with the
-    /// tabs it had. Nil from a host too old to list them.
-    func folderShellNumbers(_ folder: FolderKey) async -> [Int]? {
-        let id = FolderShell.id(for: folder.folder)
-        folderShellHosts[id] = folder.host
-        return await shellNumbers(for: id)
-    }
-
-    /// A new tab in the folder's panel, numbered by its host. Nil from a host too old to
-    /// open one for a folder, and the panel numbers it itself.
-    func openFolderShell(_ folder: FolderKey) async -> Int? {
-        let id = FolderShell.id(for: folder.folder)
-        folderShellHosts[id] = folder.host
-        return await ShellClient.open(agentID: id, folder: folder.folder, on: client(for: folder.host))
-    }
-
     /// This window's ends of the shells one host holds.
     private func shellClients(on host: MachineRef) -> [ShellClient] {
-        shellClients.values.filter { (folderShellHosts[$0.agentID] ?? self.host(ofAgent: $0.agentID)) == host }
+        shellClients.values.filter { self.host(ofAgent: $0.agentID) == host }
     }
 
     /// A server's new connection knows none of this window's screens: they attach
@@ -6094,12 +6035,6 @@ extension AppModel: WorkModel {
 
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
-        return true
-    }
-
-    /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
-    func showWorkDoc(_ ref: String) -> Bool {
-        showDocs(DocsPlace(ref: ref))
         return true
     }
 
