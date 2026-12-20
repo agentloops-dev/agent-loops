@@ -298,19 +298,6 @@ extension WorkModel {
         workHistory.replace(WorkPlace(kind: place.kind, ref: to, fromList: true))
     }
 
-    /// Open a part of a page's trail (#5452): a list, or an epic's page. Each is a new place, so Back comes back to the page.
-    func openTrail(_ target: WorkTrail.Target, window: OpenWorkWindow?) {
-        follow(target.place, window: window)
-    }
-}
-
-extension WorkTrail.Target {
-    var place: WorkPlace {
-        switch self {
-        case .list(let kind): WorkPlace(kind: kind)
-        case .item(let kind, let ref): WorkPlace(kind: kind, ref: ref)
-        }
-    }
 }
 
 extension View {

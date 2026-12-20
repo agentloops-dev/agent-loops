@@ -250,24 +250,6 @@ struct WorkItemPage: View {
     }
     #endif
 
-    #if os(iOS)
-    /// The page's trail (#5452): through its feature and its epic once the item is read. The Remote's only (#5789).
-    private var trail: [WorkTrail.Part] {
-        WorkTrail.parts(kind: place.kind, ref: node.ref, feature: item?.feature, parent: item?.parent)
-    }
-
-    /// The Remote's trail, a line above the title (#5452): the whole of it on an iPad, and the
-    /// page and the part above it on a phone, by its width. None for a page in no feature or
-    /// epic: the bar's ‹ Issues says it all.
-    @ViewBuilder
-    private var trailLine: some View {
-        let parts = compact ? WorkTrail.short(trail) : trail
-        if trail.count > 2 {
-            WorkTrailView(model: model, parts: parts)
-        }
-    }
-    #endif
-
     private var forgeURL: URL? { item?.url.flatMap(URL.init(string:)) ?? row?.url ?? WorkList.url(node) }
 
     // MARK: Header
@@ -275,9 +257,6 @@ struct WorkItemPage: View {
     private var header: some View {
         let title = item?.title ?? row?.title
         return VStack(alignment: .leading, spacing: 8) {
-            #if os(iOS)
-            trailLine
-            #endif
             if narrow {
                 titleLine(title)
                 stateLine
