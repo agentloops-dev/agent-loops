@@ -1588,7 +1588,7 @@ final class AppModel {
     /// Where an agent lives: the host it was listed from, or, for one not yet listed
     /// (just started, say), the selected folder's host when there is no Mac host.
     func host(ofAgent id: UUID?) -> MachineRef {
-        work.agent(id)?.host ?? id.flatMap { folderShellHosts[$0] } ?? (hasMacHost ? .mac : selectedFolderHost)
+        work.agent(id)?.host ?? (hasMacHost ? .mac : selectedFolderHost)
     }
     /// The name `control/status` last gave, so the away strip can still say it.
     private(set) var controlPlaneName: String?
@@ -1866,10 +1866,6 @@ final class AppModel {
     /// screen's worth of emulator.
     @ObservationIgnored private var parkedShells: [ShellKey] = []
     private static let parkedShellLimit = 6
-
-    /// The host of each folder shell this window has made (#418): it has no agent to
-    /// say which.
-    @ObservationIgnored private var folderShellHosts: [UUID: MachineRef] = [:]
 
     struct ShellKey: Hashable {
         var agentID: UUID
@@ -5850,39 +5846,9 @@ final class AppModel {
         return fresh
     }
 
-    /// One of the folder's own shells (#418), on the folder's host, made once per
-    /// folder and tab per window and held by the same count as an agent's.
-    func acquireFolderShell(_ folder: FolderKey, shell: Int = 0) -> ShellClient {
-        let id = FolderShell.id(for: folder.folder)
-        let key = ShellKey(agentID: id, shell: shell)
-        folderShellHosts[id] = folder.host
-        if shellClients[key] == nil {
-            shellClients[key] = ShellClient(agentID: id, shell: shell, folderContext: folder.folder,
-                                            client: client(for: folder.host),
-                                            describe: { [weak self] error in self?.describeForShell(error) ?? "\(error)" })
-        }
-        return acquireShell(for: id, shell: shell)
-    }
-
-    /// The shells the folder's host holds for the folder, so the panel opens with the
-    /// tabs it had. Nil from a host too old to list them.
-    func folderShellNumbers(_ folder: FolderKey) async -> [Int]? {
-        let id = FolderShell.id(for: folder.folder)
-        folderShellHosts[id] = folder.host
-        return await shellNumbers(for: id)
-    }
-
-    /// A new tab in the folder's panel, numbered by its host. Nil from a host too old to
-    /// open one for a folder, and the panel numbers it itself.
-    func openFolderShell(_ folder: FolderKey) async -> Int? {
-        let id = FolderShell.id(for: folder.folder)
-        folderShellHosts[id] = folder.host
-        return await ShellClient.open(agentID: id, folder: folder.folder, on: client(for: folder.host))
-    }
-
     /// This window's ends of the shells one host holds.
     private func shellClients(on host: MachineRef) -> [ShellClient] {
-        shellClients.values.filter { (folderShellHosts[$0.agentID] ?? self.host(ofAgent: $0.agentID)) == host }
+        shellClients.values.filter { self.host(ofAgent: $0.agentID) == host }
     }
 
     /// A server's new connection knows none of this window's screens: they attach

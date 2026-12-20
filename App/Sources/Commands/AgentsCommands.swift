@@ -87,7 +87,6 @@ struct AgentsCommands: Commands {
     let model: AppModel
     let requests: WindowRequests
     let frame: SidebarFrame
-    let terminal: FolderTerminalFrame
 
     /// The session in the key window when that is a window of its own (#826).
     @FocusedValue(\.poppedChat) private var popped
@@ -131,7 +130,6 @@ struct AgentsCommands: Commands {
 
     /// The key window's inspector, shell and sheets: a folder's window has its own.
     private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
-    private var keyTerminal: FolderTerminalFrame { folderWindow?.terminal ?? terminal }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
     /// Open file searches the session picked in the active project or folder window.
     private var canSearchFiles: Bool { folderWindow != nil && sessionAgent != nil }
@@ -294,11 +292,6 @@ struct AgentsCommands: Commands {
                     // A session's own window has no inspector (#826).
                     .disabled(sessionAgent == nil || !inspectorFits || popped != nil)
             }
-            // The folder's own shell (#418), the editor's key for a terminal. ⌘J,
-            // the usual panel key, is Next session that needs you.
-            Button(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal") { keyTerminal.toggle() }
-                .keyboardShortcut(MenuKeys.terminal)
-                .disabled(!keyTerminal.isOpen && keyFolder?.exists != true)
             Divider()
             Button("Events") { inMain { model.showEvents() } }
                 .keyboardShortcut(MenuKeys.events)
@@ -770,8 +763,6 @@ struct AgentsCommands: Commands {
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
         add(inspectorWords, MenuKeys.inspector,
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
-        add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
-            when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
         add(ProjectMenus.addMachine, keywords: ["server", "host"]) { addMachine() }

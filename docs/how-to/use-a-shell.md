@@ -1,7 +1,7 @@
 ---
 diataxis: how-to
 devices: [mac, iphone, ipad]
-description: Open shells in an agent's folder from the Terminal pane, or in the folder with Control-`, one per tab, keep them running, and run a command from a reply.
+description: Open shells in an agent's folder from the Terminal pane, one per tab, keep them running, and run a command from a reply.
 ---
 
 # Use a shell in an agent's folder
@@ -84,22 +84,11 @@ one. A session in a window of its own on the Mac has no **Terminal** pane, so it
 If the shell cannot start, the app says **The session's shell did not start, so the command
 did not run.**
 
-## A shell in the folder
+## The standalone folder terminal is gone
 
-Press Control-` (**View ▸ Folder Terminal**) to open a shell in the selected folder's
-own folder, on the folder's Mac or server, under whatever page is open. It needs no
-agent: it opens with none chosen, and choosing an agent in the folder leaves it where it
-is, in the folder, not the agent's worktree. Another folder shows that folder's
-shells.
-
-Click **+** (**New shell**) for another, in a tab of its own, as in an agent's pane.
-Press Control-` again, or click the down arrow, to hide them; they keep running. Click a
-tab's **×** to end that shell; closing the last puts the panel away. Drag its top edge
-to make it taller.
-
-On iPhone and iPad, choose **Folder Terminal** from a folder page's **…** menu, or
-press Control-` on an iPad keyboard. It has the same tabs as the Mac. **Done** puts it
-away; **End Shell** ends the shell in front.
+Control-` and **Folder Terminal** no longer open a shell in a folder with no session. Open
+a session and use its **Terminal** pane instead: it starts in the session's own folder or
+worktree. A shell that an older version left running is not ended, and its files stay.
 
 ## Keys in a shell
 
@@ -110,15 +99,13 @@ While a shell has the keyboard on the Mac, five keys are the terminal's, as in T
 - Command-F finds in the shell's text.
 - Command-T opens another shell, and Command-W closes this one.
 
-Every other shortcut works as it does anywhere else in the window: Command-N, Control-`,
+Every other shortcut works as it does anywhere else in the window: Command-N,
 Control-Command-S and the rest of [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
 You don't have to click out of the shell first. To stop the agent or find a session
 instead, click out of the shell, or use the menu.
 
 ## If it doesn't work
 
-- **The folder shell says There is no such agent.** The folder is on a server with an
-  older version of Dragon Rider. The server updates when nothing is mid-turn there.
 - **The shell is no longer running.** It exited, for example after `exit`. Click **New
   shell** to open another.
 - **+ is greyed out.** On a server with an older version of Dragon Rider, which holds one shell

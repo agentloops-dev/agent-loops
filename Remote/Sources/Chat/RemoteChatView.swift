@@ -31,7 +31,6 @@ struct RemoteChatView: View {
     /// leaves the chat there too, back to the folder's list (#2090).
     @Environment(\.sceneFolder) private var sceneFolder
     /// The folder's own shell (#418), in the ··· menu (#2808). Nil in a scene of its own.
-    @Environment(\.openFolderTerminal) private var openFolderTerminal
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @Environment(\.openWindow) private var openWindow
 
@@ -352,8 +351,7 @@ struct RemoteChatView: View {
                     ChatMenu(state: menuState(agent),
                              find: { finding = true },
                              prompts: { showingPrompts = true },
-                             openFile: { searchingFiles = true },
-                             folderTerminal: openFolderTerminal)
+                             openFile: { searchingFiles = true })
                         .equatable()
                 }
             }
@@ -759,8 +757,7 @@ struct RemoteChatView: View {
                       priorityFollow: SessionPriorityWords.title(.follow, for: agent),
                       findsOnHost: findsInChat,
                       isPopped: popped != nil,
-                      leavesChat: popped == nil || sceneFolder != nil,
-                      hasFolderTerminal: openFolderTerminal != nil)
+                      leavesChat: popped == nil || sceneFolder != nil)
     }
 
     /// Find in Chat (#1532): not in a popped-out chat, nor on a host too old to find (#1748).
@@ -818,7 +815,6 @@ struct ChatMenuState: Equatable {
     let isPopped: Bool
     /// Archive leaves the chat, back to the folder's list (#2090).
     let leavesChat: Bool
-    let hasFolderTerminal: Bool
 }
 
 /// The rarer things to do with this agent, and on a phone, where the bar has no room
@@ -837,8 +833,6 @@ private struct ChatMenu: View, Equatable {
     let prompts: () -> Void
     /// Open File… (#415), over the chat.
     let openFile: () -> Void
-    /// The folder's own shell (#418), on a chat in the main scene.
-    let folderTerminal: OpenFolderTerminal?
     /// Whether the chat draws the agent's thoughts (#1725): View ▸ Show Thoughts on the Mac,
     /// this menu here, which has no View menu (#2383).
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
@@ -873,10 +867,6 @@ private struct ChatMenu: View, Equatable {
             Button("Open File…", icon: "magnifyingglass", action: openFile)
             Button(ChatThoughts.menuTitle(showsThoughts: showsThoughts), icon: "brain") { showsThoughts.toggle() }
                 .accessibilityHint(ChatThoughts.menuHelp)
-            // One menu in the bar, not two (#2808); Control-` still opens it from a keyboard.
-            if let folderTerminal, state.hasFolderTerminal {
-                Button("Folder Terminal", icon: "apple.terminal") { folderTerminal() }
-            }
             if !state.isArchived {
                 if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
                     Button("Charge to…", icon: "creditcard") { charging = true }.disabled(state.isStale)

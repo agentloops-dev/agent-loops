@@ -253,41 +253,6 @@ final class RemoteModel {
         return fresh
     }
 
-    /// One of the folder's own shells (#418), on the folder's host: the ones Control-`
-    /// opens on the Mac, in the folder whichever agent is open.
-    func folderShellClient(for folder: URL, shell: Int = 0) -> ShellClient {
-        let id = FolderShell.id(for: folder)
-        let key = ShellKey(agentID: id, shell: shell)
-        if let existing = shells[key] { return existing }
-        let fresh = ShellClient(agentID: id, shell: shell, folderContext: folder, client: folderHostClient(for: folder),
-                                describe: { error in
-            (error as? JSONRPCError)?.message ?? "\(Self.keptMacNameAtStart) is not answering."
-        })
-        shells[key] = fresh
-        return fresh
-    }
-
-    /// The shells the folder's host holds for the folder, so the sheet opens with the
-    /// tabs the Mac's panel has. Nil from a host too old to list them.
-    func folderShellNumbers(for folder: URL) async -> [Int]? {
-        let response = try? await folderHostClient(for: folder).call(
-            DaemonAPI.Method.shellList, DaemonAPI.AgentRequest(agentID: FolderShell.id(for: folder)),
-            returning: DaemonAPI.ShellListResponse.self)
-        return response?.shells
-    }
-
-    /// A new tab in the folder's sheet, numbered by its host. Nil from a host too old
-    /// to open one for a folder, and the sheet numbers it itself.
-    func openFolderShell(for folder: URL) async -> Int? {
-        await ShellClient.open(agentID: FolderShell.id(for: folder), folder: folder,
-                               on: folderHostClient(for: folder))
-    }
-
-    func folderHostClient(for folder: URL) -> DaemonClient {
-        let host = work.folders.first { $0.folder.folder == folder }?.host ?? .mac
-        return host == .mac ? client : otherHosts[host] ?? client
-    }
-
     /// The shells the Mac holds for an agent, so the pane opens with the tabs the window
     /// has (055). Nil from a daemon too old to hold more than one, and the pane then
     /// offers only the one.
