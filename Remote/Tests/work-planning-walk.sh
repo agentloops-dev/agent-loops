@@ -8,23 +8,7 @@ remote() { "$walk" remote "$@"; }
 remote wait 'Lay the remote out for a phone' 45
 remote wait '=Work'
 remote press '=Work'
-remote wait 'Goals, 1' 35
-remote scroll 'Goals, 1'
-remote press 'Goals, 1'
-remote wait 'Make requests easy to find'
-remote press 'Make requests easy to find'
-remote wait 'Put open requests on the dashboard'
-remote press '#BackButton'
-remote press '#BackButton'
-
-remote scroll 'Lanes, 1'
-remote press 'Lanes, 1'
-remote wait 'Dashboard delivery'
-remote press 'Dashboard delivery'
-remote wait 'Build the dashboard in small changes'
-remote press '#BackButton'
-remote press '#BackButton'
-
+remote wait 'Pull requests, 1 open' 35
 remote scroll 'Pull requests, 1 open'
 remote press 'Pull requests, 1 open'
 remote wait 'Show the request count'

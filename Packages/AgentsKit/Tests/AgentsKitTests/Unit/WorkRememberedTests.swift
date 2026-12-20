@@ -45,17 +45,7 @@ struct WorkRememberedTests {
         #expect(WorkRemembered.list("%zz", kind: .issue).filter == .init())
     }
 
-    @Test func goalsAndLanesKeepTheirProject() {
-        #expect(WorkRemembered.planning(project: "") == "")
-        #expect(WorkRemembered.planning(WorkRemembered.planning(project: "p1")) == "p1")
-        // What Work ▸ Timeline kept before it was removed (#10003): its project stays, the rest is left out.
-        #expect(WorkRemembered.planning("range=week&project=p1&board=b&held=on") == "p1")
-        #expect(WorkRemembered.planning(nil) == "")
-    }
-
     @Test func eachPageHasItsOwnKey() {
         #expect(WorkRemembered.key(.issue) == "agents.work.filters.issue")
-        // Goals and Lanes keep their project under Timeline's old key, as the web page does (#10003).
-        #expect(WorkRemembered.planningKey == "agents.work.filters.timeline")
     }
 }

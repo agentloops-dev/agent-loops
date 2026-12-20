@@ -34,22 +34,6 @@ extension RemoteModel {
             await list.load(model: self)
             guard list.problem == nil else { throw WorkReadFailure.unavailable }
             return list.projectRows.first?.title ?? "0"
-        case .list(.goals):
-            guard let scope = project.scope else { return "0" }
-            var ids: Set<String> = []
-            for host in goalStripMachines where project.hosts.contains(host) {
-                let (goals, _) = try await readWorkGoals(model: self, project: scope, host: host)
-                ids.formUnion(goals.map(\.id))
-            }
-            return String(ids.count)
-        case .list(.lanes):
-            guard let scope = project.scope else { return "0" }
-            var ids: Set<String> = []
-            for host in laneBoardMachines where project.hosts.contains(host) {
-                let (lanes, _) = try await readWorkLanes(model: self, project: scope, host: host)
-                ids.formUnion(lanes.map(\.id))
-            }
-            return String(ids.count)
         case .list(.next):
             let folders = WorkNext.folders(project, hosts: forgeMachines.map(\.id))
             guard let folder = folders.first else { throw WorkReadFailure.unavailable }
