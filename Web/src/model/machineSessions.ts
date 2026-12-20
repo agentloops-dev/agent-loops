@@ -1,6 +1,5 @@
 // One count of a machine's sessions (#5488, specs/machine-sessions), as `MachineSessions` in
-// AgentsKitCore: the sidebar line ("N running", else "N waiting", else "Idle") and the machine's page ("N sessions · M running",
-// the groups) both read it, so the two never disagree. A stopped or offline machine's list is the
+// AgentsKitCore: the sidebar line ("N running", else "N waiting", else "Idle") reads it. A stopped or offline machine's list is the
 // last one it sent, so it counts as last known.
 import type { Agent } from "../protocol/generated";
 import { groupOf } from "./groups";
@@ -18,8 +17,6 @@ export interface MachineSessions {
   waiting: number;
 }
 
-export const machineSessionGroups: readonly MachineSessionGroup[] = ["working", "waiting", "done"];
-export const machineSessionTitles: Record<MachineSessionGroup, string> = { working: "Working", waiting: "Waiting", done: "Done" };
 
 /** Working is running; Waiting is what needs the person or waits for a free place or an event; Done is finished or paused. */
 export function machineSessionGroup(agent: Agent): MachineSessionGroup | null {

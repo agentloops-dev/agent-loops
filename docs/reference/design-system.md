@@ -235,7 +235,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     stays a card at the top of Recent. When the project has more than
     one folder, a row's second line starts with its folder ("api · …"). A row that waits on
     you says so on its second line.
-  - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
+  - **Work:** Plan (Next, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
     Welcome's rail (Projects, Workflows, Machines and Status, #9548).
@@ -461,7 +461,7 @@ The Mac's approved pages (#8587, #8588) at touch sizes. Each shows only the proj
 no Project filter, no "All projects", no total over projects, no Dashboard (#8894).
 
 - **Work:** Next with the Autopilot card, the Timeline as a list of cards in one hue with
-  Show as Table, Goals and Lanes that push their detail, Deploys by environment with a
+  Show as Table, Deploys by environment with a
   failure card (Open Job, Try Again), Messages and Docs for the project's connectors and
   folders. On a phone, Label and Assignee fold into More.
 - **Machines:** Needs you (one card on a phone, then "N more"), This project, Other machines
@@ -978,7 +978,7 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 <!-- /design.sh gen -->
 
 The window's break points are rules, not tokens: under **860 pt** the list hides; under
-**1060 pt** the inspector opens over the chat; under **700 pt** a split page (Goals, Lanes)
+**1060 pt** the inspector opens over the chat; under **700 pt** a split page
 shows the list or the detail.
 
 ## Depth and focus

@@ -8,7 +8,7 @@ struct WorkWindowKeyTests {
 
     @Test func anItemsPageHasAWindowAndAListHasNone() {
         #expect(WorkWindowKey(WorkPlace(kind: .issue)) == nil)
-        #expect(WorkWindowKey(WorkPlace(kind: .lanes, ref: ref)) == nil)
+        #expect(WorkWindowKey(WorkPlace(kind: .release)) == nil)
         #expect(WorkWindowKey(WorkPlace(kind: .pr, ref: ref)) == WorkWindowKey(kind: "pr", ref: ref))
     }
 
@@ -18,12 +18,14 @@ struct WorkWindowKeyTests {
         #expect(key?.place == WorkPlace(kind: .pr, ref: ref), "no Previous and Next in a window of its own")
     }
 
-    @Test func aTimelineWindowOfAnOlderBuildOpensGoals() throws {
-        // Work ▸ Timeline was removed (#10003): a window or a place kept by an older build opens Goals.
-        let saved = Data(#"{"kind":"timeline","ref":""}"#.utf8)
-        #expect(try JSONDecoder().decode(WorkWindowKey.self, from: saved).place == WorkPlace(kind: .goals))
-        #expect(try JSONDecoder().decode(WorkList.Kind.self, from: Data(#""timeline""#.utf8)) == .goals)
-        #expect(WorkList.Kind(rawValue: "lanes") == .lanes)
+    @Test func aRemovedListOfAnOlderBuildOpensIssues() throws {
+        // Work ▸ Timeline (#10003), Goals and Lanes (#10059) were removed: a window or a place kept by an
+        // older build opens Issues.
+        for word in ["timeline", "goals", "lanes"] {
+            let saved = Data(#"{"kind":"\#(word)","ref":""}"#.utf8)
+            #expect(try JSONDecoder().decode(WorkWindowKey.self, from: saved).place == WorkPlace(kind: .issue))
+            #expect(try JSONDecoder().decode(WorkList.Kind.self, from: Data(#""\#(word)""#.utf8)) == .issue)
+        }
         #expect(WorkList.Kind(rawValue: "later") == nil)
     }
 
@@ -62,7 +64,7 @@ struct WorkWindowKeyTests {
         let issues = try #require(WorkWindowKey.page(WorkPlace(kind: .issue)))
         #expect(issues == .list(.issue))
         #expect(issues.place == WorkPlace(kind: .issue))
-        #expect(WorkWindowKey.list(.lanes).place == WorkPlace(kind: .lanes))
+        #expect(WorkWindowKey.list(.pr).place == WorkPlace(kind: .pr))
         #expect(WorkWindowKey.page(WorkPlace(kind: .pr, ref: ref)) == WorkWindowKey(kind: "pr", ref: ref))
         #expect(WorkWindowKey.page(WorkPlace(kind: .pr, ref: ref, files: true)) == WorkWindowKey(kind: "pr", ref: ref))
         #expect(try JSONDecoder().decode(WorkWindowKey.self, from: JSONEncoder().encode(issues)) == issues)

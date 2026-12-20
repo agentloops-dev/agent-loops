@@ -601,15 +601,16 @@ final class AppModel {
         openWorkflow = Folder.standardize(folder).path + "/" + workflowID
     }
 
-    /// The resources a capsule or the Go menu asked to be shown on This Mac's page (#3629),
-    /// at one resource or the section. Scrolled to, once.
+    /// The resources a capsule or the Go menu asked Settings ▸ Resources to show (#3629,
+    /// #10054), at one resource or the held list. Scrolled to, once.
     var resourcesAsked: ResourcesAsk?
 
-    /// This Mac's resources, on its machine page (#3629), at one resource if a chat's capsule
-    /// asked for it. A capsule names a lease on this Mac, where the window's agents hold them.
+    /// This Mac's resources, in Settings ▸ Resources (#10054: no longer on its machine page), at
+    /// one resource if a chat's capsule asked for it. A capsule names a lease on this Mac, where
+    /// the window's agents hold them. The caller opens Settings.
     func showResources(at name: ResourceName? = nil) {
         resourcesAsked = ResourcesAsk(name: name)
-        machinePage = .mac
+        settingsPaneAsked = .resources
     }
 
     /// Status ▸ Runtimes (#3631), from the prompt bar's warning about starting on one
@@ -806,7 +807,8 @@ final class AppModel {
             case .messages:
                 showsMessages = true
             case .resources:
-                // The Remote's row (#3629): on the Mac, This Mac's page at its Resources.
+                // The Remote's row (#3629): on the Mac, Settings ▸ Resources (#10054), shown
+                // when Settings is open.
                 showResources()
             case .events:
                 showEvents()
@@ -6033,12 +6035,6 @@ extension AppModel: WorkModel {
 
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
-        return true
-    }
-
-    /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
-    func showWorkDoc(_ ref: String) -> Bool {
-        showDocs(DocsPlace(ref: ref))
         return true
     }
 

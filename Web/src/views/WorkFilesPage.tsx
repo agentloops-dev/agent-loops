@@ -18,6 +18,7 @@ import type { DiffFile } from "./chat/appViewBridge";
 import { FileDiff } from "./FileDiff";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
+import { routeHash } from "../route";
 import { OpenGlyph } from "./Work";
 import { WorkFooter } from "./WorkParts";
 import { pageFooterState } from "../model/workFooter";
@@ -113,13 +114,14 @@ export function WorkFilesPage({ store, host, detail, back }: { store: Store; hos
 
   return (
     <section class={`work-files-page work-footed${wide ? " wide" : ""}`} aria-label="Files changed" ref={page}>
-      <div class="work-page-bar">
-        <nav class="work-place" aria-label="Place">
-          <button type="button" class="link" onClick={back}><Icon name="chevron-left" />{ref}</button>
-        </nav>
-      </div>
       <header class="files-head">
-        <h2>Files changed</h2>
+        <h2>Files changed for{" "}
+          <a href={routeHash({ nav: "work", section: "pr", item: node.ref })} title={`Open ${ref}`}
+            onClick={(e) => {
+              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              back();
+            }}>{ref}</a></h2>
         {read.value && <span class="quiet small" aria-label={filesCountsSpoken(files)}>{filesCounts(files)}</span>}
         <span class="files-tools">
         {!wide && files.length > 0 && (
