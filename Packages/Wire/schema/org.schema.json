@@ -1490,9 +1490,6 @@
         "thisMacHost": {
           "$ref": "#/definitions/MachineJoinStatus"
         },
-        "folderDetection": {
-          "$ref": "files.schema.json#/definitions/FolderDetection"
-        },
         "unjoinedTunnels": {
           "type": "array",
           "items": {

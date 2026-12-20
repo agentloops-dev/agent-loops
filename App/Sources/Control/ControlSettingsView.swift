@@ -5,13 +5,11 @@ import SwiftUI
 /// Settings ▸ Control plane (058, frames D–G): where it runs, the machines it reaches and
 /// the screens that reach it. One row in the rail; its pages are listed in the pane (#1076).
 enum ControlPage: Hashable {
-    /// Auto-detect is Machines' page (#1759): the machines themselves are in the sidebar (#3975).
-    case overview, autoDetect, providers, clients
+    case overview, providers, clients
 
     var title: String {
         switch self {
         case .overview: "Overview"
-        case .autoDetect: "Auto-detect"
         case .providers: "Machine Providers"
         case .clients: "Clients"
         }
@@ -31,7 +29,6 @@ struct ControlSettingsView: View {
                 }
                 switch page {
                 case .overview: ControlOverviewPage(control: control)
-                case .autoDetect: FolderDetectionCard(control: control)
                 case .providers: ControlProvidersPage(control: control)
                 case .clients: ControlClientsPage(control: control)
                 }
@@ -280,66 +277,6 @@ struct ControlBrowserCard: View {
 }
 
 func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
-
-// MARK: - E · Auto-detect
-
-/// Auto-detect (#429, #656): where the folders picker looks on a host. It adds nothing.
-struct FolderDetectionCard: View {
-    let control: ControlSettingsModel
-    /// The paths as typed, one a line; saved with Save.
-    @State private var text = ""
-    /// What was last put in `text` from the control plane.
-    @State private var shown = ""
-
-    var body: some View {
-        let detection = control.folderDetection
-        ControlCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Suggest folders on a machine", isOn: Binding(
-                    get: { detection.enabled },
-                    set: { on in Task { await control.setFolderDetection(FolderDetection(enabled: on, paths: detection.paths)) } }))
-                    .toggleStyle(.switch)
-                    .accessibilityLabel("Suggest folders on a machine")
-                TextField("Paths", text: $text, axis: .vertical)
-                    .lineLimit(3...10)
-                    .textFieldStyle(.roundedBorder).appText(.code)
-                    .accessibilityLabel("Paths to look in, one a line")
-                    .disabled(!detection.enabled)
-                HStack(spacing: 8) {
-                    Button("Save") {
-                        text = paths.joined(separator: "\n")
-                        shown = text
-                        Task { await control.setFolderDetection(FolderDetection(enabled: detection.enabled, paths: paths)) }
-                    }
-                    .buttonStyle(.paper)
-                    .disabled(paths == detection.paths)
-                    Button("Use the Defaults") { text = FolderDetection.defaultPaths.joined(separator: "\n") }
-                        .buttonStyle(.paper)
-                        .disabled(text == FolderDetection.defaultPaths.joined(separator: "\n"))
-                }
-                .disabled(!detection.enabled)
-            }
-            .padding(16)
-        }
-        Text("When a machine joins, and from Choose Folders… on any machine, each git repository directly inside these paths is listed, unticked. Only the ones you tick become folders, and you can add any other folder by its path. ~ is the machine’s own home.")
-            .appText(.supporting).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .onAppear(perform: load)
-            .onChange(of: detection.paths) { _, _ in load() }
-    }
-
-    private var paths: [String] {
-        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
-    /// The saved paths, unless something has been typed over what was last shown.
-    private func load() {
-        let saved = control.folderDetection.paths.joined(separator: "\n")
-        guard text == shown else { return }
-        text = saved
-        shown = saved
-    }
-}
 
 // MARK: - G · Add by Code
 

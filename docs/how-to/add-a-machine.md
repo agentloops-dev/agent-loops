@@ -180,15 +180,14 @@ gh auth login --with-token <<<"$(agents-secret GH_TOKEN)"
 
 ### Choose its folders
 
-Nothing on the server becomes a folder by itself (#656). Once it joins, Add a Machine lists each
-git repository directly inside the paths under **Auto-detect** (`~`, `~/src` and the like, `~`
-being the server's home), each unticked, and the same list opens later from **Choose
-Folders…** on the server's row under **Machines**, or on **This Mac**'s.
+Nothing on the server becomes a folder by itself (#656), and nothing looks for folders on it
+(#9002). Once it joins, Add a Machine asks which folders to add, and the same sheet opens later
+from **Choose Folders…** on the server's row under **Machines**, or on **This Mac**'s.
 
-1. Tick the repositories to add. One that is already a folder is shown ticked and greyed.
-2. To add a folder that is not listed, type its path on the server, such as `~/work/app`, and
-   click **Add Folder**. It joins the list, ticked.
-3. Click **Add N Folders**, or **Skip** to add none.
+1. Type the path of a folder on the server, such as `~/work/app` (`~` is the server's home),
+   and click **Add Folder**. It joins the list, ticked. One that is already a folder is shown
+   ticked and greyed.
+2. Click **Add N Folders**, or **Skip** to add none.
 
 With **Suggest folders on a host** off, nothing is listed and only the folder box is there.
 

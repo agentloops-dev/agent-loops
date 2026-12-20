@@ -133,7 +133,6 @@ var controlActions = map[string]string{
 	"machines/install":           "Installed a machine over ssh",
 	"machines/update":            "Updated a machine",
 	"machines/detect":            "Added the machines it found",
-	"control/setFolderDetection": "Changed folder detection",
 	"control/setAuditDays":       "Changed how long the audit is kept",
 	"audit/setSinks":             "Changed where the audit is sent",
 	"control/rotate":             "Rotated the control key",

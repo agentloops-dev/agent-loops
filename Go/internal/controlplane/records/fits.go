@@ -72,7 +72,7 @@ func settingsSize(s *Settings) (int, error) {
 }
 
 func personSet(s *Settings) (int, error) {
-	set := Settings{FolderDetection: s.FolderDetection}
+	set := Settings{}
 	// One place is the control plane's own.
 	if len(s.Endpoints) > 1 {
 		set.Endpoints = s.Endpoints

@@ -5322,7 +5322,6 @@ export interface ControlStatus {
    */
   publicViews?: string;
   thisMacHost?: MachineJoinStatus;
-  folderDetection?: FolderDetection;
   unjoinedTunnels?: MachineTunnelChanged[];
   /** The capabilities the control plane has (#1748). */
   capabilities?: string[];
@@ -7262,11 +7261,6 @@ export interface FolderAutopilot {
   setAt: WireDate;
 }
 
-export interface FolderDetection {
-  enabled: boolean;
-  paths: string[];
-}
-
 export interface FolderHunk {
   oldStart: number;
   newStart: number;
@@ -7377,7 +7371,6 @@ export interface FolderWorktrees {
 }
 
 export interface FoldersFindRequest {
-  paths?: string[];
   folders?: string[];
 }
 
@@ -24313,7 +24306,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlPushItem: { required: ["needID", "alert"], optional: ["headline"] },
   ControlReceive: { required: ["url"], optional: ["pin"] },
   ControlReceiveRequest: { required: ["move", "url", "controlKey", "key"], optional: [] },
-  ControlStatus: { required: ["name", "version", "machineID"], optional: ["homeHost", "startedAt", "port", "you", "web", "restartable", "publicWeb", "publicViews", "thisMacHost", "folderDetection", "unjoinedTunnels", "capabilities", "maturity", "required", "person"] },
+  ControlStatus: { required: ["name", "version", "machineID"], optional: ["homeHost", "startedAt", "port", "you", "web", "restartable", "publicWeb", "publicViews", "thisMacHost", "unjoinedTunnels", "capabilities", "maturity", "required", "person"] },
   Cost: { required: ["amount", "currency"], optional: [] },
   CostCentre: { required: ["id", "name", "holders", "showPeople"], optional: ["code"] },
   CostCentreRule: { required: ["from", "match", "value", "centre"], optional: [] },
@@ -24457,7 +24450,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FleetMachine: { required: ["host", "ownerName", "bot"], optional: ["running", "heardAt"] },
   Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "autopilot", "diskSpace", "pinned", "prCostComment", "workingHours"] },
   FolderAutopilot: { required: ["mode", "setBy", "setAt"], optional: [] },
-  FolderDetection: { required: ["enabled", "paths"], optional: [] },
   FolderHunk: { required: ["oldStart", "newStart", "noNewlineAtEnd", "lines"], optional: [] },
   FolderMCPServer: { required: ["name", "summary", "approval", "missingSecrets", "secretNames", "entryDigest"], optional: ["managed", "signIn", "views", "approvedFrom"] },
   FolderPins: { required: ["folder", "pins"], optional: ["sessions", "workflows", "views", "reviews"] },
@@ -24466,7 +24458,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderRequest: { required: ["folder"], optional: ["project"] },
   FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "effectiveHelperTotal", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
-  FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
+  FoldersFindRequest: { required: [], optional: ["folders"] },
   FoldersListRequest: { required: ["includeArchived"], optional: ["project", "unassigned"] },
   ForgeAddChildRequest: { required: ["node"], optional: ["project", "title", "level", "issue"] },
   ForgeApproveRequest: { required: ["node", "sha"], optional: ["project"] },

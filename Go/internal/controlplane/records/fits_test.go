@@ -2,7 +2,6 @@ package records
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -35,7 +34,7 @@ func TestARecordFits(t *testing.T) {
 	}
 }
 
-// The folders a person sets are refused past the settings' largest; what the control plane
+// The places a person sets are refused past the settings' largest; what the control plane
 // writes itself is not, so it starts and its key rotates (#6771).
 func TestTheSettingsHaveALargestSize(t *testing.T) {
 	t.Parallel()
@@ -43,32 +42,30 @@ func TestTheSettingsHaveALargestSize(t *testing.T) {
 	r := New(store.NewMemory())
 	_, err := r.SettingsOrMake(ctx, func() Settings { return Settings{Name: "c"} })
 	must(t, err)
-	folders := func(n int) error {
-		raw, _ := json.Marshal(strings.Repeat("x", n))
-		_, err := r.ChangeSettings(ctx, func(s *Settings) { s.FolderDetection = raw })
+	places := func(n int) error {
+		_, err := r.ChangeSettings(ctx, func(s *Settings) {
+			s.Endpoints = []Endpoint{{URL: strings.Repeat("x", n)}, {URL: "https://b"}}
+		})
 		return err
 	}
 	var large *TooLargeError
-	if err := folders(SettingsMostBytes); !errors.As(err, &large) {
+	if err := places(SettingsMostBytes); !errors.As(err, &large) {
 		t.Fatalf("%v", err)
 	}
-	must(t, folders(1))
+	must(t, places(1))
 	is, err := settingsSize(r.Settings())
 	must(t, err)
-	room := SettingsMostBytes - is + 1
-	must(t, folders(room))
+	room := 1 + SettingsMostBytes - is
+	must(t, places(room))
 	if now, _ := settingsSize(r.Settings()); now != SettingsMostBytes {
 		t.Fatalf("%d", now)
 	}
-	if err := folders(room + 1); !errors.As(err, &large) {
+	if err := places(room + 1); !errors.As(err, &large) {
 		t.Fatalf("%v", err)
 	}
+	// What the control plane writes itself is never refused.
 	url := "https://" + strings.Repeat("a", 200)
-	_, err = r.ChangeSettings(ctx, func(s *Settings) { s.URL, s.Endpoints = &url, []Endpoint{{URL: url}} })
+	_, err = r.ChangeSettings(ctx, func(s *Settings) { s.URL = &url })
 	must(t, err)
-	_, err = r.ChangeSettings(ctx, func(s *Settings) { s.Endpoints = []Endpoint{{URL: url}, {URL: url + "b"}} })
-	if !errors.As(err, &large) {
-		t.Fatalf("%v", err)
-	}
-	must(t, folders(10))
+	must(t, places(10))
 }

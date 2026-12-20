@@ -2041,25 +2041,6 @@
       ],
       "additionalProperties": false
     },
-    "FolderDetection": {
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "paths": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "enabled",
-        "paths"
-      ],
-      "additionalProperties": false
-    },
     "FolderHunk": {
       "type": "object",
       "properties": {
@@ -2266,12 +2247,6 @@
     "FoldersFindRequest": {
       "type": "object",
       "properties": {
-        "paths": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "folders": {
           "type": "array",
           "items": {

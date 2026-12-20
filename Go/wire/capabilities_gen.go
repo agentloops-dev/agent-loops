@@ -987,7 +987,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/retryWeb", "control.local/1"},
 	{"control/rotate", "control.rotate/1"},
 	{"control/setAuditDays", "events.audit/1"},
-	{"control/setFolderDetection", "control/1"},
 	{"control/setWeb", "control.local/1"},
 	{"control/status", "control/1"},
 	{"deploys/deliveryAll", "deploys.read/1"},

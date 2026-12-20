@@ -198,8 +198,6 @@ public struct ControlSettings: Codable, Hashable, Sendable {
     public var owner: PersonID?
     public var created: Date?
     public var rev: Int?
-    /// Where a host added from now on has its folders found (#429). Nil: the default.
-    public var folderDetection: FolderDetection?
 
     public init(name: String, port: Int = 8790, homeHost: MachineRef? = nil, machineID: String,
                 url: String? = nil, pin: String? = nil, controlKey: Data? = nil,
@@ -214,22 +212,6 @@ public struct ControlSettings: Codable, Hashable, Sendable {
         self.owner = owner
         self.created = created
     }
-}
-
-/// Folders found on a host when it is added (#429), once: every immediate folder of
-/// each path that has `.git` in it. `~` is the host's own home. After that, folders are
-/// the person's to add and remove; nothing looks again.
-public struct FolderDetection: Codable, Hashable, Sendable {
-    public var enabled: Bool
-    public var paths: [String]
-
-    public init(enabled: Bool = true, paths: [String] = FolderDetection.defaultPaths) {
-        self.enabled = enabled
-        self.paths = paths
-    }
-
-    public static let defaultPaths = ["~", "~/src", "~/code", "~/folders", "~/Developer", "~/dev", "~/git"]
-    public static let standard = FolderDetection()
 }
 
 /// Whom records belong to (FR-012). One person per control plane for now; the id is

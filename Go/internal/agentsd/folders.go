@@ -22,7 +22,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The rest of a folder's life, as DaemonCore+Folders, +FolderDetection and +Cloning
+// The rest of a folder's life, as DaemonCore+Folders and +Cloning
 // serve it on a server: archiving and deleting, its pin, its settings in
 // .agents/folder.json, finding folders to add, and cloning one.
 
@@ -492,26 +492,6 @@ func (d *Daemon) findFolders(r wire.FoldersFindRequest) []wire.FoundFolder {
 		known[store.FolderPath(p.Folder)] = true
 	}
 	out := []wire.FoundFolder{}
-	seen := map[string]bool{}
-	for _, p := range r.Paths {
-		base := expandHome(strings.TrimSpace(p))
-		entries, _ := os.ReadDir(base)
-		var found []string
-		for _, e := range entries {
-			child := filepath.Join(base, e.Name())
-			if strings.HasPrefix(e.Name(), ".") || !isDir(child) || !hasGit(child) {
-				continue
-			}
-			found = append(found, child)
-		}
-		sort.Strings(found)
-		for _, f := range found {
-			if !seen[f] {
-				seen[f] = true
-				out = append(out, wire.FoundFolder{Folder: store.FolderURL(f), Exists: true, IsRepository: true, IsFolder: known[f]})
-			}
-		}
-	}
 	for _, typed := range r.Folders {
 		if strings.TrimSpace(typed) == "" {
 			continue

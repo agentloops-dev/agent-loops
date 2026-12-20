@@ -2291,26 +2291,6 @@
       }
     },
     {
-      "name": "control/setFolderDetection",
-      "x-capability": "control/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/files.schema.json#/definitions/FolderDetection"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/files.schema.json#/definitions/FolderDetection"
-        }
-      }
-    },
-    {
       "name": "control/setWeb",
       "description": "An admin turns the control plane's loopback listener for browsers on its Mac on or off, and the control plane keeps that (#4252, 071 FR-002). Off is reason off in WebRemoteStatus; a page open through the listener stays connected. Answers how the listener stands.",
       "x-capability": "control.local/1",

@@ -7,18 +7,6 @@ control/status
   "startedAt": <date>,
   "port": <port>,
   "you": "<UUID>",
-  "folderDetection": {
-    "enabled": true,
-    "paths": [
-      "~",
-      "~/src",
-      "~/code",
-      "~/folders",
-      "~/Developer",
-      "~/dev",
-      "~/git"
-    ]
-  },
   "capabilities": [
     "approvals/1",
     "artifacts.agent/1",
@@ -320,15 +308,6 @@ machines/lastHeard
   "host": "<host a>"
 }
 
-control/setFolderDetection
-{
-  "enabled": true,
-  "paths": [
-    "~/src",
-    "~/work"
-  ]
-}
-
 control/status
 {
   "name": "Test plane",
@@ -338,13 +317,6 @@ control/status
   "startedAt": <date>,
   "port": <port>,
   "you": "<UUID>",
-  "folderDetection": {
-    "enabled": true,
-    "paths": [
-      "~/src",
-      "~/work"
-    ]
-  },
   "capabilities": [
     "approvals/1",
     "artifacts.agent/1",
