@@ -475,3 +475,40 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
     content: "";
   }
 }
+
+/* A quiet row (#9832, #9839, flag `dot-rows`), the Mac's PaperRow under .paperRowDots(): the title on the left, one
+   pull request icon and an 8 px dot on the right; a row without status has a grey icon at the left. One line high. */
+.row.quiet { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 4px 10px; box-sizing: border-box;
+  color: inherit; font: inherit; cursor: pointer; }
+.row.quiet .title { flex: 1 1 auto; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.quiet .title.unread { font-weight: 600; }
+.row.quiet.faded .title { color: var(--paper-tertiary); }
+.row.quiet .row-icon { flex: none; color: var(--paper-tertiary); }
+.row-pull { flex: none; display: inline-flex; color: var(--paper-tertiary); font-size: var(--type-fine); }
+.row-dot { flex: none; position: relative; width: 8px; height: 8px; border-radius: var(--radius-round); box-sizing: border-box;
+  background: var(--paper-tertiary); }
+.row-dot.attention { background: var(--tint-attention); }
+.row-dot.working { background: var(--accent); }
+.row-dot.done { background: var(--tint-vouched); }
+.row-dot.failed { background: var(--tint-failure); }
+.row-dot.gone { background: none; border: 1.5px solid var(--paper-tertiary); }
+/* Working breathes once in 2 s, slow on purpose so a list of working rows does not flicker; still under Reduce Motion. */
+.row-dot.working::before { content: ""; position: absolute; inset: -3px; border-radius: var(--radius-round);
+  background: var(--line-accent); z-index: -1; animation: row-dot-breathe 2s ease-in-out infinite alternate; }
+@keyframes row-dot-breathe { from { opacity: 0.2; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .row-dot.working::before { animation: none; } }
+/* A started session one indent in, as the full row's tree. */
+.with-sidebar .nav-item.child > .row.session.quiet, .nav-item.child > .row.quiet { padding-left: calc(10px + 16px * var(--indent, 1)); }
+/* Pinned and Recent (#9968): headings that do not fold. */
+.quiet-group > .sidebar-head-label { margin: 12px 10px 4px; }
+.quiet-group .quiet-empty { margin: 4px 10px; color: var(--paper-tertiary); font-size: var(--type-supporting); }
+/* A lead's fold shows on hover only (the epic's decision), as the Mac's. */
+.quiet-group .nav-item.parent > .fold-count { visibility: hidden; }
+.quiet-group .nav-item.parent:is(:hover, :focus-within) > .fold-count { visibility: visible; }
+/* A quiet section list (Machines, Work, Reports, Status, Settings): no counts, no grey lines. */
+.sub-app-row.quiet-page { display: flex; align-items: center; gap: 8px; }
+.sub-app-row.quiet-page .row-icon { flex: none; color: var(--paper-tertiary); }
+.sub-app-row.quiet-page .page-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+/* A quiet row inside the wrapper the list's keys and menus find (a workflow's, a page's): the row draws itself. */
+.row.quiet-wrap { display: block; padding: 0; }
+.row.quiet-wrap:hover { background: none; }

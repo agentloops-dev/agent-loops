@@ -61,7 +61,8 @@ import { eventsWaitingLine } from "../model/eventsWaiting";
 import type { Session } from "../session";
 import { ask } from "./MessageKinds";
 import { CommandMenu } from "./CommandMenu";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+import { dotRowsOn } from "../model/rowDot";
 import { isRailSection } from "./SectionRail";
 import { projectPlaces } from "./NeedsYouCards";
 
@@ -190,6 +191,15 @@ export function machinesNeedingYou(store: Store): Set<string> {
 /** Under a machine's row (#3764), in grey: the most urgent thing it needs; Start is in the row's menu and swipe (#3974).
  * Nothing when it needs nothing. The window's MachineRow. A sign-in is what its runtimes last said. */
 function MachineNeedLine({ store, host }: { store: Store; host: string }) {
+  const words = machineNeedWords(store, host);
+  if (!words) return null;
+  return (
+    <p class="machine-need quiet small" role="status">{words}</p>
+  );
+}
+
+/** A machine row's grey line, in words; null when it says nothing. A quiet row puts it in its `title` (#9839). */
+function machineNeedWords(store: Store, host: string): string | null {
   const row = store.hosts.value.find((h) => h.id === host);
   const need = row ? needOf(store, row) : null;
   if (!row) return null;
@@ -201,10 +211,7 @@ function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   const words = status.kind !== "online" ? status.text
     : need ? machineNeedLine(need, row) : control
       ?? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 });
-  if (!words) return null;
-  return (
-    <p class="machine-need quiet small" role="status">{words}</p>
-  );
+  return words || null;
 }
 
 /** Under Status ▸ Runtimes (#3956), in grey: `Claude: 8% left`, or `Claude: runs out Fri at this pace` (#5000); with no
@@ -254,6 +261,8 @@ export function SectionPage({ store, section, down }: {
     page.draw.kind === "machine" && needs.has(page.draw.host) ? { ...page, group: "Needs you" } : page);
   if (needs.size) list.sort((a, b) => Number(b.group === "Needs you") - Number(a.group === "Needs you"));
   const registering = useSignal(false);
+  // Quiet rows (#9839, flag `dot-rows`): a page is a grey icon and its title, a machine its name and its dot.
+  const quiet = dotRowsOn();
   useUserScopeStatus(store, section === "status");
   // Work shown: the list it opens on read ahead (#4930), from this device's copy and then the machines, so it draws at once;
   // and again when a machine joins or a folder is added (#6152). A list read already for them is not read again.
@@ -296,9 +305,12 @@ export function SectionPage({ store, section, down }: {
                 <ControlPlaneRow key={p.id} store={store} host={p.draw.host} on={p.id === open?.id} open={() => go({ nav: section, section: p.id })} />
               ) : p.draw.kind === "machine" ? (
                 <MachineRow key={p.id} store={store} host={p.draw.host} on={p.id === open?.id}
-                  open={() => go({ nav: section, section: p.id })}>
-                  <MachineNeedLine store={store} host={p.draw.host} />
+                  open={() => go({ nav: section, section: p.id })}
+                  quiet={quiet ? { needsYou: needs.has(p.draw.host), line: machineNeedWords(store, p.draw.host) } : undefined}>
+                  {!quiet && <MachineNeedLine store={store} host={p.draw.host} />}
                 </MachineRow>
+              ) : quiet ? (
+                <QuietPageRow key={p.id} section={section} page={p} on={p.id === (open?.tabOf ?? open?.id)} />
               ) : (
                 <Fragment key={p.id}>
                   {/* Its menu has Open in New Tab (#7255): its page, or chosen, the page this tab is at now. */}
@@ -328,6 +340,37 @@ export function SectionPage({ store, section, down }: {
       {registering.value && <AddMachineDialog store={store} close={() => { registering.value = false; }} />}
     </div>
   );
+}
+
+/** A page's row under quiet rows (#9836, #9839): a grey icon and the title, no count, no colour, no grey line; trouble
+ *  is on the section rail's badge and on the page. Its menu has Open in New Tab (#7255). */
+function QuietPageRow({ section, page, on }: { section: Exclude<NavSection, "overview" | "agents">; page: NavPage; on: boolean }) {
+  const items = () => pageTabItems(section, page, on);
+  return (
+    <button type="button" class={`sub-app-row quiet-page${on ? " on" : ""}${page.under ? " under" : ""}`} title={page.title}
+      aria-current={on ? "page" : undefined} onClick={() => go(pageRoute(section, page))}
+      onContextMenu={(e) => openContextMenu(e, items())}
+      onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, items()); }} {...holdForMenu(items)}>
+      <Icon name={pageIcon(page)} class="row-icon" />
+      <span class="page-title">{page.title}</span>
+    </button>
+  );
+}
+
+/** Each page's grey icon (#9836), as the Mac's rails: one meaning, one icon (design/icons.json). */
+const pageIcons: Readonly<Record<string, IconName>> = {
+  goals: "target", docs: "file-text", messages: "messages-square", issue: "circle-dot", pr: "git-pull-request",
+  release: "package", lanes: "layers", timeline: "calendar", next: "zap", autopilot: "history", deploys: "cloud",
+  machines: "server", workflows: "workflow", team: "workflow", builds: "hammer", environments: "cloud", audit: "scroll-text",
+  requests: "mail", people: "contact", signIn: "lock", runtimes: "cpu", events: "radio", secrets: "key", accounts: "contact",
+  environment: "code", features: "sparkles", mcp: "plug", settings: "settings", policy: "shield-check",
+  modelAccess: "brain", reportPolicy: "shield-check", artifactPolicy: "package", costCentres: "coins", catalogue: "layout-grid",
+  readApi: "code",
+};
+
+/** A page's grey icon: its own, a report's chart, else a page. */
+export function pageIcon(page: NavPage): IconName {
+  return pageIcons[page.id] ?? (page.draw.kind === "report" ? "chart-column" : page.draw.kind === "console" ? "building-2" : "file-text");
 }
 
 /** A click on a machine that never joined (#4978): a host key new to the control plane is asked about first. */
