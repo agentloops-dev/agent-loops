@@ -23,8 +23,8 @@ struct ActivityWordsLastActivityTests {
     @Test func footSaysJustNowUnderAMinute() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(ActivityWords.quiet(since: now.addingTimeInterval(-30), startedAt: now.addingTimeInterval(-40), now: now)
-            == "Last activity just now · started just now")
+            == "Last activity just now, started just now")
         #expect(ActivityWords.quiet(since: now.addingTimeInterval(-30), startedAt: now.addingTimeInterval(-7200), now: now)
-            == "Last activity just now · started 2 hours ago")
+            == "Last activity just now, started 2 hours ago")
     }
 }

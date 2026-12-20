@@ -1,4 +1,4 @@
-// The time in a session row's corner (#341) and the line at every chat's foot (#1564):
+// The time in a session row's corner (#341) and the line at an idle chat's foot (#1564, #9981):
 // ActivityWords (Model/ActivityWords.swift), ported by hand and held to Fixtures/web/activity/.
 import type { Agent } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
@@ -57,8 +57,8 @@ export function agoWords(date: Date, now = new Date()): string {
 }
 
 /**
- * When a session last did anything, and how old it is, at the foot of every chat (#1564): "Last
- * activity 12 minutes ago · started 3 hours ago", also while it works; "just now" under a minute.
+ * When a session last did anything, and how old it is, at the foot of a chat whose turn ended
+ * (#1564, #9981): "Last activity 12 minutes ago, started 3 hours ago"; "just now" under a minute.
  * ActivityWords.quiet, held to Fixtures/web/activity/quiet.json.
  */
 export function quietLine(date: Date, startedAt: Date, now = new Date()): string {
@@ -66,5 +66,5 @@ export function quietLine(date: Date, startedAt: Date, now = new Date()): string
   // Never younger than its last activity: a host's clock can put the start a little late.
   const age = Math.max(minutes, Math.floor((now.getTime() - startedAt.getTime()) / 60_000));
   const words = (m: number) => (m < 1 ? "just now" : ago(m));
-  return `Last activity ${words(minutes)} · started ${words(age)}`;
+  return `Last activity ${words(minutes)}, started ${words(age)}`;
 }

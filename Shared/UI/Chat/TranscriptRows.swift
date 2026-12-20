@@ -1203,8 +1203,8 @@ private extension JSONValue {
 }
 
 /// When the chat last did anything and how old it is, at its foot: "Last activity 12
-/// minutes ago · started 3 hours ago" (#1564). On every chat, also while it works. Read
-/// again on the minute, as `ActivityTime` is.
+/// minutes ago, started 3 hours ago" (#1564). Only when its turn ended, also by a stop or a
+/// failure; never while a turn runs (#9981). Read again on the minute, as `ActivityTime` is.
 struct QuietLine: View {
     let since: Date
     let startedAt: Date

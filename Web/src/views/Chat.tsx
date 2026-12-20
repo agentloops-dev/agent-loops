@@ -777,8 +777,9 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
         {/* Last before the prompt bar: what it does or waits on now (#5033). A wait only the person
             can settle is an Ask among the cards above (#3147, #5031). */}
         {agent && <NowFoot live={drives} parts={nowParts} head={nowHead} detail={nowDetail} />}
-        {/* Under the Now card, on every chat (#1564): when it last did anything, and its age. */}
-        {agent && <QuietLine since={lastActivity(agent)} startedAt={fromWireDate(agent.createdAt)} />}
+        {/* Under the Now card (#1564): when it last did anything, and its age. Only when the turn
+            ended (also by a stop or a failure), never while it runs (#9981). */}
+        {agent && !isWorking(agent.state) && <QuietLine since={lastActivity(agent)} startedAt={fromWireDate(agent.createdAt)} />}
       </div>
       {comparing.value && (
         // The chat's pictures: the turns opened from their summaries, then the page in hand.
@@ -1177,7 +1178,7 @@ function BackgroundRows({ store, host, agent, disabled, steps }: {
   );
 }
 
-/** When the chat last did anything and how old it is, at its foot (QuietLine, #1564). On every chat; read again on the minute. */
+/** When the chat last did anything and how old it is, at its foot (QuietLine, #1564). Only when the turn ended (#9981); read again on the minute. */
 function QuietLine({ since, startedAt }: { since: Date; startedAt: Date }) {
   const now = useSignal(new Date());
   useEffect(() => {

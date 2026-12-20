@@ -538,9 +538,12 @@ struct ChatTranscript: View {
             // working line, the wait or the live picture, with its leases and background work.
             nowCard.inColumn(column)
             VStack(alignment: .leading, spacing: 0) {
-                // Under the Now card, on every chat (#1564): when it last did anything, and its age.
-                QuietLine(since: ActivityWords.lastActivity(of: agent), startedAt: agent.createdAt)
-                    .inColumn(column)
+                // Under the Now card (#1564): when it last did anything, and its age. Only when
+                // the turn ended (also by a stop or a failure), never while it runs (#9981).
+                if !isWorking {
+                    QuietLine(since: ActivityWords.lastActivity(of: agent), startedAt: agent.createdAt)
+                        .inColumn(column)
+                }
                 Color.clear.frame(height: 1).id(bottom)
             }
         }
