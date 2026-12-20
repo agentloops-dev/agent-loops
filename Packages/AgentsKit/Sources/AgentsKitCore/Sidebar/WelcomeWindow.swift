@@ -1,8 +1,8 @@
 import Foundation
 
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728):
-/// recent projects, the ways to start one, and only the machine and account cards. No sessions;
-/// the rail of `WelcomeRail` (#9092). It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, and
+/// recent projects, actions to start a project, and the rail of `WelcomeRail` (#9092).
+/// It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, and
 /// from a machine's or an account's notification when there is no project window yet. It
 /// closes itself when a project window opens (`docs/reference/design-system.md`, Windows).
 public enum WelcomeWindow {
@@ -25,9 +25,6 @@ public enum WelcomeWindow {
     public static let recent = "Recent"
     /// The same words and search as the Open Project window's (#8889).
     public static let search = OpenProjectList.Words.search
-    public static let needsYou = "Needs you"
-    /// The Needs you group with no card: it keeps its place.
-    public static let nothingWaits = "Nothing needs you now."
     /// The list on the first run.
     public static let noProjects = "No projects yet"
     public static let noProjectsDetail = OpenProjectList.Words.emptyDetail
