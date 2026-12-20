@@ -598,15 +598,11 @@ struct RemoteChatView: View {
 
     private var actions: ChatActions {
         let agentID = agent?.id
-        // This Mac's page at its Resources (#116, #4027), as the Mac opens its machine page
-        // there (#3629). Not in a scene of its own, which has no sidebar: there the line is
-        // words alone (#2447).
+        // Status ▸ Resources (#116, #10054), as the Mac opens Settings ▸ Resources. Not in a
+        // scene of its own, which has no sidebar: there the line is words alone (#2447).
         var openLease: (@MainActor (ResourceName) -> Void)?
         if popped == nil {
-            openLease = { [model] _ in
-                model.resourcesAsked = true
-                model.sidebarItem = .machine(.mac)
-            }
+            openLease = { [model] _ in model.sidebarItem = .resources }
         }
         return ChatActions(
             open: { [model] location in

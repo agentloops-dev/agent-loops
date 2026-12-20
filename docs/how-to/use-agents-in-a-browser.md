@@ -124,7 +124,7 @@ dictation.
 
 ### Install it as an app
 
-The page installs as an app of its own, with the Blob icon and its own window:
+The page installs as an app of its own, with the Dragon Rider icon and its own window:
 
 - **Chrome:** click the install button at the end of the address bar, or choose **Cast, Save, and
   Share ▸ Install Page as App…** in the **⋮** menu.

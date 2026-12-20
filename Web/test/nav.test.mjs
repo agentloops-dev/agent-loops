@@ -90,6 +90,9 @@ test("each section is its own address, and #/ is the Overview", async () => {
     assert.equal(r.routeHash(pr, undefined), "#/work/pr/github%3Aalexec%2FAgents%2399");
     assert.deepEqual(r.parseRoute("#/work/pr/github%3Aalexec%2FAgents%2399"), pr);
     assert.deepEqual(r.parseRoute("#/work/issue"), { nav: "work", section: "issue" });
+    for (const old of ["#/work/goals", "#/work/lanes", "#/work/lanes/a", "#/work/timeline"]) {
+      assert.deepEqual(r.parseRoute(old), { nav: "work", section: "next" });
+    }
     // A session is in Agents, at the address it always had: every notice and link still opens it.
     const chat = { host: "mac", folder: "file:///w/a", session: "S1" };
     assert.equal(r.routeHash(chat, undefined), "#/h/mac/p/file%3A%2F%2F%2Fw%2Fa/s/S1");
@@ -206,16 +209,14 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   const f = await load("test/nav-entry.ts");
   const titles = () => f.pagesShown("work", true).map((p) => p.title);
   f.preferencesSaid({});
-  assert.deepEqual(titles(), ["Goals", "Docs", "Messages", "Issues", "Lanes", "Autopilot", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(titles(), ["Docs", "Messages", "Issues", "Autopilot", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr", item: "github:a/b#1" }), "work");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
   assert.equal(f.sectionOf({ nav: "work" }), "work");
   assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Work", to: { nav: "work" } }, { title: "Messages" }]);
   assert.equal(f.openPage("reports", "stores", true).id, "stores", "Store sizes has no flag (#8901)");
-  assert.equal(f.openPage("work", undefined, true).id, "issue");
-  assert.equal(f.openPage("work", "goals", true).draw.kind, "goals");
-  assert.equal(f.openPage("work", "lanes", true).draw.kind, "lanes");
+  assert.equal(f.openPage("work", undefined, true).id, "next");
 });
 
 test("a sidebar row's Open in New Tab opens its page, or chosen, the page the tab is at (#7255)", async () => {

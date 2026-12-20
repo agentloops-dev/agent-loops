@@ -126,7 +126,7 @@ struct FolderListView: View {
 
             // Work (#3119): a row per list (#4004), as the web's Work section has them; an item's
             // page keeps its list's row picked. New Session is the first row of each folder's
-            // Sessions (#5267), so the rows with no header went: Docs and Messages are Work's first.
+            // Sessions (#5267), so the rows with no header went: Messages is Work's first.
             Section(isExpanded: $showsWorkLists) {
                 workPages
                 ForEach(WorkList.Kind.allCases) { kind in
@@ -450,12 +450,6 @@ struct FolderListView: View {
 
     @ViewBuilder
     private var workPages: some View {
-        // Docs (#3321): the folders' docs and the docs connectors'.
-        HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
-            .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
-            .activityIcon("doc.text")
-            .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
-            .contextMenu { docsWindowButton }
         // Messages (#4344): the messaging connectors' conversations. Under it in grey, the
         // unread count and what the last message woke (#4934).
         MessagesRow()
@@ -463,14 +457,6 @@ struct FolderListView: View {
             .activityIcon("bubble.left.and.bubble.right")
             .appText(.supporting).sidebarInk(.messages).tag(SidebarItem.messages)
             .contextMenu { messagesWindowButton }
-    }
-
-    /// Docs' Open in New Window (#7255): the list, or selected, the doc it shows now, at its line.
-    private var docsWindowButton: SidebarWindowButton {
-        guard selection == .docs, let place = model.docsHistory.current, let ref = place.ref else {
-            return SidebarWindowButton(key: .docs)
-        }
-        return SidebarWindowButton(key: .doc(ref)) { [model] in model.openDocWindow(ref, line: place.line, window: $0) }
     }
 
     /// Messages' Open in New Window (#7255): the list, or selected, the conversation it shows now.
@@ -731,6 +717,8 @@ struct FolderFold: View {
         } else {
             if summary.project != nil {
                 FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
+                // Docs (#10024, was in Work, #3321): the folders' docs and the docs connectors'.
+                FolderPageRow(title: "Docs", systemImage: "doc.text", item: .docs)
             }
             // Its connectors (#753), under every group even with none yet (#1422):
             // a page, red when one does not answer or a slot's connection ended,

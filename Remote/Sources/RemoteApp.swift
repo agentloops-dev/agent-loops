@@ -478,8 +478,8 @@ struct RemoteActivityPage: View {
             RemoteStatusConnectors(personal: false).id(model.shownProject)
         case .personalConnectorsStatus:
             RemoteStatusConnectors(personal: true)
-        // Resources are a section of This Mac's page (#4027).
-        case .resources: RemoteMachinePage(host: .mac).staleBanner().paperGround()
+        // A page of their own (#10054): This Mac's page has no Resources now.
+        case .resources: ResourcesPage().staleBanner().paperGround()
         case .runtimes: RuntimesView().paperGround()
         case .secretsStatus: RemoteStatusSecretsPage(kind: .secrets).staleBanner().paperGround()
         case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()

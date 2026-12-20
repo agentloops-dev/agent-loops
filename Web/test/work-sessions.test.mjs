@@ -41,10 +41,10 @@ test("a row's session is a live one on the item, one that needs you first", () =
 });
 
 test("Work lists Releases after Pull requests", () => {
-  // Docs and Messages are in Work since #5267; Goals first, and Lanes after Issues, since #8027.
+  // Docs and Messages are in Work since #5267.
   assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Messages", "Issues", "Autopilot", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
   // Work ▸ Timeline was removed (#10003): its page is gone from the list.
-  assert.equal(nav.openPage("work", "timeline", true).id, "issue");
+  assert.equal(nav.openPage("work", "timeline", true).id, "next");
   // Work has no Milestones list now (#3878): an old #/work/milestone opens the Work default.
-  assert.equal(nav.openPage("work", "milestone", true).id, "issue");
+  assert.equal(nav.openPage("work", "milestone", true).id, "next");
 });

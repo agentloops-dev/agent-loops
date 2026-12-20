@@ -80,6 +80,24 @@ add this directory (or dir) as a folder
 
 Usage: `dragon folders add [dir]`
 
+## `dragon machines`
+
+machines on this control plane
+
+Usage: `dragon machines`
+
+## `dragon machines get`
+
+get one machine by name or id
+
+Usage: `dragon machines get <name>`
+
+## `dragon machines list`
+
+list machines
+
+Usage: `dragon machines list`
+
 ## `dragon sessions`
 
 list, start and follow sessions in this folder

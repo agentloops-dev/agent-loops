@@ -56,7 +56,6 @@ export const requestingWords = "Requesting a session";
 export const openQueuedWords = "Open queued session";
 export const tryAgainWords = "Try again";
 export const noSubIssuesWords = "The lead will work from this issue.";
-export const emptyLaneWords = "No open member issues. The lane can still have a lead.";
 
 /** Whether the lead waits for a place: reserved, or its start in the queue. */
 export const waits = (lead: WorkLead) => lead.state === "pending" || lead.state === "queued";
@@ -169,7 +168,7 @@ export function leadTargetName(target: LeadTarget): string {
   return hash >= 0 ? target.ref.slice(hash + 1) : target.ref;
 }
 
-/** Where "Leading <target>" opens in Work: the issue's page, or Work ▸ Next for a lane (Lanes were removed, #10059). */
+/** Where "Leading <target>" opens in Work: the issue's page, or the ready work list. */
 export function leadTargetHref(target: LeadTarget): string {
   return target.kind === "issue"
     ? routeHash({ nav: "work", section: "issue", item: target.ref })

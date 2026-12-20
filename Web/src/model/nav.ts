@@ -70,7 +70,6 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   // Every issue and pull request from the forges, with lineage on top, and the releases lineage knows
   // (#3119). The page's id is the lineage kind, so #/work/pr/<ref> is a PR's page.
   // Deploys (#5270) after Releases: every component in every environment, from deploys/targets.
-  // Goals, Lanes and Timeline were removed (#10003, #10059); route.ts sends their old addresses to Next.
   // Docs and Messages first (#5267), as the window's Work group has them; were sections of their own.
   work: [
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
@@ -191,7 +190,7 @@ export function openPage(section: NavSection, id: string | undefined, admin: boo
 
 /** The page a section opens on when it is not its first: Settings, below the You group (#3998); Work's Issues, after Docs and
  * Messages (#5267). */
-const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "issue" };
+const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "next" };
 
 /** Whether a page is for admins only and this person is not one (or not known yet). */
 export function gated(page: NavPage, admin: boolean | null): boolean {

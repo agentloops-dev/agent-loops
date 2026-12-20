@@ -50,11 +50,9 @@ test("an old Reports address opens its new place (#5280)", async () => {
     "#/reports/usage": { nav: "reports", section: "spend", query: "lens=me" },
     "#/reports/multiplier": { nav: "reports", section: "outcomes", query: "lens=me" },
     "#/reports/features": { nav: "status", section: "features" },
-    // Work ▸ Timeline, Goals and Lanes were removed (#10003, #10059): their addresses open Next.
+    // Removed planning addresses open Next.
     "#/work/timeline": { nav: "work", section: "next" },
     "#/work/timeline?project=p1&range=week": { nav: "work", section: "next" },
-    "#/work/goals": { nav: "work", section: "next" },
-    "#/work/lanes": { nav: "work", section: "next" },
   };
   for (const [old, now] of Object.entries(moved)) {
     assert.deepEqual(r.parseRoute(old), now, old);

@@ -110,7 +110,7 @@ export function parseRoute(hash: string): Route {
     // #/reports/value/builds?repo=… keeps its filters.
     const moved = nav === "reports" ? movedReport(decodeURIComponent(section), item === undefined ? undefined : decodeURIComponent(item)) : undefined;
     if (moved) return query && moved.nav === "reports" ? { ...moved, query: moved.query ? `${moved.query}&${query}` : query } : moved;
-    // Work ▸ Goals, Lanes and Timeline were removed (#10003, #10059): an old link opens Next.
+    // Removed planning pages open the ready work list.
     if (nav === "work" && (section === "timeline" || section === "goals" || section === "lanes")) return { nav, section: "next" };
     // Old Settings links open the corresponding Status page (#7269).
     if (nav === "settings" && (section === "secrets" || section === "accounts" || section === "environment")) return { nav: "status", section };
