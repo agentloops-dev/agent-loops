@@ -546,9 +546,6 @@ struct FolderWindowColumns: View {
         })
         // The project's settings or the folder's, over this window (066, #3280).
         .settingsSheets(window.requests, folder: window.key)
-        #if DEBUG
-        .walkSeesRequests(window.requests)
-        #endif
         // The folder last used, for New Session (#8736).
         .onChange(of: window.pick, initial: true) { _, pick in
             window.requests.showsFileSearch = false

@@ -399,9 +399,6 @@ struct FolderListView: View {
                                     set: { if !$0 { requests.dropboxFolder = nil } })) {
             if let folder = requests.dropboxFolder { DropboxSheet(folder: folder).paperSheet() }
         }
-        #if DEBUG
-        .walkSeesRequests(requests)
-        #endif
         .machinePickerSheet(requests)
         .bringBackSheet(requests)
         // New Machine (#4634): the defaults chosen, Make to confirm.
