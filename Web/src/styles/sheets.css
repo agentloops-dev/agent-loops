@@ -75,13 +75,6 @@ dialog.sheet:has(.background-start) { width: min(760px, calc(100vw - 32px)); max
 .background-start .chat.new-agent.in-background { height: auto; min-height: 0; }
 .background-start .in-background .new-heading { flex: none; overflow: visible; padding-top: 4px; }
 
-.lineage-graph label { display: grid; gap: 4px; }
-.lineage-graph-result { max-height: 280px; overflow: auto; overflow-wrap: anywhere; }
-.lineage-graph-result h3 { margin-block: 8px; }
-.lineage-graph-result p { margin-block: 4px; }
-.lineage-graph-result ul { list-style: none; margin: 0; padding: 0; }
-.lineage-graph-result li { padding-block: 4px; }
-.lineage-graph-result li + li { border-top: 1px solid var(--paper-rule); }
 /* The carrying machine's ssh public key in Approve Install (#8093): one line to copy. */
 .sheet-body .ssh-public-key { display: flex; align-items: center; gap: 8px; }
 .sheet-body .ssh-public-key code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
