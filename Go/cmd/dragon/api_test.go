@@ -72,12 +72,13 @@ func TestAPISaysTheMethodsRefusalAndExitsOne(t *testing.T) {
 	if codeOf(err) != exitError || err.Error() != "agents/stop: not allowed for this client" {
 		t.Fatalf("got %v", err)
 	}
+	machinesFake(f)
 	f.answer["none"] = func(string, any) (any, error) { return nil, nil }
 	var out bytes.Buffer
 	if err := api(context.Background(), &out, f, &options{}, "none", nil); err != nil || out.String() != "null\n" {
 		t.Fatalf("%q %v", out.String(), err)
 	}
-	if err := api(context.Background(), &out, f, &options{machine: "gone"}, "none", nil); err == nil && !strings.Contains(err.Error(), "gone") {
+	if err := api(context.Background(), &out, f, &options{machine: "gone"}, "none", nil); err == nil || !strings.Contains(err.Error(), "gone") {
 		t.Fatal("an unknown machine is an error")
 	}
 }
