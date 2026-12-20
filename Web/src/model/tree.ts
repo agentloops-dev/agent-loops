@@ -31,11 +31,17 @@ export interface TreeRow {
  * oldest started first: the rows at the top, and each parent's own children. `starter` says who
  * started a session the list does not hold, so a chain is followed through one listed elsewhere.
  */
-export function nest(list: readonly Agent[], starter: (id: string) => string | undefined)
+export function nest(list: readonly Agent[], starter: (id: string) => string | undefined, followsParent = false)
   : { tops: Agent[]; children: Map<string, Agent[]> } {
   const listed = new Map<string, Agent>(list.map((a) => [a.id, a]));
   const parentOf = new Map<string, string>();
   for (const agent of list) {
+    // An assignment names a parent in this list or puts the session at the top.
+    if (followsParent && agent.parent) {
+      const id = agent.parent.id;
+      if (id !== undefined && id !== agent.id && listed.has(id)) parentOf.set(agent.id, id);
+      continue;
+    }
     let parent: string | undefined;
     const seen = new Set<string>([agent.id]);
     let next: string | undefined = agent.startedByAgent;
@@ -48,6 +54,20 @@ export function nest(list: readonly Agent[], starter: (id: string) => string | u
     }
     if (parent !== undefined) parentOf.set(agent.id, parent);
   }
+  // An assigned parent and a starter can form a cycle. Keep every member visible.
+  if (followsParent) {
+    const roots: string[] = [];
+    for (const id of parentOf.keys()) {
+      const seen = new Set<string>([id]);
+      let next = parentOf.get(id);
+      while (next !== undefined && !seen.has(next)) {
+        seen.add(next);
+        next = parentOf.get(next);
+      }
+      if (next === id) roots.push(id);
+    }
+    for (const id of roots) parentOf.delete(id);
+  }
   const children = new Map<string, Agent[]>();
   for (const agent of list) {
     const parent = parentOf.get(agent.id);
@@ -59,8 +79,8 @@ export function nest(list: readonly Agent[], starter: (id: string) => string | u
 
 /** The rows to draw: each parent, then, while it is unfolded, each of its children with that child's own rows under it. */
 export function treeRows(list: readonly Agent[], starter: (id: string) => string | undefined,
-  isOpen: (id: string) => boolean): TreeRow[] {
-  const { tops, children } = nest(list, starter);
+  isOpen: (id: string) => boolean, followsParent = false): TreeRow[] {
+  const { tops, children } = nest(list, starter, followsParent);
   const rows = (agent: Agent, depth: number): TreeRow[] => {
     const own = children.get(agent.id) ?? [];
     const open = own.length > 0 && isOpen(agent.id);
