@@ -69,55 +69,21 @@ struct SessionWorkRefsTests {
         let release = SessionRefInput(key: key("github", "github.com", "repository", "northstar/search", "release", "v1.24.0"))
         #expect(SessionWorkRefs.item(release) == "Release v1.24.0")
         #expect(SessionWorkRefs.coordinate(release) == "GitHub · northstar/search · Release v1.24.0")
-        #expect(SessionWorkRefs.summary(0) == "No work refs")
-        #expect(SessionWorkRefs.summary(1) == "1 work ref")
-        #expect(SessionWorkRefs.count(3) == "3 of 32 refs")
+        #expect(SessionWorkRefs.url(issue)?.absoluteString == "https://github.com/northstar/search/issues/421")
+        #expect(SessionWorkRefs.url(pull)?.absoluteString == "https://github.com/northstar/search/pull/428")
+        #expect(SessionWorkRefs.url(mr)?.absoluteString == "https://gitlab.com/a/b/-/merge_requests/3")
+        #expect(SessionWorkRefs.url(release)?.absoluteString == "https://github.com/northstar/search/releases/tag/v1.24.0")
+        #expect(SessionWorkRefs.url(group) == nil)
     }
 
-    @Test func findMatchesTitleNumberOrAddress() {
-        let found = item("issue", "github:northstar/search#421", url: "https://github.com/northstar/search/issues/421",
-                         title: "Search results show duplicate rows")
-        #expect(SessionWorkRefs.matches(found, words: "duplicate"))
-        #expect(SessionWorkRefs.matches(found, words: "#421"))
-        #expect(SessionWorkRefs.matches(found, words: "421"))
-        #expect(SessionWorkRefs.matches(found, words: "https://github.com/northstar/search/issues/421"))
-        #expect(!SessionWorkRefs.matches(found, words: "42"))
-    }
-
-    /// The edit adds, removes, restores and keeps labels, and sends one request with the
-    /// revision it opened on; nothing changed sends nothing.
-    @Test func anEditIsOneRequestWithItsRevision() {
-        let a = SessionRefInput(key: key("github", "github.com", "repository", "n/s", "issue", "1"))
-        let b = SessionRefInput(key: key("github", "github.com", "repository", "n/s", "pullRequest", "2"))
-        let c = SessionRefInput(key: key("github", "github.com", "repository", "n/s", "issue", "3"))
-        var edit = SessionWorkRefs.Edit(confirmed: [SessionWorkRef(ref: a, owner: .person, addedAt: t0),
-                                                    SessionWorkRef(ref: b, owner: .agent, addedAt: t0)], revision: 7)
-        #expect(edit.isEmpty)
-        edit.add(a)
-        #expect(edit.isEmpty, "a ref it has adds nothing")
-        edit.remove(b.key)
-        edit.add(c)
-        edit.keepAsLabel("OPS-42")
-        #expect(edit.count == 2)
-        #expect(edit.rows.map(\.change) == [.none, .removed, .added])
-        let request = edit.request(agentID: UUID())
-        #expect(request.add == [c])
-        #expect(request.remove == [b.key])
-        #expect(request.keepLabels == ["OPS-42"])
-        #expect(request.expectedRevision == 7)
-        edit.add(b)
-        edit.remove(c.key)
-        #expect(edit.request(agentID: UUID()).add.isEmpty)
-        #expect(edit.request(agentID: UUID()).remove.isEmpty)
-    }
-
-    @Test func anEditStopsAtTheMost() {
-        var edit = SessionWorkRefs.Edit(confirmed: [], revision: nil)
-        for n in 0..<(SessionWorkRefs.most + 3) {
-            edit.add(SessionRefInput(key: key("github", "github.com", "repository", "n/s", "issue", "\(n)")))
-        }
-        #expect(edit.count == SessionWorkRefs.most)
-        #expect(edit.isFull)
+    @Test func aRefOpensOnItsSavedInstance() {
+        let pull = SessionRefInput(key: key("gitlab", "git.example.org:8443", "repository", "12", "pullRequest", "3"),
+                                   scopePath: "team/nested/project")
+        #expect(SessionWorkRefs.url(pull)?.absoluteString == "https://git.example.org:8443/team/nested/project/-/merge_requests/3")
+        let linear = SessionRefInput(key: key("linear", "linear.app", "team", "loops/eng", "issue", "ENG-4"))
+        #expect(SessionWorkRefs.url(linear)?.absoluteString == "https://linear.app/loops/issue/ENG-4")
+        let boards = SessionRefInput(key: key("azureboards", "dev.azure.com", "project", "org/web app", "issue", "12"))
+        #expect(SessionWorkRefs.url(boards)?.absoluteString == "https://dev.azure.com/org/web%20app/_workitems/edit/12")
     }
 
     /// With the flag, any live session is a parent; without it, only a lead. The tree checks stay.

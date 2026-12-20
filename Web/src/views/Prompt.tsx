@@ -30,7 +30,7 @@ import { marked, pageColours, type MarkedPicture, type PictureMark } from "../mo
 /** A word typed quickly is one question to the host, not six, as the Remote's. */
 const mentionPause = 150;
 
-export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, onTyping, children,
+export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, workRefs, onTyping, children,
   stop, acting, queues = false, suggestion, commands = [], findFiles, sent = [], carryOn }: {
   store: Store;
   /** Where the draft is kept: a session, or a new-agent form. */
@@ -56,6 +56,7 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
   where?: ComponentChildren;
   /** The runtime: above the input, on the right. */
   runtime?: ComponentChildren;
+  workRefs?: ComponentChildren;
   /** The menus, or what is said in their place: under the input. */
   children?: ComponentChildren;
   /** Something was typed: a prompt is coming, so its runtime can start now (#183). */
@@ -272,6 +273,7 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
           {runtime && <div class="bar-runtime">{runtime}</div>}
         </div>
       )}
+      {workRefs}
       {/* A start can take seconds; a send has only the spinner in the button, whose label says it (#5856). */}
       {sending.value && starting && <Telling recipient={recipient} doing="Starting" />}
       <div class={`prompt${disabled ? " off" : ""}`}

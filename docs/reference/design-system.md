@@ -337,7 +337,7 @@ Remote's values. The Mac and the web use the token without `-touch`.
 | One-line row | 28 | **44** | `size.row.height-touch` |
 | Two-line row (a session, #8914) | 46 | **60** | `size.row.height-two-line-touch` |
 | A card's or a sheet's button | — | **44**; small **32** with a 44 hit area | `size.button.touch`, `size.button.touch-small` |
-| Pill (model, level, Charge to, Reach) | — | **28**, with a 44 hit area | `size.pill.touch` |
+| Pill (model, level, Charge to, Reach, work ref) | — | **28**, with a 44 hit area | `size.pill.touch` |
 | A page's edge | `space.xxxl` on a wide page | **16** compact, **20** regular | `space.page`, `space.page-regular` |
 | Row radius | 6 | **10** | `radius.row-touch` |
 | Rail (iPad) | 56, items 40 × 44 | **72**, items **60 × 56** | `size.rail.width-touch`, `size.rail.item-width-touch`, `size.rail.item-height-touch` |
@@ -431,7 +431,9 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   mic is in the field's row, and one row of pills (model, level, Charge to with the cost
   centre, Reach) scrolls sideways; its right edge fades. Charge to and Reach open
   medium-detent sheets. `PromptPillRow` draws the scroll and trailing fade in both
-  chat and New Session. An Ask card is never under the keyboard. A message that was not
+  chat and New Session. Work refs have a separate row above the prompt. Each pill opens
+  its item on the forge. The row scrolls sideways when it is too narrow. An Ask card is
+  never under the keyboard. A message that was not
   sent shows "Not sent", Try Again and Edit.
 
 ### Sheets and Settings
