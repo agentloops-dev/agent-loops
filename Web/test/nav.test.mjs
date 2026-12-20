@@ -216,7 +216,7 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   assert.equal(f.sectionOf({ nav: "work" }), "work");
   assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Work", to: { nav: "work" } }, { title: "Messages" }]);
   assert.equal(f.openPage("reports", "stores", true).id, "stores", "Store sizes has no flag (#8901)");
-  assert.equal(f.openPage("work", undefined, true).id, "issue");
+  assert.equal(f.openPage("work", undefined, true).id, "next");
 });
 
 test("a sidebar row's Open in New Tab opens its page, or chosen, the page the tab is at (#7255)", async () => {

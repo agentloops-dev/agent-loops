@@ -56,7 +56,6 @@ export const requestingWords = "Requesting a session";
 export const openQueuedWords = "Open queued session";
 export const tryAgainWords = "Try again";
 export const noSubIssuesWords = "The lead will work from this issue.";
-export const emptyLaneWords = "No open member issues. The lane can still have a lead.";
 
 /** Whether the lead waits for a place: reserved, or its start in the queue. */
 export const waits = (lead: WorkLead) => lead.state === "pending" || lead.state === "queued";

@@ -190,7 +190,7 @@ export function openPage(section: NavSection, id: string | undefined, admin: boo
 
 /** The page a section opens on when it is not its first: Settings, below the You group (#3998); Work's Issues, after Docs and
  * Messages (#5267). */
-const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "issue" };
+const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "next" };
 
 /** Whether a page is for admins only and this person is not one (or not known yet). */
 export function gated(page: NavPage, admin: boolean | null): boolean {
