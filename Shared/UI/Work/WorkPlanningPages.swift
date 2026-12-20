@@ -78,7 +78,8 @@ struct WorkLanesPage: View {
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
             }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
                               edit: planningEdit(model, hosts: model.laneBoardMachines, refresh: refresh),
-                              project: model.workLists.project?.id)
+                              project: model.workLists.project?.id,
+                              leads: WorkLaneLeadControl(model: model, refresh: refresh))
         }
     }
 }
@@ -86,7 +87,19 @@ struct WorkLanesPage: View {
 @MainActor
 func readWorkLanes(model: any WorkModel, project: String, host: MachineRef) async throws
     -> ([DaemonAPI.WorkLaneColumn], Bool) {
-    let answer = try await model.forge(DaemonAPI.Method.workLaneBoard, DaemonAPI.WorkLaneBoardRequest(project: project),
+    // With the person's lane-leads flag and a machine that keeps lead targets, the lanes come with their leads and the
+    // folder a lead starts in (#9991): one read of the project's leads, no forge call.
+    let leads = WindowDefaults.store.bool(forKey: FeatureFlag.laneLeads.key) && model.leadTargets(on: host)
+    let answer = try await model.forge(DaemonAPI.Method.workLaneBoard,
+                                       DaemonAPI.WorkLaneBoardRequest(project: project, leads: leads ? true : nil),
                                        returning: DaemonAPI.WorkLaneBoard.self, on: host)
-    return (answer.lanes, answer.resolving)
+    let lanes = answer.lanes.map { lane in
+        var lane = lane
+        if leads {
+            lane.host = host.rawValue
+            lane.leadsUnavailable = answer.leadsUnavailable ?? false
+        }
+        return lane
+    }
+    return (lanes, answer.resolving)
 }

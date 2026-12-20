@@ -16,6 +16,12 @@ struct WorkPlanningRecord: Identifiable {
     let docRef: String?
     /// A line over the issues, as "Results incomplete".
     var note: String?
+    /// A lane's live lead, the machine that read it and the folder its lead starts in (#9991); nil for a goal, or a
+    /// machine with no lead targets.
+    var lead: DaemonAPI.WorkLead?
+    var host: String?
+    var folder: URL?
+    var leadsUnavailable = false
 
     init(goal: DaemonAPI.WorkGoalSummary) {
         id = goal.ref
@@ -41,6 +47,10 @@ struct WorkPlanningRecord: Identifiable {
         docRef = lane.docRef
         issues = lane.issues
         note = lane.incomplete ? "Results incomplete" : nil
+        lead = lane.lead
+        host = lane.leadsUnavailable == nil ? nil : lane.host
+        folder = lane.folder
+        leadsUnavailable = lane.leadsUnavailable == true
     }
 
     private static func readyLine(_ count: Int) -> String {
@@ -62,6 +72,8 @@ struct WorkPlanningSplit: View {
     var edit: WorkPlanningEdit?
     /// The window's project (#9433), which the lane lead link opens on the web page; nil where Work has none.
     var project: String?
+    /// The lane lead card (#9991): the Mac's own controls, so the Remote, which sets none, has no card.
+    var leads: WorkLaneLeadControl?
     @State private var selection: String?
     @State private var width: CGFloat = 0
     /// The web page's lane lead controls (#7949): a Web + Mac link (#4937), so the Remote, which sets
@@ -174,7 +186,7 @@ struct WorkPlanningSplit: View {
                     .appText(.title)
                     .accessibilityAddTraits(.isHeader)
                     .textSelection(.enabled)
-                laneLeadLink(record)
+                laneLead(record)
                 Group {
                     if let description = record.description {
                         MarkdownText(markdown: description)
@@ -192,6 +204,17 @@ struct WorkPlanningSplit: View {
         }
         .refreshable { refresh() }
         .id(record.id)
+    }
+
+    /// The lane lead card (#9991) with the person's flag on and a machine that keeps lead targets; else the web link
+    /// below (#7949), which stays for a machine this app cannot start a lead on.
+    @ViewBuilder
+    private func laneLead(_ record: WorkPlanningRecord) -> some View {
+        if kind == .lanes, leadsOn, let leads, record.host != nil {
+            WorkLaneLeadCard(record: record, control: leads).id(record.id)
+        } else {
+            laneLeadLink(record)
+        }
     }
 
     /// **Manage lane lead in Browser ↗** (#7949): the selected lane on the web page, in this window's project.

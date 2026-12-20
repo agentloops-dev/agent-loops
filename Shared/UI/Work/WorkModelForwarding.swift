@@ -34,6 +34,7 @@ extension WorkModelForwarding {
     func showWorkDoc(_ ref: String) -> Bool { workBase.showWorkDoc(ref) }
     func openOutside(_ place: WorkOutside) -> Bool { workBase.openOutside(place) }
     func forgeWrites(on host: MachineRef) -> Bool { workBase.forgeWrites(on: host) }
+    func leadTargets(on host: MachineRef) -> Bool { workBase.leadTargets(on: host) }
     func readsImageHosts(on host: MachineRef) -> Bool { workBase.readsImageHosts(on: host) }
     func workSessionTitle(_ id: UUID) -> String? { workBase.workSessionTitle(id) }
     func workSessionState(_ id: UUID) -> AgentState? { workBase.workSessionState(id) }
