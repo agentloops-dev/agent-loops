@@ -45,6 +45,9 @@ struct ElicitationSheet: View {
                         .appText(.reading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if request.secret == nil, request.handOff == nil, let image = request.imagePath {
+                    AskImage(path: image)
+                }
                 if let single {
                     if let description = schema?.description {
                         Text(description).appText(.reading).foregroundStyle(Paper.secondary)

@@ -6603,6 +6603,9 @@ type ElicitationRequest struct {
 	HandOff *ElicitationHandOff `json:"handOff,omitzero"`
 
 	KeepOnArchive *bool `json:"keepOnArchive,omitzero"`
+
+	// The absolute path of one image the agent attached to this question (#9653), inside the asking agent's folders. Clients read it with files/read as the agent; the question stays answerable when it cannot be read.
+	ImagePath *string `json:"imagePath,omitzero"`
 }
 
 type ElicitationRequestMode struct {

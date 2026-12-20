@@ -265,6 +265,10 @@ func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late fun
 		}
 		props = append(props, p)
 	}
+	image, err := d.askedImage(id, args)
+	if err != nil {
+		return "", false, err
+	}
 	l, err := d.asker(id, "A question can only be asked while this agent is working.")
 	if err != nil {
 		return "", false, err
@@ -283,6 +287,7 @@ func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late fun
 	if keepOnArchive {
 		req.KeepOnArchive = &keepOnArchive
 	}
+	req.ImagePath = image
 	if err := d.formRefused(&req); err != nil {
 		return "", false, err
 	}
@@ -301,4 +306,37 @@ func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late fun
 		said = answers(schema, r.content, message)
 	}
 	return askQuestionNote(r.action, said, r.reason), true, nil
+}
+
+// askedImage is ask_question's optional `image` (#9653): the path of one existing image inside
+// the agent's folders, shown on the question's card. Nothing is copied: clients read it with
+// files/read, under the same file rules as the agent's own files. A path that is not an image,
+// is outside the folders or is not there refuses the call, so the agent asks again without it.
+func (d *Daemon) askedImage(id wire.UUID, args map[string]json.RawMessage) (*string, error) {
+	path := strings.TrimSpace(argString(args, "image"))
+	if path == "" {
+		return nil, nil
+	}
+	if !strings.HasPrefix(path, "/") {
+		return nil, Invalid("Nobody was asked: `image` has to be an absolute path, starting at `/`.")
+	}
+	path = filepath.Clean(path)
+	if _, ok := imageKinds[strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))]; !ok {
+		return nil, Invalid("Nobody was asked: %s is not an image file. Ask again without `image`.", filepath.Base(path))
+	}
+	a := d.Store.Agent(id)
+	if a == nil {
+		return nil, &Error{Code: CodeNoSuchAgent, Message: "That conversation is not open any more, so nobody was asked."}
+	}
+	folders := []string{store.FolderPath(a.Cwd)}
+	for _, f := range a.AdditionalDirectories {
+		folders = append(folders, store.FolderPath(f))
+	}
+	if !inScope(path, folders) {
+		return nil, Invalid("Outside this agent's folders (%s)", strings.Join(folders, ", "))
+	}
+	if st, err := os.Stat(path); err != nil || st.IsDir() {
+		return nil, Invalid("There is no image at %s. Ask again without `image`.", path)
+	}
+	return &path, nil
 }
