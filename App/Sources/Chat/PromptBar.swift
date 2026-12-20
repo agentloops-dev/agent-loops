@@ -158,6 +158,9 @@ struct PromptBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             whereAndWhat
+            if let agent {
+                SessionWorkPills(refs: agent.worksOn ?? [])
+            }
             startingOnOut
             setupScriptFailed
             if draftLostSomething {
@@ -370,11 +373,11 @@ struct PromptBar: View {
                             Button("Unassigned · Charge to…") { model.chargingSession = agent.id }
                                 .appText(.fine)
                         }
-                        // Its work refs and why it waits for a place (#7938, flag session-refs).
-                        if model.sessionRefsOn {
-                            SessionWorkLine(agent: agent)
-                                .padding(.top, TouchTarget.capsuleVertical)
-                        }
+                    }
+                    if let wait = agent.capacityWait {
+                        Text(SessionWorkRefs.waitWords(wait))
+                            .appText(.fine)
+                            .foregroundStyle(StateTint.warning.style(or: .primary))
                     }
                 }
                 .task(id: "\(agent.id)-\(agent.cwd.path)") { await model.loadAgentWorktrees(of: agent) }
