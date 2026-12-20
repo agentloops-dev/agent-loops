@@ -124,7 +124,7 @@ func runWorkflow(ctx context.Context, out, errOut io.Writer, c caller, p *place,
 		return err
 	}
 	if w.AwaitingApproval != nil {
-		return &exit{code: exitError, msg: fmt.Sprintf("%s waits for approval, and runs nothing until it is approved in Dragon Rider.\nNothing changed.", w.Workflow.Name)}
+		return &exit{code: exitError, msg: w.Workflow.Name + " waits for approval, and runs nothing until it is approved in Dragon Rider.\nNothing changed."}
 	}
 	before := outcomeKey(w.LastOutcome)
 	r, err := c.Call(ctx, string(p.machine.ID), "workflows/run", wire.WorkflowRequest{Folder: p.folder, WorkflowID: w.Workflow.WorkflowID})
