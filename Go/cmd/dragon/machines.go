@@ -75,7 +75,8 @@ func (a *app) machineList() error {
 		return nil
 	}
 	fmt.Fprintln(a.out, "NAME\tSTATE\tREACH\tPLATFORM\tVERSION")
-	for _, m := range rows {
+	for i := range rows {
+		m := &rows[i]
 		fmt.Fprintf(a.out, "%s\t%s\t%s\t%s\t%s\n", m.Name, m.State, m.Reach, m.Platform, m.Version)
 	}
 	return nil
@@ -86,8 +87,9 @@ func (a *app) machineGet(name string) error {
 	if err != nil {
 		return err
 	}
-	var matches []wire.ControlMachine
-	for _, m := range rows {
+	var matches []*wire.ControlMachine
+	for i := range rows {
+		m := &rows[i]
 		if strings.EqualFold(m.Name, name) || strings.EqualFold(string(m.ID), name) || m.MachineID != nil && strings.EqualFold(*m.MachineID, name) {
 			matches = append(matches, m)
 		}
@@ -105,7 +107,7 @@ func (a *app) machineGet(name string) error {
 	return printMachine(a.out, m)
 }
 
-func printMachine(w io.Writer, m wire.ControlMachine) error {
+func printMachine(w io.Writer, m *wire.ControlMachine) error {
 	_, err := fmt.Fprintf(w, "Name: %s\nID: %s\nState: %s\nReach: %s\nPlatform: %s\nVersion: %s\n", m.Name, m.ID, m.State, m.Reach, m.Platform, m.Version)
 	return err
 }

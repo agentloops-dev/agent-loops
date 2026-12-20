@@ -32,7 +32,7 @@ func TestMachinesListAndGetUseEveryPage(t *testing.T) {
 		t.Fatalf("rows: %+v, %v", rows, err)
 	}
 	var out bytes.Buffer
-	if err := printMachine(&out, rows[1]); err != nil || !strings.Contains(out.String(), "Name: Two\nID: two\nState: online") {
+	if err := printMachine(&out, &rows[1]); err != nil || !strings.Contains(out.String(), "Name: Two\nID: two\nState: online") {
 		t.Fatalf("get: %q, %v", out.String(), err)
 	}
 	b, err := json.Marshal(rows)
