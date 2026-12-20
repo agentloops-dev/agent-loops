@@ -177,9 +177,6 @@ extension AppModel {
                         case DaemonAPI.Notification.controlInstallProgress:
                             // A join from the Machines group says its step on its row (#4978).
                             self?.heardInstallStep(note.params)
-                        case DaemonAPI.Notification.controlLineageChanged:
-                            // Work ▸ Timeline reads the sessions again (#4276).
-                            self?.lineageChanges += 1
                         case DaemonAPI.Notification.controlThisMacHostChanged:
                             // The join file changed and the host list may not have (#303).
                             await self?.refreshMacHostJoin(control)

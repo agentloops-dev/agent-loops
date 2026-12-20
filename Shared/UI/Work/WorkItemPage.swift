@@ -240,7 +240,7 @@ struct WorkItemPage: View {
     private var backWords: String {
         let history = model.workHistory
         guard history.canGoBack else { return place.kind.title }
-        // The place before: an item by its number, a page by its name (‹ Timeline; #6044).
+        // The place before: an item by its number, a page by its name (‹ Goals; #6044).
         let before = history.places[history.at - 1]
         return before.ref.map(WorkList.shortRef) ?? before.kind.title
     }

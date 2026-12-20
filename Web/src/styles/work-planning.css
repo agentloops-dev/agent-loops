@@ -1,0 +1,121 @@
+/* Work ▸ Goals and Lanes' bar (#8027): the Project menu, then New goal or New lane and Refresh at the trailing edge.
+   Work ▸ Timeline, which had this file first, was removed (#10003). */
+.planning-bar .work-menus { gap: 8px; }
+.planning-trailing { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
+/* New goal or New lane (#9101): the control beside Refresh, as the window's toolbar has it. */
+.work-new-button { padding: 2px 10px; font-size: var(--type-fine); border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); background: none; color: inherit; cursor: pointer; white-space: nowrap; }
+.work-new-button:hover { background: var(--paper-wash); }
+@media (max-width: 699px) {
+  .planning-trailing { margin-left: 0; }
+}
+
+/* Work ▸ Next (#5691): the place before each row, the level and Last update at the bar's trailing edge, and the on hold
+   rows at the end under their own heading. */
+.next-trailing { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
+.next-row .next-place { flex: none; min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;
+  color: var(--paper-secondary); }
+.next-rows li.on-hold .work-title { color: var(--paper-secondary); }
+.next-activity { margin-top: 16px; }
+.next-activity .section-head-row { margin: 0 16px 6px; }
+.next-activity .section-head { margin: 0; }
+.next-activity > p { margin: 0 16px 6px; }
+.next-activity .activity-line { flex: 1; min-width: 0; }
+.next-rows > li { display: flex; flex-wrap: wrap; align-items: center; }
+.next-rows > li > a, .next-rows > li > span.next-row { flex: 1; min-width: 0; }
+.next-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 8px;
+  padding: 0; border: none; background: none; color: var(--paper-secondary); cursor: pointer; border-radius: var(--radius-control); }
+.next-fold:hover { background: var(--paper-wash); }
+.next-children { flex-basis: 100%; margin: 0 0 6px 36px; padding: 0; list-style: none; }
+p.next-children { margin: 0 16px 8px 52px; }
+.next-children .next-row { padding-top: 4px; padding-bottom: 4px; }
+.next-children ul { margin: 0; padding: 0; list-style: none; }
+.next-children li.blocked { opacity: 0.55; padding-left: 16px; }
+.next-children-head { margin: 4px 16px 2px 0; }
+.next-page-line { margin: 6px 16px 0; }
+.next-state { display: inline-flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.next-autopilot .link { white-space: nowrap; }
+.next-autopilot-cell { flex: none; display: inline-flex; gap: 8px; align-items: center; padding: 0 16px; max-width: 28em; }
+/* The Fix column (#8278): the actions for the reason a row waits for; Show places' popover under its button. */
+.next-fixes { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.next-fix { position: relative; }
+.next-places { left: auto; right: 0; width: 260px; padding: 8px 10px; }
+.next-places-head { margin: 0 0 6px; }
+.next-places ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.next-places li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-raise .field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.next-autopilot .next-fixes { vertical-align: middle; }
+.next-autopilot { margin: 0; padding: 6px 16px; color: var(--paper-secondary); font-size: var(--type-fine); }
+.next-autopilot.paused { color: var(--paper-ink); font-weight: 600; }
+.next-autopilot-switch { display: inline-flex; vertical-align: middle; }
+.next-minimum { padding-top: 0; }
+.next-minimum input[type="range"] { vertical-align: middle; width: 12em; }
+.next-activity-problem { color: var(--tint-warning); }
+.next-number { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .next-trailing { margin-left: 0; }
+}
+
+/* Work ▸ Goals and Work ▸ Lanes (#8027): the list at the left, the selected record's detail beside it. */
+.work-planning { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+.work-planning-list { list-style: none; margin: 0; padding: 8px 10px; overflow-y: auto; border-right: 1px solid var(--paper-rule); }
+.work-planning-list button {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 20px; text-align: left;
+  border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.work-planning-list button:hover { background: var(--paper-wash); }
+.work-planning-list button.chosen { background: var(--paper-selection); }
+.work-planning-list strong { font-weight: 600; }
+.work-planning-list span { color: var(--paper-secondary); font-size: var(--type-supporting); }
+.work-planning-detail { min-width: 0; overflow-y: auto; padding: 20px 24px; overflow-wrap: anywhere; }
+.work-planning-detail > * { max-width: 760px; }
+.work-planning-detail > h2 { margin: 0 0 16px; font-size: var(--type-title); font-weight: 600; }
+.work-planning-description, .work-planning-document { margin-bottom: 16px; }
+.work-planning-document :is(h1, h2, h3, h4) { margin: 16px 0 6px; font-size: var(--type-reading); font-weight: 600; }
+.work-planning-back { display: none; }
+.work-planning-issues h3 { margin: 4px 0 6px; font-size: var(--type-reading); font-weight: 600; }
+.work-planning-note { margin: 0 0 6px; color: var(--paper-secondary); font-size: var(--type-supporting); }
+.work-planning-empty { margin: 0; padding: 12px; color: var(--paper-secondary); background: var(--paper-well); border-radius: var(--radius-card); }
+.work-planning-issues ol { margin: 0; padding-left: 28px; }
+.work-planning-issues li { padding-block: 8px; border-bottom: 1px solid var(--paper-rule); }
+.work-planning-issues li::marker { color: var(--paper-secondary); font-size: var(--type-fine); font-variant-numeric: tabular-nums; }
+.work-lane-tags .work-planning-ref { padding: 0; border: 0; color: var(--paper-secondary); }
+@container (max-width: 699px) {
+  .work-planning { grid-template-columns: minmax(0, 1fr); }
+  .work-planning-list { border-right: 0; }
+  .work-planning[data-opened] > .work-planning-list, .work-planning:not([data-opened]) > .work-planning-detail { display: none; }
+  .work-planning-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+}
+.work-planning-session { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--paper-secondary); }
+.work-lane-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: var(--type-fine); }
+.work-lane-tags > span:not(.work-label, .work-planning-ref) { padding: 1px 6px; border: 1px solid var(--line-warning); border-radius: var(--radius-pill); color: var(--tint-warning); }
+
+/* The lane lead and issue lead card (#8106, the approved UX of #7948): the title and the lead's line, its one button at
+   the end; a start that failed says why under them. */
+.work-lead-card {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  margin: 0 0 16px; padding: 12px 14px; background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
+}
+.work-lead-card-text { min-width: 0; }
+.work-lead-card h3 { margin: 0; font-size: var(--type-reading); font-weight: 600; }
+.work-lead-card p { margin: 3px 0 0; color: var(--paper-secondary); font-size: var(--type-supporting); }
+.work-lead-card > button { white-space: nowrap; }
+.work-lead-card .work-lead-card-problem {
+  flex-basis: 100%; margin: 0; padding: 4px 10px; color: var(--paper-ink); background: var(--paper-well); border-left: 3px solid var(--tint-failure);
+}
+.work-lane-leads > .work-planning-note { margin-bottom: 8px; }
+.work-planning-session .link { padding: 0; }
+.work-lane-more { margin-top: 10px; }
+.work-issue-lead { padding: 12px 16px 0; }
+
+/* Autopilot's choice and the two claims an issue has until a person confirms one (#8107). */
+.work-lead-autopilot { margin: -8px 0 16px; }
+.work-lead-autopilot label { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-supporting); }
+.work-lead-autopilot .work-lead-card-problem { margin: 6px 0 0; padding: 4px 10px; color: var(--paper-ink); background: var(--paper-well); border-left: 3px solid var(--tint-failure); }
+.work-lead-card .work-lead-notice {
+  flex-basis: 100%; margin: 8px 0 0; padding: 4px 10px; color: var(--paper-ink); background: var(--paper-well); border-left: 3px solid var(--tint-warning);
+}
+.work-lead-claims { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 0; }
+.work-lead-claim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex-basis: 100%; }
+.work-lead-claim label { display: inline-flex; align-items: center; gap: 8px; }
+.work-lead-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; flex-basis: 100%; }
+

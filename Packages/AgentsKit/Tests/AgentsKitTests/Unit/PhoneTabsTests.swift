@@ -89,7 +89,7 @@ struct PhoneTabsTests {
 
     @Test func workOpensEveryPlanForgeAndTeamPage() {
         #expect(PhoneTabs.workRows == [
-            .list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot),
+            .list(.goals), .list(.next), .list(.lanes), .list(.autopilot),
             .list(.issue), .list(.pr), .list(.release), .list(.deploy), .messages, .docs,
         ])
         for row in PhoneTabs.workRows {

@@ -117,8 +117,6 @@ final class AppModel {
     /// The names of the person's warm pools (#5366): their machines are not in the sidebar
     /// until a claim makes one the person's.
     var warmPoolNames: [String] = []
-    /// Goes up on each `control/lineageChanged` (#4276): Work ▸ Timeline reads the sessions again.
-    var lineageChanges = 0
     /// A runtime of this Mac's that refused for want of a sign-in: the window answers
     /// with its sign-in sheet rather than an error nobody can act on.
     var signInRuntimeID: String?

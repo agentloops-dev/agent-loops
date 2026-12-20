@@ -94,8 +94,8 @@
       "need": "One setting that is on or off.",
       "states": ["on", "off", "disabled"],
       "tier": "core",
-      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See the On hold switch in `Work/WorkTimelineView.swift`."},
-      "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css", "note": "`<label class=\"switch-row\"><input type=\"checkbox\" role=\"switch\">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`."}
+      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See `App/Sources/Commands/ReportProblemSheet.swift`."},
+      "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css", "note": "`<label class=\"switch-row\"><input type=\"checkbox\" role=\"switch\">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkNext.tsx`."}
     },
     {
       "name": "Picker",

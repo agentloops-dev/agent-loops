@@ -9,7 +9,7 @@
 //   and the errors. A refresh replaces page 1 and keeps the pages read before, marked stale (#6636):
 //   the next page is asked by the last fresh page's cursor, and each fresh page takes out of the stale
 //   ones what it covers.
-// - A page whose answer is of its own shape (a plan, Releases, the boards, Timeline, Deploys, Next,
+// - A page whose answer is of its own shape (a plan, Releases, the boards, Deploys, Next,
 //   the lineage figures) keeps it whole, by the page and what it asked, with when it was read.
 // Nothing here syncs or sorts: the caller asks the forge and gives the answer to keepPage. The store
 // is `work` in the database `agents` (wire/keys.ts), so a forget, which deletes it, drops it too.

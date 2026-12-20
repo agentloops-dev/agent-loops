@@ -32,7 +32,7 @@ export type FooterState =
   | { kind: "loading" }
   | { kind: "updating" }
   | { kind: "fromDevice" }
-  /** A page that asks several machines (Timeline): "Reading 2 of 3 machines…" while some have answered. */
+  /** A page that asks several machines: "Reading 2 of 3 machines…" while some have answered. */
   | { kind: "readingMachines"; answered: number; of: number }
   /** A read failed with something on screen: "Could not update: GitHub said 502." with Try again; `help` has every line. */
   | { kind: "couldNotUpdate"; line: string; help: string }
@@ -73,7 +73,7 @@ export function footerState(drawn: boolean, read: number, reading: boolean, from
   return drawn && read > 0 ? { kind: "updating" } : { kind: "loading" };
 }
 
-/** The footer's state for a page that is not a list (Deploys, Timeline, an item's page): `drawn` whether anything is on
+/** The footer's state for a page that is not a list (Deploys, an item's page): `drawn` whether anything is on
  * screen; `answered` of `machines` the machines that answered the read that runs. */
 export function pageFooterState(drawn: boolean, reading: boolean, fromDevice: boolean, lines: readonly string[],
   answered = 0, machines = 0): FooterState {

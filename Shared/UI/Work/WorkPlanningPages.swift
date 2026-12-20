@@ -1,11 +1,27 @@
 import AgentsKitCore
+import Observation
 import SwiftUI
+
+/// The project Goals and Lanes show (#8027), one choice for both, kept for the next launch (#5451) under
+/// `WorkRemembered.planningKey`.
+@MainActor
+@Observable
+final class WorkPlanningState {
+    /// The project, by id; "" until one is picked, then the first one.
+    var project: String {
+        didSet { if project != oldValue { WorkRememberedStore.keep(WorkRemembered.planning(project: project), key: WorkRemembered.planningKey) } }
+    }
+
+    init() {
+        project = WorkRemembered.planning(WorkRememberedStore.kept(key: WorkRemembered.planningKey))
+    }
+}
 
 /// Work ▸ Goals (#8027): each goal, and the selected one's intended outcome, document and
 /// open issues in the work order.
 struct WorkGoalsPage: View {
     let model: any WorkModel
-    let selection: WorkTimelineState
+    let selection: WorkPlanningState
     @Environment(\.openWorkWindow) private var openWorkWindow
 
     var body: some View {
@@ -28,10 +44,10 @@ struct WorkGoalsPage: View {
 }
 
 /// The projects Goals and Lanes read (#8765): a project window's own project only, so the page has no Project menu
-/// and every read sends that project (epic #8761); the Timeline's projects where Work has no project of its own.
+/// and every read sends that project (epic #8761); `WorkModel.planningProjects` where Work has no project of its own.
 @MainActor
 func planningProjects(_ model: any WorkModel) -> [WorkList.Project] {
-    model.workLists.project.map { [$0] } ?? model.timelineProjects
+    model.workLists.project.map { [$0] } ?? model.planningProjects
 }
 
 /// The machine whose forge an issue row's menu writes to (#8239): the first that takes writes, in machine order.
@@ -44,7 +60,7 @@ func planningEdit(_ model: any WorkModel, hosts: [MachineRef], refresh: @escapin
 /// issues its query matches, in its own order.
 struct WorkLanesPage: View {
     let model: any WorkModel
-    let selection: WorkTimelineState
+    let selection: WorkPlanningState
     @Environment(\.openWorkWindow) private var openWorkWindow
 
     var body: some View {

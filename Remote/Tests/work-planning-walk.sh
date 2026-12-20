@@ -8,19 +8,7 @@ remote() { "$walk" remote "$@"; }
 remote wait 'Lay the remote out for a phone' 45
 remote wait '=Work'
 remote press '=Work'
-remote wait 'Timeline, 1' 35
-remote scroll 'Timeline, 1'
-remote press 'Timeline, 1'
-remote wait 'Ship the Harbor dashboard'
-if remote find '=Show as Table'; then
-    remote press '=Show as Table'
-fi
-remote wait 'Closed, 1 of 2'
-remote wait 'Forecast end'
-remote press '=Show as Timeline'
-remote wait '1 of 2 done'
-
-remote press '#BackButton'
+remote wait 'Goals, 1' 35
 remote scroll 'Goals, 1'
 remote press 'Goals, 1'
 remote wait 'Make requests easy to find'

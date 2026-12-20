@@ -137,7 +137,6 @@ Do one of these:
 
 - In Work ▸ Issues, Pull requests or Releases, right-click the row and choose **Open in New
   Window**. Or hold Command and click the row.
-- In Work ▸ Timeline, right-click an epic and choose **Open in New Window**.
 - In Docs, right-click a doc or a search result and choose **Open in New Window**. Or hold
   Command and click it. A doc on an item's page has it too.
 - On the item's page or the doc's page, click **Open in New Window** in the toolbar. A link on the page to a

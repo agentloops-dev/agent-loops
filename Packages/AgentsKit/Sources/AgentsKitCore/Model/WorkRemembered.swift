@@ -5,7 +5,7 @@ import Foundation
 /// `workQuery` in `model/work.ts`), each left out while it is its default, so the three clients keep the same.
 /// The window and the Remote keep it in defaults, under `key(_:)`; the web page in localStorage, under the same name.
 public enum WorkRemembered {
-    /// What a page is kept under: `agents.work.filters.issue`, `.pr`, `.release` or `.timeline`.
+    /// What a page is kept under: `agents.work.filters.issue`, `.pr`, `.release` or `.next`.
     public static func key(_ kind: WorkList.Kind) -> String { prefix + kind.rawValue }
     /// What every page's key starts with.
     public static let prefix = "agents.work.filters."
@@ -36,22 +36,15 @@ public enum WorkRemembered {
         return (filter, sort)
     }
 
-    /// Work ▸ Timeline's range, project and board as words.
-    /// `held` is the On hold toggle (#7335): `held=on`, as the web page keeps it.
-    /// `group` is the Goal / Lane switch (#8020) once a person chose one: `group=goal` or `group=lane`.
-    public static func timeline(range: WorkTimeline.Range, project: String, board: String, held: Bool = false,
-                                group: WorkTimeline.Grouping? = nil) -> String {
-        words([("range", range == .twoDays ? "" : range.rawValue), ("project", project), ("board", board), ("held", held ? "on" : ""),
-               ("group", group?.rawValue ?? "")])
-    }
+    /// What Goals and Lanes keep their project under. It is Work ▸ Timeline's key, so the project a person picked
+    /// before Timeline was removed (#10003) stays picked; the web page keeps it under the same name.
+    public static let planningKey = prefix + "timeline"
 
-    /// Work ▸ Timeline's range, project, board, On hold switch and Goal / Lane switch from words; the defaults for what they leave out.
-    public static func timeline(_ words: String?)
-        -> (range: WorkTimeline.Range, project: String, board: String, held: Bool, group: WorkTimeline.Grouping?) {
-        let q = values(words)
-        return (q["range"].flatMap(WorkTimeline.Range.init(rawValue:)) ?? .twoDays, q["project"] ?? "", q["board"] ?? "", q["held"] == "on",
-                q["group"].flatMap(WorkTimeline.Grouping.init(rawValue:)))
-    }
+    /// Goals' and Lanes' project as words: `project=<id>`; "" for none.
+    public static func planning(project: String) -> String { words([("project", project)]) }
+
+    /// Goals' and Lanes' project from words; "" for none. Timeline's other words (range, board) are left out.
+    public static func planning(_ words: String?) -> String { values(words)["project"] ?? "" }
 
     private static func words(_ pairs: [(String, String)]) -> String {
         var c = URLComponents()
