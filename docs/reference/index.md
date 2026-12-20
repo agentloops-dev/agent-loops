@@ -59,5 +59,7 @@ something up, not for reading through.
 - [Keyboard shortcuts](keyboard-shortcuts.md): every shortcut and menu command on the Mac.
 - [The `dragon` command](dragon.md): every command, flag, exit code and JSON object of the
   command line client.
+- [The `dragon` command tree](dragon-commands.md): every command and flag, made from the
+  command tree. `dragon completion zsh|bash|fish` prints a shell's completion script.
 - [Feature matrix of coding-agent apps](feature-matrix.md): which apps for running several
   coding agents have which features, Dragon Rider included.
