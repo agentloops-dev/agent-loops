@@ -80,6 +80,38 @@ add this directory (or dir) as a folder
 
 Usage: `dragon folders add [dir]`
 
+## `dragon issues`
+
+issues in this folder
+
+Usage: `dragon issues`
+
+## `dragon issues get`
+
+read one issue
+
+Usage: `dragon issues get <number|ref>`
+
+## `dragon issues list`
+
+list issues in this folder
+
+Usage: `dragon issues list`
+
+Flags:
+
+```text
+      --label string   only issues with this label
+      --limit int      issues per page (1 to 100) (default 20)
+      --state string   open, closed or all (default "open")
+```
+
+## `dragon issues next`
+
+ready issues in the forge's order
+
+Usage: `dragon issues next`
+
 ## `dragon machines`
 
 machines on this control plane
