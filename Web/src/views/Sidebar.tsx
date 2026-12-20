@@ -14,7 +14,7 @@
 // from a row under it. The menu key, Shift-F10 or a right click opens a row's menu.
 import { healthTally, folderServers } from "../model/hostedMCP";
 import { signal, useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { byBack, laterWords } from "../model/later";
 import { FolderSettingsModal, ProjectSettingsModal } from "./ProjectSettings";
@@ -53,7 +53,7 @@ import { exportFromMenu, importFromMenu } from "../model/exports";
 import { QuietSessionRow, rowExtras, SessionRow } from "./SessionRow";
 import { QuietRow } from "./QuietRow";
 import { dotRowsOn } from "../model/rowDot";
-import { loadOpenPulls, openPulls, pullsTurn } from "../model/sessionPulls";
+import { loadOpenPulls, openPulls, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
 import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
 import { markAgentOf, treeRows, type TreeRow } from "../model/tree";
@@ -1173,12 +1173,22 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
   // A folded parent's mark is the most urgent of it and the sessions it started (#835).
   const markAgent = parent && !tree.isUnfolded ? markAgentOf(agent, startedBy(store, host, agent)) : undefined;
   const treeClass = `${tree?.isChild ? " child" : ""}${parent ? " parent" : ""}`;
-  // A quiet row's pull request icon (#9943): read again when its refs or its state change.
+  // A quiet row's pull request icon (#9943): read again when its refs or its state change. A read that failed goes
+  // again, at once when this browser joins its machine's lock, else after a wait (#10085): a browser's first read can
+  // go before its machine takes it.
   const turn = quiet ? pullsTurn(agent) ?? "" : "";
+  const inLock = quiet && turn !== "" ? store.machineLock.device.value.kind : "";
+  const [pullTries, setPullTries] = useState(0);
+  useEffect(() => { setPullTries(0); }, [turn]);
   useEffect(() => {
     if (!quiet || down) return;
-    void loadOpenPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item));
-  }, [quiet, down, turn]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    void loadOpenPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item)).then((read) => {
+      if (!read && !gone) timer = setTimeout(() => setPullTries((n) => n + 1), pullsRetryDelay(pullTries));
+    });
+    return () => { gone = true; clearTimeout(timer); };
+  }, [quiet, down, turn, inLock, pullTries]);
   const pick = () => { if (chosen) store.toEndAsks.value++; store.putAwayMove(agent.id); go({ host, folder: folder, session: agent.id }); };
   return (
     <>
