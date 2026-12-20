@@ -44,6 +44,12 @@ func (a *app) root() *cobra.Command {
 			if err := checkPrintFlags(&a.o); err != nil {
 				return err
 			}
+			// config and its profiles read and write the file themselves.
+			if !inConfig(cmd) {
+				if err := applyProfile(&a.o, cmd.Name() == "login" && cmd.Parent() != nil && cmd.Parent().Name() == "auth"); err != nil {
+					return err
+				}
+			}
 			return checkMode(a.o.mode)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -64,6 +70,7 @@ func (a *app) root() *cobra.Command {
 	})
 	flags := r.PersistentFlags()
 	flags.StringVar(&a.o.folder, "folder", "", "work in this folder, not the one of the current directory")
+	flags.StringVar(&a.o.profile, "profile", "", "the profile of config.json, else the current one")
 	flags.StringVar(&a.o.machine, "machine", "", "the folder's machine, when it is not this computer")
 	flags.StringVar(&a.o.control, "control", "", "the control plane, when this terminal is paired with several")
 	flags.BoolVar(&a.o.all, "all", false, "every page, archived sessions too")
@@ -141,4 +148,14 @@ func helpText(c *cobra.Command) string {
 		b.WriteString("Run 'dragon <command> --help' for more.\n")
 	}
 	return b.String()
+}
+
+// inConfig is whether cmd is dragon config or one of its verbs.
+func inConfig(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		if c.Name() == "config" && c.Parent() == c.Root() {
+			return true
+		}
+	}
+	return false
 }

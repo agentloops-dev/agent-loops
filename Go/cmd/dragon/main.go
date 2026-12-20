@@ -115,7 +115,9 @@ var errNotPaired = &exit{code: exitNotPair, msg: "This terminal is not paired.\n
 // options are the flags, which may come before or after the command.
 type options struct {
 	folder, machine, control string
-	all                      bool
+	// profile is --profile: the profile of config.json (#6690).
+	profile string
+	all     bool
 	// cont (-c), resume (-r) and runtime are the chat's (#6446).
 	cont            bool
 	resume, runtime string
