@@ -72,7 +72,8 @@ struct SidebarSessionRow: View {
         Group {
             if paper { paperRow } else { legacyRow }
         }
-        .modifier(FoldAction(tree: tree, toggle: toggleFold))
+        // A quiet row has no fold (#9980): a lead always shows its sessions.
+        .modifier(FoldAction(tree: isQuiet ? nil : tree, toggle: toggleFold))
         .paperTag(SidebarItem.session(agent.id))
         // Its chat fetched while an iPad's pointer rests on it, so a tap draws it at once (#4795).
         .prefetchesOnHover { [model, id = agent.id] in model.prefetch(id) }
@@ -86,11 +87,6 @@ struct SidebarSessionRow: View {
                                 time: timeWords, pullRequest: model.openPulls[agent.id])
         }, items: {
             AgentMenuItems(agent: agent)
-            // The fold is in the menu, not on a quiet row (#9832).
-            if isQuiet, let tree, tree.children > 0 {
-                Button(tree.isUnfolded ? "Hide Started Sessions" : "Show \(tree.children) Started Sessions",
-                       icon: tree.isUnfolded ? "chevron.down" : "chevron.right", action: toggleFold)
-            }
             if agent.state != .archived { moreButton }
         }))
         // Out of the sidebar into a scene of its own, on an iPad (#888).
@@ -181,7 +177,7 @@ struct SidebarSessionRow: View {
                 // A quiet row (#9838) has no time: the long press says it.
                 if !isQuiet { ActivityTime(date: ActivityWords.lastActivity(of: agent)) }
             }
-            // A quiet row's fold is in its long press (#9832).
+            // A quiet row has no fold (#9980): a lead always shows its sessions.
             if !isQuiet { foldButton }
         }
     }

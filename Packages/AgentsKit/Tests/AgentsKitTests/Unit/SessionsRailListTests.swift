@@ -243,4 +243,57 @@ struct SessionsRailListTests {
         #expect(SessionsRailList.movedPins([pinA.id, pinB.id], rows: rows, from: [0], to: 3) == [pinB.id, pinA.id])
         #expect(SessionsRailList.movedPins([pinA.id, pinB.id], rows: rows, from: [1], to: 3) == [pinA.id, pinB.id])
     }
+
+    // MARK: Quiet rows always show a lead's sessions (#9980)
+
+    /// No fold: a lead's sessions are under it at every depth, whatever fold was kept before.
+    @Test func quietRowsShowEveryLeadsSessionsWhateverTheKeptFold() {
+        let model = AgentsModel()
+        let lead = agent(api, .running, "lead", started: 1, active: 1)
+        let lane = under(lead, agent(api, .running, "lane", started: 2, active: 2))
+        let helper = under(lane, agent(api, .running, "helper", started: 3, active: 3))
+        let second = under(lead, agent(api, .finished, "second", started: 4, active: 4))
+        model.replaceAgents([lead, lane, helper, second])
+
+        // A kept fold says every lead is folded: it is not read.
+        let list = SessionsRailList(keys, in: model, waitsFirst: false) { _ in false }
+        #expect(list.recentRows.map(\.id) == [lead.id, lane.id, helper.id, second.id])
+        #expect(list.recentRows.map(\.depth) == [0, 1, 2, 1])
+        #expect(list.recentRows.allSatisfy { $0.children == 0 || $0.isUnfolded })
+        #expect(list.count == 4)
+    }
+
+    /// A pinned session whose lead is in Recent is in Pinned with its tree, and not under its lead.
+    @Test func quietRowsListAPinnedChildOnce() {
+        let model = AgentsModel()
+        let lead = agent(api, .running, "lead", started: 1, active: 1)
+        let pinnedLane = under(lead, agent(api, .running, "pinned lane", started: 2, active: 2))
+        let helper = under(pinnedLane, agent(api, .running, "helper", started: 3, active: 3))
+        let other = under(lead, agent(api, .finished, "other", started: 4, active: 4))
+        let pinnedLead = agent(api, .finished, "pinned lead", started: 5, active: 5)
+        let pinnedUnder = under(pinnedLead, agent(api, .finished, "pinned under", started: 6, active: 6))
+        model.replaceAgents([lead, pinnedLane, helper, other, pinnedLead, pinnedUnder])
+        model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinnedLane.id, pinnedLead.id, pinnedUnder.id])])
+
+        let list = SessionsRailList(keys, in: model, waitsFirst: false)
+        let pinnedRows = list.pinnedRows[keys[0]] ?? []
+        // A pin under a pinned lead stays under it there.
+        #expect(pinnedRows.map(\.id) == [pinnedLane.id, helper.id, pinnedLead.id, pinnedUnder.id])
+        #expect(pinnedRows.map(\.depth) == [0, 1, 0, 1])
+        #expect(list.recentRows.map(\.id) == [lead.id, other.id])
+        let ids = pinnedRows.map(\.id) + list.recentRows.map(\.id)
+        #expect(Set(ids).count == ids.count && ids.count == 6)
+    }
+
+    /// A search still filters: a lead that matches shows only the sessions under it that match.
+    @Test func quietRowsKeepTheSearch() {
+        let model = AgentsModel()
+        let lead = agent(api, .running, "login lead", started: 1, active: 1)
+        let match = under(lead, agent(api, .running, "login lane", started: 2, active: 2))
+        let miss = under(lead, agent(api, .running, "other lane", started: 3, active: 3))
+        model.replaceAgents([lead, match, miss])
+
+        let list = SessionsRailList(keys, in: model, query: "login", waitsFirst: false)
+        #expect(list.recentRows.map(\.id) == [lead.id, match.id])
+    }
 }
