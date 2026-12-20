@@ -240,7 +240,7 @@ public enum WorkflowsSectionList {
     public static func groups(_ folders: [(key: FolderKey, label: String)],
                               workflows: (FolderKey) -> [WorkflowSummary]) -> [Group] {
         folders.compactMap { folder in
-            let mine = workflows(folder.key).filter { !$0.isArchived && $0.scope != "user" }
+            let mine = workflows(folder.key).filter { $0.isListedLive && $0.scope != "user" }
             guard !mine.isEmpty else { return nil }
             return Group(title: folders.count == 1 ? folderTitle : folder.label, folder: folder.key, rows: mine)
         }

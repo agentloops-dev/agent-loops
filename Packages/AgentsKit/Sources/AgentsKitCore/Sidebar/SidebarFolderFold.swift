@@ -137,7 +137,7 @@ public struct SidebarFolderFold: Equatable {
         }
         let pinnedFlowIDs = Set(pinnedFlows.map(\.workflowID))
         pinnedWorkflows = pinnedFlows
-        self.workflows = workflows.filter { !$0.isArchived && !pinnedFlowIDs.contains($0.workflowID) }
+        self.workflows = workflows.filter { $0.isListedLive && !pinnedFlowIDs.contains($0.workflowID) }
         archivedWorkflows = workflows.filter(\.isArchived)
 
         let shelf = work.shelf(key)

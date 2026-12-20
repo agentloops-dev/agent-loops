@@ -97,7 +97,7 @@ struct RemoteWorkflowsList: View {
         let last = model.work.workflowRuns(workflow.workflowID, in: folder.folder).first
         let outcome = last?.report?.outcome.heading ?? last?.endedReason?.summary ?? summary.lastOutcome?.summary
         let dot = RowDot.workflow(summary)
-        let state = summary.isArchived ? "Archived" : dot.words
+        let state = RowDot.workflowWords(summary)
         let detail = (summary.isEnabled || dotRows) ? [trigger, outcome].compactMap { $0 }.joined(separator: " · ") : "Off"
         let time = (summary.nextFireAt ?? summary.lastFiredAt)?.formatted(date: .omitted, time: .shortened) ?? "–"
         let marks = workflow.isMuted ? [PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)] : []

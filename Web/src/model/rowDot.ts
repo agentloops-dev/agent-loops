@@ -7,7 +7,7 @@ import { flagOn } from "./featureFlags";
 import { asksToArchive } from "./groups";
 import { folderIsMissing } from "./missingFolder";
 import { shapeOf } from "./status";
-import { isOn, workflowNeedsAPerson } from "./workflows";
+import { isOn, missedRunWords, workflowMissedRun, workflowNeedsAPerson } from "./workflows";
 import type { MachineDot } from "./machineRow";
 
 /** The flag that turns the quiet rows on (Packages/Wire/feature-flags.json). */
@@ -50,14 +50,23 @@ export function sessionDot(agent: Agent, { comingBack = false, offline = false }
 }
 
 /** A workflow's dot (RowDot.workflow): a grey ring when archived or disabled. For enabled workflows,
- *  red for a file problem, yellow for attention, blue for running and grey for idle. */
+ *  red for a file problem, yellow for attention, blue for running and grey for idle. A missed run is
+ *  yellow (#10034), also on a one-time alarm that archived itself as missed. */
 export function workflowDot(summary: WorkflowSummary): RowDot {
-  if (summary.isArchived) return "gone";
+  if (summary.isArchived) return workflowMissedRun(summary) ? "attention" : "gone";
   if (!isOn(summary)) return "disabled";
   if (summary.workflow.problem !== undefined) return "failed";
-  if (workflowNeedsAPerson(summary)) return "attention";
+  if (workflowMissedRun(summary) || workflowNeedsAPerson(summary)) return "attention";
   if (summary.isRunning) return "working";
   return "idle";
+}
+
+/** RowDot.workflowWords (#10034): "Missed run" and its reason (then "Archived" for an alarm that archived
+ *  itself), "Archived", else the dot's words. */
+export function workflowDotWords(summary: WorkflowSummary): string {
+  const missed = missedRunWords(summary);
+  if (missed !== null) return summary.isArchived ? `${missed} · Archived` : missed;
+  return summary.isArchived ? "Archived" : rowDotWords[workflowDot(summary)];
 }
 
 /** A machine's dot (RowDot.machine): its own state, never its sessions'. It takes the place of the machine's icon. */

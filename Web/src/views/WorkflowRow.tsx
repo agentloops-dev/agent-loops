@@ -9,7 +9,7 @@
 import { useSignal } from "@preact/signals";
 import type { WorkflowSummary } from "../protocol/generated";
 import type { Store } from "../model/store";
-import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowStatus } from "../model/workflows";
+import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowMissedRun, workflowStatus } from "../model/workflows";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { fromWireDate } from "../protocol/dates";
 import { shortAgo } from "../model/activity";
@@ -17,7 +17,7 @@ import { isWorkflowMuted, muteLabel, muteMark, mutedHelp, mutedWords, unmuteLabe
 import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
 import { QuietRow } from "./QuietRow";
-import { dotRowsOn, quietHelp, workflowDot } from "../model/rowDot";
+import { dotRowsOn, quietHelp, workflowDot, workflowDotWords } from "../model/rowDot";
 import { Glyph } from "./Icon";
 
 export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = dotRowsOn() }: {
@@ -37,7 +37,9 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   const scope = scopeSentence(summary);
   if (quiet) {
     const dot = workflowDot(summary);
-    const help = quietHelp(summary.isArchived ? undefined : dot, dot === "disabled" ? undefined : status.words,
+    // A missed run says "Missed run" and its reason first (#10034), as the Mac and the Remote do.
+    const help = quietHelp(undefined, workflowDotWords(summary),
+      dot === "disabled" || summary.isArchived || workflowMissedRun(summary) ? undefined : status.words,
       `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
       isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null);
     return (
