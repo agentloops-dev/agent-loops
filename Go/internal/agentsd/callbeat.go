@@ -60,7 +60,7 @@ func (d *Daemon) startCallBeat(w http.ResponseWriter, token json.RawMessage) (b 
 		d.beats[b] = struct{}{}
 		d.beatMu.Unlock()
 		wg.Add(1)
-		go func() {
+		started := d.goJobAt("call beat", callerSite(0), func() {
 			defer wg.Done()
 			first := time.NewTimer(callBeatAfter)
 			defer first.Stop()
@@ -80,7 +80,10 @@ func (d *Daemon) startCallBeat(w http.ResponseWriter, token json.RawMessage) (b 
 					return
 				}
 			}
-		}()
+		})
+		if !started {
+			wg.Done()
+		}
 	}
 	return b, func(answer any) {
 		close(quit)
@@ -165,4 +168,15 @@ func progressTokenOf(params json.RawMessage) json.RawMessage {
 // acceptsStream is whether the client takes an event stream for a POST's answer.
 func acceptsStream(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/event-stream")
+}
+
+// streamedToolCall answers one tools/call with progress while it is open (#10028).
+func (d *Daemon) streamedToolCall(w http.ResponseWriter, r *http.Request, g *appGrant, m *message) {
+	_, stop := d.startCallBeat(w, progressTokenOf(m.Params))
+	result, rerr := d.appToolsHandle(r.Context(), g, m.Method, m.Params)
+	if rerr != nil {
+		stop(mcpFailure(m.ID, rerr.Code, rerr.Message))
+		return
+	}
+	stop(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
 }

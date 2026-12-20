@@ -45,12 +45,12 @@ func TestAWakeSendsProgressToAnOpenCall(t *testing.T) {
 
 func TestACallWithNoProgressTokenGetsAStreamComment(t *testing.T) {
 	old := callBeatAfter
-	callBeatAfter = 10 * time.Millisecond
+	callBeatAfter = time.Hour
 	defer func() { callBeatAfter = old }()
 	d := &Daemon{}
 	rec := httptest.NewRecorder()
 	_, stop := d.startCallBeat(rec, nil)
-	time.Sleep(200 * time.Millisecond)
+	d.beatOpenCalls()
 	stop(map[string]any{"id": 1})
 	if body := rec.Body.String(); !strings.HasPrefix(body, ": still working") || strings.Contains(body, "progress") {
 		t.Fatalf("got %q", body)
