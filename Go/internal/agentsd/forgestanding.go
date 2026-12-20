@@ -191,7 +191,7 @@ func (d *Daemon) standingPlan(ctx context.Context, method string, epic *wire.For
 	if err != nil || q.Error != nil {
 		return q, nil, err
 	}
-	d.nextIssueOrder(items)
+	nextOrder(items)
 	if q.Parent != nil {
 		if items, err = d.standingParentless(ctx, method, epic, items, forgeListMost); err != nil {
 			return wire.ForgeStanding{}, nil, err
