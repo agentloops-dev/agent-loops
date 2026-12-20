@@ -186,9 +186,8 @@ struct WorkflowListRow: View {
         .modifier(WorkflowRowActions(summary: summary, folder: folder, open: open))
     }
 
-    private var stateWords: String {
-        summary.isArchived ? "Archived" : RowDot.workflow(summary).words
-    }
+    /// "Missed run" and its reason first for a missed run (#10034), else the dot's words.
+    private var stateWords: String { RowDot.workflowWords(summary) }
 
     /// The title and the dot at its right (#9836); the status glyph in its place with
     /// "Differentiate without colour". What it last did is in the help tag.
