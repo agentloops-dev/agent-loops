@@ -15,9 +15,9 @@ public enum ActivityWords {
         return "\(hours / 24)d"
     }
 
-    /// When a session last did anything, and how old it is, at the foot of every chat
-    /// (#1564): "Last activity 12 minutes ago · started 3 hours ago". It shows at all times,
-    /// also while the agent works: "just now" under a minute, and for a date ahead of `now`,
+    /// When a session last did anything, and how old it is, at the foot of a chat whose turn
+    /// ended (#1564, #9981): "Last activity 12 minutes ago, started 3 hours ago". The same on
+    /// every client. "just now" under a minute, and for a date ahead of `now`,
     /// which a host's clock a little fast would give. Both are a time ago, never a clock time
     /// or a day (`ago`). The page has its own copy (`quietLine` in
     /// `Web/src/model/activity.ts`), held to `Fixtures/web/activity/quiet.json`.
@@ -25,7 +25,7 @@ public enum ActivityWords {
         let minutes = max(0, Int((now.timeIntervalSince(date) / 60).rounded(.down)))
         // Never younger than its last activity: a host's clock can put the start a little late.
         let age = max(minutes, Int((now.timeIntervalSince(startedAt) / 60).rounded(.down)))
-        return "Last activity \(agoOrNow(minutes)) · started \(agoOrNow(age))"
+        return "Last activity \(agoOrNow(minutes)), started \(agoOrNow(age))"
     }
 
     /// When a session last did anything: the one moment its row's corner (`short`) and its
