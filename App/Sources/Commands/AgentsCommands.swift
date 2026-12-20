@@ -295,7 +295,7 @@ struct AgentsCommands: Commands {
             Divider()
             Button("Events") { inMain { model.showEvents() } }
                 .keyboardShortcut(MenuKeys.events)
-            Button("Resources") { inMain { model.showResources() } }
+            Button("Resources") { inMain { model.showResources(); openSettings() } }
                 .keyboardShortcut(MenuKeys.resources)
             // Status's page (#3998).
             Button("Runtimes") { inMain { model.showRuntimes() } }
@@ -770,7 +770,7 @@ struct AgentsCommands: Commands {
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add("Show in Finder", when: folderForFinder != nil) { showInFinder() }
         add("Events", MenuKeys.events) { model.showEvents() }
-        add("Resources", MenuKeys.resources) { model.showResources() }
+        add("Resources", MenuKeys.resources) { model.showResources(); openSettings() }
         add("Runtimes", MenuKeys.runtimes) { model.showRuntimes() }
         for kind in WorkList.Kind.allCases {
             add("Work: \(kind.title)") { model.sidebarItem = .work(kind) }

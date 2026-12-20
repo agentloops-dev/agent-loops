@@ -44,8 +44,6 @@ export function tally(worktrees: readonly WorktreeSummary[]): WorktreeTally {
 }
 
 export const worktreesEmpty = "No worktrees. A session started in a new worktree makes one.";
-export const worktreesIntro = "Each folder's worktrees on this machine and how much each holds on disk. Idle ones, with no session in them, come first, largest first.";
-export const measuring = "Measuring…";
 export const cleanUpPrompt = "Remove worktrees and delete branches for any work that has been merged to the default branch.";
 
 /**

@@ -578,10 +578,6 @@ final class RemoteModel {
     /// Whether `keptInUnread` had a file to see when opened, so For Review keeps it (#3194).
     var keptHadFile = false
 
-    /// A chat's lease line asked for This Mac's resources (#4027): its page scrolls to them
-    /// once, then clears this.
-    var resourcesAsked = false
-
     /// One of the pages about all the work, from the sidebar's Activity (#226): Events,
     /// Runtimes or Spending, or a machine's page. Nil, or one of those.
     var openActivity: SidebarItem? {
