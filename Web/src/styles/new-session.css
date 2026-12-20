@@ -99,10 +99,24 @@ dialog.sheet:has(.mark-picture) { width: min(var(--sheet-width-wide), calc(100vw
 /* A new session: the folder's name and folder in the middle, the bar at the foot (#108). */
 .new-heading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 20px; text-align: center; }
 .new-heading h1 { margin: 0; font-size: var(--type-title); font-weight: 600; }
-.new-heading .persona-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; align-self: stretch; }
-.new-heading .persona-choice p { white-space: normal; }
-.new-heading .persona-segments { flex-wrap: nowrap; }
-.new-heading .persona-segments button { flex: none; white-space: nowrap; }
+.new-agent .bar-where .pill, .new-agent .machine-switch, .new-agent .machine-switch .machine-picker {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.new-agent .pill-value, .new-agent .machine-picker-button .name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.new-agent .bar-where .pill.select:focus-within { outline: var(--focus-width) solid var(--accent); outline-offset: var(--focus-gap); }
+.new-agent .machine-picker-button.pill { font-size: var(--type-fine); }
+.new-agent .machine-switch .machine-picker-panel {
+  top: auto;
+  bottom: 100%;
+  width: min(24rem, calc(100vw - 2rem));
+  min-width: 0;
+  box-sizing: border-box;
+}
 .new-heading p { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Charge to (#10002): a long issue title is cut, not wider than a narrow column. */
 .new-heading .charge-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }

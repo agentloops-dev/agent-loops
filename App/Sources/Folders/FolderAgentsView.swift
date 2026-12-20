@@ -89,10 +89,10 @@ struct NewSessionForm<Notice: View>: View {
             Spacer(minLength: Paper.Space.xxl)
             Huddle(promptFocused: promptFocused, pointer: pointer, typed: typed)
                 .padding(.bottom, Paper.Space.l)
-            NewSessionHeading(summary: summary, move: move)
+            NewSessionHeading(summary: summary)
             Spacer(minLength: Paper.Space.xxl)
             KeptStarts(folder: summary.key)
-            PromptBar(folderIsFixed: true, presence: { promptFocused = $0; typed = $1 })
+            PromptBar(folderIsFixed: true, newSessionControls: NewSessionControls(summary: summary, move: move), presence: { promptFocused = $0; typed = $1 })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onContinuousHover(coordinateSpace: .global) { phase in

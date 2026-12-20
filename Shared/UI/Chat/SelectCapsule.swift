@@ -9,6 +9,7 @@ import SwiftUI
 struct SelectCapsule<Content: View>: View {
     let name: String
     let title: String
+    var fitsWidth = false
     @ViewBuilder var choices: (@escaping () -> Void) -> Content
 
     @State private var isOpen = false
@@ -17,24 +18,9 @@ struct SelectCapsule<Content: View>: View {
         Button {
             isOpen = true
         } label: {
-            HStack(spacing: 4) {
-                Text(title)
-                Image(icon: "chevron.down")
-                    // Decorative: a glyph in a capsule, not text (FR-015).
-                    .glyph(size: 8, weight: .semibold)
-                    .foregroundStyle(.secondary)
-            }
-            // The capsule is the button, not the words in it: padding put on outside
-            // a plain button is paper that takes no clicks.
-            .padding(.horizontal, 10)
-            .padding(.vertical, TouchTarget.capsuleVertical)
-            .contentShape(Capsule())
-            .paperPill()
-            .paperHitArea()
+            SelectCapsuleLabel(title: title, fitsWidth: fitsWidth) { EmptyView() }
         }
         .paperRowButton()
-        .appText(.fine)
-        .fixedSize()
         .help(name)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
@@ -52,6 +38,31 @@ struct SelectCapsule<Content: View>: View {
             // and a sheet over the conversation is a trip away from it (033).
             .presentationCompactAdaptation(.popover)
         }
+    }
+}
+
+/// The select pill label, also used by pickers with their own popover or sheet.
+struct SelectCapsuleLabel<Leading: View>: View {
+    let title: String
+    var fitsWidth = false
+    @ViewBuilder var leading: Leading
+
+    var body: some View {
+        HStack(spacing: 4) {
+            leading
+            Text(title).lineLimit(fitsWidth ? 1 : nil)
+            Image(icon: "chevron.down")
+                .glyph(size: 8, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .appText(.fine)
+        .padding(.horizontal, 10)
+        .padding(.vertical, TouchTarget.capsuleVertical)
+        .contentShape(Capsule())
+        .paperPill()
+        .paperHitArea()
+        .fixedSize(horizontal: !fitsWidth, vertical: true)
     }
 }
 
