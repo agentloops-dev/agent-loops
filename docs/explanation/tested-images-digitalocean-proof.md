@@ -1,6 +1,11 @@
+---
+diataxis: explanation
+description: Report on building tested machine images on the real DigitalOcean account, with the cause of the failed build and its fix.
+---
+
 # Tested machine images on the real DigitalOcean account (#9743)
 
-This is the report for [#9743](https://github.com/agentloops-dev/agent-loops/issues/9743), a step of epic #9616. It is a work in progress: the timing part waits for the fix below to be shipped.
+This is the report for #9743, a step of epic #9616. It is a work in progress: the timing part waits for the fix below to be shipped.
 
 ## Result so far (2026-12-20)
 
