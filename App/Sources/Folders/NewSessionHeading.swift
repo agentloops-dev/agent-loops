@@ -15,7 +15,7 @@ struct NewSessionHeading: View {
     var body: some View {
         VStack(spacing: 6) {
             if let move {
-                projectMenu(move: move)
+                projectPill(move: move)
                 if let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects) {
                     machineMenu(folders: project.folders, move: move)
                 }
@@ -56,30 +56,23 @@ struct NewSessionHeading: View {
     /// The project's name, as a menu of every project (#495, #3279): New Session at the top
     /// of the sidebar starts in the last one used, and this is where another is chosen. A
     /// project with one folder is that folder, with its name, as before.
-    private func projectMenu(move: @escaping (FolderKey) -> Void) -> some View {
+    private func projectPill(move: @escaping (FolderKey) -> Void) -> some View {
         let projects = model.newSessionProjects
         let current = NewSessionProject.choice(of: summary.key, in: projects)
-        return Menu {
+        let shown = current?.name ?? summary.name
+        return SelectCapsule(name: BackgroundStart.projectField, title: shown, fitsWidth: true) { dismiss in
             ForEach(projects) { project in
-                Button {
+                SelectChoice(title: projectLabel(project), description: nil, isChosen: project.id == current?.id) {
+                    dismiss()
                     if let key = model.folderForNewSession(in: project) {
                         machineOS.wrappedValue = nil
                         move(key)
                     }
-                } label: {
-                    if project.id == current?.id {
-                        Label(projectLabel(project), icon: "checkmark")
-                    } else {
-                        Text(projectLabel(project))
-                    }
                 }
             }
-        } label: {
-            TitleMenuLabel(title: current?.name ?? summary.name)
         }
-        .titleMenu()
-        .help("Start the session in another project")
-        .accessibilityLabel("Project: \(current?.name ?? summary.name)")
+        .accessibilityLabel(BackgroundStart.projectField)
+        .accessibilityValue(shown)
     }
 
     /// A project with one folder is named as its folder is today: `server:Name` when the
@@ -104,7 +97,8 @@ struct NewSessionHeading: View {
             MachinePicker(
                 label: "On",
                 value: onAuto ? nil : summary.host,
-                title: "On \(shown)",
+                title: shown,
+                pill: true,
                 keep: { withFolder.contains($0.id) },
                 // Auto first, chosen at every start (#5375); greyed, with the control plane's
                 // words, when no machine fits.
@@ -124,8 +118,7 @@ struct NewSessionHeading: View {
                     move(key)
                 }
             }
-            .buttonStyle(.paper)
-            .fixedSize()
+            .paperRowButton()
             .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
             // Asked again when the project, the machine or the runtime moves (#5375).
             .task(id: "\(ownsDraft)|\(summary.key.stored)|\(model.draftProjectID ?? "")|\(model.draftAutoMachineRuntime ?? "")|\(os ?? "")|"
@@ -147,14 +140,21 @@ struct NewSessionHeading: View {
         let selected = machineOS.wrappedValue
         let options = ["darwin", "linux", "windows"].filter { reported.contains($0) || $0 == selected }
         if !options.isEmpty {
-            Picker("Operating system", selection: machineOS) {
-                Text("Any").tag(String?.none)
+            let shown = selected.map(MachineListChoice.osTitle) ?? "Any"
+            SelectCapsule(name: "Operating system", title: shown, fitsWidth: true) { dismiss in
+                SelectChoice(title: "Any", description: nil, isChosen: selected == nil) {
+                    dismiss()
+                    machineOS.wrappedValue = nil
+                }
                 ForEach(options, id: \.self) { os in
-                    Text(MachineListChoice.osTitle(os)).tag(Optional(os))
+                    SelectChoice(title: MachineListChoice.osTitle(os), description: nil, isChosen: os == selected) {
+                        dismiss()
+                        machineOS.wrappedValue = os
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .fixedSize()
+            .accessibilityLabel("Operating system")
+            .accessibilityValue(shown)
         }
         if let text = pick?.text {
             if pick?.none != nil {
@@ -218,33 +218,5 @@ struct FolderGuardedChanges: View {
                 .frame(maxWidth: 720)
                 .padding([.horizontal, .top], 16)
         }
-    }
-}
-
-/// The project name and chevron in both New Session forms.
-private struct TitleMenuLabel: View {
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .appText(.title).fontWeight(.semibold)
-                .lineLimit(1)
-            Image(icon: "chevron.up.chevron.down")
-                .imageScale(.small)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .contentShape(Rectangle())
-    }
-}
-
-private extension View {
-    /// A `Menu` drawn as New Session's title: no button frame, no indicator, its own size.
-    func titleMenu() -> some View {
-        menuStyle(.button)
-            .buttonStyle(.paper)
-            .menuIndicator(.hidden)
-            .fixedSize()
     }
 }

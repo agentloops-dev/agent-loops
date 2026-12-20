@@ -854,57 +854,20 @@ export function offerStart(store: Store, host: string, folder: string, start: St
   return null;
 }
 
-/**
- * The folder's name, a menu of every folder to start in another instead (#495, #499): the
- * sidebar has one New Session, at its top, in the folder last started in.
- */
-/** The kind of session to start (#760), the same control as the folder's name, a size smaller,
-    on its own line under it (#913). */
-/* No Auto segment (#4721): the prompt's words pick one live until one is picked by hand. */
+/** The value in the persona pill follows the prompt until a person chooses a persona. */
 function PersonaSwitch({ personas, picked, down, choose }: {
   personas: Persona[]; picked: string | undefined; down: boolean; choose: (id: string) => void;
 }) {
-  const name = personas.find((p) => p.id === picked)?.name;
-  const shown = name ?? "No persona";
-  // The segments when they fit; where they do not, a menu drawn as the folder's (#2795). The
-  // segments stay, hidden, so a wider page can bring them back.
-  const box = useRef<HTMLDivElement>(null);
-  const segments = useRef<HTMLDivElement>(null);
-  const fits = useSignal(true);
-  useEffect(() => {
-    const b = box.current, s = segments.current;
-    if (!b || !s) return;
-    const measure = () => { fits.value = s.scrollWidth <= b.clientWidth; };
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(b);
-    resized.observe(s);
-    return () => resized.disconnect();
-  }, [personas]);
+  const shown = personas.find((p) => p.id === picked)?.name ?? "No persona";
   return (
-    <div ref={box} class={`persona-switch${name ? "" : " none"}${fits.value ? "" : " menu"}`} title="Start a kind of session: a persona sets what it names">
-      <div ref={segments} class="button-group persona-segments" role="group" aria-label="Persona" aria-hidden={!fits.value}>
-        <button type="button" aria-pressed={picked === undefined} class={picked === undefined ? "on" : ""}
-          disabled={down} tabIndex={fits.value ? undefined : -1} onClick={() => choose("")}>No persona</button>
-        {personas.map((persona) => (
-          <button key={persona.id} type="button" aria-pressed={picked === persona.id}
-            class={picked === persona.id ? "on" : ""} disabled={down} tabIndex={fits.value ? undefined : -1}
-            onClick={() => choose(persona.id)}>
-            {persona.name}
-          </button>
-        ))}
-      </div>
-      {!fits.value && (
-        <label class="persona-menu">
-          <span aria-hidden="true">{shown} <span class="caret">▾</span></span>
-          <select aria-label="Persona" disabled={down} value={picked ?? ""}
-            onChange={(e) => choose((e.currentTarget as HTMLSelectElement).value)}>
-            <option value="">No persona</option>
-            {personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}
-          </select>
-        </label>
-      )}
-    </div>
+    <label class="pill select" title="Persona">
+      <span class="pill-value" aria-hidden="true">{shown} ▾</span>
+      <select aria-label="Persona" disabled={down} value={picked ?? ""}
+        onChange={(e) => choose(e.currentTarget.value)}>
+        <option value="">No persona</option>
+        {personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -939,8 +902,8 @@ function ProjectSwitch({ store, host, folder, folderName, down, auto, move }: {
   return (
     <>
       {projects.length < 2 ? <h1>{label(current)}</h1> : (
-        <h1 class="folder-switch" title="Start it in another project">
-          <span aria-hidden="true">{label(current)} <span class="caret">▾</span></span>
+        <label class="pill select" title="Start it in another project">
+          <span class="pill-value" aria-hidden="true">{label(current)} ▾</span>
           <select aria-label="Project" disabled={down} value={String(at)}
             onChange={(e) => {
               const picked = projects[Number((e.currentTarget as HTMLSelectElement).value)];
@@ -951,11 +914,11 @@ function ProjectSwitch({ store, host, folder, folderName, down, auto, move }: {
             }}>
             {projects.map((p, i) => <option key={p.id} value={String(i)}>{label(p)}</option>)}
           </select>
-        </h1>
+        </label>
       )}
       {current.folders.length > 1 && (
-        <span class="machine-switch" title="Start it on another machine">
-          <MachinePicker store={store} label="On" disabled={down} value={onAuto ? null : host}
+        <div class="machine-switch" title="Start it on another machine">
+          <MachinePicker pill store={store} label="On" disabled={down} value={onAuto ? null : host}
             any={autoOffered(auto) ? (autoUsable(auto) ? autoRowWords(auto) : `Auto (${autoOffWords(auto) ?? "no machine fits"})`) : undefined}
             anyDisabled={!autoUsable(auto)}
             skip={(h) => !current.folders.some((r) => r.host.id === h.id) && !others.some((o) => o.id === h.id)}
@@ -967,7 +930,7 @@ function ProjectSwitch({ store, host, folder, folderName, down, auto, move }: {
               // A machine named by hand is not remembered: the next start is Auto again (#5375).
               if (row) { namedMachine.value = keyOf(row); open(row); } else addFolderOn(id);
             }} />
-        </span>
+        </div>
       )}
     </>
   );

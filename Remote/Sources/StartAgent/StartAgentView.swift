@@ -179,9 +179,7 @@ struct StartAgentView: View {
         }
     }
 
-    /// The kind of session to start (#760), at the top of the page as a heading-style menu
-    /// (#913), with what the picked one is for, and any persona file that cannot be read,
-    /// under it. The folder stays the title. Not drawn where there are none.
+    /// The persona pill, its description, and problems with persona files.
     @ViewBuilder private var personaHeading: some View {
         let usable = model.startPersonas.filter { $0.problem == nil }
         let broken = model.startPersonas.filter { $0.problem != nil }
@@ -190,11 +188,7 @@ struct StartAgentView: View {
             Section {
                 VStack(spacing: 4) {
                     if !usable.isEmpty {
-                        // Centred under the folder when it fits; a menu of them when it does not (#2795).
-                        ViewThatFits(in: .horizontal) {
-                            PersonaPicker(usable, picked: model.startPersona) { pickPersona($0) }
-                            PersonaPicker(usable, picked: model.startPersona, menu: true) { pickPersona($0) }
-                        }
+                        PersonaPicker(usable, picked: model.startPersona) { pickPersona($0) }
                     }
                     // What the live pick picked and the word, so the person sees what to change (#4559).
                     if !usable.isEmpty, personaAuto {

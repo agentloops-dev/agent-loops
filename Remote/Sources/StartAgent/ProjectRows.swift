@@ -38,7 +38,7 @@ struct ProjectRows: View {
         // greyed with the control plane's words when no machine fits; then the machines with a folder
         // of the project.
         return RemoteMachinePickerRow(
-            label: "On", value: onAuto ? nil : summary.host, shown: shown,
+            label: "On", value: onAuto ? nil : summary.host, shown: shown, pill: true,
             keep: { withFolder.contains($0.id) },
             any: AutoMachine.offered(pick)
                 ? .init(title: AutoMachine.rowWords(pick), disabled: !AutoMachine.usable(pick), help: AutoMachine.offWords(pick))
