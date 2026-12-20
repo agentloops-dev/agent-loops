@@ -42,9 +42,10 @@ struct PaperRowDot: View {
 
     private var colour: Color {
         switch dot {
-        case .attention: StateTint.attention.color ?? Paper.accent
+        case .attention: Paper.rowDotAttention
         case .working: Paper.accent
-        case .idle, .gone, .disabled: Paper.tertiary
+        case .idle: Paper.rowDotIdle
+        case .gone, .disabled: Paper.tertiary
         case .done: StateTint.vouched.color ?? Paper.tertiary
         case .failed: StateTint.failure.color ?? Paper.tertiary
         }

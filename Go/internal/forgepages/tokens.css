@@ -47,6 +47,10 @@
   --tint-failure: light-dark(#b0222a, #f4878d);
   /* Approved, done: an ending the app can vouch for. */
   --tint-vouched: light-dark(#25684f, #92ccad);
+  /* A strong yellow for the Needs You dot. */
+  --paper-row-dot-attention: light-dark(#6b5700, #ffd447);
+  /* A muted grey for the Idle dot, with at least 3:1 contrast on a selected row. */
+  --paper-row-dot-idle: light-dark(#83817c, #858481);
   /* Text for the Urgent priority chip. */
   --paper-priority-urgent: light-dark(#8c2354, #f0a0c5);
   /* Border for the Urgent priority chip. */

@@ -485,7 +485,8 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .row-pull { flex: none; display: inline-flex; color: var(--paper-tertiary); font-size: var(--type-fine); }
 .row-dot { flex: none; position: relative; width: 8px; height: 8px; border-radius: var(--radius-round); box-sizing: border-box;
   background: var(--paper-tertiary); }
-.row-dot.attention { background: var(--tint-attention); }
+.row-dot.attention { background: var(--paper-row-dot-attention); }
+.row-dot.idle { background: var(--paper-row-dot-idle); }
 .row-dot.working { background: var(--accent); }
 .row-dot.done { background: var(--tint-vouched); }
 .row-dot.failed { background: var(--tint-failure); }

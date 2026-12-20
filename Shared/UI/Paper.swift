@@ -75,6 +75,10 @@ enum Paper {
     static let lineVouched = Color(light: 0xA9D3BB, dark: 0x36614D)
     static let lineFailure = Color(light: 0xEEB0B3, dark: 0x6B3A3D)
 
+    // The quiet row's status dots.
+    static let rowDotAttention = Color(light: 0x6B5700, dark: 0xFFD447)
+    static let rowDotIdle = Color(light: 0x83817C, dark: 0x858481)
+
     static let priorityUrgent = Color(light: 0x8C2354, dark: 0xF0A0C5)
     static let linePriorityUrgent = Color(light: 0xD9A1BA, dark: 0x79445E)
     static let priorityLowest = Color(light: 0x426172, dark: 0xA5BDCA)
