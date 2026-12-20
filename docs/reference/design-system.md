@@ -828,6 +828,8 @@ Mac window and the iPhone and iPad app hold the same value.
 | tint.warning | `--tint-warning` | `StateTint.orange` | `#a3400e` | `#f3a672` | A warning: something is wrong or nearly so, and a person should know. Not a request (#5016). |
 | tint.failure | `--tint-failure` | `StateTint.red` | `#b0222a` | `#f4878d` | Failed. |
 | tint.vouched | `--tint-vouched` | `StateTint.green` | `#25684f` | `#92ccad` | Approved, done: an ending the app can vouch for. |
+| row-dot.attention | `--paper-row-dot-attention` | `Paper.rowDotAttention` | `#6b5700` | `#ffd447` | A strong yellow for the Needs You dot. |
+| row-dot.idle | `--paper-row-dot-idle` | `Paper.rowDotIdle` | `#83817c` | `#858481` | A muted grey for the Idle dot, with at least 3:1 contrast on a selected row. |
 | priority.urgent | `--paper-priority-urgent` | `Paper.priorityUrgent` | `#8c2354` | `#f0a0c5` | Text for the Urgent priority chip. |
 | priority.urgent-line | `--paper-priority-urgent-line` | `Paper.linePriorityUrgent` | `#d9a1ba` | `#79445e` | Border for the Urgent priority chip. |
 | priority.lowest | `--paper-priority-lowest` | `Paper.priorityLowest` | `#426172` | `#a5bdca` | Text for the Lowest priority chip. |

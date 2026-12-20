@@ -47,6 +47,10 @@
   --tint-failure: #b0222a;
   /* Approved, done: an ending the app can vouch for. */
   --tint-vouched: #25684f;
+  /* A strong yellow for the Needs You dot. */
+  --paper-row-dot-attention: #6b5700;
+  /* A muted grey for the Idle dot, with at least 3:1 contrast on a selected row. */
+  --paper-row-dot-idle: #83817c;
   /* Text for the Urgent priority chip. */
   --paper-priority-urgent: #8c2354;
   /* Border for the Urgent priority chip. */
@@ -270,6 +274,8 @@
   --tint-warning: #f3a672;
   --tint-failure: #f4878d;
   --tint-vouched: #92ccad;
+  --paper-row-dot-attention: #ffd447;
+  --paper-row-dot-idle: #858481;
   --paper-priority-urgent: #f0a0c5;
   --paper-priority-urgent-line: #79445e;
   --paper-priority-lowest: #a5bdca;

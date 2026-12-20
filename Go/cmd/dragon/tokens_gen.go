@@ -49,6 +49,10 @@ var paletteTokens = []paletteToken{
 	{"tint.failure", "#b0222a", "#f4878d"},
 	// Approved, done: an ending the app can vouch for.
 	{"tint.vouched", "#25684f", "#92ccad"},
+	// A strong yellow for the Needs You dot.
+	{"row-dot.attention", "#6b5700", "#ffd447"},
+	// A muted grey for the Idle dot, with at least 3:1 contrast on a selected row.
+	{"row-dot.idle", "#83817c", "#858481"},
 	// Text for the Urgent priority chip.
 	{"priority.urgent", "#8c2354", "#f0a0c5"},
 	// Border for the Urgent priority chip.
