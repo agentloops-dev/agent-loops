@@ -14,7 +14,6 @@ struct AgentsApp: App {
     /// One window, so one of each: the menus act on the window they were made with.
     @State private var requests = WindowRequests()
     @State private var frame = SidebarFrame()
-    @State private var terminal = FolderTerminalFrame()
 
     init() {
         // Before anything can throw: the next layout crash names its view (#76).
@@ -42,7 +41,7 @@ struct AgentsApp: App {
         // the saved window: the one saved last time matches no scene, and the app
         // opens with none.
         WindowGroup(id: MainWindow.sceneID) {
-            ContentView(requests: requests, frame: frame, terminal: terminal)
+            ContentView(requests: requests, frame: frame)
                 .environment(model)
                 .onChange(of: appearance, initial: true) { Appearance.apply(appearance) }
         }
@@ -51,7 +50,7 @@ struct AgentsApp: App {
         // Welcome to Dragon Rider's fixed 860 × 560 (#8733).
         .windowResizability(.contentSize)
         .commands {
-            AgentsCommands(model: model, requests: requests, frame: frame, terminal: terminal)
+            AgentsCommands(model: model, requests: requests, frame: frame)
         }
 
         // A session in a window of its own (#826), from Session ▸ Open in New Window or a

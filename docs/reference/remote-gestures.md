@@ -7,7 +7,7 @@ description: Every swipe, long press, pull and menu in the iPhone and iPad app, 
 # Gestures on the iPhone and iPad
 
 This page lists the gestures in the iPhone and iPad app: swipes on rows, long presses,
-pulls, the chat's **···** menu, the edge pull for panes and the folder terminal. The Mac
+pulls, the chat's **···** menu, the edge pull for panes and the Terminal pane. The Mac
 window does most of these with a right-click or a two-finger swipe, and the web page with
 a row's **···** menu.
 
@@ -96,16 +96,9 @@ On an iPhone, or an iPad without room, the pane opens over the chat, and Back cl
 The switch at the top of a pane goes to the others: **Page**, **Files**, **Changes**,
 **Terminal**, **Exchanged** and **Simulator**.
 
-## The folder terminal
+## The terminal
 
-**Folder Terminal** opens the folder's own shells, in the folder on its host
-(#418). They are the shells that Control-\` opens on the Mac. They are not an agent's, so
-they stay in the folder whichever session you open.
-
-- Open it from **Folder Terminal** in the bar of any page of the folder.
-- On an iPad with a keyboard, press Control-\`.
-- Each shell is a tab. Closing a tab ends its shell. **End Shell** ends the shell in front.
-- **Done**, or Control-\` again, puts the shells away and leaves them running.
+A session's **Terminal** pane holds its shells, one to a tab. There is no terminal of the folder alone.
 
 ### Keys above the keyboard
 
@@ -121,7 +114,6 @@ then **c** is two taps.
 | Command-P | **Open File…** in the chat. |
 | Command-F | **Find in Chat**. |
 | Shift-Command-P | **Prompts**. |
-| Control-\` | **Folder Terminal**. |
 | Command-+, Command-− and Command-0 | Zoom the Page in, out and to its actual size. |
 
 ## See also
