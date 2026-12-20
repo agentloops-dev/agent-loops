@@ -9,6 +9,8 @@ import { actionWord, approvalID, approvalLine } from "../model/approvals";
 import { shortAgo } from "../model/activity";
 import { fromWireDate } from "../protocol/dates";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
+import { QuietRow } from "./QuietRow";
+import { quietHelp } from "../model/rowDot";
 import { go } from "../route";
 
 /** The mark every approval row wears: a shield with a tick, in the attention tint. */
@@ -42,8 +44,10 @@ export function FailedMark() {
  * the failure in its grey line. A press opens the run's agent, which Needs You does not list again,
  * or the workflow when no agent ran; Dismiss, in its menu, takes it out until it fails again.
  */
-export function FailedWorkflowRow({ store, host, folder, approval, place, down, chosen }: {
+export function FailedWorkflowRow({ store, host, folder, approval, place, down, chosen, quiet = false }: {
   store: Store; host: string; folder: string; approval: ApprovalItem; place: string; down: boolean; chosen: boolean;
+  /** A quiet row (#9839, flag `dot-rows`): the title and a red dot. */
+  quiet?: boolean;
 }) {
   const since = approval.since === undefined ? undefined : fromWireDate(approval.since);
   const agentID = approval.agentID as string | undefined;
@@ -56,6 +60,14 @@ export function FailedWorkflowRow({ store, host, folder, approval, place, down, 
       run: () => void store.dismissWorkflowFailure(host, folder, approval),
     }] : []),
   ];
+  if (quiet) return (
+    <div class="nav-item">
+      <QuietRow kind="session approval" title={approval.title} dot="failed" chosen={chosen} onClick={open}
+        help={quietHelp("failed", "Stopped working", approvalLine(approval), place, since?.toLocaleString())}
+        onContextMenu={(e) => openContextMenu(e, menu())}
+        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)} />
+    </div>
+  );
   return (
     <div class="nav-item">
       <button class={`row session approval${chosen ? " chosen" : ""}`} aria-current={chosen} aria-description="stopped working"
@@ -80,8 +92,10 @@ export function FailedWorkflowRow({ store, host, folder, approval, place, down, 
  * have theirs. A press, Enter or Space opens its Review page in the chat's place (#1472); its menu
  * answers at once, of the version the row was drawn from.
  */
-export function ApprovalRow({ store, host, folder, approval, place, down, chosen }: {
+export function ApprovalRow({ store, host, folder, approval, place, down, chosen, quiet = false }: {
   store: Store; host: string; folder: string; approval: ApprovalItem; place: string; down: boolean; chosen: boolean;
+  /** A quiet row (#9839, flag `dot-rows`): the title and a yellow dot. */
+  quiet?: boolean;
 }) {
   const since = approval.since === undefined ? undefined : fromWireDate(approval.since);
   const open = () => go({ host, folder: folder, review: approvalID(approval) });
@@ -93,6 +107,14 @@ export function ApprovalRow({ store, host, folder, approval, place, down, chosen
     ...(approval.actions.includes("deny") ? [{ label: actionWord(approval.kind, "deny"), disabled: down, run: answer("deny") }] : []),
     ...(approval.actions.includes("requestChanges") ? [{ label: `${actionWord(approval.kind, "requestChanges")}…`, run: open }] : []),
   ];
+  if (quiet) return (
+    <div class="nav-item">
+      <QuietRow kind="session approval" title={approval.title} dot="attention" chosen={chosen} onClick={open}
+        help={quietHelp("attention", "Waiting for your approval", approvalLine(approval), place, since?.toLocaleString())}
+        onContextMenu={(e) => openContextMenu(e, menu())}
+        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)} />
+    </div>
+  );
   return (
     <div class="nav-item">
       <button class={`row session approval${chosen ? " chosen" : ""}`} aria-current={chosen} aria-description="waiting for your approval"

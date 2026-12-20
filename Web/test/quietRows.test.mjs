@@ -1,0 +1,80 @@
+// #9839: quiet rows on the web page (flag `dot-rows`): each state's dot, as the Mac's RowDot, and a session's open
+// pull requests, read again only when its refs or its state change.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { load } from "./load.mjs";
+import { fromWords } from "./workrefs.mjs";
+
+const dots = await load("src/model/rowDot.ts");
+const pulls = await load("src/model/sessionPulls.ts");
+
+const agent = (fields = {}) => ({ id: "A1", runtimeID: "claude", cwd: "file:///tmp/shop/", state: "finished", createdAt: 0,
+  lastActivityAt: 0, startOptions: {}, advertisedOptions: {}, availableCommands: [], ...fields });
+
+test("quiet rows: a session's dot says its state", () => {
+  assert.equal(dots.sessionDot(agent({ state: "running" })), "working");
+  assert.equal(dots.sessionDot(agent({ state: "waitingOnUser" })), "attention");
+  assert.equal(dots.sessionDot(agent({ state: "queued" })), "idle");
+  assert.equal(dots.sessionDot(agent({ state: "archived" })), "gone");
+  assert.equal(dots.sessionDot(agent({ state: "running" }), { offline: true }), "gone");
+  assert.equal(dots.sessionDot(agent({ state: "stopped", endedReason: "processDied" })), "failed");
+  assert.equal(dots.sessionDot(agent({ state: "stopped", endedReason: "cancelled" })), "idle");
+  assert.equal(dots.sessionDot(agent({ archiveRequest: { requested: {} } })), "attention");
+});
+
+test("quiet rows: a workflow's and a machine's dot", () => {
+  const summary = (fields = {}) => ({ workflow: { name: "Nightly" }, isArchived: false, isRunning: false, ...fields });
+  assert.equal(dots.workflowDot(summary()), "idle");
+  assert.equal(dots.workflowDot(summary({ isRunning: true })), "working");
+  assert.equal(dots.workflowDot(summary({ awaitingApproval: {} })), "attention");
+  assert.equal(dots.workflowDot(summary({ workflow: { name: "x", problem: {} } })), "failed");
+  assert.equal(dots.workflowDot(summary({ isArchived: true, isRunning: true })), "gone");
+  assert.equal(dots.machineRowDot("online", false, false), "done");
+  assert.equal(dots.machineRowDot("online", false, true), "attention");
+  assert.equal(dots.machineRowDot("offline", false, false), "gone");
+  assert.equal(dots.machineRowDot("busy", false, false), "working");
+  assert.equal(dots.machineRowDot("stopped", false, false), "idle");
+  assert.equal(dots.machineRowDot("online", true, false), "failed");
+});
+
+test("quiet rows: the help says the dot first, each part once", () => {
+  assert.equal(dots.quietHelp("working", "Working", "Reading files", null, "", "shop"), "Working · Reading files · shop");
+  assert.equal(dots.quietHelp(undefined, "Runtimes"), "Runtimes");
+});
+
+test("quiet rows: a pull request ref's node and words", () => {
+  const { worksOn } = fromWords(["#3", "P#12", "P#14"]);
+  const a = agent({ worksOn });
+  assert.equal(pulls.pullRefs(a).length, 2);
+  assert.deepEqual(pulls.pullNode(pulls.pullRefs(a)[0]), { kind: "pr", ref: "github:pr:alexec/agents#12" });
+  assert.equal(pulls.openPullsWords(pulls.pullRefs(a).slice(0, 1)), "Open pull request P#12");
+  assert.equal(pulls.openPullsWords(pulls.pullRefs(a)), "Open pull requests P#12, P#14");
+  assert.equal(pulls.openPullsWords([]), null);
+  assert.equal(pulls.pullsTurn(agent()), null);
+  const gitlab = { key: { provider: "gitlab", instance: "gitlab.com", scopeKind: "project", scopeID: "Group/App", itemKind: "pullRequest", itemID: "4" } };
+  assert.deepEqual(pulls.pullNode(gitlab), { kind: "pr", ref: "gitlab:mr:group/app#4" });
+});
+
+test("quiet rows: open pull requests are read once a turn, and a closed one is not read again", async () => {
+  pulls.forgetPulls();
+  const { worksOn } = fromWords(["P#12", "P#14"]);
+  const states = { "github:pr:alexec/agents#12": "open", "github:pr:alexec/agents#14": "merged" };
+  const asked = [];
+  const read = async (node) => { asked.push(node.ref); return { node, state: states[node.ref] }; };
+  const a = agent({ worksOn, state: "running" });
+  await pulls.loadOpenPulls(a, read);
+  assert.equal(pulls.openPulls.value.A1, "Open pull request P#12");
+  assert.equal(asked.length, 2);
+  // The same turn reads nothing.
+  await pulls.loadOpenPulls(a, read);
+  assert.equal(asked.length, 2);
+  // A new turn reads only the one last seen open.
+  states["github:pr:alexec/agents#12"] = "merged";
+  await pulls.loadOpenPulls({ ...a, state: "finished" }, read);
+  assert.deepEqual(asked.slice(2), ["github:pr:alexec/agents#12"]);
+  assert.equal(pulls.openPulls.value.A1, undefined);
+  // A failed read keeps what the row said.
+  pulls.forgetPulls();
+  await pulls.loadOpenPulls(a, async () => { throw new Error("down"); });
+  assert.equal(pulls.openPulls.value.A1, undefined);
+});

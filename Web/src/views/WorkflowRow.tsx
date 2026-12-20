@@ -16,9 +16,13 @@ import { shortAgo } from "../model/activity";
 import { isWorkflowMuted, muteLabel, muteMark, mutedHelp, mutedWords, unmuteLabel, workflowMuteHelp } from "../model/mute";
 import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
+import { QuietRow } from "./QuietRow";
+import { quietHelp, workflowDot } from "../model/rowDot";
 import { Glyph } from "./Icon";
 
-export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place }: {
+export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = false }: {
+  /** A quiet row (#9839, flag `dot-rows`): the name and its dot; the rest in its `title`. */
+  quiet?: boolean;
   store: Store; host: string; summary: WorkflowSummary; disabled: boolean; chosen: boolean; onPick: () => void;
   /** The folder's pinned workflows' order, for Move Up and Down: given only under Pinned, with no search. */
   pinnedAt?: string[] | undefined;
@@ -31,6 +35,17 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   // A user workflow says it is in every folder (#2759), pinned or under Needs You too.
   const pickWords = !isOn(summary) && !summary.isArchived ? `Turned off. Open ${summary.workflow.name}` : `Open ${summary.workflow.name}`;
   const scope = scopeSentence(summary);
+  if (quiet) {
+    const dot = workflowDot(summary);
+    return (
+      <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}
+        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
+        <QuietRow kind="pick" title={summary.workflow.name} dot={dot} chosen={chosen} onClick={onPick}
+          help={quietHelp(dot, status.words, pickWords, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
+            isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null)} />
+      </div>
+    );
+  }
   return (
     <div class={`row workflow${chosen ? " chosen" : ""}`} onContextMenu={(e) => openContextMenu(e, menu())}
       onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>

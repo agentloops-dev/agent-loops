@@ -21,6 +21,8 @@ import { fromWireDate } from "../protocol/dates";
 import { go } from "../route";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { backWords, isDeferred, laters, laterWords } from "../model/later";
+import { QuietRow } from "./QuietRow";
+import { quietHelp } from "../model/rowDot";
 import { answerElsewhere, isTerminalRequest, secretUseActions, secretUseOf, secretUseSigns, secretUseTitle, secretUseWhere, secretUseWords } from "../model/secretUse";
 
 const kindWords: Record<RequestKind, string> = {
@@ -60,8 +62,10 @@ function RequestMark({ kind, later }: { kind: RequestKind; later: boolean }) {
   );
 }
 
-export function RequestRow({ store, host, folder, request, place, chosen }: {
+export function RequestRow({ store, host, folder, request, place, chosen, quiet = false }: {
   store: Store; host: string; folder: string; request: PersonRequest; place: string; chosen: boolean;
+  /** A quiet row (#9839, flag `dot-rows`): the title and a yellow dot, grey while in Later. */
+  quiet?: boolean;
 }) {
   const asker = request.askedBy as string;
   const since = fromWireDate(request.askedAt);
@@ -83,6 +87,15 @@ export function RequestRow({ store, host, folder, request, place, chosen }: {
       help: choice === "atMac" ? "Out of Needs You until you are next at the Mac" : "Out of Needs You until then",
       run: () => void store.deferRequest(host, request.id, choice) })),
   ];
+  if (quiet) return (
+    <div class="nav-item">
+      <QuietRow kind="session approval" title={use ? secretUseTitle(use) : request.title} dot={later ? "idle" : "attention"}
+        chosen={chosen} onClick={terminal ? (e) => openContextMenu(e, menu()) : open}
+        help={quietHelp(later ? "idle" : "attention", later ? "In Later" : "Waiting for your answer", line, place, since.toLocaleString())}
+        onContextMenu={(e) => openContextMenu(e, menu())}
+        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)} />
+    </div>
+  );
   return (
     <div class="nav-item">
       <button class={`row session approval${chosen ? " chosen" : ""}`} aria-current={chosen}

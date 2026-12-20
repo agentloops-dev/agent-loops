@@ -26,6 +26,8 @@ import { priorityChip, priorityHelp } from "../model/sessionPriority";
 import { callLine } from "../model/turns";
 import { leadProgressSpoken } from "../model/leadProgress";
 import { Glyph, Icon } from "./Icon";
+import { quietHelp, sessionDot } from "../model/rowDot";
+import { QuietRow } from "./QuietRow";
 
 const glyphs: Record<StatusShape, string> = { working: "", needsYou: "!", waiting: "", done: "✓", stopped: "■" };
 
@@ -304,6 +306,34 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
       })() : <time class="when" dateTime={activity.toISOString()} title={activity.toLocaleString()}>{shortAgo(activity)}</time>}
     </button>
   );
+}
+
+/**
+ * A session's quiet row (#9839, flag `dot-rows`), the Mac's AgentRow under `.paperRowDots()`: the title, semibold while
+ * unread, one pull request icon while it has an open one, and its dot. Its line, folder and time are its `title`.
+ */
+export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgent, offline = false, pull, going }: {
+  agent: Agent; chosen: boolean; onPick: () => void; extras?: RowExtras | undefined; place?: string | undefined;
+  /** A folded parent's: the most urgent of it and the sessions it started, whose dot it shows (#835). */
+  markAgent?: Agent | undefined;
+  /** Its machine does not answer: a grey ring and a grey title. */
+  offline?: boolean;
+  /** What its open pull requests say (#9943). */
+  pull?: string | null | undefined;
+  going?: { doing: string; recipient: string } | undefined;
+}) {
+  const comingBack = extras?.comingBack ?? false;
+  const dot = sessionDot(markAgent ?? agent, { comingBack, offline });
+  const activity = agent.state === "archived" ? archivedOrder(agent) : lastActivity(agent);
+  const line = extras?.move?.line ?? (going ? `${going.doing} ${going.recipient}` : null) ?? extras?.queued
+    ?? needsYouLine(agent, extras?.question, comingBack) ?? archiveLine(agent) ?? reportLine(agent)?.trim()
+    ?? (folderIsMissing(agent) ? missingFolderLabel : null);
+  const help = quietHelp(dot, rowStatus(agent, comingBack).words, line, extras?.progress ? `Progress ${extras.progress}` : null,
+    extras?.startedByWorkflow ? `Started by the workflow ${extras.startedByWorkflow}` : extras?.startedByAgent,
+    priorityChip(agent) ? priorityHelp(agent) ?? priorityChip(agent) : null, isMuted(agent) ? mutedWords : null,
+    fileToSeeLine(agent), place, activity.toLocaleString());
+  return <QuietRow kind="session" title={agent.title ?? "Untitled"} dot={dot} pull={pull} help={help} chosen={chosen}
+    unread={drawsUnread(agent)} faded={offline} onClick={onPick} />;
 }
 
 /** A session's priority chip (#5849): the Work rows' look, with where it comes from in its tooltip. */
