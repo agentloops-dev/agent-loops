@@ -41,6 +41,7 @@ start of a prompt: `dragon fix the test` starts a session with the prompt "fix t
 | `dragon sessions create -p "<prompt>"` | Print mode with the noun-verb form. |
 | `dragon --detach "<prompt>"` | Starts a new session here, writes its id, and stops at once. |
 | `dragon sessions create --detach "<prompt>"` | The noun-verb form of `--detach`. |
+| `dragon completion <zsh\|bash\|fish>` | Prints the shell's completion script: commands, verbs and flags. The page [The dragon command tree](dragon-commands.md) is made from the same tree. |
 | `dragon help` | The commands, flags and exit codes. Also `-h` and `--help`. |
 
 `dragon sessions list` shows the columns `ID`, `TITLE`, `STATE`, `RUNTIME`, `FOLDER` and

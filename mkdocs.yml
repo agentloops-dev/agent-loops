@@ -209,6 +209,7 @@ nav:
       - reference/remote-gestures.md
       - reference/keyboard-shortcuts.md
       - reference/dragon.md
+      - reference/dragon-commands.md
       - reference/feature-matrix.md
   - Explanation:
       - explanation/index.md
