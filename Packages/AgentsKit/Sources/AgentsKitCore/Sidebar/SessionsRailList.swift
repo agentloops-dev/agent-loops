@@ -23,6 +23,9 @@ import Foundation
 public struct SessionsRailList: Equatable {
     /// What a quiet Sessions list says with no session (#9835, flag `dot-rows`).
     public static let emptyWords = "No sessions yet. Press + to start one."
+    /// The two groups of quiet rows (#9968, #9838).
+    public static let pinnedTitle = "Pinned"
+    public static let recentTitle = "Recent"
 
     /// One folder's pinned sessions, in the order they were dragged into.
     public struct Pins: Equatable, Sendable {

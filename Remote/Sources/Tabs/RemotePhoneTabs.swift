@@ -202,6 +202,7 @@ private struct RemoteMoreRoot: View {
                 }
             }
         }
+        .remoteQuietRows()
         .phoneRoot(PhoneTabs.Tab.more.title)
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
     }
@@ -233,6 +234,7 @@ struct RemotePagesList: View {
                 links(items)
             }
         }
+        .remoteQuietRows()
         .phoneList()
         .navigationTitle(section.rawValue)
         .navigationBarTitleDisplayMode(.large)
@@ -278,10 +280,16 @@ struct RemotePagesList: View {
 struct PhoneRow: View {
     let title: String
     let icon: String
+    /// Quiet rows (#9838, flag `dot-rows`): the title in ink, also on a button's row.
+    @Environment(\.paperRowIcons) private var quiet
 
     var body: some View {
         HStack {
-            Text(title)
+            if quiet {
+                Text(title).foregroundStyle(Paper.ink)
+            } else {
+                Text(title)
+            }
             Spacer()
         }
         .contentShape(Rectangle())

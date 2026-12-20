@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The 8 pt dot at the right of a quiet row (#9832, #9943, flag `dot-rows`): one colour per `RowDot`, from
 /// the design tokens. Working pulses slowly, and is still with Reduce Motion; gone is a grey
-/// ring. A row draws it only under `.paperRowDots()`, which only the Mac sets until the port
-/// epic, so the Remote keeps its row.
+/// ring. A row draws it only under `.paperRowDots()`, which the Mac and the Remote (#9838) set
+/// while the flag is on.
 struct PaperRowDot: View {
     let dot: RowDot
 
@@ -96,5 +96,42 @@ struct PaperRowSkeleton: View {
         .padding(.horizontal, Paper.Space.s)
         .frame(height: Paper.Metrics.current.rowHeight)
         .accessibilityHidden(true)
+    }
+}
+
+/// A Needs-you row under quiet rows (#9835, flag `dot-rows`): a dot and the title, the rest in
+/// the help tag. Without the flag, the row's own label. The Mac and the Remote (#9838) draw it.
+struct QuietNeedRow<Full: View>: View {
+    @Environment(\.paperRowDots) private var dotsOn
+    let title: String
+    var detail: String?
+    var place: String?
+    var since: Date?
+    let dot: RowDot
+    /// The glyph drawn in place of the dot with "Differentiate without colour".
+    let icon: String
+    var isUnread = false
+    let state: String
+    @ViewBuilder let full: () -> Full
+
+    var body: some View {
+        if dotsOn {
+            PaperRow(title, place: place, detail: detail, isUnread: isUnread, state: state, startsWithState: true,
+                     icon: icon, tint: dot == .failed ? StateTint.failure.color : dot == .idle ? nil : StateTint.attention.color,
+                     time: since.map { ActivityWords.short(since: $0) }, dot: dot)
+        } else {
+            full()
+        }
+    }
+}
+
+extension QuietNeedRow {
+    /// An approval's row, or a failed workflow's: red when it failed, else yellow.
+    init(approval: Approval, place: String?, @ViewBuilder full: @escaping () -> Full) {
+        let failed = approval.kind == .workflowFailed
+        self.init(title: approval.title, detail: "\(approval.kindWord) · \(approval.line)", place: place,
+                  since: approval.since, dot: failed ? .failed : .attention,
+                  icon: failed ? "exclamationmark.triangle" : "checkmark.shield",
+                  state: failed ? "stopped working" : "waiting for your approval", full: full)
     }
 }

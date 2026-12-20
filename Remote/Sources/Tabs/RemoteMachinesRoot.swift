@@ -67,6 +67,7 @@ private struct RemoteMachinesList: View {
                 LastUpdateText(read: readAt)
             }
         }
+        .remoteQuietRows()
         .phoneRoot(PhoneTabs.Tab.machines.title)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

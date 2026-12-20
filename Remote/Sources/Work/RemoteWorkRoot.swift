@@ -76,6 +76,8 @@ private struct RemoteWorkIndex: View {
             await load(force: refresh > 0)
         }
         .refreshable { await load(force: true) }
+        // A grey icon and the title, no count (#9838).
+        .remoteQuietRows()
     }
 
     private struct Read: Equatable {

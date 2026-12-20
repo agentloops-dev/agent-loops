@@ -19,6 +19,8 @@ struct SidebarSessionRow: View {
     /// On the Archived Sessions page (#4448): the time is when it was archived.
     private let showsArchivedTime: Bool
     private let paper: Bool
+    /// Quiet rows (#9838, flag `dot-rows`): the list sets it; the row is the title and its dot.
+    @Environment(\.paperRowDots) private var dotRows
     @State private var showsActions = false
     @State private var afterActions: (() -> Void)?
     /// The mark's well and the gap after it, as the Workflows fold's rows have them (#750).
@@ -63,6 +65,9 @@ struct SidebarSessionRow: View {
         model.isStale(agent) ? model.recipient(on: agent.host) : nil
     }
 
+    /// A quiet row (#9838): a `PaperRow` in a list that asks for dots.
+    private var isQuiet: Bool { paper && dotRows }
+
     var body: some View {
         Group {
             if paper { paperRow } else { legacyRow }
@@ -71,10 +76,23 @@ struct SidebarSessionRow: View {
         .paperTag(SidebarItem.session(agent.id))
         // Its chat fetched while an iPad's pointer rests on it, so a tap draws it at once (#4795).
         .prefetchesOnHover { [model, id = agent.id] in model.prefetch(id) }
-        .contextMenu {
-            AgentMenuItems(agent: agent)
-            if agent.state != .archived { moreButton }
+        // A quiet row reads its pull requests when its refs or its state change (#9838).
+        .task(id: isQuiet ? SessionPulls.turn(agent) : nil) {
+            guard isQuiet else { return }
+            await model.loadOpenPulls(agent)
         }
+        .modifier(SessionRowMenu(isQuiet: isQuiet, preview: {
+            QuietSessionPreview(title: agent.title ?? "Untitled", line: rowLine, place: place,
+                                time: timeWords, pullRequest: model.openPulls[agent.id])
+        }, items: {
+            AgentMenuItems(agent: agent)
+            // The fold is in the menu, not on a quiet row (#9832).
+            if isQuiet, let tree, tree.children > 0 {
+                Button(tree.isUnfolded ? "Hide Started Sessions" : "Show \(tree.children) Started Sessions",
+                       icon: tree.isUnfolded ? "chevron.down" : "chevron.right", action: toggleFold)
+            }
+            if agent.state != .archived { moreButton }
+        }))
         // Out of the sidebar into a scene of its own, on an iPad (#888).
         .draggableToNewWindow(agent)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -132,22 +150,39 @@ struct SidebarSessionRow: View {
         action?()
     }
 
-    private var paperRow: some View {
-        let acting = model.acting(agent.id)
-        let detail = acting?.doing ?? model.queuedLine(agent) ?? needsYouLine
+    /// The row's second line: what it does, its place in the queue, what it asks, or its report.
+    private var rowLine: String {
+        model.acting(agent.id)?.doing ?? model.queuedLine(agent) ?? needsYouLine
             ?? model.work.finds(for: model.sidebarSearch).saidLines[agent.id]
             ?? SessionRowLine(FileToSeeWords.reportLine(agent)).text
-        return HStack(spacing: 0) {
-            PaperRow(agent.title ?? "Untitled", place: place, detail: detail, marks: marks,
+    }
+
+    /// When it last did anything, or was archived, in words.
+    private var timeWords: String {
+        showsArchivedTime ? ArchivedPage.time(agent.archivedOrder, now: .now)
+            : ActivityWords.short(since: ActivityWords.lastActivity(of: agent))
+    }
+
+    /// The session's dot (#9832): its state in one of six colours.
+    private var rowDot: RowDot {
+        RowDot.session(agent, group: model.work.group(of: markAgent), isOffline: offlineMachine != nil,
+                       isListening: VoiceMode.shared.isOn(in: agent.id))
+    }
+
+    private var paperRow: some View {
+        HStack(spacing: 0) {
+            PaperRow(agent.title ?? "Untitled", place: place, detail: rowLine, marks: marks,
                      isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: availability,
                      state: agent.state == .archived ? "Archived" : nil,
-                     trailingWords: ActivityWords.short(since: ActivityWords.lastActivity(of: agent)),
-                     placeOnDetail: true) {
+                     trailingWords: timeWords, placeOnDetail: true, dot: rowDot,
+                     pullRequest: isQuiet ? model.openPulls[agent.id] : nil) {
                 statusMark
             } trailing: {
-                ActivityTime(date: ActivityWords.lastActivity(of: agent))
+                // A quiet row (#9838) has no time: the long press says it.
+                if !isQuiet { ActivityTime(date: ActivityWords.lastActivity(of: agent)) }
             }
-            foldButton
+            // A quiet row's fold is in its long press (#9832).
+            if !isQuiet { foldButton }
         }
     }
 
@@ -330,6 +365,54 @@ struct SidebarSessionRow: View {
             ?? model.work.elicitation(for: agent.id)?.message
             ?? model.work.elicitation(for: agent.id)?.title
         return StatusShape.needsYouLine(row: agent, isComingBack: model.isComingBack(agent), question: question)
+    }
+}
+
+/// A session row's long press (#9838): a quiet row shows what it lost above the menu (the
+/// line, the folder, the time and its pull request); a full row lifts itself.
+private struct SessionRowMenu<Preview: View, Items: View>: ViewModifier {
+    let isQuiet: Bool
+    @ViewBuilder let preview: () -> Preview
+    @ViewBuilder let items: () -> Items
+
+    func body(content: Content) -> some View {
+        if isQuiet {
+            content.contextMenu(menuItems: items, preview: preview)
+        } else {
+            content.contextMenu(menuItems: items)
+        }
+    }
+}
+
+/// What a quiet session row shows above its long-press menu (#9838): the title, the line, then
+/// the folder, the time and the pull request on one line.
+private struct QuietSessionPreview: View {
+    let title: String
+    let line: String
+    let place: String?
+    let time: String
+    let pullRequest: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            Text(title)
+                .appText(.supporting)
+                .fontWeight(.semibold)
+                .foregroundStyle(Paper.ink)
+            // The en dash that holds a session row's second line says nothing (#8914).
+            if !line.isEmpty, line != "\u{2013}" {
+                Text(line)
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.secondary)
+                    .lineLimit(3)
+            }
+            Text(([place, time] + [pullRequest]).compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                .appText(.fine)
+                .foregroundStyle(Paper.tertiary)
+        }
+        .padding(Paper.Space.m)
+        .frame(width: 300, alignment: .leading)
+        .background(Paper.ground)
     }
 }
 

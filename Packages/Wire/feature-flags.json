@@ -10,7 +10,7 @@
     {
       "name": "dot-rows",
       "title": "Quieter sidebar rows",
-      "about": "On the Mac: each sidebar row is the title and a coloured dot at its right (sessions, workflows, machines, projects), or a grey icon and the title (pages and settings); the line, folder, time, count and marks move to the help tag.",
+      "about": "On the Mac and the Remote: each sidebar row is the title and a coloured dot at its right (sessions, workflows, machines, projects), or a grey icon and the title (pages and settings); the line, folder, time, count and marks move to the help tag (on the Remote, above the long-press menu).",
       "issue": 9832
     },
     {

@@ -80,6 +80,7 @@ struct RemoteNoProjectProjects: View {
                 ContentUnavailableView(ProjectTitleMenu.noMatch(query), icon: "magnifyingglass")
             }
         }
+        .remoteQuietRows()
         .phoneList()
         .navigationTitle(ProjectTitleMenu.Section.projects.rawValue)
         .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
@@ -101,7 +102,9 @@ struct RemoteNoProjectProjects: View {
                                                             machines: machines),
                      availability: offline ? .offline(machine: model.machineName(group.main.host)) : .available,
                      icon: "folder",
-                     time: counts.last.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
+                     time: counts.last.map { WorkLook.ageWords(Date().timeIntervalSince($0)) },
+                     // Its most urgent session, with quiet rows (#9838).
+                     dot: model.work.projectDot(in: group.folders.map(\.key), isOffline: offline))
                 .contentShape(Rectangle())
         }
         .paperRowButton()

@@ -6,6 +6,8 @@ struct RemoteWorkflowsList: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.onRail) private var onRail
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Quiet rows (#9838, flag `dot-rows`): the name and its dot; the time is in the long press.
+    @Environment(\.paperRowDots) private var dotRows
     @State private var search = ""
     @State private var readID: UUID?
     @State private var readAt: Date?
@@ -22,6 +24,7 @@ struct RemoteWorkflowsList: View {
                 list
             }
         }
+        .remoteQuietRows()
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
         .navigationBarTitleDisplayMode(onRail ? .large : .inline)
@@ -97,10 +100,11 @@ struct RemoteWorkflowsList: View {
         let time = (summary.nextFireAt ?? summary.lastFiredAt)?.formatted(date: .omitted, time: .shortened) ?? "–"
         let marks = workflow.isMuted ? [PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)] : []
         return PaperRow(workflow.name, detail: detail, marks: marks, size: typeSize.isAccessibilitySize ? .reading : .list,
-                        trailingWords: time, titleLines: typeSize.isAccessibilitySize ? 3 : 1) {
+                        trailingWords: time, titleLines: typeSize.isAccessibilitySize ? 3 : 1,
+                        dot: RowDot.workflow(summary)) {
             WorkflowMark(summary: summary)
         } trailing: {
-            PaperRowTime(text: time)
+            if !dotRows { PaperRowTime(text: time) }
         } footer: {
             EmptyView()
         }

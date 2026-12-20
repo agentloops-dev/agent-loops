@@ -48,7 +48,7 @@ struct StatusSecretsRow: View {
     let state: UserScopeState
     /// A session's title by its id, or nil when this client does not know it.
     var agentTitle: (UUID) -> String? = { _ in nil }
-    /// Quiet rows (#9836, flag `dot-rows`; only the Mac sets it): the title only.
+    /// Quiet rows (#9836, #9838, flag `dot-rows`): the title only.
     @Environment(\.paperRowIcons) private var titleOnly
 
     var body: some View {
