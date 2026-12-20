@@ -121,3 +121,21 @@ Usage: `dragon sessions follow [<id>]`
 this folder's sessions (20; --all for every one)
 
 Usage: `dragon sessions list`
+
+## `dragon workflows`
+
+list and run this folder's workflows
+
+Usage: `dragon workflows`
+
+## `dragon workflows list`
+
+this folder's workflows and whether each can run
+
+Usage: `dragon workflows list`
+
+## `dragon workflows run`
+
+run one workflow now, as Run now does; an unapproved one is refused
+
+Usage: `dragon workflows run <name>`
