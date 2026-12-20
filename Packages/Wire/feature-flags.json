@@ -26,12 +26,6 @@
       "issue": 9620
     },
     {
-      "name": "meeting-mode",
-      "title": "Meeting mode",
-      "about": "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items.",
-      "issue": 7327
-    },
-    {
       "name": "session-refs",
       "title": "Session work and capacity",
       "about": "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.",

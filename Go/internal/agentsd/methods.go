@@ -28,7 +28,6 @@ func (d *Daemon) register() {
 	d.registerPins()
 	d.registerReviews()
 	d.registerSettings()
-	d.registerMeetings()
 	d.registerHost()
 	d.registerProblemReport()
 	d.registerBackups()

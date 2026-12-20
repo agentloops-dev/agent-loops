@@ -86,7 +86,7 @@ func (d *Daemon) checkParentTree(child wire.UUID, p *wire.Agent) error {
 	if p.ID == child {
 		return parentRefused(wire.FailureParentCycle, "A session cannot work under itself.")
 	}
-	// Walk p's effective parents: meeting child is a cycle (rename(2)'s EINVAL).
+	// Walk p's effective parents: a parent that is a descendant is a cycle (rename(2)'s EINVAL).
 	levels, seen := 1, map[wire.UUID]bool{p.ID: true}
 	for cur := p.ID; ; {
 		next, ok := d.Store.ParentOf(cur)

@@ -204,7 +204,6 @@ public enum Capability {
     public static let maturity1 = "maturity/1"
     public static let mcpToolLevels1 = "mcp.tool-levels/1"
     public static let mcp1 = "mcp/1"
-    public static let meetings1 = "meetings/1"
     public static let messagesAll1 = "messages.all/1"
     public static let messagesMarkRead1 = "messages.mark-read/1"
     public static let messagesReply1 = "messages.reply/1"
@@ -604,15 +603,6 @@ public enum Capability {
         "mcp/sign-out": "mcp/1",
         "mcp/tools": "mcp.tool-levels/1",
         "mcp/verify": "mcp/1",
-        "meetings/append": "meetings/1",
-        "meetings/list": "meetings/1",
-        "meetings/read": "meetings/1",
-        "meetings/segments": "meetings/1",
-        "meetings/setActionItem": "meetings/1",
-        "meetings/setNotes": "meetings/1",
-        "meetings/setSpeaker": "meetings/1",
-        "meetings/setState": "meetings/1",
-        "meetings/start": "meetings/1",
         "messages/conversations": "messages/1",
         "messages/markAllRead": "messages.mark-read/1",
         "messages/read": "messages/1",
@@ -831,7 +821,6 @@ public enum Capability {
         "live/frame": "live.frame/1",
         "mcp/healthChanged": "mcp/1",
         "mcp/hostedChanged": "mcp/1",
-        "meetings/changed": "meetings/1",
         "modes/changed": "modes/1",
         "move/changed": "sessions.moving/1",
         "multiplier/changed": "multiplier/1",
@@ -1431,15 +1420,6 @@ public enum Capability {
         "mcp/setToolLevel",
         "mcp/tools",
         "mcp/verify",
-        "meetings/append",
-        "meetings/list",
-        "meetings/read",
-        "meetings/segments",
-        "meetings/setActionItem",
-        "meetings/setNotes",
-        "meetings/setSpeaker",
-        "meetings/setState",
-        "meetings/start",
         "messages/conversations",
         "messages/conversationsAll",
         "messages/markAllRead",

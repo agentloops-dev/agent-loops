@@ -17,8 +17,6 @@ from rpc import Client
 from walk import Walk
 
 PROJECT = "Control Test"
-MEETING = "Planning Meeting"
-LINE = "The next milestone is ready."
 COMMAND_FIELD = "Find a session, folder, issue, secret or action"
 FILE_FIELD = f"Open a file in {PROJECT}"
 
@@ -30,40 +28,20 @@ def perform(walk, command, **args):
     return result
 
 
-def meeting(walk, **args):
-    perform(walk, "meeting", **args)
-    deadline = time.monotonic() + 20
-    while time.monotonic() < deadline:
-        result = walk.call("meeting", last=True)
-        if not result.get("pending"):
-            if not result.get("ok"):
-                raise AssertionError(result)
-            return result
-        time.sleep(0.2)
-    raise AssertionError("The scratch meeting did not answer")
-
-
-def open_meeting(walk, root):
+def open_project(walk, root):
     folder = Path(root) / PROJECT
     folder.mkdir()
     subprocess.run(["git", "init", "-q", str(folder)], check=True)
-    (folder / "agenda.txt").write_text("Scratch meeting agenda\n")
+    (folder / "agenda.txt").write_text("Scratch agenda\n")
     client = Client(root)
     try:
         client.call("folders/add", {"folder": folder.as_uri()})
-        client.call("preferences/set", {"flag:meeting-mode": True})
     finally:
         client.sock.close()
-
-    made = meeting(walk, script={"folder": str(folder), "sources": ["mic"],
-                                  "title": MEETING, "runtimeID": "claude"})
-    meeting(walk, meetingID=made["meetingID"], append=[{"source": "mic", "text": LINE}])
     perform(walk, "menu", path=["File", "Open Project…"])
     assert walk.wait(f"{PROJECT}, project,", window="Open Project"), "The scratch project is missing"
     perform(walk, "press", text=f"{PROJECT}, project,", window="Open Project")
-    assert walk.wait(MEETING, window=PROJECT), "The meeting session is missing"
-    perform(walk, "select", text=MEETING, window=PROJECT)
-    assert walk.wait("Panes", window=PROJECT), "The meeting inspector did not open"
+    assert walk.wait("Sessions", window=PROJECT), "The project window did not open"
     perform(walk, "menu", path=["View", "Hide Inspector"], window=PROJECT)
 
 
@@ -166,15 +144,6 @@ def test_file_search(walk, shots):
     assert walk.wait(FILE_FIELD, gone=True, window=PROJECT), "Escape did not close file search"
 
 
-def test_meeting_picker(walk, shots):
-    assert walk.wait(LINE, window=PROJECT), "The meeting did not open on its transcript"
-    screenshot(walk, shots, "meeting-picker")
-    perform(walk, "press", text="=Chat", window=PROJECT)
-    assert walk.wait(LINE, gone=True, window=PROJECT), "Chat did not leave the meeting transcript"
-    perform(walk, "press", text="=Transcript", window=PROJECT)
-    assert walk.wait(LINE, window=PROJECT), "Transcript did not return to the meeting transcript"
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root")
@@ -183,8 +152,8 @@ def main():
     walk = Walk(args.root)
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
-    open_meeting(walk, args.root)
-    for test in (test_sidebar, test_meeting_picker, test_command_menu, test_file_search):
+    open_project(walk, args.root)
+    for test in (test_sidebar, test_command_menu, test_file_search):
         test(walk, args.screenshots)
         print(f"PASS {test.__name__}", flush=True)
 

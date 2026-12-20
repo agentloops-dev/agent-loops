@@ -2,20 +2,14 @@ import AgentsKitCore
 import Foundation
 import Observation
 
-/// Which pane the column is showing: eight, plus Meeting when its flag is on (Tasks: #9094).
+/// Which pane the column is showing: nine (Tasks: #9094).
 ///
 /// One column, panes taking turns. The spec's assumption, and the reason a pane
 /// is a single case rather than a set.
 enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
-    case files, changes, terminal, browser, meeting, artifacts, background, simulator, tasks
+    case files, changes, terminal, browser, artifacts, background, simulator, tasks
 
     var id: String { rawValue }
-
-    /// The panes in the row and the View menu, in order: Meeting only with its flag; Tasks
-    /// (#9094) last, so the keys of the others stay where they were.
-    static func shown(meeting: Bool) -> [SidebarPane] {
-        allCases.filter { $0 != .meeting || meeting }
-    }
 
     var title: String {
         switch self {
@@ -23,7 +17,6 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .changes: return "Changes"
         case .terminal: return "Terminal"
         case .browser: return "Browser"
-        case .meeting: return "Meeting"
         case .artifacts: return "Exchanged"
         case .background: return "Background"
         case .simulator: return "Simulator"
@@ -37,7 +30,6 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .changes: return "plusminus"
         case .terminal: return "apple.terminal"
         case .browser: return "globe"
-        case .meeting: return "waveform"
         case .artifacts: return "tray.full"
         case .background: return "person.crop.circle.badge.clock"
         case .simulator: return "iphone"
@@ -111,7 +103,6 @@ final class SidebarFrame {
         // one kept on a larger screen does not leave the session too little on a smaller one.
         width = max(0, (defaults.object(forKey: widthKey) as? Double) ?? 0)
         pane = (defaults.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
-        if pane == .meeting, !FeatureFlag.meetingMode.isOn(in: WindowDefaults.store) { pane = .files }
     }
 
     /// The column's width as drawn: the width kept, inside the room's limits.

@@ -423,7 +423,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 - **The Now card** has one line with "Tasks n of m".
 - **The session's panes.** On iPad, the inspector has the Mac's icon panes in the Mac's
   order: Files, Changes, Terminal, Browser, Exchanged, Background, Simulator, **Tasks**
-  (#9094). Tasks shows a count badge when the plan changes out of view. There is no Meeting
+  (#9094). Tasks shows a count badge when the plan changes out of view.
   pane. On iPhone, **one panes sheet** with Tasks first (then Changes, Files, Terminal,
   More) opens from the Now card's "Tasks n of m" or the panel-right button in the chat's
   bar, at the medium detent. There is no pull from the right edge.

@@ -472,10 +472,10 @@ private struct FollowsPick: ViewModifier {
         let opened = model.openPopout(id)
         chat = opened
         model.popout(id, isInFront: appearsActive)
-        // A chat just started opens on the chat alone (#358); a meeting on its notes (#8016).
+        // A chat just started opens on the chat alone (#358).
         if window?.justStarted == id {
             window?.justStarted = nil
-            if model.meetings.meeting(for: id) == nil { window?.frame.isOpen = false }
+            window?.frame.isOpen = false
         }
     }
 }
@@ -546,12 +546,6 @@ struct FolderWindowColumns: View {
         })
         // The project's settings or the folder's, over this window (066, #3280).
         .settingsSheets(window.requests, folder: window.key)
-        // New Meeting (#7585, #8759), behind meeting-mode: over the project's window, in its project.
-        .sheet(isPresented: Bindable(window.requests).newMeeting) {
-            NewMeetingSheet(folder: model.newSessionFolder(in: window))
-                .environment(\.windowFolder, window.key)
-                .paperSheet()
-        }
         #if DEBUG
         .walkSeesRequests(window.requests)
         #endif
@@ -797,7 +791,6 @@ struct FolderWindowColumns: View {
                 }
                 .onExitCommand(perform: showsInspector && overChat ? { window.frame.isOpen = false } : nil)
                 .environment(\.poppedChat, chat)
-                .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()
             }
         case .workflow(let id, _):
@@ -1148,7 +1141,6 @@ private struct ProjectSidebarToolbar: ViewModifier {
 private struct FolderWindowToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
@@ -1161,20 +1153,6 @@ private struct FolderWindowToolbar: ToolbarContent {
         if window.project != nil {
             ToolbarItemGroup(placement: .navigation) {
                 WindowBackForward(window: window)
-            }
-        }
-        if meetingModeOn, let agent, model.meetings.meeting(for: agent.id) != nil {
-            ToolbarItem {
-                Picker(MeetingSwitchWords.help, selection: Binding(
-                    get: { model.meetings.showsChat.contains(agent.id) },
-                    set: { model.meetings.setShowsChat($0, for: agent.id) })) {
-                    Text(MeetingSwitchWords.transcript).tag(false)
-                    Text(MeetingSwitchWords.chat).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help(MeetingSwitchWords.help)
             }
         }
         // Words, not an icon: it keeps the system's look when the icon buttons are sharpened.

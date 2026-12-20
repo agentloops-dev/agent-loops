@@ -53,7 +53,7 @@ struct FeatureFlagTests {
             mirror.hostSaid(preferences)
             NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
         }
-        let hidden: [FeatureFlag] = [.meetingMode, .sessionSummary]
+        let hidden: [FeatureFlag] = [.machineImages, .sessionSummary]
         said([:])
         #expect(hidden.allSatisfy { !states.isOn($0) })
         said([FeatureFlag.sessionSummary.key: .bool(true)])

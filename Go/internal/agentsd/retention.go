@@ -142,7 +142,6 @@ func (d *Daemon) sweepHourly() {
 	d.sweepOldSummaries(nowFunc())
 	d.sweepOldCheckSuggestions(nowFunc())
 	d.sweepAssessments(nowFunc())
-	d.sweepMeetings(nowFunc())
 	d.sweepRequests(nowFunc())
 	d.sweepGoneRoots()
 	d.measureStores()

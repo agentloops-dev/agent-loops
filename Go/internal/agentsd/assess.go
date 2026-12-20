@@ -119,7 +119,6 @@ var appToolMethods = map[string]string{
 	"set_ci_variable":        "variables/setCI",
 	"set_environment_gate":   "environments/setGate",
 	"make_public_repository": "repositories/makePublic",
-	"meeting_notes":          "meetings/notes",
 }
 
 // appToolMethod is the method a tool is, or the tool's own name for one not in the table.
