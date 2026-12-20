@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -110,7 +111,7 @@ func findWorkflow(list []wire.WorkflowSummary, name string) (*wire.WorkflowSumma
 	case 0:
 		return nil, &exit{code: exitError, msg: fmt.Sprintf("No workflow %q in this folder.\nSee them: dragon workflows list", name)}
 	}
-	return nil, &exit{code: exitError, msg: fmt.Sprintf("%d workflows are named %q here.\nUse an id: dragon workflows list --json", len(hits), name)}
+	return nil, &exit{code: exitError, msg: strconv.Itoa(len(hits)) + " workflows are named " + strconv.Quote(name) + " here.\nUse an id: dragon workflows list --json"}
 }
 
 func runWorkflow(ctx context.Context, out, errOut io.Writer, c caller, p *place, name string, asJSON bool) error {
@@ -146,7 +147,7 @@ func runWorkflow(ctx context.Context, out, errOut io.Writer, c caller, p *place,
 	case o == nil || outcomeKey(o) == before:
 		fmt.Fprintf(errOut, "Asked %s to run %s; it recorded no new outcome.\n", p.machineName(), got.Workflow.Name)
 	case o.Refused != nil:
-		return &exit{code: exitError, msg: fmt.Sprintf("%s did not run: %s.\nNothing changed.", got.Workflow.Name, refusalWords(o.Refused.Value))}
+		return &exit{code: exitError, msg: fmt.Sprintf("%s did not run: %s.\nNothing changed.", got.Workflow.Name, refusalWords(&o.Refused.Value))}
 	default:
 		if !asJSON {
 			fmt.Fprintln(out, strings.ToLower(string(o.Ran.AgentID)))
@@ -165,8 +166,8 @@ func outcomeKey(o *wire.WorkflowOutcome) string {
 }
 
 // refusalWords names the refusal's one set field in words, as "run in flight".
-func refusalWords(r wire.WorkflowRefusal) string {
-	v := reflect.ValueOf(r)
+func refusalWords(r *wire.WorkflowRefusal) string {
+	v := reflect.ValueOf(r).Elem()
 	for i := 0; i < v.NumField(); i++ {
 		if f := v.Field(i); f.Kind() == reflect.Pointer && !f.IsNil() {
 			words := v.Type().Field(i).Name
