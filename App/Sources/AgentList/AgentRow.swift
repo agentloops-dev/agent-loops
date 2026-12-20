@@ -489,10 +489,11 @@ struct AgentRow: View {
             paperLead
         } trailing: {
             HStack(spacing: Paper.Space.xs) {
-                if let tree, tree.children > 0 {
+                // A quiet row (#9980) has no fold: a lead always shows its sessions.
+                if !dotRows, let tree, tree.children > 0 {
                     FoldCount(tree: tree, toggle: toggleFold)
                 }
-                // A quiet row (#9835) shows only the fold on hover; its time is in the help tag.
+                // A quiet row's time is in the help tag (#9835).
                 if dotRows {
                     EmptyView()
                 } else if showsArchivedTime {

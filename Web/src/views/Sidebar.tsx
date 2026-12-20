@@ -517,7 +517,8 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
       host.id === kept!.host && folderKey(folder.folder.folder) === agentFolderPath(keptAgent)) : undefined;
     // Each under the session that started it when this group lists that too (#835).
     const listed = withKept([...found.keys()].sort(byStart), keptPlace ? keptAgent : undefined);
-    lines = asksOnly ? [] : treeRows(listed, (id) => startedByOf(store, id), (id) => folds.isSessionOpen(id))
+    // Quiet rows (#9980): no fold, so every lead shows its sessions, whatever fold was kept.
+    lines = asksOnly ? [] : treeRows(listed, (id) => startedByOf(store, id), (id) => quiet || folds.isSessionOpen(id))
       .map((tree): SmartLine => ({ ...(found.get(tree.agent) ?? keptPlace!), kind: "session", agent: tree.agent, tree }));
   }
   // Each request to the person, each folder's, before the sessions (#3864). A search matches the title.
@@ -673,7 +674,8 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
         place={several ? placeOf(places, at.host, at.folder, store.macHostID.value) : undefined} quiet />
     );
   };
-  const rows = treeRows(live, (id) => startedByOf(store, id), (id) => folds.isSessionOpen(id));
+  // No fold (#9980): every lead shows its sessions, whatever fold was kept.
+  const rows = treeRows(live, (id) => startedByOf(store, id), () => true);
   const shownArchived = archived.slice(0, showsAllMatches.value ? archived.length : matchesShown);
   const asks = needsYouBadge(store) > 0;
   return (
@@ -1199,7 +1201,8 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
         : <SessionRow agent={agent} chosen={chosen} onPick={pick} going={going}
         extras={rowExtras(store, host, agent)}
         inSidebar place={place} markAgent={markAgent} archivedTime={archivedTime} />}
-      {parent && (
+      {/* A quiet row has no fold (#9980): a lead always shows its sessions. */}
+      {parent && !quiet && (
         <button class="fold-count" aria-expanded={tree.isUnfolded}
           aria-label={tree.isUnfolded ? `Hide ${tree.children} started sessions` : `Show ${tree.children} started sessions`}
           title={tree.isUnfolded ? "Hide the sessions it started" : `Show the ${tree.children} sessions it started`}

@@ -16,7 +16,8 @@ import Foundation
 ///
 /// With quiet rows (#9968, flag `dot-rows`), `waitsFirst` is false: there is no band for the
 /// sessions that need you. A pinned one is in its pins and every other one is in `recent`, so
-/// the list has two groups, Pinned and Recent, and each session is in it once.
+/// the list has two groups, Pinned and Recent, and each session is in it once. A lead always
+/// shows the sessions under it there (#9980): no fold, so a fold kept from before cannot hide one.
 ///
 /// Worked out here, not in the view, so the Remote (#9120) can take the same rule.
 @MainActor
@@ -64,7 +65,7 @@ public struct SessionsRailList: Equatable {
     /// `made` are folds a caller has already made for the same words, open (#9327): one that
     /// is there is taken, not made again; one for other words is not.
     /// `waitsFirst`: the sessions that need you are a band at the top (#9214); false for the
-    /// two groups of quiet rows (#9968).
+    /// two groups of quiet rows (#9968), where every lead is open and `isOpen` is not read (#9980).
     public init(_ folders: [FolderKey], labels: [FolderKey: String] = [:], in work: AgentsModel, query: String = "",
                 made: [SidebarFolderFold] = [], waitsFirst: Bool = true, isOpen: (UUID) -> Bool = { _ in false }) {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,16 +105,12 @@ public struct SessionsRailList: Equatable {
         for (_, fold, found) in folds {
             for agent in fold.pinned + fold.sessions + found where agent.state != .archived { byID[agent.id] = agent }
         }
-        let listed = (waiting + pinned.flatMap(\.ids) + rest).compactMap { byID[$0] }.map(SidebarTree.Member.init)
+        var listed = (waiting + pinned.flatMap(\.ids) + rest).compactMap { byID[$0] }.map(SidebarTree.Member.init)
         let starter: (UUID) -> UUID? = { work.starter(of: $0) }
-        let children = SidebarTree.nest(listed, starter: starter, followsParent: true).children
-        let nested = Set(children.values.flatMap { $0.map(\.id) })
+        let pins = pinned.flatMap(\.ids)
+        var children: [UUID: [SidebarTree.Member]] = [:]
+        var nested = Set<UUID>()
         var trees: [UUID: [SidebarTree.Row]] = [:]
-        var top: UUID?
-        for row in SidebarTree.rows(listed, starter: starter, isOpen: isOpen, followsParent: true) {
-            if row.depth == 0 { top = row.id }
-            if let top { trees[top, default: []].append(row) }
-        }
         /// Every session under these, folded or not.
         func under(_ tops: [UUID]) -> Set<UUID> {
             var found = Set<UUID>()
@@ -122,6 +119,33 @@ public struct SessionsRailList: Equatable {
                 for child in children[id] ?? [] where found.insert(child.id).inserted { next.append(child.id) }
             }
             return found
+        }
+        func grow() {
+            children = SidebarTree.nest(listed, starter: starter, followsParent: true).children
+            nested = Set(children.values.flatMap { $0.map(\.id) })
+            trees = [:]
+            var top: UUID?
+            // Quiet rows (#9980): every lead open, whatever fold the defaults kept.
+            for row in SidebarTree.rows(listed, starter: starter, isOpen: { !waitsFirst || isOpen($0) },
+                                        followsParent: true) {
+                if row.depth == 0 { top = row.id }
+                if let top { trees[top, default: []].append(row) }
+            }
+        }
+        grow()
+        // Quiet rows (#9980): a pinned session under a lead that is not pinned is a top of Pinned
+        // with its own tree, and not under its lead in Recent, so it is listed once.
+        if !waitsFirst {
+            let inPins = under(pins.filter { !nested.contains($0) })
+            let cut = Set(pins.filter { nested.contains($0) && !inPins.contains($0) })
+            if !cut.isEmpty {
+                listed = listed.map { member in
+                    cut.contains(member.id)
+                        ? SidebarTree.Member(id: member.id, startedByAgent: nil, parent: nil, createdAt: member.createdAt)
+                        : member
+                }
+                grow()
+            }
         }
         /// A band's rows: a top with its tree; a session under a lead outside the band, alone.
         func band(_ ids: [UUID], within: [UUID]) -> [SidebarTree.Row] {
@@ -132,7 +156,6 @@ public struct SessionsRailList: Equatable {
             }
         }
         waitingRows = band(waiting, within: waiting)
-        let pins = pinned.flatMap(\.ids)
         for folder in pinned { pinnedRows[folder.folder] = band(folder.ids, within: pins) }
         recent = rest.filter { !nested.contains($0) }
         recentRows = recent.flatMap { trees[$0] ?? [] }
