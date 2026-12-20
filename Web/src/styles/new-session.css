@@ -104,3 +104,7 @@ dialog.sheet:has(.mark-picture) { width: min(var(--sheet-width-wide), calc(100vw
 .new-heading .persona-segments { flex-wrap: nowrap; }
 .new-heading .persona-segments button { flex: none; white-space: nowrap; }
 .new-heading p { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Charge to (#10002): a long issue title is cut, not wider than a narrow column. */
+.new-heading .charge-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
+.new-heading .charge-choice .pill { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.new-heading .charge-choice .pill:disabled { cursor: default; opacity: 0.55; }

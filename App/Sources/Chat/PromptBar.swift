@@ -40,6 +40,9 @@ struct PromptBar: View {
     @State private var selectedCommand = 0
     @State private var attachments: [Attachment] = []
     @State private var pickingCharge = false
+    /// The Unassigned pill's picker, a sheet of this bar's window: a project window has
+    /// no main window's sheet to open (#10002).
+    @State private var chargingAgent = false
     @State private var draftWorkRefs: [SessionRefInput]?
     @State private var mentions: [FileMention] = []
     /// The walk for the term typed so far. Each keystroke cancels the last.
@@ -209,6 +212,11 @@ struct PromptBar: View {
                 .paperSheet()
             }
         }
+        .sheet(isPresented: $chargingAgent) {
+            if let agent {
+                SessionChargeSheet(agent: agent)
+            }
+        }
         .sheet(isPresented: $isShowingRuntimeAccount) {
             if let runtimeID = agent?.runtimeID ?? model.draftRuntimeID {
                 RuntimeAccountView(runtimeID: runtimeID)
@@ -370,8 +378,7 @@ struct PromptBar: View {
                                 .padding(.top, TouchTarget.capsuleVertical)
                         }
                         if agent.showsUnassignedCharge {
-                            Button("Unassigned · Charge to…") { model.chargingSession = agent.id }
-                                .appText(.fine)
+                            unassignedCharge
                         }
                     }
                     if let wait = agent.capacityWait {
@@ -1391,6 +1398,32 @@ struct PromptBar: View {
                 .paperLink().appText(.fine)
             }
         }
+    }
+
+    /// An unassigned session's Charge to, as the pill beside it (#10002): it opens the
+    /// same picker as the session's menu, with the name in its tooltip.
+    private var unassignedCharge: some View {
+        Button {
+            chargingAgent = true
+        } label: {
+            HStack(spacing: 4) {
+                Text("Unassigned")
+                Image(icon: "chevron.down")
+                    // Decorative: a glyph in a capsule, not text (FR-015).
+                    .glyph(size: 8, weight: .semibold)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, TouchTarget.capsuleVertical)
+            .contentShape(Capsule())
+            .paperPill()
+            .paperHitArea()
+        }
+        .paperRowButton()
+        .appText(.fine)
+        .fixedSize()
+        .help("Charge to")
+        .accessibilityLabel("Charge to, Unassigned")
     }
 
     /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
