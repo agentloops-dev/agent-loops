@@ -124,10 +124,10 @@ struct ContentView: View {
             // Open File… searches the session it was opened over.
             requests.showsFileSearch = false
             // A chat just started opens on the chat alone (#358); anything it asks
-            // to show still opens the column, just below. A meeting opens on its notes (#8016).
+            // to show still opens the column, just below.
             if let id = model.selection, id == model.justStarted {
                 model.justStarted = nil
-                if model.meetings.meeting(for: id) == nil { frame.isOpen = false }
+                frame.isOpen = false
             }
             showWhatWasAskedFor()
         }

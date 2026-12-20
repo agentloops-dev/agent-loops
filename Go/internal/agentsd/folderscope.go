@@ -79,7 +79,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallMCPSetToolLevel.Name:                  folderDestination,
 	wire.CallMCPTools.Name:                         folderDestination,
 	wire.CallMCPVerify.Name:                        folderDestination,
-	wire.CallMeetingsStart.Name:                    folderParam,
 	wire.CallMessagesRead.Name:                     folderParam,
 	wire.CallMessagesReply.Name:                    folderParam,
 	wire.CallOptionsRemembered.Name:                folderCwd,

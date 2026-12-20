@@ -399,13 +399,6 @@ struct FolderListView: View {
                                     set: { if !$0 { requests.dropboxFolder = nil } })) {
             if let folder = requests.dropboxFolder { DropboxSheet(folder: folder).paperSheet() }
         }
-        // New Meeting (#7585), behind the flag meeting-mode: from the + menu, File and ⌘K.
-        .sheet(isPresented: Bindable(requests).newMeeting) {
-            NewMeetingSheet(folder: model.newSessionFolder).paperSheet()
-        }
-        #if DEBUG
-        .walkSeesRequests(requests)
-        #endif
         .machinePickerSheet(requests)
         .bringBackSheet(requests)
         // New Machine (#4634): the defaults chosen, Make to confirm.
@@ -1245,23 +1238,17 @@ struct FolderOnMenus: View {
 
 /// New in the window's toolbar (#7903; was the + over the sidebar, #5447): a split button.
 /// A click starts a session, in the folder last started in or the one selected (#628), as ⌘N
-/// does; its arrow lists New Session, New Meeting… (behind its flag) and New Machine.
+/// does; its arrow lists New Session and New Machine.
 /// Add Folder… and Clone Folder from Git URL… are in File only: they are set-up, not daily work.
 /// First in the toolbar, with a high visibility priority, so a narrow window overflows it last.
 struct NewItemsMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
-    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     var body: some View {
         Menu {
             Button("New session") { newSession() }
                 .disabled(model.newSessionFolder == nil)
-            // Meeting mode (#7585), under New Session, behind its flag.
-            if meetingModeOn {
-                Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
-                    .disabled(model.foldersInListOrder.isEmpty)
-            }
             // A machine is made by a machine provider of the control plane: with none, no item.
             if ControlConfig.endpoint != nil {
                 Divider()
@@ -1272,8 +1259,7 @@ struct NewItemsMenu: View {
         } primaryAction: {
             newSession()
         }
-        .help("New session (⌘N). The arrow has "
-              + (meetingModeOn ? "New meeting… and New Machine…" : "New Machine…"))
+        .help("New session (⌘N). The arrow has New Machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }

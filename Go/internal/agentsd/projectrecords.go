@@ -113,7 +113,6 @@ const (
 	recordBlockedBy                   // node, add and remove: forge/blocked-by
 	recordFromTo                      // from and to: a lineage link
 	recordNodes                       // nodes: lineage/plan
-	recordMeeting                     // meetingID
 	recordRequest                     // id: a request
 	recordDoc                         // ref: a doc
 )
@@ -153,13 +152,6 @@ var recordMethods = map[string]recordKind{
 	wire.CallLineagePlan.Name:            recordNodes,
 	wire.CallLineageSetEpicEstimate.Name: recordNode,
 	wire.CallLineageWalk.Name:            recordNode,
-	wire.CallMeetingsAppend.Name:         recordMeeting,
-	wire.CallMeetingsRead.Name:           recordMeeting,
-	wire.CallMeetingsSegments.Name:       recordMeeting,
-	wire.CallMeetingsSetActionItem.Name:  recordMeeting,
-	wire.CallMeetingsSetNotes.Name:       recordMeeting,
-	wire.CallMeetingsSetSpeaker.Name:     recordMeeting,
-	wire.CallMeetingsSetState.Name:       recordMeeting,
 	wire.CallRequestsAnswer.Name:         recordRequest,
 	wire.CallRequestsDefer.Name:          recordRequest,
 	wire.CallRequestsDrop.Name:           recordRequest,
@@ -169,14 +161,13 @@ var recordMethods = map[string]recordKind{
 
 // recordAsk is what the methods of recordMethods say of their record.
 type recordAsk struct {
-	Project   *string            `json:"project"`
-	Node      *wire.LineageNode  `json:"node"`
-	From      *wire.LineageNode  `json:"from"`
-	To        *wire.LineageNode  `json:"to"`
-	Nodes     []wire.LineageNode `json:"nodes"`
-	MeetingID wire.UUID          `json:"meetingID"`
-	ID        wire.UUID          `json:"id"`
-	Ref       string             `json:"ref"`
+	Project *string            `json:"project"`
+	Node    *wire.LineageNode  `json:"node"`
+	From    *wire.LineageNode  `json:"from"`
+	To      *wire.LineageNode  `json:"to"`
+	Nodes   []wire.LineageNode `json:"nodes"`
+	ID      wire.UUID          `json:"id"`
+	Ref     string             `json:"ref"`
 }
 
 // blockedByAsk is forge/blocked-by's other nodes.
@@ -235,11 +226,6 @@ func (d *Daemon) recordInProject(kind recordKind, ask *recordAsk, raw json.RawMe
 		return d.nodesInProject(ask.Project, nodes...)
 	case recordNodes:
 		return d.nodesInProject(ask.Project, ask.Nodes...)
-	case recordMeeting:
-		// A meeting that is not here is its handler's to say.
-		if m, err := d.meetings().Read(ask.MeetingID); err == nil {
-			return folderInProject(ask.Project, store.FolderPath(m.Meeting.Folder), "That meeting")
-		}
 	case recordRequest:
 		if r := d.request(ask.ID); r != nil {
 			return folderInProject(ask.Project, store.FolderPath(wire.URL(r.Folder)), "That request")

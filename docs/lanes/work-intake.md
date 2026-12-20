@@ -10,6 +10,6 @@ order: forge-next
 
 ## Rationale
 
-Record spoken requests and meeting actions. Start the work that the person selects.
+Record spoken requests. Start the work that the person selects.
 
 [Goal](../goals/deliver-to-production.md)

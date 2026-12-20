@@ -44,9 +44,6 @@ final class WindowRequests {
     /// connectors page, which opens Add Connector…'s catalogue.
     var wantsAddConnector = false
 
-    /// New Meeting's sheet is up (#7585), with the flag `meeting-mode` on.
-    var newMeeting = false
-
     /// Open file… is up over the window (#415), searching the open session's folders.
     var showsFileSearch = false
 
@@ -106,8 +103,6 @@ struct AgentsCommands: Commands {
     @Environment(\.openSettings) private var openSettings
     /// Whether the chat draws the agent's thoughts (#1725), turned on and off here (#2383).
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
-    /// Meeting mode's New Meeting (#7585), behind its flag.
-    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     private var folderWindow: FolderWindowState? {
         if let focusedFolderWindow { return focusedFolderWindow }
@@ -147,9 +142,7 @@ struct AgentsCommands: Commands {
         if folderWindow != nil { return sessionAgent }
         return model.selectedAgent
     }
-    private var panes: [SidebarPane] {
-        SidebarPane.shown(meeting: meetingModeOn)
-    }
+    private var panes: [SidebarPane] { SidebarPane.allCases }
     /// The project's window in front, with its section rail (#8564): ⌘1–⌘8 are its sections and
     /// the inspector panes are ⌥⌘1… (#8740).
     private var railWindow: FolderWindowState? { folderWindow?.project != nil ? folderWindow : nil }
@@ -208,13 +201,6 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.startIn)
                 .disabled(startInWindow == nil)
                 .needsProject(needsProject)
-            // Meeting mode (#7585), behind its flag: a session that listens to a meeting.
-            if meetingModeOn {
-                Button(MeetingLines.sheetTitle + "…") { keyRequests.newMeeting = true }
-                    .keyboardShortcut(MenuKeys.newMeeting)
-                    .disabled(model.foldersInListOrder.isEmpty)
-                    .needsProject(needsProject)
-            }
             Divider()
             // One main window per project (#8732, #8734): a folder makes a new project; ⌘O opens
             // one, as Open is on the Mac.
@@ -748,8 +734,6 @@ struct AgentsCommands: Commands {
             when: !model.foldersInListOrder.isEmpty) { newBackgroundSession() }
         add(StartIn.menuItem, MenuKeys.startIn, keywords: ["folder", "machine", "start"],
             when: startInWindow != nil) { startIn() }
-        add(MeetingLines.sheetTitle + "…", MenuKeys.newMeeting, keywords: ["meeting", "listen", "transcript"],
-            when: meetingModeOn && !model.foldersInListOrder.isEmpty) { keyRequests.newMeeting = true }
         for summary in foldersInListOrder where summary.key != folder?.key {
             add("New session in \(summary.name)", keywords: ["start"]) {
                 model.showFolder(summary.key)

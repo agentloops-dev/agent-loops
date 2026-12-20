@@ -15,7 +15,6 @@ export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "dot-rows", title: "Quieter sidebar rows", about: "On the Mac, the Remote and the web page: each sidebar row is the title and a coloured dot at its right (sessions, workflows, machines, projects), or a grey icon and the title (pages and settings); the line, folder, time, count and marks move to the help tag (on the Remote, above the long-press menu).", issue: 9832 },
   { name: "lane-leads", title: "Lane and issue leads", about: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead. On the Mac, Work links to them.", issue: 7946 },
   { name: "machine-images", title: "Tested machine images", about: "On the Mac: New Machine can start a DigitalOcean machine from a tested image of your own, or set it up from scratch.", issue: 9620 },
-  { name: "meeting-mode", title: "Meeting mode", about: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items.", issue: 7327 },
   { name: "session-refs", title: "Session work and capacity", about: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.", issue: 7932 },
   { name: "session-summary", title: "Session summary", about: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.", issue: 7318 },
 ];

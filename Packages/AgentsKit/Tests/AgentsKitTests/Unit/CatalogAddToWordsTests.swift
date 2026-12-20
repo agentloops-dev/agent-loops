@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// What the Catalog sheets and New Meeting say for one project (#8759). Made-up names only.
+/// What the Catalog sheets say for one project (#8759). Made-up names only.
 @Suite("Catalog Add to words")
 struct CatalogAddToWordsTests {
     @Test("Add to names the project or You, never a path")
@@ -35,12 +35,5 @@ struct CatalogAddToWordsTests {
     func scripts() {
         #expect(CatalogAddToWords.scriptWarning(["scripts/run.sh"]).hasPrefix("This skill runs a script on your machines: scripts/run.sh"))
         #expect(CatalogAddToWords.scriptWarning(["a", "b", "c", "d"]) == "This skill runs 4 scripts on your machines.")
-    }
-
-    @Test("New meeting in one project")
-    func meeting() {
-        #expect(MeetingLines.sheetTitle(in: "shop") == "New meeting in shop")
-        #expect(MeetingLines.startFailed(" no microphone ") == "The meeting did not start: no microphone")
-        #expect(MeetingLines.startFailed("") == "The meeting did not start.")
     }
 }

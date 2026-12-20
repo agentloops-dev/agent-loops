@@ -48,9 +48,6 @@ struct ChatView: View {
                         .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
                 })
     }
-    /// Meeting mode (#7585): a meeting's session opens on its transcript.
-    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
-
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
 
     /// Find in Chat (#1532) is in the main window's chat and in a project's window (#8747); not in a session's own window, which shares the main
@@ -102,8 +99,7 @@ struct ChatView: View {
                                 // What it works towards: the goal (#2742) and the plan
                                 // (#341), one Now card with two rows (#5033). The summary
                                 // draws it under its paragraph (#7322).
-                                // The transcript's capsule is in its place (#7585).
-                                if !showsSummary(agent), transcriptMeeting(agent) == nil {
+                                if !showsSummary(agent) {
                                     NowTopCard(agent: agent)
                                 }
                             }
@@ -461,9 +457,7 @@ struct ChatView: View {
         StripStack(kinds: kinds) { kind in
             switch kind {
             case .host:
-                let meetingID = model.meetings.meeting(for: agent.id)?.id
-                OfflineStrip(host: agent.host,
-                             lastUpdate: meetingID.flatMap { model.meetings.readsAt[$0] })
+                OfflineStrip(host: agent.host)
             case .folder: MissingFolderStrip(agent: agent)
             case .account: AccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: ContinueWhenBackStrip(agent: agent)
@@ -492,10 +486,7 @@ struct ChatView: View {
     /// The summary in the transcript's place (#7322), or the transcript.
     @ViewBuilder
     private func page(for agent: Agent) -> some View {
-        if let meeting = transcriptMeeting(agent) {
-            // A meeting's transcript in the chat's place (#7585); the toolbar's switch shows the chat.
-            MeetingTranscriptPage(meeting: meeting, bottomInset: formHeight)
-        } else if showsSummary(agent) {
+        if showsSummary(agent) {
             let work = popped?.work ?? model.work
             SessionSummaryPage(agent: agent,
                                firstPrompt: Self.firstPrompt(work),
@@ -513,12 +504,6 @@ struct ChatView: View {
         } else {
             Transcript(agent: agent, bottomInset: formHeight, cards: cards)
         }
-    }
-
-    /// The meeting whose transcript shows in the project window, unless the switch chose Chat.
-    private func transcriptMeeting(_ agent: Agent) -> DaemonAPI.Meeting? {
-        guard meetingModeOn, windowFolder != nil, !model.meetings.showsChat.contains(agent.id) else { return nil }
-        return model.meetings.meeting(for: agent.id)
     }
 
     /// The person's first prompt, under a summary not written yet: the first turn's ask, else
