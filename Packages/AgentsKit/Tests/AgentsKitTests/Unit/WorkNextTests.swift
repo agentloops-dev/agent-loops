@@ -164,8 +164,8 @@ struct WorkNextTests {
         #expect(WorkNext.clock(yesterday, now: now).contains(":"))
     }
 
-    @Test func nextIsAWorkListAfterTimeline() {
-        #expect(WorkList.Kind.allCases.prefix(5) == [.goals, .issue, .lanes, .timeline, .next])
+    @Test func nextIsAWorkListAfterLanes() {
+        #expect(WorkList.Kind.allCases.prefix(4) == [.goals, .issue, .lanes, .next])
         #expect(WorkList.kind(of: DaemonAPI.LineageNode(kind: "next", ref: "x")) == nil)
         #expect(LocalCopy.WorkGroup.next.kept == 20)
     }

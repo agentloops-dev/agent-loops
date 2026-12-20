@@ -9,7 +9,7 @@ import SQLite3
 ///   device read it. A copy as new or newer replaces it, so a change shows in every answer that holds the item.
 /// - Each query's answer is kept per machine as the refs it returned, **in the server's order**, page by page, each
 ///   page with its cursor and when it was read, and the total, the forges and the errors.
-/// - A page whose answer is of its own shape (an epic's plan, Releases, the boards, Timeline, Deploys; #6573) keeps
+/// - A page whose answer is of its own shape (an epic's plan, Releases, the boards, Deploys; #6573) keeps
 ///   it whole, by the page and what it asked, with when it was read.
 /// - A refresh replaces page 1 and keeps the pages read before, each marked stale with its own time (#6636, option (c)).
 ///   Scrolling asks the next page by the cursor of the last **fresh** page, never a stale one, also when a stale page
@@ -43,7 +43,7 @@ public protocol WorkCaching: CacheStore {
     /// An item's kept page: its body and its first comments.
     func detail(_ node: DaemonAPI.LineageNode) async -> WorkCache.Detail?
     func keepDetail(_ detail: DaemonAPI.ForgeItemDetail) async
-    /// A page's kept answer of its own shape (#6573): an epic's plan, Releases, the boards, Timeline, Deploys. `page`
+    /// A page's kept answer of its own shape (#6573): an epic's plan, Releases, the boards, Deploys. `page`
     /// names the page and `asked` what it asked; nil when it was never answered on this device.
     func kept(_ page: String, asked: String) async -> WorkCache.PageAnswer?
     /// Keeps a page's answer for what it asked, read now, in place of the last one.

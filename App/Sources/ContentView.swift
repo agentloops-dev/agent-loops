@@ -163,12 +163,6 @@ struct ContentView: View {
                 MoveUnderLeadSheet(agent: agent).paperSheet()
             }
         }
-        .sheet(isPresented: Binding(get: { model.editingRefs != nil },
-                                    set: { if !$0 { model.editingRefs = nil } })) {
-            if let id = model.editingRefs, let agent = model.work.agent(id) {
-                SessionRefsSheet(agent: agent).paperSheet()
-            }
-        }
         .sheet(isPresented: Binding(get: { model.chargingSession != nil },
                                     set: { if !$0 { model.chargingSession = nil } })) {
             if let id = model.chargingSession, let agent = model.work.agent(id) {

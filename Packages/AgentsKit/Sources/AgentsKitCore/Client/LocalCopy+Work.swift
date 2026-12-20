@@ -14,8 +14,6 @@ extension LocalCopy {
         case item
         /// An epic's plan (`forge/plan`).
         case plan
-        /// Work ▸ Timeline (`work/timeline`; Core since #6044).
-        case timeline
         /// Work ▸ Next (`forge/next`, #8211). The web page keeps it as the group `"next"`.
         case next
         /// Work ▸ Deploys (`deploys/targets`, the Mac's).
@@ -32,7 +30,6 @@ extension LocalCopy {
             case .list: 30
             case .item: 50
             case .plan: 50
-            case .timeline: 20
             case .next: 20
             case .deploys: 5
             case .boards: 10
@@ -44,6 +41,9 @@ extension LocalCopy {
 
     /// The most the pictures hold: a quarter of the copy's cap.
     public var imageCap: Int { cap / 4 }
+
+    /// The folder of Work ▸ Timeline's answers, which a build before #10003 kept.
+    static let removedTimeline = "timeline"
 
     /// A Work entry's ref (#4727): the group, and what was asked.
     public static func workRef(_ group: WorkGroup, _ asked: String) -> WireRef {
@@ -84,6 +84,8 @@ extension LocalCopy {
     /// Each group to its count, the pictures to their cap; what is left, for the copy's own cap.
     func trimWork() -> [(url: URL, at: Date, bytes: Int)] {
         var left: [(url: URL, at: Date, bytes: Int)] = []
+        // Work ▸ Timeline was removed (#10003): its old answers go.
+        try? FileManager.default.removeItem(at: work.appendingPathComponent(Self.removedTimeline, isDirectory: true))
         for group in WorkGroup.allCases {
             var held = Self.files(work.appendingPathComponent(group.rawValue, isDirectory: true)).sorted { $0.at > $1.at }
             var total = held.reduce(0) { $0 + $1.bytes }

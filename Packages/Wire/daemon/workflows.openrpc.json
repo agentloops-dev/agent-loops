@@ -1379,31 +1379,6 @@
       }
     },
     {
-      "name": "work/timeline",
-      "x-capability": "work.timeline/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/WorkTimelineRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/WorkTimeline"
-        }
-      }
-    },
-    {
       "name": "workflow/changed",
       "x-capability": "workflow/1",
       "tags": [

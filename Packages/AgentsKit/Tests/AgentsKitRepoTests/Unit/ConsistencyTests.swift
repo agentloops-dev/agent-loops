@@ -78,8 +78,6 @@ struct ConsistencyTests {
          why: "`WorkLook.Tone`'s case, the forge's green, put on its Paper token (#4618): the forge's state, not a state of the app's"),
         (file: "Shared/UI/Work/WorkStateIcon.swift", contains: "case .red: Paper.forgeClosed",
          why: "`WorkLook.Tone`'s case, the forge's red, put on its Paper token (#4618)"),
-        (file: "Shared/UI/Work/WorkTimelineView.swift", contains: "static let nowRed = Color.red",
-         why: "Work ▸ Timeline draws Now as a red line with its time in a red pill, as Calendar does (#4173)"),
     ]
 
     @Test func noCallSiteNamesAStateColourItself() async throws {
@@ -124,12 +122,6 @@ struct ConsistencyTests {
          why: "the back Blobs' fill, as the marks draw it (#4615)"),
         (file: "Shared/UI/Huddle.swift", contains: "static let ink = Color(red:",
          why: "the Blob's face, as the marks draw it (#4615)"),
-        (file: "Shared/UI/Work/WorkTimelineView.swift", contains: "static let nowGrey = Color(white:",
-         why: "Work ▸ Timeline's own canvas, white before Now and navy after it, not the appearance (Alex, 2026-11-10, #4173)"),
-        (file: "Shared/UI/Work/WorkTimelineView.swift", contains: "static let navy = Color(red:",
-         why: "Work ▸ Timeline's night ground, after Now (Alex, 2026-11-10, #4173)"),
-        (file: "Shared/UI/Work/WorkTimelineView.swift", contains: "var faint: Color { night ?",
-         why: "Work ▸ Timeline's faint words, by day and by night on its own canvas (#4173)"),
     ]
 
     /// A colour made from numbers: `Color(light: 0x…, dark: 0x…)`, `Color(red: 0.1, …)`,

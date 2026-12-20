@@ -119,44 +119,10 @@ var paletteTokens = []paletteToken{
 	{"code.property", "#52627a", "#bac5d7"},
 	// Punctuation and operators.
 	{"code.punctuation", "#5e6470", "#a9b2bd"},
-	// Every one-series chart, Input, the Timeline's bands.
+	// Every one-series chart, Input.
 	{"chart.1", "#2a78d6", "#3987e5"},
 	// Output.
 	{"chart.2", "#eb6834", "#d95926"},
 	// Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view.
 	{"chart.3", "#1baf7a", "#199e70"},
-	// The plot behind the lines.
-	{"timeline.plot", "#ffffff", "#0d1429"},
-	// The axis's marks.
-	{"timeline.faint", "#8c8c8c", "#999999"},
-	// The trunk every feature leaves from.
-	{"timeline.trunk", "#999999", "#e7e8ea"},
-	// A release's ring on the trunk.
-	{"timeline.release", "#000000", "#ffffff"},
-	// The Now line.
-	{"timeline.now", "#8c8c8c", "#8c8c8c"},
-	// A feature's blue.
-	{"timeline.feature.blue", "#007aff", "#007aff"},
-	// A feature's purple.
-	{"timeline.feature.purple", "#af52de", "#af52de"},
-	// A feature's pink.
-	{"timeline.feature.pink", "#ff2d55", "#ff2d55"},
-	// A feature's orange.
-	{"timeline.feature.orange", "#ff9500", "#ff9500"},
-	// A feature's green.
-	{"timeline.feature.green", "#34c759", "#34c759"},
-	// A feature's teal.
-	{"timeline.feature.teal", "#30b0c7", "#30b0c7"},
-	// A feature's indigo.
-	{"timeline.feature.indigo", "#5856d6", "#5856d6"},
-	// A feature's mint.
-	{"timeline.feature.mint", "#00c7be", "#00c7be"},
-	// A feature's brown.
-	{"timeline.feature.brown", "#a2845e", "#a2845e"},
-	// A feature's cyan.
-	{"timeline.feature.cyan", "#32ade6", "#32ade6"},
-	// A feature's red.
-	{"timeline.feature.red", "#ff3b30", "#ff3b30"},
-	// An epic with no feature, or on hold.
-	{"timeline.feature.grey", "#8e8e93", "#8e8e93"},
 }

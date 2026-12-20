@@ -117,8 +117,6 @@ final class AppModel {
     /// The names of the person's warm pools (#5366): their machines are not in the sidebar
     /// until a claim makes one the person's.
     var warmPoolNames: [String] = []
-    /// Goes up on each `control/lineageChanged` (#4276): Work ▸ Timeline reads the sessions again.
-    var lineageChanges = 0
     /// A runtime of this Mac's that refused for want of a sign-in: the window answers
     /// with its sign-in sheet rather than an error nobody can act on.
     var signInRuntimeID: String?
@@ -5643,8 +5641,6 @@ final class AppModel {
     @ObservationIgnored lazy var draftLeadOffer = Derived { [weak self] in self?.offersDraftLeadNow ?? false }
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
-    /// The session whose Edit Work Refs sheet is open (#7938).
-    var editingRefs: UUID?
     var chargingSession: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?

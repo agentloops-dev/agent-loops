@@ -80,11 +80,6 @@ type forgeGitHub interface {
 	Compare(ctx context.Context, repo, base, head string) ([]githubmcp.Commit, error)
 	// Releases are a repo's newest releases (#4426).
 	Releases(ctx context.Context, repo string, limit int) ([]githubmcp.RepoRelease, error)
-	// Timeline is the epics and releases work/timeline reads (#4172).
-	Timeline(ctx context.Context, repo, since, from string, skip func(labels []string) bool,
-		kept func(number int, updatedAt string) (githubmcp.TimelineEpic, bool)) (githubmcp.Timeline, error)
-	// TimelineRest reads the epics that Timeline left out (#7027).
-	TimelineRest(ctx context.Context, repo string, t githubmcp.Timeline) (githubmcp.Timeline, error)
 	// Milestones are the open milestones with their due dates (#4654).
 	Milestones(ctx context.Context, repo string) ([]githubmcp.Milestone, error)
 	forgeGitHubWrites
@@ -138,10 +133,6 @@ type forgeAnswer struct {
 	list *wire.ForgeList
 	item *wire.ForgeItemDetail
 	plan *forgePlanAnswer
-	// timeline is a repo's read for work/timeline (#4172).
-	timeline *githubmcp.Timeline
-	// timelineFrom is when a first timeline's epics start: those closed before it are in its Rest (#7027).
-	timelineFrom time.Time
 	// releases is a forge/releases answer (#4426).
 	releases *wire.ForgeReleases
 }
@@ -1220,4 +1211,12 @@ func forgeDueOptional(s string) *wire.Date {
 		return &d
 	}
 	return forgeDateOptional(s)
+}
+
+// forgeDateOptional is a forge's time as a wire date; nil when the forge gave none.
+func forgeDateOptional(s string) *wire.Date {
+	if t := forgeDate(s); t != 0 {
+		return &t
+	}
+	return nil
 }

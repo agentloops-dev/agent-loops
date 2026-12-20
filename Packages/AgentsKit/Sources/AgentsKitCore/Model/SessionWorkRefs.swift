@@ -1,29 +1,7 @@
 import Foundation
 
-/// A session's work refs on a client (#7938, epic #7932): the key of a cached forge item, the
-/// words of a ref's row, and the edit that `agents/setRefs` takes. The daemon makes the same
-/// keys (`forgeWorkRefs` in `Go/internal/agentsd/coordinationrefs.go`) and is the one that is
-/// true: it checks each ref again.
+/// The identity and display text of a session's work refs.
 public enum SessionWorkRefs {
-    /// The menu item and the sheet's title.
-    public static let editTitle = "Edit Work Refs…"
-    public static let sheetTitle = "Edit work refs"
-    public static let findPrompt = "Find an issue or pull request"
-    public static let findNote = "Type a title, number or address. Return searches the folder's forge."
-    public static let noneTitle = "No work refs"
-    public static let noneNote = "Link an issue or pull request to this session."
-    public static let noMatch = "Nothing this Mac has read matches. Press Return to search the folder's forge."
-    public static let noMatchSearched = "No issue or pull request matches."
-    public static let searching = "Searching the forge…"
-    public static let unresolvedHeading = "Unresolved labels"
-    public static let keepAsLabel = "Keep as Label"
-    public static let save = "Save Refs"
-    public static let saving = "Saving…"
-    public static let full = "This session has the most work refs it can have. Remove one to add another."
-
-    /// The most refs one session has (the daemon's `maxSessionRefs`).
-    public static let most = 32
-
     /// The ref of a cached issue or pull request: its provider, its forge host, its scope and
     /// its item, as the daemon makes it from the same item. Nil for an item the daemon cannot
     /// key (no URL, another kind, a Linear URL with no workspace).
@@ -127,30 +105,51 @@ public enum SessionWorkRefs {
         return parts.joined(separator: " · ")
     }
 
-    /// Who added a ref, the row's last line.
-    public static func addedBy(_ owner: SessionLabel.Owner) -> String {
-        owner == .person ? "Added by you" : "Added by a session"
-    }
-
-    /// "No work refs", "1 work ref", "3 work refs".
-    public static func summary(_ n: Int) -> String {
-        n == 0 ? "No work refs" : n == 1 ? "1 work ref" : "\(n) work refs"
-    }
-
-    /// "3 of 32 refs".
-    public static func count(_ n: Int) -> String { "\(n) of \(most) refs" }
-
-    /// Whether a cached item matches the words in the find field: its title, its number or key,
-    /// or its address. Empty words match every item.
-    public static func matches(_ item: DaemonAPI.ForgeItem, words: String) -> Bool {
-        let w = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !w.isEmpty else { return true }
-        let bare = w.hasPrefix("#") || w.hasPrefix("!") ? String(w.dropFirst()) : w
-        if let ref = WireRef(lineageKind: item.node.kind, ref: item.node.ref), ref.id.caseInsensitiveCompare(bare) == .orderedSame {
-            return true
+    /// The item's page on its saved forge instance.
+    public static func url(_ ref: SessionRefInput) -> URL? {
+        let key = ref.key
+        let scope = (ref.scopePath ?? key.scopeID).components(separatedBy: "/")
+        let id = key.itemID
+        let path: [String]
+        switch (key.provider, key.scopeKind, key.itemKind) {
+        case ("github", "repository", "pullRequest"):
+            path = scope + ["pull", id]
+        case ("forgejo", "repository", "pullRequest"), ("gitea", "repository", "pullRequest"):
+            path = scope + ["pulls", id]
+        case ("github", "repository", "issue"), ("forgejo", "repository", "issue"),
+             ("gitea", "repository", "issue"), ("bitbucket", "repository", "issue"):
+            path = scope + ["issues", id]
+        case ("github", "repository", "release"), ("forgejo", "repository", "release"),
+             ("gitea", "repository", "release"):
+            path = scope + ["releases", "tag", id]
+        case ("gitlab", "repository", "issue"):
+            path = scope + ["-", "issues", id]
+        case ("gitlab", "repository", "pullRequest"):
+            path = scope + ["-", "merge_requests", id]
+        case ("gitlab", "repository", "release"):
+            path = scope + ["-", "releases", id]
+        case ("bitbucket", "repository", "pullRequest"):
+            path = scope + ["pull-requests", id]
+        case ("jira", "project", "issue"):
+            path = ["browse", ref.itemKey ?? id]
+        case ("linear", "team", "issue") where scope.count == 2:
+            path = [scope[0], "issue", ref.itemKey ?? id]
+        case ("azuredevops", "repository", "pullRequest") where scope.count == 3 && key.instance == "dev.azure.com":
+            path = Array(scope.prefix(2)) + ["_git", scope[2], "pullrequest", id]
+        case ("azureboards", "project", "issue"):
+            path = scope + ["_workitems", "edit", id]
+        default:
+            return nil
         }
-        if let url = item.url, url.caseInsensitiveCompare(w) == .orderedSame { return true }
-        return item.title.localizedCaseInsensitiveContains(w)
+        guard key.instance.range(of: #"^[a-zA-Z0-9.\[\]:-]+$"#, options: .regularExpression) != nil,
+              var address = URLComponents(string: "https://\(key.instance)"),
+              let host = address.host, !host.isEmpty,
+              path.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return nil }
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/%"))
+        let encoded = path.compactMap { $0.addingPercentEncoding(withAllowedCharacters: allowed) }
+        guard encoded.count == path.count else { return nil }
+        address.percentEncodedPath = "/" + encoded.joined(separator: "/")
+        return address.url
     }
 
     /// The words a session shows when it waits for a place (`Agent.capacityWait`, the
@@ -162,90 +161,6 @@ public enum SessionWorkRefs {
         return sentence.hasSuffix(".") ? sentence : sentence + "."
     }
 
-    // MARK: The edit
-
-    /// One row of the editor: a confirmed ref, or one added or removed in this edit.
-    public struct Row: Identifiable, Hashable, Sendable {
-        public enum Change: Hashable, Sendable { case none, added, removed }
-        public var ref: SessionRefInput
-        public var owner: SessionLabel.Owner
-        public var change: Change
-        public var id: SessionRefKey { ref.key }
-    }
-
-    /// The refs a person edits: those the session had when the sheet opened, with what this
-    /// edit adds, removes and keeps as labels. Nothing goes to the host until `request`.
-    public struct Edit: Sendable, Equatable {
-        public private(set) var confirmed: [SessionWorkRef]
-        public private(set) var added: [SessionRefInput] = []
-        public private(set) var removed: Set<SessionRefKey> = []
-        /// Unresolved labels the person keeps as ordinary labels.
-        public private(set) var kept: Set<String> = []
-        public let revision: Int?
-
-        public init(confirmed: [SessionWorkRef], revision: Int?) {
-            self.confirmed = confirmed
-            self.revision = revision
-        }
-
-        public init(_ agent: Agent) {
-            self.init(confirmed: agent.worksOn ?? [], revision: agent.refsRevision)
-        }
-
-        /// The rows, the confirmed ones in their order and then the added ones.
-        public var rows: [Row] {
-            confirmed.map { Row(ref: $0.ref, owner: $0.owner, change: removed.contains($0.ref.key) ? .removed : .none) }
-                + added.map { Row(ref: $0, owner: .person, change: .added) }
-        }
-
-        /// How many refs the session has after the edit.
-        public var count: Int { confirmed.count - removed.count + added.count }
-        public var isFull: Bool { count >= SessionWorkRefs.most }
-        public var isEmpty: Bool { added.isEmpty && removed.isEmpty && kept.isEmpty }
-
-        public func has(_ key: SessionRefKey) -> Bool {
-            added.contains { $0.key == key } || confirmed.contains { $0.ref.key == key && !removed.contains(key) }
-        }
-
-        /// Adds a ref; one the session has, or one past the most, adds nothing.
-        public mutating func add(_ ref: SessionRefInput) {
-            if removed.contains(ref.key) {
-                removed.remove(ref.key)
-                return
-            }
-            guard !has(ref.key), !isFull else { return }
-            added.append(ref)
-        }
-
-        /// Takes a ref away: an added one goes, a confirmed one is marked removed.
-        public mutating func remove(_ key: SessionRefKey) {
-            if let at = added.firstIndex(where: { $0.key == key }) {
-                added.remove(at: at)
-            } else if confirmed.contains(where: { $0.ref.key == key }) {
-                removed.insert(key)
-            }
-        }
-
-        /// Undoes a removal of a confirmed ref.
-        public mutating func restore(_ key: SessionRefKey) { removed.remove(key) }
-
-        public mutating func keepAsLabel(_ label: String) { kept.insert(label) }
-
-        /// The one change the host makes, with the revision the sheet opened on.
-        public func request(agentID: UUID) -> DaemonAPI.SetRefsRequest {
-            DaemonAPI.SetRefsRequest(agentID: agentID, add: added, remove: confirmed.map(\.ref.key).filter(removed.contains),
-                                     keepLabels: kept.sorted(), expectedRevision: revision)
-        }
-    }
-
-    /// The words of a refused save: the last saved refs show again.
-    public static let changedElsewhere = "Work refs changed elsewhere. The last saved refs are shown. Review them and try again."
-    public static func couldNotSave(_ why: String) -> String {
-        let reason = why.trimmingCharacters(in: .whitespacesAndNewlines)
-        return reason.isEmpty ? "Could not save the work refs. The last saved refs are shown."
-            : "Could not save the work refs: \(reason) The last saved refs are shown."
-    }
-    public static let olderHost = "Update the host to edit work refs."
 }
 
 /// A project's session limits in words (#7938): the Capacity group of Project Settings ▸ Work

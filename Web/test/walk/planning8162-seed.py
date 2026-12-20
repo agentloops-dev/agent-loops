@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed a scratch root for a walk of Work ▸ Goals, Lanes and Timeline (#8162), with timeline7526-github.py as its
+"""Seed a scratch root for a walk of Work ▸ Goals and Lanes (#8162), with timeline7526-github.py as its
 GitHub: a folder whose origin is github.com/example/shop, three goals and two lanes in its docs/, this host's copies
 of the fixture's open issues (their labels, priority, on hold and creation time), the goals each serves, a blocker,
 and one session labelled with an issue. Scratch data only.

@@ -60,18 +60,25 @@ struct RowDotTests {
 @Suite("Row dot: workflows, machines, projects")
 struct OtherRowDotTests {
     private func summary(archived: Bool = false, running: Bool = false, enabled: Bool = true,
-                         approval: Bool = false) -> WorkflowSummary {
-        let workflow = Workflow(workflowID: "nightly", folder: URL(fileURLWithPath: "/tmp/work"))
-        return WorkflowSummary(workflow: workflow, isArchived: archived, isEnabled: enabled, isRunning: running,
+                         approval: Bool = false, problem: WorkflowProblem? = nil,
+                         overLimit: WorkflowLimit? = nil) -> WorkflowSummary {
+        var workflow = Workflow(workflowID: "nightly", folder: URL(fileURLWithPath: "/tmp/work"))
+        workflow.problem = problem
+        return WorkflowSummary(workflow: workflow, isArchived: archived, isEnabled: enabled,
+                               overLimit: overLimit, isRunning: running,
                                awaitingApproval: approval ? WorkflowApproval(digest: "abc", isNew: true) : nil)
     }
 
     @Test func aWorkflowSaysItsState() {
         #expect(RowDot.workflow(summary()) == .idle)
-        #expect(RowDot.workflow(summary(enabled: false)) == .idle)
+        #expect(RowDot.workflow(summary(enabled: false)) == .disabled)
+        #expect(RowDot.workflow(summary(enabled: false)).words == "Disabled")
         #expect(RowDot.workflow(summary(running: true)) == .working)
         #expect(RowDot.workflow(summary(approval: true)) == .attention)
-        #expect(RowDot.workflow(summary(archived: true, approval: true)) == .gone)
+        #expect(RowDot.workflow(summary(overLimit: .folder)) == .attention)
+        #expect(RowDot.workflow(summary(problem: .unreadable("Bad file"))) == .failed)
+        #expect(RowDot.workflow(summary(enabled: false, approval: true)) == .disabled)
+        #expect(RowDot.workflow(summary(archived: true, enabled: false)) == .gone)
     }
 
     @Test func aMachineSaysItsOwnState() {

@@ -71,6 +71,7 @@ import { runningTool } from "../model/sidebar";
 import { composerReason } from "../model/orgPolicy";
 import { autoHeader, autoID, autoWords, cellOf } from "../model/levels";
 import { PageTitle, chatCrumbs } from "./TopBar";
+import { workRefItem, workRefURL } from "../model/workRefWords";
 import { capacityWaitWords, startLineWords } from "../model/capacity";
 import { Icon } from "./Icon";
 import { RecordLine } from "./chat/RecordLine";
@@ -819,10 +820,25 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
           where={agent && (
             <>
               <Place store={store} host={host} agent={agent} />
-              {/* Why it waits for a place, in its host's words, as the window's SessionWorkLine (#8318). */}
+              {/* Why it waits for a place, in its host's words, as on the Mac (#8318). */}
               {agent.capacityWait && <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>}
             </>
           )}
+          workRefs={agent?.worksOn?.length ? (
+            <div class="work-ref-pills">
+              {agent.worksOn.map(({ ref }) => {
+                const label = workRefItem(ref);
+                const coordinate = `${ref.key.instance} · ${ref.scopePath ?? ref.key.scopeID} · ${label}`;
+                const url = workRefURL(ref);
+                const key = JSON.stringify([ref.key.provider, ref.key.instance, ref.key.scopeKind,
+                  ref.key.scopeID, ref.key.itemKind, ref.key.itemID]);
+                return url
+                  ? <a class="pill" key={key} href={url} target="_blank" rel="noopener noreferrer"
+                       title={coordinate} aria-label={coordinate}>{label}</a>
+                  : <span class="pill" key={key} title={coordinate}>{label}</span>;
+              })}
+            </div>
+          ) : undefined}
           runtime={agent && <RuntimeLabel store={store} host={host} agent={agent} />}>
           {agent && (
           <PromptMenus options={drawable(agent.advertisedOptions, [])} disabled={down} runtime={runtimeNameOn(store, host, agent.runtimeID)}

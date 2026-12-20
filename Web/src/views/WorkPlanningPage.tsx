@@ -2,7 +2,7 @@ import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import { pageFooterState } from "../model/workFooter";
 import { forgeHosts } from "../model/workLists";
-import { choiceFrom, remembered } from "../model/workRemembered";
+import { choiceFrom, choiceWords, rememberEach, remembered } from "../model/workRemembered";
 import { planningFolder, planningStartPrompt } from "../model/work";
 import { type Route, route } from "../route";
 import { Capability } from "../protocol/capabilities.generated";
@@ -13,8 +13,9 @@ import type { Store } from "../model/store";
 import type { ComponentChildren } from "preact";
 import { type PlanningItem, type ReadHost, usePlanningRows } from "./usePlanningRows";
 
-/** The project choice shared by Goals, Lanes and Timeline. */
+/** The project choice shared by Goals and Lanes, kept under Timeline's old name (#10003), as the window keeps it. */
 export const planningProject = signal<string>(choiceFrom(remembered("timeline"), "project", ""));
+rememberEach("timeline", () => choiceWords({ project: planningProject.value }, { project: "" }));
 
 /** The project an address names for this page (#7949): the Mac's lane link opens #/work/lanes/<ref>?project=<id>, so the
  *  page shows the Mac window's project, not the one last picked here. */
@@ -64,14 +65,14 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
   };
   return (
     <div class="work-list work-footed">
-      <div class="work-filters timeline-bar" role="group" aria-label={kind === "goals" ? "Goals" : "Lanes"}>
+      <div class="work-filters planning-bar" role="group" aria-label={kind === "goals" ? "Goals" : "Lanes"}>
         <div class="work-menus">
           {projects.length > 1 && (
             <FilterMenu label="Project" value={selected?.id ?? ""} choices={projects.map((item) => ({ value: item.id, words: item.name }))}
               onPick={(id) => { planningProject.value = id; }} />
           )}
         </div>
-        <div class="timeline-trailing">
+        <div class="planning-trailing">
           {selected && <button type="button" class="work-new-button" onClick={startNew}>{kind === "goals" ? "New goal" : "New lane"}</button>}
           <RefreshButton busy={rows.reading} onClick={reload} />
         </div>

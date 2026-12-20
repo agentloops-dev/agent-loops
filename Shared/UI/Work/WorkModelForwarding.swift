@@ -16,14 +16,12 @@ extension WorkModelForwarding {
     var boardMachines: [(id: MachineRef, name: String)] { workBase.boardMachines }
     var laneBoardMachines: [MachineRef] { workBase.laneBoardMachines }
     var goalStripMachines: [MachineRef] { workBase.goalStripMachines }
-    var timelineMachines: [(id: MachineRef, name: String)] { workBase.timelineMachines }
-    var timelineProjects: [WorkList.Project] { workBase.timelineProjects }
+    var planningProjects: [WorkList.Project] { workBase.planningProjects }
     var deploysMachines: [(id: MachineRef, name: String)] { workBase.deploysMachines }
     var workProjects: [WorkList.Project] { workBase.workProjects }
     var workLinkProjects: [WorkList.Project] { workBase.workLinkProjects }
     var workFolders: [FolderKey] { workBase.workFolders }
     var lineageMachines: [(id: MachineRef, name: String)] { workBase.lineageMachines }
-    var lineageChanges: Int { workBase.lineageChanges }
     var workChanges: Int { workBase.workChanges }
     var workAgents: [Agent] { workBase.workAgents }
     var workCopy: LocalCopy? { workBase.workCopy }
@@ -63,10 +61,6 @@ extension WorkModelForwarding {
 
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes? {
         try await workBase.reportNodes(query)
-    }
-
-    func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? {
-        await workBase.lineageSessionsOn(nodes)
     }
 
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph {

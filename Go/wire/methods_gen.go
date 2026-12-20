@@ -435,7 +435,6 @@ var CallWorkLaneBoard = Method[WorkLaneBoardRequest, WorkLaneBoard]{"work/lane-b
 var CallWorkLead = Method[WorkLeadRequest, WorkLeadAnswer]{"work/lead"}
 var CallWorkSetIssueLeadAutopilot = Method[WorkSetIssueLeadAutopilotRequest, WorkLeadAnswer]{"work/set-issue-lead-autopilot"}
 var CallWorkStartLead = Method[WorkStartLeadRequest, WorkStartLead]{"work/start-lead"}
-var CallWorkTimeline = Method[WorkTimelineRequest, WorkTimeline]{"work/timeline"}
 var CallWorkflowsApprove = Method[WorkflowApproveRequest, WorkflowSummary]{"workflows/approve"}
 var CallWorkflowsArchive = Method[WorkflowArchiveRequest, WorkflowSummary]{"workflows/archive"}
 var CallWorkflowsDelete = Method[WorkflowRequest, Empty]{"workflows/delete"}

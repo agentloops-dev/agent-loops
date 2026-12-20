@@ -1,5 +1,5 @@
 // The coloured dot at the right of a quiet row (#9832, #9839, flag `dot-rows`), as the Mac's RowDot
-// (Packages/AgentsKit/.../UI/RowDot.swift): six states, from the epic's table. A row with status shows
+// (Packages/AgentsKit/.../UI/RowDot.swift): states from the epic's table. A row with status shows
 // its title and the dot; the `title` attribute and the screen reader say the rest. A row without status
 // shows a grey icon and the title, with no count and no colour.
 import type { Agent, EndedReason, WorkflowSummary } from "../protocol/generated";
@@ -7,6 +7,7 @@ import { flagOn } from "./featureFlags";
 import { asksToArchive } from "./groups";
 import { folderIsMissing } from "./missingFolder";
 import { shapeOf } from "./status";
+import { isOn, workflowNeedsAPerson } from "./workflows";
 import type { MachineDot } from "./machineRow";
 
 /** The flag that turns the quiet rows on (Packages/Wire/feature-flags.json). */
@@ -20,13 +21,13 @@ export function dotRowsOn(): boolean {
 /**
  * attention: yellow, a question, a permission, a request, an approval, an ask to be archived.
  * working: blue with a slow pulse (still under Reduce Motion). idle: grey, a wait, queued, paused or stopped.
- * done: green. failed: red, a failed turn or workflow, a missing folder. gone: a grey ring, archived or offline.
+ * done: green. failed: red, a failed turn or workflow, a missing folder. gone: a grey ring, archived or offline. disabled: a grey ring for a workflow with its switch off.
  */
-export type RowDot = "attention" | "working" | "idle" | "done" | "failed" | "gone";
+export type RowDot = "attention" | "working" | "idle" | "done" | "failed" | "gone" | "disabled";
 
 /** What the dot says, first in the row's `title`. */
 export const rowDotWords: Record<RowDot, string> = {
-  attention: "Needs you", working: "Working", idle: "Idle", done: "Done", failed: "Failed", gone: "Not there",
+  attention: "Needs you", working: "Working", idle: "Idle", done: "Done", failed: "Failed", gone: "Not there", disabled: "Disabled",
 };
 
 /** The endings that are a failure, not a stop that a person or an agent chose (RowDot.failedEndings). */
@@ -48,12 +49,13 @@ export function sessionDot(agent: Agent, { comingBack = false, offline = false }
   }
 }
 
-/** A workflow's dot (RowDot.workflow): yellow while it waits for an OK, red when its file has a problem, blue while it
- *  runs, grey otherwise, a ring when archived. */
+/** A workflow's dot (RowDot.workflow): a grey ring when archived or disabled. For enabled workflows,
+ *  red for a file problem, yellow for attention, blue for running and grey for idle. */
 export function workflowDot(summary: WorkflowSummary): RowDot {
   if (summary.isArchived) return "gone";
+  if (!isOn(summary)) return "disabled";
   if (summary.workflow.problem !== undefined) return "failed";
-  if (summary.awaitingApproval !== undefined) return "attention";
+  if (workflowNeedsAPerson(summary)) return "attention";
   if (summary.isRunning) return "working";
   return "idle";
 }

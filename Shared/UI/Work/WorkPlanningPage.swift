@@ -59,7 +59,7 @@ func readWorkGoals(model: any WorkModel, project: String, host: MachineRef) asyn
 }
 
 /// One read of a machine, asked again after 2, 4 and 8 seconds when it fails (#8162): a read at first load can be
-/// refused while the client is still joining the machine, and the Timeline then drew no goal until the next refresh.
+/// refused while the client is still joining the machine, and the page then drew no goal until the next refresh.
 @MainActor
 private func readAgainOnRefusal<Item: Sendable>(
     _ host: MachineRef, _ read: @MainActor @Sendable (MachineRef) async throws -> ([Item], Bool)
@@ -105,7 +105,7 @@ func loadPlanning<Item: Sendable>(
 
 struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View where Item.ID == String {
     let projects: [WorkList.Project]
-    let selection: WorkTimelineState
+    let selection: WorkPlanningState
     let machines: [MachineRef]
     let kind: WorkList.Kind
     let title: KeyPath<Item, String>
