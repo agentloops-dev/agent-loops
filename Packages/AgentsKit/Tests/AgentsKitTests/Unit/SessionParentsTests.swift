@@ -68,8 +68,8 @@ struct SessionParentsTests {
         let plain = session("Tax line", at: 5)
         let index = SessionParents.Index([director, docs, logo, old, plain])
 
-        #expect(index.children(of: director.id).map(\.id).sorted { $0.uuidString < $1.uuidString }
-            == [docs.id, old.id].sorted { $0.uuidString < $1.uuidString })
+        let children = Set(index.children(of: director.id).map(\.id))
+        #expect(children == Set([docs.id, old.id]))
         #expect(index.parent(of: logo.id) == docs.id)
         #expect(index.descendants(of: director.id).map(\.id) == [docs.id, logo.id, old.id])
         #expect(index.descendants(of: plain.id).isEmpty)
