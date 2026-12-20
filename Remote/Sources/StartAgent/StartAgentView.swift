@@ -4,8 +4,7 @@ import SwiftUI
 /// New session, on a phone: a runtime, what it offers, and what to ask it (029).
 ///
 /// A composer (#4556): the chat's prompt card at the bottom, over the keyboard, with the
-/// pills under the words. The rarer choices are behind More. The project, persona,
-/// kept starts and the mark sit above the bar.
+/// placement and runtime controls under the words. Work references and billing sit above the bar.
 ///
 /// The folder's own page (#366): what its row opens, in the detail rather than a sheet
 /// over it, as the Mac's folder row opens its new-session chat. Leaving keeps what was
@@ -105,8 +104,7 @@ struct StartAgentView: View {
 
     private var form: some View {
         Form {
-            // Project, then On (#3279): not in a folder's own scene, which is the folder.
-            if sceneFolder == nil { ProjectRows(folder: key) }
+            ProjectRows(folder: key)
             personaProblems
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
@@ -226,6 +224,8 @@ struct StartAgentView: View {
             }
             if let refusal = model.startRefusal {
                 SheetNote(text: refusal, reservesSpace: false)
+            } else if model.startMachineOS != nil, let problem = AutoMachine.offWords(model.startAutoMachine) {
+                SheetNote(text: problem, reservesSpace: false)
             }
             // In words as well as the spinner, as the Mac's bar says it (#87): a
             // worktree and a runtime to start can take seconds.
@@ -246,6 +246,7 @@ struct StartAgentView: View {
             if let mark = model.sandboxSettings.setBy {
                 OrgPolicyLine(mark: mark)
             }
+            workAndCharge
             // The chat's prompt bar (#2621, #2752): one raised card holding the attachments and
             // the words beside Dictate, and the pills between Attach and Send.
             VStack(alignment: .leading, spacing: 8) {
@@ -276,16 +277,23 @@ struct StartAgentView: View {
                             .disabled(model.isStarting)
                             .frame(minHeight: 44, alignment: .topLeading)
                     }
-                    DictateButton(dictation: dictation, begin: beginDictation, send: send)
-                        .disabled(model.isStarting)
-                    VoiceModeButton(agentID: nil, vocabulary: { seeds }, send: sendSpoken)
-                        .disabled(model.isStarting)
                 }
                 .controlSize(.small)
 
                 HStack(spacing: Paper.Space.xs) {
                     AttachButton(attachments: $attachments, refusal: $attachNote)
-                    choices
+                    placement
+                    ChoiceChips {
+                        focused = false
+                        showingMore = true
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                    .disabled(model.isStarting || hostOff)
+                    DictateButton(dictation: dictation, begin: beginDictation, send: send, borderless: true)
+                        .disabled(model.isStarting)
+                    VoiceModeButton(agentID: nil, vocabulary: { seeds }, send: sendSpoken, borderless: true)
+                        .disabled(model.isStarting)
 
                     if voiceIsOn {
                         VoiceStopButton()
@@ -329,22 +337,41 @@ struct StartAgentView: View {
         model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: [])
     }
 
-    private var choices: some View {
-        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs,
-                                                  prompt: text, costCentre: costCentre)
+    private var placement: some View {
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
         let reach = folders.isEmpty ? "This folder" : ReachWords.pillTitle(folders: folders.count, servers: 0)
-        return ChoiceChips(placementFolder: sceneFolder == nil ? key : nil,
-                           choosePersona: { pickPersona($0) }, charge: title, reach: reach, pickCharge: {
-            focused = false
-            pickingCharge = true
-        }, pickReach: {
-            focused = false
-            showingReach = true
-        }) {
-            showingMore = true
+        return PromptPillRow {
+            RemoteStartProjectPill(folder: key, canMove: sceneFolder == nil)
+            if sceneFolder == nil { RemoteStartMachinePill(folder: key) }
+            if model.startWorktrees.isRepository { StartWorktreeChip() }
+            Button {
+                focused = false
+                showingReach = true
+            } label: {
+                StartChip(title: reach, systemImage: "folder", chevron: false)
+            }
+            .accessibilityLabel("Reach, \(reach)")
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
         .disabled(model.isStarting || hostOff)
+    }
+
+    private var workAndCharge: some View {
+        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text, costCentre: costCentre)
+        return HStack {
+            SessionWorkPills(refs: draftWorkRefs ?? [], compact: true)
+            Spacer(minLength: 0)
+            Button {
+                focused = false
+                pickingCharge = true
+            } label: {
+                StartChip(title: title == "Unassigned" ? nil : title, systemImage: "receipt", chevron: false)
+            }
+            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the charge pill.
+            .accessibilityLabel("Charge to, \(title)")
+            .disabled(model.isStarting || hostOff)
+        }
     }
 
     /// Why nothing can start on the Mac's host now, in its organisation's words (#998).

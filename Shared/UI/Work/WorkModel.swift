@@ -32,11 +32,6 @@ protocol WorkModel: AnyObject, Sendable {
     /// The machines that narrow their forges to a board (#3282), the home one first. None on the
     /// Remote: boards are the Mac's and the web page's (tier Mac + web).
     var boardMachines: [(id: MachineRef, name: String)] { get }
-    var laneBoardMachines: [MachineRef] { get }
-    var goalStripMachines: [MachineRef] { get }
-    /// The projects Goals and Lanes can show: `workProjects` on the Mac; on the Remote, whose lists
-    /// have no Project filter, New Session's projects (#6044).
-    var planningProjects: [WorkList.Project] { get }
     /// The machines that say their deploys' targets (`deploys/targets`, #5270), the home one first.
     var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
@@ -49,8 +44,6 @@ protocol WorkModel: AnyObject, Sendable {
     var lineageMachines: [(id: MachineRef, name: String)] { get }
     /// Whether a machine takes the Work pages' writes (#3130).
     func forgeWrites(on host: MachineRef) -> Bool
-    /// Whether a machine keeps lane and issue lead targets (#9991): the Mac starts and opens a lane's lead on it. False on the Remote.
-    func leadTargets(on host: MachineRef) -> Bool
     /// Whether a machine keeps a list of the image hosts the person allowed (#7139, #7140).
     func readsImageHosts(on host: MachineRef) -> Bool
     func forgeList(_ kind: WorkList.Kind, _ request: DaemonAPI.ForgeListRequest,
@@ -90,9 +83,6 @@ protocol WorkModel: AnyObject, Sendable {
     /// Ask Settings to show Connectors (#4393), for a forge whose credential was refused; false
     /// where the app has no such pane, and the list offers only Try again.
     func askWorkConnectors() -> Bool
-    /// Open a document in Docs by its ref (#8175), for a link in a goal's or lane's document; false
-    /// where the app has no Docs (the Remote: Docs is Mac + web).
-    func showWorkDoc(_ ref: String) -> Bool
     /// Open a place outside Work that a fix on Work ▸ Next goes to (#8278): Project Settings at
     /// the limits or Autopilot, or a machine's page. False where the app has none (the Remote).
     func openOutside(_ place: WorkOutside) -> Bool
@@ -110,13 +100,10 @@ protocol WorkModel: AnyObject, Sendable {
 
 extension WorkModel {
     var isOwnWindow: Bool { false }
-    func leadTargets(on host: MachineRef) -> Bool { false }
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
     var workLinkProjects: [WorkList.Project] { workProjects }
-    var planningProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
-    func showWorkDoc(_ ref: String) -> Bool { false }
     func openOutside(_ place: WorkOutside) -> Bool { false }
     var workCopy: LocalCopy? { nil }
     var workCache: (any WorkCaching)? { nil }
@@ -298,19 +285,6 @@ extension WorkModel {
         workHistory.replace(WorkPlace(kind: place.kind, ref: to, fromList: true))
     }
 
-    /// Open a part of a page's trail (#5452): a list, or an epic's page. Each is a new place, so Back comes back to the page.
-    func openTrail(_ target: WorkTrail.Target, window: OpenWorkWindow?) {
-        follow(target.place, window: window)
-    }
-}
-
-extension WorkTrail.Target {
-    var place: WorkPlace {
-        switch self {
-        case .list(let kind): WorkPlace(kind: kind)
-        case .item(let kind, let ref): WorkPlace(kind: kind, ref: ref)
-        }
-    }
 }
 
 extension View {

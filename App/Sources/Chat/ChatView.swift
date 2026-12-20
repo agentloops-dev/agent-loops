@@ -337,8 +337,11 @@ struct ChatView: View {
             },
             leaseStatus: { [model] agentID in model.work.leaseStatus(of: agentID) },
             capacityStart: { [model] agent in model.work.capacityStartLine(agent) },
-            // Resources at the resource, as the line names it (036 FR-011).
-            openLease: { [model] name in model.showResources(at: name) },
+            // Settings ▸ Resources at the resource, as the line names it (036 FR-011, #10054).
+            openLease: { [model, openSettings] name in
+                model.showResources(at: name)
+                openSettings()
+            },
             fromLine: { [model] sender in model.work.fromLine(sender) },
             openPolicy: { [model, requests, openSettings] action in
                 Self.openPolicy(action, model: model, requests: requests, openSettings: openSettings)

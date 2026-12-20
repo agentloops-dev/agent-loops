@@ -1,3 +1,4 @@
+import { workRefItem, workRefURL } from "../model/workRefWords";
 import { chargePreview } from "../model/sessionCharge";
 import { ChargePicker } from "./ChargePicker";
 // A new session (071 FR-026): the folder's empty pane is the new chat, as in the window (066):
@@ -29,7 +30,7 @@ import { formFor, keepForm, keepLevels, keptForm, keptLevels } from "../model/st
 import { autoPersona, personaChoices } from "../model/personas";
 import { sandboxCardTitle, sandboxChoiceWords, sandboxChoices, sandboxExplanation, sandboxOverrideWords, sandboxState,
   sandboxStateWords, sandboxWhy, startWithout, fixedSandbox, sandboxRefusedBy } from "../model/sandbox";
-import { autoID, autoWords, cellOf, fieldWords, followsSettings, levelMeaning, levelWords, matchLevel, sandboxValues } from "../model/levels";
+import { autoID, autoWords, cellOf, customWords, fieldWords, followsSettings, levelMeaning, levelWords, matchLevel, sandboxValues } from "../model/levels";
 import type { ACPPromptCapabilities, AutoPreview, ClientPermissionMode, Levels } from "../protocol/generated";
 import { attachmentNeeds } from "../model/attachments";
 import type { Start } from "./chat/appViewBridge";
@@ -46,8 +47,8 @@ import { addFolderOn } from "./NewFolder";
 import { MachinePicker } from "./MachinePicker";
 import { newSessionProjects, projectFolder, rememberProjectFolder, rememberedProjectFolders } from "../model/projects";
 import { hostAnswers } from "../model/capabilities";
-import { autoIsChosen, autoOffWords, autoOffered, autoRowWords, autoUsable, namedMachine } from "../model/autoMachine";
-import type { AutoMachinePick, CostCentres } from "../protocol/generated";
+import { autoIsChosen, autoOffWords, namedMachine } from "../model/autoMachine";
+import type { AutoMachinePick, CostCentres, MachineOS } from "../protocol/generated";
 import { chargeCentreName } from "../model/costCentres";
 import { GuardedChangeCards } from "./GuardedChange";
 import { KeptBubbles } from "./Kept";
@@ -56,6 +57,8 @@ import { budgetNotice } from "../model/limits";
 import { composerReason, line, markTitle } from "../model/orgPolicy";
 import { optionLabel } from "./OrgPolicyLine";
 import { fileURL } from "../model/completions";
+
+const machineOSWords = { darwin: "macOS", linux: "Linux", windows: "Windows" } satisfies Record<MachineOS, string>;
 
 type Where = { kind: "folder" } | { kind: "new" } | { kind: "existing"; root: string } | { kind: "branch"; name: string }
   | { kind: "named"; name: string };
@@ -138,7 +141,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const pendingPersona = useRef<Persona | undefined>(undefined);
   /** The live pick (#4559, #4721): always on for a new draft, until a segment is picked by hand,
    *  the pick it made, and the prompt it read. */
-  const personaAuto = useSignal(true);
   const promptText = useRef("");
   /** The folder the personas came for, when they came: asked again once the host answers if not (#1096). */
   const personasFor = useRef("");
@@ -169,7 +171,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     refusal.value = null;
     persona.value = undefined;
     pendingPersona.current = undefined;
-    personaAuto.value = true;
     personas.value = [];
     personasFor.current = "";
     askPersonas();
@@ -212,13 +213,18 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const newSessionBudget = budgetNotice(store.costs.value[host], project);
   // Which machine Auto would pick (#5375); the control plane decides, this draws what it says.
   const autoMachine = useSignal<AutoMachinePick | null>(null);
+  const machineOS = useSignal<MachineOS | undefined>(undefined);
+  const thisMachine = `${host}|${folderKey(folder)}`;
+  const requiredOS = namedMachine.value === thisMachine ? undefined : machineOS.value;
+  const onAutoMachine = namedMachine.value !== thisMachine && (requiredOS !== undefined || autoIsChosen(thisMachine, autoMachine.value));
   const previewRuntime = (chosenRuntime === autoID ? autoPreview.value?.runtimeID : chosenRuntime) ?? undefined;
   useEffect(() => {
     if (!project || !previewRuntime) { autoMachine.value = null; return; }
     let current = true;
-    void store.previewAutoMachine(project, previewRuntime).then((p) => { if (current) autoMachine.value = p; });
+    autoMachine.value = null;
+    void store.previewAutoMachine(project, previewRuntime, requiredOS).then((p) => { if (current) autoMachine.value = p; });
     return () => { current = false; };
-  }, [project, previewRuntime, store.hosts.value]);
+  }, [project, previewRuntime, requiredOS, store.hosts.value]);
   // The organisation's cost centres, for Charge to (#8970): none for a person who may not read them.
   const costCentres = useSignal<CostCentres | null>(null);
   useEffect(() => {
@@ -319,9 +325,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   }, [correction]);
 
   // Pick a kind of session (#760): what it names is set, what it leaves out stays as the form has it.
-  // A pick by hand sticks for the draft (#4559): typing no longer moves it.
-  const choosePersona = (id: string, auto = false) => {
-    if (!auto) personaAuto.value = false;
+  const choosePersona = (id: string) => {
     const picked = personas.value.find((p) => p.id === id && p.problem === undefined);
     persona.value = picked?.id;
     pendingPersona.current = undefined;
@@ -341,11 +345,9 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const pickAuto = (text: string) => {
     promptText.current = text;
     chargePrompt.value = text;
-    if (!personaAuto.peek()) return;
     const pick = autoPersona(text, personas.peek());
-    if (pick?.persona.id !== persona.peek()) choosePersona(pick?.persona.id ?? "", true);
+    if (pick?.persona.id !== persona.peek()) choosePersona(pick?.persona.id ?? "");
   };
-  const usablePersonas = personas.value.filter((p) => p.problem === undefined);
   const brokenPersonas = personas.value.filter((p) => p.problem !== undefined);
 
   // Check what can take the draft, including its attachment needs.
@@ -405,6 +407,8 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       }
     },
   };
+  const modelLevel = levelProps.chosen("model");
+  const modelTitle = modelLevel ? levelWords("model", modelLevel) : isAuto ? levelWords("model", "balanced") : customWords;
   function runtimeNameOf(id: string): string {
     return listed.find((r) => r.runtime.id === id)?.runtime.name ?? id;
   }
@@ -451,17 +455,27 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     };
     // Auto picks once, at start (#5375): the control plane says where, and the session says why.
     let target = { host, folder };
-    if (project && autoIsChosen(`${host}|${folderKey(folder)}`, autoMachine.value) && previewRuntime) {
-      const pick = await store.previewAutoMachine(project, previewRuntime);
+    if (project && onAutoMachine && previewRuntime) {
+      const pick = await store.previewAutoMachine(project, previewRuntime, requiredOS);
       const row = pick?.machine ? (store.folders.value[pick.machine] ?? []).find((f) => f.project === project) : undefined;
+      if (requiredOS && (pick?.os !== requiredOS || !row)) {
+        autoRefusal.value = autoOffWords(pick) ?? "No machine matches the operating system.";
+        return false;
+      }
       if (pick?.machine && row && pick.machine !== host) {
         // The draft and the account belong to the machine the form is on, not to this one.
         target = { host: pick.machine, folder: row.folder.folder };
         request.cwd = target.folder as never;
         delete request.draftID;
         delete request.accountID;
+        delete request.worktree;
+        request.additionalDirectories = [];
         if (pick.text) request.autoChose = pick.text;
       } else if (pick?.text && pick.machine) request.autoChose = pick.text;
+    }
+    if (requiredOS && (!project || !previewRuntime)) {
+      autoRefusal.value = "No machine matches the operating system.";
+      return false;
     }
     if (workRefs.value && store.has(target.host, Capability.agentsRefs1)) request.worksOn = workRefs.value;
     const id = await store.start(target.host, request);
@@ -488,6 +502,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     // The runtime behind the form is the agent's now.
     const { draftID: _taken, ...rest } = form.value;
     form.value = rest;
+    machineOS.value = undefined;
     namedMachine.value = undefined;
     // From New Session in Background (#5798): nothing opens it; the new row in the sidebar says it started.
     if (inBackground) inBackground.started();
@@ -563,14 +578,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
             <Icon name="coins" />{" "}{newSessionBudget.line}
           </p>
         )}
-        {/* Charge to, as the prompt's other pills (#10002): the charge it reads as, the name in its tooltip. */}
-        <div class="charge-choice">
-          <button type="button" class="pill" disabled={down} title="Charge to" aria-haspopup="dialog"
-            aria-label={`Charge to: ${chargeTitle}`} onClick={() => { pickingCharge.value = true; }}>
-            {chargeTitle} <Icon name="chevron-down" />
-          </button>
-          {workRefs.value?.length ? <button type="button" class="link small" onClick={() => { workRefs.value = undefined; }}>Clear charge choice</button> : null}
-        </div>
         {pickingCharge.value && <ChargePicker store={store} host={host} folder={folder} forSession={false}
           close={() => { pickingCharge.value = false; }} choose={async (node) => {
             const answer = await store.link.call("forge/issue", { node }, host);
@@ -592,16 +599,32 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
           disabled={down || !chosenRuntime || refusedHere !== null
             || (!store.hostIsOnline(host) && !store.startsWhenUsed(host))} send={start}
           recipient={store.recipient(host)} starting focusFirst commands={form.value.commands}
+          workRefs={<div class="work-ref-pills">
+            {workRefs.value?.map((ref) => {
+              const url = workRefURL(ref);
+              const title = workRefItem(ref);
+              const label = <><Icon name={ref.key.itemKind === "pullRequest" ? "git-pull-request" : "hash"} /> {ref.itemKey ?? ref.key.itemID}</>;
+              return url
+                ? <a key={url} class="pill" href={url} title={title} aria-label={title} target="_blank" rel="noreferrer">{label}</a>
+                : <span key={title} class="pill" title={title}>{label}</span>;
+            })}
+          </div>}
+          charge={<div class="charge-choice">
+            <button type="button" class="pill" disabled={down} title="Charge to" aria-haspopup="dialog"
+              aria-label={`Charge to: ${chargeTitle}`} onClick={() => { pickingCharge.value = true; }}>
+              <Icon name="receipt-text" /> {chargeTitle !== "Unassigned" && chargeTitle}
+            </button>
+            {workRefs.value?.length ? <button type="button" class="link small" title="Clear charge choice"
+              aria-label="Clear charge choice" onClick={() => { workRefs.value = undefined; }}>×</button> : null}
+          </div>}
           where={(
             <>
-              <ProjectSwitch store={store} host={host} folder={folder} down={down} auto={autoMachine.value}
+              <ProjectSwitch store={store} host={host} folder={folder} down={down}
+                machineOS={machineOS.value} onAuto={onAutoMachine} chooseOS={(os) => { machineOS.value = os; }}
                 move={inBackground?.move} />
-              {usablePersonas.length > 0 && (
-                <PersonaSwitch personas={usablePersonas} picked={persona.value} down={down} choose={choosePersona} />
-              )}
               {isRepository.value && (
                 <label class="pill select" title="Where it works">
-                  <span aria-hidden="true">{whereTitle(where.value, worktrees.value)} ▾</span>
+                  <span class="pill-value" aria-hidden="true"><Icon name="git-branch" /> {oneLine(whereTitle(where.value, worktrees.value), 24)}</span>
                   <select aria-label="Works in" disabled={down} value={whereValue(where.value)}
                     onChange={(e) => {
                       const v = (e.currentTarget as HTMLSelectElement).value;
@@ -642,8 +665,8 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
             </>
           )}
           runtime={(<>
-            <label class="pill select" title="Runtime">
-              <span aria-hidden="true">{chosenRuntime ? runtimeName : "Runtime"} ▾</span>
+            <label class="pill select start-runtime-select" title="Runtime">
+              <span aria-hidden="true">{chosenRuntime ? runtimeName : "Runtime"}</span>
               <select aria-label="Runtime" value={chosenRuntime ?? ""} disabled={!runtimes.length || down}
                 onChange={(e) => {
                   const id = (e.currentTarget as HTMLSelectElement).value;
@@ -677,6 +700,59 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
                 {choices.accounts.map((a) => <option key={a.id} value={a.id} disabled={!!a.setBy}>{a.name}{a.setBy ? ` (${markTitle(a.setBy)})` : accountNote(a)}</option>)}
               </select>
             </label>}
+            <details class="start-options">
+              <summary aria-label="Model and runtime options">
+                {modelTitle}
+              </summary>
+              <div class="start-options-panel">
+                {isAuto ? (
+                  // Auto offers shared choices. Permission requests follow the permission mode.
+                  <div class="menus" role="group" aria-label="Settings for this session">
+                    <LevelSelect field="permission" levels={levelProps} own={[]} disabled={down} />
+                    <label class="pill select" title={fieldWords.sandbox}>
+                      <span aria-hidden="true">{levelWords("sandbox", sandbox.value ?? "runtime")} ▾</span>
+                      <select aria-label="Sandbox" disabled={down} value={sandbox.value ?? "runtime"}
+                        onChange={(e) => {
+                          const v = (e.currentTarget as HTMLSelectElement).value as SandboxChoice;
+                          sandbox.value = v === "runtime" ? undefined : v;
+                        }}>
+                        {sandboxValues.map((v) => {
+                          // While the organisation requires the sandbox, each choice but On is shown, dimmed, not chosen (#998, #2891).
+                          const refusedBy = sandboxRefusedBy(v, store.sandboxSetBy.value[host]);
+                          return <option key={v} value={v} disabled={!!refusedBy} title={refusedBy ? line(refusedBy) : undefined}>
+                            {optionLabel(`${levelWords("sandbox", v)} — ${levelMeaning("sandbox", v)}`, refusedBy)}</option>;
+                        })}
+                      </select>
+                    </label>
+                    <span class="spacer" />
+                    <span class="menus-right"><LevelSelect field="model" levels={levelProps} own={[]} disabled={down} /></span>
+                  </div>
+                ) : saying}
+                {!isAuto && (!saying || form.value.state === "ready") && (
+                  <PromptMenus options={form.value.options} value={(o) => form.value.chosen[o.id]} levels={levelProps}
+                    onChange={(o, v) => setChosen(o.id, v)} disabled={down} runtime={chosenRuntime ? runtimeName : undefined}
+                    runtimeID={chosenRuntime ?? undefined}
+                    clientPermission={chosenRuntime ? {
+                      own: clientPermission.value,
+                      settings: store.clientPermissions.value[store.macHostID.value]?.[chosenRuntime as Exclude<keyof ClientPermissionSettings, "setBy">] ?? "default",
+                      set: (mode) => (clientPermission.value = mode),
+                    } : undefined}
+                    besideMode={chosenRuntime && (
+                      <SandboxPill runtimeID={chosenRuntime} name={runtimeName} override={sandbox.value} runtimeDefault={runtimeDefault}
+                        codexMode={typeof codexMode === "string" ? codexMode : undefined} disabled={down}
+                        setBy={store.sandboxSetBy.value[host]}
+                        choose={(choice) => {
+                          sandbox.value = choice;
+                          // Codex's sandbox is its mode (FR-005a): the draft's mode follows.
+                          if (chosenRuntime === "codex" && modeID) {
+                            if (choice === "off") setChosen(modeID, "agent-full-access");
+                            else if (choice === "on" && codexMode === "agent-full-access") setChosen(modeID, "read-only");
+                          }
+                        }} />
+                    )} />
+                )}
+              </div>
+            </details>
           </>)}>
           {refusal.value && (
             <div class="sandbox-refusal" role="status">
@@ -695,57 +771,11 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
               )}
             </div>
           )}
-          {autoRefusal.value && (
+          {(autoRefusal.value || (requiredOS && autoOffWords(autoMachine.value))) && (
             <div class="sandbox-refusal" role="status">
-              <p class="quiet small">{autoRefusal.value}</p>
+              <p class="quiet small">{autoRefusal.value ?? autoOffWords(autoMachine.value)}</p>
               <button onClick={() => go({ nav: "settings" })}>Auto settings</button>
             </div>
-          )}
-          {isAuto ? (
-            // Auto offers shared choices. Permission requests follow the permission mode.
-            <div class="menus" role="group" aria-label="Settings for this session">
-              <LevelSelect field="permission" levels={levelProps} own={[]} disabled={down} />
-              <label class="pill select" title={fieldWords.sandbox}>
-                <span aria-hidden="true">{levelWords("sandbox", sandbox.value ?? "runtime")} ▾</span>
-                <select aria-label="Sandbox" disabled={down} value={sandbox.value ?? "runtime"}
-                  onChange={(e) => {
-                    const v = (e.currentTarget as HTMLSelectElement).value as SandboxChoice;
-                    sandbox.value = v === "runtime" ? undefined : v;
-                  }}>
-                  {sandboxValues.map((v) => {
-                    // While the organisation requires the sandbox, each choice but On is shown, dimmed, not chosen (#998, #2891).
-                    const refusedBy = sandboxRefusedBy(v, store.sandboxSetBy.value[host]);
-                    return <option key={v} value={v} disabled={!!refusedBy} title={refusedBy ? line(refusedBy) : undefined}>
-                      {optionLabel(`${levelWords("sandbox", v)} — ${levelMeaning("sandbox", v)}`, refusedBy)}</option>;
-                  })}
-                </select>
-              </label>
-              <span class="spacer" />
-              <span class="menus-right"><LevelSelect field="model" levels={levelProps} own={[]} disabled={down} /></span>
-            </div>
-          ) : saying}
-          {!isAuto && (!saying || form.value.state === "ready") && (
-            <PromptMenus options={form.value.options} value={(o) => form.value.chosen[o.id]} levels={levelProps}
-              onChange={(o, v) => setChosen(o.id, v)} disabled={down} runtime={chosenRuntime ? runtimeName : undefined}
-              runtimeID={chosenRuntime ?? undefined}
-              clientPermission={chosenRuntime ? {
-                own: clientPermission.value,
-                settings: store.clientPermissions.value[store.macHostID.value]?.[chosenRuntime as Exclude<keyof ClientPermissionSettings, "setBy">] ?? "default",
-                set: (mode) => (clientPermission.value = mode),
-              } : undefined}
-              besideMode={chosenRuntime && (
-                <SandboxPill runtimeID={chosenRuntime} name={runtimeName} override={sandbox.value} runtimeDefault={runtimeDefault}
-                  codexMode={typeof codexMode === "string" ? codexMode : undefined} disabled={down}
-                  setBy={store.sandboxSetBy.value[host]}
-                  choose={(choice) => {
-                    sandbox.value = choice;
-                    // Codex's sandbox is its mode (FR-005a): the draft's mode follows.
-                    if (chosenRuntime === "codex" && modeID) {
-                      if (choice === "off") setChosen(modeID, "agent-full-access");
-                      else if (choice === "on" && codexMode === "agent-full-access") setChosen(modeID, "read-only");
-                    }
-                  }} />
-              )} />
           )}
           {poolNote && <p class="quiet small">{runtimeName}: {poolNote}</p>}
         </Prompt>
@@ -768,8 +798,8 @@ function isPrompt(target: EventTarget | null): target is HTMLTextAreaElement {
 /** What the Works in chip says: the window's words for the place. */
 function whereTitle(where: Where, worktrees: WorktreeSummary[]): string {
   if (where.kind === "folder") return "Folder";
-  // A named one's name is long and is not what the daemon calls it (#2659): the menu shows it.
-  if (where.kind === "new" || where.kind === "named") return "New worktree";
+  if (where.kind === "named") return where.name;
+  if (where.kind === "new") return "New worktree";
   if (where.kind === "branch") return where.name;
   return worktrees.find((w) => w.root === where.root)?.name ?? "Worktree";
 }
@@ -844,30 +874,14 @@ export function offerStart(store: Store, host: string, folder: string, start: St
   return null;
 }
 
-/** The value in the persona pill follows the prompt until a person chooses a persona. */
-function PersonaSwitch({ personas, picked, down, choose }: {
-  personas: Persona[]; picked: string | undefined; down: boolean; choose: (id: string) => void;
-}) {
-  const shown = personas.find((p) => p.id === picked)?.name ?? "No persona";
-  return (
-    <label class="pill select" title="Persona">
-      <span class="pill-value" aria-hidden="true">{shown} ▾</span>
-      <select aria-label="Persona" disabled={down} value={picked ?? ""}
-        onChange={(e) => choose(e.currentTarget.value)}>
-        <option value="">No persona</option>
-        {personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}
-      </select>
-    </label>
-  );
-}
-
 /**
  * New Session's Project, then On (#3279), as the window's and the Remote's: a menu of the
  * projects, and under it the machines with a folder of the one picked. A project with one folder
  * hides On and is named as its folder is today, so it looks as the folder's menu did.
  */
-function ProjectSwitch({ store, host, folder, down, auto, move }: {
-  store: Store; host: string; folder: string; down: boolean; auto: AutoMachinePick | null;
+function ProjectSwitch({ store, host, folder, down, machineOS, onAuto, chooseOS, move }: {
+  store: Store; host: string; folder: string; down: boolean;
+  machineOS: MachineOS | undefined; onAuto: boolean; chooseOS: (os: MachineOS | undefined) => void;
   move?: ((host: string, folder: string) => void) | undefined;
 }) {
   const macID = store.macHostID.value;
@@ -886,42 +900,47 @@ function ProjectSwitch({ store, host, folder, down, auto, move }: {
   const label = (p: typeof current) => p.folders.length === 1 ? folderLabel(p.folders[0]!.host, p.folders[0]!.folder, macID) : p.name;
   const open = (r: Row) => move ? move(r.host.id, r.folder.folder.folder)
     : go({ host: r.host.id, folder: r.folder.folder.folder, compose: true });
-  const onAuto = autoIsChosen(thisKey, auto);
   // Add Folder… on a machine that has none of the project's yet, as the last of On.
   const others = store.hosts.value.filter((h) => hostAnswers(h.state) && !current.folders.some((r) => r.host.id === h.id));
   return (
     <>
-      {projects.length >= 2 && (
+      {projects.length >= 2 ? (
         <label class="pill select" title="Start it in another project">
-          <span class="pill-value" aria-hidden="true">{label(current)} ▾</span>
+          <span class="pill-value" aria-hidden="true"><Icon name="folder" /> {label(current)}</span>
           <select aria-label="Project" disabled={down} value={String(at)}
             onChange={(e) => {
               const picked = projects[Number((e.currentTarget as HTMLSelectElement).value)];
               if (!picked) return;
               const kept = rememberedProjectFolders(storage)[picked.id];
               const row = projectFolder(picked, kept ? (r) => keyOf(r) === kept : undefined);
-              if (row) open(row);
+              if (row) { chooseOS(undefined); namedMachine.value = undefined; open(row); }
             }}>
             {projects.map((p, i) => <option key={p.id} value={String(i)}>{label(p)}</option>)}
           </select>
         </label>
-      )}
-      {current.folders.length > 1 && (
+      ) : <span class="pill pill-value"><Icon name="folder" /> {label(current)}</span>}
+      {new Set(current.folders.map((row) => row.host.id)).size > 1 ? (
         <div class="machine-switch" title="Start it on another machine">
-          <MachinePicker pill valueTitle={onAuto ? "Auto-machine" : undefined} store={store} label="On" disabled={down} value={onAuto ? null : host}
-            any={autoOffered(auto) ? (autoUsable(auto) ? autoRowWords(auto) : `Auto (${autoOffWords(auto) ?? "no machine fits"})`) : undefined}
-            anyDisabled={!autoUsable(auto)}
+          <MachinePicker pill store={store} label="Machine" disabled={down} value={onAuto ? null : host}
+            icon={onAuto || !store.isMac(host) ? "cloud" : "monitor"}
+            valueTitle={onAuto ? machineOS ? machineOSWords[machineOS] : "Auto" : undefined}
+            autoChoices={{ options: ([undefined, "darwin", "linux", "windows"] as const).map((os) => ({
+              title: os ? machineOSWords[os] : "Any OS",
+              chosen: onAuto && os === machineOS,
+              pick: () => { namedMachine.value = undefined; chooseOS(os); },
+            })) }}
             skip={(h) => !current.folders.some((r) => r.host.id === h.id) && !others.some((o) => o.id === h.id)}
             onPick={(id) => {
               // Auto is the picker's first row (#5375).
-              if (!id) { namedMachine.value = undefined; return; }
+              if (!id) return;
+              chooseOS(undefined);
               // A machine with a folder of the project opens it (the one here first); any other adds one (#5287).
               const row = current.folders.find((r) => r.host.id === id && keyOf(r) === keyOf(current.folders[here]!)) ?? current.folders.find((r) => r.host.id === id);
               // A machine named by hand is not remembered: the next start is Auto again (#5375).
               if (row) { namedMachine.value = keyOf(row); open(row); } else addFolderOn(id);
             }} />
         </div>
-      )}
+      ) : <span class="pill pill-value"><Icon name={store.isMac(host) ? "monitor" : "cloud"} /> {current.folders[here]?.host.name}</span>}
     </>
   );
 }

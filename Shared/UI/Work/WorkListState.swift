@@ -875,8 +875,6 @@ final class WorkListState {
 /// The Work lists, one per kind, kept by the model while the app runs (#3257).
 @MainActor
 final class WorkLists {
-    /// The project Goals and Lanes show (#8027).
-    let planning: WorkPlanningState
     let deploys: WorkDeploysState
     private var byKind: [WorkList.Kind: WorkListState] = [:]
     /// The project of the window these lists are drawn in (#8762): each list has only its rows. Nil for the app's
@@ -894,14 +892,12 @@ final class WorkLists {
     private var readRepos: [WorkList.Kind: Set<String>] = [:]
 
     init() {
-        planning = WorkPlanningState()
         deploys = WorkDeploysState()
     }
 
     /// A project window's lists (#8762): Issues, Pull requests, Releases and Deploys (#8766) of their own, narrowed
     /// to `project`.
     init(project: WorkList.Project, sharing shared: WorkLists) {
-        planning = WorkPlanningState()
         deploys = WorkDeploysState(project: project)
         self.project = project
         source = shared.source

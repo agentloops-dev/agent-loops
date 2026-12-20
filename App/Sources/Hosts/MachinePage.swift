@@ -1,7 +1,9 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Status, sessions and controls for one machine, in the order shared by all clients.
+/// Status and controls for one machine, in the order shared by all clients. No sessions, worktrees,
+/// resources or version history (#10054): the sidebar, the chat, the project's worktrees and
+/// Settings ▸ Resources have those.
 struct MachinePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -55,9 +57,7 @@ struct MachinePage: View {
         guard !offline else { return false }
         return model.runtimes(on: host).contains { $0.needsSignIn || $0.outdated || $0.availability.isInstalling }
     }
-    private var softwareIsOpen: Bool {
-        (host == .mac && model.resourcesAsked != nil) || (softwareExpanded ?? softwareNeedsAttention)
-    }
+    private var softwareIsOpen: Bool { softwareExpanded ?? softwareNeedsAttention }
 
     private var identityIsOpen: Bool {
         identityExpanded ?? (row?.workspace?.problem != nil || showsOwnRoot)
@@ -81,10 +81,6 @@ struct MachinePage: View {
                     }
                 }
                 .paperForm()
-                .onAppear { scroll(proxy) }
-                .onChange(of: model.resourcesAsked) { scroll(proxy) }
-                .onChange(of: softwareIsOpen) { scroll(proxy) }
-                .onChange(of: model.leases(on: host)?.resources.count) { scroll(proxy) }
             }
         }
         .pageTitle(name)
@@ -104,7 +100,7 @@ struct MachinePage: View {
         }
         .task(id: offline ? nil : host) {
             guard !offline else { return }
-            await MachineResourcesSection.read(model, on: host)
+            await Self.readLeases(model, on: host)
         }
         .task(id: host) {
             reader.reset()
@@ -222,8 +218,6 @@ struct MachinePage: View {
         }
         if !offline {
             parts.append(contentsOf: model.runtimes(on: host).filter(\.isInstalled).map(\.runtime.name))
-            // Worktrees is in this group too, so its folded label names it (#9171).
-            return String(localized: "\(parts.formatted()) · Worktrees")
         }
         return parts.formatted()
     }
@@ -246,8 +240,6 @@ struct MachinePage: View {
         switch section {
         case .setup:
             setupSection
-        case .sessions:
-            MachineSessionsSection(host: host)
         case .summary:
             // CPU, memory, disk and working are the tiles on top (#8771): here, what waits.
             if showsUsage { MachineWaitsSection(host: host, name: name, reader: reader) }
@@ -265,12 +257,6 @@ struct MachinePage: View {
         case .runtimes:
             // On top, with "Same in every window" (#8771).
             EmptyView()
-        case .worktrees:
-            if !offline {
-                MachineWorktreesPick(host: host)
-            }
-        case .resources:
-            if !offline { MachineResourcesSection(host: host) }
         case .labels:
             if let row {
                 LabeledContent("OS", value: MachineListChoice.osTitle(row.os ?? "unknown"))
@@ -348,6 +334,17 @@ struct MachinePage: View {
         }
     }
 
+    /// The machine's leases, for the Waits line's leases in line (#4748), read while its page is
+    /// open. This Mac's arrive as they change; another machine's are read every few seconds.
+    static func readLeases(_ model: AppModel, on host: MachineRef) async {
+        await model.refreshLeases(on: host)
+        guard host != .mac else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(5))
+            await model.refreshLeases(on: host)
+        }
+    }
+
     static func tint(_ level: DaemonAPI.CapacityLevel?) -> StateTint {
         switch level {
         case .ok, nil: .none
@@ -361,26 +358,6 @@ struct MachinePage: View {
         case .ok: .none
         case .low: .warning
         case .critical: .failure
-        }
-    }
-
-    /// To the resource a chat's capsule named, or the Resources section, once (#3629). Only
-    /// This Mac's page is asked; the leases may arrive after the page does.
-    private func scroll(_ proxy: ScrollViewProxy) {
-        guard host == .mac, let asked = model.resourcesAsked, model.leases != nil else { return }
-        softwareExpanded = true
-        Task { @MainActor in
-            // Give the disclosure group time to lay out the rows before scrolling.
-            await Task.yield()
-            guard model.resourcesAsked == asked else { return }
-            withAnimation(ResponseMotion.response) {
-                if let name = asked.name, model.leases?.resources.contains(where: { $0.name == name }) == true {
-                    proxy.scrollTo(name, anchor: .top)
-                } else {
-                    proxy.scrollTo(MachineResourcesSection.top, anchor: .top)
-                }
-            }
-            model.resourcesAsked = nil
         }
     }
 }

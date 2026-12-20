@@ -10,6 +10,7 @@ struct DictateButton: View {
     let begin: () -> Void
     /// Sends the prompt after a held press ends.
     let send: () -> Void
+    var borderless = false
 
     @Environment(RemoteModel.self) private var model
     @State private var isPriming = false
@@ -23,8 +24,7 @@ struct DictateButton: View {
                 .frame(width: 22, height: 22)
                 .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
         }
-        .buttonStyle(.paper)
-        .buttonBorderShape(.circle)
+        .modifier(VoiceButtonStyle(borderless: borderless))
         .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
         // Voice mode listens already: one listener at a time (#2445).
         .disabled(VoiceMode.shared.isOn && !dictation.isListening)

@@ -1,6 +1,7 @@
 // The one machine picker (#5287, epic #5281): a button that opens a search field, the pinned and recently used machines, then
 // the rest grouped by label, each with a state dot. It asks machines/list with the typed words (#5283), so a person with
 // many machines never loads them all; a control plane before machines/2 answers them all and the picker filters them itself.
+import { Icon } from "./Icon";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
@@ -10,7 +11,7 @@ import { machineRows } from "../model/store/shared";
 import { describe } from "../model/errors";
 import { pickerDot, pickerLimit, pickerQuery, pickerWords, pinnedMachines, recentMachines, rememberMachine, sections, togglePin } from "../model/machinePicker";
 
-export function MachinePicker({ store, value, onPick, label, skip, any, anyDisabled, placeholder = "Choose a machine", disabled, pill, valueTitle, class: className }: {
+export function MachinePicker({ store, value, onPick, label, skip, any, anyDisabled, placeholder = "Choose a machine", disabled, pill, valueTitle, icon, autoChoices, class: className }: {
   store: Store;
   /** The machine chosen, or null for none (or `any`). */
   value: string | null;
@@ -27,6 +28,8 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
   disabled?: boolean;
   pill?: boolean;
   valueTitle?: string | undefined;
+  icon?: "monitor" | "cloud";
+  autoChoices?: { options: { title: string; chosen: boolean; pick: () => void }[] } | undefined;
   class?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -91,7 +94,7 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
       onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
       <button type="button" class={pill ? "machine-picker-button pill" : "machine-picker-button"} aria-haspopup="listbox" aria-expanded={open} aria-label={label}
         disabled={disabled} onClick={() => setOpen(!open)}>
-        {current && <span class={`dot ${pickerDot(current)}`} aria-hidden="true" />}
+        {icon ? <Icon name={icon} /> : current && <span class={`dot ${pickerDot(current)}`} aria-hidden="true" />}
         <span class="name">{valueTitle ?? current?.name ?? (value ? value : any ?? placeholder)}</span>
         <span class="caret" aria-hidden="true">▾</span>
       </button>
@@ -100,7 +103,18 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
           <input type="search" autoFocus value={search} placeholder={pickerWords.search} aria-label={pickerWords.search}
             onInput={(e) => setSearch((e.currentTarget as HTMLInputElement).value)} />
           <div class="machine-picker-list" role="listbox" aria-label={label}>
-            {any && !search && (
+            {autoChoices && !search && (
+              <div role="group" aria-label="Auto · OS preference">
+                <p class="machine-picker-title">Auto · OS preference</p>
+                {autoChoices.options.map((option) => (
+                  <button key={option.title} type="button" role="option" aria-selected={option.chosen}
+                    class="machine-picker-row" onClick={() => { setOpen(false); setSearch(""); option.pick(); }}>
+                    <span class="name">{option.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {any && !autoChoices && !search && (
               <button type="button" role="option" aria-selected={value === null} class="machine-picker-row" disabled={anyDisabled} onClick={() => pick(null)}>
                 <span class="name">{any}</span>
               </button>

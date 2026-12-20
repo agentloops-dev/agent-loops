@@ -10,6 +10,8 @@ struct SelectCapsule<Content: View>: View {
     let name: String
     let title: String
     var fitsWidth = false
+    var icon: String?
+    var textOnly = false
     @ViewBuilder var choices: (@escaping () -> Void) -> Content
 
     @State private var isOpen = false
@@ -18,7 +20,13 @@ struct SelectCapsule<Content: View>: View {
         Button {
             isOpen = true
         } label: {
-            SelectCapsuleLabel(title: title, fitsWidth: fitsWidth) { EmptyView() }
+            if textOnly {
+                Text(title).appText(.fine).lineLimit(1).paperHitArea()
+            } else {
+                SelectCapsuleLabel(title: title, fitsWidth: fitsWidth) {
+                    if let icon { Image(icon: icon).glyph(size: 12).accessibilityHidden(true) }
+                }
+            }
         }
         .paperRowButton()
         .help(name)
@@ -50,7 +58,7 @@ struct SelectCapsuleLabel<Leading: View>: View {
     var body: some View {
         HStack(spacing: 4) {
             leading
-            Text(title).lineLimit(fitsWidth ? 1 : nil)
+            if !title.isEmpty { Text(title).lineLimit(fitsWidth ? 1 : nil) }
             Image(icon: "chevron.down")
                 .glyph(size: 8, weight: .semibold)
                 .foregroundStyle(.secondary)
