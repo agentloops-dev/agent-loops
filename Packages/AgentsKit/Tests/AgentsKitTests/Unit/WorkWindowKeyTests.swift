@@ -8,7 +8,7 @@ struct WorkWindowKeyTests {
 
     @Test func anItemsPageHasAWindowAndAListHasNone() {
         #expect(WorkWindowKey(WorkPlace(kind: .issue)) == nil)
-        #expect(WorkWindowKey(WorkPlace(kind: .timeline, ref: ref)) == nil)
+        #expect(WorkWindowKey(WorkPlace(kind: .release)) == nil)
         #expect(WorkWindowKey(WorkPlace(kind: .pr, ref: ref)) == WorkWindowKey(kind: "pr", ref: ref))
     }
 
@@ -16,6 +16,17 @@ struct WorkWindowKeyTests {
         let key = WorkWindowKey(WorkPlace(kind: .pr, ref: ref, fromList: true))
         #expect(key == WorkWindowKey(WorkPlace(kind: .pr, ref: ref, files: true)))
         #expect(key?.place == WorkPlace(kind: .pr, ref: ref), "no Previous and Next in a window of its own")
+    }
+
+    @Test func aRemovedListOfAnOlderBuildOpensIssues() throws {
+        // Work ▸ Timeline (#10003), Goals and Lanes (#10059) were removed: a window or a place kept by an
+        // older build opens Issues.
+        for word in ["timeline", "goals", "lanes"] {
+            let saved = Data(#"{"kind":"\#(word)","ref":""}"#.utf8)
+            #expect(try JSONDecoder().decode(WorkWindowKey.self, from: saved).place == WorkPlace(kind: .issue))
+            #expect(try JSONDecoder().decode(WorkList.Kind.self, from: Data(#""\#(word)""#.utf8)) == .issue)
+        }
+        #expect(WorkList.Kind(rawValue: "later") == nil)
     }
 
     @Test func aKindOfALaterBuildIsNoPageHere() throws {
@@ -53,7 +64,7 @@ struct WorkWindowKeyTests {
         let issues = try #require(WorkWindowKey.page(WorkPlace(kind: .issue)))
         #expect(issues == .list(.issue))
         #expect(issues.place == WorkPlace(kind: .issue))
-        #expect(WorkWindowKey.list(.timeline).place == WorkPlace(kind: .timeline))
+        #expect(WorkWindowKey.list(.pr).place == WorkPlace(kind: .pr))
         #expect(WorkWindowKey.page(WorkPlace(kind: .pr, ref: ref)) == WorkWindowKey(kind: "pr", ref: ref))
         #expect(WorkWindowKey.page(WorkPlace(kind: .pr, ref: ref, files: true)) == WorkWindowKey(kind: "pr", ref: ref))
         #expect(try JSONDecoder().decode(WorkWindowKey.self, from: JSONEncoder().encode(issues)) == issues)

@@ -361,9 +361,6 @@ export class Work {
   /** Goes up on control/projectsChanged (#2317), so Console ▸ Projects loads again (#2671). */
   readonly projectsChanges = signal(0);
 
-  /** Goes up on control/lineageChanged (#4276), so Work ▸ Timeline reads the sessions again. */
-  readonly lineageChanges = signal(0);
-
   /** Counts each control/clientChanged: a pairing code's dialog (#4253) names the client it let in. */
   readonly clientChanges = signal(0);
 

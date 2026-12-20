@@ -22,13 +22,37 @@ test("quiet rows: a session's dot says its state", () => {
   assert.equal(dots.sessionDot(agent({ archiveRequest: { requested: {} } })), "attention");
 });
 
-test("quiet rows: a workflow's and a machine's dot", () => {
-  const summary = (fields = {}) => ({ workflow: { name: "Nightly" }, isArchived: false, isRunning: false, ...fields });
+test("quiet rows: a workflow's and a machine's dot", async () => {
+  const summary = (fields = {}) => ({ workflow: { name: "Nightly" }, isArchived: false, isRunning: false,
+    isEnabled: true, ...fields });
   assert.equal(dots.workflowDot(summary()), "idle");
+  assert.equal(dots.workflowDot(summary({ isEnabled: undefined })), "idle");
+  assert.equal(dots.workflowDot(summary({ isEnabled: false })), "disabled");
+  assert.equal(dots.quietHelp(dots.workflowDot(summary({ isEnabled: false }))), "Disabled");
   assert.equal(dots.workflowDot(summary({ isRunning: true })), "working");
   assert.equal(dots.workflowDot(summary({ awaitingApproval: {} })), "attention");
-  assert.equal(dots.workflowDot(summary({ workflow: { name: "x", problem: {} } })), "failed");
-  assert.equal(dots.workflowDot(summary({ isArchived: true, isRunning: true })), "gone");
+  assert.equal(dots.workflowDot(summary({ overLimit: "folder" })), "attention");
+  assert.equal(dots.workflowDot(summary({ workflow: { name: "Nightly", problem: { unreadable: {} } } })), "failed");
+  assert.equal(dots.workflowDot(summary({ isEnabled: false, awaitingApproval: {} })), "disabled");
+  assert.equal(dots.workflowDot(summary({ isArchived: true, isEnabled: false })), "gone");
+  // A missed run (#10034): yellow with its reason, also on an alarm that archived itself; not when turned off.
+  const missed = (repeats = 1) => ({ refused: { _0: { missedWhileClosed: {} }, at: 0, repeats } });
+  assert.equal(dots.workflowDot(summary({ lastOutcome: missed() })), "attention");
+  assert.equal(dots.workflowDotWords(summary({ lastOutcome: missed() })), "Missed run: the app was closed");
+  assert.equal(dots.workflowDotWords(summary({ lastOutcome: missed(3) })), "Missed run, 3 times: the app was closed");
+  assert.equal(dots.workflowDot(summary({ isArchived: true, lastOutcome: missed() })), "attention");
+  assert.equal(dots.workflowDotWords(summary({ isArchived: true, lastOutcome: missed() })), "Missed run: the app was closed · Archived");
+  assert.equal(dots.workflowDot(summary({ isEnabled: false, lastOutcome: missed() })), "disabled");
+  assert.equal(dots.workflowDotWords(summary({ isEnabled: false, lastOutcome: missed() })), "Disabled");
+  assert.equal(dots.workflowDot(summary({ isArchived: true, isEnabled: false, lastOutcome: missed() })), "gone");
+  assert.equal(dots.workflowDot(summary({ lastOutcome: { ran: { agentID: "a", at: 0 } } })), "idle");
+  assert.equal(dots.workflowDot(summary({ isRunning: true, lastOutcome: { refused: { _0: { queued: {} }, at: 0, repeats: 1 } } })), "working");
+  assert.equal(dots.workflowDot(summary({ lastOutcome: { refused: { _0: { coolingDown: {} }, at: 0, repeats: 1 } } })), "idle");
+  assert.equal(dots.workflowDotWords(summary({ isArchived: true })), "Archived");
+  const flows = await load("src/model/workflows.ts");
+  assert.equal(flows.workflowListedLive(summary({ isArchived: true, lastOutcome: missed() })), true);
+  assert.equal(flows.workflowListedLive(summary({ isArchived: true })), false);
+  assert.equal(flows.workflowListedLive(summary()), true);
   assert.equal(dots.machineRowDot("online", false, false), "done");
   assert.equal(dots.machineRowDot("online", false, true), "attention");
   assert.equal(dots.machineRowDot("offline", false, false), "gone");

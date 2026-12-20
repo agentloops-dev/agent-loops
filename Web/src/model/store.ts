@@ -260,10 +260,8 @@ export class Store extends Work {
         this.projectsChanges.value += 1;
         return;
       }
-      if (method === "control/lineageChanged") {
-        this.lineageChanges.value += 1;
-        return;
-      }
+      // Nothing reads control/lineageChanged since Work ▸ Timeline was removed (#10003).
+      if (method === "control/lineageChanged") return;
       if (method === "control/groupsChanged") {
         // Settings ▸ Groups, and each provider's group's name (#1761).
         void this.providers.loadGroups().then(() => { this.keepCapsTrue(); this.peopleChanges.value += 1; });

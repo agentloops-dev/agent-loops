@@ -36,7 +36,7 @@ import { folderLine, groupLabel, keeper, keepsInUnread, machineMark, machineStat
 import { endedLine } from "../model/connectorSetup";
 import { lastUpdateSpoken, pageReadAt } from "../model/lastUpdate";
 import { LastUpdate } from "./LastUpdate";
-import { namedRelative, workflowSummary } from "../model/workflows";
+import { namedRelative, workflowListedLive, workflowSummary } from "../model/workflows";
 import { fromWireDate } from "../protocol/dates";
 import type { Agent, AgentsExportRequest, ControlMachine, FolderSummary, Request as PersonRequest, WorkflowSummary } from "../protocol/generated";
 import { alone, aloneURL, go, route, showAll, type ArchiveRoute } from "../route";
@@ -804,7 +804,7 @@ const FolderFold = memo(function FolderFold({ store, host, folder: summary, quer
     .sort((a, b) => a.workflow.name.localeCompare(b.workflow.name));
   // With Pinned off (#846), the pinned workflows are in the folder's list with the rest.
   const flowPins = on.has("pinned") ? store.workflowPinsIn(host.id, folder) : [];
-  const workflows = allWorkflows.filter((w) => !w.isArchived && !flowPins.includes(w.workflow.workflowID));
+  const workflows = allWorkflows.filter((w) => workflowListedLive(w) && !flowPins.includes(w.workflow.workflowID));
   const folderWorkflows = workflows.filter((w) => w.scope !== "user");
   const userWorkflows = workflows.filter((w) => w.scope === "user");
   const archivedWorkflows = allWorkflows.filter((w) => w.isArchived);

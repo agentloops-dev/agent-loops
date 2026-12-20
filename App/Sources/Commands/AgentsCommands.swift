@@ -87,7 +87,6 @@ struct AgentsCommands: Commands {
     let model: AppModel
     let requests: WindowRequests
     let frame: SidebarFrame
-    let terminal: FolderTerminalFrame
 
     /// The session in the key window when that is a window of its own (#826).
     @FocusedValue(\.poppedChat) private var popped
@@ -131,7 +130,6 @@ struct AgentsCommands: Commands {
 
     /// The key window's inspector, shell and sheets: a folder's window has its own.
     private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
-    private var keyTerminal: FolderTerminalFrame { folderWindow?.terminal ?? terminal }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
     /// Open file searches the session picked in the active project or folder window.
     private var canSearchFiles: Bool { folderWindow != nil && sessionAgent != nil }
@@ -294,15 +292,10 @@ struct AgentsCommands: Commands {
                     // A session's own window has no inspector (#826).
                     .disabled(sessionAgent == nil || !inspectorFits || popped != nil)
             }
-            // The folder's own shell (#418), the editor's key for a terminal. ⌘J,
-            // the usual panel key, is Next session that needs you.
-            Button(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal") { keyTerminal.toggle() }
-                .keyboardShortcut(MenuKeys.terminal)
-                .disabled(!keyTerminal.isOpen && keyFolder?.exists != true)
             Divider()
             Button("Events") { inMain { model.showEvents() } }
                 .keyboardShortcut(MenuKeys.events)
-            Button("Resources") { inMain { model.showResources() } }
+            Button("Resources") { inMain { model.showResources(); openSettings() } }
                 .keyboardShortcut(MenuKeys.resources)
             // Status's page (#3998).
             Button("Runtimes") { inMain { model.showRuntimes() } }
@@ -433,10 +426,6 @@ struct AgentsCommands: Commands {
             // Under a lead, at the top or under its starter (#7539).
             Button(model.parentMenuTitle) { model.movingUnderLead = agent?.id }
                 .disabled(!(agent.map(model.canSetParent) ?? false))
-            if model.sessionRefsOn {
-                Button(SessionWorkRefs.editTitle) { model.editingRefs = agent?.id }
-                    .disabled(!(agent.map(model.canEditRefs) ?? false))
-            }
             Divider()
             // Beside the main window or on another screen (#826). Its own window is
             // already one. ⇧ since ⌥⌘O opens the folder's window (#1089).
@@ -758,8 +747,6 @@ struct AgentsCommands: Commands {
         add("Previous Session", MenuKeys.previousSession, list: .previous, when: !sessionsHere.isEmpty) { step(by: -1) }
         add("Branch Session", MenuKeys.branch, when: live) { act { await model.fork($0.id) } }
         add("Move Session Under Lead…", when: agent.map(model.canSetParent) ?? false) { model.movingUnderLead = agent?.id }
-        add(SessionWorkRefs.editTitle, keywords: ["issue", "pull request", "ref"],
-            when: agent.map(model.canEditRefs) ?? false) { model.editingRefs = agent?.id }
         let pinned = agent.map(model.isPinned) ?? false
         add(pinned ? "Unpin Session" : "Pin Session", when: live) {
             guard let agent else { return }
@@ -776,8 +763,6 @@ struct AgentsCommands: Commands {
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
         add(inspectorWords, MenuKeys.inspector,
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
-        add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
-            when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
         add(ProjectMenus.addMachine, keywords: ["server", "host"]) { addMachine() }
@@ -785,7 +770,7 @@ struct AgentsCommands: Commands {
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add("Show in Finder", when: folderForFinder != nil) { showInFinder() }
         add("Events", MenuKeys.events) { model.showEvents() }
-        add("Resources", MenuKeys.resources) { model.showResources() }
+        add("Resources", MenuKeys.resources) { model.showResources(); openSettings() }
         add("Runtimes", MenuKeys.runtimes) { model.showRuntimes() }
         for kind in WorkList.Kind.allCases {
             add("Work: \(kind.title)") { model.sidebarItem = .work(kind) }

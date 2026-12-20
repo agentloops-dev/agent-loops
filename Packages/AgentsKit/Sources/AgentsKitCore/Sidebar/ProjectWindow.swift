@@ -87,9 +87,9 @@ public enum ProjectWindowTitle {
     /// have sections of their own (#8584, #8588, #8909).
     public static func section(of pick: SidebarItem?) -> Section {
         switch pick {
-        case .work, .docs, .messages: .work
+        case .work, .messages: .work
         case .workflow, .archivedWorkflows: .workflows
-        case .projectArtifacts, .projectArtifact: .artifacts
+        case .projectArtifacts, .projectArtifact, .docs: .artifacts
         case .folderMCPServers: .connectors
         case .spending, .tokens, .time, .velocity, .cycletime, .achievements: .reports
         case .machine, .allMachines, .resources: .machines

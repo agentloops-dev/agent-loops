@@ -286,7 +286,6 @@ const CapRuntimesSignIn1 = "runtimes.sign-in/1"
 const CapRuntimes1 = "runtimes/1"
 const CapSandbox1 = "sandbox/1"
 const CapSealing1 = "sealing/1"
-const CapSessionSummary1 = "session-summary/1"
 const CapSessionsAdmission1 = "sessions.admission/1"
 const CapSessionsElsewhere1 = "sessions.elsewhere/1"
 const CapSessionsMoveResolve1 = "sessions.move-resolve/1"
@@ -325,7 +324,6 @@ const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkLeadMigration1 = "work.lead-migration/1"
 const CapWorkLeadTargets1 = "work.lead-targets/1"
 const CapWorkLeadTargets2 = "work.lead-targets/2"
-const CapWorkTimeline1 = "work.timeline/1"
 const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
 const CapWorkflow1 = "workflow/1"
 const CapWorkflows1 = "workflows/1"
@@ -387,7 +385,6 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/startNow", "agents.start-now/1"},
 	{"agents/stop", "agents/1"},
 	{"agents/stopBackground", "agents/1"},
-	{"agents/summarise", "session-summary/1"},
 	{"agents/touchedPaths", "agents/1"},
 	{"agents/transcript", "agents/1"},
 	{"agents/turns", "agents/1"},
@@ -767,7 +764,6 @@ var HostCapabilities = pairs([][2]string{
 	{"work/lead", "work.lead-targets/1"},
 	{"work/set-issue-lead-autopilot", "work.lead-migration/1"},
 	{"work/start-lead", "work.lead-targets/2"},
-	{"work/timeline", "work.timeline/1"},
 	{"workflows/approve", "workflows/1"},
 	{"workflows/archive", "workflows/1"},
 	{"workflows/delete", "workflows/1"},

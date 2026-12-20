@@ -234,7 +234,6 @@ struct RemoteView: View {
     /// Which column a phone shows: the detail whenever something is picked.
     @State private var compactColumn = NavigationSplitViewColumn.sidebar
     /// The folder's own shell is up (#418).
-    @State private var showsFolderTerminal = false
     /// This scene, among the app's, for where the person is (021, #888).
     @State private var sceneID = UUID()
 
@@ -263,13 +262,6 @@ struct RemoteView: View {
                 })
     }
 
-    /// The ⌘K command menu (#4792), with Folder Terminal when a folder is open.
-    private var commandMenu: RemoteCommandMenuOverlay {
-        guard model.selectedFolder != nil else { return RemoteCommandMenuOverlay(openTerminal: nil) }
-        let shows = $showsFolderTerminal
-        return RemoteCommandMenuOverlay { @MainActor in shows.wrappedValue = true }
-    }
-
     var body: some View {
         @Bindable var model = model
         // The iPhone and compact iPad use tabs. A regular-width iPad uses the rail,
@@ -289,7 +281,7 @@ struct RemoteView: View {
         .task(id: model.featuredProject?.stored) { await model.projectChanged() }
         .onChange(of: model.shownWorkProject, initial: true) { model.syncWorkProject() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
-        .modifier(commandMenu)
+        .modifier(RemoteCommandMenuOverlay())
         .environment(\.usesPadMenu, sizeClass == .regular)
         // A folder shown alone on an iPhone (#1089), and over either the browser or a
         // simulator taken over (#4141).
@@ -310,12 +302,6 @@ struct RemoteView: View {
         .onChange(of: model.defaultNewSessionFolder) { model.startPagesMoved() }
         .onChange(of: compactColumn) { _, column in
             if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
-        }
-        .sheet(isPresented: $showsFolderTerminal) {
-            if let folder = model.selectedFolder {
-                FolderTerminalSheet(folder: folder)
-                    .environment(model)
-            }
         }
         // Where this device is, told to the Mac on every change (021).
         .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhase(phase, of: sceneID) }
@@ -415,37 +401,8 @@ struct RemoteView: View {
         .id(model.sidebarItem)
     }
 
-    /// A page of the folder, with the way to the folder's own shell (#418) on it:
-    /// Control-` from an iPad's keyboard, as on the Mac.
     private func page(_ route: RemoteRoute) -> some View {
-        let folder = model.selectedFolder
-        let opensTerminal = folder != nil
-        // On a chat it is in the chat's ··· menu: one menu in the bar, not two (#2808).
-        let isChat = if case .agent = route { true } else { false }
-        return pageContent(route)
-            .environment(\.openFolderTerminal, folder.flatMap { folder in
-                isChat ? OpenFolderTerminal(folder: folder) { showsFolderTerminal = true } : nil
-            })
-            .background {
-                if opensTerminal, isChat {
-                    Button("Folder Terminal") { showsFolderTerminal = true }
-                        .keyboardShortcut("`", modifiers: .control)
-                        .opacity(0)
-                        .accessibilityHidden(true)
-                }
-            }
-            .toolbar {
-                if opensTerminal, !isChat {
-                    ToolbarItem(placement: .secondaryAction) {
-                        Button {
-                            showsFolderTerminal = true
-                        } label: {
-                            Label("Folder Terminal", icon: "apple.terminal")
-                        }
-                        .keyboardShortcut("`", modifiers: .control)
-                    }
-                }
-            }
+        pageContent(route)
     }
 
     @ViewBuilder
@@ -521,8 +478,8 @@ struct RemoteActivityPage: View {
             RemoteStatusConnectors(personal: false).id(model.shownProject)
         case .personalConnectorsStatus:
             RemoteStatusConnectors(personal: true)
-        // Resources are a section of This Mac's page (#4027).
-        case .resources: RemoteMachinePage(host: .mac).staleBanner().paperGround()
+        // A page of their own (#10054): This Mac's page has no Resources now.
+        case .resources: ResourcesPage().staleBanner().paperGround()
         case .runtimes: RuntimesView().paperGround()
         case .secretsStatus: RemoteStatusSecretsPage(kind: .secrets).staleBanner().paperGround()
         case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()

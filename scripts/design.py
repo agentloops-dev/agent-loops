@@ -132,10 +132,7 @@ def comment(token, indent):
 OUTPUTS = {
     # The :root blocks paper.css held before #4602, and the two lines it always had; since #4608
     # also the colours app.css named itself.
-    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type", "web"), "dark": "media", "web": True,
-                                 # The timeline's feature colours (#8618): the page draws its own on a
-                                 # canvas (WorkTimeline.tsx), so they would only add to its budget (#4784).
-                                 "skip": ("color.timeline.feature",)},
+    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type", "web"), "dark": "media", "web": True},
     "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "media"},
     "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "material"},
     "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "light-dark"},

@@ -1,7 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The machine in view, with folders and session counts from the current project.
+/// The machine in view, with folders from the current project. No sessions, resources or
+/// version history (#10054): the sidebar, Status ▸ Resources and the chat have those.
 struct RemoteMachinePage: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -25,7 +26,6 @@ struct RemoteMachinePage: View {
     private var project: ProjectWindowKey? { model.showsNoProject ? nil : model.shownProject }
     private var wireProject: String? { ProjectPick.wireProject(project) }
     private var installedRuntimes: [RuntimeStatus] { model.runtimes(on: host).filter(\.isInstalled) }
-    private var resourcesRequested: Bool { host == .mac && model.resourcesAsked }
     private var setupNeedsSignIn: Bool { row?.setup?.steps.contains { $0.id == "signIn" && $0.state == .needsYou } == true }
 
     private var folderScope: (named: [DaemonAPI.FolderSummary], otherCount: Int) {
@@ -58,13 +58,9 @@ struct RemoteMachinePage: View {
                 usageSection.id("usage")
                 if project != nil { foldersSection }
                 runtimesSection.id("runtimes")
-                if project != nil {
-                    RemoteMachineSessionsSection(host: host, folders: Set(projectFolders.map(\.key)))
-                }
                 if let usage { disksSection(usage).id("disks") }
                 MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges)
                     .id("agents")
-                if host == .mac { ResourcesSections() }
                 if let row {
                     Section("Identity and links") {
                         DisclosureGroup("Labels", isExpanded: $identityExpanded) {
@@ -75,18 +71,10 @@ struct RemoteMachinePage: View {
                     }
                 }
             }
-            .task(id: resourcesRequested && model.work.leases != nil) {
-                guard resourcesRequested, model.work.leases != nil else { return }
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                proxy.scrollTo(ResourcesSections.top, anchor: .top)
-                model.resourcesAsked = false
-            }
         }
         .appText(.supporting)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
-        .shows(host == .mac ? [.leases] : [])
         .task(id: ReadKey(project: project, readsUsage: !offline, retry: runtimeRetry)) {
             if !offline { await refreshRuntimes() }
         }

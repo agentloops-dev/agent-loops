@@ -75,6 +75,10 @@ enum Paper {
     static let lineVouched = Color(light: 0xA9D3BB, dark: 0x36614D)
     static let lineFailure = Color(light: 0xEEB0B3, dark: 0x6B3A3D)
 
+    // The quiet row's status dots.
+    static let rowDotAttention = Color(light: 0x6B5700, dark: 0xFFD447)
+    static let rowDotIdle = Color(light: 0x83817C, dark: 0x858481)
+
     static let priorityUrgent = Color(light: 0x8C2354, dark: 0xF0A0C5)
     static let linePriorityUrgent = Color(light: 0xD9A1BA, dark: 0x79445E)
     static let priorityLowest = Color(light: 0x426172, dark: 0xA5BDCA)
@@ -109,22 +113,6 @@ enum Paper {
     static let diffRemovedWash = Color(light: 0xFFEBE9, dark: 0x3B2220)
     static let diffRemovedBar = Color(light: 0xFF8182, dark: 0xF85149)
     static let diffRemovedWord = Color(light: 0xFFCECB, dark: 0x73302C)
-
-    /// A feature's colour on Work ▸ Timeline (`design/tokens.json`'s `color.timeline.feature`,
-    /// #8618): the system hues as the light appearance draws them; grey for an epic with none.
-    /// A feature is not a state. The pane darkens each until white text on it has 4.5:1.
-    static let timelineBlue = Color(light: 0x007AFF, dark: 0x007AFF)
-    static let timelinePurple = Color(light: 0xAF52DE, dark: 0xAF52DE)
-    static let timelinePink = Color(light: 0xFF2D55, dark: 0xFF2D55)
-    static let timelineOrange = Color(light: 0xFF9500, dark: 0xFF9500)
-    static let timelineGreen = Color(light: 0x34C759, dark: 0x34C759)
-    static let timelineTeal = Color(light: 0x30B0C7, dark: 0x30B0C7)
-    static let timelineIndigo = Color(light: 0x5856D6, dark: 0x5856D6)
-    static let timelineMint = Color(light: 0x00C7BE, dark: 0x00C7BE)
-    static let timelineBrown = Color(light: 0xA2845E, dark: 0xA2845E)
-    static let timelineCyan = Color(light: 0x32ADE6, dark: 0x32ADE6)
-    static let timelineRed = Color(light: 0xFF3B30, dark: 0xFF3B30)
-    static let timelineGrey = Color(light: 0x8E8E93, dark: 0x8E8E93)
 
     /// A chart's series (`design/tokens.json`'s `color.chart`, #8719): `chart1` for every
     /// one-series chart and Input, `chart2` Output, `chart3` cache writes. `chart3` is under

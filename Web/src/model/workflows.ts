@@ -332,6 +332,28 @@ export function workflowNeedsAPerson(s: WorkflowSummary): boolean {
 }
 
 /**
+ * WorkflowSummary.missedRun (#10034): the recorded outcome is a missed run, also on a one-time alarm
+ * that archived itself as missed. A workflow the person turned off is not missed.
+ */
+export function workflowMissedRun(s: WorkflowSummary): boolean {
+  if (!isOn(s)) return false;
+  const outcome = s.lastOutcome;
+  return outcome !== undefined && "refused" in outcome && "missedWhileClosed" in outcome.refused._0;
+}
+
+/** WorkflowSummary.isListedLive (#10034): not archived, or an alarm that archived itself as missed. */
+export function workflowListedLive(s: WorkflowSummary): boolean {
+  return !s.isArchived || workflowMissedRun(s);
+}
+
+/** WorkflowSummary.missedRunWords (#10034): "Missed run" and the recorded reason. */
+export function missedRunWords(s: WorkflowSummary): string | null {
+  if (!workflowMissedRun(s) || s.lastOutcome === undefined || !("refused" in s.lastOutcome)) return null;
+  const { _0: refusal, repeats } = s.lastOutcome.refused;
+  return `${repeats > 1 ? `Missed run, ${repeats} times` : "Missed run"}: ${refusalMessage(refusal)}`;
+}
+
+/**
  * Whether it is on (#100). Read leniently, as Swift reads it: a host from before #100 sends no
  * `isEnabled`, and every workflow it has is on.
  */

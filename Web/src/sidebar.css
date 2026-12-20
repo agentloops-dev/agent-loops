@@ -485,16 +485,19 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .row-pull { flex: none; display: inline-flex; color: var(--paper-tertiary); font-size: var(--type-fine); }
 .row-dot { flex: none; position: relative; width: 8px; height: 8px; border-radius: var(--radius-round); box-sizing: border-box;
   background: var(--paper-tertiary); }
-.row-dot.attention { background: var(--tint-attention); }
+.row-dot.attention { background: var(--paper-row-dot-attention); }
+.row-dot.idle { background: var(--paper-row-dot-idle); }
 .row-dot.working { background: var(--accent); }
 .row-dot.done { background: var(--tint-vouched); }
 .row-dot.failed { background: var(--tint-failure); }
-.row-dot.gone { background: none; border: 1.5px solid var(--paper-tertiary); }
+.row-dot.gone, .row-dot.disabled { background: none; border: 1.5px solid var(--paper-tertiary); }
 /* Working breathes once in 2 s, slow on purpose so a list of working rows does not flicker; still under Reduce Motion. */
-.row-dot.working::before { content: ""; position: absolute; inset: -3px; border-radius: var(--radius-round);
+/* Working and Needs You pulse the same way (#10047); a yellow halo for Needs You. */
+.row-dot.working::before, .row-dot.attention::before { content: ""; position: absolute; inset: -3px; border-radius: var(--radius-round);
   background: var(--line-accent); z-index: -1; animation: row-dot-breathe 2s ease-in-out infinite alternate; }
+.row-dot.attention::before { background: var(--line-attention); }
 @keyframes row-dot-breathe { from { opacity: 0.2; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .row-dot.working::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .row-dot.working::before, .row-dot.attention::before { animation: none; } }
 /* A started session one indent in, as the full row's tree. */
 .with-sidebar .nav-item.child > .row.session.quiet, .nav-item.child > .row.quiet { padding-left: calc(10px + 16px * var(--indent, 1)); }
 /* Pinned and Recent (#9968): headings that do not fold. */

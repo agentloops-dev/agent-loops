@@ -108,12 +108,6 @@ function machineName(store: Store, machine: string): string | undefined {
   return store.hosts.value.find((h) => h.id === machine)?.name;
 }
 
-/** Whether this page has the lead's chat, so Open can open it. */
-export const leadOpens = (store: Store, lead: WorkLead) => chatOf(store, lead)?.chat !== undefined;
-
-/** The name of the machine the lead runs on, where this page knows it. */
-export const leadMachine = (store: Store, lead: WorkLead) => machineName(store, lead.machine);
-
 function LeadText({ store, lead }: { store: Store; lead: WorkLead }) {
   const machine = machineName(store, lead.machine);
   return <p>{leadLine(lead, machine, chatOf(store, lead)?.chat?.state)}</p>;

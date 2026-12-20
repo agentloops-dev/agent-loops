@@ -4,38 +4,24 @@ import SwiftUI
 /// The New Session pills, followed by the runtime and draft controls.
 struct ChoiceChips: View {
     @Environment(RemoteModel.self) private var model
-    let charge: String
-    let reach: String
-    let pickCharge: () -> Void
-    let pickReach: () -> Void
-    let more: () -> Void
+    var inOptions = false
+    var more: () -> Void = {}
     @State private var confirmingBypass = false
 
     var body: some View {
-        PromptPillRow {
-            modelChip
-            permissionModeChip
-            Button(action: pickCharge) {
-                StartChip(title: charge, systemImage: "creditcard", chevron: false)
+        HStack(spacing: Paper.Space.xs) {
+            if inOptions {
+                modelChip
+                permissionModeChip
+                sandboxChip
+                if !model.isAutoStart, !model.startAccounts.isEmpty { accountChip }
+            } else {
+                runtimeChip
+                moreChip
             }
-            .accessibilityLabel("Charge to, \(charge)")
-            Button(action: pickReach) {
-                StartChip(title: reach, systemImage: "folder", chevron: false)
-            }
-            .accessibilityLabel("Reach, \(reach)")
-            if model.startWorktrees.isRepository {
-                worktreeChip
-            }
-            runtimeChip
-            // Which of the runtime's accounts (#840): only when it has more than one.
-            if !model.isAutoStart, !model.startAccounts.isEmpty {
-                accountChip
-            }
-            sandboxChip
-            if !model.isAutoStart { moreChip }
         }
         .menuStyle(.button)
-        .buttonStyle(.plain) // design-token-ignore button-style: Each chip is a pill that StartChip draws (#8582), as the Mac's Queue is.
+        .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the menu label.
         // Bypass Permissions: one more tap, as the pill asks (#2892).
         .heldAlert(LevelWords.bypassConfirmTitle, isPresented: $confirmingBypass) {
             Button(LevelWords.bypassConfirmButton, role: .destructive) {
@@ -47,26 +33,13 @@ struct ChoiceChips: View {
         }
     }
 
-    /// How many of More's choices are set (#4556): the runtime's own options away from
-    /// their default and Permission requests set for this session.
-    private static func moreCount(_ model: RemoteModel) -> Int {
-        let own = model.isAutoStart ? 0 : model.startOptions.filter { option in
-            guard let chosen = model.startChosen[option.id] else { return false }
-            return chosen != option.currentValue
-        }.count
-        let requests = !model.isAutoStart && model.startClientPermission != nil ? 1 : 0
-        return own + requests
-    }
-
     private var moreChip: some View {
-        let count = Self.moreCount(model)
+        let title = model.startLevel(.model).map { LevelWords.level(.model, $0) } ?? LevelWords.custom
         return Button(action: more) {
-            StartChip(title: nil, systemImage: "ellipsis", chevron: false, badge: count)
+            Text(title).appText(.fine).paperHitArea()
         }
-        // Not "More": the page's own ⋯ in the navigation bar is called that.
-        .accessibilityLabel("More choices")
-        .accessibilityValue(count == 0 ? "" : "\(count) set")
-        .accessibilityHint("The runtime's own options and Permission requests")
+        .accessibilityLabel("Model and runtime options")
+        .accessibilityValue(title)
     }
 
     /// The named runtime for the mapping shown in each choice.
@@ -142,14 +115,6 @@ struct ChoiceChips: View {
         return model.startRuntime?.runtime.name ?? "None set up on \(model.startHost == .mac ? "the Mac" : model.hostName(model.startHost))"
     }
 
-    /// The mark on the Runtime chip: red when Auto picks nothing (#2658), orange (a warning) when the
-    /// runtime chosen is out (052, 065).
-    private var runtimeDot: StateTint {
-        if model.startAutoPicksNothing { return .failure }
-        if model.startRuntimeOut != nil { return .warning }
-        return .none
-    }
-
     private var runtimeChip: some View {
         Menu {
             // Auto first (#2658): the Mac picks the runtime when the session starts.
@@ -169,7 +134,7 @@ struct ChoiceChips: View {
                 runtimeButtons(in: model.startRuntimes)
             }
         } label: {
-            StartChip(title: runtimeTitle, dot: runtimeDot)
+            Text(runtimeTitle).appText(.fine).lineLimit(1).paperHitArea()
         }
         .disabled(model.startRuntimes.isEmpty)
         .accessibilityLabel("Runtime, \(runtimeTitle)")
@@ -274,65 +239,6 @@ struct ChoiceChips: View {
         model.runtimeAllowances?.availableNote(for: runtimeID)
     }
 
-    /// Folder, a new worktree, or one already there (030), as the Mac's start
-    /// bar offers them. Only on a repository.
-    private var worktreeChip: some View {
-        let listed = model.startWorktrees
-        let others = listed.worktrees.filter { !$0.isFolderPath }
-        return Menu {
-            Button {
-                Task { await model.chooseWorktree(nil) }
-            } label: {
-                choiceLabel("Folder", chosen: model.startWorktree == nil)
-                Text(listed.folderPathDescription)
-            }
-            Button {
-                Task { await model.chooseWorktree(.new) }
-            } label: {
-                choiceLabel("New worktree", chosen: model.startWorktree == .new)
-                Text(listed.canMakeNew ? "A new branch from the last commit here" : (listed.whyNot ?? ""))
-            }
-            .disabled(!listed.canMakeNew)
-            // The one a view named (#834), on one line: an issue's title is long (#2659).
-            if case .named(let name) = model.startWorktree {
-                Button {} label: {
-                    choiceLabel("New worktree", chosen: true)
-                    Text(name).lineLimit(1).truncationMode(.tail)
-                }
-            }
-            if !others.isEmpty {
-                Divider()
-                ForEach(others) { worktree in
-                    Button {
-                        Task { await model.chooseWorktree(.existing(worktree.root)) }
-                    } label: {
-                        choiceLabel(worktree.name, chosen: model.startWorktree == .existing(worktree.root))
-                        Text(Self.worktreeDetail(worktree, size: model.work.size(of: worktree,
-                                                                                 on: model.selectedSummary?.host ?? .mac)))
-                    }
-                    .disabled(!worktree.exists)
-                }
-            }
-            if !listed.branches.isEmpty {
-                Divider()
-                Menu("New worktree on a branch") {
-                    ForEach(listed.branches) { branch in
-                        Button {
-                            Task { await model.chooseWorktree(.branch(branch.name)) }
-                        } label: {
-                            choiceLabel(branch.name, chosen: model.startWorktree == .branch(branch.name))
-                            if let remote = branch.remote { Text("From \(remote)") }
-                        }
-                    }
-                }
-            }
-        } label: {
-            // A worktree's name is cut at the end; the menu shows the whole of it (#2659).
-            StartChip(title: worktreeTitle, systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
-        }
-        .accessibilityLabel("Worktree, \(worktreeTitle)")
-    }
-
     /// The new agent's command sandbox (064): its own choice, or its runtime's default.
     /// A runtime with no choice says its state, with why.
     @ViewBuilder
@@ -407,11 +313,80 @@ struct ChoiceChips: View {
         }
     }
 
+    @ViewBuilder
+    private func choiceLabel(_ title: String, chosen: Bool) -> some View {
+        if chosen { Label(title, icon: "checkmark") } else { Text(title) }
+    }
+
+}
+
+struct StartWorktreeChip: View {
+    @Environment(RemoteModel.self) private var model
+
+    /// Folder, a new worktree, or one already there (030), as the Mac's start
+    /// bar offers them. Only on a repository.
+    var body: some View {
+        let listed = model.startWorktrees
+        let others = listed.worktrees.filter { !$0.isFolderPath }
+        return Menu {
+            Button {
+                Task { await model.chooseWorktree(nil) }
+            } label: {
+                choiceLabel("Folder", chosen: model.startWorktree == nil)
+                Text(listed.folderPathDescription)
+            }
+            Button {
+                Task { await model.chooseWorktree(.new) }
+            } label: {
+                choiceLabel("New worktree", chosen: model.startWorktree == .new)
+                Text(listed.canMakeNew ? "A new branch from the last commit here" : (listed.whyNot ?? ""))
+            }
+            .disabled(!listed.canMakeNew)
+            // The one a view named (#834), on one line: an issue's title is long (#2659).
+            if case .named(let name) = model.startWorktree {
+                Button {} label: {
+                    choiceLabel("New worktree", chosen: true)
+                    Text(name).lineLimit(1).truncationMode(.tail)
+                }
+            }
+            if !others.isEmpty {
+                Divider()
+                ForEach(others) { worktree in
+                    Button {
+                        Task { await model.chooseWorktree(.existing(worktree.root)) }
+                    } label: {
+                        choiceLabel(worktree.name, chosen: model.startWorktree == .existing(worktree.root))
+                        Text(Self.worktreeDetail(worktree, size: model.work.size(of: worktree,
+                                                                                 on: model.selectedSummary?.host ?? .mac)))
+                    }
+                    .disabled(!worktree.exists)
+                }
+            }
+            if !listed.branches.isEmpty {
+                Divider()
+                Menu("New worktree on a branch") {
+                    ForEach(listed.branches) { branch in
+                        Button {
+                            Task { await model.chooseWorktree(.branch(branch.name)) }
+                        } label: {
+                            choiceLabel(branch.name, chosen: model.startWorktree == .branch(branch.name))
+                            if let remote = branch.remote { Text("From \(remote)") }
+                        }
+                    }
+                }
+            }
+        } label: {
+            // A worktree's name is cut at the end; the menu shows the whole of it (#2659).
+            StartChip(title: worktreeTitle, systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
+        }
+        .accessibilityLabel("Worktree, \(worktreeTitle)")
+    }
+
     private var worktreeTitle: String {
         switch model.startWorktree {
         case nil: "Folder"
-        // A named one's name is long and is not what the daemon calls it (#2659): the menu shows it.
-        case .new, .named: "New worktree"
+        case .new: "New worktree"
+        case .named(let name): name
         case .existing(let root): root.lastPathComponent
         case .branch(let name): name
         }

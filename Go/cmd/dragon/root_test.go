@@ -15,12 +15,12 @@ func TestRootRegistersTodaysCommands(t *testing.T) {
 	root := newApp(context.Background(), io.Discard).root()
 	var got []string
 	for _, c := range root.Commands() {
-		if c.Name() != "help" {
+		if c.Name() != "help" && !c.Hidden {
 			got = append(got, c.Name())
 		}
 	}
 	sort.Strings(got)
-	want := []string{"auth", "folders", "sessions", "workflows"}
+	want := []string{"api", "auth", "completion", "folders", "machines", "sessions", "workflows"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("commands: %v, want %v", got, want)
 	}
@@ -34,7 +34,7 @@ func TestRootRegistersTodaysCommands(t *testing.T) {
 			t.Errorf("help is missing %s:\n%s", s, help)
 		}
 	}
-	for _, future := range []string{"config", "completion", "-o, --output", "--profile", "--filter", "--limit"} {
+	for _, future := range []string{"config", "-o, --output", "--profile", "--filter", "--limit"} {
 		if strings.Contains(help, future) {
 			t.Errorf("help has a noun or flag that does not exist yet: %s", future)
 		}

@@ -16,7 +16,6 @@ struct ParkedDraft {
     var personas: [Persona]
     var persona: String?
     var personaAuto: Bool
-    var autoPick: Persona.AutoPick?
     var pendingPersona: Persona?
     var host: MachineRef
 }
@@ -61,7 +60,7 @@ extension AppModel {
                                options: draftOptions, commands: draftCommands, chosen: draftChosen,
                                autoPreview: draftAutoPreview, worktrees: draftWorktrees,
                                personas: draftPersonas, persona: draftPersona, personaAuto: draftPersonaAuto,
-                               autoPick: draftAutoPick, pendingPersona: pendingPersona, host: key.host)
+                               pendingPersona: pendingPersona, host: key.host)
         letGo(parked: parkedDrafts.park(form, under: key))
         // Kept with the parked form: the form that comes next must not let it go.
         draftID = nil
@@ -91,7 +90,6 @@ extension AppModel {
         draftPersonasAnswered = true
         draftPersona = form.persona
         draftPersonaAuto = form.personaAuto
-        draftAutoPick = form.autoPick
         pendingPersona = form.pendingPersona
         draftID = form.draftID
         draftOptions = form.options

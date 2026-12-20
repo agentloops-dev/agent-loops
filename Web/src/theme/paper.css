@@ -16,7 +16,7 @@
    issue or a pull request, not a tint, so a label never reads as a state.
 
    Work's states are the forge's own hues (--forge-*, #4608), code is in the window's inks
-   (--code-*, InkValues), and the Timeline has its own plot (--timeline-*). What stays data
+   (--code-*, InkValues). What stays data
    is the forge's: a label's own colour, and an avatar's hue from its name.
 
    The system's own fonts; nothing is loaded from anywhere (FR-034). Every font-size, and the

@@ -29,12 +29,6 @@ extension Persona {
         }
     }
 
-    /// The grey line under the control while the pick is live: what it picked, and the word.
-    public static func autoLine(_ pick: AutoPick?) -> String {
-        guard let pick else { return "Auto picks a persona from the words you type" }
-        return "Auto picked \(pick.persona.name): \"\(pick.word)\""
-    }
-
     /// The keyword that stands for any issue number.
     public static let issueNumberKeyword = "#<n>"
 

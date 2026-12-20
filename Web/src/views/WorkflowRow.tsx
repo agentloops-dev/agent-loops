@@ -9,7 +9,7 @@
 import { useSignal } from "@preact/signals";
 import type { WorkflowSummary } from "../protocol/generated";
 import type { Store } from "../model/store";
-import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowStatus } from "../model/workflows";
+import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowMissedRun, workflowStatus } from "../model/workflows";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { fromWireDate } from "../protocol/dates";
 import { shortAgo } from "../model/activity";
@@ -17,10 +17,10 @@ import { isWorkflowMuted, muteLabel, muteMark, mutedHelp, mutedWords, unmuteLabe
 import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
 import { QuietRow } from "./QuietRow";
-import { quietHelp, workflowDot } from "../model/rowDot";
+import { dotRowsOn, quietHelp, workflowDot, workflowDotWords } from "../model/rowDot";
 import { Glyph } from "./Icon";
 
-export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = false }: {
+export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = dotRowsOn() }: {
   /** A quiet row (#9839, flag `dot-rows`): the name and its dot; the rest in its `title`. */
   quiet?: boolean;
   store: Store; host: string; summary: WorkflowSummary; disabled: boolean; chosen: boolean; onPick: () => void;
@@ -37,12 +37,16 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   const scope = scopeSentence(summary);
   if (quiet) {
     const dot = workflowDot(summary);
+    // A missed run says "Missed run" and its reason first (#10034), as the Mac and the Remote do.
+    const help = quietHelp(undefined, workflowDotWords(summary),
+      dot === "disabled" || summary.isArchived || workflowMissedRun(summary) ? undefined : status.words,
+      `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
+      isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null);
     return (
       <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}
         onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
         <QuietRow kind="pick" title={summary.workflow.name} dot={dot} chosen={chosen} onClick={onPick}
-          help={quietHelp(dot, status.words, pickWords, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
-            isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null)} />
+          help={help} aria-description={help} />
       </div>
     );
   }

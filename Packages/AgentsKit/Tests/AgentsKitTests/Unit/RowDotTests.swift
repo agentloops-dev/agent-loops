@@ -60,18 +60,50 @@ struct RowDotTests {
 @Suite("Row dot: workflows, machines, projects")
 struct OtherRowDotTests {
     private func summary(archived: Bool = false, running: Bool = false, enabled: Bool = true,
-                         approval: Bool = false) -> WorkflowSummary {
-        let workflow = Workflow(workflowID: "nightly", folder: URL(fileURLWithPath: "/tmp/work"))
-        return WorkflowSummary(workflow: workflow, isArchived: archived, isEnabled: enabled, isRunning: running,
+                         approval: Bool = false, problem: WorkflowProblem? = nil,
+                         overLimit: WorkflowLimit? = nil, outcome: WorkflowOutcome? = nil) -> WorkflowSummary {
+        var workflow = Workflow(workflowID: "nightly", folder: URL(fileURLWithPath: "/tmp/work"))
+        workflow.problem = problem
+        return WorkflowSummary(workflow: workflow, isArchived: archived, isEnabled: enabled,
+                               overLimit: overLimit, lastOutcome: outcome, isRunning: running,
                                awaitingApproval: approval ? WorkflowApproval(digest: "abc", isNew: true) : nil)
     }
 
     @Test func aWorkflowSaysItsState() {
         #expect(RowDot.workflow(summary()) == .idle)
-        #expect(RowDot.workflow(summary(enabled: false)) == .idle)
+        #expect(RowDot.workflow(summary(enabled: false)) == .disabled)
+        #expect(RowDot.workflow(summary(enabled: false)).words == "Disabled")
         #expect(RowDot.workflow(summary(running: true)) == .working)
         #expect(RowDot.workflow(summary(approval: true)) == .attention)
-        #expect(RowDot.workflow(summary(archived: true, approval: true)) == .gone)
+        #expect(RowDot.workflow(summary(overLimit: .folder)) == .attention)
+        #expect(RowDot.workflow(summary(problem: .unreadable("Bad file"))) == .failed)
+        #expect(RowDot.workflow(summary(enabled: false, approval: true)) == .disabled)
+        #expect(RowDot.workflow(summary(archived: true, enabled: false)) == .gone)
+    }
+
+    /// A missed run is yellow and says why (#10034), also on an alarm that archived itself; a
+    /// run, a queue or a hold records a new outcome and is not; turned off stays Disabled.
+    @Test func aMissedRunNeedsYou() {
+        let missed = WorkflowOutcome.refused(.missedWhileClosed, at: Date(), repeats: 1)
+        #expect(RowDot.workflow(summary(outcome: missed)) == .attention)
+        #expect(RowDot.workflowWords(summary(outcome: missed)) == "Missed run: the app was closed")
+        #expect(RowDot.workflowWords(summary(outcome: .refused(.missedWhileClosed, at: Date(), repeats: 3)))
+            == "Missed run, 3 times: the app was closed")
+        // A one-time alarm past its grace: recorded missed, then archived by the app.
+        #expect(RowDot.workflow(summary(archived: true, outcome: missed)) == .attention)
+        #expect(RowDot.workflowWords(summary(archived: true, outcome: missed))
+            == "Missed run: the app was closed · Archived")
+        // Turned off by the person: not a missed run, archived or not.
+        #expect(RowDot.workflow(summary(enabled: false, outcome: missed)) == .disabled)
+        #expect(RowDot.workflowWords(summary(enabled: false, outcome: missed)) == "Disabled")
+        #expect(RowDot.workflow(summary(archived: true, enabled: false, outcome: missed)) == .gone)
+        // A run, a queue and a hold.
+        #expect(RowDot.workflow(summary(outcome: .ran(agentID: UUID(), at: Date()))) == .idle)
+        #expect(RowDot.workflowWords(summary(outcome: .ran(agentID: UUID(), at: Date()))) == "Idle")
+        #expect(RowDot.workflow(summary(running: true, outcome: .refused(.queued, at: Date(), repeats: 1))) == .working)
+        #expect(RowDot.workflow(summary(outcome: .refused(.coolingDown(until: nil), at: Date(), repeats: 1))) == .idle)
+        #expect(RowDot.workflow(summary(archived: true, outcome: .ran(agentID: UUID(), at: Date()))) == .gone)
+        #expect(RowDot.workflowWords(summary(archived: true)) == "Archived")
     }
 
     @Test func aMachineSaysItsOwnState() {

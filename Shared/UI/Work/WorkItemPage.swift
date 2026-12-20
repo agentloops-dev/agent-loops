@@ -240,31 +240,13 @@ struct WorkItemPage: View {
     private var backWords: String {
         let history = model.workHistory
         guard history.canGoBack else { return place.kind.title }
-        // The place before: an item by its number, a page by its name (‹ Timeline; #6044).
+        // The place before: an item by its number, a page by its name (‹ Issues; #6044).
         let before = history.places[history.at - 1]
         return before.ref.map(WorkList.shortRef) ?? before.kind.title
     }
 
     private func back() {
         if model.workHistory.canGoBack { model.workHistory.back() } else { model.showWork(WorkPlace(kind: place.kind)) }
-    }
-    #endif
-
-    #if os(iOS)
-    /// The page's trail (#5452): through its feature and its epic once the item is read. The Remote's only (#5789).
-    private var trail: [WorkTrail.Part] {
-        WorkTrail.parts(kind: place.kind, ref: node.ref, feature: item?.feature, parent: item?.parent)
-    }
-
-    /// The Remote's trail, a line above the title (#5452): the whole of it on an iPad, and the
-    /// page and the part above it on a phone, by its width. None for a page in no feature or
-    /// epic: the bar's ‹ Issues says it all.
-    @ViewBuilder
-    private var trailLine: some View {
-        let parts = compact ? WorkTrail.short(trail) : trail
-        if trail.count > 2 {
-            WorkTrailView(model: model, parts: parts)
-        }
     }
     #endif
 
@@ -275,9 +257,6 @@ struct WorkItemPage: View {
     private var header: some View {
         let title = item?.title ?? row?.title
         return VStack(alignment: .leading, spacing: 8) {
-            #if os(iOS)
-            trailLine
-            #endif
             if narrow {
                 titleLine(title)
                 stateLine

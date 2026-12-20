@@ -579,12 +579,8 @@ struct AgentRow: View {
 
     /// Where it sits and what it is charged to: both menus' organise items after Branch.
     @ViewBuilder private var organiseItems: some View {
-        // The issues and pull requests it works on (#7938, flag session-refs).
         if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
             Button("Charge to…") { model.chargingSession = agent.id }
-        }
-        if model.canEditRefs(agent) {
-            Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
         }
         // Under a lead (#7539): the sheet with every placement, and the top at once.
         if model.canSetParent(agent) {

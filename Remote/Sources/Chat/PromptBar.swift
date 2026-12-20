@@ -61,8 +61,8 @@ struct PromptBar: View {
                 // window and the page (#108, #242).
                 PromptHead(agent: agent)
             }
-            // Why it waits for a place, in its host's words, as the window's SessionWorkLine
-            // (#8318). Shown only while it waits: the phone's bar has no line to spare.
+            SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref))
+            // Show why the session waits for a place (#8318).
             if let wait = agent.capacityWait {
                 Text(SessionWorkRefs.waitWords(wait))
                     .appText(.fine)
