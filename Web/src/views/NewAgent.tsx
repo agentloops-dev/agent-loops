@@ -154,9 +154,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const listedFor = useRef("");
   /** Counts the offers taken: the prompt field opens afresh on each, with the view's words. */
   const filled = useSignal(0);
-  /** Whether the prompt has focus and how much it holds, for the Blobs over the page (#987). */
-  const promptFocused = useSignal(false);
-  const typed = useSignal(0);
   const placeOffered = () => {
     const offered = offeredWorktree.current;
     offeredWorktree.current = undefined;
@@ -572,7 +569,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       {/* The same strip as over a chat: a prompt here goes to that host too (#83). */}
       {!down && !store.hostIsOnline(host) && <div class="strips"><OfflineStrip store={store} host={host} /></div>}
       <div class="scroll new-heading">
-        {!inBackground && <Huddle focused={promptFocused.value} typed={typed.value} />}
+        {!inBackground && <Huddle />}
         <h1>{folderName}</h1>
         {brokenPersonas.map((p) => <p key={p.id} class="quiet small">{p.id}.md: {p.problem}</p>)}
         <p class="quiet" title={path}>{path} · {machine}</p>
@@ -590,9 +587,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
         <KeptBubbles store={store} kept={keptStarts} />
       </div>
       <footer class="foot"
-        onFocusIn={(e) => { if (isPrompt(e.target)) { promptFocused.value = true; typed.value = e.target.value.length; } }}
-        onFocusOut={(e) => { if (isPrompt(e.target)) promptFocused.value = false; }}
-        onInput={(e) => { if (isPrompt(e.target)) { typed.value = e.target.value.length; pickAuto(e.target.value); } }}>
+        onInput={(e) => { if (isPrompt(e.target)) pickAuto(e.target.value); }}>
         {/* A change to the folder's own files that no session can be asked about (#531). */}
         <GuardedChangeCards store={store} host={host} where={{ folder }} down={down || !store.hostIsOnline(host)} />
         <Prompt key={filled.value} store={store} draftKey={draftKey} placeholder={refusedHere ?? "What should it do?"}
