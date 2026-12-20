@@ -12,7 +12,6 @@ struct SessionWorkPills: View {
                     let coordinate = SessionWorkRefs.coordinate(work.ref)
                     if let url = SessionWorkRefs.url(work.ref) {
                         Link(destination: url) { pill(work.ref) }
-                            .buttonStyle(.plain)
                             .help(coordinate)
                             .accessibilityLabel(coordinate)
                     } else {

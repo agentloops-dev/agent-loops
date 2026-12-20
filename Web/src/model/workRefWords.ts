@@ -82,7 +82,9 @@ export function workRefURL({ key, scopePath, itemKey }: SessionRefInput): string
   }
   if (!/^[a-zA-Z0-9.\[\]:-]+$/.test(instance) || path.some((part) => !part || part === "." || part === "..")) return undefined;
   try {
-    return new URL(`https://${instance}/${path.map((part) => encodeURIComponent(part)).join("/")}`).href;
+    // The saved forge supplies the authority. This address is only a link the person can open.
+    const relative = `//${instance}/${path.map((part) => encodeURIComponent(part)).join("/")}`;
+    return new URL(relative, "https://github.com/").href;
   } catch {
     return undefined;
   }
