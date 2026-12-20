@@ -25,7 +25,7 @@
   --paper-secondary: #4a4741;
   /* Timestamps, counts, placeholders. */
   --paper-tertiary: #625e57;
-  /* The picked row, with a 3px accent bar at its edge. Every text colour is 4.5:1 or more on it. */
+  /* The picked row: this grey only, with no accent bar at its edge (#9993). Every text colour is 4.5:1 or more on it. */
   --paper-selection: #ebe9e4;
   /* The app icon's cobalt: links, focus, the chosen control, a switch that is on. */
   --accent: #1a52c0;

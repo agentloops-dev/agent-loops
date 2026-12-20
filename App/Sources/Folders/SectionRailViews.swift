@@ -104,7 +104,6 @@ struct SectionRailItem: View {
     /// What VoiceOver says after it: "tab 1 of 8".
     let position: String
     let press: () -> Void
-    @Environment(\.appearsActive) private var appearsActive
     @State private var hovering = false
 
     var body: some View {
@@ -135,14 +134,6 @@ struct SectionRailItem: View {
         // A tap target, not a `Button`: it draws its own chosen state, as Open Project's rows do.
         .onTapGesture(perform: press)
         .frame(maxWidth: .infinity)
-        // The 3 pt bar at the rail's edge: the accent, tertiary when the window is behind.
-        .overlay(alignment: .leading) {
-            if isChosen {
-                Rectangle()
-                    .fill(appearsActive ? Paper.accent : Paper.tertiary)
-                    .frame(width: 3, height: Paper.Size.railItemHeight)
-            }
-        }
         .onHover { hovering = $0 }
         .animation(Paper.Motion.quick, value: hovering)
         // With its key (#8740): "Sessions: 2 need you (⌘1)".

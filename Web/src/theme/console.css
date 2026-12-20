@@ -102,7 +102,6 @@
   min-height: var(--console-control); padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sub-app-row:hover { background: var(--paper-wash); }
 .sub-app-row.on { background: var(--paper-wash); font-weight: 600; }
-.sub-app-row.on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
 @media (max-width: 759px) {
   .columns.sub-app { grid-template-columns: minmax(0, 1fr); }
   .columns.sub-app .sub-app-list { display: flex; flex-direction: row; align-items: stretch; padding: 0 8px; gap: 0; background: var(--paper-raised); overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
@@ -110,7 +109,8 @@
   /* A section's pages are its tabs here; ‹ Agents is Agents' own. */
   .columns.sub-app button.back.narrow-only { display: none; }
   .sub-app-row { padding: 0 10px; white-space: nowrap; min-height: 2.5rem; }
-  .sub-app-row.on::before { left: 8px; right: 8px; top: auto; width: auto; height: 3px; }
+  /* A tab's underline, not a leading bar (#9993). */
+  .sub-app-row.on::before { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; background: var(--accent); }
   .console .column-head.page-head { padding: 10px 14px 4px; }
   .console .activity-body { padding: 4px 14px 18px; }
 }

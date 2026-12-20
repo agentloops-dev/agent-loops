@@ -237,11 +237,6 @@ private struct RemoteRailItem: View {
         // A tap target, not a `Button`: it draws its own chosen state, as the Mac's rail does.
         .onTapGesture(perform: press)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) {
-            if isChosen {
-                Rectangle().fill(Paper.accent).frame(width: 3, height: Paper.Size.railItemHeightTouch)
-            }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenTitle ?? title)
         .accessibilityValue(position ?? "")
@@ -267,12 +262,6 @@ struct PlaceLink<Label: View>: View {
             }
             .paperRowButton(pressed: true)
             .listRowBackground(chosen ? Paper.selection : nil)
-            .overlay(alignment: .leading) {
-                if chosen {
-                    Rectangle().fill(Paper.accent).frame(width: 3)
-                        .padding(.leading, -Paper.Space.l)
-                }
-            }
             .accessibilityAddTraits(chosen ? .isSelected : [])
         } else {
             NavigationLink(value: place, label: label)
