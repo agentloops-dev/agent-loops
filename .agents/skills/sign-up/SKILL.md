@@ -266,3 +266,27 @@ accounts", and only for this step. The other exception is the Codex device-code 
 A ChatGPT plan has no API key. When a Codex card shows `https://auth.openai.com/codex/device`
 and a one-time code, follow `.agents/skills/codex-device-code/SKILL.md` (#7517). Do not make
 an OpenAI account here, and do not copy `auth.json`.
+
+### Cursor CLI key for machine setup (#7725)
+
+Use Alex's existing Cursor account for this step. Check its record with `manage_accounts`.
+If the record requires approval, wait for Alex to approve access. Use `hand_to_person`
+for a sign-in step that needs Alex, such as a passkey, SMS code, or CAPTCHA. If Cursor
+asks for a new account or a charge, stop and ask Alex for approval.
+
+1. Call `list_secrets` before you open the dashboard. If `CURSOR_API_KEY` is usable for
+   machine setup, use it. If a copy is missing on this machine or the secret needs
+   approval, resolve that first. Get Alex's approval before you replace an existing key.
+2. If you need a key, open [Cursor Dashboard → API Keys](https://cursor.com/dashboard/api)
+   in the agents' browser. Make sure the page shows the approved account. Select a user
+   API key for the Cursor CLI. Use the minimum permissions and an expiry of one year or
+   less if Cursor offers these settings.
+3. Before you submit the form, identify a selector for the one-time key field from the
+   page or vendor documentation. Make one key. Call `capture_secret` on that field with
+   `secret: CURSOR_API_KEY`. If capture fails, keep the page open and fix the capture
+   error before you try to make another key. Keep the value out of snapshots,
+   screenshots, clipboard reads, and browser evaluation.
+4. Confirm that `list_secrets` shows a local copy. Verify the key with an authenticated
+   Cursor request that reports only a status. If **Ask before use** is on, Alex must
+   approve changing that setting in Status ▸ Secrets before machine setup can use the
+   key. Step 7 uses `CURSOR_API_KEY` on later machines. Close the browser tab when done.
