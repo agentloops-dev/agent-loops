@@ -112,3 +112,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [go2lean proofs](go2lean-proofs.md) — Lean sits next to Go source; gen ./... then check under "build"
 - [Runtime-made worktrees](runtime-made-worktrees.md) — OpenCode worktrees live in runtimes/opencode/data/opencode/worktree, not .agents/worktrees; swept on archive since #9185
 - [Scratch Coder deployment](coder-scratch-deployment.md) — darwin coder + zonky arm64 PostgreSQL; authcheck needs organization_id; a scoped key cannot revoke itself (#9829); agent in the devbox, loopback access URL for OAuth (#9831)
+- [No feature flags](no-feature-flags.md) — Alex 2026-12-20: thin slices on for everyone, no flag, no design gates; rule change waits on #10029
