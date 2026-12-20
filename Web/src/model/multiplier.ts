@@ -5,11 +5,11 @@ import type { Achievements, Multiplier } from "../protocol/generated";
 import { achievementList, orderedAchievements, type AchievementID } from "./achievements";
 import { legacyRef } from "../protocol/ref";
 
-/** The most Blobs drawn; past it, one Blob is `bigEach` engineers. */
+/** The most marks drawn; past it, one mark is `bigEach` engineers. */
 export const crowdCap = 1000;
 export const bigEach = 10;
-/** A Blob in its own units, as `Blob.size` in Swift. */
-export const blobSize = { width: 600, height: 580 };
+/** A mark in its own units, as `Crowd.markSize` in Swift. */
+export const markSize = { width: 600, height: 580 };
 
 /** How many Blobs a Multiplier is: the whole part, and one more, faint, for the fraction (`CrowdCount`). */
 export interface CrowdCount { each: number; blobs: number; fraction: number }
@@ -49,48 +49,14 @@ export function crowdLayout(blobs: number, width: number, height: number): Crowd
     }
   }
   cells.sort((p, q) => p.distance - q.distance);
-  const scale = cell / blobSize.width * 0.86;
+  const scale = cell / markSize.width * 0.86;
   const places = cells.slice(0, blobs).map((c, index) => {
     const seed = ((index * 9301 + 49297) % 233_280) / 233_280;
     const shake = (seed * 7) % 1;
     return { x: c.x + (seed - 0.5) * cell * 0.18, y: c.y + (shake - 0.5) * cell * 0.12, scale, seed };
   });
   const drawingOrder = places.map((_, i) => i).sort((i, j) => places[i]!.y - places[j]!.y);
-  return { places, drawingOrder, youScale: Math.min(Math.max(0.065, cell * 1.15 / blobSize.width), 0.135) };
-}
-
-/** How likely a Blob is to blink at each tick, as `Crowd.blinkChance`; yours too. */
-export const BLINK_CHANCE = 0.25;
-/** The most Blobs that blink at one tick, as `Crowd.mostBlinking`. */
-export const MOST_BLINKING = 5;
-
-/**
- * The Blobs that blink at one tick, as `Crowd.blinkers`: each with `BLINK_CHANCE`, at most
- * `MOST_BLINKING`, so a crowd of one or two does not blink every tick (#4194).
- */
-export function blinkers(blobs: number, random: () => number = Math.random): Set<number> {
-  if (blobs <= 0) return new Set();
-  if (blobs > MOST_BLINKING * 4) {
-    const n = 1 + Math.floor(random() * MOST_BLINKING);
-    return new Set(Array.from({ length: n }, () => Math.floor(random() * blobs)));
-  }
-  const chosen: number[] = [];
-  for (let i = 0; i < blobs; i++) if (random() < BLINK_CHANCE) chosen.push(i);
-  return new Set(chosen.slice(0, MOST_BLINKING));
-}
-
-/** A light blue a little different for each engineer, as `Crowd.fill`. */
-export function crowdFill(seed: number, dark: boolean): string {
-  return dark ? hsb(212 + seed * 10, 0.46 - seed * 0.13, 0.91 + seed * 0.03) : hsb(210 + seed * 12, 0.28 - seed * 0.12, 1);
-}
-
-/** Hue in degrees, saturation and brightness 0 to 1, as SwiftUI's Color(hue:saturation:brightness:). */
-function hsb(hue: number, saturation: number, brightness: number): string {
-  const channel = (n: number) => {
-    const k = (n + hue / 60) % 6;
-    return Math.round(255 * (brightness - brightness * saturation * Math.max(0, Math.min(k, 4 - k, 1))));
-  };
-  return `rgb(${channel(5)} ${channel(3)} ${channel(1)})`;
+  return { places, drawingOrder, youScale: Math.min(Math.max(0.065, cell * 1.15 / markSize.width), 0.135) };
 }
 
 /** One decimal, as the window writes it: 3.2. */
