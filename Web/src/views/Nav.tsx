@@ -356,8 +356,8 @@ function QuietPageRow({ section, page, on }: { section: Exclude<NavSection, "ove
 
 /** Each page's grey icon (#9836), as the Mac's rails: one meaning, one icon (design/icons.json). */
 const pageIcons: Readonly<Record<string, IconName>> = {
-  goals: "target", docs: "file-text", messages: "messages-square", issue: "circle-dot", pr: "git-pull-request",
-  release: "package", lanes: "layers", next: "zap", autopilot: "history", deploys: "cloud",
+  docs: "file-text", messages: "messages-square", issue: "circle-dot", pr: "git-pull-request",
+  release: "package", next: "zap", autopilot: "history", deploys: "cloud",
   machines: "server", workflows: "workflow", team: "workflow", builds: "hammer", environments: "cloud", audit: "scroll-text",
   requests: "mail", people: "contact", signIn: "lock", runtimes: "cpu", events: "radio", secrets: "key", accounts: "contact",
   environment: "code", features: "sparkles", mcp: "plug", settings: "settings", policy: "shield-check",
