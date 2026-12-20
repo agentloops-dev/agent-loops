@@ -169,9 +169,9 @@ export function leadTargetName(target: LeadTarget): string {
   return hash >= 0 ? target.ref.slice(hash + 1) : target.ref;
 }
 
-/** Where "Leading <target>" opens in Work: the issue's page, or its lane on Work ▸ Lanes (#8107). */
+/** Where "Leading <target>" opens in Work: the issue's page, or Work ▸ Next for a lane (Lanes were removed, #10059). */
 export function leadTargetHref(target: LeadTarget): string {
   return target.kind === "issue"
     ? routeHash({ nav: "work", section: "issue", item: target.ref })
-    : routeHash({ nav: "work", section: "lanes", item: target.ref });
+    : routeHash({ nav: "work", section: "next" });
 }

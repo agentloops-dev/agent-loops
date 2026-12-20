@@ -126,5 +126,5 @@ test("a lead target's name and the Work place it opens (#8107)", () => {
   const issue = m.leadTargetHref({ kind: "issue", ref: "github:issue:acme/app#12" });
   const lane = m.leadTargetHref({ kind: "lane", ref: "github:lane:acme/app#session-coordination" });
   assert.equal(decodeURIComponent(issue), "#/work/issue/github:issue:acme/app#12");
-  assert.equal(decodeURIComponent(lane), "#/work/lanes/github:lane:acme/app#session-coordination");
+  assert.equal(decodeURIComponent(lane), "#/work/next");
 });

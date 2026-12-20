@@ -90,14 +90,6 @@ test("each section is its own address, and #/ is the Overview", async () => {
     assert.equal(r.routeHash(pr, undefined), "#/work/pr/github%3Aalexec%2FAgents%2399");
     assert.deepEqual(r.parseRoute("#/work/pr/github%3Aalexec%2FAgents%2399"), pr);
     assert.deepEqual(r.parseRoute("#/work/issue"), { nav: "work", section: "issue" });
-    const goals = r.parseRoute("#/work/goals");
-    assert.deepEqual(goals, { nav: "work", section: "goals" });
-    assert.equal(n.routePageID("work", goals), "goals");
-    assert.equal(r.routeHash(goals, undefined), "#/work/goals");
-    const lanes = r.parseRoute("#/work/lanes");
-    assert.deepEqual(lanes, { nav: "work", section: "lanes" });
-    assert.equal(n.routePageID("work", lanes), "lanes");
-    assert.equal(r.routeHash(lanes, undefined), "#/work/lanes");
     // A session is in Agents, at the address it always had: every notice and link still opens it.
     const chat = { host: "mac", folder: "file:///w/a", session: "S1" };
     assert.equal(r.routeHash(chat, undefined), "#/h/mac/p/file%3A%2F%2F%2Fw%2Fa/s/S1");
