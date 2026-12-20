@@ -38,12 +38,9 @@ test("the summary names one disk: the worst, then the folders' own, then the ful
 
 test("the detail is closed under rows that say how much (#3743)", async () => {
   const w = await load("src/model/worktrees.ts");
-  const p = await load("src/model/processes.ts");
   const r = await load("src/model/runtimes.ts");
   assert.equal(w.folderLine("Agents", 4), "Agents · 4 worktrees");
   assert.equal(w.folderLine("Agents", 1), "Agents · 1 worktree");
-  const proc = (cpuPercent, memory) => ({ pid: 1, name: "x", depth: 0, cpuPercent, memory });
-  assert.equal(p.processesLine({ processes: [proc(3, 512 * 1024 * 1024), proc(1.5, 512 * 1024 * 1024)], omitted: 2 }), "Processes (4) · 4.5% · 1.0 GB");
   const status = (availability) => ({ runtime: { id: "x", name: "X" }, availability });
   assert.equal(r.isInstalled(status({ available: { path: "/p" } })), true);
   assert.equal(r.isInstalled(status({ needsSignIn: {} })), true);

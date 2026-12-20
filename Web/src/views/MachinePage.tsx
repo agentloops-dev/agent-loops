@@ -2,7 +2,8 @@
 // One layout on every client (#8547): the header and its one notice, then Now, Capacity, Software, Identity & links and
 // Control plane, in the order of design/machine-page-layout.json (model/machinePageLayout.ts).
 // A summary first (#3743): its CPU, load and capacity (#4582), memory and worst disk on one line. Then the detail, most of it closed until the
-// person opens it: the disk that matters with the others folded, the runtimes installed there (#3629) and its processes (#3453).
+// person opens it: the disk that matters with the others folded, the runtimes installed there (#3629). Its processes
+// are in Settings ▸ Machines ▸ Processes, not here (#10095).
 // The Dragon Rider version it runs, since when and with what changes, after the summary (#5273). No sessions, worktrees,
 // resources or version history (#10054): the sidebar, the chat and the project's worktrees have those. Read with
 // machine/usage when it opens and every few seconds while it is open and the tab is seen. A read that fails says when
@@ -16,7 +17,6 @@ import { detailWords, leasesInLine, leasesInLineWords, levelClass as capacityCla
 import { Capability } from "../protocol/capabilities.generated";
 import type { DiskAlarm, MachineUsageState } from "../protocol/generated";
 import { go } from "../route";
-import { MachineProcesses } from "./settings/Processes";
 import { chooseSettingsMachine } from "./settings/SettingsMachine";
 import { MachineAgents } from "./MachineAgents";
 import { MachineLabels } from "./MachineLabels";
@@ -89,7 +89,6 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
   const status = machineShownStatus(setup, online);
   const notice = machineNotice(name, online, !!asks);
   const isMac = host === store.macHostID.value;
-  const showsProcesses = online && hostHas(hosts, host, Capability.processes1);
   const showsRoot = online && !isMac && !machine.workspace && machine.platform.toLowerCase().startsWith("linux");
   const showsScripts = !isMac && showsSetupScripts(store, host) &&
     (!setup || (isReady(setup) && !setup.steps.some((step) => step.id === "user")));
@@ -141,22 +140,19 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
           </section>
         )}
       </MachineGroup>
-      {((online && asks && usage) || showsProcesses) && (
+      {online && asks && usage && (
         <MachineGroup id="capacity">
-          {online && asks && usage && (
-            <section aria-labelledby="machine-disks">
-              <h3 class="section-head" id="machine-disks" title={disksHelp}>Disks</h3>
-              {usage.disks.length === 0 && <p class="hint">No disk looked at yet. {name} looks every minute.</p>}
-              {shownDisks.map(diskRow)}
-              {otherDisks.length > 0 && (
-                <details class="machine-fold">
-                  <summary>Other disks ({otherDisks.length})</summary>
-                  {otherDisks.map(diskRow)}
-                </details>
-              )}
-            </section>
-          )}
-          {showsProcesses && <MachineProcesses store={store} host={host} name={name} showsTotals={false} folds />}
+          <section aria-labelledby="machine-disks">
+            <h3 class="section-head" id="machine-disks" title={disksHelp}>Disks</h3>
+            {usage.disks.length === 0 && <p class="hint">No disk looked at yet. {name} looks every minute.</p>}
+            {shownDisks.map(diskRow)}
+            {otherDisks.length > 0 && (
+              <details class="machine-fold">
+                <summary>Other disks ({otherDisks.length})</summary>
+                {otherDisks.map(diskRow)}
+              </details>
+            )}
+          </section>
         </MachineGroup>
       )}
       <MachineGroup id="software" open={softwareActs} line={softwareLine(runtimes ? runtimes.length : null)}>

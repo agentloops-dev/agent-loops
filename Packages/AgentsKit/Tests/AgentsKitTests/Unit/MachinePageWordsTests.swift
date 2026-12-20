@@ -97,7 +97,7 @@ struct MachinePageWordsTests {
         let low = disk(free: 10 * gb, total: 1000 * gb, level: .low)
         #expect(MachineNeedCard.of(.disk(low))?.fix == .showDisks)
         #expect(MachineNeedCard.of(.capacity(.near, [.disk]))?.fix == .showDisks)
-        #expect(MachineNeedCard.of(.capacity(.full, []))?.fix == .showProcesses)
+        #expect(MachineNeedCard.of(.capacity(.full, []))?.fix == .showUsage)
         let signIn = MachineNeedCard.of(.signIn(["Claude", "Codex"]))
         #expect(signIn?.fixTitle == "Sign In to Claude…")
         #expect(signIn?.working == "Signing in…")

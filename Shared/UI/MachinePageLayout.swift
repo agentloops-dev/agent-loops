@@ -6,7 +6,7 @@ enum MachinePageLayout {
     }
 
     enum SectionID: String {
-        case setup, summary, disks, processes
+        case setup, summary, disks
         case agents, runtimes
         case labels, providerLink, yourSetup, controlFigures, controlMove
     }
@@ -18,7 +18,7 @@ enum MachinePageLayout {
 
     static let groups: [Group] = [
         Group(id: .now, sections: [.setup, .summary]),
-        Group(id: .capacity, sections: [.disks, .processes]),
+        Group(id: .capacity, sections: [.disks]),
         Group(id: .software, sections: [.agents, .runtimes]),
         Group(id: .identityLinks, sections: [.labels, .providerLink, .yourSetup]),
         Group(id: .controlPlane, sections: [.controlFigures, .controlMove]),
