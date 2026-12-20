@@ -96,18 +96,21 @@ struct RemoteWorkflowsList: View {
         let trigger = workflow.problem?.message ?? workflow.triggers.first?.summary ?? Workflow.byHandSummary
         let last = model.work.workflowRuns(workflow.workflowID, in: folder.folder).first
         let outcome = last?.report?.outcome.heading ?? last?.endedReason?.summary ?? summary.lastOutcome?.summary
-        let detail = summary.isEnabled ? [trigger, outcome].compactMap { $0 }.joined(separator: " · ") : "Off"
+        let dot = RowDot.workflow(summary)
+        let state = summary.isArchived ? "Archived" : dot.words
+        let detail = (summary.isEnabled || dotRows) ? [trigger, outcome].compactMap { $0 }.joined(separator: " · ") : "Off"
         let time = (summary.nextFireAt ?? summary.lastFiredAt)?.formatted(date: .omitted, time: .shortened) ?? "–"
         let marks = workflow.isMuted ? [PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)] : []
         return PaperRow(workflow.name, detail: detail, marks: marks, size: typeSize.isAccessibilitySize ? .reading : .list,
-                        trailingWords: time, titleLines: typeSize.isAccessibilitySize ? 3 : 1,
-                        dot: RowDot.workflow(summary)) {
+                        state: dotRows ? state : nil, trailingWords: time, titleLines: typeSize.isAccessibilitySize ? 3 : 1,
+                        dot: dot) {
             WorkflowMark(summary: summary)
         } trailing: {
             if !dotRows { PaperRowTime(text: time) }
         } footer: {
             EmptyView()
         }
+        .help(dotRows ? "\(state)\n\(summary.rowHelp)" : summary.rowHelp)
     }
 
     private struct ReadScope: Equatable {
