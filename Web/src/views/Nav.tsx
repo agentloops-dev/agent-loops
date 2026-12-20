@@ -28,8 +28,6 @@ import { WorkList, WorkPage } from "./Work";
 import { WorkReleasePage } from "./WorkRelease";
 import { WorkNext } from "./WorkNext";
 import { WorkAutopilot } from "./WorkAutopilot";
-import { WorkGoalsPage } from "./WorkGoalStrip";
-import { WorkLanesPage } from "./WorkLaneBoard";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
 import { ConversationPage, MessagesList } from "./Messages";
@@ -408,8 +406,6 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "machine" ? (isControlPlaneOnly(store, page.draw.host)
           ? <ControlPlanePage key={page.draw.host} store={store} host={page.draw.host} />
           : <MachinePage key={page.draw.host} store={store} host={page.draw.host} />)
-        : page.draw.kind === "goals" ? <WorkGoalsPage store={store} />
-        : page.draw.kind === "lanes" ? <WorkLanesPage store={store} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
         : page.draw.kind === "autopilot" ? <WorkAutopilot store={store} />
