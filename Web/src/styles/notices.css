@@ -40,7 +40,7 @@
   border-radius: var(--radius-floating); pointer-events: auto;
   animation: toast-in 150ms ease-out; }
 .message-toast button.link { flex: none; }
-.message-close { flex: none; border: none; background: none; color: var(--paper-secondary); padding: 0 2px; font: inherit; cursor: pointer; }
+.message-close { flex: none; border: none; background: none; color: var(--paper-secondary); min-width: 32px; min-height: 32px; margin: -6px 0 -6px -8px; padding: 0; font: inherit; cursor: pointer; }
 .message-close:hover { color: var(--paper-ink); }
 @media (prefers-reduced-motion: reduce) { .message-banner, .message-toast { animation: none; } }
 /* An alert: a choice that blocks the work, in place of window.confirm. */

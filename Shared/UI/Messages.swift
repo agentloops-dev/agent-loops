@@ -288,12 +288,28 @@ struct Toast<Actions: View>: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AccessibilityFocusState private var focused: Bool
     @State private var hovering = false
+    #if os(iOS)
+    @State private var drag: CGFloat = 0
+    #endif
 
     private var held: Bool { voiceOver || focused || hovering }
     private var seconds: Double? { ToastTime.seconds(tone: tone, undo: undo) }
 
     var body: some View {
         HStack(spacing: 10) {
+            #if os(macOS)
+            // Dismiss on the left, Undo on the right: two targets apart, so a click to get
+            // the toast out of the way cannot land on Undo (#8006).
+            Button(action: dismiss) {
+                Image(icon: "xmark")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .helpTag("Dismiss")
+            .accessibilityLabel("Dismiss")
+            #endif
             MessageIcon(tone: tone)
             Text(text)
                 .appText(.supporting)
@@ -307,6 +323,8 @@ struct Toast<Actions: View>: View {
                 #if os(iOS)
                 .frame(minHeight: 44)
                 #endif
+            #if os(iOS)
+            // A toast that stays has its Close button; every toast goes by a downward swipe.
             if seconds == nil {
                 Button(action: dismiss) {
                     Image(icon: "xmark")
@@ -315,11 +333,27 @@ struct Toast<Actions: View>: View {
                 .foregroundStyle(.secondary)
                 .helpTag("Close")
                 .accessibilityLabel("Close")
-                #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44)
-                #endif
             }
+            #endif
         }
+        #if os(iOS)
+        .offset(y: drag)
+        .opacity(1 - min(drag / 160, 0.5))
+        // A deliberate downward drag from the card dismisses it; a short one snaps back. The
+        // drag does not reach the buttons, so a swipe over Undo does not press it (#8006).
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { drag = max(0, $0.translation.height) }
+                .onEnded { value in
+                    if value.translation.height > 48, value.translation.height > abs(value.translation.width) {
+                        dismiss()
+                    }
+                    withAnimation(ResponseMotion.response) { drag = 0 }
+                }
+        )
+        .accessibilityAction(named: "Dismiss", dismiss)
+        #endif
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 520)

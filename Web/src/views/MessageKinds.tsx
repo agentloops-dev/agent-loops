@@ -140,11 +140,10 @@ export function Toast({ toast, onHoldPointer, onHoldFocus }: {
     <div class={`message-toast tone-${toast.tone}${toast.name ? ` ${toast.name}` : ""}`} role={toneRole(toast.tone)}
       onMouseEnter={() => { onHoldPointer?.(true); }} onMouseLeave={() => { onHoldPointer?.(false); }}
       onFocusIn={() => { onHoldFocus?.(true); }} onFocusOut={() => { onHoldFocus?.(false); }}>
+      <button type="button" class="message-close" aria-label="Dismiss" title="Dismiss" onClick={toast.close}>✕</button>
       <ToneIcon tone={toast.tone} />
       <span class="message-words">{toast.words}</span>
       {toast.actions?.map((a) => <button key={a.words} type="button" class="link" onClick={a.run}>{a.words}</button>)}
-      {toastMillis(toast.tone, toast.undo === true) === null
-        && <button type="button" class="message-close" aria-label="Close" onClick={toast.close}>✕</button>}
     </div>
   );
 }
