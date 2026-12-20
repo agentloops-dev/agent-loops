@@ -26,15 +26,16 @@ extension RemoteModel {
 
     /// Whether the page on `folder` starts on the machine Auto picks.
     func startsOnAutoMachine(_ folder: FolderKey) -> Bool {
-        AutoMachine.chosen(folder, named: startNamedMachine, pick: startAutoMachine)
+        guard startNamedMachine != folder else { return false }
+        return startMachineOS != nil || AutoMachine.usable(startAutoMachine)
     }
 
     /// What Auto would pick for `project` and `runtimeID`; nil when the control plane does
     /// not say (none, or one older than auto-machine/1).
-    func previewAutoMachine(project: String, runtimeID: String) async -> DaemonAPI.AutoMachinePick? {
+    func previewAutoMachine(project: String, runtimeID: String, os: String?) async -> DaemonAPI.AutoMachinePick? {
         guard let control = controlPlane else { return nil }
         return try? await control.call(DaemonAPI.Method.sessionsPreviewStart,
-                                       DaemonAPI.AutoMachineRequest(project: project, runtimeID: runtimeID),
+                                       DaemonAPI.AutoMachineRequest(project: project, runtimeID: runtimeID, os: os),
                                        returning: DaemonAPI.AutoMachinePick.self)
     }
 
@@ -44,8 +45,10 @@ extension RemoteModel {
             startAutoMachine = nil
             return
         }
-        let pick = await previewAutoMachine(project: project, runtimeID: runtime)
-        guard runtime == startAutoMachineRuntime, startingIn == nil || startingIn == folder else { return }
+        let os = startMachineOS
+        let pick = await previewAutoMachine(project: project, runtimeID: runtime, os: os)
+        guard !Task.isCancelled, os == startMachineOS, runtime == startAutoMachineRuntime,
+              startingIn == nil || startingIn == folder else { return }
         startAutoMachine = pick
     }
 
@@ -55,7 +58,9 @@ extension RemoteModel {
         guard startsOnAutoMachine(folder), let project = autoMachineProject(folder),
               let runtime = startAutoMachineRuntime,
               let choice = NewSessionProject.choice(of: folder, in: newSessionProjects) else { return nil }
-        let pick = await previewAutoMachine(project: project, runtimeID: runtime)
+        let os = startMachineOS
+        let pick = await previewAutoMachine(project: project, runtimeID: runtime, os: os)
+        if let os, pick?.os != os { return nil }
         return AutoMachine.target(from: folder, project: choice.folders, pick: pick)
     }
 }

@@ -1,9 +1,9 @@
 import AgentsKitCore
 import SwiftUI
 
-/// What agents take turns with on a machine, who holds each and who is waiting (036 US3,
-/// US4), as a section of the machine's page (#3629). It was Status ▸ Resources, which was
-/// this Mac's only.
+/// What agents take turns with on this Mac, who holds each and who is waiting (036 US3,
+/// US4), in Settings ▸ Resources. It was a section of the machine's page (#3629) until the
+/// page lost it (#10054); a chat's lease capsule and Go ▸ Resources open it here.
 ///
 /// What the person can do here is two things: end a lease, and take an agent out of a
 /// line. There is no way to take one. Only agents hold leases, and they take them
@@ -11,9 +11,8 @@ import SwiftUI
 /// no button at all.
 ///
 /// Nothing is tinted. Holding an agreement is not a person being needed, a failure,
-/// or a vouched completion, which are the only things colour means here. The web page
-/// draws the same in Web/src/views/Resources.tsx.
-struct MachineResourcesSection: View {
+/// or a vouched completion, which are the only things colour means here.
+struct HeldResourcesSection: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
 
@@ -24,7 +23,7 @@ struct MachineResourcesSection: View {
     private static let freeShown = 4
 
     /// The id of the section's first row, for the Go menu's Resources to scroll to.
-    static let top = "machine-resources"
+    static let top = "held-resources"
 
     private var snapshot: DaemonAPI.LeaseSnapshot? { model.leases(on: host) }
 
@@ -50,17 +49,6 @@ struct MachineResourcesSection: View {
         if shows { section }
     }
 
-    /// The machine's leases, read while its page is open: by the page, as the section may not
-    /// be drawn. This Mac's arrive as they change; another machine's are read every few seconds.
-    static func read(_ model: AppModel, on host: MachineRef) async {
-        await model.refreshLeases(on: host)
-        guard host != .mac else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(5))
-            await model.refreshLeases(on: host)
-        }
-    }
-
     private var section: some View {
         Section {
             ForEach(Array(groups.enumerated()), id: \.element.title) { index, group in
@@ -81,16 +69,8 @@ struct MachineResourcesSection: View {
                 }
             }
         } header: {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Resources")
-                    .help("Things on this machine that agents take turns with. A lease is an agreement between agents, not a lock.")
-                Spacer()
-                if host == .mac {
-                    SettingsLink { Text("Declare in Settings\u{2026}") }
-                        .simultaneousGesture(TapGesture().onEnded { model.settingsPaneAsked = .resources })
-                        .appText(.fine)
-                }
-            }
+            Text("Held and waiting")
+                .help("Things on this machine that agents take turns with. A lease is an agreement between agents, not a lock.")
         }
     }
 
@@ -110,8 +90,8 @@ struct MachineResourcesSection: View {
     }
 }
 
-/// What a chat's capsule or the Go menu asked This Mac's page to show (#3629): one resource,
-/// or with none, the Resources section. Each ask is new, so the same one twice scrolls twice.
+/// What a chat's capsule or the Go menu asked Settings ▸ Resources to show (#3629, #10054): one
+/// resource, or with none, the held and waiting list. Each ask is new, so the same one twice scrolls twice.
 struct ResourcesAsk: Equatable {
     let name: ResourceName?
     let id = UUID()

@@ -12,6 +12,7 @@ struct VoiceModeButton: View {
     var vocabulary: () -> [String] = { [] }
     /// Sends the words as a voice prompt, and says which chat took them.
     let send: VoiceMode.Send
+    var borderless = false
 
     @AppStorage(VoiceSettings.onKey, store: WindowDefaults.store) private var isEnabled = VoiceSettings.onAtFirst
     #if os(macOS)
@@ -47,8 +48,7 @@ struct VoiceModeButton: View {
                     .symbolEffect(.variableColor.iterative,
                                   isActive: isOnHere && (voice.phase == .listening || voice.phase == .speaking))
             }
-            .buttonStyle(.paper)
-            .buttonBorderShape(.circle)
+            .modifier(VoiceButtonStyle(borderless: borderless))
             .help(isOnHere ? "Stop voice mode" : "Voice mode: say what you want and hear the reply")
             .accessibilityLabel("Voice mode")
             .accessibilityValue(isOnHere ? "On" : "")
@@ -228,5 +228,17 @@ private struct VoiceModeObserver: ViewModifier {
             if phase == .background { VoiceMode.shared.leave(agent.id) }
         }
         #endif
+    }
+}
+
+struct VoiceButtonStyle: ViewModifier {
+    let borderless: Bool
+
+    func body(content: Content) -> some View {
+        if borderless {
+            content.buttonStyle(.borderless).paperHitArea() // design-token-ignore button-style: Voice and Dictate have borderless controls in New Session.
+        } else {
+            content.buttonStyle(.paper).buttonBorderShape(.circle)
+        }
     }
 }

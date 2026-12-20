@@ -10,7 +10,6 @@ struct ContentView: View {
     let requests: WindowRequests
     let frame: SidebarFrame
     /// The folder's own shell under the page (#418).
-    let terminal: FolderTerminalFrame
     @State private var sidebarStates = SidebarStates()
     @State private var webHolders = WebHolders()
 
@@ -74,7 +73,6 @@ struct ContentView: View {
         .windowFloor(height: 420)
         .hostLooking(model.needsFirstRun ? nil : HostScenes.recoveryModel)
         .environment(frame)
-        .environment(terminal)
         .environment(requests)
         .environment(sidebarStates)
         .environment(webHolders)

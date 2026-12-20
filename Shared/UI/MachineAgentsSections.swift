@@ -4,8 +4,7 @@ import SwiftUI
 /// A machine page's Agent Loops sections (#5273, spec 5239 board 6), drawn by the window's
 /// `MachinePage` and the Remote's `RemoteMachinePage`, as the web page's `MachineAgents`: the
 /// version the machine runs, since when, and the changes since the version before, newest
-/// first, with Show all; and the versions this machine ran (#8011 took out the other machines).
-/// Read from the control plane with `machines/agents` when the page opens, so it says when (#5139). The window also says how the
+/// first, with Show all. No history of earlier versions (#10054). Read from the control plane with `machines/agents` when the page opens, so it says when (#5139). The window also says how the
 /// machine updates itself (#6114), read from the machine every few seconds while the page is open.
 struct MachineAgentsSections: View {
     let host: MachineRef
@@ -49,17 +48,6 @@ struct MachineAgentsSections: View {
                     if let more = AgentsVersionWords.showAll(shown) {
                         Button(more) { Task { await showAll(agents) } }
                             .disabled(asking.contains("all"))
-                    }
-                }
-            }
-            if let agents, agents.history.count > 1 {
-                Section("History") {
-                    ForEach(agents.history, id: \.self) { past in
-                        LabeledContent(AgentsVersionWords.short(past.version)) {
-                            if let since = past.since {
-                                Text(AgentsVersionWords.when(since)).monospacedDigit().foregroundStyle(Paper.secondary)
-                            }
-                        }
                     }
                 }
             }

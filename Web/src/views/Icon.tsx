@@ -87,6 +87,8 @@ import gitBranch from "lucide:git-branch";
 import gitMerge from "lucide:git-merge";
 import cloud from "lucide:cloud";
 import hash from "lucide:hash";
+import receiptText from "lucide:receipt-text";
+import monitor from "lucide:monitor";
 import squareDot from "lucide:square-dot";
 import squarePlus from "lucide:square-plus";
 import squareMinus from "lucide:square-minus";
@@ -109,6 +111,7 @@ import code from "lucide:code";
 type Node = [string, Record<string, string>];
 
 const icons = {
+  "receipt-text": receiptText, monitor,
   "alarm-clock": alarmClock, archive, "arrow-down": arrowDown, "arrow-up": arrowUp, "arrow-up-to-line": arrowUpToLine,
   "audio-waveform": audioWaveform, ban, bell, "bell-off": bellOff, "chart-column": chartColumn, check,
   "chevron-down": chevronDown, "chevron-left": chevronLeft, "chevron-right": chevronRight, "chevron-up": chevronUp,
