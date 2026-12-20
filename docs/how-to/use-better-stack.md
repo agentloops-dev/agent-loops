@@ -51,7 +51,7 @@ release that was out when it started.
      token.
    - `BETTERSTACK_URL`: leave it out.
 
-   The values go in your own secrets (**Status ▸ Secrets**), never in `mcp.json`.
+   The values go in your own secrets (**Settings ▸ You ▸ Secrets** on Mac or **Status ▸ Secrets** on the Remote and web), never in `mcp.json`.
 
 ## Start work from an incident
 

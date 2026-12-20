@@ -1,10 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Status ▸ Secrets (#5257) and Status ▸ Accounts (#5258): every secret, or every account, of the person's on one page,
-/// with the selected one's detail beside the list (`SecretsPageView`, `AccountsPageView`). The Remote and the web page
-/// draw the same.
-struct StatusSecretsView: View {
+/// Settings ▸ You ▸ Secrets (#5257), Accounts (#5258) and Environment (#5260), which were Status pages
+/// (#10025): every secret, account or variable of the person's on one pane, with the selected one's detail
+/// beside the list (`SecretsPageView`, `AccountsPageView`, `EnvironmentPageView`). A link to another of them
+/// asks Settings for its pane. The Remote and the web page draw the same as Status pages.
+struct UserSetupSettingsView: View {
     let kind: StatusSecretsKind
     @Environment(AppModel.self) private var model
     /// Reveal and Copy (#5115, #5116), opened with this window's own key.
@@ -14,7 +15,7 @@ struct StatusSecretsView: View {
         @Bindable var model = model
         let names = SecretInfoWords.names(model.controlPlaneHosts ?? [], thisMac: model.thisMacHostID)
         if kind == .environment {
-            // Status ▸ Environment (#5260): Yours through the control plane, each repo's through its machine's host.
+            // Environment (#5260): Yours through the control plane, each repo's through its machine's host.
             EnvironmentPageView(control: model.controlRequests, state: model.userScope, source: model,
                                 selection: $model.environmentSelection,
                                 openSecret: { model.showSecrets(item: "yours/\($0)") })

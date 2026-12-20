@@ -21,13 +21,7 @@ struct AgentRuntimesSettingsView: View {
                     // Its state is from the last runtimes/list (#5145).
                     HStack { Spacer(); LastUpdateText(read: status.checkedAt) }
                 } footer: {
-                    // Where its allowance stands is on the Runtimes page under Activity, not
-                    // here (065). This is where a runtime is changed; that is where its state
-                    // is read.
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let note = footer(for: status) { Text(note) }
-                        Text("Where its allowance stands is on the Runtimes page, under Activity.")
-                    }
+                    if let note = footer(for: status) { Text(note) }
                 }
                 .paperListRow()
                 // Its command sandbox (064): a default every agent on it follows, or why

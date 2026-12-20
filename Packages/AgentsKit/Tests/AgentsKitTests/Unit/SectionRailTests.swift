@@ -20,7 +20,7 @@ struct SectionRailTests {
     }
 
     @Test func theSectionKeysAreOneToEightInTheRailsOrder() {
-        #expect(SectionRail.Section.allCases.map(SectionRail.keyNumber(of:)) == Array(1...8))
+        #expect(SectionRail.Section.allCases.map { SectionRail.keyNumber(of: $0) } == Array(1...8))
         #expect(SectionRail.keyNumber(of: .machines) == 6)
     }
 
@@ -29,6 +29,22 @@ struct SectionRailTests {
         #expect(SectionRail.section(from: .status, by: 1) == .sessions)
         #expect(SectionRail.section(from: .sessions, by: -1) == .status)
         #expect(SectionRail.section(from: .machines, by: -1) == .connectors)
+    }
+
+    /// The Mac's rail has no Status (#10025): seven tabs, ⌘1–⌘7, a kept Status opens Sessions,
+    /// ⌃Tab skips it, and a pick that is Status's moves no section.
+    @Test func theMacRailHasNoStatus() {
+        let mac = SectionRail.macSections
+        #expect(mac.map(\.rawValue) == ["Sessions", "Work", "Workflows", "Artifacts", "Connectors", "Machines", "Reports"])
+        #expect(SectionRail.position(of: .reports, in: mac) == "tab 7 of 7")
+        #expect(mac.map { SectionRail.keyNumber(of: $0, in: mac) } == Array(1...7))
+        #expect(SectionRail.section(stored: "Status", in: mac) == .sessions)
+        #expect(SectionRail.section(stored: "Reports", in: mac) == .reports)
+        #expect(SectionRail.section(from: .reports, by: 1, in: mac) == .sessions)
+        #expect(SectionRail.section(from: .sessions, by: -1, in: mac) == .reports)
+        #expect(SectionRail.home(of: .events, in: mac) == nil)
+        #expect(SectionRail.home(of: .runtimes, in: mac) == nil)
+        #expect(SectionRail.home(of: .velocity, in: mac) == .reports)
     }
 
     // Each section's + adds its own thing, and says what it adds (#9329).

@@ -5,7 +5,7 @@ import SwiftUI
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
 /// main window's content: recent projects on the left; on the right
 /// the app and Open Project… / New Project… / Clone from Git URL…. The rail (#9092)
-/// has Projects, Workflows, Machines and Status for the whole app. It is 860 × 560,
+/// has Projects, Workflows and Machines for the whole app. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
 /// cannot be reached, is the main window's, above it: the last list stays under it.
 struct WelcomeView: View {
@@ -27,7 +27,7 @@ struct WelcomeView: View {
     /// Its rail (#9092): the section kept with the window.
     @State private var rail = WelcomeRailState()
     @SceneStorage("welcome.section") private var storedSection = ""
-    /// The page a Workflows, Machines or Status row opened beside the list; nil shows the app and start actions.
+    /// The page a Workflows or Machines row opened beside the list; nil shows the app and start actions.
     @State private var pick: SidebarItem?
 
     private var allRows: [WelcomeWindow.Row] {
@@ -59,7 +59,8 @@ struct WelcomeView: View {
                         }
                 case .workflows: WelcomeWorkflowsList(pick: $pick)
                 case .machines: WelcomeMachinesList(pick: $pick)
-                case .status: WelcomeStatusList(pick: $pick)
+                // Not on the Mac (#10025): its pages are in Settings.
+                case .status: EmptyView()
                 }
             }
             .frame(width: 300)
@@ -134,7 +135,7 @@ struct WelcomeView: View {
             }
         }
         .focusedSceneValue(\.welcomeRail, rail)
-        .onAppear { rail.section = WelcomeRail.section(stored: storedSection) }
+        .onAppear { rail.section = WelcomeRail.section(stored: storedSection, in: WelcomeRail.macSections) }
         .onChange(of: rail.section) { _, section in
             storedSection = section.rawValue
             pick = rail.pickAsked
@@ -151,7 +152,7 @@ struct WelcomeView: View {
                 withAnimation(Paper.Motion.standard) { rail.section = .machines }
             }
         }
-        // A section's key (⌘1–⌘4).
+        // A section's key (⌘1–⌘3).
         .onChange(of: rail.sectionAsked) { _, asked in
             guard let asked else { return }
             rail.sectionAsked = nil
@@ -159,7 +160,7 @@ struct WelcomeView: View {
         }
     }
 
-    /// A Workflows, Machines or Status row's page, beside the list.
+    /// A Workflows or Machines row's page, beside the list.
     @ViewBuilder
     private func page(_ pick: SidebarItem) -> some View {
         switch pick {

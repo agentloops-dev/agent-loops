@@ -9,13 +9,23 @@ struct WelcomeRailTests {
     @Test func theRailIsFourTabsInOrder() {
         #expect(WelcomeRail.Section.allCases.map(\.rawValue) == ["Projects", "Workflows", "Machines", "Status"])
         #expect(WelcomeRail.position(of: .machines) == "tab 3 of 4")
-        #expect(WelcomeRail.Section.allCases.map(WelcomeRail.keyNumber(of:)) == [1, 2, 3, 4])
+        #expect(WelcomeRail.Section.allCases.map { WelcomeRail.keyNumber(of: $0) } == [1, 2, 3, 4])
     }
 
     @Test func theWindowKeepsItsSectionAndOpensToProjects() {
         #expect(WelcomeRail.section(stored: "") == .projects)
         #expect(WelcomeRail.section(stored: "Sessions") == .projects)
         #expect(WelcomeRail.section(stored: "Status") == .status)
+    }
+
+    /// The Mac's Welcome has no Status (#10025): three tabs, ⌘1–⌘3, and a kept Status opens Projects.
+    @Test func theMacRailHasNoStatus() {
+        let mac = WelcomeRail.macSections
+        #expect(mac == [.projects, .workflows, .machines])
+        #expect(WelcomeRail.position(of: .machines, in: mac) == "tab 3 of 3")
+        #expect(mac.map { WelcomeRail.keyNumber(of: $0, in: mac) } == [1, 2, 3])
+        #expect(WelcomeRail.section(stored: "Status", in: mac) == .projects)
+        #expect(WelcomeRail.section(stored: "Machines", in: mac) == .machines)
     }
 
     @Test func badgesCountAcrossAllProjects() {
