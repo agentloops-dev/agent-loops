@@ -16,7 +16,7 @@ struct PaperRowDot: View {
 
     var body: some View {
         Group {
-            if dot == .gone {
+            if dot == .gone || dot == .disabled {
                 Circle().strokeBorder(Paper.tertiary, lineWidth: 1.5)
             } else {
                 Circle().fill(colour)
@@ -44,7 +44,7 @@ struct PaperRowDot: View {
         switch dot {
         case .attention: StateTint.attention.color ?? Paper.accent
         case .working: Paper.accent
-        case .idle, .gone: Paper.tertiary
+        case .idle, .gone, .disabled: Paper.tertiary
         case .done: StateTint.vouched.color ?? Paper.tertiary
         case .failed: StateTint.failure.color ?? Paper.tertiary
         }

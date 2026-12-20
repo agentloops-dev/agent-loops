@@ -180,10 +180,14 @@ struct WorkflowListRow: View {
             if dotRows { quietRow } else { fullRow }
         }
         // A user workflow says it is in every folder (#2759), pinned or under Needs You too.
-        .help(summary.rowHelp)
+        .help(dotRows ? "\(stateWords)\n\(summary.rowHelp)" : summary.rowHelp)
         .sidebarInk(.workflow(summary.id, in: folder))
         .tag(SidebarItem.workflow(summary.id, in: folder))
         .modifier(WorkflowRowActions(summary: summary, folder: folder, open: open))
+    }
+
+    private var stateWords: String {
+        summary.isArchived ? "Archived" : RowDot.workflow(summary).words
     }
 
     /// The title and the dot at its right (#9836); the status glyph in its place with
@@ -192,7 +196,8 @@ struct WorkflowListRow: View {
         let words = summary.isUnapproved || !WorkflowBroadcastWords.hasStatus(summary) ? nil
             : WorkflowBroadcastWords.row(summary, ending: model.endingWorkflowBroadcasts)
         return PaperRow(summary.workflow.name, detail: words, isUnread: summary.awaitingApproval != nil && !summary.isArchived,
-                        level: isNested ? 1 : 0, trailingWords: summary.lastFiredAt.map { ActivityWords.short(since: $0) },
+                        level: isNested ? 1 : 0, state: stateWords,
+                        trailingWords: summary.lastFiredAt.map { ActivityWords.short(since: $0) },
                         dot: RowDot.workflow(summary)) {
             WorkflowStatusIcon(summary: summary, accented: true)
         } trailing: {

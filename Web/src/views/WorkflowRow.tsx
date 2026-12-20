@@ -17,10 +17,10 @@ import { isWorkflowMuted, muteLabel, muteMark, mutedHelp, mutedWords, unmuteLabe
 import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
 import { QuietRow } from "./QuietRow";
-import { quietHelp, workflowDot } from "../model/rowDot";
+import { dotRowsOn, quietHelp, workflowDot } from "../model/rowDot";
 import { Glyph } from "./Icon";
 
-export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = false }: {
+export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = dotRowsOn() }: {
   /** A quiet row (#9839, flag `dot-rows`): the name and its dot; the rest in its `title`. */
   quiet?: boolean;
   store: Store; host: string; summary: WorkflowSummary; disabled: boolean; chosen: boolean; onPick: () => void;
@@ -37,12 +37,14 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   const scope = scopeSentence(summary);
   if (quiet) {
     const dot = workflowDot(summary);
+    const help = quietHelp(summary.isArchived ? undefined : dot, dot === "disabled" ? undefined : status.words,
+      `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
+      isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null);
     return (
       <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}
         onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
         <QuietRow kind="pick" title={summary.workflow.name} dot={dot} chosen={chosen} onClick={onPick}
-          help={quietHelp(dot, status.words, pickWords, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
-            isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null)} />
+          help={help} aria-description={help} />
       </div>
     );
   }

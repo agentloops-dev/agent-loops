@@ -23,12 +23,18 @@ test("quiet rows: a session's dot says its state", () => {
 });
 
 test("quiet rows: a workflow's and a machine's dot", () => {
-  const summary = (fields = {}) => ({ workflow: { name: "Nightly" }, isArchived: false, isRunning: false, ...fields });
+  const summary = (fields = {}) => ({ workflow: { name: "Nightly" }, isArchived: false, isRunning: false,
+    isEnabled: true, ...fields });
   assert.equal(dots.workflowDot(summary()), "idle");
+  assert.equal(dots.workflowDot(summary({ isEnabled: undefined })), "idle");
+  assert.equal(dots.workflowDot(summary({ isEnabled: false })), "disabled");
+  assert.equal(dots.quietHelp(dots.workflowDot(summary({ isEnabled: false }))), "Disabled");
   assert.equal(dots.workflowDot(summary({ isRunning: true })), "working");
   assert.equal(dots.workflowDot(summary({ awaitingApproval: {} })), "attention");
-  assert.equal(dots.workflowDot(summary({ workflow: { name: "x", problem: {} } })), "failed");
-  assert.equal(dots.workflowDot(summary({ isArchived: true, isRunning: true })), "gone");
+  assert.equal(dots.workflowDot(summary({ overLimit: "folder" })), "attention");
+  assert.equal(dots.workflowDot(summary({ workflow: { name: "Nightly", problem: { unreadable: {} } } })), "failed");
+  assert.equal(dots.workflowDot(summary({ isEnabled: false, awaitingApproval: {} })), "disabled");
+  assert.equal(dots.workflowDot(summary({ isArchived: true, isEnabled: false })), "gone");
   assert.equal(dots.machineRowDot("online", false, false), "done");
   assert.equal(dots.machineRowDot("online", false, true), "attention");
   assert.equal(dots.machineRowDot("offline", false, false), "gone");
