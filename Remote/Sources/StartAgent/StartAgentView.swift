@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// A composer (#4556): the chat's prompt card at the bottom, over the keyboard, with the
 /// pills under the words. The rarer choices are behind More. The project, persona,
-/// kept starts and the Blobs sit above the bar.
+/// kept starts and the mark sit above the bar.
 ///
 /// The folder's own page (#366): what its row opens, in the detail rather than a sheet
 /// over it, as the Mac's folder row opens its new-session chat. Leaving keeps what was
@@ -37,8 +37,6 @@ struct StartAgentView: View {
     /// to keep and needs picking again.
     @State private var attachNote: String?
     @FocusState private var focused: Bool
-    /// Where an iPad's pointer is, for the Blobs to look at while the prompt has focus (#987).
-    @State private var pointer: CGPoint?
     /// This showing of the page (#1044): only it lets the page go when it goes.
     @State private var page = UUID()
 
@@ -132,18 +130,15 @@ struct StartAgentView: View {
                     }
                 }
             }
-            // The Blobs (#987) in the space left, last, so with the keyboard up on an iPhone
-            // they are what gives way: at the pointer on an iPad with one, else down at the prompt.
+            // The mark (#987, #10056) in the space left, last, so with the keyboard up on an iPhone
+            // it is what gives way.
             Section {
-                Huddle(promptFocused: focused, pointer: pointer, typed: text.count)
+                Huddle()
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             }
         }
         .paperForm()
-        .onContinuousHover(coordinateSpace: .global) { phase in
-            if case let .active(location) = phase { pointer = location } else { pointer = nil }
-        }
         .navigationTitle("New Session")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {

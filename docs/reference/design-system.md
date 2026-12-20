@@ -1298,8 +1298,9 @@ The pages and the plan are in `specs/5139-last-update/spec.md`.
 
 ## Marks
 
-The Blob, the app's mark, has one source: `scripts/design.sh marks` draws it, and writes
-every app icon, favicon and touch icon from it. `scripts/design.sh marks --check` fails
+The Dragon Rider logo, the app's mark, has one source: `scripts/design.sh marks` copies it, and writes
+every app icon, favicon, touch icon and in-app mark (new-session page, first run, pairing, the
+Multiplier's crowd) from it. `scripts/design.sh marks --check` fails
 when a committed mark differs.
 
 ## Not on this page

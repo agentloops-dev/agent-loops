@@ -28,9 +28,6 @@ struct PromptBar: View {
     /// start the agent under a different one.
     var folderIsFixed = false
     var newSessionControls: NewSessionControls?
-    /// Told whether the field has focus and how many characters it holds, for the Blobs
-    /// over a new session to look at it (#987).
-    var presence: ((_ focused: Bool, _ typed: Int) -> Void)?
     @State private var text = ""
     @State private var dictation = Dictation()
     /// How far back Up has gone through the prompts sent here; nil at the prompt bar's
@@ -561,7 +558,6 @@ struct PromptBar: View {
                     .lineLimit(1...10)
                     .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
                     .focused($focused)
-                    .onChange(of: focused) { presence?(focused, text.count) }
                     // ⌘V attaches pictures and files too, and still pastes the words (#396).
                     .modifier(PastesIntoPrompt(isFocused: focused, attachFile: attach,
                                                attachPicture: attachPicture))
@@ -652,7 +648,6 @@ struct PromptBar: View {
                         if dismissedCommandTerm != commandQuery?.term { dismissedCommandTerm = nil }
                         if dismissedMentionTerm != mentionQuery?.term { dismissedMentionTerm = nil }
                         updateMentions()
-                        presence?(focused, text.count)
                         // Typed while dictating: theirs, and never written over (#427).
                         dictation.edited(text)
                         // Auto picks the persona the words name (#4559).

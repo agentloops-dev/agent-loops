@@ -77,9 +77,6 @@ struct NewSessionForm<Notice: View>: View {
     let move: ((FolderKey) -> Void)?
     @ViewBuilder let notice: () -> Notice
 
-    @State private var promptFocused = false
-    @State private var typed = 0
-    @State private var pointer: CGPoint?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,17 +84,14 @@ struct NewSessionForm<Notice: View>: View {
             FolderGuardedChanges(folder: summary.key)
             notice()
             Spacer(minLength: Paper.Space.xxl)
-            Huddle(promptFocused: promptFocused, pointer: pointer, typed: typed)
+            Huddle()
                 .padding(.bottom, Paper.Space.l)
             NewSessionHeading(summary: summary)
             Spacer(minLength: Paper.Space.xxl)
             KeptStarts(folder: summary.key)
-            PromptBar(folderIsFixed: true, newSessionControls: NewSessionControls(summary: summary, move: move), presence: { promptFocused = $0; typed = $1 })
+            PromptBar(folderIsFixed: true, newSessionControls: NewSessionControls(summary: summary, move: move))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onContinuousHover(coordinateSpace: .global) { phase in
-            if case let .active(location) = phase { pointer = location } else { pointer = nil }
-        }
     }
 }
 
