@@ -64,7 +64,7 @@ struct RemoteSidebar: View {
             // Work, Status, Machines, then Reports, as the window has them (#5454). New Session
             // is in the + (#5447), and a folder's long press.
             // Work (#3119, #3256): a row per list, as the window has them (#4004), above
-            // Status: Goals first, then Lanes after Issues, as the window has them (#8027).
+            // Status, in the window's order.
             if !sectionsApart {
                 Section(isExpanded: $showsWork) {
                     ForEach(Self.workKinds) { kind in

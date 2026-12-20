@@ -6036,12 +6036,6 @@ extension AppModel: WorkModel {
         return true
     }
 
-    /// A link in a goal's or lane's document (#8175): the document it names, in Docs.
-    func showWorkDoc(_ ref: String) -> Bool {
-        showDocs(DocsPlace(ref: ref))
-        return true
-    }
-
     /// A fix on Work ▸ Next (#8278): a machine's page here, or Project Settings over the main
     /// window, which takes `projectSettingsAsked`.
     func openOutside(_ place: WorkOutside) -> Bool {

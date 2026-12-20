@@ -20,10 +20,6 @@ struct WorkView: View {
                 WorkItemPage(model: model, place: place).id(place)
             } else if place.kind == .deploy {
                 WorkDeploysPane(model: model, state: model.workLists.deploys)
-            } else if place.kind == .goals {
-                WorkGoalsPage(model: model, selection: model.workLists.planning)
-            } else if place.kind == .lanes {
-                WorkLanesPage(model: model, selection: model.workLists.planning)
             } else if place.kind == .next {
                 // Not a forge list: the subscript would read `reports/nodes` of kind `next` (#8211).
                 WorkNextPage(model: model)
@@ -96,8 +92,6 @@ extension WorkList.Kind {
         case .pr: "arrow.triangle.pull"
         case .release: "shippingbox"
         case .deploy: "server.rack"
-        case .goals: "target"
-        case .lanes: "rectangle.split.3x1"
         case .next: "list.number"
         case .autopilot: "clock.arrow.circlepath"
         }
@@ -113,8 +107,6 @@ extension WorkList.Kind {
         case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
-        case .goals: "Goals and their issue counts"
-        case .lanes: "Lanes and their ordered issues"
         case .next: "The epics Autopilot works on, in the order it starts them, and why each one waits"
         case .autopilot: "What Autopilot started, paused, resumed or skipped, and why"
         }

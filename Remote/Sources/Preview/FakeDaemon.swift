@@ -288,7 +288,7 @@ private actor FakeState {
             }
             return try JSONValue.encoding(DaemonAPI.ForgeDone(reran: 1))
         }
-        guard [DaemonAPI.Method.deploysTargets, DaemonAPI.Method.workGoalStrip, DaemonAPI.Method.workLaneBoard,
+        guard [DaemonAPI.Method.deploysTargets,
                DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls, DaemonAPI.Method.docsList,
                DaemonAPI.Method.messagesConversations].contains(method) else { return nil }
         let scope = try params?.decode(DaemonAPI.ProjectScope.self)
@@ -299,8 +299,6 @@ private actor FakeState {
         let empty = workMode == "empty"
         let now = Date()
         let folder = Canned.folders(for: agents).first?.key.folder.path(percentEncoded: false)
-        let epic = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#41"),
-                                       title: "Ship the Harbor dashboard", state: "open", updatedAt: now, level: "epic")
         let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#42"),
                                         title: "Add a summary of open requests", state: "open", folder: folder,
                                         labels: [.init(name: "enhancement")], assignees: ["sam"], updatedAt: now)
@@ -332,21 +330,6 @@ private actor FakeState {
                 return .init(target: target, live: production ? [] : [row], next: [], failed: production ? row : nil)
             }
             return try JSONValue.encoding(DaemonAPI.DeployTargets(targets: empty ? [] : targets, at: now))
-        case DaemonAPI.Method.workGoalStrip:
-            let goal: JSONValue = .object([
-                "ref": .string("github:goal:example/harbor#dashboard"), "title": .string("Make requests easy to find"),
-                "description": .string("Put open requests on the dashboard."), "done": .int(1), "total": .int(2),
-                "open": .int(1), "blocked": .int(0), "unresolved": .int(0), "status": .string("inProgress"),
-                "issueRefs": .array([.string(epic.node.ref)]),
-            ])
-            return .object(["goals": .array(empty ? [] : [goal]), "resolving": .bool(false)])
-        case DaemonAPI.Method.workLaneBoard:
-            let lane: JSONValue = .object([
-                "ref": .string("github:lane:example/harbor#dashboard"), "title": .string("Dashboard delivery"),
-                "description": .string("Build the dashboard in small changes."), "issues": .array([]),
-                "incomplete": .bool(false),
-            ])
-            return .object(["lanes": .array(empty ? [] : [lane]), "resolving": .bool(false)])
         case DaemonAPI.Method.forgeIssues:
             return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [issue]))
         default:
