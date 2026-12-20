@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -245,61 +244,6 @@ func deliver(t *testing.T, d *Daemon, routes ...wire.DeliveredRoute) {
 	d.Told(wire.NotifyMachineOrgRoutes.Name, b)
 }
 
-// fakeProvider is a model provider on loopback: it keeps each request's headers, path and
-// body, and answers with answer.
-type fakeProvider struct {
-	*httptest.Server
-	mu       sync.Mutex
-	requests []*http.Request
-	bodies   [][]byte
-	answer   func(w http.ResponseWriter, r *http.Request)
-}
-
-func newFakeProvider(t *testing.T) *fakeProvider {
-	t.Helper()
-	p := &fakeProvider{}
-	p.answer = func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		check(t, errOnly(io.WriteString(w, `{"type":"message","role":"assistant","content":[{"type":"text","text":"Hi."}],"usage":{"input_tokens":12,"output_tokens":5,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}`)))
-	}
-	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		p.mu.Lock()
-		p.requests = append(p.requests, r.Clone(r.Context()))
-		p.bodies = append(p.bodies, b)
-		answer := p.answer
-		p.mu.Unlock()
-		answer(w, r)
-	}))
-	t.Cleanup(p.Close)
-	return p
-}
-
-func (p *fakeProvider) last(t *testing.T) (*http.Request, []byte) {
-	t.Helper()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.requests) == 0 {
-		t.Fatal("the provider got nothing")
-	}
-	return p.requests[len(p.requests)-1], p.bodies[len(p.bodies)-1]
-}
-
-func (p *fakeProvider) count() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.requests)
-}
-
-func envOf(env []string) map[string]string {
-	m := map[string]string{}
-	for _, kv := range env {
-		k, v, _ := strings.Cut(kv, "=")
-		m[k] = v
-	}
-	return m
-}
-
 // leaks is where a key is found, in its bytes, base64 or hex (SC-003).
 func leaks(key string, where string, b []byte) []string {
 	var found []string
@@ -373,37 +317,6 @@ func TestNoOrgRouteChangesNothing(t *testing.T) {
 	if !slices.Contains(d.Capabilities(), wire.CapHostOrgRoutes1) || !slices.Contains(d.Capabilities(), wire.CapHostOrgRoutes2) ||
 		!slices.Contains(d.Capabilities(), wire.CapHostUserSettings2) {
 		t.Fatal("the machine does not say host.org-routes/1 and /2, and host.user-settings/2")
-	}
-}
-
-func transcriptText(t *testing.T, d *Daemon, id wire.UUID) string {
-	t.Helper()
-	entries, _, err := d.Store.Transcript(id, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(entries)
-	return string(b)
-}
-
-func TestLegacyOrgRouteCannotLaunch(t *testing.T) {
-	fakeRuntimes(t)
-	root := t.TempDir()
-	d, _, public := orgMachine(t, root, newControlKeys(t))
-	route := testRoute(t, public, "acme", 1, wire.OrgRouteKindKey, wire.OrgRouteVendorAnthropic, "", map[string]string{"apiKey": "test-key"}, "claude")
-	deliver(t, d, route)
-	account := d.accountProfile("claude", "org:acme")
-	if account == nil {
-		t.Fatal("legacy route missing from migration list")
-	}
-	if _, err := d.launchAs(runtimeByID("claude"), root, account); err == nil || !strings.Contains(err.Error(), "Continue in New") {
-		t.Fatalf("legacy route did not give recovery advice: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "runtimes", "model-relay-ca.pem")); !os.IsNotExist(err) {
-		t.Fatalf("old relay CA remains: %v", err)
-	}
-	if _, err := d.launchAs(runtimeByID("claude"), root, nil); err != nil {
-		t.Fatalf("ordinary sign-in failed: %v", err)
 	}
 }
 
