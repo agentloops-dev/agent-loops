@@ -152,7 +152,7 @@ struct RailSessionRows: View {
 
     /// The header of Pinned or Recent (#9968): a group that does not fold.
     private func groupHeader(_ title: String) -> some View {
-        PaperGroupHeader(title, kind: .smart, isExpanded: .constant(true)) { EmptyView() }
+        PaperGroupHeader(title, kind: .smart)
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             .selectionDisabled()

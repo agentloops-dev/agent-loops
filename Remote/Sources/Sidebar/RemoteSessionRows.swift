@@ -108,7 +108,7 @@ struct RemoteSessionRows: View {
 
     /// The header of Pinned or Recent (#9838): a group that does not fold.
     private func groupHeader(_ title: String) -> some View {
-        PaperGroupHeader(title, kind: .smart, isExpanded: .constant(true))
+        PaperGroupHeader(title, kind: .smart)
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
