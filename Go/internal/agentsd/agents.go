@@ -58,7 +58,6 @@ func (d *Daemon) registerAgents() {
 		return d.rename(r)
 	})
 	d.registerRemovedLabels()
-	d.registerRemovedPlanning()
 	On(d, wire.CallAgentsUnarchive, func(ctx context.Context, c *Client, r wire.AgentRequest) (wire.Empty, error) {
 		return wire.Empty{}, d.unarchive(r.AgentID)
 	})

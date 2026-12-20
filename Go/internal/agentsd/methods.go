@@ -67,6 +67,7 @@ func (d *Daemon) register() {
 	d.registerLineageFigures()
 	d.registerBuilds()
 	d.registerDeploysDelivery()
+	d.registerRemovedPlanning()
 	d.registerForge()
 	d.registerMessages()
 	d.registerDeployTargets()
