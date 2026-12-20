@@ -71,6 +71,7 @@ func (d *Daemon) machineChanged(c machineChange) {
 	}
 	if c.kind == "sleep" {
 		// Answered before the Mac sleeps (#6310), so no call is open across the sleep.
+		d.beatOpenCalls()
 		d.answerHeldWaits()
 	}
 	// Kept, so the next host's first look is against it (#1219).

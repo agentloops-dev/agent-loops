@@ -360,6 +360,10 @@ func (d *Daemon) postAppTools(w http.ResponseWriter, r *http.Request, token stri
 		if m.Method == "" || len(m.ID) == 0 || string(m.ID) == "null" {
 			continue
 		}
+		if single && m.Method == "tools/call" && acceptsStream(r) {
+			d.streamedToolCall(w, r, g, &m)
+			return
+		}
 		result, rerr := d.appToolsHandle(r.Context(), g, m.Method, m.Params)
 		if m.Method == "initialize" && rerr == nil && session == "" {
 			opened = string(store.NewUUID())

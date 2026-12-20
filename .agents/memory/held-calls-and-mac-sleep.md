@@ -18,3 +18,8 @@ the daemon log showed only an uplink drop on wake, and the daemon was not blocke
 **How to apply:** for a run of client timeouts, first match each call against
 `pmset -g log` (Sleep, Wake, DarkWake) before you look for a blocked handler. A new call that
 the server holds open must also be answered on `sleep`. See [[agentsd-stacks-on-sigusr1]].
+
+**#10028:** answering held waits (#6310, #6544) is not enough: the client's idle timer counts the
+sleep and ends the call at the wake, before agentsd's one-second look. A tools/call that lasts
+over 1 s is now an event stream with progress every 5 s and at once on a sleep or wake
+(`callbeat.go`). A client that sends no `Accept: text/event-stream` still gets plain JSON.
