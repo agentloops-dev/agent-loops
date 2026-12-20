@@ -94,16 +94,16 @@
       "need": "One setting that is on or off.",
       "states": ["on", "off", "disabled"],
       "tier": "core",
-      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See the On hold switch in `Work/WorkTimelineView.swift`."},
-      "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css", "note": "`<label class=\"switch-row\"><input type=\"checkbox\" role=\"switch\">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`."}
+      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See `App/Sources/Commands/ReportProblemSheet.swift`."},
+      "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css", "note": "`<label class=\"switch-row\"><input type=\"checkbox\" role=\"switch\">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkNext.tsx`."}
     },
     {
       "name": "Picker",
       "need": "One choice from a set: a menu, a radio group or a segmented control.",
       "states": ["normal", "disabled"],
       "tier": "core",
-      "apple": {"symbol": "ProjectPicker", "file": "Shared/UI/ProjectPicker.swift", "note": "SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…."},
-      "web": {"symbol": "MachinePicker", "file": "Web/src/views/MachinePicker.tsx", "note": "A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`)."}
+      "apple": {"symbol": "ProjectPicker", "file": "Shared/UI/ProjectPicker.swift", "note": "SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…. At a prompt, use `SelectCapsule` with `SelectChoice` rows, or `SelectCapsuleLabel` for a picker with its own popover or sheet."},
+      "web": {"symbol": "MachinePicker", "file": "Web/src/views/MachinePicker.tsx", "note": "A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). At a prompt, use `label.pill.select` for a native select or `MachinePicker` with its `pill` option."}
     },
     {
       "name": "Field",

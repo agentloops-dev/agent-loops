@@ -34,6 +34,10 @@ type sleepBook struct {
 	darkSince time.Time
 	// wakeWordAt is when agents-watch last said wake.
 	wakeWordAt time.Time
+
+	// beats are the calls open that may be sent as an event stream (#10028).
+	beatMu sync.Mutex
+	beats  map[*callBeat]struct{}
 }
 
 // StartSleepWatch looks each second for a sleep the power messages did not say.
@@ -100,6 +104,8 @@ func (d *Daemon) waitHold() time.Duration {
 
 // afterSleep is what a wake does for the waits and the leases.
 func (d *Daemon) afterSleep() {
+	// Progress to every open call first (#10028): the client's idle timer counts the sleep.
+	d.beatOpenCalls()
 	// A timer does not count the time the Mac slept (#6190): what came due while it slept,
 	// a lease's end or a wait's deadline, is acted on now, not that much later.
 	d.goJob("leases after wake", d.lapseLeasesNow)

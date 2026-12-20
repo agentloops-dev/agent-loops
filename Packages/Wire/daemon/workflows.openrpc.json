@@ -1254,56 +1254,6 @@
       }
     },
     {
-      "name": "work/goal-strip",
-      "x-capability": "work.goal-strip/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/WorkGoalStripRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/WorkGoalStrip"
-        }
-      }
-    },
-    {
-      "name": "work/lane-board",
-      "x-capability": "work.lane-board/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/WorkLaneBoardRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/WorkLaneBoard"
-        }
-      }
-    },
-    {
       "name": "work/lead",
       "x-capability": "work.lead-targets/1",
       "tags": [
@@ -1375,31 +1325,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/WorkStartLead"
-        }
-      }
-    },
-    {
-      "name": "work/timeline",
-      "x-capability": "work.timeline/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/WorkTimelineRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/WorkTimeline"
         }
       }
     },

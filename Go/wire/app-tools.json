@@ -1762,27 +1762,5 @@
         "folder"
       ]
     }
-  },
-  {
-    "description": "Save a short SITREP for this session: current work, progress, and the next action or blocker. Max 1,000 UTF-8 bytes.",
-    "inputSchema": {
-      "properties": {
-        "text": {
-          "type": "string",
-          "description": "Short sentences: current work, progress, next action or blocker."
-        },
-        "turn": {
-          "type": "string",
-          "description": "Turn ID from the current prompt."
-        }
-      },
-      "required": [
-        "text",
-        "turn"
-      ],
-      "type": "object"
-    },
-    "name": "update_session_summary",
-    "title": "Update session summary"
   }
 ]

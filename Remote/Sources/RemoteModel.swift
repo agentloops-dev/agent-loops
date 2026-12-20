@@ -253,41 +253,6 @@ final class RemoteModel {
         return fresh
     }
 
-    /// One of the folder's own shells (#418), on the folder's host: the ones Control-`
-    /// opens on the Mac, in the folder whichever agent is open.
-    func folderShellClient(for folder: URL, shell: Int = 0) -> ShellClient {
-        let id = FolderShell.id(for: folder)
-        let key = ShellKey(agentID: id, shell: shell)
-        if let existing = shells[key] { return existing }
-        let fresh = ShellClient(agentID: id, shell: shell, folderContext: folder, client: folderHostClient(for: folder),
-                                describe: { error in
-            (error as? JSONRPCError)?.message ?? "\(Self.keptMacNameAtStart) is not answering."
-        })
-        shells[key] = fresh
-        return fresh
-    }
-
-    /// The shells the folder's host holds for the folder, so the sheet opens with the
-    /// tabs the Mac's panel has. Nil from a host too old to list them.
-    func folderShellNumbers(for folder: URL) async -> [Int]? {
-        let response = try? await folderHostClient(for: folder).call(
-            DaemonAPI.Method.shellList, DaemonAPI.AgentRequest(agentID: FolderShell.id(for: folder)),
-            returning: DaemonAPI.ShellListResponse.self)
-        return response?.shells
-    }
-
-    /// A new tab in the folder's sheet, numbered by its host. Nil from a host too old
-    /// to open one for a folder, and the sheet numbers it itself.
-    func openFolderShell(for folder: URL) async -> Int? {
-        await ShellClient.open(agentID: FolderShell.id(for: folder), folder: folder,
-                               on: folderHostClient(for: folder))
-    }
-
-    func folderHostClient(for folder: URL) -> DaemonClient {
-        let host = work.folders.first { $0.folder.folder == folder }?.host ?? .mac
-        return host == .mac ? client : otherHosts[host] ?? client
-    }
-
     /// The shells the Mac holds for an agent, so the pane opens with the tabs the window
     /// has (055). Nil from a daemon too old to hold more than one, and the pane then
     /// offers only the one.
@@ -613,10 +578,6 @@ final class RemoteModel {
     /// Whether `keptInUnread` had a file to see when opened, so For Review keeps it (#3194).
     var keptHadFile = false
 
-    /// A chat's lease line asked for This Mac's resources (#4027): its page scrolls to them
-    /// once, then clears this.
-    var resourcesAsked = false
-
     /// One of the pages about all the work, from the sidebar's Activity (#226): Events,
     /// Runtimes or Spending, or a machine's page. Nil, or one of those.
     var openActivity: SidebarItem? {
@@ -759,6 +720,7 @@ final class RemoteModel {
     /// The folder whose machine the person named by hand in On (#5375): Auto is off for that
     /// page only, and is on again after the next start.
     var startNamedMachine: FolderKey?
+    var startMachineOS: String?
 
     /// What the page's attachments need its runtime to take (#3162): Auto's preview picks a
     /// runtime that takes them, as the start does.

@@ -7,8 +7,8 @@ import SwiftUI
 /// from the first machine that answers, and drawn by `DiffFilesView`: the file list beside the
 /// diff on a wide page, *Files ▾* on a narrow one, headers that stay and fold. On the Mac the
 /// page's heading is *Files changed for #12*, whose number opens the pull request (#5789; no
-/// trail), and Refresh is the toolbar's; on the Remote
-/// (#5479) the bar has ‹ *#12* and the page pulls to refresh, and *Files ▾* opens a sheet. The footer bar says
+/// trail), and Refresh is the toolbar's; on the Remote (#7922) the same heading links
+/// the pull request, the bar has ‹ *#12*, and the page pulls to refresh. *Files ▾* opens a sheet. The footer bar says
 /// Loading…, Updating… or what failed (#5970); the diff is read each time the page opens and is never kept, so it has
 /// no "Last update" line.
 struct WorkFilesPage: View {
@@ -27,9 +27,7 @@ struct WorkFilesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
             heading
-            #endif
             Group {
                 if let diff {
                     // A read that runs or failed over this diff is in the footer; the diff stays at full opacity.
@@ -60,14 +58,13 @@ struct WorkFilesPage: View {
         .workTask(id: asked) { await load() }
     }
 
-    #if os(macOS)
     /// *Files changed for #12* (#5789): the number is a link to the pull request's page, also when
     /// this page opened on its own (a window, a link), so a person can get back to it.
     private var heading: some View {
         let number = WorkList.shortRef(ref)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("Files changed for ")
-            Button(number) { model.openTrail(.item(.pr, ref: ref), window: openWorkWindow) }
+            Button(number) { model.follow(WorkPlace(kind: .pr, ref: ref), window: openWorkWindow) }
                 .linkStyle()
                 .monospacedDigit()
                 .help("The page of \(number)")
@@ -85,6 +82,7 @@ struct WorkFilesPage: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    #if os(macOS)
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarSpacer(.flexible)

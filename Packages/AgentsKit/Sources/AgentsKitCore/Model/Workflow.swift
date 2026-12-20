@@ -486,6 +486,29 @@ public struct WorkflowSummary: Codable, Hashable, Sendable, Identifiable {
         return false
     }
 
+    /// Whether the recorded outcome is a missed run (#10034): its time came while the app or
+    /// its machine was not running. A workflow the person turned off is not missed: it says
+    /// Disabled, also an alarm turned off that archived itself past its time. A later run,
+    /// queue or hold records a new outcome, which ends it.
+    public var missedRun: Bool {
+        if !isEnabled { return false }
+        if case .refused(.missedWhileClosed, _, _) = lastOutcome { return true }
+        return false
+    }
+
+    /// Whether a list of live workflows shows it (#10034): not archived, or a one-time alarm
+    /// that archived itself as missed, so its archive does not hide the missed run. It is
+    /// also under Archived Workflows. The Remote and the web page use the same rule.
+    public var isListedLive: Bool { !isArchived || missedRun }
+
+    /// "Missed run" and the recorded reason, for a row's help tag and VoiceOver (#10034).
+    /// The Remote and the web page say the same words.
+    public var missedRunWords: String? {
+        guard missedRun, case .refused(let refusal, _, let repeats) = lastOutcome else { return nil }
+        let missed = repeats > 1 ? "Missed run, \(repeats) times" : "Missed run"
+        return "\(missed): \(refusal.message)"
+    }
+
     /// What a page says about a workflow turned off (#100), on the Mac and the phone
     /// alike: that nothing fires it, that it takes no place under the total (#506), and
     /// that Run now still works, the three things that set it apart from archived.

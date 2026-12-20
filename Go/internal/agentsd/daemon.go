@@ -219,7 +219,6 @@ type Daemon struct {
 	botBook
 	setupBook
 	forgeBook
-	timelineBook
 	orgPolicyState
 	orgRouteState
 	teamPeopleCache
@@ -656,7 +655,6 @@ func (d *Daemon) Shutdown() {
 	d.browser.Shutdown()
 	d.stopFolderWatches()
 	d.stopPins()
-	d.stopModelRelay()
 	// The last chance for chat lines the disk refused: they live only in memory (#3245).
 	d.writeHeld()
 	// The secret reads still counting, for the next start to send to the audit (#6464).

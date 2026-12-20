@@ -8,8 +8,9 @@ description: How an organisation's keys and model gateways are kept, sent to mac
 An organisation can pay for the model itself: with an API key of the runtime's own vendor
 (an **org key**), or through a **gateway** (Amazon Bedrock, Google Vertex AI, Microsoft
 Azure, or its own base URL, such as LiteLLM). An admin keeps each as an **org route**.
-Each member's machines show the route as an account of the runtimes it serves (spec 999,
-#999). This page tells where a route's secrets are, and why.
+Legacy routes remain visible to members but cannot launch a runtime since #9635. This
+page describes where their sealed secrets remain during migration. See the
+[upgrade path](../reference/runtimes.md#organisation-routes-after-the-model-relay-removal).
 
 ## Where a route is kept
 
@@ -41,7 +42,7 @@ The control plane sends each machine its own envelopes on the machine's channel 
 (`machine/orgRoutes`) within 5 seconds, from every copy.
 
 - The control plane cannot open an envelope: it has no recipient's private key.
-- A relay, a log or another copy that sees the message cannot open it.
+- A log or another copy that sees the message cannot open it.
 - A file copied to another machine does not open there.
 - A control plane that changes a route's address, header, region or kind, to send the key
   to a server of its own, makes every envelope fail to open.

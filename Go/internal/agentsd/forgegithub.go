@@ -546,9 +546,7 @@ func (g githubForge) AddChild(ctx context.Context, epic forgeRef, child forgeChi
 		return wire.ForgeDone{}, err
 	}
 	if child.Issue == "" {
-		repo := forgeRepo{"github", epic.Repo}
-		body := g.d.attributeNewIssue(repo, child.Labels, "", epic.Node)
-		n, url, err := gh.CreateIssue(ctx, epic.Repo, child.Title, body, child.Labels)
+		n, url, err := gh.CreateIssue(ctx, epic.Repo, child.Title, "", child.Labels)
 		if err == nil {
 			err = gh.AddSubIssue(ctx, epic.Repo, epic.Number, epic.Repo, n)
 		}

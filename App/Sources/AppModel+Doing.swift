@@ -223,7 +223,6 @@ extension AppModel {
         draftPromptWords = text
         guard draftPersonaAuto else { return }
         let pick = Persona.autoPick(text, among: draftPersonas)
-        draftAutoPick = pick
         if pick?.persona.id != draftPersona { choosePersona(pick?.persona, auto: true) }
     }
 

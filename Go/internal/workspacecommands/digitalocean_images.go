@@ -94,7 +94,7 @@ agents_image_check() {
   [ -n "$boot" ] || agents_image_fail "no boot time"
   for f in /etc/machine-id /var/lib/dbus/machine-id /etc/ssh/ssh_host_*_key /root/.ssh/authorized_keys; do
     [ -e "$f" ] || continue
-    [ "$(stat -c %Y "$f")" -ge "$boot" ] || agents_image_fail "$f is from the image"
+    [ "$(stat -L -c %Y "$f")" -ge "$boot" ] || agents_image_fail "$f is from the image"
   done
   for d in /home/*; do
     [ -e "$d" ] && agents_image_fail "home directory $d"

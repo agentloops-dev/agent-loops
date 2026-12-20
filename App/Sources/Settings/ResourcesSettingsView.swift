@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// Settings ▸ Resources (#116): what the person declares agents should take turns with,
-/// and what the Mac finds by itself.
+/// who holds and waits for what now (#10054), and what the Mac finds by itself.
 ///
 /// A declared resource is this Mac's host's, kept beside its leases, because how many
 /// builds a machine can take is that machine's. It has a description agents read and
@@ -23,6 +23,19 @@ struct ResourcesSettingsView: View {
     private var declared: [DeclaredResource] { resources.compactMap(\.declared) }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onAppear { scroll(proxy) }
+                .onChange(of: model.resourcesAsked) { scroll(proxy) }
+                .onChange(of: model.leases?.resources.count) { scroll(proxy) }
+        }
+        .task { await model.refreshLeases() }
+        .sheet(item: $editing) { editing in
+            DeclareResourceSheet(original: editing.original).paperSheet()
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 if declared.isEmpty {
@@ -46,6 +59,8 @@ struct ResourcesSettingsView: View {
             }
             .paperListRow()
 
+            HeldResourcesSection(host: .mac)
+
             Section {
                 LabeledContent("Screen, mouse and keyboard") { Text("One at a time") }
                 LabeledContent("Simulators") { Text(count(.simulator)) }
@@ -59,9 +74,23 @@ struct ResourcesSettingsView: View {
             .paperListRow()
         }
         .paperForm()
-        .task { await model.refreshLeases() }
-        .sheet(item: $editing) { editing in
-            DeclareResourceSheet(original: editing.original).paperSheet()
+    }
+
+    /// To the resource a chat's capsule named, or the held list, once (#3629). The leases may
+    /// arrive after the pane does.
+    private func scroll(_ proxy: ScrollViewProxy) {
+        guard let asked = model.resourcesAsked, let leases = model.leases else { return }
+        Task { @MainActor in
+            await Task.yield()
+            guard model.resourcesAsked == asked else { return }
+            withAnimation(ResponseMotion.response) {
+                if let name = asked.name, leases.resources.contains(where: { $0.name == name }) {
+                    proxy.scrollTo(name, anchor: .top)
+                } else {
+                    proxy.scrollTo(HeldResourcesSection.top, anchor: .top)
+                }
+            }
+            model.resourcesAsked = nil
         }
     }
 

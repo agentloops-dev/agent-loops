@@ -337,16 +337,12 @@ public extension DaemonAPI {
                 Row(Method.messagesRead, params: MessagesReadRequest.self, result: MessagesRead.self, kind: .hostRequest),
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
-                // Work ▸ Timeline on the web page (#4206).
-                Row(Method.workLaneBoard, params: WorkLaneBoardRequest.self, result: WorkLaneBoard.self, kind: .hostRequest),
                 // Lane and issue leads on the web page (#8106, #8107).
                 Row(Method.workLead, params: WorkLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
                 Row(Method.workStartLead, params: WorkStartLeadRequest.self, result: WorkStartLead.self, kind: .hostRequest),
                 Row(Method.workConfirmLead, params: WorkConfirmLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
                 Row(Method.workSetIssueLeadAutopilot, params: WorkSetIssueLeadAutopilotRequest.self, result: WorkLeadAnswer.self,
                     kind: .hostRequest),
-                Row(Method.workGoalStrip, params: WorkGoalStripRequest.self, result: WorkGoalStrip.self, kind: .hostRequest),
-                Row(Method.workTimeline, params: WorkTimelineRequest.self, result: WorkTimeline.self, kind: .hostRequest),
                 // Work ▸ Deploys (#5270).
                 Row(Method.deploysTargets, params: DeployTargetsRequest.self, result: DeployTargets.self, kind: .hostRequest),
                 Row(Method.deploysRerun, params: DeployRerunRequest.self, result: ForgeDone.self, kind: .hostRequest),
@@ -692,7 +688,7 @@ public extension DaemonAPI {
                 // A client's own store sizes (#7204).
                 Row(Method.reportsSendStoreSizes, params: ClientStoreSizes.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.reportsScopes, params: Empty.self, result: ReportScopes.self, kind: .controlRequest),
-                // Lineage over every machine's copy (#4276): Work ▸ Timeline's sessions.
+                // Lineage over every machine's copy (#4276): the sessions on lineage nodes.
                 Row(Method.lineageWalkAll, params: LineageWalkAllRequest.self, result: LineageGraph.self, kind: .controlRequest),
                 Row(Method.buildsHistoryAll, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.buildsRunAll, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),

@@ -170,7 +170,6 @@ final class FolderWindowState {
     var cardUndo: CardUndo?
     /// Its own inspector, kept for this folder's window (Alex, #1089).
     let frame: SidebarFrame
-    let terminal = FolderTerminalFrame()
     let requests = WindowRequests()
     let states = SidebarStates()
     /// Its Browser panes' pages, kept as the main window keeps its own.
@@ -515,7 +514,6 @@ struct FolderWindowColumns: View {
         railed(split)
         .onGeometryChange(for: Bool.self) { InspectorPlace.isOver(windowWidth: Double($0.size.width)) } action: { inspectorOver = $0 }
         .environment(window.frame)
-        .environment(window.terminal)
         .environment(window.requests)
         .environment(window.states)
         .environment(window.webHolders)
@@ -668,9 +666,6 @@ struct FolderWindowColumns: View {
                         .onPreferenceChange(ToastLiftKey.self) { toastLift = $0 }
                         .overlay(alignment: .bottom) { CardUndoToast(window: window, lift: toastLift) }
                         .animation(ResponseMotion.response, value: window.cardUndo?.id)
-                    if window.terminal.isOpen, summary.exists {
-                        FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
-                    }
                 }
             }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
@@ -1176,14 +1171,6 @@ private struct FolderWindowToolbar: ToolbarContent {
                 RenameButton(agent: agent, place: .folderWindow(window.key))
                 ArchiveButton(agent: agent)
             }
-            Button {
-                window.terminal.toggle()
-            } label: {
-                Label("Shell", toolbarIcon: "apple.terminal")
-            }
-            .disabled(!summary.exists)
-            .help("The folder's own shell (⌃`)")
-            .paperToolbarButton(isOn: window.terminal.isOpen)
         }
         // In a narrow window these go to » first (#8747).
         .visibilityPriority(.low)

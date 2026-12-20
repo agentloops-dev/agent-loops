@@ -15,6 +15,7 @@ struct MachinePicker: View {
     let value: MachineRef?
     /// The button's words for `value`; nil says its name, or `placeholder`.
     var title: String?
+    var pill = false
     var placeholder = "Choose a machine"
     /// The machines that may be picked; the rest are left out.
     var keep: (DaemonAPI.ControlMachine) -> Bool = { _ in true }
@@ -25,16 +26,24 @@ struct MachinePicker: View {
     @Environment(AppModel.self) private var model
     @State private var open = false
 
+    private var words: String {
+        title ?? value.map { model.hosts.label($0) } ?? any?.title ?? placeholder
+    }
+
     var body: some View {
         Button { open.toggle() } label: {
-            HStack(spacing: 6) {
-                if let row = value.flatMap({ model.hosts.controlRows[$0] }) { MachinePickerDot(row) }
-                Text(title ?? value.map { model.hosts.label($0) } ?? any?.title ?? placeholder).appText(.reading).lineLimit(1)
-                Image(icon: "chevron.down").glyph(size: 8, weight: .semibold).foregroundStyle(.secondary).accessibilityHidden(true)
+            if pill {
+                SelectCapsuleLabel(title: words, fitsWidth: true) { dot }
+            } else {
+                HStack(spacing: 6) {
+                    dot
+                    Text(words).appText(.reading).lineLimit(1)
+                    Image(icon: "chevron.down").glyph(size: 8, weight: .semibold).foregroundStyle(.secondary).accessibilityHidden(true)
+                }
             }
         }
         .accessibilityLabel(label)
-        .accessibilityValue(value.map { model.hosts.label($0) } ?? any?.title ?? placeholder)
+        .accessibilityValue(pill ? words : value.map { model.hosts.label($0) } ?? any?.title ?? placeholder)
         .popover(isPresented: $open, arrowEdge: .bottom) {
             MachinePickerList(label: label, value: value, keep: keep, any: any) { picked in
                 open = false
@@ -42,6 +51,10 @@ struct MachinePicker: View {
             }
             .frame(width: 300, height: 360)
         }
+    }
+
+    @ViewBuilder private var dot: some View {
+        if let row = value.flatMap({ model.hosts.controlRows[$0] }) { MachinePickerDot(row) }
     }
 }
 

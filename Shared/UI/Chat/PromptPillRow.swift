@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 
 /// A single row of composer pills. Fade the trailing edge while more pills are off screen.
@@ -31,4 +30,3 @@ struct PromptPillRow<Content: View>: View {
         }
     }
 }
-#endif

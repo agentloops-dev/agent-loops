@@ -102,7 +102,7 @@ type AccountProfile struct {
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
-// How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, through the machine's model relay.
+// How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, previously through the retired model relay; legacy route accounts cannot launch.
 type AccountReach struct {
 	SignIn *AccountReachSignIn `json:"signIn,omitzero"`
 
@@ -388,9 +388,6 @@ type Agent struct {
 
 	// The project its folder is in (#3276), as the folder's .agents/folder.json names it now. Absent for a folder in no project.
 	Project *string `json:"project,omitzero"`
-
-	// What is going on in the session, in a few sentences, sent by the working agent when its status changes. Absent until one is written.
-	Summary *SessionSummary `json:"summary,omitzero"`
 
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
@@ -16762,17 +16759,6 @@ type RelayDelivery struct {
 	Waiting *int64 `json:"waiting,omitzero"`
 }
 
-// The tokens the machine's model relay counted from the provider's own answers (#999, FR-019): fresh input, output, and cache reads and writes.
-type RelayTokens struct {
-	Input int64 `json:"input"`
-
-	Output int64 `json:"output"`
-
-	CacheRead int64 `json:"cacheRead"`
-
-	CacheWrite int64 `json:"cacheWrite"`
-}
-
 type RememberedOptionsRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -17911,7 +17897,7 @@ type RuntimeAllowancesRow struct {
 	// That account's name.
 	AccountName *string `json:"accountName,omitzero"`
 
-	// An org account's tokens today on this host, as its model relay counted them from the provider's answers (#999, D12): fresh input, cache writes and output. Only on an org account's row.
+	// An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.
 	TokensToday *int64 `json:"tokensToday,omitzero"`
 }
 
@@ -19024,30 +19010,6 @@ type SessionSecretSetRequest struct {
 type SessionSecrets struct {
 	Secrets []SessionSecret `json:"secrets"`
 }
-
-// A session's SITREP (#7321, #8003): at most 1,000 UTF-8 bytes of text, when it was written, the turn that supplied it, and the model when known. State writing with no text means a SITREP was asked for and has not come; failed means the ask failed and may be sent again.
-type SessionSummary struct {
-	// The working agent's report in short sentences, at most 1,000 UTF-8 bytes. Empty until the first is written.
-	Text string `json:"text"`
-
-	// When the text was written: the view's Last update.
-	At *Date `json:"at,omitzero"`
-
-	// The turn that supplied the recap.
-	ThroughTurn *UUID `json:"throughTurn,omitzero"`
-
-	State SessionSummaryState `json:"state"`
-
-	// The model that wrote the text.
-	Model *string `json:"model,omitzero"`
-}
-
-// Where a session's summary is: being written; written; or the last try failed, and the text of the one before it stays.
-type SessionSummaryState string
-
-const SessionSummaryStateWriting SessionSummaryState = "writing"
-const SessionSummaryStateWritten SessionSummaryState = "written"
-const SessionSummaryStateFailed SessionSummaryState = "failed"
 
 type SessionWorkRef struct {
 	Ref SessionRefInput `json:"ref"`
@@ -20967,9 +20929,6 @@ type TurnUsage struct {
 
 	// The org route the turn went through (#999).
 	Route *string `json:"route,omitzero"`
-
-	// The relay's count for an org account's turn, beside what the runtime reported (#999).
-	RelayTokens *RelayTokens `json:"relayTokens,omitzero"`
 }
 
 type TurnsPage struct {
@@ -21979,190 +21938,6 @@ type WorkConfirmLeadRequest struct {
 	Session UUID `json:"session"`
 }
 
-type WorkGoalStatus string
-
-const WorkGoalStatusNoIssues WorkGoalStatus = "noIssues"
-const WorkGoalStatusUnknown WorkGoalStatus = "unknown"
-const WorkGoalStatusBlocked WorkGoalStatus = "blocked"
-const WorkGoalStatusInProgress WorkGoalStatus = "inProgress"
-const WorkGoalStatusDone WorkGoalStatus = "done"
-
-// The selected project's goal summaries from the host's current lineage graph.
-type WorkGoalStrip struct {
-	Goals []WorkGoalSummary `json:"goals"`
-
-	// Missing issue states are being looked up in the background. Read again to pick up their answers.
-	Resolving bool `json:"resolving"`
-}
-
-type WorkGoalStripRequest struct {
-	// The project id.
-	Project string `json:"project"`
-}
-
-type WorkGoalSummary struct {
-	Ref string `json:"ref"`
-
-	Title string `json:"title"`
-
-	Done int64 `json:"done"`
-
-	Total int64 `json:"total"`
-
-	// Open issues, including those that are blocked.
-	Open int64 `json:"open"`
-
-	// Open issues with at least one open blocker in the graph.
-	Blocked int64 `json:"blocked"`
-
-	// Linked issues whose state is unknown.
-	Unresolved int64 `json:"unresolved"`
-
-	// Current linked issues, excluding issues known to be deleted.
-	IssueRefs []string `json:"issueRefs,omitzero"`
-
-	Status WorkGoalStatus `json:"status"`
-
-	// The goal's intended outcome as Markdown (#8027). Absent when the host could not read the document.
-	Description *string `json:"description,omitzero"`
-
-	// The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
-	Document *string `json:"document,omitzero"`
-
-	// The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
-	DocRef *string `json:"docRef,omitzero"`
-
-	// Open issues that are neither on hold nor blocked. Absent when the result is incomplete.
-	ReadyCount *int64 `json:"readyCount,omitzero"`
-
-	// The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
-	Issues []WorkLaneIssue `json:"issues,omitzero"`
-}
-
-type WorkLaneBlocker struct {
-	Ref string `json:"ref"`
-
-	Lanes []WorkLaneName `json:"lanes"`
-
-	Unresolved bool `json:"unresolved"`
-}
-
-type WorkLaneBoard struct {
-	Lanes []WorkLaneColumn `json:"lanes"`
-
-	Resolving bool `json:"resolving"`
-
-	// The request asked for leads and the project's leads could not be read now (#8106): no column or issue has one.
-	LeadsUnavailable *bool `json:"leadsUnavailable,omitzero"`
-}
-
-type WorkLaneBoardRequest struct {
-	// The project id.
-	Project string `json:"project"`
-
-	// Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project.
-	Lane *string `json:"lane,omitzero"`
-
-	// Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref as the last tie-break. Absent: every member, as before.
-	Page *int64 `json:"page,omitzero"`
-
-	// The members on a page (#8106): 50 when absent, at most 100.
-	PageSize *int64 `json:"pageSize,omitzero"`
-
-	// The column's membership from the caller's last page (#8106): when the members changed since, the answer is page 1 again, with restarted.
-	Membership *string `json:"membership,omitzero"`
-
-	// Issue refs to check against the full membership of each lane, keyed by lane ref.
-	CheckMembers map[string][]string `json:"checkMembers,omitzero"`
-
-	// Join the column and each member issue on the page to its live lead, and give the folder a lead starts in (#8106): one read of the project's leads, no forge call.
-	Leads *bool `json:"leads,omitzero"`
-}
-
-type WorkLaneColumn struct {
-	Ref string `json:"ref"`
-
-	Title string `json:"title"`
-
-	// Open matches that are neither on hold nor blocked. Absent when the result is incomplete.
-	ReadyCount *int64 `json:"readyCount,omitzero"`
-
-	Issues []WorkLaneIssue `json:"issues"`
-
-	Incomplete bool `json:"incomplete"`
-
-	// The lane's rationale as Markdown (#8027). Absent when the host could not read the document.
-	Description *string `json:"description,omitzero"`
-
-	// The rest of the lane's document as Markdown, without its title and rationale (#8027). At most 16 KB; absent when the host could not read the document or it has nothing more.
-	Document *string `json:"document,omitzero"`
-
-	// The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its Markdown is read against the path after `#`. Absent when the host could not read the document.
-	DocRef *string `json:"docRef,omitzero"`
-
-	// The lane's live lead, when the request asked for leads (#8106).
-	Lead *WorkLead `json:"lead,omitzero"`
-
-	// A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its issues' leads, when the request asked for leads (#8106).
-	Folder *URL `json:"folder,omitzero"`
-
-	Page *WorkLanePage `json:"page,omitzero"`
-
-	// Checked issue refs that no longer match this lane, including an empty list when all still match.
-	MissingMembers []string `json:"missingMembers,omitzero"`
-}
-
-type WorkLaneIssue struct {
-	Ref string `json:"ref"`
-
-	Title string `json:"title"`
-
-	Blockers []WorkLaneBlocker `json:"blockers"`
-
-	// The issue's priority, as forge/next reads it (#8027). Absent for none.
-	Priority *string `json:"priority,omitzero"`
-
-	// The issue is on hold (#8027). Absent when it is not.
-	OnHold *bool `json:"onHold,omitzero"`
-
-	// An issue it is blocked by is still open (#8027). Absent when none is.
-	Blocked *bool `json:"blocked,omitzero"`
-
-	// The sessions on this machine that are not archived and work on the issue or are labelled with it, as forge/next counts it taken (#8027). Absent when none.
-	Sessions []WorkLaneSession `json:"sessions,omitzero"`
-
-	// The issue's live lead, when the request asked for leads (#8106).
-	Lead *WorkLead `json:"lead,omitzero"`
-}
-
-type WorkLaneName struct {
-	Ref string `json:"ref"`
-
-	Title string `json:"title"`
-}
-
-// A column's page of member issues (#8106). page is the page given, from 1; total is every member; membership names the members now, to send back with the next page; restarted says the members changed since the caller's membership, so this is page 1.
-type WorkLanePage struct {
-	Page int64 `json:"page"`
-
-	PageSize int64 `json:"pageSize"`
-
-	Total int64 `json:"total"`
-
-	Membership string `json:"membership"`
-
-	Restarted *bool `json:"restarted,omitzero"`
-}
-
-// A session on an issue of Goals or Lanes (#8027): its id, title and state.
-type WorkLaneSession struct {
-	ID string `json:"id"`
-
-	Title string `json:"title"`
-
-	State AgentState `json:"state"`
-}
-
 // A target's lead, as the authority for the target's scope (the person's project, else the local folder) keeps it (#8105): one record for each target. session is the lead session's ID, reserved before its start went in the queue; machine is the ID of the machine it is on now (it changes when the session moves, and the session ID stays). state: pending (reserved, the start not yet made), queued (waiting for a place), active (the session is there) or ended (the last lead, kept at most 90 days). version goes up with each change.
 type WorkLead struct {
 	Target LeadTarget `json:"target"`
@@ -22295,160 +22070,6 @@ type WorkStartLeadRequest struct {
 	Start *ForgeStart `json:"start,omitzero"`
 
 	RuntimeId *string `json:"runtimeId,omitzero"`
-}
-
-// work/timeline (#4172, specs/time-stream/wireframe.md sections 4, 7 to 9): the epics of a project that overlap from to to, each from its first child's start to when its work stopped (#7058), with its children, its segments and, while open, its forecast (M10); and the releases published in the window. timeZone is the working clock's: this host's, an IANA name, absent when it has none. backtest is how the forecast did on the epics whose work ended in the last 30 days, run again at most once a day; absent when there are too few. errors are the forges that could not be read, as forge/issues says them. partial (#7027): an answer to a first ask that did not read the forecast's history, so it has no forecast and no backtest, and not each epic whose block ends after its close; a host from before it gives all of it.
-type WorkTimeline struct {
-	Epics []WorkTimelineEpic `json:"epics"`
-
-	Releases []WorkTimelineRelease `json:"releases"`
-
-	TimeZone *string `json:"timeZone,omitzero"`
-
-	Backtest *WorkTimelineBacktest `json:"backtest,omitzero"`
-
-	Errors []string `json:"errors,omitzero"`
-
-	Partial *bool `json:"partial,omitzero"`
-
-	Schedule *WorkTimelineSchedule `json:"schedule,omitzero"`
-
-	// What was read (#7029): one entry per repo, as forge:name (github:example/shop). Two machines with the same scopes give the same epics, so a client asks one of them. Absent when a repo could not be read, and from an earlier daemon.
-	Scopes []string `json:"scopes,omitzero"`
-}
-
-// work/timeline's backtest (#4172): the forecast stopped just after 25, 50, 75 and 90% of each past segment's children closed, made from what had ended before that moment, and set against the real close. error is the median of forecast/actual or actual/forecast, whichever is more than 1 (×2.2 says off by a factor of 2.2). cuts is how many forecasts it made, of epics segments; holds how many closes fell in P10 to P90. width is the factor that widens the band around P50 (in log terms) until it holds 8 in 10 of them; each forecast's band is already widened by it. at is when it ran.
-type WorkTimelineBacktest struct {
-	Error float64 `json:"error"`
-
-	Width float64 `json:"width"`
-
-	Cuts int64 `json:"cuts"`
-
-	Holds int64 `json:"holds"`
-
-	Epics int64 `json:"epics"`
-
-	At Date `json:"at"`
-}
-
-// A child of an epic in work/timeline (#4172). item has only its node, state, stateReason, dates and labels (no colours): its title is empty, as no client draws a child (#7026). stateReason is completed or not_planned, where the forge says it. startedAt is the earliest of the first session linked to it in lineage, the opening of the first pull request that closes it, and its close; absent while nothing has started it. waitsForPerson: it is open and labelled alex-todo or needs-account, so it is not forecast.
-type WorkTimelineChild struct {
-	Item ForgeItem `json:"item"`
-
-	StateReason *string `json:"stateReason,omitzero"`
-
-	CreatedAt Date `json:"createdAt"`
-
-	StartedAt *Date `json:"startedAt,omitzero"`
-
-	ClosedAt *Date `json:"closedAt,omitzero"`
-
-	WaitsForPerson *bool `json:"waitsForPerson,omitzero"`
-}
-
-// An epic in work/timeline (#4172). children are its sub-issues (at most 100). segments are its lines, the first first: a segment starts at its first child's start (absent when none has started) and ends at its last child's close (absent while one is open); a child filed after a segment ended starts a new one. forecast is the open segment's close, absent when it has no child to forecast or there is too little history.
-type WorkTimelineEpic struct {
-	Item ForgeItem `json:"item"`
-
-	StateReason *string `json:"stateReason,omitzero"`
-
-	CreatedAt Date `json:"createdAt"`
-
-	ClosedAt *Date `json:"closedAt,omitzero"`
-
-	Children []WorkTimelineChild `json:"children"`
-
-	Segments []WorkTimelineSegment `json:"segments"`
-
-	Forecast *WorkTimelineForecast `json:"forecast,omitzero"`
-}
-
-// An open epic's forecast in work/timeline (#4172, M10): mid is the P50 of its close, low to high the band (P10 to P90, widened by the backtest's width) that holds the close 8 times in 10. waits says that children wait for a person: the line stops there and does not join, and mid is when the rest close.
-type WorkTimelineForecast struct {
-	Low Date `json:"low"`
-
-	Mid Date `json:"mid"`
-
-	High Date `json:"high"`
-
-	Waits *bool `json:"waits,omitzero"`
-}
-
-// A release in work/timeline (#4172): its tag, when it was published, on which repo (owner/name).
-type WorkTimelineRelease struct {
-	Tag string `json:"tag"`
-
-	At Date `json:"at"`
-
-	Repo string `json:"repo"`
-
-	URL *string `json:"url,omitzero"`
-}
-
-// work/timeline (#4172): the epics of a project (its id, from a folder's .agents/folder.json) that overlap from to to. With first, the answer can be partial (#7027): ask again without it for all of it. With onHold (#7335), the open epics on hold come too, each with its children and with no forecast, after the others in the order of forge/next; with none, an epic on hold is left out and its children are not read. Either way they are not in the forecast's history.
-type WorkTimelineRequest struct {
-	Project string `json:"project"`
-
-	From Date `json:"from"`
-
-	To Date `json:"to"`
-
-	First *bool `json:"first,omitzero"`
-
-	OnHold *bool `json:"onHold,omitzero"`
-
-	// How many epics are worked at once in the schedule (#7525), 1 to 20: 3 when absent.
-	Places *int64 `json:"places,omitzero"`
-}
-
-// work/timeline's schedule (#7525, epic #7067): when each open epic starts and finishes if places epics are worked at once. A started epic holds a place from its start to its predicted finish, whatever blocks it. The others take the free places in the order of forge/next (level: epic), each no earlier than now and the predicted finish of its last open epic blocker; places that free at the same time go to the next in that order. readAt is the time of the read. incomplete says a list was cut short (more than 100 open epics, a repo not read): no row is dated then. Rows: the started epics, then those planned, by planned start, then those with no date; ties in the order of forge/next. Absent from a partial answer and from an earlier daemon.
-type WorkTimelineSchedule struct {
-	Places int64 `json:"places"`
-
-	ReadAt Date `json:"readAt"`
-
-	Incomplete *bool `json:"incomplete,omitzero"`
-
-	Rows []WorkTimelineScheduleRow `json:"rows"`
-}
-
-// Why an open epic has no date in the schedule (#7525): onHold, it is on hold (shown only with onHold); noIssues, it has no sub-issues; blockerOnHold, an open blocker is on hold; blockerNotEpic, an open blocker is not an epic; blockerNotRead, an open blocker epic is not in the read (another project, or more than the read gives); cycle, its blockers lead back to it; blockerUndated, an open blocker epic has no date; noForecast, there is too little history to forecast it; noPlace, no place frees (every place is held by a started epic with no forecast); incomplete, a list was cut short.
-type WorkTimelineScheduleReason string
-
-const WorkTimelineScheduleReasonOnHold WorkTimelineScheduleReason = "onHold"
-const WorkTimelineScheduleReasonNoIssues WorkTimelineScheduleReason = "noIssues"
-const WorkTimelineScheduleReasonBlockerOnHold WorkTimelineScheduleReason = "blockerOnHold"
-const WorkTimelineScheduleReasonBlockerNotEpic WorkTimelineScheduleReason = "blockerNotEpic"
-const WorkTimelineScheduleReasonBlockerNotRead WorkTimelineScheduleReason = "blockerNotRead"
-const WorkTimelineScheduleReasonCycle WorkTimelineScheduleReason = "cycle"
-const WorkTimelineScheduleReasonBlockerUndated WorkTimelineScheduleReason = "blockerUndated"
-const WorkTimelineScheduleReasonNoForecast WorkTimelineScheduleReason = "noForecast"
-const WorkTimelineScheduleReasonNoPlace WorkTimelineScheduleReason = "noPlace"
-const WorkTimelineScheduleReasonIncomplete WorkTimelineScheduleReason = "incomplete"
-
-// An open epic in the schedule (#7525). startedAt is its observed start, the earliest of its children's, and startSource where that came from: session (a session linked to the child in lineage), pullRequest (a pull request that closes the child opened) or closed (the child closed); both absent while it has not started. plannedStart is when a not-started epic takes a place. finish is its predicted finish: low to high the band, mid the P50; for a planned epic its forecast from its planned start. blockers are its open blockers, of every kind, for the arrows. reason says why it has no finish; absent when it has one.
-type WorkTimelineScheduleRow struct {
-	Epic LineageNode `json:"epic"`
-
-	StartedAt *Date `json:"startedAt,omitzero"`
-
-	StartSource *string `json:"startSource,omitzero"`
-
-	PlannedStart *Date `json:"plannedStart,omitzero"`
-
-	Finish *WorkTimelineForecast `json:"finish,omitzero"`
-
-	Blockers []LineageNode `json:"blockers,omitzero"`
-
-	Reason *WorkTimelineScheduleReason `json:"reason,omitzero"`
-}
-
-// A line of an epic in work/timeline (#4172): from its first child's start to its last child's close.
-type WorkTimelineSegment struct {
-	StartedAt *Date `json:"startedAt,omitzero"`
-
-	ClosedAt *Date `json:"closedAt,omitzero"`
 }
 
 type Workflow struct {

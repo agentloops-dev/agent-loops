@@ -130,7 +130,7 @@ func helpText(c *cobra.Command) string {
 	if len(c.Commands()) > 0 {
 		b.WriteString("COMMANDS\n")
 		for _, sub := range c.Commands() {
-			if sub.Hidden || sub.Name() == "help" || sub.Name() == "completion" {
+			if sub.Hidden || sub.Name() == "help" {
 				continue
 			}
 			fmt.Fprintf(&b, "  %-12s %s\n", sub.Name(), sub.Short)

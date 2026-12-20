@@ -1,17 +1,14 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The Mac's resources, read-only (#116), as sections of This Mac's page (#4027), as the
-/// window's and the web page's are of each machine's (#3629): what the person declared, with
+/// The Mac's resources, read-only (#116), on Status ▸ Resources (#10054: This Mac's page has
+/// them no more; the window's are in Settings ▸ Resources): what the person declared, with
 /// each one's description and "2 of 3 held", then anything else held or awaited. Only This
 /// Mac's: the Remote reads the home Mac's leases alone. Declaring, editing and ending leases
 /// stay on the Mac (036 FR-011): a declaration is a short form with numbers in it, made
 /// once, and the Mac is where builds and screens are.
 struct ResourcesSections: View {
     @Environment(RemoteModel.self) private var model
-
-    /// The id the page scrolls to when a chat's lease line opens it.
-    static let top = "resources"
 
     private var resources: [DaemonAPI.ResourceState] { model.work.leases?.resources ?? [] }
     private var declared: [DaemonAPI.ResourceState] { resources.filter { $0.declared != nil } }
@@ -32,12 +29,23 @@ struct ResourcesSections: View {
         } footer: {
             Text("Agents lease these whenever the description applies.")
         }
-        .id(Self.top)
         if !busy.isEmpty {
             Section("Also held") {
                 ForEach(busy) { ResourceListRow(state: $0, at: model.work.leases?.at ?? Date()) }
             }
         }
+    }
+}
+
+/// Status ▸ Resources (#10054): the home Mac's resources on a page of their own. A chat's
+/// lease line opens it.
+struct ResourcesPage: View {
+    var body: some View {
+        List { ResourcesSections() }
+            .appText(.supporting)
+            .navigationTitle("Resources")
+            .navigationBarTitleDisplayMode(.inline)
+            .shows([.leases])
     }
 }
 

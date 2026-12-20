@@ -76,7 +76,6 @@ func appToolCalls() []appTool {
 		{"wait_for_event", (*Daemon).waitForEvent},
 		{"cancel_wait", (*Daemon).cancelWait},
 		{"show_file", (*Daemon).showFile},
-		{"update_session_summary", (*Daemon).updateSessionSummary},
 		{"suggest_next_prompt", (*Daemon).suggestNextPrompt},
 		{"notify", (*Daemon).notify},
 		{"hang_up", (*Daemon).hangUp},
@@ -359,6 +358,10 @@ func (d *Daemon) postAppTools(w http.ResponseWriter, r *http.Request, token stri
 		// A notification, or the client answering something: nothing to say back.
 		if m.Method == "" || len(m.ID) == 0 || string(m.ID) == "null" {
 			continue
+		}
+		if single && m.Method == "tools/call" && acceptsStream(r) {
+			d.streamedToolCall(w, r, g, &m)
+			return
 		}
 		result, rerr := d.appToolsHandle(r.Context(), g, m.Method, m.Params)
 		if m.Method == "initialize" && rerr == nil && session == "" {

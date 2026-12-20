@@ -117,7 +117,7 @@ struct SectionRailTests {
     @Test func workIsPlanForgeAndTeam() {
         #expect(WorkSectionList.Group.allCases == [.plan, .forge, .team])
         #expect(WorkSectionList.rows(.plan)
-            == [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)])
+            == [.list(.next), .list(.autopilot)])
         #expect(WorkSectionList.rows(.forge)
             == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
         #expect(WorkSectionList.rows(.team) == [.messages, .docs])
@@ -210,5 +210,17 @@ struct SectionRailTests {
         let archived = WorkflowsSectionList.archived([api, web]) { held[$0] ?? [] }
         #expect(archived.map(\.folder) == [api])
         #expect(archived.map(\.count) == [1])
+    }
+
+    /// A one-time alarm that archived itself as missed stays among the live workflows, and
+    /// under Archived Workflows too (#10034); one the person archived does not.
+    @Test func aMissedAlarmStaysListed() {
+        let api = FolderKey(host: .mac, folder: URL(filePath: "/tmp/work/api"))
+        let missed = WorkflowSummary(workflow: Workflow(workflowID: "alarm", folder: api.folder), isArchived: true,
+                                     lastOutcome: .refused(.missedWhileClosed, at: Date(), repeats: 1))
+        let put = WorkflowSummary(workflow: Workflow(workflowID: "old", folder: api.folder), isArchived: true)
+        let groups = WorkflowsSectionList.groups([(api, "api")]) { _ in [missed, put] }
+        #expect(groups.map { $0.rows.map(\.workflowID) } == [["alarm"]])
+        #expect(WorkflowsSectionList.archived([api]) { _ in [missed, put] }.map(\.count) == [2])
     }
 }

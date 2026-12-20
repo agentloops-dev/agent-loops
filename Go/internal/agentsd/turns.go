@@ -26,7 +26,6 @@ import (
 // live is an agent with a runtime behind it: its session, its queue of prompts, and the
 // cards it is waiting on.
 type live struct {
-	summary summaryTurn
 	d       *Daemon
 	id      wire.UUID
 	mu      sync.Mutex
@@ -915,11 +914,6 @@ func (l *live) turn() bool {
 		bs = append([]wire.ContentBlock{textBlock(notices.text)}, bs...)
 		l.noticeTurn.Store(&turnEntry)
 	}
-	if a.Purpose == nil && d.flagOn(summaryFlag) {
-		l.beginSummaryTurn(turnEntry)
-		defer l.endSitrepRequest(q.ID)
-		bs = append([]wire.ContentBlock{textBlock("Call update_session_summary with turn " + string(turnEntry) + sitrepBrief)}, bs...)
-	}
 	bs, s, stopped := l.addTurnBrief(bs)
 	if stopped || s == nil {
 		l.endWithoutPrompt(ctx, stopped)
@@ -1322,11 +1316,10 @@ func turnFailedDetail(err error, said string) string {
 	return redact.Text(err.Error())
 }
 
-// recordTurnUsage records the turn's tokens, the runtime's and the relay's, and banks
+// recordTurnUsage records the runtime's turn tokens and banks
 // them on the agent, the day and the charts (finishTurn's banking).
 func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
-	relayed, route := d.takeRelayTokens(id)
-	if r.Usage == nil && relayed == nil {
+	if r.Usage == nil {
 		return
 	}
 	u := wire.TurnUsage{}
@@ -1340,12 +1333,6 @@ func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
 			return &v
 		}
 		u.ThoughtTokens, u.CachedReadTokens, u.CachedWriteTokens = optional(r.Usage.ThoughtTokens), optional(r.Usage.CachedReadTokens), optional(r.Usage.CachedWriteTokens)
-	}
-	if relayed != nil {
-		u.RelayTokens = relayed
-		if route != "" {
-			u.Route = &route
-		}
 	}
 	d.record(id, wire.TranscriptEntryKind{UsageRecorded: &wire.TranscriptEntryKindUsageRecorded{Value: u}})
 	// The turn's tokens on the agent, the day and the charts (finishTurn's banking).
@@ -2610,7 +2597,6 @@ func (l *live) watchSessionEnd(s *acp.Session) {
 	if ours {
 		l.session = nil
 		// Before the next runtime can start, so its stand-in is a new one.
-		d.dropStandIn(l.id)
 		d.dropCredentialGrants(l.id)
 	}
 	l.mu.Unlock()
@@ -2728,7 +2714,6 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	s, err := acp.Start(ctx, launch, l, d.mcpServersFor(l.id), meta, compatibilityMeta, continuing, brief)
 	if err != nil {
 		d.dropAppTokens(l.id)
-		d.dropStandIn(l.id)
 		d.dropCredentialGrants(l.id)
 	}
 	if err != nil && ctx.Err() != nil {

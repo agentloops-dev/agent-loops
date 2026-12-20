@@ -44,6 +44,7 @@ enum LucideIcons {
         "lucide.layout-grid",
         "lucide.layers",
         "lucide.package",
+        "lucide.receipt-text",
         "lucide.file-text",
         "lucide.file",
         "lucide.file-question-mark",
@@ -243,6 +244,7 @@ enum LucideIcons {
         "square.grid.2x2": "lucide.layout-grid", // Project; a view
         "square.stack.3d.up": "lucide.layers", // A stack, a plan
         "shippingbox": "lucide.package", // Package, release
+        "receipt": "lucide.receipt-text", // Charge to: the billing destination for a session
         "doc.text": "lucide.file-text", // File, doc
         "doc.richtext": "lucide.file-text", // File, doc
         "doc": "lucide.file", // A file
