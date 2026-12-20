@@ -350,6 +350,10 @@ extension RemoteModel {
         // The draft, the account, the worktree and the added folders belong to the machine the
         // page is on, so a start that moves leaves them out.
         let auto = await startAutoMachineTarget(from: folder)
+        if startNamedMachine != folder, startMachineOS != nil, auto == nil {
+            startRefusal = AutoMachine.offWords(startAutoMachine) ?? "No machine matches the operating system."
+            return false
+        }
         let target = auto?.folder ?? folder
         let moved = auto?.moved == true
         var request = DaemonAPI.StartRequest(
@@ -368,7 +372,10 @@ extension RemoteModel {
         defer { startingPage = nil }
         let sent = await send(start: request, on: target.host, told: started)
         // Auto again at the next start: a machine named by hand is not remembered (#5375).
-        if sent { startNamedMachine = nil }
+        if sent {
+            startNamedMachine = nil
+            startMachineOS = nil
+        }
         return sent
     }
 

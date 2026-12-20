@@ -15,9 +15,9 @@ export interface MachinePageGroup {
 }
 
 export const machinePageGroups: readonly MachinePageGroup[] = [
-  { id: "now", title: "Now", fold: "never", sections: ["setup", "sessions", "summary"] },
+  { id: "now", title: "Now", fold: "never", sections: ["setup", "summary"] },
   { id: "capacity", title: "Capacity", fold: "never", sections: ["disks", "processes"] },
-  { id: "software", title: "Software", fold: "whenQuiet", sections: ["agents", "runtimes", "worktrees", "resources"] },
+  { id: "software", title: "Software", fold: "whenQuiet", sections: ["agents", "runtimes"] },
   { id: "identityLinks", title: "Identity & links", fold: "whenQuiet", sections: ["labels", "providerLink", "yourSetup"] },
   { id: "controlPlane", title: "Control plane", fold: "never", adminOnly: true, sections: ["controlFigures", "controlMove"] },
 ];
@@ -33,12 +33,10 @@ export function machineNotice(name: string, online: boolean, asksUsage: boolean)
   return null;
 }
 
-/** Software folded: "2 runtimes · 14 worktrees". */
-export function softwareLine(runtimes: number | null, worktrees: number | null): string {
-  const parts: string[] = [];
-  if (runtimes !== null) parts.push(runtimes === 1 ? "1 runtime" : `${runtimes} runtimes`);
-  if (worktrees !== null) parts.push(worktrees === 1 ? "1 worktree" : `${worktrees} worktrees`);
-  return parts.join(" · ") || "Dragon Rider, runtimes and worktrees";
+/** Software folded: "2 runtimes". */
+export function softwareLine(runtimes: number | null): string {
+  if (runtimes === null) return "Dragon Rider and runtimes";
+  return runtimes === 1 ? "1 runtime" : `${runtimes} runtimes`;
 }
 
 /** Identity & links folded: "linux, gpu · Codespaces: my-space". */

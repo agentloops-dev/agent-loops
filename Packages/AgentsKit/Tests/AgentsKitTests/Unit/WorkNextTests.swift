@@ -165,7 +165,7 @@ struct WorkNextTests {
     }
 
     @Test func nextIsAWorkListAfterLanes() {
-        #expect(WorkList.Kind.allCases.prefix(4) == [.goals, .issue, .lanes, .next])
+        #expect(WorkList.Kind.allCases.prefix(2) == [.issue, .next])
         #expect(WorkList.kind(of: DaemonAPI.LineageNode(kind: "next", ref: "x")) == nil)
         #expect(LocalCopy.WorkGroup.next.kept == 20)
     }

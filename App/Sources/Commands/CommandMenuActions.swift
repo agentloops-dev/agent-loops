@@ -24,7 +24,6 @@ enum MenuKeys {
     /// Show or hide the inspector: ⌥⌘0 (#8740), beside its panes' ⌥⌘1…, as the section rail's
     /// sections have ⌘1–⌘8.
     static let inspector = KeyboardShortcut("0", modifiers: [.command, .option])
-    static let terminal = KeyboardShortcut("`", modifiers: .control)
     static let events = KeyboardShortcut("e", modifiers: [.command, .option])
     static let resources = KeyboardShortcut("l", modifiers: [.command, .option])
     static let runtimes = KeyboardShortcut("r", modifiers: [.command, .option])

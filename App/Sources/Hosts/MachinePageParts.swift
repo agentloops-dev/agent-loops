@@ -337,18 +337,3 @@ struct MachineProjectFolders: View {
         }
     }
 }
-
-/// Worktrees: in a project's window, only this project's folders (#8756).
-struct MachineWorktreesPick: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.windowFolder) private var windowFolder
-    let host: MachineRef
-
-    var body: some View {
-        if let project = model.windowProject(windowFolder) {
-            ProjectWorktreesSections(host: host, group: project.group, project: project.name)
-        } else {
-            MachineWorktreesSections(host: host)
-        }
-    }
-}

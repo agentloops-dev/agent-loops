@@ -160,9 +160,9 @@ export const runtimesAccountsMethods = {
     }
   },
   /** Which machine Auto would pick for a project and runtime, or why none fits (#5375); null from a control plane that does not know it. */
-  async previewAutoMachine(this: Store, project: string, runtimeID: string): Promise<AutoMachinePick | null> {
+  async previewAutoMachine(this: Store, project: string, runtimeID: string, os?: string): Promise<AutoMachinePick | null> {
     if (!this.planeHas("auto-machine/1")) return null;
-    return this.link.call("sessions/previewStart", { project, runtimeID }).catch(() => null);
+    return this.link.call("sessions/previewStart", { project, runtimeID, ...(os ? { os } : {}) }).catch(() => null);
   },
   /** What Auto would pick now for a folder and values, or null. */
   async autoPreview(this: Store, host: string, request: AutoPreviewRequest): Promise<AutoPreview | null> {

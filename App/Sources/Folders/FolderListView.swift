@@ -128,10 +128,8 @@ struct FolderListView: View {
             // page keeps its list's row picked. New Session is the first row of each folder's
             // Sessions (#5267), so the rows with no header went: Docs and Messages are Work's first.
             Section(isExpanded: $showsWorkLists) {
-                // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
-                workListRow(.goals)
                 workPages
-                ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
+                ForEach(WorkList.Kind.allCases) { kind in
                     workListRow(kind)
                 }
                 // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine

@@ -91,24 +91,6 @@ extension RemoteModel {
         workMachines { $0.has(Capability.lineage1) }
     }
 
-    var laneBoardMachines: [MachineRef] {
-        workMachines { $0.has(Capability.workLaneBoard1) && $0.state != "offline" }.map(\.id)
-    }
-
-    var goalStripMachines: [MachineRef] {
-        workMachines { $0.has(Capability.workGoalStrip1) && $0.state != "offline" }.map(\.id)
-    }
-
-    /// Goals' and Lanes' projects (#6044): New Session's, each folder by the machine it is on, as the
-    /// machines above name them. Work's lists have no Project filter here (Mac + web).
-    var planningProjects: [WorkList.Project] {
-        newSessionProjects.map { choice in
-            WorkList.Project(id: choice.id, name: choice.name, folders: Set(choice.folders.map {
-                WorkList.folderKey(host: $0.host, path: $0.folder.path(percentEncoded: false))
-            }))
-        }
-    }
-
     /// None: boards are the Mac's and the web page's (#3282, tier Mac + web).
     var boardMachines: [(id: MachineRef, name: String)] { [] }
 

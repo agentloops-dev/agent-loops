@@ -98,7 +98,7 @@ reach without cgo: `agents-peer` (callers' code signatures) and `agents-watch` (
 | Installers and catalog | `install.go`, `runtimes.go`, `mcpcatalog/`, `skillcatalog/` | Finds and installs runtimes, and installs skills and MCP servers from the marketplace. |
 | ACP sessions | `acp/` | Starts each runtime, and prompts, cancels and resumes it over ACP. |
 | App tools endpoint | `apptools.go`, `agenttools.go` | The `mcp__agents__*` tools, over loopback http with a token per session. |
-| Shells | `shells.go` | Terminals and the folder shell, each a pseudo-terminal with its scrollback. |
+| Shells | `shells.go` | Terminals, each a pseudo-terminal with its scrollback. |
 | Stores | `store/`, `diskjson/` | Whole-file JSON and append-only logs in the host data, in the layout the Swift host kept. |
 
 ## Processes on this Mac
@@ -124,8 +124,7 @@ with it:
   `npm exec @agentclientprotocol/claude-agent-acp` → `node` (the ACP adapter) → `claude`
   (the Agent SDK binary). The runtime starts its own children: shells for its Bash tool,
   and the stdio MCP servers in `.mcp.json` and plugins.
-- **Terminals**: shells on a pseudo-terminal, such as the Files pane's terminal and the
-  Control-` folder shell.
+- **Terminals**: shells on a pseudo-terminal, such as the Files pane's terminal.
 - **Commands for an agent**: what a runtime asks its client to run over ACP's `terminal/*`.
 - **MCP servers for events**: stdio servers in `.agents/mcp.json` that a workflow triggers
   on, polled by the daemon.

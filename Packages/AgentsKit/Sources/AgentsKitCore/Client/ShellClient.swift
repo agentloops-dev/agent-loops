@@ -18,9 +18,6 @@ public final class ShellClient {
     public let agentID: UUID
     /// Which of the agent's shells. Zero is the one every agent has.
     public let shell: Int
-    /// The folder this shell belongs to, when it is a folder's own shell rather than an agent's
-    /// (#418). `agentID` is then `FolderShell.id(for:)` it.
-    public let folderContext: URL?
     public private(set) var state: ShellState = .live
     public private(set) var isAttached = false
     public private(set) var problem: String?
@@ -103,11 +100,10 @@ public final class ShellClient {
     /// alternate screen).
     static let reset = Data("\u{1B}c".utf8)
 
-    public init(agentID: UUID, shell: Int = 0, folderContext: URL? = nil, client: DaemonClient,
+    public init(agentID: UUID, shell: Int = 0, client: DaemonClient,
                 describe: @escaping @MainActor (any Error) -> String) {
         self.agentID = agentID
         self.shell = shell
-        self.folderContext = folderContext
         self.client = client
         self.describe = describe
     }
@@ -124,8 +120,7 @@ public final class ShellClient {
                 DaemonAPI.ShellAttachRequest(agentID: agentID, shell: shell,
                                              rows: rows > 0 ? rows : 24, cols: cols > 0 ? cols : 80,
                                              since: onOutput == nil ? nil : seen,
-                                             startedAt: onOutput == nil || seen == nil ? nil : startedAt,
-                                             folder: folderContext),
+                                             startedAt: onOutput == nil || seen == nil ? nil : startedAt),
                 returning: DaemonAPI.ShellAttachResponse.self)
             state = response.state
             ordered = response.ordered ?? false
@@ -202,12 +197,11 @@ public final class ShellClient {
         if isAttached { await resize(rows: rows, cols: cols) }
     }
 
-    /// A new shell for the agent, or for the folder in `folder`, numbered by the
-    /// daemon (#401). Nil from a host before #401, or for a folder from one before its
-    /// shells had tabs, which has the caller number it.
-    public static func open(agentID: UUID, folder: URL? = nil, on client: DaemonClient) async -> Int? {
+    /// A new shell for the agent, numbered by the daemon (#401). Nil from a host before
+    /// #401, which has the caller number it.
+    public static func open(agentID: UUID, on client: DaemonClient) async -> Int? {
         let response = try? await client.call(DaemonAPI.Method.shellOpen,
-                                              DaemonAPI.ShellAttachRequest(agentID: agentID, folder: folder),
+                                              DaemonAPI.ShellAttachRequest(agentID: agentID),
                                               returning: DaemonAPI.ShellOpenResponse.self)
         return response?.shell
     }

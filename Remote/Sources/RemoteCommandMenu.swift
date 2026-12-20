@@ -24,11 +24,10 @@ enum RemoteCommandMenu {
         static let findInChat = KeyboardShortcut("f")
         static let openFile = KeyboardShortcut("p")
         static let prompts = KeyboardShortcut("p", modifiers: [.command, .shift])
-        static let terminal = KeyboardShortcut("`", modifiers: .control)
     }
 
     /// The actions that can be done now, from what is open: the chat's, the folder's, Work.
-    static func actions(_ model: RemoteModel, openTerminal: (@MainActor () -> Void)?) -> [Action] {
+    static func actions(_ model: RemoteModel) -> [Action] {
         var actions: [Action] = []
         if let key = model.selectedKey ?? model.newSessionFolder {
             actions.append(Action("New Session", keywords: ["Start"]) { model.sidebarItem = .folder(key) })
@@ -55,9 +54,6 @@ enum RemoteCommandMenu {
         }
         if let previous = ListKey.step(from: model.selectedAgent?.id, in: order, forward: false) {
             actions.append(Action("Previous Session", listKey: .previous) { model.sidebarItem = .session(previous) })
-        }
-        if let openTerminal {
-            actions.append(Action("Folder Terminal", key: Keys.terminal, perform: openTerminal))
         }
         // Work (#6572, always on since #8902).
         actions.append(Action("Issues", keywords: ["Work"]) { model.showWork(WorkPlace(kind: .issue)) })
@@ -128,8 +124,6 @@ enum RemoteCommandMenu {
 struct RemoteCommandMenuOverlay: ViewModifier {
     @Environment(RemoteModel.self) private var model
     @Environment(\.usesPadMenu) private var usesPadMenu
-    /// Folder Terminal, when the folder open has one (#418).
-    let openTerminal: (@MainActor () -> Void)?
 
     func body(content: Content) -> some View {
         content
@@ -144,7 +138,7 @@ struct RemoteCommandMenuOverlay: ViewModifier {
             }
             .overlay {
                 if let term = model.commandMenu {
-                    let actions = RemoteCommandMenu.actions(model, openTerminal: openTerminal)
+                    let actions = RemoteCommandMenu.actions(model)
                     CommandMenuView(items: RemoteCommandMenu.items(model, actions: actions),
                                     repos: CommandMenuWork.repos(model.workLists), term: term,
                                     choose: { [model] item in
