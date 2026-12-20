@@ -14,7 +14,7 @@ func TestIssuePagesPassServerFiltersAndCursor(t *testing.T) {
 	f := &fake{answer: map[string]func(string, any) (any, error){}}
 	f.answer["forge/issues"] = func(host string, params any) (any, error) {
 		calls++
-		q := params.(wire.ForgeListRequest)
+		q := params.(*wire.ForgeListRequest)
 		if host != "host" || *q.Folder != "file:///work/" || *q.State != "closed" || *q.Label != "bug" || *q.Limit != 2 {
 			t.Fatalf("request: %s %+v", host, q)
 		}
@@ -32,12 +32,12 @@ func TestIssuePagesPassServerFiltersAndCursor(t *testing.T) {
 	p := &place{machine: wire.ControlMachine{ID: "host"}, folder: "file:///work/"}
 	state, label, limit := "closed", "bug", int64(2)
 	req := wire.ForgeListRequest{Folder: new(string(p.folder)), State: &state, Label: &label, Limit: &limit}
-	rows, more, err := issuePages(context.Background(), f, p, req, false)
+	rows, more, err := issuePages(context.Background(), f, p, &req, false)
 	if err != nil || !more || len(rows) != 1 || calls != 1 {
 		t.Fatalf("one page: %+v %v %v, calls %d", rows, more, err, calls)
 	}
 	calls = 0
-	rows, more, err = issuePages(context.Background(), f, p, req, true)
+	rows, more, err = issuePages(context.Background(), f, p, &req, true)
 	if err != nil || more || len(rows) != 2 || calls != 2 {
 		t.Fatalf("all pages: %+v %v %v, calls %d", rows, more, err, calls)
 	}

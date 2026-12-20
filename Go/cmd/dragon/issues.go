@@ -33,7 +33,7 @@ func init() {
 
 // issuePages leaves filtering and ordering to forge/issues. The server cursor, not a
 // locally sorted copy, selects the next page.
-func issuePages(ctx context.Context, c caller, p *place, req wire.ForgeListRequest, all bool) ([]wire.ForgeItem, bool, error) {
+func issuePages(ctx context.Context, c caller, p *place, req *wire.ForgeListRequest, all bool) ([]wire.ForgeItem, bool, error) {
 	rows := make([]wire.ForgeItem, 0)
 	for len(rows) < 10000 {
 		r, err := c.Call(ctx, string(p.machine.ID), "forge/issues", req)
@@ -75,7 +75,7 @@ func (a *app) issuesList(state, label string, limit int64) error {
 	if label != "" {
 		req.Label = &label
 	}
-	rows, more, err := issuePages(a.ctx, s, &p, req, a.o.all)
+	rows, more, err := issuePages(a.ctx, s, &p, &req, a.o.all)
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,8 @@ func printIssues(out, errOut io.Writer, rows []wire.ForgeItem, more bool) {
 		return
 	}
 	fmt.Fprintln(out, "REF\tTITLE\tSTATE\tUPDATED")
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", row.Node.Ref, strings.Join(strings.Fields(row.Title), " "), row.State, ago(time.Now(), row.UpdatedAt.Time()))
 	}
 	if more {
@@ -114,12 +115,13 @@ func (a *app) issueGet(id string) error {
 		// A number needs its forge and repository. Find the matching node through the
 		// folder's scoped forge list, so no local remote grants extra access.
 		state, limit := "all", int64(100)
-		rows, _, err := issuePages(a.ctx, s, &p, wire.ForgeListRequest{Folder: new(string(p.folder)), State: &state, Limit: &limit}, true)
+		rows, _, err := issuePages(a.ctx, s, &p, &wire.ForgeListRequest{Folder: new(string(p.folder)), State: &state, Limit: &limit}, true)
 		if err != nil {
 			return err
 		}
 		var hits []string
-		for _, row := range rows {
+		for i := range rows {
+			row := &rows[i]
 			if strings.HasSuffix(row.Node.Ref, "#"+strings.TrimPrefix(id, "#")) {
 				hits = append(hits, row.Node.Ref)
 			}
@@ -173,7 +175,8 @@ func (a *app) issuesNext() error {
 		return nil
 	}
 	fmt.Fprintln(a.out, "PLACE\tREF\tTITLE\tREASON")
-	for _, row := range next.Rows {
+	for i := range next.Rows {
+		row := &next.Rows[i]
 		fmt.Fprintf(a.out, "%d\t%s\t%s\t%s\n", row.Place, row.Item.Node.Ref, strings.Join(strings.Fields(row.Item.Title), " "), strings.Join(row.Reasons, "; "))
 	}
 	return nil
