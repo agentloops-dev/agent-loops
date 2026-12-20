@@ -99,6 +99,13 @@ test("quiet rows: open pull requests are read once a turn, and a closed one is n
   assert.equal(pulls.openPulls.value.A1, undefined);
   // A failed read keeps what the row said.
   pulls.forgetPulls();
-  await pulls.loadOpenPulls(a, async () => { throw new Error("down"); });
+  assert.equal(await pulls.loadOpenPulls(a, async () => { throw new Error("down"); }), false);
   assert.equal(pulls.openPulls.value.A1, undefined);
+  assert.deepEqual([0, 1, 2, 3, 4, 9].map(pulls.pullsRetryDelay), [5_000, 10_000, 20_000, 40_000, 60_000, 60_000]);
+  // The same turn reads again after a failed read (#10085): the machine took this browser into its lock since.
+  asked.length = 0;
+  states["github:pr:alexec/agents#12"] = "open";
+  assert.equal(await pulls.loadOpenPulls(a, read), true);
+  assert.equal(pulls.openPulls.value.A1, "Open pull request P#12");
+  assert.equal(asked.length, 2);
 });
