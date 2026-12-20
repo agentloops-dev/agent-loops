@@ -3977,7 +3977,7 @@
           "type": "string"
         },
         "tokensToday": {
-          "description": "An org account's tokens today on this host, as its model relay counted them from the provider's answers (#999, D12): fresh input, cache writes and output. Only on an org account's row.",
+          "description": "An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.",
           "type": "integer"
         }
       },
@@ -4419,10 +4419,6 @@
         "route": {
           "type": "string",
           "description": "The org route the turn went through (#999)."
-        },
-        "relayTokens": {
-          "$ref": "connections.schema.json#/definitions/RelayTokens",
-          "description": "The relay's count for an org account's turn, beside what the runtime reported (#999)."
         }
       },
       "required": [

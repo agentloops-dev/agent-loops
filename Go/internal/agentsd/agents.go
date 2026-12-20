@@ -499,7 +499,6 @@ func (d *Daemon) forgetLive(id wire.UUID) {
 	}
 	d.dropAppTokens(id)
 	d.forgetBrowserConnection(id)
-	d.dropStandIn(id)
 	d.dropCredentialGrants(id)
 	d.dropSessionSecrets(id)
 	d.forgetAgentInMemory(id)

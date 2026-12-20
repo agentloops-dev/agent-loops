@@ -453,7 +453,6 @@ func (d *Daemon) releaseRuntime(id wire.UUID) {
 	s := l.session
 	l.session = nil
 	if s != nil {
-		d.dropStandIn(id)
 		d.dropCredentialGrants(id)
 	}
 	l.mu.Unlock()

@@ -221,7 +221,8 @@ export interface AccountProfile {
 
 /**
  * How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an
- * organisation's route: an org key or a gateway, through the machine's model relay.
+ * organisation's route: an org key or a gateway, previously through the retired model relay; legacy
+ * route accounts cannot launch.
  */
 export type AccountReach =
   | { signIn: { folder: string } }
@@ -16559,17 +16560,6 @@ export interface RelayDelivery {
   waiting?: number;
 }
 
-/**
- * The tokens the machine's model relay counted from the provider's own answers (#999, FR-019):
- * fresh input, output, and cache reads and writes.
- */
-export interface RelayTokens {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
 export interface RememberedOptionsRequest {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -17680,8 +17670,8 @@ export interface RuntimeAllowancesRow {
   /** That account's name. */
   accountName?: string;
   /**
-   * An org account's tokens today on this host, as its model relay counted them from the provider's
-   * answers (#999, D12): fresh input, cache writes and output. Only on an org account's row.
+   * An org account's tokens today on this host, as reported by the runtime. Only on an org
+   * account's row.
    */
   tokensToday?: number;
 }
@@ -20491,8 +20481,6 @@ export interface TurnUsage {
   cost?: Cost;
   /** The org route the turn went through (#999). */
   route?: string;
-  /** The relay's count for an org account's turn, beside what the runtime reported (#999). */
-  relayTokens?: RelayTokens;
 }
 
 export interface TurnsPage {
@@ -24548,7 +24536,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReceiveStateRequest: { required: ["folder"], optional: ["project"] },
   ReceiveUploadRequest: { required: ["upload", "offset", "data"], optional: [] },
   RelayDelivery: { required: ["needID", "device", "alert"], optional: ["publicKey", "headline", "waiting"] },
-  RelayTokens: { required: ["input", "output", "cacheRead", "cacheWrite"], optional: [] },
   RememberedOptionsRequest: { required: ["runtimeID", "cwd"], optional: ["project"] },
   RemovalCheck: { required: ["blockedBy", "uncommitted", "unmerged"], optional: [] },
   RemoveRequest: { required: ["user", "name", "provider", "at"], optional: [] },
@@ -24846,7 +24833,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   TurnChanges: { required: ["turn", "files"], optional: ["more", "cannotUndo", "onlyReported", "before", "after", "undone"] },
   TurnSummary: { required: ["id", "start", "end"], optional: ["ask", "outcome", "steps", "usage"] },
   TurnUndo: { required: ["turn", "putBack"], optional: [] },
-  TurnUsage: { required: ["totalTokens", "inputTokens", "outputTokens"], optional: ["thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "cost", "route", "relayTokens"] },
+  TurnUsage: { required: ["totalTokens", "inputTokens", "outputTokens"], optional: ["thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "cost", "route"] },
   TurnsPage: { required: ["turns", "firstTurn", "openStart"], optional: ["firstPrompt", "startRemoved"] },
   TurnsRequest: { required: ["agentID", "limit"], optional: ["project", "before"] },
   UndoTurnRequest: { required: ["agentID", "turn"], optional: ["project", "confirmed"] },

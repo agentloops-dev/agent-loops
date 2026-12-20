@@ -1316,11 +1316,10 @@ func turnFailedDetail(err error, said string) string {
 	return redact.Text(err.Error())
 }
 
-// recordTurnUsage records the turn's tokens, the runtime's and the relay's, and banks
+// recordTurnUsage records the runtime's turn tokens and banks
 // them on the agent, the day and the charts (finishTurn's banking).
 func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
-	relayed, route := d.takeRelayTokens(id)
-	if r.Usage == nil && relayed == nil {
+	if r.Usage == nil {
 		return
 	}
 	u := wire.TurnUsage{}
@@ -1334,12 +1333,6 @@ func (d *Daemon) recordTurnUsage(id wire.UUID, r sdk.PromptResponse) {
 			return &v
 		}
 		u.ThoughtTokens, u.CachedReadTokens, u.CachedWriteTokens = optional(r.Usage.ThoughtTokens), optional(r.Usage.CachedReadTokens), optional(r.Usage.CachedWriteTokens)
-	}
-	if relayed != nil {
-		u.RelayTokens = relayed
-		if route != "" {
-			u.Route = &route
-		}
 	}
 	d.record(id, wire.TranscriptEntryKind{UsageRecorded: &wire.TranscriptEntryKindUsageRecorded{Value: u}})
 	// The turn's tokens on the agent, the day and the charts (finishTurn's banking).
@@ -2604,7 +2597,6 @@ func (l *live) watchSessionEnd(s *acp.Session) {
 	if ours {
 		l.session = nil
 		// Before the next runtime can start, so its stand-in is a new one.
-		d.dropStandIn(l.id)
 		d.dropCredentialGrants(l.id)
 	}
 	l.mu.Unlock()
@@ -2722,7 +2714,6 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	s, err := acp.Start(ctx, launch, l, d.mcpServersFor(l.id), meta, compatibilityMeta, continuing, brief)
 	if err != nil {
 		d.dropAppTokens(l.id)
-		d.dropStandIn(l.id)
 		d.dropCredentialGrants(l.id)
 	}
 	if err != nil && ctx.Err() != nil {

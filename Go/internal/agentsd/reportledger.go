@@ -77,7 +77,7 @@ func reportKey(folder, runtime, workflow, route string) string {
 }
 
 // routeTokensToday is an org account's tokens on this host since the start of today, as the
-// relay counted them (#999, D12): the limit tokens of its runtime's rows for its route, in the
+// runtime reported them: the limit tokens of its runtime's rows for its route, in the
 // UTC hours since local midnight.
 func (d *Daemon) routeTokensToday(runtime, route string, at time.Time) int64 {
 	y, m, day := at.Date()
