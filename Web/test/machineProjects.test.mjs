@@ -51,3 +51,12 @@ test("a refused make restores both selected projects", async () => {
   }]);
   assert.deepEqual(store.newMachineAsk.value, { provider: "do", again: draft, problem: "Provider refused" });
 });
+
+test("the recent projects are the newest three that can be pulled", () => {
+  const ps = many.map((p) => ({ ...p, folders: [{ folder: `/w/${p.id}/` }] }));
+  const at = (n) => new Date(2026, 0, n).toISOString();
+  const sessions = [{ cwd: "/w/p1", createdAt: at(1) }, { cwd: "/w/p2", createdAt: at(5) }, { cwd: "/w/p1", createdAt: at(9) },
+    { cwd: "/w/p5", createdAt: at(20) }, { cwd: "/w/p7", createdAt: at(3) }, { cwd: "/w/p8", createdAt: at(2) }, { cwd: "/x", createdAt: at(30) }];
+  assert.deepEqual(m.recentProjects(ps, sessions).map((p) => p.id), ["p1", "p2", "p7"]);
+  assert.deepEqual(m.recentProjects(ps, []), []);
+});

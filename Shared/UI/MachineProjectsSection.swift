@@ -5,6 +5,25 @@ import SwiftUI
 struct MachineProjectList {
     let projects: [DaemonAPI.Project]
     let readAt: Date
+    /// The projects the person last started a session in, newest first (#8554); none when unknown.
+    var recent: [String] = []
+
+    static let recentCount = 3
+
+    /// The ids of the projects whose folders hold the newest sessions, newest first, at most `recentCount`.
+    /// Only projects that can be pulled count. No new record: the sessions the window already holds say it.
+    static func recentIDs(projects: [DaemonAPI.Project], sessions: [(folder: URL, createdAt: Date)]) -> [String] {
+        var byFolder: [String: String] = [:]
+        for project in projects where project.repository.flatMap({ GitRemote($0.url) }) != nil {
+            for folder in project.folders { byFolder[Folder.standardize(folder.folder).path] = project.id }
+        }
+        var newest: [String: Date] = [:]
+        for session in sessions {
+            guard let id = byFolder[Folder.standardize(session.folder).path] else { continue }
+            if newest[id].map({ session.createdAt > $0 }) ?? true { newest[id] = session.createdAt }
+        }
+        return newest.sorted { $0.value > $1.value }.prefix(recentCount).map(\.key)
+    }
 }
 
 struct MachineProjectsSection: View {
@@ -38,7 +57,7 @@ struct MachineProjectsSection: View {
                             .appText(.fine).foregroundStyle(.secondary)
                     }
                 } else {
-                    projectRows(list.projects)
+                    projectRows(list)
                 }
             case .failure(let refusal):
                 Text(refusal.message).appText(.fine).tinted(.failure)
@@ -54,17 +73,27 @@ struct MachineProjectsSection: View {
     }
 
     @ViewBuilder
-    private func projectRows(_ projects: [DaemonAPI.Project]) -> some View {
+    private func projectRows(_ list: MachineProjectList) -> some View {
+        let projects = list.projects
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = term.isEmpty ? projects : projects.filter { $0.name.localizedStandardContains(term) }
+        let recent = allowsSearch ? list.recent.prefix(MachineProjectList.recentCount).compactMap { id in projects.first { $0.id == id } } : []
+        let recentIDs = Set(recent.map(\.id))
+        let others = projects.filter { !recentIDs.contains($0.id) }
+        // With search, the recent ones are the choice and the rest wait for a term (#8554).
+        let matches = term.isEmpty ? (allowsSearch && !recent.isEmpty ? [] : others)
+            : others.filter { $0.name.localizedStandardContains(term) }
         let lastPage = max(0, (matches.count - 1) / Self.pageSize)
         let currentPage = min(page, lastPage)
         let start = allowsSearch ? currentPage * Self.pageSize : 0
         let end = allowsSearch ? min(start + Self.pageSize, matches.count) : matches.count
-        let keyboardProject = keyboardChoice(in: matches, term: term)
+        let keyboardProject = keyboardChoice(in: term.isEmpty ? [] : projects.filter { $0.name.localizedStandardContains(term) }, term: term)
         if !projects.contains(where: { $0.repository.flatMap { GitRemote($0.url) } != nil }) {
             Text("Add a project with a Git address in Projects.").foregroundStyle(.secondary)
         } else if allowsSearch {
+            if !recent.isEmpty {
+                Text("Recently used").appText(.fine).foregroundStyle(.secondary)
+                ForEach(recent) { projectRow($0) }
+            }
             TextField("Find projects", text: $query, prompt: Text("Project name"))
                 .accessibilityLabel("Find projects")
                 .onChange(of: query) { page = 0 }
@@ -75,7 +104,7 @@ struct MachineProjectsSection: View {
             Text("\(selection.count) selected").appText(.fine).foregroundStyle(.secondary)
             if keyboardProject != nil {
                 Text("Press Return to select or clear this project.").appText(.fine).foregroundStyle(.secondary)
-            } else if matches.isEmpty {
+            } else if matches.isEmpty, !term.isEmpty, !projects.contains(where: { $0.name.localizedStandardContains(term) }) {
                 Text("No matching projects.").foregroundStyle(.secondary)
             }
         }
