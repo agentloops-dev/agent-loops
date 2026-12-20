@@ -13,7 +13,7 @@ import { choiceLabel, createRequest, formFields, makers, withValues, type FormFi
 import { validMachineName } from "../model/addMachine";
 import { defaultIdleMinutes, idleChoices } from "../model/machineProviders";
 import { matchingPools, newMachineLine, startFromLine } from "../model/warmPools";
-import { canPull, matchProjects, pageOf, pullableProjectIds, repositoryLine, returnChoice } from "../model/machineProjects";
+import { canPull, matchProjects, pageOf, pullableProjectIds, recentProjects, repositoryLine, returnChoice } from "../model/machineProjects";
 import { approveSetupScript, needsMadeApproval, ScriptDiff, showsSetupScripts } from "./MachineScripts";
 import { Modal } from "./Modal";
 
@@ -176,7 +176,7 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
                     {savedIDs.length === 0 && <p class="small quiet">Save a project with a Git address on this warm pool.</p>}
                   </>
                 : eligible.length === 0 ? <p class="small quiet">Add a project with a Git address in Projects.</p>
-                : <ProjectChoices projects={projects} picked={new Set(selected)} setPicked={setPicked} term={term} setTerm={setTerm}
+                : <ProjectChoices projects={projects} recent={recentProjects(projects, store.allAgents())} picked={new Set(selected)} setPicked={setPicked} term={term} setTerm={setTerm}
                     page={page} setPage={setPage} />}
               <p class="small quiet">The machine pulls each one from its Git address, then runs its .agents/setup.sh.</p>
             </fieldset>
@@ -193,20 +193,32 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   );
 }
 
-export function ProjectChoices({ projects, picked, setPicked, term, setTerm, page, setPage }: {
-  projects: Project[]; picked: Set<string>; setPicked: (p: Set<string>) => void;
+export function ProjectChoices({ projects, recent = [], picked, setPicked, term, setTerm, page, setPage }: {
+  projects: Project[]; recent?: Project[]; picked: Set<string>; setPicked: (p: Set<string>) => void;
   term: string; setTerm: (t: string) => void; page: number; setPage: (n: number) => void;
 }) {
-  const matches = matchProjects(projects, term);
+  const recentIDs = new Set(recent.map((p) => p.id));
+  const found = matchProjects(projects, term);
+  // The recent ones are the choice; the rest wait for a term, and a recent one shows once (#8554).
+  const matches = found.filter((p) => !recentIDs.has(p.id)).filter(() => term.trim() !== "" || recent.length === 0);
   const shown = pageOf(matches, page);
   const flip = (id: string, on: boolean) => {
     const next = new Set(picked);
     if (on) next.add(id); else next.delete(id);
     setPicked(next);
   };
-  const only = returnChoice(matches, term);
+  const only = returnChoice(found, term);
+  const projectRow = (p: Project) => (
+    <label key={p.id}>
+      <input type="checkbox" checked={picked.has(p.id)} disabled={!canPull(p) && !picked.has(p.id)}
+        onChange={(e) => flip(p.id, (e.target as HTMLInputElement).checked)} />{p.name}
+      <span class="small quiet"> {repositoryLine(p)}</span>
+    </label>
+  );
   return (
     <>
+      {recent.length > 0 && <p class="small quiet">Recently used</p>}
+      {recent.map((p) => projectRow(p))}
       <label>Find projects
         <input type="search" value={term} placeholder="Project name" autocomplete="off"
           onInput={(e) => { setTerm((e.target as HTMLInputElement).value); setPage(0); }}
@@ -214,7 +226,7 @@ export function ProjectChoices({ projects, picked, setPicked, term, setTerm, pag
       </label>
       <p class="small quiet">{picked.size} selected</p>
       {only ? <p class="small quiet">Press Return to select or clear this project.</p>
-        : matches.length === 0 && <p class="small quiet">No matching projects.</p>}
+        : term.trim() !== "" && found.length === 0 && <p class="small quiet">No matching projects.</p>}
       {shown.last > 0 && (
         <div class="row-actions">
           <button type="button" disabled={shown.page === 0} onClick={() => setPage(shown.page - 1)}>Previous projects</button>
@@ -222,13 +234,7 @@ export function ProjectChoices({ projects, picked, setPicked, term, setTerm, pag
           <button type="button" disabled={shown.page === shown.last} onClick={() => setPage(shown.page + 1)}>Next projects</button>
         </div>
       )}
-      {shown.items.map((p) => (
-        <label key={p.id}>
-          <input type="checkbox" checked={picked.has(p.id)} disabled={!canPull(p) && !picked.has(p.id)}
-            onChange={(e) => flip(p.id, (e.target as HTMLInputElement).checked)} />{p.name}
-          <span class="small quiet"> {repositoryLine(p)}</span>
-        </label>
-      ))}
+      {shown.items.map((p) => projectRow(p))}
     </>
   );
 }

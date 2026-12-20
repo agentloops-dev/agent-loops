@@ -426,7 +426,9 @@ extension AppModel {
             async let status = controlRequests.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
             let (projects, current) = try await (list, status)
             let available = projects.projects.filter { $0.owner == current.person?.id }
-            return .success(MachineProjectList(projects: available, readAt: .now))
+            let recent = MachineProjectList.recentIDs(
+                projects: available, sessions: agents.map { (folder: $0.folderPath, createdAt: $0.createdAt) })
+            return .success(MachineProjectList(projects: available, readAt: .now, recent: recent))
         } catch let error as JSONRPCError {
             return .failure(.init(HostProblem.controlRefusal(error)))
         } catch {

@@ -43,3 +43,21 @@ export function repositoryLine(project: Project): string {
   const url = repository.url.replace(/^[a-z+]+:\/\//i, "").replace(/\.git$/, "");
   return `${url} · ${repository.branch}`;
 }
+
+const recentCount = 3;
+
+/**
+ * The projects the person last started a session in (#8554), newest first, at most three, that can be pulled. A session
+ * is in a project when its folder is one of the project's folders. No new record: the sessions the page holds say it.
+ */
+export function recentProjects(projects: readonly Project[], sessions: readonly { cwd: string; createdAt: string | number | Date }[]): Project[] {
+  const byFolder = new Map<string, Project>();
+  for (const p of projects) if (canPull(p)) for (const f of p.folders ?? []) byFolder.set(f.folder.replace(/\/+$/, ""), p);
+  const newest = new Map<Project, number>();
+  for (const s of sessions) {
+    const p = byFolder.get(s.cwd.replace(/\/+$/, ""));
+    const at = new Date(s.createdAt).getTime();
+    if (p && Number.isFinite(at) && at > (newest.get(p) ?? -Infinity)) newest.set(p, at);
+  }
+  return [...newest].sort((a, b) => b[1] - a[1]).slice(0, recentCount).map(([p]) => p);
+}
