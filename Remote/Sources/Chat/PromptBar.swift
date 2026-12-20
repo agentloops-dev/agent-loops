@@ -61,7 +61,7 @@ struct PromptBar: View {
                 // window and the page (#108, #242).
                 PromptHead(agent: agent)
             }
-            SessionWorkPills(refs: agent.worksOn ?? [])
+            SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref))
             // Show why the session waits for a place (#8318).
             if let wait = agent.capacityWait {
                 Text(SessionWorkRefs.waitWords(wait))

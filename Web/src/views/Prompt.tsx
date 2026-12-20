@@ -30,7 +30,7 @@ import { marked, pageColours, type MarkedPicture, type PictureMark } from "../mo
 /** A word typed quickly is one question to the host, not six, as the Remote's. */
 const mentionPause = 150;
 
-export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, workRefs, onTyping, children,
+export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, charge, workRefs, onTyping, children,
   stop, acting, queues = false, suggestion, commands = [], findFiles, sent = [], carryOn }: {
   store: Store;
   /** Where the draft is kept: a session, or a new-agent form. */
@@ -56,6 +56,7 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
   where?: ComponentChildren;
   /** The runtime: above the input, on the right. */
   runtime?: ComponentChildren;
+  charge?: ComponentChildren;
   workRefs?: ComponentChildren;
   /** The menus, or what is said in their place: under the input. */
   children?: ComponentChildren;
@@ -267,13 +268,13 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
 
   return (
     <div class="bar">
-      {(where || runtime) && (
+      {!starting && (where || runtime) && (
         <div class="bar-head">
           <div class="bar-where">{where}</div>
           {runtime && <div class="bar-runtime">{runtime}</div>}
         </div>
       )}
-      {workRefs}
+      {starting ? <div class="start-billing">{workRefs}{charge}</div> : workRefs}
       {/* A start can take seconds; a send has only the spinner in the button, whose label says it (#5856). */}
       {sending.value && starting && <Telling recipient={recipient} doing="Starting" />}
       <div class={`prompt${disabled ? " off" : ""}`}
@@ -408,12 +409,14 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
         </div>
         <div class="prompt-actions">
           <button class="icon attach" aria-label="Attach" title="Attach a picture or a text file" disabled={disabled}
-            onClick={() => picker.current?.click()}>📎</button>
+            onClick={() => picker.current?.click()}><Icon name="paperclip" /></button>
           <input ref={picker} type="file" multiple hidden onChange={(e) => {
             const input = e.currentTarget as HTMLInputElement;
             if (input.files) void take(Array.from(input.files));
             input.value = "";
           }} />
+          {starting && <div class="start-placement">{where}</div>}
+          {starting && <div class="start-runtime">{runtime}</div>}
           {/* Bright while its own spinner turns, as the answer that went stays bright on the cards (#86). */}
           {stop && !sending.value && text.value.trim() === "" && attachments.value.length === 0 ? (
             // The one way to stop it, where Send is, as PromptWords.stopSymbol (#254).

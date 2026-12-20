@@ -172,8 +172,9 @@ inbox, no cross-project Work view and no All Folders window.
   `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
   selected session, else the last folder used. The draft is a "New session" row at the top
   of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
-  prompt bar in a small window. It opens in the front project. The Project pill beside the prompt changes where the draft starts. The other
-  start pills show the machine or **Auto-machine**, the OS preference or **Any OS**, and the persona. The prompt stays through a change of project, folder or persona (#9437).
+  prompt bar in a small window. It opens in the front project. The Project pill changes where the
+  draft starts. Machine lists Auto with an OS preference and the named machines. The draft
+  text stays with its project when the person selects another machine (#5376).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,
@@ -427,14 +428,13 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   pane. On iPhone, **one panes sheet** with Tasks first (then Changes, Files, Terminal,
   More) opens from the Now card's "Tasks n of m" or the panel-right button in the chat's
   bar, at the medium detent. There is no pull from the right edge.
-- **The prompt bar** floats above the home indicator and rides the keyboard. On iPhone the
-  mic is in the field's row, and one row of pills (model, level, Charge to with the cost
-  centre, Reach) scrolls sideways; its right edge fades. Charge to and Reach open
-  medium-detent sheets. `PromptPillRow` draws the scroll and trailing fade in both
-  chat and New Session. Work refs have a separate row above the prompt. Each pill opens
-  its item on the forge. The row scrolls sideways when it is too narrow. An Ask card is
-  never under the keyboard. A message that was not
-  sent shows "Not sent", Try Again and Edit.
+- **The prompt bar** floats above the home indicator and rides the keyboard. New Session
+  puts linked work refs above the prompt on the left and Charge to on the right. Attach
+  and the placement controls sit below the prompt on the left. Runtime, model options,
+  Dictate, Voice mode, and Send sit on the right where available. On iPhone the placement
+  pills scroll sideways so Send stays in view. Charge to and Reach open sheets. Each
+  work ref opens its item on the forge. An Ask card stays above the keyboard. A message
+  that failed to send shows "Not sent", Try Again and Edit.
 
 ### Sheets and Settings
 

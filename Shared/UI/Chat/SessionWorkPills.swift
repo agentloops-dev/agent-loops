@@ -3,19 +3,20 @@ import SwiftUI
 
 /// One link per work ref. Scroll the row when the prompt is narrow.
 struct SessionWorkPills: View {
-    let refs: [SessionWorkRef]
+    let refs: [SessionRefInput]
+    var compact = false
 
     var body: some View {
         if !refs.isEmpty {
             PromptPillRow {
-                ForEach(refs, id: \.ref.key) { work in
-                    let coordinate = SessionWorkRefs.coordinate(work.ref)
-                    if let url = SessionWorkRefs.url(work.ref) {
-                        Link(destination: url) { pill(work.ref) }
+                ForEach(refs, id: \.key) { ref in
+                    let coordinate = SessionWorkRefs.coordinate(ref)
+                    if let url = SessionWorkRefs.url(ref) {
+                        Link(destination: url) { pill(ref) }
                             .help(coordinate)
                             .accessibilityLabel(coordinate)
                     } else {
-                        pill(work.ref)
+                        pill(ref)
                             .help(coordinate)
                             .accessibilityLabel(coordinate)
                     }
@@ -25,7 +26,16 @@ struct SessionWorkPills: View {
     }
 
     private func pill(_ ref: SessionRefInput) -> some View {
-        Text(SessionWorkRefs.item(ref))
+        HStack(spacing: Paper.Space.xs) {
+            if compact {
+                Image(icon: ref.key.itemKind == "pullRequest" ? "arrow.triangle.pull" : "number")
+                    .glyph(size: 12)
+                    .accessibilityHidden(true)
+                Text(ref.itemKey ?? ref.key.itemID)
+            } else {
+                Text(SessionWorkRefs.item(ref))
+            }
+        }
             .appText(.fine)
             .padding(.horizontal, Paper.Space.s)
             .padding(.vertical, TouchTarget.capsuleVertical)

@@ -13,11 +13,16 @@ struct MoreSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                ownSection
-                permissionSection
+                Section("Model and runtime options") {
+                    PromptPillRow { ChoiceChips(inOptions: true) }
+                }
+                if !model.isAutoStart {
+                    ownSection
+                    permissionSection
+                }
             }
             .paperForm()
-            .navigationTitle("More")
+            .navigationTitle("Runtime Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
