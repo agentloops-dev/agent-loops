@@ -4,6 +4,8 @@ import SwiftUI
 /// The New Session pills, followed by the runtime and draft controls.
 struct ChoiceChips: View {
     @Environment(RemoteModel.self) private var model
+    let placementFolder: FolderKey?
+    let choosePersona: (Persona?) -> Void
     let charge: String
     let reach: String
     let pickCharge: () -> Void
@@ -13,6 +15,11 @@ struct ChoiceChips: View {
 
     var body: some View {
         PromptPillRow {
+            if let placementFolder { RemoteStartMachinePill(folder: placementFolder) }
+            let personas = model.startPersonas.filter { $0.problem == nil }
+            if !personas.isEmpty {
+                PersonaPicker(personas, picked: model.startPersona, choose: choosePersona)
+            }
             modelChip
             permissionModeChip
             Button(action: pickCharge) {

@@ -258,6 +258,14 @@
       "web": {"symbol": "EntryRow", "file": "Web/src/views/chat/Rows.tsx", "note": "`EntryRow` and `TurnView`."}
     },
     {
+      "name": "Prompt select pill",
+      "need": "Shows the current choice and opens its picker.",
+      "states": ["closed", "open", "disabled", "narrow"],
+      "tier": "core",
+      "apple": {"symbol": "SelectCapsule", "file": "Shared/UI/Chat/SelectCapsule.swift", "note": "Use `SelectChoice` for rows and `SelectCapsuleLabel` for a picker with its own popover or sheet."},
+      "web": {"symbol": ".pill", "file": "Web/src/styles/new-session.css", "note": "A `label.pill.select` with a labelled native select, or a `button.pill` that opens `MachinePicker`."}
+    },
+    {
       "name": "Start in picker",
       "need": "Where a new session in a project's window starts (#8746): the folder pill, and its list of the project's folders and the machines that have them.",
       "states": ["one place", "pill", "narrow", "open"],

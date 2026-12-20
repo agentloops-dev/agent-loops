@@ -6,28 +6,34 @@ struct NewSessionHeading: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
     @Environment(\.startsInBackground) private var startsInBackground
-    @Environment(\.startIn) private var startIn
 
     let summary: DaemonAPI.FolderSummary
-    /// Only forms that can change projects give the heading a project action.
-    let move: ((FolderKey) -> Void)?
 
     var body: some View {
         VStack(spacing: 6) {
-            if let move {
-                projectPill(move: move)
-                if let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects) {
-                    machineMenu(folders: project.folders, move: move)
-                }
-            } else {
-                Text(summary.name)
-                    .appText(.title).fontWeight(.semibold)
-                    .lineLimit(1)
-                if let startIn {
-                    machineMenu(folders: startIn.folders) { startIn.choose($0) }
+            Text(summary.name)
+                .appText(.title).fontWeight(.semibold)
+                .lineLimit(1)
+            ForEach(model.draftPersonas.filter { $0.problem != nil }) { persona in
+                Text("\(persona.id).md: \(persona.problem ?? "")")
+                    .appText(.fine).foregroundStyle(.secondary)
+            }
+            if model.draftFolderKey == summary.key,
+               model.composingInBackground == startsInBackground,
+               let pick = model.draftAutoMachinePick(for: summary.project),
+               pick.none != nil, model.draftAutoMachineOS != nil,
+               let text = pick.text {
+                PaneBanner(tone: .attention, text) {
+                    Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
+                    Button("Choose Any") {
+                        if startsInBackground {
+                            model.backgroundMachineOS = nil
+                        } else {
+                            model.draftMachineOS = nil
+                        }
+                    }
                 }
             }
-            PersonaChoice()
             Text(place)
                 .appText(.supporting)
                 .foregroundStyle(.secondary)
@@ -51,6 +57,47 @@ struct NewSessionHeading: View {
         }
         .multilineTextAlignment(.center)
         .chatColumn()
+    }
+
+    private var place: String {
+        let machine = summary.host == .mac ? "this Mac" : model.hosts.label(summary.host)
+        return "\(FolderPlace.path(summary.folder.folder, on: summary.host)) · \(machine)"
+    }
+}
+
+/// Placement and persona tools in the shared Mac New Session prompt.
+struct NewSessionControls: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.startsInBackground) private var startsInBackground
+    @Environment(\.startIn) private var startIn
+
+    let summary: DaemonAPI.FolderSummary
+    let move: ((FolderKey) -> Void)?
+
+    var body: some View {
+        let folders = move == nil ? startIn?.folders ?? []
+            : NewSessionProject.choice(of: summary.key, in: model.newSessionProjects)?.folders ?? []
+        let hasMachineChoice = Set(folders.map(\.host)).count > 1
+        let personas = model.draftPersonas.filter { $0.problem == nil }
+        if move != nil || hasMachineChoice || !personas.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: Paper.Space.s) {
+                    if let move { projectPill(move: move) }
+                    if hasMachineChoice {
+                        machineMenu(folders: folders) { key in
+                            if let move { move(key) } else { startIn?.choose(key) }
+                        }
+                    }
+                    if !personas.isEmpty {
+                        PersonaPicker(personas, picked: model.draftPersona) { model.choosePersona($0) }
+                            .disabled(model.isStarting)
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+        }
     }
 
     /// The project's name, as a menu of every project (#495, #3279): New Session at the top
@@ -93,7 +140,7 @@ struct NewSessionHeading: View {
             let onAuto = named != summary.key && (os != nil || AutoMachine.usable(pick))
             let ownsDraft = model.draftFolderKey == summary.key
                 && model.composingInBackground == startsInBackground
-            let shown = onAuto ? AutoMachine.rowWords(pick) : model.hosts.label(summary.host)
+            let shown = onAuto ? "Auto-machine" : model.hosts.label(summary.host)
             MachinePicker(
                 label: "On",
                 value: onAuto ? nil : summary.host,
@@ -125,7 +172,7 @@ struct NewSessionHeading: View {
                   + folders.map { model.hostUnreachable($0.host) ? "0" : "1" }.joined()) {
                 if ownsDraft { await model.refreshDraftAutoMachine() }
             }
-            if onAuto, ownsDraft { operatingSystemPicker(pick) }
+            if onAuto, ownsDraft { operatingSystemPicker }
         }
     }
 
@@ -135,14 +182,14 @@ struct NewSessionHeading: View {
     }
 
     @ViewBuilder
-    private func operatingSystemPicker(_ pick: DaemonAPI.AutoMachinePick?) -> some View {
+    private var operatingSystemPicker: some View {
         let reported = model.controlPlaneMachineOS
         let selected = machineOS.wrappedValue
         let options = ["darwin", "linux", "windows"].filter { reported.contains($0) || $0 == selected }
         if !options.isEmpty {
-            let shown = selected.map(MachineListChoice.osTitle) ?? "Any"
+            let shown = selected.map(MachineListChoice.osTitle) ?? "Any OS"
             SelectCapsule(name: "Operating system", title: shown, fitsWidth: true) { dismiss in
-                SelectChoice(title: "Any", description: nil, isChosen: selected == nil) {
+                SelectChoice(title: "Any OS", description: nil, isChosen: selected == nil) {
                     dismiss()
                     machineOS.wrappedValue = nil
                 }
@@ -156,25 +203,10 @@ struct NewSessionHeading: View {
             .accessibilityLabel("Operating system")
             .accessibilityValue(shown)
         }
-        if let text = pick?.text {
-            if pick?.none != nil {
-                PaneBanner(tone: .attention, text) {
-                    Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
-                    Button("Choose Any") { machineOS.wrappedValue = nil }
-                }
-            } else {
-                Text(text).appText(.supporting).foregroundStyle(.secondary)
-            }
-        }
     }
 
     private func label(_ folder: DaemonAPI.FolderSummary) -> String {
         SidebarOrder.label(folder) { model.hosts.label($0) }
-    }
-
-    private var place: String {
-        let machine = summary.host == .mac ? "this Mac" : model.hosts.label(summary.host)
-        return "\(FolderPlace.path(summary.folder.folder, on: summary.host)) · \(machine)"
     }
 
     private func nameMachine(_ key: FolderKey?) {

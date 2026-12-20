@@ -10,7 +10,7 @@ import { machineRows } from "../model/store/shared";
 import { describe } from "../model/errors";
 import { pickerDot, pickerLimit, pickerQuery, pickerWords, pinnedMachines, recentMachines, rememberMachine, sections, togglePin } from "../model/machinePicker";
 
-export function MachinePicker({ store, value, onPick, label, skip, any, anyDisabled, placeholder = "Choose a machine", disabled, pill, class: className }: {
+export function MachinePicker({ store, value, onPick, label, skip, any, anyDisabled, placeholder = "Choose a machine", disabled, pill, valueTitle, class: className }: {
   store: Store;
   /** The machine chosen, or null for none (or `any`). */
   value: string | null;
@@ -26,6 +26,7 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
   placeholder?: string;
   disabled?: boolean;
   pill?: boolean;
+  valueTitle?: string | undefined;
   class?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -91,7 +92,7 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
       <button type="button" class={pill ? "machine-picker-button pill" : "machine-picker-button"} aria-haspopup="listbox" aria-expanded={open} aria-label={label}
         disabled={disabled} onClick={() => setOpen(!open)}>
         {current && <span class={`dot ${pickerDot(current)}`} aria-hidden="true" />}
-        <span class="name">{current?.name ?? (value ? value : any ?? placeholder)}</span>
+        <span class="name">{valueTitle ?? current?.name ?? (value ? value : any ?? placeholder)}</span>
         <span class="caret" aria-hidden="true">▾</span>
       </button>
       {open && (

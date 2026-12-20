@@ -1247,7 +1247,6 @@ final class AppModel {
         draftPersona = nil
         draftPersonas = []
         draftPersonaAuto = true
-        draftAutoPick = nil
         draftWorktreesAnswered = false
         draftPersonasAnswered = false
         Task { await loadDraftWorktrees() }
@@ -1279,7 +1278,6 @@ final class AppModel {
     /// The live pick (#4559, #4721): always on for a new draft, until a segment is picked
     /// by hand, and the pick it made from the prompt as it is typed.
     var draftPersonaAuto = true
-    var draftAutoPick: Persona.AutoPick?
     /// The draft's prompt, as the live pick last read it, so new personas are read against it.
     var draftPromptWords = ""
     /// Where in the folder the next agent works, when not the folder (030).

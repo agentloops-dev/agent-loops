@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The project in view and the machine a new session runs on. A project with one folder hides On.
+/// The project in view and its budget notice.
 struct ProjectRows: View {
     @Environment(RemoteModel.self) private var model
     let folder: FolderKey
@@ -14,9 +14,6 @@ struct ProjectRows: View {
                     Text(label(current)).foregroundStyle(Paper.secondary)
                 }
                 .appText(.reading)
-                if !current.hidesMachine {
-                    machineRow(current, summary: summary)
-                }
                 // The chosen project's budget, past its warning (#5523), as the Mac's New Session.
                 if let budget = model.costState?.budgetNotice(project: summary.project) {
                     Label(budget.line, icon: "dollarsign.circle")
@@ -29,10 +26,31 @@ struct ProjectRows: View {
         }
     }
 
+    /// A project with one folder is named as its folder is today: `server:Name` when the
+    /// folder is on a server. One with folders on several machines is named alone.
+    private func label(_ project: NewSessionProject.Choice) -> String {
+        guard project.hidesMachine, let folder = model.work.folder(project.folders.first) else { return project.name }
+        return SidebarOrder.label(folder) { model.hostLabel($0) }
+    }
+}
+
+/// The machine pill in the Remote's New Session prompt.
+struct RemoteStartMachinePill: View {
+    @Environment(RemoteModel.self) private var model
+    let folder: FolderKey
+
+    var body: some View {
+        if let summary = model.work.folder(folder),
+           let project = NewSessionProject.choice(of: folder, in: model.newSessionProjects),
+           !project.hidesMachine {
+            machineRow(project, summary: summary)
+        }
+    }
+
     private func machineRow(_ project: NewSessionProject.Choice, summary: DaemonAPI.FolderSummary) -> some View {
         let pick = model.startAutoMachine
         let onAuto = model.startsOnAutoMachine(summary.key)
-        let shown = onAuto ? AutoMachine.rowWords(pick) : model.hostLabel(summary.host)
+        let shown = onAuto ? "Auto-machine" : model.hostLabel(summary.host)
         let withFolder = Set(project.folders.map(\.host))
         // The one machine picker (#5622, the Mac's #5621): Auto first, chosen at every start (#5375),
         // greyed with the control plane's words when no machine fits; then the machines with a folder
@@ -62,12 +80,4 @@ struct ProjectRows: View {
             await model.refreshStartAutoMachine(summary.key)
         }
     }
-
-    /// A project with one folder is named as its folder is today: `server:Name` when the
-    /// folder is on a server. One with folders on several machines is named alone.
-    private func label(_ project: NewSessionProject.Choice) -> String {
-        guard project.hidesMachine, let folder = model.work.folder(project.folders.first) else { return project.name }
-        return SidebarOrder.label(folder) { model.hostLabel($0) }
-    }
-
 }

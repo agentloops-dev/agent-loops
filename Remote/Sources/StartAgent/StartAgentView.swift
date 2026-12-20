@@ -31,7 +31,6 @@ struct StartAgentView: View {
     /// The live pick (#4559, #4721): always on for a new page, until a segment is picked by
     /// hand, and the pick it made from the prompt.
     @State private var personaAuto = true
-    @State private var autoPick: Persona.AutoPick?
     /// More is open (#4556).
     @State private var showingMore = false
     /// Why something picked could not be attached, or that a kept picture was too big
@@ -110,7 +109,7 @@ struct StartAgentView: View {
         Form {
             // Project, then On (#3279): not in a folder's own scene, which is the folder.
             if sceneFolder == nil { ProjectRows(folder: key) }
-            personaHeading
+            personaProblems
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
             if case let starts = model.keptStarts(in: folder), !starts.isEmpty {
@@ -179,39 +178,16 @@ struct StartAgentView: View {
         }
     }
 
-    /// The persona pill, its description, and problems with persona files.
-    @ViewBuilder private var personaHeading: some View {
-        let usable = model.startPersonas.filter { $0.problem == nil }
+    @ViewBuilder private var personaProblems: some View {
         let broken = model.startPersonas.filter { $0.problem != nil }
-        let picked = usable.first { $0.id == model.startPersona }
-        if !model.startPersonas.isEmpty {
+        if !broken.isEmpty {
             Section {
-                VStack(spacing: 4) {
-                    if !usable.isEmpty {
-                        PersonaPicker(usable, picked: model.startPersona) { pickPersona($0) }
-                    }
-                    // What the live pick picked and the word, so the person sees what to change (#4559).
-                    if !usable.isEmpty, personaAuto {
-                        Text(Persona.autoLine(autoPick))
-                            .appText(.supporting)
-                            .foregroundStyle(Paper.secondary)
-                    }
-                    if let description = picked?.description {
-                        Text(description)
-                            .appText(.supporting)
-                            .foregroundStyle(Paper.secondary)
-                    }
-                    ForEach(broken) { persona in
-                        Text("\(persona.id).md: \(persona.problem ?? "")")
-                            .appText(.supporting)
-                            .foregroundStyle(Paper.secondary)
-                    }
+                ForEach(broken) { persona in
+                    Text("\(persona.id).md: \(persona.problem ?? "")")
+                        .appText(.supporting)
+                        .foregroundStyle(Paper.secondary)
                 }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
             }
-            .disabled(model.isStarting)
         }
     }
 
@@ -225,7 +201,6 @@ struct StartAgentView: View {
     private func pickAuto() {
         guard personaAuto else { return }
         let pick = Persona.autoPick(text, among: model.startPersonas)
-        autoPick = pick
         if pick?.persona.id != model.startPersona { pickPersona(pick?.persona, auto: true) }
     }
 
@@ -364,7 +339,8 @@ struct StartAgentView: View {
                                                   prompt: text, costCentre: costCentre)
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
         let reach = folders.isEmpty ? "This folder" : ReachWords.pillTitle(folders: folders.count, servers: 0)
-        return ChoiceChips(charge: title, reach: reach, pickCharge: {
+        return ChoiceChips(placementFolder: sceneFolder == nil ? key : nil,
+                           choosePersona: { pickPersona($0) }, charge: title, reach: reach, pickCharge: {
             focused = false
             pickingCharge = true
         }, pickReach: {

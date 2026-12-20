@@ -27,6 +27,7 @@ struct PromptBar: View {
     /// Set on a folder page, where the folder is the folder and changing it would
     /// start the agent under a different one.
     var folderIsFixed = false
+    var newSessionControls: NewSessionControls?
     /// Told whether the field has focus and how many characters it holds, for the Blobs
     /// over a new session to look at it (#987).
     var presence: ((_ focused: Bool, _ typed: Int) -> Void)?
@@ -661,6 +662,7 @@ struct PromptBar: View {
                     .frame(minHeight: 24, alignment: .topLeading)
             }
 
+            if isNew { newSessionControls }
             tools
         }
         // The bar's padding is 10 × 12 (#8582).
@@ -1186,34 +1188,39 @@ struct PromptBar: View {
 
     /// Auto offers shared choices. Permission requests follow the permission mode.
     private var autoRow: some View {
-        HStack(spacing: 10) {
-            LevelPill(field: .permission, chosen: model.draftLevels.permission?.rawValue,
-                      runtimeName: nil, owner: "auto",
-                      cell: { _ in nil }) {
-                model.chooseDraftLevel(.permission, $0)
-            }
-            .equatable()
-            SelectCapsule(name: LevelWords.sandboxField, title: LevelWords.sandbox(model.draftSandbox ?? .runtime)) { dismiss in
-                SelectGroupHeading(title: LevelWords.sandboxField)
-                ForEach(SandboxChoice.allCases, id: \.self) { choice in
-                    SelectChoice(title: LevelWords.sandbox(choice),
-                                 description: LevelWords.meaning(sandbox: choice),
-                                 isChosen: (model.draftSandbox ?? .runtime) == choice,
-                                 setBy: choice == .on ? nil : model.sandboxSettings.setBy) {
-                        model.chooseDraftLevel(.sandbox, choice.rawValue)
-                        dismiss()
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                LevelPill(field: .permission, chosen: model.draftLevels.permission?.rawValue,
+                          runtimeName: nil, owner: "auto",
+                          cell: { _ in nil }) {
+                    model.chooseDraftLevel(.permission, $0)
+                }
+                .equatable()
+                SelectCapsule(name: LevelWords.sandboxField, title: LevelWords.sandbox(model.draftSandbox ?? .runtime)) { dismiss in
+                    SelectGroupHeading(title: LevelWords.sandboxField)
+                    ForEach(SandboxChoice.allCases, id: \.self) { choice in
+                        SelectChoice(title: LevelWords.sandbox(choice),
+                                     description: LevelWords.meaning(sandbox: choice),
+                                     isChosen: (model.draftSandbox ?? .runtime) == choice,
+                                     setBy: choice == .on ? nil : model.sandboxSettings.setBy) {
+                            model.chooseDraftLevel(.sandbox, choice.rawValue)
+                            dismiss()
+                        }
                     }
                 }
+                // Where it starts (#8746, #9072), after the sandbox as in `optionsRow`.
+                startInPill
+                LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,
+                          runtimeName: nil, owner: "auto",
+                          cell: { _ in nil }) {
+                    model.chooseDraftLevel(.model, $0)
+                }
+                .equatable()
             }
-            // Where it starts (#8746, #9072), after the sandbox as in `optionsRow`.
-            startInPill
-            LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,
-                      runtimeName: nil, owner: "auto",
-                      cell: { _ in nil }) {
-                model.chooseDraftLevel(.model, $0)
-            }
-            .equatable()
+            .padding(.vertical, 1)
         }
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

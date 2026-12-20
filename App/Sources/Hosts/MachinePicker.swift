@@ -43,7 +43,7 @@ struct MachinePicker: View {
             }
         }
         .accessibilityLabel(label)
-        .accessibilityValue(value.map { model.hosts.label($0) } ?? any?.title ?? placeholder)
+        .accessibilityValue(pill ? words : value.map { model.hosts.label($0) } ?? any?.title ?? placeholder)
         .popover(isPresented: $open, arrowEdge: .bottom) {
             MachinePickerList(label: label, value: value, keep: keep, any: any) { picked in
                 open = false
