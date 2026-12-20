@@ -325,7 +325,6 @@ const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkLeadMigration1 = "work.lead-migration/1"
 const CapWorkLeadTargets1 = "work.lead-targets/1"
 const CapWorkLeadTargets2 = "work.lead-targets/2"
-const CapWorkTimeline1 = "work.timeline/1"
 const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
 const CapWorkflow1 = "workflow/1"
 const CapWorkflows1 = "workflows/1"
@@ -767,7 +766,6 @@ var HostCapabilities = pairs([][2]string{
 	{"work/lead", "work.lead-targets/1"},
 	{"work/set-issue-lead-autopilot", "work.lead-migration/1"},
 	{"work/start-lead", "work.lead-targets/2"},
-	{"work/timeline", "work.timeline/1"},
 	{"workflows/approve", "workflows/1"},
 	{"workflows/archive", "workflows/1"},
 	{"workflows/delete", "workflows/1"},

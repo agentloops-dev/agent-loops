@@ -288,7 +288,7 @@ private actor FakeState {
             }
             return try JSONValue.encoding(DaemonAPI.ForgeDone(reran: 1))
         }
-        guard [DaemonAPI.Method.deploysTargets, DaemonAPI.Method.workTimeline, DaemonAPI.Method.workGoalStrip, DaemonAPI.Method.workLaneBoard,
+        guard [DaemonAPI.Method.deploysTargets, DaemonAPI.Method.workGoalStrip, DaemonAPI.Method.workLaneBoard,
                DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls, DaemonAPI.Method.docsList,
                DaemonAPI.Method.messagesConversations].contains(method) else { return nil }
         let scope = try params?.decode(DaemonAPI.ProjectScope.self)
@@ -332,18 +332,6 @@ private actor FakeState {
                 return .init(target: target, live: production ? [] : [row], next: [], failed: production ? row : nil)
             }
             return try JSONValue.encoding(DaemonAPI.DeployTargets(targets: empty ? [] : targets, at: now))
-        case DaemonAPI.Method.workTimeline:
-            let from = now.addingTimeInterval(-3600)
-            let closed = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#40"),
-                                             title: "Draw the dashboard", state: "closed", updatedAt: now)
-            let children: [DaemonAPI.WorkTimelineChild] = [
-                .init(item: closed, createdAt: from, startedAt: from, closedAt: now),
-                .init(item: issue, createdAt: from, startedAt: from),
-            ]
-            let finish = now.addingTimeInterval(3600)
-            let row = DaemonAPI.WorkTimelineEpic(item: epic, createdAt: from, children: children,
-                                                 forecast: .init(low: finish, mid: finish, high: finish))
-            return try JSONValue.encoding(DaemonAPI.WorkTimeline(epics: empty ? [] : [row]))
         case DaemonAPI.Method.workGoalStrip:
             let goal: JSONValue = .object([
                 "ref": .string("github:goal:example/harbor#dashboard"), "title": .string("Make requests easy to find"),

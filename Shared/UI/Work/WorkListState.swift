@@ -875,8 +875,8 @@ final class WorkListState {
 /// The Work lists, one per kind, kept by the model while the app runs (#3257).
 @MainActor
 final class WorkLists {
-    /// Work ▸ Timeline (#4173): Core since #6044.
-    let timeline: WorkTimelineState
+    /// The project Goals and Lanes show (#8027).
+    let planning: WorkPlanningState
     let deploys: WorkDeploysState
     private var byKind: [WorkList.Kind: WorkListState] = [:]
     /// The project of the window these lists are drawn in (#8762): each list has only its rows. Nil for the app's
@@ -887,7 +887,6 @@ final class WorkLists {
             for state in byKind.values { state.project = project }
             // A project window's own Deploys follows its folders (#8766); the app's has no project.
             if deploys.project != nil { deploys.project = project }
-            if timeline.fixed != nil { timeline.fixed = project }
         }
     }
 
@@ -895,14 +894,14 @@ final class WorkLists {
     private var readRepos: [WorkList.Kind: Set<String>] = [:]
 
     init() {
-        timeline = WorkTimelineState()
+        planning = WorkPlanningState()
         deploys = WorkDeploysState()
     }
 
-    /// A project window's lists (#8762): Issues, Pull requests, Releases, the Timeline (#8764) and Deploys (#8766)
-    /// of their own, narrowed to `project`.
+    /// A project window's lists (#8762): Issues, Pull requests, Releases and Deploys (#8766) of their own, narrowed
+    /// to `project`.
     init(project: WorkList.Project, sharing shared: WorkLists) {
-        timeline = WorkTimelineState(project: project)
+        planning = WorkPlanningState()
         deploys = WorkDeploysState(project: project)
         self.project = project
         source = shared.source
@@ -912,10 +911,6 @@ final class WorkLists {
         didSet {
             guard source != oldValue else { return }
             for state in byKind.values { state.source = source }
-            #if os(iOS)
-            // The Work index can read the Timeline before its machines join.
-            timeline.asked += 1
-            #endif
         }
     }
 
@@ -942,10 +937,13 @@ final class WorkLists {
 
 /// Where the Work pages keep what they had when last left (#5451): this app's defaults.
 enum WorkRememberedStore {
-    static func kept(_ kind: WorkList.Kind) -> String? { WindowDefaults.store.string(forKey: WorkRemembered.key(kind)) }
+    static func kept(_ kind: WorkList.Kind) -> String? { kept(key: WorkRemembered.key(kind)) }
 
-    static func keep(_ words: String, for kind: WorkList.Kind) {
-        let key = WorkRemembered.key(kind)
+    static func kept(key: String) -> String? { WindowDefaults.store.string(forKey: key) }
+
+    static func keep(_ words: String, for kind: WorkList.Kind) { keep(words, key: WorkRemembered.key(kind)) }
+
+    static func keep(_ words: String, key: String) {
         guard WindowDefaults.store.string(forKey: key) != words else { return }
         guard !words.isEmpty else { return WindowDefaults.store.removeObject(forKey: key) }
         // store-bounds: kind=key-value; count=5; age=until-deleted; action=refuse; record=16KiB; applied=on write

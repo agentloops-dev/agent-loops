@@ -11,7 +11,6 @@ import { type PlanningEdit, WorkPlanningPage } from "./WorkPlanningPage";
 import type { Store } from "../model/store";
 import type { WorkLaneColumn, WorkLaneIssue, WorkLeadAnswer } from "../protocol/generated";
 import { type PlanningRecord, PlanningIssue, readyLine, WorkPlanningSplit } from "./WorkPlanningSplit";
-import { usePlanningRows } from "./usePlanningRows";
 
 async function readLanes(store: Store, project: string, host: string) {
   const { lanes, resolving } = await store.link.call("work/lane-board", { project }, host);
@@ -65,10 +64,6 @@ export function rememberLeads(tracked: Map<string, LaneMember>, issues: WorkLane
     if (lead && lead.state !== "ended") tracked.set(ref, { ref, title, lead });
     else if (!leadsUnavailable) tracked.delete(ref);
   }
-}
-
-export function useLaneBoard(store: Store, project: string, hostKey: string, refresh: number) {
-  return usePlanningRows(store, project, hostKey, refresh, readLanes);
 }
 
 /** Work ▸ Lanes (#8027): each lane, and the selected one's rationale, document and the open issues its query matches, in

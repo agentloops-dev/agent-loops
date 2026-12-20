@@ -326,7 +326,6 @@ public enum Capability {
     public static let workLeadMigration1 = "work.lead-migration/1"
     public static let workLeadTargets1 = "work.lead-targets/1"
     public static let workLeadTargets2 = "work.lead-targets/2"
-    public static let workTimeline1 = "work.timeline/1"
     public static let workflowBroadcasts1 = "workflow-broadcasts/1"
     public static let workflow1 = "workflow/1"
     public static let workflows1 = "workflows/1"
@@ -768,7 +767,6 @@ public enum Capability {
         "work/lead": "work.lead-targets/1",
         "work/set-issue-lead-autopilot": "work.lead-migration/1",
         "work/start-lead": "work.lead-targets/2",
-        "work/timeline": "work.timeline/1",
         "workflows/approve": "workflows/1",
         "workflows/archive": "workflows/1",
         "workflows/delete": "workflows/1",

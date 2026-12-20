@@ -3,7 +3,6 @@ import type { Store } from "../model/store";
 import type { WorkGoalSummary } from "../protocol/generated";
 import { WorkPlanningPage } from "./WorkPlanningPage";
 import { type PlanningRecord, readyLine, WorkPlanningSplit } from "./WorkPlanningSplit";
-import { usePlanningRows } from "./usePlanningRows";
 
 /** Work ▸ Goals (#8027): each goal, and the selected one's intended outcome, document and open issues in the work order. */
 export function WorkGoalsPage({ store }: { store: Store }) {
@@ -14,10 +13,6 @@ export function WorkGoalsPage({ store }: { store: Store }) {
 async function readGoals(store: Store, project: string, host: string) {
   const { goals, resolving } = await store.link.call("work/goal-strip", { project }, host);
   return { items: goals, resolving };
-}
-
-export function useGoalStrip(store: Store, project: string, hostKey: string, refresh: number) {
-  return usePlanningRows(store, project, hostKey, refresh, readGoals);
 }
 
 export function goalRecord(goal: WorkGoalSummary): PlanningRecord {

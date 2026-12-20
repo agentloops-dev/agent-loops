@@ -50,12 +50,6 @@ extension RemoteModel {
                 ids.formUnion(lanes.map(\.id))
             }
             return String(ids.count)
-        case .list(.timeline):
-            guard project.scope != nil else { return "0" }
-            if force { lists.timeline.asked += 1 }
-            await lists.timeline.load(model: self)
-            guard lists.timeline.problem == nil, lists.timeline.timeline?.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
-            return String(lists.timeline.timeline?.epics.count ?? 0)
         case .list(.next):
             let folders = WorkNext.folders(project, hosts: forgeMachines.map(\.id))
             guard let folder = folders.first else { throw WorkReadFailure.unavailable }

@@ -203,7 +203,7 @@ public enum WorkSectionList {
     public static func rows(_ group: Group) -> [Row] {
         switch group {
         case .plan:
-            [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)]
+            [.list(.goals), .list(.next), .list(.lanes), .list(.autopilot)]
         case .forge:
             [.list(.issue), .list(.pr), .list(.release), .list(.deploy)]
         case .team:

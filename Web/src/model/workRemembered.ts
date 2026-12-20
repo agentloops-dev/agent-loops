@@ -5,7 +5,8 @@
 import { fits, putEntry } from "./keyValue";
 import { effect } from "@preact/signals";
 
-/** The pages that remember: the lists by kind, then Timeline and Next (#5691). */
+/** The pages that remember: the lists by kind, then Next (#5691). "timeline" is Goals' and Lanes' project, under the name
+ *  Work ▸ Timeline kept it before it was removed (#10003). */
 export type WorkPage = "issue" | "pr" | "release" | "timeline" | "next";
 
 /** The most bytes of a page's choices (#7253): longer ones are not kept, nor read when an older build kept them. */

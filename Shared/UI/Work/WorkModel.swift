@@ -32,14 +32,11 @@ protocol WorkModel: AnyObject, Sendable {
     /// The machines that narrow their forges to a board (#3282), the home one first. None on the
     /// Remote: boards are the Mac's and the web page's (tier Mac + web).
     var boardMachines: [(id: MachineRef, name: String)] { get }
-    /// The machines that draw Work ▸ Timeline (`work/timeline`, #4173), the home one first. Core
-    /// since #6044: the Remote has them too.
-    var timelineMachines: [(id: MachineRef, name: String)] { get }
     var laneBoardMachines: [MachineRef] { get }
     var goalStripMachines: [MachineRef] { get }
-    /// The projects Work ▸ Timeline can draw: `workProjects` on the Mac; on the Remote, whose lists
+    /// The projects Goals and Lanes can show: `workProjects` on the Mac; on the Remote, whose lists
     /// have no Project filter, New Session's projects (#6044).
-    var timelineProjects: [WorkList.Project] { get }
+    var planningProjects: [WorkList.Project] { get }
     /// The machines that say their deploys' targets (`deploys/targets`, #5270), the home one first.
     var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
@@ -66,11 +63,6 @@ protocol WorkModel: AnyObject, Sendable {
                                              returning: R.Type) async throws -> R?
     /// A page of the lineage nodes of a kind, from the control plane; nil with none.
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes?
-    /// The sessions on every machine that lineage links to these nodes, with their state now, from
-    /// the control plane's merged copy (#4276); nil with no control plane, or one too old to say.
-    func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn?
-    /// Goes up on each `control/lineageChanged` (#4276): a machine sent new lineage.
-    var lineageChanges: Int { get }
     /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
     /// Autopilot activity read again. 0 where the app hears none.
     var workChanges: Int { get }
@@ -119,7 +111,7 @@ extension WorkModel {
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
     var workLinkProjects: [WorkList.Project] { workProjects }
-    var timelineProjects: [WorkList.Project] { workProjects }
+    var planningProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
     func showWorkDoc(_ ref: String) -> Bool { false }
     func openOutside(_ place: WorkOutside) -> Bool { false }
@@ -200,10 +192,7 @@ extension WorkModel {
         } decode: { PlatformImage(data: $0) }
     }
 
-    var timelineMachines: [(id: MachineRef, name: String)] { [] }
     var deploysMachines: [(id: MachineRef, name: String)] { [] }
-    func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? { nil }
-    var lineageChanges: Int { 0 }
     var workChanges: Int { 0 }
 
     /// The boards of every machine's folders' projects (#3282), each once, by url, the first

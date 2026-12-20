@@ -45,25 +45,17 @@ struct WorkRememberedTests {
         #expect(WorkRemembered.list("%zz", kind: .issue).filter == .init())
     }
 
-    @Test func timelineKeepsItsChoices() {
-        #expect(WorkRemembered.timeline(range: .twoDays, project: "", board: "") == "")
-        let t = WorkRemembered.timeline(WorkRemembered.timeline(range: .week, project: "p1", board: "b"))
-        #expect(t.range == .week)
-        #expect(t.project == "p1")
-        #expect(t.board == "b")
-        #expect(WorkRemembered.timeline("range=year").range == .twoDays)
-        // The On hold toggle (#7335): off by default, kept as the web page keeps it.
-        #expect(t.held == false)
-        #expect(WorkRemembered.timeline(range: .twoDays, project: "", board: "", held: true) == "held=on")
-        #expect(WorkRemembered.timeline("held=on").held)
-        // The Goal / Lane switch (#8020): nothing until a person chooses.
-        #expect(WorkRemembered.timeline(range: .twoDays, project: "", board: "", group: .lane) == "group=lane")
-        #expect(WorkRemembered.timeline("group=lane").group == .lane)
-        #expect(WorkRemembered.timeline("").group == nil)
+    @Test func goalsAndLanesKeepTheirProject() {
+        #expect(WorkRemembered.planning(project: "") == "")
+        #expect(WorkRemembered.planning(WorkRemembered.planning(project: "p1")) == "p1")
+        // What Work ▸ Timeline kept before it was removed (#10003): its project stays, the rest is left out.
+        #expect(WorkRemembered.planning("range=week&project=p1&board=b&held=on") == "p1")
+        #expect(WorkRemembered.planning(nil) == "")
     }
 
     @Test func eachPageHasItsOwnKey() {
         #expect(WorkRemembered.key(.issue) == "agents.work.filters.issue")
-        #expect(WorkRemembered.key(.timeline) == "agents.work.filters.timeline")
+        // Goals and Lanes keep their project under Timeline's old key, as the web page does (#10003).
+        #expect(WorkRemembered.planningKey == "agents.work.filters.timeline")
     }
 }
