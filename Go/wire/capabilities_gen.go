@@ -320,8 +320,6 @@ const CapUser8 = "user/8"
 const CapVelocity1 = "velocity/1"
 const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
-const CapWorkGoalStrip1 = "work.goal-strip/1"
-const CapWorkLaneBoard1 = "work.lane-board/1"
 const CapWorkLeadMigration1 = "work.lead-migration/1"
 const CapWorkLeadTargets1 = "work.lead-targets/1"
 const CapWorkLeadTargets2 = "work.lead-targets/2"
@@ -762,8 +760,6 @@ var HostCapabilities = pairs([][2]string{
 	{"wake/settings", "wake/1"},
 	{"wake/state", "wake/1"},
 	{"work/confirm-lead", "work.lead-migration/1"},
-	{"work/goal-strip", "work.goal-strip/1"},
-	{"work/lane-board", "work.lane-board/1"},
 	{"work/lead", "work.lead-targets/1"},
 	{"work/set-issue-lead-autopilot", "work.lead-migration/1"},
 	{"work/start-lead", "work.lead-targets/2"},

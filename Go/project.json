@@ -5,9 +5,7 @@
   "implicitDependencies": [
     "deploy",
     "scripts",
-    "host",
-    "planning-goals",
-    "planning-lanes"
+    "host"
   ],
   "namedInputs": {
     "go-source": [
@@ -19,8 +17,6 @@
       "generator-sources"
     ],
     "go-test-reads": [
-      "{workspaceRoot}/docs/goals/**/*.md",
-      "{workspaceRoot}/docs/lanes/**/*.md",
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*",
       "{workspaceRoot}/Web/test/vectors.json",
       "{workspaceRoot}/deploy/**/*",
