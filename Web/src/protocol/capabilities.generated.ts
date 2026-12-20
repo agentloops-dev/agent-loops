@@ -927,7 +927,6 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "control/retryWeb": Capability.controlLocal1,
   "control/rotate": Capability.controlRotate1,
   "control/setAuditDays": Capability.eventsAudit1,
-  "control/setFolderDetection": Capability.control1,
   "control/setWeb": Capability.controlLocal1,
   "control/status": Capability.control1,
   "deploys/deliveryAll": Capability.deploysRead1,

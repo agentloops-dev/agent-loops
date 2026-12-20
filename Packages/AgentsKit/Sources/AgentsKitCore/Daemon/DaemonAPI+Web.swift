@@ -483,7 +483,7 @@ public extension DaemonAPI {
                 // as the window's folders column has them.
                 Row(Method.filesBrowse, params: FilesBrowseRequest.self, result: DirectoryListing.self, kind: .hostRequest),
                 Row(Method.foldersAdd, params: AddFolderRequest.self, result: FolderSummary.self, kind: .hostRequest),
-                // Choose Folders… on a machine's row (#4122): the git repositories under its auto-detect paths.
+                // Choose Folders… on a machine's row (#4122): the folders typed, said back as they stand.
                 Row(Method.foldersFind, params: FoldersFindRequest.self, result: [FoundFolder].self, kind: .hostRequest),
                 Row(Method.foldersClone, params: CloneRequest.self, result: FolderSummary.self, kind: .hostRequest),
                 Row(Method.foldersClones, params: Empty.self, result: [CloneSummary].self, kind: .hostRequest),

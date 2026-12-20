@@ -508,15 +508,6 @@ final class ControlSettingsModel {
                                        returning: [DaemonAPI.SSHHost].self)) ?? []
     }
 
-    /// Where a host added from now on has its folders found (#429).
-    var folderDetection: FolderDetection { status?.folderDetection ?? .standard }
-    /// Where the folders picker looks (#656): nowhere with auto-detect off.
-    var suggestedPaths: [String] { folderDetection.enabled ? folderDetection.paths : [] }
-
-    func setFolderDetection(_ detection: FolderDetection) async {
-        await perform(DaemonAPI.Method.controlSetFolderDetection, detection)
-    }
-
     /// A code for a new client, or for a new host (frame G, Add by Code). A browser's is
     /// good only through the page's own listener (071 R2).
     func startCode(forHost: Bool, browser: Bool = false, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {

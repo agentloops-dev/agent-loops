@@ -641,7 +641,7 @@ struct MachineRow: View {
             case .processes: MachineProcessesSheet(host: row)
             case .folders:
                 if let control {
-                    HostFoldersPicker(host: host, hostName: model.hosts.label(host), paths: control.suggestedPaths) { sheet = nil }
+                    HostFoldersPicker(host: host, hostName: model.hosts.label(host)) { sheet = nil }
                         .frame(width: Paper.SheetWidth.wide)
                         .task { await control.start() }
                 }

@@ -71,7 +71,6 @@ func TestTheWireIsWhatItWas(t *testing.T) {
 	answer("devices/startPairing", nil)
 	answer("clients/stopPairing", nil)
 	answer("machines/lastHeard", map[string]any{"host": box.member.Host})
-	answer("control/setFolderDetection", map[string]any{"enabled": true, "paths": []string{" ~/src ", "", "~/work"}})
 	answer("control/status", nil)
 	answer("machines/list", nil)
 	answer("clients/setGrant", map[string]any{"client": member.Client, "grant": "viewer"})

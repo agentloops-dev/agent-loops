@@ -5469,8 +5469,6 @@ type ControlStatus struct {
 
 	ThisMacHost *MachineJoinStatus `json:"thisMacHost,omitzero"`
 
-	FolderDetection *FolderDetection `json:"folderDetection,omitzero"`
-
 	UnjoinedTunnels []MachineTunnelChanged `json:"unjoinedTunnels,omitzero"`
 
 	// The capabilities the control plane has (#1748).
@@ -7487,12 +7485,6 @@ type FolderAutopilot struct {
 	SetAt Date `json:"setAt"`
 }
 
-type FolderDetection struct {
-	Enabled bool `json:"enabled"`
-
-	Paths []string `json:"paths"`
-}
-
 type FolderHunk struct {
 	OldStart int64 `json:"oldStart"`
 
@@ -7628,8 +7620,6 @@ type FolderWorktrees struct {
 }
 
 type FoldersFindRequest struct {
-	Paths []string `json:"paths,omitzero"`
-
 	Folders []string `json:"folders,omitzero"`
 }
 

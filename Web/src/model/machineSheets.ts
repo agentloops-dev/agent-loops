@@ -22,13 +22,9 @@ export const updateWords = {
 
 export const chooseFoldersWords = {
   title: "Choose Folders",
-  intro: (name: string, paths: readonly string[]) => paths.length === 0
-    ? `Add folders on ${name} as folders.` : `Folders found on ${name}. Tick the ones to add.`,
-  looking: (paths: readonly string[]) => `Looking in ${paths.join(", ")}…`,
-  none: (paths: readonly string[]) => `No git repositories directly inside ${paths.join(", ")}.`,
+  intro: (name: string) => `Add folders on ${name} as folders.`,
   placeholder: (name: string) => `A folder on ${name}, such as ~/work/app`,
   noSuch: (typed: string, name: string) => `There is no folder ${typed} on ${name}.`,
-  cantAsk: (name: string, why: string) => `${name} could not be asked for its folders: ${why}`,
   cantAskAbout: (name: string, typed: string, why: string) => `${name} could not be asked about ${typed}: ${why}`,
 };
 

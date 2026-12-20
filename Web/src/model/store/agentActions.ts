@@ -53,13 +53,7 @@ export const agentActionsMethods = {
     if (summary) this.upsertFolder(summary, host);
     return summary;
   },
-  /** Where Choose Folders… looks on a machine (#4122), as the window's: the control plane's auto-detect paths, none with it off. */
-  async folderPaths(this: Store): Promise<string[]> {
-    const status = await this.link.call("control/status", {}).catch(() => null);
-    const detection = status?.folderDetection;
-    return detection?.enabled ? detection.paths : [];
-  },
-  /** The git repositories under `paths` on `host`, or the `folders` typed, as they stand there (#4122). It throws when the host can't be asked. */
+  /** The `folders` typed, as they stand on `host` (#4122). It throws when the host can't be asked. */
   findFolders(this: Store, host: string, request: FoldersFindRequest): Promise<FoundFolder[]> {
     return this.link.call("folders/find", request, host);
   },

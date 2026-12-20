@@ -1,23 +1,19 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The folders to add on a host (#656): the git repositories found under the auto-detect
-/// paths, each unticked, and any folder the person types. Nothing is added until Add, and
-/// only what is ticked. Shown as Add a Machine's last step and by a host row's Choose
+/// The folders to add on a host (#656): the folders the person types, each ticked. Nothing
+/// is added until Add, and only what is ticked. Shown as Add a Machine's last step and by a host row's Choose
 /// Folders….
 struct HostFoldersPicker: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
     let hostName: String
-    /// Where to look; empty with auto-detect off, which leaves only the folder box.
-    let paths: [String]
     /// The button that adds nothing: Skip at the end of Add a Machine, Cancel elsewhere.
     var leaveTitle = "Cancel"
     let done: () -> Void
 
     @State private var found: [DaemonAPI.FoundFolder] = []
     @State private var ticked: Set<String> = []
-    @State private var looking = true
     @State private var typed = ""
     @State private var problem: String?
     @State private var adding = false
@@ -26,9 +22,7 @@ struct HostFoldersPicker: View {
         // The shared foot (#9180): a failure is the sheet's note; while the folders are added
         // the body is off, Add says Adding… and the button that leaves is off.
         PaperSheet(title: "Choose folders", note: .failure(ifAny: problem), busy: adding) {
-            Text(paths.isEmpty
-                 ? "Add folders on \(hostName) as folders."
-                 : "Folders found on \(hostName). Tick the ones to add.")
+            Text("Add folders on \(hostName) as folders.")
                 .appText(.reading).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             list
@@ -50,23 +44,11 @@ struct HostFoldersPicker: View {
                 .paperBusy(adding, verb: "Adding…")
         }
         .interactiveDismissDisabled(adding)
-        .task { await look() }
     }
 
     @ViewBuilder
     private var list: some View {
-        if looking {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Looking in \(paths.joined(separator: ", "))…").appText(.supporting).foregroundStyle(.secondary)
-            }
-        } else if found.isEmpty {
-            if !paths.isEmpty {
-                Text("No git repositories directly inside \(paths.joined(separator: ", ")).")
-                    .appText(.supporting).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } else {
+        if !found.isEmpty {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(found) { folder in row(folder) }
@@ -102,23 +84,6 @@ struct HostFoldersPicker: View {
         case 0: "Add Folders"
         case 1: "Add 1 Folder"
         default: "Add \(ticked.count) Folders"
-        }
-    }
-
-    private func look() async {
-        defer { looking = false }
-        guard !paths.isEmpty else { return }
-        // A server that has only just joined reaches the window a moment later.
-        for attempt in 1...10 {
-            do {
-                found = try await find(.init(paths: paths))
-                problem = nil
-                return
-            } catch {
-                problem = "\(hostName) could not be asked for its folders: \(model.describe(error))"
-                guard attempt < 10, !Task.isCancelled else { return }
-                try? await Task.sleep(for: .seconds(1))
-            }
         }
     }
 

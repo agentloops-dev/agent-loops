@@ -125,7 +125,6 @@ var own = methodSet(
 	"control/retryWeb",
 	"control/rotate",
 	"control/setAuditDays",
-	"control/setFolderDetection",
 	"control/setWeb",
 	"control/status",
 	"daemon/ping",
@@ -324,7 +323,6 @@ var writes = methodSet(
 	"clients/startPairing",
 	"control/rotate",
 	"control/setAuditDays",
-	"control/setFolderDetection",
 	"devices/forget",
 	"devices/startPairing",
 	"governance/decide",
@@ -602,8 +600,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return wire.Empty{}, m.s.rotate(ctx, from)
 	case "control/restart", "control/retryWeb", "control/setWeb":
 		return m.localMethod(ctx, method, params, from)
-	case "control/setFolderDetection":
-		return m.setFolderDetection(ctx, params)
 	case "machines/remove":
 		return m.removeMachine(ctx, params, from)
 	case "machines/cancelSetup":
@@ -870,27 +866,6 @@ func (m *Methods) setMachineLabels(ctx context.Context, params json.RawMessage, 
 	return answer, err
 }
 
-// setFolderDetection is control/setFolderDetection: it keeps the paths with no blanks in
-// the settings.
-func (m *Methods) setFolderDetection(ctx context.Context, params json.RawMessage) (any, error) {
-	request, err := require[wire.FolderDetection](params, "FolderDetection")
-	if err != nil {
-		return nil, err
-	}
-	paths := []string{}
-	for _, p := range request.Paths {
-		if p = strings.TrimSpace(p); p != "" {
-			paths = append(paths, p)
-		}
-	}
-	request.Paths = paths
-	raw, _ := json.Marshal(request)
-	if _, err := m.records.ChangeSettings(ctx, func(s *records.Settings) { s.FolderDetection = raw }); err != nil {
-		return nil, err
-	}
-	return request, nil
-}
-
 // removeMachine is machines/remove: it takes one of the caller's machines off the control
 // plane.
 func (m *Methods) removeMachine(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
@@ -1152,16 +1127,6 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 			status.UnjoinedTunnels = nil
 		}
 	}
-	// As control.json has it, read as Swift's ControlStatus reads it; the standard where
-	// it has none.
-	detection := standardDetection
-	if len(settings.FolderDetection) > 0 {
-		var kept wire.FolderDetection
-		if json.Unmarshal(settings.FolderDetection, &kept) == nil {
-			detection = kept
-		}
-	}
-	status.FolderDetection = &detection
 	needed := requiredNow(m.router.Team())
 	status.Capabilities, status.Required = capabilities(), &needed
 	status.Maturity = wire.MaturityOf(status.Capabilities)

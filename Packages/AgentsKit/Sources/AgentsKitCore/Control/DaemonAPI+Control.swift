@@ -24,9 +24,6 @@ public extension DaemonAPI.Method {
     /// resolves each, with no network. `{destination}` resolves just that, as typed.
     /// `[SSHHost]`.
     static let hostsSSHHosts = "machines/sshHosts"
-    /// `FolderDetection` (#429, #656): whether the window suggests folders on a host, and
-    /// where it looks for them. Nothing is added unless the person picks it.
-    static let controlSetFolderDetection = "control/setFolderDetection"
     /// `Empty` → `Empty`, an admin's only (#997): a new control key; members take it as
     /// they connect again, with no new pairing.
     static let controlRotate = "control/rotate"
@@ -169,9 +166,6 @@ public extension DaemonAPI {
         /// This Mac's host, as it says its join stands (#113), when the control plane runs
         /// beside it: "Couldn't join the control plane: …". Nil elsewhere.
         public var thisMacHost: MachineJoinStatus?
-        /// Where a host added from now on has its folders found (#429). Nil from a control
-        /// plane older than that.
-        public var folderDetection: FolderDetection?
         /// Servers installed over an ssh tunnel that have not joined yet (#660), each with how
         /// its tunnel stands: they have no host row, so this is where ssh's reason shows.
         /// Nil from a control plane older than that, or one that holds no tunnels.

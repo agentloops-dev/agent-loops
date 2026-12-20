@@ -65,6 +65,3 @@ func clientOnWire(c *records.ClientRecord) wire.ClientRecord {
 // MachineJoinStatus is DaemonAPI.MachineJoinStatus: how this Mac's host's join stands (#113).
 type MachineJoinStatus = wire.MachineJoinStatus
 
-// standardDetection is FolderDetection.standard (#429): where a host added from now on
-// has its folders found, until a person says otherwise.
-var standardDetection = wire.FolderDetection{Enabled: true, Paths: []string{"~", "~/src", "~/code", "~/folders", "~/Developer", "~/dev", "~/git"}}

@@ -1001,12 +1001,9 @@ public enum DaemonAPI {
 
     /// `folders/find` (#656). `~` is the host's own home, in both.
     public struct FoldersFindRequest: Codable, Sendable {
-        /// Where to look: each folder directly inside one that has `.git` in it.
-        public var paths: [String]
         /// Folders the person typed, each said back as it stands.
         public var folders: [String]
-        public init(paths: [String] = [], folders: [String] = []) {
-            self.paths = paths
+        public init(folders: [String] = []) {
             self.folders = folders
         }
     }

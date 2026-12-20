@@ -71,34 +71,14 @@ function UpdateDialog({ store, host, close }: { store: Store; host: ControlMachi
   );
 }
 
-/** Choose Folders…: the git repositories under the control plane's auto-detect paths, each unticked, and any folder typed. */
+/** Choose Folders…: the folders typed, each ticked. */
 function ChooseFoldersDialog({ store, host, close }: { store: Store; host: ControlMachine; close: () => void }) {
-  const [paths, setPaths] = useState<string[] | null>(null);
-  const [looking, setLooking] = useState(true);
   const [found, setFound] = useState<FoundFolder[]>([]);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string>();
   const [adding, setAdding] = useState(false);
   const find = (request: FoldersFindRequest) => store.findFolders(host.id, request);
-  useEffect(() => {
-    let gone = false;
-    void (async () => {
-      const where = await store.folderPaths();
-      if (gone) return;
-      setPaths(where);
-      if (where.length > 0) {
-        try {
-          const listed = await find({ paths: where });
-          if (!gone) setFound(listed);
-        } catch (error) {
-          if (!gone) setProblem(folderWords.cantAsk(host.name, describe(error)));
-        }
-      }
-      if (!gone) setLooking(false);
-    })();
-    return () => { gone = true; };
-  }, [host.id]);
   const tick = (path: string, on: boolean) => {
     const next = new Set(ticked);
     if (on) next.add(path); else next.delete(path);
@@ -135,10 +115,8 @@ function ChooseFoldersDialog({ store, host, close }: { store: Store; host: Contr
     <Modal label={folderWords.title} close={close} keep={() => adding}>
       <div class="sheet-body connect-sheet provider-sheet choose-folders">
         <p class="strong">{folderWords.title}</p>
-        {paths && <p class="small quiet">{folderWords.intro(host.name, paths)}</p>}
-        {looking ? (
-          <p class="small quiet" role="status"><span class="spinner" aria-hidden="true" /> {paths ? folderWords.looking(paths) : "Looking for folders…"}</p>
-        ) : found.length === 0 ? (paths && paths.length > 0 && !problem && <p class="small quiet">{folderWords.none(paths)}</p>) : (
+        <p class="small quiet">{folderWords.intro(host.name)}</p>
+        {found.length > 0 && (
             <ul class="found-folders">
               {found.map((f) => {
                 const path = foundPath(f);

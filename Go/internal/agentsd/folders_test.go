@@ -114,15 +114,11 @@ func TestFindingFolders(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	parent := t.TempDir()
-	for _, n := range []string{"b", "a", ".hidden", "plain"} {
-		must(t, os.MkdirAll(filepath.Join(parent, n), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
-		if n != "plain" {
-			must(t, os.MkdirAll(filepath.Join(parent, n, ".git"), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
-		}
-	}
+	must(t, os.MkdirAll(filepath.Join(parent, "plain"), 0o755))        //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.MkdirAll(filepath.Join(parent, "repo", ".git"), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
 	var found []wire.FoundFolder
-	mustUnmarshal(t, c.call(t, 1, "folders/find", map[string]any{"paths": []string{parent}, "folders": []string{filepath.Join(parent, "plain"), " "}}), &found)
-	if len(found) != 3 || !strings.HasSuffix(string(found[0].Folder), "/a") || found[2].Typed == nil || found[2].IsRepository || !found[2].Exists {
+	mustUnmarshal(t, c.call(t, 1, "folders/find", map[string]any{"folders": []string{filepath.Join(parent, "plain"), " ", filepath.Join(parent, "repo")}}), &found)
+	if len(found) != 2 || found[0].Typed == nil || found[0].IsRepository || !found[0].Exists || !found[1].IsRepository {
 		t.Fatalf("%+v", found)
 	}
 }

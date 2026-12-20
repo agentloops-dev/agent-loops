@@ -334,8 +334,6 @@ type Settings struct {
 	Owner      *string
 	Created    *Stamp
 	Rev        *int
-	// Where a host added from now on has its folders found (#429), as written.
-	FolderDetection json.RawMessage
 	// Chat apps that reach the person's agents (#1012), as written.
 	Channels json.RawMessage
 	// How many days audit entries are kept (#996); nil is the default, 90.
@@ -364,7 +362,6 @@ type settingsJSON struct {
 	Owner           *string         `json:"owner,omitempty"`
 	Created         *Stamp          `json:"created,omitempty"`
 	Rev             *int            `json:"rev,omitempty"`
-	FolderDetection json.RawMessage `json:"folderDetection,omitempty"`
 	Channels        json.RawMessage `json:"channels,omitempty"`
 	AuditDays       *int            `json:"auditDays,omitempty"`
 	AuditDaysBefore *int            `json:"auditDaysBefore,omitempty"`
@@ -375,7 +372,7 @@ type settingsJSON struct {
 
 func (s Settings) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
 	return encodeKeeping(settingsJSON{s.Name, s.Port, s.HomeHost, s.MachineID, s.URL, s.Pin, s.Endpoints, s.Epoch,
-		s.ControlKey, s.Owner, s.Created, s.Rev, s.FolderDetection, s.Channels, s.AuditDays, s.AuditDaysBefore, s.AuditShortened, s.PreviousKey, s.RotatedAt}, s.Extra)
+		s.ControlKey, s.Owner, s.Created, s.Rev, s.Channels, s.AuditDays, s.AuditDaysBefore, s.AuditShortened, s.PreviousKey, s.RotatedAt}, s.Extra)
 }
 
 func (s *Settings) UnmarshalJSON(data []byte) error {
@@ -384,8 +381,10 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	// folderDetection (#9002) is gone: a record that still has it loses it here.
+	delete(extra, "folderDetection")
 	*s = Settings{j.Name, j.Port, j.HomeHost, j.MachineID, j.URL, j.Pin, j.Endpoints, j.Epoch, j.ControlKey, j.Owner,
-		j.Created, j.Rev, j.FolderDetection, j.Channels, j.AuditDays, j.AuditDaysBefore, j.AuditShortened, j.PreviousKey, j.RotatedAt, extra}
+		j.Created, j.Rev, j.Channels, j.AuditDays, j.AuditDaysBefore, j.AuditShortened, j.PreviousKey, j.RotatedAt, extra}
 	return nil
 }
 

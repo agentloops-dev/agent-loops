@@ -684,7 +684,6 @@ var CallControlRestart = Method[Empty, Empty]{"control/restart"}
 var CallControlRetryWeb = Method[Empty, WebRemoteStatus]{"control/retryWeb"}
 var CallControlRotate = Method[Empty, Empty]{"control/rotate"}
 var CallControlSetAuditDays = Method[AuditDays, AuditDays]{"control/setAuditDays"}
-var CallControlSetFolderDetection = Method[FolderDetection, FolderDetection]{"control/setFolderDetection"}
 var CallControlSetWeb = Method[WebServe, WebRemoteStatus]{"control/setWeb"}
 var CallControlStatus = Method[Empty, ControlStatus]{"control/status"}
 var CallDeploysDeliveryAll = Method[DeploysDeliveryRequest, DeploysDelivery]{"deploys/deliveryAll"}

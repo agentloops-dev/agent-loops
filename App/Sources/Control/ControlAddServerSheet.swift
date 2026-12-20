@@ -74,7 +74,7 @@ struct ControlAddServerSheet: View {
     var body: some View {
         Group {
             if updating == nil, let joinedHost, let joined {
-                HostFoldersPicker(host: joinedHost, hostName: joined, paths: control.suggestedPaths,
+                HostFoldersPicker(host: joinedHost, hostName: joined,
                                   leaveTitle: "Skip") { dismiss() }
             } else {
                 // The shared foot (#9180): a failure is the sheet's note; while ssh installs, the

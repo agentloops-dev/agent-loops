@@ -18,7 +18,7 @@ extension SettingsWindow {
 
 extension SettingsPane {
     /// The Machines panes under the rail's More (#8752, the #8585 spec, section 6).
-    static let moreMachines: [SettingsPane] = [.autoDetect, .machineScripts, .browser, .imageHosts, .agentConfiguration]
+    static let moreMachines: [SettingsPane] = [.machineScripts, .browser, .imageHosts, .agentConfiguration]
 
     /// Its icon in the rail: This Mac is a laptop, as the wireframe draws it,
     /// beside Machines' screen.
@@ -171,7 +171,7 @@ struct SettingsRailGroup: Identifiable {
 
 enum SettingsRailWords {
     static let more = "More"
-    static let moreHelp = "Show Auto-detect, Machine scripts, Browser, Image hosts and Agent Configuration"
+    static let moreHelp = "Show Machine scripts, Browser, Image hosts and Agent Configuration"
     static let lessHelp = "Hide the rest of Machines"
 
     /// What a yellow count says to VoiceOver and in its help tag.

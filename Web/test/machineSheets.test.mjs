@@ -31,8 +31,7 @@ test("Choose Folders says each found folder as the window does", () => {
   assert.equal(m.addFoldersTitle(1), "Add 1 Folder");
   assert.equal(m.addFoldersTitle(3), "Add 3 Folders");
   assert.equal(m.notAddedLine({ "file:///w/b/": "no", "file:///w/a/": "gone" }), "Not added: a (gone); b (no)");
-  assert.equal(m.chooseFoldersWords.intro("box", []), "Add folders on box as folders.");
-  assert.equal(m.chooseFoldersWords.intro("box", ["~/src"]), "Folders found on box. Tick the ones to add.");
+  assert.equal(m.chooseFoldersWords.intro("box"), "Add folders on box as folders.");
 });
 
 test("Link to Provider… lists each provider's machines, one linked elsewhere named and not to choose", () => {
