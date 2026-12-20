@@ -360,7 +360,20 @@ func (d *Daemon) postAppTools(w http.ResponseWriter, r *http.Request, token stri
 		if m.Method == "" || len(m.ID) == 0 || string(m.ID) == "null" {
 			continue
 		}
+		var stopBeat func(answer any)
+		if single && m.Method == "tools/call" && acceptsStream(r) {
+			// Progress while the call is open, so a client's idle timer does not end it (#10028).
+			_, stopBeat = d.startCallBeat(w, progressTokenOf(m.Params))
+		}
 		result, rerr := d.appToolsHandle(r.Context(), g, m.Method, m.Params)
+		if stopBeat != nil {
+			if rerr != nil {
+				stopBeat(mcpFailure(m.ID, rerr.Code, rerr.Message))
+			} else {
+				stopBeat(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
+			}
+			return
+		}
 		if m.Method == "initialize" && rerr == nil && session == "" {
 			opened = string(store.NewUUID())
 			d.appMu.Lock()
