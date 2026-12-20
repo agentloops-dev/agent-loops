@@ -561,9 +561,8 @@ private struct PaperToolbarBackground<Content: ToolbarContent>: ToolbarContent {
     }
 }
 
-/// A picked sidebar row (Paper v2, #4977, #4993): the selection grey with a 3px bar in the
-/// accent at its leading edge, inset as the system's sidebar selection is. The row's text
-/// stays ink. The Mac's sidebar and the Remote's both draw it, in place of the system's
+/// A picked sidebar row (Paper v2, #4977, #4993): the selection grey, inset as the system's
+/// sidebar selection is, with no leading accent bar (#9993). The row's text stays ink. The Mac's sidebar and the Remote's both draw it, in place of the system's
 /// accent fill. Every chosen row draws it (#8613): the sidebars, the settings rails, the
 /// Command Menu and Events. `inset` is how far it sits in from the row's edges: the system's
 /// sidebar inset in a `List`, none where the row's own frame is already inset (a rail).
@@ -571,14 +570,8 @@ struct PaperSelectionRow: View {
     var inset: CGFloat = 10
 
     var body: some View {
-        // The bar is clipped to the row's rounded shape, so its top and bottom follow the
-        // row's corners (#5237). A 3px shape cannot have a 7px corner of its own: SwiftUI
-        // makes its radius 1.5, and the bar was a straight line past the row's curve.
-        Paper.selection
-            .overlay(alignment: .leading) {
-                Paper.accent.frame(width: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
+        RoundedRectangle(cornerRadius: Paper.Radius.control)
+            .fill(Paper.selection)
             .padding(.horizontal, inset)
     }
 }

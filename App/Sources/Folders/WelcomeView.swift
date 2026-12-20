@@ -4,10 +4,8 @@ import SwiftUI
 
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
 /// main window's content: recent projects on the left; on the right
-/// the app, Open Project… / New Project… / Clone from Git URL…, and Needs you: how many need
-/// you in each project, as links to its window (a project's sessions are in its own window),
-/// then the machine and account cards (#9328). It has
-/// the rail (#9092): Projects, Machines and Status for the whole app. It is 860 × 560,
+/// the app and Open Project… / New Project… / Clone from Git URL…. The rail (#9092)
+/// has Projects, Workflows, Machines and Status for the whole app. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
 /// cannot be reached, is the main window's, above it: the last list stays under it.
 struct WelcomeView: View {
@@ -29,9 +27,8 @@ struct WelcomeView: View {
     /// Its rail (#9092): the section kept with the window.
     @State private var rail = WelcomeRailState()
     @SceneStorage("welcome.section") private var storedSection = ""
-    /// The page a Workflows, Machines or Status row opened beside the list; nil shows the app and the cards.
+    /// The page a Workflows, Machines or Status row opened beside the list; nil shows the app and start actions.
     @State private var pick: SidebarItem?
-    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
 
     private var allRows: [WelcomeWindow.Row] {
         WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
@@ -203,7 +200,6 @@ struct WelcomeView: View {
             let shownArchived = WelcomeWindow.filter(archived, query: query)
             let shownEmpty = emptyProjects.filter { OpenProjectList.matches(name: $0.name, detail: "", query: query) }
             let shownKeys = Set(shown.map(\.key))
-            let groups = model.allProjectGroups.filter { shownKeys.contains(ProjectWindowKey($0.main)) }
             VStack(spacing: 0) {
                 TextField(WelcomeWindow.search, text: $query)
                     .textFieldStyle(.roundedBorder)
@@ -244,7 +240,6 @@ struct WelcomeView: View {
                             }
                         }
                     }
-                    if !groups.isEmpty { WelcomeProjectHealthRows(groups: groups) }
                 }
                 .listStyle(.sidebar)
                 .modifier(WelcomeQuietRows())
@@ -341,7 +336,7 @@ struct WelcomeView: View {
         open(key)
     }
 
-    // MARK: The app, the ways to start, Needs you
+    // MARK: The app and start actions
 
     private func main(state: WelcomeWindow.State) -> some View {
         VStack(alignment: .leading, spacing: Paper.Space.l) {
@@ -373,7 +368,6 @@ struct WelcomeView: View {
                         isCloning = true
                     }
                 }
-                needsYou
             }
             if model.showsGetStarted {
                 ScrollView {
@@ -403,75 +397,6 @@ struct WelcomeView: View {
             .onTapGesture(perform: perform)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { perform() }
-    }
-
-    /// What needs you across all projects (#9328), and so what the rail's badges count: how many
-    /// sessions need you in how many projects, each project a link that opens its window at
-    /// Needs you; a card for each machine that needs something; the machine and account cards.
-    /// With none, the group keeps its place.
-    private var needsYou: some View {
-        let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
-        let cards = model.accountCards(showsOffer: { _ in true }).count
-        let count = needs.sessions + needs.machines.count + cards
-        return VStack(alignment: .leading, spacing: Paper.Space.xs) {
-            PaperGroupHeader(WelcomeWindow.needsYou, kind: .needsYou, isExpanded: .constant(true),
-                             count: count == 0 ? nil : count) {}
-            if count == 0 {
-                Text(WelcomeWindow.nothingWaits)
-                    .appText(.supporting)
-                    .foregroundStyle(Paper.secondary)
-                    .padding(.horizontal, Paper.Space.s)
-            } else {
-                List {
-                    if let line = WelcomeRail.needsYouLine(sessions: needs.sessions, projects: needs.projects.count) {
-                        Section {
-                            ForEach(needs.projects, id: \.key) { projectNeed($0) }
-                        } header: {
-                            Text(line).appText(.supporting).foregroundStyle(Paper.secondary)
-                        }
-                    }
-                    ForEach(needs.machines, id: \.self) { machineCard($0) }
-                    AccountCards()
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .frame(maxHeight: .infinity)
-            }
-        }
-    }
-
-    /// A project's link: its name and how many need you; a click opens its window at Needs you.
-    private func projectNeed(_ need: WelcomeRail.ProjectNeed) -> some View {
-        let open = { _ = model.showNeedsYou(inProjectWindow: need.key) }
-        return PaperRow(need.name, detail: WelcomeRail.projectNeedDetail(need.count), icon: "folder",
-                        tint: Paper.accent, time: nil)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: open)
-            .help(WelcomeRail.projectNeedHelp(need.name))
-            .listRowInsets(EdgeInsets())
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { open() }
-    }
-
-    /// A machine's need as a card (#8584's words); its one button shows the machine's page,
-    /// which has the fix.
-    private func machineCard(_ host: MachineRef) -> some View {
-        let name = model.hosts.label(host)
-        let need = model.need(of: host)
-        let show = WelcomeRail.showMachine(name)
-        let open = {
-            rail.pickAsked = .machine(host)
-            withAnimation(Paper.Motion.standard) { rail.section = .machines }
-        }
-        return AskCard(icon: MachineNeedCard.of(need)?.icon ?? WelcomeRail.Section.machines.icon,
-                       title: need.map { MachineNeedWords.line($0, name: name, row: model.hosts.controlRows[host]) } ?? name,
-                       asker: name) {
-            EmptyView()
-        } buttons: {
-            Button(show, action: open).buttonStyle(.paperProminent)
-        }
-        .askVoiceOverActions([AskCardAction(show, action: open)])
-        .listRowSeparator(.hidden)
     }
 
     // MARK: Acts

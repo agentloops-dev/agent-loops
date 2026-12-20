@@ -181,7 +181,7 @@ p.next-children { margin: 0 16px 8px 52px; }
   border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere;
 }
 .work-planning-list button:hover { background: var(--paper-wash); }
-.work-planning-list button.chosen { background: var(--paper-selection); box-shadow: var(--shadow-selection-bar); }
+.work-planning-list button.chosen { background: var(--paper-selection); }
 .work-planning-list strong { font-weight: 600; }
 .work-planning-list span { color: var(--paper-secondary); font-size: var(--type-supporting); }
 .work-planning-detail { min-width: 0; overflow-y: auto; padding: 20px 24px; overflow-wrap: anywhere; }

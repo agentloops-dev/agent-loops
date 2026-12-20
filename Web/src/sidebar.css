@@ -421,7 +421,6 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .section-rail-link[aria-current] {
   background: var(--paper-selection);
   color: var(--paper-ink);
-  box-shadow: var(--shadow-selection-bar);
 }
 .section-rail-link:focus-visible { outline-offset: -2px; }
 .section-rail-icon { position: relative; display: flex; }
@@ -466,7 +465,6 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
     border-top: 1px solid var(--paper-rule);
   }
   .section-rail-link { flex: 1; min-height: var(--size-rail-item-height); }
-  .section-rail-link[aria-current] { box-shadow: none; }
   .section-rail-link[aria-current]::before {
     position: absolute;
     inset: 0 0 auto;
