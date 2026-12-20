@@ -13,12 +13,7 @@
 .work-item-grid > .work-could-not { grid-area: none; }
 .work-page-bar { gap: 6px; }
 .work-place { display: inline-flex; gap: 6px; align-items: baseline; min-width: 0; margin-right: auto; white-space: nowrap; }
-.work-place a { color: inherit; opacity: 0.7; text-decoration: none; }
-.work-place a:hover { opacity: 1; text-decoration: underline; }
-.work-place .back { display: none; }
-.work-place .sep { opacity: 0.4; }
-.work-place .here { font-weight: 600; font-variant-numeric: tabular-nums; }
-.work-page-bar .work-stepper { font-variant-numeric: tabular-nums; }
+.work-page-bar .work-stepper { font-variant-numeric: tabular-nums; margin-right: auto; }
 .work-page-bar > :not(.work-place) { margin-left: 0; }
 .work-page-bar .work-stepper + .work-refresh, .work-page-bar .work-open-icon + .work-refresh { margin-left: 0; }
 .work-stepper .short-line, .work-open-icon, .narrow-only, .work-page-byline .short-line { display: none; }
@@ -156,8 +151,6 @@
 /* The phone's page (under 700 px, as an iPhone): ‹ Issues, 3/42 and Open on GitHub's icon in the bar; the short state
    line; Start Agent full width; the avatar in each box's header, so the box takes the width. */
 @container (max-width: 699px) {
-  .work-place .back { display: inline; }
-  .work-place .sep, .work-place .far { display: none; }
   .work-stepper .wide-line, .work-page-byline .wide-line, .work-open-on, .wide-only { display: none; }
   .work-stepper .short-line, .work-page-byline .short-line { display: inline; }
   .work-open-icon { display: inline-grid; }
