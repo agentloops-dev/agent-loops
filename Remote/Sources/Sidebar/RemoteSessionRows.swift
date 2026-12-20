@@ -1,22 +1,86 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The same order and lead folds as the Mac's Sessions list.
+/// The same order and lead folds as the Mac's Sessions list. With quiet rows (#9838, flag
+/// `dot-rows`), two groups only, as the Mac's (#9968): Pinned, then Recent, which starts with
+/// the device cards and the rows that wait on you, and lists every other session once.
 struct RemoteSessionRows: View {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.paperRowDots) private var dotRows
     let folders: [DaemonAPI.FolderSummary]
     let query: String
     let folds: SidebarFolds
     var showsDeviceCards = true
 
+    /// The loading rows' bar widths, so they do not look like one block.
+    private static let loadingShares: [CGFloat] = [0.8, 0.55, 0.7, 0.45, 0.75, 0.6]
+
     var body: some View {
         let keys = folders.map(\.key)
         let labels = Dictionary(folders.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
         let places = labels.count > 1 ? labels : [:]
-        let list = SessionsRailList(keys, labels: labels, in: model.work, query: query) { folds.isOpen(session: $0) }
+        let list = SessionsRailList(keys, labels: labels, in: model.work, query: query,
+                                    waitsFirst: !dotRows) { folds.isOpen(session: $0) }
         let cards = query.isEmpty ? RemoteNeedsYouCard.items(in: model, folders: keys, showsDeviceCards: showsDeviceCards) : []
         let pinned = list.pinned.flatMap { list.pinnedRows[$0.folder] ?? [] }
 
+        if dotRows {
+            quiet(list, cards: cards, pinned: pinned, places: places)
+        } else {
+            full(list, cards: cards, pinned: pinned, places: places)
+        }
+        ForEach(list.archived, id: \.self) { id in
+            RemoteSessionListRow(id: id, places: places, folds: folds)
+        }
+    }
+
+    /// Pinned and Recent (#9838): grey bars while the first list loads, a line with no session.
+    @ViewBuilder
+    private func quiet(_ list: SessionsRailList, cards: [RemoteNeedsYouCard], pinned: [SidebarTree.Row],
+                       places: [FolderKey: String]) -> some View {
+        let loading = cards.isEmpty && list.isEmpty && !model.needsPairing
+            && (model.sessionsSnapshot == .loading || (model.sessionsSnapshot == .waiting && !model.isStale))
+        if loading {
+            ForEach(Self.loadingShares.indices, id: \.self) { index in
+                PaperRowSkeleton(share: Self.loadingShares[index])
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .selectionDisabled()
+            }
+        } else {
+            if !pinned.isEmpty {
+                groupHeader(SessionsRailList.pinnedTitle)
+                rows(pinned, in: .smart(.pinned), places: places)
+            }
+            if !folders.isEmpty || !cards.isEmpty {
+                groupHeader(SessionsRailList.recentTitle)
+            }
+            // What waits that is not a session: a device's ask stays a card; a request, an
+            // approval or a pull request is a row with a yellow dot (#9832).
+            RemoteNeedsYouCards(cards: cards.filter { !$0.isRow }, places: places)
+            ForEach(cards.filter(\.isRow)) { card in
+                RemoteNeedsYouCardRow(card: card, places: places)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+            }
+            rows(list.recentRows, in: .sessions, places: places)
+            if cards.isEmpty, !list.isSearching, list.pinned.isEmpty, list.recentRows.isEmpty, !folders.isEmpty,
+               !model.isStale, model.sessionsSnapshot == .ready {
+                Text(SessionsRailList.emptyWords)
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.tertiary)
+                    .listRowSeparator(.hidden)
+                    .selectionDisabled()
+            } else if list.isSearching, list.isEmpty {
+                ContentUnavailableView("No matching sessions", icon: "magnifyingglass")
+                    .listRowSeparator(.hidden)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func full(_ list: SessionsRailList, cards: [RemoteNeedsYouCard], pinned: [SidebarTree.Row],
+                      places: [FolderKey: String]) -> some View {
         RemoteNeedsYouCards(cards: cards, places: places)
         rows(list.waitingRows, in: .smart(.needsYou), places: places)
         if (!cards.isEmpty || !list.waitingRows.isEmpty), (!pinned.isEmpty || !list.recentRows.isEmpty) {
@@ -31,9 +95,6 @@ struct RemoteSessionRows: View {
         }
         rows(pinned, in: .smart(.pinned), places: places)
         rows(list.recentRows, in: .sessions, places: places)
-        ForEach(list.archived, id: \.self) { id in
-            RemoteSessionListRow(id: id, places: places, folds: folds)
-        }
         if cards.isEmpty, list.isEmpty, !model.needsPairing {
             if model.sessionsSnapshot == .loading || (model.sessionsSnapshot == .waiting && !model.isStale) {
                 RemoteSessionPlaceholders()
@@ -43,6 +104,15 @@ struct RemoteSessionRows: View {
                     .listRowSeparator(.hidden)
             }
         }
+    }
+
+    /// The header of Pinned or Recent (#9838): a group that does not fold.
+    private func groupHeader(_ title: String) -> some View {
+        PaperGroupHeader(title, kind: .smart, isExpanded: .constant(true))
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .selectionDisabled()
     }
 
     private func rows(_ rows: [SidebarTree.Row], in fold: SidebarFolds.Fold, places: [FolderKey: String]) -> some View {
@@ -98,6 +168,14 @@ enum RemoteNeedsYouCard: Identifiable {
     case request(NeedRequest, FolderKey)
     case approval(Approval, FolderKey)
     case review(ReviewPull, FolderKey)
+
+    /// A request, an approval or a pull request: a row, not a card, with quiet rows (#9838).
+    var isRow: Bool {
+        switch self {
+        case .request, .approval, .review: true
+        default: false
+        }
+    }
 
     var id: String {
         switch self {

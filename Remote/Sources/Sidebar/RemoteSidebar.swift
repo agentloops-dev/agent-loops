@@ -212,6 +212,7 @@ struct RemoteSidebar: View {
             }
         }
         .modifier(RemoteListKeys())
+        .remoteQuietRows()
         .environment(\.sidebarPick, model.sidebarItem)
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -371,7 +372,8 @@ struct RemoteApprovalRow: View {
     private var item: SidebarItem { .review(approval.id, in: folder) }
 
     var body: some View {
-        ApprovalRowLabel(approval: approval, place: place)
+        // A dot and the title with quiet rows (#9838).
+        QuietNeedRow(approval: approval, place: place) { ApprovalRowLabel(approval: approval, place: place) }
             .paperTag(item)
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                 if approval.actions.contains(.approve) {
@@ -417,7 +419,11 @@ struct RemoteReviewPullRow: View {
 
     var body: some View {
         Button(action: open) {
-            ReviewPullRowLabel(pull: pull, place: place)
+            QuietNeedRow(title: pull.title, detail: "Pull request #\(pull.number) · \(pull.repo)", place: place,
+                         since: pull.updatedAt, dot: .attention, icon: "arrow.triangle.pull", isUnread: pull.isUnread,
+                         state: "pull request waiting for your approval") {
+                ReviewPullRowLabel(pull: pull, place: place)
+            }
         }
         .paperRowButton()
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -458,11 +464,19 @@ struct RemoteRequestRow: View {
 
     var body: some View {
         if let id = request.askedBy {
-            answers(RequestRowLabel(request: request, asker: model.work.agent(id)?.title, place: place)
+            let asker = model.work.agent(id)?.title
+            answers(quiet(asker: asker) { RequestRowLabel(request: request, asker: asker, place: place) }
                 .paperTag(SidebarItem.session(id)))
         } else if request.isTerminal {
-            answers(RequestRowLabel(request: request, place: place))
+            answers(quiet(asker: nil) { RequestRowLabel(request: request, place: place) })
         }
+    }
+
+    /// A dot and the title with quiet rows (#9838): yellow, grey while in Later.
+    private func quiet(asker: String?, @ViewBuilder full: @escaping () -> RequestRowLabel) -> some View {
+        QuietNeedRow(title: request.title(asker: asker), detail: request.line(asker: asker), place: place,
+                     since: request.askedAt, dot: request.isDeferred ? .idle : .attention, icon: request.symbol,
+                     state: request.isDeferred ? "in Later" : "Needs you", full: full)
     }
 
     private func answers(_ row: some View) -> some View {
@@ -531,7 +545,7 @@ struct RemoteFailedWorkflowRow: View {
     let place: String?
 
     var body: some View {
-        ApprovalRowLabel(approval: approval, place: place)
+        QuietNeedRow(approval: approval, place: place) { ApprovalRowLabel(approval: approval, place: place) }
             .paperTag(item)
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 if approval.actions.contains(.dismiss) {
@@ -566,13 +580,27 @@ extension View {
     /// Red when the page has something wrong to say (#587): the row has no figure at its
     /// end to colour, which is only a session's.
     /// `tint` is the attention orange for a page that only warns (#4161).
+    /// With quiet rows (#9838, flag `dot-rows`) the icon is grey (tertiary) and never warns: trouble
+    /// shows on the rail's badge and on the page (#9832).
     func activityIcon(_ systemImage: String, warns: Bool = false, tint: StateTint = .failure) -> some View {
+        modifier(ActivityIcon(systemImage: systemImage, warns: warns, tint: tint))
+    }
+}
+
+private struct ActivityIcon: ViewModifier {
+    @Environment(\.paperRowIcons) private var grey
+    let systemImage: String
+    let warns: Bool
+    let tint: StateTint
+
+    func body(content: Content) -> some View {
         HStack(spacing: 8) {
             Image(icon: systemImage)
-                .sidebarMark(warns ? tint.style(or: .primary) : AnyShapeStyle(Paper.accent))
+                .sidebarMark(grey ? AnyShapeStyle(Paper.tertiary)
+                             : warns ? tint.style(or: .primary) : AnyShapeStyle(Paper.accent))
                 .frame(width: 20)
                 .accessibilityHidden(true)
-            self
+            content
         }
     }
 }
@@ -639,6 +667,8 @@ struct NewSessionButton: View {
 /// (#379).
 struct RuntimesRow: View {
     @Environment(RemoteModel.self) private var model
+    /// Quiet rows (#9838, flag `dot-rows`): the title only; VoiceOver keeps the words.
+    @Environment(\.paperRowIcons) private var titleOnly
 
     var title = "Runtimes"
 
@@ -652,7 +682,7 @@ struct RuntimesRow: View {
             // An allowance nearly used up (#3956): the runtime, in grey under the title.
             // On course to run out before the week resets (#5000) says so in the same place.
             // Else how many are available (#8546), as the window's row.
-            if let line = tally.map({ $0.lowWords ?? $0.availableWords }) {
+            if !titleOnly, let line = tally.map({ $0.lowWords ?? $0.availableWords }) {
                 Text(line).appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1)
                     .accessibilityHidden(true)
             }
@@ -681,5 +711,23 @@ private struct SidebarSearchField: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Quiet rows (#9838, flag `dot-rows`), as the Mac's (#9835, #9836): in a sidebar list, a row with
+/// status is the title and its dot at the right, and a row without is a grey icon and the title.
+/// A long press says the rest; VoiceOver keeps the full words.
+private struct RemoteQuietRows: ViewModifier {
+    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
+
+    func body(content: Content) -> some View {
+        content.paperRowQuiet(dotRowsOn)
+    }
+}
+
+extension View {
+    /// Draws the sidebar list's rows quiet while the `dot-rows` flag is on (#9838).
+    func remoteQuietRows() -> some View {
+        modifier(RemoteQuietRows())
     }
 }

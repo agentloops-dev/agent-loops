@@ -224,3 +224,37 @@ extension RemoteModel {
         return client
     }
 }
+
+extension RemoteModel {
+    /// Read a session's pull request work refs (#9838, as the Mac's #9943) when its refs or its
+    /// state changed: Work's kept items first, then the forge for a ref never read or last seen
+    /// open (one `forge/pull` a ref). A read that fails keeps what the row said.
+    func loadOpenPulls(_ agent: Agent) async {
+        guard let turn = SessionPulls.turn(agent), agent.state != .archived else {
+            openPulls[agent.id] = nil
+            pullsAsked[agent.id] = nil
+            return
+        }
+        guard pullsAsked[agent.id] != turn else { return }
+        pullsAsked[agent.id] = turn
+        let refs = SessionPulls.refs(of: agent)
+        var items: [SessionRefKey: DaemonAPI.ForgeItem] = [:]
+        for ref in refs {
+            guard let node = SessionWorkRefs.node(of: ref), let item = await workCacheStore?.item(node),
+                  SessionWorkRefs.input(of: item)?.key == ref.key else { continue }
+            items[ref.key] = item
+        }
+        if forgeMachines.contains(where: { $0.id == agent.host }) {
+            var read: [DaemonAPI.ForgeItem] = []
+            for ref in SessionPulls.toRead(refs, kept: items) {
+                guard let node = SessionWorkRefs.node(of: ref),
+                      let detail = try? await forgeItem(node, cursor: nil, on: agent.host) else { continue }
+                items[ref.key] = detail.item
+                read.append(detail.item)
+            }
+            if !read.isEmpty { await workCacheStore?.keep(items: read) }
+        }
+        guard pullsAsked[agent.id] == turn else { return }
+        openPulls[agent.id] = SessionPulls.words(SessionPulls.open(refs, items: items))
+    }
+}

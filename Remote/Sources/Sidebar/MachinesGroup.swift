@@ -46,6 +46,8 @@ struct RemoteMachineRow: View {
     @State private var stoppingNames: [String] = []
     /// The machines pinned to the sidebar's group (#5286).
     @AppStorage(MachinePins.key) private var machinePins = ""
+    /// Quiet rows (#9838, flag `dot-rows`): the list sets it; the row is the name and its dot.
+    @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {
         let name = model.machineName(host)
@@ -58,33 +60,22 @@ struct RemoteMachineRow: View {
         let dot = status.dot(online: MachineDot.of(row, online: true, starting: model.hostsBeingStarted.contains(host)))
         // Offline is `cloud-off` and words in tertiary, never a red icon (#9236).
         let offline = OfflineRowWords.machineRow(status)
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let offline {
-                Image(icon: offline.icon)
-                    .foregroundStyle(Paper.tertiary)
-                    .frame(width: 20)
-                    .accessibilityHidden(true)
-            } else {
-                MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
-                                icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
-                    .frame(width: 20)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .foregroundStyle(offline == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
-                if let words {
-                    Text(words)
-                        .appText(.fine)
-                        .foregroundStyle(offline == nil ? Paper.secondary : Paper.tertiary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+        Group {
+            if dotRows {
+                // No machine icon: the dot at the right is the state (reverses #4113, as the
+                // Mac's #9836); the line is in the long press and VoiceOver.
+                PaperRow(name, detail: words ?? status.text,
+                         dot: RowDot.machine(dot, failed: status.kind == .failed,
+                                             needsYou: model.need(of: host) != nil || model.diskWarns(host))) {
+                    MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
+                                    icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
+                } trailing: {
+                    EmptyView()
                 }
+            } else {
+                fullRow(name: name, words: words, offline: offline, dot: dot, row: row)
             }
-            Spacer(minLength: 0)
         }
-        .appText(.supporting)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(words ?? status.text)
         .accessibilityHint("Opens \(name)’s page: its CPU, memory, disks and runtimes")
         .swipeActions(edge: .leading) {
             if actions.start {
@@ -151,6 +142,39 @@ struct RemoteMachineRow: View {
         }
     }
 
+    /// The row without quiet rows: the icon says its kind and state, the name, the line under it.
+    private func fullRow(name: String, words: String?, offline: (icon: String, words: String)?, dot: MachineDot,
+                         row: DaemonAPI.ControlMachine?) -> some View {
+        let status = MachineSetupWords.status(row?.setup, online: !model.machineOffline(host))
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let offline {
+                Image(icon: offline.icon)
+                    .foregroundStyle(Paper.tertiary)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+            } else {
+                MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
+                                icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
+                    .frame(width: 20)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .foregroundStyle(offline == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
+                if let words {
+                    Text(words)
+                        .appText(.fine)
+                        .foregroundStyle(offline == nil ? Paper.secondary : Paper.tertiary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .appText(.supporting)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(words ?? status.text)
+    }
+
     /// Stop asks only when sessions run there: the control plane says who.
     private func stop() async {
         if let names = await model.stopHost(host) { stoppingNames = names }
@@ -179,6 +203,8 @@ struct RemoteMakingMachineRow: View {
     @Environment(RemoteModel.self) private var model
     let making: MachineMaking?
     @State private var deleting = false
+    /// Quiet rows (#9838, flag `dot-rows`): the list sets it.
+    @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {
         let joined = making.flatMap { model.machineJoins[$0.id] }
@@ -187,20 +213,33 @@ struct RemoteMakingMachineRow: View {
         let failed = making?.failed(joined) ?? false
         let canDelete = making?.canDelete(joined) ?? false
         let hint = joined?.isJoining == true ? nil : making?.joinHint
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            MachineIconView(symbol: "cloud", icon: making?.icon(joined) ?? .busy)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).lineLimit(1)
-                    .foregroundStyle(making?.joinable == true && joined == nil ? AnyShapeStyle(Paper.secondary) : AnyShapeStyle(.primary))
-                Text(line)
-                    .appText(.fine)
-                    .foregroundStyle(failed ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
-                    .lineLimit(3)
+        Group {
+            if dotRows {
+                // Quiet rows (#9838): the name and a dot, red once it failed, grey while it never
+                // joined, else blue while it is made.
+                PaperRow(name, detail: line,
+                         dot: failed ? .failed : making?.joinable == true && joined == nil ? .idle : .working) {
+                    MachineIconView(symbol: "cloud", icon: making?.icon(joined) ?? .busy)
+                } trailing: {
+                    EmptyView()
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    MachineIconView(symbol: "cloud", icon: making?.icon(joined) ?? .busy)
+                        .frame(width: 20)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).lineLimit(1)
+                            .foregroundStyle(making?.joinable == true && joined == nil ? AnyShapeStyle(Paper.secondary) : AnyShapeStyle(.primary))
+                        Text(line)
+                            .appText(.fine)
+                            .foregroundStyle(failed ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
+                            .lineLimit(3)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .appText(.supporting)
             }
-            Spacer(minLength: 0)
         }
-        .appText(.supporting)
         .contentShape(Rectangle())
         // A tap on one that never joined joins it (#4978).
         .onTapGesture { join(trust: nil) }

@@ -36,7 +36,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var about: String {
         switch self {
         case .coderSetup: "On the Mac: Add a Provider ▸ Coder Workspaces connects your Coder deployment with Coder sign-in or a scoped token, and New Machine uses one of your workspaces or makes one from a template, then sets it up over coder ssh."
-        case .dotRows: "On the Mac and the web page: each sidebar row is the title and a coloured dot at its right (sessions, workflows, machines, projects), or a grey icon and the title (pages and settings); the line, folder, time, count and marks move to the help tag."
+        case .dotRows: "On the Mac, the Remote and the web page: each sidebar row is the title and a coloured dot at its right (sessions, workflows, machines, projects), or a grey icon and the title (pages and settings); the line, folder, time, count and marks move to the help tag (on the Remote, above the long-press menu)."
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead. On the Mac, Work links to them."
         case .machineImages: "On the Mac: New Machine can start a DigitalOcean machine from a tested image of your own, or set it up from scratch."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
