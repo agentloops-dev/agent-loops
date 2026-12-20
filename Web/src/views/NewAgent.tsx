@@ -537,6 +537,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const hostRecord = store.hosts.value.find((h) => h.id === host);
   const machine = store.isMac(host) ? "this Mac" : hostRecord?.name ?? host;
   const path = decodeURI(folderKey(folder).replace(/^file:\/\//, ""));
+  const chargeTitle = chargePreview(workRefs.value, chargePrompt.value, chargeCentreName(costCentres.value, project, []));
   // What the area under the input says when it has no menus, as the window's OptionsNote does.
   const setChosen = (id: string, value: JSONValue) => {
     form.value = { ...form.value, chosen: { ...form.value.chosen, [id]: value } };
@@ -580,10 +581,14 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
             <Icon name="coins" />{" "}{newSessionBudget.line}
           </p>
         )}
-        <button type="button" disabled={down} onClick={() => { pickingCharge.value = true; }}>
-          Charge to · {chargePreview(workRefs.value, chargePrompt.value, chargeCentreName(costCentres.value, project, []))}
-        </button>
-        {workRefs.value?.length ? <button type="button" onClick={() => { workRefs.value = undefined; }}>Clear charge choice</button> : null}
+        {/* Charge to, as the prompt's other pills (#10002): the charge it reads as, the name in its tooltip. */}
+        <div class="charge-choice">
+          <button type="button" class="pill" disabled={down} title="Charge to" aria-haspopup="dialog"
+            aria-label={`Charge to: ${chargeTitle}`} onClick={() => { pickingCharge.value = true; }}>
+            {chargeTitle} <Icon name="chevron-down" />
+          </button>
+          {workRefs.value?.length ? <button type="button" class="link small" onClick={() => { workRefs.value = undefined; }}>Clear charge choice</button> : null}
+        </div>
         {pickingCharge.value && <ChargePicker store={store} host={host} folder={folder} forSession={false}
           close={() => { pickingCharge.value = false; }} choose={async (node) => {
             const answer = await store.link.call("forge/issue", { node }, host);
