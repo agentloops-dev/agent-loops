@@ -161,9 +161,17 @@ struct PromptBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            whereAndWhat
+            if isNew {
+                HStack {
+                    SessionWorkPills(refs: draftWorkRefs ?? [], compact: true)
+                    Spacer(minLength: 0)
+                    draftCharge
+                }
+            } else {
+                whereAndWhat
+            }
             if let agent {
-                SessionWorkPills(refs: agent.worksOn ?? [])
+                SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref))
             }
             startingOnOut
             setupScriptFailed
@@ -193,7 +201,7 @@ struct PromptBar: View {
                 FieldNote(tone: .neutral, text: PromptWords.preparing(preparing))
             }
             field
-            if !optionsInBar {
+            if !isNew, !optionsInBar {
                 options
             }
         }
@@ -391,108 +399,62 @@ struct PromptBar: View {
                 .task(id: "\(agent.id)-\(agent.cwd.path)") { await model.loadAgentWorktrees(of: agent) }
                 Spacer(minLength: 0)
                 runtimeLabel(agent)
-            } else {
-                if model.draftWorktrees.isRepository {
-                    worktreeChooser
+            }
+        }
+    }
+
+    private var draftRuntimeControls: some View {
+        SelectCapsule(name: "Runtime",
+                      title: model.draftRuntimeID.map(runtimeName) ?? "Runtime", textOnly: true) { dismiss in
+            ScrollingChoices {
+                // Auto first (#2658): the app picks the runtime when the session starts.
+                SelectChoice(title: LevelWords.auto, description: nil,
+                             isChosen: model.isAutoDraft) {
+                    chooseRuntime(LevelWords.autoID)
+                    dismiss()
                 }
-                leadChooser
-                reachButton
-                draftCharge
-
-                Spacer(minLength: 8)
-
-                if !model.isAutoDraft {
-                    // What else this runtime is holding in this folder, including work
-                    // started somewhere else entirely.
-                    Button {
-                        isShowingSessions = true
-                    } label: {
-                        Image(icon: "clock.arrow.circlepath")
-                    }
-                    .buttonStyle(.paper)
-                    .appText(.fine)
-                    .disabled(model.draftCwd == nil || model.draftRuntimeID == nil)
-                    .help("Conversations this runtime is already holding here")
-                    .accessibilityLabel("Sessions")
+                Divider().padding(.vertical, 4)
+                if !outRuntimes.isEmpty {
+                    SelectGroupHeading(title: "Available")
                 }
-
-                SelectCapsule(name: "Runtime",
-                              title: model.draftRuntimeID.map(runtimeName) ?? "Runtime") { dismiss in
-                    ScrollingChoices {
-                        // Auto first (#2658): the app picks the runtime when the session starts.
-                        SelectChoice(title: LevelWords.auto, description: nil,
-                                     isChosen: model.isAutoDraft) {
-                            chooseRuntime(LevelWords.autoID)
-                            dismiss()
-                        }
-                        Divider().padding(.vertical, 4)
-                        if !outRuntimes.isEmpty {
-                            SelectGroupHeading(title: "Available")
-                        }
-                        ForEach(availableRuntimes) { status in
-                            SelectChoice(title: status.runtime.name,
-                                         description: availableNote(status.runtime.id) ?? signInNote(status.runtime.id),
-                                         isChosen: status.runtime.id == model.draftRuntimeID) {
-                                chooseRuntime(status.runtime.id)
-                                dismiss()
-                            }
-                        }
-                        if !outRuntimes.isEmpty {
-                            Divider().padding(.vertical, 4)
-                            SelectGroupHeading(title: "Out")
-                            ForEach(outRuntimes) { status in
-                                SelectChoice(title: status.runtime.name,
-                                             description: outNote(status.runtime.id),
-                                             isChosen: status.runtime.id == model.draftRuntimeID) {
-                                    chooseRuntime(status.runtime.id)
-                                    dismiss()
-                                }
-                            }
-                        }
-                    }
-                    if !model.refusedRuntimes.isEmpty {
-                        Divider().padding(.vertical, 4)
-                        ForEach(model.refusedRuntimes) { status in
-                            SelectChoice(title: status.runtime.name, description: nil, isChosen: false,
-                                         setBy: status.setBy) {}
-                        }
-                    }
-                    Divider().padding(.vertical, 4)
-                    SelectChoice(title: "Sign in, sign out, providers…",
-                                 description: nil,
-                                 isChosen: false) {
+                ForEach(availableRuntimes) { status in
+                    SelectChoice(title: status.runtime.name,
+                                 description: availableNote(status.runtime.id) ?? signInNote(status.runtime.id),
+                                 isChosen: status.runtime.id == model.draftRuntimeID) {
+                        chooseRuntime(status.runtime.id)
                         dismiss()
-                        isShowingRuntimeAccount = true
                     }
                 }
-                .disabled(model.availableRuntimes.isEmpty)
-                .help(noServerRuntime ?? "")
-
-                // Which of the runtime's accounts the session uses (#840): only when it has
-                // more than one, an org account included (#999). Chosen, never switched to by itself.
-                if let choices = model.draftAccountChoices, choices.shows {
-                    SelectCapsule(name: "Account", title: choices.name(model.draftAccountID)) { dismiss in
-                        let chosen = choices.account(for: model.draftAccountID)
-                        SelectChoice(title: AccountProfile.defaultName,
-                                     description: accountNote(nil),
-                                     isChosen: chosen == nil,
-                                     setBy: choices.ownSetBy) {
-                            model.draftAccountID = choices.ownChoice
+                if !outRuntimes.isEmpty {
+                    Divider().padding(.vertical, 4)
+                    SelectGroupHeading(title: "Out")
+                    ForEach(outRuntimes) { status in
+                        SelectChoice(title: status.runtime.name,
+                                     description: outNote(status.runtime.id),
+                                     isChosen: status.runtime.id == model.draftRuntimeID) {
+                            chooseRuntime(status.runtime.id)
                             dismiss()
-                        }
-                        ForEach(choices.accounts) { account in
-                            SelectChoice(title: account.name,
-                                         description: accountNote(account),
-                                         isChosen: chosen?.id == account.id,
-                                         setBy: account.setBy) {
-                                model.draftAccountID = account.id
-                                dismiss()
-                            }
                         }
                     }
                 }
             }
+            if !model.refusedRuntimes.isEmpty {
+                Divider().padding(.vertical, 4)
+                ForEach(model.refusedRuntimes) { status in
+                    SelectChoice(title: status.runtime.name, description: nil, isChosen: false,
+                                 setBy: status.setBy) {}
+                }
+            }
+            Divider().padding(.vertical, 4)
+            SelectChoice(title: "Sign in, sign out, providers…",
+                         description: nil,
+                         isChosen: false) {
+                dismiss()
+                isShowingRuntimeAccount = true
+            }
         }
+        .disabled(model.availableRuntimes.isEmpty)
+        .help(noServerRuntime ?? "")
     }
 
     /// Under an account's name: why it cannot be used, or where its allowance stands.
@@ -669,7 +631,6 @@ struct PromptBar: View {
                     .frame(minHeight: 24, alignment: .topLeading)
             }
 
-            if isNew { newSessionControls }
             tools
         }
         // The bar's padding is 10 × 12 (#8582).
@@ -701,15 +662,24 @@ struct PromptBar: View {
             .help("Attach a file or a picture")
             .accessibilityLabel("Attach")
 
-            if optionsInBar {
+            if isNew {
+                PromptPillRow {
+                    if let newSessionControls { newSessionControls } else { startInPill }
+                    if model.draftWorktrees.isRepository { worktreeChooser }
+                    reachButton
+                    leadChooser
+                }
+                Spacer(minLength: 0)
+                draftRuntimeControls
+                draftOptionsButton
+            } else if optionsInBar {
                 options
             } else {
-                startInPill
                 Spacer(minLength: 0)
             }
 
             dictateButton
-            VoiceModeButton(agentID: agent?.id, vocabulary: { speechSeeds }, send: sendSpoken)
+            VoiceModeButton(agentID: agent?.id, vocabulary: { speechSeeds }, send: sendSpoken, borderless: isNew)
 
             if voiceIsOn {
                 VoiceStopButton()
@@ -737,9 +707,58 @@ struct PromptBar: View {
     /// Whether the model and level pills are in the bar's row of tools: when there are pills to
     /// show. A note (loading, failed) stays under the bar.
     private var optionsInBar: Bool {
-        if agent == nil, model.isAutoDraft { return true }
         if case .controls = controlsState { return true }
         return false
+    }
+
+    private var draftOptionsButton: some View {
+        let title = model.draftLevel(.model).map { LevelWords.level(.model, $0) }
+            ?? (model.isAutoDraft ? LevelWords.level(.model, ModelLevel.balanced.rawValue) : LevelWords.custom)
+        return SelectCapsule(name: "Model and runtime options", title: title, textOnly: true) { _ in
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                options
+                // Which of the runtime's accounts the session uses (#840): only when it has
+                // more than one, an org account included (#999). Chosen, never switched to by itself.
+                if let choices = model.draftAccountChoices, choices.shows {
+                    SelectCapsule(name: "Account", title: choices.name(model.draftAccountID)) { dismiss in
+                        let chosen = choices.account(for: model.draftAccountID)
+                        SelectChoice(title: AccountProfile.defaultName,
+                                     description: accountNote(nil),
+                                     isChosen: chosen == nil,
+                                     setBy: choices.ownSetBy) {
+                            model.draftAccountID = choices.ownChoice
+                            dismiss()
+                        }
+                        ForEach(choices.accounts) { account in
+                            SelectChoice(title: account.name,
+                                         description: accountNote(account),
+                                         isChosen: chosen?.id == account.id,
+                                         setBy: account.setBy) {
+                                model.draftAccountID = account.id
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+                if !model.isAutoDraft {
+                    // What else this runtime is holding in this folder, including work
+                    // started somewhere else entirely.
+                    Button {
+                        isShowingSessions = true
+                    } label: {
+                        Image(icon: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(.paper)
+                    .appText(.fine)
+                    .disabled(model.draftCwd == nil || model.draftRuntimeID == nil)
+                    .help("Conversations this runtime is already holding here")
+                    .accessibilityLabel("Sessions")
+                }
+
+            }
+            .padding(Paper.Space.s)
+            .frame(width: 340)
+        }
     }
 
     private var dictateButton: some View {
@@ -752,7 +771,7 @@ struct PromptBar: View {
                 .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(Paper.secondary))
                 .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
         }
-        .paperIconButton()
+        .paperIconButton(isNew ? .inField : .plain)
         .help(dictation.isListening ? "Stop dictating" : "Dictate")
         .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
         // Voice mode listens already, in this window or another (#2445).
@@ -1111,7 +1130,6 @@ struct PromptBar: View {
                 permissionOptions(shown)
                 sandboxCapsule(shown)
                 // Where it starts (#8746), between the level and what it has used.
-                startInPill
                 if let agent {
                     ContextMeter(agent: agent)
                         .padding(.horizontal, 4)
@@ -1216,7 +1234,6 @@ struct PromptBar: View {
                     }
                 }
                 // Where it starts (#8746, #9072), after the sandbox as in `optionsRow`.
-                startInPill
                 LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,
                           runtimeName: nil, owner: "auto",
                           cell: { _ in nil }) {
@@ -1437,34 +1454,23 @@ struct PromptBar: View {
     /// to, the chosen issue or else its cost centre (#8970) ("Unassigned" when nothing is), with the name in its tooltip and at the top of
     /// its list.
     private var draftCharge: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            SelectCapsule(name: "Charge to",
-                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text,
-                                                               costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
-                                                                                                         labels: []))) { dismiss in
-                SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
-                    dismiss()
-                    // After the popover has closed: a sheet does not open over one closing.
-                    Task { @MainActor in pickingCharge = true }
-                }
-                SelectChoice(title: "Clear choice", description: nil, isChosen: false) {
-                    draftWorkRefs = nil
-                    dismiss()
-                }
-                .disabled(draftWorkRefs == nil)
+        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text,
+                                                 costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
+                                                                                           labels: []))
+        return SelectCapsule(name: "Charge to", title: title == "Unassigned" ? "" : title, icon: "receipt") { dismiss in
+            SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
+                dismiss()
+                Task { @MainActor in pickingCharge = true }
             }
-            .accessibilityLabel("Charge to")
-            .task(id: folderKey) { await model.loadCostCentres() }
-            // Level with the pills beside it; the caption hangs below.
-            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
-            // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
-            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey, pace: pace), projectName: model.projectNames.name(of:)) {
-                Text(caption)
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            SelectChoice(title: "Clear choice", description: nil, isChosen: false) {
+                draftWorkRefs = nil
+                dismiss()
             }
+            .disabled(draftWorkRefs == nil)
         }
+        .accessibilityLabel("Charge to")
+        .accessibilityValue(title)
+        .task(id: folderKey) { await model.loadCostCentres() }
     }
 
     /// Words from voice mode: to this chat, or the start of a new session with this bar's
@@ -1688,7 +1694,7 @@ extension PromptBar {
     /// only before the agent exists, since where an agent works is settled at its start.
     private var worktreeChooser: some View {
         let listed = model.draftWorktrees
-        return SelectCapsule(name: "Worktree", title: worktreeTitle) { dismiss in
+        return SelectCapsule(name: "Worktree", title: worktreeTitle, fitsWidth: true, icon: "arrow.triangle.branch") { dismiss in
             SelectChoice(title: "Folder",
                          description: listed.folderPathDescription,
                          isChosen: model.draftWorktree == nil) {
@@ -1848,8 +1854,8 @@ extension PromptBar {
     private var worktreeTitle: String {
         let chosen: String? = switch model.draftWorktree {
         case nil: nil
-        // A named one's name is long and is not what the daemon calls it (#2659): the menu shows it.
-        case .new, .named: "New worktree"
+        case .new: "New worktree"
+        case .named(let name): name
         case .existing(let root): root.lastPathComponent
         case .branch(let name): name
         }
@@ -1865,7 +1871,7 @@ extension PromptBar {
 
 /// The worktrees and branches in the Worktree chooser, which can outgrow the screen:
 /// a repository can have hundreds of branches, so past a height they scroll.
-private struct ScrollingChoices<Content: View>: View {
+struct ScrollingChoices<Content: View>: View {
     static var tallest: CGFloat { 320 }
 
     @ViewBuilder let content: Content

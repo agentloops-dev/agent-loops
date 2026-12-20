@@ -724,6 +724,7 @@ final class RemoteModel {
     /// The folder whose machine the person named by hand in On (#5375): Auto is off for that
     /// page only, and is on again after the next start.
     var startNamedMachine: FolderKey?
+    var startMachineOS: String?
 
     /// What the page's attachments need its runtime to take (#3162): Auto's preview picks a
     /// runtime that takes them, as the start does.
