@@ -4,26 +4,21 @@
 //
 // The numbers count to each new value (about 1 s), from the last values this browser showed. When a PR
 // merges or a revert does, a line says so and fades; a new best week says that instead. With reduced
-// motion they change with no count and no line, and the crowd neither pops nor blinks.
+// motion they change with no count and no line, and the crowd does not pop.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type { Multiplier } from "../protocol/generated";
 import { putEntry } from "../model/keyValue";
 import { achievementDay, achievementList } from "../model/achievements";
 import {
-  BLINK_CHANCE, badgeGlyph, baselineLine, blinkers, blobSize, crowdCount, crowdFill, crowdLayout, earnedBadges, emptyLayout, emptyWords, newsOf, oneDecimal, whole,
+  badgeGlyph, baselineLine, markSize, crowdCount, crowdLayout, earnedBadges, emptyLayout, emptyWords, newsOf, oneDecimal, whole,
   type CrowdLayout,
 } from "../model/multiplier";
-import { BlobParts } from "./Huddle";
 import { LastUpdate } from "./LastUpdate";
 import { Glyph } from "./Icon";
 
 function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function darkScheme(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 /** The host whose Multiplier and achievements are drawn: this Mac's, as on the window. */
@@ -192,18 +187,19 @@ function EarnedBadges({ achievements }: { achievements: Parameters<typeof earned
 const crowdHeight = 190;
 
 /**
- * The crowd over the Multiplier (#3985), as the window's `Crowd`: one light-blue Blob for each engineer the
- * agents equal, you in front in white. Past 1,000 one Blob is 10 engineers. The engineers are drawn on one
- * canvas; only your Blob is live, with eyes that look around.
+ * The crowd over the Multiplier (#3985), as the window's `Crowd`: one Dragon Rider mark for each engineer the
+ * agents equal, you in front at full strength. Past 1,000 one mark is 10 engineers. The engineers are drawn on
+ * one canvas.
  */
+/** The Dragon Rider mark, loaded once for the canvas. */
+const mark: HTMLImageElement = typeof Image === "function" ? Object.assign(new Image(), { src: "/assets/dragon-rider.svg" }) : (undefined as unknown as HTMLImageElement);
+
 function Crowd({ multiplier }: { multiplier: number | undefined }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [layout, setLayout] = useState<CrowdLayout>(emptyLayout);
-  const [blinking, setBlinking] = useState<Set<number>>(new Set());
-  const [youLook, setYouLook] = useState({ x: 0, y: 0 });
-  const [youBlink, setYouBlink] = useState(false);
+  const [markLoaded, setMarkLoaded] = useState(mark?.complete ?? false);
   const popAt = useRef(new Map<number, number>());
   const settled = useRef(false);
   const blobsBefore = useRef(0);
@@ -224,7 +220,7 @@ function Crowd({ multiplier }: { multiplier: number | undefined }) {
   // The figures the page sets as it opens are no news.
   useEffect(() => { const t = window.setTimeout(() => { settled.current = true; }, 50); return () => window.clearTimeout(t); }, []);
 
-  // New Blobs pop in one after another over about a second, as the number counts up.
+  // New marks pop in one after another over about a second, as the number counts up.
   useEffect(() => {
     const old = blobsBefore.current, now = count.blobs;
     blobsBefore.current = now;
@@ -233,36 +229,12 @@ function Crowd({ multiplier }: { multiplier: number | undefined }) {
     for (let i = old; i < now; i++) popAt.current.set(i, at + (i - old) * step);
   }, [count.blobs]);
 
-  // A few at a time, now and then; you too, sometimes. Each Blob blinks as often as you do,
-  // so a crowd of one or two does not blink every tick (#4194).
   useEffect(() => {
-    if (still) return;
-    let timer = 0;
-    const next = () => {
-      timer = window.setTimeout(() => {
-        setBlinking(blinkers(count.blobs));
-        setYouBlink(Math.random() < BLINK_CHANCE);
-        timer = window.setTimeout(() => { setBlinking(new Set()); setYouBlink(false); next(); }, 140);
-      }, 900);
-    };
-    next();
-    return () => window.clearTimeout(timer);
-  }, [still, count.blobs]);
-
-  // Your eyes look somewhere else now and then.
-  useEffect(() => {
-    if (still) return;
-    let timer = 0;
-    const next = () => {
-      timer = window.setTimeout(() => {
-        const angle = Math.random() * 2 * Math.PI, length = Math.random() * 0.9;
-        setYouLook({ x: Math.cos(angle) * length, y: Math.sin(angle) * length * 0.6 });
-        next();
-      }, 1400 + Math.random() * 1800);
-    };
-    next();
-    return () => window.clearTimeout(timer);
-  }, [still]);
+    if (!mark || mark.complete) return;
+    const loaded = () => setMarkLoaded(true);
+    mark.addEventListener("load", loaded);
+    return () => mark.removeEventListener("load", loaded);
+  }, []);
 
   useEffect(() => {
     const el = canvas.current;
@@ -271,7 +243,6 @@ function Crowd({ multiplier }: { multiplier: number | undefined }) {
     const ratio = globalThis.devicePixelRatio ?? 1;
     el.width = Math.round(width * ratio);
     el.height = Math.round(crowdHeight * ratio);
-    const dark = darkScheme();
     let frame = 0;
     const draw = (now: number) => {
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -292,54 +263,23 @@ function Crowd({ multiplier }: { multiplier: number | undefined }) {
         context.translate(place.x, place.y);
         context.rotate((place.seed - 0.5) * 0.18);
         context.scale(scale, scale);
-        drawBlob(context, crowdFill(place.seed, dark), (place.seed - 0.5) * 1.6, !still && blinking.has(index));
+        if (mark?.complete && mark.naturalWidth > 0) context.drawImage(mark, -markSize.height / 2, -markSize.height / 2, markSize.height, markSize.height);
         context.restore();
       }
       if (popping) frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [layout, width, blinking, count.blobs, count.fraction]);
+  }, [layout, width, markLoaded, count.blobs, count.fraction]);
 
   const you = layout.youScale;
   return (
     <div class="crowd" ref={box} style={{ /* design-token-ignore inline-style: The height follows the measured width of the crowd. */ height: `${crowdHeight}px` }} aria-hidden="true">
       <canvas ref={canvas} style={{ /* design-token-ignore inline-style: The canvas dimensions follow the measured crowd size. */ width: `${width}px`, height: `${crowdHeight}px` }} />
-      <svg class="crowd-you huddle" viewBox={`${-blobSize.width / 2 - 40} ${-blobSize.height / 2 - 40} ${blobSize.width + 80} ${blobSize.height + 80}`}
-        width={(blobSize.width + 80) * you} height={(blobSize.height + 80) * you}
-        style={{ /* design-token-ignore inline-style: The label follows the person in the crowd. */ left: `${width / 2 - (blobSize.width + 80) * you / 2}px`, top: `${crowdHeight - 2 - (blobSize.height + 80) * you}px` }}>
-        <BlobParts fill="#fff" look={still ? { x: 0, y: 0 } : youLook} shut={youBlink} />
-      </svg>
-      {count.each > 1 && <span class="crowd-each quiet small">each Blob is {count.each} engineers</span>}
+      <img class="crowd-you" src="/assets/dragon-rider.svg" alt="" aria-hidden="true"
+        width={markSize.height * you} height={markSize.height * you}
+        style={{ /* design-token-ignore inline-style: The mark follows the person in the crowd. */ left: `${width / 2 - markSize.height * you / 2}px`, top: `${crowdHeight - 2 - markSize.height * you}px` }} />
+      {count.each > 1 && <span class="crowd-each quiet small">each mark is {count.each} engineers</span>}
     </div>
   );
-}
-
-const body = typeof Path2D === "function"
-  ? new Path2D("M0 -290 C188 -290 300 -186 300 4 C300 196 188 290 0 290 C-188 290 -300 196 -300 4 C-300 -186 -188 -290 0 -290 Z")
-  : undefined;
-
-/** One engineer, in the Blob's own units, centred on the origin, as `Crowd.drawBlob`. */
-function drawBlob(context: CanvasRenderingContext2D, fill: string, look: number, shut: boolean): void {
-  if (!body) return;
-  context.lineWidth = 56;
-  context.lineJoin = "round";
-  context.strokeStyle = "#3A78E6";
-  context.stroke(body);
-  context.fillStyle = fill;
-  context.fill(body);
-  context.fillStyle = "#0E1A3A";
-  for (const x of [-92, 92]) {
-    const height = shut ? 12 : 124;
-    context.beginPath();
-    context.ellipse(x + look * 18, -30, 46, height / 2, 0, 0, 2 * Math.PI);
-    context.fill();
-  }
-  context.beginPath();
-  context.moveTo(-64, 80);
-  context.quadraticCurveTo(0, 150, 64, 80);
-  context.lineWidth = 28;
-  context.lineCap = "round";
-  context.strokeStyle = "#0E1A3A";
-  context.stroke();
 }
