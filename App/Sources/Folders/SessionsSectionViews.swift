@@ -79,7 +79,7 @@ struct RailSessionRows: View {
         if !dotRows, let draft {
             DraftSessionRow(folder: draft, place: places[draft.key])
         }
-        if model.parentDrag != nil, !list.isSearching {
+        if model.sessionDrag != nil, !list.isSearching {
             pinLine
         }
         if dotRows, !list.pinned.isEmpty {
@@ -226,13 +226,13 @@ private struct SidebarRowGround: ViewModifier {
 }
 
 /// The top of the rail's list taking a dragged session (#8583, #9131): the drop pins it. The
-/// note at the list's foot says so while the session is over it (`ParentDropTipView`).
+/// note at the list's foot says so while the session is over it (`SessionDropTipView`).
 private struct PinDrop: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var isTargeted: Bool
 
     func body(content: Content) -> some View {
-        // A dragged session row carries its id as text (`sessionParentDrag`).
+        // A dragged session row carries its id as text (`sessionRowDrag`).
         content.onDrop(of: [UTType.utf8PlainText], delegate: PinDropDelegate(model: model, isTargeted: $isTargeted))
     }
 }
@@ -243,17 +243,17 @@ private struct PinDropDelegate: DropDelegate {
 
     /// The dragged session, when it is not pinned already.
     private var agent: Agent? {
-        guard let agent = model.parentDrag.flatMap({ model.work.agent($0.id) }), agent.state != .archived,
+        guard let agent = model.sessionDrag.flatMap({ model.work.agent($0.id) }), agent.state != .archived,
               !model.isPinned(agent) else { return nil }
         return agent
     }
 
-    func validateDrop(info: DropInfo) -> Bool { model.parentDrag != nil }
+    func validateDrop(info: DropInfo) -> Bool { model.sessionDrag != nil }
 
     func dropEntered(info: DropInfo) {
         guard let agent else { return }
         isTargeted = true
-        model.parentDropTip = ParentDropTip(words: SessionsSectionWords.pin(SessionParents.title(agent)), refused: false)
+        model.dropTip = SessionsSectionWords.pin(SessionParents.title(agent))
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: agent != nil ? .copy : .forbidden) }
@@ -261,14 +261,14 @@ private struct PinDropDelegate: DropDelegate {
     func dropExited(info: DropInfo) {
         guard isTargeted else { return }
         isTargeted = false
-        model.parentDropTip = nil
+        model.dropTip = nil
     }
 
     func performDrop(info: DropInfo) -> Bool {
         defer {
             isTargeted = false
-            model.parentDropTip = nil
-            model.parentDrag = nil
+            model.dropTip = nil
+            model.sessionDrag = nil
         }
         guard let agent else { return false }
         Task { await model.setPinned(agent, true) }
