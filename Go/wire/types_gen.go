@@ -102,7 +102,7 @@ type AccountProfile struct {
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
-// How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, through the machine's model relay.
+// How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, previously through the retired model relay; legacy route accounts cannot launch.
 type AccountReach struct {
 	SignIn *AccountReachSignIn `json:"signIn,omitzero"`
 
@@ -16759,17 +16759,6 @@ type RelayDelivery struct {
 	Waiting *int64 `json:"waiting,omitzero"`
 }
 
-// The tokens the machine's model relay counted from the provider's own answers (#999, FR-019): fresh input, output, and cache reads and writes.
-type RelayTokens struct {
-	Input int64 `json:"input"`
-
-	Output int64 `json:"output"`
-
-	CacheRead int64 `json:"cacheRead"`
-
-	CacheWrite int64 `json:"cacheWrite"`
-}
-
 type RememberedOptionsRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -17908,7 +17897,7 @@ type RuntimeAllowancesRow struct {
 	// That account's name.
 	AccountName *string `json:"accountName,omitzero"`
 
-	// An org account's tokens today on this host, as its model relay counted them from the provider's answers (#999, D12): fresh input, cache writes and output. Only on an org account's row.
+	// An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.
 	TokensToday *int64 `json:"tokensToday,omitzero"`
 }
 
@@ -20940,9 +20929,6 @@ type TurnUsage struct {
 
 	// The org route the turn went through (#999).
 	Route *string `json:"route,omitzero"`
-
-	// The relay's count for an org account's turn, beside what the runtime reported (#999).
-	RelayTokens *RelayTokens `json:"relayTokens,omitzero"`
 }
 
 type TurnsPage struct {
