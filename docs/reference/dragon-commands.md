@@ -30,6 +30,12 @@ grammar, the exit codes and the JSON objects, see [The dragon command](dragon.md
       --timeout duration   end with exit 4 after this long (as 10m); the session goes on
 ```
 
+## `dragon api`
+
+call any wire method with its params as they are; --machine for a machine's own
+
+Usage: `dragon api <method> ['<json>'|-]`
+
 ## `dragon auth`
 
 pair this terminal, forget it, or see its state
