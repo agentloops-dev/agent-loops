@@ -1,13 +1,13 @@
 // A machine page's Dragon Rider sections (#5273, spec 5239 board 6), as the window's and the Remote's MachineAgentsSections:
-// the version the machine runs, since when, and the changes since the version before, newest first, with Show all; and the
-// versions this machine ran (#8011 took out the other machines). Read from the control plane with machines/agents when the page opens, so it says when (#5139). How the machine updates itself (#6114) is read
+// the version the machine runs, since when, and the changes since the version before, newest first, with Show all. No
+// history of earlier versions (#10054). Read from the control plane with machines/agents when the page opens, so it says when (#5139). How the machine updates itself (#6114) is read
 // from the machine every few seconds while the page is open and the tab is seen.
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type { AgentsChange, AgentsChanges, MachineAgents as Agents, MachineRef, SelfUpdate } from "../protocol/generated";
 import {
   agentsTitle, changeLabel, changeLink, dayWords, listHeading, noVersion,
-  shortVersion, showAllWords, sinceLine, versionParts, whenWords,
+  showAllWords, sinceLine, versionParts,
 } from "../model/agentsVersions";
 import { automaticUpdates, updateFailed, updateLine, updateNoAnswer, updateValue } from "../model/selfUpdate";
 import { LastUpdate } from "./LastUpdate";
@@ -86,17 +86,6 @@ export function MachineAgents({ store, host, name, asksUpdate }: { store: Store;
           {showAllWords(shown) && (
             <p><button type="button" class="link small" disabled={asking === "all"} onClick={() => showAll(agents)}>{showAllWords(shown)}</button></p>
           )}
-        </section>
-      )}
-      {agents && agents.history.length > 1 && (
-        <section aria-labelledby="machine-agents-history">
-          <h3 class="section-head" id="machine-agents-history">History</h3>
-          {agents.history.map((past, i) => (
-            <div class="setting" key={`${past.version}-${i}`}>
-              <span>{shortVersion(past.version)}</span>
-              {past.since !== undefined && <span class="quiet">{whenWords(past.since)}</span>}
-            </div>
-          ))}
         </section>
       )}
     </>

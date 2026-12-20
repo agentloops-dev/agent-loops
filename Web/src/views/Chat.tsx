@@ -15,7 +15,6 @@ import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, File
 import { go, openTakeOver, replace, route } from "../route";
 import { useWaitingCards, type WaitingCard } from "./Cards";
 import { OfflineStrip } from "./OfflineStrip";
-import { resourcesAsked } from "./Resources";
 import { KeptBubbles } from "./Kept";
 import { folderStripApplies, MissingFolderStrip } from "./MissingFolder";
 import { accountMoveReason, AccountMoveStrip } from "./AccountMove";
@@ -60,7 +59,6 @@ import { showsThoughts, shownItems } from "../model/thoughts";
 import { hasTurnInFlight, promptPlaceholder, willQueue } from "../model/promptWords";
 import { carryOnStop } from "../model/carryOn";
 import { eventCarryOnPrompt, eventWaitCardTitle, eventWaitKind, eventWaitLine, eventWaitMinutes, eventWaitSummaryLines, eventWaitTime, leaseMark, lineCarryOnPrompt, lineResource, triggerURL } from "../model/rowLines";
-import { routeHash } from "../route";
 import { continueChoices, sessionRuntimeName } from "../model/runtimes";
 import { GuardedChangeCard } from "./GuardedChange";
 import { Capability } from "../protocol/capabilities.generated";
@@ -597,7 +595,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
     : null;
   const nowDetail = agent && (leases || background.length) ? (
     <div class="now-rows">
-      {leases && <LeaseLine host={host} leases={leases} />}
+      {leases && <LeaseLine leases={leases} />}
       <BackgroundRows store={store} host={host} agent={agent} disabled={down} steps={(item) => (subagent.value = item)} />
     </div>
   ) : null;
@@ -992,17 +990,13 @@ function Queued({ store, host, agent, disabled, draftKey }: { store: Store; host
 
 /**
  * What the open agent holds and waits for in line (036; LeaseLine.swift, #2344), in the Now card's
- * detail (#5033): one line each, a way to the Resources on its machine's page (#3629), with a
- * chevron and a row's hit area (#2448).
+ * detail (#5033): one line each, words alone. The machine's page has no Resources now (#10054).
  */
-function LeaseLine({ host, leases }: { host: string; leases: NonNullable<ReturnType<typeof leaseMark>> }) {
+function LeaseLine({ leases }: { leases: NonNullable<ReturnType<typeof leaseMark>> }) {
   return (
     <div class="lease-line" role="status" aria-label={leases.full}>
       {leases.lines.map((text) => (
-        <button key={text} class="link" title={leases.full}
-          onClick={() => { resourcesAsked.value = true; location.hash = routeHash({ nav: "machines", section: `machine-${host}` }); }}>
-          <span class="words">{text}</span><Icon name="chevron-right" class="chevron" />
-        </button>
+        <span key={text} class="words" title={leases.full}>{text}</span>
       ))}
     </div>
   );
