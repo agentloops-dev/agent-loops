@@ -7,77 +7,102 @@ struct ProjectRows: View {
     let folder: FolderKey
 
     var body: some View {
-        let projects = model.newSessionProjects
-        if let summary = model.work.folder(folder), let current = NewSessionProject.choice(of: summary.key, in: projects) {
+        if let summary = model.work.folder(folder), let budget = model.costState?.budgetNotice(project: summary.project) {
             Section {
-                LabeledContent("Project") {
-                    Text(label(current)).foregroundStyle(Paper.secondary)
-                }
-                .appText(.reading)
-                // The chosen project's budget, past its warning (#5523), as the Mac's New Session.
-                if let budget = model.costState?.budgetNotice(project: summary.project) {
-                    Label(budget.line, icon: "dollarsign.circle")
-                        .appText(.supporting)
-                        .tinted(budget.state == "reached" ? .failure : .warning)
-                        .accessibilityHint(budget.words)
-                }
+                Label(budget.line, icon: "dollarsign.circle")
+                    .appText(.supporting)
+                    .tinted(budget.state == "reached" ? .failure : .warning)
+                    .accessibilityHint(budget.words)
             }
             .paperListRow()
         }
     }
+}
 
-    /// A project with one folder is named as its folder is today: `server:Name` when the
-    /// folder is on a server. One with folders on several machines is named alone.
-    private func label(_ project: NewSessionProject.Choice) -> String {
-        guard project.hidesMachine, let folder = model.work.folder(project.folders.first) else { return project.name }
-        return SidebarOrder.label(folder) { model.hostLabel($0) }
+struct RemoteStartProjectPill: View {
+    @Environment(RemoteModel.self) private var model
+    let folder: FolderKey
+    let canMove: Bool
+
+    var body: some View {
+        let projects = model.newSessionProjects
+        if let current = NewSessionProject.choice(of: folder, in: projects) {
+            if canMove, projects.count > 1 {
+                Menu {
+                    ForEach(projects) { project in
+                        Button(project.name) {
+                            guard let key = project.folders.first else { return }
+                            model.startMachineOS = nil
+                            model.startNamedMachine = nil
+                            model.sidebarItem = .folder(key)
+                        }
+                    }
+                } label: {
+                    StartChip(title: current.name, systemImage: "folder", maxTitleWidth: 100)
+                }
+                .accessibilityLabel("Project")
+                .accessibilityValue(current.name)
+            } else {
+                StartChip(title: current.name, systemImage: "folder", chevron: false, maxTitleWidth: 100)
+            }
+        }
     }
 }
 
-/// The machine pill in the Remote's New Session prompt.
 struct RemoteStartMachinePill: View {
     @Environment(RemoteModel.self) private var model
     let folder: FolderKey
 
     var body: some View {
-        if let summary = model.work.folder(folder),
-           let project = NewSessionProject.choice(of: folder, in: model.newSessionProjects),
-           !project.hidesMachine {
-            machineRow(project, summary: summary)
+        if let project = NewSessionProject.choice(of: folder, in: model.newSessionProjects) {
+            machineMenu(project)
         }
     }
 
-    private func machineRow(_ project: NewSessionProject.Choice, summary: DaemonAPI.FolderSummary) -> some View {
+    private func machineMenu(_ project: NewSessionProject.Choice) -> some View {
         let pick = model.startAutoMachine
-        let onAuto = model.startsOnAutoMachine(summary.key)
-        let shown = onAuto ? "Auto-machine" : model.hostLabel(summary.host)
-        let withFolder = Set(project.folders.map(\.host))
-        // The one machine picker (#5622, the Mac's #5621): Auto first, chosen at every start (#5375),
-        // greyed with the control plane's words when no machine fits; then the machines with a folder
-        // of the project.
-        return RemoteMachinePickerRow(
-            label: "On", value: onAuto ? nil : summary.host, shown: shown, pill: true,
-            keep: { withFolder.contains($0.id) },
-            any: AutoMachine.offered(pick)
-                ? .init(title: AutoMachine.rowWords(pick), disabled: !AutoMachine.usable(pick), help: AutoMachine.offWords(pick))
-                : nil
-        ) { picked in
-            guard let picked else {
-                model.startNamedMachine = nil
-                return
+        let onAuto = model.startsOnAutoMachine(folder)
+        let os = model.startMachineOS
+        let shown = onAuto ? os.map(MachineListChoice.osTitle) ?? "Auto" : model.hostLabel(folder.host)
+        let hosts = Array(Set(project.folders.map(\.host))).sorted { model.hostLabel($0) < model.hostLabel($1) }
+        return Menu {
+            if hosts.count > 1 {
+                Section("Auto · OS preference") {
+                    ForEach(["", "darwin", "linux", "windows"], id: \.self) { choice in
+                        let preferred = choice.isEmpty ? nil : choice
+                        let title = preferred.map(MachineListChoice.osTitle) ?? "Any OS"
+                        Button {
+                            model.startNamedMachine = nil
+                            model.startMachineOS = preferred
+                        } label: {
+                            if onAuto && os == preferred { Label(title, icon: "checkmark") } else { Text(title) }
+                        }
+                    }
+                }
             }
-            // A machine named by hand starts there and is not remembered (#5375); the folder here
-            // first when the project has two on that machine.
-            guard let key = project.folders.first(where: { $0 == summary.key && $0.host == picked })
-                ?? project.folders.first(where: { $0.host == picked }) else { return }
-            model.startNamedMachine = key
-            model.sidebarItem = .folder(key)
+            Section("Choose a machine") {
+                ForEach(hosts, id: \.self) { host in
+                    let title = model.hostLabel(host)
+                    Button {
+                        guard let key = project.folders.first(where: { $0 == folder && $0.host == host })
+                            ?? project.folders.first(where: { $0.host == host }) else { return }
+                        model.startMachineOS = nil
+                        model.startNamedMachine = key
+                        if key != folder { model.sidebarItem = .folder(key) }
+                    } label: {
+                        if !onAuto && host == folder.host { Label(title, icon: "checkmark") } else { Text(title) }
+                    }
+                }
+            }
+        } label: {
+            StartChip(title: shown, systemImage: onAuto || folder.host != .mac ? "cloud" : "desktopcomputer", maxTitleWidth: 100)
         }
+        .accessibilityLabel("Machine")
+        .accessibilityValue(shown)
         .accessibilityHint(AutoMachine.offWords(pick) ?? "")
-        // Asked again when the project, the machine or the runtime moves (#5375).
-        .task(id: "\(summary.key.stored)|\(summary.project ?? "")|\(model.startAutoMachineRuntime ?? "")|"
+        .task(id: "\(folder.stored)|\(project.id)|\(model.startAutoMachineRuntime ?? "")|\(os ?? "")|"
               + project.folders.map { model.hostIsOffline($0.host) ? "0" : "1" }.joined()) {
-            await model.refreshStartAutoMachine(summary.key)
+            await model.refreshStartAutoMachine(folder)
         }
     }
 }

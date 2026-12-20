@@ -19,7 +19,7 @@ export function dotRowsOn(): boolean {
 }
 
 /**
- * attention: yellow, a question, a permission, a request, an approval, an ask to be archived.
+ * attention: yellow with the same slow pulse as working (#10047), a question, a permission, a request, an approval, an ask to be archived.
  * working: blue with a slow pulse (still under Reduce Motion). idle: grey, a wait, queued, paused or stopped.
  * done: green. failed: red, a failed turn or workflow, a missing folder. gone: a grey ring, archived or offline. disabled: a grey ring for a workflow with its switch off.
  */

@@ -312,6 +312,14 @@
       ]
     },
     {
+      "lucide": "receipt-text",
+      "group": "Things",
+      "meaning": "Charge to: the billing destination for a session",
+      "sf": [
+        "receipt"
+      ]
+    },
+    {
       "lucide": "file-text",
       "group": "Things",
       "meaning": "File, doc",
