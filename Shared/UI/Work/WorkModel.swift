@@ -49,6 +49,8 @@ protocol WorkModel: AnyObject, Sendable {
     var lineageMachines: [(id: MachineRef, name: String)] { get }
     /// Whether a machine takes the Work pages' writes (#3130).
     func forgeWrites(on host: MachineRef) -> Bool
+    /// Whether a machine keeps lane and issue lead targets (#9991): the Mac starts and opens a lane's lead on it. False on the Remote.
+    func leadTargets(on host: MachineRef) -> Bool
     /// Whether a machine keeps a list of the image hosts the person allowed (#7139, #7140).
     func readsImageHosts(on host: MachineRef) -> Bool
     func forgeList(_ kind: WorkList.Kind, _ request: DaemonAPI.ForgeListRequest,
@@ -108,6 +110,7 @@ protocol WorkModel: AnyObject, Sendable {
 
 extension WorkModel {
     var isOwnWindow: Bool { false }
+    func leadTargets(on host: MachineRef) -> Bool { false }
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
     var workLinkProjects: [WorkList.Project] { workProjects }

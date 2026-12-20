@@ -1,13 +1,22 @@
+import Foundation
+
 public extension DaemonAPI {
     struct WorkLaneBoardRequest: Codable, Sendable {
         public let project: String
+        /// Join each lane to its live lead and the folder a lead starts in (#8106, #9991).
+        public var leads: Bool?
 
-        public init(project: String) { self.project = project }
+        public init(project: String, leads: Bool? = nil) {
+            self.project = project
+            self.leads = leads
+        }
     }
 
     struct WorkLaneBoard: Codable, Sendable {
         public let lanes: [WorkLaneColumn]
         public let resolving: Bool
+        /// The project's leads could not be read now (#8106); nil when they could.
+        public var leadsUnavailable: Bool?
     }
 
     struct WorkLaneColumn: Codable, Sendable, Identifiable {
@@ -23,8 +32,19 @@ public extension DaemonAPI {
         /// The document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in its
         /// Markdown is read against the path after `#`. Nil when the host could not read it.
         public var docRef: String?
+        /// The lane's live lead, when the request asked for leads (#8106).
+        public var lead: WorkLead?
+        /// A folder on this machine in the lane's repo, where its lead starts (#8106).
+        public var folder: URL?
+        /// The machine this column was read from, and whether its leads could be read (#9991); set by the app, not sent.
+        public var host: String?
+        public var leadsUnavailable: Bool?
 
         public var id: String { ref }
+
+        private enum CodingKeys: String, CodingKey {
+            case ref, title, issues, incomplete, readyCount, description, document, docRef, lead, folder
+        }
     }
 
     struct WorkLaneIssue: Codable, Sendable, Identifiable {

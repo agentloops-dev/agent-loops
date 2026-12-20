@@ -244,6 +244,11 @@ extension AppModel {
         controlPlaneHost(host)?.has(Capability.forgeWrite1) ?? false
     }
 
+    /// Whether a machine keeps lane and issue lead targets (#9991).
+    func leadTargets(on host: MachineRef) -> Bool {
+        controlPlaneHost(host)?.has(Capability.workLeadTargets1) ?? false
+    }
+
     /// Whether a machine keeps a list of the image hosts the person allowed (#7139).
     func readsImageHosts(on host: MachineRef) -> Bool {
         controlPlaneHost(host)?.has(Capability.imageHosts1) ?? false
