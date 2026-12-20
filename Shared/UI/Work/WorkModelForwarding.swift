@@ -14,9 +14,6 @@ extension WorkModelForwarding {
     var workLists: WorkLists { workBase.workLists }
     var forgeMachines: [(id: MachineRef, name: String)] { workBase.forgeMachines }
     var boardMachines: [(id: MachineRef, name: String)] { workBase.boardMachines }
-    var laneBoardMachines: [MachineRef] { workBase.laneBoardMachines }
-    var goalStripMachines: [MachineRef] { workBase.goalStripMachines }
-    var planningProjects: [WorkList.Project] { workBase.planningProjects }
     var deploysMachines: [(id: MachineRef, name: String)] { workBase.deploysMachines }
     var workProjects: [WorkList.Project] { workBase.workProjects }
     var workLinkProjects: [WorkList.Project] { workBase.workLinkProjects }
@@ -31,10 +28,8 @@ extension WorkModelForwarding {
     func openWorkSession(_ id: UUID) { workBase.openWorkSession(id) }
     func offerStart(_ start: AppViewStart, in key: FolderKey) -> String? { workBase.offerStart(start, in: key) }
     func askWorkConnectors() -> Bool { workBase.askWorkConnectors() }
-    func showWorkDoc(_ ref: String) -> Bool { workBase.showWorkDoc(ref) }
     func openOutside(_ place: WorkOutside) -> Bool { workBase.openOutside(place) }
     func forgeWrites(on host: MachineRef) -> Bool { workBase.forgeWrites(on: host) }
-    func leadTargets(on host: MachineRef) -> Bool { workBase.leadTargets(on: host) }
     func readsImageHosts(on host: MachineRef) -> Bool { workBase.readsImageHosts(on: host) }
     func workSessionTitle(_ id: UUID) -> String? { workBase.workSessionTitle(id) }
     func workSessionState(_ id: UUID) -> AgentState? { workBase.workSessionState(id) }

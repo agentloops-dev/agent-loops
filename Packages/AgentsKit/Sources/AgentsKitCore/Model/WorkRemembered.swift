@@ -36,16 +36,6 @@ public enum WorkRemembered {
         return (filter, sort)
     }
 
-    /// What Goals and Lanes keep their project under. It is Work ▸ Timeline's key, so the project a person picked
-    /// before Timeline was removed (#10003) stays picked; the web page keeps it under the same name.
-    public static let planningKey = prefix + "timeline"
-
-    /// Goals' and Lanes' project as words: `project=<id>`; "" for none.
-    public static func planning(project: String) -> String { words([("project", project)]) }
-
-    /// Goals' and Lanes' project from words; "" for none. Timeline's other words (range, board) are left out.
-    public static func planning(_ words: String?) -> String { values(words)["project"] ?? "" }
-
     private static func words(_ pairs: [(String, String)]) -> String {
         var c = URLComponents()
         c.queryItems = pairs.filter { !$0.1.isEmpty }.map { URLQueryItem(name: $0.0, value: $0.1) }

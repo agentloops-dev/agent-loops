@@ -52,7 +52,7 @@ extension AppModel {
         case .project(let id)?: projectNames.name(of: id) ?? id
         default: window.key.folder.lastPathComponent
         }
-        // The id New Session and the daemon know the project by (#8765): Goals and Lanes send it in their reads.
+        // The id New Session and the daemon know the project by (#8765): the project window's reads send it.
         let id: String = switch window.project {
         case .project(let id)?: id
         case .folder(let key)?: "folder:\(key.stored)"
