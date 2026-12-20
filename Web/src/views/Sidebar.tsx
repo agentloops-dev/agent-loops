@@ -633,7 +633,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, in
 
 /**
  * Recent (#9968, flag `dot-rows`): Needs you's cards, requests and approvals at its top, then every live session of the
- * project that is not pinned, newest started first, each under the session that started it (#835), each once. While
+ * project that is not pinned, newest started first, grouped by assigned parent or starter (#10078), each once. While
  * searching, the archived matches follow, a few at a time. Its heading does not fold.
  */
 function RecentSessions({ store, folders, places, query, linkDown, readSince }: {
@@ -675,7 +675,7 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
     );
   };
   // No fold (#9980): every lead shows its sessions, whatever fold was kept.
-  const rows = treeRows(live, (id) => startedByOf(store, id), () => true);
+  const rows = treeRows(live, (id) => startedByOf(store, id), () => true, true);
   const shownArchived = archived.slice(0, showsAllMatches.value ? archived.length : matchesShown);
   const asks = needsYouBadge(store) > 0;
   return (
