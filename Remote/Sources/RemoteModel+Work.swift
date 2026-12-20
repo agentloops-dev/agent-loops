@@ -200,8 +200,7 @@ extension RemoteModel {
     /// open (one `forge/pull` a ref). A read that fails keeps what the row said.
     func loadOpenPulls(_ agent: Agent) async {
         guard let turn = SessionPulls.turn(agent), agent.state != .archived else {
-            // Each quiet row's task runs this as the row comes into sight, most with no pull
-            // request: a write of the nil it holds already drew every row in sight again (#10079).
+            // Only a change, as the Mac's (#10079): every quiet row in sight reads this table.
             if openPulls[agent.id] != nil { openPulls[agent.id] = nil }
             pullsAsked[agent.id] = nil
             return
@@ -226,8 +225,7 @@ extension RemoteModel {
             if !read.isEmpty { await workCacheStore?.keep(items: read) }
         }
         guard pullsAsked[agent.id] == turn else { return }
-        // Every row reads this table: write it only when the words change (#10079).
         let words = SessionPulls.words(SessionPulls.open(refs, items: items))
-        if openPulls[agent.id] != words { openPulls[agent.id] = words }
+        if openPulls[agent.id] != words { openPulls[agent.id] = words } // a change only (#10079)
     }
 }
