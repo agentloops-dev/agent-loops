@@ -324,9 +324,11 @@ enum WalkCommands {
         }
         if let step = request["sweep"] as? Double {
             guard step.isFinite, step >= 1 else { throw WalkError("sweep step must be at least 1 point") }
-            guard let match, let list = WalkAX.enclosingScrollView(of: match.element) else {
-                throw WalkError("sweep needs a visible row in the list")
-            }
+            // With no text, the scroll view with the most to scroll, found from the views alone:
+            // a match reads the accessibility tree, and SwiftUI then moves every row's
+            // accessibility node at each step, so the sweep timed the reader (#10079).
+            let found = match.map { WalkAX.enclosingScrollView(of: $0.element) } ?? longestScrollView(in: window)
+            guard let list = found else { throw WalkError("sweep found no list to scroll") }
             return try sweep(list, step: CGFloat(step))
         }
         let scrollView: UIScrollView? = match.flatMap { WalkAX.enclosingScrollView(of: $0.element) } ?? biggestScrollView(in: window)
@@ -409,6 +411,20 @@ enum WalkCommands {
         }
         search(window)
         return all.max { range($0) < range($1) }
+    }
+
+    /// Of every visible scroll view, of any size, the one with the most to scroll: on the
+    /// iPad, the sidebar's list beside a smaller detail.
+    private static func longestScrollView(in window: UIWindow) -> UIScrollView? {
+        var best: UIScrollView?
+        func search(_ view: UIView) {
+            if let scroll = view as? UIScrollView, scroll.isScrollEnabled, range(scroll) > (best.map(range) ?? 0) {
+                best = scroll
+            }
+            for sub in view.subviews where !sub.isHidden { search(sub) }
+        }
+        search(window)
+        return best
     }
 
     private static func range(_ scroll: UIScrollView) -> CGFloat {

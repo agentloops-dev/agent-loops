@@ -114,3 +114,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Scratch Coder deployment](coder-scratch-deployment.md) — darwin coder + zonky arm64 PostgreSQL; authcheck needs organization_id; a scoped key cannot revoke itself (#9829); agent in the devbox, loopback access URL for OAuth (#9831)
 - [No feature flags](no-feature-flags.md) — Alex 2026-12-20: thin slices on for everyone, no flag, no design gates; rule change waits on #10029
 - [Walk reads slow list sweeps](walk-reads-slow-list-sweeps.md) — each AX read (find/tree/press/sweep TEXT) makes SwiftUI List scrolls slower; sweep with no TEXT on a fresh launch (#10079)
+- [Lock join cards are in a project window](lock-join-cards-are-in-a-project-window.md) — open the project, press the folded browser line, Compare Digits, Approve; flags via preferences/set

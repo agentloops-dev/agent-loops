@@ -45,7 +45,9 @@ try {
   await sleep(2000);
   const asked = `document.body.innerText.includes("Approve this device on another of your devices.")`;
   for (let i = 0; i < 30 && await page.eval(asked); i++) {
-    for (const label of ["=Not now", "=Compare Digits", "=Approve"]) {
+    // The Mac folds a browser's join card to one line (#10079): open it, then compare and approve.
+    // The cards are drawn in a project window; open one first (`walk.py ROOT menu File "Open Project…"`).
+    for (const label of ["=Not now", "asks to join your devices", "=Compare Digits", "=Approve"]) {
       try { execFileSync("python3", [walkPy, root, "press", label], { stdio: "ignore", timeout: 20_000 }); } catch { /* not on screen yet */ }
     }
     await sleep(2000);
