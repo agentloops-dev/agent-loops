@@ -16,6 +16,9 @@
     walk.py ROOT scroll TEXT                     bring TEXT into view
     walk.py ROOT scroll [TEXT] --to top|bottom | --y N | --by N
     walk.py ROOT scroll [TEXT] --sweep N         top to bottom N points a step, each step timed (#9849, Mac)
+                                                 TEXT reads the accessibility tree first, and every read makes
+                                                 SwiftUI move more rows' accessibility frames at each step: a
+                                                 sweep with no reader leaves TEXT out and reads nothing before (#10079)
     walk.py ROOT size WIDTH HEIGHT [--x X --y Y]  the window's frame (top left from the main screen's)
     walk.py ROOT menu Session "New Session"      a menu item, in place of its shortcut
     walk.py ROOT context TEXT [ITEM…]            TEXT's context menu (#1123): its items, or ITEM chosen
@@ -29,6 +32,8 @@
     walk.py ROOT notify METHOD [PARAMS_JSON]     a host's notification, as if the host sent it (#4140)
     walk.py ROOT wait TEXT [SECONDS]             until TEXT is on the window (exit 1 if not)
     walk.py ROOT gone TEXT [SECONDS]             until TEXT has left it
+    walk.py ROOT accessibility on|off            as an assistive app turns it (#10079); launch with
+                                                 --app-arg --walk-no-accessibility to start with it off
 
 ROOT `remote` walks the Remote in the walk simulator (#1182; `remote.sh up` first): the same
 verbs, less menu, size, fold, unfold and click; `key return|delete|escape|TEXT` types into

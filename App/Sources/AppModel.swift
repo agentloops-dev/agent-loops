@@ -1286,8 +1286,6 @@ final class AppModel {
     /// Deliberately not kept with the rest of the form: a worktree is decided per
     /// agent, so it goes back to the folder after every start (FR-004).
     var draftWorktree: WorktreeChoice?
-    /// The lead New Session puts the session under (#7539); nil for none.
-    var draftParentID: UUID?
     /// What the draft folder's repository has, for the Worktree chooser. Not a
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
     var draftWorktrees: DaemonAPI.WorktreesListResponse = .notARepository
@@ -5629,17 +5627,13 @@ final class AppModel {
     /// The result of Repair from this Mac's offline notice.
     var macRepairSuccess: String?
 
-    /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
-    var parentDrag: ParentDrag?
-    /// The session tree the pickers and the drag read, until the sessions change (#7978).
+    /// The row being dragged in the sidebar to pin it (#8583), while the drag lasts.
+    var sessionDrag: SessionDrag?
+    /// The session tree the drag reads, until the sessions change (#7978).
     @ObservationIgnored let parentTreeCache = ParentTreeCache()
-    /// Whether New Session offers the Lead chip, worked out once for each change (#8946).
-    @ObservationIgnored lazy var draftLeadOffer = Derived { [weak self] in self?.offersDraftLeadNow ?? false }
-    /// The session the Move Under Lead… sheet is open for (#7539).
-    var movingUnderLead: UUID?
     var chargingSession: UUID?
-    /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
-    var parentDropTip: ParentDropTip?
+    /// What a drop where the pointer is would do, while a row is dragged (#8583).
+    var dropTip: String?
 
     /// Offer Undo for an action that went.
     func offer(_ undo: SessionUndo?) {
@@ -5658,7 +5652,6 @@ final class AppModel {
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
         case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
         case .bringBack(let request): await undeferRequest(request)
-        case .parent(let id, let placement): await setParent(id, placement, offeringUndo: false)
         }
     }
 

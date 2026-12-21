@@ -115,14 +115,7 @@ struct ConsistencyTests {
     private static let colourValueFiles: Set<String> = ["Shared/UI/Paper.swift", "Shared/UI/StateTint.swift"]
 
     /// Sites allowed to write a colour's value outside the token files, each with its reason.
-    private static let colourValueAllowList: [(file: String, contains: String, why: String)] = [
-        (file: "Shared/UI/Huddle.swift", contains: "static let outline = Color(red:",
-         why: "the Blob's outline, the app icon's own colour, which `scripts/design.sh marks` draws every mark in (#4615)"),
-        (file: "Shared/UI/Huddle.swift", contains: "static let backFill = Color(red:",
-         why: "the back Blobs' fill, as the marks draw it (#4615)"),
-        (file: "Shared/UI/Huddle.swift", contains: "static let ink = Color(red:",
-         why: "the Blob's face, as the marks draw it (#4615)"),
-    ]
+    private static let colourValueAllowList: [(file: String, contains: String, why: String)] = []
 
     /// A colour made from numbers: `Color(light: 0x…, dark: 0x…)`, `Color(red: 0.1, …)`,
     /// `Color(white: 0.5)`, their AppKit and UIKit forms and `Color(.sRGB, …)`. A colour made

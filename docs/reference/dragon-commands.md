@@ -80,6 +80,56 @@ add this directory (or dir) as a folder
 
 Usage: `dragon folders add [dir]`
 
+## `dragon issues`
+
+issues in this folder
+
+Usage: `dragon issues`
+
+## `dragon issues get`
+
+read one issue
+
+Usage: `dragon issues get <number|ref>`
+
+## `dragon issues list`
+
+list issues in this folder
+
+Usage: `dragon issues list`
+
+Flags:
+
+```text
+      --label string   only issues with this label
+      --limit int      issues per page (1 to 100) (default 20)
+      --state string   open, closed or all (default "open")
+```
+
+## `dragon issues next`
+
+ready issues in the forge's order
+
+Usage: `dragon issues next`
+
+## `dragon machines`
+
+machines on this control plane
+
+Usage: `dragon machines`
+
+## `dragon machines get`
+
+get one machine by name or id
+
+Usage: `dragon machines get <name>`
+
+## `dragon machines list`
+
+list machines
+
+Usage: `dragon machines list`
+
 ## `dragon sessions`
 
 list, start and follow sessions in this folder
@@ -103,3 +153,21 @@ Usage: `dragon sessions follow [<id>]`
 this folder's sessions (20; --all for every one)
 
 Usage: `dragon sessions list`
+
+## `dragon workflows`
+
+list and run this folder's workflows
+
+Usage: `dragon workflows`
+
+## `dragon workflows list`
+
+this folder's workflows and whether each can run
+
+Usage: `dragon workflows list`
+
+## `dragon workflows run`
+
+run one workflow now, as Run now does; an unapproved one is refused
+
+Usage: `dragon workflows run <name>`

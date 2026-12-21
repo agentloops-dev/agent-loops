@@ -116,7 +116,6 @@ func (d *Daemon) retentionClock(started time.Time) {
 			return
 		case <-t.C:
 			d.sweepHourly()
-			d.goJob("orphan issue sweep", d.sweepOrphanIssues)
 		case <-d.largeChat:
 			d.trimConversations()
 		}

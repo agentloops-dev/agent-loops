@@ -75,18 +75,20 @@ function say(id: string, words: string | null): void {
 
 /**
  * Reads a session's pull requests when its refs or its state changed, with `read` (forge/pull on its machine). A read
- * that fails keeps what the row said, and the next change reads again.
+ * that fails keeps what the row said and forgets the turn, so the next call reads again with the same turn (#10085): a
+ * browser's first read can go before its machine takes it into its lock. False when a read failed.
  */
-export async function loadOpenPulls(agent: Agent, read: (node: LineageNode) => Promise<ForgeItem>): Promise<void> {
+export async function loadOpenPulls(agent: Agent, read: (node: LineageNode) => Promise<ForgeItem>): Promise<boolean> {
   const turn = agent.state === "archived" ? null : pullsTurn(agent);
   if (turn === null) {
     asked.delete(agent.id);
     say(agent.id, null);
-    return;
+    return true;
   }
-  if (asked.get(agent.id) === turn) return;
+  if (asked.get(agent.id) === turn) return true;
   asked.set(agent.id, turn);
   const refs = pullRefs(agent);
+  let failed = false;
   for (const ref of refs) {
     const key = refKey(ref);
     if (kept.get(key) === false) continue;
@@ -95,11 +97,19 @@ export async function loadOpenPulls(agent: Agent, read: (node: LineageNode) => P
     try {
       keep(key, isOpenPull(await read(node)));
     } catch {
-      // Not kept: the next change reads it again.
+      // Not kept: the next call reads it again.
+      failed = true;
     }
-    if (asked.get(agent.id) !== turn) return;
+    if (asked.get(agent.id) !== turn) return true;
   }
+  if (failed) asked.delete(agent.id);
   say(agent.id, openPullsWords(refs.filter((ref) => kept.get(refKey(ref)) === true)));
+  return !failed;
+}
+
+/** How long a row waits to read again after a failed read: 5 s, doubled each time, at most a minute. */
+export function pullsRetryDelay(tries: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.min(tries, 4));
 }
 
 /** Forgets every read, for a test. */

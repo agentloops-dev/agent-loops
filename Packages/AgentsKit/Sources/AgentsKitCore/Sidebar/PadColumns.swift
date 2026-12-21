@@ -164,6 +164,8 @@ public enum PadColumns {
     /// The section to show for a pick from outside the list (a notification, the widget, a
     /// link), or nil to stay: a session or a folder's page is Sessions'.
     public static func section(of pick: SidebarItem?) -> Section? {
+        // The Mac moved Docs to Artifacts (#10024); the Remote keeps it in Work until #10005.
+        if pick == .docs { return .work }
         guard let home = SectionRail.home(of: pick) else { return nil }
         return remoteHas(home) ? home : nil
     }

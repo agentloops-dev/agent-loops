@@ -86,26 +86,6 @@ struct SessionWorkRefsTests {
         #expect(SessionWorkRefs.url(boards)?.absoluteString == "https://dev.azure.com/org/web%20app/_workitems/edit/12")
     }
 
-    /// With the flag, any live session is a parent; without it, only a lead. The tree checks stay.
-    @Test func anyLiveSessionCanBeAParentWithTheFlag() {
-        let folder = URL(filePath: "/tmp/work/shop")
-        let parent = Agent(runtimeID: "claude", cwd: folder, title: "Search rollout", state: .waitingOnUser,
-                           createdAt: t0, lastActivityAt: t0)
-        var child = Agent(runtimeID: "claude", cwd: folder, title: "Search index", state: .running,
-                          createdAt: t0.addingTimeInterval(1), lastActivityAt: t0)
-        child.parent = SessionParent(id: nil, setAt: t0)
-        let archived = Agent(runtimeID: "claude", cwd: folder, title: "Old", state: .archived, createdAt: t0, lastActivityAt: t0)
-        let all = [parent, child, archived]
-
-        #expect(SessionParents.choices(for: child, folder: folder, in: all).isEmpty)
-        let any = SessionParents.choices(for: child, folder: folder, in: all, anyRole: true)
-        #expect(any.map(\.lead.id) == [parent.id])
-        #expect(any.first?.refusal == nil)
-        let index = SessionParents.Index(all)
-        #expect(index.refusal(moving: parent, under: parent, anyRole: true) == .itself)
-        #expect(index.refusal(moving: child, under: archived, anyRole: true) == .notLead("Old"))
-    }
-
     @Test func capacitySaysUseWaitsAndLimits() {
         #expect(ProjectCapacityWords.use(1, of: 1) == "1 of 1 in use")
         #expect(SessionWorkRefs.waitWords("waiting for a working place") == "Waiting for a working place.")

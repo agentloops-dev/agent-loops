@@ -53,6 +53,11 @@ enum WalkCommands {
             return WalkNotify.perform(request)
         case "ping":
             return ["ok": true, "pid": Int(getpid())]
+        // Accessibility on or off, as an assistive app turns it (#10079): to time with and without.
+        case "accessibility":
+            let on = (request["text"] as? String ?? "on") != "off"
+            WalkServer.setAccessibility(on)
+            return ["ok": true, "did": "accessibility \(on ? "on" : "off")"]
         // For when a shot or a press goes wrong: the views, a view's layers.
         case "views":
             let window = try target(request)

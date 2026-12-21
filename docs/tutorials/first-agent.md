@@ -175,10 +175,8 @@ whether it runs for a minute or an afternoon.
 Press Command-N (**File ▸ New Session**). The new session page for `weather-app` opens
 again, as in step 3.
 
-Look at the three Blobs above the folder's name. Click in the prompt and move the pointer:
-they look at it. Keep the pointer still, or type, and they look down at the prompt. They go
-away when your first prompt starts the session. With **Reduce motion** on in System
-Settings, their eyes stay still.
+Look at the Dragon Rider mark above the folder's name. It goes away when your first prompt
+starts the session.
 
 The folder's name is a menu. Click it to start the session in another folder instead.
 

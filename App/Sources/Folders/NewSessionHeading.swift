@@ -132,8 +132,11 @@ struct NewSessionControls: View {
         let os = machineOS.wrappedValue
         let onAuto = offersAuto && named != summary.key && (os != nil || AutoMachine.usable(pick))
         let shown = onAuto ? os.map(MachineListChoice.osTitle) ?? "Auto" : model.hosts.label(summary.host)
+        // Auto with no OS preference is the machine icon alone (#10093); a named machine
+        // and an OS preference keep their words.
         return SelectCapsule(name: "Machine", title: shown,
-                             icon: !onAuto && summary.host == .mac ? "desktopcomputer" : "cloud") { dismiss in
+                             icon: !onAuto && summary.host == .mac ? "desktopcomputer" : "cloud",
+                             iconOnly: onAuto && os == nil) { dismiss in
             ScrollingChoices {
                 if offersAuto {
                     SelectGroupHeading(title: "Auto · OS preference")

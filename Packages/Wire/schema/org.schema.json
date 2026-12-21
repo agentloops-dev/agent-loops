@@ -157,7 +157,7 @@
       "additionalProperties": false
     },
     "AccountReach": {
-      "description": "How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, through the machine's model relay.",
+      "description": "How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, previously through the retired model relay; legacy route accounts cannot launch.",
       "anyOf": [
         {
           "type": "object",

@@ -322,64 +322,86 @@ struct ChoiceChips: View {
 
 struct StartWorktreeChip: View {
     @Environment(RemoteModel.self) private var model
+    /// What the session reaches besides its folder, said under Reach; nil for nothing more.
+    var reach: String?
+    /// Opens Reach's sheet (#10093).
+    var openReach: () -> Void = {}
 
-    /// Folder, a new worktree, or one already there (030), as the Mac's start
-    /// bar offers them. Only on a repository.
+    /// Folder, a new worktree, or one already there (030), as the Mac's start bar offers
+    /// them, on a repository; then Reach, anywhere (#10093). No worktree is the icon alone.
     var body: some View {
         let listed = model.startWorktrees
         let others = listed.worktrees.filter { !$0.isFolderPath }
         return Menu {
-            Button {
-                Task { await model.chooseWorktree(nil) }
-            } label: {
-                choiceLabel("Folder", chosen: model.startWorktree == nil)
-                Text(listed.folderPathDescription)
-            }
-            Button {
-                Task { await model.chooseWorktree(.new) }
-            } label: {
-                choiceLabel("New worktree", chosen: model.startWorktree == .new)
-                Text(listed.canMakeNew ? "A new branch from the last commit here" : (listed.whyNot ?? ""))
-            }
-            .disabled(!listed.canMakeNew)
-            // The one a view named (#834), on one line: an issue's title is long (#2659).
-            if case .named(let name) = model.startWorktree {
-                Button {} label: {
-                    choiceLabel("New worktree", chosen: true)
-                    Text(name).lineLimit(1).truncationMode(.tail)
-                }
-            }
-            if !others.isEmpty {
-                Divider()
-                ForEach(others) { worktree in
-                    Button {
-                        Task { await model.chooseWorktree(.existing(worktree.root)) }
-                    } label: {
-                        choiceLabel(worktree.name, chosen: model.startWorktree == .existing(worktree.root))
-                        Text(Self.worktreeDetail(worktree, size: model.work.size(of: worktree,
-                                                                                 on: model.selectedSummary?.host ?? .mac)))
-                    }
-                    .disabled(!worktree.exists)
-                }
-            }
-            if !listed.branches.isEmpty {
-                Divider()
-                Menu("New worktree on a branch") {
-                    ForEach(listed.branches) { branch in
-                        Button {
-                            Task { await model.chooseWorktree(.branch(branch.name)) }
-                        } label: {
-                            choiceLabel(branch.name, chosen: model.startWorktree == .branch(branch.name))
-                            if let remote = branch.remote { Text("From \(remote)") }
-                        }
-                    }
-                }
+            if listed.isRepository { worktreeChoices(listed, others: others) }
+            if listed.isRepository { Divider() }
+            Button(action: openReach) {
+                Text(ReachWords.pillName)
+                Text(reach ?? ReachWords.title + "…")
             }
         } label: {
             // A worktree's name is cut at the end; the menu shows the whole of it (#2659).
-            StartChip(title: worktreeTitle, systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
+            StartChip(title: model.startWorktree == nil ? nil : worktreeTitle,
+                      systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
         }
-        .accessibilityLabel("Worktree, \(worktreeTitle)")
+        .accessibilityLabel("Worktree")
+        .accessibilityValue(model.startWorktree == nil ? folderTitle : worktreeTitle)
+    }
+
+    /// The folder's own branch, else No worktree, as the Mac says it.
+    private var folderTitle: String {
+        ReachWords.worktreeTitle(chosen: nil, folderBranch: model.startWorktrees.folderPathBranch)
+    }
+
+    @ViewBuilder
+    private func worktreeChoices(_ listed: DaemonAPI.WorktreesListResponse,
+                                 others: [DaemonAPI.WorktreeSummary]) -> some View {
+        Button {
+            Task { await model.chooseWorktree(nil) }
+        } label: {
+            choiceLabel("Folder", chosen: model.startWorktree == nil)
+            Text(listed.folderPathDescription)
+        }
+        Button {
+            Task { await model.chooseWorktree(.new) }
+        } label: {
+            choiceLabel("New worktree", chosen: model.startWorktree == .new)
+            Text(listed.canMakeNew ? "A new branch from the last commit here" : (listed.whyNot ?? ""))
+        }
+        .disabled(!listed.canMakeNew)
+        // The one a view named (#834), on one line: an issue's title is long (#2659).
+        if case .named(let name) = model.startWorktree {
+            Button {} label: {
+                choiceLabel("New worktree", chosen: true)
+                Text(name).lineLimit(1).truncationMode(.tail)
+            }
+        }
+        if !others.isEmpty {
+            Divider()
+            ForEach(others) { worktree in
+                Button {
+                    Task { await model.chooseWorktree(.existing(worktree.root)) }
+                } label: {
+                    choiceLabel(worktree.name, chosen: model.startWorktree == .existing(worktree.root))
+                    Text(Self.worktreeDetail(worktree, size: model.work.size(of: worktree,
+                                                                             on: model.selectedSummary?.host ?? .mac)))
+                }
+                .disabled(!worktree.exists)
+            }
+        }
+        if !listed.branches.isEmpty {
+            Divider()
+            Menu("New worktree on a branch") {
+                ForEach(listed.branches) { branch in
+                    Button {
+                        Task { await model.chooseWorktree(.branch(branch.name)) }
+                    } label: {
+                        choiceLabel(branch.name, chosen: model.startWorktree == .branch(branch.name))
+                        if let remote = branch.remote { Text("From \(remote)") }
+                    }
+                }
+            }
+        }
     }
 
     private var worktreeTitle: String {

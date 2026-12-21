@@ -147,125 +147,42 @@ keeps its sign-in:
   delete its folder. Every client asks first, and says how many sessions it stops and that
   this cannot be undone (#2264).
 
-### Org keys and gateways
+### Organisation routes after the model relay removal
 
-An organisation's **org route** (#999) is one more account of each runtime it serves: an
-org key, or a gateway (Amazon Bedrock, Google Vertex AI, Microsoft Azure, or a base URL such
-as LiteLLM). Its id is `org:<route id>`, and it says **From your organisation**. The admin
-adds it in Console ▸ Model Access; the machine gets it sealed to its own key and keeps it in
-`org-routes/<id>.json` under the app's root. You cannot remove it; the organisation can. See
-[org keys and gateways](../explanation/org-keys-and-gateways.md).
+Organisation routes saved by an admin remain visible for migration, but cannot launch a
+runtime. A session that selects one fails with a recovery message. The host does not open
+a local HTTPS model endpoint, issue a stand-in token, or ask a runtime to trust a local CA.
+It never substitutes the person's sign-in for a selected organisation route. A policy
+that requires an organisation route continues to refuse a personal sign-in until an admin
+changes that policy.
 
-- **The runtime never gets the key.** The machine runs a **model relay** on loopback (TLS,
-  with a CA of its own in `runtimes/model-relay-ca.pem`). The runtime gets the relay's
-  address and a **stand-in**, a token that works only on that relay and only for its route.
-  The relay puts in the real key, sends the request on, and streams the answer back.
-- **First, everything of your own is taken out.** Your `ANTHROPIC_*`, `OPENAI_*`,
-  `GOOGLE_*`, `AWS_*`, `CLAUDE_CODE_USE_*` and the like, from your login
-  environment and your pass-through list, do not reach a session on an org account.
-- **Reaches the Model By** is each runtime's default account for new sessions
-  (`runtimes/setDefaultAccount`, kept on the machine in `default-accounts.json`). Without a
-  choice of yours, it is the route the organisation made the default, then the runtime's
-  own sign-in. A helper or workflow that names no account takes it, and says so. Set it in
-  the runtime's sign-in sheet on the Mac, and under the runtime's row on the **Runtimes**
-  page on iPhone, iPad and the web. The **Account** menu of a new session opens on it.
-- **The organisation can require the org path** (policy `runtimes.<id>.reach`). Your own
-  sign-in and added accounts are then refused: each client shows them dimmed, with **Set by
-  your organisation**.
-- **Continue in New.** A session whose account the organisation removed, or no longer
-  allows, shows why over its chat, with **Continue in New** (`agents/continueInNew`). It
-  starts a session in the same folder, on the runtime's account for new sessions, that reads
-  the old session and carries on. The old session is kept.
-- **Its allowance has no plan.** An org account's row on the **Runtimes** page says
-  **Organisation · No plan limit** and its tokens today, as the relay counted them. After a
-  rate-limit answer it says "Out until 14:05". A cost on an org account is the runtime's own
-  figure, so it says "list price, as Claude reports it".
-- **Tokens are the provider's count.** The relay reads the usage in each answer and keeps
-  it beside what the runtime says (`relayTokens`); a limit counts it. A rate-limit answer
-  puts only that account out, until its `Retry-After`, or for 5 minutes.
+To move a route, the admin configures the provider or a customer-managed gateway directly
+in the runtime using that runtime's supported account settings. Members then use
+**Continue in New** and select the new account. The admin must relax an organisation-only
+reach policy before that account is usable. Existing sealed route secrets cannot be read
+back from the control plane; the admin obtains or rotates the credential at its provider.
 
-What each runtime is given, measured on 2026-10-22 against each CLI with a fake provider
-(`<relay>` is `https://127.0.0.1:<port>/<route id>`):
+| Former route | Direct connection or recovery |
+| --- | --- |
+| Anthropic org key | Configure a Claude or OpenCode Anthropic account with the provider key. |
+| OpenAI or xAI org key | Configure a Codex or OpenCode account using that provider's supported key and endpoint. |
+| Base URL gateway | Configure the runtime's custom provider URL and gateway credential directly. |
+| Amazon Bedrock | Configure Claude's Bedrock integration with customer-managed AWS credentials and region. |
+| Google Vertex AI | Configure Claude's Vertex integration with customer-managed Google credentials, project and location. |
+| Microsoft Azure | Configure the runtime's Azure or Foundry integration with customer-managed credentials and endpoint. |
 
-| Runtime | Kind | What the machine sets |
-| --- | --- | --- |
-| **Claude** | Org key, base URL | `ANTHROPIC_BASE_URL=<relay>`, `ANTHROPIC_AUTH_TOKEN=<stand-in>` |
-| **Claude** | Bedrock | `CLAUDE_CODE_USE_BEDROCK=1`, `ANTHROPIC_BEDROCK_BASE_URL=<relay>/~<stand-in>`, `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1`, `AWS_REGION` |
-| **Claude** | Vertex | `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_BASE_URL=<relay>/~<stand-in>`, `CLAUDE_CODE_SKIP_VERTEX_AUTH=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, `CLOUD_ML_REGION` |
-| **Claude** | Azure (Foundry) | `CLAUDE_CODE_USE_FOUNDRY=1`, `ANTHROPIC_FOUNDRY_BASE_URL=<relay>/~<stand-in>`, `CLAUDE_CODE_SKIP_FOUNDRY_AUTH=1` |
-| **Codex** | Org key, Azure, base URL | `CODEX_HOME` of the route's own, whose `config.toml` has a model provider with `base_url = "<relay>/v1"` and `env_key = "AGENTS_ORG_STAND_IN"` |
-| **OpenCode** | Org key, Azure, base URL (Anthropic or OpenAI API) | `OPENCODE_CONFIG` of the route's own, with one provider whose `baseURL` is `<relay>/v1` and whose `apiKey` is `{env:AGENTS_ORG_STAND_IN}` |
+Compatibility depends on the runtime's current provider support. If it has no direct
+integration for the former route, choose a runtime that does, or have the admin provide a
+customer-managed gateway that speaks a supported API. The old route cannot be resumed.
+Customer AI credentials stay outside the control plane; it holds only sealed legacy route
+records until the admin removes them. Direct credentials are managed by the runtime or the
+customer gateway, under the member's account. Ordinary runtime sign-ins use their normal
+trust store and require no relay certificate.
 
-Claude on Bedrock, Vertex and Foundry is told to skip its own auth, so the stand-in is in
-the path. Every runtime that trusts Node's CAs gets `NODE_EXTRA_CA_CERTS`; Codex gets
-`CODEX_CA_CERTIFICATE`. **Not built:** OpenCode on Bedrock and Vertex (its cloud SDKs sign
-their own requests); Grok (no base URL to measure); Copilot, Cursor and Antigravity (sign-in
-only).
-
-## What each gets from `~/.agents`
-
-Your own skills, instructions, connectors and plugins in `~/.agents` reach each runtime the
-way it can take them. See [Share skills, instructions and connectors with every agent](../how-to/share-skills-across-agents.md).
-
-| Runtime | Skills | Instructions | Connectors from `mcp.json` | Plugins |
-| --- | --- | --- | --- | --- |
-| **Claude** | a link in `~/.claude/skills` | `~/.claude/CLAUDE.md`, a link | sent at start | handed at start |
-| **Codex** | reads `~/.agents/skills` | `~/.codex/AGENTS.md`, a link | sent at start, except sse servers; its own server of the same name wins | added to Codex by the app, and again when the plugin changes |
-| **Grok** | reads `~/.agents/skills` | `~/.grok/AGENTS.md`, a link | sent at start | handed at start, with its servers sent as MCP servers |
-| **Cursor** | reads `~/.agents/skills` | none: User Rules are in Cursor's settings | sent at start; its own of the same name runs too | no way in |
-| **Copilot** | reads `~/.agents/skills` | `~/.copilot/copilot-instructions.md`, a link | through the app's local bridge for servers it would start; its own of the same name wins | no way in over the app |
-| **Antigravity** | a link in the folder the app gives it | none | sent at start | no way in |
-| **OpenCode** | reads `~/.agents/skills` | follows `~/.claude/CLAUDE.md`, the link above, unless you keep your own `~/.config/opencode/AGENTS.md` | sent at start | no way in: its plugins are its own npm packages |
-
-For Codex sessions that the app starts, the brief goes in Codex ACP's
-`_meta.jetbrains.air.customInstructions` session metadata. Codex ACP passes these words to
-Codex as developer instructions. This keeps the person's first prompt free of the brief,
-including when the app loads or resumes the session.
-
-For Antigravity sessions that the app starts, the brief goes in
-`_meta.antigravity.systemPrompt.append`, but only when the server's `initialize` response
-advertises `agentCapabilities._meta.antigravity.systemPrompt.append`. Antigravity's ACP server
-1.4.5 does this, and gives the words to the model as system instructions for that session
-only. They do not go into the folder's shared rules. The server does not keep these words, so
-the app sends them again on each `session/new`, `session/load` and `session/resume`. Version
-1.2.1 does not advertise this capability. With that version, the brief stays before your words
-in the first prompt.
-
-For OpenCode sessions that the app starts, the brief goes in a file of the session's own,
-`brief.md` in the agent's folder under the app's root, and the app names that file in the
-`instructions` of the `OPENCODE_CONFIG_CONTENT` it gives that OpenCode process. One process
-serves one session, so no other session reads it, and the folder's `AGENTS.md` and your
-`opencode.json` do not change. OpenCode reads the file as system instructions on every
-prompt, also after the app loads the session again, so the app writes it again at each
-start. OpenCode 1.18.33 advertises no system prompt capability and ignores
-`_meta.systemPrompt` on `session/new` (#2612), which is why the app does not use those.
-Because the brief is not in your first prompt, OpenCode makes the session's title from your
-words.
-
-For the conversations the app starts, each runtime's own tools for scheduling, starting
-other agents, sending notifications and saving documents elsewhere are taken away, so that
-the work stays where the app can see it. Reading, searching, editing, running commands,
-planning and asking you questions are not touched. The same runtime started from Terminal
-has everything it always had.
-
-## Options beyond model and mode
-
-Every option a runtime offers in a conversation, such as Claude's effort or Codex's fast
-mode, is shown under the prompt for each agent, whatever the runtime calls it. A runtime has
-many more options than it offers there, in four places:
-
-- **ACP option or `_meta`**: sent by the app when a conversation starts or picks back up.
-  Works on a server exactly as on the Mac.
-- **Flag**: on the command the app starts. Works on a server too.
-- **Environment**: a variable the runtime reads. Works on a server too when the app sets it.
-- **File**: the runtime's own settings file, such as `~/.claude/settings.json`. The app never
-  edits these. The Mac's files stay on the Mac: on a server, the server's own files apply.
-
-Measured on 2026-09-29 against Claude Code 2.1.280 (adapter 0.81.2), Codex 0.156.1 (adapter
-1.13.1), Antigravity server 1.2.1, OpenCode 1.18.33, Grok 1.0.44, Copilot
-1.0.89-5 and Cursor 2026.09.26, from each one's own code, help and documentation, and from a
-handshake in an empty home. `scripts/acp-handshake.sh` names any option or `_meta` key a
-newer version starts offering.
+Reports and token limits now use usage reported by the runtime. The provider-side
+`relayTokens` count has been removed. Historical records may contain it, but new turns do
+not produce it; runtime figures can differ from provider billing, and an unmetered runtime
+still has no token limit.
 
 ### Use Chrome (Claude)
 
@@ -339,7 +256,7 @@ setting below can be set by the app for one agent without touching `~/.claude`.
 | Commit and PR attribution | `attribution.commit`, `attribution.pr` | on | Yes | Server's own | Leave alone: yours to set in its settings |
 | Usage data | `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | sent | Yes; a `CLAUDE_CODE_*` of your shell is removed | Yes | Show, planned: the usage data switch |
 | Custom config folder | `CLAUDE_CONFIG_DIR` | `~/.claude` | Removed with every `CLAUDE_*` | — | Set, planned: let it through, so your own folder is used |
-| Keep credentials out of commands | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | off | Yes | Yes | Set on servers, planned: the relay's stand-in token stays out of shell commands |
+| Keep credentials out of commands | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | off | Yes | Yes | Set on servers to keep credentials out of shell commands |
 | Checkpoints | `fileCheckpointingEnabled` | on only when the client reports file changes; the app does not | Off | Off | Leave alone |
 | Compaction | `autoCompactEnabled`, `autoCompactWindow` | on, about 83% of a 200K window | Yes: `compaction_update` with its summary; `/compact` offered | Yes, through `_meta` | Leave alone: on with nothing set; see [Compaction in each runtime](../explanation/compaction-by-runtime.md) |
 | Output style, language, system prompt, hooks, MCP loading, subagents | settings, environment | its defaults | Yes | Server's own | Leave alone |

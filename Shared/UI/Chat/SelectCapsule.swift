@@ -12,6 +12,9 @@ struct SelectCapsule<Content: View>: View {
     var fitsWidth = false
     var icon: String?
     var textOnly = false
+    /// The icon alone for a default choice (#10093): Auto, No worktree. The value is still
+    /// the control's accessibility value and is in its tooltip.
+    var iconOnly = false
     @ViewBuilder var choices: (@escaping () -> Void) -> Content
 
     @State private var isOpen = false
@@ -23,13 +26,14 @@ struct SelectCapsule<Content: View>: View {
             if textOnly {
                 Text(title).appText(.fine).lineLimit(1).paperHitArea()
             } else {
-                SelectCapsuleLabel(title: title, fitsWidth: fitsWidth) {
+                SelectCapsuleLabel(title: showsIconAlone ? "" : title, fitsWidth: fitsWidth) {
                     if let icon { Image(icon: icon).glyph(size: 12).accessibilityHidden(true) }
                 }
             }
         }
         .paperRowButton()
-        .help(name)
+        .help(showsIconAlone ? "\(name): \(title)" : name)
+        .modifier(IconAloneAccessibility(isOn: showsIconAlone, name: name, value: title))
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
@@ -45,6 +49,24 @@ struct SelectCapsule<Content: View>: View {
             // A popover on a phone too, not a sheet: choosing a model is a glance,
             // and a sheet over the conversation is a trip away from it (033).
             .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var showsIconAlone: Bool { iconOnly && icon != nil && !textOnly }
+}
+
+/// The name and value an icon-alone select's hidden title would have said. Only then, so a
+/// caller's own label is never stacked over another (stacked labels crash AppKit's accessibility).
+private struct IconAloneAccessibility: ViewModifier {
+    let isOn: Bool
+    let name: String
+    let value: String
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.accessibilityLabel(name).accessibilityValue(value)
+        } else {
+            content
         }
     }
 }

@@ -37,7 +37,7 @@ import type { Start } from "./chat/appViewBridge";
 import { go } from "../route";
 import { sizeWords } from "../model/worktrees";
 import { Huddle } from "./Huddle";
-import { Reach } from "./Reach";
+import { ReachPopover, reachTitle } from "./Reach";
 import { Prompt } from "./Prompt";
 import { OfflineStrip } from "./OfflineStrip";
 import { LevelSelect, PromptMenus, type LevelProps } from "./PromptMenus";
@@ -115,7 +115,12 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const canMakeNew = useSignal(false);
   const whyNot = useSignal<string | undefined>(undefined);
   const isRepository = useSignal(false);
+  /** The folder's own branch, in the Worktree pill's title while it works in the folder (#10093). */
+  const folderBranch = useSignal<string | undefined>(undefined);
   const folders = useSignal<string[]>(left.folders);
+  /** Reach, opened from the Worktree pill's list (#10093). */
+  const reachOpen = useSignal(false);
+  const reachAnchor = useRef<HTMLSpanElement>(null);
   const form = useSignal<Form>({ options: [], chosen: {}, state: "loading" });
   /** This session's own sandbox; none follows the runtime's default. */
   const sandbox = useSignal<SandboxChoice | undefined>(undefined);
@@ -154,9 +159,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const listedFor = useRef("");
   /** Counts the offers taken: the prompt field opens afresh on each, with the view's words. */
   const filled = useSignal(0);
-  /** Whether the prompt has focus and how much it holds, for the Blobs over the page (#987). */
-  const promptFocused = useSignal(false);
-  const typed = useSignal(0);
   const placeOffered = () => {
     const offered = offeredWorktree.current;
     offeredWorktree.current = undefined;
@@ -179,6 +181,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     askPersonas();
     void store.worktrees(host, folder).then((list) => {
       worktrees.value = (list?.worktrees ?? []).filter((w) => !w.isFolder);
+      folderBranch.value = list?.worktrees.find((w) => w.isFolder)?.branch;
       branches.value = list?.branches ?? [];
       canMakeNew.value = list?.canMakeNew ?? false;
       whyNot.value = list?.whyNot;
@@ -572,7 +575,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       {/* The same strip as over a chat: a prompt here goes to that host too (#83). */}
       {!down && !store.hostIsOnline(host) && <div class="strips"><OfflineStrip store={store} host={host} /></div>}
       <div class="scroll new-heading">
-        {!inBackground && <Huddle focused={promptFocused.value} typed={typed.value} />}
+        {!inBackground && <Huddle />}
         <h1>{folderName}</h1>
         {brokenPersonas.map((p) => <p key={p.id} class="quiet small">{p.id}.md: {p.problem}</p>)}
         <p class="quiet" title={path}>{path} · {machine}</p>
@@ -590,9 +593,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
         <KeptBubbles store={store} kept={keptStarts} />
       </div>
       <footer class="foot"
-        onFocusIn={(e) => { if (isPrompt(e.target)) { promptFocused.value = true; typed.value = e.target.value.length; } }}
-        onFocusOut={(e) => { if (isPrompt(e.target)) promptFocused.value = false; }}
-        onInput={(e) => { if (isPrompt(e.target)) { typed.value = e.target.value.length; pickAuto(e.target.value); } }}>
+        onInput={(e) => { if (isPrompt(e.target)) pickAuto(e.target.value); }}>
         {/* A change to the folder's own files that no session can be asked about (#531). */}
         <GuardedChangeCards store={store} host={host} where={{ folder }} down={down || !store.hostIsOnline(host)} />
         <Prompt key={filled.value} store={store} draftKey={draftKey} placeholder={refusedHere ?? "What should it do?"}
@@ -627,46 +628,56 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
               <ProjectSwitch store={store} host={host} folder={folder} down={down}
                 machineOS={machineOS.value} onAuto={onAutoMachine} chooseOS={(os) => { machineOS.value = os; }}
                 move={inBackground?.move} />
-              {isRepository.value && (
-                <label class="pill select" title="Where it works">
-                  <span class="pill-value" aria-hidden="true"><Icon name="git-branch" /> {oneLine(whereTitle(where.value, worktrees.value), 24)}</span>
+              {/* Where it works, with Reach in its list (#10093): the icon alone for the folder itself. */}
+              <span class="menu-anchor reach" ref={reachAnchor}>
+                <label class="pill select" title={where.value.kind === "folder" ? `Where it works: ${folderBranch.value ?? "No worktree"}` : "Where it works"}>
+                  <span class="pill-value" aria-hidden="true"><Icon name="git-branch" />{where.value.kind !== "folder" && <> {oneLine(whereTitle(where.value, worktrees.value), 24)}</>}</span>
                   <select aria-label="Works in" disabled={down} value={whereValue(where.value)}
                     onChange={(e) => {
                       const v = (e.currentTarget as HTMLSelectElement).value;
+                      if (v === "reach") {
+                        (e.currentTarget as HTMLSelectElement).value = whereValue(where.value);
+                        reachOpen.value = true;
+                        return;
+                      }
                       where.value = v === "folder" ? { kind: "folder" } : v === "new" ? { kind: "new" }
                         : v.startsWith("named:") ? { kind: "named", name: v.slice(6) }
                         : v.startsWith("branch:") ? { kind: "branch", name: v.slice(7) } : { kind: "existing", root: v.slice(9) };
                     }}>
-                    <option value="folder">Folder</option>
-                    {/* Shown when it can't be made, with why, as the window's (#257). */}
-                    <option value="new" disabled={!canMakeNew.value}>
-                      New worktree — {canMakeNew.value ? "A new branch from the last commit here" : whyNot.value ?? "Can't be made here"}</option>
-                    {/* The one a view named (#834), offered while it is the place. */}
-                    {where.value.kind === "named" && (
-                      <option value={whereValue(where.value)}>New worktree — {oneLine(where.value.name)}</option>
-                    )}
-                    {/* A pull request's branch a view named (#837), when the list has not got it. */}
-                    {where.value.kind === "branch" && !branches.value.some((b) => where.value.kind === "branch" && b.name === where.value.name) && (
-                      <option value={whereValue(where.value)}>New worktree on {where.value.name}</option>
-                    )}
-                    {worktrees.value.length > 0 && (
-                      <optgroup label="Worktrees">
-                        {worktrees.value.map((w) => (
-                          <option key={w.root} value={`existing:${w.root}`} disabled={!w.exists}>{w.name} — {worktreeDescription(w, store.worktreeSize(host, w))}</option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {branches.value.length > 0 && (
-                      <optgroup label="New worktree on a branch">
-                        {branches.value.map((b) => (
-                          <option key={b.name} value={`branch:${b.name}`}>{b.name}{b.remote ? ` — From ${b.remote}` : ""}</option>
-                        ))}
-                      </optgroup>
-                    )}
+                    <option value="folder">{isRepository.value ? "Folder" : "No worktree"}</option>
+                    {isRepository.value && <>
+                      {/* Shown when it can't be made, with why, as the window's (#257). */}
+                      <option value="new" disabled={!canMakeNew.value}>
+                        New worktree — {canMakeNew.value ? "A new branch from the last commit here" : whyNot.value ?? "Can't be made here"}</option>
+                      {/* The one a view named (#834), offered while it is the place. */}
+                      {where.value.kind === "named" && (
+                        <option value={whereValue(where.value)}>New worktree — {oneLine(where.value.name)}</option>
+                      )}
+                      {/* A pull request's branch a view named (#837), when the list has not got it. */}
+                      {where.value.kind === "branch" && !branches.value.some((b) => where.value.kind === "branch" && b.name === where.value.name) && (
+                        <option value={whereValue(where.value)}>New worktree on {where.value.name}</option>
+                      )}
+                      {worktrees.value.length > 0 && (
+                        <optgroup label="Worktrees">
+                          {worktrees.value.map((w) => (
+                            <option key={w.root} value={`existing:${w.root}`} disabled={!w.exists}>{w.name} — {worktreeDescription(w, store.worktreeSize(host, w))}</option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {branches.value.length > 0 && (
+                        <optgroup label="New worktree on a branch">
+                          {branches.value.map((b) => (
+                            <option key={b.name} value={`branch:${b.name}`}>{b.name}{b.remote ? ` — From ${b.remote}` : ""}</option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </>}
+                    <option value="reach">{reachTitle(folders.value)}</option>
                   </select>
                 </label>
-              )}
-              <Reach folders={folders.value} change={(f) => { folders.value = f; note({ folders: f }); }} disabled={down} />
+                {reachOpen.value && <ReachPopover folders={folders.value} anchor={reachAnchor}
+                  change={(f) => { folders.value = f; note({ folders: f }); }} close={() => { reachOpen.value = false; }} />}
+              </span>
             </>
           )}
           runtime={(<>
@@ -929,6 +940,7 @@ function ProjectSwitch({ store, host, folder, down, machineOS, onAuto, chooseOS,
           <MachinePicker pill store={store} label="Machine" disabled={down} value={onAuto ? null : host}
             icon={onAuto || !store.isMac(host) ? "cloud" : "monitor"}
             valueTitle={onAuto ? machineOS ? machineOSWords[machineOS] : "Auto" : undefined}
+            iconOnly={onAuto && !machineOS}
             autoChoices={{ options: ([undefined, "darwin", "linux", "windows"] as const).map((os) => ({
               title: os ? machineOSWords[os] : "Any OS",
               chosen: onAuto && os === machineOS,
