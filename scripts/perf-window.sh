@@ -48,6 +48,10 @@ SWIFT
   swiftc -O -o "$WORK/winwait" "$WORK/winwait.swift" 2>/dev/null
 fi
 RUNS=${RUNS:-3}
+# ACCESSIBILITY=off times the window with no accessibility client (#10079): the walk socket
+# turns it on otherwise, as VoiceOver would. Chat opens need it on, so none are timed then.
+AX_ARGS=()
+if [ "${ACCESSIBILITY:-on}" = off ]; then AX_ARGS=(--walk-no-accessibility); set --; fi
 
 # Budgets in ms, for a Debug build on this Mac, from scripts/perf-budgets.json (#4784).
 budget() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["night"]["mac"][sys.argv[2]])' "$REPO/scripts/perf-budgets.json" "$1"; }
@@ -65,7 +69,7 @@ for _ in $(seq 1 "$RUNS"); do
   old=$(pid_of); [ -n "$old" ] && kill "$old" && while ps -p "$old" >/dev/null; do sleep 0.05; done
   t0=$(python3 -c 'import time; print(time.time())')
   env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8 PATH=/usr/bin:/bin \
-    open -n -g "$APP" --args --walk "run-$SLUG" -ApplePersistenceIgnoreState YES
+    open -n -g "$APP" --args --walk "run-$SLUG" -ApplePersistenceIgnoreState YES ${AX_ARGS[@]+"${AX_ARGS[@]}"}
   pid=""; for _ in $(seq 1 400); do pid=$(pid_of); [ -n "$pid" ] && break; sleep 0.01; done
   # The first on-screen window of that pid, timed from the open.
   ms=$("$WORK/winwait" "$pid" "$t0" | cut -d" " -f1) || ms=-1
