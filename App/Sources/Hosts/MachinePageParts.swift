@@ -207,8 +207,8 @@ struct MachineNeedSection: View {
             }
         case .showDisks:
             withAnimation(ResponseMotion.response) { proxy.scrollTo(MachinePage.disksID, anchor: .top) }
-        case .showProcesses:
-            withAnimation(ResponseMotion.response) { proxy.scrollTo(MachinePage.processesID, anchor: .top) }
+        case .showUsage:
+            withAnimation(ResponseMotion.response) { proxy.scrollTo(MachinePage.usageID, anchor: .top) }
         case .showUpdate:
             softwareExpanded = true
             await Task.yield()

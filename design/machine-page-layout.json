@@ -1,7 +1,7 @@
 {
   "groups": [
     { "id": "now", "sections": ["setup", "summary"] },
-    { "id": "capacity", "sections": ["disks", "processes"] },
+    { "id": "capacity", "sections": ["disks"] },
     { "id": "software", "sections": ["agents", "runtimes"] },
     { "id": "identityLinks", "sections": ["labels", "providerLink", "yourSetup"] },
     { "id": "controlPlane", "sections": ["controlFigures", "controlMove"] }

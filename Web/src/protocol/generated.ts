@@ -20362,7 +20362,7 @@ export interface TranscriptEntry {
  */
 export type TranscriptEntryKind =
   | { userMessage: { _0: string; blocks?: ContentBlock[]; from?: PromptOrigin } }
-  | { agentMessage: { messageID?: string; text: string; blocks?: ContentBlock[] } }
+  | { agentMessage: { messageID?: string; text: string; blocks?: ContentBlock[]; runtimeID?: string; model?: string; effort?: string } }
   | { agentThought: { messageID?: string; text: string } }
   | { toolCall: { _0: ToolCall } }
   | { toolCallUpdate: { _0: ToolCall } }

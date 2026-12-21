@@ -192,6 +192,9 @@ func (d *Daemon) recordFrom(id wire.UUID, kind *wire.TranscriptEntryKind, sender
 // recordEntry is record with the entry's id chosen first, for one named before it is
 // written: a notice's need is its entry, so a tap on its banner goes to its line (#2860).
 func (d *Daemon) recordEntry(id, entryID wire.UUID, kind *wire.TranscriptEntryKind, sender *wire.MessageSender) {
+	if kind.AgentMessage != nil {
+		d.stampReply(id, kind.AgentMessage)
+	}
 	e := wire.TranscriptEntry{ID: entryID, At: now(), Kind: *kind, Sender: sender}
 	n, e, err := d.Store.AppendOne(id, e)
 	if err != nil {

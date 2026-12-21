@@ -16,7 +16,7 @@ export interface MachinePageGroup {
 
 export const machinePageGroups: readonly MachinePageGroup[] = [
   { id: "now", title: "Now", fold: "never", sections: ["setup", "summary"] },
-  { id: "capacity", title: "Capacity", fold: "never", sections: ["disks", "processes"] },
+  { id: "capacity", title: "Capacity", fold: "never", sections: ["disks"] },
   { id: "software", title: "Software", fold: "whenQuiet", sections: ["agents", "runtimes"] },
   { id: "identityLinks", title: "Identity & links", fold: "whenQuiet", sections: ["labels", "providerLink", "yourSetup"] },
   { id: "controlPlane", title: "Control plane", fold: "never", adminOnly: true, sections: ["controlFigures", "controlMove"] },

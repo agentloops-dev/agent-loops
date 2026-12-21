@@ -238,6 +238,9 @@ public struct TranscriptDisplayBuilder: Sendable {
     /// Where in `drawn` each turn's Changed files card is (#3437), by its turn: an undo
     /// is said on it.
     private var changesAt: [UUID: Int] = [:]
+    /// What wrote the latest reply that said (#10035): a reply by another model or effort
+    /// is drawn after one quiet divider.
+    private var lastWriter: ReplyWriter?
     /// The last entry taken, as it stands after joining, for the chunk that
     /// continues it.
     private var last: TranscriptEntry?
@@ -379,6 +382,13 @@ public struct TranscriptDisplayBuilder: Sendable {
             } else if entry.endsTheWork {
                 settleIntermittentErrors()
             }
+            if case .agentMessage(_, _, _, let writer?) = entry.kind, !writer.isEmpty {
+                if let previous = lastWriter, let words = writer.changeWords(from: previous) {
+                    drawn.append(.entry(TranscriptEntry(id: entry.id.writerChangeID, at: entry.at,
+                                                        kind: .runtimeNote(words))))
+                }
+                lastWriter = writer
+            }
             drawn.append(.entry(entry))
         }
     }
@@ -401,9 +411,9 @@ public struct TranscriptDisplayBuilder: Sendable {
     private static func leaveOutErrorsPassedInMessage(_ all: inout [TranscriptItem], from: Int) {
         for index in all.indices where index >= from {
             guard case .entry(var entry) = all[index],
-                  case .agentMessage(let id, let text, let blocks) = entry.kind, blocks.isEmpty,
+                  case .agentMessage(let id, let text, let blocks, let writer) = entry.kind, blocks.isEmpty,
                   let rest = IntermittentError.without(in: text, all: false) else { continue }
-            entry.kind = .agentMessage(messageID: id, text: rest, blocks: blocks)
+            entry.kind = .agentMessage(messageID: id, text: rest, blocks: blocks, writer: writer)
             all[index] = .entry(entry)
         }
     }
@@ -415,12 +425,12 @@ public struct TranscriptDisplayBuilder: Sendable {
     private mutating func resolveIntermittentErrors() {
         for index in drawn.indices.reversed() where index >= settled {
             guard case .entry(var entry) = drawn[index],
-                  case .agentMessage(let id, let text, let blocks) = entry.kind, blocks.isEmpty,
+                  case .agentMessage(let id, let text, let blocks, let writer) = entry.kind, blocks.isEmpty,
                   let rest = IntermittentError.without(in: text, all: true) else { continue }
             if rest.isEmpty {
                 drawn.remove(at: index)
             } else {
-                entry.kind = .agentMessage(messageID: id, text: rest, blocks: blocks)
+                entry.kind = .agentMessage(messageID: id, text: rest, blocks: blocks, writer: writer)
                 drawn[index] = .entry(entry)
             }
         }
@@ -496,3 +506,13 @@ public final class ShownItems {
     }
 }
 
+
+extension UUID {
+    /// The id of the divider drawn before the reply with this id (#10035): the same on every
+    /// fold of the page, so the chat keeps its row.
+    var writerChangeID: UUID {
+        var bytes = uuid
+        bytes.15 ^= 0xFF
+        return UUID(uuid: bytes)
+    }
+}

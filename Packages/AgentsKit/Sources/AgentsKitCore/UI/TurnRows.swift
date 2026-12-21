@@ -68,7 +68,7 @@ public enum TurnRows {
 
     /// The text of a reply that is one text, which is what can be cut into rows.
     public static func text(of item: TranscriptItem) -> String? {
-        guard case .entry(let entry) = item, case .agentMessage(_, let text, let blocks) = entry.kind else { return nil }
+        guard case .entry(let entry) = item, case .agentMessage(_, let text, let blocks, _) = entry.kind else { return nil }
         if blocks.isEmpty { return text }
         guard blocks.count == 1, case .text(let only) = blocks[0] else { return nil }
         return only

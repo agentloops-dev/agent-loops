@@ -630,7 +630,7 @@ struct WebFixturesTests {
             var fields: [String: JSONValue] = ["entry": .string(entry.id.uuidString),
                                                "kind": .string(try kindName(entry.kind))]
             switch entry.kind {
-            case .agentMessage(_, let text, _), .agentThought(_, let text), .userMessage(let text, _, _):
+            case .agentMessage(_, let text, _, _), .agentThought(_, let text), .userMessage(let text, _, _):
                 fields["text"] = .string(text)
             case .compaction(let status, let summary, _, let error):
                 fields["text"] = .string(CompactionLine.words(status: status, error: error))

@@ -169,7 +169,7 @@ enum StreamError: Error { case noStep(Int) }
 extension TranscriptEntry {
     var streamLine: String {
         switch kind {
-        case .agentMessage(_, let text, _): "\(id.uuidString)|\(text)"
+        case .agentMessage(_, let text, _, _): "\(id.uuidString)|\(text)"
         case .userMessage(let text, _, _): "\(id.uuidString)|\(text)"
         default: "\(id.uuidString)|"
         }

@@ -2311,6 +2311,18 @@
                   "items": {
                     "$ref": "workflows.schema.json#/definitions/ContentBlock"
                   }
+                },
+                "runtimeID": {
+                  "type": "string",
+                  "description": "The runtime that wrote the reply (#10035), as it was when the reply was recorded. Absent on a reply recorded before this field."
+                },
+                "model": {
+                  "type": "string",
+                  "description": "The model that wrote the reply (#10035), by its name in the runtime's choices (Opus 5.5), else its value. Absent when not known."
+                },
+                "effort": {
+                  "type": "string",
+                  "description": "The effort the model wrote the reply at (#10035), by its name in the runtime's choices (High), else its value. Absent when the runtime has none."
                 }
               },
               "required": [

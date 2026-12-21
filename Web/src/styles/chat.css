@@ -28,6 +28,7 @@
 .from-agent .bubble { max-width: 100%; }
 
 .reply { margin: 0; line-height: var(--type-leading-reading); letter-spacing: var(--type-tracking-reading); word-spacing: var(--type-word-spacing-reading); }
+.reply-writer { margin-top: 2px; }
 
 /* Copy Message (#519), there only while the message is pointed at or the button focused, and
    out of the flow so nothing moves when it shows: beside the person's bubble, in the free margin
