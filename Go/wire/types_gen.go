@@ -20709,6 +20709,15 @@ type TranscriptEntryKindAgentMessage struct {
 	Text string `json:"text"`
 
 	Blocks []ContentBlock `json:"blocks,omitzero"`
+
+	// The runtime that wrote the reply (#10035), as it was when the reply was recorded. Absent on a reply recorded before this field.
+	RuntimeID *string `json:"runtimeID,omitzero"`
+
+	// The model that wrote the reply (#10035), by its name in the runtime's choices (Opus 5.5), else its value. Absent when not known.
+	Model *string `json:"model,omitzero"`
+
+	// The effort the model wrote the reply at (#10035), by its name in the runtime's choices (High), else its value. Absent when the runtime has none.
+	Effort *string `json:"effort,omitzero"`
 }
 
 type TranscriptEntryKindAgentThought struct {

@@ -102,7 +102,7 @@ public struct TurnParts: Hashable, Sendable {
     /// thoughts, the steps or the report. Empty when the turn said nothing at the end.
     public var replyText: String {
         outcome.compactMap { item -> String? in
-            guard case .entry(let entry) = item, case .agentMessage(_, let text, _) = entry.kind else { return nil }
+            guard case .entry(let entry) = item, case .agentMessage(_, let text, _, _) = entry.kind else { return nil }
             return text
         }
         .joined(separator: "\n\n")

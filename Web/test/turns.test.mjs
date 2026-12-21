@@ -48,3 +48,17 @@ test("copy takes the whole message as written (#519)", () => {
   assert.equal(turns.copiedText(agent("")), undefined);
   assert.equal(turns.copiedText({ id: "n", at: "", kind: { runtimeNote: { _0: "note" } } }), undefined);
 });
+
+test("a reply by another model or effort follows one quiet divider (#10035)", () => {
+  const reply = (id, messageID, writer) => ({ id, at: "", kind: { agentMessage: { messageID, text: id, ...writer } } });
+  const opus = { runtimeID: "claude", model: "Opus 5.5", effort: "high" };
+  const items = turns.display([
+    reply("a", "m1", opus), reply("b", "m2", opus), reply("c", "m3", { ...opus, model: "GPT-6.3 Astra" }),
+    reply("d", "m4", {}), reply("e", "m5", { ...opus, model: "GPT-6.3 Astra", effort: "low" }),
+  ]);
+  const notes = items.filter((i) => i.entry.kind.runtimeNote).map((i) => i.entry.kind.runtimeNote._0);
+  assert.deepEqual(notes, ["Model changed to GPT-6.3 Astra, effort high", "Model changed to GPT-6.3 Astra, effort low"]);
+  assert.deepEqual(items.map((i) => i.id), ["a", "b", "c:writer", "c", "d", "e:writer", "e"]);
+  assert.equal(turns.writerLabel(turns.replyWriter(opus)), "Opus 5.5 · high");
+  assert.equal(turns.replyWriter({ runtimeID: "claude" }), undefined);
+});

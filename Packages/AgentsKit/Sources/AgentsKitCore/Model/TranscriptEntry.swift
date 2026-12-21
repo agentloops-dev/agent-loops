@@ -61,7 +61,8 @@ public struct TranscriptEntry: Codable, Hashable, Sendable, Identifiable {
         /// one of its own after a turn that ended without saying how it went, and that
         /// one must never be drawn as though they typed it.
         case userMessage(String, blocks: [ContentBlock] = [], from: PromptOrigin = .person)
-        case agentMessage(messageID: String?, text: String, blocks: [ContentBlock] = [])
+        /// `writer` is what wrote it (#10035); absent on a reply recorded before.
+        case agentMessage(messageID: String?, text: String, blocks: [ContentBlock] = [], writer: ReplyWriter? = nil)
         case agentThought(messageID: String?, text: String)
         case toolCall(ToolCall)
         case toolCallUpdate(ToolCall)
@@ -150,7 +151,7 @@ extension TranscriptEntry.Kind {
     /// Only format characters, and not whitespace: a chunk of `\n\n` inside a real
     /// reply is the break between two paragraphs, and dropping it would glue them.
     public var isInvisibleAgentText: Bool {
-        guard case .agentMessage(_, let text, let blocks) = self, blocks.isEmpty, !text.isEmpty else {
+        guard case .agentMessage(_, let text, let blocks, _) = self, blocks.isEmpty, !text.isEmpty else {
             return false
         }
         return text.unicodeScalars.allSatisfy { $0.properties.generalCategory == .format }
@@ -162,7 +163,7 @@ extension TranscriptEntry {
     /// plain text is kept as text alone, with no blocks, so it becomes one text block.
     public var blocks: [ContentBlock]? {
         switch kind {
-        case .userMessage(let text, let blocks, _), .agentMessage(_, let text, let blocks):
+        case .userMessage(let text, let blocks, _), .agentMessage(_, let text, let blocks, _):
             return blocks.isEmpty ? (text.isEmpty ? [] : [.text(text)]) : blocks
         case .compaction(_, let summary, _, _):
             return summary
@@ -175,7 +176,7 @@ extension TranscriptEntry {
     public var text: String? {
         switch kind {
         case .userMessage(let t, _, _): return t
-        case .agentMessage(_, let t, _): return t
+        case .agentMessage(_, let t, _, _): return t
         case .agentThought(_, let t): return t
         case .runtimeNote(let t): return t
         default: return nil
@@ -187,7 +188,7 @@ extension TranscriptEntry {
     /// anything that is not a message, and for one with no text in it.
     public var copiedText: String? {
         switch kind {
-        case .userMessage(let text, let blocks, _), .agentMessage(_, let text, let blocks):
+        case .userMessage(let text, let blocks, _), .agentMessage(_, let text, let blocks, _):
             let copied = text.isEmpty ? blocks.plainText : text
             return copied.isEmpty ? nil : copied
         default:
@@ -198,7 +199,7 @@ extension TranscriptEntry {
     /// Chunks of one message join up by the runtime's own message id.
     public var messageID: String? {
         switch kind {
-        case .agentMessage(let id, _, _), .agentThought(let id, _): return id
+        case .agentMessage(let id, _, _, _), .agentThought(let id, _): return id
         default: return nil
         }
     }
@@ -254,12 +255,12 @@ extension TranscriptEntry {
     static func join(_ entry: TranscriptEntry, onto previous: TranscriptEntry?) -> TranscriptEntry? {
         guard let previous else { return nil }
         switch (previous.kind, entry.kind) {
-        case (.agentMessage(let firstID, let text, let blocks),
-              .agentMessage(let nextID, let more, let moreBlocks))
+        case (.agentMessage(let firstID, let text, let blocks, let writer),
+              .agentMessage(let nextID, let more, let moreBlocks, _))
             where firstID == nextID:
             var joined = previous
             joined.kind = .agentMessage(messageID: firstID, text: text + more,
-                                        blocks: blocks + moreBlocks)
+                                        blocks: blocks + moreBlocks, writer: writer)
             return joined
         case (.agentThought(let firstID, let text), .agentThought(let nextID, let more))
             where firstID == nextID:

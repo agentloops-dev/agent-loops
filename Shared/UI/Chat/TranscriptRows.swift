@@ -446,16 +446,24 @@ private struct EntryRow: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
-        case .agentMessage(_, let text, let blocks):
-            BlocksView(blocks: blocks.isEmpty ? [.text(text)] : blocks)
-                // One selectable text for its words (#5155).
-                .environment(\.selectsAcrossBlocks, true)
-                .appText(.reading)
-                // A shell's code block in a reply can be run (#1533).
-                .environment(\.codeRuns, true)
-                // A table or code wider than the text may reach into the margins (#3895).
-                .environment(\.widensBlocks, true)
-                .copiesMessage(entry)
+        case .agentMessage(_, let text, let blocks, let writer):
+            VStack(alignment: .leading, spacing: 4) {
+                BlocksView(blocks: blocks.isEmpty ? [.text(text)] : blocks)
+                    // One selectable text for its words (#5155).
+                    .environment(\.selectsAcrossBlocks, true)
+                    .appText(.reading)
+                    // A shell's code block in a reply can be run (#1533).
+                    .environment(\.codeRuns, true)
+                    // A table or code wider than the text may reach into the margins (#3895).
+                    .environment(\.widensBlocks, true)
+                    .copiesMessage(entry)
+                // What wrote it (#10035): a quiet line, the full names in the help tag. A reply
+                // recorded before has none, and shows nothing.
+                if let writer, !writer.isEmpty {
+                    RecordLine(detail: writer.label, oneLine: true)
+                        .help(writer.help)
+                }
+            }
         case .agentThought(_, let text):
             ThoughtLine(text: text)
 
@@ -545,8 +553,11 @@ private struct EntryRow: View {
             WorkReportLine(report: report)
 
         case .runtimeNote(let text):
+            // The divider where the model or effort changed (#10035) is one quiet line.
+            if ReplyWriter.isChangeWords(text) {
+                RecordLine(detail: text)
             // The head "Note" on the approved design (#8582): never yellow, never a box.
-            if sharpened {
+            } else if sharpened {
                 RecordLine(head: "Note", detail: text)
             } else {
                 RecordLine(detail: text)
