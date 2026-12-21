@@ -4,9 +4,9 @@ import SwiftUI
 /// What runs on a machine (#3453): its CPU and memory, then the daemon, each session's
 /// runtime and their children, with the CPU and memory each uses now. Read with
 /// `processes/list` when it opens and every few seconds while it is open, never otherwise.
-/// A session's row opens its chat. Settings ▸ Machines ▸ This Mac draws it for this Mac, a
-/// machine's Processes… for any other, and the machine's page (#3626) for every one; the web page draws the same in
-/// Web/src/views/settings/Processes.tsx.
+/// A session's row opens its chat. Settings ▸ Machines ▸ This Mac draws it for this Mac, and a
+/// machine's Processes… for any other; the machine's page does not (#10095). The web page draws
+/// the same in Web/src/views/settings/Processes.tsx.
 struct MachineProcessesSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -14,40 +14,19 @@ struct MachineProcessesSection: View {
     let hostName: String
     /// What opening a session does first, as a sheet closing.
     var opened: () -> Void = {}
-    /// The machine's CPU and memory above the processes: not on the machine's page, which
-    /// says them in its own Usage section (#3626).
-    var showsTotals = true
-    /// Closed under one row with the count and their total, as the machine's page draws it
-    /// (#3743), until the person opens it.
-    var folds = false
 
     @State private var state: DaemonAPI.ProcessesState?
     @State private var failure: String?
-    @State private var open = false
 
     private static let footer = "Dragon Rider’ own processes only. Stop a session to stop its processes."
 
     var body: some View {
-        Group {
-            if folds {
-                Section {
-                    DisclosureGroup(isExpanded: $open) {
-                        list
-                    } label: {
-                        Text(state.map(ProcessWords.processesLine) ?? "Processes")
-                            .monospacedDigit()
-                            .help(Self.footer)
-                    }
-                }
-            } else {
-                Section {
-                    list
-                } header: {
-                    Text("Processes on \(hostName)")
-                } footer: {
-                    Text(Self.footer).foregroundStyle(.secondary)
-                }
-            }
+        Section {
+            list
+        } header: {
+            Text("Processes on \(hostName)")
+        } footer: {
+            Text(Self.footer).foregroundStyle(.secondary)
         }
         .task {
             while !Task.isCancelled {
@@ -60,10 +39,8 @@ struct MachineProcessesSection: View {
     @ViewBuilder
     private var list: some View {
         if let state {
-            if showsTotals {
-                LabeledContent("CPU", value: ProcessWords.machineCPU(state.machine))
-                LabeledContent("Memory", value: ProcessWords.machineMemory(state.machine))
-            }
+            LabeledContent("CPU", value: ProcessWords.machineCPU(state.machine))
+            LabeledContent("Memory", value: ProcessWords.machineMemory(state.machine))
             ForEach(state.processes) { process in
                 row(process)
             }

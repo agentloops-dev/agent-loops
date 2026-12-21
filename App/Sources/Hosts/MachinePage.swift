@@ -41,7 +41,6 @@ struct MachinePage: View {
         return setup
     }
     private var showsUsage: Bool { !offline && answersUsage }
-    private var showsProcesses: Bool { !offline && model.host(host, has: Capability.processes1) }
     private var showsOwnRoot: Bool {
         guard host != .mac, !offline, let row else { return false }
         return row.workspace == nil && row.platform.lowercased().hasPrefix("linux")
@@ -150,13 +149,14 @@ struct MachinePage: View {
         }
         if answersUsage, reader.hasUsage || !offline {
             MachineUsageTiles(host: host, reader: reader, offline: offline)
+                .id(Self.usageID)
         }
         MachineProjectFolders(host: host)
         if !offline { MachineRuntimesSection(host: host) }
     }
 
     static let disksID = "machine.disks"
-    static let processesID = "machine.processes"
+    static let usageID = "machine.usage"
     static let agentsID = "machine.agents"
 
     private func statusNotice(_ message: String) -> some View { Self.notice(message) }
@@ -175,7 +175,7 @@ struct MachinePage: View {
         case .now:
             Section("Now") { groupSections(group) }
         case .capacity:
-            if (showsUsage && reader.hasUsage) || showsProcesses {
+            if showsUsage && reader.hasUsage {
                 Section("Capacity") { groupSections(group) }
             }
         case .software:
@@ -245,11 +245,6 @@ struct MachinePage: View {
             if showsUsage { MachineWaitsSection(host: host, name: name, reader: reader) }
         case .disks:
             if showsUsage { MachineDisksSection(name: name, reader: reader).id(Self.disksID) }
-        case .processes:
-            if showsProcesses {
-                MachineProcessesSection(client: model.client(for: host), hostName: name, showsTotals: false, folds: true)
-                    .id(Self.processesID)
-            }
         case .agents:
             MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges,
                                   name: name, readUpdate: model.selfUpdateReader(host))

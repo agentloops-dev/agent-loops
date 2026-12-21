@@ -1,7 +1,7 @@
 import AgentsKitCore
 import Foundation
 
-/// The numbers as a machine's page says them, on the Mac and the Remote (#4034).
+/// The numbers as a machine's processes say them in Settings and Processes… (#3453, #4034).
 enum ProcessWords {
     static func cpu(_ percent: Double) -> String { MachinePageWords.cpu(percent) }
 
@@ -14,14 +14,5 @@ enum ProcessWords {
 
     static func machineMemory(_ machine: DaemonAPI.MachineUsage) -> String {
         "\(memory(machine.memoryUsed)) of \(memory(machine.memoryTotal))"
-    }
-
-    /// The closed Processes row on a machine's page (#3743): "Processes (12) · 4.5% · 1.2 GB",
-    /// what Agents' own processes use together.
-    static func processesLine(_ state: DaemonAPI.ProcessesState) -> String {
-        let count = state.processes.count + state.omitted
-        let cpu = state.processes.reduce(0) { $0 + $1.cpuPercent }
-        let memory = state.processes.reduce(Int64(0)) { $0 + $1.memory }
-        return "Processes (\(count)) · \(Self.cpu(cpu)) · \(Self.memory(memory))"
     }
 }
