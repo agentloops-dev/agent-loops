@@ -1,10 +1,6 @@
 package agentsd
 
-import (
-	"encoding/json"
-
-	"github.com/agentloops-dev/agent-loops/Go/wire"
-)
+import "github.com/agentloops-dev/agent-loops/Go/wire"
 
 // stampReply records on an agent reply the runtime, model and effort that write it (#10035),
 // as the session has them now, so a transcript shows which reply came from which model after
@@ -61,27 +57,15 @@ func choiceName(a *wire.Agent, optionID string) string {
 	return value
 }
 
-// optionValues is the values of the select option id, flat or in groups, or nil.
+// optionValues is the values of the select option id, flat or in groups, or nil: modelChoices
+// reads the one option it is given as the model option, so any select option is read the same.
 func optionValues(options []wire.ConfigOption, id string) []modelChoice {
 	for _, o := range options {
-		if o.ID != id {
-			continue
+		if o.ID == id && o.Type == "select" {
+			category := "model"
+			o.Category = &category
+			return modelChoices([]wire.ConfigOption{o})
 		}
-		var items []struct {
-			modelChoice
-			Options []modelChoice `json:"options"`
-		}
-		if json.Unmarshal(o.Options, &items) != nil {
-			return nil
-		}
-		var out []modelChoice
-		for _, it := range items {
-			if it.Value != "" {
-				out = append(out, it.modelChoice)
-			}
-			out = append(out, it.Options...)
-		}
-		return out
 	}
 	return nil
 }
