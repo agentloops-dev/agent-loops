@@ -245,6 +245,13 @@ has the folder, and the runner only starts it and follows it.
 To stop the CI's access, remove its client (**dragon on** the computer that paired it) from
 the control plane's list of clients, or run `dragon auth logout` with the same file.
 
+## Read the agent's reply
+
+On a terminal, `dragon` draws the agent's Markdown: headings, bold, italic, code, lists,
+quotes, links and tables, wrapped to the terminal's width. With `NO_COLOR` it draws the
+same without colour. When the output goes to a pipe or a file, or is JSON, the reply stays
+as the agent wrote it. Control characters in a reply are dropped on a terminal.
+
 ## Where next
 
 - [The `dragon` command](../reference/dragon.md): every command, flag, exit code and JSON

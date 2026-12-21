@@ -31,6 +31,7 @@ const (
 	roleWarning   role = "tint.warning"   // a notice
 	roleFailure   role = "tint.failure"   // a failed tool call, an error
 	roleDone      role = "tint.vouched"   // a card answered, a turn done
+	roleCode      role = "secondary"      // code in a reply
 )
 
 // style writes text in a role's colour, or as it is when colour is off.
@@ -38,6 +39,7 @@ type style struct {
 	on   bool
 	full bool // 24-bit colour; else the 256-colour cube
 	dark bool
+	md   bool // a terminal: Markdown is drawn, with colour or without (#7266)
 }
 
 // plain is no colour at all.
@@ -45,11 +47,14 @@ var plain = style{}
 
 // detectStyle is the style for this process's stdout: tty says stdout is a terminal.
 func detectStyle(tty bool, env func(string) string) style {
-	if !tty || env("NO_COLOR") != "" || env("TERM") == "dumb" {
+	if !tty {
 		return plain
 	}
+	if env("NO_COLOR") != "" || env("TERM") == "dumb" {
+		return style{md: true}
+	}
 	ct := strings.ToLower(env("COLORTERM"))
-	return style{on: true, full: ct == "truecolor" || ct == "24bit", dark: darkBackground(env)}
+	return style{on: true, md: true, full: ct == "truecolor" || ct == "24bit", dark: darkBackground(env)}
 }
 
 func styleOf(w io.Writer) style {
