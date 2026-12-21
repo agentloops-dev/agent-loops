@@ -70,89 +70,103 @@ func cleanText(s string) string {
 	}, s)
 }
 
+// codeText is the words of a code span.
+func codeText(n *ast.CodeSpan, src []byte) string {
+	var b strings.Builder
+	for t := n.FirstChild(); t != nil; t = t.NextSibling() {
+		if tt, ok := t.(*ast.Text); ok {
+			b.Write(tt.Segment.Value(src))
+		}
+	}
+	return b.String()
+}
+
+// spanText is the words of spans, without their looks.
+func spanText(sps []span) string {
+	var b strings.Builder
+	for _, sp := range sps {
+		b.WriteString(sp.text)
+	}
+	return b.String()
+}
+
+// inliner collects the spans of one line.
+type inliner struct {
+	src []byte
+	out []span
+}
+
+func (w *inliner) add(cur span, s string) {
+	if s == "" {
+		return
+	}
+	cur.text = s
+	if k := len(w.out); k > 0 && sameLook(w.out[k-1], cur) {
+		w.out[k-1].text += s
+		return
+	}
+	w.out = append(w.out, cur)
+}
+
 // inline reads the marks inside one line into spans.
 func inline(s string) []span {
-	src := []byte(s)
-	doc := mdParser.Parse(text.NewReader(src))
-	var out []span
-	var walk func(n ast.Node, cur span)
-	add := func(cur span, s string) {
-		if s == "" {
-			return
-		}
-		cur.text = s
-		if k := len(out); k > 0 && sameLook(out[k-1], cur) {
-			out[k-1].text += s
-			return
-		}
-		out = append(out, cur)
-	}
-	walk = func(n ast.Node, cur span) {
-		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-			switch v := c.(type) {
-			case *ast.Text:
-				add(cur, string(v.Segment.Value(src)))
-				if v.SoftLineBreak() || v.HardLineBreak() {
-					add(cur, " ")
-				}
-			case *ast.String:
-				add(cur, string(v.Value))
-			case *ast.CodeSpan:
-				k := cur
-				k.code = true
-				var b strings.Builder
-				for t := v.FirstChild(); t != nil; t = t.NextSibling() {
-					if tt, ok := t.(*ast.Text); ok {
-						b.Write(tt.Segment.Value(src))
-					}
-				}
-				add(k, b.String())
-			case *ast.Emphasis:
-				k := cur
-				if v.Level >= 2 {
-					k.bold = true
-				} else {
-					k.italic = true
-				}
-				walk(c, k)
-			case *extast.Strikethrough:
-				k := cur
-				k.strike = true
-				walk(c, k)
-			case *ast.Link:
-				k := cur
-				k.link = true
-				before := len(out)
-				walk(c, k)
-				label := ""
-				for _, sp := range out[before:] {
-					label += sp.text
-				}
-				if u := string(v.Destination); u != "" && u != label {
-					q := cur
-					q.quiet = true
-					add(q, " ("+u+")")
-				}
-			case *ast.AutoLink:
-				k := cur
-				k.link = true
-				add(k, string(v.URL(src)))
-			case *ast.Image:
-				walk(c, cur)
-			case *ast.RawHTML:
-				for i := 0; i < v.Segments.Len(); i++ {
-					seg := v.Segments.At(i)
-					add(cur, string(seg.Value(src)))
-				}
-			default:
-				walk(c, cur)
-			}
-		}
-	}
+	w := &inliner{src: []byte(s)}
+	doc := mdParser.Parse(text.NewReader(w.src))
 	for b := doc.FirstChild(); b != nil; b = b.NextSibling() {
-		walk(b, span{})
+		w.walk(b, span{})
 	}
-	return out
+	return w.out
+}
+
+func (w *inliner) walk(n ast.Node, cur span) {
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		switch v := c.(type) {
+		case *ast.Text:
+			w.add(cur, string(v.Segment.Value(w.src)))
+			if v.SoftLineBreak() || v.HardLineBreak() {
+				w.add(cur, " ")
+			}
+		case *ast.String:
+			w.add(cur, string(v.Value))
+		case *ast.CodeSpan:
+			cur.code = true
+			w.add(cur, codeText(v, w.src))
+			cur.code = false
+		case *ast.Emphasis:
+			k := cur
+			k.bold, k.italic = k.bold || v.Level >= 2, k.italic || v.Level < 2
+			w.walk(c, k)
+		case *extast.Strikethrough:
+			k := cur
+			k.strike = true
+			w.walk(c, k)
+		case *ast.Link:
+			w.link(v, cur)
+		case *ast.AutoLink:
+			k := cur
+			k.link = true
+			w.add(k, string(v.URL(w.src)))
+		case *ast.RawHTML:
+			for i := 0; i < v.Segments.Len(); i++ {
+				seg := v.Segments.At(i)
+				w.add(cur, string(seg.Value(w.src)))
+			}
+		default:
+			w.walk(c, cur)
+		}
+	}
+}
+
+// link draws a link's label, then its address in quiet words when the label is not it.
+func (w *inliner) link(v *ast.Link, cur span) {
+	k := cur
+	k.link = true
+	before := len(w.out)
+	w.walk(v, k)
+	if u := string(v.Destination); u != "" && u != spanText(w.out[before:]) {
+		cur.quiet = true
+		w.add(cur, " ("+u+")")
+	}
 }
 
 func sameLook(a, b span) bool {
@@ -357,7 +371,7 @@ func (t *transcript) mdRows(first, rest string, sps []span) []string {
 func (t *transcript) mdLine(line string) []string {
 	m := &t.md
 	if m.fence != "" {
-		if c := reFence.FindStringSubmatch(line); c != nil && c[1][0] == m.fence[0] && len(c[1]) >= len(m.fence) && strings.TrimSpace(line[len(c[0]):]) == "" {
+		if c := reFence.FindStringSubmatch(line); len(c) > 1 && c[1][0] == m.fence[0] && len(c[1]) >= len(m.fence) && strings.TrimSpace(line[len(c[0]):]) == "" {
 			m.fence = ""
 			return nil
 		}
@@ -510,37 +524,8 @@ func (t *transcript) tableRows() []string {
 	for _, r := range rowsIn {
 		cols = max(cols, len(r))
 	}
-	cells := make([][][]span, len(rowsIn))
-	widths := make([]int, cols)
-	for i, r := range rowsIn {
-		cells[i] = make([][]span, cols)
-		for j := 0; j < cols; j++ {
-			if j < len(r) {
-				cells[i][j] = t.inline(r[j])
-			}
-			if i == 0 {
-				for k := range cells[i][j] {
-					cells[i][j][k].bold = true
-				}
-			}
-			widths[j] = max(widths[j], spansWidth(cells[i][j]))
-		}
-	}
-	const gap = 3 // " │ "
-	if room := t.room(); room > 0 {
-		for sum(widths)+gap*(cols-1) > room {
-			w := 0
-			for j := range widths {
-				if widths[j] > widths[w] {
-					w = j
-				}
-			}
-			if widths[w] <= 4 {
-				break
-			}
-			widths[w]--
-		}
-	}
+	cells, widths := t.tableCells(rowsIn, cols)
+	fitColumns(widths, t.room())
 	sep := t.st.paint(roleQuiet, " │ ")
 	if !t.st.on {
 		sep = " | "
@@ -617,4 +602,47 @@ func (t *transcript) mdPartial() string {
 	}
 	rows := t.mdRows("", "", t.inline(t.text))
 	return t.head + rows[len(rows)-1]
+}
+
+// tableCells reads each cell's marks (the header in bold) and gives each column the width
+// of its widest cell.
+func (t *transcript) tableCells(rowsIn [][]string, cols int) ([][][]span, []int) {
+	cells := make([][][]span, len(rowsIn))
+	widths := make([]int, cols)
+	for i, r := range rowsIn {
+		cells[i] = make([][]span, cols)
+		for j := 0; j < cols; j++ {
+			if j < len(r) {
+				cells[i][j] = t.inline(r[j])
+			}
+			if i == 0 {
+				for k := range cells[i][j] {
+					cells[i][j][k].bold = true
+				}
+			}
+			widths[j] = max(widths[j], spansWidth(cells[i][j]))
+		}
+	}
+	return cells, widths
+}
+
+// fitColumns narrows the widest column a cell at a time until the table fits the room
+// (0 is no limit); a column keeps 4 cells at least.
+func fitColumns(widths []int, room int) {
+	const gap = 3 // " │ "
+	if room <= 0 {
+		return
+	}
+	for sum(widths)+gap*(len(widths)-1) > room {
+		w := 0
+		for j := range widths {
+			if widths[j] > widths[w] {
+				w = j
+			}
+		}
+		if widths[w] <= 4 {
+			return
+		}
+		widths[w]--
+	}
 }

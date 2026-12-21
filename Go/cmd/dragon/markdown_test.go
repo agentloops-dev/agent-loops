@@ -122,7 +122,7 @@ func TestMarkdownPartialShowsTheLineNotEnded(t *testing.T) {
 }
 
 func TestMarkdownKeepsControlSequencesOutOfTheTerminal(t *testing.T) {
-	evil := "\x1b]0;title\x07 hi \x1b[2J [x](https://a.dev/\x1b[31m) ‮ rtl \x9b31m\n```\n\x1b[H code\n```\n| a\x1b[2J | b |\n|--|--|\n| 1 | 2\x1b[1A |\n"
+	evil := "\x1b]0;title\x07 hi \x1b[2J [x](https://a.dev/\x1b[31m) \u202e rtl \x9b31m\n```\n\x1b[H code\n```\n| a\x1b[2J | b |\n|--|--|\n| 1 | 2\x1b[1A |\n"
 	for _, st := range []style{mdNoColour, mdColour} {
 		for _, l := range reply(st, 50, evil) {
 			for _, r := range escapes.ReplaceAllString(l, "") {
