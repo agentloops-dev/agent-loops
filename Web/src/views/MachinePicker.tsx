@@ -11,7 +11,7 @@ import { machineRows } from "../model/store/shared";
 import { describe } from "../model/errors";
 import { pickerDot, pickerLimit, pickerQuery, pickerWords, pinnedMachines, recentMachines, rememberMachine, sections, togglePin } from "../model/machinePicker";
 
-export function MachinePicker({ store, value, onPick, label, skip, any, anyDisabled, placeholder = "Choose a machine", disabled, pill, valueTitle, icon, autoChoices, class: className }: {
+export function MachinePicker({ store, value, onPick, label, skip, any, anyDisabled, placeholder = "Choose a machine", disabled, pill, valueTitle, icon, iconOnly, autoChoices, class: className }: {
   store: Store;
   /** The machine chosen, or null for none (or `any`). */
   value: string | null;
@@ -26,6 +26,8 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
   anyDisabled?: boolean;
   placeholder?: string;
   disabled?: boolean;
+  /** The icon alone, the value said to a screen reader and in the title (#10093): Auto. */
+  iconOnly?: boolean;
   pill?: boolean;
   valueTitle?: string | undefined;
   icon?: "monitor" | "cloud";
@@ -89,13 +91,14 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
     setProblem((now) => next ? (now === pickerWords.full ? null : now) : pickerWords.full);
   };
   const shown = sections(page, pinned, recent, skip);
+  const shownName = valueTitle ?? current?.name ?? (value ? value : any ?? placeholder);
   return (
     <div class={`machine-picker${className ? ` ${className}` : ""}`} ref={root}
       onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button type="button" class={pill ? "machine-picker-button pill" : "machine-picker-button"} aria-haspopup="listbox" aria-expanded={open} aria-label={label}
-        disabled={disabled} onClick={() => setOpen(!open)}>
+      <button type="button" class={pill ? "machine-picker-button pill" : "machine-picker-button"} aria-haspopup="listbox" aria-expanded={open} aria-label={iconOnly ? `${label}: ${shownName}` : label}
+        title={iconOnly ? `${label}: ${shownName}` : undefined} disabled={disabled} onClick={() => setOpen(!open)}>
         {icon ? <Icon name={icon} /> : current && <span class={`dot ${pickerDot(current)}`} aria-hidden="true" />}
-        <span class="name">{valueTitle ?? current?.name ?? (value ? value : any ?? placeholder)}</span>
+        {!(iconOnly && icon) && <span class="name">{shownName}</span>}
         <span class="caret" aria-hidden="true">▾</span>
       </button>
       {open && (

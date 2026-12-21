@@ -429,11 +429,14 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   More) opens from the Now card's "Tasks n of m" or the panel-right button in the chat's
   bar, at the medium detent. There is no pull from the right edge.
 - **The prompt bar** floats above the home indicator and rides the keyboard. New Session
-  puts linked work refs above the prompt on the left and Charge to on the right. Attach
-  and the placement controls sit below the prompt on the left. Runtime, model options,
-  Dictate, Voice mode, and Send sit on the right where available. On iPhone the placement
-  pills scroll sideways so Send stays in view. Charge to and Reach open sheets. Each
-  work ref opens its item on the forge. An Ask card stays above the keyboard. A message
+  and an open session use one layout (#10093). Linked work refs are above the prompt on
+  the left and Charge to on the right. Attach and the placement controls (Project,
+  Machine, Worktree) sit below the prompt on the left. Runtime, model options, Dictate,
+  Voice mode, and Send sit on the right where available. Auto shows only the Machine
+  icon and No worktree only the Worktree icon; the value stays in the accessible name.
+  Reach is in the Worktree pill's list. Once a session starts, Project and Machine are
+  said, not offered. On iPhone the placement pills scroll sideways so Send stays in view.
+  Charge to and Reach open sheets. Each work ref opens its item on the forge. An Ask card stays above the keyboard. A message
   that failed to send shows "Not sent", Try Again and Edit.
 
 ### Sheets and Settings

@@ -99,11 +99,11 @@ dialog.sheet:has(.mark-picture) { width: min(var(--sheet-width-wide), calc(100vw
 /* A new session: the folder's name and folder in the middle, the bar at the foot (#108). */
 .new-heading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 20px; text-align: center; }
 .new-heading h1 { margin: 0; font-size: var(--type-title); font-weight: 600; }
-.new-agent .start-placement .pill, .new-agent .machine-switch, .new-agent .machine-switch .machine-picker {
+.start-placement .pill, .new-agent .machine-switch, .new-agent .machine-switch .machine-picker {
   max-width: 100%;
   box-sizing: border-box;
 }
-.new-agent .pill-value, .new-agent .machine-picker-button .name {
+.new-agent .pill-value, .start-placement .pill-value, .new-agent .machine-picker-button .name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -128,17 +128,17 @@ dialog.sheet:has(.mark-picture) { width: min(var(--sheet-width-wide), calc(100vw
 .start-billing { justify-content: space-between; }
 .start-billing .charge-choice { margin-left: auto; max-width: 50%; }
 .start-billing .charge-choice .pill { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.new-agent .prompt-actions { flex-wrap: wrap; }
+.bar .prompt-actions { flex-wrap: wrap; }
 .start-placement { flex: 1 1 auto; flex-wrap: wrap; }
 .start-runtime { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-.new-agent .prompt-actions .send { margin-left: 0; }
-.new-agent .start-placement .pill-value {
+.bar .prompt-actions .send { margin-left: 0; }
+.start-placement .pill-value {
   max-width: 10rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.start-runtime-select.pill, .start-options > summary {
+.start-runtime-select.pill, .start-options > summary, .start-runtime-label {
   background: transparent;
   border: 0;
   color: inherit;
