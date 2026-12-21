@@ -20,7 +20,7 @@ func TestRootRegistersTodaysCommands(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	want := []string{"api", "auth", "completion", "config", "folders", "issues", "machines", "sessions", "workflows"}
+	want := []string{"api", "auth", "cards", "completion", "config", "folders", "issues", "machines", "sessions", "workflows"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("commands: %v, want %v", got, want)
 	}
