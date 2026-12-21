@@ -3,7 +3,7 @@ import { sendPreferencesWith } from "./preferences";
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { pickChoices, pickedProject, shownProject, wireProject } from "./projectPick";
 import { orderedFolders } from "./sidebar";
-import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy, MachineGroupSummary } from "../protocol/generated";
+import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, FollowOnHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy, MachineGroupSummary } from "../protocol/generated";
 import { takeMove } from "./controlMove";
 import { takeLook } from "./controlPlaneMachine";
 import { type Link } from "../wire/link";
@@ -522,6 +522,10 @@ export class Store extends Work {
   readonly cycleTime = signal<Record<string, CycleTimeHistory>>({});
   /** The hosts whose last cycletime/history read failed: the page says so, not "Loading…" for ever. */
   readonly cycleTimeFailed = signal<Record<string, boolean>>({});
+  /** Each host's followon/history (#10090): the PRs that merged, by hour and day, with their follow-on commits. */
+  readonly followOn = signal<Record<string, FollowOnHistory>>({});
+  /** The hosts whose last followon/history read failed. */
+  readonly followOnFailed = signal<Record<string, boolean>>({});
 
   /**
    * The person's bus log (#4732): every machine's events, newest first, for the rows no host here

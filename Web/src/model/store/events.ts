@@ -106,4 +106,9 @@ export const eventsMethods = {
     if (history) { this.cycleTime.value = { ...this.cycleTime.value, [host]: history }; this.usageRead(host, "cycletime"); }
     if (Boolean(this.cycleTimeFailed.value[host]) !== !history) this.cycleTimeFailed.value = { ...this.cycleTimeFailed.value, [host]: !history };
   },
+  async loadFollowOn(this: Store, host: string): Promise<void> {
+    const history = await this.link.call("followon/history", {}, host).catch(() => null);
+    if (history) { this.followOn.value = { ...this.followOn.value, [host]: history }; this.usageRead(host, "followon"); }
+    if (Boolean(this.followOnFailed.value[host]) !== !history) this.followOnFailed.value = { ...this.followOnFailed.value, [host]: !history };
+  },
 };

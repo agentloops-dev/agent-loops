@@ -36,7 +36,7 @@ test("Reports' pages are grouped by the question each answers (#5280)", async ()
   assert.deepEqual(n.costTabs.map(([id]) => id), ["spend", "tokens", "time", "statement"]);
   assert.deepEqual(n.navPages.reports.filter((p) => p.tabOf).map((p) => p.id), ["tokens", "time", "statement"]);
   assert.deepEqual(n.usagePanesOf("time"), ["time"]);
-  assert.deepEqual(n.usagePanesOf("outcomes"), ["velocity", "cycletime"]);
+  assert.deepEqual(n.usagePanesOf("outcomes"), ["velocity", "cycletime", "followon"]);
   assert.deepEqual(n.usagePanesOf("adoption"), []);
 });
 

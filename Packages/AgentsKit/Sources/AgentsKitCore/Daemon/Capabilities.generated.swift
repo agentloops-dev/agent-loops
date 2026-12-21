@@ -109,6 +109,7 @@ public enum Capability {
     public static let foldersToMachine1 = "folders.to-machine/1"
     public static let foldersWorkingHours1 = "folders.working-hours/1"
     public static let folders1 = "folders/1"
+    public static let followon1 = "followon/1"
     public static let forgeSync1 = "forge-sync/1"
     public static let forgeWrite1 = "forge-write/1"
     public static let forgeWrite2 = "forge-write/2"
@@ -522,6 +523,7 @@ public enum Capability {
         "folders/setWorkingHours": "folders.working-hours/1",
         "folders/unarchive": "folders/1",
         "folders/undoGuardedChange": "folders/1",
+        "followon/history": "followon/1",
         "forge/add-child": "forge-write/1",
         "forge/approve": "forge-write/1",
         "forge/assign": "forge.assign/1",
@@ -1351,6 +1353,7 @@ public enum Capability {
         "folders/setWorkingHours",
         "folders/unarchive",
         "folders/undoGuardedChange",
+        "followon/history",
         "forge/add-child",
         "forge/approve",
         "forge/assign",

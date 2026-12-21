@@ -165,6 +165,10 @@
           },
           "description": "A merged PR's files, by path, at most 100, as the forge said them when it merged (#4552), for the rework rate. Dropped 60 days after its merge."
         },
+        "followOnCommits": {
+          "type": "integer",
+          "description": "The commits added to a merged PR after it opened (#10090), as the forge said them when it merged: the commits dated after its creation. Absent when the forge did not say; 0 is a PR that needed no follow-on."
+        },
         "reverts": {
           "type": "string",
           "description": "The PR a merged revert reverts, by ref, from its body's \"Reverts owner/repo#n\" (#4552), for the recovery time."

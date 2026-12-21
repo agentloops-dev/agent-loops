@@ -2069,6 +2069,32 @@
       }
     },
     {
+      "name": "followon/history",
+      "x-capability": "followon/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "description": "How many commits were added to each merged PR after it opened, by the hour and the day (#10090): one sample per PR with its repo, counted from this machine's lineage store on each ask.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/FollowOnHistory"
+        }
+      }
+    },
+    {
       "name": "live/frame",
       "x-capability": "live.frame/1",
       "tags": [

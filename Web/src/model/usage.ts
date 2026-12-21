@@ -125,6 +125,21 @@ export function mergeTiers<B>(hosts: readonly HistoryTiers<B>[], empty: () => B,
   return out;
 }
 
+/** One host's day/hour history, a bucket per stamp, moved into the viewer's calendar (#1267): what Cycle time and
+ * Follow-on commits (#10090) each do to the one machine they read. */
+export function historyHere<B, H extends { hours: Record<string, B>; days: Record<string, B>; now: string; timeZone?: string | undefined }>(
+  history: H, empty: () => B, add: (into: B, b: B) => void,
+): { hours: Record<string, B>; days: Record<string, B>; now: string; timeZone?: string } {
+  const wrap = (tier: Record<string, B>): Record<string, Record<string, B>> =>
+    Object.fromEntries(Object.entries(tier).map(([key, bucket]) => [key, { all: bucket }]));
+  const unwrap = (tier: Record<string, Record<string, B>>): Record<string, B> =>
+    Object.fromEntries(Object.entries(tier).map(([key, buckets]) => [key, buckets.all ?? empty()]));
+  const merged = mergeTiers([{ hours: wrap(history.hours), days: wrap(history.days), now: history.now,
+    ...(history.timeZone === undefined ? {} : { timeZone: history.timeZone }) }], empty, add);
+  return { hours: unwrap(merged.hours), days: unwrap(merged.days), now: merged.now,
+    ...(merged.timeZone === undefined ? {} : { timeZone: merged.timeZone }) };
+}
+
 /** Every host's use added up in this browser's days (#1267): UsageHistory.merged. */
 export function mergeUsage(histories: readonly UsageHistory[]): UsageHistory | undefined {
   if (histories.length === 0) return undefined;

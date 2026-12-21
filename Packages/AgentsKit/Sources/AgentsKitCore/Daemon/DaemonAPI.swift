@@ -472,6 +472,8 @@ public enum DaemonAPI {
         public static let velocityHistory = "velocity/history"
         /// How long the person's work took to land, by hour and by day (#6648). No params.
         public static let cycletimeHistory = "cycletime/history"
+        /// How many commits were added to each merged PR after it opened, by hour and by day (#10090). No params.
+        public static let followonHistory = "followon/history"
         /// Which features this host counted (#2165), for Reports ▸ Features. No params.
         public static let reportsFeatures = "reports/features"
         /// Report a Problem (#3718): the person's words made into a GitHub new-issue link,

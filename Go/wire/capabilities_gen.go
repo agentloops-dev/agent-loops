@@ -108,6 +108,7 @@ const CapFoldersSignedUpload1 = "folders.signed-upload/1"
 const CapFoldersToMachine1 = "folders.to-machine/1"
 const CapFoldersWorkingHours1 = "folders.working-hours/1"
 const CapFolders1 = "folders/1"
+const CapFollowon1 = "followon/1"
 const CapForgeSync1 = "forge-sync/1"
 const CapForgeWrite1 = "forge-write/1"
 const CapForgeWrite2 = "forge-write/2"
@@ -521,6 +522,7 @@ var HostCapabilities = pairs([][2]string{
 	{"folders/setWorkingHours", "folders.working-hours/1"},
 	{"folders/unarchive", "folders/1"},
 	{"folders/undoGuardedChange", "folders/1"},
+	{"followon/history", "followon/1"},
 	{"forge/add-child", "forge-write/1"},
 	{"forge/approve", "forge-write/1"},
 	{"forge/assign", "forge.assign/1"},

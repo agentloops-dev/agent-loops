@@ -30,6 +30,9 @@ type prFacts struct {
 	files []string
 	// body is its description, for the PR a revert names.
 	body string
+	// followOn is how many commits were added after the PR opened (#10090); nil when the forge
+	// did not say.
+	followOn *int64
 }
 
 // prFactsLookup asks the forge for a merged PR's facts. Tests set a daemon's prFactsLookup in
@@ -85,6 +88,7 @@ func (d *Daemon) notePRFacts(pr wire.LineageNode, repo forgeRepo, facts prFacts)
 	defer d.workMu.Unlock()
 	d.noteCostLocked(pr, nowFunc(), func(c *wire.LineageCostNode) {
 		c.Files = files
+		c.FollowOnCommits = facts.followOn
 		c.Reverts = nil
 		if reverts != "" && reverts != pr.Ref {
 			c.Reverts = &reverts
@@ -101,7 +105,7 @@ func forgePRFacts(ctx context.Context, folder string, repo forgeRepo, n int) (pr
 		if exe == "" {
 			return prFacts{}, errors.New("gh is not installed")
 		}
-		out, err := runForgeCLI(ctx, exe, folder, nil, "pr", "view", strconv.Itoa(n), "--repo", repo.path, "--json", "files,body")
+		out, err := runForgeCLI(ctx, exe, folder, nil, "pr", "view", strconv.Itoa(n), "--repo", repo.path, "--json", "files,body,commits,createdAt")
 		if err != nil {
 			return prFacts{}, err
 		}
@@ -116,7 +120,16 @@ func forgePRFacts(ctx context.Context, folder string, repo forgeRepo, n int) (pr
 		if err != nil {
 			return prFacts{}, err
 		}
-		return gitlabPRFactsOf(out)
+		facts, err := gitlabPRFactsOf(out)
+		if err != nil {
+			return prFacts{}, err
+		}
+		// The commits are a second ask; without them the PR has no follow-on count.
+		if commits, cerr := runForgeCLI(ctx, exe, folder, nil, "api",
+			fmt.Sprintf("projects/%s/merge_requests/%d/commits?per_page=100", url.PathEscape(repo.path), n)); cerr == nil {
+			facts.followOn = gitlabFollowOn(out, commits)
+		}
+		return facts, nil
 	}
 	return prFacts{}, fmt.Errorf("no PR files on %s", repo.forge)
 }
@@ -124,15 +137,26 @@ func forgePRFacts(ctx context.Context, folder string, repo forgeRepo, n int) (pr
 // githubPRFactsOf reads `gh pr view --json files,body`.
 func githubPRFactsOf(out []byte) (prFacts, error) {
 	var j struct {
-		Body  string `json:"body"`
-		Files []struct {
+		Body      string `json:"body"`
+		CreatedAt string `json:"createdAt"`
+		Files     []struct {
 			Path string `json:"path"`
 		} `json:"files"`
+		Commits []struct {
+			CommittedDate string `json:"committedDate"`
+		} `json:"commits"`
 	}
 	if err := json.Unmarshal(out, &j); err != nil {
 		return prFacts{}, err
 	}
 	f := prFacts{body: j.Body}
+	if created, ok := payloadTime(j.CreatedAt); ok && len(j.Commits) > 0 {
+		dates := make([]string, len(j.Commits))
+		for i, c := range j.Commits {
+			dates[i] = c.CommittedDate
+		}
+		f.followOn = followOnAfter(created, dates)
+	}
 	for _, file := range j.Files {
 		if file.Path != "" {
 			f.files = append(f.files, file.Path)
@@ -163,4 +187,43 @@ func gitlabPRFactsOf(out []byte) (prFacts, error) {
 		}
 	}
 	return f, nil
+}
+
+// gitlabFollowOn reads the follow-on commits of a merge request from its object (changes) and
+// its commits; nil when either cannot be read.
+func gitlabFollowOn(mr, commits []byte) *int64 {
+	var m struct {
+		CreatedAt string `json:"created_at"`
+	}
+	var list []struct {
+		CommittedDate string `json:"committed_date"`
+	}
+	if json.Unmarshal(mr, &m) != nil || json.Unmarshal(commits, &list) != nil || len(list) == 0 {
+		return nil
+	}
+	created, ok := payloadTime(m.CreatedAt)
+	if !ok {
+		return nil
+	}
+	dates := make([]string, len(list))
+	for i, c := range list {
+		dates[i] = c.CommittedDate
+	}
+	return followOnAfter(created, dates)
+}
+
+// followOnAfter is how many of the commit dates (RFC 3339) are after created, the time the PR
+// opened (#10090); nil when a date cannot be read, so a wrong count is never kept.
+func followOnAfter(created wire.Date, dates []string) *int64 {
+	var n int64
+	for _, d := range dates {
+		at, ok := payloadTime(d)
+		if !ok {
+			return nil
+		}
+		if at > created {
+			n++
+		}
+	}
+	return &n
 }
