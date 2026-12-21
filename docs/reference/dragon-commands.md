@@ -25,6 +25,7 @@ grammar, the exit codes and the JSON objects, see [The dragon command](dragon.md
       --no-input           do not prompt for a session; bare dragon needs a terminal
       --on-ask string      a card waits: wait on any client, or fail with exit 3
   -p, --print              start here, follow the turn, print the last reply
+      --profile string     the profile of config.json, else the current one
   -r, --resume string      continue one session, by id or title
       --runtime string     the runtime a new session starts on (Auto by default)
       --timeout duration   end with exit 4 after this long (as 10m); the session goes on
@@ -67,6 +68,54 @@ print the completion script of a shell
 Usage: `dragon completion <zsh|bash|fish>`
 
 Values: `zsh`, `bash`, `fish`
+
+## `dragon config`
+
+defaults and profiles
+
+Usage: `dragon config`
+
+## `dragon config get`
+
+a default's value in the current profile (output, machine, runtime)
+
+Usage: `dragon config get <key>`
+
+## `dragon config list`
+
+every key, its value and where the value comes from
+
+Usage: `dragon config list`
+
+## `dragon config profiles`
+
+list the profiles, or choose the current one
+
+Usage: `dragon config profiles`
+
+## `dragon config profiles list`
+
+the profiles, with * on the current one
+
+Usage: `dragon config profiles list`
+
+## `dragon config profiles use`
+
+make this profile the current one
+
+Usage: `dragon config profiles use <name>`
+
+## `dragon config set`
+
+set a default in the current profile
+
+Usage: `dragon config set <key> <value>`
+
+## `dragon config unset`
+
+remove a default from the current profile
+
+Usage: `dragon config unset <key>`
 
 ## `dragon folders`
 

@@ -8,7 +8,7 @@ description: The secrets and settings that follow you across your machines.
 
 The control plane keeps your secrets and the settings that follow you, and sends them to
 each machine of yours when it joins and when they change
-(#1760, #2410). Nobody else's machine gets them. Open **Status ▸ Secrets** from the sidebar.
+(#1760, #2410). Nobody else's machine gets them. On the Mac, open **Settings ▸ You ▸ Secrets**; on the Remote and the web page, **Status ▸ Secrets**.
 
 ## Secrets
 

@@ -20,7 +20,7 @@ func TestRootRegistersTodaysCommands(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	want := []string{"api", "auth", "completion", "folders", "issues", "machines", "sessions", "workflows"}
+	want := []string{"api", "auth", "completion", "config", "folders", "issues", "machines", "sessions", "workflows"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("commands: %v, want %v", got, want)
 	}
@@ -34,12 +34,12 @@ func TestRootRegistersTodaysCommands(t *testing.T) {
 			t.Errorf("help is missing %s:\n%s", s, help)
 		}
 	}
-	for _, future := range []string{"config", "-o, --output", "--profile", "--filter", "--limit"} {
+	for _, future := range []string{"-o, --output", "--filter", "--limit"} {
 		if strings.Contains(help, future) {
 			t.Errorf("help has a noun or flag that does not exist yet: %s", future)
 		}
 	}
-	for _, flag := range []string{"--folder", "--machine", "--control", "--all", "--runtime", "--mode", "--debug", "-c, --continue", "-r, --resume", "-p, --print", "--no-input", "--detach", "--json", "--on-ask", "--timeout"} {
+	for _, flag := range []string{"--folder", "--machine", "--control", "--all", "--runtime", "--mode", "--debug", "-c, --continue", "-r, --resume", "-p, --print", "--no-input", "--detach", "--json", "--on-ask", "--timeout", "--profile", "config"} {
 		if !strings.Contains(help, flag) {
 			t.Errorf("help is missing today's flag %s", flag)
 		}

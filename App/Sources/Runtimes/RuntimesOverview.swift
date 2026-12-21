@@ -1,16 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Status ▸ Runtimes (#3998; was Your setup, #3630, #3631): every runtime once, where its allowance stands, its accounts,
-/// and a line per machine that says whether it is installed and signed in there, each to that
-/// machine's page (#3626). The accounts and allowances are This Mac's, where accounts are added
-/// and signed in (#2257); what a machine installs is on its page (#3629). It was Status ▸
-/// Runtimes, drawn for one machine (065, US4).
-///
-/// A page like Resources, reached from the foot of the sidebar. It was in Settings ▸
-/// Agent Runtimes, which is where a control belongs; what it says is the state of the
-/// machine, and it changes without anybody touching a setting. Settings keeps what
-/// changes the Mac: installing a runtime, its permission mode.
+/// Settings ▸ Runtimes ▸ Overview (#10025; was Status ▸ Runtimes, #3998, #3631): every runtime once,
+/// where its allowance stands, its accounts, and a line per machine that says whether it is
+/// installed and signed in there, each to that machine's page (#3626). The accounts and
+/// allowances are This Mac's, where accounts are added and signed in (#2257); what a machine
+/// installs is on its page (#3629). Each runtime's own page beside it changes the runtime.
 ///
 /// Every runtime the app knows is here, installed or not, so the page answers "what can
 /// I start on, and how much is left" in one place (#3744): the runtimes installed somewhere
@@ -22,7 +17,7 @@ import SwiftUI
 /// The accounts of a runtime are here too (#2255), as the Remote and the web page send a person
 /// here to sign one in: **Add Account…** on the runtime's row, **Sign In…** (the runtime's
 /// sign-in sheet, which has the Accounts section) and **Remove…** on an account's row.
-struct RuntimesView: View {
+struct RuntimesOverview: View {
     @Environment(AppModel.self) private var model
 
     /// The runtime whose sign-in sheet is open.
@@ -47,7 +42,6 @@ struct RuntimesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(StatusSection.runtimes).appText(.reading)
                     Spacer(minLength: 16)
                     if let readAt { LastUpdateText(read: readAt) }
                     Button("Refresh") { Task { await reload() } }
@@ -73,7 +67,6 @@ struct RuntimesView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle(StatusSection.runtimes)
         .overlay {
             if runtimes.isEmpty {
                 ContentUnavailableView("No runtimes known yet.", icon: SettingsPane.runtimes.symbol)
@@ -258,6 +251,7 @@ struct RuntimesView: View {
 /// build-box". Each machine's name is a link to its page (#3631), which has its whole line.
 private struct MachinesLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     let summary: RuntimeMachinesSummary<MachineRef>
     let machines: [MachineRef]
 
@@ -268,6 +262,7 @@ private struct MachinesLine: View {
             .foregroundStyle(.secondary)
             .environment(\.openURL, OpenURLAction { url in
                 guard let index = Int(url.host() ?? ""), machines.indices.contains(index) else { return .discarded }
+                model.bringMainWindowForward(opening: openWindow)
                 model.sidebarItem = .machine(machines[index])
                 return .handled
             })
@@ -419,47 +414,4 @@ private struct RuntimeStatusRow<Actions: View>: View {
     /// Out, and usable enough to say so. A runtime that cannot be started at all is a
     /// different thing, and marking it available would only hide that.
     private var isOut: Bool { allowance?.state.isOut == true && allowance?.unusable == nil }
-}
-
-/// The sidebar's way into Status ▸ Runtimes (065, #3631). It says how many runtimes on this
-/// Mac can start a turn, out of how many are installed (#379), and a red dot only when
-/// none can: one being out does not matter, the work goes on on the others. One nearly
-/// used up, or on course to run out before its week resets (#5000), gets the warning tint
-/// and a grey line (#3956); with no warning the grey line is `3 available` (#8546).
-struct RuntimesRow: View {
-    @Environment(AppModel.self) private var model
-    /// "Runtimes", or on Welcome's Status "Runtimes and allowances" (#8774).
-    var title = "Runtimes"
-    /// Quiet rows (#9836, flag `dot-rows`): the title only; the line is in the help tag.
-    @Environment(\.paperRowIcons) private var titleOnly
-
-    private var tally: RuntimeTally? {
-        RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
-    }
-
-    var body: some View {
-        // The title (#587): how many work is the tooltip's, and none working turns the
-        // row's icon red (`activityIcon(_:warns:)`). An allowance nearly used up turns it
-        // orange, with a grey line that names the runtime (#3956).
-        let reason = tally?.rowWords
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).foregroundStyle(.primary)
-                Spacer()
-            }
-            // None working says so too (#8565): the red icon and the Status dot are never alone.
-            // With no warning, how many are available (#8546): one grey line, the warning first.
-            if let line = reason ?? tally?.availableWords, !titleOnly {
-                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
-        // The detail ends in a full stop of its own (#5000): the join adds one.
-        .help(tally.map { [$0.lowDetail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 },
-                           "\($0.working) of \($0.total) runtimes working. Your runtimes and accounts, and where each machine has them"]
-                    .compactMap { $0 }.joined(separator: ". ") }
-              ?? "Your runtimes and accounts, and where each machine has them")
-        .accessibilityValue(tally.map { [$0.noneWorking ? "None of \($0.total) working" : "\($0.working) of \($0.total) working",
-                                         $0.lowDetail]
-                                .compactMap { $0 }.joined(separator: ", ") } ?? "")
-    }
 }

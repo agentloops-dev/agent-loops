@@ -258,16 +258,16 @@ struct AgentsCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
-            // The rail's sections (#8740), ⌘1–⌘8 in its order, in the project's window in front.
+            // The rail's sections (#8740), ⌘1–⌘7 in its order, in the project's window in front.
             if let welcomeRail {
-                // Welcome's sections (#9092), ⌘1–⌘4, while Welcome is in front.
-                ForEach(WelcomeRail.Section.allCases, id: \.self) { section in
+                // Welcome's sections (#9092), ⌘1–⌘3, while Welcome is in front.
+                ForEach(WelcomeRail.macSections, id: \.self) { section in
                     Button(section.rawValue) { welcomeRail.sectionAsked = section }
                         .keyboardShortcut(MenuKeys.welcomeSection(section))
                 }
                 Divider()
             } else {
-                ForEach(SectionRail.Section.allCases, id: \.self) { section in
+                ForEach(SectionRail.macSections, id: \.self) { section in
                     Button(section.rawValue) { railWindow?.sectionAsked = section }
                         .keyboardShortcut(MenuKeys.section(section))
                         .disabled(railWindow == nil)
@@ -293,20 +293,18 @@ struct AgentsCommands: Commands {
                     .disabled(sessionAgent == nil || !inspectorFits || popped != nil)
             }
             Divider()
-            Button("Events") { inMain { model.showEvents() } }
-                .keyboardShortcut(MenuKeys.events)
-            Button("Resources") { inMain { model.showResources(); openSettings() } }
+            Button("Resources") { inMain { model.showResources() } }
                 .keyboardShortcut(MenuKeys.resources)
-            // Status's page (#3998).
-            Button("Runtimes") { inMain { model.showRuntimes() } }
+            // Settings ▸ Runtimes (#10025; was Status's page, #3998).
+            Button("Runtimes") { model.showRuntimes(); openSettings() }
                 .keyboardShortcut(MenuKeys.runtimes)
             // The person's own, in Settings ▸ You (#3998).
             Button("Connectors") { model.settingsPaneAsked = .connectors; openSettings() }
-            // Status ▸ Secrets, a page of its own (#5257).
-            Button("Secrets") { inMain { model.showSecrets() } }
+            // Settings ▸ You ▸ Secrets (#5257, #10025).
+            Button("Secrets") { model.showSecrets(); openSettings() }
                 .disabled(ControlConfig.endpoint == nil)
-            // Status ▸ Accounts, a page of its own (#5258).
-            Button("Accounts") { inMain { model.showAccounts() } }
+            // Settings ▸ You ▸ Accounts (#5258, #10025).
+            Button("Accounts") { model.showAccounts(); openSettings() }
                 .disabled(ControlConfig.endpoint == nil)
             // Work (#8902) and Docs (#8897), always.
             // A list each, as the sidebar's Work group (#4004).
@@ -765,9 +763,8 @@ struct AgentsCommands: Commands {
         add("Add folder…", MenuKeys.addFolder) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add("Show in Finder", when: folderForFinder != nil) { showInFinder() }
-        add("Events", MenuKeys.events) { model.showEvents() }
-        add("Resources", MenuKeys.resources) { model.showResources(); openSettings() }
-        add("Runtimes", MenuKeys.runtimes) { model.showRuntimes() }
+        add("Resources", MenuKeys.resources) { model.showResources() }
+        add("Runtimes", MenuKeys.runtimes) { model.showRuntimes(); openSettings() }
         for kind in WorkList.Kind.allCases {
             add("Work: \(kind.title)") { model.sidebarItem = .work(kind) }
         }
