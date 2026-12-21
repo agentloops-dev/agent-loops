@@ -11,10 +11,10 @@ func init() {
 	register(func(a *app, root *cobra.Command) {
 		sessions := &cobra.Command{
 			Use:   "sessions",
-			Short: "list, start and follow sessions in this folder",
+			Short: "list, start, follow and act on sessions",
 			Args:  cobra.ArbitraryArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return &exit{code: exitError, msg: "dragon sessions <list|create|follow>"}
+				return &exit{code: exitError, msg: "dragon sessions <list|get|create|follow|send|stop|archive|rename|branch|log|delete>"}
 			},
 		}
 		sessions.AddCommand(&cobra.Command{
