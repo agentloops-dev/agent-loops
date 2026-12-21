@@ -24,8 +24,14 @@ public enum WelcomeRail {
     /// The section the window opens to when it keeps none.
     public static let first: Section = .projects
 
-    /// The section the window keeps: its stored words, or Projects.
-    public static func section(stored: String) -> Section { Section(rawValue: stored) ?? first }
+    /// The Mac's sections (#10025): every one but Status, whose pages moved to Settings.
+    /// The Remote keeps Status until its port.
+    public static let macSections: [Section] = Section.allCases.filter { $0 != .status }
+
+    /// The section the window keeps: its stored words, or Projects, among `sections`.
+    public static func section(stored: String, in sections: [Section] = Section.allCases) -> Section {
+        Section(rawValue: stored).flatMap { sections.contains($0) ? $0 : nil } ?? first
+    }
 
     /// Counts for the Projects and Machines badges.
     public struct Needs: Equatable, Sendable {
@@ -43,14 +49,14 @@ public enum WelcomeRail {
     }
 
     /// What VoiceOver says after an item's name: the rail is a tab group.
-    public static func position(of section: Section) -> String {
-        let all = Section.allCases
+    public static func position(of section: Section, in sections: [Section] = Section.allCases) -> String {
+        let all = sections
         return "tab \((all.firstIndex(of: section) ?? 0) + 1) of \(all.count)"
     }
 
     /// The number of a section's key: ⌘1 is Projects, ⌘4 is Status.
-    public static func keyNumber(of section: Section) -> Int {
-        (Section.allCases.firstIndex(of: section) ?? 0) + 1
+    public static func keyNumber(of section: Section, in sections: [Section] = Section.allCases) -> Int {
+        (sections.firstIndex(of: section) ?? 0) + 1
     }
 
     /// A section's badge (#8565's rules, across all projects): on Projects, every project's

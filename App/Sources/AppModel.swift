@@ -229,9 +229,6 @@ final class AppModel {
     var showsSpending = false {
         didSet {
             guard showsSpending, showsSpending != oldValue else { return }
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -252,81 +249,6 @@ final class AppModel {
         }
     }
 
-    /// Whether the window is showing Events: what happened, what came of it, and who
-    /// is waiting (042). A page like Resources, and not persisted for the same reason.
-    var showsEvents = false {
-        didSet {
-            guard showsEvents, showsEvents != oldValue else { return }
-            showsSpending = false
-            showsRuntimes = false
-            statusSecretsPage = nil
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsDocs = false
-            showsMessages = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
-
-    /// Whether the window is showing Runtimes: each runtime and where its allowance
-    /// stands (065). A page like Events, and not persisted for the same reason.
-    ///
-    /// It used to be in Settings, which is where a control belongs. What it says is
-    /// the state of the machine, and it changes without anybody touching a setting.
-    var showsRuntimes = false {
-        didSet {
-            guard showsRuntimes, showsRuntimes != oldValue else { return }
-            showsSpending = false
-            statusSecretsPage = nil
-            showsEvents = false
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsDocs = false
-            showsMessages = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
-
-    /// Status ▸ Secrets or Status ▸ Accounts (#4161): what happened last to each of the person's
-    /// secrets or outside accounts. A page like Runtimes, and not persisted for the same reason.
-    var statusSecretsPage: StatusSecretsKind? {
-        didSet {
-            guard statusSecretsPage != nil, statusSecretsPage != oldValue else { return }
-            showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsDocs = false
-            showsMessages = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
-
     /// Whether the window is showing Time: where the time of running chats went (#852). A
     /// page like Cost, and not persisted for the same reason.
     var showsTime = false {
@@ -335,9 +257,6 @@ final class AppModel {
             showsVelocity = false
             showsCycletime = false
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTokens = false
             machinePage = nil
             showsMachines = false
@@ -357,9 +276,6 @@ final class AppModel {
         didSet {
             guard showsVelocity, showsVelocity != oldValue else { return }
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsTokens = false
             machinePage = nil
@@ -378,9 +294,6 @@ final class AppModel {
         didSet {
             guard showsCycletime, showsCycletime != oldValue else { return }
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsTokens = false
@@ -402,9 +315,6 @@ final class AppModel {
         didSet {
             guard showsTokens, showsTokens != oldValue else { return }
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -433,9 +343,6 @@ final class AppModel {
             showsDocs = false
             showsMessages = false
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -458,9 +365,6 @@ final class AppModel {
             showsDocs = false
             showsMessages = false
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -481,9 +385,6 @@ final class AppModel {
             showsDocs = false
             showsMessages = false
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -503,9 +404,6 @@ final class AppModel {
         didSet {
             guard showsDocs, showsDocs != oldValue else { return }
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -527,9 +425,6 @@ final class AppModel {
         didSet {
             guard showsMessages, showsMessages != oldValue else { return }
             showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
             showsTime = false
             showsVelocity = false
             showsCycletime = false
@@ -582,25 +477,6 @@ final class AppModel {
         showsWork = true
     }
 
-    /// The event a workflow row asked to be shown. Scrolled to, once.
-    var eventsFocus: EventsFocus?
-
-    enum EventsFocus: Equatable {
-        case event(EventPosition)
-    }
-
-    /// Events, at one event if something asked for it.
-    func showEvents(at focus: EventsFocus? = nil) {
-        eventsFocus = focus
-        showsEvents = true
-    }
-
-    /// A workflow's page, from an event that fired or was refused by it.
-    func showWorkflow(folder: URL, workflowID: String) {
-        showFolder(FolderKey(folder: folder))
-        openWorkflow = Folder.standardize(folder).path + "/" + workflowID
-    }
-
     /// The resources a capsule or the Go menu asked Settings ▸ Resources to show (#3629,
     /// #10054), at one resource or the held list. Scrolled to, once.
     var resourcesAsked: ResourcesAsk?
@@ -613,46 +489,43 @@ final class AppModel {
         settingsPaneAsked = .resources
     }
 
-    /// Status ▸ Runtimes (#3631), from the prompt bar's warning about starting on one
-    /// that is out.
+    /// Settings ▸ Runtimes (#10025: Status ▸ Runtimes moved there), from the prompt bar's
+    /// warning about starting on one that is out. The caller opens Settings.
     func showRuntimes() {
-        showsRuntimes = true
+        settingsPaneAsked = .runtimes
     }
 
     /// The Secrets page's selected item, by its id (`SecretsPage.Item.id`), so a link opens one (#5257).
     var secretsSelection: String?
 
-    /// Status ▸ Secrets (#5257): the page, with `item` selected when given.
+    /// Settings ▸ Secrets (#5257, #10025): the pane, with `item` selected when given. The caller opens Settings.
     func showSecrets(item: String? = nil) {
         if let item { secretsSelection = item }
-        statusSecretsPage = .secrets
+        settingsPaneAsked = .secrets
     }
 
     /// The Environment page's selected item, by its id (`EnvironmentPage.Item.id`), so a link opens one (#5260).
     var environmentSelection: String?
 
-    /// Status ▸ Environment (#5260): the page, with `item` selected when given.
+    /// Settings ▸ Environment (#5260, #10025): the pane, with `item` selected when given. The caller opens Settings.
     func showEnvironment(item: String? = nil) {
         if let item { environmentSelection = item }
-        statusSecretsPage = .environment
+        settingsPaneAsked = .environment
     }
 
     /// The Accounts page's selected account, by its id (`DaemonAPI.OutsideAccount.id`), so a link opens one (#5258).
     var accountsSelection: String?
 
-    /// Status ▸ Accounts (#5258): the page, with `item` selected when given.
+    /// Settings ▸ Accounts (#5258, #10025): the pane, with `item` selected when given. The caller opens Settings.
     func showAccounts(item: String? = nil) {
         if let item { accountsSelection = item }
-        statusSecretsPage = .accounts
+        settingsPaneAsked = .accounts
     }
 
     /// An agent's chat, from a machine's Resources or a capsule naming its holder: its
     /// own folder first, as a banner does, so the sidebar and the page agree.
     func openAgent(_ agentID: UUID) {
         showsSpending = false
-        showsEvents = false
-        showsRuntimes = false
-        statusSecretsPage = nil
         showsTime = false
         showsVelocity = false
         showsCycletime = false
@@ -678,9 +551,6 @@ final class AppModel {
     /// change git brought to its files is asked.
     func openFolder(_ key: FolderKey) {
         showsSpending = false
-        showsEvents = false
-        showsRuntimes = false
-        statusSecretsPage = nil
         showsTime = false
         showsVelocity = false
         showsCycletime = false
@@ -728,9 +598,6 @@ final class AppModel {
     /// folder's row, since that is where it will be.
     var sidebarItem: SidebarItem? {
         get {
-            if showsEvents { return .events }
-            if showsRuntimes { return .runtimes }
-            if let statusSecretsPage { return statusSecretsPage.sidebarItem }
             if let machinePage { return .machine(machinePage) }
             if showsMachines { return .allMachines }
             if showsSpending { return .spending }
@@ -761,9 +628,6 @@ final class AppModel {
                 openAgent(id)
             case .workflow(let id, let key):
                 showsSpending = false
-                showsEvents = false
-                showsRuntimes = false
-                statusSecretsPage = nil
                 showsTime = false
                 showsVelocity = false
                 showsCycletime = false
@@ -810,16 +674,18 @@ final class AppModel {
                 // The Remote's row (#3629): on the Mac, Settings ▸ Resources (#10054), shown
                 // when Settings is open.
                 showResources()
-            case .events:
-                showEvents()
+            // Status and Events left the Mac (#10025): Runtimes, Secrets, Accounts and
+            // Environment are Settings panes now, shown when Settings is open; Events has no page.
             case .runtimes:
                 showRuntimes()
             case .secretsStatus:
-                statusSecretsPage = .secrets
+                showSecrets()
             case .accountsStatus:
-                statusSecretsPage = .accounts
+                showAccounts()
             case .environmentStatus:
-                statusSecretsPage = .environment
+                showEnvironment()
+            case .events:
+                break
             case .machine(let host):
                 machinePage = host
             case .allMachines:
@@ -831,9 +697,6 @@ final class AppModel {
                 break
             case .folder(let key):
                 showsSpending = false
-                showsEvents = false
-                showsRuntimes = false
-                statusSecretsPage = nil
                 showsTime = false
                 showsVelocity = false
                 showsCycletime = false
@@ -869,9 +732,6 @@ final class AppModel {
     /// a page first.
     func closePages() {
         showsSpending = false
-        showsEvents = false
-        showsRuntimes = false
-        statusSecretsPage = nil
         showsTime = false
         showsVelocity = false
         showsCycletime = false
@@ -886,9 +746,6 @@ final class AppModel {
     /// A folder's workflows or its archive, from its row in the sidebar (#495).
     func showFolderPage(_ page: FolderPage, of key: FolderKey) {
         showsSpending = false
-        showsEvents = false
-        showsRuntimes = false
-        statusSecretsPage = nil
         showsTime = false
         showsVelocity = false
         showsCycletime = false
@@ -1212,9 +1069,6 @@ final class AppModel {
     /// A folder's pinned page, from its row.
     func showPin(_ path: String, in key: FolderKey) {
         showsSpending = false
-        showsEvents = false
-        showsRuntimes = false
-        statusSecretsPage = nil
         showsTime = false
         showsVelocity = false
         showsCycletime = false
@@ -1524,8 +1378,6 @@ final class AppModel {
     }
     /// `controlPlaneHosts` by id, and this Mac's row, made once per list (#9501): a machine row
     /// looks its machine up in O(1), not O(M), so the rows are not O(M²).
-    /// The Status dot and what it was worked out from (#9501), so the rail and the list share one.
-    @ObservationIgnored var statusDotMemo: (inputs: StatusDotInputs, dot: SectionRail.Badge.Dot?)?
     private(set) var controlPlaneIndex = ControlPlaneIndex(ControlConfig.endpoint == nil ? nil : [])
     private(set) var controlPlaneMachineTotal: Int?
     private(set) var controlPlaneMachineOS: Set<String> = []
@@ -2610,59 +2462,6 @@ final class AppModel {
                                                             Optional<String>.none,
                                                             returning: DiskState.self) else { return }
         serverDisks[host] = state
-    }
-
-    /// The newest local page and the control plane's events for one feed (#9462), narrowed by
-    /// `filter` (the feed's own when nil). With no feed: the default feed and every window's,
-    /// each by its own filter, as a connect reads them again.
-    @discardableResult
-    func refreshEvents(_ filter: EventFilter? = nil, into feed: EventsFeed? = nil) async -> (local: String?, bus: String?) {
-        guard let feed else {
-            for feed in work.eventsFeeds { _ = await refreshEvents(filter, into: feed) }
-            return (nil, nil)
-        }
-        let filter = filter ?? feed.filter
-        feed.filter = filter
-        async let bus = refreshBusLog(filter, into: feed)
-        let local: String?
-        do {
-            let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
-                                                returning: DaemonAPI.EventsPage.self)
-            work.takeEvents(page, for: filter, into: feed)
-            local = nil
-        } catch {
-            local = Task.isCancelled ? nil : describe(error)
-        }
-        return (local, await bus)
-    }
-
-    /// The control plane adds events from other machines, when it supports the bus log. A
-    /// project's page (its filter names folders) shows none of them, so it does not ask (#9462).
-    func refreshBusLog(_ filter: EventFilter, before: String? = nil, into feed: EventsFeed) async -> String? {
-        guard filter.folders == nil, let control = controlRequests else { return nil }
-        do {
-            let page = try await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: before),
-                                              returning: DaemonAPI.BusLogPage.self)
-            work.takeBusLog(page, for: filter, appending: before != nil, into: feed)
-            return nil
-        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
-            return nil
-        } catch {
-            return Task.isCancelled ? nil : describe(error)
-        }
-    }
-
-    /// The page before the oldest local event the feed has.
-    func loadOlderEvents(filter: EventFilter, into feed: EventsFeed) async -> String? {
-        guard feed.moreEvents, let oldest = feed.recentEvents.last?.position else { return nil }
-        do {
-            let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(before: oldest, filter),
-                                                returning: DaemonAPI.EventsPage.self)
-            work.takeEvents(page, for: filter, appending: true, into: feed)
-            return nil
-        } catch {
-            return Task.isCancelled ? nil : describe(error)
-        }
     }
 
     /// The person cancelling an agent's wait (042 FR-013), on the agent's own host: a
@@ -4411,13 +4210,12 @@ final class AppModel {
         async let achievements: Void = refreshAchievements()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
-        async let events = refreshEvents()
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
         await display
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, events, modes, auto)
+                   storeNotes, achievements, leases, hostedMCP, modes, auto)
     }
 
     func refreshEverything() async {
@@ -4455,7 +4253,6 @@ final class AppModel {
         async let mcpHealth = refreshMCPHealth()
         async let disk: Void = refreshDisk()
         async let capacity: Void = refreshCapacity(.mac)
-        async let events = refreshEvents()
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let transcript: Void = loadTranscript()
@@ -4463,7 +4260,7 @@ final class AppModel {
         async let auto: Void = refreshAuto()
         await display
         _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
-                   elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
+                   elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
                    auto)
     }

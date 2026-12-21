@@ -3,10 +3,10 @@ import AppKit
 import SwiftUI
 
 /// The section rail of a project's window (#8564, epic #8559): 56 pt at
-/// the far left in the `rail` colour, with a rule to the sidebar, and eight items of 40 × 44.
+/// the far left in the `rail` colour, with a rule to the sidebar, and seven items of 40 × 44.
 /// The chosen one has `selection` and the 3 pt accent bar. It never hides: a narrow window
 /// and a hidden list keep it (`docs/reference/design-system.md`, Layout). VoiceOver reads it
-/// as a tab group: "Machines, tab 6 of 8".
+/// as a tab group: "Machines, tab 6 of 7".
 ///
 /// The sections scroll when space is limited. Project Settings stays below them.
 struct SectionRailView: View {
@@ -20,7 +20,7 @@ struct SectionRailView: View {
 
     /// The rail's items, their gaps and its top and bottom air.
     static var itemsHeight: CGFloat {
-        let count = CGFloat(SectionRail.Section.allCases.count)
+        let count = CGFloat(SectionRail.macSections.count)
         return count * Paper.Size.railItemHeight + (count - 1) * Paper.Space.xs + 2 * Paper.Space.s
     }
 
@@ -32,12 +32,12 @@ struct SectionRailView: View {
         VStack(spacing: 0) {
             ScrollView(.vertical) {
                 VStack(spacing: Paper.Space.xs) {
-                    ForEach(SectionRail.Section.allCases, id: \.self) { section in
+                    ForEach(SectionRail.macSections, id: \.self) { section in
                         let badge = badges[section]
                         SectionRailItem(title: section.rawValue, icon: section.railIcon, isChosen: window.section == section,
                                         badge: badge, keys: MenuKeys.section(section).glyphs,
                                         label: SectionRail.label(of: section, badge: badge),
-                                        position: SectionRail.position(of: section)) {
+                                        position: SectionRail.position(of: section, in: SectionRail.macSections)) {
                             press(section)
                         }
                     }
@@ -69,7 +69,6 @@ extension SectionRailView {
     /// cards that ask, which every window counts; Machines is its machines whose row says
     /// "Waiting for you" (#9498): an offline or stopped machine, or one being set up, is a state
     /// its row says, not a need its list shows, so Welcome alone counts it.
-    /// Status has none: the runtimes are the app's, so their dot is on Welcome's Status (#9218).
     private var badges: [SectionRail.Section: SectionRail.Badge] {
         let projectMachines = model.machineIDs(of: folders)
         let machinesWithFolders = model.machineIDs(of: model.liveFolders)
@@ -83,7 +82,7 @@ extension SectionRailView {
         let machines = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host))).project
             .count { MachinePageWords.rowNeedsYou(need: model.need(of: $0), status: model.machineShownStatus($0).kind) }
         var badges: [SectionRail.Section: SectionRail.Badge] = [:]
-        for section in SectionRail.Section.allCases {
+        for section in SectionRail.macSections {
             badges[section] = SectionRail.badge(of: section, sessions: sessions, machines: machines, status: nil)
         }
         return badges
@@ -167,8 +166,7 @@ extension SectionRail.Section {
 /// The list's top line (#8564): the section's name and +, which adds that section's own thing
 /// (#9329): New session in Sessions, New Workflow… in Workflows (Project Settings ▸ Workflows,
 /// where a file is added), Add Connector… in Connectors (the catalogue, over the project's
-/// connectors page), Add a machine in Machines (its sheet). Work, Artifacts, Reports
-/// and Status have nothing to add, so no +. ⌘N is New session in every section (the File menu).
+/// connectors page) and Add a machine in Machines (its sheet). ⌘N is New session in every section (the File menu).
 struct SectionListTop: View {
     @Environment(AppModel.self) private var model
     let window: FolderWindowState
@@ -293,7 +291,7 @@ struct SectionListFoot: View {
     }
 }
 
-/// The list of Work, Workflows, Artifacts, Connectors, Machines, Reports or Status (#8564,
+/// The list of Work, Workflows, Artifacts, Connectors, Machines or Reports (#8564,
 /// #8909): rows of the sidebar's list, each a page. Sessions keeps the folder window's own list.
 struct SectionPagesList: View {
     @Environment(AppModel.self) private var model
@@ -350,7 +348,8 @@ struct SectionPagesList: View {
         case .artifacts: return SectionSearchFinds.artifactPages.contains(where: finds.shows(page:))
         case .connectors: return SectionSearchFinds.connectorPages.contains(where: finds.shows(page:))
         case .reports: return SectionSearchFinds.reportPages.contains(where: finds.shows(page:))
-        case .status: return SectionSearchFinds.statusPages.contains(where: finds.shows(page:))
+        // Not on the Mac (#10025): its pages moved to Settings.
+        case .status: return false
         }
     }
 
@@ -364,7 +363,7 @@ struct SectionPagesList: View {
             case .connectors: connectors
             case .machines: machines
             case .reports: reports
-            case .status: status
+            case .status: EmptyView()
             }
         }
         .listStyle(.sidebar)
@@ -495,7 +494,7 @@ struct SectionPagesList: View {
 
     /// The project's live workflows (#8909): each folder's own, then a row for each folder's
     /// archived ones. Each row opens the workflow's page, as in Sessions. The person's own are
-    /// on Welcome's Status (#9218).
+    /// in Welcome’s Workflows (#9548).
     @ViewBuilder
     private var workflows: some View {
         let keys = folders.map(\.key)
@@ -619,7 +618,6 @@ struct SectionPagesList: View {
         let finds = finds
         let cost = (model.costTab ?? .spend).item
         if finds.shows(page: "Cost") {
-            // No warning here: the daily limit is for all projects, so its warning is Welcome's Status dot (#8774).
             CostRow(source: .project(railCost)).activityIcon("dollarsign.circle")
                 .appText(.supporting).sidebarInk(cost).tag(cost)
         }
@@ -661,40 +659,7 @@ struct SectionPagesList: View {
         }
     }
 
-    // MARK: Status
-
-    /// The project's group, under its name (#8774): Autopilot (opens Work ▸ Next, with the
-    /// Autopilot card), Connectors (opens the project's connectors, red when one does not
-    /// answer) and Events. The App-wide pages (Runtimes and allowances, Secrets, Accounts,
-    /// Environment, Your connectors) are on Welcome's Status (#9218).
-    @ViewBuilder
-    private var status: some View {
-        let finds = finds
-        let pages = StatusSection.projectPages.filter(finds.shows(page:))
-        if !pages.isEmpty {
-            Section {
-                if pages.contains(StatusSection.autopilot) {
-                    // As the folders' records say it: each folders/changed carries the mode (#9501).
-                    let autopilot = DaemonAPI.AutopilotMode.of(autopilotFolders.map(\.folder))
-                    statusRow(StatusSection.autopilot, detail: StatusSection.autopilotWords(autopilot) ?? "Off",
-                              icon: "paperplane", item: .work(.next),
-                              help: "Whether Autopilot starts this project’s ready work. Opens Next, with its card")
-                }
-                if pages.contains(StatusSection.connectors), let place = connectorsPlace {
-                    let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
-                    statusRow(StatusSection.connectors, detail: StatusSection.connectorWords(tally?.words),
-                              icon: "bolt.horizontal.circle", item: .folderMCPServers(place),
-                              warns: tally?.failing == true, help: "This project’s connectors and their health")
-                }
-                if pages.contains(StatusSection.events) {
-                    EventsRow().activityIcon("list.bullet.rectangle")
-                        .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
-                }
-            } header: {
-                Text(model.workProject(of: window).name).appText(.label).foregroundStyle(Paper.secondary)
-            }
-        }
-    }
+    // MARK: Connectors' place
 
     /// Where the project's connectors are read: this Mac's folder first, then one on a machine
     /// that answers, as the Connectors section reads them.
@@ -704,21 +669,6 @@ struct SectionPagesList: View {
     /// on a machine that answers, then any.
     static func connectorsPlace(_ folders: [DaemonAPI.FolderSummary], model: AppModel) -> FolderKey? {
         (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
-    }
-
-    /// The project's folders, those on a machine that answers first: where its Autopilot is read.
-    private var autopilotFolders: [DaemonAPI.FolderSummary] {
-        folders.filter { !model.hostUnreachable($0.host) } + folders.filter { model.hostUnreachable($0.host) }
-    }
-
-    /// A row of the project's Status group: its name, a grey line, and its icon (red when it warns).
-    private func statusRow(_ title: String, detail: String, icon: String, item: SidebarItem, warns: Bool = false,
-                           help: String) -> some View {
-        PaperRow(title, detail: detail, icon: icon, tint: warns ? StateTint.failure.color : nil, time: nil)
-            .paperRowSelected(window.pick == item)
-            .help(help)
-            .listRowInsets(EdgeInsets())
-            .tag(item)
     }
 
     // MARK: Folds
@@ -772,8 +722,7 @@ struct SectionPageDetail: View {
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
         switch pick {
-        case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
-             .spending, .tokens, .time, .velocity, .cycletime, .achievements, .work, .docs, .messages:
+        case .spending, .tokens, .time, .velocity, .cycletime, .achievements, .work, .docs, .messages:
             true
         default:
             false
@@ -783,12 +732,6 @@ struct SectionPageDetail: View {
     var body: some View {
         Group {
             switch pick {
-            // A project's window shows its folders' events and what its sessions wait for (#8774).
-            case .events: EventsView(folders: window.map { Set(($0.project.map(model.folders(of:)) ?? [$0.key]).map(\.folder)) })
-            case .runtimes: RuntimesView()
-            case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
-            case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
-            case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
             case .spending, .tokens, .time:
                 // A project's window shows only its project (#8772); Welcome the app-wide Cost.
                 if let window { ProjectCostView(window: window) } else { CostView() }
@@ -891,7 +834,7 @@ private struct ProjectMessagesPage: View {
 
 /// What the rail's search finds in each section of a project's window (#8739): Sessions its
 /// titles, labels, folders and what was said; Work the forge lists already read (no forge call
-/// per key); Machines names and states; Reports and Status their pages' names.
+/// per key); Machines names and states; Reports its page names.
 @MainActor
 struct SectionSearchFinds {
     let model: AppModel
@@ -1005,8 +948,6 @@ struct SectionSearchFinds {
         let groups = WorkflowsSectionList.groups(folders.map { ($0.key, $0.name) }) { model.work.workflows(in: $0.folder) }
         return groups.reduce(0) { $0 + $1.rows.count(where: shows) }
     }
-    /// Status's pages in a project's window (#8774): the App-wide ones are on Welcome (#9218).
-    static let statusPages = StatusSection.projectPages
 
     // MARK: Every section
 
@@ -1027,7 +968,6 @@ struct SectionSearchFinds {
             .init(.connectors, count: Self.connectorPages.count(where: shows(page:)), noun: .page),
             .init(.machines, count: projectMachines.count(where: shows), noun: .machine),
             .init(.reports, count: Self.reportPages.count(where: shows(page:)), noun: .page),
-            .init(.status, count: Self.statusPages.count(where: shows(page:)), noun: .page),
         ]
     }
 

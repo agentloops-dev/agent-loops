@@ -128,7 +128,7 @@ final class FolderWindowState {
         let closesOverlay = togglesOverlay && self.section == section && listOverPage
         withAnimation(Paper.Motion.standard) {
             self.section = section
-            if SectionRail.home(of: pick) != section, pick != sectionPicks[section] {
+            if SectionRail.home(of: pick, in: SectionRail.macSections) != section, pick != sectionPicks[section] {
                 pick = sectionPicks[section]
             }
             if sidebarIsNarrow {
@@ -152,7 +152,7 @@ final class FolderWindowState {
     /// with the keyboard kept in the list.
     func stepSection(by offset: Int) {
         listKeepsKeyboard = true
-        sectionAsked = SectionRail.section(from: section, by: offset)
+        sectionAsked = SectionRail.section(from: section, by: offset, in: SectionRail.macSections)
     }
     /// Needs you's "N more requests" opened (#8566): every card shows, in this window only.
     var showsAllCards = false
@@ -491,6 +491,7 @@ extension View {
 struct FolderWindowColumns: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     /// A project's other folders, in its window (#8729): listed under the main one.
@@ -597,7 +598,7 @@ struct FolderWindowColumns: View {
             .pageBackForward(back: { model.goBack(in: window) }, forward: { model.goForward(in: window) })
             // A pick from outside the list (a notification, a menu, a link) shows its section.
             .onChange(of: window.pick) { _, pick in
-                if let pick, let home = SectionRail.home(of: pick) {
+                if let pick, let home = SectionRail.home(of: pick, in: SectionRail.macSections) {
                     window.sectionPicks[home] = pick
                     if home != window.section {
                         withAnimation(Paper.Motion.standard) { window.section = home }
@@ -606,7 +607,7 @@ struct FolderWindowColumns: View {
             }
             // A section change clears the detail (#9500): the new section's last page, else none.
             .onChange(of: window.section) { _, section in
-                if SectionRail.home(of: window.pick) != section, window.pick != window.sectionPicks[section] {
+                if SectionRail.home(of: window.pick, in: SectionRail.macSections) != section, window.pick != window.sectionPicks[section] {
                     window.pick = window.sectionPicks[section]
                 }
             }
@@ -709,7 +710,7 @@ struct FolderWindowColumns: View {
                                 if let action = actions.first(where: { $0.item.id == item.id }) {
                                     action.perform()
                                 } else {
-                                    CommandMenuItems.open(item, model, window: window)
+                                    CommandMenuItems.open(item, model, window: window, openSettings: { openSettings() })
                                 }
                             },
                             dismiss: { window.requests.commandMenu = nil })

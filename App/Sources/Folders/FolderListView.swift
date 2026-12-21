@@ -23,7 +23,6 @@ struct FolderListView: View {
     /// The machines pinned to the group (#5286), a machine on each line.
     @AppStorage(MachinePins.key, store: WindowDefaults.store) private var machinePins = ""
     /// Status, open until folded, and kept so: its key from before #3633 (#3998).
-    @AppStorage("showsStatus", store: WindowDefaults.store) private var showsStatus = true
     /// The Work group (#4004), open the first time: folded, it hides what the one Work row showed.
     @AppStorage("showsWork", store: WindowDefaults.store) private var showsWorkLists = true
     /// Reports, open until folded, and kept so (#915): its key from when it was Usage.
@@ -96,12 +95,6 @@ struct FolderListView: View {
         hosts.filter { model.runsControlPlane($0) } + hosts.filter { !model.runsControlPlane($0) }
     }
 
-    /// No runtime can be started on: Runtimes' icon says so in red (#587); one nearly used
-    /// up, in the warning tint (#3956).
-    private var runtimesTally: RuntimeTally? {
-        RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
-    }
-
     /// Each project's Connectors folder (#3407), whose stored set-up says whether a slot's
     /// connection ended.
     private func connectorsFolders(_ groups: [SidebarProjects.Group]) -> [DaemonAPI.FolderSummary] {
@@ -140,35 +133,6 @@ struct FolderListView: View {
                 }
             } header: {
                 Text("Work").appText(.supporting)
-            }
-
-            // The pages about all the work, a group like a folder's, above the smart
-            // groups (Alex, #495): rows of
-            // the list, so they take its selection and keys, each with its icon in the
-            // accent beside the plain title (#155), and folding as a folder does.
-            // Status (#3998): what is going on, and no settings. Each runtime once, with the
-            // accounts and a line per machine (#3631), the record of what happened, and the
-            // person's secrets, outside accounts and environment variables.
-            Section(isExpanded: $showsStatus) {
-                RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
-                                           tint: runtimesTally?.isLow == true ? .warning : .failure)
-                    .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
-                EventsRow().activityIcon("list.bullet.rectangle")
-                    .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
-                // What happened last to the person's secrets and accounts (#4161): the newest's age, and
-                // the one read last in grey. The mark keeps its plain tint; "not backed up" is on the page.
-                ForEach([StatusSecretsKind.secrets, .accounts], id: \.self) { kind in
-                    let item = kind.sidebarItem
-                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
-                        .activityIcon(kind.systemImage)
-                        .appText(.supporting).sidebarInk(item).tag(item)
-                }
-                // The plain variables sessions get (#5260): a page to find, add and edit them.
-                StatusSecretsRow(kind: .environment, state: model.userScope)
-                    .activityIcon(StatusSecretsKind.environment.systemImage)
-                    .appText(.supporting).sidebarInk(.environmentStatus).tag(SidebarItem.environmentStatus)
-            } header: {
-                Text("Status").appText(.supporting)
             }
 
             // A row per machine (#3626), each its page: CPU, memory and disks. Its icon says
