@@ -26,6 +26,7 @@ type transcript struct {
 	// seenText is a prompt this terminal sent and showed itself: its entry is not shown
 	// again when it comes.
 	seenText string
+	md       mdState // the Markdown of the agent message being written (#7266)
 }
 
 func newTranscript(st style) *transcript {
@@ -46,6 +47,9 @@ func (t *transcript) partial() string {
 	if !t.writing {
 		return ""
 	}
+	if t.st.md {
+		return t.mdPartial()
+	}
 	return t.head + t.text
 }
 
@@ -54,7 +58,19 @@ func (t *transcript) end() []string {
 	if !t.writing {
 		return nil
 	}
-	out := []string{t.head + t.text}
+	var out []string
+	if t.st.md {
+		if t.text != "" {
+			out = t.mdLine(t.text)
+		}
+		out = append(out, t.mdFlush()...)
+		if t.text == "" {
+			out = append(out, t.head)
+		}
+		t.md = mdState{}
+	} else {
+		out = []string{t.head + t.text}
+	}
 	t.head, t.text, t.writing, t.msgID = "", "", false, ""
 	return out
 }
@@ -139,6 +155,9 @@ func (t *transcript) agentChunk(m *wire.TranscriptEntryKindAgentMessage) []strin
 		t.head = t.speaker("agent")
 	}
 	text := strings.ReplaceAll(m.Text, "\r\n", "\n")
+	if t.st.md {
+		return append(out, t.mdText(cleanText(text))...)
+	}
 	for {
 		i := strings.IndexByte(text, '\n')
 		if i < 0 {
