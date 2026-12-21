@@ -30,7 +30,7 @@ func TestAuthCommandsNeedPairing(t *testing.T) {
 // The table is the wireframe's, with the profile first (stage 5).
 func TestAuthStatusTable(t *testing.T) {
 	var out bytes.Buffer
-	printStatus(&out, "control.agentloops.dev", "alex-terminal", "alex-mac", "~/Agents")
+	printStatus(&out, "default", "control.agentloops.dev", "alex-terminal", "alex-mac", "~/Agents")
 	want := "PROFILE   CONTROL PLANE               CLIENT          MACHINE    FOLDER\n" +
 		"default   control.agentloops.dev      alex-terminal   alex-mac   ~/Agents\n"
 	if out.String() != want {
