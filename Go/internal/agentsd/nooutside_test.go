@@ -8,7 +8,7 @@ import (
 )
 
 // refuseOutsideCalls makes every HTTP client that a test of this package reaches by default
-// (http.DefaultTransport's, and the model relay's) dial only this machine (#8074). A test that
+// (http.DefaultTransport's) dial only this machine (#8074). A test that
 // calls an outside host (an MCP health check of a catalog server, a GitHub read) made a real
 // connection that the leak check in TestMain then found open on Linux, when the host spoke
 // HTTP/2; and it passed or failed with the network. Such a test now gets an error at once, as
@@ -25,5 +25,4 @@ func refuseOutsideCalls() {
 		return nil
 	}}
 	http.DefaultTransport.(*http.Transport).DialContext = dialer.DialContext
-	relayUpstreamClient.Transport.(*http.Transport).DialContext = dialer.DialContext
 }

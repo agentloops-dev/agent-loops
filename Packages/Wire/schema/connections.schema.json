@@ -2187,31 +2187,6 @@
       ],
       "additionalProperties": false
     },
-    "RelayTokens": {
-      "type": "object",
-      "description": "The tokens the machine's model relay counted from the provider's own answers (#999, FR-019): fresh input, output, and cache reads and writes.",
-      "properties": {
-        "input": {
-          "type": "integer"
-        },
-        "output": {
-          "type": "integer"
-        },
-        "cacheRead": {
-          "type": "integer"
-        },
-        "cacheWrite": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "input",
-        "output",
-        "cacheRead",
-        "cacheWrite"
-      ],
-      "additionalProperties": false
-    },
     "SentNotice": {
       "type": "object",
       "description": "What an agent told the person with `notify` (#2805), on the record where it called it: the notification's words, what became of it, and, in the cool-down, when the next can go.",

@@ -1009,7 +1009,7 @@ private struct FolderWindowSidebar: View {
         .environment(\.paperSessionList, hasRail)
         .paperRowDots(dotRowsOn)
         .background { if hasRail { SidebarHighlightOff() } }
-        .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
+        .overlay(alignment: .bottom) { if hasRail { SessionDropTipView() } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if hasRail, dotRowsOn, let failure = window.sessionWriteFailure {
                 Toast(tone: .failure, text: failure.text, id: failure.id, textLines: nil) {

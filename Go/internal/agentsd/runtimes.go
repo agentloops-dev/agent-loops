@@ -382,8 +382,7 @@ func (d *Daemon) launchAs(r *runtimeDef, dir string, account *wire.AccountProfil
 	return d.launchOn(d.hostCtx(), r, dir, account, "")
 }
 
-// launchOn is launchAs for a session: an org account's relay counts the session's tokens
-// (#999). An org account uses the model relay.
+// launchOn is launchAs for a session. Legacy organisation accounts are refused.
 func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
 	path, args, looked := d.locateContext(ctx, r)
 	if err := ctx.Err(); err != nil {

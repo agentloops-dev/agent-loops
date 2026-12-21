@@ -221,7 +221,8 @@ export interface AccountProfile {
 
 /**
  * How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an
- * organisation's route: an org key or a gateway, through the machine's model relay.
+ * organisation's route: an org key or a gateway, previously through the retired model relay; legacy
+ * route accounts cannot launch.
  */
 export type AccountReach =
   | { signIn: { folder: string } }
@@ -16559,17 +16560,6 @@ export interface RelayDelivery {
   waiting?: number;
 }
 
-/**
- * The tokens the machine's model relay counted from the provider's own answers (#999, FR-019):
- * fresh input, output, and cache reads and writes.
- */
-export interface RelayTokens {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
 export interface RememberedOptionsRequest {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -17680,8 +17670,8 @@ export interface RuntimeAllowancesRow {
   /** That account's name. */
   accountName?: string;
   /**
-   * An org account's tokens today on this host, as its model relay counted them from the provider's
-   * answers (#999, D12): fresh input, cache writes and output. Only on an org account's row.
+   * An org account's tokens today on this host, as reported by the runtime. Only on an org
+   * account's row.
    */
   tokensToday?: number;
 }
@@ -20491,8 +20481,6 @@ export interface TurnUsage {
   cost?: Cost;
   /** The org route the turn went through (#999). */
   route?: string;
-  /** The relay's count for an org account's turn, beside what the runtime reported (#999). */
-  relayTokens?: RelayTokens;
 }
 
 export interface TurnsPage {
@@ -21526,187 +21514,6 @@ export interface WorkConfirmLeadRequest {
   target: LeadTarget;
   folder: URLString;
   session: UUID;
-}
-
-export type WorkGoalStatus =
-  | "noIssues"
-  | "unknown"
-  | "blocked"
-  | "inProgress"
-  | "done";
-
-/** The selected project's goal summaries from the host's current lineage graph. */
-export interface WorkGoalStrip {
-  goals: WorkGoalSummary[];
-  /**
-   * Missing issue states are being looked up in the background. Read again to pick up their
-   * answers.
-   */
-  resolving: boolean;
-}
-
-export interface WorkGoalStripRequest {
-  /** The project id. */
-  project: string;
-}
-
-export interface WorkGoalSummary {
-  ref: string;
-  title: string;
-  done: number;
-  total: number;
-  /** Open issues, including those that are blocked. */
-  open: number;
-  /** Open issues with at least one open blocker in the graph. */
-  blocked: number;
-  /** Linked issues whose state is unknown. */
-  unresolved: number;
-  /** Current linked issues, excluding issues known to be deleted. */
-  issueRefs?: string[];
-  status: WorkGoalStatus;
-  /**
-   * The goal's intended outcome as Markdown (#8027). Absent when the host could not read the
-   * document.
-   */
-  description?: string;
-  /**
-   * The rest of the goal's document as Markdown, without its title and intended outcome (#8027). At
-   * most 16 KB; absent when the host could not read the document or it has nothing more.
-   */
-  document?: string;
-  /**
-   * The goal's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in
-   * its Markdown is read against the path after `#`. Absent when the host could not read the
-   * document.
-   */
-  docRef?: string;
-  /** Open issues that are neither on hold nor blocked. Absent when the result is incomplete. */
-  readyCount?: number;
-  /**
-   * The goal's open issues, in the work order of forge/next (#8027). Each one's blockers are empty.
-   */
-  issues?: WorkLaneIssue[];
-}
-
-export interface WorkLaneBlocker {
-  ref: string;
-  lanes: WorkLaneName[];
-  unresolved: boolean;
-}
-
-export interface WorkLaneBoard {
-  lanes: WorkLaneColumn[];
-  resolving: boolean;
-  /**
-   * The request asked for leads and the project's leads could not be read now (#8106): no column or
-   * issue has one.
-   */
-  leadsUnavailable?: boolean;
-}
-
-export interface WorkLaneBoardRequest {
-  /** The project id. */
-  project: string;
-  /** Only this lane's column (#8106), by its lineage ref. Absent: every lane of the project. */
-  lane?: string;
-  /**
-   * Page each column's member issues (#8106): this page, from 1, in the lane's order with the ref
-   * as the last tie-break. Absent: every member, as before.
-   */
-  page?: number;
-  /** The members on a page (#8106): 50 when absent, at most 100. */
-  pageSize?: number;
-  /**
-   * The column's membership from the caller's last page (#8106): when the members changed since,
-   * the answer is page 1 again, with restarted.
-   */
-  membership?: string;
-  /** Issue refs to check against the full membership of each lane, keyed by lane ref. */
-  checkMembers?: Record<string, string[]>;
-  /**
-   * Join the column and each member issue on the page to its live lead, and give the folder a lead
-   * starts in (#8106): one read of the project's leads, no forge call.
-   */
-  leads?: boolean;
-}
-
-export interface WorkLaneColumn {
-  ref: string;
-  title: string;
-  /** Open matches that are neither on hold nor blocked. Absent when the result is incomplete. */
-  readyCount?: number;
-  issues: WorkLaneIssue[];
-  incomplete: boolean;
-  /** The lane's rationale as Markdown (#8027). Absent when the host could not read the document. */
-  description?: string;
-  /**
-   * The rest of the lane's document as Markdown, without its title and rationale (#8027). At most
-   * 16 KB; absent when the host could not read the document or it has nothing more.
-   */
-  document?: string;
-  /**
-   * The lane's document as Docs names it (`<forge>:doc:<repo>#<path>`, #8175): a relative link in
-   * its Markdown is read against the path after `#`. Absent when the host could not read the
-   * document.
-   */
-  docRef?: string;
-  /** The lane's live lead, when the request asked for leads (#8106). */
-  lead?: WorkLead;
-  /**
-   * A folder on this machine in the lane's repo, where work/start-lead starts the lane's and its
-   * issues' leads, when the request asked for leads (#8106).
-   */
-  folder?: URLString;
-  page?: WorkLanePage;
-  /**
-   * Checked issue refs that no longer match this lane, including an empty list when all still
-   * match.
-   */
-  missingMembers?: string[];
-}
-
-export interface WorkLaneIssue {
-  ref: string;
-  title: string;
-  blockers: WorkLaneBlocker[];
-  /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
-  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
-  /** The issue is on hold (#8027). Absent when it is not. */
-  onHold?: boolean;
-  /** An issue it is blocked by is still open (#8027). Absent when none is. */
-  blocked?: boolean;
-  /**
-   * The sessions on this machine that are not archived and work on the issue or are labelled with
-   * it, as forge/next counts it taken (#8027). Absent when none.
-   */
-  sessions?: WorkLaneSession[];
-  /** The issue's live lead, when the request asked for leads (#8106). */
-  lead?: WorkLead;
-}
-
-export interface WorkLaneName {
-  ref: string;
-  title: string;
-}
-
-/**
- * A column's page of member issues (#8106). page is the page given, from 1; total is every member;
- * membership names the members now, to send back with the next page; restarted says the members
- * changed since the caller's membership, so this is page 1.
- */
-export interface WorkLanePage {
-  page: number;
-  pageSize: number;
-  total: number;
-  membership: string;
-  restarted?: boolean;
-}
-
-/** A session on an issue of Goals or Lanes (#8027): its id, title and state. */
-export interface WorkLaneSession {
-  id: string;
-  title: string;
-  state: AgentState;
 }
 
 /**
@@ -22985,8 +22792,6 @@ export interface Methods {
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
   "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
-  "work/goal-strip": { params: WorkGoalStripRequest; result: WorkGoalStrip };
-  "work/lane-board": { params: WorkLaneBoardRequest; result: WorkLaneBoard };
   "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
   "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
   "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
@@ -23313,8 +23118,6 @@ export const HostMethods = new Set<keyof Methods>([
   "wake/set",
   "wake/settings",
   "work/confirm-lead",
-  "work/goal-strip",
-  "work/lane-board",
   "work/lead",
   "work/set-issue-lead-autopilot",
   "work/start-lead",
@@ -24548,7 +24351,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReceiveStateRequest: { required: ["folder"], optional: ["project"] },
   ReceiveUploadRequest: { required: ["upload", "offset", "data"], optional: [] },
   RelayDelivery: { required: ["needID", "device", "alert"], optional: ["publicKey", "headline", "waiting"] },
-  RelayTokens: { required: ["input", "output", "cacheRead", "cacheWrite"], optional: [] },
   RememberedOptionsRequest: { required: ["runtimeID", "cwd"], optional: ["project"] },
   RemovalCheck: { required: ["blockedBy", "uncommitted", "unmerged"], optional: [] },
   RemoveRequest: { required: ["user", "name", "provider", "at"], optional: [] },
@@ -24846,7 +24648,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   TurnChanges: { required: ["turn", "files"], optional: ["more", "cannotUndo", "onlyReported", "before", "after", "undone"] },
   TurnSummary: { required: ["id", "start", "end"], optional: ["ask", "outcome", "steps", "usage"] },
   TurnUndo: { required: ["turn", "putBack"], optional: [] },
-  TurnUsage: { required: ["totalTokens", "inputTokens", "outputTokens"], optional: ["thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "cost", "route", "relayTokens"] },
+  TurnUsage: { required: ["totalTokens", "inputTokens", "outputTokens"], optional: ["thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "cost", "route"] },
   TurnsPage: { required: ["turns", "firstTurn", "openStart"], optional: ["firstPrompt", "startRemoved"] },
   TurnsRequest: { required: ["agentID", "limit"], optional: ["project", "before"] },
   UndoTurnRequest: { required: ["agentID", "turn"], optional: ["project", "confirmed"] },
@@ -24915,17 +24717,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
   WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: ["project"] },
-  WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
-  WorkGoalStripRequest: { required: ["project"], optional: [] },
-  WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
-  WorkLaneBlocker: { required: ["ref", "lanes", "unresolved"], optional: [] },
-  WorkLaneBoard: { required: ["lanes", "resolving"], optional: ["leadsUnavailable"] },
-  WorkLaneBoardRequest: { required: ["project"], optional: ["lane", "page", "pageSize", "membership", "checkMembers", "leads"] },
-  WorkLaneColumn: { required: ["ref", "title", "issues", "incomplete"], optional: ["readyCount", "description", "document", "docRef", "lead", "folder", "page", "missingMembers"] },
-  WorkLaneIssue: { required: ["ref", "title", "blockers"], optional: ["priority", "onHold", "blocked", "sessions", "lead"] },
-  WorkLaneName: { required: ["ref", "title"], optional: [] },
-  WorkLanePage: { required: ["page", "pageSize", "total", "membership"], optional: ["restarted"] },
-  WorkLaneSession: { required: ["id", "title", "state"], optional: [] },
   WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
   WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },
   WorkLeadClaim: { required: ["session", "machine", "state"], optional: [] },

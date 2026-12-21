@@ -172,7 +172,7 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	if r.Blocked != nil && *r.Blocked {
 		return d.forgeNextBlocked(ctx, method, candidates, epics, planBlocked, out)
 	}
-	ready, lanes := d.nextReady(candidates, epics, planBlocked)
+	ready := d.nextReady(candidates, epics, planBlocked)
 	items := nextReadyItems(ready)
 	confirm := items
 	if epics {
@@ -186,21 +186,10 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	collectNextRanks(ranks, ready, blocked)
 	for n := range items {
 		i := &items[n]
-		lane := lanes[i.Node]
-		aged := (lane.ref == "" || lane.filter.forgeNext) && n+1 < len(items) &&
-			lanes[items[n+1].Node].ref == lane.ref && nextKeys(*i, items[n+1]) == 0
+		aged := n+1 < len(items) && nextKeys(*i, items[n+1]) == 0
 		reasons := nextReasons(i, aged)
 		if tree.heldByEpic[i.Node] {
 			reasons[0] = "epic on hold"
-		}
-		if lane.ref != "" {
-			order := "least recently updated first"
-			if lane.filter.forgeNext {
-				order = "Work Next order"
-			} else if lane.filter.newestFirst {
-				order = "most recently updated first"
-			}
-			reasons = append(reasons, lane.title+" ("+order+")")
 		}
 		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: *i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i),
 			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(i, false)})
@@ -229,7 +218,7 @@ func nextReadyItems(vertices []*nextVertex) []wire.ForgeItem {
 
 func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates []wire.ForgeItem, epics bool,
 	planBlocked map[wire.LineageNode]bool, out wire.ForgeNext) (wire.ForgeNext, error) {
-	verticesReady, _ := d.nextReady(candidates, epics, planBlocked)
+	verticesReady := d.nextReady(candidates, epics, planBlocked)
 	ready := nextReadyItems(verticesReady)
 	confirmed, err := d.openBlockers(ctx, method, ready)
 	if err != nil {

@@ -11,6 +11,7 @@ func (d *Daemon) removeOldSignInFiles() {
 	loc := d.Store.Loc
 	removeOldFiles(loc.Root, []string{
 		"runtimes/relays.json",
+		"runtimes/model-relay-ca.pem",
 		"runtimes/claude-relay-ca.pem",
 		"runtimes/codex-relay-ca.pem",
 		"runtimes/codex-relay-home/auth.json",

@@ -54,6 +54,28 @@ test("a loop ends, every session still listed", async () => {
   assert.equal(rows.length, 2);
 });
 
+test("Recent uses the assigned parent, including a move to the top (#10078)", async () => {
+  const { treeRows } = await load("src/model/tree.ts");
+  const assigned = (id) => ({ id, setAt: 5, setBy: "person" });
+  const lead = agent("lead", 1);
+  const starter = agent("starter", 2);
+  const child = agent("child", 3, { parent: assigned(lead.id), startedByAgent: starter.id });
+  const movedToTop = agent("top", 4, { parent: assigned(undefined), startedByAgent: starter.id });
+  const started = agent("started", 5, { startedByAgent: starter.id });
+  const all = [started, movedToTop, child, starter, lead];
+  const rows = (pins = []) => {
+    const recent = treeRows(all.filter((a) => !pins.includes(a)), none, () => true, true);
+    assert.equal(new Set([...pins, ...recent.map((row) => row.agent)]).size, all.length);
+    assert.equal(pins.length + recent.length, all.length);
+    return recent.map((row) => [row.agent.id, row.depth]);
+  };
+  assert.deepEqual(rows(), [["top", 0], ["starter", 0], ["started", 1], ["lead", 0], ["child", 1]]);
+  assert.deepEqual(rows([child]), [["top", 0], ["starter", 0], ["started", 1], ["lead", 0]]);
+  assert.deepEqual(rows([lead]), [["top", 0], ["child", 0], ["starter", 0], ["started", 1]]);
+  const cycle = [agent("a", 1, { parent: assigned("b") }), agent("b", 2, { startedByAgent: "a" })];
+  assert.deepEqual(treeRows(cycle, none, () => true, true).map((row) => [row.agent.id, row.depth]), [["a", 0], ["b", 0]]);
+});
+
 test("a parent starts folded, and its fold is kept and bounded", async () => {
   const { treeRows } = await load("src/model/tree.ts");
   const { Folds, sessionsKept } = await load("src/model/folds.ts");

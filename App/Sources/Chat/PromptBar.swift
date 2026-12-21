@@ -662,7 +662,6 @@ struct PromptBar: View {
                     if let newSessionControls { newSessionControls } else { startInPill }
                     if model.draftWorktrees.isRepository { worktreeChooser }
                     reachButton
-                    leadChooser
                 }
                 Spacer(minLength: 0)
                 draftRuntimeControls
@@ -1654,31 +1653,6 @@ struct PromptBar: View {
         }
         if model.draftCwd != nil { Task { await model.loadDraftWorktrees() } }
         if model.draftCwd != nil, model.draftPersonas.isEmpty { Task { await model.loadDraftPersonas() } }
-    }
-
-    // MARK: Under a lead (#7539)
-
-    /// Lead: the live leads of this machine, No lead first; only with the flag on and a lead.
-    /// A view of its own (#8946): whether there is a lead reads every session, and the
-    /// bar is not drawn again each time one writes a line.
-    private var leadChooser: some View { DraftLeadChip() }
-}
-
-private struct DraftLeadChip: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.offersDraftLead {
-            let title = model.draftLead.map { SessionParents.under(SessionParents.title($0)) } ?? SessionParents.noLead
-            SelectCapsule(name: SessionParents.chipName, title: title) { dismiss in
-                LeadPickerList(choices: model.leadChoices(for: nil, on: model.draftHost, folder: model.draftCwd),
-                               chosen: model.draftLead?.id,
-                               heading: LeadSearch.heading(model.draftHost, in: model)) { id in
-                    model.draftParentID = id
-                    dismiss()
-                }
-            }
-        }
     }
 }
 

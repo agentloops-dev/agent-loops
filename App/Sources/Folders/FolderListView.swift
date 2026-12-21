@@ -317,8 +317,6 @@ struct FolderListView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SidebarFoot()
         }
-        // What the drop under the pointer does, or why not, while a row is dragged (#7539).
-        .overlay(alignment: .bottom) { ParentDropTipView() }
         // ⌫ archives everything highlighted that is not already archived (one or many).
         .onDeleteCommand { archivePicked() }
         // Return renames the one session highlighted, as Finder renames a file (#751).
@@ -653,8 +651,6 @@ struct FolderFold: View {
             SidebarFoldRow(title: "Sessions", count: fold.members.count, isOpen: Binding(
                 get: { sessionsOpen },
                 set: { folds.set(key, .sessions, open: $0) }))
-                // A session dropped here goes to the top (#7539).
-                .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
         }
         // A closed fold has no rows at all (#237).
         ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.members, in: model.work, folds: folds, followsParent: true) : [],
@@ -902,8 +898,8 @@ struct SessionSidebarRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            // Onto a lead, and a lead taking a drop (#7539).
-            .sessionParentDrag(agent, tree: tree, folds: folds)
+            // Onto the top of the rail's list, to pin it (#8583).
+            .sessionRowDrag(agent)
             .sidebarRowGround(.session(agent.id))
             .tag(SidebarItem.session(agent.id))
             // Its chat fetched while the pointer rests on it, so a click draws it at once (#4795).
@@ -925,15 +921,6 @@ struct SessionSidebarRow: View {
             }
             // Into its folder's drop box, never its worktree (#231).
             .dropsIntoDropbox(of: FolderKey(host: agent.host, folder: agent.folderPath))
-            // Every move a drag makes, without one (#7539, wireframe 4c).
-            .accessibilityActions {
-                if model.canSetParent(agent) {
-                    Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
-                    if SessionParents.effectiveParent(of: agent) != nil {
-                        Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
-                    }
-                }
-            }
             .help(ifAny: parentHelp)
             // Pin or Unpin (#180), from the other edge.
             .swipeActions(edge: .leading) {

@@ -409,11 +409,8 @@ func (d *Daemon) bankSessionCost(id wire.UUID, c wire.Cost) {
 }
 
 // limitTokens is TurnUsage.limitTokens: fresh input and output, no cache reads or thoughts.
-// On an org account it is the relay's count of the provider's answers (#999, FR-022).
+// With no provider-side relay count, limits use the runtime's reported usage.
 func limitTokens(u wire.TurnUsage) int64 {
-	if t := u.RelayTokens; t != nil {
-		return max(0, t.Input+t.CacheWrite+t.Output)
-	}
 	read, write, thought := int64(0), int64(0), int64(0)
 	if u.CachedReadTokens != nil {
 		read = *u.CachedReadTokens

@@ -27,10 +27,10 @@ import (
 // plane never had the value. A route this machine has no copy of yet comes as waiting; it
 // is no account here until a copy comes, and a session that needs it says why. The machine keeps each route as it came, still
 // sealed, in <root>/org-routes/<id>.json (0600), and opens a secret in memory only when the
-// model relay (modelrelay.go) sends a request with it. A route is one more account of each
+// legacy route remains a visible account of each
 // runtime it serves (#840), id org:<route id>, made here from the delivery and never kept
 // in runtime-accounts.json: the person cannot remove it. The runtime never gets the secret
-// (spec D4): it is started with the relay's address and a stand-in (orglaunch.go).
+// (spec D4). It cannot launch after the model relay removal.
 //
 // An offline machine keeps the routes it has (D11) until a newer delivery takes one away.
 // A file that does not open with this machine's key (copied from another machine, or
@@ -82,9 +82,6 @@ type orgRouteState struct {
 	orgIdentity    *machineIdentity
 	orgDefaultRead bool
 	orgDefaults    map[string]string
-	// relay is the model relay, started with the first launch on an org account.
-	relayMu    sync.Mutex
-	modelRelay *modelRelay
 }
 
 // heldRoute is a route this machine keeps, and when it got it.
@@ -286,7 +283,6 @@ func (d *Daemon) toldOrgRoutes(params json.RawMessage) {
 	sort.Slice(applied.Routes, func(i, j int) bool { return applied.Routes[i].ID < applied.Routes[j].ID })
 	log.Printf("machine/orgRoutes: %d kept, %d removed, %d waiting for an admin's app", len(next), len(gone), len(waiting))
 	d.stopRemovedOrgSessions(gone)
-	d.dropStandInsOfGoneRoutes()
 	if len(gone) > 0 {
 		d.sweepOrgAccountFolders()
 	}
