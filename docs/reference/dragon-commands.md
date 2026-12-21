@@ -61,6 +61,24 @@ the pairing, this machine and the folder here
 
 Usage: `dragon auth status`
 
+## `dragon cards`
+
+what waits for you (Needs you)
+
+Usage: `dragon cards`
+
+## `dragon cards answer`
+
+answer a permission or a question
+
+Usage: `dragon cards answer <id> allow|deny|<text>`
+
+## `dragon cards list`
+
+cards that wait, across all sessions
+
+Usage: `dragon cards list`
+
 ## `dragon completion`
 
 print the completion script of a shell
