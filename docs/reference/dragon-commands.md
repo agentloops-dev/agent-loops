@@ -181,9 +181,27 @@ Usage: `dragon machines list`
 
 ## `dragon sessions`
 
-list, start and follow sessions in this folder
+list, start, follow and act on sessions
 
 Usage: `dragon sessions`
+
+## `dragon sessions archive`
+
+archive a session; it can be read still
+
+Usage: `dragon sessions archive <id>`
+
+## `dragon sessions branch`
+
+start a new session from just before a message (the last one of yours, or --entry)
+
+Usage: `dragon sessions branch <id>`
+
+Flags:
+
+```text
+      --entry string   the transcript entry to branch from
+```
 
 ## `dragon sessions create`
 
@@ -191,17 +209,59 @@ start a session here with this prompt, and follow it
 
 Usage: `dragon sessions create ["prompt"]`
 
+## `dragon sessions delete`
+
+delete a session and its transcript for good
+
+Usage: `dragon sessions delete <id> --yes`
+
+Flags:
+
+```text
+      --yes   confirm: a deleted session cannot come back
+```
+
 ## `dragon sessions follow`
 
 continue the newest session here, or one by id or title
 
 Usage: `dragon sessions follow [<id>]`
 
+## `dragon sessions get`
+
+one session's record
+
+Usage: `dragon sessions get <id>`
+
 ## `dragon sessions list`
 
 this folder's sessions (20; --all for every one)
 
 Usage: `dragon sessions list`
+
+## `dragon sessions log`
+
+the last 50 entries of a session's transcript
+
+Usage: `dragon sessions log <id>`
+
+## `dragon sessions rename`
+
+give a session a new title
+
+Usage: `dragon sessions rename <id> <title>`
+
+## `dragon sessions send`
+
+send a prompt to a session; it waits in line while a turn runs
+
+Usage: `dragon sessions send <id> <text>`
+
+## `dragon sessions stop`
+
+stop the turn that is running
+
+Usage: `dragon sessions stop <id>`
 
 ## `dragon workflows`
 

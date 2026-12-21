@@ -297,7 +297,11 @@ func (f *live) pickRecent(ctx context.Context) (*wire.Agent, int, error) {
 // find is the session -r names: an id or the start of one (as dragon sessions list shows it), or a
 // title, whole or a part that only one has.
 func (f *live) find(ctx context.Context, want string) (*wire.Agent, error) {
-	p := f.p
+	return findSession(ctx, f.c, &f.p, want)
+}
+
+// findSession is find for any caller.
+func findSession(ctx context.Context, c caller, p *place, want string) (*wire.Agent, error) {
 	limit := int64(pageSize)
 	req := wire.ListRequest{Limit: &limit, Lean: true, IncludeArchived: true}
 	if p.folder != "" {
@@ -309,7 +313,7 @@ func (f *live) find(ctx context.Context, want string) (*wire.Agent, error) {
 	}
 	var list []wire.Agent
 	for {
-		r, err := f.c.Call(ctx, string(p.machine.ID), "agents/list", req)
+		r, err := c.Call(ctx, string(p.machine.ID), "agents/list", req)
 		if err != nil {
 			return nil, unreachable(p.machineName(), err)
 		}

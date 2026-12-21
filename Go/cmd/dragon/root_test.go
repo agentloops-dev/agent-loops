@@ -103,7 +103,7 @@ func TestCommandsSayTheirOwnShape(t *testing.T) {
 
 func TestSessionsCommandsSayTheirShape(t *testing.T) {
 	err := run(context.Background(), []string{"sessions"}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "dragon sessions <list|create|follow>") {
+	if err == nil || !strings.Contains(err.Error(), "dragon sessions <list|get|create|follow|send|stop|archive|rename|branch|log|delete>") {
 		t.Fatalf("sessions: %v", err)
 	}
 	for _, tc := range []struct {
