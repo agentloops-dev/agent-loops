@@ -173,7 +173,10 @@ enum WalkShot {
     /// grey of a window that is not key, which a scratch window never is, and the row's cells
     /// over it again.
     private static func selection(of table: NSTableView, root: NSView, canvas: (CGRect) -> CGRect) {
-        guard let shown = table.enclosingScrollView.map({ $0.contentView.convert($0.contentView.visibleRect, to: root) }) else { return }
+        // Lists that draw their own selection already show it in the cell's layer.
+        guard table.selectionHighlightStyle != .none,
+              let shown = table.enclosingScrollView.map({ $0.contentView.convert($0.contentView.visibleRect, to: root) })
+        else { return }
         for row in table.selectedRowIndexes {
             guard let rowView = table.rowView(atRow: row, makeIfNecessary: false), isShown(rowView) else { continue }
             // A sidebar's selection is a material view in the row; a plain list's is drawn
