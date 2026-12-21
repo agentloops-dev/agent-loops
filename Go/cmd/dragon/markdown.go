@@ -532,42 +532,55 @@ func (t *transcript) tableRows() []string {
 	}
 	var out []string
 	for i := range cells {
-		wrapped := make([][][]span, cols)
-		height := 1
-		for j := range wrapped {
-			wrapped[j] = wrapSpans(cells[i][j], widths[j])
-			height = max(height, len(wrapped[j]))
-		}
-		for h := 0; h < height; h++ {
-			var b strings.Builder
-			for j := range wrapped {
-				var part []span
-				if h < len(wrapped[j]) {
-					part = wrapped[j][h]
-				}
-				if j > 0 {
-					b.WriteString(sep)
-				}
-				b.WriteString(t.paintSpans(part))
-				if j < cols-1 {
-					b.WriteString(strings.Repeat(" ", max(widths[j]-spansWidth(part), 0)))
-				}
-			}
-			out = append(out, strings.TrimRight(b.String(), " "))
-		}
+		out = append(out, t.tableRow(cells[i], widths, sep)...)
 		if i == 0 {
-			rule := make([]string, cols)
-			for j := range rule {
-				rule[j] = strings.Repeat(map[bool]string{true: "─", false: "-"}[t.st.on], widths[j])
-			}
-			if t.st.on {
-				out = append(out, t.st.paint(roleQuiet, strings.Join(rule, "─┼─")))
-			} else {
-				out = append(out, strings.Join(rule, "-+-"))
-			}
+			out = append(out, t.tableRule(widths))
 		}
 	}
 	return out
+}
+
+// tableRow draws one row: each cell wrapped in its column, side by side.
+func (t *transcript) tableRow(row [][]span, widths []int, sep string) []string {
+	cols := len(widths)
+	wrapped := make([][][]span, cols)
+	height := 1
+	for j := range wrapped {
+		wrapped[j] = wrapSpans(row[j], widths[j])
+		height = max(height, len(wrapped[j]))
+	}
+	out := make([]string, 0, height)
+	for h := 0; h < height; h++ {
+		var b strings.Builder
+		for j := range wrapped {
+			var part []span
+			if h < len(wrapped[j]) {
+				part = wrapped[j][h]
+			}
+			if j > 0 {
+				b.WriteString(sep)
+			}
+			b.WriteString(t.paintSpans(part))
+			if j < cols-1 {
+				b.WriteString(strings.Repeat(" ", max(widths[j]-spansWidth(part), 0)))
+			}
+		}
+		out = append(out, strings.TrimRight(b.String(), " "))
+	}
+	return out
+}
+
+// tableRule is the line under the header.
+func (t *transcript) tableRule(widths []int) string {
+	bar, join := "-", "-+-"
+	if t.st.on {
+		bar, join = "─", "─┼─"
+	}
+	rule := make([]string, len(widths))
+	for j := range rule {
+		rule[j] = strings.Repeat(bar, widths[j])
+	}
+	return t.st.paint(roleQuiet, strings.Join(rule, join))
 }
 
 func sum(v []int) int {
