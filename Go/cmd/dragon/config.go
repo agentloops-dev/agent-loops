@@ -101,7 +101,7 @@ func (c *config) write() error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// store-bounds: kind=config; count=50 profiles; size=64KiB; age=until-deleted; applied=before every write
+	// store-bounds: kind=key-value; count=50; size=64KiB; age=until-deleted; applied=before every write
 	tmp, err := os.CreateTemp(dir, ".config-*.json")
 	if err != nil {
 		return err
