@@ -1,11 +1,8 @@
 /* The prompt bar, as the window's (#108): where and labels over the input on the left, the runtime
    on the right; attach and send inside the input; the runtime's menus under it. */
 .bar { display: flex; flex-direction: column; gap: 10px; }
-.bar-head { display: flex; align-items: center; gap: 12px; }
-.bar-where { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.bar-runtime { flex: none; margin-left: auto; }
 /* Why the session waits for a place (#8318), as on the Mac: fine, in the warning tint, one line. */
-.bar-where .capacity-wait { min-width: 0; font-size: var(--type-fine); color: var(--tint-warning); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-notice .capacity-wait { display: block; min-width: 0; font-size: var(--type-fine); color: var(--tint-warning); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .work-ref-pills { display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding: 2px; }
 .work-ref-pills a { text-decoration: none; }

@@ -36,7 +36,7 @@ import { cardTitle, carryOnHelp, carryOnPrompt, openBlock } from "../model/block
 import { sentPrompts } from "../model/promptHistory";
 import { sessionPrompts } from "../model/sessionPrompts";
 import { PromptList } from "./chat/PromptList";
-import { asksToArchive, folderPath, personLine, personTriggerOf } from "../model/groups";
+import { asksToArchive, folderKey, folderPath, personLine, personTriggerOf } from "../model/groups";
 import { CallActionsContext, ItemRow, SandboxAsk, TurnView, type CallActions } from "./chat/Rows";
 import { Modal } from "./Modal";
 import { nameOf, pathOf, setPane } from "./files/paneState";
@@ -67,11 +67,11 @@ import { hostNeedsUpdate } from "../model/capabilities";
 import { WorkingMark } from "./SessionRow";
 import { runningTool } from "../model/sidebar";
 import { composerReason } from "../model/orgPolicy";
-import { autoHeader, autoID, autoWords, cellOf } from "../model/levels";
+import { autoHeader, autoID, autoWords, cellOf, customWords, levelWords } from "../model/levels";
 import { PageTitle, chatCrumbs } from "./TopBar";
 import { workRefItem, workRefURL } from "../model/workRefWords";
 import { capacityWaitWords, startLineWords } from "../model/capacity";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { RecordLine } from "./chat/RecordLine";
 import { ComparePictures } from "./ComparePictures";
 import { sessionPictures } from "../model/sessionPictures";
@@ -816,11 +816,17 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
           commands={agent?.availableCommands}
           findFiles={agent ? findFiles : undefined}
           where={agent && (
+            // Where it runs, in the places New Session chose them (#10093): said, not offered.
             <>
+              <SettledPill name="Project" icon="folder" title={projectNameOf(store, host, agent)} />
+              <SettledPill name="Machine" icon={store.isMac(host) ? "monitor" : "cloud"}
+                title={store.isMac(host) ? "This Mac" : store.hosts.value.find((h) => h.id === host)?.name ?? host} />
               <Place store={store} host={host} agent={agent} />
-              {/* Why it waits for a place, in its host's words, as on the Mac (#8318). */}
-              {agent.capacityWait && <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>}
             </>
+          )}
+          notice={agent?.capacityWait && (
+            // Why it waits for a place, in its host's words, as on the Mac (#8318).
+            <span class="capacity-wait">{capacityWaitWords(agent.capacityWait)}</span>
           )}
           workRefs={agent?.worksOn?.length ? (
             <div class="work-ref-pills">
@@ -837,30 +843,38 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
               })}
             </div>
           ) : undefined}
-          runtime={agent && <RuntimeLabel store={store} host={host} agent={agent} />}>
-          {agent && (
-          <PromptMenus options={drawable(agent.advertisedOptions, [])} disabled={down} runtime={runtimeNameOn(store, host, agent.runtimeID)}
-              runtimeID={agent.runtimeID}
-              clientPermission={{
-                own: agent.clientPermission,
-                settings: store.clientPermissions.value[store.macHostID.value]?.[agent.runtimeID as Exclude<keyof ClientPermissionSettings, "setBy">] ?? "default",
-                set: (mode) => void store.setAgentClientPermission(host, agent.id, mode),
-              }}
-              levels={{
-                runtimeName: runtimeNameOn(store, host, agent.runtimeID),
-                chosen: (field) => agent.levels?.[field],
-                cell: (field, level) => cellOf(store.autoMappings.value[store.macHostID.value], agent.runtimeID, field, level),
-                choose: (field, level) => void store.setLevels(host, agent.id, field, level),
-              }}
-              value={(o) => store.pendingOptions.value[agent.id]?.[o.id] ?? agent.startOptions.values[o.id] ?? o.currentValue}
-              onChange={(o, v) => void store.setOption(host, agent.id, o.id, v)}
-              trailing={<ContextMeter agent={agent} costs={store.costs.value[host]} />}
-              besideMode={<SandboxCapsule runtimeID={agent.runtimeID} override={agent.sandboxOverride}
-                runtimeDefault={store.sandboxDefaults.value[host]?.[agent.runtimeID] ?? "runtime"}
-                mode={typeof agent.startOptions.values.mode === "string" ? agent.startOptions.values.mode : undefined} disabled={down}
-                setBy={store.sandboxSetBy.value[host]}
-                onChange={(choice) => void store.setAgentSandbox(host, agent.id, choice)} />} />
-          )}
+          runtime={agent && (
+            // Its runtime said, its options behind the same words as New Session's (#10093).
+            <>
+              <RuntimeLabel store={store} host={host} agent={agent} />
+              <details class="start-options">
+                <summary aria-label="Model and runtime options">{agent.levels?.model ? levelWords("model", agent.levels.model) : customWords}</summary>
+                <div class="start-options-panel">
+                <PromptMenus options={drawable(agent.advertisedOptions, [])} disabled={down} runtime={runtimeNameOn(store, host, agent.runtimeID)}
+                    runtimeID={agent.runtimeID}
+                    clientPermission={{
+                      own: agent.clientPermission,
+                      settings: store.clientPermissions.value[store.macHostID.value]?.[agent.runtimeID as Exclude<keyof ClientPermissionSettings, "setBy">] ?? "default",
+                      set: (mode) => void store.setAgentClientPermission(host, agent.id, mode),
+                    }}
+                    levels={{
+                      runtimeName: runtimeNameOn(store, host, agent.runtimeID),
+                      chosen: (field) => agent.levels?.[field],
+                      cell: (field, level) => cellOf(store.autoMappings.value[store.macHostID.value], agent.runtimeID, field, level),
+                      choose: (field, level) => void store.setLevels(host, agent.id, field, level),
+                    }}
+                    value={(o) => store.pendingOptions.value[agent.id]?.[o.id] ?? agent.startOptions.values[o.id] ?? o.currentValue}
+                    onChange={(o, v) => void store.setOption(host, agent.id, o.id, v)}
+                    besideMode={<SandboxCapsule runtimeID={agent.runtimeID} override={agent.sandboxOverride}
+                      runtimeDefault={store.sandboxDefaults.value[host]?.[agent.runtimeID] ?? "runtime"}
+                      mode={typeof agent.startOptions.values.mode === "string" ? agent.startOptions.values.mode : undefined} disabled={down}
+                      setBy={store.sandboxSetBy.value[host]}
+                      onChange={(choice) => void store.setAgentSandbox(host, agent.id, choice)} />} />
+                </div>
+              </details>
+              <ContextMeter agent={agent} costs={store.costs.value[host]} />
+            </>
+          )}>
         </Prompt>
       </footer>
     </section>
@@ -881,9 +895,26 @@ function Place({ store, host, agent }: { store: Store; host: string; agent: Agen
       branch.value = list?.worktrees.find((w) => w.isFolder)?.branch;
     });
   }, [host, folder, agent.worktree?.root]);
-  const title = agent.worktree?.name ?? branch.value ?? "Folder";
-  const help = agent.worktree ? `Worktree ${agent.worktree.name}${agent.worktree.branch ? ` on ${agent.worktree.branch}` : ""}` : "The folder";
-  return <span class="pill place" title={help} aria-label={`Works in: ${title}`}>{title}</span>;
+  const title = agent.worktree?.name ?? branch.value ?? "No worktree";
+  const help = agent.worktree ? `Worktree ${agent.worktree.name}${agent.worktree.branch ? ` on ${agent.worktree.branch}` : ""}` : `The folder: ${title}`;
+  // No worktree is the icon alone (#10093); a worktree keeps its name.
+  return (
+    <span class="pill place pill-value" title={help} aria-label={`Works in: ${title}`}>
+      <Icon name="git-branch" />{agent.worktree && <> {agent.worktree.name}</>}
+    </span>
+  );
+}
+
+/** A choice made at the start (#10093), drawn as its pill with no caret: said, not offered. */
+function SettledPill({ name, icon, title }: { name: string; icon: IconName; title: string }) {
+  return <span class="pill pill-value" title={name} aria-label={`${name}: ${title}`}><Icon name={icon} /> {title}</span>;
+}
+
+/** The project a session's folder is in, by the folder's name, as the sidebar says it. */
+function projectNameOf(store: Store, host: string, agent: Agent): string {
+  const path = folderKey(folderPath(agent));
+  return (store.folders.value[host] ?? []).find((f) => folderKey(f.folder.folder) === path)?.name
+    ?? path.split("/").filter(Boolean).pop() ?? path;
 }
 
 /** The runtime the conversation is on (PromptBar's runtimeLabel): said, not offered. */
@@ -899,7 +930,8 @@ function RuntimeLabel({ store, host, agent }: { store: Store; host: string; agen
   // An Auto agent says so, with the runtime it picked (#2658, FR-009).
   const name = agent.auto && agent.runtimeID !== autoID ? autoHeader(named) : named;
   const title = agent.accountID === undefined ? "Runtime" : "Runtime and account";
-  return <span class="pill" title={title} aria-label={`Runtime: ${name}`}>{name}</span>;
+  // Words, as New Session's runtime is (#10093), with no pill: it is not chosen again.
+  return <span class="start-runtime-label" title={title} aria-label={`Runtime: ${name}`}>{name}</span>;
 }
 
 /**
