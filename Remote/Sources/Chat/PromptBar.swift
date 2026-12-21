@@ -52,16 +52,17 @@ struct PromptBar: View {
     @State private var sending = 0
     @State private var pickingCharge = false
     @State private var showingReach = false
+    @State private var showingOptions = false
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if isShowingEverything {
-                // Where it works, its labels and its runtime, over the field as on the
-                // window and the page (#108, #242).
-                PromptHead(agent: agent)
+            // Its work refs and Charge to over the field, as New Session has them (#10093).
+            HStack(spacing: Paper.Space.s) {
+                SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref), compact: true)
+                Spacer(minLength: 0)
+                if isShowingEverything { chargeChip }
             }
-            SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref))
             // Show why the session waits for a place (#8318).
             if let wait = agent.capacityWait {
                 Text(SessionWorkRefs.waitWords(wait))
@@ -277,7 +278,26 @@ struct PromptBar: View {
 
             HStack(spacing: Paper.Space.xs) {
                 AttachButton(attachments: $attachments, refusal: $attachRefusal)
-                if isShowingEverything { options } else { Spacer(minLength: 0) }
+                if isShowingEverything {
+                    // The same row as New Session's (#10093): where it runs, said, on the
+                    // left; its runtime and options on the right.
+                    PromptPillRow {
+                        SessionPlaceChips(agent: agent) {
+                            focused = false
+                            showingReach = true
+                        }
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
+                    Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
+                        .appText(.fine)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .accessibilityLabel("Runtime: \(PromptWords.runtimeName(agent, accounts: model.accountProfiles))")
+                    optionsButton
+                } else {
+                    Spacer(minLength: 0)
+                }
 
                 // Voice mode's Stop is where send and stop are, as on the Mac (Alex, 2026-10-29).
                 // While it works and nothing is typed, send is stop. Type and it is send
@@ -531,35 +551,52 @@ struct PromptBar: View {
         .equatable()
     }
 
-    private var options: some View {
-        let shown: [ConfigOption] = if case .controls(let options) = model.controlsState(for: agent) { options } else { [] }
-        let ownModel = shown.filter { !$0.isAboutPermission }
-        let ownLevel = shown.filter(\.isAboutPermission)
+    /// Charge to, over the field on the right, as New Session's (#10093).
+    private var chargeChip: some View {
         let folder = FolderKey(host: agent.host, folder: agent.folderPath)
         let costCentre = model.costCentres?.chargeName(project: agent.project ?? model.autoMachineProject(folder),
                                                      labels: [])
         let title = agent.chargeAssignment?.target.ref
             ?? SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref),
                                              prompt: "", costCentre: costCentre)
+        return Button {
+            focused = false
+            pickingCharge = true
+        } label: {
+            StartChip(title: title, systemImage: "creditcard", chevron: false, maxTitleWidth: 140)
+        }
+        .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the pill.
+        .accessibilityLabel("Charge to, \(title)")
+    }
+
+    /// Its model level, as New Session's Model and runtime options say it (#10093); the
+    /// options open over the bar.
+    private var optionsButton: some View {
+        let title = agent.levels?.model.map { LevelWords.level(.model, $0.rawValue) } ?? LevelWords.custom
+        return Button {
+            focused = false
+            showingOptions = true
+        } label: {
+            Text(title).appText(.fine).lineLimit(1).fixedSize().paperHitArea()
+        }
+        .buttonStyle(.plain) // design-token-ignore button-style: New Session's options are words (#10055).
+        .accessibilityLabel("Model and runtime options")
+        .accessibilityValue(title)
+        .popover(isPresented: $showingOptions, arrowEdge: .bottom) {
+            options
+                .padding(Paper.Space.s)
+                .frame(width: 320)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var options: some View {
+        let shown: [ConfigOption] = if case .controls(let options) = model.controlsState(for: agent) { options } else { [] }
+        let ownModel = shown.filter { !$0.isAboutPermission }
+        let ownLevel = shown.filter(\.isAboutPermission)
         return PromptPillRow {
             levelChoice(.model, own: ownModel)
             levelChoice(.permission, own: ownLevel)
-            Button {
-                focused = false
-                pickingCharge = true
-            } label: {
-                StartChip(title: title, systemImage: "creditcard", chevron: false)
-            }
-            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the pill.
-            .accessibilityLabel("Charge to, \(title)")
-            Button {
-                focused = false
-                showingReach = true
-            } label: {
-                StartChip(title: reachTitle, systemImage: "folder", chevron: false)
-            }
-            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the pill.
-            .accessibilityLabel("Reach, \(reachTitle)")
             if ClientPermissionSettings.supports(agent.runtimeID) {
                 ClientPermissionCapsule(runtimeID: agent.runtimeID, own: agent.clientPermission,
                                         settings: model.clientPermissions.mode(for: agent.runtimeID)) { mode in
@@ -582,11 +619,6 @@ struct PromptBar: View {
                 .padding(.vertical, Paper.Space.xs)
                 .paperPill()
         }
-    }
-
-    private var reachTitle: String {
-        if agent.additionalDirectories.isEmpty, agent.mcpServers.isEmpty { return "This folder" }
-        return ReachWords.pillTitle(folders: agent.additionalDirectories.count, servers: agent.mcpServers.count)
     }
 
     @ViewBuilder
@@ -636,48 +668,54 @@ private struct SuggestionChip: View {
     }
 }
 
-/// Over the field, as the window and the page have it (#108, #242): where the agent
-/// works, its labels, and the runtime it is on. The place is said, not offered: moving a
+/// Where a started session runs, in the places New Session chose them (#10093): its
+/// project and machine said, not offered; its worktree, with Reach in its menu. Moving a
 /// session to another worktree (053) is the window's.
-private struct PromptHead: View {
+private struct SessionPlaceChips: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
+    let openReach: () -> Void
     /// The folder's branch, for an agent working there rather than in a worktree.
     @State private var folderBranch: String?
-    /// At compact width the labels are one line, and a tap opens them in a popover (#2173).
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let place {
-                Text(place)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, Paper.Space.m)
-                    .padding(.vertical, Paper.Space.xs)
-                    .appText(.fine)
-                    .paperPill()
-                    .accessibilityLabel("Worktree: \(place)")
+        let folder = FolderKey(host: agent.host, folder: agent.folderPath)
+        let project = model.work.folder(folder)?.name ?? agent.folderPath.lastPathComponent
+        StartChip(title: project, systemImage: "folder", chevron: false, maxTitleWidth: 100)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Project")
+            .accessibilityValue(project)
+        let machine = model.hostLabel(agent.host)
+        StartChip(title: machine, systemImage: agent.host == .mac ? "desktopcomputer" : "cloud",
+                  chevron: false, maxTitleWidth: 100)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Machine")
+            .accessibilityValue(machine)
+        Menu {
+            Section(place) {}
+            Button(action: openReach) {
+                Text(ReachWords.pillName)
+                Text(reachTitle)
             }
-            Spacer(minLength: 0)
-            Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
-                .lineLimit(1)
-                .padding(.horizontal, Paper.Space.m)
-                .padding(.vertical, Paper.Space.xs)
-                .appText(.fine)
-                .fixedSize()
-                .paperPill()
-                .accessibilityLabel("Runtime: \(PromptWords.runtimeName(agent, accounts: model.accountProfiles))")
+        } label: {
+            // No worktree is the icon alone, as before it started.
+            StartChip(title: agent.worktree?.name, systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
         }
+        .accessibilityLabel("Worktree")
+        .accessibilityValue(place)
         // Asked once a chat, as the window asks: the branch is not on the agent's record.
         .task(id: "\(agent.id)-\(agent.cwd.path)") {
             folderBranch = agent.worktree == nil ? await model.folderPathBranch(of: agent) : nil
         }
     }
 
-    /// Its worktree, or the folder's branch. None for an archived agent, whose
-    /// place may be gone, as on the window.
-    private var place: String? {
-        guard agent.state != .archived else { return nil }
-        return agent.worktree?.name ?? folderBranch
+    /// Its worktree, or the folder's branch, else No worktree.
+    private var place: String {
+        ReachWords.worktreeTitle(chosen: agent.worktree?.name, folderBranch: folderBranch)
+    }
+
+    private var reachTitle: String {
+        if agent.additionalDirectories.isEmpty, agent.mcpServers.isEmpty { return ReachWords.title }
+        return ReachWords.pillTitle(folders: agent.additionalDirectories.count, servers: agent.mcpServers.count)
     }
 }

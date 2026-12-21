@@ -560,7 +560,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
 
     let title: String
     let kind: Kind
-    @Binding var isExpanded: Bool
+    private let expansion: Binding<Bool>?
     var count: Int?
     /// What a folded group holds, on one line: "1 working · 1 unread".
     var summary: String?
@@ -578,12 +578,12 @@ struct PaperGroupHeader<MenuItems: View>: View {
     /// Between one group and the next.
     static var gap: CGFloat { Paper.Space.s }
 
-    init(_ title: String, kind: Kind, isExpanded: Binding<Bool>, count: Int? = nil, summary: String? = nil,
+    init(_ title: String, kind: Kind, isExpanded: Binding<Bool>?, count: Int? = nil, summary: String? = nil,
          needsYouCount: Int = 0, isPinned: Bool = false, availability: PaperRowAvailability = .available,
          onNewSession: (() -> Void)? = nil, @ViewBuilder menu: () -> MenuItems) {
         self.title = title
         self.kind = kind
-        _isExpanded = isExpanded
+        expansion = isExpanded
         self.count = count
         self.summary = summary
         self.needsYouCount = needsYouCount
@@ -594,7 +594,8 @@ struct PaperGroupHeader<MenuItems: View>: View {
     }
 
     private var isHovered: Bool { hovering || interaction == .hover }
-    private var folds: Bool { kind != .needsYou }
+    private var folds: Bool { expansion != nil && kind != .needsYou }
+    private var isExpanded: Bool { expansion?.wrappedValue ?? true }
     private var isFolded: Bool { folds && !isExpanded }
     private var hasMenu: Bool { MenuItems.self != EmptyView.self }
 
@@ -607,6 +608,24 @@ struct PaperGroupHeader<MenuItems: View>: View {
     }
 
     var body: some View {
+        if let expansion {
+            heading
+                .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
+                .onTapGesture { toggle(expansion) }
+                .onHover { inside in
+                    if inside {
+                        withAnimation(Paper.Motion.quick) { hovering = true }
+                    } else {
+                        hovering = false
+                    }
+                }
+                .accessibilityAction { toggle(expansion) }
+        } else {
+            heading
+        }
+    }
+
+    private var heading: some View {
         HStack(spacing: 6) {
             Group {
                 if folds {
@@ -648,24 +667,14 @@ struct PaperGroupHeader<MenuItems: View>: View {
                     .strokeBorder(Paper.accent, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
-        .onTapGesture { toggle() }
-        .onHover { inside in
-            if inside {
-                withAnimation(Paper.Motion.quick) { hovering = true }
-            } else {
-                hovering = false
-            }
-        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityWords)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityAction { toggle() }
     }
 
-    private func toggle() {
+    private func toggle(_ expansion: Binding<Bool>) {
         guard folds else { return }
-        withAnimation(Paper.Motion.standard) { isExpanded.toggle() }
+        withAnimation(Paper.Motion.standard) { expansion.wrappedValue.toggle() }
     }
 
     @ViewBuilder private var trailing: some View {
@@ -733,8 +742,8 @@ struct PaperGroupHeader<MenuItems: View>: View {
 }
 
 extension PaperGroupHeader where MenuItems == EmptyView {
-    /// A header with no menu: a smart group that has none.
-    init(_ title: String, kind: Kind, isExpanded: Binding<Bool>, count: Int? = nil, summary: String? = nil,
+    /// A header with no menu. Omit the expansion binding for a fixed heading.
+    init(_ title: String, kind: Kind, isExpanded: Binding<Bool>? = nil, count: Int? = nil, summary: String? = nil,
          needsYouCount: Int = 0, isPinned: Bool = false, availability: PaperRowAvailability = .available,
          onNewSession: (() -> Void)? = nil) {
         self.init(title, kind: kind, isExpanded: isExpanded, count: count, summary: summary,

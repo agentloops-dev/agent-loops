@@ -26,13 +26,15 @@ extension AppModel {
             DaemonAPI.LineageNodeRequest(node: LineageList.node(ofSession: agent.id), depth: 1),
             returning: DaemonAPI.LineageGraph.self), leadAsked[agent.id] == turn else { return }
         guard let epic = LeadProgress.epic(of: agent.id, in: walked.links) else {
-            leadProgress[agent.id] = nil
+            if leadProgress[agent.id] != nil { leadProgress[agent.id] = nil }
             return
         }
         guard let plan = try? await client(for: host).call(DaemonAPI.Method.forgePlan, DaemonAPI.ForgePlanRequest(node: epic),
                                                            returning: DaemonAPI.ForgePlan.self) else { return }
         guard leadAsked[agent.id] == turn else { return }
-        leadProgress[agent.id] = LeadProgress.words(plan)
+        // Every lead's row reads this table: write it only when the words change (#10079).
+        let words = LeadProgress.words(plan)
+        if leadProgress[agent.id] != words { leadProgress[agent.id] = words }
     }
 
     /// Read a session's pull request work refs (#9943) when its refs or its state changed: the
@@ -40,7 +42,9 @@ extension AppModel {
     /// `forge/pull` a ref). A read that fails keeps what the row said; the next change reads again.
     func loadOpenPulls(_ agent: Agent) async {
         guard let turn = SessionPulls.turn(agent), agent.state != .archived else {
-            openPulls[agent.id] = nil
+            // Each quiet row's task runs this as the row comes into sight, most with no pull
+            // request: a write of the nil it holds already drew every row in sight again (#10079).
+            if openPulls[agent.id] != nil { openPulls[agent.id] = nil }
             pullsAsked[agent.id] = nil
             return
         }
@@ -60,7 +64,9 @@ extension AppModel {
             if !read.isEmpty { await workCache?.keep(items: read) }
         }
         guard pullsAsked[agent.id] == turn else { return }
-        openPulls[agent.id] = SessionPulls.words(SessionPulls.open(refs, items: items))
+        // Every row reads this table: write it only when the words change (#10079).
+        let words = SessionPulls.words(SessionPulls.open(refs, items: items))
+        if openPulls[agent.id] != words { openPulls[agent.id] = words }
     }
 
     /// An issue's or a PR's cost rolled up, from a host; nil when it will not say.

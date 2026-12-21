@@ -1,7 +1,7 @@
 // Lane and issue leads on the web page (#8106, build step 3 of #7946; the approved UX of #7948):
 // the words and the states of a lead card, the issue lead of each member of a lane, and the
 // members that left a lane since the last read. Behind the person's `lane-leads` flag (#6254).
-import type { AgentState, LeadTarget, UUID, WorkLaneIssue, WorkLead, WorkLeadAnswer, WorkLeadClaim, WorkStartLead } from "../protocol/generated";
+import type { AgentState, LeadTarget, UUID, WorkLead, WorkLeadAnswer, WorkLeadClaim, WorkStartLead } from "../protocol/generated";
 import { agoWords } from "./activity";
 import { leadWords } from "./epicPlan";
 import { routeHash } from "../route";
@@ -88,19 +88,6 @@ export function updateWords(reading: boolean, at: number | undefined, now = Date
     : seconds < 86_400 ? `${Math.round(seconds / 3600)} h ago` : `${Math.round(seconds / 86_400)} d ago`;
   return `${reading ? "Refreshing · " : ""}Last update ${when}`;
 }
-
-/** A member of a lane, as the page last read it. */
-export interface LaneMember { ref: string; title: string; lead?: WorkLead | undefined }
-
-/** The members of the last read that are not members now and had an issue lead: their lead stays theirs, on the
- *  issue's page. Only a full read of the members tells who left, not a later page. */
-export function leftMembers(before: readonly LaneMember[], now: readonly WorkLaneIssue[]): LaneMember[] {
-  const current = new Set(now.map((issue) => issue.ref));
-  return before.filter((member) => !current.has(member.ref) && member.lead !== undefined && member.lead.state !== "ended");
-}
-
-/** "“Find the issue behind a session” left this lane." */
-export const leftWords = (member: LaneMember) => `“${member.title || member.ref}” left this lane.`;
 
 /** A new request ID for one start; a Try again after a link failure sends the same one, so a start the daemon made
  *  comes back, not a second. */

@@ -24,7 +24,6 @@ type lineageBook struct {
 	issueParentBook
 	releaseTagsBook
 	lineageResolveBook
-	laneFilters laneFilterCache
 	lineageDeployBook
 	lineageSyncBook
 }

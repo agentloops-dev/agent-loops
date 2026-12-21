@@ -49,7 +49,6 @@ type nextVertex struct {
 	incoming   int
 	outside    bool
 	confirmed  bool
-	lanePlace  int
 	readyRank  int
 }
 
@@ -268,7 +267,6 @@ func (h nextHeap) Less(i, j int) bool {
 		ready = cmp.Compare(boolRank(b.readyRank >= 0), boolRank(a.readyRank >= 0))
 	}
 	return cmp.Or(ready, cmp.Compare(a.effective.key.hold, b.effective.key.hold),
-		cmp.Compare(min(a.lanePlace, a.effective.lanePlace), min(b.lanePlace, b.effective.lanePlace)),
 		a.effective.key.compare(b.effective.key), a.key.compare(b.key)) < 0
 }
 func (h *nextHeap) Push(v any) { *h = append(*h, v.(*nextVertex)) }
@@ -314,30 +312,12 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	return order
 }
 
-func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlocked map[wire.LineageNode]bool) ([]*nextVertex, map[wire.LineageNode]nextLane) {
+func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlocked map[wire.LineageNode]bool) []*nextVertex {
 	vertices := d.nextGraph(candidates)
 	nextEffectiveKeys(vertices)
-	var lanes map[wire.LineageNode]nextLane
-	if !epics {
-		lanes = d.nextIssueLanes(candidates)
-		if len(lanes) > 0 {
-			slices.SortFunc(vertices, func(a, b *nextVertex) int { return a.key.compare(b.key) })
-			places := make(map[wire.LineageNode]*nextVertex, len(vertices))
-			for i, v := range vertices {
-				candidates[i] = v.item
-				places[v.item.Node] = v
-			}
-			nextLaneSlots(candidates[:len(vertices)], lanes)
-			list := candidates[:len(vertices)]
-			for i := range list {
-				item := &list[i]
-				places[item.Node].lanePlace = i
-			}
-		}
-	}
 	// Plans and the epic tree may already know about blockers absent from the index.
 	for _, v := range vertices {
 		v.confirmed = confirmedBlocked[v.item.Node]
 	}
-	return nextHeapOrder(vertices, true, nextMost), lanes
+	return nextHeapOrder(vertices, true, nextMost)
 }

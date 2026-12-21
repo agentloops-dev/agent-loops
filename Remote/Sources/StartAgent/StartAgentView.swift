@@ -339,18 +339,14 @@ struct StartAgentView: View {
 
     private var placement: some View {
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
-        let reach = folders.isEmpty ? "This folder" : ReachWords.pillTitle(folders: folders.count, servers: 0)
         return PromptPillRow {
             RemoteStartProjectPill(folder: key, canMove: sceneFolder == nil)
             if sceneFolder == nil { RemoteStartMachinePill(folder: key) }
-            if model.startWorktrees.isRepository { StartWorktreeChip() }
-            Button {
+            // Reach is in the Worktree menu (#10093), in a folder that is not a repository too.
+            StartWorktreeChip(reach: folders.isEmpty ? nil : ReachWords.pillTitle(folders: folders.count, servers: 0)) {
                 focused = false
                 showingReach = true
-            } label: {
-                StartChip(title: reach, systemImage: "folder", chevron: false)
             }
-            .accessibilityLabel("Reach, \(reach)")
         }
         .menuStyle(.button)
         .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.

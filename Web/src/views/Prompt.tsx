@@ -4,7 +4,7 @@
 // is typed, Send is Stop; what is typed then is queued, and Send says so. The agent's suggestion
 // is the empty field's placeholder, taken with Tab and put away with Escape, as the window's.
 //
-// Laid out as the window's PromptBar (#108): where it works and its labels above the composer on
+// Laid out as the window's PromptBar (#108, #10093): where it works and its labels above the composer on
 // the left, the runtime above on the right, attachments above the field, and attach and send in
 // the bottom row. The runtime's menus stay under the composer.
 //
@@ -30,7 +30,7 @@ import { marked, pageColours, type MarkedPicture, type PictureMark } from "../mo
 /** A word typed quickly is one question to the host, not six, as the Remote's. */
 const mentionPause = 150;
 
-export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, charge, workRefs, onTyping, children,
+export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, charge, workRefs, notice, onTyping, children,
   stop, acting, queues = false, suggestion, commands = [], findFiles, sent = [], carryOn }: {
   store: Store;
   /** Where the draft is kept: a session, or a new-agent form. */
@@ -52,10 +52,12 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
   /** A new session's form (#5845): the prompt takes the first focus, not the labels field or a pill above it, so a
    * person can type at once. Not on a touch screen, where the focus would raise the keyboard over the form. */
   focusFirst?: boolean;
-  /** Where it works, and its labels: above the input, on the left. */
+  /** Where it works: in the row under the input, on the left, before and after it starts (#10093). */
   where?: ComponentChildren;
-  /** The runtime: above the input, on the right. */
+  /** The runtime and its options: in that row, on the right, before Send. */
   runtime?: ComponentChildren;
+  /** A line over the input, such as why it waits for a place (#8318). */
+  notice?: ComponentChildren;
   charge?: ComponentChildren;
   workRefs?: ComponentChildren;
   /** The menus, or what is said in their place: under the input. */
@@ -268,13 +270,8 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
 
   return (
     <div class="bar">
-      {!starting && (where || runtime) && (
-        <div class="bar-head">
-          <div class="bar-where">{where}</div>
-          {runtime && <div class="bar-runtime">{runtime}</div>}
-        </div>
-      )}
-      {starting ? <div class="start-billing">{workRefs}{charge}</div> : workRefs}
+      {starting || charge ? <div class="start-billing">{workRefs}{charge}</div> : workRefs}
+      {notice && <div class="bar-notice">{notice}</div>}
       {/* A start can take seconds; a send has only the spinner in the button, whose label says it (#5856). */}
       {sending.value && starting && <Telling recipient={recipient} doing="Starting" />}
       <div class={`prompt${disabled ? " off" : ""}`}
@@ -415,8 +412,9 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
             if (input.files) void take(Array.from(input.files));
             input.value = "";
           }} />
-          {starting && <div class="start-placement">{where}</div>}
-          {starting && <div class="start-runtime">{runtime}</div>}
+          {/* The same row before and after it starts (#10093): where on the left, the runtime on the right. */}
+          {where && <div class="start-placement">{where}</div>}
+          {runtime && <div class="start-runtime">{runtime}</div>}
           {/* Bright while its own spinner turns, as the answer that went stays bright on the cards (#86). */}
           {stop && !sending.value && text.value.trim() === "" && attachments.value.length === 0 ? (
             // The one way to stop it, where Send is, as PromptWords.stopSymbol (#254).

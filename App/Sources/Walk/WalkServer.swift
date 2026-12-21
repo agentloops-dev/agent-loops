@@ -18,10 +18,17 @@ enum WalkServer {
         // SwiftUI makes its accessibility elements only once an assistive app has asked, and
         // the walk reads and presses through them. This is the attribute an assistive app
         // sets; it changes nothing that is drawn.
-        DispatchQueue.main.async {
-            _ = (NSApp as NSObject).perform(NSSelectorFromString("accessibilitySetEnhancedUserInterfaceAttribute:"),
-                                            with: NSNumber(value: true))
-        }
+        // `--walk-no-accessibility` leaves it off, to time the window with no accessibility
+        // client (#10079); the walk then finds nothing by its label until `accessibility on`.
+        guard !CommandLine.arguments.contains("--walk-no-accessibility") else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { setAccessibility(true) } }
+    }
+
+    /// What an assistive app sets: SwiftUI keeps its accessibility elements while it is on.
+    @MainActor
+    static func setAccessibility(_ on: Bool) {
+        _ = (NSApp as NSObject).perform(NSSelectorFromString("accessibilitySetEnhancedUserInterfaceAttribute:"),
+                                        with: NSNumber(value: on))
     }
 
     private static func serve(in folder: URL) {

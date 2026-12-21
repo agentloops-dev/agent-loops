@@ -65,15 +65,6 @@ test("Last update, and Refreshing while a read is out", () => {
   assert.equal(m.updateWords(false, undefined, now), undefined);
 });
 
-test("a member that left with an issue lead is named; one with none, or still a member, is not", () => {
-  const issueLead = lead("active", "github:issue:acme/app#2", "issue");
-  const before = [{ ref: "github:issue:acme/app#1", title: "One" }, { ref: "github:issue:acme/app#2", title: "Find the issue behind a session", lead: issueLead },
-    { ref: "github:issue:acme/app#3", title: "Three", lead: lead("ended", "github:issue:acme/app#3", "issue") }];
-  const left = m.leftMembers(before, [{ ref: "github:issue:acme/app#4", title: "Four", blockers: [] }]);
-  assert.deepEqual(left.map((member) => member.ref), ["github:issue:acme/app#2"]);
-  assert.equal(m.leftWords(left[0]), "“Find the issue behind a session” left this lane.");
-});
-
 test("a request ID is an upper-case UUID", () => {
   assert.match(m.newRequestId(), /^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/);
 });

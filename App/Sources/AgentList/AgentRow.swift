@@ -582,13 +582,6 @@ struct AgentRow: View {
         if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
             Button("Charge to…") { model.chargingSession = agent.id }
         }
-        // Under a lead (#7539): the sheet with every placement, and the top at once.
-        if model.canSetParent(agent) {
-            Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
-            if SessionParents.effectiveParent(of: agent) != nil {
-                Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
-            }
-        }
         // To another of the person's machines, with its unpushed work (#3790).
         if model.moveTargets(for: agent) != nil {
             Button(MoveToMachineWords.menu) { movingToMachine = true }

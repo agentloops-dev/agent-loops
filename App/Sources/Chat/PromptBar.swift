@@ -167,9 +167,6 @@ struct PromptBar: View {
             } else {
                 whereAndWhat
             }
-            if let agent {
-                SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref))
-            }
             startingOnOut
             setupScriptFailed
             if draftLostSomething {
@@ -364,39 +361,77 @@ struct PromptBar: View {
 
     // MARK: The folder, and what runs in it
 
+    /// Over the field once it has started, as before it did (#10093): its work refs on the
+    /// left, Charge to on the right. Where it runs is in the row of tools under the field.
     private var whereAndWhat: some View {
-        // Top for a chat, so its runtime sits level with the first line however tall the
-        // header grows; the new chat's row of controls stays centred.
-        HStack(alignment: agent == nil ? .center : .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             if let agent {
-                VStack(alignment: .leading, spacing: 8) {
-                    // Where it works and the way to move it (053).
-                    HStack(alignment: .top, spacing: 12) {
-                        if let place = agentPlace(agent) {
-                            place
-                        }
-                        // Its lead, said as the runtime is: it changes in the sidebar (#7539).
-                        if let lead = model.lead(of: agent) {
-                            Text(SessionParents.under(SessionParents.title(lead)))
-                                .appText(.fine)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .padding(.top, TouchTarget.capsuleVertical)
-                        }
-                        if agent.showsUnassignedCharge {
-                            unassignedCharge
-                        }
-                    }
-                    if let wait = agent.capacityWait {
-                        Text(SessionWorkRefs.waitWords(wait))
+                HStack(spacing: 12) {
+                    SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref), compact: true)
+                    // Its lead, said as the runtime is: it changes in the sidebar (#7539).
+                    if let lead = model.lead(of: agent) {
+                        Text(SessionParents.under(SessionParents.title(lead)))
                             .appText(.fine)
-                            .foregroundStyle(StateTint.warning.style(or: .primary))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if agent.showsUnassignedCharge {
+                        unassignedCharge
                     }
                 }
-                .task(id: "\(agent.id)-\(agent.cwd.path)") { await model.loadAgentWorktrees(of: agent) }
-                Spacer(minLength: 0)
-                runtimeLabel(agent)
+                if let wait = agent.capacityWait {
+                    Text(SessionWorkRefs.waitWords(wait))
+                        .appText(.fine)
+                        .foregroundStyle(StateTint.warning.style(or: .primary))
+                }
             }
+        }
+        .task(id: agent.map { "\($0.id)-\($0.cwd.path)" }) {
+            if let agent { await model.loadAgentWorktrees(of: agent) }
+        }
+    }
+
+    /// Where a started session runs, in the places New Session chose them (#10093): its
+    /// project and machine said, not offered, since they are settled at its start; its
+    /// worktree, which it can still move to on this Mac (053).
+    @ViewBuilder
+    private func sessionPlacePills(_ agent: Agent) -> some View {
+        let folder = model.observedFolder(FolderKey(host: agent.host, folder: agent.folderPath), pace: pace)
+        settledPill(name: BackgroundStart.projectField,
+                    title: folder?.name ?? agent.folderPath.lastPathComponent, icon: "folder")
+        settledPill(name: "Machine", title: agent.host == .mac ? "This Mac" : model.hosts.label(agent.host),
+                    icon: agent.host == .mac ? "desktopcomputer" : "cloud")
+        if let place = agentPlace(agent) {
+            place
+        } else if let worktree = agent.worktree {
+            settledPill(name: "Worktree", title: worktree.name, icon: "arrow.triangle.branch")
+        }
+    }
+
+    /// A choice made at the start, drawn as its pill without the chevron: said, not offered.
+    private func settledPill(name: String, title: String, icon: String) -> some View {
+        Label(title, icon: icon)
+            .appText(.fine)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, TouchTarget.capsuleVertical)
+            .paperPill()
+            .fixedSize()
+            .help(name)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue(title)
+    }
+
+    /// A started session's model and options, behind the same words as New Session's
+    /// (#10093): what can still change on a session changes here.
+    private func sessionOptionsButton(_ agent: Agent) -> some View {
+        let title = agent.levels?.model.map { LevelWords.level(.model, $0.rawValue) } ?? LevelWords.custom
+        return SelectCapsule(name: "Model and runtime options", title: title, textOnly: true) { _ in
+            options
+                .padding(Paper.Space.s)
+                .frame(width: 340)
         }
     }
 
@@ -465,13 +500,11 @@ struct PromptBar: View {
     /// offered: a conversation stays on the runtime it started on.
     private func runtimeLabel(_ agent: Agent) -> some View {
         let name = PromptWords.runtimeName(agent, accounts: model.accountProfiles)
+        // Words, as New Session's runtime is (#10093), with no chevron: it is not chosen again.
         return Text(name)
             .lineLimit(1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
             .appText(.fine)
             .fixedSize()
-            .paperPill()
             .help(agent.accountID == nil ? "Runtime" : "Runtime and account")
             .accessibilityLabel("Runtime: \(name)")
     }
@@ -660,21 +693,30 @@ struct PromptBar: View {
             if isNew {
                 PromptPillRow {
                     if let newSessionControls { newSessionControls } else { startInPill }
-                    if model.draftWorktrees.isRepository { worktreeChooser }
-                    reachButton
-                    leadChooser
+                    // Reach is under the Worktree pill (#10093), in a folder that is not a
+                    // repository too.
+                    worktreeChooser
                 }
                 Spacer(minLength: 0)
                 draftRuntimeControls
                 draftOptionsButton
-            } else if optionsInBar {
-                options
+            } else if let agent {
+                // The same layout once it has started (#10093): where it runs on the left,
+                // said, with the worktree the one place still chosen; its runtime and options
+                // on the right.
+                PromptPillRow {
+                    sessionPlacePills(agent)
+                }
+                Spacer(minLength: 0)
+                runtimeLabel(agent)
+                if optionsInBar { sessionOptionsButton(agent) }
+                ContextMeter(agent: agent)
             } else {
                 Spacer(minLength: 0)
             }
 
             dictateButton
-            VoiceModeButton(agentID: agent?.id, vocabulary: { speechSeeds }, send: sendSpoken, borderless: isNew)
+            VoiceModeButton(agentID: agent?.id, vocabulary: { speechSeeds }, send: sendSpoken, borderless: true)
 
             if voiceIsOn {
                 VoiceStopButton()
@@ -766,7 +808,7 @@ struct PromptBar: View {
                 .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(Paper.secondary))
                 .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
         }
-        .paperIconButton(isNew ? .inField : .plain)
+        .paperIconButton(.inField)
         .help(dictation.isListening ? "Stop dictating" : "Dictate")
         .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
         // Voice mode listens already, in this window or another (#2445).
@@ -1124,11 +1166,6 @@ struct PromptBar: View {
                 otherOptions(shown)
                 permissionOptions(shown)
                 sandboxCapsule(shown)
-                // Where it starts (#8746), between the level and what it has used.
-                if let agent {
-                    ContextMeter(agent: agent)
-                        .padding(.horizontal, 4)
-                }
             }
             // The raised capsules are drawn to their own edge, and a scroll view clips
             // at its bounds. A point either side keeps their edges from being clipped.
@@ -1149,19 +1186,6 @@ struct PromptBar: View {
 
     /// The permission mode, as its value alone: it is the leftmost pill, and that is
     /// what it is.
-    /// Folders and MCP servers a new agent may reach, beside where it starts: the same
-    /// pill as its neighbours (#8969), with the name in its tooltip and at the top of its list.
-    private var reachButton: some View {
-        SelectCapsule(name: "Reach", title: reachTitle) { dismiss in
-            SelectChoice(title: "Choose folders and connectors…", description: nil, isChosen: false) {
-                dismiss()
-                // After the popover has closed: a sheet does not open over one closing.
-                Task { @MainActor in isShowingReach = true }
-            }
-        }
-        .accessibilityLabel("Reach")
-    }
-
     @ViewBuilder
     private func permissionOptions(_ shown: [ConfigOption]) -> some View {
         if let runtimeID = agent?.runtimeID ?? model.draftRuntimeID {
@@ -1655,89 +1679,84 @@ struct PromptBar: View {
         if model.draftCwd != nil { Task { await model.loadDraftWorktrees() } }
         if model.draftCwd != nil, model.draftPersonas.isEmpty { Task { await model.loadDraftPersonas() } }
     }
-
-    // MARK: Under a lead (#7539)
-
-    /// Lead: the live leads of this machine, No lead first; only with the flag on and a lead.
-    /// A view of its own (#8946): whether there is a lead reads every session, and the
-    /// bar is not drawn again each time one writes a line.
-    private var leadChooser: some View { DraftLeadChip() }
-}
-
-private struct DraftLeadChip: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.offersDraftLead {
-            let title = model.draftLead.map { SessionParents.under(SessionParents.title($0)) } ?? SessionParents.noLead
-            SelectCapsule(name: SessionParents.chipName, title: title) { dismiss in
-                LeadPickerList(choices: model.leadChoices(for: nil, on: model.draftHost, folder: model.draftCwd),
-                               chosen: model.draftLead?.id,
-                               heading: LeadSearch.heading(model.draftHost, in: model)) { id in
-                    model.draftParentID = id
-                    dismiss()
-                }
-            }
-        }
-    }
 }
 
 extension PromptBar {
     // MARK: Where in the folder (030)
 
-    /// Folder, a new worktree, or one already there. Only on a repository;
-    /// only before the agent exists, since where an agent works is settled at its start.
+    /// Folder, a new worktree, or one already there, on a repository; and Reach, the folders
+    /// and connectors it may reach besides (#10093), anywhere. Only before the agent exists,
+    /// since where an agent works is settled at its start. No worktree is the icon alone.
     private var worktreeChooser: some View {
         let listed = model.draftWorktrees
-        return SelectCapsule(name: "Worktree", title: worktreeTitle, fitsWidth: true, icon: "arrow.triangle.branch") { dismiss in
-            SelectChoice(title: "Folder",
-                         description: listed.folderPathDescription,
-                         isChosen: model.draftWorktree == nil) {
-                model.chooseWorktree(nil)
+        return SelectCapsule(name: "Worktree", title: worktreeTitle, fitsWidth: true, icon: "arrow.triangle.branch",
+                             iconOnly: model.draftWorktree == nil) { dismiss in
+            if listed.isRepository { worktreeChoices(listed, dismiss: dismiss) }
+            if listed.isRepository { Divider().padding(.vertical, 4) }
+            // Reach (#8969, #10093): its name at the top of its line, what it reaches under it.
+            SelectChoice(title: ReachWords.pillName, description: reachDescription, isChosen: false) {
+                dismiss()
+                // After the popover has closed: a sheet does not open over one closing.
+                Task { @MainActor in isShowingReach = true }
+            }
+        }
+    }
+
+    /// Under Reach in the Worktree list: what it reaches beyond its folder, else what it is for.
+    private var reachDescription: String {
+        let title = reachTitle
+        return title == ReachWords.pillName ? ReachWords.title + "…" : title
+    }
+
+    @ViewBuilder
+    private func worktreeChoices(_ listed: DaemonAPI.WorktreesListResponse, dismiss: @escaping () -> Void) -> some View {
+        SelectChoice(title: "Folder",
+                     description: listed.folderPathDescription,
+                     isChosen: model.draftWorktree == nil) {
+            model.chooseWorktree(nil)
+            dismiss()
+        }
+        SelectChoice(title: "New worktree",
+                     description: listed.canMakeNew ? "A new branch from the last commit here"
+                                                    : listed.whyNot,
+                     isChosen: model.draftWorktree == .new) {
+            model.chooseWorktree(.new)
+            dismiss()
+        }
+        .disabled(!listed.canMakeNew)
+        // The one a view named (#834), on one line: an issue's title is long (#2659).
+        if case .named(let name) = model.draftWorktree {
+            SelectChoice(title: "New worktree", description: name, isChosen: true,
+                         descriptionLines: 1) {
                 dismiss()
             }
-            SelectChoice(title: "New worktree",
-                         description: listed.canMakeNew ? "A new branch from the last commit here"
-                                                        : listed.whyNot,
-                         isChosen: model.draftWorktree == .new) {
-                model.chooseWorktree(.new)
-                dismiss()
-            }
-            .disabled(!listed.canMakeNew)
-            // The one a view named (#834), on one line: an issue's title is long (#2659).
-            if case .named(let name) = model.draftWorktree {
-                SelectChoice(title: "New worktree", description: name, isChosen: true,
-                             descriptionLines: 1) {
-                    dismiss()
-                }
-            }
-            let others = listed.worktrees.filter { !$0.isFolderPath }
-            if !others.isEmpty || !listed.branches.isEmpty {
-                Divider().padding(.vertical, 4)
-                ScrollingChoices {
-                    ForEach(others) { worktree in
-                        SelectChoice(title: worktree.name,
-                                     description: worktreeDescription(worktree),
-                                     isChosen: model.draftWorktree == .existing(worktree.root)) {
-                            model.chooseWorktree(.existing(worktree.root))
-                            dismiss()
-                        }
-                        .disabled(!worktree.exists)
+        }
+        let others = listed.worktrees.filter { !$0.isFolderPath }
+        if !others.isEmpty || !listed.branches.isEmpty {
+            Divider().padding(.vertical, 4)
+            ScrollingChoices {
+                ForEach(others) { worktree in
+                    SelectChoice(title: worktree.name,
+                                 description: worktreeDescription(worktree),
+                                 isChosen: model.draftWorktree == .existing(worktree.root)) {
+                        model.chooseWorktree(.existing(worktree.root))
+                        dismiss()
                     }
-                    if !listed.branches.isEmpty {
-                        if !others.isEmpty { Divider().padding(.vertical, 4) }
-                        Text("New worktree on a branch")
-                            .appText(.fine)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, 4)
-                        ForEach(listed.branches) { branch in
-                            SelectChoice(title: branch.name,
-                                         description: branch.remote.map { "From \($0)" },
-                                         isChosen: chosenBranch == branch.name) {
-                                model.chooseWorktree(.branch(branch.name))
-                                dismiss()
-                            }
+                    .disabled(!worktree.exists)
+                }
+                if !listed.branches.isEmpty {
+                    if !others.isEmpty { Divider().padding(.vertical, 4) }
+                    Text("New worktree on a branch")
+                        .appText(.fine)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 4)
+                    ForEach(listed.branches) { branch in
+                        SelectChoice(title: branch.name,
+                                     description: branch.remote.map { "From \($0)" },
+                                     isChosen: chosenBranch == branch.name) {
+                            model.chooseWorktree(.branch(branch.name))
+                            dismiss()
                         }
                     }
                 }
@@ -1756,14 +1775,16 @@ extension PromptBar {
         // Shown but not opened on a runtime that would forget its conversation in another
         // folder (053), with the reason where the pointer finds it.
         guard RuntimeCatalog.canMoveFolders(runtimeID: agent.runtimeID) else {
-            return AnyView(SelectCapsule(name: "Worktree", title: placeTitle(agent, listed)) { _ in EmptyView() }
+            return AnyView(SelectCapsule(name: "Worktree", title: placeTitle(agent, listed), icon: "arrow.triangle.branch",
+                                 iconOnly: agent.worktree == nil && agent.pendingMove == nil) { _ in EmptyView() }
                 .disabled(true)
                 .help(RuntimeCatalog.whyCannotMoveFolders(runtimeID: agent.runtimeID)))
         }
         let here = agent.worktree?.root.resolvingSymlinksInPath().path
         let waiting = agent.pendingMove
         return AnyView(VStack(alignment: .leading, spacing: 4) {
-            SelectCapsule(name: "Worktree", title: placeTitle(agent, listed)) { dismiss in
+            SelectCapsule(name: "Worktree", title: placeTitle(agent, listed), icon: "arrow.triangle.branch",
+                                 iconOnly: agent.worktree == nil && agent.pendingMove == nil) { dismiss in
                 SelectChoice(title: "Folder",
                              description: listed.folderPathDescription,
                              isChosen: waiting == nil ? here == nil : waiting?.target == .folderPath) {

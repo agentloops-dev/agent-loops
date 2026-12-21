@@ -95,7 +95,9 @@ struct RemoteStartMachinePill: View {
                 }
             }
         } label: {
-            StartChip(title: shown, systemImage: onAuto || folder.host != .mac ? "cloud" : "desktopcomputer", maxTitleWidth: 100)
+            // Auto with no OS preference is the icon alone (#10093); the menu names it.
+            StartChip(title: onAuto && os == nil ? nil : shown,
+                      systemImage: onAuto || folder.host != .mac ? "cloud" : "desktopcomputer", maxTitleWidth: 100)
         }
         .accessibilityLabel("Machine")
         .accessibilityValue(shown)
