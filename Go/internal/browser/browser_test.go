@@ -1,15 +1,11 @@
 package browser
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,7 +23,6 @@ type fake struct {
 	m        *Machine
 	installs atomic.Int32
 	launches atomic.Int32
-	headed   atomic.Int32
 	webauthn atomic.Int32
 	stops    atomic.Int32
 	crash    chan struct{}
@@ -59,18 +54,14 @@ func newFake(t *testing.T) *fake {
 		}
 		return "", errors.New("no PLAYWRIGHT_BROWSERS_PATH")
 	}
-	f.m.localWindow = false
 	f.m.launch = func(exe, profile string, env []string, how mode) (*process, error) {
 		n := f.launches.Add(1)
-		if how.headed {
-			f.headed.Add(1)
-		}
 		if how.webauthn {
 			f.webauthn.Add(1)
 		}
 		f.crash = make(chan struct{})
 		return &process{endpoint: "ws://127.0.0.1:9222/devtools/browser/" + string(rune('a'+n-1)), pid: 1000 + int(n),
-			done: f.crash, stop: func() { f.stops.Add(1) }, below: how.headed, webauthn: how.webauthn}, nil
+			done: f.crash, stop: func() { f.stops.Add(1) }, webauthn: how.webauthn}, nil
 	}
 	t.Cleanup(f.m.Shutdown)
 	return f
@@ -153,66 +144,24 @@ func TestItStopsWhenIdleAndNotLeased(t *testing.T) {
 }
 
 // A software passkey starts the browser again with WebAuthn (#4085), with no second start
-// while it has it; a window it has stays; the start after it stops has none again.
+// while it has it; the start after it stops has none again.
 func TestPasskeysStartsItAgainWithWebAuthn(t *testing.T) {
 	f := newFake(t)
-	f.m.localWindow = true
 	mustStart(t, f.m)
 	if !f.m.Passkeys() || f.m.Running() || f.stops.Load() != 1 {
 		t.Fatal("the browser with no WebAuthn did not stop")
 	}
 	end, err := f.m.Endpoint(nil)
-	if err != nil || end != "ws://127.0.0.1:9222/devtools/browser/b" || f.webauthn.Load() != 1 || f.headed.Load() != 2 {
-		t.Fatal(end, err, f.webauthn.Load(), f.headed.Load())
+	if err != nil || end != "ws://127.0.0.1:9222/devtools/browser/b" || f.webauthn.Load() != 1 {
+		t.Fatal(end, err, f.webauthn.Load())
 	}
 	if f.m.Passkeys() || f.stops.Load() != 1 {
 		t.Fatal("a browser with WebAuthn started again")
 	}
 	f.m.Stop()
 	mustStart(t, f.m)
-	if f.launches.Load() != 3 || f.webauthn.Load() != 1 || f.headed.Load() != 3 {
-		t.Fatal("the start after a stop had WebAuthn", f.webauthn.Load(), f.headed.Load())
-	}
-}
-
-// Chromium on macOS keeps a window below the screen for local takeover (#7259).
-func TestChromeForTestingOnAMacHasAWindowBelowTheScreen(t *testing.T) {
-	f := newFake(t)
-	f.m.localWindow = true
-	mustStart(t, f.m)
-	if f.headed.Load() != 1 {
-		t.Fatal("Chrome for Testing did not start with a window", f.headed.Load())
-	}
-	f.m.mu.Lock()
-	below := f.m.running.below
-	f.m.mu.Unlock()
-	if !below {
-		t.Fatal("its window is not kept below the screen, for a person to be given")
-	}
-}
-
-// Headless, or with a window off every screen, the browser has no window to give a person.
-func TestAHeadlessBrowserHasNoWindowToShow(t *testing.T) {
-	f := newFake(t)
-	mustStart(t, f.m)
-	if _, err := f.m.ShowWindow(t.Context(), ""); !errors.Is(err, ErrNoWindow) {
-		t.Fatal("a headless browser showed a window:", err)
-	}
-}
-
-// A headed start that fails starts it headless.
-func TestAFailedHeadedStartIsHeadless(t *testing.T) {
-	f := newFake(t)
-	launch := f.m.launch
-	f.m.launch = func(exe, profile string, env []string, how mode) (*process, error) {
-		if how.headed {
-			return nil, errors.New("no window")
-		}
-		return launch(exe, profile, env, how)
-	}
-	f.m.localWindow = true
-	if _, err := f.m.Endpoint(nil); err != nil || f.launches.Load() != 1 {
-		t.Fatal(err, f.launches.Load())
+	if f.launches.Load() != 3 || f.webauthn.Load() != 1 {
+		t.Fatal("the start after a stop had WebAuthn", f.webauthn.Load())
 	}
 }
 
@@ -348,77 +297,5 @@ func mustStart(t *testing.T, m *Machine) {
 	t.Helper()
 	if _, err := m.Endpoint(nil); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestARealWindowForThePerson (#5208) shows a real Google Chrome's window on the screen and
-// brings it to the front with agents-drive's "front", then puts both back. It moves a window
-// on this machine's screen: take the screen lease. AGENTS_TEST_DRIVE is agents-drive from Host/AgentsDrive.
-func TestARealWindowForThePerson(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("local takeover uses the macOS window")
-	}
-	exe, drive := os.Getenv("AGENTS_TEST_CHROMIUM"), os.Getenv("AGENTS_TEST_DRIVE")
-	if exe == "" || drive == "" {
-		t.Skip("set AGENTS_TEST_CHROMIUM and AGENTS_TEST_DRIVE to move a real window")
-	}
-	p, err := launchChromium(exe, t.TempDir(), os.Environ(), mode{headed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		p.stop()
-		<-p.done
-	}()
-	m := &Machine{running: p}
-	ctx := p.store.(cdpStore).ctx
-	where := func() []float64 {
-		at, err := chromedp.Run(ctx, chromedp.Evaluate[[]float64](`[window.screenX, window.screenY, screen.height]`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return at
-	}
-	front := func(pid int) int {
-		cmd := exec.Command(drive)
-		cmd.Stdin = strings.NewReader(`{"action":"front","pid":` + strconv.Itoa(pid) + "}\x00")
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var a struct {
-			OK       bool   `json:"ok"`
-			Error    string `json:"error"`
-			Previous int    `json:"previous"`
-		}
-		if err := json.Unmarshal(bytes.TrimRight(out, "\x00"), &a); err != nil || !a.OK {
-			t.Fatalf("%s %v", out, err)
-		}
-		return a.Previous
-	}
-	t.Logf("below the screen: %v", where())
-	pid, err := m.ShowWindow(context.Background(), "")
-	if err != nil || pid != p.pid {
-		t.Fatal(pid, err)
-	}
-	if at := where(); at[0] != onScreen || at[1] < 0 || at[1] > at[2] {
-		t.Fatalf("not on the screen: %v", at)
-	}
-	before := front(pid)
-	t.Logf("in front of pid %d", before)
-	if again := front(pid); again != pid {
-		t.Fatalf("Chrome is not in front: pid %d is", again)
-	}
-	if err := m.HideWindow(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
-	if back := front(before); back != pid {
-		t.Fatalf("pid %d was in front, not Chrome", back)
-	}
-	if now := front(before); now != before {
-		t.Fatalf("pid %d did not come back: %d is in front", before, now)
-	}
-	if at := where(); at[0] > -1000 && at[1] < at[2] {
-		t.Fatalf("still on the screen: %v", at)
 	}
 }

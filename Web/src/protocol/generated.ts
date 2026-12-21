@@ -2517,35 +2517,6 @@ export interface BrowserWatchRequest {
 }
 
 /**
- * browser/window (#7259): show or put back the browser's own window with the session's tab, for a
- * person at this machine.
- */
-export interface BrowserWindowRequest {
-  /** The session whose tab the window shows: the newest tab its agent opened. */
-  agent: UUID;
-  /** true: onto the screen and to the front. false: back below the screen. */
-  show: boolean;
-}
-
-/** browser/window's answer (#7259). */
-export interface BrowserWindowResult {
-  /**
-   * The window is on the screen, in front, for the person. false: the client shows the screencast.
-   */
-  shown: boolean;
-  /**
-   * The window as the client names it, such as the agents' Chrome window, in front
-   * (accounts.google.com). Only when shown.
-   */
-  window?: string;
-  /**
-   * The browser's process, for the client to bring to the front: macOS lets only the app in front
-   * give the front away. Only when shown.
-   */
-  pid?: number;
-}
-
-/**
  * A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a
  * project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop
  * also makes machines refuse new turns of what it covers until the period ends. A turn already
@@ -6437,17 +6408,11 @@ export interface ElicitationAnswer {
 /**
  * An agent's hand_to_person (#3529): one step the person does on the page in the machine's browser
  * (solve a CAPTCHA, sign in). The form's one choice is Done or Can't do it; a client that can show
- * the machine's browser offers Open the page, unless the step is in another window (window).
+ * the machine's browser offers Open the page.
  */
 export interface ElicitationHandOff {
   step: string;
   reason?: string;
-  /**
-   * Where the person does the step when it is not in the machine's browser (#5095): one of the
-   * agents' own Chrome windows, as "the agents' Chrome (DevTools port 9233), at the tab “Create
-   * account”". A client then offers no Open the page and says this window instead.
-   */
-  window?: string;
 }
 
 export interface ElicitationNotification {
@@ -23377,8 +23342,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BrowserSite: { required: ["site", "cookies"], optional: [] },
   BrowserState: { required: ["installed", "running", "downloadBytes", "sites"], optional: ["problem"] },
   BrowserWatchRequest: { required: ["width", "height"], optional: ["agent"] },
-  BrowserWindowRequest: { required: ["agent", "show"], optional: [] },
-  BrowserWindowResult: { required: ["shown"], optional: ["window", "pid"] },
   Budget: { required: ["id", "scope", "amount", "currency", "period", "mode"], optional: ["of", "warnAt", "holder"] },
   BudgetNotice: { required: ["budget", "state", "percent", "words", "line", "until"], optional: ["stopped", "holder", "all", "projects", "noProject"] },
   BudgetRaise: { required: ["user", "day", "by"], optional: ["daily", "dailyTokens", "request"] },
@@ -23640,7 +23603,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   EffectiveRule: { required: ["rule", "value", "words", "layers"], optional: ["decides", "cap", "capLine"] },
   EffectiveSandbox: { required: ["state", "requested"], optional: ["reason"] },
   ElicitationAnswer: { required: ["question", "answer"], optional: [] },
-  ElicitationHandOff: { required: ["step"], optional: ["reason", "window"] },
+  ElicitationHandOff: { required: ["step"], optional: ["reason"] },
   ElicitationNotification: { required: ["agentID", "requestID"], optional: ["project", "request"] },
   ElicitationRequest: { required: ["id", "agentID", "mode", "scope", "askedAt"], optional: ["elicitationID", "message", "secret", "handOff", "keepOnArchive", "imagePath"] },
   ElicitationSchema: { required: ["properties"], optional: ["title", "description"] },

@@ -14,8 +14,7 @@ import (
 // why, and one choice, Done or Can't do it, with a line for what stopped them. A client
 // that shows the machine's browser (the Mac and the web page) adds Open the page, which
 // opens the Agent Browser at the agent's tab; the Remote says to do it on one of those.
-// When Chromium has a local window, it comes to the front for the step
-// instead, and the card names it (handoffwindow.go, #5208).
+// Chromium runs headless, so every client shows the page in the app (#10057).
 // While the card is open, the agent's other browser calls are refused, so the page does
 // not move under the person, and the agent keeps browser:agents past its turn's end, so
 // no other agent takes the page from them.
@@ -26,7 +25,7 @@ const handToPersonName = "hand_to_person"
 var handToPersonTool = json.RawMessage(`{"name":"hand_to_person","title":"Hand a step on the page to the person",` +
 	`"description":"Ask the person to do one step on the browser's current page that you cannot or must not do: solve a CAPTCHA, sign in, approve a sign-in on their phone, or click something only a person should. ` +
 	`Use it only when no tool or secret can do the step: fill a password with fill_secret, not this. ` +
-	`Every client shows a card with the step; the person does it and answers Done or Can't do it. On the Mac that runs the browser, its local Chromium window can come to the front for the step and go back on Done. If the window is unavailable, the card has Open the page. ` +
+	`Every client shows a card with the step; the person does it and answers Done or Can't do it. The card has Open the page, which shows the same tab in the app, with its current page and typed input kept. ` +
 	`Never do a human check (a CAPTCHA, a press-and-hold, a slider) yourself with synthetic input: hand it over. ` +
 	`You get their answer; then call browser_snapshot to see where the page is now, and carry on from it. ` +
 	`Your other browser calls are refused until they answer. Hand over one step at a time.",` +
@@ -75,16 +74,10 @@ func (d *Daemon) handToPerson(agent wire.UUID, args map[string]json.RawMessage) 
 	}
 	handOff := &wire.ElicitationHandOff{Step: step, Reason: &reason}
 	id := store.NewUUID()
-	// Use the local Chromium window when it is available (#7259).
-	// The window goes back when the card closes.
-	if window, ok := d.showHandOffWindow(agent, id); ok {
-		handOff.Window = &window
-	}
 	req := wire.ElicitationRequest{ID: id, AgentID: agent, Message: &step, HandOff: handOff,
 		Mode:  wire.ElicitationRequestMode{Form: &wire.ElicitationRequestModeForm{Value: handOffSchema(reason)}},
 		Scope: wire.ElicitationRequestScopeSession, AskedAt: now()}
 	if err := d.formRefused(&req); err != nil {
-		d.hideHandOffWindow(id)
 		return browserWords(err), true
 	}
 	r, answered := l.holdAskedForm(&req, nil, nowFunc().Add(formHoldLimit))
