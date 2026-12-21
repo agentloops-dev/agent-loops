@@ -46,9 +46,10 @@ func (a *app) root() *cobra.Command {
 			if err := checkGlobalFlags(&a.o); err != nil {
 				return err
 			}
-			if (cmd == r || cmd.Name() == "create") && checkPrintFlags(&a.o) != nil {
-				err := checkPrintFlags(&a.o)
-				return err
+			if cmd == r || cmd.Name() == "create" {
+				if err := checkPrintFlags(&a.o); err != nil {
+					return err
+				}
 			}
 			// config and its profiles read and write the file themselves.
 			if !inConfig(cmd) {
@@ -62,8 +63,9 @@ func (a *app) root() *cobra.Command {
 					return err
 				}
 				name, _ := c.choice(a.o.profile, os.Getenv)
-				a.o.output = c.resolve("output", name, "", os.Getenv).value
-				if a.o.output == "table" && !terminalAvailable() {
+				chosen := c.resolve("output", name, "", os.Getenv)
+				a.o.output = chosen.value
+				if chosen.from == "default" && a.o.output == "table" && !terminalAvailable() {
 					a.o.output = "json"
 				}
 			}
