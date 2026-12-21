@@ -266,6 +266,11 @@ def read_session(d: str, since: datetime) -> dict | None:
                 c["status"] = u["status"]
                 c["text"] = "".join((x.get("content") or {}).get("text", "") for x in u.get("content", [])
                                     if isinstance(x, dict))
+                # Claude closes queued calls it never started with this failure.
+                # The pending span has no tool execution time.
+                if (agent.get("runtimeID") == "claude" and c["status"] == "failed"
+                        and c["text"].strip() == "Claude stopped this tool call before it ran."):
+                    c["end"] = None
     if run_start is not None:
         running.append((run_start, events[-1][0]))
     done = sorted((c for c in calls.values() if c["end"] is not None), key=lambda c: c["start"])
