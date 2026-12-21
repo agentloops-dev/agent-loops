@@ -15,7 +15,7 @@
     walk.py ROOT set TEXT VALUE                  type VALUE into the field labelled TEXT: a field before a text (#3825)
     walk.py ROOT scroll TEXT                     bring TEXT into view
     walk.py ROOT scroll [TEXT] --to top|bottom | --y N | --by N
-    walk.py ROOT scroll [TEXT] --sweep N         top to bottom N points a step, each step timed (#9849, Mac)
+    walk.py ROOT scroll [TEXT] --sweep N         top to bottom N points a step, each step timed (#9849; Remote too)
                                                  TEXT reads the accessibility tree first, and every read makes
                                                  SwiftUI move more rows' accessibility frames at each step: a
                                                  sweep with no reader leaves TEXT out and reads nothing before (#10079)
