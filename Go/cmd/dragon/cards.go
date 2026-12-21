@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -188,12 +189,12 @@ func permissionOption(p *wire.PermissionRequest, text string) (string, error) {
 				return o.OptionID, nil
 			}
 		}
-		return "", fmt.Errorf("This permission has no %q option; pick a number from 1 to %d.", strings.ToLower(text), len(p.Options))
+		return "", fmt.Errorf("this permission has no %q option; pick a number from 1 to %d", strings.ToLower(text), len(p.Options))
 	}
 	c := &card{permission: p}
 	option, done, problem := c.answer(text)
 	if !done {
-		return "", fmt.Errorf("Answer allow, deny or a number. %s", problem)
+		return "", fmt.Errorf("answer allow, deny or a number: %s", problem)
 	}
 	return option, nil
 }
@@ -204,7 +205,7 @@ func permissionOption(p *wire.PermissionRequest, text string) (string, error) {
 func elicitationAnswer(c *card, text string) (string, any, error) {
 	e := c.elicitation
 	if !c.answerable() {
-		return "", nil, fmt.Errorf("This one is answered on a client (Needs you), not in the terminal.")
+		return "", nil, errors.New("this one is answered on a client (Needs you), not in the terminal")
 	}
 	word := strings.ToLower(strings.TrimSpace(text))
 	if word == "deny" {
@@ -214,13 +215,13 @@ func elicitationAnswer(c *card, text string) (string, any, error) {
 	if word == "allow" {
 		for i := range props {
 			if props[i].IsRequired {
-				return "", nil, fmt.Errorf("It asks for %q; answer with the text itself.", props[i].Name)
+				return "", nil, fmt.Errorf("it asks for %q; answer with the text itself", props[i].Name)
 			}
 		}
 		return "elicitations/answer", wire.AnswerElicitationRequest{RequestID: e.ID, Action: wire.AnswerElicitationRequestActionAccept, Content: map[string]wire.JSONValue{}}, nil
 	}
 	if len(props) != 1 {
-		return "", nil, fmt.Errorf("It has %d questions; answer it in its session.", len(props))
+		return "", nil, fmt.Errorf("it has %d questions; answer it in its session", len(props))
 	}
 	if _, done, problem := c.answer(text); !done {
 		return "", nil, fmt.Errorf("%s", problem)
