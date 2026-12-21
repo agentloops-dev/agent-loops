@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -34,21 +35,42 @@ func newApp(ctx context.Context, out io.Writer) *app {
 // root is the cobra tree today's commands plug into. The prompt is the root's own run:
 // any words that are not a command are the prompt, as they were with the hand parser.
 func (a *app) root() *cobra.Command {
-	r := &cobra.Command{
+	var r *cobra.Command
+	r = &cobra.Command{
 		Use:           `dragon ["prompt"]`,
 		Short:         "Dragon Rider on the command line",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.ArbitraryArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if err := checkPrintFlags(&a.o); err != nil {
+			if err := checkGlobalFlags(&a.o); err != nil {
 				return err
+			}
+			if cmd == r || cmd.Name() == "create" {
+				if err := checkPrintFlags(&a.o); err != nil {
+					return err
+				}
 			}
 			// config and its profiles read and write the file themselves.
 			if !inConfig(cmd) {
 				if err := applyProfile(&a.o, cmd.Name() == "login" && cmd.Parent() != nil && cmd.Parent().Name() == "auth"); err != nil {
 					return err
 				}
+			}
+			if a.o.output == "" {
+				c, err := readConfig()
+				if err != nil {
+					return err
+				}
+				name, _ := c.choice(a.o.profile, os.Getenv)
+				chosen := c.resolve("output", name, "", os.Getenv)
+				a.o.output = chosen.value
+				if chosen.from == "default" && a.o.output == "table" && !terminalAvailable() {
+					a.o.output = "json"
+				}
+			}
+			if a.o.output == "json" {
+				a.o.json = true
 			}
 			return checkMode(a.o.mode)
 		},
@@ -73,6 +95,10 @@ func (a *app) root() *cobra.Command {
 	flags.StringVar(&a.o.profile, "profile", "", "the profile of config.json, else the current one")
 	flags.StringVar(&a.o.machine, "machine", "", "the folder's machine, when it is not this computer")
 	flags.StringVar(&a.o.control, "control", "", "the control plane, when this terminal is paired with several")
+	flags.StringVarP(&a.o.output, "output", "o", "", "table, json, yaml or id (default: table on a terminal, json in a pipe)")
+	flags.StringArrayVar(&a.o.filters, "filter", nil, "server filter key=value; may repeat")
+	flags.Int64Var(&a.o.limit, "limit", 20, "rows per page (1 to 100)")
+	flags.BoolVar(&a.o.yes, "yes", false, "confirm a destructive command")
 	flags.BoolVar(&a.o.all, "all", false, "every page, archived sessions too")
 	flags.BoolVarP(&a.o.cont, "continue", "c", false, "continue the newest session here (with a prompt)")
 	flags.StringVarP(&a.o.resume, "resume", "r", "", "continue one session, by id or title")

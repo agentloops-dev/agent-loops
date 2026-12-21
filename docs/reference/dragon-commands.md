@@ -13,22 +13,26 @@ grammar, the exit codes and the JSON objects, see [The dragon command](dragon.md
 ## Global flags
 
 ```text
-      --all                every page, archived sessions too
-  -c, --continue           continue the newest session here (with a prompt)
-      --control string     the control plane, when this terminal is paired with several
-      --debug              when the control plane cannot be reached, its whole error too
-      --detach             start a session here, print its id and exit
-      --folder string      work in this folder, not the one of the current directory
-      --json               one JSON object per line: the session first, the end last
-      --machine string     the folder's machine, when it is not this computer
-      --mode string        the permission a new session starts at: plan, ask, approve-for-me or bypass-permissions
-      --no-input           do not prompt for a session; bare dragon needs a terminal
-      --on-ask string      a card waits: wait on any client, or fail with exit 3
-  -p, --print              start here, follow the turn, print the last reply
-      --profile string     the profile of config.json, else the current one
-  -r, --resume string      continue one session, by id or title
-      --runtime string     the runtime a new session starts on (Auto by default)
-      --timeout duration   end with exit 4 after this long (as 10m); the session goes on
+      --all                  every page, archived sessions too
+  -c, --continue             continue the newest session here (with a prompt)
+      --control string       the control plane, when this terminal is paired with several
+      --debug                when the control plane cannot be reached, its whole error too
+      --detach               start a session here, print its id and exit
+      --filter stringArray   server filter key=value; may repeat
+      --folder string        work in this folder, not the one of the current directory
+      --json                 one JSON object per line: the session first, the end last
+      --limit int            rows per page (1 to 100) (default 20)
+      --machine string       the folder's machine, when it is not this computer
+      --mode string          the permission a new session starts at: plan, ask, approve-for-me or bypass-permissions
+      --no-input             do not prompt for a session; bare dragon needs a terminal
+      --on-ask string        a card waits: wait on any client, or fail with exit 3
+  -o, --output string        table, json, yaml or id (default: table on a terminal, json in a pipe)
+  -p, --print                start here, follow the turn, print the last reply
+      --profile string       the profile of config.json, else the current one
+  -r, --resume string        continue one session, by id or title
+      --runtime string       the runtime a new session starts on (Auto by default)
+      --timeout duration     end with exit 4 after this long (as 10m); the session goes on
+      --yes                  confirm a destructive command
 ```
 
 ## `dragon api`
@@ -169,7 +173,6 @@ Flags:
 
 ```text
       --label string   only issues with this label
-      --limit int      issues per page (1 to 100) (default 20)
       --state string   open, closed or all (default "open")
 ```
 
@@ -232,12 +235,6 @@ Usage: `dragon sessions create ["prompt"]`
 delete a session and its transcript for good
 
 Usage: `dragon sessions delete <id> --yes`
-
-Flags:
-
-```text
-      --yes   confirm: a deleted session cannot come back
-```
 
 ## `dragon sessions follow`
 
