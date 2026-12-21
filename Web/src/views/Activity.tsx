@@ -35,9 +35,11 @@ import { hostAnswers, hostNeedsUpdate } from "../model/capabilities";
 import { approvalWaitWords, mergeTime } from "../model/time";
 import { velocityHere } from "../model/velocity";
 import { cycleTimeHere } from "../model/cycletime";
+import { followOnHere } from "../model/followon";
 import { TimeCharts } from "./TimeCharts";
 import { VelocityCharts } from "./VelocityCharts";
 import { CycleTimeCharts } from "./CycleTimeCharts";
+import { FollowOnCharts } from "./FollowOnCharts";
 import { pageHost } from "./Multiplier";
 import { oldestRead } from "../model/lastUpdate";
 import { Capability } from "../protocol/capabilities.generated";
@@ -250,7 +252,7 @@ function runtimeRowLine(status: RuntimeStatus, allowance: { unusable?: string; s
 
 const onlineHosts = (store: Store): ControlMachine[] => store.hosts.value.filter((h) => hostAnswers(h.state));
 
-const pageTitles: Record<ActivityPage, string> = { events: "Events", runtimes: "Runtimes", mcp: "Connectors", spending: "Spend", tokens: "Tokens", time: "Time", velocity: "Velocity", cycletime: "Cycle time" };
+const pageTitles: Record<ActivityPage, string> = { events: "Events", runtimes: "Runtimes", mcp: "Connectors", spending: "Spend", tokens: "Tokens", time: "Time", velocity: "Velocity", cycletime: "Cycle time", followon: "Follow-on commits" };
 
 /** How much is left, with no times, as allowanceReading's first part: "62% left". Null when the reading has no amount. */
 function allowanceAmount(state: AllowanceState, now: Date): string | null {
@@ -472,6 +474,7 @@ export function ActivityPageView({ store, page, inReport = false }: { store: Sto
           {page === "time" && <TimePage store={store} />}
           {page === "velocity" && <VelocityPage store={store} />}
           {page === "cycletime" && <CycleTimePage store={store} />}
+          {page === "followon" && <FollowOnPage store={store} />}
         </div>
       </div>
     </section>
@@ -494,6 +497,7 @@ function usageReadAt(store: Store, page: ActivityPage, costPane: "cost" | "repor
   if (page === "time") return oldestRead(reads, chartHosts(store), ["time"]);
   if (page === "velocity") { const host = pageHost(store); return host ? oldestRead(reads, [host], ["velocity"]) : undefined; }
   if (page === "cycletime") { const host = pageHost(store); return host ? oldestRead(reads, [host], ["cycletime"]) : undefined; }
+  if (page === "followon") { const host = pageHost(store); return host ? oldestRead(reads, [host], ["followon"]) : undefined; }
   return undefined;
 }
 
@@ -780,6 +784,21 @@ function CycleTimePage({ store }: { store: Store }) {
   const history = store.cycleTime.value[host];
   return <CycleTimeCharts history={history ? cycleTimeHere(history) : undefined}
     failed={store.cycleTimeFailed.value[host] === true} retry={() => void store.loadCycleTime(host)} />;
+}
+
+/** Follow-on commits (#10090): this Mac's followon/history, as Cycle time reads its own. */
+function FollowOnPage({ store }: { store: Store }) {
+  const host = pageHost(store);
+  useEffect(() => { if (host) void store.loadFollowOn(host); }, [host]);
+  useEffect(() => {
+    if (!host) return;
+    const every = setInterval(() => { if (document.visibilityState === "visible") void store.loadFollowOn(host); }, 60_000);
+    return () => clearInterval(every);
+  }, [host]);
+  if (!host) return <p class="quiet">No machine is connected.</p>;
+  const history = store.followOn.value[host];
+  return <FollowOnCharts history={history ? followOnHere(history) : undefined}
+    failed={store.followOnFailed.value[host] === true} retry={() => void store.loadFollowOn(host)} />;
 }
 
 /** What the work used in tokens (#956): the charts in tokens, then each host's day against its token limits. */

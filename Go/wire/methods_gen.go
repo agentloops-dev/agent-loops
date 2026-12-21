@@ -195,6 +195,7 @@ var CallFoldersSetProject = Method[SetFolderProjectRequest, FolderSummary]{"fold
 var CallFoldersSetWorkingHours = Method[SetWorkingHoursRequest, FolderSummary]{"folders/setWorkingHours"}
 var CallFoldersUnarchive = Method[FolderRequest, FolderSummary]{"folders/unarchive"}
 var CallFoldersUndoGuardedChange = Method[GuardedChangeRequest, FolderSummary]{"folders/undoGuardedChange"}
+var CallFollowonHistory = Method[ProjectScope, FollowOnHistory]{"followon/history"}
 var CallForgeAddChild = Method[ForgeAddChildRequest, ForgeDone]{"forge/add-child"}
 var CallForgeApprove = Method[ForgeApproveRequest, ForgeDone]{"forge/approve"}
 var CallForgeAssign = Method[ForgeAssignRequest, ForgeDone]{"forge/assign"}

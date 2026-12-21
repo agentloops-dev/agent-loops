@@ -7609,6 +7609,30 @@ type FoldersListRequest struct {
 	Unassigned *bool `json:"unassigned,omitzero"`
 }
 
+// The PRs that merged in one hour or one day for follow-on commits (#10090): one sample each.
+type FollowOnBucket struct {
+	Samples []FollowOnSample `json:"samples"`
+}
+
+// followon/history's answer (#10090): the PRs that merged, by the hour (168 hours) and the day (90 days), from this machine's lineage store on each ask. Each sample carries the PR's follow-on commits and repo, so the clients take the mean, P50, P85 and P95 over the range a person picks.
+type FollowOnHistory struct {
+	Hours map[string]FollowOnBucket `json:"hours"`
+
+	Days map[string]FollowOnBucket `json:"days"`
+
+	Now string `json:"now"`
+
+	// The host's time zone, an IANA identifier such as America/Los_Angeles, that its hour and day stamps are in (#1267).
+	TimeZone *string `json:"timeZone,omitzero"`
+}
+
+// One merged PR (#10090): commits is how many commits were added to it after it opened. A PR whose count the forge did not say has no sample.
+type FollowOnSample struct {
+	Commits int64 `json:"commits"`
+
+	Repo string `json:"repo"`
+}
+
 // A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label, forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason not_planned, where the forge has it, #4404), forge/merge (now, or with auto), forge/approve, forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/add-child, forge/blocked-by, forge/assign (#4403), forge/cancel-auto-merge and forge/ready (#4410), and on an issue forge/priority and forge/hold (#6091, #6092).
 type ForgeAction string
 
@@ -9230,6 +9254,9 @@ type LineageCostNode struct {
 
 	// A merged PR's files, by path, at most 100, as the forge said them when it merged (#4552), for the rework rate. Dropped 60 days after its merge.
 	Files []string `json:"files,omitzero"`
+
+	// The commits added to a merged PR after it opened (#10090), as the forge said them when it merged: the commits dated after its creation. Absent when the forge did not say; 0 is a PR that needed no follow-on.
+	FollowOnCommits *int64 `json:"followOnCommits,omitzero"`
 
 	// The PR a merged revert reverts, by ref, from its body's "Reverts owner/repo#n" (#4552), for the recovery time.
 	Reverts *string `json:"reverts,omitzero"`

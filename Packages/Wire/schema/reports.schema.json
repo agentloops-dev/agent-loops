@@ -1847,6 +1847,70 @@
       ],
       "additionalProperties": false
     },
+    "FollowOnBucket": {
+      "type": "object",
+      "description": "The PRs that merged in one hour or one day for follow-on commits (#10090): one sample each.",
+      "properties": {
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FollowOnSample"
+          }
+        }
+      },
+      "required": [
+        "samples"
+      ],
+      "additionalProperties": false
+    },
+    "FollowOnHistory": {
+      "type": "object",
+      "description": "followon/history's answer (#10090): the PRs that merged, by the hour (168 hours) and the day (90 days), from this machine's lineage store on each ask. Each sample carries the PR's follow-on commits and repo, so the clients take the mean, P50, P85 and P95 over the range a person picks.",
+      "properties": {
+        "hours": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/FollowOnBucket"
+          }
+        },
+        "days": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/FollowOnBucket"
+          }
+        },
+        "now": {
+          "type": "string"
+        },
+        "timeZone": {
+          "type": "string",
+          "description": "The host's time zone, an IANA identifier such as America/Los_Angeles, that its hour and day stamps are in (#1267)."
+        }
+      },
+      "required": [
+        "hours",
+        "days",
+        "now"
+      ],
+      "additionalProperties": false
+    },
+    "FollowOnSample": {
+      "type": "object",
+      "description": "One merged PR (#10090): commits is how many commits were added to it after it opened. A PR whose count the forge did not say has no sample.",
+      "properties": {
+        "commits": {
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "commits",
+        "repo"
+      ],
+      "additionalProperties": false
+    },
     "Headline": {
       "type": "object",
       "properties": {

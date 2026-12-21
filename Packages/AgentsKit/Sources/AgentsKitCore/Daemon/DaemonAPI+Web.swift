@@ -169,6 +169,8 @@ public extension DaemonAPI {
                 Row(Method.velocityHistory, params: Empty.self, result: VelocityHistory.self, kind: .hostRequest),
                 // Cycle time (#6648).
                 Row(Method.cycletimeHistory, params: Empty.self, result: CycleTimeHistory.self, kind: .hostRequest),
+                // Follow-on commits (#10090).
+                Row(Method.followonHistory, params: Empty.self, result: FollowOnHistory.self, kind: .hostRequest),
                 // Reports ▸ Features (#2165).
                 Row(Method.reportsFeatures, params: Empty.self, result: FeatureUsage.self, kind: .hostRequest),
                 // How large each declared store is (#6906): Reports ▸ Store sizes.

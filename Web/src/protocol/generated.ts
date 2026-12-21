@@ -7357,6 +7357,36 @@ export interface FoldersListRequest {
   unassigned?: boolean;
 }
 
+/** The PRs that merged in one hour or one day for follow-on commits (#10090): one sample each. */
+export interface FollowOnBucket {
+  samples: FollowOnSample[];
+}
+
+/**
+ * followon/history's answer (#10090): the PRs that merged, by the hour (168 hours) and the day (90
+ * days), from this machine's lineage store on each ask. Each sample carries the PR's follow-on
+ * commits and repo, so the clients take the mean, P50, P85 and P95 over the range a person picks.
+ */
+export interface FollowOnHistory {
+  hours: Record<string, FollowOnBucket>;
+  days: Record<string, FollowOnBucket>;
+  now: string;
+  /**
+   * The host's time zone, an IANA identifier such as America/Los_Angeles, that its hour and day
+   * stamps are in (#1267).
+   */
+  timeZone?: string;
+}
+
+/**
+ * One merged PR (#10090): commits is how many commits were added to it after it opened. A PR whose
+ * count the forge did not say has no sample.
+ */
+export interface FollowOnSample {
+  commits: number;
+  repo: string;
+}
+
 /**
  * A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label,
  * forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason
@@ -9064,6 +9094,12 @@ export interface LineageCostNode {
    * the rework rate. Dropped 60 days after its merge.
    */
   files?: string[];
+  /**
+   * The commits added to a merged PR after it opened (#10090), as the forge said them when it
+   * merged: the commits dated after its creation. Absent when the forge did not say; 0 is a PR that
+   * needed no follow-on.
+   */
+  followOnCommits?: number;
   /**
    * The PR a merged revert reverts, by ref, from its body's "Reverts owner/repo#n" (#4552), for the
    * recovery time.
@@ -22432,6 +22468,7 @@ export interface Methods {
   "folders/setWorkingHours": { params: SetWorkingHoursRequest; result: FolderSummary };
   "folders/unarchive": { params: FolderRequest; result: FolderSummary };
   "folders/undoGuardedChange": { params: GuardedChangeRequest; result: FolderSummary };
+  "followon/history": { params: ProjectScope; result: FollowOnHistory };
   "forge/add-child": { params: ForgeAddChildRequest; result: ForgeDone };
   "forge/approve": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/assign": { params: ForgeAssignRequest; result: ForgeDone };
@@ -22930,6 +22967,7 @@ export const HostMethods = new Set<keyof Methods>([
   "folders/setWorkingHours",
   "folders/unarchive",
   "folders/undoGuardedChange",
+  "followon/history",
   "forge/add-child",
   "forge/approve",
   "forge/assign",
@@ -23671,6 +23709,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["folders"] },
   FoldersListRequest: { required: ["includeArchived"], optional: ["project", "unassigned"] },
+  FollowOnBucket: { required: ["samples"], optional: [] },
+  FollowOnHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
+  FollowOnSample: { required: ["commits", "repo"], optional: [] },
   ForgeAddChildRequest: { required: ["node"], optional: ["project", "title", "level", "issue"] },
   ForgeApproveRequest: { required: ["node", "sha"], optional: ["project"] },
   ForgeAssignRequest: { required: ["node"], optional: ["project", "add", "remove"] },
@@ -23788,7 +23829,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineMember: { required: ["agentID", "askedAt", "isCallOpen"], optional: [] },
   LineageChanged: { required: ["host", "states"], optional: ["links"] },
   LineageCost: { required: ["cost", "inputTokens", "outputTokens", "turns", "workingSeconds", "waitingSeconds"], optional: ["limitTokens"] },
-  LineageCostNode: { required: ["node", "banked", "lastAt"], optional: ["repo", "fixes", "partOf", "outcome", "failedChecks", "firstAt", "startedAt", "level", "feature", "parent", "milestone", "endedAt", "resolved", "sessions", "estimate", "forecast", "files", "reverts", "openedAt", "askedAt", "answeredAt", "ci"] },
+  LineageCostNode: { required: ["node", "banked", "lastAt"], optional: ["repo", "fixes", "partOf", "outcome", "failedChecks", "firstAt", "startedAt", "level", "feature", "parent", "milestone", "endedAt", "resolved", "sessions", "estimate", "forecast", "files", "followOnCommits", "reverts", "openedAt", "askedAt", "answeredAt", "ci"] },
   LineageCostRollup: { required: ["node", "own", "total", "waste", "unlinked", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "parts"], optional: ["limited"] },
   LineageDelivery: { required: ["since", "at", "windowDays", "leadTime", "deploymentFrequency", "changeFailureRate", "recoveryTime", "reworkRate", "flowEfficiency", "approvalWait", "approvalShare", "ciTimeToGreen", "failedRounds"], optional: [] },
   LineageDeliveryFigure: { required: ["count", "weeks"], optional: ["value", "p90", "band"] },
