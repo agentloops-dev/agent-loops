@@ -29,7 +29,8 @@ extension TranscriptEntry.Kind {
         case "agentMessage":
             return .agentMessage(messageID: payload["messageID"]?.stringValue,
                                  text: payload["text"]?.stringValue ?? "",
-                                 blocks: [ContentBlock](wire: payload["blocks"]))
+                                 blocks: [ContentBlock](wire: payload["blocks"]),
+                                 writer: ReplyWriter.read(payload))
         case "agentThought":
             return .agentThought(messageID: payload["messageID"]?.stringValue,
                                  text: payload["text"]?.stringValue ?? "")
@@ -125,10 +126,13 @@ extension TranscriptEntry.Kind {
             // reads back is exactly the shape it wrote.
             if from != .person { payload["from"] = .string(from.rawValue) }
             return ["userMessage": .object(payload)]
-        case .agentMessage(let messageID, let text, let blocks):
+        case .agentMessage(let messageID, let text, let blocks, let writer):
             var payload: [String: JSONValue] = ["text": .string(text)]
             if let messageID { payload["messageID"] = .string(messageID) }
             if !blocks.isEmpty { payload["blocks"] = blocks.wire }
+            if let runtimeID = writer?.runtimeID { payload["runtimeID"] = .string(runtimeID) }
+            if let model = writer?.model { payload["model"] = .string(model) }
+            if let effort = writer?.effort { payload["effort"] = .string(effort) }
             return ["agentMessage": .object(payload)]
         case .agentThought(let messageID, let text):
             var payload: [String: JSONValue] = ["text": .string(text)]

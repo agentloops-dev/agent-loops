@@ -428,7 +428,7 @@ struct PromptBar: View {
     /// (#10093): what can still change on a session changes here.
     private func sessionOptionsButton(_ agent: Agent) -> some View {
         let title = agent.levels?.model.map { LevelWords.level(.model, $0.rawValue) } ?? LevelWords.custom
-        return SelectCapsule(name: "Model and runtime options", title: title, textOnly: true) { _ in
+        return SelectCapsule(name: PromptWords.modelAndRuntimeOptions, title: title, textOnly: true) { _ in
             options
                 .padding(Paper.Space.s)
                 .frame(width: 340)
@@ -751,7 +751,7 @@ struct PromptBar: View {
     private var draftOptionsButton: some View {
         let title = model.draftLevel(.model).map { LevelWords.level(.model, $0) }
             ?? (model.isAutoDraft ? LevelWords.level(.model, ModelLevel.balanced.rawValue) : LevelWords.custom)
-        return SelectCapsule(name: "Model and runtime options", title: title, textOnly: true) { _ in
+        return SelectCapsule(name: PromptWords.modelAndRuntimeOptions, title: title, textOnly: true) { _ in
             VStack(alignment: .leading, spacing: Paper.Space.s) {
                 options
                 // Which of the runtime's accounts the session uses (#840): only when it has

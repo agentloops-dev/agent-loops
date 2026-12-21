@@ -156,6 +156,38 @@ export function isPassing(item: Item): boolean {
   return item.kind === "entry" && entryIsPassing(item.entry);
 }
 
+/** What wrote a reply (#10035), as the daemon recorded it with the reply. */
+export interface ReplyWriter { runtimeID?: string; model?: string; effort?: string }
+
+/** The writer of a reply, or none for a reply recorded before, or one with no model or effort known. */
+export function replyWriter(reply: { runtimeID?: string | undefined; model?: string | undefined; effort?: string | undefined } | undefined): ReplyWriter | undefined {
+  const clean = (value: string | undefined) => value?.trim() || undefined;
+  const model = clean(reply?.model);
+  const effort = clean(reply?.effort);
+  if (!model && !effort) return undefined;
+  const runtimeID = clean(reply?.runtimeID);
+  return { ...(runtimeID ? { runtimeID } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+}
+
+/** The reply's quiet line: "Opus 5.5 · high". */
+export function writerLabel(writer: ReplyWriter): string {
+  return [writer.model, writer.effort].filter(Boolean).join(" · ");
+}
+
+/** The help tag: the full names. */
+export function writerHelp(writer: ReplyWriter): string {
+  return [writer.model && `Model: ${writer.model}`, writer.effort && `Effort: ${writer.effort}`, writer.runtimeID && `Runtime: ${writer.runtimeID}`]
+    .filter(Boolean).join("\n");
+}
+
+/** The divider's words when `writer` follows `previous`; none when the model and effort are the same. */
+export function writerChangeWords(writer: ReplyWriter, previous: ReplyWriter): string | undefined {
+  if (writer.model === previous.model && writer.effort === previous.effort) return undefined;
+  if (writer.model && writer.effort) return `Model changed to ${writer.model}, effort ${writer.effort}`;
+  if (writer.model) return `Model changed to ${writer.model}`;
+  return `Effort changed to ${writer.effort}`;
+}
+
 /** Chunks of one message joined (TranscriptEntry.join). */
 function join(entry: TranscriptEntry, previous: TranscriptEntry | undefined): TranscriptEntry | undefined {
   if (!previous) return undefined;
@@ -266,6 +298,8 @@ export class DisplayBuilder {
   /** Where each turn's Changed files card is (#3437), by its turn: an undo is said on it. */
   private changesAt = new Map<string, number>();
   private last: TranscriptEntry | undefined;
+  /** What wrote the latest reply that said (#10035): a reply by another model or effort is drawn after one quiet divider. */
+  private lastWriter: ReplyWriter | undefined;
   /** How much of `drawn` is past the agent carrying on (#394). */
   private settled = 0;
 
@@ -388,6 +422,15 @@ export class DisplayBuilder {
     this.closeRun();
     if (carriesOnKinds.has(kind)) this.resolveRetried();
     else if (endsTheWork(entry)) this.settleRetried();
+    const writer = replyWriter(fields(entry, "agentMessage"));
+    if (writer) {
+      const words = this.lastWriter && writerChangeWords(writer, this.lastWriter);
+      if (words) {
+        const note: TranscriptEntry = { id: `${entry.id}:writer` as TranscriptEntry["id"], at: entry.at, kind: { runtimeNote: { _0: words } } };
+        this.drawn.push({ kind: "entry", id: note.id, entry: note });
+      }
+      this.lastWriter = writer;
+    }
     this.drawn.push({ kind: "entry", id: entry.id, entry });
   }
 

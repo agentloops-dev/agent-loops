@@ -15,7 +15,8 @@ import { Lines } from "../Changes";
 import { backgroundEntryLine } from "../../model/background";
 import { outcomeHeadings, queuedLabel, startingLabel } from "../../model/status";
 import {
-  callLine, compactionLine, copiedText, drawnInTurn, fields, isSummaryOnly, kindOf, thoughtLine, turnLine, turnParts, type ChatTurn, type Item,
+  callLine, compactionLine, copiedText, drawnInTurn, fields, isSummaryOnly, kindOf, replyWriter, thoughtLine, turnLine, turnParts, writerHelp, writerLabel,
+  type ChatTurn, type Item,
 } from "../../model/turns";
 import { fileLinkPath, Markdown } from "../../render/markdown";
 import { highlightCode } from "../../render/codeHighlight";
@@ -455,7 +456,15 @@ function entryBody(entry: TranscriptEntry, from: (sender: MessageSender | undefi
     }
     case "agentMessage": {
       const message = fields(entry, "agentMessage")!;
-      return <div class="reply copyable"><Blocks blocks={message.blocks} text={message.text} /><CopyMessage entry={entry} quotes /></div>;
+      const writer = replyWriter(message);
+      return (
+        <div class="reply copyable">
+          <Blocks blocks={message.blocks} text={message.text} />
+          <CopyMessage entry={entry} quotes />
+          {/* What wrote it (#10035): a quiet line, the full names in the help tag. A reply recorded before shows nothing. */}
+          {writer && <div class="reply-writer" title={writerHelp(writer)}><RecordLine detail={writerLabel(writer)} oneLine /></div>}
+        </div>
+      );
     }
     case "agentThought":
       return <ThoughtLine text={fields(entry, "agentThought")!.text} />;

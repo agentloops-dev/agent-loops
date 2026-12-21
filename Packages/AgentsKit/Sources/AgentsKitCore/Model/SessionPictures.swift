@@ -49,7 +49,7 @@ public enum SessionPictures {
             case .entry(let entry):
                 switch entry.kind {
                 case .userMessage(_, let blocks, _): add(blocks, entry.id, .person)
-                case .agentMessage(_, _, let blocks): add(blocks, entry.id, .agent)
+                case .agentMessage(_, _, let blocks, _): add(blocks, entry.id, .agent)
                 case .toolCall(let call), .toolCallUpdate(let call): add(call.pictureBlocks, entry.id, .tool)
                 default: break
                 }

@@ -580,7 +580,7 @@ struct PromptBar: View {
             Text(title).appText(.fine).lineLimit(1).fixedSize().paperHitArea()
         }
         .buttonStyle(.plain) // design-token-ignore button-style: New Session's options are words (#10055).
-        .accessibilityLabel("Model and runtime options")
+        .accessibilityLabel(PromptWords.modelAndRuntimeOptions)
         .accessibilityValue(title)
         .popover(isPresented: $showingOptions, arrowEdge: .bottom) {
             options
