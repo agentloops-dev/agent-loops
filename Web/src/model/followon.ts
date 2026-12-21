@@ -1,5 +1,6 @@
 import type { FollowOnBucket, FollowOnHistory, FollowOnSample } from "../protocol/generated";
-import { mergeTiers, usageSlots, type HistoryTiers, type UsageRange } from "./usage";
+import { percentile } from "./cycletime";
+import { historyHere, usageSlots, type UsageRange } from "./usage";
 import { repoWords } from "./velocity";
 
 /** One bar: the mean follow-on commits per PR that merged in the slot (#10090). */
@@ -34,38 +35,9 @@ function addBucket(into: FollowOnBucket, b: FollowOnBucket): void {
   into.samples.push(...b.samples);
 }
 
-function wrap(tier: Record<string, FollowOnBucket>): Record<string, Record<string, FollowOnBucket>> {
-  return Object.fromEntries(Object.entries(tier).map(([key, bucket]) => [key, { all: bucket }]));
-}
-
-function unwrap(tier: Record<string, Record<string, FollowOnBucket>>): Record<string, FollowOnBucket> {
-  return Object.fromEntries(Object.entries(tier).map(([key, buckets]) => [key, buckets.all ?? emptyBucket()]));
-}
-
 /** The host's history in the viewer's calendar, as Cycle time's is. */
 export function followOnHere(history: FollowOnHistory): FollowOnHistory {
-  const tiers: HistoryTiers<FollowOnBucket> = {
-    hours: wrap(history.hours),
-    days: wrap(history.days),
-    now: history.now,
-    ...(history.timeZone === undefined ? {} : { timeZone: history.timeZone }),
-  };
-  const merged = mergeTiers([tiers], emptyBucket, addBucket);
-  return {
-    hours: unwrap(merged.hours),
-    days: unwrap(merged.days),
-    now: merged.now,
-    ...(merged.timeZone === undefined ? {} : { timeZone: merged.timeZone }),
-  };
-}
-
-/** The value at fraction of the sorted list, by linear interpolation (the one Cycle time uses). */
-export function percentile(sorted: readonly number[], fraction: number): number {
-  if (sorted.length === 0) return 0;
-  const rank = (sorted.length - 1) * fraction;
-  const lower = Math.floor(rank);
-  const upper = Math.ceil(rank);
-  return sorted[lower]! + (sorted[upper]! - sorted[lower]!) * (rank - lower);
+  return historyHere(history, emptyBucket, addBucket);
 }
 
 const mean = (samples: readonly FollowOnSample[]): number =>

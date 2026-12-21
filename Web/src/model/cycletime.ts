@@ -1,5 +1,5 @@
 import type { CycleTimeBucket, CycleTimeHistory, CycleTimeSample } from "../protocol/generated";
-import { mergeTiers, usageSlots, type HistoryTiers, type UsageRange } from "./usage";
+import { historyHere, usageSlots, type UsageRange } from "./usage";
 import { repoWords } from "./velocity";
 
 export type CycleTimeBreakdown = "level" | "repo";
@@ -39,31 +39,12 @@ function addBucket(into: CycleTimeBucket, b: CycleTimeBucket): void {
   into.noStart += b.noStart;
 }
 
-function wrap(tier: Record<string, CycleTimeBucket>): Record<string, Record<string, CycleTimeBucket>> {
-  return Object.fromEntries(Object.entries(tier).map(([key, bucket]) => [key, { all: bucket }]));
-}
-
-function unwrap(tier: Record<string, Record<string, CycleTimeBucket>>): Record<string, CycleTimeBucket> {
-  return Object.fromEntries(Object.entries(tier).map(([key, buckets]) => [key, buckets.all ?? emptyBucket()]));
-}
-
 export function cycleTimeHere(history: CycleTimeHistory): CycleTimeHistory {
-  const tiers: HistoryTiers<CycleTimeBucket> = {
-    hours: wrap(history.hours),
-    days: wrap(history.days),
-    now: history.now,
-    ...(history.timeZone === undefined ? {} : { timeZone: history.timeZone }),
-  };
-  const merged = mergeTiers([tiers], emptyBucket, addBucket);
-  return {
-    hours: unwrap(merged.hours),
-    days: unwrap(merged.days),
-    now: merged.now,
-    ...(merged.timeZone === undefined ? {} : { timeZone: merged.timeZone }),
-  };
+  return historyHere(history, emptyBucket, addBucket);
 }
 
-function percentile(sorted: readonly number[], fraction: number): number {
+/** The value at fraction of the sorted list, by linear interpolation. */
+export function percentile(sorted: readonly number[], fraction: number): number {
   if (sorted.length === 0) return 0;
   const rank = (sorted.length - 1) * fraction;
   const lower = Math.floor(rank);
