@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/input"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
@@ -339,5 +340,17 @@ func checkTheTabsAreLeft(t *testing.T, endpoint string) {
 	}
 	if pagesLeft < 2 {
 		t.Fatalf("the cast closed a tab: %d left", pagesLeft)
+	}
+}
+
+// A person who watches the page cannot see its dialogs (#10057): an alert and a leave-the-page
+// prompt are accepted, a question is cancelled.
+func TestDialogsAreAnsweredForAPersonWhoCannotSeeThem(t *testing.T) {
+	for typ, want := range map[page.DialogType]bool{
+		page.DialogTypeAlert: true, page.DialogTypeBeforeunload: true, page.DialogTypeConfirm: false, page.DialogTypePrompt: false,
+	} {
+		if got := dialogAccepted(typ); got != want {
+			t.Fatalf("%s accepted: %v", typ, got)
+		}
 	}
 }

@@ -2611,27 +2611,6 @@ type BrowserWatchRequest struct {
 	Agent *UUID `json:"agent,omitzero"`
 }
 
-// browser/window (#7259): show or put back the browser's own window with the session's tab, for a person at this machine.
-type BrowserWindowRequest struct {
-	// The session whose tab the window shows: the newest tab its agent opened.
-	Agent UUID `json:"agent"`
-
-	// true: onto the screen and to the front. false: back below the screen.
-	Show bool `json:"show"`
-}
-
-// browser/window's answer (#7259).
-type BrowserWindowResult struct {
-	// The window is on the screen, in front, for the person. false: the client shows the screencast.
-	Shown bool `json:"shown"`
-
-	// The window as the client names it, such as the agents' Chrome window, in front (accounts.google.com). Only when shown.
-	Window *string `json:"window,omitzero"`
-
-	// The browser's process, for the client to bring to the front: macOS lets only the app in front give the front away. Only when shown.
-	Pid *int64 `json:"pid,omitzero"`
-}
-
 // A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop also makes machines refuse new turns of what it covers until the period ends. A turn already running finishes. Set by an admin in Console ▸ Report Policy.
 type Budget struct {
 	// The control plane's id: scope, of and period, such as project:p1:month. One budget for each.
@@ -6559,14 +6538,11 @@ type ElicitationAnswer struct {
 	Answer string `json:"answer"`
 }
 
-// An agent's hand_to_person (#3529): one step the person does on the page in the machine's browser (solve a CAPTCHA, sign in). The form's one choice is Done or Can't do it; a client that can show the machine's browser offers Open the page, unless the step is in another window (window).
+// An agent's hand_to_person (#3529): one step the person does on the page in the machine's browser (solve a CAPTCHA, sign in). The form's one choice is Done or Can't do it; a client that can show the machine's browser offers Open the page.
 type ElicitationHandOff struct {
 	Step string `json:"step"`
 
 	Reason *string `json:"reason,omitzero"`
-
-	// Where the person does the step when it is not in the machine's browser (#5095): one of the agents' own Chrome windows, as "the agents' Chrome (DevTools port 9233), at the tab “Create account”". A client then offers no Open the page and says this window instead.
-	Window *string `json:"window,omitzero"`
 }
 
 type ElicitationNotification struct {

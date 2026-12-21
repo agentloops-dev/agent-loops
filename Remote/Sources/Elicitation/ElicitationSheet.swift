@@ -103,9 +103,8 @@ struct ElicitationSheet: View {
 
     @ViewBuilder private var form: some View {
         if let handOff = request.handOff {
-            HandOffCard(handOff: handOff, open: inTakeOver || handOff.window != nil || !model.agent(request.agentID, has: Capability.browser1) ? nil : openAgentBrowser,
-                        elsewhere: handOff.window.map { HandOffCard.inWindow($0, on: model.answerRecipient(request.agentID)) }
-                            ?? (inTakeOver ? nil : "This machine’s Agent Loops is too old to show its browser here. Update it, then open the page."),
+            HandOffCard(handOff: handOff, open: inTakeOver || !model.agent(request.agentID, has: Capability.browser1) ? nil : openAgentBrowser,
+                        elsewhere: (inTakeOver ? nil : "This machine’s Agent Loops is too old to show its browser here. Update it, then open the page."),
                         host: model.answerRecipient(request.agentID), sending: answerState.isSending) { done, note in
                 send("Sending…", action: .accept, content: ElicitationRequest.handOffAnswer(done: done, note: note))
             }

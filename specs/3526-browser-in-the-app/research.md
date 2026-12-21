@@ -7,7 +7,7 @@ has no product code. The stories that build it come from the "Stories" section, 
 
 | Question | Decision |
 |---|---|
-| WebKit or Chrome | **Chromium**, installed by Playwright and started by `agentsd`. macOS uses a window for local takeover (#7259). Linux runs without a window (#7260). |
+| WebKit or Chrome | **Chromium**, installed by Playwright and started by `agentsd`. Every host runs it headless, and a person takes over on the screencast in the app (#10057). |
 | How the agent drives it | **The Playwright MCP server** (`@playwright/mcp`), started by `agentsd` and pointed at that Chromium with `--cdp-endpoint`. The `agents` server offers its tools and filters what they send back. Two new tools on the `agents` server: `hand_to_person` and `fill_secret`. |
 | How a client shows the page | **A stream of frames from Chromium** (CDP `Page.startScreencast`), sent by `agentsd` to the client the same way a terminal's output goes today. The client sends the person's clicks and keys back (CDP `Input.*`). The Mac and the web page use the same stream. |
 | Per session or per machine | **One browser per machine** (per person), with **one profile that keeps sign-ins** between sessions. One agent drives it at a time, under the lease `browser:agents`. |
