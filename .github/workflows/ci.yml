@@ -204,7 +204,9 @@ jobs:
             # every change, so its own files say when.
             grep -qE '(\.swift$|^\.swiftlint(\.yml|-baseline\.json)$|^\.xcode-version$|^scripts/lint\.sh$|^lint/swift/|^\.github/workflows/ci\.yml$)' <<<"$changed" || swiftlint=skip
           fi
-          printf 'mac=%s\nremote=%s\nswift=%s\ngo=%s\ngomac=%s\nmarks=%s\nswiftlint=%s\n' "$mac" "$remote" "$go" "$gomac" "$marks" "$swiftlint" | tee -a "$GITHUB_OUTPUT"
+          # Keep each output name with its value. An omitted value must not shift other selectors.
+          printf '%s\n' "mac=$mac" "remote=$remote" "swift=$swift" "go=$go" \
+            "gomac=$gomac" "marks=$marks" "swiftlint=$swiftlint" | tee -a "$GITHUB_OUTPUT"
 
   # The Linux jobs (#5645), on every change, beside `apps` and `test` (#5677): Nx over the Go
   # module, the web app, the Wire code generation and the design tokens (#5628, epic #5627).
