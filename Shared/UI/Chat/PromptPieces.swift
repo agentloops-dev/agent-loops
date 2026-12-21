@@ -7,6 +7,9 @@ import SwiftUI
 /// The field and the controls themselves stay each app's own, because a pointer and a
 /// thumb want different things of them. The words and the order do not.
 enum PromptWords {
+    /// The name of the capsule that opens the model and runtime options, said once for both apps.
+    static let modelAndRuntimeOptions = "Model and runtime options"
+
     /// What the empty field says to an agent that exists.
     ///
     /// While it works, the field says what happens to what you type rather than what the
