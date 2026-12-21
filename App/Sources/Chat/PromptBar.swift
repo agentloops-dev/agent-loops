@@ -677,8 +677,8 @@ struct PromptBar: View {
     }
 
     /// The approved bar's one row of tools (#8582, #8745): Attach, the model and level pills
-    /// and the context meter, then Dictate and Send at the right. While the agent works: Stop
-    /// and a Queue pill.
+    /// and the context meter, then Dictate and Send at the right. While the agent works, the
+    /// same place is Stop, or Queue once something is typed (#10122).
     private var tools: some View {
         HStack(spacing: 8) {
             Button(action: chooseAttachment) {
@@ -721,12 +721,12 @@ struct PromptBar: View {
             if voiceIsOn {
                 VoiceStopButton()
             } else if let agent, model.canStop(agent) {
-                stopButton(agent)
-                // Send while only a question holds it (#7853); else Queue.
-                if willQueue {
-                    queueButton
+                // One button while it works (#10122): Stop with nothing typed; with a
+                // prompt, Queue, or Send while only a question holds it (#7853).
+                if hasPrompt {
+                    if willQueue { queueButton } else { sendButton }
                 } else {
-                    sendButton
+                    stopButton(agent)
                 }
             } else {
                 sendButton
@@ -846,8 +846,8 @@ struct PromptBar: View {
         .accessibilityValue(isGoing ? Telling.words(doing: isNew ? AgentState.startingLabel : "Sending", host: recipient) : "")
     }
 
-    /// Stop on the approved design: round 28, `raised` with a `rule`, a square. Shown the
-    /// whole time the agent works, beside Queue (#8582).
+    /// Stop on the approved design: round 28, `raised` with a `rule`, a square. Shown while
+    /// the agent works and nothing is typed, in Send's place (#10122).
     private func stopButton(_ agent: Agent) -> some View {
         let acting = model.acting(agent.id)
         return Button {
@@ -871,23 +871,22 @@ struct PromptBar: View {
         .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : "")
     }
 
-    /// Queue shows the `list-end` icon next to Stop (#9564).
+    /// Queue is Send's round button with the `list-end` icon (#9564), in Stop's place once
+    /// something is typed (#10122).
     private var queueButton: some View {
         Button(action: send) {
             Group {
                 if isGoing {
-                    ProgressView().controlSize(.mini)
+                    ProgressView().controlSize(.small)
                 } else {
-                    Image(icon: PromptWords.queueSymbol).glyph(size: 12)
+                    Image(icon: PromptWords.queueSymbol)
+                        .glyph(size: 14, weight: .semibold)
                 }
             }
-            .frame(width: 36, height: 28)
-            .contentShape(Capsule())
+            .frame(width: 28, height: 28)
         }
-        .buttonStyle(.plain) // design-token-ignore button-style: The approved Queue is a pill (#8582); the pill is drawn by paperPill.
-        .paperPill()
+        .buttonStyle(PromptRoundButtonStyle(kind: .send)) // design-token-ignore button-style: Queue takes Send's round 28 with the accent's fill, in the one place for Send, Queue and Stop (#10122).
         .disabled(!canSend && !isGoing)
-        .opacity(canSend || isGoing ? 1 : 0.5)
         .keyboardShortcut(.return, modifiers: .command)
         .help(sendHelp(willQueue: true))
         .accessibilityLabel(PromptWords.sendLabel(willQueue: true))
@@ -1410,6 +1409,11 @@ struct PromptBar: View {
         guard !targetOffline, !targetSettingUp else { return false }
         if agent != nil { return true }
         return model.draftCwd != nil && model.draftRuntimeID != nil && !model.draftAutoMachineBlocksStart
+    }
+
+    /// Whether the bar has a prompt to send, or one on its way: Send or Queue, not Stop (#10122).
+    private var hasPrompt: Bool {
+        isGoing || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether what is typed now will wait rather than go.
