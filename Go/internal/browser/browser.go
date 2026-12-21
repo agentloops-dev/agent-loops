@@ -4,7 +4,7 @@
 // it through Playwright (#3534, agentsd's browsertools.go); clients watch it by a screencast
 // (screencast.go, #3528).
 //
-// On macOS, Chromium has a window for local takeover (#7259). Other hosts run it headless.
+// Chromium always runs headless (#10057): a person takes over in the app, on the screencast.
 // The pinned Playwright toolset installs its matching Chromium build (Chrome for Testing).
 // chromedp starts it and speaks CDP.
 package browser
@@ -17,7 +17,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,8 +76,6 @@ type Machine struct {
 	launch func(exe, profile string, env []string, how mode) (*process, error)
 	// locate is the Chromium that the toolset installed; a test gives its own.
 	locate func(t Toolset, env []string) (string, error)
-	// localWindow starts Chromium with a window on macOS.
-	localWindow bool
 
 	mu      sync.Mutex
 	running *process
@@ -106,15 +103,6 @@ type process struct {
 	webauthn bool
 	// store is its cookies, for Settings ▸ Browser (sites.go).
 	store cookieStore
-	// below is whether the window keeper runs and local takeover can show a window.
-	below bool
-	// shown is how many hand-offs have its window on the screen now (ShowWindow), under
-	// the machine's lock: the keeper moves nothing then.
-	shown int
-	// parking is held by the keeper for one look at the windows, and by ShowWindow while it
-	// counts the window shown, so a look that started before a hand-off cannot move its
-	// window back below the screen (#8482).
-	parking sync.Mutex
 	// watch hears the address of each page it opens, until it ends; visits is those sites since
 	// the last sweep, under sitesMu, and swept when that was (bounds.go).
 	watch  func(opened func(string))
@@ -122,19 +110,18 @@ type process struct {
 	swept  time.Time
 }
 
-type mode struct{ headed, webauthn bool }
+type mode struct{ webauthn bool }
 
 // New is the machine's browser with its binaries under cache and its profile under root.
 func New(cache, root string, install func(func(string)) (Toolset, error), busy func() bool, env func() []string) *Machine {
 	return &Machine{
-		Binaries:    filepath.Join(cache, "browser", "chromium"),
-		Profile:     filepath.Join(root, "browser", "profile"),
-		Install:     install,
-		Busy:        busy,
-		Env:         env,
-		launch:      launchChromium,
-		locate:      locateChromium,
-		localWindow: runtime.GOOS == "darwin",
+		Binaries: filepath.Join(cache, "browser", "chromium"),
+		Profile:  filepath.Join(root, "browser", "profile"),
+		Install:  install,
+		Busy:     busy,
+		Env:      env,
+		launch:   launchChromium,
+		locate:   locateChromium,
 	}
 }
 
@@ -229,14 +216,8 @@ func (m *Machine) endpointLocked(progress func(string)) (string, error) {
 	if p.watch != nil {
 		go m.follow(p)
 	}
-	if p.below {
-		go m.parkWindows(p)
-	}
 	m.changed(true, p.endpoint)
 	started := "headless"
-	if p.below {
-		started = "with a window below the screen"
-	}
 	if p.webauthn {
 		started += ", with WebAuthn for a software passkey"
 	}
@@ -270,14 +251,7 @@ func (m *Machine) startChromium(t Toolset, env []string, progress func(string)) 
 			return nil, fmt.Errorf("Playwright installed no Chromium at %s", exe)
 		}
 	}
-	how := mode{headed: m.localWindow, webauthn: m.webauthn}
-	p, err := m.start(exe, m.Profile, env, how, progress)
-	if err != nil && how.headed {
-		// A window it cannot open is no reason to have no browser: headless, as always.
-		log.Printf("browser: Chromium did not start with a window (%v); starting it headless", err)
-		how.headed = false
-		p, err = m.launch(exe, m.Profile, env, how)
-	}
+	p, err := m.start(exe, m.Profile, env, mode{webauthn: m.webauthn}, progress)
 	if err != nil {
 		return nil, fmt.Errorf("the browser did not start: %w", err)
 	}
@@ -368,8 +342,7 @@ func (m *Machine) stopLocked() {
 	log.Printf("browser: Chromium (pid %d) stopped", m.running.pid)
 	endpoint := m.running.endpoint
 	m.running = nil
-	// The next start is headless again, unless a site asks for a window (Headed), and has
-	// no WebAuthn, unless an agent asks for a software passkey (Passkeys).
+	// The next start has no WebAuthn, unless an agent asks for a software passkey (Passkeys).
 	m.webauthn = false
 	// The pages are gone, and every value filled into them with the pages.
 	m.Filter.Forget()
@@ -478,13 +451,8 @@ func locateChromium(t Toolset, env []string) (string, error) {
 // port on 127.0.0.1 and a port the system picks, so only this machine reaches it and the
 // address has the browser's random id in its path. Its user agent says Chrome, not
 // HeadlessChrome (#4060). It has no WebAuthn, as it cannot do passkeys (#4084), unless
-// how asks for it, for a software passkey (#4085). Headed (#4272), it has a window
-// off-screen instead, and its own user agent.
+// how asks for it, for a software passkey (#4085).
 func launchChromium(exe, profile string, env []string, how mode) (*process, error) {
-	if how.headed {
-		p, _, err := startChromium(exe, profile, env, "", how)
-		return p, err
-	}
 	if ua, ok := userAgents.Load(exe); ok {
 		p, _, err := startChromium(exe, profile, env, ua.(string), how)
 		return p, err
@@ -502,7 +470,7 @@ func launchChromium(exe, profile string, env []string, how mode) (*process, erro
 	return p, err
 }
 
-// userAgents holds the headed user agent for each Chromium executable.
+// userAgents holds the Chrome user agent for each Chromium executable.
 var userAgents sync.Map
 
 // headedUserAgent is a headless Chromium's user agent as a headed Chrome says it. A
@@ -533,13 +501,10 @@ func startChromium(exe, profile string, env []string, userAgent string, how mode
 	if userAgent != "" {
 		opts = append(opts, chromedp.UserAgent(userAgent))
 	}
-	if how.headed {
-		opts = append(opts, headedOptions...)
-	}
 	return runChromium(opts, how, profile)
 }
 
-// runChromium starts the browser and places its window after the first tab opens.
+// runChromium starts the browser.
 func runChromium(opts []chromedp.ExecAllocatorOption, how mode, profile string) (*process, string, error) {
 	if !how.webauthn {
 		// The agents' browser has no passkeys of its own (#4084): headless, it has no
@@ -571,9 +536,6 @@ func runChromium(opts []chromedp.ExecAllocatorOption, how mode, profile string) 
 		stop()
 		return nil, "", errors.New("chromedp has no browser process")
 	}
-	if how.headed {
-		parkWindow(ctx)
-	}
 	version, err := chromedp.CallBrowser(ctx, cdpbrowser.GetVersion, cdp.Empty{})
 	if err != nil {
 		stop()
@@ -594,41 +556,8 @@ func runChromium(opts []chromedp.ExecAllocatorOption, how mode, profile string) 
 		stop()
 		<-exited
 	}
-	return &process{endpoint: endpoint, pid: b.Process().Pid, done: exited, stop: stopAndWait, below: how.headed, webauthn: how.webauthn, store: cdpStore{ctx},
+	return &process{endpoint: endpoint, pid: b.Process().Pid, done: exited, stop: stopAndWait, webauthn: how.webauthn, store: cdpStore{ctx},
 		watch: func(opened func(string)) { watchPages(endpoint, opened) }}, version.UserAgent, nil
-}
-
-const offScreen = -32000
-
-// parkWindow moves the first window mostly off the left edge and as far down
-// as macOS permits. The one-point strip keeps the window available for takeover.
-func parkWindow(ctx context.Context) {
-	w, err := chromedp.Call(ctx, cdpbrowser.GetWindowForTarget, cdpbrowser.GetWindowForTargetParams{})
-	if err == nil {
-		left, top := int64(-(windowWidth - 1)), int64(belowScreen)
-		_, err = chromedp.CallBrowser(ctx, cdpbrowser.SetWindowBounds,
-			cdpbrowser.SetWindowBoundsParams{WindowID: w.WindowID, Bounds: &cdpbrowser.Bounds{Left: &left, Top: &top}})
-	}
-	if err != nil {
-		log.Printf("browser: couldn't move the window below the screen: %v", err)
-	}
-}
-
-// belowScreen is past the bottom of the display.
-const belowScreen = 32000
-
-// windowWidth and windowHeight are a headed window's size.
-const (
-	windowWidth  = 1280
-	windowHeight = 800
-)
-
-// headedOptions open a window and keep its pages drawing when covered.
-var headedOptions = []chromedp.ExecAllocatorOption{
-	chromedp.Flag("headless", false),
-	chromedp.Flag("hide-scrollbars", false),
-	chromedp.Flag("window-position", fmt.Sprintf("%d,%d", offScreen, offScreen)),
-	chromedp.WindowSize(windowWidth, windowHeight),
 }
 
 // activePort is the CDP address Chromium wrote in its profile's DevToolsActivePort:
@@ -687,8 +616,7 @@ func dropCaches(profile string) {
 func (m *Machine) pidFile() string { return filepath.Join(filepath.Dir(m.Profile), "chromium.pid") }
 
 // EndLeftover ends a Chromium that the last host left running (endLeftover) when the host
-// starts (#5313), not at the first start of the browser: that browser can have a hand-off's
-// window on the screen, and its window keeper ended with that host.
+// starts (#5313), not at the first start of the browser.
 func (m *Machine) EndLeftover() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

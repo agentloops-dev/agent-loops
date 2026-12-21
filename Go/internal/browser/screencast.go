@@ -210,12 +210,40 @@ func (c *Cast) attach(tab target.ID) error {
 			c.frame(f)
 		}
 	}()
+	if !free {
+		c.answerDialogs(ctx)
+	}
 	if err := c.start(ctx, w, h, d, free); err != nil {
 		cancel()
 		return err
 	}
 	c.tellPage(ctx)
 	return nil
+}
+
+// answerDialogs answers the page's own JavaScript dialogs while a person watches the tab
+// (#10057). Chromium runs headless, so nothing draws a dialog and the page waits for ever.
+// The screencast cannot show one; an alert is closed, a leave-the-page prompt lets the
+// page go, and a question (confirm, prompt) is cancelled, the safe answer for a person
+// who did not see it. The agent's own tools answer a dialog when nobody watches.
+func (c *Cast) answerDialogs(ctx context.Context) {
+	dialogs := chromedp.Events(ctx, page.JavascriptDialogOpening)
+	go func() {
+		for ev, err := range dialogs {
+			if err != nil {
+				return
+			}
+			call, cancel := context.WithTimeout(ctx, 5*time.Second)
+			_, _ = chromedp.Call(call, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: dialogAccepted(ev.Type)})
+			cancel()
+		}
+	}()
+}
+
+// dialogAccepted is whether a dialog of this kind is accepted: an alert and a
+// leave-the-page prompt are, a question is not.
+func dialogAccepted(t page.DialogType) bool {
+	return t == page.DialogTypeAlert || t == page.DialogTypeBeforeunload
 }
 
 // start lays the page out at w by h, unless the tab is a device or the cast is free, and

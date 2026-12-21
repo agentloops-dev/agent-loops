@@ -23,7 +23,6 @@ var goroutinesNotCounted = map[string]int{
 	"connectorsetup.go (*Daemon).readSetup":     1, // it reads one answer from each
 	"docs.go (*Daemon).askConnectors":           1,
 	"docsmap.go (*Daemon).searchDocsServers":    1,
-	"handoffwindow.go frontApp":                 2, // agents-drive's answer, or a kill at windowWaitsLongest
 	"mcpclient.go (*stdioMCP).end":              1,
 	"mcpeventclient.go (*mcpEventConns).endAll": 1,
 	"mcpeventclient.go (*mcpEventConns).drop":   1, // endAll waits for it, by the pool's ending (#6171)
