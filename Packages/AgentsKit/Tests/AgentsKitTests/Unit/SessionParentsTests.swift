@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// A session under a lead (#7539, spec 7535): the tree by parent behind the flag, and the
-/// checks and words the Mac uses before it calls agents/setParent.
+/// A session under a lead (#7539, spec 7535): the tree by parent behind the flag. Agents set the
+/// parent; no client offers a control for it (#10092).
 @MainActor
 @Suite("Session parents")
 struct SessionParentsTests {
@@ -58,105 +58,21 @@ struct SessionParentsTests {
         #expect(nested.children[a.id]?.map(\.id) == [b.id])
     }
 
-    /// The refusals the cache can see: itself, its own subtree, too deep, full, not a lead.
-    @Test func theCacheRefusesWhatTheDaemonWould() {
+    /// The index the sidebar's drag reads: each session under its effective parent, archived
+    /// ones too, and every level once.
+    @Test func theIndexHoldsEachSessionUnderItsParent() {
         let director = session("Plan the spring release", at: 1, lead: true)
         let docs = session("Docs refresh", at: 2, lead: true, under: director)
         let logo = session("Try a new logo", at: 3, under: docs)
-        let plain = session("Tax line", at: 4)
-        let index = SessionParents.Index([director, docs, logo, plain])
+        let old = session("Old task", at: 4, under: director, state: .archived)
+        let plain = session("Tax line", at: 5)
+        let index = SessionParents.Index([director, docs, logo, old, plain])
 
-        #expect(index.refusal(moving: docs, under: docs) == .itself)
-        #expect(index.refusal(moving: director, under: docs)
-            == .cycle(lead: "Docs refresh", session: "Plan the spring release"))
-        #expect(index.refusal(moving: logo, under: plain) == .notLead("Tax line"))
-        #expect(index.refusal(moving: plain, under: docs) == nil)
-        #expect(index.levels(of: logo.id) == 3)
-        #expect(index.height(of: director.id) == 2)
-
-        var chain = [session("L0", at: 10, lead: true)]
-        for level in 1..<6 { chain.append(session("L\(level)", at: 10 + Double(level), lead: true, under: chain[level - 1])) }  // index-ok: made above
-        let deep = SessionParents.Index(chain + [docs, logo, director])
-        // L5 is at level 6: a session under it makes 7, and Docs refresh with its child 8.
-        #expect(deep.refusal(moving: plain, under: chain[5]) == .tooDeep(levels: 7))  // index-ok: six made above
-        #expect(deep.refusal(moving: docs, under: chain[4]) == .tooDeep(levels: 7))  // index-ok: six made above
-        #expect(SessionParents.Refusal.tooDeep(levels: 7).words
-            == "Too deep. Sessions can go 6 levels down; this move makes 7.")
-
-        let full = session("Load tests", at: 20, lead: true)
-        let kids = (0..<100).map { session("check \($0)", at: 21 + Double($0), under: full) }
-        let crowded = SessionParents.Index([full, plain] + kids)
-        #expect(crowded.refusal(moving: plain, under: full) == .full(lead: "Load tests"))
-        // One already under it moves within it, so it does not count.
-        #expect(crowded.refusal(moving: kids[0], under: full) == nil)  // index-ok: a hundred made above
-    }
-
-    /// The picker: live leads, this folder's first, with how many are under each, "director"
-    /// for one with a lead under it, and the reason for one that is dimmed.
-    @Test func thePickerListsLeadsWithTheirCounts() {
-        let director = session("Plan the spring release", at: 1, lead: true)
-        let billing = session("Billing page", at: 2, lead: true, under: director)
-        let fix = session("Fix invoice totals", at: 3, under: billing)
-        let archived = session("Old lead", at: 4, lead: true, state: .archived)
-        let choices = SessionParents.choices(for: nil, folder: shop, in: [director, billing, fix, archived])
-        #expect(choices.map(\.title) == ["Billing page", "Plan the spring release"])
-        #expect(choices.map(\.description) == ["shop-demo · 1 under it", "shop-demo · 1 under it · director"])
-        #expect(SessionParents.choices(for: billing, folder: shop, in: [director, billing, fix]).map(\.title)
-            == ["Plan the spring release"])
-    }
-
-    /// The scale review's fixture (#7978): 300 live sessions, 36 leads, a director with 99
-    /// sessions right under it and a branch six levels deep. Counts read only direct children,
-    /// and a height the caller passes gives the same refusals as one worked out per lead.
-    @Test func thePickerCountsDirectChildrenAtScale() {
-        let director = session("Director", at: 0, lead: true)
-        var all = [director]
-        var chain = [director]
-        for level in 1..<6 {
-            chain.append(session("Level \(level)", at: Double(level), lead: true, under: chain[level - 1]))  // index-ok: made above
-        }
-        all += chain.dropFirst()
-        let leads = (0..<30).map { session("Lead \($0)", at: 10 + Double($0), lead: true, under: director) }
-        all += leads
-        let kids = (0..<(99 - leads.count - 1)).map { session("Task \($0)", at: 100 + Double($0), under: director) }
-        all += kids
-        all += (0..<(300 - all.count)).map { session("Under lead \($0)", at: 500 + Double($0), under: leads[$0 % leads.count]) }
-        all.append(session("Old task", at: 900, under: director, state: .archived))
-        #expect(all.count == 301)
-
-        let index = SessionParents.Index(all)
-        #expect(index.liveChildren(of: director.id) == 99)
-        #expect(index.children(of: director.id).count == 100)
-        let picker = SessionParents.choices(for: nil, folder: shop, in: index)
-        #expect(picker.count == 36)
-        #expect(picker.first { $0.id == director.id }?.under == 99)
-        #expect(picker.first { $0.id == director.id }?.isDirector == true)
-        #expect(picker.first { $0.id == director.id }?.refusal == nil)
-        #expect(picker.first { $0.id == chain[5].id }?.refusal == .tooDeep(levels: 7))  // index-ok: six made above
-
-        // Moving Level 1 (four levels under it) under each lead, a lead at level 2 makes 7: the same with the height once.
-        let moving = chain[1]  // index-ok: six made above
-        let once = SessionParents.choices(for: moving, folder: shop, in: index)
-        let each = once.map { index.refusal(moving: moving, under: $0.lead) }
-        #expect(once.map(\.refusal) == each)
-        #expect(once.first { $0.id == leads[0].id }?.refusal == .tooDeep(levels: 7))  // index-ok: thirty made above
-        #expect(SessionParents.choices(for: moving, folder: shop, in: all).map(\.id) == once.map(\.id))
-    }
-
-    /// Undo puts back the placement it had, and the record says the placement it has.
-    @Test func undoPutsTheOldPlacementBack() {
-        let billing = session("Billing page", at: 1, lead: true)
-        let docs = session("Docs refresh", at: 2, lead: true)
-        let fix = session("Fix invoice totals", at: 3, under: billing)
-        let undo = SessionUndo.parent(fix, to: .under(docs.id), lead: "Docs refresh")
-        #expect(undo?.line == "Moved “Fix invoice totals” under “Docs refresh”")
-        #expect(undo?.inverse == .parent(fix.id, .under(billing.id)))
-        #expect(SessionUndo.parent(fix, to: .under(billing.id), lead: "Billing page") == nil)
-
-        let moved = AgentWrite.parent(.top).applied(to: fix)
-        #expect(SessionPlacement(of: moved) == .top)
-        #expect(AgentWrite.parent(.top).isSettled(by: moved))
-        #expect(SessionPlacement(of: AgentWrite.parent(.starter).applied(to: fix)) == .starter)
+        let children = Set(index.children(of: director.id).map(\.id))
+        #expect(children == Set([docs.id, old.id]))
+        #expect(index.parent(of: logo.id) == docs.id)
+        #expect(index.descendants(of: director.id).map(\.id) == [docs.id, logo.id, old.id])
+        #expect(index.descendants(of: plain.id).isEmpty)
     }
 
     /// The record's parent comes and goes on the wire as the schema says.

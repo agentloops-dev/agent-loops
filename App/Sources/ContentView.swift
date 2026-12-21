@@ -154,13 +154,6 @@ struct ContentView: View {
                                     set: { requests.showsReportProblem = $0 })) {
             ReportProblemSheet().paperSheet()
         }
-        // Move Under Lead…, from the row's menu, the Session menu or VoiceOver (#7539).
-        .sheet(isPresented: Binding(get: { model.movingUnderLead != nil },
-                                    set: { if !$0 { model.movingUnderLead = nil } })) {
-            if let id = model.movingUnderLead, let agent = model.work.agent(id) {
-                MoveUnderLeadSheet(agent: agent).paperSheet()
-            }
-        }
         .sheet(isPresented: Binding(get: { model.chargingSession != nil },
                                     set: { if !$0 { model.chargingSession = nil } })) {
             if let id = model.chargingSession, let agent = model.work.agent(id) {
