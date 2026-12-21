@@ -661,7 +661,7 @@ func (f *live) answer(ctx context.Context, text string) error {
 	}
 	if err != nil {
 		f.print(indent + f.t.st.paint(roleFailure, "Could not answer: "+err.Error()))
-		return nil
+		return nil //nolint:nilerr // the failure is shown and the chat goes on
 	}
 	f.print(indent + f.t.st.paint(roleDone, "✓ answered"))
 	f.answered(c.id(), true)
@@ -860,7 +860,7 @@ func (f *live) interrupt(ctx context.Context) error {
 	f.stopAt = time.Now()
 	if _, err := f.c.Call(ctx, f.host(), "agents/stop", wire.AgentStopRequest{AgentID: f.id}); err != nil {
 		f.print(indent + f.t.st.paint(roleFailure, "Could not stop the turn: "+err.Error()))
-		return nil
+		return nil //nolint:nilerr // the failure is shown and the chat goes on
 	}
 	f.print(f.tr.end()...)
 	f.print(indent + f.t.st.paint(roleQuiet, "Stopping the turn. ^C again leaves."))
