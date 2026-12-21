@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -82,9 +83,22 @@ func (a *app) list() error {
 	if p.folder == "" {
 		return notInFolder(&p)
 	}
-	list, more, err := listSessions(a.ctx, s, &p, a.o.all)
+	list, more, err := listSessionsFiltered(a.ctx, s, &p, a.o.all, a.o.limit, a.o.filters)
 	if err != nil {
 		return err
+	}
+	if a.o.output != "table" {
+		ids := make([]string, len(list))
+		for i := range list {
+			ids[i] = string(list[i].ID)
+		}
+		if err := writeRecords(a.out, a.o.output, list, ids); err != nil {
+			return err
+		}
+		if more {
+			fmt.Fprintf(a.err, "%d of more: --limit N or --all\n", len(list))
+		}
+		return nil
 	}
 	printList(a.out, a.err, styleOf(a.out), &p, list, more, a.o.all, time.Now())
 	return nil

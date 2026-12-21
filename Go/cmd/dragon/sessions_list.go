@@ -21,8 +21,28 @@ const recentLimit = 9
 // them: one page of pageSize, or with all every page, archived ones too. more says a
 // page with no all was full, so there may be others.
 func listSessions(ctx context.Context, c caller, p *place, all bool) (list []wire.Agent, more bool, err error) {
-	limit := int64(pageSize)
+	return listSessionsFiltered(ctx, c, p, all, pageSize, nil)
+}
+
+func listSessionsFiltered(ctx context.Context, c caller, p *place, all bool, limit int64, filters []string) (list []wire.Agent, more bool, err error) {
+	values, err := filterValues(filters, "query", "archived", "workflow")
+	if err != nil {
+		return nil, false, err
+	}
 	req := wire.ListRequest{Folder: &p.folder, Limit: &limit, Lean: true, IncludeArchived: all}
+	if q := values["query"]; q != "" {
+		req.Query = &q
+	}
+	if w := values["workflow"]; w != "" {
+		req.StartedByWorkflow = &w
+	}
+	if archived := values["archived"]; archived != "" {
+		if archived != "true" && archived != "false" {
+			return nil, false, &exit{code: exitError, msg: "--filter archived must be true or false"}
+		}
+		req.ArchivedOnly = archived == "true"
+		req.IncludeArchived = true
+	}
 	for {
 		r, err := c.Call(ctx, string(p.machine.ID), "agents/list", req)
 		if err != nil {
@@ -33,7 +53,7 @@ func listSessions(ctx context.Context, c caller, p *place, all bool) (list []wir
 			return nil, false, err
 		}
 		list = append(list, page...)
-		if len(page) < pageSize {
+		if int64(len(page)) < limit {
 			return list, false, nil
 		}
 		if !all {
@@ -84,7 +104,7 @@ func printList(out, errOut io.Writer, st style, p *place, list []wire.Agent, mor
 		count = "1 session"
 	}
 	if more {
-		count = fmt.Sprintf("%d of many", len(list))
+		count = fmt.Sprintf("%d of more: --limit N or --all", len(list))
 	}
 	fmt.Fprintf(errOut, "%s · dragon sessions list --all\n", count)
 }

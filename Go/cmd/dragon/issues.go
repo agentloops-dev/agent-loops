@@ -16,12 +16,10 @@ func init() {
 	register(func(a *app, root *cobra.Command) {
 		issues := &cobra.Command{Use: "issues", Short: "issues in this folder"}
 		var state, label string
-		var limit int64
 		list := &cobra.Command{Use: "list", Short: "list issues in this folder", Args: cobra.NoArgs,
-			RunE: func(*cobra.Command, []string) error { return a.issuesList(state, label, limit) }}
+			RunE: func(*cobra.Command, []string) error { return a.issuesList(state, label, a.o.limit) }}
 		list.Flags().StringVar(&state, "state", "open", "open, closed or all")
 		list.Flags().StringVar(&label, "label", "", "only issues with this label")
-		list.Flags().Int64Var(&limit, "limit", 20, "issues per page (1 to 100)")
 		issues.AddCommand(list)
 		issues.AddCommand(&cobra.Command{Use: "get <number|ref>", Short: "read one issue", Args: cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error { return a.issueGet(args[0]) }})
@@ -57,9 +55,6 @@ func issuePages(ctx context.Context, c caller, p *place, req *wire.ForgeListRequ
 }
 
 func (a *app) issuesList(state, label string, limit int64) error {
-	if state != "open" && state != "closed" && state != "all" {
-		return &exit{code: exitError, msg: "--state must be open, closed or all"}
-	}
 	if limit < 1 || limit > 100 {
 		return &exit{code: exitError, msg: "--limit must be between 1 and 100"}
 	}
@@ -71,7 +66,29 @@ func (a *app) issuesList(state, label string, limit int64) error {
 	if p.folder == "" {
 		return notInFolder(&p)
 	}
+	filters, err := filterValues(a.o.filters, "state", "label", "assignee", "query", "feature")
+	if err != nil {
+		return err
+	}
+	if v := filters["state"]; v != "" {
+		state = v
+	}
+	if v := filters["label"]; v != "" {
+		label = v
+	}
+	if state != "open" && state != "closed" && state != "all" {
+		return &exit{code: exitError, msg: "--state must be open, closed or all"}
+	}
 	req := wire.ForgeListRequest{Folder: new(string(p.folder)), State: &state, Limit: &limit}
+	if v := filters["assignee"]; v != "" {
+		req.Assignee = &v
+	}
+	if v := filters["query"]; v != "" {
+		req.Query = &v
+	}
+	if v := filters["feature"]; v != "" {
+		req.Feature = &v
+	}
 	if label != "" {
 		req.Label = &label
 	}
@@ -79,8 +96,18 @@ func (a *app) issuesList(state, label string, limit int64) error {
 	if err != nil {
 		return err
 	}
-	if a.o.json {
-		return json.NewEncoder(a.out).Encode(rows)
+	if a.o.output != "table" {
+		ids := make([]string, len(rows))
+		for i := range rows {
+			ids[i] = rows[i].Node.Ref
+		}
+		if err := writeRecords(a.out, a.o.output, rows, ids); err != nil {
+			return err
+		}
+		if more {
+			fmt.Fprintf(a.err, "%d of more: --limit N or --all\n", len(rows))
+		}
+		return nil
 	}
 	printIssues(a.out, a.err, rows, more)
 	return nil

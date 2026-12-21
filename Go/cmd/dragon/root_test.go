@@ -34,9 +34,9 @@ func TestRootRegistersTodaysCommands(t *testing.T) {
 			t.Errorf("help is missing %s:\n%s", s, help)
 		}
 	}
-	for _, future := range []string{"-o, --output", "--filter", "--limit"} {
-		if strings.Contains(help, future) {
-			t.Errorf("help has a noun or flag that does not exist yet: %s", future)
+	for _, added := range []string{"-o, --output", "--filter", "--limit", "--yes"} {
+		if !strings.Contains(help, added) {
+			t.Errorf("help lacks %s", added)
 		}
 	}
 	for _, flag := range []string{"--folder", "--machine", "--control", "--all", "--runtime", "--mode", "--debug", "-c, --continue", "-r, --resume", "-p, --print", "--no-input", "--detach", "--json", "--on-ask", "--timeout", "--profile", "config"} {

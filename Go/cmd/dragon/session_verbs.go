@@ -70,11 +70,9 @@ func init() {
 		sessions.AddCommand(one("log <id>", "the last 50 entries of a session's transcript", 1, func(c caller, p *place, args []string) error {
 			return sessionLog(a.ctx, a.out, c, p, args[0], a.o.json)
 		}))
-		var yes bool
 		del := one("delete <id> --yes", "delete a session and its transcript for good", 1, func(c caller, p *place, args []string) error {
-			return sessionDelete(a.ctx, a.err, c, p, args[0], yes)
+			return sessionDelete(a.ctx, a.err, c, p, args[0], a.o.yes)
 		})
-		del.Flags().BoolVar(&yes, "yes", false, "confirm: a deleted session cannot come back")
 		sessions.AddCommand(del)
 	})
 }

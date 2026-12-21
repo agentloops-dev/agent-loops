@@ -343,7 +343,7 @@ func TestSessionsListPageCutHintGoesToStderr(t *testing.T) {
 	now := time.Now()
 	var out, errOut bytes.Buffer
 	printList(&out, &errOut, plain, &place{machine: wire.ControlMachine{ID: "h1"}, folder: "file:///src/x"}, agents(pageSize+2, now), true, false, now)
-	if got := errOut.String(); got != "22 of many · dragon sessions list --all\n" {
+	if got := errOut.String(); got != "22 of more: --limit N or --all · dragon sessions list --all\n" {
 		t.Fatalf("page cut: %q", got)
 	}
 	if !strings.Contains(out.String(), "TITLE") || !strings.Contains(out.String(), "00000015") {
@@ -351,9 +351,9 @@ func TestSessionsListPageCutHintGoesToStderr(t *testing.T) {
 	}
 }
 
-func TestSessionsListKeepsTodaysJSONAsPrintOnly(t *testing.T) {
+func TestSessionsListAcceptsJSONOutput(t *testing.T) {
 	err := run(context.Background(), []string{"sessions", "list", "--json"}, &bytes.Buffer{})
-	if codeOf(err) != exitError || !strings.Contains(err.Error(), "--json goes with -p or --detach") {
+	if codeOf(err) != exitNotPair {
 		t.Fatalf("json on list: %v", err)
 	}
 }

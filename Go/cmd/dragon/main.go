@@ -117,6 +117,10 @@ type options struct {
 	folder, machine, control string
 	// profile is --profile: the profile of config.json (#6690).
 	profile string
+	output  string
+	filters []string
+	limit   int64
+	yes     bool
 	all     bool
 	// cont (-c), resume (-r) and runtime are the chat's (#6446).
 	cont            bool
