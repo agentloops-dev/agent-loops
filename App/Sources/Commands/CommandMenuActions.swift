@@ -22,9 +22,8 @@ enum MenuKeys {
     /// Find Session stays on ⌥⌘F for one release, then goes: ⌘K finds sessions (#4787).
     static let findSession = KeyboardShortcut("f", modifiers: [.command, .option])
     /// Show or hide the inspector: ⌥⌘0 (#8740), beside its panes' ⌥⌘1…, as the section rail's
-    /// sections have ⌘1–⌘8.
+    /// sections have ⌘1–⌘7.
     static let inspector = KeyboardShortcut("0", modifiers: [.command, .option])
-    static let events = KeyboardShortcut("e", modifiers: [.command, .option])
     static let resources = KeyboardShortcut("l", modifiers: [.command, .option])
     static let runtimes = KeyboardShortcut("r", modifiers: [.command, .option])
     static let cost = KeyboardShortcut("s", modifiers: [.command, .option])
@@ -40,14 +39,14 @@ enum MenuKeys {
     static let back = KeyboardShortcut("[")
     static let forward = KeyboardShortcut("]")
 
-    /// A rail section's key (#8740): ⌘1 for Sessions to ⌘8 for Status, in the rail's order.
+    /// A rail section's key (#8740): ⌘1 for Sessions to ⌘7 for Reports, in the Mac rail's order (#10025).
     static func section(_ section: SectionRail.Section) -> KeyboardShortcut {
-        KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section))")))
+        KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section, in: SectionRail.macSections))")))
     }
 
-    /// A section's key on Welcome's rail (#9092): ⌘1 for Projects to ⌘4 for Status.
+    /// A section's key on Welcome's rail (#9092): ⌘1 for Projects to ⌘3 for Machines (#10025).
     static func welcomeSection(_ section: WelcomeRail.Section) -> KeyboardShortcut {
-        KeyboardShortcut(KeyEquivalent(Character("\(WelcomeRail.keyNumber(of: section))")))
+        KeyboardShortcut(KeyEquivalent(Character("\(WelcomeRail.keyNumber(of: section, in: WelcomeRail.macSections))")))
     }
 
     /// View ▸ Next Section and Previous Section (#8740): on only while the section's list has
@@ -56,7 +55,7 @@ enum MenuKeys {
     static let previousSection = KeyboardShortcut(.tab, modifiers: [.control, .shift])
 
     /// An inspector pane's key by its place: ⌥⌘1… (#8740), as the section rail's sections have
-    /// ⌘1–⌘8. Nil after the ninth.
+    /// ⌘1–⌘7. Nil after the ninth.
     static func pane(at index: Int) -> KeyboardShortcut? {
         guard (0..<9).contains(index) else { return nil }
         return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
@@ -116,18 +115,20 @@ enum CommandMenuItems {
 
     /// What choosing an item that is not an action does: open it. An issue or a pull request
     /// opens in a project's window's own Work, so Back there comes back (#9314).
-    static func open(_ item: CommandFinder.Item, _ model: AppModel, window: FolderWindowState? = nil) {
+    static func open(_ item: CommandFinder.Item, _ model: AppModel, window: FolderWindowState? = nil,
+                     openSettings: () -> Void) {
         if let place = CommandMenuWork.place(of: item) {
             if let window, window.project != nil { window.showWork(place) } else { model.showWork(place) }
             return
         }
-        // A secret, an account or a variable opens on its page, selected (#5261).
+        // A secret, an account or a variable opens on its Settings pane, selected (#5261, #10025).
         if let place = CommandMenuSetup.place(of: item) {
             switch place.page {
             case .secrets: model.showSecrets(item: place.id)
             case .accounts: model.showAccounts(item: place.id)
             case .environment: model.showEnvironment(item: place.id)
             }
+            openSettings()
             return
         }
         let (prefix, rest) = CommandMenuID.split(item.id)

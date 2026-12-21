@@ -16,25 +16,32 @@ public enum SectionRail {
     /// The section a window opens to when it keeps none.
     public static let first: Section = .sessions
 
-    /// The section a window keeps (#8557): its stored words, or Sessions.
-    public static func section(stored: String) -> Section { Section(rawValue: stored) ?? first }
+    /// The Mac's sections (#10025): every one but Status, whose pages moved to Settings and
+    /// whose Events page left the Mac. The Remote keeps Status until its port.
+    public static let macSections: [Section] = Section.allCases.filter { $0 != .status }
+
+    /// The section a window keeps (#8557): its stored words, or Sessions, among `sections`.
+    public static func section(stored: String, in sections: [Section] = Section.allCases) -> Section {
+        Section(rawValue: stored).flatMap { sections.contains($0) ? $0 : nil } ?? first
+    }
 
     /// What VoiceOver says after an item's name: the rail is a tab group (#8558).
-    public static func position(of section: Section) -> String {
-        let all = Section.allCases
+    public static func position(of section: Section, in sections: [Section] = Section.allCases) -> String {
+        let all = sections
         let index = (all.firstIndex(of: section) ?? 0) + 1
         return "tab \(index) of \(all.count)"
     }
 
     /// The number of a section's key (#8740): ⌘1 is Sessions, ⌘8 is Status, in the rail's order.
-    public static func keyNumber(of section: Section) -> Int {
-        (Section.allCases.firstIndex(of: section) ?? 0) + 1
+    public static func keyNumber(of section: Section, in sections: [Section] = Section.allCases) -> Int {
+        (sections.firstIndex(of: section) ?? 0) + 1
     }
 
     /// The section `offset` places from `section`, round the ends (#8740): ⌃Tab is +1 and
     /// ⌃⇧Tab is −1 while the list has the keyboard.
-    public static func section(from section: Section, by offset: Int) -> Section {
-        let all = Section.allCases
+    public static func section(from section: Section, by offset: Int,
+                               in sections: [Section] = Section.allCases) -> Section {
+        let all = sections
         let at = all.firstIndex(of: section) ?? 0
         return all[((at + offset) % all.count + all.count) % all.count]
     }
@@ -42,8 +49,9 @@ public enum SectionRail {
     /// The section to show when something picks `pick` from outside the list (a notification,
     /// a menu, a link), or nil to stay where the rail is. Workflows, artifacts and connectors
     /// have sections of their own (#8909), not rows of a folder in Sessions.
-    public static func home(of pick: SidebarItem?) -> Section? {
-        pick.map { ProjectWindowTitle.section(of: $0) }
+    /// A section not among `sections` (Status on the Mac, #10025) is nil.
+    public static func home(of pick: SidebarItem?, in sections: [Section] = Section.allCases) -> Section? {
+        pick.map { ProjectWindowTitle.section(of: $0) }.flatMap { sections.contains($0) ? $0 : nil }
     }
 
     /// A rail item's badge (#8565): a number on Sessions and Machines, a dot on Status. Each

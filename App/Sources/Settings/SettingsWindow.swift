@@ -15,7 +15,7 @@ struct SettingsWindow: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage("settingsPane", store: WindowDefaults.store) private var paneRaw = SettingsPane.appearance.rawValue
     @AppStorage("settingsSharedPage", store: WindowDefaults.store) private var sharedPageRaw = AgentConfigurationPage.overview.rawValue
-    @AppStorage("settingsRuntimeID", store: WindowDefaults.store) private var runtimeIDRaw = RuntimeCatalog.claude.id
+    @AppStorage("settingsRuntimeID", store: WindowDefaults.store) private var runtimeIDRaw = SettingsWindow.runtimeOverviewID
     /// Agent Configuration's snapshot lives here, not in its pane, so it is kept while another
     /// pane is chosen. Asked for when the window appears, when it is chosen, and whenever the app comes
     /// back to the front, which is when an edit made elsewhere shows.
@@ -73,12 +73,14 @@ struct SettingsWindow: View {
             set: { sharedPageRaw = $0.rawValue })
     }
 
+    fileprivate static let runtimeOverviewID = "overview"
+
     private var runtimeID: Binding<String> {
         Binding(
             get: {
-                let known = Set(model.runtimes.map(\.id)).union([LevelWords.autoID])
+                let known = Set(model.runtimes.map(\.id)).union([LevelWords.autoID, Self.runtimeOverviewID])
                 if known.contains(runtimeIDRaw) { return runtimeIDRaw }
-                return model.runtimes.first?.id ?? RuntimeCatalog.claude.id
+                return Self.runtimeOverviewID
             },
             set: { runtimeIDRaw = $0 })
     }
@@ -109,6 +111,8 @@ struct SettingsWindow: View {
         // Asked for from elsewhere in the app: a link that names a Settings pane.
         .onChange(of: model.settingsPaneAsked, initial: true) { _, asked in
             guard let asked else { return }
+            query = ""
+            if asked == .runtimes { runtimeID.wrappedValue = Self.runtimeOverviewID }
             pane.wrappedValue = asked
             model.settingsPaneAsked = nil
             // A file for the editor (#2803): its page, unless edits not saved hold this one.
@@ -233,6 +237,7 @@ struct SettingsWindow: View {
 
     private var title: String {
         guard pane.wrappedValue == .runtimes else { return pane.wrappedValue.railTitle }
+        if runtimeID.wrappedValue == Self.runtimeOverviewID { return SettingsPane.runtimes.railTitle }
         if runtimeID.wrappedValue == LevelWords.autoID { return LevelWords.auto }
         return model.runtimes.first { $0.id == runtimeID.wrappedValue }?.runtime.name
             ?? SettingsPane.runtimes.title
@@ -244,7 +249,9 @@ struct SettingsWindow: View {
         // The person's own (#3998), from the sidebar's Your setup (#3632, #3967).
         case .connectors: MCPServersView()
         // Through the window's own connection, which hears when they change (#1760).
-        case .secrets: StatusSecretsView(kind: .secrets)
+        case .secrets: UserSetupSettingsView(kind: .secrets)
+        case .accounts: UserSetupSettingsView(kind: .accounts)
+        case .environment: UserSetupSettingsView(kind: .environment)
         case .appearance: PaperPaneColumn { AppearancePaperSettings() }
         // The archive switch is a rule of Agents ▸ Policy now (#2957, FR-023).
         case .sidebar: FormColumn { Form { SidebarSettingsSection() }.paperForm() }
@@ -278,8 +285,9 @@ struct SettingsWindow: View {
         case .runtimes:
             HStack(spacing: 0) {
                 RuntimePageList(runtimeID: runtimeID)
-                // Auto's own page, first (#2658).
-                if runtimeID.wrappedValue == LevelWords.autoID {
+                if runtimeID.wrappedValue == Self.runtimeOverviewID {
+                    RuntimesOverview()
+                } else if runtimeID.wrappedValue == LevelWords.autoID {
                     FormColumn { AutoSettingsView() }
                 } else {
                     FormColumn { AgentRuntimesSettingsView(runtimeID: runtimeID.wrappedValue) }
@@ -335,7 +343,7 @@ extension SettingsScope {
         // The person's connectors, on every machine of theirs (#3998).
         // Account, Sign-ins, Connectors and Secrets, which were in Control plane and Status ▸
         // App-wide (#8585, #8584).
-        case .you: [.account, .signIns, .connectors, .secrets]
+        case .you: [.account, .signIns, .connectors, .secrets, .accounts, .environment]
         // How this app draws: Sidebar is kept on the Mac's host so every client draws the
         // same (#1033, #2079), but its subject is the app (#2157).
         // Notifications' limits are rules of Agents ▸ Policy now (#2957, FR-023).
@@ -407,7 +415,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// The person's connectors (#589, #753): Settings ▸ You (#3998).
     case connectors
     /// The person's secrets (#8751): Settings ▸ You.
-    case secrets
+    case secrets, accounts, environment
     /// How Auto picks a machine. Keep the saved pane value from the old machine list.
     case autoMachine = "yourMachines"
     /// Every provider's warm pools (#8752): were on each provider's card.
@@ -448,6 +456,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .signIns: SignInWords.signInsTitle
         case .connectors: "Connectors"
         case .secrets: SecretsPage.title
+        case .accounts: AccountsPage.title
+        case .environment: EnvironmentPage.title
         case .autoMachine: "Auto machine"
         case .warmPools: "Warm pools"
         }
@@ -481,6 +491,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
         case .secrets: StatusSecretsKind.secrets.systemImage
+        case .accounts: StatusSecretsKind.accounts.systemImage
+        case .environment: StatusSecretsKind.environment.systemImage
         case .autoMachine: "display"
         case .warmPools: "square.stack.3d.up"
         }
@@ -654,7 +666,10 @@ private struct RuntimePageList: View {
 
     var body: some View {
         PageList {
-            // Auto first: the runtime choice that is not a runtime (#2658, Story 3).
+            PageLine(title: "Overview", lit: runtimeID == SettingsWindow.runtimeOverviewID,
+                     action: { runtimeID = SettingsWindow.runtimeOverviewID }) {
+                EmptyView()
+            }
             PageLine(title: LevelWords.auto, lit: runtimeID == LevelWords.autoID,
                      action: { runtimeID = LevelWords.autoID }) {
                 EmptyView()

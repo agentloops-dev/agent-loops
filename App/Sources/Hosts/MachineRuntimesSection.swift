@@ -15,6 +15,7 @@ import SwiftUI
 struct MachineRuntimesSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     let host: MachineRef
 
     /// The runtime whose sign-in sheet is open.
@@ -37,7 +38,7 @@ struct MachineRuntimesSection: View {
                     ForEach(installable) { status in row(status) }
                 }
             }
-            Button("Every runtime, your accounts and allowances, in Status") { model.showRuntimes() }
+            Button("Every runtime, your accounts and allowances, in Settings") { model.showRuntimes(); openSettings() }
                 .paperLink()
                 .appText(.supporting)
         } header: {

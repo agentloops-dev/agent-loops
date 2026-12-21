@@ -47,6 +47,8 @@ extension SettingsPane {
         case .spending: ["money", "limit", "budget"]
         case .account: ["name", "sign out"]
         case .secrets: ["keys", "tokens", "passwords"]
+        case .accounts: ["outside accounts", "services"]
+        case .environment: ["variables", "env"]
         case .connectors: ["MCP", "servers"]
         default: []
         }

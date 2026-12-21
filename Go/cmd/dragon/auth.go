@@ -113,7 +113,10 @@ func keepPairing(ctx context.Context, say io.Writer, h *hosts, m *controllink.Cl
 		return &exit{code: exitError, msg: fmt.Sprintf("Paired, but could not keep the pairing in %s: %v", hostsFile(), err)}
 	}
 	fmt.Fprintf(say, "Paired with %s as %s.\n", hostOf(m.URL), m.Client)
-	fmt.Fprintln(say, "Profile: default")
+	if err := keepInProfile(m.URL); err != nil {
+		return err
+	}
+	fmt.Fprintf(say, "Profile: %s\n", activeProfile)
 	// Your machines take calls only from your devices: join the machine lock now (#6563).
 	o := options{control: m.URL}
 	s, err := dial(ctx, &o)
@@ -170,11 +173,11 @@ func authStatus(ctx context.Context, out io.Writer, o *options) error {
 	if p.folder != "" {
 		folder = tilde(store.FolderPath(p.folder))
 	}
-	printStatus(out, hostOf(m.URL), m.Client, p.machineName(), folder)
+	printStatus(out, activeProfile, hostOf(m.URL), m.Client, p.machineName(), folder)
 	return nil
 }
 
-func printStatus(w io.Writer, control, client, machine, folder string) {
+func printStatus(w io.Writer, profile, control, client, machine, folder string) {
 	fmt.Fprintln(w, "PROFILE   CONTROL PLANE               CLIENT          MACHINE    FOLDER")
-	fmt.Fprintf(w, "%-10s%-28s%-16s%-11s%s\n", "default", control, client, machine, folder)
+	fmt.Fprintf(w, "%-10s%-28s%-16s%-11s%s\n", profile, control, client, machine, folder)
 }

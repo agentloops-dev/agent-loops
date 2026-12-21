@@ -49,9 +49,8 @@ ones every Mac app has.
 | Command-+, Command-- | **View ▸ Zoom In**, **Zoom Out** | Makes the text of the Markdown page in front larger or smaller. |
 | Command-0 | **View ▸ Actual Size** | Puts the Markdown page in front back to its own size. With no page in front, Command-0 is **Window ▸ Agents (All Folders)**. |
 | Command-Down Arrow | **View ▸ Jump to Latest** | Scrolls the conversation to its end. |
-| Option-Command-E | **View ▸ Events** | Opens the Events page. |
 | Option-Command-L | **View ▸ Resources** | Opens the Resources page, which shows who holds or is waiting for the simulators, browsers and screen. |
-| Option-Command-R | **View ▸ Runtimes** | Opens the Runtimes page, which shows what each runtime can be started on right now and where its allowance stands. |
+| Option-Command-R | **View ▸ Runtimes** | Opens **Settings ▸ Runtimes ▸ Overview**, which shows what each runtime can be started on right now and where its allowance stands. |
 | Option-Command-S | **View ▸ Cost** | Opens the Cost report. See [See usage, cost and time](../how-to/see-usage-cost-and-time.md) and See [Limit what agents spend](../how-to/limit-spending.md). |
 | Command-F | **View ▸ Find in Chat** | With a chat open in the main window, finds words in its prompts and replies. See [Find in a chat or a session](../how-to/find-in-a-chat-or-a-session.md). With no chat open, Command-F is **Find Session**. |
 | Option-Command-F | **View ▸ Find Session** | With a chat open, puts the keyboard in the sessions column's search field. |

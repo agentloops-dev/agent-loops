@@ -155,9 +155,9 @@ public struct MachineNeedCard: Equatable, Sendable {
     public enum Fix: Equatable, Sendable {
         /// Run the failed set-up again.
         case tryAgain
-        /// Show the Disks or Processes on the page, which say what takes the room.
+        /// Show the Disks, or the CPU and memory, on the page, which say what takes the room.
         case showDisks
-        case showProcesses
+        case showUsage
         /// Show Agent Loops on the page, which updates it.
         case showUpdate
         /// Sign in to the first runtime that needs it.
@@ -172,7 +172,7 @@ public struct MachineNeedCard: Equatable, Sendable {
         switch fix {
         case .tryAgain: "Try Again"
         case .showDisks: "Show Disks"
-        case .showProcesses: "Show Processes"
+        case .showUsage: "Show Usage"
         case .showUpdate: "Show Update"
         case .signIn(let runtime): "Sign In to \(runtime)…"
         }
@@ -195,7 +195,7 @@ public struct MachineNeedCard: Equatable, Sendable {
         case .disk(let disk): MachineNeedCard(icon: "internaldrive", fix: .showDisks, need: .disk(disk))
         case .capacity(let level, let reasons):
             MachineNeedCard(icon: "gauge.with.dots.needle.67percent",
-                            fix: reasons == [.disk] ? .showDisks : .showProcesses, need: .capacity(level, reasons))
+                            fix: reasons == [.disk] ? .showDisks : .showUsage, need: .capacity(level, reasons))
         case .update: MachineNeedCard(icon: "arrow.down.circle", fix: .showUpdate, need: .update)
         case .signIn(let runtimes):
             runtimes.first.map { MachineNeedCard(icon: "person.badge.key", fix: .signIn($0), need: .signIn(runtimes)) }

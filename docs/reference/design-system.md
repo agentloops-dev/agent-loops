@@ -131,7 +131,7 @@ Technical English) and the one word list (#8643).
 | Required | A field or answer that must have a value. Not "needed". |
 | Session | The record of work with an agent. Use *agent* for the worker and *transcript* for the messages and tool calls in a session. |
 | Sidebar | The list on the left, beside the rail. Use *rail* for the column of section icons, and *inspector* for the files, shell and other panes on the right. |
-| Section | One of the rail's eight places: Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports, Status. |
+| Section | One of the Mac rail's seven places: Sessions, Work, Workflows, Artifacts, Connectors, Machines and Reports. |
 | Project window | The main window of one project. Its title is the project; its subtitle is "section · page". |
 | Same in every window | A machine or account item, or an app-wide page part, that every project window shows the same. |
 | Dragon Rider | The name of the app. |
@@ -198,7 +198,7 @@ inbox, no cross-project Work view and no All Folders window.
 
 **Machine and account cards** (join, machine lock and recovery key, sign-in, secret offer,
 cap reached, channel link) show in Needs you of every open project window, marked "Same in
-every window", and in their home section (Machines ▸ Needs you, or Status ▸ App-wide).
+every window". See machine requests in Machines ▸ Needs you.
 Answered once, they leave every window, with a settled line for 4 s in the others. They
 count in each window's Sessions badge and once in the Dock badge. A secret offer shows in
 the windows of projects with folders on that machine, else in every window. Every other
@@ -211,7 +211,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 - **The rail** never hides in the main window. Eight items, each 40 × 44 with an icon of 20
   and a one-word label (`fine`): **Sessions, Work, Workflows, Artifacts, Connectors,
-  Machines, Reports, Status** (#8909): project work first, then the app's places. When space
+  Machines, Reports** (#8909, #10025): project work first, then the app's places. When space
   is limited, the section items scroll. The Settings cog stays at the bottom of each rail (#9586). It opens Project
   Settings in a project window and App Settings in Welcome. The chosen
   item has `selection`, with no accent bar (#9993). The window's close, minimise and zoom
@@ -238,7 +238,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Work:** Plan (Next, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
-    Welcome's rail (Projects, Workflows, Machines and Status, #9548).
+    Welcome's rail (Projects, Workflows and Machines).
   - **Workflows:** each folder's workflows (by the folder's name when the project has
     several), then Archived Workflows. A row opens the workflow. Your own workflows are on
     Welcome ▸ Workflows.
@@ -269,8 +269,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 | Key | Does |
 |---|---|
-| ⌘1–⌘8 | Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports, Status (#8909) |
-| ⌘1–⌘3 | In Welcome to Dragon Rider: Projects, Machines, Status (#9092) |
+| ⌘1–⌘7 | Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports |
+| ⌘1–⌘3 | In Welcome to Dragon Rider: Projects, Workflows, Machines |
 | ⌃Tab, ⌃⇧Tab | Next or previous section, when the list has focus |
 | ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
 | ⌥1–⌥9 | A chat question's options, when it has 3 or more (as on the web; replaces ⌘1–⌘9) |
@@ -285,10 +285,10 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | ⌘L, Delete | Later on a card; dismiss a Notice |
 | ⌥↑, ⌥↓ | Previous or next turn in the transcript |
 | ⌘., ⌥⌘↓ | Stop the agent; open the Now card |
-| ⌘R | Read the page again (Work, Machines, Reports, Status) |
+| ⌘R | Read the page again (Work, Machines, Reports; Status on the Remote) |
 | ⌥⌘T | Show a chart as a table, or the table as a chart |
 | ← → on a chart | Move between bars |
-| ⌥⌘S, ⌥⌘R, ⌥⌘E, ⌘0 | Cost, Runtimes, Events, Achievements (stay) |
+| ⌥⌘S, ⌥⌘R, ⌘0 | Cost, Runtimes (Settings on the Mac), Achievements (stay) |
 | Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
 
 The web uses **g then s / w / m / r / t** for the sections, because the browser takes

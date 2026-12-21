@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Welcome's rail (#9092): its section, and what ⌘1–⌘4 ask for while Welcome is in front.
+/// Welcome's rail (#9092): its section, and what ⌘1–⌘3 ask for while Welcome is in front.
 @MainActor
 @Observable
 final class WelcomeRailState {
@@ -18,8 +18,7 @@ extension FocusedValues {
 }
 
 /// The rail of Welcome to Dragon Rider (#9092): the project window's rail
-/// (#8564), with Projects, Workflows, Machines and Status for the whole app. Its badges count across all
-/// projects (#8565's rules).
+/// (#8564), with Projects, Workflows and Machines. Its badges count across all projects (#8565).
 struct WelcomeRailView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(AppModel.self) private var model
@@ -29,12 +28,12 @@ struct WelcomeRailView: View {
     var body: some View {
         let badges = badges
         VStack(spacing: Paper.Space.xs) {
-            ForEach(WelcomeRail.Section.allCases, id: \.self) { section in
+            ForEach(WelcomeRail.macSections, id: \.self) { section in
                 let badge = badges[section]
                 SectionRailItem(title: section.rawValue, icon: section.icon, isChosen: rail.section == section,
                                 badge: badge, keys: MenuKeys.welcomeSection(section).glyphs,
                                 label: WelcomeRail.label(of: section, badge: badge),
-                                position: WelcomeRail.position(of: section)) {
+                                position: WelcomeRail.position(of: section, in: WelcomeRail.macSections)) {
                     withAnimation(Paper.Motion.standard) { rail.section = section }
                 }
             }
@@ -54,35 +53,18 @@ struct WelcomeRailView: View {
         .accessibilityLabel("Sections")
     }
 
-    /// Each item's badge, across all projects, and the Status dot (runtimes and allowances, #8774).
+    /// Each item's badge across all projects.
     private var badges: [WelcomeRail.Section: SectionRail.Badge] {
         let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
-        let status = model.statusDot
         var badges: [WelcomeRail.Section: SectionRail.Badge] = [:]
-        for section in WelcomeRail.Section.allCases {
-            badges[section] = WelcomeRail.badge(of: section, needs: needs, status: status)
+        for section in WelcomeRail.macSections {
+            badges[section] = WelcomeRail.badge(of: section, needs: needs, status: nil)
         }
         return badges
     }
 }
 
-/// What the Status dot is worked out from (#8774): a change works it out again.
-struct StatusDotInputs: Equatable {
-    let runtimes: [RuntimeStatus]
-    let allowances: RuntimeAllowances?
-}
-
 extension AppModel {
-    /// The Status dot (#8774): runtimes and allowances for all projects. Worked
-    /// out once per change of what it reads (#9501), not once for the rail and again for the list.
-    var statusDot: SectionRail.Badge.Dot? {
-        let inputs = StatusDotInputs(runtimes: runtimes, allowances: runtimeAllowances)
-        if let memo = statusDotMemo, memo.inputs == inputs { return memo.dot }
-        let dot = SectionRail.statusDot(RuntimeTally(inputs.runtimes, allowances: inputs.allowances))
-        statusDotMemo = (inputs, dot)
-        return dot
-    }
-
     /// Counts for the Welcome rail (#9328): project requests, machines that need attention,
     /// and account requests. A terminal's request counts in its folder's project only.
     func welcomeNeeds(on: Set<SidebarSmartRow>) -> WelcomeRail.Needs {
@@ -127,51 +109,6 @@ struct WelcomeMachinesList: View {
             }
         }
         .welcomeRailList(pick: pick)
-    }
-}
-
-/// Welcome's app-wide Status pages.
-struct WelcomeStatusList: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
-    @Binding var pick: SidebarItem?
-
-    var body: some View {
-        let dot = model.statusDot
-        List(selection: $pick) {
-            Section {
-                // The Status dot's reason is on this row in words (#8774).
-                RuntimesRow(title: StatusSection.runtimes)
-                    .activityIcon("cpu", warns: dot != nil, tint: dot?.tone == .warning ? .warning : .failure)
-                    .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
-                ForEach([StatusSecretsKind.secrets, .accounts, .environment], id: \.self) { kind in
-                    let item = kind.sidebarItem
-                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
-                        .activityIcon(kind.systemImage)
-                        .appText(.supporting).sidebarInk(item).tag(item)
-                }
-                // A row of the App-wide group's look; it opens Settings, so it is never picked.
-                Text(WelcomeRail.yourConnectors)
-                    .activityIcon("bolt.horizontal.circle")
-                    .appText(.supporting)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: yourConnectors)
-                    .help("Your own connectors, in Settings")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { yourConnectors() }
-            } header: {
-                HStack(spacing: Paper.Space.s) {
-                    Text(WelcomeRail.appWide).appText(.label).foregroundStyle(Paper.secondary)
-                    Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
-                }
-            }
-        }
-        .welcomeRailList(pick: pick)
-    }
-
-    private func yourConnectors() {
-        model.settingsPaneAsked = .connectors
-        openSettings()
     }
 }
 

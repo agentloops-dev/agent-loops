@@ -804,33 +804,12 @@ A server that no event subscription polls has none to show.
 
 ## The Events page
 
-On the Mac, **Events** is a row at the foot of the sidebar, above **Resources** and
-**Spending**. It shows every event, newest first, grouped by day. It reads the person's
-bus as well as this Mac's log (#4732): an event on the bus log that this Mac's log does not
-have, another machine's, joins the list, by the time it happened. Such a row has no
-folder here, so a folder's filter leaves it out. The bus log is read again every 30
-seconds while the page is open.
+The Mac has no Events page (#10025): its events still drive waits and workflows, the host
+still records them and the audit history, and the Remote and the web page show them.
 
-- **Filters**: on one line, a menu for all folders, this Mac or one folder, and a menu each
-  for the provider, the type and the topic, with every value the rows have (#4732); on
-  the next line, a capsule for each subject: **Agents**, **Workflows**, **Branches**,
-  **Drop box** and **This Mac**.
-- **Each row** shows the time, what happened, and the event's type, provider, topic and
-  where: its folder, This Mac, or **From** the machine that raised it. Under it, the
-  event's ref; right-click a row for **Copy Ref**. Under that, what it led
-  to: **Woke** an agent, **Fired** a workflow, **Refused by** a workflow with the reason,
-  or **Could not wake** an agent with the reason. A repeat shows a count, such as ×4.
-- **Click a row** to see every detail it carries. **Copy as trigger** copies it as a
-  workflow's `on:` line, narrowed by the event's filters only: `branch` on a
-  `branch.moved`, `why` on a `person.away` or `person.back`. Every other event is copied
-  as its name alone. **Copy Ref** copies the event's ref; the detail also lists its ref,
-  provider, topic and subject.
-- **Waiting now**, at the top, lists every agent that is waiting for an event, what for
-  and until when, with ✕ to end the wait. It is not shown when nobody is waiting.
-
-The web page's Events (Status ▸ Events) does the same: every host's log and the bus log,
-the provider, type and topic menus, the ref under each row, and **Copy ref** in a row's
-sheet.
+The web page's Events (Status ▸ Events) shows every event, newest first, grouped by day:
+every host's log and the bus log, the provider, type and topic menus, the ref under each
+row, and **Copy ref** in a row's sheet.
 
 On the iPhone and iPad, **Events** is a row under the folder list. It shows the same rows
 and details, filtered by one menu. It has no subject capsules, no **Copy as trigger** and
@@ -838,8 +817,8 @@ no **Waiting now**.
 
 ## Audit: who did what
 
-The Events page has two panes, **Events** and **Audit**, on the Mac, the Remote and the web
-page (#996). **Audit** shows what was done through the control plane, newest first by day.
+The Events page has two panes, **Events** and **Audit**, on the Remote and the web page
+(#996; the Mac's went with its Events page, #10025). **Audit** shows what was done through the control plane, newest first by day.
 It is read only.
 
 - **Each entry** shows the time, what was done ("Stopped an agent"), who did it and with

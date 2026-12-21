@@ -133,7 +133,6 @@ struct RemoteMachinePage: View {
 
     private func needSection(_ card: MachineNeedCard, proxy: ScrollViewProxy) -> some View {
         let title = switch card.fix {
-        case .showProcesses: "Show Usage"
         case .signIn where !installedRuntimes.contains(where: offersSignIn): "Show Runtimes"
         default: card.fixTitle
         }
@@ -154,7 +153,7 @@ struct RemoteMachinePage: View {
     private func fix(_ card: MachineNeedCard, proxy: ScrollViewProxy) async {
         switch card.fix {
         case .showDisks: proxy.scrollTo(usage == nil ? "usage" : "disks", anchor: .top)
-        case .showProcesses: proxy.scrollTo("usage", anchor: .top)
+        case .showUsage: proxy.scrollTo("usage", anchor: .top)
         case .showUpdate: proxy.scrollTo("agents", anchor: .top)
         case .signIn:
             if let first = installedRuntimes.first(where: offersSignIn) {

@@ -84,11 +84,6 @@ extension AppModel {
         case .pin(let path, let key): return work.pinOrView(path, in: key.folder)?.title ?? "Page"
         case .machine(let host): return hosts.label(host)
         case .allMachines: return "Machines"
-        case .events: return "Events"
-        case .runtimes: return "Runtimes"
-        case .secretsStatus: return "Secrets"
-        case .accountsStatus: return "Accounts"
-        case .environmentStatus: return "Environment"
         case .spending, .tokens, .time: return "Cost"
         case .velocity: return "Velocity"
         case .cycletime: return "Cycle time"
