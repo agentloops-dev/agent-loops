@@ -45,7 +45,8 @@ extension FocusedValues {
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
 /// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
 /// Work row opens Next, Issues, Pull requests, Releases and Deploys under it (#10012, #10013); the Connectors
-/// row opens every project's connectors (#10014); the Machines row opens the list of machines across projects.
+/// row opens every project's connectors (#10014), the Workflows row every project's workflows (#10015); the
+/// Machines row opens the list of machines across projects.
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
 /// project, and Pinned and Recent of the project only.
@@ -69,6 +70,9 @@ struct AllProjectsWindow: View {
     @State private var connectorFind = ""
     /// A project's Connectors page, opened from a row of Connectors (#10014).
     @State private var connectorFolder: FolderKey?
+    @State private var workflowFind = ""
+    /// A workflow's page, opened from a row of Workflows (#10015).
+    @State private var workflow: MainWindowWorkflowsPage.Opened?
     /// Work's tab (#10012), kept with the window and across filters.
     @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.next
     /// The picked session's own page of its transcript, as a session's own window has.
@@ -151,6 +155,7 @@ struct AllProjectsWindow: View {
         .onChange(of: activeFilter) {
             restoreMachineIfFilteredOut()
             connectorFolder = nil
+            workflow = nil
         }
         // File ▸ New session (⌘N) while this window is in front (#10007).
         .onChange(of: windowState.newSessionAsked) { newSession() }
@@ -191,6 +196,7 @@ struct AllProjectsWindow: View {
         if case .work = pick { return MainWindowWork.title }
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
         if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
+        if pick == .allWorkflows { return MainWindowWorkflows.title }
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
@@ -202,6 +208,8 @@ struct AllProjectsWindow: View {
             MainWindowWorkPage(filter: activeFilter, tab: $workTab).id(activeFilter)
         } else if pick == .projectConnectorsStatus {
             MainWindowConnectorsPage(filter: activeFilter, find: $connectorFind, opened: $connectorFolder)
+        } else if pick == .allWorkflows {
+            MainWindowWorkflowsPage(filter: activeFilter, find: $workflowFind, opened: $workflow) { pick = .session($0) }
         } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if let chat, agent != nil {
@@ -362,6 +370,14 @@ private struct AllProjectsSidebarList: View {
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.projectConnectorsStatus)
+            // Every project's workflows on the list page pattern (#10015).
+            PaperRow(MainWindowWorkflows.title) {
+                PaperRowIcon(icon: "flowchart")
+            } trailing: {
+                EmptyView()
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.allWorkflows)
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {

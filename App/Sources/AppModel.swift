@@ -648,7 +648,7 @@ final class AppModel {
                 machinePage = host
             case .allMachines:
                 showsMachines = true
-            case .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact:
+            case .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact, .allWorkflows:
                 break
             case .card:
                 // A Needs you card (#8951) is picked to take a key; it opens no page.

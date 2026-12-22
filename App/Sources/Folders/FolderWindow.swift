@@ -1258,21 +1258,36 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
 /// while the window is, so the views that read it are not drawn again for nothing.
 @MainActor
 struct WindowOpener: Equatable {
-    let window: FolderWindowState
+    /// Whose opener it is: two of one window's are equal.
+    private let owner: ObjectIdentifier
+    private let open: (SidebarItem?) -> Void
+    private let showWork: (WorkPlace) -> Bool
+
+    init(window: FolderWindowState) {
+        owner = ObjectIdentifier(window)
+        open = { window.pick = $0 ?? .folder(window.key) }
+        showWork = { place in
+            guard window.project != nil else { return false }
+            window.showWork(place)
+            return true
+        }
+    }
+
+    /// Another window's (#10015): the new main window opens a workflow's page in its Workflows
+    /// page and a session in its sidebar. `owner` is that window's own state.
+    init(owner: AnyObject, open: @escaping (SidebarItem?) -> Void, work: @escaping (WorkPlace) -> Bool = { _ in false }) {
+        self.owner = ObjectIdentifier(owner)
+        self.open = open
+        showWork = work
+    }
 
     /// A session, a workflow or a page in this window; nil for the folder itself.
-    func callAsFunction(_ item: SidebarItem?) {
-        window.pick = item ?? .folder(window.key)
-    }
+    func callAsFunction(_ item: SidebarItem?) { open(item) }
 
     /// Work's place in a project's window (#9314); false in a folder's own window, which has no Work.
-    func work(_ place: WorkPlace) -> Bool {
-        guard window.project != nil else { return false }
-        window.showWork(place)
-        return true
-    }
+    func work(_ place: WorkPlace) -> Bool { showWork(place) }
 
-    nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.window === b.window }
+    nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.owner == b.owner }
 }
 
 extension View {
