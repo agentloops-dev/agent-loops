@@ -1,6 +1,52 @@
 import AgentsKitCore
 import SwiftUI
 
+/// The same chat and inspector in a project or a detached session window.
+struct ChatWithInspector: View {
+    @Environment(SidebarFrame.self) private var frame
+    let chat: PoppedChat
+    let width: CGFloat
+    let overChat: Bool
+
+    var body: some View {
+        let showsInspector = frame.isOpen && SidebarFrame.fits(inWindowOf: width)
+        // The inspector with its resize handle, beside the chat or over it.
+        let inspectorWidth = SidebarFrame.drawnWidth(frame.width, inWindowOf: width) + 8
+        HStack(spacing: 0) {
+            ChatView()
+                .sessionMachineLinks(chat.id)
+                .frame(maxWidth: .infinity)
+            // From 1060 pt the chat leaves the inspector its room.
+            if showsInspector, !overChat {
+                Color.clear
+                    .frame(width: inspectorWidth)
+                    .accessibilityHidden(true)
+            }
+        }
+        // One inspector, in one place in the tree at every width (#9205): only its
+        // room beside the chat and Esc change at 1060 pt, so crossing it
+        // does not build every pane again. Under 1060 pt (#8748) it is over the chat
+        // at level 1 and Esc puts it away.
+        .overlay(alignment: .trailing) {
+            if showsInspector {
+                AboveAppKit {
+                    SidebarView(windowWidth: width)
+                        .sessionMachineLinks(chat.id)
+                }
+                .frame(width: inspectorWidth)
+                .background {
+                    Paper.ground
+                        .opacity(overChat ? 1 : 0)
+                }
+                .transition(.move(edge: .trailing))
+            }
+        }
+        .onExitCommand(perform: showsInspector && overChat ? { frame.isOpen = false } : nil)
+        .environment(\.poppedChat, chat)
+        .paperGround()
+    }
+}
+
 /// The column on the right of the conversation.
 ///
 /// It is the user's, not the agent's. What it shows follows the selected agent, and

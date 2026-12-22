@@ -11,6 +11,8 @@ import SwiftUI
 /// transcript, and a list that stops at the page is wrong without saying so.
 struct ChangesPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.poppedChat) private var popped
+    private var transcript: AgentsModel { popped?.work ?? model.work }
     @Environment(SidebarFrame.self) private var frame
     let agent: Agent
     let state: AgentPaneState
@@ -52,7 +54,7 @@ struct ChangesPane: View {
             guard isShown else { return }
             await fetch()
         }
-        .onChange(of: model.entries.count) { _, _ in noticeFinishedEdits() }
+        .onChange(of: transcript.entries.count) { _, _ in noticeFinishedEdits() }
         .onChange(of: agent.state) { _, _ in revision += 1 }
         // A move changes where git's view is taken, whether or not a turn went with it (053).
         .onChange(of: agent.cwd) { _, _ in revision += 1 }
@@ -60,7 +62,7 @@ struct ChangesPane: View {
         .onChange(of: state.changesSelection?.path) { _, path in
             if let path { state.changesMarked = path }
         }
-        .onAppear { seenEntries = model.work.firstEntryIndex + model.entries.count }
+        .onAppear { seenEntries = transcript.firstEntryIndex + transcript.entries.count }
     }
 
     /// The approved pane (#8748): the title row with +N −N, a failed read's banner over the
@@ -115,8 +117,8 @@ struct ChangesPane: View {
         // Counted by position in the whole conversation rather than in the page, because
         // the page loses its oldest entries as a long one goes on, and an earlier page
         // going in front is nothing new either.
-        let entries = model.entries
-        let from = model.work.firstEntryIndex
+        let entries = transcript.entries
+        let from = transcript.firstEntryIndex
         var start = seenEntries - from
         if start < 0 || start > entries.count { start = 0 }
         var finished = false

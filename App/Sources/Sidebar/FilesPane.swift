@@ -13,6 +13,8 @@ import SwiftUI
 /// than this disk, with the same page and the same editor.
 struct FilesPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.poppedChat) private var popped
+    private var transcript: AgentsModel { popped?.work ?? model.work }
     @Environment(SidebarFrame.self) private var frame
     @Environment(WebHolders.self) private var holders
     @Environment(\.openURL) private var openURL
@@ -98,7 +100,7 @@ struct FilesPane: View {
             reloadListings()
             if let openFile = state.openFile { reloadFile(openFile) }
         }
-        .onChange(of: model.entries.count) { refreshTouched() }
+        .onChange(of: transcript.entries.count) { refreshTouched() }
         // Hidden panes are kept alive, so this one only asks while it is shown.
         .task(id: ChangesAsk(shown: frame.pane == .files, revision: changesRevision)) {
             guard frame.pane == .files else { return }
@@ -654,10 +656,10 @@ struct FilesPane: View {
     private func refreshTouched() {
         let before = touched
         defer { if touched != before { changesRevision += 1 } }
-        let entries = model.entries
-        let from = model.work.firstEntryIndex
+        let entries = transcript.entries
+        let from = transcript.firstEntryIndex
         let to = from + entries.count
-        if touchedAgent == model.work.watching, from <= touchedTo {
+        if touchedAgent == transcript.watching, from <= touchedTo {
             let front = min(max(touchedFrom - from, 0), entries.count)
             let back = min(max(touchedTo - from, front), entries.count)
             for entry in entries[..<front] { touched.absorb(entry) }
@@ -666,7 +668,7 @@ struct FilesPane: View {
             touchedTo = max(touchedTo, to)
         } else {
             touched = TouchedPaths(entries: entries)
-            touchedAgent = model.work.watching
+            touchedAgent = transcript.watching
             touchedFrom = from
             touchedTo = to
         }
