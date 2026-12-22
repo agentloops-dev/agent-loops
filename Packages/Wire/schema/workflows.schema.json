@@ -2296,6 +2296,10 @@
         "previousCursor": {
           "type": "string"
         },
+        "truncated": {
+          "type": "boolean",
+          "description": "The provider reported that it could not replay all events after the previous cursor."
+        },
         "cursor": {
           "type": "string"
         }
@@ -2397,6 +2401,27 @@
       "required": [
         "granted"
       ],
+      "additionalProperties": false
+    },
+    "ProjectEventPoll": {
+      "type": "object",
+      "description": "An approved connector subscription and the cursor committed by its last poll.",
+      "properties": {
+        "connector": { "type": "string" },
+        "revision": { "type": "integer" },
+        "subscriptionId": { "type": "string" },
+        "source": { "$ref": "#/definitions/ProjectEventSource" },
+        "cursor": { "type": "string" }
+      },
+      "required": ["connector", "revision", "subscriptionId", "source"],
+      "additionalProperties": false
+    },
+    "ProjectEventPolls": {
+      "type": "object",
+      "properties": {
+        "polls": { "type": "array", "items": { "$ref": "#/definitions/ProjectEventPoll" } }
+      },
+      "required": ["polls"],
       "additionalProperties": false
     },
     "ProjectEventSource": {

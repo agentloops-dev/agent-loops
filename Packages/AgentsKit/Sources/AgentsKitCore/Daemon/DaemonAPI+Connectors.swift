@@ -478,6 +478,7 @@ extension DaemonAPI {
         public var name: String
         public var revision: Int
         public var definition: ProjectConnectorDefinition
+        public var topicId: String? = nil
         public var id: String { name }
 
         public init(name: String = "", revision: Int = 0, definition: ProjectConnectorDefinition = .init()) {

@@ -644,6 +644,7 @@ var CallBusLease = Method[BusLease, BusLeased]{"bus/lease"}
 var CallBusLog = Method[BusLogQuery, BusLogPage]{"bus/log"}
 var CallBusProjectCommit = Method[ProjectEventBatch, ProjectEventCommitResult]{"bus/projectCommit"}
 var CallBusProjectLease = Method[ProjectEventLeaseRequest, ProjectEventLeaseResult]{"bus/projectLease"}
+var CallBusProjectPolls = Method[ProjectEventLeaseRequest, ProjectEventPolls]{"bus/projectPolls"}
 var CallBusProjectSubscribe = Method[ProjectEventSubscribe, BusSubscribed]{"bus/projectSubscribe"}
 var CallBusPublish = Method[BusPublish, BusPublished]{"bus/publish"}
 var CallBusSubscribe = Method[BusSubscribe, BusSubscribed]{"bus/subscribe"}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -229,10 +230,20 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 		return nil, fail(notPermitted, "The project does not own this event scope.")
 	}
 	state := *project.Events
-	checkpoint, ok := state.Subscriptions[batch.SubscriptionId]
+	checkpoint, exists := state.Subscriptions[batch.SubscriptionId]
 	topic := string(batch.Source.TopicId)
 	route := state.Routes[topic]
-	if !ok || checkpoint.Topic != topic || !route.Active || route.Connection != batch.Source.ConnectionId {
+	if !route.Active || route.Connection != batch.Source.ConnectionId || (exists && checkpoint.Topic != topic) {
+		return nil, fail(notPermitted, "The project does not have an active route for this subscription.")
+	}
+	if strings.HasPrefix(route.Connection, "project-email:") {
+		if batch.SubscriptionId != projectEmailSubscription(route.Source) || !validProjectEmailOccurrences(batch.Source.TopicId, batch.Events) {
+			return nil, fail(invalidParams, "A mailbox batch contains only reference events from its connector.")
+		}
+		if !s.projectPollHasListener(project, batch.Source.TopicId) {
+			return nil, fail(notPermitted, "There are no listeners for this project subscription.")
+		}
+	} else if !exists {
 		return nil, fail(notPermitted, "The project does not have an active route for this subscription.")
 	}
 	if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
@@ -253,14 +264,32 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	if err := s.stageProjectEventSegment(ctx, id, data); err != nil {
 		return nil, err
 	}
-	checkpoint.Head = id
+	checkpoint.Topic, checkpoint.Head = topic, id
 	checkpoint.Pending = append(slices.Clone(checkpoint.Pending), id)
 	checkpoint.Cursor = batch.Cursor
+	if deref(batch.Truncated) {
+		checkpoint.TruncatedAt = &now
+	}
 	state.Subscriptions = maps.Clone(state.Subscriptions)
+	if state.Subscriptions == nil {
+		state.Subscriptions = map[string]records.ProjectEventCheckpoint{}
+	}
 	state.Subscriptions[batch.SubscriptionId] = checkpoint
 	next := *project
 	next.Events = &state
 	return &next, nil
+}
+
+func validProjectEmailOccurrences(topic wire.VerifiedEventTopicId, events []wire.MCPOccurrence) bool {
+	for _, occurrence := range events {
+		var id string
+		if occurrence.Name != emailmcp.EventName || len(occurrence.Data) != 1 ||
+			json.Unmarshal(occurrence.Data["id"], &id) != nil || !emailmcp.EventMessageIDValid(id) ||
+			occurrence.EventId != emailmcp.ProjectOccurrenceID(topic, id) {
+			return false
+		}
+	}
+	return true
 }
 
 func sameProjectEventCursor(a, b *string) bool {

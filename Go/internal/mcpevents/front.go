@@ -29,7 +29,10 @@ type Source interface {
 type Front struct {
 	Events Source
 	// List is events/list's answer.
-	List     func() map[string]any
+	List func() map[string]any
+	// BetaList and BetaPoll serve requests that opt in to the Events Beta extension.
+	BetaList func() map[string]any
+	BetaPoll func(context.Context, json.RawMessage) (map[string]any, *Error)
 	Upstream *mcp.Server
 	// Name, Title and Version are the serverInfo of the answer to initialize, and
 	// Instructions its words.
@@ -203,19 +206,39 @@ func ReadLine(r *bufio.Reader) ([]byte, error) {
 // answer is the line answering an events request.
 func (f *Front) answer(ctx context.Context, m *message) []byte {
 	reply := map[string]any{"jsonrpc": "2.0", "id": m.ID}
-	if m.Method == "events/list" {
-		reply["result"] = f.List()
-	} else if result, err := f.Events.Poll(pollCaller(ctx, m.Params), m.Params); err != nil {
-		reply["error"] = err
-	} else {
-		budgets := f.Budgets
-		if budgets == nil {
-			budgets = apicalls.Budgets
+	list, poll := f.List, func(ctx context.Context, params json.RawMessage) (map[string]any, *Error) {
+		return f.Events.Poll(ctx, params)
+	}
+	explicit, beta := betaRequested(m.Params)
+	if explicit && f.BetaList != nil {
+		if !beta || f.BetaPoll == nil {
+			reply["error"] = Error{Code: -32601, Message: "The Events extension is not enabled for this request."}
+		} else {
+			list, poll = f.BetaList, f.BetaPoll
 		}
-		if b := budgets(); len(b) > 0 && result != nil {
-			result["budgets"] = budgetsOnTheWire(b)
+	}
+	if reply["error"] == nil {
+		var result map[string]any
+		if m.Method == "events/list" {
+			result = list()
+		} else if polled, err := poll(pollCaller(ctx, m.Params), m.Params); err != nil {
+			reply["error"] = err
+		} else {
+			result = polled
+			budgets := f.Budgets
+			if budgets == nil {
+				budgets = apicalls.Budgets
+			}
+			if b := budgets(); len(b) > 0 && result != nil && !beta {
+				result["budgets"] = budgetsOnTheWire(b)
+			}
 		}
-		reply["result"] = result
+		if result != nil {
+			if beta && f.BetaList != nil {
+				result["resultType"] = "complete"
+			}
+			reply["result"] = result
+		}
 	}
 	line, err := json.Marshal(reply)
 	if err != nil {

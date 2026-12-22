@@ -17,9 +17,11 @@ import (
 const projectMCPApprovalPrefix = "project-connector:"
 
 type projectMCPUse struct {
-	project string
-	name    string
-	digest  string
+	project  string
+	name     string
+	digest   string
+	revision int64
+	topic    wire.VerifiedEventTopicId
 }
 
 func (d *Daemon) projectMCPAllowed(use *projectMCPUse) bool {
@@ -97,7 +99,11 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 		}
 		ready, missing := projectEmailMCP(entry, secrets, flagged)
 		if len(missing) == 0 && ready.server.Stdio != nil {
-			entries = append(entries, sessionEntry{mcpEntry: ready, folder: &folder, cwd: folder, project: &projectMCPUse{project: project, name: entry.Name, digest: digest}})
+			use := &projectMCPUse{project: project, name: entry.Name, digest: digest, revision: entry.Revision}
+			if entry.TopicId != nil {
+				use.topic = *entry.TopicId
+			}
+			entries = append(entries, sessionEntry{mcpEntry: ready, folder: &folder, cwd: folder, project: use})
 		}
 	}
 	return entries, names

@@ -2,11 +2,15 @@ package controlplane
 
 import (
 	"errors"
+	"reflect"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -31,7 +35,7 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 		t.Fatalf("first save: %+v, %v", first, err)
 	}
 	read := busSay[wire.ProjectConnectors](t, p, host, wire.CallProjectsConnectors.Name, wire.ProjectScope{Project: new("mail")})
-	if len(read.Connectors) != 1 || read.Connectors[0] != first.Connectors[0] {
+	if len(read.Connectors) != 1 || !reflect.DeepEqual(read.Connectors[0], first.Connectors[0]) {
 		t.Fatalf("project machine received %+v", read)
 	}
 	if _, err := p.s.machineProjectConnectors(t.Context(), unjoined, "mail"); !errors.As(err, &rpc) || rpc.Code != notInProject {
@@ -61,5 +65,91 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 	foreign := &records.Project{ID: "mail", Owner: "elsewhere"}
 	if p.s.canEditProjectConnectors(foreign, owner, false) {
 		t.Fatal("another project's record was visible to the caller")
+	}
+}
+
+func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
+	t.Parallel()
+
+	initial := time.Date(2026, 12, 21, 23, 0, 0, 0, time.UTC)
+	var elapsed atomic.Int64
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
+		cfg.Now = func() time.Time { return initial.Add(time.Duration(elapsed.Load())) }
+	})
+	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	const project = "email-project"
+	const folderA = "file:///email-a"
+	const folderB = "file:///email-b"
+	first, second := p.host("EMAIL-POLLER-A").member.Host, p.host("EMAIL-POLLER-B").member.Host
+	for machine, folder := range map[string]wire.URL{first: folderA, second: folderB} {
+		busSay[wire.MachineProjects](t, p, machine, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+			Folders: []wire.JoinedFolder{{Project: project, Name: "Email project", Folder: folder}},
+		})
+	}
+	configured, err := p.s.methods.setProjectConnector(t.Context(), wire.ProjectConnectorSet{
+		Project: project, Name: "mailbox", Definition: &wire.ProjectConnectorDefinition{
+			Kind: "email", Endpoint: "imaps://imap.example.com", UserSecret: "MAIL_USER", PasswordSecret: "MAIL_PASSWORD",
+		},
+	}, p.s.ownerOf(first), false)
+	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
+		t.Fatalf("connector registration: %+v, %v", configured, err)
+	}
+	topic := *configured.Connectors[0].TopicId
+	scope := wire.ProjectDeliveryScope{OrganisationId: topic.Organisation(), ProjectId: project}
+	if err := p.s.syncProjectWorkflows(t.Context(), first, wire.ProjectWorkflowSync{ProjectId: project, FolderId: folderA,
+		Workflows: []wire.ProjectWorkflowRegistration{{WorkflowId: "receive", Version: "approved",
+			Triggers: []wire.ProjectWorkflowTrigger{{TopicId: topic, Name: emailmcp.EventName}}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	leaseRequest := wire.ProjectEventLeaseRequest{Scope: scope, FolderId: folderA}
+	grant := busSay[wire.ProjectEventLeaseResult](t, p, first, wire.CallBusProjectLease.Name, leaseRequest)
+	if !grant.Granted || grant.Generation == nil {
+		t.Fatalf("first grant: %+v", grant)
+	}
+	leaseRequest.Generation = grant.Generation
+	plan := busSay[wire.ProjectEventPolls](t, p, first, wire.CallBusProjectPolls.Name, leaseRequest)
+	if len(plan.Polls) != 1 || plan.Polls[0].Cursor != nil {
+		t.Fatalf("first poll plan: %+v", plan)
+	}
+	const mailID = "INBOX:17:9"
+	event := wire.MCPOccurrence{
+		EventId: emailmcp.ProjectOccurrenceID(topic, mailID), Name: emailmcp.EventName, Timestamp: initial.Format(time.RFC3339),
+		Data: map[string]wire.JSONValue{"id": []byte(`"INBOX:17:9"`)},
+	}
+	batch := wire.ProjectEventBatch{
+		Scope: scope, Source: plan.Polls[0].Source, SubscriptionId: plan.Polls[0].SubscriptionId,
+		FolderId: folderA, Generation: *grant.Generation, BatchId: "first", Events: []wire.MCPOccurrence{event}, Cursor: new("cursor-1"),
+	}
+	bad := event
+	bad.Data = map[string]wire.JSONValue{"id": event.Data["id"], "subject": []byte(`"subject text"`)}
+	refused := batch
+	refused.Events = []wire.MCPOccurrence{bad}
+	if _, err := p.s.commitProjectEventBatch(t.Context(), first, refused); err == nil {
+		t.Fatal("the control plane accepted message text")
+	}
+	busSay[wire.ProjectEventCommitResult](t, p, first, wire.CallBusProjectCommit.Name, batch)
+	busSay[wire.ProjectEventCommitResult](t, p, first, wire.CallBusProjectCommit.Name, batch)
+	elapsed.Store(int64(busLeaseFor + time.Second))
+	leaseRequest.FolderId, leaseRequest.Generation = folderB, nil
+	grantB := busSay[wire.ProjectEventLeaseResult](t, p, second, wire.CallBusProjectLease.Name, leaseRequest)
+	if !grantB.Granted || grantB.Generation == nil || *grantB.Generation <= *grant.Generation {
+		t.Fatalf("grant after handover: %+v", grantB)
+	}
+	leaseRequest.Generation = grantB.Generation
+	resumed := busSay[wire.ProjectEventPolls](t, p, second, wire.CallBusProjectPolls.Name, leaseRequest)
+	if len(resumed.Polls) != 1 || deref(resumed.Polls[0].Cursor) != "cursor-1" {
+		t.Fatalf("resume plan: %+v", resumed)
+	}
+	batch.BatchId, batch.PreviousCursor, batch.Cursor = "stale", new("cursor-1"), new("wrong")
+	if _, err := p.s.commitProjectEventBatch(t.Context(), first, batch); err == nil {
+		t.Fatal("the old leader moved the cursor")
+	}
+	batch.FolderId, batch.Generation, batch.BatchId, batch.Cursor = folderB, *grantB.Generation, "empty", new("cursor-2")
+	batch.Events, batch.Truncated = []wire.MCPOccurrence{}, new(true)
+	busSay[wire.ProjectEventCommitResult](t, p, second, wire.CallBusProjectCommit.Name, batch)
+	state := p.s.records.Project(project).Events.Subscriptions[batch.SubscriptionId]
+	if deref(state.Cursor) != "cursor-2" || len(state.Pending) != 2 || state.TruncatedAt == nil {
+		t.Fatalf("durable checkpoint after truncated empty poll: %+v", state)
 	}
 }

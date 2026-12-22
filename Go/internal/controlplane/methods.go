@@ -1733,6 +1733,12 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.projectEventLease(ctx, host, request)
+	case wire.CallBusProjectPolls.Name:
+		request, err := require[wire.ProjectEventLeaseRequest](params, "ProjectEventLeaseRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.projectConnectorPolls(ctx, host, request)
 	case wire.CallBusProjectCommit.Name:
 		request, err := require[wire.ProjectEventBatch](params, "ProjectEventBatch")
 		if err != nil {
@@ -1748,7 +1754,7 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		if !m.s.canHearProjectEvents(host, project, request.Scope.OrganisationId) {
 			return nil, fail(notPermitted, "This machine cannot commit events for the project.")
 		}
-		joined, err := m.s.projectLeaseFolder(ctx, host, request.Scope.ProjectId, request.FolderId)
+		joined, err := m.s.eventFolderIsOnHost(ctx, host, request.Scope.ProjectId, request.FolderId)
 		if err != nil {
 			return nil, err
 		}

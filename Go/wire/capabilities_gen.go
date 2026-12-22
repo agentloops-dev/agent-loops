@@ -945,6 +945,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"bus/log", "events.bus/1"},
 	{"bus/projectCommit", "events.project/1"},
 	{"bus/projectLease", "events.project/1"},
+	{"bus/projectPolls", "events.project/1"},
 	{"bus/projectSubscribe", "events.project/1"},
 	{"bus/publish", "events.bus/1"},
 	{"bus/subscribe", "events.bus/1"},

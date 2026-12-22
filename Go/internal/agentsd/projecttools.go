@@ -86,8 +86,11 @@ func (d *Daemon) heardProjects(m wire.MachineProjects) {
 	for _, p := range d.Store.Folders() {
 		folder := store.FolderPath(p.Folder)
 		d.pinsChanged(folder)
-		_, _ = d.sendFolder(folder)
+		if summary, ok := d.summaryFor(folder); ok {
+			tellFolderChanged(d, &summary)
+		}
 	}
+	d.goJob("sync project connector workflows", func() { d.syncProjectWorkflowChanges(true) })
 }
 
 // toldProjects is machine/projects.

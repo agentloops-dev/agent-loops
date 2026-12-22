@@ -19,6 +19,7 @@ type Params struct {
 	Arguments json.RawMessage `json:"arguments"`
 	Cursor    json.RawMessage `json:"cursor"`
 	MaxEvents *int            `json:"maxEvents"`
+	MaxAgeMs  *int64          `json:"maxAgeMs"`
 }
 
 // ParseParams reads events/poll's params.

@@ -21,6 +21,9 @@ struct ProjectEmailConnectorsCard: View {
                             Text(connector.name).fontWeight(.semibold)
                             Text(health.first { $0.name == connector.name }?.words ?? "Waiting for this machine")
                                 .appText(.fine).foregroundStyle(.secondary)
+                            if let topic = connector.topicId {
+                                Text(topic).appText(.code).textSelection(.enabled)
+                            }
                         }
                         Spacer()
                         Button("Edit…") { editing = connector }

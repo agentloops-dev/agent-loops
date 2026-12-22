@@ -70,11 +70,12 @@ type ProjectEventLease struct {
 
 // ProjectEventCheckpoint names a committed batch and the cursor accepted with it.
 type ProjectEventCheckpoint struct {
-	Topic     string   `json:"topic"`
-	Head      string   `json:"head"`
-	Pending   []string `json:"pending,omitempty"`
-	Published []string `json:"published,omitempty"`
-	Cursor    *string  `json:"cursor,omitempty"`
+	TruncatedAt *time.Time `json:"truncatedAt,omitempty"`
+	Topic       string     `json:"topic"`
+	Head        string     `json:"head"`
+	Pending     []string   `json:"pending,omitempty"`
+	Published   []string   `json:"published,omitempty"`
+	Cursor      *string    `json:"cursor,omitempty"`
 }
 
 // ProjectEventWorkflow is the registered version and triggers of a project workflow.

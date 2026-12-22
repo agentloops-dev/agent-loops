@@ -212,7 +212,8 @@ function ProjectEmailConnectors({ store, project, health, refresh }: {
       <div class="setup-card">
         {entries.map((entry) => <div class="setup-row" key={entry.name}>
           <div class="grow"><p class="strong">{entry.name}</p>
-            <p class="quiet small">{emailConnectorStatus(health.find((state) => state.name === entry.name))}</p></div>
+            <p class="quiet small">{emailConnectorStatus(health.find((state) => state.name === entry.name))}</p>
+            {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
           <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>
         </div>)}
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {

@@ -294,6 +294,8 @@ func (d *Daemon) StartMCPEvents() {
 	d.mcpEvMu.Unlock()
 	d.mcpRunning.Add(1)
 	d.goJob("mcp events", func() { defer d.mcpRunning.Done(); d.mcpEventsClock(ctx) })
+	d.mcpRunning.Add(1)
+	d.goJob("project connector polls", func() { defer d.mcpRunning.Done(); d.projectMCPPollClock(ctx) })
 }
 
 // mcpEventsClock looks at the workflows now, when one moves, and once a minute for what
@@ -500,6 +502,7 @@ type eventServer struct {
 	// hosted is an entry with "hosted": true: its events come through the host's one copy
 	// (#4516), as its views do.
 	hosted bool
+	beta   bool
 }
 
 func (s *eventServer) pool() string {

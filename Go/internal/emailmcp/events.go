@@ -2,6 +2,7 @@ package emailmcp
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,6 +61,26 @@ func eventsList() map[string]any {
 			"authenticated": map[string]any{"type": "boolean"},
 		}},
 	}}}
+}
+
+func betaEventsList() map[string]any {
+	listed := eventsList()
+	event := listed["events"].([]any)[0].(map[string]any)
+	event["description"] = "A new message matches the mailbox filters. Use its ID with read_message."
+	event["payloadSchema"] = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id": map[string]any{"type": "string"},
+		},
+		"required": []string{"id"}, "additionalProperties": false,
+	}
+	return listed
+}
+
+// ProjectOccurrenceID qualifies a mailbox reference by the verified project
+// topic. Two mailboxes may use the same IMAP folder, UIDVALIDITY and UID.
+func ProjectOccurrenceID(topic wire.VerifiedEventTopicId, id string) string {
+	return fmt.Sprintf("%s:%x", EventName, sha256.Sum256([]byte(string(topic)+"\x00"+id)))
 }
 
 // EventNames is the events it declares, by name.
@@ -269,6 +290,14 @@ type quiet struct {
 
 // Poll answers events/poll's params.
 func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any, *rpcError) {
+	return s.poll(ctx, raw, false)
+}
+
+func (s *Events) pollBeta(ctx context.Context, raw json.RawMessage) (map[string]any, *rpcError) {
+	return s.poll(ctx, raw, true)
+}
+
+func (s *Events) poll(ctx context.Context, raw json.RawMessage, beta bool) (map[string]any, *rpcError) {
 	p, bad := mcpevents.ParseParams(raw)
 	if bad != nil {
 		return nil, bad
@@ -287,8 +316,20 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	if bad != nil {
 		return nil, bad
 	}
+	var cutoff time.Time
+	if beta {
+		const history = 90 * 24 * time.Hour
+		age := history
+		if p.MaxAgeMs != nil {
+			if *p.MaxAgeMs < 0 {
+				return nil, invalidParams("maxAgeMs must be zero or greater")
+			}
+			age = time.Duration(min(*p.MaxAgeMs, history.Milliseconds())) * time.Millisecond
+		}
+		cutoff = time.Now().Add(-age)
+	}
 	out := []any{}
-	more, allLive, budget := false, true, p.Limit()
+	more, allLive, truncated, budget := false, true, false, p.Limit()
 	for i := range c.Places {
 		at := &c.Places[i]
 		changes, live := s.Watchers.Folder(at.Folder).State()
@@ -300,14 +341,17 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 			more = true
 			continue
 		}
-		events, folderMore, used, err := s.pollPlace(ctx, at, a, live, changes, budget)
+		events, folderMore, skipped, used, err := s.pollPlace(ctx, at, a, live, changes, budget, cutoff)
 		if err != nil {
 			return nil, eventsError(err)
 		}
 		more, budget = folderMore, budget-used
+		truncated = truncated || skipped
 		out = append(out, events...)
 	}
-	return pollReply(out, c, more, allLive), nil
+	reply := pollReply(out, c, more, allLive)
+	reply["truncated"] = truncated
+	return reply, nil
 }
 
 // firstPoll starts a cursor at the end of each watched folder, with no events.
@@ -337,29 +381,42 @@ func (s *Events) firstPoll(ctx context.Context, a args) (map[string]any, *rpcErr
 
 // pollPlace reads at most budget new mail of the folder at, moves at past it, and gives the
 // events of the mail that match a, whether the folder has more, and how many mail it read.
-func (s *Events) pollPlace(ctx context.Context, at *place, a args, live bool, changes uint64, budget int) ([]any, bool, int, error) {
+func (s *Events) pollPlace(ctx context.Context, at *place, a args, live bool, changes uint64, budget int, cutoff time.Time) ([]any, bool, bool, int, error) {
 	found, mark, folderMore, err := s.Mailbox.Since(ctx, at.Folder, at.Validity, imap.UID(at.UID), budget)
 	if err != nil {
-		return nil, false, 0, err
+		return nil, false, false, 0, err
 	}
 	s.remember(at.Folder, live, changes, mark)
 	if mark.Validity != at.Validity {
 		// The server renumbered the folder: start it again from now, and say mail may be missed.
 		at.Validity, at.UID = mark.Validity, uint32(mark.Next)-1
-		return nil, false, 0, nil
+		return nil, false, true, 0, nil
 	}
 	if !folderMore && mark.Next > 0 {
 		at.UID = max(at.UID, uint32(mark.Next)-1) // past mail deleted before it was seen, too
 	}
 	var events []any
+	truncated := false
 	for i := range found {
 		m := &found[i]
 		at.UID = max(at.UID, uint32(m.uid))
-		if a.match(m) {
-			events = append(events, mcpevents.Enveloped(newMailEvent(m), s.messageRef(m), ""))
+		if !a.match(m) {
+			continue
 		}
+		if cutoff.IsZero() {
+			events = append(events, mcpevents.Enveloped(newMailEvent(m), s.messageRef(m), ""))
+			continue
+		}
+		if m.receivedAt.Before(cutoff) {
+			truncated = true
+			continue
+		}
+		events = append(events, map[string]any{
+			"eventId": EventName + ":" + m.ID, "name": EventName, "timestamp": m.receivedAt.Format(time.RFC3339Nano),
+			"data": map[string]any{"id": m.ID},
+		})
 	}
-	return events, folderMore, len(found), nil
+	return events, folderMore, truncated, len(found), nil
 }
 
 // newMailEvent is the event of the new mail m, before its envelope.

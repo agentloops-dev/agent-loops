@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -179,10 +181,12 @@ func (e *mcpEventsError) logWord() string {
 
 // mcpEventConn is one server's connection, a call at a time.
 type mcpEventConn struct {
-	mu        sync.Mutex
-	c         mcpConn
-	next      int
-	hasEvents bool
+	mu          sync.Mutex
+	c           mcpConn
+	next        int
+	hasEvents   bool
+	betaEvents  bool
+	listedEmail bool
 }
 
 type mcpEventConns struct {
@@ -275,6 +279,15 @@ func (p *mcpEventConns) connect(key string, c *mcpEventConn, es *eventServer) er
 	default:
 		return &mcpEventsError{kind: "serverError", message: "It uses the old sse transport."}
 	}
+	c.hasEvents, c.betaEvents, c.listedEmail = false, false, false
+	if es.beta {
+		if err := c.discoverEventsBeta(p.timeout); err != nil {
+			c.c.end()
+			c.c = nil
+			return err
+		}
+		return nil
+	}
 	raw, err := c.call(p.timeout, "initialize", map[string]any{"protocolVersion": mcpEventProtocol,
 		"capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}})
 	if err == nil {
@@ -295,6 +308,28 @@ func (p *mcpEventConns) connect(key string, c *mcpEventConn, es *eventServer) er
 	return nil
 }
 
+func (c *mcpEventConn) discoverEventsBeta(timeout time.Duration) error {
+	raw, err := c.call(timeout, "server/discover", map[string]any{"_meta": mcpevents.BetaRequestMeta()})
+	if err != nil {
+		return err
+	}
+	var result struct {
+		SupportedVersions []string `json:"supportedVersions"`
+		Capabilities      struct {
+			Extensions map[string]json.RawMessage `json:"extensions"`
+		} `json:"capabilities"`
+	}
+	if json.Unmarshal(raw, &result) != nil || !slices.Contains(result.SupportedVersions, mcpevents.BetaProtocolVersion) {
+		return &mcpEventsError{kind: "unsupported", message: "The connector does not support the Events Beta protocol version."}
+	}
+	var settings map[string]any
+	if json.Unmarshal(result.Capabilities.Extensions[mcpevents.ExtensionID], &settings) != nil || settings == nil {
+		return &mcpEventsError{kind: "unsupported", message: "The connector did not advertise the Events extension."}
+	}
+	c.hasEvents, c.betaEvents = true, true
+	return nil
+}
+
 func (c *mcpEventConn) call(timeout time.Duration, method string, params any) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -312,6 +347,9 @@ func (c *mcpEventConn) listEvents(timeout time.Duration) ([]mcpEventDef, error) 
 	cursor := ""
 	for page := 0; page < mcpEventListPages; page++ {
 		params := map[string]any{}
+		if c.betaEvents {
+			params["_meta"] = mcpevents.BetaRequestMeta()
+		}
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
@@ -346,6 +384,9 @@ func (c *mcpEventConn) listEvents(timeout time.Duration) ([]mcpEventDef, error) 
 // poll is one events/poll; a nil cursor asks to start from now.
 func (c *mcpEventConn) poll(timeout time.Duration, name string, arguments map[string]json.RawMessage, cursor *string) (mcpPollResult, error) {
 	params := map[string]any{"name": name, "arguments": arguments, "cursor": cursor, "maxEvents": 50}
+	if c.betaEvents {
+		params["_meta"] = mcpevents.BetaRequestMeta()
+	}
 	raw, err := c.call(timeout, mcpEventsPollMethod, params)
 	if err != nil {
 		return mcpPollResult{}, err

@@ -15172,6 +15172,7 @@ export interface ProjectConnector {
   name: string;
   revision: number;
   definition: ProjectConnectorDefinition;
+  topicId?: VerifiedEventTopicId;
 }
 
 /**
@@ -15221,6 +15222,8 @@ export interface ProjectEventBatch {
   subscriptionId: string;
   events: MCPOccurrence[];
   previousCursor?: string;
+  /** The provider reported that it could not replay all events after the previous cursor. */
+  truncated?: boolean;
   cursor?: string;
 }
 
@@ -15255,6 +15258,19 @@ export interface ProjectEventLeaseResult {
   granted: boolean;
   generation?: ProjectEventLeaseGeneration;
   expiresAt?: string;
+}
+
+/** An approved connector subscription and the cursor committed by its last poll. */
+export interface ProjectEventPoll {
+  connector: string;
+  revision: number;
+  subscriptionId: string;
+  source: ProjectEventSource;
+  cursor?: string;
+}
+
+export interface ProjectEventPolls {
+  polls: ProjectEventPoll[];
 }
 
 /** A stable topic from a verified connection. */
@@ -24536,17 +24552,19 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
-  ProjectConnector: { required: ["name", "revision", "definition"], optional: [] },
+  ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
   ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: [] },
   ProjectConnectorHealth: { required: ["name", "state"], optional: ["missingSecrets"] },
   ProjectConnectorSet: { required: ["project", "name", "revision"], optional: ["definition"] },
   ProjectConnectors: { required: ["connectors"], optional: [] },
   ProjectDeliveryScope: { required: ["organisationId", "projectId"], optional: [] },
-  ProjectEventBatch: { required: ["scope", "source", "folderId", "generation", "batchId", "subscriptionId", "events"], optional: ["previousCursor", "cursor"] },
+  ProjectEventBatch: { required: ["scope", "source", "folderId", "generation", "batchId", "subscriptionId", "events"], optional: ["previousCursor", "truncated", "cursor"] },
   ProjectEventCommitResult: { required: ["batchId"], optional: [] },
   ProjectEventDelivery: { required: ["scope", "source", "occurrence", "waitIds"], optional: [] },
   ProjectEventLeaseRequest: { required: ["scope", "folderId"], optional: ["release", "generation"] },
   ProjectEventLeaseResult: { required: ["granted"], optional: ["generation", "expiresAt"] },
+  ProjectEventPoll: { required: ["connector", "revision", "subscriptionId", "source"], optional: ["cursor"] },
+  ProjectEventPolls: { required: ["polls"], optional: [] },
   ProjectEventSource: { required: ["connectionId", "topicId"], optional: [] },
   ProjectEventSubscribe: { required: ["waits"], optional: [] },
   ProjectEventWait: { required: ["scope", "topicId", "name", "waitId"], optional: [] },

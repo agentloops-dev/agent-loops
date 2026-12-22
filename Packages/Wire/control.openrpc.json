@@ -860,6 +860,27 @@
       }
     },
     {
+      "name": "bus/projectPolls",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, read the current lease holder's active subscriptions and committed cursors.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventLeaseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectEventPolls"
+        }
+      }
+    },
+    {
       "name": "bus/projectSubscribe",
       "x-capability": "events.project/1",
       "description": "On the machine channel, replace the complete set of active project waits.",

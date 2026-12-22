@@ -15464,6 +15464,8 @@ type ProjectConnector struct {
 	Revision int64 `json:"revision"`
 
 	Definition ProjectConnectorDefinition `json:"definition"`
+
+	TopicId *VerifiedEventTopicId `json:"topicId,omitzero"`
 }
 
 // A project connector's non-secret settings. Credentials are names in the machine's secret store.
@@ -15526,6 +15528,9 @@ type ProjectEventBatch struct {
 
 	PreviousCursor *string `json:"previousCursor,omitzero"`
 
+	// The provider reported that it could not replay all events after the previous cursor.
+	Truncated *bool `json:"truncated,omitzero"`
+
 	Cursor *string `json:"cursor,omitzero"`
 }
 
@@ -15566,6 +15571,23 @@ type ProjectEventLeaseResult struct {
 	Generation *ProjectEventLeaseGeneration `json:"generation,omitzero"`
 
 	ExpiresAt *string `json:"expiresAt,omitzero"`
+}
+
+// An approved connector subscription and the cursor committed by its last poll.
+type ProjectEventPoll struct {
+	Connector string `json:"connector"`
+
+	Revision int64 `json:"revision"`
+
+	SubscriptionId string `json:"subscriptionId"`
+
+	Source ProjectEventSource `json:"source"`
+
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+type ProjectEventPolls struct {
+	Polls []ProjectEventPoll `json:"polls"`
 }
 
 // A stable topic from a verified connection.

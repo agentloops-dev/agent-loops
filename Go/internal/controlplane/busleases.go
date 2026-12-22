@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -268,7 +267,7 @@ func (s *Service) projectEventLease(ctx context.Context, machine string, request
 				previous.Machine, previous.Folder, previous.ExpiresAt = "", "", time.Time{}
 				state.Lease = &previous
 			} else {
-				eligible, err := s.projectLeaseFolder(ctx, machine, scope.ProjectId, request.FolderId)
+				eligible, err := s.eventFolderIsOnHost(ctx, machine, scope.ProjectId, request.FolderId)
 				if err != nil {
 					return nil, err
 				}
@@ -306,14 +305,4 @@ func (s *Service) projectEventLease(ctx context.Context, machine string, request
 func projectLeaseGrant(lease records.ProjectEventLease) wire.ProjectEventLeaseResult {
 	return wire.ProjectEventLeaseResult{Granted: true, Generation: new(wire.ProjectEventLeaseGeneration(lease.Generation)),
 		ExpiresAt: new(lease.ExpiresAt.UTC().Format(time.RFC3339Nano))}
-}
-
-func (s *Service) projectLeaseFolder(ctx context.Context, machine, project, id string) (bool, error) {
-	folders, err := s.joinedEventFolders(ctx, machine)
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(folders, func(folder wire.JoinedFolder) bool {
-		return folder.Project == project && string(folder.Folder) == id
-	}), nil
 }

@@ -3029,7 +3029,8 @@
       "properties": {
         "name": { "type": "string" },
         "revision": { "type": "integer" },
-        "definition": { "$ref": "#/definitions/ProjectConnectorDefinition" }
+        "definition": { "$ref": "#/definitions/ProjectConnectorDefinition" },
+        "topicId": { "$ref": "workflows.schema.json#/definitions/VerifiedEventTopicId" }
       },
       "required": ["name", "revision", "definition"],
       "additionalProperties": false
