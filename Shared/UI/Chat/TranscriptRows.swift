@@ -178,9 +178,10 @@ struct TurnView: View, Equatable {
                 }
             }
             // How the turn ended, once it has (#8742): the live turn has none, as the Now
-            // card says what happens; a turn with no ask of the person's has no head or foot.
-            if hasFoot, read.drawsOutcome(detail) {
-                TurnFootLine(foot: TurnFoot.of(turn, steps: stepCount))
+            // card says what happens; a turn with no ask of the person's has no head or foot;
+            // a turn that simply finished has none either (#10200).
+            if let foot, read.drawsOutcome(detail) {
+                TurnFootLine(foot: foot)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,7 +191,7 @@ struct TurnView: View, Equatable {
         // A row that goes on with a reply the row before it started: the room between its blocks.
         .padding(.top, pieces.first.map(Self.continues) == true ? 10 : 0)
         // Between turns `space.xxl`, under the foot's rule (#8582).
-        .padding(.bottom, isLastRow ? (hasFoot ? Paper.Space.xxl : 14) : 0)
+        .padding(.bottom, isLastRow ? (foot != nil ? Paper.Space.xxl : 14) : 0)
         // Keyed on waiting too: a turn drawn from its entries becomes a stored summary when
         // the chat's history is read again (its host restarted), with its steps still open,
         // and was left a spinner that never asked for them (#1266). The first row's alone.
@@ -199,9 +200,13 @@ struct TurnView: View, Equatable {
         }
     }
 
-    /// Whether this row draws the turn's foot: on the approved design, the last row of a
-    /// turn that is over and that the person asked.
-    private var hasFoot: Bool { sharpened && isLastRow && !isLive && turn.ask != nil }
+    /// The turn's foot, when this row draws it: on the approved design, the last row of a
+    /// turn that is over, that the person asked, and that did not simply finish (#10200).
+    private var foot: TurnFoot? {
+        guard sharpened, isLastRow, !isLive, turn.ask != nil else { return nil }
+        let foot = TurnFoot.of(turn)
+        return foot.isShown ? foot : nil
+    }
 
     /// "#3 · 10:58" under the person's message, or the time alone when the number is not known.
     private var headMeta: String? {
@@ -1281,8 +1286,8 @@ private struct AllowanceOutButtons: View {
     }
 }
 
-/// The foot of a finished turn (#8742; the chat spec #8582): one `fine` `tertiary` line, an icon
-/// and the ending, the time it took, the steps and the changes, then a `rule`. Red only on a
+/// The foot of a turn that did not simply finish (#8742, #10200; the chat spec #8582): one
+/// `fine` `tertiary` line, an icon and the ending and the changes, then a `rule`. Red only on a
 /// failure's words and icon, yellow only on Waiting for you; never colour alone.
 private struct TurnFootLine: View {
     let foot: TurnFoot
@@ -1310,7 +1315,7 @@ private struct TurnFootLine: View {
 
     private var ending: String {
         switch foot.ending {
-        case .finished: "Finished"
+        case .finished: "Finished"  // Not drawn (#10200); here for a whole switch.
         case .stopped(let reason): StateLine.words(.stopped, reason)
         case .failed(let reason): "Failed: " + StateLine.words(.stopped, reason).lowercasedFirst
         case .waiting: "Waiting for you"

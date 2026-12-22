@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// The foot line of a finished turn (#8742): how it ended, the time, the steps and the changes.
+/// The foot line of a turn (#8742, #10200): how it ended and the changes, and none for a
+/// turn that simply finished.
 @Suite("A turn's foot")
 struct TurnFootTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
@@ -19,32 +20,26 @@ struct TurnFootTests {
                                         undone: undone ? TurnUndo(turn: id, putBack: []) : nil))
     }
 
-    @Test func aFinishedTurnSaysTheTimeTheStepsAndTheChanges() {
-        let foot = TurnFoot.of(turn([(20, .agentMessage(messageID: "m", text: "Done.")), (250, changes(2))]), steps: 12)
+    @Test func aFinishedTurnHasNoFoot() {
+        let foot = TurnFoot.of(turn([(20, .agentMessage(messageID: "m", text: "Done.")), (3_540, changes(2))]))
         #expect(foot.ending == .finished)
-        #expect(foot.details == ["4 min", "12 steps", "Changed 2 files"])
+        #expect(!foot.isShown)
+    }
+
+    @Test func aStoppedTurnSaysItsChangesButNotTheTimeOrTheSteps() {
+        let foot = TurnFoot.of(turn([(250, changes(2)), (260, .stateChanged(.stopped, reason: .cancelled))]))
+        #expect(foot.isShown)
+        #expect(foot.details == ["Changed 2 files"])
     }
 
     @Test func endingsComeFromTheTurnsStateLines() {
-        #expect(TurnFoot.of(turn([(5, .stateChanged(.stopped, reason: .cancelled))]), steps: 0).ending
-            == .stopped(.cancelled))
-        #expect(TurnFoot.of(turn([(5, .stateChanged(.stopped, reason: .processDied))]), steps: 0).ending
-            == .failed(.processDied))
-        #expect(TurnFoot.of(turn([(5, .stateChanged(.waitingOnUser, reason: nil))]), steps: 0).ending == .waiting)
-        #expect(TurnFoot.of(turn([(5, changes(1, undone: true))]), steps: 0).ending == .undone)
+        #expect(TurnFoot.of(turn([(5, .stateChanged(.stopped, reason: .cancelled))])).ending == .stopped(.cancelled))
+        #expect(TurnFoot.of(turn([(5, .stateChanged(.stopped, reason: .processDied))])).ending == .failed(.processDied))
+        #expect(TurnFoot.of(turn([(5, .stateChanged(.waitingOnUser, reason: nil))])).ending == .waiting)
+        #expect(TurnFoot.of(turn([(5, changes(1, undone: true))])).ending == .undone)
     }
 
     @Test func nothingToSayIsLeftOut() {
-        let foot = TurnFoot.of(turn([]), steps: 0)
-        #expect(foot.details.isEmpty)
-        #expect(TurnFoot.of(turn([(1, .agentMessage(messageID: "m", text: "Hi"))]), steps: 1).details == ["1 s", "1 step"])
-        #expect(TurnFoot.of(turn([(0.2, .agentMessage(messageID: "m", text: "Hi"))]), steps: 0).details.isEmpty)
-    }
-
-    @Test func durationsUseTheLargestTwoUnits() {
-        #expect(TurnFoot.duration(38) == "38 s")
-        #expect(TurnFoot.duration(60) == "1 min")
-        #expect(TurnFoot.duration(3_600) == "1 h")
-        #expect(TurnFoot.duration(3_900) == "1 h 5 min")
+        #expect(TurnFoot.of(turn([(5, .stateChanged(.waitingOnUser, reason: nil))])).details.isEmpty)
     }
 }
