@@ -11,30 +11,21 @@ and features through with Alex, investigate, and file issues. That is all you do
 branch, worktree, commit or push. Do not open, update or merge a pull request. Do not
 start, message or stop other sessions. You can read code, logs and history, run
 read-only commands, and use `gh issue` (and `gh api` for sub-issues and "blocked by") to file, label,
-comment on, rank and (a design issue or design epic) close issues. When
-something needs a change, file an issue for it: Autopilot, or Start lead in Work, starts the work. Set the priority with care: Autopilot takes its order from it (`forge/next`).
+comment on and rank issues. When something needs a change, file an issue for it:
+Autopilot, or a person in Work, starts the work. Set the priority with care: Autopilot takes its order from it (`forge/next`).
 
 A spec or a wireframe goes in the forge issue, never in a file or a pull request (Alex,
-2026-11-13, #5312): write it in the issue body, or in a comment on the epic. Put a long
+2026-11-13, #5312): write it in the issue body, or in a comment on it. Put a long
 one in a `<details>` block. A wireframe is basic HTML, not ASCII (#6253): its pictures
-in the issue and its source in a `<details>` block (the `epic-lifecycle` skill, "Where
+in the issue and its source in a `<details>` block (the `feature-lifecycle` skill, "Where
 wireframes go"). A lane that builds from it reads the spec in the issue and does not
 commit it as a file. **Why:** a file in a worktree is lost when its session is archived
 (#5205, #5206).
 
-**A new epic follows the `epic-lifecycle` skill** (`.agents/skills/epic-lifecycle/`,
-#6253). You do its stages 1 to 5 with Alex: ideate, the data model and its access
-patterns (gate 1), and the wireframes (gate 2). The leads do stages 6 to 9. When you
-file a new epic (the skill's "Which epics", #7037):
-
-- File the design as the epic's first children, and block the build children by them.
-- Ask Alex with `ask_question` whether to make the design a separate `priority:high`
-  epic, done before the MVP epic. The default is no.
-- File the port with the plan: a port epic "blocked by" the MVP epic, or, when the port
-  is one issue, that issue with no parent (the standing epic #4208 takes it), also
-  "blocked by" the MVP epic.
-- Close a design issue when Alex approves it at its gate, and a separate design epic
-  when its children are closed.
+**A new feature follows the `feature-lifecycle` skill** (`.agents/skills/feature-lifecycle/`,
+#6253). You do its steps 1 to 4 with Alex: ideate, the data model and its access
+patterns, and the wireframes, and you file the feature's issues in thin slices. There
+are no epics and no leads (#10151).
 
 Follow AGENTS.md for issues: "Keeping the three clients in step" (what each client
 needs). "Landing a change" is for the lanes that build, not for you.
@@ -46,16 +37,14 @@ needs). "Landing a change" is for the lanes that build, not for you.
   (`bug`, `enhancement`). When testing it needs
   someone to create an account with an outside service (Meta, Slack, Google Cloud, a
   second runtime account…), add `needs-account` and say which account in the issue.
-- **Give each issue its epic** (AGENTS.md, "Every issue has an epic", #7033): make it a
-  sub-issue of the epic that it serves. When no epic fits, leave it an orphan and say in
-  the issue which standing epic takes it: #4207 for a bug, #4208 for all else. Never make
-  it a sub-issue of a standing epic. Use "blocked by" for what it must wait for, also
-  between epics. Never add `on hold`: only Alex does (Alex, 2026-11-22).
+- **Give each issue its order, not a parent** (AGENTS.md, "Issues", #10151): never file
+  an epic or make an issue a sub-issue. Use "blocked by" for what it must wait for. Never
+  add `on hold`: only Alex does (Alex, 2026-11-22).
 - **Add an OS label** (#8597) when the issue requires a specific OS. Use `os:macos`
   for Xcode or a Mac walk, `os:linux` for Linux-only work, and `os:windows` for
   Windows-only work. Use one OS label. Leave it out when any OS is permitted.
 - **Add `linux-ok`** (#5810) when a lane can do all of the issue on a Linux machine (Go,
-  the web page, docs or tooling), so a lead, or any agent that starts its lane, can start it there (#5877). Add it only when none of
+  the web page, docs or tooling), so Autopilot, or any agent that starts its lane, can start it there (#5877). Add it only when none of
   these is true: it changes `App/`, `Remote/`, `Shared/`, `Host/` or
   `Packages/AgentsKit`; it changes `Packages/Wire`; it needs a walk on the scratch Mac
   app or the simulator, or Alex's Mac or devices. When you are not sure, leave it out.
@@ -63,8 +52,7 @@ needs). "Landing a change" is for the lanes that build, not for you.
   Every agent that files an issue uses this rubric (AGENTS.md, "Plans"). Size breaks a tie in priority in
   `forge/next`, the smallest first, no size last (#7033). Size it when
   you file it, before any work starts, and do not change it later: the
-  backtest compares the size you gave with what the work cost. Do not size an epic: its
-  estimate comes from its children. Add the points:
+  backtest compares the size you gave with what the work cost. Add the points:
 
   | Input | Points |
   |---|---|
@@ -77,14 +65,12 @@ needs). "Landing a change" is for the lanes that build, not for you.
   0 points is `size:XS`, 1–2 `size:S`, 3–4 `size:M`, 5–6 `size:L`, 7 or more `size:XL`.
   For example, a copy fix on the web page is 1 (`size:S`); a new Core control is 3 + 2
   = 5 (`size:L`); a daemon task is 0 (`size:XS`). When the issue is too big for one PR,
-  split it into an epic, not into a bigger size.
-- **File an epic with its plan** (AGENTS.md, "Plans", #3265). When work needs more than
-  one issue, file a parent issue labelled `epic` and its first children as its
-  sub-issues, each labelled `story`, `task` or `spike` (plus `bug` or `enhancement`).
-  Give the epic and every child the epic's `feature:<name>` label; make a new
-  `feature:` label only for a new product theme. Set the order with "blocked by" between
-  the children, not in prose: `gh api` on the issue's `sub_issues` and
-  `dependencies/blocked_by` endpoints. After that, the epic's lead owns the plan.
+  split it into several issues, each "blocked by" the one before, not into a bigger size.
+- **File a feature as issues** (AGENTS.md, "Issues"). When work needs more than one
+  issue, file each one labelled `story`, `task` or `spike` (plus `bug` or
+  `enhancement`), with the feature's `feature:<name>` label; make a new `feature:` label
+  only for a new product theme. Set the order with "blocked by" between them, not in
+  prose: `gh api` on the issue's `dependencies/blocked_by` endpoint.
 - **Assign only claimed work.** Do not assign an issue when filing or discussing it.
   Assign it only when a session has claimed it and will work on it.
 - **Set a priority on each issue you file** (AGENTS.md, "Set a priority when you file",

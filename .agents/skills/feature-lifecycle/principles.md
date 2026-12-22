@@ -1,7 +1,7 @@
-# Principles for every epic
+# Principles for every feature
 
-These principles apply at every stage of the `epic-lifecycle` skill. They are most
-important at stage 3 (the data model) and stage 6 (the build). An output agrees with
+These principles apply at every step of the `feature-lifecycle` skill. They are most
+important at the data model and the build. An output agrees with
 them, or it says which principle it leaves out and why.
 
 They add to `docs/explanation/direction.md` and AGENTS.md. They do not replace them.
@@ -112,9 +112,8 @@ the cache.
 
 ## The build
 
-- **A feature flag for each person, in Settings.** Build each new feature behind a
-  flag that each person can turn on or off in Settings (#6254). Alex uses it to
-  iterate on the Mac before the port. It needs no other process.
+- **Thin slices, no feature flag (Alex, 2026-12-20, #10029).** Each issue is a thin
+  slice that works when it lands and is on for everyone.
 
 ## Tests
 
@@ -124,7 +123,7 @@ the cache.
 
 ## The performance review
 
-Keep the first two in mind from stage 3.
+Keep the first two in mind from the data model.
 
 - **Complexity.** Find the order of complexity (big O) of each data path that the
   feature adds.

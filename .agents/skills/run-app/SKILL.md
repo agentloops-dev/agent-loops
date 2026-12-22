@@ -528,8 +528,8 @@ opens it in headless Chrome. Run it once per press, on the same profile.
 
 A UI PR needs no screenshots: it auto-merges when CI is green (AGENTS.md, #9184). Walk a
 change to see it work, and take a shot when you need to look at it yourself. Take pictures
-for someone else only when they are asked for: a design gate's wireframes on an epic
-(`epic-lifecycle`, "Where wireframes go"), or a person who asks on an issue or a PR. Then:
+for someone else only when they are asked for: a feature's wireframes on an issue
+(`feature-lifecycle`, "Where wireframes go"), or a person who asks on an issue or a PR. Then:
 
 - **One shot per state and per client** that draws the change: the Mac window
   (`$S/walk.py $ROOT shot`, or `$S/shot.sh $ROOT`), the Remote in the walk simulator

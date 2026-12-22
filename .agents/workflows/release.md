@@ -14,5 +14,5 @@ TestFlight, with nobody watching. Follow the `release` skill
 (`.agents/skills/release/SKILL.md`) from step 0 to step 11, exactly. Alex starts each
 release, with Run now or a message. Nothing else starts one.
 
-You do not start fix lanes, merge or push anything but the tag: high fixes go
-through the bug lane's lead (#4207) (medium ones are filed and listed, not waited for), and you wait for them to land. Security findings stay private.
+You do not merge or push anything but the tag. You start a lane for each high issue and draft
+advisory that has none (medium ones are filed and listed, not waited for), and you wait for them to land. Security findings stay private.
