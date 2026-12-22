@@ -30,7 +30,7 @@ func TestLegacyMutedSessionSendsNewNotices(t *testing.T) {
 	var record map[string]json.RawMessage
 	must(t, json.Unmarshal(b, &record))
 	record["isMuted"] = json.RawMessage("true")
-	must(t, os.WriteFile(path, mustJSON(record), 0o644))
+	must(t, os.WriteFile(path, mustJSON(record), 0o600))
 
 	d, _ := start(t, root)
 	defer d.Shutdown()
@@ -54,9 +54,9 @@ func TestLegacyMutedWorkflowRunSendsNewNotices(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	url := store.FolderURL(dir)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o750))
 	path := filepath.Join(workflowsFolder(dir), "nightly.md")
-	must(t, os.WriteFile(path, []byte("---\nname: Nightly\nmuted: true\n---\nGo.\n"), 0o644))
+	must(t, os.WriteFile(path, []byte("---\nname: Nightly\nmuted: true\n---\nGo.\n"), 0o600))
 	approveAll(t, c, url)
 
 	var summary wire.WorkflowSummary
