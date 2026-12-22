@@ -873,6 +873,8 @@ public extension DaemonAPI {
                     kind: .hostNotification),
                 Row(Notification.filesChanged, params: FilesChangedNotification.self, result: Empty.self,
                     kind: .hostNotification),
+                Row(Notification.agentArtifactPublished, params: ArtifactPublishedNotification.self, result: Empty.self,
+                    kind: .hostNotification),
                 Row(Notification.agentShowFile, params: ShowFileNotification.self, result: Empty.self,
                     kind: .hostNotification),
                 // A write nobody was waiting on that the host could not keep (#88).

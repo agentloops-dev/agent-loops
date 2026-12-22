@@ -52,6 +52,26 @@
       }
     },
     {
+      "name": "agent/artifactPublished",
+      "x-capability": "agent/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPublishedNotification"
+          }
+        }
+      ]
+    },
+    {
       "name": "agent/changed",
       "x-capability": "agent/1",
       "tags": [

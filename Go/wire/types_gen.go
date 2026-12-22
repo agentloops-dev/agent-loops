@@ -1307,6 +1307,16 @@ type ArtifactPolicySet struct {
 	Hold *bool `json:"hold,omitzero"`
 }
 
+// A session published a stored artifact version.
+type ArtifactPublishedNotification struct {
+	AgentID UUID `json:"agentID"`
+
+	Project string `json:"project"`
+
+	// The immutable reference to the version that was published.
+	VersionRef string `json:"versionRef"`
+}
+
 // artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.
 type ArtifactPut struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.

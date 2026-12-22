@@ -61,7 +61,10 @@ struct SidebarView: View {
     @Environment(\.poppedChat) private var popped
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
-    private var panes: [SidebarPane] { SidebarPane.allCases }
+    private var panes: [SidebarPane] {
+        let hasArtifact = agent.map { states.state(for: $0.id).publishedArtifact != nil } ?? false
+        return SidebarPane.allCases.filter { $0 != .storedArtifact || hasArtifact || frame.pane == .storedArtifact }
+    }
 
     /// The width of the whole window, so the column can refuse to take more than its
     /// share.
@@ -140,6 +143,23 @@ struct SidebarView: View {
                 ArtifactsPane(agent: agent, state: state)
                     .opacity(frame.pane == .artifacts ? 1 : 0)
                     .allowsHitTesting(frame.pane == .artifacts)
+            }
+            if shows(.storedArtifact, state) {
+                if let published = state.publishedArtifact, let client = model.controlRequests,
+                   let pairing = ControlConfig.client, let store = model.workCache {
+                    ProjectArtifactBrowser(
+                        project: published.project, title: model.projectNames.name(of: published.project) ?? "this project",
+                        client: client,
+                        cache: ProjectArtifactCache(store: store, client: pairing, project: published.project),
+                        publishedVersion: published.versionRef
+                    ) { nil }
+                    .id(published.versionRef)
+                    .opacity(frame.pane == .storedArtifact ? 1 : 0)
+                    .allowsHitTesting(frame.pane == .storedArtifact)
+                } else if frame.pane == .storedArtifact {
+                    ContentUnavailableView("No artifact open", icon: "archivebox")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             if shows(.background, state) {
                 BackgroundPane(agent: agent, state: state)

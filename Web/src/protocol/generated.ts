@@ -1269,6 +1269,14 @@ export interface ArtifactPolicySet {
   hold?: boolean;
 }
 
+/** A session published a stored artifact version. */
+export interface ArtifactPublishedNotification {
+  agentID: UUID;
+  project: string;
+  /** The immutable reference to the version that was published. */
+  versionRef: string;
+}
+
 /**
  * artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64
  * layers and 24 MiB in all.
@@ -23104,6 +23112,7 @@ export const HostMethods = new Set<keyof Methods>([
 /** Every notification the web remote hears, and its params. */
 export interface Notifications {
   "achievements/changed": Achievements;
+  "agent/artifactPublished": ArtifactPublishedNotification;
   "agent/changed": Agent;
   "agent/elicitation": ElicitationNotification;
   "agent/entry": EntryNotification;
@@ -23250,6 +23259,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
+  ArtifactPublishedNotification: { required: ["agentID", "project", "versionRef"], optional: [] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["project", "name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["project", "branch"] },
