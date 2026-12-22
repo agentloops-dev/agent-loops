@@ -7,6 +7,22 @@ import SwiftUI
 enum AllProjectsWindowScene {
     /// The scene id (`AgentsApp`). Renaming it renames the saved windows.
     static let id = "all-projects"
+    /// The scene id of a project window of the new layout (#10010): one per project, by its key.
+    /// Not prefixed with `id`, so `isMain` never takes one for the main window.
+    static let projectID = "project-main"
+
+    /// The main window, by its scene id alone: `canBecomeMain` is false for a minimised window.
+    static func isMain(_ window: NSWindow) -> Bool {
+        window.identifier?.rawValue.hasPrefix("\(id)-AppWindow") == true
+    }
+
+    /// Window ▸ Main Window (#10010): the main window in front, opened when none is.
+    @MainActor
+    static func bringForward(opening openWindow: OpenWindowAction) {
+        guard let window = NSApp.windows.first(where: isMain) else { return openWindow(id: id) }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
 }
 
 /// What the menu bar asks of the all-projects window (#10007): File ▸ New session (⌘N).
@@ -28,7 +44,12 @@ extension FocusedValues {
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
 /// own window (#826). The Machines row opens the list of machines across projects.
+///
+/// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
+/// project, and Pinned and Recent of the project only.
 struct AllProjectsWindow: View {
+    /// The project of a project window; nil in the main window.
+    var locked: ProjectWindowKey?
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.appearsActive) private var appearsActive
@@ -58,9 +79,20 @@ struct AllProjectsWindow: View {
 
     private var agent: Agent? { pickedID.flatMap { model.work.agent($0) } }
 
+    /// The projects this window shows: all of them, or the locked project's alone.
+    private var groups: [SidebarProjects.Group] {
+        AllProjectsFilter.groups(model.allProjectGroups, locked: locked)
+    }
+
     /// The filter's active project: nil for All projects, also when its project has gone.
     private var activeFilter: ProjectWindowKey? {
-        AllProjectsFilter.active(projectFilter, in: model.allProjectGroups)
+        if let locked { return locked }
+        return AllProjectsFilter.active(projectFilter, in: model.allProjectGroups)
+    }
+
+    /// The filter's choice now, by name.
+    private var filterName: String {
+        projectChoices.first { $0.key == activeFilter }?.name ?? AllProjectsFilter.allProjects
     }
 
     private var projectChoices: [AllProjectsFilter.Choice] {
@@ -73,7 +105,7 @@ struct AllProjectsWindow: View {
 
     var body: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $pick, query: query, newSession: newSession)
+            AllProjectsSidebarList(pick: $pick, groups: groups, query: query, newSession: newSession)
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -130,7 +162,7 @@ struct AllProjectsWindow: View {
 
     private func restored() {
         if pick == nil, let id = UUID(uuidString: storedPick) { pick = .session(id) }
-        if projectFilter == nil, let filter = ProjectWindowKey(stored: storedFilter) {
+        if locked == nil, projectFilter == nil, let filter = ProjectWindowKey(stored: storedFilter) {
             projectFilter = filter
         }
         // Opened with no other window, it is what connects (#8733).
@@ -146,7 +178,7 @@ struct AllProjectsWindow: View {
 
     private var windowTitle: String {
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
-        return agent?.title ?? AllProjectsSidebar.title
+        return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
     @ViewBuilder
@@ -179,15 +211,28 @@ struct AllProjectsWindow: View {
     private var toolbar: some ToolbarContent {
         if pickedID == nil {
             ToolbarItem(placement: .navigation) {
-                Picker("Project", selection: filterSelection) {
-                    ForEach(projectChoices) { choice in
-                        Text(choice.name).tag(choice.key)
+                Menu {
+                    Picker("Project", selection: filterSelection) {
+                        ForEach(projectChoices) { choice in
+                            Text(choice.name).tag(choice.key)
+                        }
                     }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    // One project window per project (#10010): opening it again brings it forward.
+                    if let project = activeFilter {
+                        Divider()
+                        Button(AllProjectsFilter.openProjectWindow(filterName)) {
+                            openWindow(id: AllProjectsWindowScene.projectID, value: project)
+                        }
+                    }
+                } label: {
+                    Text(filterName)
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
                 .fixedSize()
-                .help("Filter pages by project")
+                // A project window's filter is locked to its project.
+                .disabled(locked != nil)
+                .help(locked == nil ? "Filter pages by project" : "This window shows \(filterName) only")
             }
         }
         if let agent, chat != nil {
@@ -212,7 +257,7 @@ struct AllProjectsWindow: View {
     /// + New session: today's form (#5798), in the picked session's project, else the
     /// project filter's, else the newest's.
     private func newSession() {
-        let groups = model.allProjectGroups
+        let groups = self.groups
         let newest = SessionsRailList(AllProjectsSidebar.folders(groups), in: model.work).recent.first
             .flatMap { model.work.agent($0) }
             .map { FolderKey(host: $0.host, folder: $0.folderPath) }
@@ -228,12 +273,13 @@ struct AllProjectsWindow: View {
 private struct AllProjectsSidebarList: View {
     @Environment(AppModel.self) private var model
     @Binding var pick: SidebarItem?
+    /// Every project in the main window, one in a project window (#10010).
+    let groups: [SidebarProjects.Group]
     let query: String
     let newSession: () -> Void
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
 
     var body: some View {
-        let groups = model.allProjectGroups
         let labels = AllProjectsSidebar.labels(groups) { model.projectWindowName(ProjectWindowKey($0.main)) }
         let list = SessionsRailList(AllProjectsSidebar.folders(groups), labels: labels, in: model.work,
                                     query: query.trimmingCharacters(in: .whitespacesAndNewlines))

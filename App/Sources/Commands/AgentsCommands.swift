@@ -438,6 +438,8 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.welcome)
             // One sidebar for every project (#10006), beside today's windows until epic #10005 ends.
             Button(AllProjectsSidebar.menuItem) { openWindow(id: AllProjectsWindowScene.id) }
+            // The way back from a project window (#10010).
+            Button(AllProjectsSidebar.mainWindowItem) { AllProjectsWindowScene.bringForward(opening: openWindow) }
             #if DEBUG
             // Each standard component in each state, light and dark (#8629). Debug builds only.
             Button(ComponentGallery.title) { openWindow(id: ComponentGallery.id) }

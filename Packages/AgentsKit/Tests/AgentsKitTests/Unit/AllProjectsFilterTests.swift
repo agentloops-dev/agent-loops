@@ -67,4 +67,20 @@ struct AllProjectsFilterTests {
         #expect(!AllProjectsFilter.includes(.mac, filter: looseKey, in: groups))
         #expect(!AllProjectsFilter.includes(.mac, filter: .project("p-gone"), in: groups))
     }
+
+    /// A project window (#10010) shows its project's group only; the main window shows every one.
+    @Test func aProjectWindowShowsOnlyItsProjectsGroup() {
+        let groups = [harbor, lighthouse, loose]
+        #expect(AllProjectsFilter.groups(groups, locked: nil).map(\.main.key) == groups.map(\.main.key))
+        #expect(AllProjectsFilter.groups(groups, locked: .project("p-harbor")).map(\.main.key) == [harbor.main.key])
+        #expect(AllProjectsFilter.groups(groups, locked: ProjectWindowKey(loose.main)).map(\.main.key) == [loose.main.key])
+        #expect(AllProjectsFilter.groups(groups, locked: .project("p-gone")).isEmpty)
+        // Recent and Pinned read the folders of the groups shown: both of Harbor's, on two machines.
+        let folders = AllProjectsSidebar.folders(AllProjectsFilter.groups(groups, locked: .project("p-harbor")))
+        #expect(folders == harbor.folders.map(\.key))
+    }
+
+    @Test func theMenuItemNamesTheProject() {
+        #expect(AllProjectsFilter.openProjectWindow("Harbor") == "Open Harbor in a Project Window")
+    }
 }

@@ -6,6 +6,9 @@ import Foundation
 public enum AllProjectsSidebar {
     /// The menu item that opens the window (Window ▸ New Main Window).
     public static let menuItem = "New Main Window"
+    /// The menu item that brings the main window forward, or opens one (Window ▸ Main Window,
+    /// #10010): the way back from a project window.
+    public static let mainWindowItem = "Main Window"
     /// The window's title.
     public static let title = "All projects"
     /// The first row of the sidebar: it opens New Session's form.
