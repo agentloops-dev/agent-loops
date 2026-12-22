@@ -9,6 +9,21 @@ enum AllProjectsWindowScene {
     static let id = "all-projects"
 }
 
+/// What the menu bar asks of the all-projects window (#10007): File ▸ New session (⌘N).
+@MainActor
+@Observable
+final class AllProjectsWindowState {
+    /// Counted when ⌘N asks for the start form while the window is in front.
+    var newSessionAsked = 0
+
+    func askNewSession() { newSessionAsked += 1 }
+}
+
+extension FocusedValues {
+    /// All Projects' window state, while it is the key window (#10007).
+    @Entry var allProjectsWindow: AllProjectsWindowState?
+}
+
 /// One sidebar for every project (#10006): + New session, Search, Pinned and Recent. Recent
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
@@ -27,6 +42,7 @@ struct AllProjectsWindow: View {
     @State private var webHolders = WebHolders()
     @State private var states = SidebarStates()
     @State private var requests = WindowRequests()
+    @State private var windowState = AllProjectsWindowState()
 
     private var pickedID: UUID? {
         if case .session(let id) = pick { return id }
@@ -52,6 +68,7 @@ struct AllProjectsWindow: View {
         .navigationSubtitle(agent.flatMap { projectName(of: $0) } ?? "")
         .focusedSceneValue(\.poppedChat, chat)
         .focusedSceneValue(\.poppedFrame, frame)
+        .focusedSceneValue(\.allProjectsWindow, windowState)
         .environment(webHolders)
         .environment(frame)
         .environment(states)
@@ -75,6 +92,8 @@ struct AllProjectsWindow: View {
         .onChange(of: pick) { _, pick in
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
         }
+        // File ▸ New session (⌘N) while this window is in front (#10007).
+        .onChange(of: windowState.newSessionAsked) { newSession() }
         .task(id: pickedID) {
             guard chat?.id != pickedID else { return }
             if let chat { model.closePopout(chat) }
@@ -136,16 +155,18 @@ struct AllProjectsWindow: View {
             .flatMap { model.projectWindowName(ProjectWindowKey($0)) }
     }
 
-    /// + New session: today's form (#5798), in the picked session's project, else the newest's.
+    /// + New session: today's form (#5798), in the picked session's project, else the
+    /// project filter's, else the newest's.
     private func newSession() {
         let groups = model.allProjectGroups
         let newest = SessionsRailList(AllProjectsSidebar.folders(groups), in: model.work).recent.first
             .flatMap { model.work.agent($0) }
             .map { FolderKey(host: $0.host, folder: $0.folderPath) }
         let picked = agent.map { FolderKey(host: $0.host, folder: $0.folderPath) }
-        if let project = AllProjectsSidebar.newSessionProject(picked: picked, newest: newest, groups: groups) {
-            model.backgroundStartProject = project
-        }
+        // The project filter (#10009) is passed here when it lands.
+        guard let project = AllProjectsSidebar.newSessionProject(
+            picked: picked, filter: nil, newest: newest, groups: groups) else { return }
+        model.backgroundStartProject = project
         openWindow(id: BackgroundStartScene.id)
     }
 }

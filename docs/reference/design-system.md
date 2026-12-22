@@ -173,8 +173,9 @@ inbox, no cross-project Work view and no All Folders window.
   selected session, else the last folder used. The draft is a "New session" row at the top
   of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
   prompt bar in a small window. It opens in the front project. The Project pill changes where the
-  draft starts. Machine lists Auto with an OS preference and the named machines. The draft
-  text stays with its project when the person selects another machine (#5376).
+  draft starts, and its folder pill is Start in for the project's folders on every machine.
+  Machine lists Auto with an OS preference and the named machines. The draft text stays with
+  its project when the person selects another machine (#5376).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,

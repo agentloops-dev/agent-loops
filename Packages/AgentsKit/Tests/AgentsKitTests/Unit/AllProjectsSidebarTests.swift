@@ -30,13 +30,29 @@ struct AllProjectsSidebarTests {
         #expect(labels[lighthouse.main.key] == "lighthouse")
     }
 
-    @Test func newSessionStartsInThePickedThenTheNewestProject() {
+    @Test func newSessionStartsInThePickedThenTheFilterThenTheNewestProject() {
         let groups = [harbor, lighthouse]
-        #expect(AllProjectsSidebar.newSessionProject(picked: lighthouse.main.key, newest: harbor.main.key, groups: groups)
-                    == ProjectWindowKey(lighthouse.main))
-        #expect(AllProjectsSidebar.newSessionProject(picked: nil, newest: harborAPI.key, groups: groups)
-                    == ProjectWindowKey(harbor.main))
-        #expect(AllProjectsSidebar.newSessionProject(picked: nil, newest: nil, groups: groups) == ProjectWindowKey(harbor.main))
-        #expect(AllProjectsSidebar.newSessionProject(picked: nil, newest: nil, groups: []) == nil)
+        let lighthouseProject = ProjectWindowKey(lighthouse.main)
+        let harborProject = ProjectWindowKey(harbor.main)
+        #expect(AllProjectsSidebar.newSessionProject(picked: lighthouse.main.key, filter: harborProject,
+                                                     newest: harbor.main.key, groups: groups)
+                    == lighthouseProject)
+        #expect(AllProjectsSidebar.newSessionProject(picked: nil, filter: lighthouseProject,
+                                                     newest: harbor.main.key, groups: groups)
+                    == lighthouseProject)
+        // A picked folder that is no live project's falls to the filter.
+        #expect(AllProjectsSidebar.newSessionProject(picked: FolderKey(host: .mac, folder: URL(filePath: "/gone")),
+                                                     filter: lighthouseProject, newest: harbor.main.key, groups: groups)
+                    == lighthouseProject)
+        // A filter whose project is gone falls to the newest.
+        #expect(AllProjectsSidebar.newSessionProject(picked: nil, filter: .project("p-gone"),
+                                                     newest: harborAPI.key, groups: groups)
+                    == harborProject)
+        #expect(AllProjectsSidebar.newSessionProject(picked: nil, filter: nil,
+                                                     newest: harborAPI.key, groups: groups)
+                    == harborProject)
+        #expect(AllProjectsSidebar.newSessionProject(picked: nil, filter: nil, newest: nil, groups: groups)
+                    == harborProject)
+        #expect(AllProjectsSidebar.newSessionProject(picked: nil, filter: nil, newest: nil, groups: []) == nil)
     }
 }

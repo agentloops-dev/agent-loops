@@ -93,6 +93,8 @@ struct AgentsCommands: Commands {
     @FocusedValue(\.poppedChat) private var popped
     /// The folder in the key window when that is a folder's own (#1089).
     @FocusedValue(\.folderWindow) private var focusedFolderWindow
+    /// All Projects' window, while it is in front (#10007): ⌘N opens its start form.
+    @FocusedValue(\.allProjectsWindow) private var allProjectsWindow
     /// Welcome's rail (#9092), while Welcome is the key window and has it.
     @FocusedValue(\.welcomeRail) private var welcomeRail
     /// The Work page in the key window when that is a window of its own (#5475).
@@ -185,12 +187,12 @@ struct AgentsCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New session") { newSession() }
                 .keyboardShortcut(MenuKeys.newSession)
-                .disabled(keyFolder == nil)
-                .needsProject(needsProject)
+                .disabled(allProjectsWindow != nil ? model.allProjectGroups.isEmpty : keyFolder == nil)
+                .needsProject(allProjectsWindow == nil && needsProject)
             Button("New session in a worktree") { newSession(inWorktree: true) }
                 .keyboardShortcut(MenuKeys.newWorktreeSession)
-                .disabled(keyFolder == nil || !model.draftWorktrees.canMakeNew)
-                .needsProject(needsProject)
+                .disabled(allProjectsWindow != nil || keyFolder == nil || !model.draftWorktrees.canMakeNew)
+                .needsProject(allProjectsWindow == nil && needsProject)
             Button(BackgroundStartScene.title) { newBackgroundSession() }
                 .keyboardShortcut(MenuKeys.newBackgroundSession)
                 .disabled(model.foldersInListOrder.isEmpty)
@@ -596,8 +598,13 @@ struct AgentsCommands: Commands {
     }
 
     /// In the key window: a folder's own window opens its new session (#1513), as its
-    /// New session button does; the main window composes in its selected folder.
+    /// New session button does; the main window composes in its selected folder. In the
+    /// all-projects window, ⌘N opens the start form in the picked or newest project (#10007).
     private func newSession(inWorktree: Bool = false) {
+        if !inWorktree, let allProjectsWindow {
+            allProjectsWindow.askNewSession()
+            return
+        }
         if let folderWindow {
             folderWindow.pick = .folder(model.newSessionFolder(in: folderWindow))
         } else {
