@@ -202,8 +202,6 @@ private actor FakeState {
                 await change(request?.agentID) { $0.isUnread = request?.unread == true }
                 return .success(.object([:]))
 
-                return .success(.object([:]))
-
             // Priority ▸ (#5849): set wins; cleared, a scratch session has no issue to follow.
             case DaemonAPI.Method.agentsSetPriority:
                 let request = try params?.decode(DaemonAPI.SetPriorityRequest.self)

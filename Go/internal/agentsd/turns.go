@@ -359,13 +359,6 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 			return id, nil
 		}
 	}
-	// A lead's start from an old path goes through its target's one reservation once the
-	// scope has cut over (#8108): the lead already there or queued is the answer.
-	if by.leadTarget == nil && by.queued == nil && by.pending == nil && by.replaces == nil {
-		if id, handled, err := d.fencedLeadStart(&r, by); handled {
-			return id, err
-		}
-	}
 	// A helper takes its starter's request answers before Auto picks a runtime (#2658).
 	// A session started from another machine already carries those answers (#2887): the
 	// starter is not on this machine, and a miss on Auto would force Request cards over
@@ -596,7 +589,7 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 		StartOptions:      options,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartRequestID: r.RequestID,
-		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, Persona: r.Persona, AccountID: r.AccountID,
+		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, AutopilotLane: r.AutopilotLane, AccountID: r.AccountID,
 		Auto: pick, ClientPermission: client, PrioritySet: r.Priority, LeadTarget: by.leadTarget,
 	}
 	if by.id != nil {

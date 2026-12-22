@@ -108,7 +108,6 @@ func (d *Daemon) register() {
 	d.registerWake()
 	d.registerSelfUpdate()
 	d.registerCatalog()
-	d.registerPersonaCatalog()
 	d.registerSimulators()
 	d.registerLanguageServers()
 	d.registerMCPCatalog()

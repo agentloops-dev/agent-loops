@@ -1093,20 +1093,11 @@ final class AppModel {
         }
     }
 
-    /// Worktrees and personas belong to one folder on one machine.
-    /// A persona picked by hand stays when the new folder has it (#9437): `loadDraftPersonas`
-    /// picks it again there, and clears it where it is not.
     func reloadDraftFolderChoices() {
-        if !draftPersonaAuto, let draftPersona { keptDraftPersona = draftPersona }
         draftWorktree = nil
         draftWorktrees = .notARepository
-        draftPersona = nil
-        draftPersonas = []
-        draftPersonaAuto = true
         draftWorktreesAnswered = false
-        draftPersonasAnswered = false
         Task { await loadDraftWorktrees() }
-        Task { await loadDraftPersonas() }
     }
     var draftRuntimeID: String? {
         didSet {
@@ -1123,18 +1114,6 @@ final class AppModel {
         guard draftHost == .mac, let runtimeID = draftRuntimeID, runtimeID != LevelWords.autoID else { return nil }
         return AccountChoices(runtimeID: runtimeID, profiles: accountProfiles, policy: policyState?.policy)
     }
-    /// The kinds of session the draft folder offers (#760): the folder's personas and
-    /// the home's, as the host lists them.
-    var draftPersonas: [Persona] = []
-    /// The one picked, by id, sent with the start so the agent gets its prompt.
-    var draftPersona: String?
-    /// A persona picked while its runtime's options were still to come: laid over them
-    /// when they arrive.
-    var pendingPersona: Persona?
-    /// The live pick (#4559, #4721): always on for a new draft, until a segment is picked
-    /// by hand, and the pick it made from the prompt as it is typed.
-    var draftPersonaAuto = true
-    /// The draft's prompt, as the live pick last read it, so new personas are read against it.
     var draftPromptWords = ""
     /// Where in the folder the next agent works, when not the folder (030).
     /// Deliberately not kept with the rest of the form: a worktree is decided per
@@ -1151,13 +1130,7 @@ final class AppModel {
     /// older answer that comes last does not replace a newer one.
     @ObservationIgnored var worktreeReadsStarted = 0
     @ObservationIgnored var worktreeReadsApplied: [WorktreeReadKey: Int] = [:]
-    /// Whether the draft folder's worktrees and personas have answered: a form is parked
-    /// only with both (#8888).
     @ObservationIgnored var draftWorktreesAnswered = false
-    @ObservationIgnored var draftPersonasAnswered = false
-    /// The persona picked by hand before the draft's folder changed, to pick again in the new
-    /// folder when it has it (#9437).
-    @ObservationIgnored var keptDraftPersona: String?
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
     var agentWorktrees: [FolderKey: DaemonAPI.WorktreesListResponse] = [:]

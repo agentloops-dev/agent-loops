@@ -57,7 +57,6 @@ var sessionMethods = map[string]sessionKind{
 	wire.CallAgentsSetClientPermission.Name:  sessionAgentID,
 	wire.CallAgentsSetLevels.Name:            sessionAgentID,
 	wire.CallAgentsSetOption.Name:            sessionAgentID,
-	wire.CallAgentsSetParent.Name:            sessionAgentID,
 	wire.CallAgentsSetPriority.Name:          sessionAgentID,
 	wire.CallAgentsSetRefs.Name:              sessionAgentID,
 	wire.CallAgentsSetSandbox.Name:           sessionAgentID,

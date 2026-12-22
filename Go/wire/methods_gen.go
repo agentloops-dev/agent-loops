@@ -45,7 +45,6 @@ var CallAgentsSetCeiling = Method[SetCeilingRequest, Agent]{"agents/setCeiling"}
 var CallAgentsSetClientPermission = Method[SetClientPermissionRequest, Agent]{"agents/setClientPermission"}
 var CallAgentsSetLevels = Method[SetLevelsRequest, Agent]{"agents/setLevels"}
 var CallAgentsSetOption = Method[SetOptionRequest, []ConfigOption]{"agents/setOption"}
-var CallAgentsSetParent = Method[SetParentRequest, Agent]{"agents/setParent"}
 var CallAgentsSetPriority = Method[SetPriorityRequest, Agent]{"agents/setPriority"}
 var CallAgentsSetRefs = Method[SetRefsRequest, Agent]{"agents/setRefs"}
 var CallAgentsSetSandbox = Method[SetSandboxRequest, Agent]{"agents/setSandbox"}

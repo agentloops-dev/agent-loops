@@ -16,7 +16,7 @@ import { ChargePicker } from "./ChargePicker";
 // again; and the form's runtime, choices and reach are kept between starts.
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { AccountProfile, Attachment, BranchSummary, ClientPermissionSettings, ConfigOption, JSONValue, Persona, PolicySetBy, RuntimeStatus, SandboxChoice, SessionRefInput, SlashCommand, StartRequest, UUID, WorktreeSize,
+import type { AccountProfile, Attachment, BranchSummary, ClientPermissionSettings, ConfigOption, JSONValue, PolicySetBy, RuntimeStatus, SandboxChoice, SessionRefInput, SlashCommand, StartRequest, UUID, WorktreeSize,
   WorktreeSummary } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import type { SandboxWillNotStart, Store } from "../model/store";
@@ -27,7 +27,6 @@ import { newSessionDraftKey } from "../model/drafts";
 import { fromWireDate } from "../protocol/dates";
 import { accountChoices, accountRows, choiceNote, defaultAccountName, formRuntime, newSessionRuntime, ownRow, ownSignInID, runtimeRuns, unavailableReason } from "../model/runtimes";
 import { formFor, keepForm, keepLevels, keptForm, keptLevels } from "../model/startForm";
-import { autoPersona, personaChoices } from "../model/personas";
 import { sandboxCardTitle, sandboxChoiceWords, sandboxChoices, sandboxExplanation, sandboxOverrideWords, sandboxState,
   sandboxStateWords, sandboxWhy, startWithout, fixedSandbox, sandboxRefusedBy } from "../model/sandbox";
 import { autoID, autoWords, cellOf, customWords, fieldWords, followsSettings, levelMeaning, levelWords, matchLevel, sandboxValues } from "../model/levels";
@@ -140,15 +139,8 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
   const keptShown = useRef(new Set<string>());
   /** Asked again by Try again. */
   const asking = useSignal(0);
-  /** The folder's personas (#760), the one picked by id, and one picked before its runtime's menus came. */
-  const personas = useSignal<Persona[]>([]);
-  const persona = useSignal<string | undefined>(undefined);
-  const pendingPersona = useRef<Persona | undefined>(undefined);
-  /** The live pick (#4559, #4721): always on for a new draft, until a segment is picked by hand,
-   *  the pick it made, and the prompt it read. */
+  /** The current draft text used to link charges to work. */
   const promptText = useRef("");
-  /** The folder the personas came for, when they came: asked again once the host answers if not (#1096). */
-  const personasFor = useRef("");
   const workRefs = useSignal<SessionRefInput[] | undefined>(undefined);
   const pickingCharge = useSignal(false);
   const chargePrompt = useSignal("");
@@ -174,11 +166,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     offeredWorktree.current = undefined;
     listedFor.current = "";
     refusal.value = null;
-    persona.value = undefined;
-    pendingPersona.current = undefined;
-    personas.value = [];
-    personasFor.current = "";
-    askPersonas();
     void store.worktrees(host, folder).then((list) => {
       worktrees.value = (list?.worktrees ?? []).filter((w) => !w.isFolder);
       folderBranch.value = list?.worktrees.find((w) => w.isFolder)?.branch;
@@ -197,17 +184,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     kept.value = next;
     keepForm(storage, next);
   };
-
-  // The folder's personas. One the host did not answer stays to be asked again, rather than
-  // leaving the page with no Persona row until it is opened again (#1096).
-  function askPersonas() {
-    const key = `${host}|${folderKey(folder)}`;
-    void store.personas(host, folder).then((list) => {
-      if (list === null || key !== `${host}|${folderKey(folder)}`) return;
-      personas.value = list;
-      personasFor.current = key;
-    });
-  }
 
   // A view's agents/start-agent (#834): the form filled in, and nothing started. The person
   // presses Start, or doesn't. A folder that is not a repository keeps its place.
@@ -277,12 +253,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       }
       // The values in the shared words, over the mode remembered (#2658).
       if (opening) chosen = { ...chosen, ...levelOptions(options) };
-      // Over the mode remembered, because the persona was picked after it (#760).
-      const waiting = pendingPersona.current;
-      if (waiting && options.length) {
-        chosen = { ...chosen, ...personaChoices(waiting, options) };
-        pendingPersona.current = undefined;
-      }
       return { options, chosen };
     };
     const remembered = rememberedOptions(host, chosenRuntime);
@@ -314,7 +284,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     const cameBack = reachable && !wasReachable.current;
     wasReachable.current = reachable;
     if (cameBack && form.peek().state !== "ready") asking.value = asking.peek() + 1;
-    if (cameBack && personasFor.current !== `${host}|${folderKey(folder)}`) askPersonas();
   }, [reachable]);
 
   // The correction to a form answered from memory.
@@ -330,31 +299,10 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     form.value = { ...form.peek(), options, commands: correction.commands, chosen: keep(options, form.peek().chosen), state: "ready" };
   }, [correction]);
 
-  // Pick a kind of session (#760): what it names is set, what it leaves out stays as the form has it.
-  const choosePersona = (id: string) => {
-    const picked = personas.value.find((p) => p.id === id && p.problem === undefined);
-    persona.value = picked?.id;
-    pendingPersona.current = undefined;
-    if (!picked) return;
-    const wanted = picked.settings.runtimeID;
-    if (wanted !== undefined && wanted !== chosenRuntime && runs.available.some((r) => r.runtime.id === wanted)) {
-      pendingPersona.current = picked;
-      runtimeID.value = wanted;
-      sandbox.value = undefined;
-      refusal.value = null;
-      return;
-    }
-    if (form.value.state !== "ready") pendingPersona.current = picked;
-    else form.value = { ...form.value, chosen: { ...form.value.chosen, ...personaChoices(picked, form.value.options) } };
-  };
-  // The live pick (#4559): the persona the prompt's words name, picked as a hand pick is, as it is typed.
-  const pickAuto = (text: string) => {
+  const promptChanged = (text: string) => {
     promptText.current = text;
     chargePrompt.value = text;
-    const pick = autoPersona(text, personas.peek());
-    if (pick?.persona.id !== persona.peek()) choosePersona(pick?.persona.id ?? "");
   };
-  const brokenPersonas = personas.value.filter((p) => p.problem !== undefined);
 
   // Check what can take the draft, including its attachment needs.
   const isAuto = chosenRuntime === autoID;
@@ -453,7 +401,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       ...(w.kind === "new" ? { worktree: { new: {} } } : w.kind === "existing" ? { worktree: { existing: { _0: w.root as never } } }
         : w.kind === "branch" ? { worktree: { branch: { _0: w.name } } } : w.kind === "named" ? { worktree: { named: { _0: w.name } } } : {}),
       ...(override ? { sandbox: override } : {}),
-      ...(persona.value ? { persona: persona.value } : {}),
       ...(sentAccount && !isAuto ? { accountID: sentAccount } : {}),
       levels: { ...levels.value, ...(clientPermission.value && !isAuto ? { permissionRequests: clientPermission.value } : {}) },
       // Kept until this start succeeds, so a retry after a timeout is the same start (#291).
@@ -577,7 +524,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
       <div class="scroll new-heading">
         {!inBackground && <Huddle />}
         <h1>{folderName}</h1>
-        {brokenPersonas.map((p) => <p key={p.id} class="quiet small">{p.id}.md: {p.problem}</p>)}
         <p class="quiet" title={path}>{path} · {machine}</p>
         {newSessionBudget && (
           <p class={`${newSessionBudget.state === "reached" ? "failure" : "warning"} small`} role="status" title={newSessionBudget.words}>
@@ -593,7 +539,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
         <KeptBubbles store={store} kept={keptStarts} />
       </div>
       <footer class="foot"
-        onInput={(e) => { if (isPrompt(e.target)) pickAuto(e.target.value); }}>
+        onInput={(e) => { if (isPrompt(e.target)) promptChanged(e.target.value); }}>
         {/* A change to the folder's own files that no session can be asked about (#531). */}
         <GuardedChangeCards store={store} host={host} where={{ folder }} down={down || !store.hostIsOnline(host)} />
         <Prompt key={filled.value} store={store} draftKey={draftKey} placeholder={refusedHere ?? "What should it do?"}

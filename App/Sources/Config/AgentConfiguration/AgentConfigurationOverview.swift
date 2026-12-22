@@ -76,7 +76,6 @@ struct AgentConfigurationOverview: View {
             if count == 0 { return "None" }
             let noun: (String, String) = switch kind {
             case .skills: ("skill", "skills")
-            case .personas: ("persona", "personas")
             case .workflows: ("workflow", "workflows")
             case .mcp: ("connector", "connectors")
             case .plugins: ("plugin", "plugins")

@@ -192,7 +192,7 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
   const policy = elsewhere("This project's own policy, kept in .agents/policy.json and committed with its code.",
     "Open Policy", () => go({ nav: "settings", section: "settings", item: policyItem(folder) }));
   const agentConfiguration = <>
-    <p class="sheet-note">Instructions, skills, personas, workflows and connectors in this folder's .agents.</p>
+    <p class="sheet-note">Instructions, skills, workflows and connectors in this folder's .agents.</p>
     <div class="sheet-actions start"><button type="button" disabled={down} onClick={() => (config.value = true)}>Edit Files…</button></div>
   </>;
 

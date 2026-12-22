@@ -12,7 +12,7 @@ export interface FeatureFlagInfo {
 
 export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "coder-setup", title: "Guided Coder set-up", about: "On the Mac: Add a Provider ▸ Coder Workspaces connects your Coder deployment with Coder sign-in or a scoped token, and New Machine uses one of your workspaces or makes one from a template, then sets it up over coder ssh.", issue: 7801 },
-  { name: "lane-leads", title: "Lane and issue leads", about: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead. On the Mac, Work links to them.", issue: 7946 },
+  { name: "lane-leads", title: "Issue leads", about: "Start and open an issue lead from its Work page on the web. On the Mac, Work links to that page.", issue: 7946 },
   { name: "machine-images", title: "Tested machine images", about: "On the Mac: New Machine can start a DigitalOcean machine from a tested image of your own, or set it up from scratch.", issue: 9620 },
   { name: "session-refs", title: "Session work and capacity", about: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.", issue: 7932 },
 ];

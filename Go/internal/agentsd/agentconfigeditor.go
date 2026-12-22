@@ -26,8 +26,8 @@ func (d *Daemon) registerAgentConfigEditor() {
 }
 
 func (d *Daemon) agentConfigEditorRoot(folder *wire.URL, kind string) (string, string, error) {
-	if kind != "skills" && kind != "personas" && kind != "workflows" {
-		return "", "", Invalid("Choose skills, personas or workflows.")
+	if kind != "skills" && kind != "workflows" {
+		return "", "", Invalid("Choose skills or workflows.")
 	}
 	base := d.personalHome()
 	if folder != nil {
@@ -125,10 +125,10 @@ func (d *Daemon) saveAgentConfigEditorFile(r wire.AgentConfigEditorSaveRequest) 
 		return Invalid("That file is more than 1 MB.")
 	}
 	remove := r.Delete != nil && *r.Delete
-	if r.Kind != "skills" && filepath.Base(r.Path) != r.Path {
-		return Invalid("Persona and workflow files must be directly in their section.")
-	}
 	if r.Kind == "workflows" {
+		if filepath.Base(r.Path) != r.Path {
+			return Invalid("Workflow files must be directly in their section.")
+		}
 		return d.saveAgentConfigEditorWorkflow(r, base, remove)
 	}
 	if remove {
@@ -137,12 +137,12 @@ func (d *Daemon) saveAgentConfigEditorFile(r wire.AgentConfigEditorSaveRequest) 
 	if strings.TrimSpace(r.Content) == "" {
 		return Invalid("Enter the file content before saving.")
 	}
-	if err := unreadableFrontMatter(r.Kind, r.Path, r.Content); err != nil {
+	if err := unreadableSkillFrontMatter(r.Path, r.Content); err != nil {
 		return err
 	}
 	// The person's own save of a skill keeps each user workflow that names it approved,
 	// when it was approved as it stood.
-	if r.Kind == "skills" && r.Folder == nil {
+	if r.Folder == nil {
 		d.workflowMu.Lock()
 		defer d.workflowMu.Unlock()
 		d.scanLocked()
@@ -174,10 +174,10 @@ func (d *Daemon) saveAgentConfigEditorWorkflow(r wire.AgentConfigEditorSaveReque
 	return err
 }
 
-// removeAgentConfigEditorFile deletes a persona or skill file of the editor. A skill's
+// removeAgentConfigEditorFile deletes a skill file of the editor. A skill's
 // SKILL.md removes the whole skill.
 func (d *Daemon) removeAgentConfigEditorFile(r wire.AgentConfigEditorSaveRequest, base, root, path string) error {
-	if r.Kind == "skills" && filepath.Base(path) == "SKILL.md" && filepath.Dir(filepath.Dir(path)) == root {
+	if filepath.Base(path) == "SKILL.md" && filepath.Dir(filepath.Dir(path)) == root {
 		return d.removeAgentConfigEditorSkill(r, base, path)
 	}
 	if err := os.Remove(path); err != nil {
@@ -213,21 +213,15 @@ func (d *Daemon) removeAgentConfigEditorSkill(r wire.AgentConfigEditorSaveReques
 	return nil
 }
 
-// unreadableFrontMatter refuses a persona or a skill whose front matter cannot be read, as
-// writeWorkflow refuses a workflow (#2762): saved, it would show its problem only later,
-// on the new-session form or to the runtime. A skill's other Markdown files are its own.
-func unreadableFrontMatter(kind, path, content string) error {
-	var problem *string
-	switch {
-	case kind == "personas":
-		problem = parsePersona(content, strings.TrimSuffix(filepath.Base(path), ".md"), "folder").Problem
-	case kind == "skills" && filepath.Base(path) == "SKILL.md":
-		problem = frontMatterProblem(content)
-	}
-	if problem == nil {
+// unreadableSkillFrontMatter checks SKILL.md before the editor saves it.
+func unreadableSkillFrontMatter(path, content string) error {
+	if filepath.Base(path) != "SKILL.md" {
 		return nil
 	}
-	return Invalid("That front matter could not be read: %s. Nothing was saved.", strings.TrimSuffix(*problem, "."))
+	if problem := frontMatterProblem(content); problem != nil {
+		return Invalid("That front matter could not be read: %s. Nothing was saved.", strings.TrimSuffix(*problem, "."))
+	}
+	return nil
 }
 
 // frontMatterProblem is why a file's front matter, the block between its first two ---

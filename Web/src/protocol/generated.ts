@@ -387,7 +387,10 @@ export interface Agent {
   pendingMove?: PendingMove;
   startingPoint?: StartingPoint;
   startRequestID?: UUID;
+  /** Historical persona identifier. New starts ignore it. */
   persona?: string;
+  /** Marks a lane started by Autopilot for project limits. */
+  autopilotLane?: boolean;
   restartPickUps?: number;
   report?: WorkReport;
   outcomeAsked?: boolean;
@@ -8928,13 +8931,12 @@ export interface KeptRequestID {
 }
 
 /**
- * What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as
- * github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as
+ * What a lead leads (#7946, #8105): an issue (kind issue, its forge ref in the full form, as
  * github:issue:owner/repo#12). An open issue can have a lead with no planning label and no
  * sub-issues; labels never grant, change or remove a lead.
  */
 export interface LeadTarget {
-  kind: "lane" | "issue";
+  kind: "issue";
   ref: string;
 }
 
@@ -18605,15 +18607,6 @@ export type SessionParentSetBy =
   | "agent";
 
 /**
- * under: under parentID; top: at the top, the starter ignored; starter: back under its starter
- * (parent cleared).
- */
-export type SessionPlacement =
-  | "under"
-  | "top"
-  | "starter";
-
-/**
  * A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order
  * urgent, high, medium, none, low, lowest.
  */
@@ -18862,20 +18855,6 @@ export interface SetPRCostCommentRequest {
   project?: string;
   folder: URLString;
   prCostComment: PRCostComment;
-}
-
-/** agents/setParent (#7538). */
-export interface SetParentRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  agentID: UUID;
-  placement: SessionPlacement;
-  parentID?: UUID;
-  /** The child's revision the client saw; a later one refuses with changedElsewhere. */
-  expectedRevision?: number;
 }
 
 export interface SetPinnedRequest {
@@ -19909,7 +19888,10 @@ export interface StartRequest {
    * its issue, then its starter.
    */
   priority?: SessionPriority;
+  /** Historical persona identifier. New starts ignore it. */
   persona?: string;
+  /** Marks a lane started by Autopilot for project limits. */
+  autopilotLane?: boolean;
   /**
    * The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime
    * (FR-006).
@@ -19939,8 +19921,8 @@ export interface StartRequest {
    */
   autoChose?: string;
   /**
-   * Puts the new session under this parent, with the checks of agents/setParent: a live session on
-   * this host, within the depth and child limits.
+   * Puts the new session under this parent: a live session on this host, within the depth and child
+   * limits.
    */
   parentID?: UUID;
   worksOn?: SessionRefInput[];
@@ -23171,7 +23153,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -24448,7 +24430,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetLimitsRequest: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   SetOptionRequest: { required: ["agentID", "optionID", "value"], optional: ["project"] },
   SetPRCostCommentRequest: { required: ["folder", "prCostComment"], optional: ["project"] },
-  SetParentRequest: { required: ["agentID", "placement"], optional: ["project", "parentID", "expectedRevision"] },
   SetPinnedRequest: { required: ["folder", "pinned"], optional: ["project"] },
   SetPriorityRequest: { required: ["agentID"], optional: ["project", "priority"] },
   SetProviderRequest: { required: ["runtimeID", "providerID"], optional: [] },
@@ -24546,7 +24527,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SpendRequest: { required: ["range"], optional: ["exportCSV"] },
   SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "autopilotLane", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },

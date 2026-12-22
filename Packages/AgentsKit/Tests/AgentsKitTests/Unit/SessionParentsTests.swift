@@ -58,7 +58,7 @@ struct SessionParentsTests {
         #expect(nested.children[a.id]?.map(\.id) == [b.id])
     }
 
-    /// The index the sidebar's drag reads: each session under its effective parent, archived
+    /// The sidebar index: each session under its effective parent, archived
     /// ones too, and every level once.
     @Test func theIndexHoldsEachSessionUnderItsParent() {
         let director = session("Plan the spring release", at: 1, lead: true)
@@ -85,14 +85,7 @@ struct SessionParentsTests {
         """
         let agent = try StoreCoding.decoder.decode(Agent.self, from: Data(json.utf8))
         #expect(agent.parent?.id == lead)
-        #expect(SessionPlacement(of: agent) == .under(lead))
         let again = try StoreCoding.decoder.decode(Agent.self, from: StoreCoding.encoder.encode(agent))
         #expect(again.parent == agent.parent)
-
-        let request = DaemonAPI.SetParentRequest(agentID: agent.id, placement: .top, expectedRevision: 4)
-        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
-        #expect(sent?["placement"] as? String == "top")
-        #expect(sent?["parentID"] == nil)
-        #expect(sent?["expectedRevision"] as? Int == 4)
     }
 }

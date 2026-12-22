@@ -191,7 +191,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// the tools from this one, and what counts it against its folder's three.
     public var startedByAgent: UUID?
     /// The lead this session works under (#7538, spec 7535): absent, the tree follows
-    /// `startedByAgent`; with no id, the session is at the top. Set by `agents/setParent`.
+    /// `startedByAgent`; with no id, the session is at the top.
     public var parent: SessionParent?
     /// How deep a workflow fire caused by this agent is, when the agent that started it
     /// was part of a workflow chain (028). Taken when this agent is made, because the

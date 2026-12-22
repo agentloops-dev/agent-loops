@@ -309,7 +309,11 @@ type Agent struct {
 
 	StartRequestID *UUID `json:"startRequestID,omitzero"`
 
+	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
+
+	// Marks a lane started by Autopilot for project limits.
+	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	RestartPickUps *int64 `json:"restartPickUps,omitzero"`
 
@@ -9103,7 +9107,7 @@ type KeptRequestID struct {
 	ID UUID `json:"id"`
 }
 
-// What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as github:issue:owner/repo#12). An open issue can have a lead with no planning label and no sub-issues; labels never grant, change or remove a lead.
+// What a lead leads (#7946, #8105): an issue (kind issue, its forge ref in the full form, as github:issue:owner/repo#12). An open issue can have a lead with no planning label and no sub-issues; labels never grant, change or remove a lead.
 type LeadTarget struct {
 	Kind string `json:"kind"`
 
@@ -18867,13 +18871,6 @@ type SessionParentSetBy string
 const SessionParentSetByPerson SessionParentSetBy = "person"
 const SessionParentSetByAgent SessionParentSetBy = "agent"
 
-// under: under parentID; top: at the top, the starter ignored; starter: back under its starter (parent cleared).
-type SessionPlacement string
-
-const SessionPlacementUnder SessionPlacement = "under"
-const SessionPlacementTop SessionPlacement = "top"
-const SessionPlacementStarter SessionPlacement = "starter"
-
 // A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order urgent, high, medium, none, low, lowest.
 type SessionPriority string
 
@@ -19099,21 +19096,6 @@ type SetPRCostCommentRequest struct {
 	Folder URL `json:"folder"`
 
 	PrCostComment PRCostComment `json:"prCostComment"`
-}
-
-// agents/setParent (#7538).
-type SetParentRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Placement SessionPlacement `json:"placement"`
-
-	ParentID *UUID `json:"parentID,omitzero"`
-
-	// The child's revision the client saw; a later one refuses with changedElsewhere.
-	ExpectedRevision *int64 `json:"expectedRevision,omitzero"`
 }
 
 type SetPinnedRequest struct {
@@ -20146,7 +20128,11 @@ type StartRequest struct {
 	// The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter.
 	Priority *SessionPriority `json:"priority,omitzero"`
 
+	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
+
+	// Marks a lane started by Autopilot for project limits.
+	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	// The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime (FR-006).
 	Levels *Levels `json:"levels,omitzero"`
@@ -20168,7 +20154,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
+	// Puts the new session under this parent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
