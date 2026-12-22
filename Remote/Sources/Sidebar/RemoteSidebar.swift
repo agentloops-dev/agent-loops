@@ -453,14 +453,10 @@ struct RemoteReviewPullRow: View {
 /// has no card: Approve is a leading swipe, Deny a trailing one, and the long press has
 /// all its answers, as an approval's row has. A terminal's agents-secret (#4179) has no session
 /// to open: its long press has Approve, Approve for 1 Hour and Deny.
-///
-/// Later (#4235) is a trailing swipe, after Deny, that asks when, and a menu in the long press,
-/// with the window's choices. In Later, Bring Back Now is a leading swipe and in the long press.
 struct RemoteRequestRow: View {
     @Environment(RemoteModel.self) private var model
     let request: NeedRequest
     let place: String?
-    @State private var asksWhen = false
 
     var body: some View {
         if let id = request.askedBy {
@@ -472,11 +468,11 @@ struct RemoteRequestRow: View {
         }
     }
 
-    /// A dot and the title with quiet rows (#9838): yellow, grey while in Later.
+    /// A dot and the title with quiet rows (#9838): yellow for attention.
     private func quiet(asker: String?, @ViewBuilder full: @escaping () -> RequestRowLabel) -> some View {
         QuietNeedRow(title: request.title(asker: asker), detail: request.line(asker: asker), place: place,
-                     since: request.askedAt, dot: request.isDeferred ? .idle : .attention, icon: request.symbol,
-                     state: request.isDeferred ? "in Later" : "Needs you", full: full)
+                     since: request.askedAt, dot: .attention, icon: request.symbol,
+                     state: "Needs you", full: full)
     }
 
     private func answers(_ row: some View) -> some View {
@@ -486,48 +482,20 @@ struct RemoteRequestRow: View {
                     Button(NeedRequest.Action.once.word, icon: "checkmark") { answerNow(.once) }
                         .tint(Paper.accent)
                 }
-                if request.isDeferred {
-                    Button("Bring Back", icon: "arrow.uturn.up") { bringBack() }
-                        .tint(Paper.accent)
-                }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 if request.secretUse != nil {
                     Button(NeedRequest.Action.deny.word, icon: "xmark") { answerNow(.deny) }
                         .tint(StateTint.failure.color)
                 }
-                Button("Later", icon: "clock") { asksWhen = true }
-                    .tint(Paper.edge)
             }
             .contextMenu {
                 if let use = request.secretUse {
                     ForEach(use.awayActions, id: \.self) { action in
                         Button(action.word, role: action == .deny ? .destructive : nil) { answerNow(action) }
                     }
-                    Divider()
                 }
-                if request.isDeferred {
-                    Button("Bring Back Now", icon: "arrow.uturn.up") { bringBack() }
-                }
-                Menu("Later", icon: "clock") { laterButtons }
             }
-            .heldAlert("Later", isPresented: $asksWhen) {
-                laterButtons
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(request.deferred?.back() ?? "Out of Needs you until then. It still waits for your answer.")
-            }
-    }
-
-    /// The window's choices (#4234): In 1 Hour, 4 Hours, 8 Hours, 1 Day, then At My Mac.
-    @ViewBuilder private var laterButtons: some View {
-        ForEach(NeedRequest.Later.allCases, id: \.self) { later in
-            Button(later.word) { Task { await model.deferRequest(request, later) } }
-        }
-    }
-
-    private func bringBack() {
-        Task { await model.undeferRequest(request) }
     }
 
     private func answerNow(_ action: NeedRequest.Action) {

@@ -52,6 +52,26 @@
       }
     },
     {
+      "name": "agent/artifactPublished",
+      "x-capability": "agent/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPublishedNotification"
+          }
+        }
+      ]
+    },
+    {
       "name": "agent/changed",
       "x-capability": "agent/1",
       "tags": [
@@ -2485,31 +2505,6 @@
       ]
     },
     {
-      "name": "requests/defer",
-      "x-capability": "requests.defer/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/RequestsDefer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/RequestUpdate"
-        }
-      }
-    },
-    {
       "name": "requests/drop",
       "x-capability": "requests/1",
       "paramStructure": "by-name",
@@ -2551,31 +2546,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/workflows.schema.json#/definitions/RequestsListResult"
-        }
-      }
-    },
-    {
-      "name": "requests/undefer",
-      "x-capability": "requests.defer/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/RequestsUndefer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/RequestUpdate"
         }
       }
     },

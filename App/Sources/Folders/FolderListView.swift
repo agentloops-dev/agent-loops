@@ -321,7 +321,7 @@ struct FolderListView: View {
         .onDeleteCommand { archivePicked() }
         // Return renames the one session highlighted, as Finder renames a file (#751).
         .onKeyPress(.return, action: renamePicked)
-        // Single keys while the list has the keyboard (#4796), as Linear's: j and k, e, l and r.
+        // Single keys while the list has the keyboard (#4796), as Linear's: j and k, e and r.
         // The search field and a title being renamed keep their letters.
         .onKeyPress(characters: CharacterSet(charactersIn: ListKey.characters), phases: .down) { press in
             guard let key = ListKey(typed: press.characters, modified: !press.modifiers.isEmpty) else { return .ignored }
@@ -487,7 +487,7 @@ struct FolderListView: View {
     }
 
     /// j and k through the open folder's sessions, as ⌥⌘↓ and ⌥⌘↑ go; e archives the session
-    /// and opens the next; l puts its request in Later; r renames it (#4796).
+    /// and opens the next. Use r to rename it (#4796).
     private func listKey(_ key: ListKey) -> KeyPress.Result {
         guard model.renaming == nil else { return .ignored }
         let current = pickedSession
@@ -500,9 +500,6 @@ struct FolderListView: View {
             let next = ListKey.after(archiving: current, in: order)
             if let next { model.openAgent(next) }
             Task { await model.archive(current, andLeave: next == nil) }
-        case .later:
-            guard let current, let request = model.work.laterRequest(askedBy: current) else { return .ignored }
-            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
         case .rename:
             return renamePicked()
         }

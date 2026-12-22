@@ -1311,6 +1311,16 @@ type ArtifactPolicySet struct {
 	Hold *bool `json:"hold,omitzero"`
 }
 
+// A session published a stored artifact version.
+type ArtifactPublishedNotification struct {
+	AgentID UUID `json:"agentID"`
+
+	Project string `json:"project"`
+
+	// The immutable reference to the version that was published.
+	VersionRef string `json:"versionRef"`
+}
+
 // artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.
 type ArtifactPut struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -17402,9 +17412,6 @@ type Request struct {
 	Answer *string `json:"answer,omitzero"`
 
 	DroppedWhy *RequestEndedWhy `json:"droppedWhy,omitzero"`
-
-	// Later (#4233): the request is still open, but out of Needs you, the counts and the notices until it comes back. Absent when it is not deferred; an answer or a drop clears it.
-	Deferred *RequestDeferral `json:"deferred,omitzero"`
 }
 
 // One of the answers: form for a question, a secret or a step (#3863); checklist and approval for a forge item (#3865); secretUse for the use of a secret with Ask before use (#4015).
@@ -17434,18 +17441,6 @@ type RequestChecklistLine struct {
 	Text string `json:"text"`
 
 	Done bool `json:"done"`
-}
-
-// When a deferred request comes back (#4233): at until, or when the person is next at the Mac (atMac: the Mac's presence changes from not here to here), whichever is first.
-type RequestDeferral struct {
-	Until *Date `json:"until,omitzero"`
-
-	AtMac *bool `json:"atMac,omitzero"`
-
-	// When it was deferred.
-	At Date `json:"at"`
-
-	By *AuditActor `json:"by,omitzero"`
 }
 
 // The part of a request that depends on its source.
@@ -17619,18 +17614,6 @@ type RequestsAnswer struct {
 	Answer RequestAnswer `json:"answer"`
 }
 
-// Later (#4233): until, atMac or both; until is after now.
-type RequestsDefer struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	ID UUID `json:"id"`
-
-	Until *Date `json:"until,omitzero"`
-
-	AtMac *bool `json:"atMac,omitzero"`
-}
-
 type RequestsDrop struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -17660,14 +17643,6 @@ type RequestsListState string
 const RequestsListStateOpen RequestsListState = "open"
 const RequestsListStateEnded RequestsListState = "ended"
 const RequestsListStateAll RequestsListState = "all"
-
-// Bring back now (#4233).
-type RequestsUndefer struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	ID UUID `json:"id"`
-}
 
 // What the control plane needs of a peer to route for it (#1748): a host without each of host is needsUpdate, and a client without each of client is answered -32008.
 type RequiredCapabilities struct {

@@ -5420,7 +5420,6 @@ final class AppModel {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
         case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
-        case .bringBack(let request): await undeferRequest(request)
         }
     }
 

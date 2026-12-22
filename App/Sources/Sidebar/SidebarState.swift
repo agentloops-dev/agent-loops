@@ -7,7 +7,7 @@ import Observation
 /// One column, panes taking turns. The spec's assumption, and the reason a pane
 /// is a single case rather than a set.
 enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
-    case files, changes, terminal, browser, artifacts, background, simulator, tasks
+    case files, changes, terminal, browser, artifacts, background, simulator, tasks, storedArtifact
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .terminal: return "Terminal"
         case .browser: return "Browser"
         case .artifacts: return "Exchanged"
+        case .storedArtifact: return "Artifacts"
         case .background: return "Background"
         case .simulator: return "Simulator"
         case .tasks: return "Tasks"
@@ -31,6 +32,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .terminal: return "apple.terminal"
         case .browser: return "globe"
         case .artifacts: return "tray.full"
+        case .storedArtifact: return "shippingbox"
         case .background: return "person.crop.circle.badge.clock"
         case .simulator: return "iphone"
         case .tasks: return "checklist"
@@ -70,7 +72,7 @@ final class SidebarFrame {
 
     var pane: SidebarPane {
         didSet {
-            guard let defaults, hasRoom(paneKey, in: defaults) else { return }
+            guard pane != .storedArtifact, let defaults, hasRoom(paneKey, in: defaults) else { return }
             // store-bounds: not a store: one of the entries that `width` declares
             defaults.set(pane.rawValue, forKey: paneKey)
         }
@@ -136,6 +138,7 @@ final class SidebarFrame {
 @MainActor
 @Observable
 final class AgentPaneState {
+    var publishedArtifact: DaemonAPI.ArtifactPublishedNotification?
     /// Nil means the agent's own folder. The pane resolves it, so an agent whose folder
     /// moved does not carry a stale path around.
     var folder: URL?

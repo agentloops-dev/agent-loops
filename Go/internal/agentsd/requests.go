@@ -41,8 +41,6 @@ type requestStore struct {
 	// forms, also in the instant after an answer takes the form from its live and before
 	// it ends the request, or a second answer at once would be taken as a lost form's.
 	held map[wire.UUID]bool
-	// timer brings back the deferred requests whose time has come (#4233).
-	timer *time.Timer
 }
 
 func (d *Daemon) requestsDir() string { return filepath.Join(d.Store.Loc.Root, "requests") }
@@ -59,6 +57,8 @@ func (d *Daemon) loadRequests() {
 		}
 		for _, id := range ids {
 			b, err := records.Get(id)
+			// Ignore the retired deferred field in old records. It did not
+			// change the request state or its waiters.
 			var r wire.Request
 			if err != nil || json.Unmarshal(b, &r) != nil || string(r.ID) != id {
 				log.Printf("requests: skipped unreadable %s.json", id)
@@ -73,7 +73,6 @@ func (d *Daemon) loadRequests() {
 	}
 	d.requests.mu.Unlock()
 	d.pruneRequests(time.Now())
-	d.armRequestTimer() // one due while the host was down comes back at once
 }
 
 // sweepRequests holds the requests to their bounds, in the hourly sweep.
@@ -358,10 +357,6 @@ func copyRequest(r *wire.Request) wire.Request {
 		f.Checklist = append([]wire.RequestChecklistLine{}, r.Forge.Checklist...)
 		c.Forge = &f
 	}
-	if r.Deferred != nil {
-		def := *r.Deferred
-		c.Deferred = &def
-	}
 	return c
 }
 
@@ -522,7 +517,6 @@ func (d *Daemon) endRequestKept(id wire.UUID, state wire.RequestState, answer *s
 	was := *r
 	at := now()
 	r.State, r.AnsweredAt, r.AnsweredBy = state, &at, by
-	r.Deferred = nil // an end clears Later (#4233)
 	if state == wire.RequestStateAnswered {
 		r.Answer = answer
 		fitAnswerLocked(r)
@@ -573,7 +567,7 @@ func (d *Daemon) raiseRequestEvent(name string, r wire.Request, extra map[string
 		}
 	}
 	sentence := map[string]string{"request.opened": "A request was opened: ", "request.answered": "A request was answered: ",
-		"request.dropped": "A request was dropped: ", "request.deferred": "A request was deferred: "}[name] + r.Title
+		"request.dropped": "A request was dropped: "}[name] + r.Title
 	d.raiseAs(&wire.EventDraft{Name: name, At: now(), Scope: folderScope(store.FolderPath(wire.URL(r.Folder))), Sentence: sentence, Details: details}, by)
 }
 
@@ -776,5 +770,4 @@ func (d *Daemon) registerRequests() {
 	On(d, wire.CallRequestsDrop, func(ctx context.Context, c *Client, r wire.RequestsDrop) (wire.RequestUpdate, error) {
 		return d.dropRequest(r, c.actor())
 	})
-	d.registerRequestDefer()
 }

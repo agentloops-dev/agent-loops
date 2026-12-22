@@ -141,7 +141,7 @@ func (d *Daemon) publishArtifact(id wire.UUID, args map[string]json.RawMessage) 
 		return "", err
 	}
 	put.Layers = layers
-	got, _, err := d.askArtifacts(id, func(topic string) (wire.ArtifactAgentAsk, error) {
+	got, project, err := d.askArtifacts(id, func(topic string) (wire.ArtifactAgentAsk, error) {
 		put.Topic = topic
 		return wire.ArtifactAgentAsk{Put: &put}, nil
 	})
@@ -152,6 +152,9 @@ func (d *Daemon) publishArtifact(id wire.UUID, args map[string]json.RawMessage) 
 		return "", errors.New("the control plane gave no version")
 	}
 	r := got.Put
+	BroadcastIn(d, project, wire.NotifyAgentArtifactPublished, wire.ArtifactPublishedNotification{
+		AgentID: id, Project: project, VersionRef: r.Version.Ref,
+	})
 	var b strings.Builder
 	fmt.Fprintf(&b, "Published version %d of %s (%s): %s\n", r.Version.Number, r.Artifact.Name, r.Artifact.Kind, r.Version.Ref)
 	fmt.Fprintf(&b, "The artifact's ref, for its newest version: %s", r.Artifact.Ref)

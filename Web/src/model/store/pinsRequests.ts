@@ -1,11 +1,7 @@
 // Part of the Store (#5384): pinsRequests.
-import { deferParams, isDeferred, type Later } from "../later";
 import { isTerminalRequest, secretUsesAskedBy } from "../secretUse";
-import type { WorkflowSummary, UUID, FileStamp, PinView, ReviewPull, ViewPin, Request as PersonRequest, RequestUpdate } from "../../protocol/generated";
-import { toWireDate } from "../../protocol/dates";
+import type { WorkflowSummary, UUID, FileStamp, PinView, ReviewPull, ViewPin, Request as PersonRequest } from "../../protocol/generated";
 import { folderKey } from "../groups";
-import { omitting } from "../pendingWrites";
-import { laterUndo } from "../changeUndo";
 import type { Store } from "../store";
 
 export const pinsRequestsMethods = {
@@ -34,62 +30,21 @@ export const pinsRequestsMethods = {
     await this.act("pins/hideView", { folder: folder as never, uri, hidden }, host);
   },
   /**
-   * A folder's open requests in Needs You or Later, including help from archived workflows.
+   * A folder's open requests in Needs You, including help from archived workflows.
    */
-  openPersonRequestsIn(this: Store, host: string, folder: string): PersonRequest[] {
+  personRequestsIn(this: Store, host: string, folder: string): PersonRequest[] {
     const key = folderKey(folder);
     return (this.personRequests.value[host] ?? []).filter((r) => folderKey(r.folder) === key
       && r.askedBy !== undefined
       && (r.detail.elicitation?.keepOnArchive === true || (this.agent(host, r.askedBy)?.state ?? "archived") !== "archived"));
   },
-  /** A folder's requests in Needs You's rows and count: the open ones not in Later (#4236). */
-  personRequestsIn(this: Store, host: string, folder: string): PersonRequest[] {
-    return this.openPersonRequestsIn(host, folder).filter((r) => !isDeferred(r));
-  },
-  /** A folder's deferred requests (#4236): the Later group's rows, in no count. */
-  laterRequestsIn(this: Store, host: string, folder: string): PersonRequest[] {
-    return this.openPersonRequestsIn(host, folder).filter(isDeferred);
-  },
-  /** The uses of a secret with Ask before use that a session waits on (#4918), oldest first, Later's too: each is a card in its chat as well as a row in Needs You. */
+  /** The uses of a secret with Ask before use that a session waits on (#4918), oldest first: each is a card in its chat as well as a row in Needs You. */
   secretUsesAskedBy(this: Store, host: string, session: string): PersonRequest[] {
     return secretUsesAskedBy(this.personRequests.value[host] ?? [], session);
   },
-  /** A machine's open requests from a terminal's agents-secret (#4179): no session asked them, so no folder lists them. Not the deferred ones. */
+  /** A machine's open requests from a terminal's agents-secret (#4179): no session asked them, so no folder lists them. */
   terminalRequests(this: Store, host: string): PersonRequest[] {
-    return (this.personRequests.value[host] ?? []).filter((r) => isTerminalRequest(r) && !isDeferred(r));
-  },
-  /** A terminal's deferred requests (#4236), in Later with the rest. */
-  laterTerminalRequests(this: Store, host: string): PersonRequest[] {
-    return (this.personRequests.value[host] ?? []).filter((r) => isTerminalRequest(r) && isDeferred(r));
-  },
-  /** Later on a request (#4236): out of Needs You until its time, or until the person is next at the Mac. */
-  async deferRequest(this: Store, host: string, request: string, later: Later): Promise<void> {
-    const params = deferParams(request, later);
-    const at = toWireDate(new Date());
-    const deferred = params.atMac ? { atMac: true, at } : params.until === undefined ? { at } : { until: params.until, at };
-    const before = (this.personRequests.peek()[host] ?? []).find((r) => r.id === request);
-    const done = await this.changingRequest(host, request, (r) => ({ ...r, deferred }), () => this.act("requests/defer", params, host));
-    // Undo is Bring Back Now (#4793).
-    if (done && before) this.offerUndo(host, laterUndo(before));
-  },
-  /**
-   * Later or Bring Back, drawn at once (#4786), the host's answer placed when it comes, and the
-   * request put back as it was when the call did not go, unless the host changed it meanwhile.
-   */
-  async changingRequest(this: Store, host: string, id: string, draw: (r: PersonRequest) => PersonRequest,
-                                send: () => Promise<RequestUpdate | null>): Promise<boolean> {
-    const held = (this.personRequests.peek()[host] ?? []).find((r) => r.id === id);
-    const shown = held ? draw(held) : null;
-    if (shown) this.placeRequest(host, shown);
-    const changed = await send();
-    if (changed) this.placeRequest(host, changed.request);
-    else if (held && (this.personRequests.peek()[host] ?? []).find((r) => r.id === id) === shown) this.placeRequest(host, held);
-    return changed !== null;
-  },
-  /** Bring Back Now (#4236): a deferred request back into Needs You at once. */
-  async undeferRequest(this: Store, host: string, request: string): Promise<void> {
-    await this.changingRequest(host, request, (r) => omitting(r, "deferred"),
-      () => this.act("requests/undefer", { id: request as never }, host));
+    return (this.personRequests.value[host] ?? []).filter(isTerminalRequest);
   },
   /** A folder's pull requests waiting for the person's approval (#3330), newest first. */
   reviewPullsIn(this: Store, host: string, folder: string): ReviewPull[] {

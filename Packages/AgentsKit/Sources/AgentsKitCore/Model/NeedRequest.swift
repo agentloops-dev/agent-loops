@@ -41,9 +41,6 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     /// A summary for the row; never a secret's value.
     public var answer: String?
     public var droppedWhy: String?
-    /// Later (#4233): still open, and its sessions still wait, but out of Needs you, its
-    /// counts and its notices until it comes back. Nil when it is not deferred.
-    public var deferred: Deferral?
 
     public var keepsOnArchive: Bool {
         detail["elicitation"]?["keepOnArchive"] == .bool(true)
@@ -62,110 +59,6 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
         self.askedBy = askedBy
         self.waiters = waiters
         self.askedAt = askedAt
-    }
-
-    /// The wire's `RequestDeferral` (#4233): it comes back at `until`, or when the person is
-    /// next at the Mac, whichever is first.
-    public struct Deferral: Codable, Sendable, Hashable {
-        public var until: Date?
-        public var atMac: Bool?
-        /// When it was deferred.
-        public var at: Date
-        public var by: DaemonAPI.AuditActor?
-
-        public init(until: Date? = nil, atMac: Bool? = nil, at: Date, by: DaemonAPI.AuditActor? = nil) {
-            self.until = until
-            self.atMac = atMac
-            self.at = at
-            self.by = by
-        }
-
-        /// When it comes back, as its row in Later says it: "Back at 18:00", "Back tomorrow at
-        /// 09:00", "At my Mac", or both.
-        public func back(now: Date = .now, calendar: Calendar = .current) -> String {
-            let mac = atMac == true ? "at my Mac" : nil
-            guard let until else { return "At my Mac" }
-            let time = until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, calendar: calendar,
-                                                        timeZone: calendar.timeZone))
-            let day: String = if calendar.isDate(until, inSameDayAs: now) {
-                "at \(time)"
-            } else if let next = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(until, inSameDayAs: next) {
-                "tomorrow at \(time)"
-            } else {
-                "on " + until.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
-                    .weekday(.abbreviated).day().month(.abbreviated)) + " at \(time)"
-            }
-            return (["Back \(day)"] + [mac].compactMap { $0 }).joined(separator: " or ")
-        }
-    }
-
-    /// Later's choices (#4234), in the order its menu lists them: hours on from now (Alex,
-    /// 2026-11-10: 1h, 4h, 8h, 1d), then At my Mac.
-    public enum Later: String, CaseIterable, Sendable {
-        case hour, fourHours, eightHours, day, atMac
-
-        /// The timed ones, as the request's card has them.
-        public static let timed: [Later] = [.hour, .fourHours, .eightHours, .day]
-
-        /// The words on the row's menu.
-        public var word: String {
-            switch self {
-            case .hour: "In 1 Hour"
-            case .fourHours: "In 4 Hours"
-            case .eightHours: "In 8 Hours"
-            case .day: "In 1 Day"
-            case .atMac: "At My Mac"
-            }
-        }
-
-        /// The card's button: 1h, 4h, 8h, 1d.
-        public var short: String {
-            switch self {
-            case .hour: "1h"
-            case .fourHours: "4h"
-            case .eightHours: "8h"
-            case .day: "1d"
-            case .atMac: "At my Mac"
-            }
-        }
-
-        /// How long from now; nil for At my Mac, which waits for the person.
-        public var hours: Int? {
-            switch self {
-            case .hour: 1
-            case .fourHours: 4
-            case .eightHours: 8
-            case .day: 24
-            case .atMac: nil
-            }
-        }
-
-        /// When it comes back, from `now`.
-        public func until(from now: Date = .now) -> Date? {
-            hours.map { now.addingTimeInterval(TimeInterval($0) * 3600) }
-        }
-
-        /// What `requests/defer` takes for it.
-        public func params(id: UUID, now: Date = .now) -> DaemonAPI.RequestsDefer {
-            self == .atMac ? .init(id: id, atMac: true) : .init(id: id, until: until(from: now))
-        }
-    }
-
-    /// Whether it is in Later (#4233).
-    public var isDeferred: Bool { deferred != nil }
-
-    /// As it will read once its host has put it in Later (#4786): drawn before the answer.
-    public func deferring(_ params: DaemonAPI.RequestsDefer, at now: Date = .now) -> NeedRequest {
-        var request = self
-        request.deferred = Deferral(until: params.until, atMac: params.atMac, at: now)
-        return request
-    }
-
-    /// As it will read once Bring Back has taken it out of Later (#4786).
-    public var broughtBack: NeedRequest {
-        var request = self
-        request.deferred = nil
-        return request
     }
 
     /// How many sessions wait on it: at least its asker.
@@ -334,11 +227,6 @@ public extension DaemonAPI.Method {
     static let requestsList = "requests/list"
     /// A person's answer to a request (#3863): today the clients send only a secret's use (#4017).
     static let requestsAnswer = "requests/answer"
-    /// Later (#4233): out of Needs you, the counts and the notices until a time, or until
-    /// the person is next at the Mac.
-    static let requestsDefer = "requests/defer"
-    /// Bring back now (#4233).
-    static let requestsUndefer = "requests/undefer"
 }
 
 public extension DaemonAPI.Notification {
@@ -384,25 +272,6 @@ public extension DaemonAPI {
             self.id = id
             answer = Answer(secretUse: .init(action: action, approval: approval, pairingCode: pairingCode))
         }
-    }
-
-    /// `requests/defer`'s params (#4233): until, atMac or both; until is after now.
-    struct RequestsDefer: Codable, Sendable, Hashable {
-        public var id: UUID
-        public var until: Date?
-        public var atMac: Bool?
-
-        public init(id: UUID, until: Date? = nil, atMac: Bool? = nil) {
-            self.id = id
-            self.until = until
-            self.atMac = atMac
-        }
-    }
-
-    /// `requests/undefer`'s params (#4233).
-    struct RequestsUndefer: Codable, Sendable, Hashable {
-        public var id: UUID
-        public init(id: UUID) { self.id = id }
     }
 
     /// `requests/changed`'s params, and what `requests/answer` and `requests/drop` answer.

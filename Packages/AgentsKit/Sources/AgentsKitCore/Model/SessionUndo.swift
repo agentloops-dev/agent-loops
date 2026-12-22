@@ -1,7 +1,7 @@
 import Foundation
 
 /// Undo (⌘Z) for an optimistic action that has an inverse (#4793), as Archive has one
-/// (`ArchiveUndo`, #1534): Unarchive, Rename, Mute or Unmute, and Later. The
+/// (`ArchiveUndo`, #1534): Unarchive, Rename, Mute and Unmute. The
 /// action is done at once; a toast says what it did and offers Undo for `ToastTime.undo`
 /// seconds, and ⌘Z does the same while it shows. Undo sends the inverse, and offers no Undo
 /// of its own.
@@ -16,7 +16,6 @@ public struct SessionUndo: Equatable, Sendable, Identifiable {
         /// The new title; empty gives the runtime's title back.
         case renamed(to: String)
         case muted(Bool)
-        case later
     }
 
     /// What Undo sends.
@@ -25,7 +24,6 @@ public struct SessionUndo: Equatable, Sendable, Identifiable {
         /// The title it had: the person's, or empty for the runtime's.
         case rename(UUID, to: String)
         case mute(UUID, Bool)
-        case bringBack(NeedRequest)
     }
 
     /// Each action its own toast, so a second one starts its seconds again.
@@ -69,11 +67,6 @@ public struct SessionUndo: Equatable, Sendable, Identifiable {
         return SessionUndo(change: .muted(muted), title: agent.title, inverse: .mute(agent.id, !muted))
     }
 
-    /// Later on a request: Undo is Bring Back Now.
-    public static func later(_ request: NeedRequest) -> SessionUndo {
-        SessionUndo(change: .later, title: request.title, inverse: .bringBack(request))
-    }
-
     // MARK: Words
 
     public static func line(_ change: Change, title: String?) -> String {
@@ -84,7 +77,6 @@ public struct SessionUndo: Equatable, Sendable, Identifiable {
             let to = to.trimmingCharacters(in: .whitespacesAndNewlines)
             return to.isEmpty ? "Gave \(shown) its runtime’s title" : "Renamed \(shown) to “\(to)”"
         case .muted(let muted): return muted ? "Muted \(shown)" : "Unmuted \(shown)"
-        case .later: return "Moved \(shown) to Later"
         }
     }
 
@@ -93,7 +85,6 @@ public struct SessionUndo: Equatable, Sendable, Identifiable {
         case .unarchived: return "Undo Unarchive"
         case .renamed: return "Undo Rename"
         case .muted(let muted): return muted ? "Undo Mute" : "Undo Unmute"
-        case .later: return "Undo Later"
         }
     }
 

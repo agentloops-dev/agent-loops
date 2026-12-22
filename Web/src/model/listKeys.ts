@@ -1,18 +1,14 @@
 // The session list's single keys (#4796, spec `specs/4777-fast/spec.md`, pattern 4), as the window's ListKey
 // (Packages/AgentsKit/Sources/AgentsKitCore/Model/ListKey.swift): j and k to the next and the previous session,
-// e to archive it and open the next, l to put its request in Later, r to rename it. With no modifier, and only
+// e to archive it and open the next and r to rename it. With no modifier, and only
 // when no field has the keys. Work's own j and k stay: the list's keys are on the Sessions page alone.
-import type { Later } from "./later";
 
-export type ListKey = "next" | "previous" | "archive" | "later" | "rename";
+export type ListKey = "next" | "previous" | "archive" | "rename";
 
-const byLetter: Record<string, ListKey> = { j: "next", k: "previous", e: "archive", l: "later", r: "rename" };
+const byLetter: Record<string, ListKey> = { j: "next", k: "previous", e: "archive", r: "rename" };
 
 /** As a menu shows it: `E`. */
-export const listKeyGlyph: Record<ListKey, string> = { next: "J", previous: "K", archive: "E", later: "L", rename: "R" };
-
-/** The time l puts a request in Later for: the first of Later's times. Later again, from the row's menu, moves it. */
-export const laterTime: Later = "hour";
+export const listKeyGlyph: Record<ListKey, string> = { next: "J", previous: "K", archive: "E", rename: "R" };
 
 /** The key for a press, or undefined: any modifier, a field, or a dialog over the page keeps the letter. */
 export function listKeyOf(e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isComposing?: boolean },

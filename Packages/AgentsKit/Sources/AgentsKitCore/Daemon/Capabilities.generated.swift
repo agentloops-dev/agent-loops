@@ -274,7 +274,6 @@ public enum Capability {
     public static let reportsViews2 = "reports.views/2"
     public static let reports1 = "reports/1"
     public static let reports2 = "reports/2"
-    public static let requestsDefer1 = "requests.defer/1"
     public static let requests1 = "requests/1"
     public static let resourcesLeases1 = "resources.leases/1"
     public static let resources1 = "resources/1"
@@ -655,10 +654,8 @@ public enum Capability {
         "reports/features": "features/1",
         "reports/problem": "reports.problem/1",
         "requests/answer": "requests/1",
-        "requests/defer": "requests.defer/1",
         "requests/drop": "requests/1",
         "requests/list": "requests/1",
-        "requests/undefer": "requests.defer/1",
         "resources/declare": "resources/1",
         "resources/end": "resources.leases/1",
         "resources/lease": "resources.leases/1",
@@ -783,6 +780,7 @@ public enum Capability {
         "worktrees/remove": "worktrees/1",
         "worktrees/removeBuildOutput": "worktrees/1",
         "achievements/changed": "achievements/1",
+        "agent/artifactPublished": "agent/1",
         "agent/changed": "agent/1",
         "agent/elicitation": "agent/1",
         "agent/entry": "agent/1",
@@ -1451,10 +1449,8 @@ public enum Capability {
         "policy/folder",
         "policy/setFolder",
         "requests/answer",
-        "requests/defer",
         "requests/drop",
         "requests/list",
-        "requests/undefer",
         "reviews/dismiss",
         "reviews/open",
         "runtimes/assess",

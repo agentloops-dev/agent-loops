@@ -57,9 +57,8 @@ struct RequestRowLabel: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Paper.SidebarRow.gap) {
-            // In Later (#4234), grey: nobody is waited on until it comes back.
             Image(icon: request.symbol)
-                .sidebarMark(request.isDeferred ? AnyShapeStyle(.secondary) : StateTint.attention.style(or: .primary))
+                .sidebarMark(StateTint.attention.style(or: .primary))
                 .frame(width: Paper.SidebarRow.mark)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -76,9 +75,7 @@ struct RequestRowLabel: View {
                             .layoutPriority(-1)
                     }
                 }
-                // In Later, when it comes back first (#4234).
-                Text(([request.deferred?.back()] + [request.line(asker: asker)]).compactMap { $0 }
-                    .joined(separator: " · "))
+                Text(request.line(asker: asker))
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -88,7 +85,7 @@ struct RequestRowLabel: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(request.isDeferred ? "in Later" : "Needs you")
+        .accessibilityValue("Needs you")
     }
 }
 

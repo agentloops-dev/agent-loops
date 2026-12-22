@@ -978,13 +978,6 @@ private struct FolderWindowSidebar: View {
         // With the rail, the list's column searches (#8739): see `body`.
         .paperRowMatch(searched)
         .environment(\.sessionSearchWords, searched)
-        // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
-        .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
-            guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
-                  let request = model.work.laterRequest(askedBy: id) else { return .ignored }
-            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-            return .handled
-        }
         // ⌘↩ presses the picked card's primary (#8951). A key equivalent, so it goes before the
         // prompt bar's Send, which has the same key; off unless the list has the keyboard.
         .background {

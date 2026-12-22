@@ -153,9 +153,7 @@ var recordMethods = map[string]recordKind{
 	wire.CallLineageSetEpicEstimate.Name: recordNode,
 	wire.CallLineageWalk.Name:            recordNode,
 	wire.CallRequestsAnswer.Name:         recordRequest,
-	wire.CallRequestsDefer.Name:          recordRequest,
 	wire.CallRequestsDrop.Name:           recordRequest,
-	wire.CallRequestsUndefer.Name:        recordRequest,
 	wire.CallDocsRead.Name:               recordDoc,
 }
 
