@@ -1,12 +1,10 @@
 // Part of the Store (#5384): sessionSearch.
 import { batch } from "@preact/signals";
-import type { Agent, ListCursor, ListRequest, LineageSessionIssue } from "../../protocol/generated";
+import type { Agent, ListCursor, ListRequest } from "../../protocol/generated";
 import { parseQuery, type SessionQuery } from "../sessionSearch";
 import { wireProject } from "../projectPick";
 import { folderKey, folderPath as agentFolderPath } from "../groups";
 import { Capability } from "../../protocol/capabilities.generated";
-import { isLead, leadEpic, leadProgressWords } from "../leadProgress";
-import { sessionRef } from "../../protocol/ref";
 import type { Store } from "../store";
 import { archivedPage, searchShown } from "./shared";
 
@@ -133,7 +131,6 @@ export const sessionSearchMethods = {
     this.forgetSearched();
     this.saidLines.value = {};
     this.issueSessions.value = {};
-    this.issueHeadings.value = [];
     if (!words) return;
     const issue = parseQuery(words).issue;
     const request: ListRequest = {
@@ -146,12 +143,11 @@ export const sessionSearchMethods = {
    *  asked at once, each written when it comes back, unless the search changed meanwhile. */
   async searchHost(this: Store, request: ListRequest, words: string, issue: number | null, host: string, turn: number): Promise<void> {
     const asks: Promise<void>[] = [this.search(request, host, turn)];
-    // The sessions on the issue, its sub-issues and their PRs (#3899).
+    // The sessions on the issue and its PRs (#3899).
     if (issue !== null && this.has(host, Capability.lineageSessions1)) {
       asks.push(this.link.call("lineage/sessions", { number: issue }, host).catch(() => null).then((on) => {
         if (!Array.isArray(on?.matches) || turn !== this.searchTurn) return;
         this.issueSessions.value = { ...this.issueSessions.value, ...Object.fromEntries(on.matches.map((m) => [m.agentID, m.on])) };
-        this.noteIssueHeadings(on.issues ?? []);
       }));
     }
     // What was said (#1585): the sessions whose prompts or replies hold the words. Not asked of a
@@ -171,41 +167,7 @@ export const sessionSearchMethods = {
       found: words === this.searchWords ? this.searchFound.value : undefined,
       said: this.saidLines.value,
       onIssue: this.issueSessions.value,
-      issueHeadings: this.issueHeadings.value,
     };
-  },
-  noteIssueHeadings(this: Store, issues: readonly LineageSessionIssue[]): void {
-    const held = [...this.issueHeadings.value];
-    for (const issue of issues) {
-      const at = held.findIndex((h) => h.node.kind === issue.node.kind && h.node.ref === issue.node.ref);
-      if (at < 0) held.push(issue);
-      else if (held[at]!.title === undefined && issue.title !== undefined) held[at] = { ...held[at]!, title: issue.title };
-    }
-    this.issueHeadings.value = held;
-  },
-  /** A lead's epic progress, asked of its host when its state or work refs changed; undefined for another session. */
-  leadProgressOf(this: Store, host: string, agent: Agent): string | undefined {
-    if (!isLead(agent) || agent.state === "archived") return undefined;
-    const key = `${host}/${agent.id}`;
-    const turn = `${agent.state}|${agent.refsRevision ?? 0}`;
-    if (this.leadAsked.get(key) !== turn && this.has(host, Capability.lineage1) && this.has(host, Capability.forge1)) {
-      this.leadAsked.set(key, turn);
-      void this.askLeadProgress(host, agent.id, key, turn);
-    }
-    return this.leadProgress.value[key];
-  },
-  async askLeadProgress(this: Store, host: string, id: string, key: string, turn: string): Promise<void> {
-    // A call that fails keeps what the row said: the next wake asks again.
-    const walked = await this.link.call("lineage/walk", { node: { kind: "session", ref: sessionRef(id) }, depth: 1 }, host).catch(() => null);
-    if (!walked) return;
-    const epic = leadEpic(id, walked.links);
-    const plan = epic ? await this.link.call("forge/plan", { node: epic }, host).catch(() => null) : undefined;
-    if (plan === null || this.leadAsked.get(key) !== turn) return;
-    const words = plan && leadProgressWords(plan);
-    const progress = { ...this.leadProgress.value };
-    if (words) progress[key] = words;
-    else delete progress[key];
-    this.leadProgress.value = progress;
   },
   /** The next page from each host that has more, newest first as the host lists them; every host at once (#5572). */
   async searchMore(this: Store): Promise<void> {

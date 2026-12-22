@@ -779,54 +779,10 @@ func (d *Daemon) lineageCost(of wire.LineageNode) wire.LineageCostRollup {
 	return lineage.Rollup(nodes, of)
 }
 
-const lineagePlanMost = 500
-
-func (d *Daemon) lineagePlan(r wire.LineagePlanRequest) (wire.LineagePlan, error) {
-	out := wire.LineagePlan{Children: []wire.LineagePlanChild{}}
-	if len(r.Nodes) > lineagePlanMost {
-		return out, Invalid("lineage/plan: ask for at most %d issues.", lineagePlanMost)
-	}
-	for _, node := range r.Nodes {
-		if node.Kind != lineage.KindIssue {
-			return out, Invalid("lineage/plan: each node must be an issue.")
-		}
-		if err := lineage.CheckNode(node); err != nil {
-			return out, Invalid("lineage/plan: %v", err)
-		}
-	}
-	if len(r.Nodes) == 0 {
-		return out, nil
-	}
-
-	d.lineageSettle(2 * time.Second)
-	d.workMu.Lock()
-	d.refreshCostLinksLocked()
-	nodes := ledgerNodes(d.costLedgerLocked())
-	for i := range nodes {
-		nodes[i].Banked.Cost = maps.Clone(nodes[i].Banked.Cost)
-	}
-	d.workMu.Unlock()
-	rollups := lineage.IssueRollups(nodes, r.Nodes)
-	graph := d.lineage()
-	for _, node := range r.Nodes {
-		// The Plan uses only links between this child and its sessions. The first
-		// step of the old walk finds them, with the same order and node limit.
-		links := []wire.LineageLink{}
-		for _, link := range graph.Walk(node, 1).Links {
-			if (link.From == node && link.To.Kind == lineage.KindSession) ||
-				(link.To == node && link.From.Kind == lineage.KindSession) {
-				links = append(links, link)
-			}
-		}
-		out.Children = append(out.Children, wire.LineagePlanChild{Cost: *rollups[node], Links: links})
-	}
-	return out, nil
-}
-
-// lineageEstimate is lineage/estimate (#3559): an issue or an epic estimated from the closed
-// issues in this machine's totals. Its labels, children, their state and steps come from the
-// forge's plan (forge/plan, cached); an issue with children, or labelled epic, is an epic.
+// lineageEstimate is lineage/estimate (#3559): an issue estimated from the closed issues in
+// this machine's totals. Its labels and state come from the forge (forge/plan's item, cached).
 // With it go the estimate it had when its work started and, once closed, what it took (#3561).
+// Estimates per epic are gone (#10156): an epic is estimated as an issue.
 func (d *Daemon) lineageEstimate(ctx context.Context, r wire.LineageEstimateRequest) (wire.LineageEstimate, error) {
 	plan, err := d.forgePlan(ctx, wire.ForgePlanRequest{Node: r.Node})
 	if err != nil {
@@ -849,76 +805,16 @@ func (d *Daemon) lineageEstimate(ctx context.Context, r wire.LineageEstimateRequ
 	// The overhead, loaded into the cost as "about $165 all in" (#4524).
 	overhead := lineage.Overhead(nodes, nowFunc())
 	labels := forgeLabelNames(plan.Item.Labels)
-	closed := plan.Item.State == "closed" || plan.Item.State == "merged"
-	if len(plan.Children) == 0 && lineage.LevelOf(labels) != "epic" {
-		e := lineage.EstimateIssue(history, r.Node, labels, start)
-		lineage.Load(&e, overhead, false)
-		if haveOwn {
-			e.Kept = own.Estimate
-		}
-		if closed {
-			actual := lineage.Rollup(nodes, r.Node).Total
-			e.Actual = &actual
-		}
-		return e, nil
+	e := lineage.EstimateIssue(history, r.Node, labels, start)
+	lineage.Load(&e, overhead)
+	if haveOwn {
+		e.Kept = own.Estimate
 	}
-	children := make([]lineage.EpicChild, 0, len(plan.Children))
-	for i := range plan.Children {
-		c := &plan.Children[i]
-		children = append(children, lineage.EpicChild{Node: c.Item.Node, Labels: forgeLabelNames(c.Item.Labels), Step: c.Step,
-			Open: c.Item.State != "closed" && c.Item.State != "merged"})
-	}
-	e := lineage.EstimateEpic(history, nodes, r.Node, labels, children, start)
-	lineage.Load(&e, overhead, true)
-	e.Kept = d.keptEpic(history, nodes, &own, haveOwn, r.Node, labels, children)
-	if closed {
+	if plan.Item.State == "closed" || plan.Item.State == "merged" {
 		actual := lineage.Rollup(nodes, r.Node).Total
-		for _, c := range children {
-			lineage.AddCost(&actual, lineage.Rollup(nodes, c.Node).Total)
-		}
 		e.Actual = &actual
 	}
 	return e, nil
-}
-
-// keptEpic is the estimate an epic had when its work started (#3561): the one kept on its
-// node, else one made now from its plan, every child open, and the issues merged before the
-// first start on it or any child; kept on its node when the store has one. None before work
-// starts. An estimate kept as an issue's (it had no children yet) is made again. One kept
-// before #4525, with no cycleTimeSeconds, is made again too (the backfill).
-func (d *Daemon) keptEpic(history []lineage.Past, nodes []wire.LineageCostNode, own *wire.LineageCostNode, haveOwn bool,
-	of wire.LineageNode, labels []string, children []lineage.EpicChild) *wire.LineageEstimateKept {
-	if haveOwn && own.Estimate != nil && own.Estimate.MatchedBy == nil &&
-		(own.Estimate.CycleTimeSeconds != nil || own.Estimate.SetBy != nil) {
-		return own.Estimate
-	}
-	in := map[wire.LineageNode]bool{of: true}
-	for _, c := range children {
-		in[c.Node] = true
-	}
-	var start *wire.Date
-	for i := range nodes {
-		n := &nodes[i]
-		if s := lineage.StartOf(*n); in[n.Node] && s != nil && (start == nil || *s < *start) {
-			start = s
-		}
-	}
-	if start == nil {
-		return nil
-	}
-	kept := lineage.KeepEpic(history, of, labels, children, *start)
-	d.workMu.Lock()
-	defer d.workMu.Unlock()
-	key := costKey(of)
-	current, exists := d.costLedgerLocked().Nodes[key]
-	if current.Estimate != nil && current.Estimate.SetBy != nil {
-		return current.Estimate
-	}
-	if exists && (current.Estimate == nil || !reflect.DeepEqual(kept, *current.Estimate)) {
-		d.keepEstimateLocked(key, kept)
-		d.costChangedLocked()
-	}
-	return &kept
 }
 
 func forgeLabelNames(labels []wire.ForgeLabel) []string {
@@ -933,9 +829,6 @@ func (d *Daemon) registerLineageCost() {
 	On(d, wire.CallLineageCost, func(_ context.Context, _ *Client, r wire.LineageNodeRequest) (wire.LineageCostRollup, error) {
 		return d.lineageCost(r.Node), nil
 	})
-	On(d, wire.CallLineagePlan, func(_ context.Context, _ *Client, r wire.LineagePlanRequest) (wire.LineagePlan, error) {
-		return d.lineagePlan(r)
-	})
 	On(d, wire.CallMultiplierState, func(ctx context.Context, _ *Client, r wire.ProjectScope) (wire.Multiplier, error) {
 		if project := projectAsked(r.Project); project != "" {
 			return d.projectMultiplier(project), nil
@@ -945,8 +838,7 @@ func (d *Daemon) registerLineageCost() {
 	On(d, wire.CallLineageEstimate, func(ctx context.Context, _ *Client, r wire.LineageEstimateRequest) (wire.LineageEstimate, error) {
 		return d.lineageEstimate(ctx, r)
 	})
-	On(d, wire.CallLineageSetEpicEstimate, d.setEpicEstimate)
-	On(d, wire.CallLineageForecast, func(ctx context.Context, _ *Client, r wire.LineageForecastRequest) (wire.LineageForecast, error) {
-		return d.lineageForecast(ctx, r)
+	On(d, wire.CallLineageForecast, func(_ context.Context, _ *Client, r wire.LineageForecastRequest) (wire.LineageForecast, error) {
+		return d.lineageForecast(r)
 	})
 }

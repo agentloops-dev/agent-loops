@@ -1,9 +1,8 @@
 // Reports ▸ Planning (#4528): Value's figures (value.ts), and what comes next, from lineage/forecast (#4526): the
-// burn against each weekly allowance, what a week and a month cost at the window's pace, each level's service level,
-// each open epic's landing range, and how the kept forecasts scored. The loaded figures (#4524) sit beside the direct
-// ones. The method is specs/4533-forecasting/spec.md.
+// burn against each weekly allowance, what a week and a month cost at the window's pace and each level's service
+// level. The loaded figures (#4524) sit beside the direct ones. The method is specs/4533-forecasting/spec.md.
 import type { LineageEstimateRange, LineageForecast, LineageForecastAssumes, LineageForecastBurn, LineageForecastServiceLevel,
-  LineageForecastWhatIf, LineageForecastWhatIfEffect, ReportForecastScore, ReportValue } from "../protocol/generated";
+  LineageForecastWhatIf, LineageForecastWhatIfEffect, ReportValue } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { roughTime } from "./estimate";
 import { money as moneyWords } from "./limits";
@@ -67,36 +66,12 @@ export function burnLine(b: LineageForecastBurn, name: string, now = Date.now())
   return `${used}; at this pace it lasts to the reset ${dayWords(b.resetsAt, now)}`;
 }
 
-const levelNames: Record<string, string> = { story: "Stories", task: "Tasks", spike: "Spikes", bug: "Bugs", epic: "Epics" };
+const levelNames: Record<string, string> = { story: "Stories", task: "Tasks", spike: "Spikes", bug: "Bugs" };
 
 /** A level's service level: "Stories: half within 2 hours, 85% within 6 hours (31 landed)". */
 export function serviceLevelLine(s: LineageForecastServiceLevel): string {
   const head = levelNames[s.level] ?? (s.level || "Issues");
   return `${head}: half within ${roughTime(s.p50Seconds, s.p50Seconds)}, 85% within ${roughTime(s.p85Seconds, s.p85Seconds)} (${s.closed} landed)`;
-}
-
-/** An open epic's landing: "6 open children: P50 Thu 3 PM, P85 Fri 10 AM · $40 to $90, typically $60 (about $80 all
- * in) to complete", or why there is none. */
-export function landsLine(f: LineageForecast, now = Date.now()): string {
-  const parts: string[] = [];
-  if (f.lands) {
-    parts.push(`${plural(f.lands.open, "open child", "open children")}: P50 ${dayWords(f.lands.p50, now)}, P85 ${dayWords(f.lands.p85, now)}`);
-  } else {
-    parts.push(f.noForecast ?? "No forecast");
-  }
-  const left = f.toComplete && withLoaded(f.toComplete.cost, f.toComplete.loaded);
-  if (left) parts.push(`${left} to complete`);
-  return parts.join(" · ");
-}
-
-/** How the kept forecasts scored: "The P85 date held 9 of 11 times (it should hold about 85%); the P50 held 6 of 11
- * (about half); the P50 was off by a median of 1 day". */
-export function forecastScoreLine(s: ReportForecastScore | undefined): string | undefined {
-  if (!s || s.epics === 0) return undefined;
-  const parts = [`The P85 landing date held ${s.p85Held} of ${plural(s.epics, "epic", "epics")} (it should hold about 85%)`,
-    `the P50 held ${s.p50Held} of ${s.epics} (about half)`];
-  if (s.errorDays !== undefined) parts.push(`the P50 was off by a median of ${plural(Math.round(s.errorDays * 10) / 10, "day", "days")}`);
-  return parts.join("; ");
 }
 
 /** The cost all in, beside the direct one: "$16.20 all in, with the turns on no issue or pull request (the overhead
@@ -184,9 +159,9 @@ export function whatIfLines(e: LineageForecastWhatIfEffect, a: LineageForecastAs
 export const whatIfNote = "A what-if is not kept and not scored: only the forecast as the window ran is.";
 
 export const noNext = "Not enough history on this machine to say what comes next: it needs 7 days of issues landed with a merged pull request.";
-export const nextNote = "What comes next is this machine’s: its last 14 days of landings, drawn 1,000 times. A range is P10 to P90; P50 is as likely early as late, and P85 holds about 85% of the time. An epic’s date counts the children filed now, so it moves when more are filed. “All in” adds the turns that went on no issue or pull request (a Scrum Master’s, a review’s); people’s time and CI minutes are in no figure.";
+export const nextNote = "What comes next is this machine’s: its last 14 days of landings, drawn 1,000 times. A range is P10 to P90; P50 is as likely early as late, and P85 holds about 85% of the time. “All in” adds the turns that went on no issue or pull request (a Scrum Master’s, a review’s); people’s time and CI minutes are in no figure.";
 export const noNextOffline = "None of your machines is online, so nothing says what comes next. It shows when one is back.";
 export const noNextHere = "This machine does not forecast yet. Update it to see what comes next.";
 
 /** Reports ▸ Estimates (#5280) with nothing scored in its range. */
-export const noScores = "Nothing was scored in this range yet: an estimate or a forecast is scored when its issue lands.";
+export const noScores = "Nothing was scored in this range yet: an estimate is scored when its issue lands.";

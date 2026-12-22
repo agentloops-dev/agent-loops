@@ -88,7 +88,7 @@ struct WorkItemRow: View {
 
     /// The label chips: the `on hold` label is the On hold chip's (#6090); on the Mac the
     /// `priority:<p>` label is the priority chip's (#9473).
-    private var labels: [DaemonAPI.ForgeLabel] { WorkPlan.labels(row.labels, onHold: row.onHold, priority: chipPriority) }
+    private var labels: [DaemonAPI.ForgeLabel] { WorkWords.labels(row.labels, onHold: row.onHold, priority: chipPriority) }
 
     /// The priority the row's chip shows: the Mac's only; the Remote has no priority chip (#5690, tier).
     private var chipPriority: String? {
@@ -149,7 +149,7 @@ struct WorkItemRow: View {
     private var hasChips: Bool {
         var has = latest || row.onHold || !labels.isEmpty
         #if os(macOS)
-        has = has || WorkPlan.priorityWords(row.priority, name: row.priorityName) != nil
+        has = has || WorkWords.priorityWords(row.priority, name: row.priorityName) != nil
         #endif
         return has
     }
@@ -163,7 +163,7 @@ struct WorkItemRow: View {
 
     private var priorityWords: String? {
         #if os(macOS)
-        WorkPlan.priorityWords(chipPriority, name: row.priorityName)
+        WorkWords.priorityWords(chipPriority, name: row.priorityName)
         #else
         nil
         #endif
@@ -173,7 +173,7 @@ struct WorkItemRow: View {
     private var trailingWords: String? {
         var parts: [String?] = [latest ? WorkReleaseChip.latest.words : nil,
                                 priorityWords.map { "priority " + $0 },
-                                row.onHold ? WorkPlan.onHoldWords.lowercased() : nil,
+                                row.onHold ? WorkWords.onHoldWords.lowercased() : nil,
                                 labels.isEmpty ? nil : "labels " + labels.map(\.name).joined(separator: ", ")]
         if waits {
             parts.append(WorkLook.glyph(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)?
@@ -282,7 +282,7 @@ struct WorkItemRow: View {
         var parts = [WorkLook.glyph(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)?
             .accessibilityLabel, row.title,
                      latest ? WorkReleaseChip.latest.words : nil]
-        parts.append(row.onHold ? WorkPlan.onHoldWords.lowercased() : nil)
+        parts.append(row.onHold ? WorkWords.onHoldWords.lowercased() : nil)
         parts.append(labels.isEmpty ? nil : "labels " + labels.map(\.name).joined(separator: ", "))
         parts.append(WorkLook.rowLine(row, compact: false))
         parts.append(session.map { "session " + WorkSessions.workingWords($0.state).lowercased() })

@@ -229,10 +229,6 @@ func mergeNodePlan(have *wire.LineageCostNode, n *wire.LineageCostNode) {
 	if n.Estimate != nil && (have.Estimate == nil || n.Estimate.At < have.Estimate.At) {
 		have.Estimate = n.Estimate
 	}
-	// The first landing forecast any machine kept (#4528), as each keeps its first.
-	if n.Forecast != nil && (have.Forecast == nil || n.Forecast.At < have.Forecast.At) {
-		have.Forecast = n.Forecast
-	}
 }
 
 // valueOf adds up the nodes that changed since: the totals over each node once, and a row
@@ -277,8 +273,6 @@ func valueOf(nodes []wire.LineageCostNode, since wire.Date) wire.ReportValue {
 	}
 	out.LeadTimeSeconds, out.CycleTimeSeconds = median(leads), median(cycles)
 	out.EstimateError = estimateError(ix.issues, ix.byRef, issueParts, children, since)
-	out.ForecastScore = forecastScore(ix.byRef, issueParts, children, since)
-	out.OpenEpics = openEpics(nodes, children)
 	limited := false
 	out.Issues, limited = mostCostly(out.Issues)
 	var more bool
@@ -485,86 +479,6 @@ func estimateCovers(est *wire.LineageEstimateKept, actual wire.LineageCost) (inR
 		return false, false
 	}
 	return a >= p10 && a <= p90, true
-}
-
-// mostOpenEpics bounds reports/value's openEpics.
-const mostOpenEpics = 20
-
-// isEpic says an issue is an epic: its level says so, or it has children.
-func isEpic(n *wire.LineageCostNode, children map[string][]string) bool {
-	return len(children[n.Node.Ref]) > 0 || (n.Level != nil && *n.Level == "epic")
-}
-
-// isOpen says a node's connector last said it is open.
-func isOpen(n *wire.LineageCostNode) bool {
-	return n.Resolved != nil && n.Resolved.State != nil && *n.Resolved.State == "open"
-}
-
-// forecastScore is how the kept landing forecasts of the epics that landed since scored
-// (#4528): an epic lands when the last PR of it or its children merges. None when no epic
-// that landed since had a forecast kept.
-func forecastScore(byRef map[string]wire.LineageCostNode, issueParts func(string) []wire.LineageCostNode,
-	children map[string][]string, since wire.Date) *wire.ReportForecastScore {
-	refs := make([]string, 0, len(byRef))
-	for ref := range byRef {
-		refs = append(refs, ref)
-	}
-	sort.Strings(refs)
-	out := wire.ReportForecastScore{}
-	var off []float64
-	for _, ref := range refs {
-		n := byRef[ref]
-		if n.Forecast == nil || !isEpic(&n, children) || isOpen(&n) {
-			continue
-		}
-		var landed *wire.Date
-		epicPartsList := epicParts(ref, children[ref], issueParts)
-		for i := range epicPartsList {
-			p := &epicPartsList[i]
-			if p.Node.Kind == lineage.KindPR && p.Outcome != nil && *p.Outcome == lineage.OutcomeMerged && p.EndedAt != nil &&
-				(landed == nil || *p.EndedAt > *landed) {
-				landed = p.EndedAt
-			}
-		}
-		if landed == nil || *landed < since {
-			continue
-		}
-		out.Epics++
-		if *landed <= n.Forecast.P50 {
-			out.P50Held++
-		}
-		if *landed <= n.Forecast.P85 {
-			out.P85Held++
-		}
-		off = append(off, math.Abs(float64(*landed-n.Forecast.P50))/secondsPerDay)
-	}
-	if out.Epics == 0 {
-		return nil
-	}
-	out.ErrorDays = median(off)
-	return &out
-}
-
-// openEpics is the epics whose connector says they are open, the most recently changed
-// first, at most mostOpenEpics (#4528).
-func openEpics(nodes []wire.LineageCostNode, children map[string][]string) []wire.LineageNode {
-	var open []wire.LineageCostNode
-	for k := range nodes {
-		n := &nodes[k]
-		if n.Node.Kind == lineage.KindIssue && isEpic(n, children) && isOpen(n) {
-			open = append(open, *n)
-		}
-	}
-	sort.SliceStable(open, func(i, j int) bool { return open[i].LastAt > open[j].LastAt })
-	out := []wire.LineageNode{}
-	for i := range open {
-		n := &open[i]
-		if i == mostOpenEpics {
-			break
-		}
-		out = append(out, n.Node)
-	}
-	return out
 }
 
 // median is the middle of values, or none when there are none.

@@ -51,20 +51,18 @@ public struct SessionsRailList: Equatable {
         var seen = Set<UUID>()
         var live: [Agent] = []
         var gone: [Agent] = []
-        var folds: [(key: FolderKey, fold: SidebarFolderFold, found: [Agent])] = []
+        var folds: [(key: FolderKey, fold: SidebarFolderFold)] = []
         let given = Dictionary(made.filter { $0.query == words && $0.isUnfolded }.map { ($0.key, $0) }) { first, _ in first }
         for key in folders {
             let fold = given[key] ?? SidebarFolderFold(key, label: labels[key] ?? key.folder.lastPathComponent, in: work,
                                                        query: words, isOpen: true)
-            // A search for an epic puts what it found under each issue (#3900): no groups here.
-            let found = fold.issueGroups.flatMap(\.sessions)
-            folds.append((key, fold, found))
+            folds.append((key, fold))
         }
-        for (key, fold, found) in folds {
+        for (key, fold) in folds {
             let pins = fold.pinned.map(\.id).filter { seen.insert($0).inserted }
             if !pins.isEmpty { pinned.append(Pins(folder: key, ids: pins)) }
-            live += (fold.sessions + found.filter { $0.state != .archived })
-            gone += (fold.archived + found.filter { $0.state == .archived })
+            live += fold.sessions
+            gone += fold.archived
         }
         let rest = Self.newestFirst(live, by: \.createdAt).filter { seen.insert($0).inserted }
         if isSearching {
@@ -74,8 +72,8 @@ public struct SessionsRailList: Equatable {
 
         // The tree of every live session listed, the tops in the bands' order (#9288).
         var byID: [UUID: Agent] = [:]
-        for (_, fold, found) in folds {
-            for agent in fold.pinned + fold.sessions + found where agent.state != .archived { byID[agent.id] = agent }
+        for (_, fold) in folds {
+            for agent in fold.pinned + fold.sessions where agent.state != .archived { byID[agent.id] = agent }
         }
         var listed = (pinned.flatMap(\.ids) + rest).compactMap { byID[$0] }.map(SidebarTree.Member.init)
         let starter: (UUID) -> UUID? = { work.starter(of: $0) }

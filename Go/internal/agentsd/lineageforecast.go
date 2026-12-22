@@ -1,8 +1,6 @@
 package agentsd
 
 import (
-	"context"
-	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -11,47 +9,25 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// lineage/forecast (#4526): when an epic lands, its estimate to complete, the spend and the
-// service levels from this machine's totals (lineage.ForecastOf), and each weekly allowance's
-// burn from allowances.json. An epic's first landing forecast is kept on its node, so a report
-// can score it when the epic lands. A milestone (#4620) is forecast from the store's issues
-// in it, in its folder's repo; nothing is kept for it, since a milestone has no node, but
-// a P85 date past its due date is told once (milestonenotice.go, #4654). A what-if (#4531)
-// takes the window's runtime mix from the usage and time histories, and is never kept or
-// told.
+// lineage/forecast (#4526): the spend and the service levels from this machine's totals
+// (lineage.ForecastOf), and each weekly allowance's burn from allowances.json. A milestone
+// (#4620) is forecast from the store's issues in it, in its folder's repo; a P85 date past its
+// due date is told once (milestonenotice.go, #4654). A what-if (#4531) takes the window's
+// runtime mix from the usage and time histories, and is never told. Forecasts per epic are
+// gone (#10156).
 
 // allowanceWeek is how long a weekly allowance's window is.
 const allowanceWeek = 7 * 24 * time.Hour
 
-func (d *Daemon) lineageForecast(ctx context.Context, r wire.LineageForecastRequest) (wire.LineageForecast, error) {
+func (d *Daemon) lineageForecast(r wire.LineageForecastRequest) (wire.LineageForecast, error) {
 	if milestone := deref(r.Milestone); milestone != "" {
-		if r.Node != nil {
-			return wire.LineageForecast{}, errors.New("lineage/forecast: a node or a milestone, not both")
-		}
 		return d.milestoneForecast(milestone, deref(r.Folder), d.whatIfOf(r.WhatIf)), nil
-	}
-	var children []lineage.EpicChild
-	isEpic := false
-	if r.Node != nil {
-		plan, err := d.forgePlan(ctx, wire.ForgePlanRequest{Node: *r.Node})
-		if err != nil {
-			return wire.LineageForecast{}, err
-		}
-		isEpic = len(plan.Children) > 0 || lineage.LevelOf(forgeLabelNames(plan.Item.Labels)) == "epic"
-		for i := range plan.Children {
-			c := &plan.Children[i]
-			children = append(children, lineage.EpicChild{Node: c.Item.Node, Labels: forgeLabelNames(c.Item.Labels), Step: c.Step,
-				Open: c.Item.State != "closed" && c.Item.State != "merged"})
-		}
 	}
 	now := nowFunc()
 	nodes := d.forecastNodes()
-	f := lineage.ForecastOf(nodes, r.Node, isEpic, children, now, d.whatIfOf(r.WhatIf))
+	f := lineage.ForecastOf(nodes, now, d.whatIfOf(r.WhatIf))
 	// The overhead, loaded into the cost as "about $165 all in" (#4524).
 	lineage.LoadForecast(&f, lineage.Overhead(nodes, now))
-	if r.Node != nil && f.WhatIf == nil {
-		f.Kept = d.keepForecast(costKey(*r.Node), lineage.KeepForecast(f))
-	}
 	f.Burn = d.forecastBurn(f, now)
 	return f, nil
 }
@@ -150,26 +126,6 @@ func (d *Daemon) forecastNodes() []wire.LineageCostNode {
 	d.refreshCostResolvedLocked()
 	d.keepEstimatesLocked()
 	return ledgerNodes(d.costLedgerLocked())
-}
-
-// keepForecast keeps kept on the node at k when it has none yet, marking it unsent, and is
-// what the node keeps; nil when the store has no such node.
-func (d *Daemon) keepForecast(k string, kept *wire.LineageForecastKept) *wire.LineageForecastKept {
-	d.workMu.Lock()
-	defer d.workMu.Unlock()
-	ledger := d.costLedgerLocked()
-	own, ok := ledger.Nodes[k]
-	if !ok {
-		return nil
-	}
-	if own.Forecast == nil && kept != nil {
-		own.Forecast = kept
-		ledger.Nodes[k] = own
-		ledger.Seq++
-		ledger.Unsent[k] = ledger.Seq
-		d.costChangedLocked()
-	}
-	return own.Forecast
 }
 
 // allowanceBurn is each credential's weekly allowance at the pace of its last reading of the

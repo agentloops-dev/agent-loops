@@ -37,43 +37,22 @@ func TestBurnOfAWeeklyAllowance(t *testing.T) {
 	}
 }
 
-// #4526: lineage/forecast reads the epic's plan and says why it has no date with too little
-// history; it always says the burn, and keeps a forecast on the epic's node only once.
-func TestLineageForecastOfAnEpic(t *testing.T) {
+// #4526: lineage/forecast with no milestone says the window, the burn and no landing date.
+func TestLineageForecastWithNoMilestone(t *testing.T) {
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#10"}
-	key, _ := json.Marshal([]any{"forge/plan", epic.Ref})
-	d.forgeRemember(string(key), forgeAnswer{plan: &forgePlanAnswer{
-		epic:     wire.ForgeItem{Node: epic, State: "open", Labels: []wire.ForgeLabel{{Name: "epic"}}},
-		children: []planChild{{item: wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#11"}, State: "open"}}}}})
 	var f wire.LineageForecast
-	if err := json.Unmarshal(c.call(t, 1, "lineage/forecast", wire.LineageForecastRequest{Node: &epic}), &f); err != nil {
+	if err := json.Unmarshal(c.call(t, 1, "lineage/forecast", wire.LineageForecastRequest{}), &f); err != nil {
 		t.Fatal(err)
 	}
-	if f.Lands != nil || f.NoForecast == nil || *f.NoForecast != lineage.NoForecastHistory || f.Burn == nil || f.WindowDays != 14 {
+	if f.Lands != nil || f.NoForecast != nil || f.Burn == nil || f.WindowDays != 14 {
 		t.Fatalf("%+v", f)
-	}
-
-	d.workMu.Lock()
-	d.costLedgerLocked().Nodes[costKey(epic)] = wire.LineageCostNode{Node: epic, Banked: wire.LineageCost{Cost: map[string]float64{}}}
-	d.workMu.Unlock()
-	first := &wire.LineageForecastKept{P50: 1, P85: 2, WindowDays: 14, Share: 0.1, Open: 3}
-	if got := d.keepForecast(costKey(epic), first); got == nil || *got != *first {
-		t.Fatalf("%+v", got)
-	}
-	if got := d.keepForecast(costKey(epic), &wire.LineageForecastKept{P50: 5, P85: 6}); got == nil || *got != *first {
-		t.Fatalf("kept again: %+v", got)
-	}
-	if got := d.keepForecast(costKey(wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#12"}), first); got != nil {
-		t.Fatalf("%+v", got)
 	}
 }
 
-// #4620: lineage/forecast for a milestone reads the store's issues in it, in the folder's repo;
-// a node and a milestone together are refused.
+// #4620: lineage/forecast for a milestone reads the store's issues in it, in the folder's repo.
 func TestLineageForecastOfAMilestone(t *testing.T) {
 	t.Parallel()
 
@@ -99,8 +78,5 @@ func TestLineageForecastOfAMilestone(t *testing.T) {
 	}
 	if f.NoForecast == nil || *f.NoForecast != lineage.NoForecastNoItems {
 		t.Fatalf("%+v", f)
-	}
-	if _, err := d.lineageForecast(t.Context(), wire.LineageForecastRequest{Node: &issue, Milestone: new("Planning")}); err == nil {
-		t.Fatal("a node and a milestone together")
 	}
 }
