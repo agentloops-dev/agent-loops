@@ -6,8 +6,13 @@ import SwiftUI
 /// own with `LastUpdateTimeline`. A status line, not a control.
 struct LastUpdateText: View {
     let read: Date
+    @Environment(\.showsAccessTimes) private var showsAccessTimes
 
     var body: some View {
+        if showsAccessTimes { line }
+    }
+
+    private var line: some View {
         LastUpdateTimeline(read: read) { now in
             Text(LastUpdate.line(since: read, now: now))
                 .appText(.fine)
@@ -66,4 +71,10 @@ extension View {
     func lastUpdateRead(_ read: Date?) -> some View {
         preference(key: LastUpdateRead.self, value: read)
     }
+}
+
+extension EnvironmentValues {
+    /// Off in the Mac's Settings (#10018, Alex 2026-12-19): a pane there shows what can be set, with no
+    /// "Last update" line and no time a secret or account was last used. The Remote and the web keep them.
+    @Entry var showsAccessTimes = true
 }

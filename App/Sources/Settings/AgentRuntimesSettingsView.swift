@@ -17,9 +17,6 @@ struct AgentRuntimesSettingsView: View {
                     // A runtime the organisation does not allow here: shown, with why (#998).
                     if let mark = status.setBy { OrgPolicyLine(mark: mark) }
                     RuntimeInstallRow(status: status)
-                } header: {
-                    // Its state is from the last runtimes/list (#5145).
-                    HStack { Spacer(); LastUpdateText(read: status.checkedAt) }
                 } footer: {
                     if let note = footer(for: status) { Text(note) }
                 }
