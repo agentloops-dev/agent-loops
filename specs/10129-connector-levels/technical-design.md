@@ -799,7 +799,15 @@ routing information. The endpoints alone open tool arguments and results. See
 
 Projects subscribe directly to the approved sources they need. A shared dispatcher
 project that reads an event and publishes a new event to another project is deferred.
-It can build on the same topic, authorisation and workflow claim rules later.
+For that follow-up, route setup must verify that the receiving workflow can read the
+source through its own approved connector. At dispatch, check the referenced object
+under the destination's execution identity before accepting the event. For a Slack
+message that links to a GitHub pull request, check the original Slack message and any
+GitHub reference required by the receiving workflow. Use an authorised destination
+machine to verify access. Keep content and provider credentials off the control plane.
+If access is missing or cannot be verified, leave the item in triage and identify the
+missing source connection or permission. Recheck access when the workflow dereferences
+the source because access can change after dispatch.
 
 1. **GitHub delivery and claims.** Start with the smallest event set whose poll and
    webhook IDs agree in fixtures. Verify installation setup and multiple projects for one
