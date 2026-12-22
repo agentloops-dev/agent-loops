@@ -45,3 +45,11 @@
 .work-lead-claim label { display: inline-flex; align-items: center; gap: 8px; }
 .work-lead-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; flex-basis: 100%; }
 
+
+.next-minimum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}

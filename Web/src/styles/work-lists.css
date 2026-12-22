@@ -229,3 +229,9 @@ a.work-row { box-sizing: border-box; text-decoration: none; color: inherit; }
 .work-footer button { font-size: inherit; }
 .work-footer-age { display: flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
 .work-footer .last-update { font-size: inherit; }
+
+.work-item-row .work-row-number { flex: none; white-space: nowrap; }
+@media (max-width: 700px) {
+  .work-item-row .work-row-head:has(.work-row-number) { flex-wrap: nowrap; }
+  .work-item-row .work-row-head:has(.work-row-number) .work-title { flex-basis: auto; }
+}

@@ -218,6 +218,13 @@ public enum WorkPlan {
         }
     }
 
+    /// The two values shown under an issue title in Work.
+    public static func issueValues(labels: [DaemonAPI.ForgeLabel], priority: String?, name: String?) -> String {
+        let size = labels.lazy.map { $0.name.lowercased() }.first { $0.hasPrefix("size:") }
+            .map { String($0.dropFirst("size:".count)).uppercased() }
+        return [size, priorityWords(priority, name: name)].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The On hold chip's words and its tooltip (#6090), the same on every client.
     public static let onHoldWords = "On hold"
     public static let onHoldHelp = "On hold: not picked up next"

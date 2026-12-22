@@ -10,6 +10,7 @@ struct WorkNextPage: View {
     let model: any WorkModel
     @State private var choice = WorkNext.choice(WorkRememberedStore.kept(.next))
     @State private var next: DaemonAPI.ForgeNext?
+    @State private var rowsHost: MachineRef?
     @State private var autopilot: WorkAutopilotHeld?
     @State private var autopilotReadFailed = false
     @State private var problem: [String] = []
@@ -93,15 +94,14 @@ struct WorkNextPage: View {
 
     @ViewBuilder
     private func card(rows: [DaemonAPI.ForgeNextRow]) -> some View {
-        if let held = autopilot {
-            let next = WorkNext.startsNext(held.status, rows)
-            if let card = WorkNext.card(held.status, starts: rows.first { $0.item.node.ref == next }) {
-                AutopilotCard(card: card, mode: settingMode ?? held.status.mode, labels: labels,
-                              setting: settingMode != nil || settingLabels != nil, narrow: narrow,
-                              act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
-                              setLabels: { labels in Task { await setLabels(labels) } })
-            }
-        }
+        let status = autopilot?.status
+        let next = WorkNext.startsNext(status, rows)
+        let card = WorkNext.card(status, starts: rows.first { $0.item.node.ref == next })
+            ?? WorkNext.unavailableCard(reading: reading)
+        AutopilotCard(card: card, mode: settingMode ?? status?.mode ?? .off, labels: labels,
+                      setting: status == nil || settingMode != nil || settingLabels != nil, narrow: narrow,
+                      act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
+                      setLabels: { labels in Task { await setLabels(labels) } })
     }
 
     #if os(iOS)
@@ -289,8 +289,55 @@ struct WorkNextPage: View {
                         act($0, rows: rows, proxy: proxy)
                     }
                 }
+                .modifier(issueActions(row))
+                .contextMenu { issueActions(row).menu }
                 .id(ref)
             }
+        }
+    }
+
+    private func issueActions(_ row: DaemonAPI.ForgeNextRow) -> WorkIssueActions {
+        let node = row.item.node
+        guard node.kind == "issue", row.item.state == "open", !fromDevice,
+              let host = rowsHost, model.forgeWrites(on: host) else { return .init() }
+        let lower = WorkIssueActions.lower(row.item.priority, held: row.onHold, canSetPriority: true, canHold: true)
+        return WorkIssueActions(start: row.onHold ? nil : { Task { await changeIssue(row, on: host, lower: nil) } },
+                                lowerTitle: lower?.title, lower: lower.map { step in
+            { Task { await changeIssue(row, on: host, lower: step) } }
+        })
+    }
+
+    @State private var writingIssues: Set<String> = []
+
+    private func changeIssue(_ row: DaemonAPI.ForgeNextRow, on host: MachineRef, lower: WorkIssueActions.Lower?) async {
+        let node = row.item.node
+        guard writingIssues.insert(node.ref).inserted else { return }
+        defer { writingIssues.remove(node.ref) }
+        fixProblem = nil
+        do {
+            if let lower {
+                let detail = try await model.forgeItem(node, cursor: nil, on: host)
+                let action = lower.title == "Put on hold" ? "hold" : "priority"
+                guard detail.item.state == "open", detail.item.onHold != true,
+                      detail.item.priority == row.item.priority else { return }
+                guard detail.actions?.contains(action) == true else {
+                    fixProblem = "This forge does not offer that issue action."
+                    return
+                }
+            }
+            switch lower {
+            case .hold:
+                _ = try await model.forge(DaemonAPI.Method.forgeHold, DaemonAPI.ForgeHoldRequest(node: node, on: true),
+                                          returning: DaemonAPI.ForgeDone.self, on: host)
+            case let .priority(priority):
+                _ = try await model.forge(DaemonAPI.Method.forgePriority, DaemonAPI.ForgePriorityRequest(node: node, priority: priority),
+                                          returning: DaemonAPI.ForgeDone.self, on: host)
+            case nil:
+                fixProblem = try await model.offerIssueStart(node, on: host)
+            }
+            if lower != nil { asked += 1 }
+        } catch {
+            fixProblem = WorkList.failureWords(error)
         }
     }
 
@@ -356,6 +403,7 @@ struct WorkNextPage: View {
             autopilot = nil
             confirmingMode = nil
             next = nil
+            rowsHost = nil
             remember()
         })
     }
@@ -502,6 +550,7 @@ struct WorkNextPage: View {
                     }
                     problem = []
                     next = answer
+                    rowsHost = got.host
                     readAt = answer.readAt
                     fromDevice = false
                     if answer.errors?.isEmpty != false { model.keepWork(answer, .next, copyKey) }
@@ -519,7 +568,7 @@ struct WorkNextPage: View {
 
     /// One pane's read in a refresh.
     private enum Pane: Sendable {
-        case rows((got: DaemonAPI.ForgeNext?, failed: [String]))
+        case rows((got: DaemonAPI.ForgeNext?, failed: [String], host: MachineRef?))
         case autopilot(WorkAutopilotHeld?)
         case sources([(host: MachineRef, sources: [DaemonAPI.ForgeSource])])
     }
@@ -527,7 +576,7 @@ struct WorkNextPage: View {
     /// The first folder that answers. Empty rows with forge errors is a failed read, so the rows on screen stay.
     /// `question`'s folder is set to each folder's path in turn.
     private func ask(_ folders: [WorkNext.Folder], _ question: DaemonAPI.ForgeNextRequest) async
-        -> (got: DaemonAPI.ForgeNext?, failed: [String]) {
+        -> (got: DaemonAPI.ForgeNext?, failed: [String], host: MachineRef?) {
         var failed: [String] = []
         let names = Dictionary(uniqueKeysWithValues: model.forgeMachines.map { ($0.id, $0.name) })
         for folder in folders {
@@ -541,13 +590,13 @@ struct WorkNextPage: View {
                 if got.rows.isEmpty, let errors = got.errors, !errors.isEmpty {
                     failed += errors.map { say($0.message) }
                 } else {
-                    return (got, failed)
+                    return (got, failed, folder.host)
                 }
             } catch {
                 failed.append(say(WorkNext.problem(WorkList.failureWords(error))))
             }
         }
-        return (nil, failed)
+        return (nil, failed, nil)
     }
 
     private func askAutopilot(_ folders: [WorkNext.Folder], keeping last: WorkAutopilotHeld?) async -> WorkAutopilotHeld? {
@@ -612,9 +661,7 @@ private struct AutopilotCard: View {
             #if os(iOS)
             trailing
             #endif
-            if mode != .off {
-                minimum
-            }
+            minimum
             if let link = card.link {
                 Button(link.title) { act(link) }.paperLink().help(link.help)
             }
@@ -670,7 +717,7 @@ private struct AutopilotCard: View {
     /// moving, with what Autopilot starts under it.
     private var minimum: some View {
         let levels = AutopilotWords.levels
-        let shown = draft.map { levels[$0] } ?? mode
+        let shown = draft.map { levels[$0] } ?? (mode == .off ? .lowest : mode)
         let step = Binding<Double>(
             get: { Double(draft ?? levels.firstIndex(of: mode) ?? levels.count - 1) },
             set: { draft = min(levels.count - 1, max(0, Int($0.rounded()))) })
@@ -687,13 +734,15 @@ private struct AutopilotCard: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(maxWidth: 320)
-                .disabled(setting)
+                .disabled(setting || mode == .off)
                 .help(WorkNext.cardMinimumHelp)
                 .accessibilityValue(AutopilotWords.level(shown))
             }
             labelFilter
-            Text(AutopilotWords.startsLine(shown, labels: draftLabels))
-                .foregroundStyle(.secondary)
+            if mode != .off {
+                Text(AutopilotWords.startsLine(shown, labels: draftLabels))
+                    .foregroundStyle(.secondary)
+            }
         }
         // One autopilot/set when the value rests, so a drag or a run of arrow keys is one change.
         .task(id: draft) {
@@ -731,6 +780,15 @@ private struct AutopilotCard: View {
                 .accessibilityLabel(WorkNext.cardLabels)
                 .accessibilityHint(WorkNext.cardLabelsHelp)
                 .onSubmit(commitLabels)
+            if !labels.isEmpty {
+                Button("Clear labels") {
+                    labelWords = nil
+                    setLabels([])
+                }
+                .buttonStyle(.paper)
+                .controlSize(.small)
+                .disabled(setting)
+            }
         }
         .onChange(of: labelsFocused) { _, focused in if !focused { commitLabels() } }
         // The field shows the machine's list once it answers, or again when the change failed.
@@ -794,8 +852,11 @@ private struct IssueTitle: View {
     var wraps = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text.forgeTitle(title).lineLimit(wraps ? nil : 1)
-            Text(verbatim: number).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+            let name = title.hasSuffix(number) ? String(title.dropLast(number.count)).trimmingCharacters(in: .whitespaces) : title
+            Text.forgeTitle(name).lineLimit(wraps ? nil : 1)
+            if !number.isEmpty {
+                Text(verbatim: number).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+            }
         }
     }
 }
@@ -859,7 +920,7 @@ private struct IssueRow<Fixes: View>: View {
 
     var body: some View {
         let item = row.item
-        let line = WorkNext.detailLine(row)
+        let line = WorkPlan.issueValues(labels: item.labels, priority: item.priority, name: item.priorityName)
         let layout = narrow
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))

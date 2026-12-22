@@ -18,6 +18,10 @@ public extension WorkNext {
         public var link: Fix?
     }
 
+    static func unavailableCard(reading: Bool) -> Card {
+        Card(kind: .off, head: "Autopilot", line: reading ? "Reading settings…" : "Settings are unavailable.")
+    }
+
     static let cardOffLine = "Nothing starts on its own. The order is still shown."
     static let cardModeHelp = "Whether Autopilot starts work in this project. It changes at once."
     static let cardMinimumHelp = "The lowest priority Autopilot starts. It changes when you let go."

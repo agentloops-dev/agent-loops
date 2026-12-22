@@ -345,11 +345,17 @@ private struct WorkRowsList: View {
     @FocusState private var focused: Bool
     @Environment(\.openWorkWindow) private var openWorkWindow
 
+    @State private var starting: Set<String> = []
+
     /// A row's menu: Open in New Window (#5475), then Priority and On hold.
     @ViewBuilder
     private func rowMenu(_ ref: String) -> some View {
         if openWorkWindow != nil {
             Section { WorkWindowButton(WorkPlace(kind: kind, ref: ref)) }
+        }
+        if let row = list.all.first(where: { $0.id == ref }) {
+            let actions = issueActions(row)
+            actions.menu
         }
         priorityMenu(ref)
     }
@@ -361,6 +367,34 @@ private struct WorkRowsList: View {
             WorkRowPriorityMenu(priority: row.priority, onHold: row.onHold, sets: list.setsPriority(row, model: model),
                                 setPriority: { list.set(priority: $0, on: row, model: model) },
                                 setHold: { list.set(hold: $0, on: row, model: model) })
+        }
+    }
+
+    private func issueActions(_ row: WorkList.Row) -> WorkIssueActions {
+        guard kind == .issue, row.state == "open", !list.fromDevice, let host = row.host,
+              model.forgeWrites(on: host) else { return .init() }
+        let sets = list.setsPriority(row, model: model)
+        let next = WorkIssueActions.lower(row.priority, held: row.onHold, canSetPriority: sets.priority, canHold: sets.hold)
+        let canStart = !row.onHold && list.working[WorkSessions.itemLabel(row.node)] == nil
+        return WorkIssueActions(start: canStart ? { start(row, on: host) } : nil,
+                                lowerTitle: next?.title, lower: next.map { step in
+            {
+                guard let current = list.all.first(where: { $0.id == row.id }),
+                      current.priority == row.priority, current.onHold == row.onHold else { return }
+                switch step {
+                case .hold: list.set(hold: true, on: current, model: model)
+                case let .priority(value): list.set(priority: value, on: current, model: model)
+                }
+            }
+        })
+    }
+
+    private func start(_ row: WorkList.Row, on host: MachineRef) {
+        guard starting.insert(row.id).inserted else { return }
+        Task {
+            defer { starting.remove(row.id) }
+            do { list.writeProblem = try await model.offerIssueStart(row.node, on: host) }
+            catch { list.writeProblem = WorkList.failureWords(error) }
         }
     }
 
@@ -387,9 +421,9 @@ private struct WorkRowsList: View {
                     // One view a row, with no modifier outside it: SwiftUI's list walks each element's modifiers for
                     // every row it diffs (#6633). The ForEach gives the row its id, which `scrollTo` finds; the row tags
                     // itself for the selection.
-                    WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id), pick: pick,
+                    WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id),
                                 session: kind == .release ? nil : working[WorkSessions.itemLabel(row.node)],
-                                selected: list.selected == row.id, open: open, menu: { rowMenu(row.id) })
+                                selected: list.selected == row.id, open: open, actions: issueActions(row), menu: { rowMenu(row.id) })
                 }
                 WorkListFooter(model: model, list: list, kind: kind)
                 if !kind.fromForge {
@@ -440,14 +474,7 @@ private struct WorkRowsList: View {
         #endif
     }
 
-    /// A click on a chip sets the Label filter to it (Mac); on a phone a tap opens the row.
-    private var pick: ((String) -> Void)? {
-        #if os(macOS)
-        { list.filter.label = $0 }
-        #else
-        nil
-        #endif
-    }
+
 }
 
 /// The end of a Work list (lists.md sections 2 and 5), apart from the rows (#6633): a page read or a save changes it
@@ -644,18 +671,19 @@ private struct WorkListRow<Menu: View>: View {
     let several: Bool
     let compact: Bool
     let latest: Bool
-    let pick: ((String) -> Void)?
     let session: Agent?
     let selected: Bool
     let open: (String) -> Void
+    let actions: WorkIssueActions
     @ViewBuilder let menu: () -> Menu
 
     var body: some View {
         Button { open(row.id) } label: {
-            WorkItemRow(row: row, several: several, compact: compact, latest: latest, pick: pick, session: session,
+            WorkItemRow(row: row, several: several, compact: compact, latest: latest, session: session,
                         openSession: { model.openWorkSession($0) })
         }
         .paperRowButton(pressed: true)
+        .modifier(actions)
         #if os(macOS)
         .paperRowSelected(selected)
         .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))

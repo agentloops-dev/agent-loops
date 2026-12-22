@@ -97,6 +97,19 @@ protocol WorkModel: AnyObject, Sendable {
 }
 
 extension WorkModel {
+    /// Opens the usual Start Agent form, unless a session already works on the issue.
+    func offerIssueStart(_ node: DaemonAPI.LineageNode, on host: MachineRef) async throws -> String? {
+        guard WorkSessions.workingSession(on: node, in: workAgents) == nil else { return nil }
+        let detail = try await forgeItem(node, cursor: nil, on: host)
+        guard WorkSessions.workingSession(on: node, in: workAgents) == nil,
+              detail.item.state == "open", detail.item.onHold != true else { return nil }
+        guard let start = detail.start, let folder = detail.item.folder else {
+            return "No folder on this machine can start an agent for this issue."
+        }
+        return offerStart(AppViewStart(prompt: start.prompt, worktree: start.worktree, worksOn: start.worksOn),
+                          in: FolderKey(host: host, folder: URL(fileURLWithPath: folder)))
+    }
+
     var isOwnWindow: Bool { false }
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
