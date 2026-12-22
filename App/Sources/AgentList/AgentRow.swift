@@ -79,7 +79,7 @@ struct AgentRow: View {
             // A quiet row reads its pull requests when its refs or its state change (#9943).
             .task(id: dotRows ? SessionPulls.turn(agent) : nil) {
                 guard dotRows else { return }
-                await model.loadOpenPulls(agent)
+                await model.loadSessionPulls(agent)
             }
             .sheet(isPresented: $movingToMachine) { MoveToMachineSheet(agent: agent).paperSheet() }
             .heldAlert(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
@@ -429,7 +429,7 @@ struct AgentRow: View {
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil,
                  dot: paperDot, helpTime: dotRows ? paperTimeWords : nil,
-                 pullRequest: dotRows ? model.openPulls[agent.id] : nil) {
+                 pullRequest: dotRows ? model.sessionPullMarks[agent.id] : nil) {
             paperLead
         } trailing: {
             HStack(spacing: Paper.Space.xs) {

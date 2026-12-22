@@ -66,59 +66,75 @@ test("quiet rows: the help says the dot first, each part once", () => {
   assert.equal(dots.quietHelp(undefined, "Runtimes"), "Runtimes");
 });
 
-test("quiet rows: a pull request ref's node and words", () => {
+test("quiet rows: a pull request ref's node", () => {
   const { worksOn } = fromWords(["#3", "P#12", "P#14"]);
   const a = agent({ worksOn });
   assert.equal(pulls.pullRefs(a).length, 2);
   assert.deepEqual(pulls.pullNode(pulls.pullRefs(a)[0]), { kind: "pr", ref: "github:pr:alexec/agents#12" });
-  assert.equal(pulls.openPullsWords(pulls.pullRefs(a).slice(0, 1)), "Open pull request P#12");
-  assert.equal(pulls.openPullsWords(pulls.pullRefs(a)), "Open pull requests P#12, P#14");
-  assert.equal(pulls.openPullsWords([]), null);
   assert.equal(pulls.pullsTurn(agent()), null);
   const gitlab = { key: { provider: "gitlab", instance: "gitlab.com", scopeKind: "project", scopeID: "Group/App", itemKind: "pullRequest", itemID: "4" } };
   assert.deepEqual(pulls.pullNode(gitlab), { kind: "pr", ref: "gitlab:mr:group/app#4" });
 });
 
-test("quiet rows: open pull requests are read once a turn, and a closed one is not read again", async () => {
+test("quiet rows: open, draft and merged marks use the existing reads", async () => {
   pulls.forgetPulls();
-  const { worksOn } = fromWords(["P#12", "P#14"]);
-  const states = { "github:pr:alexec/agents#12": "open", "github:pr:alexec/agents#14": "merged" };
+  const { worksOn } = fromWords(["P#12", "P#14", "P#16"]);
+  const states = {
+    "github:pr:alexec/agents#12": { state: "open" },
+    "github:pr:alexec/agents#14": { state: "merged" },
+    "github:pr:alexec/agents#16": { state: "open", draft: true },
+  };
   const asked = [];
-  const read = async (node) => { asked.push(node.ref); return { node, state: states[node.ref] }; };
+  const read = async (node) => { asked.push(node.ref); return { node, ...states[node.ref] }; };
   const a = agent({ worksOn, state: "running" });
-  await pulls.loadOpenPulls(a, read);
-  assert.equal(pulls.openPulls.value.A1, "Open pull request P#12");
-  assert.equal(asked.length, 2);
-  // The same turn reads nothing.
-  await pulls.loadOpenPulls(a, read);
-  assert.equal(asked.length, 2);
-  // A new turn reads only the one last seen open.
-  states["github:pr:alexec/agents#12"] = "merged";
-  await pulls.loadOpenPulls({ ...a, state: "finished" }, read);
-  assert.deepEqual(asked.slice(2), ["github:pr:alexec/agents#12"]);
-  assert.equal(pulls.openPulls.value.A1, undefined);
-  // A failed read keeps what the row said.
+  await pulls.loadSessionPulls(a, read);
+  assert.deepEqual(pulls.sessionPullMarks.value.A1, {
+    state: "open", words: "Open pull request P#12. Draft pull request P#16. Merged pull request P#14",
+  });
+  await pulls.loadSessionPulls(a, read);
+  assert.equal(asked.length, 3);
+
+  states["github:pr:alexec/agents#12"] = { state: "closed" };
+  await pulls.loadSessionPulls({ ...a, state: "finished" }, read);
+  assert.deepEqual(asked.slice(3), ["github:pr:alexec/agents#12", "github:pr:alexec/agents#16"]);
+  assert.deepEqual(pulls.sessionPullMarks.value.A1, {
+    state: "draft", words: "Draft pull request P#16. Merged pull request P#14",
+  });
+
+  states["github:pr:alexec/agents#16"] = { state: "closed", draft: true };
+  await pulls.loadSessionPulls(a, read);
+  assert.deepEqual(asked.slice(5), ["github:pr:alexec/agents#16"]);
+  assert.deepEqual(pulls.sessionPullMarks.value.A1, { state: "merged", words: "Merged pull request P#14" });
+
+  await pulls.loadSessionPulls({ ...a, worksOn: worksOn.slice(0, 1) }, read);
+  assert.equal(asked.length, 6);
+  assert.equal(pulls.sessionPullMarks.value.A1, undefined);
+});
+
+test("quiet rows: a failed lookup can retry on the same turn", async () => {
   pulls.forgetPulls();
-  assert.equal(await pulls.loadOpenPulls(a, async () => { throw new Error("down"); }), false);
-  assert.equal(pulls.openPulls.value.A1, undefined);
+  const { worksOn } = fromWords(["P#12"]);
+  const a = agent({ worksOn });
+  assert.equal(await pulls.loadSessionPulls(a, async () => { throw new Error("down"); }), false);
+  assert.equal(pulls.sessionPullMarks.value.A1, undefined);
   assert.deepEqual([0, 1, 2, 3, 4, 9].map(pulls.pullsRetryDelay), [5_000, 10_000, 20_000, 40_000, 60_000, 60_000]);
-  // The same turn reads again after a failed read (#10085): the machine took this browser into its lock since.
-  asked.length = 0;
-  states["github:pr:alexec/agents#12"] = "open";
-  assert.equal(await pulls.loadOpenPulls(a, read), true);
-  assert.equal(pulls.openPulls.value.A1, "Open pull request P#12");
-  assert.equal(asked.length, 2);
+  assert.equal(await pulls.loadSessionPulls(a, async (node) => ({ node, state: "open" })), true);
+  assert.deepEqual(pulls.sessionPullMarks.value.A1, { state: "open", words: "Open pull request P#12" });
 });
 
 test("a selected row shows one pull request icon before its status dot", async () => {
   const { QuietRow, PullMark, RowDotMark } = await load("src/views/QuietRow.tsx");
-  const words = "Open pull requests P#12, P#14";
-  const row = QuietRow({ title: "Review", help: "Working", chosen: true, pull: words, dot: "working" });
+  const words = "Merged pull request P#12";
+  const row = QuietRow({ title: "Review", help: "Working", chosen: true, pull: { state: "merged", words }, dot: "working" });
   assert.equal(row.props["aria-current"], true);
   assert.match(row.props.class, /\bchosen\b/);
   const [, icon, dot] = row.props.children.filter(Boolean);
   assert.equal(icon.type, PullMark);
-  assert.equal(PullMark(icon.props).props["aria-label"], words);
+  const mark = PullMark(icon.props);
+  assert.equal(mark.props.class, "row-pull merged");
+  assert.equal(mark.props.children.props.name, "git-merge");
+  assert.match(row.props.title, /Merged pull request P#12/);
+  assert.match(row.props["aria-description"], /Merged pull request P#12/);
   assert.equal(dot.type, RowDotMark);
   assert.equal(RowDotMark(dot.props).props.class, "row-dot working");
 });

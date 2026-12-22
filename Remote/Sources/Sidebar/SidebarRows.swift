@@ -80,11 +80,11 @@ struct SidebarSessionRow: View {
         // A quiet row reads its pull requests when its refs or its state change (#9838).
         .task(id: isQuiet ? SessionPulls.turn(agent) : nil) {
             guard isQuiet else { return }
-            await model.loadOpenPulls(agent)
+            await model.loadSessionPulls(agent)
         }
         .modifier(SessionRowMenu(isQuiet: isQuiet, preview: {
             QuietSessionPreview(title: agent.title ?? "Untitled", line: rowLine, place: place,
-                                time: timeWords, pullRequest: model.openPulls[agent.id])
+                                time: timeWords, pullRequest: model.sessionPullMarks[agent.id]?.words)
         }, items: {
             AgentMenuItems(agent: agent)
             if agent.state != .archived { moreButton }
@@ -171,7 +171,7 @@ struct SidebarSessionRow: View {
                      isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: availability,
                      state: agent.state == .archived ? "Archived" : nil,
                      trailingWords: timeWords, placeOnDetail: true, dot: rowDot,
-                     pullRequest: isQuiet ? model.openPulls[agent.id] : nil) {
+                     pullRequest: isQuiet ? model.sessionPullMarks[agent.id] : nil) {
                 statusMark
             } trailing: {
                 // A quiet row (#9838) has no time: the long press says it.
