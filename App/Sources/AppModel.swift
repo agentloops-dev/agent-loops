@@ -2575,12 +2575,6 @@ final class AppModel {
     /// Send Set-up's sends that wait for a machine to be online (#7155).
     let setupSends = SetupSendState()
 
-    /// The control plane as a machine in Machines, with its level, its page and a strip (#6591):
-    /// for an admin only. Its flag went with the web page's part (#6592).
-    var showsControlPlaneMachine: Bool {
-        people.you?.isAdmin == true
-    }
-
     /// Make This the Control Plane… on a machine's page, and the strip of a move (#6614): for an
     /// admin only. Its flag came out in #7390.
     var showsControlPlaneMove: Bool {
@@ -2607,22 +2601,6 @@ final class AppModel {
         ControlPlaneMachine.runsControl(record, copies: controlCapacity.readLooks, controlMachines: controlPlaneMachineCount)
     }
 
-    /// The machine runs the control plane and the person sees it as one (#6591). This Mac too,
-    /// which `hosts.controlRows` leaves out.
-    func runsControlPlane(_ host: MachineRef) -> Bool {
-        showsControlPlaneMachine && ControlPlaneMachine.showsCopy(
-            controlPlaneHost(host), copies: controlCapacity.readLooks, controlMachines: controlPlaneMachineCount
-        )
-    }
-
-    func showsControlPlanePage(_ host: MachineRef) -> Bool {
-        runsControlPlane(host) && ControlPlaneMachine.controlOnly(controlPlaneHost(host))
-    }
-
-    /// The latest look of the control plane on that machine; nil when it runs none, or before the first.
-    func controlPlaneLook(_ host: MachineRef) -> DaemonAPI.ControlCapacityCopy? {
-        controlCapacity.look(for: host, controlMachines: controlPlaneMachineCount)
-    }
 
     /// The person's display choices (#1033): this Mac's host keeps them, and the window's
     /// defaults mirror them so every view reads them where it always did.

@@ -44,8 +44,6 @@ struct ContentView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
         }
-        // The control plane near or at capacity, for an admin (#6591).
-        ControlCapacityStrip()
         // The control plane moving to another machine, or just moved, for an admin (#6614).
         ControlMoveStrip()
         // The organisation stopped all agent work, or this Mac follows no policy it can trust (#998).
@@ -112,12 +110,6 @@ struct ContentView: View {
         .onChange(of: model.filesToShow) { showWhatWasAskedFor() }
         // Each page the window comes to goes on its history (#5784).
         .onChange(of: model.pagePlace, initial: true) { model.notePagePlace() }
-        // The person became an admin (#7364): read
-        // the control plane's capacity now, not at the next connect. The first value is false
-        // until the people load, so the connect's own read is not done twice at launch.
-        .task(id: model.showsControlPlaneMachine) {
-            if model.showsControlPlaneMachine, let control = model.controlRequests { await model.controlCapacity.shown(control) }
-        }
         .onChange(of: model.selection) {
             // Open File… searches the session it was opened over.
             requests.showsFileSearch = false
@@ -178,12 +170,7 @@ struct MachineDestination: View {
     let host: MachineRef
 
     var body: some View {
-        if model.showsControlPlanePage(host) {
-            // A machine that only runs the control plane has its level and figures (#6591).
-            ControlPlanePage(host: host).id(host).paperGround()
-        } else {
-            MachinePage(host: host).id(host).paperGround()
-        }
+        MachinePage(host: host).id(host).paperGround()
     }
 }
 
