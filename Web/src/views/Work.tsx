@@ -396,11 +396,13 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
   menu?: (() => MenuItem[]) | undefined;
   start?: (() => void) | undefined; lower?: (() => void) | undefined;
 }) {
-  const line = rowLine(row, Date.now());
-  const checks = row.node.kind === "pr" ? checksGlyph(row.checks) : undefined;
-  const review = row.node.kind === "pr" ? rowReviewWords(row.review) : undefined;
-  const swipe = useIssueSwipe(start, lower);
   const issue = row.node.kind === "issue";
+  const pullRequest = row.node.kind === "pr";
+  const line = row.node.kind === "release" ? rowLine(row, Date.now()) : undefined;
+  const repo = several ? repoName(row.repo) : undefined;
+  const checks = pullRequest ? checksGlyph(row.checks) : undefined;
+  const review = pullRequest ? rowReviewWords(row.review) : undefined;
+  const swipe = useIssueSwipe(start, lower);
   return (
     <li data-ref={row.node.ref} class={dim ? "stale" : undefined}>
       {/* A link (lists.md section 4): a click opens the page here, a middle-click or ⌘-click in a new tab. */}
@@ -414,11 +416,11 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
         } : {}}>
         <span class="work-row-icon">{row.node.kind === "release" ? <ReleaseGlyph /> : <StateIcon kind={row.node.kind} state={row.state} draft={row.draft} stateReason={row.stateReason} />}</span>
         <WorkCardText title={row.title}
-          number={issue ? shortRef(row.node.ref) : undefined}
-          detail={issue ? issueValues(row) : <>
+          number={issue || pullRequest ? shortRef(row.node.ref) : undefined}
+          detail={issue ? issueValues(row) : line ? <>
             <span class="wide-line">{line.wide}</span><span class="short-line">{line.short}</span>
-            {several && <span class="work-row-repo">{repoName(row.repo)}</span>}
-          </>} />
+            {repo && <span class="work-row-repo">{repo}</span>}
+          </> : repo} />
         <span class="work-row-end small">
           {isLatest && <ReleaseChip />}
           {row.onHold && <span class="quiet">On hold</span>}

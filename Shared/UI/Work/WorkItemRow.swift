@@ -25,15 +25,23 @@ struct WorkItemRow: View {
 
     private var stackedForgeRow: some View {
         let issue = row.node.kind == "issue"
-        let number = issue ? WorkList.shortRef(row.node.ref) : nil
+        let pullRequest = row.node.kind == "pr"
+        let number = issue || pullRequest ? WorkList.shortRef(row.node.ref) : nil
+        let repo = several ? WorkList.repoName(row.repo) : nil
         let title = number.flatMap { plainTitle.hasSuffix($0) ? String(plainTitle.dropLast($0.count)).trimmingCharacters(in: .whitespaces) : nil }
             ?? plainTitle
-        let detail = issue ? WorkWords.issueValues(labels: row.labels, priority: row.priority, name: row.priorityName)
-            : WorkLook.rowLine(row, compact: true)
-        PaperRow(title, place: issue ? number : (several ? WorkList.repoName(row.repo) : nil),
-                 detail: detail.isEmpty ? nil : detail, size: .reading,
+        let detail: String?
+        if issue {
+            let values = WorkWords.issueValues(labels: row.labels, priority: row.priority, name: row.priorityName)
+            detail = values.isEmpty ? nil : values
+        } else if pullRequest {
+            detail = repo
+        } else {
+            detail = WorkLook.rowLine(row, compact: true)
+        }
+        PaperRow(title, place: number ?? (issue ? nil : repo), detail: detail, size: .reading,
                  state: stateWords, startsWithState: waits,
-                 placeOnDetail: !issue, titleLines: 2) {
+                 placeOnDetail: number == nil, titleLines: 2) {
             lead
         } trailing: {
             HStack(spacing: Paper.Space.s) {
