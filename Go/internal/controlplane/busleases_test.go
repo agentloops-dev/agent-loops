@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -197,5 +198,47 @@ func TestProjectEventLeaseFencesRenewalAndHandover(t *testing.T) {
 	next := try(machineB, folderB, nil, false)
 	if !next.Granted || *next.Generation != 3 {
 		t.Fatalf("lease after handover: %+v", next)
+	}
+	try(machineB, folderB, next.Generation, true)
+	replica := &Service{cfg: p.s.cfg, records: records.New(p.s.cfg.Store)}
+	if err := replica.records.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	type contender struct {
+		service *Service
+		machine string
+		folder  string
+	}
+	type result struct {
+		grant wire.ProjectEventLeaseResult
+		err   error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for _, candidate := range []contender{{p.s, machineA, folderA}, {replica, machineB, folderB}} {
+		go func() {
+			<-start
+			grant, err := candidate.service.projectEventLease(t.Context(), candidate.machine, wire.ProjectEventLeaseRequest{
+				Scope: scope, FolderId: candidate.folder,
+			})
+			results <- result{grant, err}
+		}()
+	}
+	close(start)
+	winners := 0
+	for range 2 {
+		given := <-results
+		if given.err != nil {
+			t.Fatal(given.err)
+		}
+		if given.grant.Granted {
+			winners++
+			if given.grant.Generation == nil || *given.grant.Generation != 4 {
+				t.Fatalf("election did not advance the generation once: %+v", given.grant)
+			}
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("two replicas elected %d polling leaders", winners)
 	}
 }

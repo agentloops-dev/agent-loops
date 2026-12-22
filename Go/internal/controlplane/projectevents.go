@@ -239,15 +239,14 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	if !route.Active || route.Connection != batch.Source.ConnectionId || (exists && checkpoint.Topic != topic) {
 		return nil, fail(notPermitted, "The project does not have an active route for this subscription.")
 	}
-	if strings.HasPrefix(route.Connection, "project-email:") {
-		if batch.SubscriptionId != projectEmailSubscription(route.Source) || !validProjectEmailOccurrences(batch.Source.TopicId, batch.Events) {
-			return nil, fail(invalidParams, "A mailbox batch contains only reference events from its connector.")
-		}
-		if !s.projectPollHasListener(project, batch.Source.TopicId) {
-			return nil, fail(notPermitted, "There are no listeners for this project subscription.")
-		}
-	} else if !exists {
-		return nil, fail(notPermitted, "The project does not have an active route for this subscription.")
+	if !strings.HasPrefix(route.Connection, "project-email:") {
+		return nil, fail(notPermitted, "This event source does not accept batches from a polling machine.")
+	}
+	if batch.SubscriptionId != projectEmailSubscription(route.Source) || !validProjectEmailOccurrences(batch.Source.TopicId, batch.Events) {
+		return nil, fail(invalidParams, "A mailbox batch contains only reference events from its connector.")
+	}
+	if !s.projectPollHasListener(project, batch.Source.TopicId) {
+		return nil, fail(notPermitted, "There are no listeners for this project subscription.")
 	}
 	if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
 		return nil, s.sameProjectEventSegment(ctx, id, data)

@@ -52,7 +52,7 @@ each eligible machine, discover its tools, and process each email event once.
 - [x] T021 [US2] Add project connector configuration and availability to `App/Sources/MCPServers/ConnectorSetupView.swift` and `Web/src/views/ConnectorSetup.tsx` using the project's shared settings.
 - [x] T022 [US2] Migrate Email event discovery, schemas, filters and bounded IMAP replay to the negotiated MCP Events contract in `Go/internal/emailmcp/front.go` and `Go/internal/emailmcp/events.go`.
 - [x] T023 [US2] Wire mailbox polls to the project outbox and committed cursor in `Go/internal/agentsd/mcpevents.go` and `Go/internal/controlplane/projectevents.go`. Continue to expose mailbox tools in `Go/internal/emailmcp/tools.go`.
-- [ ] T024 [US2] Verify one project mailbox setup, per-machine approval, tool discovery, unavailable credentials and empty/truncated cursor responses in `Go/internal/agentsd/mcpevents_test.go` and `Go/internal/emailmcp/events_test.go`.
+- [x] T024 [US2] Verify one project mailbox setup, per-machine approval, tool discovery, unavailable credentials and empty/truncated cursor responses in the project mailbox and Email connector fixtures.
 
 ### Phase 5 — US4 — Project leadership and polling handover (P2)
 
@@ -62,7 +62,7 @@ poll, and resume from the committed cursor. The former leader cannot publish or 
 - [x] T025 [US4] Elect one project folder under a renewable generation in `Go/internal/controlplane/busleases.go` and `Go/internal/controlplane/projectevents.go`. Bind grants to folder eligibility and advance the generation after expiry, including reacquisition by the same folder.
 - [x] T026 [US4] Run project connector polls only on the elected folder in `Go/internal/agentsd/mcpevents.go` and `Go/internal/agentsd/mcpleases.go`. Stop work on lost eligibility and reject batches and cursor updates from the former leader.
 - [x] T027 [US4] Resume each connector from the committed project cursor after handover in `Go/internal/agentsd/mcpeventclient.go`. Reconcile truncated histories and report connectors unavailable when approval or credentials are absent.
-- [ ] T028 [US4] Verify election races, stale publish refusal, replay after handover and duplicate run protection with the Email fixtures in `Go/internal/controlplane/busleases_test.go` and `Go/internal/agentsd/mcpevents_test.go`.
+- [x] T028 [US4] Verify election races, stale publish refusal, replay after handover and duplicate run protection with the Email fixtures in `Go/internal/controlplane/busleases_test.go` and `Go/internal/controlplane/projectconnectors_test.go`.
 
 ### Phase 6 — US3 — Chat ingress without customer tunnels (P2)
 

@@ -167,4 +167,23 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 	if deref(state.Cursor) != "cursor-2" || len(state.Pending) != 2 || state.TruncatedAt == nil {
 		t.Fatalf("durable checkpoint after truncated empty poll: %+v", state)
 	}
+	replayed := projectEventRecord{
+		Version: projectEventVersion, Occurrence: event,
+		Routing: projectEventRouting{Organisation: scope.OrganisationId, Project: project, ScopeKind: "project",
+			Connection: batch.Source.ConnectionId, Topic: topic},
+	}
+	for range 2 {
+		if err := p.s.processProjectKafkaEvent(t.Context(), replayed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := p.s.records.Project(project).Events.Runs
+	if len(runs) != 1 {
+		t.Fatalf("the repeated Email reference admitted %d runs", len(runs))
+	}
+	for _, run := range runs {
+		if run.Machine != first || run.Start.Event.Occurrence.EventId != event.EventId {
+			t.Fatalf("the repeated Email reference changed the workflow target: %+v", run)
+		}
+	}
 }

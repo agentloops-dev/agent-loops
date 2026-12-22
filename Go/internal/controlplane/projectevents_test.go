@@ -77,14 +77,23 @@ func TestCommitProjectEventBatch(t *testing.T) {
 	st := &eventCommitStore{Memory: store.NewMemory()}
 	service := &Service{cfg: Config{Store: st, Now: func() time.Time { return now }}, records: records.New(st)}
 	ctx := t.Context()
+	const topic = "urn:agentloops:topic:org:mail"
+	const platformTopic = "urn:agentloops:topic:org:repository"
+	const poll = "email:mailbox"
 	_, err := service.records.ChangeProject(ctx, "project", func(*records.Project) (*records.Project, error) {
 		return &records.Project{ID: "project", Name: "Project", Owner: "owner", MadeAt: records.At(now),
 			Events: &records.ProjectEventState{
 				Organisation: "org",
 				Lease:        &records.ProjectEventLease{Machine: "machine", Folder: "folder", Generation: 2, ExpiresAt: now.Add(time.Minute)},
-				Routes:       map[string]records.ProjectEventRoute{"topic": {Connection: "app", Source: "repo", Active: true}},
+				Routes: map[string]records.ProjectEventRoute{
+					topic:         {Connection: "project-email:project:1", Source: "mailbox", Active: true},
+					platformTopic: {Connection: "github:app", Source: "repo", Active: true},
+				},
 				Subscriptions: map[string]records.ProjectEventCheckpoint{
-					"poll": {Topic: "topic"},
+					poll: {Topic: topic}, "webhook:" + platformTopic: {Topic: platformTopic},
+				},
+				Workflows: map[string]records.ProjectEventWorkflow{
+					"mail": {Version: "approved", Triggers: map[string][]string{topic: {"email.received"}}},
 				},
 			}}, nil
 	})
@@ -95,8 +104,15 @@ func TestCommitProjectEventBatch(t *testing.T) {
 	cursor := "next"
 	batch := wire.ProjectEventBatch{
 		Scope: wire.ProjectDeliveryScope{OrganisationId: "org", ProjectId: "project"}, FolderId: "folder",
-		Source: wire.ProjectEventSource{ConnectionId: "app", TopicId: "topic"}, SubscriptionId: "poll",
+		Source: wire.ProjectEventSource{ConnectionId: "project-email:project:1", TopicId: topic}, SubscriptionId: poll,
 		BatchId: "batch", Generation: 1, Cursor: &cursor,
+	}
+	wrongSource := batch
+	wrongSource.Source = wire.ProjectEventSource{ConnectionId: "github:app", TopicId: platformTopic}
+	wrongSource.Generation, wrongSource.SubscriptionId = 2, "webhook:"+platformTopic
+	var refused *RPCError
+	if _, err := service.commitProjectEventBatch(ctx, "machine", wrongSource); !errors.As(err, &refused) || refused.Code != notPermitted {
+		t.Fatalf("machine batch on a webhook source: %v", err)
 	}
 	if _, err := service.commitProjectEventBatch(ctx, "machine", batch); err == nil {
 		t.Fatal("a former leader committed a batch")
@@ -114,7 +130,7 @@ func TestCommitProjectEventBatch(t *testing.T) {
 		}
 	}
 	project := service.records.Project("project")
-	checkpoint := project.Events.Subscriptions["poll"]
+	checkpoint := project.Events.Subscriptions[poll]
 	if checkpoint.Cursor == nil || *checkpoint.Cursor != cursor ||
 		len(checkpoint.Pending) != 1 || checkpoint.Head != checkpoint.Pending[0] {
 		t.Fatalf("checkpoint = %+v", checkpoint)
