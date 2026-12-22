@@ -39,7 +39,7 @@ type Front struct {
 
 // Serve reads in until it ends and writes to out, then stops the server behind it.
 func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	references := mcpevents.ProjectReferences{Source: f.Events, List: eventsList, Scope: "monitor", Provider: "betterstack"}
+	references := mcpevents.ProjectReferences{Source: f.Events, List: eventsList, Scope: "monitor", Provider: "betterstack", ScopeRef: projectMonitorRef}
 	if account := f.Events.Account; account != nil {
 		references.Site = account.base() + "\x00" + account.Team
 	}

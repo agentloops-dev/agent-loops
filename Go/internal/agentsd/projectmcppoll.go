@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/betterstackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -159,15 +161,43 @@ func (d *Daemon) releaseProjectPollLease(lease *projectPollLease) {
 }
 
 func (d *Daemon) pollProjectConnector(ctx context.Context, conns *mcpEventConns, server *eventServer, lease *wire.ProjectEventLeaseRequest, plan *wire.ProjectEventPoll, space string) (bool, error) {
+	eventName, args, err := projectConnectorPollInput(plan, space)
+	if err != nil {
+		return false, err
+	}
+	return d.pollProjectConnectorEvent(ctx, conns, server, lease, plan, space, eventName, args)
+}
+
+func projectConnectorPollInput(plan *wire.ProjectEventPoll, space string) (string, map[string]json.RawMessage, error) {
 	eventName := emailmcp.EventName
 	args := map[string]json.RawMessage{}
-	if strings.HasPrefix(plan.Source.ConnectionId, "project-googlechat:") {
+	switch {
+	case strings.HasPrefix(plan.Source.ConnectionId, "project-googlechat:"):
 		if space == "" {
-			return false, errors.New("the Google Chat connector has no project space")
+			return "", nil, errors.New("the Google Chat connector has no project space")
 		}
 		eventName = googlechatmcp.MessageEvent
 		args["space"] = mustRaw(space)
+	case strings.HasPrefix(plan.Source.ConnectionId, "project-sentry:"):
+		_, project, ok := sentrymcp.ParseProjectEndpoint(space)
+		eventName = deref(plan.Event)
+		if !ok || !slices.Contains(sentrymcp.EventNames(), eventName) {
+			return "", nil, errors.New("the Sentry connector has no scoped project event")
+		}
+		args["project"] = mustRaw(project)
+	case strings.HasPrefix(plan.Source.ConnectionId, "project-betterstack:"):
+		_, monitor, ok := betterstackmcp.ParseProjectEndpoint(space)
+		eventName = deref(plan.Event)
+		if !ok || !slices.Contains(betterstackmcp.EventNames(), eventName) {
+			return "", nil, errors.New("the Better Stack connector has no scoped monitor event")
+		}
+		args["monitor"] = mustRaw(monitor)
 	}
+	return eventName, args, nil
+}
+
+func (d *Daemon) pollProjectConnectorEvent(ctx context.Context, conns *mcpEventConns, server *eventServer,
+	lease *wire.ProjectEventLeaseRequest, plan *wire.ProjectEventPoll, space, eventName string, args map[string]json.RawMessage) (bool, error) {
 	var result mcpPollResult
 	err := conns.with(server, func(conn *mcpEventConn) error {
 		if conn.listedProjectEvent != eventName {
@@ -223,6 +253,14 @@ func projectPollReferences(occurrences []mcpPolled, eventName, space string, top
 		if deref(occurrence.Name) != eventName || occurrence.Timestamp == nil || occurrence.EventID == nil {
 			return nil, errors.New("the project connector returned an invalid occurrence")
 		}
+		if checkReference := projectHealthOccurrenceCheck(eventName); checkReference != nil {
+			event := wire.MCPOccurrence{Name: eventName, EventId: *occurrence.EventID, Timestamp: *occurrence.Timestamp}
+			if json.Unmarshal(occurrence.Data, &event.Data) != nil || !checkReference(space, eventName, &event) {
+				return nil, errors.New("the occurrence is outside the approved project scope")
+			}
+			events = append(events, event)
+			continue
+		}
 		if eventName == googlechatmcp.MessageEvent {
 			event := wire.MCPOccurrence{Name: eventName, EventId: *occurrence.EventID, Timestamp: *occurrence.Timestamp}
 			if err := json.Unmarshal(occurrence.Data, &event.Data); err != nil {
@@ -244,4 +282,15 @@ func projectPollReferences(occurrences []mcpPolled, eventName, space string, top
 			EventId: emailmcp.ProjectOccurrenceID(topic, data.ID), Data: map[string]wire.JSONValue{"id": mustRaw(data.ID)}})
 	}
 	return events, nil
+}
+
+func projectHealthOccurrenceCheck(event string) func(string, string, *wire.MCPOccurrence) bool {
+	switch event {
+	case sentrymcp.IssueNew, sentrymcp.IssueRegressed:
+		return sentrymcp.ProjectOccurrenceInScope
+	case betterstackmcp.IncidentStarted, betterstackmcp.IncidentResolved:
+		return betterstackmcp.ProjectOccurrenceInScope
+	default:
+		return nil
+	}
 }

@@ -475,6 +475,7 @@ func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
 		// (#8338): its copy here can have the flag off while the person's setting is on.
 	}
 	projectEntries, projectNames := d.projectMCPEntries(folder, projectSecrets, flagged)
+	projectEntries = slices.DeleteFunc(projectEntries, func(entry sessionEntry) bool { return projectEventsOnly(entry.project) })
 	if projectRun {
 		return projectEntries
 	}

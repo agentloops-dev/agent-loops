@@ -2410,6 +2410,7 @@
         "connector": { "type": "string" },
         "revision": { "type": "integer" },
         "subscriptionId": { "type": "string" },
+        "event": { "type": "string", "description": "An event-specific subscription, when the connector offers several events." },
         "source": { "$ref": "#/definitions/ProjectEventSource" },
         "cursor": { "type": "string" }
       },

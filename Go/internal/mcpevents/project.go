@@ -23,11 +23,26 @@ type ProjectReferences struct {
 	Provider string
 	Site     string
 	Target   func(context.Context) (string, error)
+	ScopeRef func(wire.Ref, map[string]any) (wire.Ref, bool)
 }
 
 type referenceCursor struct {
 	Scope    string `json:"scope"`
 	Position string `json:"position"`
+}
+
+// ReferenceInScope accepts only the reference from the selected provider, resource and topic.
+func ReferenceInScope(provider, resource, topic, name string, occurrence *wire.MCPOccurrence) bool {
+	if occurrence.Name != name || len(occurrence.Data) != 1 {
+		return false
+	}
+	var value string
+	if json.Unmarshal(occurrence.Data["ref"], &value) != nil {
+		return false
+	}
+	ref, err := wire.ParseRef(value)
+	canonicalTopic := strings.ToLower(topic)
+	return err == nil && ref.Provider == provider && ref.Type == resource && ref.Topic == canonicalTopic
 }
 
 func (p *ProjectReferences) Describe() map[string]any {
@@ -147,6 +162,12 @@ func (p *ProjectReferences) projectReference(item any) (*wire.MCPOccurrence, tim
 	at, err := time.Parse(time.RFC3339Nano, stamp)
 	if id == "" || name == "" || refErr != nil || ref.Provider != p.Provider || err != nil {
 		return nil, time.Time{}, false
+	}
+	if p.ScopeRef != nil {
+		ref, ok = p.ScopeRef(ref, entry)
+		if !ok || ref.Check() != nil {
+			return nil, time.Time{}, false
+		}
 	}
 	refJSON, _ := json.Marshal(ref.String())
 	digest := sha256.Sum256([]byte(name + "\x00" + ref.String() + "\x00" + id))

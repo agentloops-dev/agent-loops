@@ -12,10 +12,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/betterstackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -275,7 +277,7 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	if projectEventPendingCount(&state) >= projectEventMostPending {
 		return nil, fail(notPermitted, "The project event queue is full.")
 	}
-	name, _ := projectPollEvent(route.Connection)
+	name := projectPollBatchEvent(&route, batch.SubscriptionId)
 	if !s.projectPollHasListener(ctx, project, batch.Source.TopicId, name) {
 		return nil, fail(notPermitted, "There are no listeners for this project subscription.")
 	}
@@ -303,11 +305,11 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 }
 
 func validateProjectPollBatch(route records.ProjectEventRoute, batch *wire.ProjectEventBatch) error {
-	name, polls := projectPollEvent(route.Connection)
-	if !polls {
+	if len(projectPollNames(route.Connection)) == 0 {
 		return fail(notPermitted, "This event source does not accept batches from a polling machine.")
 	}
-	if batch.SubscriptionId != projectPollSubscription(route.Connection, route.Source) {
+	name := projectPollBatchEvent(&route, batch.SubscriptionId)
+	if name == "" {
 		return fail(invalidParams, "Give the subscription for this project's event source.")
 	}
 	switch name {
@@ -321,8 +323,29 @@ func validateProjectPollBatch(route records.ProjectEventRoute, batch *wire.Proje
 				return fail(invalidParams, "A Google Chat batch contains only message references from the project's space.")
 			}
 		}
+	case sentrymcp.IssueNew, sentrymcp.IssueRegressed:
+		for i := range batch.Events {
+			if !sentrymcp.ProjectOccurrenceInScope(route.Label, name, &batch.Events[i]) {
+				return fail(invalidParams, "A Sentry batch contains only issue references from its project.")
+			}
+		}
+	case betterstackmcp.IncidentStarted, betterstackmcp.IncidentResolved:
+		for i := range batch.Events {
+			if !betterstackmcp.ProjectOccurrenceInScope(route.Label, name, &batch.Events[i]) {
+				return fail(invalidParams, "A Better Stack batch contains only incident references from its monitor.")
+			}
+		}
 	}
 	return nil
+}
+
+func projectPollBatchEvent(route *records.ProjectEventRoute, subscription string) string {
+	for _, event := range projectPollNames(route.Connection) {
+		if projectPollSubscription(route.Connection, route.Source, event) == subscription {
+			return event
+		}
+	}
+	return ""
 }
 
 func validProjectEmailOccurrences(topic wire.VerifiedEventTopicId, events []wire.MCPOccurrence) bool {

@@ -15275,7 +15275,7 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp";
+  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp" | "sentry" | "betterstack";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;
@@ -15376,6 +15376,8 @@ export interface ProjectEventPoll {
   connector: string;
   revision: number;
   subscriptionId: string;
+  /** An event-specific subscription, when the connector offers several events. */
+  event?: string;
   source: ProjectEventSource;
   cursor?: string;
 }
@@ -24764,7 +24766,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectEventDelivery: { required: ["scope", "source", "occurrence", "waitIds"], optional: [] },
   ProjectEventLeaseRequest: { required: ["scope", "folderId"], optional: ["release", "generation"] },
   ProjectEventLeaseResult: { required: ["granted"], optional: ["generation", "expiresAt"] },
-  ProjectEventPoll: { required: ["connector", "revision", "subscriptionId", "source"], optional: ["cursor"] },
+  ProjectEventPoll: { required: ["connector", "revision", "subscriptionId", "source"], optional: ["event", "cursor"] },
   ProjectEventPolls: { required: ["polls"], optional: [] },
   ProjectEventSource: { required: ["connectionId", "topicId"], optional: [] },
   ProjectEventSubscribe: { required: ["waits"], optional: [] },

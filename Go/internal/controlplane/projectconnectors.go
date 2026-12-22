@@ -11,11 +11,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/betterstackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -48,7 +50,7 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 		if source.Label == "" {
 			source.Label = route.Source
 		}
-		if _, polls := projectPollEvent(route.Connection); polls {
+		if len(projectPollNames(route.Connection)) != 0 {
 			current := slices.ContainsFunc(project.Connectors, func(entry wire.ProjectConnector) bool {
 				return entry.TopicId != nil && string(*entry.TopicId) == topic
 			})
@@ -283,7 +285,7 @@ func setProjectConnectorRoute(project *records.Project, name, organisation, topi
 		}
 		state.Routes[topic] = records.ProjectEventRoute{Active: true, Source: name,
 			Connection: fmt.Sprintf("project-%s:%s:%d", definition.Kind, project.ID, project.Rev+1)}
-		if definition.Kind == "googlechat" {
+		if definition.Kind != "email" {
 			route := state.Routes[topic]
 			route.Label = definition.Endpoint
 			state.Routes[topic] = route
@@ -293,10 +295,13 @@ func setProjectConnectorRoute(project *records.Project, name, organisation, topi
 	// old connection can finish publishing but cannot start a new project run.
 	state.Subscriptions = maps.Clone(state.Subscriptions)
 	for _, candidate := range []string{topic, prior} {
-		subscription := projectPollSubscription(state.Routes[candidate].Connection, name)
-		if checkpoint, exists := state.Subscriptions[subscription]; exists {
-			checkpoint.Cursor, checkpoint.TruncatedAt = nil, nil
-			state.Subscriptions[subscription] = checkpoint
+		connection := state.Routes[candidate].Connection
+		for _, event := range projectPollNames(connection) {
+			subscription := projectPollSubscription(connection, name, event)
+			if checkpoint, exists := state.Subscriptions[subscription]; exists {
+				checkpoint.Cursor, checkpoint.TruncatedAt = nil, nil
+				state.Subscriptions[subscription] = checkpoint
+			}
 		}
 	}
 	if state.Lease != nil {
@@ -306,19 +311,26 @@ func setProjectConnectorRoute(project *records.Project, name, organisation, topi
 	return nil
 }
 
-func projectPollSubscription(connection, name string) string {
+func projectPollSubscription(connection, name, event string) string {
 	kind, _, _ := strings.Cut(strings.TrimPrefix(connection, "project-"), ":")
+	if len(projectPollNames(connection)) > 1 {
+		return kind + ":" + name + ":" + event
+	}
 	return kind + ":" + name
 }
 
-func projectPollEvent(connection string) (string, bool) {
+func projectPollNames(connection string) []string {
 	switch {
 	case strings.HasPrefix(connection, "project-email:"):
-		return emailmcp.EventName, true
+		return []string{emailmcp.EventName}
 	case strings.HasPrefix(connection, "project-googlechat:"):
-		return googlechatmcp.MessageEvent, true
+		return []string{googlechatmcp.MessageEvent}
+	case strings.HasPrefix(connection, "project-sentry:"):
+		return sentrymcp.EventNames()
+	case strings.HasPrefix(connection, "project-betterstack:"):
+		return betterstackmcp.EventNames()
 	default:
-		return "", false
+		return nil
 	}
 }
 
@@ -350,20 +362,34 @@ func (s *Service) projectConnectorPolls(ctx context.Context, machine string, req
 			continue
 		}
 		route := project.Events.Routes[string(*entry.TopicId)]
-		name, polls := projectPollEvent(route.Connection)
-		if !polls || !route.Active || route.Source != entry.Name || !s.projectPollHasListener(ctx, project, *entry.TopicId, name) {
+		if !route.Active || route.Source != entry.Name {
 			continue
 		}
-		subscription := projectPollSubscription(route.Connection, entry.Name)
-		var cursor *string
-		if hasGrant {
-			cursor = project.Events.Subscriptions[subscription].Cursor
-		}
-		result.Polls = append(result.Polls, wire.ProjectEventPoll{Connector: entry.Name, Revision: entry.Revision,
-			SubscriptionId: subscription, Cursor: cursor,
-			Source: wire.ProjectEventSource{ConnectionId: route.Connection, TopicId: *entry.TopicId}})
+		result.Polls = append(result.Polls, s.projectConnectorReadyPolls(ctx, project, entry, &route, hasGrant)...)
 	}
 	return result, nil
+}
+
+func (s *Service) projectConnectorReadyPolls(ctx context.Context, project *records.Project, entry *wire.ProjectConnector,
+	route *records.ProjectEventRoute, hasGrant bool) []wire.ProjectEventPoll {
+	var polls []wire.ProjectEventPoll
+	names := projectPollNames(route.Connection)
+	for _, event := range names {
+		if !s.projectPollHasListener(ctx, project, *entry.TopicId, event) {
+			continue
+		}
+		subscription := projectPollSubscription(route.Connection, entry.Name, event)
+		poll := wire.ProjectEventPoll{Connector: entry.Name, Revision: entry.Revision, SubscriptionId: subscription,
+			Source: wire.ProjectEventSource{ConnectionId: route.Connection, TopicId: *entry.TopicId}}
+		if hasGrant {
+			poll.Cursor = project.Events.Subscriptions[subscription].Cursor
+		}
+		if len(names) > 1 {
+			poll.Event = new(event)
+		}
+		polls = append(polls, poll)
+	}
+	return polls
 }
 
 func (s *Service) projectPollHasListener(ctx context.Context, project *records.Project, topic wire.VerifiedEventTopicId, name string) bool {
@@ -395,6 +421,22 @@ func (s *Service) hasLocalProjectWait(wanted *wire.ProjectEventWait) bool {
 func cleanProjectConnector(definition *wire.ProjectConnectorDefinition) (*wire.ProjectConnectorDefinition, error) {
 	if definition == nil {
 		return nil, nil
+	}
+	if definition.Kind == "sentry" {
+		if _, _, ok := sentrymcp.ParseProjectEndpoint(definition.Endpoint); !ok || !projectConnectorSecret.MatchString(definition.UserSecret) ||
+			definition.PasswordSecret != "" || definition.Subscription != nil {
+			return nil, fail(invalidParams, "Give the Sentry organisation, project and local event token secret name.")
+		}
+		clean := *definition
+		return &clean, nil
+	}
+	if definition.Kind == "betterstack" {
+		if _, _, ok := betterstackmcp.ParseProjectEndpoint(definition.Endpoint); !ok || !projectConnectorSecret.MatchString(definition.UserSecret) ||
+			definition.PasswordSecret != "" || definition.Subscription != nil {
+			return nil, fail(invalidParams, "Give the Better Stack team, monitor ID and local Uptime token secret name.")
+		}
+		clean := *definition
+		return &clean, nil
 	}
 	if definition.Kind == "googlechat" {
 		if !googlechatmcp.ValidProjectScope(definition.Endpoint, deref(definition.Subscription)) ||

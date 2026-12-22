@@ -129,6 +129,11 @@ remove the grant.
 
 See [Project GitHub action grants](policy.md#project-github-action-grants).
 
+For Sentry and Better Stack workflows, add an event connector on the project's
+**Connectors** page. Set a Sentry organisation and project or a Better Stack team
+and monitor ID. Store the event token on each approved polling machine. The
+official Sentry and Better Stack tool connectors use their own sign-in.
+
 ## Runtimes
 
 **Runtimes** is not a Settings pane either. It is a page under **Activity**, at the foot

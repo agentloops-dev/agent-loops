@@ -27,7 +27,7 @@ struct ProjectPollingConnectorsCard: View {
                             }
                         }
                         Spacer()
-                        if connector.definition.kind == "email" || connector.definition.kind == "googlechat" {
+                        if ["email", "googlechat", "sentry", "betterstack"].contains(connector.definition.kind) {
                             Button("Edit…") { editing = connector }
                         }
                     }
@@ -36,6 +36,8 @@ struct ProjectPollingConnectorsCard: View {
                     HStack {
                         Button("Add Email…") { editing = .init() }
                         Button("Add Google Chat…") { editing = .init(definition: .init(kind: "googlechat")) }
+                        Button("Add Sentry…") { editing = .init(definition: .init(kind: "sentry")) }
+                        Button("Add Better Stack…") { editing = .init(definition: .init(kind: "betterstack")) }
                     }
                 }
                 if !eventSources.isEmpty {
@@ -107,10 +109,21 @@ private struct ProjectPollingConnectorEditor: View {
     @State private var problem: String?
 
     private var isChat: Bool { draft.definition.kind == "googlechat" }
+    private var isSentry: Bool { draft.definition.kind == "sentry" }
+    private var isBetterStack: Bool { draft.definition.kind == "betterstack" }
+
+    private var title: String {
+        switch draft.definition.kind {
+        case "googlechat": "Project Google Chat connector"
+        case "sentry": "Project Sentry events"
+        case "betterstack": "Project Better Stack events"
+        default: "Project email connector"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(isChat ? "Project Google Chat connector" : "Project email connector").appText(.title).fontWeight(.semibold)
+            Text(title).appText(.title).fontWeight(.semibold)
             Form {
                 TextField("Name", text: $draft.name).disabled(draft.revision > 0)
                 if isChat {
@@ -120,6 +133,12 @@ private struct ProjectPollingConnectorEditor: View {
                         set: { draft.definition.subscription = $0 }
                     ), prompt: Text("projects/…/subscriptions/…"))
                     TextField("Credentials secret name", text: $draft.definition.userSecret)
+                } else if isSentry {
+                    TextField("Organisation and project", text: $draft.definition.endpoint, prompt: Text("organisation/project"))
+                    TextField("Event token secret name", text: $draft.definition.userSecret)
+                } else if isBetterStack {
+                    TextField("Team and monitor ID", text: $draft.definition.endpoint, prompt: Text("team/123"))
+                    TextField("Uptime token secret name", text: $draft.definition.userSecret)
                 } else {
                     TextField("IMAP server", text: $draft.definition.endpoint, prompt: Text("imaps://imap.example.com"))
                     TextField("User secret name", text: $draft.definition.userSecret)
@@ -140,7 +159,8 @@ private struct ProjectPollingConnectorEditor: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.name.isEmpty || draft.definition.endpoint.isEmpty
                               || draft.definition.userSecret.isEmpty
-                              || (isChat ? (draft.definition.subscription ?? "").isEmpty : draft.definition.passwordSecret.isEmpty))
+                              || (isChat ? (draft.definition.subscription ?? "").isEmpty :
+                                    !isSentry && !isBetterStack && draft.definition.passwordSecret.isEmpty))
             }
             .disabled(busy)
         }

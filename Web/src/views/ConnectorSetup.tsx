@@ -210,6 +210,8 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const isChat = editing?.definition.kind === "googlechat";
+  const isSentry = editing?.definition.kind === "sentry";
+  const isBetterStack = editing?.definition.kind === "betterstack";
   useEffect(() => {
     let active = true;
     void store.link.call("projects/connectors", { project }).then((answer) => {
@@ -248,7 +250,7 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
             entry.definition.kind === "whatsapp" ? "WhatsApp" : entry.name}</p>
             <p class="quiet small">{projectConnectorStatus(health.find((state) => state.name === entry.name))}</p>
             {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
-          {(entry.definition.kind === "email" || entry.definition.kind === "googlechat") &&
+          {(["email", "googlechat", "sentry", "betterstack"].includes(entry.definition.kind)) &&
             <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>}
         </div>)}
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
@@ -257,6 +259,12 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
           kind: "googlechat", endpoint: "", userSecret: "", passwordSecret: "", subscription: "",
         } })} disabled={busy}>Add Google Chat…</button>
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "sentry", endpoint: "", userSecret: "", passwordSecret: "",
+        } })} disabled={busy}>Add Sentry…</button>
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "betterstack", endpoint: "", userSecret: "", passwordSecret: "",
+        } })} disabled={busy}>Add Better Stack…</button>
         {problem && !editing && <p class="small failure" role="alert">{problem}</p>}
       </div>
       {eventSources.length > 0 && <>
@@ -274,26 +282,29 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
           </div>)}
         </div>
       </>}
-      {editing && <Modal label={isChat ? "Project Google Chat connector" : "Project email connector"}
+      {editing && <Modal label={isChat ? "Project Google Chat connector" : isSentry ? "Project Sentry events" :
+        isBetterStack ? "Project Better Stack events" : "Project email connector"}
         close={() => { if (!busy) setEditing(undefined); }}>
         <form class="sheet-body connect-sheet" onSubmit={(event) => { event.preventDefault(); void save(editing); }}>
           <label class="field">Name
             <input value={editing.name} disabled={busy || editing.revision > 0} required
               onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
           </label>
-          <label class="field">{isChat ? "Space" : "IMAP server"}
-            <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : "imap.example.com"}
+          <label class="field">{isChat ? "Space" : isSentry ? "Organisation and project" : isBetterStack ? "Team and monitor ID" : "IMAP server"}
+            <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : isSentry ? "organisation/project" :
+              isBetterStack ? "team/123" : "imap.example.com"}
               disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
           </label>
-          <label class="field">{isChat ? "Credentials secret name" : "User secret name"}
+          <label class="field">{isChat ? "Credentials secret name" : isSentry ? "Event token secret name" :
+            isBetterStack ? "Uptime token secret name" : "User secret name"}
             <input value={editing.definition.userSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, userSecret: e.currentTarget.value.trim() } })} />
           </label>
           {isChat ? <label class="field">Dedicated Pub/Sub subscription
             <input value={editing.definition.subscription ?? ""} placeholder="projects/…/subscriptions/…" disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, subscription: e.currentTarget.value.trim() } })} />
-          </label> : <label class="field">Password secret name
+          </label> : !isSentry && !isBetterStack && <label class="field">Password secret name
             <input value={editing.definition.passwordSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, passwordSecret: e.currentTarget.value.trim() } })} />
           </label>}

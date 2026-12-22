@@ -12,8 +12,43 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectSentrySubscriptionsKeepSeparateCursors(t *testing.T) {
+	t.Parallel()
+	s := &Service{}
+	const endpoint = "org/app"
+	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:sentry")
+	entry := &wire.ProjectConnector{Name: "errors", Definition: wire.ProjectConnectorDefinition{Kind: "sentry", Endpoint: endpoint}, Revision: 1, TopicId: &topic}
+	route := &records.ProjectEventRoute{Connection: "project-sentry:project:2", Source: entry.Name, Label: endpoint, Active: true}
+	openedID := projectPollSubscription(route.Connection, entry.Name, sentrymcp.IssueNew)
+	regressedID := projectPollSubscription(route.Connection, entry.Name, sentrymcp.IssueRegressed)
+	project := &records.Project{ID: "project", Events: &records.ProjectEventState{Organisation: "org",
+		Workflows:     map[string]records.ProjectEventWorkflow{"triage": {Triggers: map[string][]string{string(topic): sentrymcp.EventNames()}}},
+		Subscriptions: map[string]records.ProjectEventCheckpoint{openedID: {Cursor: new("new")}, regressedID: {Cursor: new("old")}},
+	}}
+	plans := s.projectConnectorReadyPolls(t.Context(), project, entry, route, true)
+	if len(plans) != 2 || deref(plans[0].Cursor) != "new" || deref(plans[1].Cursor) != "old" ||
+		deref(plans[0].Event) != sentrymcp.IssueNew || deref(plans[1].Event) != sentrymcp.IssueRegressed {
+		t.Fatalf("wrong Sentry subscriptions: %+v", plans)
+	}
+	batch := wire.ProjectEventBatch{SubscriptionId: openedID, Events: []wire.MCPOccurrence{{Name: sentrymcp.IssueNew,
+		Data: map[string]wire.JSONValue{"ref": []byte(`"sentry:issue:org/app#123"`)}}}}
+	if err := validateProjectPollBatch(*route, &batch); err != nil {
+		t.Fatal(err)
+	}
+	batch.SubscriptionId = regressedID
+	if err := validateProjectPollBatch(*route, &batch); err == nil {
+		t.Fatal("an issue-opened occurrence used the regression subscription")
+	}
+	batch.SubscriptionId = openedID
+	batch.Events[0].Data["ref"] = []byte(`"sentry:issue:org/elsewhere#123"`)
+	if err := validateProjectPollBatch(*route, &batch); err == nil {
+		t.Fatal("an issue from another project used this subscription")
+	}
+}
 
 func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 	t.Parallel()

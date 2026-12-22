@@ -15738,6 +15738,9 @@ type ProjectEventPoll struct {
 
 	SubscriptionId string `json:"subscriptionId"`
 
+	// An event-specific subscription, when the connector offers several events.
+	Event *string `json:"event,omitzero"`
+
 	Source ProjectEventSource `json:"source"`
 
 	Cursor *string `json:"cursor,omitzero"`

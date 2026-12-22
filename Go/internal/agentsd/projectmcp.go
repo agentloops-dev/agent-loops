@@ -11,6 +11,8 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/mcpcatalog"
+	"github.com/agentloops-dev/agent-loops/Go/internal/betterstackmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -108,7 +110,7 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 			if entry.TopicId != nil {
 				use.topic = *entry.TopicId
 			}
-			if entry.Definition.Kind == "googlechat" {
+			if entry.Definition.Kind == "googlechat" || projectEventsOnly(use) {
 				use.space = entry.Definition.Endpoint
 			}
 			if entry.Definition.Kind == "slack" {
@@ -122,6 +124,10 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 		}
 	}
 	return entries, names
+}
+
+func projectEventsOnly(use *projectMCPUse) bool {
+	return use.kind == "sentry" || use.kind == "betterstack"
 }
 
 func projectConnectorActionIdentity(agent *wire.Agent, project string) (wire.ConnectorActionUse, error) {
@@ -165,6 +171,22 @@ func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string
 		command = "slack-mcp"
 		values = []sdk.EnvVariable{{Name: "SLACK_PROJECT_ENDPOINT", Value: settings.Endpoint}}
 		names = map[string]string{"SLACK_BOT_TOKEN": settings.UserSecret}
+	case "sentry":
+		organisation, _, ok := sentrymcp.ParseProjectEndpoint(settings.Endpoint)
+		if !ok {
+			return mcpEntry{}, nil
+		}
+		command = "sentry-mcp"
+		values = []sdk.EnvVariable{{Name: "SENTRY_ORG", Value: organisation}}
+		names = map[string]string{"SENTRY_AUTH_TOKEN": settings.UserSecret}
+	case "betterstack":
+		team, _, ok := betterstackmcp.ParseProjectEndpoint(settings.Endpoint)
+		if !ok {
+			return mcpEntry{}, nil
+		}
+		command = "betterstack-mcp"
+		values = []sdk.EnvVariable{{Name: "BETTERSTACK_TEAM", Value: team}}
+		names = map[string]string{"BETTERSTACK_API_TOKEN": settings.UserSecret}
 	case "whatsapp":
 		_, number, ok := whatsappmcp.ParseProjectEndpoint(settings.Endpoint)
 		if !ok || number != secrets["WHATSAPP_PHONE_NUMBER_ID"] {
