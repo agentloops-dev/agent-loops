@@ -4,6 +4,8 @@ import SwiftUI
 /// Machines across the projects in the new main window.
 struct MainWindowMachines: View {
     @Environment(AppModel.self) private var model
+    /// The toolbar's project filter (#10009): nil shows every machine.
+    let filter: ProjectWindowKey?
     @Binding var find: String
     @Binding var machine: MachineRef?
     @State private var addControl: ControlSettingsModel?
@@ -20,7 +22,7 @@ struct MainWindowMachines: View {
                     .paperToolbarBackground()
                 }
         } else {
-            MainWindowMachineList(find: $find, open: { machine = $0 }, add: addMachine)
+            MainWindowMachineList(filter: filter, find: $find, open: { machine = $0 }, add: addMachine)
                 .sheet(isPresented: Binding(get: { addControl != nil }, set: { if !$0 { addControl = nil } })) {
                     if let addControl {
                         AddMachineSheet(control: addControl)
@@ -40,6 +42,8 @@ struct MainWindowMachines: View {
 
 private struct MainWindowMachineList: View {
     @Environment(AppModel.self) private var model
+    /// The active project filter: nil shows every machine.
+    let filter: ProjectWindowKey?
     @Binding var find: String
     let open: (MachineRef) -> Void
     let add: () -> Void
@@ -53,6 +57,8 @@ private struct MainWindowMachineList: View {
     var body: some View {
         let knownIDs = Set(known.map(\.id))
         let hasMore = (model.controlPlaneMachineTotal ?? 0) > known.count
+        let groups = model.allProjectGroups
+        let filterName = filter.flatMap { model.projectWindowName($0) }
         VStack(spacing: 0) {
             if let problem {
                 PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
@@ -60,8 +66,12 @@ private struct MainWindowMachineList: View {
                 }
             }
             PaperListPage(title: "Machines", findPrompt: "Find machines", addTitle: "Add Machine…",
-                          emptyMessage: "No machines.", noMatchesMessage: "No machines match.",
-                          rows: rows(known + (hasMore ? otherMachines.filter { !knownIDs.contains($0.id) } : [])),
+                          emptyMessage: filterName.map { LocalizedStringKey("No machines in \($0).") }
+                              ?? "No machines.",
+                          noMatchesMessage: filterName.map { LocalizedStringKey("No machines match in \($0).") }
+                              ?? "No machines match.",
+                          rows: rows(known + (hasMore ? otherMachines.filter { !knownIDs.contains($0.id) } : []),
+                                     filter: filter, groups: groups),
                           find: $find, open: open, add: ControlConfig.endpoint == nil ? nil : add)
         }
         .task(id: OverflowKey(ids: knownIDs, total: model.controlPlaneMachineTotal, retry: retry)) {
@@ -105,15 +115,16 @@ private struct MainWindowMachineList: View {
         }
     }
 
-    private func rows(_ machines: [DaemonAPI.ControlMachine]) -> [PaperListPageRow<MachineRef>] {
+    private func rows(_ machines: [DaemonAPI.ControlMachine], filter: ProjectWindowKey?,
+                      groups: [SidebarProjects.Group]) -> [PaperListPageRow<MachineRef>] {
         var projects: [MachineRef: Set<String>] = [:]
-        for group in model.allProjectGroups {
+        for group in groups {
             guard let name = model.projectWindowName(ProjectWindowKey(group.main)) else { continue }
             for folder in group.folders {
                 projects[folder.key.host, default: []].insert(name)
             }
         }
-        return machines.map { machine in
+        return machines.filter { AllProjectsFilter.includes($0.id, filter: filter, in: groups) }.map { machine in
             let host = machine.id
             let os = MachineListChoice.osTitle(machine.os ?? "unknown")
             let provider = machine.provider.map(MachineListChoice.providerTitle) ?? machine.workspace?.providerName

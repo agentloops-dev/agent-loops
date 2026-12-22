@@ -34,8 +34,13 @@ struct AllProjectsWindow: View {
     @Environment(\.appearsActive) private var appearsActive
     /// The session picked in the sidebar, kept with the window.
     @SceneStorage("allProjectsWindow.pick") private var storedPick = ""
+    /// The project filter, kept with the window.
+    @SceneStorage("allProjectsWindow.filter") private var storedFilter = ""
     @State private var pick: SidebarItem?
     @State private var query = ""
+    /// The toolbar's project filter (#10009): nil is All projects. Shared by every page and
+    /// kept when the page changes; a chat hides it.
+    @State private var projectFilter: ProjectWindowKey?
     @State private var machineFind = ""
     @State private var machine: MachineRef?
     /// The picked session's own page of its transcript, as a session's own window has.
@@ -52,6 +57,19 @@ struct AllProjectsWindow: View {
     }
 
     private var agent: Agent? { pickedID.flatMap { model.work.agent($0) } }
+
+    /// The filter's active project: nil for All projects, also when its project has gone.
+    private var activeFilter: ProjectWindowKey? {
+        AllProjectsFilter.active(projectFilter, in: model.allProjectGroups)
+    }
+
+    private var projectChoices: [AllProjectsFilter.Choice] {
+        AllProjectsFilter.choices(model.allProjectGroups) { model.projectWindowName(ProjectWindowKey($0.main)) }
+    }
+
+    private var filterSelection: Binding<ProjectWindowKey?> {
+        Binding(get: { activeFilter }, set: { projectFilter = $0 })
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -86,14 +104,12 @@ struct AllProjectsWindow: View {
             model.open(fileURL, on: agent?.host ?? .mac)
             return .handled
         })
-        .onAppear {
-            if pick == nil, let id = UUID(uuidString: storedPick) { pick = .session(id) }
-            // Opened with no other window, it is what connects (#8733).
-            model.keepConnected()
-        }
+        .onAppear(perform: restored)
         .onChange(of: pick) { _, pick in
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
         }
+        .onChange(of: projectFilter) { _, filter in storedFilter = filter?.stored ?? "" }
+        .onChange(of: activeFilter) { restoreMachineIfFilteredOut() }
         // File ▸ New session (⌘N) while this window is in front (#10007).
         .onChange(of: windowState.newSessionAsked) { newSession() }
         .task(id: pickedID) {
@@ -112,6 +128,22 @@ struct AllProjectsWindow: View {
         }
     }
 
+    private func restored() {
+        if pick == nil, let id = UUID(uuidString: storedPick) { pick = .session(id) }
+        if projectFilter == nil, let filter = ProjectWindowKey(stored: storedFilter) {
+            projectFilter = filter
+        }
+        // Opened with no other window, it is what connects (#8733).
+        model.keepConnected()
+    }
+
+    /// A machine that the new filter leaves out goes back to the list.
+    private func restoreMachineIfFilteredOut() {
+        if let machine, !AllProjectsFilter.includes(machine, filter: activeFilter, in: model.allProjectGroups) {
+            self.machine = nil
+        }
+    }
+
     private var windowTitle: String {
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
         return agent?.title ?? AllProjectsSidebar.title
@@ -120,7 +152,7 @@ struct AllProjectsWindow: View {
     @ViewBuilder
     private var detail: some View {
         if pick == .allMachines {
-            MainWindowMachines(find: $machineFind, machine: $machine)
+            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
@@ -142,9 +174,22 @@ struct AllProjectsWindow: View {
         }
     }
 
-    /// Pin, Rename and Archive, as a session's own window has them.
+    /// The project filter shared by every page, and Pin, Rename and Archive on a chat.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if pickedID == nil {
+            ToolbarItem(placement: .navigation) {
+                Picker("Project", selection: filterSelection) {
+                    ForEach(projectChoices) { choice in
+                        Text(choice.name).tag(choice.key)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .help("Filter pages by project")
+            }
+        }
         if let agent, chat != nil {
             ToolbarItemGroup {
                 PinButton(agent: agent)
@@ -172,9 +217,8 @@ struct AllProjectsWindow: View {
             .flatMap { model.work.agent($0) }
             .map { FolderKey(host: $0.host, folder: $0.folderPath) }
         let picked = agent.map { FolderKey(host: $0.host, folder: $0.folderPath) }
-        // The project filter (#10009) is passed here when it lands.
         guard let project = AllProjectsSidebar.newSessionProject(
-            picked: picked, filter: nil, newest: newest, groups: groups) else { return }
+            picked: picked, filter: activeFilter, newest: newest, groups: groups) else { return }
         model.backgroundStartProject = project
         openWindow(id: BackgroundStartScene.id)
     }
