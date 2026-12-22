@@ -241,7 +241,7 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	if !route.Active || route.Connection != batch.Source.ConnectionId || (exists && checkpoint.Topic != topic) {
 		return nil, fail(notPermitted, "The project does not have an active route for this subscription.")
 	}
-	if err := s.validateProjectPollBatch(project, route, batch); err != nil {
+	if err := validateProjectPollBatch(route, batch); err != nil {
 		return nil, err
 	}
 	if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
@@ -258,6 +258,14 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	}
 	if projectEventPendingCount(&state) >= projectEventMostPending {
 		return nil, fail(notPermitted, "The project event queue is full.")
+	}
+	name, _ := projectPollEvent(route.Connection)
+	if !s.projectPollHasListener(ctx, project, batch.Source.TopicId, name) {
+		return nil, fail(notPermitted, "There are no listeners for this project subscription.")
+	}
+	now = s.now()
+	if !now.Before(lease.ExpiresAt) {
+		return nil, fail(notPermitted, "This folder does not hold the current project event lease.")
 	}
 	if err := s.stageProjectEventSegment(ctx, id, data); err != nil {
 		return nil, err
@@ -278,7 +286,7 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	return &next, nil
 }
 
-func (s *Service) validateProjectPollBatch(project *records.Project, route records.ProjectEventRoute, batch *wire.ProjectEventBatch) error {
+func validateProjectPollBatch(route records.ProjectEventRoute, batch *wire.ProjectEventBatch) error {
 	name, polls := projectPollEvent(route.Connection)
 	if !polls {
 		return fail(notPermitted, "This event source does not accept batches from a polling machine.")
@@ -297,9 +305,6 @@ func (s *Service) validateProjectPollBatch(project *records.Project, route recor
 				return fail(invalidParams, "A Google Chat batch contains only message references from the project's space.")
 			}
 		}
-	}
-	if !s.projectPollHasListener(project, batch.Source.TopicId, name) {
-		return fail(notPermitted, "There are no listeners for this project subscription.")
 	}
 	return nil
 }

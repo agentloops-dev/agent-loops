@@ -348,7 +348,7 @@ func (s *Service) projectConnectorPolls(ctx context.Context, machine string, req
 		}
 		route := project.Events.Routes[string(*entry.TopicId)]
 		name, polls := projectPollEvent(route.Connection)
-		if !polls || !route.Active || route.Source != entry.Name || !s.projectPollHasListener(project, *entry.TopicId, name) {
+		if !polls || !route.Active || route.Source != entry.Name || !s.projectPollHasListener(ctx, project, *entry.TopicId, name) {
 			continue
 		}
 		subscription := projectPollSubscription(route.Connection, entry.Name)
@@ -363,17 +363,26 @@ func (s *Service) projectConnectorPolls(ctx context.Context, machine string, req
 	return result, nil
 }
 
-func (s *Service) projectPollHasListener(project *records.Project, topic wire.VerifiedEventTopicId, name string) bool {
+func (s *Service) projectPollHasListener(ctx context.Context, project *records.Project, topic wire.VerifiedEventTopicId, name string) bool {
 	for _, workflow := range project.Events.Workflows {
 		if slices.Contains(workflow.Triggers[string(topic)], name) {
 			return true
 		}
 	}
-	scope := wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID}
+	wait := wire.ProjectEventWait{
+		Scope:   wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID},
+		TopicId: topic, Name: name,
+	}
+	return s.hasLocalProjectWait(&wait) || s.mesh != nil && s.mesh.hasPeerProjectWait(ctx, &wait)
+}
+
+func (s *Service) hasLocalProjectWait(wanted *wire.ProjectEventWait) bool {
 	s.bus.mu.Lock()
 	defer s.bus.mu.Unlock()
-	for _, waits := range s.bus.projectWaits {
-		if slices.ContainsFunc(waits, func(wait wire.ProjectEventWait) bool { return wait.Matches(scope, topic, name) }) {
+	for host, waits := range s.bus.projectWaits {
+		if s.router.Holds(host) && slices.ContainsFunc(waits, func(wait wire.ProjectEventWait) bool {
+			return wait.Matches(wanted.Scope, wanted.TopicId, wanted.Name)
+		}) {
 			return true
 		}
 	}

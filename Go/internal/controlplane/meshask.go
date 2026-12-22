@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -33,6 +34,8 @@ type peerAnswer struct {
 
 // peerMethod answers an ask for a host this copy holds; false when it has no answer.
 type peerMethod func(ctx context.Context, s *Service, host string, params json.RawMessage) (any, bool)
+
+const peerProjectWait = "bus/projectHasWait"
 
 // peerMethods are the asks a copy answers.
 var peerMethods = map[string]peerMethod{
@@ -85,6 +88,36 @@ func (m *mesh) askHolder(ctx context.Context, host, method string, params any) (
 	return m.askPeer(ctx, link, host, method, params)
 }
 
+// hasPeerProjectWait checks live copies because only the copy holding a machine
+// can confirm that machine is waiting. The reply contains no wait or machine IDs.
+func (m *mesh) hasPeerProjectWait(ctx context.Context, wait *wire.ProjectEventWait) bool {
+	m.mu.Lock()
+	links := make([]*peerLink, 0, len(m.links))
+	for _, link := range m.links {
+		links = append(links, link)
+	}
+	m.mu.Unlock()
+	if len(links) == 0 {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	answers := make(chan bool, len(links))
+	for _, link := range links {
+		go func() {
+			raw, ok := m.askPeer(ctx, link, "", peerProjectWait, wait)
+			var present bool
+			answers <- ok && json.Unmarshal(raw, &present) == nil && present
+		}()
+	}
+	for range links {
+		if <-answers {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *mesh) askPeer(ctx context.Context, link *peerLink, host, method string, params any) (json.RawMessage, bool) {
 	raw, err := json.Marshal(params)
 	if err != nil {
@@ -119,7 +152,12 @@ func (m *mesh) answerPeer(ask peerAsk, link *peerLink) {
 	out := peerAnswer{ID: ask.ID}
 	var result any
 	var ok bool
-	if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
+	if ask.Method == peerProjectWait && ask.Host == "" {
+		var wait wire.ProjectEventWait
+		if json.Unmarshal(ask.Params, &wait) == nil {
+			result, ok = m.s.hasLocalProjectWait(&wait), true
+		}
+	} else if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
 		result, ok = f(context.Background(), m.s, ask.Host, ask.Params)
 	}
 	if ok {
