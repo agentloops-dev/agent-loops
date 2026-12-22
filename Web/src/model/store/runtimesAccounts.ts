@@ -44,9 +44,10 @@ export const runtimesAccountsMethods = {
   autopilotStatus(this: Store, host: string, folder: string): Promise<AutopilotStatus> {
     return this.link.call("autopilot/status", { folder: folder as never }, host);
   },
-  /** What Autopilot starts in a folder (#5904, #5898); the status after the change. Throws a refusal. */
-  setAutopilot(this: Store, host: string, folder: string, mode: AutopilotMode): Promise<AutopilotStatus> {
-    return this.link.call("autopilot/set", { folder: folder as never, mode }, host);
+  /** What Autopilot starts in a folder (#5904, #5898), and its label filter (#10152); with no labels the folder keeps its
+   * list. The status after the change. Throws a refusal. */
+  setAutopilot(this: Store, host: string, folder: string, mode: AutopilotMode, labels?: string[]): Promise<AutopilotStatus> {
+    return this.link.call("autopilot/set", { folder: folder as never, mode, ...labels ? { labels } : {} }, host);
   },
   /** A folder's helper limits and switches in `.agents/folder.json` (#64), from Project Settings (#3280). Throws a refusal. */
   async setFolderHelperLimits(this: Store, host: string, folder: string, limits: HelperLimits): Promise<void> {

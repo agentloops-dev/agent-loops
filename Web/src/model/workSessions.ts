@@ -2,7 +2,6 @@
 // window's WorkSessions.
 import type { Agent, AgentState, LineageNode } from "../protocol/generated";
 import { shortRef } from "./work";
-import { isLead } from "./leadProgress";
 import { workRefWords } from "./workRefWords";
 
 const holdsRuntime = (s: AgentState) => s === "starting" || s === "running" || s === "waitingOnUser";
@@ -19,12 +18,6 @@ function bestSession(agents: readonly Agent[], label: string, rank: (agent: Agen
     }
   }
   return best;
-}
-
-/** Prefer a running epic lead, then the newest matching lead. */
-export function epicLead(epic: LineageNode, agents: readonly Agent[]): Agent | undefined {
-  return bestSession(agents, shortRef(epic.ref), (a) =>
-    a.state === "archived" || !isLead(a) ? 0 : holdsRuntime(a.state) ? 2 : 1);
 }
 
 /** The word of a session's work ref on an item (#5453, #9848): "#12" for an issue (ENG-5 on Linear), "P#12" for a

@@ -151,14 +151,6 @@ test("the lead's words", () => {
   assert.equal(p.leadWords("stopped"), "stopped");
 });
 
-test("Start lead fills the lead skill's form", () => {
-  const lead = p.leadStart({ prompt: "#3100: Work pages\n\nWork on this GitHub issue.", worktree: "3100 Work pages", worksOn: [{ key: { itemID: "3100" } }] },
-    "https://github.com/alexec/Agents/issues/3100");
-  assert.equal(lead.prompt, "#3100: Work pages\n\nLead this epic: https://github.com/alexec/Agents/issues/3100");
-  assert.deepEqual(lead.worksOn, [{ key: { itemID: "3100" } }]);
-  assert.equal(lead.worktree, undefined);
-});
-
 test("Add child names an issue there or opens a new one (#3271)", () => {
   for (const there of ["#12", " alexec/Agents#12 ", "https://github.com/alexec/Agents/issues/12", "ENG-4"]) {
     assert.equal(p.namesIssue(there), true, there);

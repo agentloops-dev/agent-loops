@@ -183,8 +183,6 @@ extension RemoteModel {
 
     func openWorkSession(_ id: UUID) { sidebarItem = .session(id) }
 
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent? { WorkSessions.lead(of: epic, in: work.agents) }
-
     var workAgents: [Agent] { work.agents }
 
     /// The client for a Work call: the home host's, or another's while it answers.

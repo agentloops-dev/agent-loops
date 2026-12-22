@@ -298,10 +298,10 @@ dialog.sheet:has(.work-log) { width: min(860px, calc(100vw - 32px)); }
 .work-plan-lead-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-round); background: var(--plan-done); color: var(--paper-on-fill); font-size: var(--type-fine); }
 .work-plan-lead .link { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .work-lead-state { display: inline-flex; gap: 4px; align-items: center; opacity: 0.75; }
-.work-lead-state .dot, .work-open-lead .dot { width: 7px; height: 7px; border-radius: var(--radius-round); background: color-mix(in srgb, currentColor 40%, transparent); }
-.work-lead-state.working .dot, .work-open-lead .dot.working { background: var(--plan-running, var(--forge-open)); }
+.work-lead-state .dot { width: 7px; height: 7px; border-radius: var(--radius-round); background: color-mix(in srgb, currentColor 40%, transparent); }
+.work-lead-state.working .dot { background: var(--plan-running, var(--forge-open)); }
 .work-lead-state.attention { color: var(--tint-attention); opacity: 1; }
-.work-lead-state.attention .dot, .work-open-lead .dot.attention { background: var(--tint-attention); }
+.work-lead-state.attention .dot { background: var(--tint-attention); }
 .work-plan > .work-placeholder { border-top: 1px solid var(--paper-rule); }
 .work-plan-body { border-top: 1px solid var(--paper-rule); }
 .work-plan-band { display: flex; gap: 6px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 7px 12px; border: none; border-radius: initial;
@@ -357,7 +357,6 @@ dialog.sheet:has(.work-log) { width: min(860px, calc(100vw - 32px)); }
 .work-plan-query-error { display: flex; gap: 8px; align-items: baseline; padding: 10px; color: var(--plan-red); background: color-mix(in srgb, var(--plan-red) 8%, transparent); }
 .work-plan-query-error .words { flex: 1; min-width: 0; }
 .work-standing { padding: 2px 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); background: var(--paper-well); font-size: var(--type-fine); font-weight: 500; opacity: 0.85; }
-.work-open-lead { display: inline-flex; gap: 6px; align-items: center; }
 /* The phone's page (note 19): the Plan before the panel's rows (note 15); the bar takes the width with the words under
    it; a child's title on up to two lines, no level chip or pull request, and the short line 2. */
 @container (max-width: 699px) {

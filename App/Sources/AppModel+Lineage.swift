@@ -313,8 +313,6 @@ extension AppModel {
 
     func openWorkSession(_ id: UUID) { openAgent(id) }
 
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent? { WorkSessions.lead(of: epic, in: work.agents) }
-
     var workAgents: [Agent] { work.agents }
 
     /// A page of the lineage nodes of a kind (#3118), from the control plane: Work's figures; nil

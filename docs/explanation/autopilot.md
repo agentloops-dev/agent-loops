@@ -43,7 +43,8 @@ main's pause stands (the paused `main` row, #5902), it starts no lane, and each 
 `main red`.
 
 Autopilot starts no lead, restarts no lead (#5901) and pauses no epic over budget (#5902): there
-are no epics (#10152). Lead targets, Start lead and the cutover (#8108) go in #10153.
+are no epics (#10152). Lead targets and the cutover (#8108) went in #10153; Start lead and the
+clients' epic controls in #10154.
 
 ## Its limits
 
@@ -86,6 +87,10 @@ per folder in `autopilot-log/`.
 Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
 Turning Autopilot off clears the status and leaves the log.
 
-On the Mac, the Autopilot card shows the mode ("Autopilot: On, High and above") and offers
-**Resume** when Autopilot pauses work. The label filter and one row per issue on the clients are
-#10154.
+Work ▸ Autopilot, on the Mac, the web page and the Remote (#10154), has the Autopilot card on top:
+the mode ("Autopilot: On, High and above"), the Off switch, the minimum priority slider and the
+**Labels** field, a list of labels separated by commas (empty: every issue). The line under them
+says what Autopilot starts ("Starts High and Urgent work with the label bug"). The card offers
+**Resume** when Autopilot pauses work. Under it is one row per ready issue that the filter keeps,
+in `forge/next` order, each with **Starts next**, **Running** (with **Open session**) or
+**Waits:** and its reason.

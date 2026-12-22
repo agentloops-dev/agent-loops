@@ -1,19 +1,20 @@
-// Work ▸ Next (#5691, #8276): the address, the project's folders, and each epic's state in words.
+// Work ▸ Autopilot (#5691, #8276, #10154): the address, the project's folders, and each issue's state in words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
 const n = await load("src/model/workNext.ts");
 const nav = await load("src/model/nav.ts");
+const settings = await load("src/model/autopilotSettings.ts");
 
 const projects = [
   { id: "alexec/agents", name: "Agents", folders: new Set(["mac|/Users/a/Agents", "box|/home/a/Agents"]) },
   { id: "folder:mac|/Users/a/Notes", name: "Notes", folders: new Set(["mac|/Users/a/Notes"]) },
 ];
 
-function row(number, place, { onHold = false, reasons = ["priority high"], title = `Item ${number}`, ready, waitsFor } = {}) {
+function row(number, place, { onHold = false, reasons = ["priority high"], title = `Item ${number}`, ready, waitsFor, labels = [] } = {}) {
   return {
-    item: { node: { kind: "issue", ref: `github:issue:alexec/agents#${number}` }, title, state: "open", labels: [], assignees: [], updatedAt: 0, comments: 0 },
+    item: { node: { kind: "issue", ref: `github:issue:alexec/agents#${number}` }, title, state: "open", labels: labels.map((name) => ({ name })), assignees: [], updatedAt: 0, comments: 0 },
     place, reasons, onHold, ...ready === undefined ? {} : { ready }, ...waitsFor ? { waitsFor } : {},
   };
 }
@@ -41,51 +42,55 @@ test("forge/next is asked on the project's folders, the machines' order first", 
   assert.deepEqual(n.nextFolders(undefined, ["mac"]), []);
 });
 
-test("an epic's ref is the node forge/next takes", () => {
-  assert.deepEqual(n.epicNode("github:issue:alexec/agents#5687"), { kind: "issue", ref: "github:issue:alexec/agents#5687" });
-  assert.equal(n.epicNode(""), undefined);
+test("an item's ref is its node", () => {
+  assert.deepEqual(n.itemNode("github:issue:alexec/agents#5687"), { kind: "issue", ref: "github:issue:alexec/agents#5687" });
+  assert.equal(n.itemNode(""), undefined);
 });
 
-test("an epic's number and the reasons for its place", () => {
+test("an issue's number and the reasons for its place", () => {
   assert.equal(n.reasonsWords(row(3, 3, { reasons: ["on hold", "no priority"] })), "on hold · no priority");
   assert.equal(n.itemNumber("github:issue:alexec/agents#5687"), "#5687");
   assert.equal(n.itemNumber("linear:issue:ENG-4"), "ENG-4");
 });
 
 test("an empty page and an older machine say why", () => {
-  assert.equal(n.emptyTitle, "No open epics");
+  assert.equal(n.emptyTitle, "No ready issues");
   assert.match(n.nextProblem("Method not found: forge/next"), /older/);
   assert.equal(n.nextProblem("GitHub refused the token"), "GitHub refused the token");
 });
 
-test("Autopilot: the strip, each epic's state and the epic that starts next (#5905, #8276)", () => {
+test("Autopilot: the strip, each issue's state and the issue that starts next (#5905, #8276, #10154)", () => {
   const at = (ms) => (ms - Date.UTC(2001, 0, 1)) / 1000;
   const now = Date.parse("2026-11-26T12:00:00Z");
   const status = (mode, rows = [], lastRunAt) => ({ mode, rows, ...lastRunAt ? { lastRunAt: at(lastRunAt) } : {} });
   assert.equal(n.autopilotStrip(null, now), null);
   assert.equal(n.autopilotStrip(status("off"), now).text, "Autopilot: Off · nothing starts on its own");
   assert.equal(n.autopilotStrip(status("on", [], now - 120_000), now).text, "Autopilot: On, all work · last run 2 min ago");
-  const paused = { ref: "#9", kind: "lead", state: "paused", reason: "paused: main red", since: at(now - 72 * 60_000) };
+  const paused = { ref: "#9", kind: "lane", state: "paused", reason: "paused: main red", since: at(now - 72 * 60_000) };
   assert.deepEqual(n.autopilotStrip(status("on", [paused], now), now), { text: "Paused: main red for 1 h", paused: true });
 
   const blocker = { ref: "github:issue:alexec/agents#7", title: "Seven", why: "open", workedOn: [] };
   const rows = [row(1, 1), row(2, 2), row(3, 3), row(9, 4), row(5, 5, { ready: false, waitsFor: [blocker] }), row(4, 6, { onHold: true })];
-  const lead = "11111111-1111-1111-1111-111111111111";
+  const lane = "11111111-1111-1111-1111-111111111111";
   const st = status("on", [
-    { ref: "#1", kind: "lead", state: "started", reason: "", since: at(now) },
-    { ref: "#2", kind: "lead", state: "waiting", reason: "limit open-prs", since: at(now) }, paused,
-    { ref: "github:issue:alexec/agents#8", kind: "lead", state: "started", reason: "", session: lead, since: at(now) },
-    { ref: "github:issue:alexec/agents#8", kind: "lead", state: "started", reason: "", session: lead, since: at(now - 1000) },
-    { ref: "#6", kind: "lane", state: "started", reason: "", session: lead, since: at(now) },
+    { ref: "github:issue:alexec/agents#1", kind: "lane", state: "waiting", reason: "one lane a run", since: at(now) },
+    { ref: "github:issue:alexec/agents#2", kind: "lane", state: "waiting", reason: "limit open-prs", since: at(now) },
+    { ref: "github:issue:alexec/agents#3", kind: "lane", state: "waiting", reason: "mode high", since: at(now) }, paused,
+    { ref: "github:issue:alexec/agents#8", kind: "lane", state: "started", reason: "", session: lane, since: at(now) },
+    { ref: "github:issue:alexec/agents#8", kind: "lane", state: "started", reason: "", session: lane, since: at(now - 1000) },
+    // An older machine's lead row is not drawn (#10154).
+    { ref: "#6", kind: "lead", state: "started", reason: "", session: lane, since: at(now) },
   ]);
-  // The first epic that is ready and that Autopilot has no row for; a blocked one is never next.
-  assert.equal(n.startsNext(st, rows), "github:issue:alexec/agents#3");
-  assert.equal(n.startsNext(st, [rows[4], rows[2]]), "github:issue:alexec/agents#3");
+  // The first ready issue Autopilot did not pause and that is at or above the minimum; one lane a run is its turn.
+  assert.equal(n.startsNext(st, rows), "github:issue:alexec/agents#1");
+  assert.equal(n.startsNext(st, [rows[4], rows[2], rows[1]]), "github:issue:alexec/agents#2");
+  assert.equal(n.startsNext(st, [rows[4], rows[2], rows[3]]), undefined);
+  assert.equal(n.startsNext(status("on"), [rows[4], rows[2]]), "github:issue:alexec/agents#3");
   const words = (r, starts = false) => { const s = n.rowState(st, r, starts); return s && n.stateWords(s); };
-  // A started row for an epic in the list is a lead that ended: it waits its turn.
+  assert.equal(words(rows[0], true), "Starts next");
   assert.equal(words(rows[0]), "Waits: its turn");
-  assert.equal(words(rows[1]), "Waits: limit open-prs");
-  assert.equal(words(rows[2], true), "Starts next");
+  assert.equal(words(rows[1], true), "Waits: limit open-prs");
+  assert.equal(words(rows[2]), "Waits: mode high");
   assert.deepEqual(n.rowState(st, rows[3], false), { kind: "waits", why: "main red", resume: "#9" });
   assert.equal(words(rows[4]), "Waits: blocked by #7");
   assert.equal(words(rows[5]), "Waits: on hold");
@@ -93,18 +98,26 @@ test("Autopilot: the strip, each epic's state and the epic that starts next (#59
   assert.equal(n.rowState(status("off"), rows[2], true), null);
   assert.equal(n.stateWords(n.rowState(null, rows[4], false)), "Waits: blocked by #7");
   assert.equal(n.blockedWords(row(5, 5, { ready: false })), "blocked");
-  // Running: the epics whose lead Autopilot started, that forge/next leaves out; once each; no lane.
-  assert.deepEqual(n.runningLeads(st, rows).map((r) => r.ref), ["github:issue:alexec/agents#8"]);
-  assert.deepEqual(n.runningLeads(st, [...rows, row(8, 7)]), []);
-  assert.equal(n.stateWords({ kind: "running", lead }), "Running");
-  // An opened epic's children.
-  assert.equal(n.childWords(row(10, 1)), "Ready");
-  assert.equal(n.childWords(row(10, 1), true), "Ready: next for the lead");
-  assert.equal(n.firstReady([row(11, 1, { ready: false }), row(10, 2)]), "github:issue:alexec/agents#10");
-  assert.equal(n.childWords(row(11, 2, { ready: false, waitsFor: [blocker] })), "Waits: blocked by #7");
-  assert.deepEqual(n.visibleChildren([rows[0], rows[4]], false), [rows[0]]);
-  assert.deepEqual(n.visibleChildren([rows[0], rows[4]], true), [rows[0], rows[4]]);
-  assert.equal(n.childWords(row(12, 3, { onHold: true })), "Waits: on hold");
+  // Running: the issues whose lane Autopilot started, that forge/next leaves out; once each; no lead.
+  assert.deepEqual(n.runningLanes(st, rows).map((r) => r.ref), ["github:issue:alexec/agents#8"]);
+  assert.deepEqual(n.runningLanes(st, [...rows, row(8, 7)]), []);
+  assert.equal(n.stateWords({ kind: "running", session: lane }), "Running");
+});
+
+test("the label filter keeps an issue with any one of its labels (#10152, #10154)", () => {
+  const s = settings;
+  const rows = [row(1, 1, { labels: ["bug"] }), row(2, 2, { labels: ["Polish", "ui"] }), row(3, 3)];
+  assert.equal(n.labelled(rows, []).length, 3);
+  assert.deepEqual(n.labelled(rows, ["polish"]).map((r) => r.place), [2]);
+  assert.deepEqual(n.labelled(rows, ["BUG", "ui"]).map((r) => r.place), [1, 2]);
+  assert.deepEqual(n.labelled(rows, ["docs"]), []);
+  assert.deepEqual(s.parseLabels(" bug, Polish ,, bug ,polish"), ["bug", "Polish"]);
+  assert.deepEqual(s.parseLabels("  "), []);
+  assert.equal(s.parseLabels(Array.from({ length: 30 }, (_, i) => `l${i}`).join(",")).length, s.mostLabels);
+  assert.equal(s.startsLabelledLine("high", []), "Starts High and Urgent work");
+  assert.equal(s.startsLabelledLine("high", ["bug"]), "Starts High and Urgent work with the label bug");
+  assert.equal(s.startsLabelledLine("lowest", ["bug", "polish"]), "Starts all work with any of the labels bug, polish");
+  assert.equal(s.startsLabelledLine("off", ["bug"]), "Starts nothing");
 });
 
 test("Autopilot activity says what a run decided (#8185)", () => {
@@ -156,12 +169,13 @@ test("Next's summary, a state's detail line and a row's line (wireframes v2, #82
   assert.equal(n.stateDetail(n.rowState(null, blocked, false), blocked, rows, 1), "Offline sync, row 2");
   assert.equal(n.stateDetail({ kind: "startsNext" }, r, rows), "when a place is free");
   assert.equal(n.stateDetail({ kind: "waits", why: "on hold" }, r, rows), undefined);
+  // Sub-issues are only grouping in the forge (#10151): the line does not count them.
   const withProgress = row(790, 1, { reasons: ["priority high"] });
   withProgress.item.progress = { done: 3, total: 7 };
-  assert.equal(n.rowLine(withProgress), "#790 · priority high · 3 of 7 children closed");
+  assert.equal(n.rowLine(withProgress), "#790 · priority high");
   withProgress.item.priority = "high";
   withProgress.item.priorityName = "Critical";
-  assert.equal(n.rowLine(withProgress), "#790 · priority Critical · 3 of 7 children closed");
+  assert.equal(n.rowLine(withProgress), "#790 · priority Critical");
 });
 
 test("Autopilot activity: filters by kind and by epic, and the cells (#8276)", () => {

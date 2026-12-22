@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// The sessions on Work's items and an epic's lead, as `Web/test/work-sessions.test.mjs` has it on the web page.
+/// The sessions on Work's items, as `Web/test/work-sessions.test.mjs` has it on the web page.
 @Suite("Work sessions")
 struct WorkSessionsTests {
     typealias Node = DaemonAPI.LineageNode
@@ -15,20 +15,6 @@ struct WorkSessionsTests {
         a.state = state
         a.createdAt = day.addingTimeInterval(at)
         return a
-    }
-
-    @Test func theLeadIsTheLiveLeadLabelledWithTheEpic() {
-        let epic = Node(kind: "issue", ref: "github:alexec/Agents#3265")
-        let ended = agent(["#3265", "lead"], state: .stopped, at: 100)
-        let live = agent(["#3265", "lead"], state: .running)
-        let lane = agent(["#3265"], state: .running, at: 200)
-        let other = agent(["#3100", "lead"], state: .running, at: 300)
-        let archived = agent(["#3265", "lead"], state: .archived, at: 400)
-        #expect(WorkSessions.lead(of: epic, in: [ended, live, lane, other, archived])?.id == live.id)
-        #expect(WorkSessions.lead(of: epic, in: [ended, lane])?.id == ended.id)
-        #expect(WorkSessions.lead(of: epic, in: [lane, other]) == nil)
-        let linear = Node(kind: "issue", ref: "linear:ENG-5")
-        #expect(WorkSessions.lead(of: linear, in: [agent(["ENG-5", "lead"], state: .finished)]) != nil)
     }
 
     @Test func aRowsSessionIsALiveOneLabelledWithTheItemOneThatNeedsYouFirst() {

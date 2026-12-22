@@ -1,4 +1,4 @@
-// The Fix column of Work ▸ Next (#8278, epic #8210; wireframes v2): next to each reason a row waits for, the action that
+// The Fix column of Work ▸ Autopilot (#8278, epic #8210; wireframes v2): next to each reason a row waits for, the action that
 // fixes it. The first is prominent. Show places opens a popover with the sessions that use the places; Raise estimate…
 // opens a sheet with the spend against the estimate; Limits… and Turn Autopilot on… open Project Settings at that pane.
 // Work ▸ Autopilot activity draws one fix on a line with the same buttons. The Mac draws the same
@@ -9,7 +9,7 @@ import type { AutopilotRoom, AutopilotStatus, ForgeProgress, URLString, Autopilo
 import type { Store } from "../model/store";
 import { sessionHost } from "../model/lineage";
 import {
-  epicNode, fixHelp, fixTitle, noPlaces, placesHead, placesTitle, raiseLine, raiseNow, raiseResumes, raiseSpent, raiseSuggested,
+  itemNode, fixHelp, fixTitle, noPlaces, placesHead, placesTitle, raiseLine, raiseNow, raiseResumes, raiseSpent, raiseSuggested,
   raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type ActivityLog, type Fix,
 } from "../model/workNext";
 import { go, route, routeHash } from "../route";
@@ -122,7 +122,7 @@ export function RaiseEstimateModal({ ask, close, raise }: { ask: RaiseAsk; close
 /** Raise and resume (#8278): the epic's new estimate (#8277), then, when it resumes the epic, autopilot/resume, so its
  * row does not wait for the next run. The status after the resume, or null when it did not resume. */
 export async function raiseEstimate(store: Store, held: Held, ask: RaiseAsk, dollars: number, hours: number): Promise<AutopilotStatus | null> {
-  const node = epicNode(ask.ref);
+  const node = itemNode(ask.ref);
   if (!node) return null;
   await store.link.call("lineage/setEpicEstimate", { node, dollars, hours }, held.host);
   const row = autopilotRowOf(held.status, ask.ref);

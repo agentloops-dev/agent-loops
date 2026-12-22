@@ -75,7 +75,7 @@ struct WorkNextCardTests {
         #expect(WorkNext.fix(state, blocked, status: nil) == .goTo(ref: blocker.ref))
         #expect(WorkNext.fix(state, blocked, status: nil, blockerElsewhere: true) == nil)
         #expect(WorkNext.detailLine(row(3, reasons: ["priority high", "L"], progress: .init(done: 7, total: 12)))
-            == "priority high · L · 7 of 12 children closed")
+            == "priority high · L")
     }
 
     @Test func aBlockerInAnotherProjectIsALinkToItsWindow() throws {

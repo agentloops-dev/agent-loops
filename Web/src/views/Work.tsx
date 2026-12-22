@@ -51,12 +51,12 @@ import { WorkFilesPage } from "./WorkFilesPage";
 import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWords } from "../model/workPull";
 import { type PlanRead, WorkPlan } from "./WorkPlan";
 import { WorkDocs } from "./Docs";
-import { hasPlan, leadStart, leadWords, planSessions } from "../model/epicPlan";
+import { hasPlan, planSessions } from "../model/epicPlan";
 import {
   couldNotSetPriority, holdToggleWords, priorityChoiceWords, priorityChoices, priorityTitle, shownLabels, sideLabels,
 } from "../model/forgeNextOrder";
 import { WorkPrioritySection } from "./WorkPrioritySection";
-import { epicLead, workingSession, workingWords } from "../model/workSessions";
+import { workingSession, workingWords } from "../model/workSessions";
 import { go, replace, route, routeHash } from "../route";
 import {
   allRows, askKey, boardHosts, boards, forgeHosts, fromList, hasMore, listProjects, loadBoards, loadList, loadMore, nextAfter, pageNeighbours,
@@ -610,16 +610,13 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const closes = !got || got.transitions || got.item.standing ? undefined : kind === "issue" ? got.item.state
     : kind === "pr" && got.item.state === "open" && offers(got, "close") ? "open"
     : kind === "pr" && got.item.state === "closed" && offers(got, "reopen") ? "closed" : undefined;
-  // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes. An
-  // epic has Start lead or Open lead in its place (#4418, epic.md note 1).
-  const isEpic = item !== undefined && hasPlan(item);
-  const lead = isEpic ? epicLead(node, Object.values(store.agents.value).flat()) : undefined;
-  const leadAt = lead ? sessionHost(store.agents.value, lead.id) : undefined;
-  const start = writes && item?.state === "open" && (isEpic ? !lead : kind === "issue") ? got?.start : undefined;
+  // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes.
+  // An issue with sub-issues is an issue like any other (#10154): it has Start Agent too.
+  const start = writes && item?.state === "open" && kind === "issue" ? got?.start : undefined;
   const openStart = () => {
     if (!detail.value || !start) return;
     if (!item?.folder) { said.value = { words: "No folder on this machine is on this issue's repo.", failed: true }; return; }
-    const why = offerStart(store, detail.value.host, item.folder, isEpic ? leadStart(start, item.url) : start);
+    const why = offerStart(store, detail.value.host, item.folder, start);
     if (why) said.value = { words: why, failed: true };
   };
   const labelsEdit = (kind === "issue" || kind === "pr") && writes && item && takesLabels(item.node);
@@ -638,14 +635,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const nothingRead = !detail.value && forgeProblem.value !== null;
   const loading = fromForge(kind) && !detail.value && !forgeProblem.value;
   const narrowStart = start ? (
-    <button type="button" class="prominent work-start" disabled={!isEpic && writing.value} onClick={openStart}
-      title="Open the new session form"><Icon name="sparkles" />{isEpic ? "Start lead" : "Start Agent"}</button>
-  ) : lead ? (
-    // Open lead (bordered), with a dot for the lead's state: green while it works, the attention colour when it needs you.
-    <button type="button" class="work-start work-open-lead" title="The lead's chat" aria-label={`Open lead, ${leadWords(lead.state)}`}
-      onClick={() => { if (leadAt) go({ host: leadAt, folder: lead.worktree?.folder || lead.cwd, session: lead.id }); }}>
-      <PersonGlyph />Open lead<span class={`dot ${lead.state === "waitingOnUser" ? "attention" : ["starting", "running"].includes(lead.state) ? "working" : "quiet"}`} aria-hidden="true" />
-    </button>
+    <button type="button" class="prominent work-start" disabled={writing.value} onClick={openStart}
+      title="Open the new session form"><Icon name="sparkles" />Start Agent</button>
   ) : null;
 
   // The Files changed page (#5477), pushed from Files changed.
@@ -945,7 +936,7 @@ export function PipelineLine({ steps, kind }: { steps: readonly PipelineStep[]; 
   );
 }
 
-/** Open lead's glyph: a person. */
+/** A person: the assigned and unassigned events' glyph. */
 function PersonGlyph() {
   return <svg class="work-open-glyph" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.75" /><path d="M2.75 14a5.25 5.25 0 0 1 10.5 0" /></svg>;
 }

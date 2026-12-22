@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// Work ▸ Next (#8211, #8276): the same words as `Web/src/model/workNext.ts`.
+/// Work ▸ Autopilot (#8211, #8276, #10154): the same words as `Web/src/model/workNext.ts`.
 @Suite("Work ▸ Next")
 struct WorkNextTests {
     private let projects = [
@@ -43,18 +43,12 @@ struct WorkNextTests {
         #expect(WorkNext.folders(nil, hosts: [MachineRef(rawValue: "mac")]).isEmpty)
     }
 
-    @Test func anEpicsRefIsTheNodeForgeNextTakes() {
-        #expect(WorkNext.epicNode("github:issue:alexec/agents#5687")
+    @Test func anItemsRefIsItsNode() {
+        #expect(WorkNext.itemNode("github:issue:alexec/agents#5687")
             == DaemonAPI.LineageNode(kind: "issue", ref: "github:issue:alexec/agents#5687"))
-        #expect(WorkNext.epicNode("") == nil)
+        #expect(WorkNext.itemNode("") == nil)
         #expect(WorkNext.number("linear:issue:ENG-4") == "ENG-4")
         #expect(WorkNext.number("plain") == "plain")
-    }
-
-    /// The fold is a button of its own beside the row's other buttons (#8287), in the web's words.
-    @Test func aRowsFoldSaysWhatItDoes() {
-        #expect(WorkNext.foldLabel(open: false, ref: "github:issue:alexec/agents#8210") == "Show the children of #8210")
-        #expect(WorkNext.foldLabel(open: true, ref: "github:issue:alexec/agents#8210") == "Hide the children of #8210")
     }
 
     @Test func theReasonsForAPlace() {
@@ -69,7 +63,7 @@ struct WorkNextTests {
     }
 
     @Test func anEmptyPageAndAnOlderMachineSayWhy() {
-        #expect(WorkNext.emptyTitle == "No open epics")
+        #expect(WorkNext.emptyTitle == "No ready issues")
         #expect(WorkNext.problem("Method not found: forge/next").contains("older"))
         #expect(WorkNext.problem("GitHub refused the token") == "GitHub refused the token")
     }
@@ -93,41 +87,39 @@ struct WorkNextTests {
         let blocker = DaemonAPI.ForgeNextWait(ref: "github:issue:alexec/agents#7", title: "Seven", why: "open", workedOn: [])
         let rows = [row(1, 1), row(2, 2), row(3, 3), row(9, 4), row(5, 5, ready: false, waitsFor: [blocker]), row(4, 6, onHold: true)]
         try #require(rows.count == 6)
-        let lead = UUID()
+        let lane = UUID()
         let waiting = [
-            DaemonAPI.AutopilotRow(ref: "#1", kind: .lead, state: .started, since: now),
-            DaemonAPI.AutopilotRow(ref: "#2", kind: .lead, state: .waiting, reason: "limit open-prs", since: now),
+            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#1", kind: .lane, state: .waiting, reason: "one lane a run", since: now),
+            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#2", kind: .lane, state: .waiting, reason: "limit open-prs", since: now),
+            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#3", kind: .lane, state: .waiting, reason: "mode high", since: now),
             paused,
-            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#8", kind: .lead, state: .started, session: lead, since: now),
-            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#8", kind: .lead, state: .started, session: lead, since: now),
-            DaemonAPI.AutopilotRow(ref: "#6", kind: .lane, state: .started, session: lead, since: now),
+            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#8", kind: .lane, state: .started, session: lane, since: now),
+            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#8", kind: .lane, state: .started, session: lane, since: now),
+            // An older machine's lead row is not drawn (#10154).
+            DaemonAPI.AutopilotRow(ref: "#6", kind: .lead, state: .started, session: lane, since: now),
         ]
         let st = status(.lowest, waiting)
-        // The first epic that is ready and that Autopilot has no row for; a blocked one is never next.
-        #expect(WorkNext.startsNext(st, rows) == "github:issue:alexec/agents#3")
-        #expect(WorkNext.startsNext(st, [rows[4], rows[2]]) == "github:issue:alexec/agents#3")
-        // A started row for an epic in the list is a lead that ended: it waits its turn.
+        // The first ready issue Autopilot did not pause and that is at or above the minimum; one lane a run is its turn.
+        #expect(WorkNext.startsNext(st, rows) == "github:issue:alexec/agents#1")
+        #expect(WorkNext.state(st, rows[0], starts: true) == .startsNext)
         #expect(WorkNext.state(st, rows[0], starts: false)?.words == "Waits: its turn")
-        #expect(WorkNext.state(st, rows[1], starts: false)?.words == "Waits: limit open-prs")
-        #expect(WorkNext.state(st, rows[2], starts: true) == .startsNext)
-        #expect(WorkNext.state(st, rows[2], starts: true)?.words == "Starts next")
+        #expect(WorkNext.startsNext(st, [rows[4], rows[2], rows[1]]) == "github:issue:alexec/agents#2")
+        #expect(WorkNext.startsNext(st, [rows[4], rows[2], rows[3]]) == nil)
+        #expect(WorkNext.state(st, rows[1], starts: true)?.words == "Waits: limit open-prs")
+        #expect(WorkNext.state(st, rows[2], starts: false)?.words == "Waits: mode high")
         #expect(WorkNext.state(st, rows[3], starts: false) == .waits("main red", resume: "#9"))
         #expect(WorkNext.state(st, rows[4], starts: false)?.words == "Waits: blocked by #7")
         #expect(WorkNext.state(st, rows[5], starts: false)?.words == "Waits: on hold")
+        // An issue with no row of Autopilot's yet starts next when it is the first.
+        #expect(WorkNext.startsNext(status(.lowest), [rows[4], rows[2]]) == "github:issue:alexec/agents#3")
         // Autopilot off: only what the forge says.
         #expect(WorkNext.state(status(.off), rows[2], starts: true) == nil)
         #expect(WorkNext.state(nil, rows[4], starts: false)?.words == "Waits: blocked by #7")
         #expect(WorkNext.blockedWords(row(5, 5, ready: false)) == "blocked")
-        // Running: the epics whose lead Autopilot started, that forge/next leaves out; once each; no lane.
+        // Running: the issues whose lane Autopilot started, that forge/next leaves out; once each; no lead.
         #expect(WorkNext.running(st, rows).map(\.ref) == ["github:issue:alexec/agents#8"])
         #expect(WorkNext.running(st, rows + [row(8, 7)]).isEmpty)
-        #expect(WorkNext.State.running(lead: lead).words == "Running")
-        // An opened epic's children.
-        #expect(WorkNext.childWords(row(10, 1)) == "Ready")
-        #expect(WorkNext.childWords(row(10, 1), first: true) == "Ready: next for the lead")
-        #expect(WorkNext.firstReady([row(11, 1, ready: false), row(10, 2)]) == "github:issue:alexec/agents#10")
-        #expect(WorkNext.childWords(row(11, 2, ready: false, waitsFor: [blocker])) == "Waits: blocked by #7")
-        #expect(WorkNext.childWords(row(12, 3, onHold: true)) == "Waits: on hold")
+        #expect(WorkNext.State.running(session: lane).words == "Running")
         let queued = (1 ... 4).map {
             DaemonAPI.AutopilotRow(ref: "#\($0)", kind: .lane, state: .waiting, reason: "queued", since: now)
         }
@@ -162,6 +154,23 @@ struct WorkNextTests {
         #expect(WorkNext.clock(now, now: now).count == 5)
         let yesterday = now.addingTimeInterval(-86_400)
         #expect(WorkNext.clock(yesterday, now: now).contains(":"))
+    }
+
+    /// The label filter (#10152, #10154): any one of the labels, whatever its case; empty is every issue.
+    @Test func theLabelFilterKeepsAnIssueWithAnyOneOfItsLabels() {
+        let rows = [row(1, 1, labels: [.init(name: "bug")]), row(2, 2, labels: [.init(name: "Polish"), .init(name: "ui")]), row(3, 3)]
+        #expect(WorkNext.labelled(rows, []).count == 3)
+        #expect(WorkNext.labelled(rows, ["polish"]).map(\.place) == [2])
+        #expect(WorkNext.labelled(rows, ["BUG", "ui"]).map(\.place) == [1, 2])
+        #expect(WorkNext.labelled(rows, ["docs"]).isEmpty)
+        #expect(AutopilotWords.labels(from: " bug, Polish ,, bug ,polish") == ["bug", "Polish"])
+        #expect(AutopilotWords.labels(from: "  ").isEmpty)
+        #expect(AutopilotWords.labels(from: (1 ... 30).map { "l\($0)" }.joined(separator: ",")).count == AutopilotWords.mostLabels)
+        #expect(AutopilotWords.labelsWords(["bug", "polish"]) == "bug, polish")
+        #expect(AutopilotWords.startsLine(.high, labels: []) == "Starts High and Urgent work")
+        #expect(AutopilotWords.startsLine(.high, labels: ["bug"]) == "Starts High and Urgent work with the label bug")
+        #expect(AutopilotWords.startsLine(.lowest, labels: ["bug", "polish"]) == "Starts all work with any of the labels bug, polish")
+        #expect(AutopilotWords.startsLine(.off, labels: ["bug"]) == "Starts nothing")
     }
 
     @Test func nextIsAWorkListAfterLanes() {
@@ -202,9 +211,10 @@ struct WorkNextTests {
         #expect(WorkNext.stateDetail(WorkNext.state(nil, blocked, starts: false), blocked, in: rows, running: 1) == "Offline sync, row 2")
         #expect(WorkNext.stateDetail(.startsNext, r, in: rows) == "when a place is free")
         #expect(WorkNext.stateDetail(.waits("on hold"), r, in: rows) == nil)
+        // Sub-issues are only grouping in the forge (#10151): the line does not count them.
         var withProgress = row(790, 1)
         withProgress.item.progress = .init(done: 3, total: 7)
-        #expect(WorkNext.rowLine(withProgress) == "#790 · priority high · 3 of 7 children closed")
+        #expect(WorkNext.rowLine(withProgress) == "#790 · priority high")
     }
 
     @Test func autopilotActivityFiltersByKindAndByEpic() {

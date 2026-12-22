@@ -1,7 +1,7 @@
 import Foundation
 
-/// Work ▸ Next on the approved design (#8763, #8584 pages spec): the Autopilot card on top, one
-/// row per epic with at most one fix, and a link to another project's item, which opens that
+/// Work ▸ Autopilot on the approved design (#8763, #8584 pages spec): the Autopilot card on top, one
+/// row per issue (#10154) with at most one fix, and a link to another project's item, which opens that
 /// project's window (one Mac window per project, #8556).
 public extension WorkNext {
     /// The Autopilot card's three states: On at a minimum priority (#8978); Paused (warning edge); Off.
@@ -22,6 +22,10 @@ public extension WorkNext {
     static let cardOffLine = "Nothing starts on its own. The order is still shown."
     static let cardModeHelp = "Whether Autopilot starts work in this project. It changes at once."
     static let cardMinimumHelp = "The lowest priority Autopilot starts. It changes when you let go."
+    /// The label filter (#10154): beside the switch and the slider.
+    static let cardLabels = "Labels"
+    static let cardLabelsPrompt = "Any label"
+    static let cardLabelsHelp = "Autopilot starts only issues with any one of these labels, separated by commas. Empty: every issue. It changes when you press Return or leave the field."
     static let cardSetFailed = "Could not change Autopilot"
 
     /// The card, or nil when Autopilot was not read: Next does not depend on it.
@@ -54,7 +58,7 @@ public extension WorkNext {
         return Card(kind: .on, head: "Autopilot: \(AutopilotWords.title(of: status.mode))", line: line)
     }
 
-    /// The pause of the whole folder (main red), the oldest first; an epic's own pause is on its row.
+    /// The pause of the whole folder (main red), the oldest first; an issue's own pause is on its row.
     static func folderPause(_ status: DaemonAPI.AutopilotStatus) -> DaemonAPI.AutopilotRow? {
         status.rows.filter { $0.state == .paused && !epicPause($0.reason) }.min { $0.since < $1.since }
     }
@@ -69,15 +73,9 @@ public extension WorkNext {
         }
     }
 
-    /// The line under an epic's title: the reasons for its place and its children closed, as
-    /// "priority high · L · 7 of 12 children closed". The number is beside the title.
-    static func detailLine(_ row: DaemonAPI.ForgeNextRow) -> String {
-        var parts: [String] = []
-        let why = reasons(row)
-        if !why.isEmpty { parts.append(why) }
-        if let p = row.item.progress, p.total > 0 { parts.append("\(p.done) of \(p.total) children closed") }
-        return parts.joined(separator: " · ")
-    }
+    /// The line under an issue's title: the reasons for its place, as "priority high · L". The
+    /// number is beside the title.
+    static func detailLine(_ row: DaemonAPI.ForgeNextRow) -> String { reasons(row) }
 
     /// The project of another window whose folder reads an item's repo (#8763).
     struct OtherProject: Equatable, Sendable {

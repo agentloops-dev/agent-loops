@@ -40,11 +40,41 @@ export function startsLine(mode: AutopilotMode | "on"): string {
   return mode === "off" ? "Starts nothing" : levelAt(levelIndex(mode)).starts;
 }
 
+/** The line under the controls (#10154): what Autopilot starts at this minimum, with the label filter: "Starts High
+ * and Urgent work with the label bug". */
+export function startsLabelledLine(mode: AutopilotMode | "on", labels: readonly string[]): string {
+  const line = startsLine(mode);
+  if (mode === "off" || labels.length === 0) return line;
+  const names = labels.join(", ");
+  return line + (labels.length === 1 ? ` with the label ${names}` : ` with any of the labels ${names}`);
+}
+
+/** The most labels a filter takes, as autopilot/set does (#10152). */
+export const mostLabels = 20;
+
+/** The label filter from the field's words (#10154): split at commas, trimmed, each once whatever its case, at most
+ * mostLabels. Empty words are every issue. */
+export function parseLabels(words: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of words.split(",")) {
+    const name = part.trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+  }
+  return out.slice(0, mostLabels);
+}
+
 export const autopilotWords = {
   title: "Autopilot",
   minimum: "Minimum priority",
   switchHelp: "Whether Autopilot starts work in this project. It changes at once.",
   minimumHelp: "The lowest priority Autopilot starts. It changes when you let go.",
+  /** The label filter (#10154). */
+  labels: "Labels",
+  labelsPrompt: "Any label",
+  labelsHelp: "Autopilot starts only issues with any one of these labels, separated by commas. Empty: every issue. It changes when you press Return or leave the field.",
   /** Enabling Autopilot from off asks once. */
   askTitle: "Turn on Autopilot?",
   askDetail: "Autopilot starts paid agent work within the project session limit and available machine capacity.",

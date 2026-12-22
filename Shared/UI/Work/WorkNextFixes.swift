@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The Fix column of Work ▸ Next (#8278, wireframes v2): next to each reason a row waits for, the
+/// The Fix column of Work ▸ Autopilot (#8278, wireframes v2): next to each reason a row waits for, the
 /// action that fixes it. The first is prominent. **Show places** opens a popover with the sessions
 /// that use the places; every other fix is the page's to do (`WorkNextPage.act`). Work ▸
 /// Autopilot activity draws one fix on a line with the same buttons.
@@ -146,7 +146,7 @@ extension WorkAutopilotHeld {
     /// epic, `autopilot/resume`, so its row does not wait for the next run. The status after the
     /// resume, or nil when it did not resume.
     func raise(_ ask: RaiseAsk, dollars: Double, hours: Double, model: any WorkModel) async throws -> WorkAutopilotHeld? {
-        guard let node = WorkNext.epicNode(ask.ref) else { return nil }
+        guard let node = WorkNext.itemNode(ask.ref) else { return nil }
         _ = try await model.forge(DaemonAPI.Method.lineageSetEpicEstimate,
                                   DaemonAPI.LineageSetEpicEstimateRequest(node: node, dollars: dollars, hours: hours),
                                   returning: DaemonAPI.LineageEstimateKept.self, on: folder.host)
@@ -177,15 +177,20 @@ extension WorkNext {
 }
 
 extension View {
-    /// Next's and Autopilot activity's refresh in the toolbar, and the Raise estimate… sheet (#8278).
-    func refreshAndRaise(reading: Bool, raising: Binding<RaiseAsk?>, refresh: @escaping () -> Void,
-                         raise: @escaping (RaiseAsk, Double, Double) async -> Void) -> some View {
+    /// Work ▸ Autopilot's refresh in the toolbar.
+    func workRefresh(reading: Bool, refresh: @escaping () -> Void) -> some View {
         toolbar {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: reading, action: refresh)
             }
             .paperToolbarBackground()
         }
+    }
+
+    /// Autopilot activity's refresh in the toolbar, and the Raise estimate… sheet (#8278).
+    func refreshAndRaise(reading: Bool, raising: Binding<RaiseAsk?>, refresh: @escaping () -> Void,
+                         raise: @escaping (RaiseAsk, Double, Double) async -> Void) -> some View {
+        workRefresh(reading: reading, refresh: refresh)
         .sheet(item: raising) { ask in
             RaiseEstimateSheet(ask: ask) { dollars, hours in
                 Task { await raise(ask, dollars, hours) }

@@ -53,6 +53,34 @@ public enum AutopilotWords {
         }
     }
 
+    /// The line under the controls (#10154): what Autopilot starts at this minimum, with the
+    /// label filter: "Starts High and Urgent work with the label bug".
+    public static func startsLine(_ mode: DaemonAPI.AutopilotMode, labels: [String]) -> String {
+        let line = startsLine(mode)
+        guard mode != .off, !labels.isEmpty else { return line }
+        let names = labels.joined(separator: ", ")
+        return line + (labels.count == 1 ? " with the label \(names)" : " with any of the labels \(names)")
+    }
+
+    /// The most labels a filter takes, as `autopilot/set` does (#10152).
+    public static let mostLabels = 20
+
+    /// The label filter from the field's words (#10154): split at commas, trimmed, each once
+    /// whatever its case, at most `mostLabels`. Empty words are every issue.
+    public static func labels(from words: String) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for part in words.split(separator: ",") {
+            let name = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, seen.insert(name.lowercased()).inserted else { continue }
+            out.append(name)
+        }
+        return Array(out.prefix(mostLabels))
+    }
+
+    /// The field's words for a filter: "bug, polish".
+    public static func labelsWords(_ labels: [String]) -> String { labels.joined(separator: ", ") }
+
     /// Enabling Autopilot from off asks once.
     public static func needsConfirm(from: DaemonAPI.AutopilotMode, to: DaemonAPI.AutopilotMode) -> Bool {
         from == .off && to != .off

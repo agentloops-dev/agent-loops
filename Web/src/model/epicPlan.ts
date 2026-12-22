@@ -4,7 +4,7 @@
 // and the total cost; and the new-session form that Start lead fills in. A standing epic's plan
 // (#3662) is its query's open issues in one list, with no end.
 import type {
-  AgentState, ForgeAddChildRequest, ForgeBlockedByRequest, ForgeItem, ForgePlan, ForgePlanChild, ForgePlanStep, ForgeStanding, ForgeStart,
+  AgentState, ForgeAddChildRequest, ForgeBlockedByRequest, ForgeItem, ForgePlan, ForgePlanChild, ForgePlanStep, ForgeStanding,
   LineageCost, LineageCostNode, LineageCostRollup, LineageEstimate, LineageLink, LineageNode,
 } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
@@ -264,17 +264,6 @@ const leadState: Record<AgentState, string> = {
 
 /** The lead's state in words (note 4): working, needs you, waiting, stopped. */
 export const leadWords = (state: AgentState) => leadState[state];
-
-/** Start lead's form (the lead skill's "Starting a lead"): the issue's own first line, "Lead this
- * epic" and the epic's address, its work refs, and no worktree. */
-export function leadStart(start: ForgeStart, url: string | undefined): ForgeStart {
-  const first = start.prompt.split("\n", 1)[0] ?? start.prompt;
-  const lead = "Lead this epic";
-  return {
-    ...(start.worksOn ? { worksOn: start.worksOn } : {}),
-    prompt: `${first}\n\n${lead}${url ? `: ${url}` : "."}`,
-  };
-}
 
 // Changing the plan (#3271).
 
