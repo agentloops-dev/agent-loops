@@ -742,7 +742,7 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
 | Strips | One at a time, under the toolbar, an orange icon, words, at most 2 buttons and "+N more". A Strip never pushes the transcript. Cost and allowance stops are Strips. |
 | Turn | The head is your message and "#n · time" (a VoiceOver heading). A foot line shows the ending, the time it took, the steps and the changes, with no cost. The live turn has no foot. |
 | Now card | On `ground` with a rule, one line. It opens to leases, background jobs and the plan's current step. Only "Waiting for you" is yellow. |
-| Prompt bar | Level 1, `radius.floating` 16, 760 wide, the field `reading`. Tools: Attach, model, level, folder pill, context meter, Dictate, Send. While the agent works: Stop (⌘.) and a Queue pill. Suggestions (`/`, `@`) are a level-1 list of 28 pt rows. Attachment chips: `well`, 28 high, a labelled Remove, uploading and failed states. Refusal notes have an icon and no fill. |
+| Prompt bar | Level 1, `radius.floating` 16, 760 wide, the field `reading`. The context meter and any cost figure sit on the right above the session field. Tools: Attach, model, level, folder pill, Dictate, Send. While the agent works: Stop (⌘.) and a Queue pill. Suggestions (`/`, `@`) are a level-1 list of 28 pt rows. Attachment chips: `well`, 28 high, a labelled Remove, uploading and failed states. Refusal notes have an icon and no fill. |
 | Long | Load Steps, the find bar (⌘F, level 1), Go to the End (level 1). |
 | Inspector | "Inspector". 8 icon-only panes with labels and ⌥⌘1–⌥⌘8. Every pane uses `PaperRow` and the standard loading, empty and failed states. Changes has Previous Change / Next Change in words. |
 

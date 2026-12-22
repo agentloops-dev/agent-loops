@@ -362,7 +362,7 @@ struct PromptBar: View {
     // MARK: The folder, and what runs in it
 
     /// Over the field once it has started, as before it did (#10093): its work refs on the
-    /// left, Charge to on the right. Where it runs is in the row of tools under the field.
+    /// left, context and Charge to on the right. Where it runs is in the row of tools under the field.
     private var whereAndWhat: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let agent {
@@ -376,6 +376,8 @@ struct PromptBar: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    ContextMeter(agent: agent)
+                        .layoutPriority(1)
                     if agent.showsUnassignedCharge {
                         unassignedCharge
                     }
@@ -710,7 +712,6 @@ struct PromptBar: View {
                 Spacer(minLength: 0)
                 runtimeLabel(agent)
                 if optionsInBar { sessionOptionsButton(agent) }
-                ContextMeter(agent: agent)
             } else {
                 Spacer(minLength: 0)
             }

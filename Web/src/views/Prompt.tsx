@@ -30,7 +30,7 @@ import { marked, pageColours, type MarkedPicture, type PictureMark } from "../mo
 /** A word typed quickly is one question to the host, not six, as the Remote's. */
 const mentionPause = 150;
 
-export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, charge, workRefs, notice, onTyping, children,
+export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, charge, workRefs, context, notice, onTyping, children,
   stop, acting, queues = false, suggestion, commands = [], findFiles, sent = [], carryOn }: {
   store: Store;
   /** Where the draft is kept: a session, or a new-agent form. */
@@ -60,6 +60,7 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
   notice?: ComponentChildren;
   charge?: ComponentChildren;
   workRefs?: ComponentChildren;
+  context?: ComponentChildren;
   /** The menus, or what is said in their place: under the input. */
   children?: ComponentChildren;
   /** Something was typed: a prompt is coming, so its runtime can start now (#183). */
@@ -270,7 +271,7 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
 
   return (
     <div class="bar">
-      {starting || charge ? <div class="start-billing">{workRefs}{charge}</div> : workRefs}
+      {(starting || charge || workRefs || context) && <div class="start-billing">{workRefs}{context}{charge}</div>}
       {notice && <div class="bar-notice">{notice}</div>}
       {/* A start can take seconds; a send has only the spinner in the button, whose label says it (#5856). */}
       {sending.value && starting && <Telling recipient={recipient} doing="Starting" />}
