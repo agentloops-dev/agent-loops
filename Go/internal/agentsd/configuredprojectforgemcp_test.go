@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -9,6 +10,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+type projectForgePullFixture struct{ fakeForgeGitLab }
+
+func (f *projectForgePullFixture) MRDiff(ctx context.Context, project string, number int) (map[string]any, error) {
+	f.note("diff %s %d", project, number)
+	return f.fakeForgeGitLab.MRDiff(ctx, project, number)
+}
 
 func TestProjectForgeMCPBindsTheGitLabRepositoryAndResource(t *testing.T) {
 	t.Parallel()
@@ -30,5 +38,31 @@ func TestProjectForgeMCPBindsTheGitLabRepositoryAndResource(t *testing.T) {
 	result, err := client.CallTool(t.Context(), params)
 	if err != nil || result.IsError {
 		t.Fatalf("read the registered GitLab merge request: %+v, %v", result, err)
+	}
+}
+
+func TestProjectForgePullReadsUseTheRegisteredRepository(t *testing.T) {
+	t.Parallel()
+	client := &projectForgePullFixture{}
+	forge := gitlabForge{d: &Daemon{}, scoped: client, repository: "group/repo", folder: t.TempDir()}
+	node := wire.LineageNode{Kind: "pr", Ref: "gitlab:mr:group/other#12"}
+	call := wire.ForgeProjectExecute{Repository: "group/repo", Operation: wire.CallForgeDiff.Name, Request: mustRaw(wire.ForgeNodeRequest{Node: node})}
+	if _, err := configuredProjectForgeReadPull(t.Context(), forge, &call); err == nil || len(client.wrote) != 0 {
+		t.Fatalf("read the diff of a foreign repository: %v, %v", client.wrote, err)
+	}
+	node.Ref = "gitlab:mr:group/repo#12"
+	call.Request = mustRaw(wire.ForgeNodeRequest{Node: node})
+	result, err := configuredProjectForgeReadPull(t.Context(), forge, &call)
+	diff, ok := result.(wire.ForgeDiff)
+	if err != nil || !ok || diff.Files == nil || !slices.Equal(client.wrote, []string{"diff group/repo 12"}) {
+		t.Fatalf("project diff: %+v, %v, %v", result, client.wrote, err)
+	}
+	call.Operation = wire.CallForgeLog.Name
+	call.Request = mustRaw(wire.ForgeLogRequest{Node: node, Check: new("check: test")})
+	result, err = configuredProjectForgeReadPull(t.Context(), forge, &call)
+	log, ok := result.(wire.ForgeLog)
+	if err != nil || !ok || log.Text != "boom" ||
+		!slices.Equal(client.wrote, []string{"diff group/repo 12", "log group/repo 99 test"}) {
+		t.Fatalf("project log: %+v, %v, %v", result, client.wrote, err)
 	}
 }

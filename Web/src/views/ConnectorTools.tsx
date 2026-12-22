@@ -24,6 +24,8 @@ const projectActions = [
   { name: "forge/approve", label: "Approve a pull request", item: "pr", writes: true },
   { name: "forge/request-changes", label: "Request changes on a pull request", item: "pr", writes: true },
   { name: "forge/assign", label: "Change assignees", writes: true },
+  { name: "forge/diff", label: "Read a pull request diff", item: "pr" },
+  { name: "forge/log", label: "Read failed check logs", item: "pr" },
   { name: "forge/releases", label: "List releases" },
   { name: "forge/release", label: "Read a release", item: "release" },
 ] as const;
@@ -104,6 +106,10 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const forgeActions = projectActions.filter((action) => {
     if (action.name === "forge/checks") return github;
     if (action.name === "forge/label" || action.name === "forge/labels" || action.name === "forge/close") return !github;
+    if (action.name === "forge/diff" || action.name === "forge/log") {
+      return azureRepos || chosen?.target.provider === "gitlab" || chosen?.target.provider === "bitbucket" ||
+        chosen?.target.provider === "forgejo" && action.name === "forge/diff";
+    }
     if (action.name === "forge/approve" || action.name === "forge/request-changes") {
       return azureRepos || chosen?.target.provider === "bitbucket" || chosen?.target.provider === "forgejo" ||
         chosen?.target.provider === "gitlab" && action.name === "forge/approve";

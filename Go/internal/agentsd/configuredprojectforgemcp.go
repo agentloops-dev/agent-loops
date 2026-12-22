@@ -73,6 +73,7 @@ func (f *configuredForgeTools) handler() http.Handler {
 	f.addLabelTools(server, provider, repository)
 	f.addStatusTool(server, provider, repository)
 	f.addReviewTools(server, provider, repository)
+	f.addPullReadTools(server, provider, repository)
 	if wire.ConfiguredProjectAssignmentForge(provider) {
 		f.addAssignmentTool(server, provider, repository)
 	}
@@ -91,6 +92,38 @@ func (f *configuredForgeTools) handler() http.Handler {
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (f *configuredForgeTools) addPullReadTools(server *mcp.Server, provider, repository string) {
+	if wire.ConfiguredProjectForgeReadsPullDetails(provider, wire.CallForgeDiff.Name) {
+		const title = "Read a pull request diff"
+		operation := wire.CallForgeDiff.Name
+		mcpevents.AddProviderTool(server, projectForgeReadTool(operation, title, repository),
+			func(ctx context.Context, args struct {
+				Number int64 `json:"number" jsonschema:"Pull request number"`
+			}) (*mcp.CallToolResult, error) {
+				node, err := configuredForgeToolTarget(provider, repository, args.Number, "", true)
+				if err != nil {
+					return nil, err
+				}
+				return f.call(ctx, operation, title, wire.ForgeNodeRequest{Node: node})
+			})
+	}
+	if wire.ConfiguredProjectForgeReadsPullDetails(provider, wire.CallForgeLog.Name) {
+		const title = "Read failed check logs"
+		operation := wire.CallForgeLog.Name
+		mcpevents.AddProviderTool(server, projectForgeReadTool(operation, title, repository),
+			func(ctx context.Context, args struct {
+				Number int64   `json:"number" jsonschema:"Pull request number"`
+				Check  *string `json:"check,omitempty" jsonschema:"Name of a failed check on this pull request"`
+			}) (*mcp.CallToolResult, error) {
+				node, err := configuredForgeToolTarget(provider, repository, args.Number, "", true)
+				if err != nil {
+					return nil, err
+				}
+				return f.call(ctx, operation, title, wire.ForgeLogRequest{Node: node, Check: args.Check})
+			})
+	}
 }
 
 func (f *configuredForgeTools) addAssignmentTool(server *mcp.Server, provider, repository string) {

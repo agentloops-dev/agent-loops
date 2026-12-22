@@ -1024,6 +1024,10 @@ Bitbucket and Azure Repos check the head before sending the vote. A request for
 changes on either service posts the review text as a comment first. If the vote
 fails, the comment can still be present.
 
+Work and MCP use project read grants for pull request diffs on GitLab, Forgejo,
+Bitbucket and Azure Repos. The failed-check log grant is separate and applies to
+GitLab, Bitbucket and Azure Repos.
+
 This worktree's `.agents/mcp.json` declares the bundled GitHub and Email servers.
 The machine's personal MCP file has no entries. Thus these two files have no
 custom event server that needs a contract upgrade. The GitHub and Email entries

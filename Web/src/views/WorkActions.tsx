@@ -24,6 +24,12 @@ import { Icon, type IconName } from "./Icon";
 
 const openLink = (url: string) => { window.open(url, "_blank", "noopener,noreferrer"); };
 
+async function readWorkCheckLog(store: Store, host: string, node: LineageNode, check: string) {
+  const request = { node, check };
+  const result = await projectForge(store, "forge/projectLog", request, routesConfiguredForgeRef(node.ref));
+  return result ?? await store.link.call("forge/log", request, host);
+}
+
 /** The end of a check's log, in a sheet (forge/log). */
 export function WorkLogSheet({ log, close }: { log: { title: string; text: string } | null; close: () => void }) {
   if (!log) return null;
@@ -113,7 +119,7 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
   const readLog = async (check: string) => {
     busy.value = true;
     try {
-      const r = await store.link.call("forge/log", { node, check }, host);
+      const r = await readWorkCheckLog(store, host, node, check);
       log.value = { title: check, text: r.text };
     } catch (e) {
       said.value = { words: describe(e), failed: true };
@@ -268,7 +274,7 @@ export function WorkChecksPage({ store, host, detail, writes, back, wrote }: {
     }
   };
   const open = (c: ForgeCheck) => {
-    if (reads && c.state === "failing") void run(() => store.link.call("forge/log", { node, check: c.name }, host), (r) => { log.value = { title: c.name, text: r.text }; });
+    if (reads && c.state === "failing") void run(() => readWorkCheckLog(store, host, node, c.name), (r) => { log.value = { title: c.name, text: r.text }; });
     else if (c.url) openLink(c.url);
   };
   useEffect(() => {

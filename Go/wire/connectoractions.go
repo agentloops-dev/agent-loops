@@ -28,6 +28,11 @@ func ConfiguredProjectAssignmentForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
 
+func ConfiguredProjectForgeReadsPullDetails(provider, operation string) bool {
+	return provider != "github" && ProjectRepositoryForge(provider) &&
+		(operation == CallForgeDiff.Name || operation == CallForgeLog.Name && provider != "forgejo")
+}
+
 func ConfiguredProjectReviewForge(provider, operation string) bool {
 	return provider == "forgejo" || provider == "bitbucket" || provider == "azuredevops" ||
 		provider == "gitlab" && operation == CallForgeApprove.Name
@@ -106,7 +111,7 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		action.Item = new("release:" + ref.ID)
 		return action, true
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
-		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name:
+		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name, CallForgeDiff.Name, CallForgeLog.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -137,24 +142,7 @@ func projectForgeActionItem(provider, operation string, request json.RawMessage)
 		return ""
 	}
 	kind := item.Node.Kind
-	if kind != "issue" && kind != "pr" {
-		return ""
-	}
-	if (operation == CallForgeLabels.Name || operation == CallForgeLabel.Name) &&
-		(!ConfiguredProjectForge(provider) || provider == "bitbucket" && kind == "pr") {
-		return ""
-	}
-	if operation == CallForgeClose.Name && !ConfiguredProjectForge(provider) {
-		return ""
-	}
-	if operation == CallForgeAssign.Name && !ConfiguredProjectAssignmentForge(provider) {
-		return ""
-	}
-	if (operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name) &&
-		(kind != "pr" || !ConfiguredProjectReviewForge(provider, operation)) {
-		return ""
-	}
-	if kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
+	if !projectForgeOperationAllowsItem(provider, operation, kind) {
 		return ""
 	}
 	if kind == "pr" && provider == "gitlab" {
@@ -170,6 +158,26 @@ func projectForgeActionItem(provider, operation string, request json.RawMessage)
 		}
 	}
 	return ref.Type + ":" + ref.ID
+}
+
+func projectForgeOperationAllowsItem(provider, operation, kind string) bool {
+	if kind != "issue" && kind != "pr" || kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
+		return false
+	}
+	switch operation {
+	case CallForgeLabels.Name, CallForgeLabel.Name:
+		return ConfiguredProjectForge(provider) && (provider != "bitbucket" || kind == "issue")
+	case CallForgeClose.Name:
+		return ConfiguredProjectForge(provider)
+	case CallForgeAssign.Name:
+		return ConfiguredProjectAssignmentForge(provider)
+	case CallForgeDiff.Name, CallForgeLog.Name:
+		return kind == "pr" && ConfiguredProjectForgeReadsPullDetails(provider, operation)
+	case CallForgeApprove.Name, CallForgeRequestChanges.Name:
+		return kind == "pr" && ConfiguredProjectReviewForge(provider, operation)
+	default:
+		return true
+	}
 }
 
 // GitHubActionToolName identifies the MCP permission for the corresponding Work action.
@@ -197,6 +205,10 @@ func GitHubActionToolName(operation string) string {
 		return "request_pull_request_changes"
 	case CallForgeAssign.Name:
 		return "set_assignees"
+	case CallForgeDiff.Name:
+		return "pull_request_diff"
+	case CallForgeLog.Name:
+		return "pull_request_log"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

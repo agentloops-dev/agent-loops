@@ -50,7 +50,7 @@ final class ProjectWorkModel: WorkModelForwarding {
 
     func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
                                              returning: R.Type) async throws -> R? {
-        if method == "forge/projectList" {
+        if method == "forge/projectList" || method == DaemonAPI.Method.forgeDiff {
             return try await base.controlRequests?.projectForge(method, params,
                 project: ProjectPick.wireProject(window.project), returning: R.self)
         }

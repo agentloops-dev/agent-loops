@@ -79,11 +79,30 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeAssign(ctx, forge, call, check)
 	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
 		return d.configuredProjectForgeReview(ctx, forge, call, check)
+	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
+		return configuredProjectForgeReadPull(ctx, forge, call)
 	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return configuredProjectForgeReleases(ctx, forge, scope, call, check)
 	default:
 		return nil, Invalid("That operation is unavailable for this project forge connection.")
 	}
+}
+
+func configuredProjectForgeReadPull(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute) (any, error) {
+	var request wire.ForgeLogRequest
+	if json.Unmarshal(call.Request, &request) != nil || !wire.ConfiguredProjectForgeReadsPullDetails(forge.Name(), call.Operation) {
+		return nil, Invalid("Give a supported project pull request read.")
+	}
+	ref, ok := forge.Owns(request.Node)
+	if !ok || !ref.pr() || !wire.ProjectForgeNodeInScope(&request.Node, forge.Name(), call.Repository) {
+		return nil, Invalid("Give a pull request from the project's repository.")
+	}
+	if call.Operation == wire.CallForgeLog.Name {
+		result, err := forge.Log(ctx, ref, strings.TrimSpace(deref(request.Check)))
+		return result, forgeCannotErr(call.Operation, forge, err)
+	}
+	result, err := forge.Diff(ctx, ref)
+	return result, forgeCannotErr(call.Operation, forge, err)
 }
 
 func (d *Daemon) configuredProjectForgeAssign(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,

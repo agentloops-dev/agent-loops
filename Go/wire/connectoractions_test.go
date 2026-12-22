@@ -82,3 +82,27 @@ func TestProjectForgeReviewActionsBindThePullRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectForgePullDetailsUseSeparateReadOperations(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		operation, provider, kind, ref, item string
+	}{
+		{CallForgeDiff.Name, "forgejo", "pr", "forgejo:pr:group/repo#12", "pr:12"},
+		{CallForgeLog.Name, "forgejo", "pr", "forgejo:pr:group/repo#12", ""},
+		{CallForgeLog.Name, "gitlab", "pr", "gitlab:mr:group/repo#12", "mr:12"},
+		{CallForgeDiff.Name, "gitlab", "issue", "gitlab:issue:group/repo#12", ""},
+	} {
+		t.Run(tc.operation+"/"+tc.provider+"/"+tc.kind, func(t *testing.T) {
+			request, err := json.Marshal(ForgeNodeRequest{Node: LineageNode{Kind: tc.kind, Ref: tc.ref}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			action, ok := ProjectForgeActionScope(tc.provider, tc.operation, request)
+			if ok != (tc.item != "") || action.Operation.Writes ||
+				tc.item != "" && (action.Item == nil || *action.Item != tc.item) {
+				t.Fatalf("unexpected pull request read scope: %+v, %t", action, ok)
+			}
+		})
+	}
+}

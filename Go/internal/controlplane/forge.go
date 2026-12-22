@@ -18,10 +18,12 @@ var projectForgeMethods = map[string]string{
 	"forge/projectChecks":         "forge/checks",
 	"forge/projectClose":          "forge/close",
 	"forge/projectComment":        "forge/comment",
+	"forge/projectDiff":           "forge/diff",
 	"forge/projectIssue":          "forge/issue",
 	"forge/projectIssues":         "forge/issues",
 	"forge/projectLabel":          "forge/label",
 	"forge/projectLabels":         "forge/labels",
+	"forge/projectLog":            "forge/log",
 	"forge/projectPull":           "forge/pull",
 	"forge/projectPulls":          "forge/pulls",
 	"forge/projectRelease":        "forge/release",
@@ -152,7 +154,8 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
 		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
 		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name ||
-		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name {
+		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
+		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)
