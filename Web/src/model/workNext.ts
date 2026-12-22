@@ -355,15 +355,6 @@ export function fixFailed(f: Fix, ref: string, why: string): string {
 
 // Raise estimate… (#8278, #8277)
 
-export const raiseWords = {
-  cancel: "Cancel",
-  raiseAndResume: "Raise and resume",
-  raise: "Raise",
-  dollarsLabel: "New estimate in US dollars",
-  hoursLabel: "Hours of work",
-  notPaused: "Autopilot does not pause this epic for its spend now.",
-};
-
 export function raiseTitle(ref: string, title: string): string {
   return `Raise the estimate of ${itemNumber(ref)}${title ? ` ${title}` : ""}`;
 }
