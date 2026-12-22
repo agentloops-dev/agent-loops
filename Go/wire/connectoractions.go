@@ -16,18 +16,22 @@ func GitHubConnectorTarget(installation, repository int64) ConnectorActionTarget
 	}
 }
 
-// GitHubProjectListInScope checks the rows and count returned for one repository.
-func GitHubProjectListInScope(list *ForgeList, repository string) bool {
-	if !slices.Equal(list.Scopes, []string{"github:" + repository}) || list.Total != nil && *list.Total < int64(len(list.Items)) {
+// ProjectForgeListInScope checks the rows and count returned for one repository.
+func ProjectForgeListInScope(list *ForgeList, provider, repository string) bool {
+	if !slices.Equal(list.Scopes, []string{provider + ":" + repository}) || list.Total != nil && *list.Total < int64(len(list.Items)) {
 		return false
 	}
 	for i := range list.Items {
-		ref, err := ParseRef(list.Items[i].Node.Ref)
-		if err != nil || ref.Provider != "github" || !strings.EqualFold(ref.Topic, repository) {
+		if !ProjectForgeNodeInScope(&list.Items[i].Node, provider, repository) {
 			return false
 		}
 	}
 	return true
+}
+
+func ProjectForgeNodeInScope(node *LineageNode, provider, repository string) bool {
+	ref, err := ParseRef(node.Ref)
+	return err == nil && ref.Provider == provider && strings.EqualFold(ref.Topic, repository)
 }
 
 // GitHubWorkAction resolves the authenticated person's Work action. The
@@ -40,9 +44,15 @@ func GitHubWorkAction(operation string, request json.RawMessage, person string) 
 
 // GitHubActionScope resolves the operation and item for Work and MCP.
 func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActionUse, bool) {
+	return ProjectForgeActionScope("github", operation, request)
+}
+
+func ProjectForgeActionScope(provider, operation string, request json.RawMessage) (ConnectorActionUse, bool) {
 	action := ConnectorActionUse{Operation: ConnectorActionOperation{Name: operation, Writes: operation == CallForgeComment.Name}}
 	switch operation {
-	case CallForgeChecks.Name, CallForgeIssues.Name, CallForgePulls.Name:
+	case CallForgeChecks.Name:
+		return action, provider == "github"
+	case CallForgeIssues.Name, CallForgePulls.Name:
 		return action, true
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name:
 		var item struct {
@@ -52,7 +62,7 @@ func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActi
 			return action, false
 		}
 		ref, err := ParseRef(item.Node.Ref)
-		if err != nil || ref.Provider != "github" {
+		if err != nil || ref.Provider != provider {
 			return action, false
 		}
 		action.Item = new(ref.Type + ":" + ref.ID)

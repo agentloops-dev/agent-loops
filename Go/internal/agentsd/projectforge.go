@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,9 @@ import (
 // executeProjectForge answers only on the authenticated machine channel. The
 // local folder and the current GitHub App access must both match the request.
 func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error) {
+	if call.Target != nil && call.Target.Provider != "github" {
+		return d.executeConfiguredProjectForge(call)
+	}
 	var folder string
 	if wire.ValidProjectID(call.Project) {
 		for _, candidate := range d.foldersInProject(call.Project) {
@@ -72,7 +76,8 @@ func (d *Daemon) runProjectForge(ctx context.Context, folder string, target proj
 	}
 	switch call.Operation {
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name:
-		return d.projectForgeList(ctx, forge, folder, call)
+		scope := githubScope{repos: []string{call.Repository}, folderOf: map[string]string{call.Repository: folder}}
+		return d.projectForgeList(ctx, forge, scope, call)
 	case wire.CallForgeIssue.Name, wire.CallForgePull.Name:
 		return projectForgeItem(ctx, forge, call)
 	case wire.CallForgeChecks.Name:
@@ -84,25 +89,24 @@ func (d *Daemon) runProjectForge(ctx context.Context, folder string, target proj
 	}
 }
 
-func (d *Daemon) projectForgeList(ctx context.Context, forge githubForge, folder string, call *wire.ForgeProjectExecute) (wire.ForgeList, error) {
+func (d *Daemon) projectForgeList(ctx context.Context, forge Forge, scope forgeScope, call *wire.ForgeProjectExecute) (wire.ForgeList, error) {
 	var r wire.ForgeListRequest
 	if err := json.Unmarshal(call.Request, &r); err != nil {
-		return wire.ForgeList{}, Invalid("Give a project GitHub list request.")
+		return wire.ForgeList{}, Invalid("Give a project forge list request.")
 	}
 	limit, state, cursor, err := forgeListChecked(call.Operation, &r)
 	if err != nil {
 		return wire.ForgeList{}, err
 	}
 	if deref(r.Board) != "" {
-		return wire.ForgeList{}, Invalid("GitHub board lists are unavailable with the project connection.")
+		return wire.ForgeList{}, Invalid("Board lists are unavailable with the project forge connection.")
 	}
 	filter := forgeFilter{PRs: call.Operation == wire.CallForgePulls.Name, State: state, Label: deref(r.Label),
 		Assignee: deref(r.Assignee), Sort: deref(r.Sort), Query: deref(r.Query), Feature: deref(r.Feature)}
 	if r.UpdatedSince != nil {
 		filter.UpdatedSince = r.UpdatedSince.Time()
 	}
-	scope := githubScope{repos: []string{call.Repository}, folderOf: map[string]string{call.Repository: folder}}
-	// Use only the position from the cursor. Counts come from the scoped GitHub request.
+	// Use only the position from the cursor. Counts come from the scoped provider request.
 	after := cursor.At[forge.Name()]
 	page, err := forge.List(ctx, scope, filter, after, limit)
 	if err != nil {
@@ -110,8 +114,14 @@ func (d *Daemon) projectForgeList(ctx context.Context, forge githubForge, folder
 	}
 	page, _ = sinceBounded(&page, filter)
 	out := projectForgeListPage(&page, forge.Name(), call.Repository, after)
-	if !wire.GitHubProjectListInScope(&out, call.Repository) {
-		return wire.ForgeList{}, errors.New("GitHub did not return a repository-scoped list")
+	if !wire.ProjectForgeListInScope(&out, forge.Name(), call.Repository) {
+		return wire.ForgeList{}, errors.New("the forge did not return a repository-scoped list")
+	}
+	for i := range out.Items {
+		item := &out.Items[i]
+		if item.Parent != nil && !wire.ProjectForgeNodeInScope(item.Parent, forge.Name(), call.Repository) {
+			item.Parent = nil
+		}
 	}
 	if len(out.Items) > 0 {
 		out.Forges = []wire.ForgeCapabilities{forge.Caps().wire(forge.Name())}
@@ -122,7 +132,7 @@ func (d *Daemon) projectForgeList(ctx context.Context, forge githubForge, folder
 
 func projectForgeListPage(page *forgePage, forge, repository, after string) wire.ForgeList {
 	out := wire.ForgeList{Items: append([]wire.ForgeItem{}, page.items...), ReadAt: new(wire.DateOf(nowFunc())),
-		Scopes: []string{"github:" + repository}}
+		Scopes: []string{forge + ":" + repository}}
 	if page.total != nil {
 		out.Total = new(int64(*page.total))
 	} else if after == "" && page.next == "" {
@@ -136,10 +146,10 @@ func projectForgeListPage(page *forgePage, forge, repository, after string) wire
 	return out
 }
 
-func projectForgeItem(ctx context.Context, forge githubForge, call *wire.ForgeProjectExecute) (wire.ForgeItemDetail, error) {
+func projectForgeItem(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute) (wire.ForgeItemDetail, error) {
 	var r wire.ForgeItemRequest
 	if err := json.Unmarshal(call.Request, &r); err != nil {
-		return wire.ForgeItemDetail{}, Invalid("Give a project GitHub item request.")
+		return wire.ForgeItemDetail{}, Invalid("Give a project forge item request.")
 	}
 	ref, ok := forge.Owns(r.Node)
 	kind := lineage.KindIssue
@@ -147,23 +157,38 @@ func projectForgeItem(ctx context.Context, forge githubForge, call *wire.ForgePr
 		kind = lineage.KindPR
 	}
 	if !ok || ref.Repo != call.Repository || ref.Node.Kind != kind {
-		return wire.ForgeItemDetail{}, Invalid("Give an item from the project's GitHub repository.")
+		return wire.ForgeItemDetail{}, Invalid("Give an item from the project's repository.")
 	}
 	out, err := forge.Item(ctx, ref, deref(r.Cursor))
 	if err != nil {
 		return out, err
 	}
 	if out.Item.Node.Ref != ref.Node.Ref {
-		return wire.ForgeItemDetail{}, errors.New("GitHub did not return the requested item")
+		return wire.ForgeItemDetail{}, errors.New("the forge did not return the requested item")
 	}
+	restrictProjectForgeDetail(&out, forge.Name(), call.Repository)
 	if out.Start != nil {
 		out.Start.WorksOn = forgeWorkRefs(&out.Item)
 	}
 	out.Actions = []wire.ForgeAction{}
-	if ref.pr() {
+	if ref.pr() || forge.Name() != "github" {
 		out.Actions = append(out.Actions, wire.ForgeActionComment)
 	}
 	return out, nil
+}
+
+func restrictProjectForgeDetail(out *wire.ForgeItemDetail, provider, repository string) {
+	foreign := func(node *wire.LineageNode) bool {
+		return node != nil && !wire.ProjectForgeNodeInScope(node, provider, repository)
+	}
+	if foreign(out.Item.Parent) {
+		out.Item.Parent = nil
+	}
+	foreignLink := func(link wire.ForgeLinked) bool { return foreign(&link.Node) }
+	out.Closes = slices.DeleteFunc(out.Closes, foreignLink)
+	out.Children = slices.DeleteFunc(out.Children, foreignLink)
+	out.LinkedPulls = slices.DeleteFunc(out.LinkedPulls, foreignLink)
+	out.Events = slices.DeleteFunc(out.Events, func(event wire.ForgeEvent) bool { return foreign(event.Source) })
 }
 
 func projectForgeChecks(ctx context.Context, client forgeGitHubChecks, call *wire.ForgeProjectExecute) (wire.ForgeChecks, error) {

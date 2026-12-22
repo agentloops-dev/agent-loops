@@ -73,13 +73,16 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const chat = chosen?.target.provider === "googlechat";
   const slack = chosen?.target.provider === "slack";
   const whatsApp = chosen?.target.provider === "whatsapp";
-  const actions = whatsApp ? whatsAppProjectActions : slack ? slackProjectActions : chat ? chatProjectActions : mail ? emailProjectActions : projectActions;
+  const github = chosen?.target.provider === "github";
+  const forge = github || ["gitlab", "forgejo", "bitbucket"].some((kind) => chosen?.target.provider === kind);
+  const forgeActions = github ? projectActions : projectActions.filter((action) => action.name !== "forge/checks");
+  const actions = whatsApp ? whatsAppProjectActions : slack ? slackProjectActions : chat ? chatProjectActions : mail ? emailProjectActions : forgeActions;
   const action = actions.find((candidate) => candidate.name === operation) ?? actions[0];
   const itemKind = action && "item" in action ? action.item : undefined;
-  const ownerAllowed = chosen?.target.provider === "github";
+  const ownerAllowed = forge;
   const callerKind = !ownerAllowed && kind === "person" ? "session" : kind;
   const resourceItem = itemKind === "thread" || itemKind === "timestamp" || itemKind === "template" ? item.trim() :
-    itemKind && item ? `${itemKind}:${item}` : undefined;
+    itemKind && item ? `${itemKind === "pr" && chosen?.target.provider === "gitlab" ? "mr" : itemKind}:${item}` : undefined;
   const validItem = itemKind === "thread" ? item.trim().startsWith(`${chosen?.target.container}/threads/`) :
     itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : itemKind === "template" ?
       /^[a-z0-9_]{1,512}$/.test(item.trim()) : /^[1-9][0-9]*$/.test(item);
@@ -125,7 +128,8 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
             .find((entry) => entry.name === grant.operation.name)?.label ?? grant.operation.name;
           const resource = grant.target.provider === "email" ? `Folder ${grant.target.container}` :
             grant.target.provider === "googlechat" || grant.target.provider === "slack" ? grant.target.container :
-              grant.target.provider === "whatsapp" ? `Conversation ${grant.target.container}` : `Installation ${grant.target.account}`;
+              grant.target.provider === "whatsapp" ? `Conversation ${grant.target.container}` : grant.target.provider === "github" ?
+                `Installation ${grant.target.account}` : grant.target.container;
           return (
             <div key={grant.id} class="setup-row">
               <div class="grow">
@@ -144,7 +148,8 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
                 {option.target.provider === "email" ? `Email · ${option.label}` : option.target.provider === "googlechat" ?
                   `${option.label} · ${option.target.container}` : option.target.provider === "slack" ?
                     `Slack · ${option.target.container}` : option.target.provider === "whatsapp" ?
-                      `WhatsApp · ${option.label}` : `${option.label} · Installation ${option.target.account}`}
+                      `WhatsApp · ${option.label}` : option.target.provider === "github" ?
+                        `${option.label} · Installation ${option.target.account}` : `${option.target.provider} · ${option.label}`}
               </option>)}
             </select>
           </label>

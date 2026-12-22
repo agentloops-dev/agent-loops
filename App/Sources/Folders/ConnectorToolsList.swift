@@ -248,8 +248,10 @@ struct ProjectConnectorGrants: View {
                         scope: DaemonAPI.ConnectorGrantScope, person: String) -> some View {
         let mail = selected.target.provider == "email"
         let whatsApp = selected.target.provider == "whatsapp"
-        let ownerAllowed = selected.target.provider == "github"
-        let actions = ConnectorAction.allCases.filter { $0.provider == selected.target.provider }
+        let ownerAllowed = ["github", "gitlab", "forgejo", "bitbucket"].contains(selected.target.provider)
+        let actionProvider = ownerAllowed ? "github" : selected.target.provider
+        let actions = ConnectorAction.allCases.filter { $0.provider == actionProvider &&
+            ($0 != .checks || selected.target.provider == "github") }
         let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)
         let chosenCaller = !ownerAllowed && kind == .person ? .session : kind
         let itemScope = item.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -287,7 +289,9 @@ struct ProjectConnectorGrants: View {
                 let identity = DaemonAPI.ConnectorGrantCaller(scope: scope, kind: chosenCaller.rawValue, id: name, person: person)
                 let operation = DaemonAPI.ConnectorGrantOperation(name: chosenAction.rawValue, writes: chosenAction.writes)
                 let resource = chosenAction.scopeLabel != nil ? (itemScope.isEmpty ? nil : itemScope) :
-                    chosenAction.itemKind.flatMap { item.isEmpty ? nil : "\($0):\(item)" }
+                    chosenAction.itemKind.flatMap { kind in
+                        item.isEmpty ? nil : "\(kind == "pr" && selected.target.provider == "gitlab" ? "mr" : kind):\(item)"
+                    }
                 update(id: id, grant: .init(id: id, destination: selected, caller: identity,
                                             operation: operation, folder: mail ? mailboxFolder : whatsApp ? conversation : nil, item: resource, level: level))
             }
@@ -302,6 +306,9 @@ struct ProjectConnectorGrants: View {
         if destination.target.provider == "email" { return "Email · \(destination.label)" }
         if destination.target.provider == "slack" { return "Slack · \(destination.target.container)" }
         if destination.target.provider == "whatsapp" { return "WhatsApp · \(destination.label)" }
+        if ["gitlab", "forgejo", "bitbucket"].contains(destination.target.provider) {
+            return "\(destination.target.provider) · \(destination.label)"
+        }
         return "\(destination.label) · \(grantResource(destination.target))"
     }
 
@@ -310,7 +317,8 @@ struct ProjectConnectorGrants: View {
         case "email": "Folder \(target.container)"
         case "googlechat", "slack": target.container
         case "whatsapp": "Conversation \(target.container)"
-        default: "Installation \(target.account)"
+        case "github": "Installation \(target.account)"
+        default: target.container
         }
     }
 

@@ -15,7 +15,7 @@ import { fileURL } from "../model/completions";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
-import { projectForge } from "../model/projectForge";
+import { projectForge, routesProjectForgeRef } from "../model/projectForge";
 import { hostAnswers } from "../model/capabilities";
 import {
   boardChoices, boardName, checksGlyph, choices, clearedFilter, connectForge, couldNotLoadMore, couldNotRead,
@@ -411,10 +411,9 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const checksPage = useSignal(false);
   /** The Files changed page (#5477), pushed from Files changed. */
   const filesPage = useSignal(false);
-  const github = repoOf(node.ref).startsWith("github:");
   const pickedProject = store.shownProject.value;
   const readProjectItem = (cursor?: string) => projectForge(store, kind === "pr" ? "forge/projectPull" : "forge/projectIssue",
-    { node, ...(cursor === undefined ? {} : { cursor }) }, github);
+    { node, ...(cursor === undefined ? {} : { cursor }) }, routesProjectForgeRef(node.ref));
   const readItem = async (host: string, cursor?: string) => (await readProjectItem(cursor))
     ?? store.link.call(kind === "pr" ? "forge/pull" : "forge/issue", { node, ...(cursor === undefined ? {} : { cursor }) }, host);
   const forgeHosts = store.hosts.value.filter((h) => hostAnswers(h.state) && store.has(h.id, Capability.forge1));

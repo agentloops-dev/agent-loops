@@ -122,6 +122,7 @@ export const enum Capability {
   forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1",
   forgeImage1 = "forge.image/1",
   forgeNext2 = "forge.next/2",
+  forgeProjectConfigured1 = "forge.project-configured/1",
   forgeProject1 = "forge.project/1",
   forgeReady1 = "forge.ready/1",
   forgeReleases1 = "forge.releases/1",
@@ -1319,6 +1320,7 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     Capability.providersCarry4,
     Capability.providersCarry2,
     Capability.projectScope1,
+    Capability.forgeProjectConfigured1,
   ],
 };
 

@@ -1,8 +1,10 @@
 package controlplane
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +17,77 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestConfiguredGitLabWorkRequiresAGrantAndScopedList(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	const project, repository = "gitlab-project", "group/repo"
+	var sent atomic.Int32
+	var foreign atomic.Bool
+	p.asked = func(_ string, method string, raw json.RawMessage) (any, bool) {
+		var call wire.ForgeProjectExecute
+		if method != wire.CallForgeExecuteProject.Name || json.Unmarshal(raw, &call) != nil || call.Target == nil ||
+			call.Target.Provider != "gitlab" || call.Target.Account == "" || call.Target.Container != repository || call.Repository != repository || call.Operation != wire.CallForgeIssues.Name {
+			return nil, false
+		}
+		sent.Add(1)
+		ref := "gitlab:issue:group/repo#2"
+		if foreign.Load() {
+			ref = "gitlab:issue:group/elsewhere#2"
+		}
+		return wire.ForgeList{Items: []wire.ForgeItem{{Node: wire.LineageNode{Kind: "issue", Ref: ref}}},
+			Scopes: []string{"gitlab:" + repository}, Total: new(int64(1))}, true
+	}
+	host := p.host("PROJECT-GITLAB").member.Host
+	p.waitFor(func() bool {
+		machine := p.s.records.Host(host)
+		return machine != nil && slices.Contains(hostCapabilities(machine), wire.CapForgeProjectConfigured1) && p.s.router.Holds(host)
+	}, "the configured forge executor advertised its capability")
+	busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+		Folders: []wire.JoinedFolder{{Project: project, Name: "GitLab", Folder: "file:///gitlab"}},
+	})
+	owner := p.s.ownerOf(host)
+	const environmentVariable = "GITLAB_PROJECT_TOKEN"
+	configured, err := p.s.methods.setProjectConnector(t.Context(), wire.ProjectConnectorSet{Project: project, Name: "gitlab-events",
+		Definition: &wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: repository, UserSecret: environmentVariable}}, owner, false)
+	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
+		t.Fatalf("register project GitLab: %+v, %v", configured, err)
+	}
+	current, err := p.s.readEventProject(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination, ok := configuredForgeDestination(current, &configured.Connectors[0])
+	if !ok {
+		t.Fatal("there is no registered GitLab destination")
+	}
+	list := func() (any, error) {
+		return p.s.methods.Handle("forge/projectIssues", json.RawMessage(`{"project":"gitlab-project"}`), Caller{Kind: records.KindMac, Person: owner})
+	}
+	if _, err := list(); err == nil || sent.Load() != 0 {
+		t.Fatalf("GitLab was read without an owner grant: %v", err)
+	}
+	saveConfiguredGitLabReadGrant(t, p.s, current, &destination)
+	if _, err := list(); err != nil || sent.Load() != 1 {
+		t.Fatalf("the scoped GitLab list failed: %v", err)
+	}
+	foreign.Store(true)
+	if answer, err := list(); err == nil || answer != nil || sent.Load() != 2 {
+		t.Fatalf("a foreign GitLab row was returned: %+v, %v", answer, err)
+	}
+}
+
+func saveConfiguredGitLabReadGrant(t *testing.T, s *Service, project *records.Project, destination *projectForgeDestination) {
+	t.Helper()
+	grant := wire.ConnectorActionGrant{ID: records.NewUUID(), Connector: destination.connector, Revision: destination.revision,
+		Connection: destination.route.Connection, Target: destination.target, Level: wire.ConnectorToolLevelAllow,
+		Caller: wire.ConnectorActionCaller{Kind: "person", Person: project.Owner, ID: project.Owner,
+			Scope: wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID}},
+		Operation: wire.ConnectorActionOperation{Name: wire.CallForgeIssues.Name}}
+	if _, err := s.setProjectActionGrant(t.Context(), project.Owner, &wire.ConnectorActionGrantSet{Project: project.ID, ID: grant.ID, Grant: &grant}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestProjectSentrySubscriptionsKeepSeparateCursors(t *testing.T) {
 	t.Parallel()

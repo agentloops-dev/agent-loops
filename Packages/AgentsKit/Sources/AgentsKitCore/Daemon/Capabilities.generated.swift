@@ -122,6 +122,7 @@ public enum Capability {
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
     public static let forgeImage1 = "forge.image/1"
     public static let forgeNext2 = "forge.next/2"
+    public static let forgeProjectConfigured1 = "forge.project-configured/1"
     public static let forgeProject1 = "forge.project/1"
     public static let forgeReady1 = "forge.ready/1"
     public static let forgeReleases1 = "forge.releases/1"
@@ -1625,6 +1626,7 @@ public enum Capability {
             "providers.carry/4",
             "providers.carry/2",
             "project.scope/1",
+            "forge.project-configured/1",
         ],
     ]
 }

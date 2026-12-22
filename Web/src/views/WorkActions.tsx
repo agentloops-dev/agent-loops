@@ -8,8 +8,8 @@ import { useEffect, useRef } from "preact/hooks";
 import type { ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, LineageNode } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
-import { projectForge } from "../model/projectForge";
-import { doneWords, forgeName, mergeButton, repoOf, shortRef } from "../model/work";
+import { projectForge, routesProjectForgeRef } from "../model/projectForge";
+import { doneWords, forgeName, mergeButton, shortRef } from "../model/work";
 import {
   approveWords, checkSign, checksInOrder, checksPageWords, filesChangedWords, mergeMain, noWriter, offers, ownPullWords, readyOnForge,
   resolveOnForge,
@@ -315,7 +315,7 @@ export function WorkCommentBox({ store, host, node, closes, noun = "issue", said
   const comment = async (): Promise<boolean> => {
     try {
       const request = { node, body: text.value };
-      const result = await projectForge(store, "forge/projectComment", request, repoOf(node.ref).startsWith("github:"));
+      const result = await projectForge(store, "forge/projectComment", request, routesProjectForgeRef(node.ref));
       if (result === undefined) await store.link.call("forge/comment", request, host);
       text.value = "";
       wrote(doneWords("forge/comment", {} as ForgeDone), false);

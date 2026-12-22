@@ -108,42 +108,54 @@ func (s *Service) projectActionGrantOptions(ctx context.Context, project *record
 		}
 	}
 	for i := range project.Connectors {
-		if destination, route := projectWhatsAppDestination(project, project.Connectors[i].Name); destination != nil {
-			endpoint, err := s.activeWhatsAppGrantRoute(ctx, destination, &route)
-			if err != nil {
-				return out, err
-			}
-			if endpoint != nil {
-				out.Destinations = append(out.Destinations, *destination)
-			}
-			continue
+		destination, err := s.projectConnectorGrantOption(ctx, project, &project.Connectors[i])
+		if err != nil {
+			return out, err
 		}
-		if destination, route := projectSlackDestination(project, project.Connectors[i].Name); destination != nil {
-			active, err := s.platformEventSourceActive(ctx, route)
-			if err != nil {
-				return out, err
-			}
-			if active {
-				out.Destinations = append(out.Destinations, *destination)
-			}
-			continue
-		}
-		if destination := projectGoogleChatDestination(project, project.Connectors[i].Name); destination != nil {
+		if destination != nil {
 			out.Destinations = append(out.Destinations, *destination)
-			continue
-		}
-		entry, route := projectMailConnector(project, project.Connectors[i].Name)
-		if entry != nil {
-			out.Destinations = append(out.Destinations, wire.ConnectorActionDestination{
-				Label: entry.Name, Connector: entry.Name, Connection: route.Connection, Revision: entry.Revision,
-				Target: wire.ConnectorActionTarget{Provider: "email", Account: string(*entry.TopicId)},
-			})
 		}
 	}
 	slices.SortFunc(out.Destinations, func(a, b wire.ConnectorActionDestination) int {
 		return strings.Compare(a.Label, b.Label)
 	})
 	return out, nil
+}
+
+func (s *Service) projectConnectorGrantOption(ctx context.Context, project *records.Project, entry *wire.ProjectConnector) (*wire.ConnectorActionDestination, error) {
+	switch entry.Definition.Kind {
+	case "gitlab", "forgejo", "bitbucket":
+		if configured, ok := configuredForgeDestination(project, entry); ok {
+			return &wire.ConnectorActionDestination{Label: configured.target.Container, Connector: configured.connector,
+				Connection: configured.route.Connection, Revision: configured.revision, Target: configured.target}, nil
+		}
+	case "whatsapp":
+		destination, route := projectWhatsAppDestination(project, entry.Name)
+		if destination != nil {
+			endpoint, err := s.activeWhatsAppGrantRoute(ctx, destination, &route)
+			if endpoint != nil {
+				return destination, err
+			}
+			return nil, err
+		}
+	case "slack":
+		destination, route := projectSlackDestination(project, entry.Name)
+		if destination != nil {
+			active, err := s.platformEventSourceActive(ctx, route)
+			if active {
+				return destination, err
+			}
+			return nil, err
+		}
+	case "googlechat":
+		return projectGoogleChatDestination(project, entry.Name), nil
+	case "email":
+		if active, route := projectMailConnector(project, entry.Name); active != nil {
+			return &wire.ConnectorActionDestination{Label: entry.Name, Connector: entry.Name, Connection: route.Connection, Revision: entry.Revision,
+				Target: wire.ConnectorActionTarget{Provider: "email", Account: string(*entry.TopicId)}}, nil
+		}
+	}
+	return nil, nil
 }
 
 func (s *Service) gitHubActionGrantOption(ctx context.Context, route *records.ProjectEventRoute) (*wire.ConnectorActionDestination, error) {
@@ -262,7 +274,8 @@ func (s *Service) projectGrantTargetActive(ctx context.Context, project *records
 		endpoint, err := s.activeWhatsAppGrantRoute(ctx, destination, &route)
 		return endpoint != nil, err
 	default:
-		return false, nil
+		destination, ok := configuredForgeNamed(project, grant.Connector)
+		return ok && validConfiguredForgeGrant(&destination, grant), nil
 	}
 }
 
@@ -306,6 +319,13 @@ func (s *Service) checkProjectConnectorAction(ctx context.Context, host string, 
 	}
 	if !folders[project.ID] {
 		return wire.ConnectorToolLevelOff, fail(notPermitted, "This machine has no registered folder in the project.")
+	}
+	if configured, ok := configuredForgeNamed(project, request.Connector); ok {
+		if request.Revision != configured.revision || request.Action.Kind != "person" || s.ownerOf(host) != project.Owner ||
+			len(request.Containers) != 1 || request.Containers[0] != configured.target.Container {
+			return wire.ConnectorToolLevelOff, nil
+		}
+		return s.configuredForgeGrantLevel(project, host, &configured, &request.Action), nil
 	}
 	if destination := projectGoogleChatDestination(project, request.Connector); destination != nil {
 		return s.projectMessagingGrantLevel(project, host, request, destination), nil

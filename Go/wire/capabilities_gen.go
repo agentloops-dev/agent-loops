@@ -121,6 +121,7 @@ const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
 const CapForgeImage1 = "forge.image/1"
 const CapForgeNext2 = "forge.next/2"
+const CapForgeProjectConfigured1 = "forge.project-configured/1"
 const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
 const CapForgeReleases1 = "forge.releases/1"
@@ -1445,5 +1446,6 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/4",
 		"providers.carry/2",
 		"project.scope/1",
+		"forge.project-configured/1",
 	},
 }

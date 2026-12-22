@@ -42,6 +42,11 @@
       "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
     },
     {
+      "name": "forge.project-configured/1",
+      "by": "host",
+      "description": "The machine executes project Work for approved GitLab, Forgejo and Bitbucket connectors."
+    },
+    {
       "name": "client.wire/1",
       "by": "client",
       "description": "A client says its capabilities in ControlAuth on each connect, and reads -32008 as \"update this app\" (#1748). The control plane requires it of clients."
@@ -2923,7 +2928,7 @@
     {
       "name": "forge/executeProject",
       "x-capability": "forge.project/1",
-      "description": "On the machine channel, execute one GitHub operation for the verified project repository.",
+      "description": "On the machine channel, execute one forge operation for the verified project repository.",
       "paramStructure": "by-name",
       "params": [
         {

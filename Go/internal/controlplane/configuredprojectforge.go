@@ -1,0 +1,163 @@
+package controlplane
+
+import (
+	"context"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+func configuredWorkProvider(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
+}
+
+func configuredForgeDestination(project *records.Project, entry *wire.ProjectConnector) (projectForgeDestination, bool) {
+	if project.Events == nil || entry.TopicId == nil || !configuredWorkProvider(entry.Definition.Kind) {
+		return projectForgeDestination{}, false
+	}
+	route := project.Events.Routes[string(*entry.TopicId)]
+	if !route.Active || route.Source != entry.Name || !strings.HasPrefix(route.Connection, "project-"+entry.Definition.Kind+":") {
+		return projectForgeDestination{}, false
+	}
+	return projectForgeDestination{connector: entry.Name, revision: entry.Revision, route: route,
+		target: wire.ConnectorActionTarget{Provider: entry.Definition.Kind, Account: string(*entry.TopicId), Container: strings.ToLower(entry.Definition.Endpoint)}}, true
+}
+
+func configuredForgeNamed(project *records.Project, name string) (projectForgeDestination, bool) {
+	for i := range project.Connectors {
+		entry := &project.Connectors[i]
+		if entry.Name == name {
+			return configuredForgeDestination(project, entry)
+		}
+	}
+	return projectForgeDestination{}, false
+}
+
+func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire.ConnectorActionGrant) bool {
+	target := grant.Target
+	target.Item = nil
+	if destination.target != target || destination.route.Connection != grant.Connection || destination.revision != grant.Revision ||
+		grant.Caller.Kind != "person" || !validConfiguredForgeOperation(&grant.Operation) {
+		return false
+	}
+	item := deref(grant.Target.Item)
+	if item == "" {
+		return grant.Target.Item == nil
+	}
+	if grant.Operation.Name == wire.CallForgeIssues.Name || grant.Operation.Name == wire.CallForgePulls.Name {
+		return false
+	}
+	kind, id, ok := strings.Cut(item, ":")
+	return ok && id != "" && (kind == "issue" || kind == "pr" || target.Provider == "gitlab" && kind == "mr")
+}
+
+func findConfiguredWorkDestination(project *records.Project, scope *projectForgeScope, operation string) (projectForgeDestination, error) {
+	var provider, repository string
+	switch operation {
+	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name:
+		ref, err := wire.ParseRef(scope.Node.Ref)
+		if err != nil {
+			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
+		}
+		if !configuredWorkProvider(ref.Provider) {
+			return projectForgeDestination{}, nil
+		}
+		provider, repository = ref.Provider, ref.Topic
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name:
+	default:
+		return projectForgeDestination{}, nil
+	}
+	var found projectForgeDestination
+	for i := range project.Connectors {
+		entry := &project.Connectors[i]
+		candidate, ok := configuredForgeDestination(project, entry)
+		if !ok || provider != "" && (candidate.target.Provider != provider || candidate.target.Container != repository) ||
+			provider == "" && !configuredForgeIsPrimary(project, entry) {
+			continue
+		}
+		if found.connector != "" {
+			return projectForgeDestination{}, fail(notPermitted, "Select one verified connection for this project's Work repository.")
+		}
+		found = candidate
+	}
+	return found, nil
+}
+
+func configuredForgeIsPrimary(project *records.Project, entry *wire.ProjectConnector) bool {
+	if project.Repository == nil {
+		return true
+	}
+	remote, ok := gitremote.ParseAddress(project.Repository.URL)
+	if !ok || !strings.EqualFold(remote.Path, entry.Definition.Endpoint) {
+		return false
+	}
+	if site, err := url.Parse(deref(entry.Definition.Server)); err == nil && site.Host != "" {
+		return strings.EqualFold(site.Host, remote.Host)
+	}
+	switch entry.Definition.Kind {
+	case "gitlab":
+		return remote.Host == "gitlab.com"
+	case "forgejo":
+		return remote.Host == "codeberg.org"
+	case "bitbucket":
+		return remote.Host == "bitbucket.org"
+	default:
+		return false
+	}
+}
+
+func (s *Service) configuredForgeExecutor(ctx context.Context, project *records.Project) string {
+	if lease := project.Events.Lease; lease != nil && s.now().Before(lease.ExpiresAt) && s.configuredForgeMachine(ctx, project, lease.Machine) {
+		return lease.Machine
+	}
+	hosts := s.records.Hosts()
+	for i := range hosts {
+		host := &hosts[i]
+		if s.configuredForgeMachine(ctx, project, host.ID) {
+			return host.ID
+		}
+	}
+	return ""
+}
+
+func (s *Service) configuredForgeMachine(ctx context.Context, project *records.Project, host string) bool {
+	if s.ownerOf(host) != project.Owner || !s.router.Reaches(host) {
+		return false
+	}
+	if machine := s.records.Host(host); machine == nil ||
+		s.router.Holds(host) && !slices.Contains(hostCapabilities(machine), wire.CapForgeProjectConfigured1) {
+		return false
+	}
+	folders, err := s.eventFoldersOnHost(ctx, host)
+	return err == nil && folders[project.ID]
+}
+
+func (s *Service) configuredForgeGrantLevel(project *records.Project, host string, destination *projectForgeDestination,
+	use *wire.ConnectorActionUse) wire.ConnectorToolLevel {
+	if !validConfiguredForgeOperation(&use.Operation) || use.Kind == "person" && use.ID != project.Owner {
+		return wire.ConnectorToolLevelOff
+	}
+	caller, ok := projectConnectorCaller(project, host, use)
+	if !ok {
+		return wire.ConnectorToolLevelOff
+	}
+	target := destination.target
+	target.Item = use.Item
+	return s.projectActionGrantLevel(project.Events, &connectorAction{Connector: destination.connector, Revision: destination.revision,
+		Connection: destination.route.Connection, Caller: caller, Operation: use.Operation, Target: target}, wire.ConnectorToolLevelAllow)
+}
+
+func validConfiguredForgeOperation(operation *wire.ConnectorActionOperation) bool {
+	switch operation.Name {
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name:
+		return !operation.Writes
+	case wire.CallForgeComment.Name:
+		return operation.Writes
+	default:
+		return false
+	}
+}

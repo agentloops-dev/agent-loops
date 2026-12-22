@@ -1002,9 +1002,9 @@ there is one active event transport and one trigger source for each event type.
 | Catalog entry | Project event path | Project tool grants and remaining checks |
 | --- | --- | --- |
 | GitHub | Signed GitHub App webhook for a registered repository. | Work and MCP share grants for lists, item reads, checks and PR comments. Verify the live installation. |
-| GitLab | Polls one configured project on the selected GitLab server. | Work routing and tool grants remain open. Verify a live project. |
-| Forgejo | Polls one repository on the selected Forgejo server. | Work routing and tool grants remain open. Verify a live repository. |
-| Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work routing and tool grants remain open. Verify a live repository. |
+| GitLab | Polls one configured project on the selected GitLab server. | The project Work route checks grants for lists, item reads and comments. Complete tool grants and verify a live project. |
+| Forgejo | Polls one repository on the selected Forgejo server. | The project Work route checks grants for lists, item reads and comments. Complete tool grants and verify a live repository. |
+| Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | The project Work route checks grants for lists, item reads and comments. Complete tool grants and verify a live repository. |
 | Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work routing and tool grants remain open. Verify repository and pipeline activity on a live account. |
 | Azure Boards | Polls work items in the configured organisation and project. | Work routing and tool grants remain open. Verify a live project and its area filters. |
 | Linear | Polls one team after it verifies the token's workspace. | Work routing and tool grants remain open. Verify a live workspace. |
