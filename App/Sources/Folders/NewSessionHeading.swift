@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The project and machine for a new session, and the folder where its prompt is set up.
+/// Warnings below the logo in both New Session forms.
 struct NewSessionHeading: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
@@ -11,9 +11,6 @@ struct NewSessionHeading: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(summary.name)
-                .appText(.title).fontWeight(.semibold)
-                .lineLimit(1)
             ForEach(model.draftPersonas.filter { $0.problem != nil }) { persona in
                 Text("\(persona.id).md: \(persona.problem ?? "")")
                     .appText(.fine).foregroundStyle(.secondary)
@@ -34,12 +31,6 @@ struct NewSessionHeading: View {
                     }
                 }
             }
-            Text(place)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(summary.folder.folder.path)
             if !summary.exists {
                 Label("Folder is missing", icon: "exclamationmark.triangle")
                     .appText(.supporting)
@@ -57,11 +48,6 @@ struct NewSessionHeading: View {
         }
         .multilineTextAlignment(.center)
         .chatColumn()
-    }
-
-    private var place: String {
-        let machine = summary.host == .mac ? "this Mac" : model.hosts.label(summary.host)
-        return "\(FolderPlace.path(summary.folder.folder, on: summary.host)) · \(machine)"
     }
 }
 
