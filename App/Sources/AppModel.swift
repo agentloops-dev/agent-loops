@@ -5652,7 +5652,7 @@ final class AppModel {
 
     /// What each session's open pull requests say, by session (#9943): its quiet
     /// row shows one pull request icon while it has one. No entry for none.
-    var openPulls: [UUID: String] = [:]
+    var sessionPullMarks: [UUID: SessionPulls.Mark] = [:]
     /// The state and pull request refs each session's pull requests were last read at.
     @ObservationIgnored var pullsAsked: [UUID: String] = [:]
 

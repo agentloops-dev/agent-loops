@@ -1,3 +1,4 @@
+import type { SessionPullMark } from "../model/sessionPulls";
 import { showsUnassignedCharge } from "../model/sessionCharge";
 // One session in the sidebar, as the Mac's AgentRow draws it (071 FR-018, #251): the status
 // mark (Coming back after a restart too), the title with who or what started it, the agent's own
@@ -301,7 +302,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
 
 /**
  * A session's quiet row (#9839), the Mac's AgentRow under `.paperRowDots()`: the title, semibold while
- * unread, one pull request icon while it has an open one, and its dot. Its line, folder and time are its `title`.
+ * unread, one icon for its pull requests, and its dot. Its line, folder and time are its `title`.
  */
 export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgent, offline = false, pull, going }: {
   agent: Agent; chosen: boolean; onPick: () => void; extras?: RowExtras | undefined; place?: string | undefined;
@@ -309,8 +310,8 @@ export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgen
   markAgent?: Agent | undefined;
   /** Its machine does not answer: a grey ring and a grey title. */
   offline?: boolean;
-  /** What its open pull requests say (#9943). */
-  pull?: string | null | undefined;
+  /** The state of its linked pull requests. */
+  pull?: SessionPullMark | null | undefined;
   going?: { doing: string; recipient: string } | undefined;
 }) {
   const comingBack = extras?.comingBack ?? false;

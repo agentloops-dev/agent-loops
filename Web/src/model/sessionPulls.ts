@@ -1,7 +1,5 @@
-// A session's open pull requests (#9839), as the Mac's SessionPulls (#9943): its quiet row shows one
-// pull request icon between the title and the dot while one of its pull request work refs is open. A row reads its
-// refs again only when they or the session's state change (a turn that ends can merge one), and reads from the forge
-// only a ref it never read or last saw open: a closed or merged one does not open again on its own.
+// A quiet session row reads its pull requests again when its refs or state change. It reuses
+// the last forge result for a closed or merged request.
 import { signal } from "@preact/signals";
 import type { Agent, ForgeItem, LineageNode, SessionRefInput } from "../protocol/generated";
 import { workRefWord } from "./workRefWords";
@@ -35,42 +33,54 @@ export function pullNode(ref: SessionRefInput): LineageNode | null {
   return { kind: "pr", ref: `${provider}:${type}:${k.scopeID.toLowerCase()}#${k.itemID}` };
 }
 
-/** Whether a forge item is an open pull request (a draft too). */
-export function isOpenPull(item: Pick<ForgeItem, "state" | "node">): boolean {
-  return item.node.kind === "pr" && item.state === "open";
+const markStates = ["open", "draft", "merged"] as const;
+type MarkState = typeof markStates[number];
+type PullState = MarkState | "hidden";
+export type SessionPullMark = { state: MarkState; words: string };
+
+function pullState(item: ForgeItem): PullState {
+  if (item.node.kind !== "pr") return "hidden";
+  if (item.state === "open") return item.draft ? "draft" : "open";
+  return item.state === "merged" ? "merged" : "hidden";
 }
 
-/** What the icon says: "Open pull request P#12", "Open pull requests P#12, P#14". Null for none. */
-export function openPullsWords(open: readonly SessionRefInput[]): string | null {
-  if (open.length === 0) return null;
-  const items = open.map((ref) => workRefWord({ ref, owner: "agent", addedAt: 0 as unknown as WireDate })).join(", ");
-  return `${open.length === 1 ? "Open pull request" : "Open pull requests"} ${items}`;
+/** The first state present sets the icon. Help lists the requests by state. */
+function pullMark(refs: readonly SessionRefInput[]): SessionPullMark | null {
+  const groups = markStates.flatMap((state) => {
+    const matching = refs.filter((ref) => kept.get(refKey(ref)) === state);
+    if (matching.length === 0) return [];
+    const numbers = matching.map((ref) => workRefWord({ ref, owner: "agent", addedAt: 0 as unknown as WireDate })).join(", ");
+    const label = state[0]!.toUpperCase() + state.slice(1);
+    const noun = matching.length === 1 ? "pull request" : "pull requests";
+    return [{ state, words: `${label} ${noun} ${numbers}` }];
+  });
+  const first = groups[0];
+  return first ? { state: first.state, words: groups.map((group) => group.words).join(". ") } : null;
 }
 
-/** What each session's open pull requests say, by session id. No entry for none. */
-export const openPulls = signal<Readonly<Record<string, string>>>({});
+export const sessionPullMarks = signal<Readonly<Record<string, SessionPullMark>>>({});
 
 /** The turn each session was last read at. */
 const asked = new Map<string, string>();
-/** Each ref's last read: open or not. */
-const kept = new Map<string, boolean>();
+/** Each ref's last known state. */
+const kept = new Map<string, PullState>();
 /** The most refs kept; the oldest goes first. */
 export const keptPulls = 500;
 
-function keep(key: string, open: boolean): void {
+function keep(key: string, state: PullState): void {
   kept.delete(key);
   // In memory only, at most keptPulls: the oldest goes first.
-  kept.set(key, open);
+  kept.set(key, state);
   while (kept.size > keptPulls) kept.delete(kept.keys().next().value!);
 }
 
-function say(id: string, words: string | null): void {
-  const now = openPulls.peek();
-  if ((now[id] ?? null) === words) return;
+function say(id: string, mark: SessionPullMark | null): void {
+  const now = sessionPullMarks.peek();
+  if (now[id]?.state === mark?.state && now[id]?.words === mark?.words) return;
   const next = { ...now };
-  if (words === null) delete next[id];
-  else next[id] = words;
-  openPulls.value = next;
+  if (mark === null) delete next[id];
+  else next[id] = mark;
+  sessionPullMarks.value = next;
 }
 
 /**
@@ -78,7 +88,7 @@ function say(id: string, words: string | null): void {
  * that fails keeps what the row said and forgets the turn, so the next call reads again with the same turn (#10085): a
  * browser's first read can go before its machine takes it into its lock. False when a read failed.
  */
-export async function loadOpenPulls(agent: Agent, read: (node: LineageNode) => Promise<ForgeItem>): Promise<boolean> {
+export async function loadSessionPulls(agent: Agent, read: (node: LineageNode) => Promise<ForgeItem>): Promise<boolean> {
   const turn = agent.state === "archived" ? null : pullsTurn(agent);
   if (turn === null) {
     asked.delete(agent.id);
@@ -91,11 +101,12 @@ export async function loadOpenPulls(agent: Agent, read: (node: LineageNode) => P
   let failed = false;
   for (const ref of refs) {
     const key = refKey(ref);
-    if (kept.get(key) === false) continue;
+    const state = kept.get(key);
+    if (state === "merged" || state === "hidden") continue;
     const node = pullNode(ref);
     if (!node) continue;
     try {
-      keep(key, isOpenPull(await read(node)));
+      keep(key, pullState(await read(node)));
     } catch {
       // Not kept: the next call reads it again.
       failed = true;
@@ -103,7 +114,7 @@ export async function loadOpenPulls(agent: Agent, read: (node: LineageNode) => P
     if (asked.get(agent.id) !== turn) return true;
   }
   if (failed) asked.delete(agent.id);
-  say(agent.id, openPullsWords(refs.filter((ref) => kept.get(refKey(ref)) === true)));
+  say(agent.id, pullMark(refs));
   return !failed;
 }
 
@@ -116,5 +127,5 @@ export function pullsRetryDelay(tries: number): number {
 export function forgetPulls(): void {
   asked.clear();
   kept.clear();
-  openPulls.value = {};
+  sessionPullMarks.value = {};
 }

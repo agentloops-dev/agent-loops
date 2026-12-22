@@ -1,9 +1,34 @@
 import Foundation
 
-/// A session's open pull requests, for its quiet sidebar row (#9943): the row
-/// shows one pull request icon between the title and the dot while one of its pull request work
-/// refs is open. From the session's work refs and the forge items the client keeps (Work's cache).
+/// The pull request mark for a quiet session row, from its work refs and cached forge items.
 public enum SessionPulls {
+    public enum State: String, CaseIterable, Sendable {
+        // The first state present determines the icon.
+        case open, draft, merged
+
+        fileprivate init?(_ item: DaemonAPI.ForgeItem) {
+            guard item.node.kind == "pr" else { return nil }
+            switch item.state {
+            case "open": self = item.draft == true ? .draft : .open
+            case "merged": self = .merged
+            default: return nil
+            }
+        }
+
+        private var label: String { rawValue.capitalized }
+
+        fileprivate func words(_ refs: [SessionRefInput]) -> String {
+            let noun = refs.count == 1 ? "pull request" : "pull requests"
+            let numbers = refs.map { SessionWorkRefs.item($0) }.joined(separator: ", ")
+            return "\(label) \(noun) \(numbers)"
+        }
+    }
+
+    public struct Mark: Equatable, Sendable {
+        public let state: State
+        public let words: String
+    }
+
     /// The session's pull request work refs.
     public static func refs(of agent: Agent) -> [SessionRefInput] {
         (agent.worksOn ?? []).map(\.ref).filter { $0.key.itemKind == "pullRequest" }
@@ -21,24 +46,19 @@ public enum SessionPulls {
     /// The refs to read from the forge: one the client never read, or one it last saw open. A
     /// closed or merged copy does not open again on its own, so it is not read again.
     public static func toRead(_ refs: [SessionRefInput], kept: [SessionRefKey: DaemonAPI.ForgeItem]) -> [SessionRefInput] {
-        refs.filter { kept[$0.key].map(isOpen) ?? true }
+        refs.filter { kept[$0.key].map { $0.node.kind == "pr" && $0.state == "open" } ?? true }
     }
 
-    /// The refs whose item is open, in the session's order. A ref with no item is not shown.
-    public static func open(_ refs: [SessionRefInput], items: [SessionRefKey: DaemonAPI.ForgeItem]) -> [SessionRefInput] {
-        refs.filter { items[$0.key].map(isOpen) ?? false }
-    }
 
-    /// Whether a forge item is an open pull request (a draft too).
-    public static func isOpen(_ item: DaemonAPI.ForgeItem) -> Bool {
-        item.node.kind == "pr" && item.state == "open"
-    }
-
-    /// What the icon says, in the row's help tag and to VoiceOver: "Open pull request PR #12",
-    /// "Open pull requests PR #12, PR #14". Nil for none.
-    public static func words(_ open: [SessionRefInput]) -> String? {
-        guard !open.isEmpty else { return nil }
-        let items = open.map { SessionWorkRefs.item($0) }.joined(separator: ", ")
-        return (open.count == 1 ? "Open pull request " : "Open pull requests ") + items
+    /// The highest-priority state sets the icon. Help lists the requests by state.
+    public static func mark(_ refs: [SessionRefInput], items: [SessionRefKey: DaemonAPI.ForgeItem]) -> Mark? {
+        var groups: [State: [SessionRefInput]] = [:]
+        for ref in refs {
+            guard let item = items[ref.key], let state = State(item) else { continue }
+            groups[state, default: []].append(ref)
+        }
+        guard let state = State.allCases.first(where: { groups[$0] != nil }) else { return nil }
+        let words = State.allCases.compactMap { state in groups[state].map { state.words($0) } }
+        return Mark(state: state, words: words.joined(separator: ". "))
     }
 }

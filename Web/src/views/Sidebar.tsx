@@ -39,7 +39,7 @@ import { putFilesInDropbox, useDropboxDrop } from "./DropboxDialog";
 import { exportFromMenu, importFromMenu } from "../model/exports";
 import { QuietSessionRow, rowExtras, SessionRow } from "./SessionRow";
 import { QuietRow } from "./QuietRow";
-import { loadOpenPulls, openPulls, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
+import { loadSessionPulls, sessionPullMarks, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
 import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
 import { treeRows, type TreeRow } from "../model/tree";
@@ -762,7 +762,7 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
     if (archivedTime || down) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
-    void loadOpenPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item)).then((read) => {
+    void loadSessionPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item)).then((read) => {
       if (!read && !gone) timer = setTimeout(() => setPullTries((n) => n + 1), pullsRetryDelay(pullTries));
     });
     return () => { gone = true; clearTimeout(timer); };
@@ -785,7 +785,7 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
       {renaming && store.renaming.value?.row === self
         ? <div class="row session renaming"><RenameInput store={store} host={host} agent={agent} /></div>
         : !archivedTime ? <QuietSessionRow agent={agent} chosen={chosen} onPick={pick} going={going} extras={rowExtras(store, host, agent)}
-          place={place} offline={!store.hostIsOnline(host)} pull={openPulls.value[agent.id]} />
+          place={place} offline={!store.hostIsOnline(host)} pull={sessionPullMarks.value[agent.id]} />
         : <SessionRow agent={agent} chosen={chosen} onPick={pick} going={going}
         extras={rowExtras(store, host, agent)}
         inSidebar place={place} archivedTime={archivedTime} />}
