@@ -395,10 +395,10 @@ the web page shows four rows with four different levels.
 
 - GitHub goes first, then WhatsApp and Slack, then GitLab, Linear and Jira. Sentry and
   Better Stack stay as polling user or project connectors.
-- Each `agentsd` has a machine bus that delivers local events while offline. The
-  control-plane bus carries person, project and organisation events over Kafka. The
-  rollout removes the disk transport and its compatibility paths.
-- Topics on both buses have globally unique IDs. Subscriptions match those IDs. Display
+- The control-plane bus carries published machine, person, project and organisation
+  events over Kafka. The rollout removes the disk transport and its compatibility paths.
+  `agentsd` starts approved local disk recovery directly, even while disconnected.
+- Topics have globally unique IDs. Subscriptions match those IDs. Display
   names may repeat, and renaming a source preserves its topic ID.
 - The per-person agents' bot App (`connections/githubbot.go`) is a different thing and
   does not change. Its future is #7743 and #5002, which are on hold.

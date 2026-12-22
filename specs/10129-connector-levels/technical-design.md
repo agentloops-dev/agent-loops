@@ -24,28 +24,38 @@ It cannot enter workflow delivery.
 
 ### Logical event streams
 
-Give each event an owning scope. A shared transport can carry several logical streams
-if it preserves that scope on publication, subscription, delivery and deduplication.
-The streams can use the existing broker and local event logs.
+Give each published event an owning scope. The control-plane bus carries several
+logical streams and preserves scope on publication, subscription, delivery and
+deduplication.
 
 | Scope | Example | Default delivery |
 | --- | --- | --- |
-| Machine | The disk on machine A is full. | Local to machine A. A wait for the same condition on B does not match. |
+| Machine | The disk on machine A became low. | Only subscriptions authorised for machine A. A wait for machine B does not match. |
 | Person | A linked sender messages the person's chat connector. | The person's eligible workflows and waits. |
 | Project | A check fails on a repository that the project registered. | Workflows and waits in that project. If a second project also registered the repository, give it its own delivery. |
 | Organisation | An admin removes an App installation. | Organisation connector administration. Invalidate affected routes through the control plane. |
 
 Set scope from trusted state. A machine event binds to the authenticated machine ID.
 A project event binds to its verified route or elected producer. A person or organisation
-event binds to its verified account or connection. If the product needs an owner
-notification or organisation health summary, publish a separate authorised notification
-that references the machine. The original event stays in its machine stream.
+event binds to its verified account or connection. A health alert can subscribe to a
+machine topic only with permission to see that machine. Project membership alone grants
+no access to machine health events.
 
-Each `agentsd` has a machine bus. It delivers machine-only events to local subscribers
-without a connection to the control plane or broker. The control-plane bus uses the
-Kafka-compatible transport for person, project and organisation deliveries. These
-scopes can share a broker topic. If a machine condition needs a remote alert, publish a
-separate authorised notification to the control-plane bus.
+### Local machine recovery
+
+Keep immediate recovery inside `agentsd`. Its disk monitor applies the existing low
+and critical thresholds. On the relevant threshold crossing, it calls the approved
+Free disk space workflow through the local workflow start path, subject to its existing
+permissions and cooldown. For a volume and workflow, keep the last handled threshold
+crossing in local state so repeated samples or reconnects do not restart the same recovery.
+The built-in recovery workflow gets its trigger from this direct call. Reporting
+`machine.disk_low` centrally does not also start that workflow.
+
+When the control plane is unreachable, keep the local response and status available.
+On reconnect, report current machine health. Do not replay a historical disk transition
+as a fresh warning after the disk has recovered. Custom session waits and workflows for
+published machine events depend on the same central subscription and delivery path as
+other events. Local disk recovery does not depend on those subscriptions.
 
 ## Routing for current connectors
 
@@ -186,11 +196,9 @@ all three target clouds offer Kafka producer and consumer endpoints. Remove the 
 event bus when the Kafka transport ships. Kafka is the only transport for events that
 cross machines. [MCP Events overview](https://modelcontextprotocol.io/extensions/events/overview)
 
-**Bus topology approved by Alex** — One machine bus in each `agentsd` and one
-control-plane bus for shared events. The machine bus dispatches local events to local
-subscribers even when the control plane or broker is unavailable. It has no dependency
-on the disk event bus being removed. The control-plane bus carries person, project and
-organisation streams over the Kafka-compatible transport.
+**Decided** — Use one control-plane bus for published machine, person, project and
+organisation events. Keep disk recovery as a direct local action because it needs to
+work during disconnection. It does not need a separate subscription service.
 
 | Deployment | Managed option |
 | --- | --- |
@@ -220,12 +228,11 @@ it is listed as supported. [Azure compatibility guide](https://learn.microsoft.c
 #### Global topic identity
 
 Give each topic a canonical ID in the form `urn:agentloops:topic:<authority-id>:<topic-id>`.
-The authority ID is the stable UUID of the control plane for central topics, or of the
-machine for local topics. The authority allocates and persists the topic UUID once. A
-machine can allocate local topics while offline. A separate installation or machine gets
-its own authority ID, even if its display name is the same. A move or broker replacement
-keeps the original authority ID. A clone that will operate as a distinct deployment gets
-new IDs before it publishes.
+The authority ID is the stable UUID of the control plane. The control plane allocates
+and persists the topic UUID once. Machine topics are bound to registered machine IDs.
+A separate installation gets its own authority ID. A move or broker replacement keeps
+the original authority ID. A clone that will operate as a distinct deployment gets new
+IDs before it publishes.
 
 Register a central source topic against its owning scope, verified connection and stable
 provider resource ID. Resolving the same registration returns the same topic ID. Two
@@ -245,9 +252,8 @@ using verified scope in the control plane. Kafka permissions protect access to t
 and service group. A record key or consumer group does not isolate tenants by itself.
 Only trusted control-plane publisher and consumer services get broker credentials.
 Customer machines and workflow agents continue through the authenticated Agent Loops
-API. A machine-only event, such as a local disk-full event, stays on its machine bus.
-It is never forwarded automatically. A separate authorised health notification can
-carry a reference to that machine on the control-plane bus.
+API. Published machine events use the same broker topics and carry a machine scope.
+Local recovery stays on the machine and calls its handler directly.
 
 #### Client subscription boundary
 
@@ -394,8 +400,8 @@ Kafka offsets identify positions in a consumer group.
    topic and scope collisions, oversized records and retention expiry. Check two installations
    with the same labels and a repository rename. Test that only configured
    service identities have broker access. A local or self-hosted install can use a local
-   Kafka-compatible broker for cross-machine delivery. Machine-only signals stay on the
-   machine and use local dispatch without a broker connection.
+   Kafka-compatible broker for shared delivery. Verify that direct local disk recovery
+   continues while the control plane and broker are offline.
 3. Cut over the deployment at a maintenance boundary. Stop intake, finish or account for
    accepted work, and record the cutover point. Stop the old dispatcher. Start the new
    release with Kafka configured, confirm its dispatcher is ready, then reopen intake.
@@ -661,43 +667,51 @@ A start request with a lost reply retries the same run ID on the same target. An
 webhook is rejected at verification. A transient failure to commit a destination causes a
 retryable response. See [receipt to workflow](#from-receipt-to-workflow).
 
+### Recover disk space while disconnected
+
+```mermaid
+sequenceDiagram
+  participant Monitor as Local disk monitor
+  participant Host as agentsd
+  participant Recovery as Approved disk recovery workflow
+  participant CP as Control-plane bus
+  Monitor->>Host: Report low threshold crossing for volume A
+  Host->>Host: Check local approval, cooldown and crossing state
+  Host->>Recovery: Start authorised recovery directly
+  Note over Host,Recovery: This path works while disconnected
+  opt Machine reconnects
+    Host->>CP: Publish current machine health for A
+    CP->>CP: Deliver only to subscriptions authorised for A
+  end
+```
+
 ### Start and complete a session wait
 
 ```mermaid
 sequenceDiagram
   actor Session
   participant Host as agentsd
-  participant Local as Machine bus
   participant CP as Control-plane bus API
   Session->>Host: Wait for event type and topic ID
   Host->>Host: Record the active wait and its filter
-  alt Machine-local event
-    Host->>Local: Add local wait filter
-    Note over Local: This path works without the control plane
-    Local->>Host: Deliver matching machine event
+  Host->>CP: Replace machine subscription list with wait filter included
+  CP->>CP: Authorise the scope and install the accepted filters
+  CP-->>Host: Confirm subscription update
+  alt Matching event delivered
+    CP->>Host: Deliver matching event to this machine
     Host->>Host: Complete the active wait once
-    Host->>Local: Remove completed wait filter
     Host-->>Session: Resume with the event
-  else Control-plane event
-    Host->>CP: Replace machine subscription list with wait filter included
-    CP->>CP: Authorise the scope and install the accepted filters
-    CP-->>Host: Confirm subscription update
-    alt Matching event delivered
-      CP->>Host: Deliver matching event to this machine
-      Host->>Host: Complete the active wait once
-      Host-->>Session: Resume with the event
-    else Timeout or cancellation
-      Host->>Host: Close the active wait
-      Host-->>Session: Return timeout or cancellation
-    end
-    Host->>CP: Replace subscription list without the closed wait
-    Note over Host,CP: Other waits and workflow filters stay active
+  else Timeout or cancellation
+    Host->>Host: Close the active wait
+    Host-->>Session: Return timeout or cancellation
   end
+  Host->>CP: Replace subscription list without the closed wait
+  Note over Host,CP: Other waits and workflow filters stay active
 ```
 
-Local timeouts and cancellations also remove the local filter. `agentsd` ignores a late
-delivery for a wait that has closed. On reconnect it sends the current list. A live remote
-wait can miss events during disconnection. See [the client subscription boundary](#client-subscription-boundary).
+`agentsd` ignores a late delivery for a wait that has closed. On reconnect it sends the
+current list. A live wait can miss events during disconnection. See
+[the client subscription boundary](#client-subscription-boundary).
 
 ### Hand over project leadership during a poll
 
@@ -842,7 +856,7 @@ at the edges of the pure Go contracts.
 | Acceptance check | Required observation |
 | --- | --- |
 | Two tenants on one Hosted receiver | Colliding source identifiers cannot route across organisations. The Apps have separate owners and credentials. Two registered projects in the correct organisation both receive the event. |
-| Machine-local event with two machines in one project | With the control plane disconnected, a disk-full event on A satisfies an eligible local wait on A. It cannot satisfy a wait on B or travel through project fan-out. An authorised health notification can reference A separately after reconnecting. |
+| Disk recovery during a control-plane outage | A starts its approved local recovery workflow once for the crossing. After reconnect, an authorised subscriber receives A's current health. A wait for B does not match, and reporting A's health does not restart local recovery. |
 | GitHub manifest setup | The customer machine performs the code exchange. Hosted receives the scoped webhook credential and identifiers. App private keys, OAuth client secrets and API tokens do not appear in Hosted requests, records or logs. |
 | MCP discovery and resumable polling | An opted-in project discovers a descriptor, filters with valid arguments and receives schema-valid occurrences. A retry uses the same event ID. An expired cursor reports truncation and triggers reconciliation. |
 | Two folders contend and a former leader resumes | One grant wins. The old generation cannot publish an event or move a cursor. Reacquiring with the same folder gets a new generation. |
