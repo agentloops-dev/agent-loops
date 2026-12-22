@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests scripts/free-disk.sh worktrees, buildoutput and spotlight (#9185) on a scratch
+# Tests scripts/free-disk.sh worktrees, buildoutput and spotlight (#9185), and coredevice (#7450), on a scratch
 # repo in a temporary folder, never the real disk: a copy of the script runs from the
 # scratch repo's scripts/, so its main checkout is the scratch one, and HOME and
 # AGENTS_RUNTIMES_HOME point into the temporary folder.
@@ -104,5 +104,22 @@ check "worktrees removes the old one" "removing old" "$out"
 [ ! -e "$rt/old" ] || { echo "FAIL: old is still there" >&2; failed=1; }
 git -C "$main" rev-parse -q --verify lane-old >/dev/null || { echo "FAIL: branch lane-old is gone" >&2; failed=1; }
 [ -d "$rt/locked" ] && [ -d "$rt/plain" ] && [ -d "$rt/new" ] || { echo "FAIL: a kept folder is gone" >&2; failed=1; }
+
+# coredevice: a container the shell cannot read (#7450) is kept, and the step exits 0.
+cd_deltas="$HOME/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas"
+mkdir -p "$cd_deltas/app"
+chmod 000 "$cd_deltas"
+if out=$(bash "$main/scripts/free-disk.sh" coredevice 2>&1); then
+	check "coredevice keeps a container it cannot read" "kept CoreDevice install deltas: no access to the container" "$out"
+else
+	echo "FAIL: coredevice exited non-zero on a container it cannot read: $out" >&2
+	failed=1
+fi
+chmod 755 "$cd_deltas"
+if ! pgrep -q devicectl; then
+	out=$(bash "$main/scripts/free-disk.sh" coredevice)
+	check "coredevice removes deltas it can read" "removed CoreDevice install deltas" "$out"
+	[ ! -e "$cd_deltas/app" ] || { echo "FAIL: the CoreDevice delta is still there" >&2; failed=1; }
+fi
 
 exit "$failed"

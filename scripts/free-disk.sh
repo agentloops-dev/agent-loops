@@ -102,6 +102,8 @@
 # coredevice: CoreDevice keeps a delta of each app it installs on a device
 # (AppInstallationBinaryDeltas, 15 GB here on 2026-11-11), so the next install sends only
 # what changed. It removes them when no devicectl runs; the next install sends the whole app.
+# macOS lets only a shell with Full Disk Access read that container (#7450); with no access
+# it keeps them, says so and exits 0. devicectl has no command that clears them.
 #
 # chromes: a walk's Chrome (Web/test/walk/cdp.mjs) is headless, with a throwaway profile
 # under /tmp. One that a walk left keeps running, and a running Chrome keeps the APFS
@@ -730,6 +732,12 @@ coredevice() {
 	done
 	local d="$HOME/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas" k
 	[ -d "$d" ] || { echo "no CoreDevice install deltas"; return 0; }
+	# macOS protects another app's container (App Data, #7450): the folder exists, but a
+	# shell with no Full Disk Access cannot read it. Then du and rm are refused too.
+	if ! ls "$d" >/dev/null 2>&1; then
+		echo "kept CoreDevice install deltas: no access to the container"
+		return 0
+	fi
 	if pgrep -q devicectl; then
 		echo "kept CoreDevice install deltas: a devicectl runs"
 		return 0

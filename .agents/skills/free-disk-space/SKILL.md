@@ -146,7 +146,8 @@ scripts/free-disk.sh coredevice    # the app install deltas CoreDevice keeps (15
 
 CoreDevice keeps a delta of each app it installs on a device, so the next install sends
 only what changed. `coredevice` removes them when no `devicectl` runs; the next install
-sends the whole app.
+sends the whole app. macOS lets only a shell with Full Disk Access read CoreDevice's container
+(#7450); with no access, `coredevice` keeps the deltas, says so and exits 0.
 
 A walk's headless Chrome that was left running keeps an APFS clone of the Chrome app (up
 to 3 GB) until it ends. Walks end theirs now (`Web/test/walk/cdp.mjs`), but one stopped
