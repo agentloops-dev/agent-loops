@@ -1128,19 +1128,8 @@ public final class AgentsModel {
         if requests != open { requests = open }
     }
 
-    /// One folder's open requests, oldest
-    /// first: Needs You's rows (#3864). Not the deferred ones, which are Later's (#4234).
+    /// One folder's open requests, oldest first, including help from archived workflows.
     public func requests(in folder: URL) -> [NeedRequest] {
-        openRequests(in: folder).filter { !$0.isDeferred }
-    }
-
-    /// One folder's deferred requests (#4234): the Later group's rows, in no count.
-    public func laterRequests(in folder: URL) -> [NeedRequest] {
-        openRequests(in: folder).filter(\.isDeferred)
-    }
-
-    /// One folder's open requests in Needs You or Later, including help from archived workflows.
-    public func openRequests(in folder: URL) -> [NeedRequest] {
         let key = Folder.standardize(folder)
         return requests.filter { request in
             Folder.standardize(request.folder) == key
@@ -1150,45 +1139,26 @@ public final class AgentsModel {
 
     /// One folder's open requests on one machine (#8190): a request is in its asker's place,
     /// so a path held on two machines lists each request once, under its asker's machine.
-    public func openRequests(in key: FolderKey) -> [NeedRequest] {
-        openRequests(in: key.folder).filter { $0.askedBy.flatMap { byID[$0] }?.host == key.host }
-    }
-
-    /// The same, not deferred: Needs You's rows for one machine's folder (#8190).
     public func requests(in key: FolderKey) -> [NeedRequest] {
-        openRequests(in: key).filter { !$0.isDeferred }
-    }
-
-    /// The same, deferred: Later's rows for one machine's folder (#8190).
-    public func laterRequests(in key: FolderKey) -> [NeedRequest] {
-        openRequests(in: key).filter(\.isDeferred)
-    }
-
-    /// The request that the list's l puts in Later (#4796): the oldest that the session asked
-    /// and that is not in Later already; nil when it asked none.
-    public func laterRequest(askedBy id: UUID) -> NeedRequest? {
-        requests.filter { $0.askedBy == id && !$0.isDeferred }.min { $0.askedAt < $1.askedAt }
+        requests(in: key.folder).filter { $0.askedBy.flatMap { byID[$0] }?.host == key.host }
     }
 
     /// The open requests of a terminal's `agents-secret NAME` (#4179): no session asked them,
-    /// so no folder lists them; Needs You lists them with the rest. Not the deferred ones.
-    public var terminalRequests: [NeedRequest] { requests.filter { $0.isTerminal && !$0.isDeferred } }
-
-    /// A terminal's deferred requests (#4234), for Later.
-    public var laterTerminalRequests: [NeedRequest] { requests.filter { $0.isTerminal && $0.isDeferred } }
+    /// so no folder lists them; Needs You lists them with the rest.
+    public var terminalRequests: [NeedRequest] { requests.filter { $0.isTerminal } }
 
     /// What one folder's requests change in the Dock badge and the Remote's (#3864): they
     /// count requests, not sessions, so one for each request, less each asker counted already.
-    /// A deferred request counts nothing, and its asker neither (#4234).
     public func requestBadgeShift(in folder: URL) -> Int {
-        let askers = Set(openRequests(in: folder).compactMap(\.askedBy))
-        return requests(in: folder).count - askers.count { id in byID[id].map(wantsALook) ?? false }
+        let requests = requests(in: folder)
+        let askers = Set(requests.compactMap(\.askedBy))
+        return requests.count - askers.count { id in byID[id].map(wantsALook) ?? false }
     }
 
     /// The badge adjustment for one folder on its own machine.
     public func requestBadgeShift(in key: FolderKey) -> Int {
         let requests = requests(in: key)
-        let askers = Set(openRequests(in: key).compactMap(\.askedBy))
+        let askers = Set(requests.compactMap(\.askedBy))
         return requests.count - askers.count { id in byID[id].map(wantsALook) ?? false }
     }
 
@@ -1859,17 +1829,6 @@ public final class AgentsModel {
             permissions.append(held)
             permissions.sort { $0.askedAt < $1.askedAt }
         }
-        return sent
-    }
-
-    /// Later, or Bring Back, on a request: drawn at once as `shown` (#4786), and put
-    /// back as it was when the call did not go, unless the host changed it meanwhile.
-    @discardableResult
-    public func changing(_ request: NeedRequest, to shown: NeedRequest, _ send: () async -> Bool) async -> Bool {
-        let held = requests.first { $0.id == request.id } ?? request
-        apply(.requestChanged(shown))
-        let sent = await send()
-        if !sent, requests.first(where: { $0.id == request.id }) == shown { apply(.requestChanged(held)) }
         return sent
     }
 
@@ -2906,7 +2865,7 @@ public final class AgentsModel {
     }
 
     /// The uses of a secret with Ask before use that this agent waits on (#4918), oldest first,
-    /// Later's too: each is a card in its chat as well as a row in Needs You. A terminal's
+    /// as cards in its chat and rows in Needs You. A terminal's
     /// (#4179) has no session, so it is in none.
     public func secretUses(askedBy agentID: UUID?) -> [NeedRequest] {
         guard let agentID else { return [] }

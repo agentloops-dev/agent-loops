@@ -1,15 +1,13 @@
 import Foundation
 
 /// The session list's single keys (#4796, spec `specs/4777-fast/spec.md`, pattern 4), as Linear
-/// has them: j and k to the next and the previous session, e to archive it, l to put its request
-/// in Later, r to rename it. Only while the list has the keyboard, so a field never takes them,
+/// has them: j and k to the next and the previous session, e to archive it and r to rename it. Only while the list has the keyboard, so a field never takes them,
 /// and with no modifier. The Mac window and the Remote use this table; the web page's
 /// `Web/src/model/listKeys.ts` is the same.
 public enum ListKey: Character, CaseIterable, Sendable {
     case next = "j"
     case previous = "k"
     case archive = "e"
-    case later = "l"
     case rename = "r"
 
     /// The key for what was typed, with no modifier held; nil for any other key.
@@ -23,13 +21,6 @@ public enum ListKey: Character, CaseIterable, Sendable {
 
     /// Every key, for a handler that takes a set of characters.
     public static let characters = String(allCases.map(\.rawValue))
-
-    /// The time `l` puts a request in Later for: the first of Later's times. Later again, from
-    /// the row's menu, moves it.
-    public static let laterTime: NeedRequest.Later = .hour
-
-    /// Later's item in a menu, with the key's time: "Later in 1 Hour".
-    public static var laterWord: String { "Later \(laterTime.word.prefix(1).lowercased())\(laterTime.word.dropFirst())" }
 
     /// The session j or k goes to, from `current`, in the list's order. It stops at the ends;
     /// with nothing open, j goes to the first and k to the last.

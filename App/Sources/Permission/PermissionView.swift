@@ -57,11 +57,6 @@ struct PermissionView: View {
                     .modifier(AskOptionKey(index: item.index, count: request.options.count))
                     .modifier(Held(chosen: chosen, option: item.option))
             }
-            // Later after the ways to say no (#8581): a link that opens the times, ⌘L.
-            if let later = needRequest {
-                if !rejects.isEmpty { Text("·").foregroundStyle(.secondary) }
-                RequestLaterLink(request: later)
-            }
         } buttons: {
             if !stacks {
                 // The primary, the first allowing answer, last on the right.
@@ -88,11 +83,6 @@ struct PermissionView: View {
         }
         // At the end of the conversation, in its column (#723).
         .chatColumn()
-    }
-
-    /// The Needs you request this question is, when it is one: Later puts it there.
-    private var needRequest: NeedRequest? {
-        model.work.requests.first { $0.id == request.id && $0.state == .open }
     }
 
     /// Where the answer is (#8581): on its way ("Approving…", "Denying…"), or failed with

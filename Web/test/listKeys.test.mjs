@@ -10,7 +10,7 @@ test("the keys are the letters with no modifier, outside a field", () => {
   assert.equal(k.listKeyOf(press("j"), false), "next");
   assert.equal(k.listKeyOf(press("k"), false), "previous");
   assert.equal(k.listKeyOf(press("e"), false), "archive");
-  assert.equal(k.listKeyOf(press("l"), false), "later");
+  assert.equal(k.listKeyOf(press("l"), false), undefined);
   assert.equal(k.listKeyOf(press("r"), false), "rename");
   assert.equal(k.listKeyOf(press("e"), true), undefined);
   assert.equal(k.listKeyOf(press("e", { metaKey: true }), false), undefined);

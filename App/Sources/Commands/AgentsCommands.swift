@@ -370,7 +370,7 @@ struct AgentsCommands: Commands {
                 Button("Undo archive") { Task { await model.undoArchive() } }
                     .keyboardShortcut("z")
             }
-            // The same for Unarchive, Rename, the labels, Mute and Later (#4793).
+            // The same for Unarchive, Rename, the labels and Mute (#4793).
             if let undo = model.sessionUndo {
                 Button(undo.menuTitle) { Task { await model.undoSessionChange() } }
                     .keyboardShortcut("z")
@@ -732,12 +732,6 @@ struct AgentsCommands: Commands {
             act { await model.stop($0.id) }
         }
         add("Rename Session…", list: .rename, when: live) { rename() }
-        // A question it asked, out of Needs you for an hour, as the list's l does (#4796).
-        if let agent, let request = model.work.laterRequest(askedBy: agent.id) {
-            add(ListKey.laterWord, list: .later, keywords: ["Needs you"]) {
-                Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-            }
-        }
         add("Next Session", MenuKeys.nextSession, list: .next, when: !sessionsHere.isEmpty) { step(by: 1) }
         add("Previous Session", MenuKeys.previousSession, list: .previous, when: !sessionsHere.isEmpty) { step(by: -1) }
         add("Branch Session", MenuKeys.branch, when: live) { act { await model.fork($0.id) } }

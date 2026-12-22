@@ -2,8 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// The session list's single keys with an iPad's keyboard (#4796), as the Mac window's: j and k
-/// through the open folder's sessions, e archives the session and opens the next, l puts its
-/// request in Later, r renames it. Only while the list has the keyboard, so the search field and
+/// through the open folder's sessions, e archives the session and opens the next, r renames it. Only while the list has the keyboard, so the search field and
 /// the prompt bar keep their letters.
 struct RemoteListKeys: ViewModifier {
     @Environment(RemoteModel.self) private var model
@@ -26,9 +25,6 @@ struct RemoteListKeys: ViewModifier {
             let next = ListKey.after(archiving: current.id, in: model.sessionsInFront)
             if let next { model.sidebarItem = .session(next) }
             Task { await model.archive(current.id, andLeave: next == nil) }
-        case .later:
-            guard let current, let request = model.work.laterRequest(askedBy: current.id) else { return .ignored }
-            Task { await model.deferRequest(request, ListKey.laterTime) }
         case .rename:
             guard let current, current.state != .archived, !model.isStale(current) else { return .ignored }
             model.askToRename(current)

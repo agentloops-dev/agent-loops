@@ -1487,10 +1487,6 @@
         },
         "droppedWhy": {
           "$ref": "workflows.schema.json#/definitions/RequestEndedWhy"
-        },
-        "deferred": {
-          "$ref": "workflows.schema.json#/definitions/RequestDeferral",
-          "description": "Later (#4233): the request is still open, but out of Needs you, the counts and the notices until it comes back. Absent when it is not deferred; an answer or a drop clears it."
         }
       },
       "required": [

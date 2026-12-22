@@ -70,7 +70,6 @@ struct ElicitationSheet: View {
             if pageLink == nil {
                 AskDecline(retryTitle(AskDecline.dismiss, action: .cancel), action: dismiss)
             }
-            RemoteAskLater(id: request.id)
         } buttons: {
             if let single, !stacks {
                 choiceButtons(single.property, choices, noAnswer: noAnswer)
@@ -122,7 +121,7 @@ struct ElicitationSheet: View {
             FormPages(schema: schema, send: { _, action, content in
                 send("Sending…", action: action, content: content)
             }, dismiss: dismiss, optionKeys: optionKeys && !isStale && !answerState.isSending,
-                requestID: request.id, answerTitle: { retryTitle($0, action: $1) })
+                answerTitle: { retryTitle($0, action: $1) })
         }
     }
 

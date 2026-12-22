@@ -41,11 +41,6 @@ enum RemoteCommandMenu {
             // With the list's keys (#4796), which work while the sidebar has the keyboard.
             actions.append(Action("Rename Session…", listKey: .rename) { model.askToRename(agent) })
             actions.append(Action("Archive Session", listKey: .archive) { Task { await model.archive(agent.id) } })
-            if let request = model.work.laterRequest(askedBy: agent.id) {
-                actions.append(Action(ListKey.laterWord, listKey: .later, keywords: ["Needs you"]) {
-                    Task { await model.deferRequest(request, ListKey.laterTime) }
-                })
-            }
         }
         // Through the open folder's sessions, as j and k go (#4796).
         let order = model.sessionsInFront

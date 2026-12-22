@@ -25,8 +25,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     let title: String
     /// Who asks, by title and runtime (#121), or a quiet fact such as +12 −3.
     var asker: String?
-    /// At the foot, with the other buttons: a form card's Later on the Mac (#4234, #5670).
-    var accessory: AnyView?
     /// False for a form that draws its own answers under its fields (a paged form, a secret).
     var hasFoot = true
     var size = Size.chat
@@ -37,7 +35,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var kind = AskCardKind.ask
     /// Where the answer is (#8581). Only the sharpened look draws it.
     var answer = AskCardAnswer.loaded
-    /// The foot's actions again, in its order (Deny, Later, Approve), for the VoiceOver rotor.
+    /// The foot's actions again, in its order (Deny, Approve), for the VoiceOver rotor.
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
@@ -46,13 +44,12 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     /// Only the title line (#9332): the Mac's Needs you cards during a search.
     @Environment(\.askCardTitleOnly) private var titleOnly
 
-    init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
+    init(icon: String, title: String, asker: String? = nil, hasFoot: Bool = true,
          size: Size = .chat,
          @ViewBuilder content: () -> Content, @ViewBuilder decline: () -> Decline, @ViewBuilder buttons: () -> Buttons) {
         self.icon = icon
         self.title = title
         self.asker = asker
-        self.accessory = accessory
         self.hasFoot = hasFoot
         self.size = size
         self.content = content()
@@ -107,7 +104,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
-            // own under it, and Later goes to the card's foot.
+            // own under it.
             HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
                 Image(icon: icon)
                     .tinted(.attention)
@@ -129,10 +126,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
             content
             if hasFoot {
                 foot
-            } else if let accessory {
-                // A card that draws its own answers: Later on a row of its own at the bottom.
-                Divider().overlay(Paper.rule)
-                accessory
             }
         }
         // A sidebar's rows are one line; a card's words wrap.
@@ -156,14 +149,12 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 HStack(spacing: 4) { decline }
                     .appText(.fine)
                 Spacer(minLength: 8)
-                if let accessory { accessory }
                 buttons
             }
             VStack(alignment: .trailing, spacing: 8) {
                 HStack(spacing: 4) { decline }
                     .appText(.fine)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let accessory { accessory }
                 HStack(spacing: 10) { buttons }
             }
         }
@@ -199,9 +190,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                     }
                     if hasFoot {
                         sharpFoot
-                    } else if let accessory {
-                        Divider().overlay(Paper.rule)
-                        accessory
                     }
                 }
             }
@@ -310,14 +298,12 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
             HStack(spacing: Paper.Space.s) {
                 links.fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: Paper.Space.s)
-                if let accessory { accessory }
                 HStack(spacing: Paper.Space.s) { buttons }
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(answering != nil)
             }
             VStack(alignment: .leading, spacing: Paper.Space.s) {
                 links.frame(maxWidth: .infinity, alignment: .leading)
-                if let accessory { accessory }
                 VStack(spacing: Paper.Space.s) { buttons }
                     .environment(\.askButtonsFillWidth, true)
                     .disabled(answering != nil)
@@ -328,12 +314,10 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
             HStack(spacing: Paper.Space.s) {
                 links
                 Spacer(minLength: Paper.Space.s)
-                if let accessory { accessory }
                 buttons.disabled(answering != nil)
             }
             VStack(alignment: .trailing, spacing: Paper.Space.s) {
                 links.frame(maxWidth: .infinity, alignment: .leading)
-                if let accessory { accessory }
                 HStack(spacing: Paper.Space.s) { buttons }.disabled(answering != nil)
             }
         }
@@ -581,9 +565,9 @@ extension AskCard where Decline == EmptyView {
 
 extension AskCard where Decline == EmptyView, Buttons == EmptyView {
     /// An Ask whose body draws its own answers (a form, a secret, a hand-off): no foot.
-    init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, size: Size = .chat,
+    init(icon: String, title: String, asker: String? = nil, size: Size = .chat,
          @ViewBuilder content: () -> Content) {
-        self.init(icon: icon, title: title, asker: asker, accessory: accessory, hasFoot: false, size: size,
+        self.init(icon: icon, title: title, asker: asker, hasFoot: false, size: size,
                   content: content, decline: { EmptyView() }, buttons: { EmptyView() })
     }
 }

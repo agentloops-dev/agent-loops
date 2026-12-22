@@ -54,7 +54,7 @@ export function sessionsNeedsYouCount(store: Store): number {
   return terminal + approvals + places.reduce((count, { host, folder }) => {
     const path = folder.folder.folder;
     const represented = failedRuns(folder.approvals);
-    for (const request of store.openPersonRequestsIn(host.id, path)) represented.add(request.askedBy as string);
+    for (const request of store.personRequestsIn(host.id, path)) represented.add(request.askedBy as string);
     const sessions = store.folderView(host.id, path).headings.flatMap((heading) => heading.agents);
     return count + store.personRequestsIn(host.id, path).length
       + sessions.filter((agent) => home(agent, false) === "needsYou" && !represented.has(agent.id)).length;

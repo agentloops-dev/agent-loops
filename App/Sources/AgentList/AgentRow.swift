@@ -419,13 +419,6 @@ struct AgentRow: View {
                 // Each with the list's key (#4796), which works while the list has the keyboard.
                 Button("Rename…") { model.renaming = Renaming(id: agent.id, place: .row(rowID)) }
                     .keyboardShortcut(ListKey.rename.shortcut)
-                // A question it asked, out of Needs you for an hour, as l does (#4796).
-                if let request = model.work.laterRequest(askedBy: agent.id) {
-                    Button(ListKey.laterWord) {
-                        Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-                    }
-                    .keyboardShortcut(ListKey.later.shortcut)
-                }
                 // At the top of its folder whatever its state, or back among the rest (#180).
                 PinSessionButton(agent: agent)
                 // Branching leaves the original alone and carries the history so far.
@@ -611,12 +604,6 @@ struct AgentRow: View {
         if agent.state != .archived, model.work.liveDescendants(of: agent.id).contains(where: model.canStop) {
             Button("Stop All") { Task { await model.stopAll(agent.id) } }
                 .disabled(isActing)
-        }
-        if agent.state != .archived, let request = model.work.laterRequest(askedBy: agent.id) {
-            Button(ListKey.laterWord) {
-                Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-            }
-            .keyboardShortcut(ListKey.later.shortcut)
         }
         if let move = model.moves[agent.id], move.problem != nil {
             Button(MoveToMachineWords.putAway) { model.putAwayMove(move.agentID) }

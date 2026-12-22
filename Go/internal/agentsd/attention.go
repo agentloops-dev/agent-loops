@@ -87,13 +87,10 @@ type attentionState struct {
 	toldCond           *sync.Cond
 	toldNext, toldTurn uint64
 	presences          map[int64]presence
-	// macHereAt is when a report last found the person at the Mac, so a window that
-	// reconnects is not the person coming back (#4233).
-	macHereAt  time.Time
-	raisedAt   map[string]wire.Date
-	raisedNeed map[string]wire.NeedID
-	deliveries map[string]delivery
-	settling   map[string]*time.Timer
+	raisedAt           map[string]wire.Date
+	raisedNeed         map[string]wire.NeedID
+	deliveries         map[string]delivery
+	settling           map[string]*time.Timer
 	// announced is every need the clients were told of with no surface to show it on, by
 	// token, so each is told when it ends too (#1367): a phone's model, and the widget it
 	// writes from it, holds what attention/pending holds and nothing it has dropped.
@@ -504,9 +501,6 @@ func (c *needsCollector) addAgentNeedsLocked() {
 		}
 	}
 	for _, e := range d.pendingElicitations() {
-		if d.requestDeferred(e.ID) {
-			continue // in Later until it comes back (#4233)
-		}
 		if a := d.Store.Agent(e.AgentID); a != nil && !c.archived[folderPath(a)] {
 			id := e.ID
 			c.addLocked(wire.NeedID{Elicitation: &id}, a, wire.NeedKindElicitation, "Asks: "+elicitationTitle(&e), formAnswers(&e))
@@ -553,9 +547,6 @@ func (c *needsCollector) addSecretUsesLocked() {
 	d := c.d
 	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
 		u := r.Detail.SecretUse
-		if r.Deferred != nil {
-			continue // in Later until it comes back (#4233)
-		}
 		if u != nil && (u.Use == wire.SecretUseTerminal || u.Use == wire.SecretUsePairing) && r.AskedBy == nil {
 			// A terminal's (#4179): no session, so the banner names the terminal.
 			id := wire.NeedID{Request: &r.ID}
@@ -978,7 +969,6 @@ func (d *Daemon) reportPresence(c *Client, r *wire.PresenceReport) {
 	}
 	before, had := d.presences[c.ID]
 	heard := time.Now()
-	wasHere := d.macHereLocked(heard) || heard.Sub(d.macHereAt) < macIdle
 	shown := map[wire.UUID]bool{}
 	if r.Showing != nil {
 		shown[*r.Showing] = true
@@ -996,15 +986,7 @@ func (d *Daemon) reportPresence(c *Client, r *wire.PresenceReport) {
 		}
 	}
 	d.presences[c.ID] = presence{watching: r.Watching, active: r.Active, heardAt: heard, shown: shown, device: device, projects: projects}
-	here := d.macHereLocked(heard)
-	if here {
-		d.macHereAt = heard
-	}
-	cameBack := !wasHere && here
 	d.attentionMu.Unlock()
-	if cameBack {
-		d.macCameBack() // what was deferred until the person is at the Mac (#4233)
-	}
 	var was *wire.UUID
 	if had && before.active {
 		was = before.watching

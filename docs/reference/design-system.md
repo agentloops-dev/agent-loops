@@ -697,9 +697,8 @@ hand-off, sandbox and policy stops).
 - **Two kinds:** **Ask** (edge `tint.attention`, counts in the Sessions and Dock badges)
   and **Notice** (edge `rule`, the icon in its own tint, never counts). Cap reached and
   the achievement are Notices.
-- **One foot:** Deny / Skip / Dismiss / Cancel, then Later ▾, as links on the left; at
-  most two buttons on the right, the primary last. On a secret offer, Keep Yours is the
-  primary.
+- **One foot:** Deny, Skip, Dismiss or Cancel links on the left. Up to two buttons on
+  the right, with the primary last. On a secret offer, Keep Yours is the primary.
 - **Five states:** loaded; answering (spinner + verb); failed answer (a sheet note above
   the foot); answered elsewhere (a settled line for 4 s, then it leaves); dismissed or
   answered here (a toast, Undo for a dismiss). In the chat an answer becomes a Line.
