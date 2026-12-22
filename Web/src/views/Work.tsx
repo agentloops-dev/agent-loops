@@ -51,7 +51,7 @@ import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWo
 import { WorkDocs } from "./Docs";
 import { nodeSessions } from "../model/workSessions";
 import {
-  couldNotSetPriority, holdToggleWords, priorityChoiceWords, priorityChoices, priorityTitle, issueValues, sideLabels,
+  couldNotSetPriority, holdToggleWords, onHoldHelp, onHoldWords, priorityChoiceWords, priorityChoices, priorityTitle, issueValues, sideLabels,
 } from "../model/forgeNextOrder";
 import { WorkPrioritySection } from "./WorkPrioritySection";
 import { hasActiveSession, workingSession, workingWords } from "../model/workSessions";
@@ -425,7 +425,7 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
           </> : repo} />
         <span class="work-row-end small">
           {isLatest && <ReleaseChip />}
-          {row.onHold && <span class="quiet">On hold</span>}
+          {row.onHold && <span class="quiet" title={onHoldHelp}>{onHoldWords}</span>}
           {session && (
             // In a row, which is one link, the mark takes the click itself, as a label chip does (#5453).
             <span class={`work-row-session ${session.state === "waitingOnUser" ? "attention" : "working"}`}

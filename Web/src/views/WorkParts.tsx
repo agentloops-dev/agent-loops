@@ -5,7 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ForgeItem, ForgeLabel } from "../protocol/generated";
-import { priorityWords, onHoldHelp, onHoldWords } from "../model/forgeNextOrder";
+import { priorityWords } from "../model/forgeNextOrder";
 import { LastUpdate } from "./LastUpdate";
 import { MessageBanner } from "./MessageKinds";
 import { avatarHue, chipColours, labelScope, stateGlyph, stateGlyphWords, type StateGlyph } from "../model/work";
@@ -72,15 +72,6 @@ export function PriorityChip({ priority, priorityName }: { priority: ForgeItem["
     aria-label={`Priority ${words}`}>{words}</span>;
 }
 
-/** The On hold chip (#6090, #6093), as WorkOnHoldChip on the window: the label chip's look with no state tint (on hold
- * is not a failure), a pause glyph before the words. Not on hold has no chip. It goes after the priority chip and
- * before the label chips, whose on hold label a row then leaves out (`shownLabels`). */
-export function OnHoldChip({ onHold }: { onHold: boolean | undefined }) {
-  if (!onHold) return null;
-  return <span class="work-label work-on-hold" title={onHoldHelp} aria-label={onHoldWords}>
-    <Icon name="circle-pause" />{onHoldWords}</span>;
-}
-
 /** Reads a forge's picture by its URL (forge/image on the machine that read the item, #4363), as a URL the page can draw. */
 export type ReadPicture = (url: string) => Promise<string | null>;
 
@@ -119,18 +110,6 @@ export function Avatar({ login, size = 20, url, read }: { login: string; size?: 
     <span class="work-avatar" title={login} aria-hidden="true"
       style={{ /* design-token-ignore inline-style: The login sets the hue and the caller sets the avatar size. */ "--hue": avatarHue(login), ...box, fontSize: `${Math.round(size * 0.5)}px` }}>
       {login.replace(/^@/, "").charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
-/** Up to three assignees, overlapped, then "+2" (section 2). `avatars` are the pictures the forge gives, by login (the
- * author's, #4363): the rest are initials. */
-export function Avatars({ logins, avatars = {}, read }: { logins: readonly string[]; avatars?: Record<string, string>; read?: ReadPicture | undefined }) {
-  if (logins.length === 0) return null;
-  return (
-    <span class="work-avatars" aria-label={`Assigned to ${logins.join(", ")}`}>
-      {logins.slice(0, 3).map((l) => <Avatar key={l} login={l} url={avatars[l]} read={read} />)}
-      {logins.length > 3 && <span class="more">+{logins.length - 3}</span>}
     </span>
   );
 }
