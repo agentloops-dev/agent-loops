@@ -17,6 +17,8 @@ final class WorkDeploysState {
     var problem: String?
     var reading = false
     var asked = 0
+    /// Find in the new main window's toolbar (#10013): the targets with every word; the read is not asked again.
+    var find = ""
     private var loadID = UUID()
     /// When what is on screen was read (#5139): this device's copy's time, or the last read.
     var read: Date?
@@ -110,6 +112,8 @@ struct WorkDeploysPane: View {
     let model: any WorkModel
     @Bindable var state: WorkDeploysState
     @Environment(\.openURL) private var openURL
+    /// The new main window's Work (#10013): Find in the toolbar.
+    @Environment(\.workFindInToolbar) private var findInToolbar
 
     static let column: CGFloat = 190
     static let nameColumn: CGFloat = 130
@@ -129,6 +133,14 @@ struct WorkDeploysPane: View {
             }
         }
         .toolbar {
+            if findInToolbar {
+                ToolbarItem {
+                    TextField(MainWindowWork.findPrompt(.deploy), text: $state.find)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 160)
+                }
+                .paperToolbarBackground()
+            }
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: state.reading) { state.asked += 1 }
             }
@@ -155,12 +167,17 @@ struct WorkDeploysPane: View {
             WorkEmptyState(symbol: WorkList.Kind.deploy.sidebarIcon, title: "No machine keeps deploys",
                            line: WorkDeploys.noMachine)
         } else if let targets = state.targets {
-            let grid = WorkDeploys.grid(targets)
+            let grid = WorkDeploys.grid(WorkDeploys.found(targets, find: state.find))
             if grid.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     header.padding(.horizontal, 24)
-                    WorkEmptyState(symbol: WorkList.Kind.deploy.sidebarIcon, title: WorkDeploys.emptyTitle,
-                                   line: WorkDeploys.emptyLine)
+                    if targets.isEmpty {
+                        WorkEmptyState(symbol: WorkList.Kind.deploy.sidebarIcon, title: WorkDeploys.emptyTitle,
+                                       line: WorkDeploys.emptyLine)
+                    } else {
+                        WorkEmptyState(symbol: "magnifyingglass", title: WorkDeploys.noneFound,
+                                       line: WorkDeploys.noneFoundLine(state.find))
+                    }
                 }
             } else {
                 ScrollView([.horizontal, .vertical]) {

@@ -44,7 +44,7 @@ extension FocusedValues {
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
 /// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
-/// Work row opens Next, Issues and Pull requests under it (#10012); the Machines row opens the list
+/// Work row opens Next, Issues, Pull requests, Releases and Deploys under it (#10012, #10013); the Machines row opens the list
 /// of machines across projects.
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the

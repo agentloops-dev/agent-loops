@@ -35,9 +35,9 @@ final class MainWindowWorkModel: WorkModelForwarding {
     var workBase: any WorkModel { base }
 }
 
-/// The Work page of the new main window (#10012): the tab bar Next, Issues and Pull requests at its
-/// top, as the Cost page's tabs, under the toolbar's project filter. Next has the Autopilot card at its top; Issues and
-/// Pull requests have Find in the toolbar. The window gives it an id per filter, so a new filter
+/// The Work page of the new main window (#10012): the tab bar Next, Issues, Pull requests, Releases and
+/// Deploys (#10013) at its top, as the Cost page's tabs, under the toolbar's project filter. Next has the
+/// Autopilot card at its top; the other tabs have Find in the toolbar. The window gives it an id per filter, so a new filter
 /// starts a new model on the tab that was picked.
 struct MainWindowWorkPage: View {
     @Environment(AppModel.self) private var model
