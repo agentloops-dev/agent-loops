@@ -27,10 +27,14 @@ const glyphPaths: Record<StateGlyph, ComponentChildren> = {
 };
 
 /** One glyph in the state's colour (section 1), with its words for a screen reader; nothing for a release. */
-export function StateIcon({ kind, state, draft, stateReason, size = 16 }: {
-  kind: string; state: string; draft?: boolean | undefined; stateReason?: string | undefined; size?: number;
+export function StateIcon({ kind, state, draft, stateReason, size = 16, pullRequestMark = false }: {
+  kind: string; state: string; draft?: boolean | undefined; stateReason?: string | undefined; size?: number; pullRequestMark?: boolean;
 }) {
   const glyph = stateGlyph(kind, state, draft, stateReason === "not_planned");
+  if (pullRequestMark) {
+    return <span class={`work-state-icon work-pr-mark ${glyph ?? ""}`} role="img"
+      aria-label={glyph ? stateGlyphWords[glyph] : "Pull request"}>PR</span>;
+  }
   if (!glyph) return null;
   return (
     <svg class={`work-state-icon ${glyph}`} width={size} height={size} viewBox="0 0 16 16" role="img" aria-label={stateGlyphWords[glyph]}>

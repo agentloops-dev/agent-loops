@@ -35,7 +35,10 @@ struct WorkItemRow: View {
             let values = WorkWords.issueValues(labels: row.labels, priority: row.priority, name: row.priorityName)
             detail = values.isEmpty ? nil : values
         } else if pullRequest {
-            detail = repo
+            let review = WorkLook.reviewWord(row.review)
+            let checks = WorkLook.checks(row.checks)?.accessibilityLabel
+            let status = [review, checks].compactMap { $0 }.joined(separator: " · ")
+            detail = [status.isEmpty ? pullRequestState : status, repo].compactMap { $0 }.joined(separator: " · ")
         } else {
             detail = WorkLook.rowLine(row, compact: true)
         }
@@ -50,10 +53,6 @@ struct WorkItemRow: View {
                 }
                 if latest { WorkReleaseChip.latest }
                 sessionMark
-                if let checks = WorkLook.checks(row.checks) { WorkChecksGlyph(checks: checks) }
-                if let review = WorkLook.reviewWord(row.review) {
-                    Text(review).appText(.fine).foregroundStyle(Paper.secondary)
-                }
             }
         } footer: {
             EmptyView()
@@ -65,11 +64,22 @@ struct WorkItemRow: View {
     /// A session waits on the person: the row says so first (#8583).
     private var waits: Bool { session?.state == .waitingOnUser }
 
+    private var pullRequestState: String? {
+        switch row.state {
+        case "open": row.draft ? "Draft" : "Open"
+        case "merged": "Merged"
+        case "closed": "Closed"
+        default: nil
+        }
+    }
+
     /// The forge glyph in its colour; a release's tag (#8584).
     @ViewBuilder
     private var lead: some View {
         if row.node.kind == "release" {
             Image(icon: "tag").foregroundStyle(Paper.secondary).accessibilityHidden(true)
+        } else if row.node.kind == "pr" {
+            WorkStateIcon(kind: row.node.kind, state: row.state, draft: row.draft, pullRequestMark: true)
         } else {
             WorkStateIcon(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)
         }

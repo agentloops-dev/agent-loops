@@ -61,7 +61,7 @@ import {
   placeKey, rowSets, setRowPlan, shownRows, workList,
 } from "../model/workLists";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
-import { Glyph, Icon } from "./Icon";
+import { Icon } from "./Icon";
 
 /** The person's projects (#3283), New Session's, for the Project filter and an item's page: each folder by the
  * machine Work's lists read it on. */
@@ -401,7 +401,10 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
   const line = row.node.kind === "release" ? rowLine(row, Date.now()) : undefined;
   const repo = several ? repoName(row.repo) : undefined;
   const checks = pullRequest ? checksGlyph(row.checks) : undefined;
-  const review = pullRequest ? rowReviewWords(row.review) : undefined;
+  const review = row.review === "review_required" ? "Review required" : rowReviewWords(row.review);
+  const pullStatus = [review, checks?.words].filter(Boolean).join(" · ") ||
+    (row.state === "open" ? row.draft ? "Draft" : "Open" : row.state === "merged" ? "Merged" : row.state === "closed" ? "Closed" : "");
+  const pullLine = [pullStatus, repo].filter(Boolean).join(" · ");
   const swipe = useIssueSwipe(start, lower);
   return (
     <li data-ref={row.node.ref} class={dim ? "stale" : undefined}>
@@ -414,10 +417,10 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
           onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu()); },
           ...holdForMenu(menu),
         } : {}}>
-        <span class="work-row-icon">{row.node.kind === "release" ? <ReleaseGlyph /> : <StateIcon kind={row.node.kind} state={row.state} draft={row.draft} stateReason={row.stateReason} />}</span>
+        <span class="work-row-icon">{row.node.kind === "release" ? <ReleaseGlyph /> : <StateIcon kind={row.node.kind} state={row.state} draft={row.draft} stateReason={row.stateReason} pullRequestMark={pullRequest} />}</span>
         <WorkCardText title={row.title}
           number={issue || pullRequest ? shortRef(row.node.ref) : undefined}
-          detail={issue ? issueValues(row) : line ? <>
+          detail={issue ? issueValues(row) : pullRequest ? pullLine : line ? <>
             <span class="wide-line">{line.wide}</span><span class="short-line">{line.short}</span>
             {repo && <span class="work-row-repo">{repo}</span>}
           </> : repo} />
@@ -432,8 +435,6 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); openSession?.(session); }}>
               <span class="dot" aria-hidden="true" />{workingWords(session.state)}</span>
           )}
-          {checks && <span class={`work-checks ${checks.tone}`} title={checks.words} aria-label={checks.words}>{checks.tone === "running" ? <Icon name="loader-circle" /> : <Glyph of={checks.mark} />}</span>}
-          {review && <span class={`work-review${row.review === "changes_requested" ? " bad" : ""}`}>{review}</span>}
         </span>
       </a>
     </li>
