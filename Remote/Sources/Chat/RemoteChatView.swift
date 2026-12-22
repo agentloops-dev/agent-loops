@@ -11,6 +11,7 @@ struct RemoteChatView: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.usesPadMenu) private var usesPadMenu
+    @Environment(\.scenePhase) private var scenePhase
     /// How much of the foot of the screen the prompt area and any card above it cover.
     @State private var formHeight: CGFloat = 0
     @State private var askSettlements = AskSettlements()
@@ -96,6 +97,13 @@ struct RemoteChatView: View {
         }
         .focusedSceneValue(\.remotePadFind, usesPadMenu && findsInChat ? $finding : nil)
         .onChange(of: agent?.id) { searchingFiles = false }
+        .onChange(of: page.artifactPublished) { _, publication in
+            guard scenePhase != .background, let publication, publication.agentID == agent?.id,
+                  publication.project == ProjectPick.wireProject(model.featuredProject) else { return }
+            let state = model.panes.state(for: publication.agentID)
+            state.publishedArtifact = publication
+            state.show(.storedArtifact)
+        }
         .onChange(of: askSnapshot) { before, after in
             guard before.session == after.session, before.project == after.project else {
                 askSettlements = AskSettlements()
