@@ -59,7 +59,7 @@ struct AgentsApp: App {
             PoppedChatWindow(id: id)
                 .environment(model)
         }
-        .defaultSize(width: 640, height: 720)
+        .defaultSize(width: 1_100, height: 720)
 
         // A folder in a window of its own (#1089), from Open in New Window on its heading,
         // ⌥⌘O, a double-click on the heading, the Window menu or the Dock. One per folder:

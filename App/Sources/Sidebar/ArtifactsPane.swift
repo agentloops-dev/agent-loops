@@ -11,6 +11,8 @@ import SwiftUI
 /// yet, so until one does, this pane is a record of what you gave it.
 struct ArtifactsPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.poppedChat) private var popped
+    private var transcript: AgentsModel { popped?.work ?? model.work }
     @Environment(\.openURL) private var openURL
     @Environment(SidebarFrame.self) private var frame
     @Environment(\.openWindow) private var openWindow
@@ -46,7 +48,7 @@ struct ArtifactsPane: View {
         list
         // Only while shown, and once more on being shown: hidden, each new entry was a
         // pass over the chat and a look at the disk for nobody (#213).
-        .task(id: frame.pane == .artifacts ? model.entries.count : -1) {
+        .task(id: frame.pane == .artifacts ? transcript.entries.count : -1) {
             if frame.pane == .artifacts { await fold() }
         }
     }
@@ -98,7 +100,7 @@ struct ArtifactsPane: View {
     /// The artifacts in entries not yet folded, then whether each new file is still
     /// there. A file on a server is asked of that host, once per directory (#285).
     private func fold() async {
-        let entries = model.entries
+        let entries = transcript.entries
         let grewAtEnd = anchor != nil && entries.first?.id == anchor && entries.count >= scanned
         if grewAtEnd {
             let found = Artifact.all(in: entries.dropFirst(scanned))

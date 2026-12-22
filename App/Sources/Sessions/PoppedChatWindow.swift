@@ -2,9 +2,7 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// A session in a window of its own (#826): its chat, its prompt and what it asks, and
-/// nothing of the main window's sidebar or inspector. The main window's selection is
-/// not touched by it.
+/// A session with its own chat and inspector, independent of the main selection (#10137).
 ///
 /// It follows the session: archived, it says so and offers Unarchive, as the main
 /// window's chat does; deleted, it says that instead of showing an empty chat.
@@ -15,9 +13,8 @@ struct PoppedChatWindow: View {
     /// The session, as the window was opened with it and is restored with it.
     let id: UUID?
     @State private var chat: PoppedChat?
-    /// What a chat's views reach for in the main window. Here, none of it is drawn:
-    /// a window of its own has no inspector, and its chat opens files in the editor.
-    @State private var frame = SidebarFrame()
+    @State private var frame = SidebarFrame(defaults: nil, initiallyOpen: true)
+    @State private var webHolders = WebHolders()
     @State private var states = SidebarStates()
     @State private var requests = WindowRequests()
 
@@ -26,12 +23,11 @@ struct PoppedChatWindow: View {
     var body: some View {
         Group {
             if let chat, agent != nil {
-                VStack(spacing: 0) {
-                    ChatView()
-                        .sessionMachineLinks(chat.id)
+                GeometryReader { pane in
+                    ChatWithInspector(chat: chat, width: pane.size.width,
+                                      overChat: InspectorPlace.isOver(windowWidth: pane.size.width))
                 }
-                .environment(\.poppedChat, chat)
-                .environment(\.windowHasInspector, false)
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.windowWidth = $0 }
             } else if chat?.looked == true || id == nil {
                 SessionDeletedPage(next: .closeWindow)
             } else if let chat, let failure = chat.work.transcriptLoadFailure {
@@ -50,6 +46,8 @@ struct PoppedChatWindow: View {
         .navigationTitle(AppCheckout.windowTitle(agent?.title))
         .navigationSubtitle(agent.flatMap { model.work.folder(FolderKey(host: $0.host, folder: $0.folderPath))?.name } ?? "")
         .focusedSceneValue(\.poppedChat, chat)
+        .focusedSceneValue(\.poppedFrame, frame)
+        .environment(webHolders)
         .environment(frame)
         .environment(states)
         .environment(requests)
@@ -90,19 +88,23 @@ struct PoppedChatWindow: View {
                 ArchiveButton(agent: agent)
             }
             .paperToolbarBackground()
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
         }
     }
 }
 
 extension FocusedValues {
+    @Entry var poppedFrame: SidebarFrame?
+
     /// The session in the key window, when that is a window of its own (#826): what the
     /// Session menu acts on then, rather than the main window's selection.
     @Entry var poppedChat: PoppedChat?
 }
 
 extension AppModel {
-    /// The main window, on this session: for what only it can show, such as a subagent's
-    /// steps in the inspector (#826).
+    /// Bring the main window to a linked session (#826).
     func showInMainWindow(_ id: UUID, opening openWindow: OpenWindowAction) {
         openAgent(id)
         bringMainWindowForward(opening: openWindow)

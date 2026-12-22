@@ -27,6 +27,18 @@ struct ChatToolbarArchiveTests {
         #expect(!popped.contains("Label(\"Archive\""))
     }
 
+    @Test func bothChatsUseTheSameInspectorWithWindowLocalCommands() throws {
+        for path in ["Folders/FolderWindow", "Sessions/PoppedChatWindow"] {
+            let window = try source("App/Sources/\(path).swift")
+            #expect(window.contains("ChatWithInspector(chat: chat"))
+            #expect(window.contains("ToolbarItem { SidebarToggle() }"))
+        }
+        let popped = try source("App/Sources/Sessions/PoppedChatWindow.swift")
+        #expect(popped.contains(#".focusedSceneValue(\.poppedFrame, frame)"#))
+        let commands = try source("App/Sources/Commands/AgentsCommands.swift")
+        #expect(commands.contains("poppedFrame ?? folderWindow?.frame ?? frame"))
+    }
+
     @Test func theSharedButtonUsesTheMenusActions() throws {
         let buttons = try source("App/Sources/AgentList/RenameField.swift")
         let button = try #require(buttons.range(of: "struct ArchiveButton"))

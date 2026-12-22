@@ -89,6 +89,7 @@ struct AgentsCommands: Commands {
     let frame: SidebarFrame
 
     /// The session in the key window when that is a window of its own (#826).
+    @FocusedValue(\.poppedFrame) private var poppedFrame
     @FocusedValue(\.poppedChat) private var popped
     /// The folder in the key window when that is a folder's own (#1089).
     @FocusedValue(\.folderWindow) private var focusedFolderWindow
@@ -129,7 +130,7 @@ struct AgentsCommands: Commands {
     }
 
     /// The key window's inspector, shell and sheets: a folder's window has its own.
-    private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
+    private var keyFrame: SidebarFrame { poppedFrame ?? folderWindow?.frame ?? frame }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
     /// Open file searches the session picked in the active project or folder window.
     private var canSearchFiles: Bool { folderWindow != nil && sessionAgent != nil }
@@ -283,14 +284,13 @@ struct AgentsCommands: Commands {
             }
             Button(inspectorWords) { toggleInspector() }
                 .keyboardShortcut(MenuKeys.inspector)
-                .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
+                .disabled(sessionAgent == nil || !inspectorFits)
             Divider()
             ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Button(pane.title) { show(pane) }
                     .keyboardShortcut(MenuKeys.pane(at: index))
                     // A question card's options are ⌥1…n (#8740), so these stay on while one is up.
-                    // A session's own window has no inspector (#826).
-                    .disabled(sessionAgent == nil || !inspectorFits || popped != nil)
+                    .disabled(sessionAgent == nil || !inspectorFits)
             }
             Divider()
             Button("Resources") { inMain { model.showResources() } }
@@ -631,7 +631,7 @@ struct AgentsCommands: Commands {
 
     /// "Show Inspector" in title case (#8748), as the menu bar's other items.
     private var inspectorWords: String {
-        keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
+        inspectorFits && keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
     }
 
     private var inspectorFits: Bool { SidebarFrame.fits(inWindowOf: keyFrame.windowWidth) }
@@ -756,7 +756,7 @@ struct AgentsCommands: Commands {
         add("Next session that needs you", MenuKeys.nextNeedingAttention,
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
         add(inspectorWords, MenuKeys.inspector,
-            when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
+            when: agent != nil && inspectorFits) { toggleInspector() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
         add(ProjectMenus.addMachine, keywords: ["server", "host"]) { addMachine() }
