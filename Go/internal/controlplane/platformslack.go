@@ -211,7 +211,7 @@ func (s *Service) serveSlackWebhook(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		if err := s.routePlatformOccurrence(ctx, "slack:"+strings.ToLower(hook), source, *delivery.Occurrence); err != nil {
+		if err := s.routePlatformOccurrence(ctx, "slack:"+strings.ToLower(hook), source, *delivery.Occurrence, nil); err != nil {
 			plain(w, http.StatusServiceUnavailable, "The Slack delivery could not be committed.\n")
 			return
 		}

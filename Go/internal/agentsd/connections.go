@@ -154,6 +154,7 @@ func (f *connectionFlow) end(status wire.ConnectionSignInStatus, c *wire.Connect
 
 func (d *Daemon) registerConnections() {
 	d.registerSlackPlatformTools()
+	d.registerWhatsAppPlatformTools()
 	On(d, wire.CallConnectionsList, func(ctx context.Context, c *Client, _ wire.Empty) (wire.ConnectionsList, error) {
 		return d.connectionsList()
 	})

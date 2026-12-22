@@ -448,12 +448,16 @@ func (d *Daemon) startProjectRun(start wire.ProjectWorkflowStart) wire.ProjectWo
 	}
 	occurrence := start.Event.Occurrence
 	topic := start.Event.Source.TopicId
+	data, err := json.Marshal(occurrence.Data)
+	if err != nil || len(data) > mcpPayloadLimit {
+		return reply
+	}
 	event := wire.Event{
 		Name: occurrence.Name, At: wire.DateOf(at), Scope: folderScope(folder), Sentence: occurrence.Name,
-		Details: map[string]string{"bus_producer": "control plane", "occurrence": occurrence.EventId},
+		Details: map[string]string{"bus_producer": "control plane", "occurrence": occurrence.EventId, "payload": string(data)},
 	}
 	provider, _, _ := strings.Cut(start.Event.Source.ConnectionId, ":")
-	setEnvelope(&event, occurrence.EventId, provider, string(topic), nil, occurrence.Timestamp, "control plane", nil)
+	setEnvelope(&event, occurrence.EventId, provider, string(topic), nil, occurrence.Timestamp, "control plane", data)
 	run := projectRunStart{
 		ID: start.RunId, Workflow: start.WorkflowId, Version: start.WorkflowVersion,
 		Scope: start.Scope, LocalID: d.admissionStartID(rawID),

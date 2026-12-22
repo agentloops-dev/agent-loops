@@ -593,16 +593,20 @@ func (d *Daemon) recordProjectWaitEvent(folder string, wait wire.UUID, delivery 
 	if d.hasEventID(id) {
 		return
 	}
+	data, err := json.Marshal(delivery.Occurrence.Data)
+	if err != nil || len(data) > mcpPayloadLimit {
+		return
+	}
 	draft := wire.EventDraft{
 		Name: delivery.Occurrence.Name, At: wire.DateOf(at), Scope: folderScope(folder),
 		Sentence: delivery.Occurrence.Name,
 		Details: map[string]string{
 			"project_event_wait": string(wait), "project_event_topic": topic,
-			"project_event_project": delivery.Scope.ProjectId,
+			"project_event_project": delivery.Scope.ProjectId, "payload": string(data),
 		},
 	}
 	envelope := wire.BusEvent{ID: id, Type: draft.Name, Provider: "project", Topic: topic, Time: delivery.Occurrence.Timestamp}
-	event, _ := d.logEvent(draft, nil, &serverEnvelope{bus: &envelope})
+	event, _ := d.logEvent(draft, nil, &serverEnvelope{bus: &envelope, busData: data})
 	d.tellEvents(&event)
 	d.matchWaits(&event)
 }

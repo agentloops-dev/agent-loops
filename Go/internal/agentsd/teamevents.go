@@ -102,6 +102,15 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		// The control plane moves here (#6612): only a machine with the control role has a
 		// copy to start.
 		return d.controlReceive(params), true
+	case wire.CallConnectorsWhatsAppProjectMessage.Name:
+		var message wire.WhatsAppProjectMessage
+		if json.Unmarshal(params, &message) != nil {
+			return controllink.AskFailure{Code: CodeInvalidParams, Message: "Give a verified WhatsApp message."}, true
+		}
+		if err := d.keepWhatsAppProjectMessage(message); err != nil {
+			return controllink.AskFailure{Code: CodeInternal, Message: err.Error()}, true
+		}
+		return wire.Empty{}, true
 	case wire.CallForgeExecuteProject.Name:
 		var call wire.ForgeProjectExecute
 		if json.Unmarshal(params, &call) != nil {

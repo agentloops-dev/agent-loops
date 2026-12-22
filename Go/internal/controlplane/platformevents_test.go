@@ -253,3 +253,112 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 		t.Fatalf("Slack routing or payload: %+v, %v", object, err)
 	}
 }
+
+func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *testing.T) {
+	t.Parallel()
+
+	keeper, err := kms.LocalKeeper(filepath.Join(t.TempDir(), "keeper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.NewMemory()
+	p := startPlaneWith(t, st, controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
+	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	var enabled atomic.Bool
+	stored := make(chan wire.WhatsAppProjectMessage, 4)
+	p.asked = func(_ string, method string, params json.RawMessage) (any, bool) {
+		if method != wire.CallConnectorsWhatsAppProjectMessage.Name {
+			return nil, false
+		}
+		if !enabled.Load() {
+			return controllink.AskFailure{Code: storeUnavailable, Message: "receiver is unavailable"}, true
+		}
+		var message wire.WhatsAppProjectMessage
+		if err := json.Unmarshal(params, &message); err != nil {
+			return controllink.AskFailure{Code: invalidParams, Message: "invalid message"}, true
+		}
+		stored <- message
+		return wire.Empty{}, true
+	}
+	host := p.host("WHATSAPP-HISTORY").member.Host
+	busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+		Folders: []wire.JoinedFolder{{Project: "whatsapp-project", Name: "WhatsApp", Folder: "file:///whatsapp"}},
+	})
+	hook := records.NewUUID()
+	const secret, challengeToken = "test-meta-app-secret", "test-inbound-verify-token"
+	route, err := p.s.registerWhatsAppPlatform(t.Context(), host, wire.WhatsAppPlatformRegister{
+		ProjectId: "whatsapp-project", Hook: hook, BusinessAccount: "719123", PhoneNumber: "48123",
+		WebhookSecret: secret, VerifyToken: challengeToken,
+	})
+	if err != nil || route.TopicId == "" {
+		t.Fatalf("register the inbox: %+v, %v", route, err)
+	}
+	user := p.s.ownerOf(host)
+	link := linkRecord{Channel: "whatsapp", Identity: "15550001234", User: user, ApprovedBy: user, ApprovedAt: records.Now()}
+	raw, err := records.Encode(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Put(t.Context(), linkKey(link.Channel, link.Identity), raw, store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"object":"whatsapp_business_account","entry":[
+		{"id":"719123","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"48123"},"messages":[
+			{"from":"15550001234","id":"wamid.valid","timestamp":"1797907200","type":"text","text":{"body":"PRIVATE_WHATSAPP_BODY"}}
+		]}}]},
+		{"id":"719999","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"48123"},"messages":[
+			{"from":"15550001234","id":"wamid.wrong","timestamp":"1797907200","type":"text","text":{"body":"WRONG_ACCOUNT"}}
+		]}}]}
+	]}`
+	post := func(secret string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, whatsAppWebhookBase+hook, strings.NewReader(body))
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write([]byte(body))
+		r.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		w := httptest.NewRecorder()
+		p.s.serveHTTP(w, r)
+		return w
+	}
+	if got := post("wrong"); got.Code != http.StatusForbidden {
+		t.Fatalf("invalid signature: %d", got.Code)
+	}
+	r := httptest.NewRequest(http.MethodGet, whatsAppWebhookBase+hook+"?hub.mode=subscribe&hub.verify_token="+challengeToken+"&hub.challenge=9", nil)
+	w := httptest.NewRecorder()
+	p.s.serveHTTP(w, r)
+	if w.Code != http.StatusOK || w.Body.String() != "9" {
+		t.Fatalf("valid challenge: %d %q", w.Code, w.Body)
+	}
+	if got := post(secret); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unavailable project history: %d", got.Code)
+	}
+	if found, err := st.List(t.Context(), projectEventSegmentPrefix); err != nil || len(found) != 0 {
+		t.Fatalf("a failed customer delivery published an event: %v, %v", found, err)
+	}
+	enabled.Store(true)
+	for range 2 {
+		if got := post(secret); got.Code != http.StatusOK {
+			t.Fatalf("WhatsApp delivery: %d %s", got.Code, got.Body)
+		}
+	}
+	select {
+	case kept := <-stored:
+		if kept.MessageId != "wamid.valid" || kept.Text != "PRIVATE_WHATSAPP_BODY" || kept.ProjectId != "whatsapp-project" {
+			t.Fatalf("wrong local record: %+v", kept)
+		}
+	default:
+		t.Fatal("the receiving machine was not asked to keep the message")
+	}
+	if len(stored) != 0 {
+		t.Fatal("a duplicate delivery or a foreign account reached the receiver")
+	}
+	found, err := st.List(t.Context(), projectEventSegmentPrefix)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("accepted segments: %v, %v", found, err)
+	}
+	record, err := st.Get(t.Context(), found[0].Key)
+	if err != nil || record == nil || strings.Contains(string(record.Data), "PRIVATE_WHATSAPP_BODY") ||
+		strings.Contains(string(record.Data), "WRONG_ACCOUNT") {
+		t.Fatalf("message content went into the durable event: %v, %v", record, err)
+	}
+}

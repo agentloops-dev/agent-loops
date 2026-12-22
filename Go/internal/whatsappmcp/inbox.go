@@ -76,6 +76,7 @@ func optionID(question, option string) string { return answerPrefix + question +
 type webhook struct {
 	Object string `json:"object"`
 	Entry  []struct {
+		ID      string `json:"id"`
 		Changes []struct {
 			Field string `json:"field"`
 			Value struct {

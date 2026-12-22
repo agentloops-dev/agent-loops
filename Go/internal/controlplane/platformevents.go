@@ -17,6 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/google/go-github/v92/github"
 )
@@ -109,10 +110,12 @@ func (s *Service) serveGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) routeGitHubOccurrence(ctx context.Context, hook string, repo int64, event wire.MCPOccurrence) error {
-	return s.routePlatformOccurrence(ctx, gitHubPlatformConnection(hook), strconv.FormatInt(repo, 10), event)
+	return s.routePlatformOccurrence(ctx, gitHubPlatformConnection(hook), strconv.FormatInt(repo, 10), event, nil)
 }
 
-func (s *Service) routePlatformOccurrence(ctx context.Context, connection, source string, event wire.MCPOccurrence) error {
+type platformHistoryReceiver func(*records.Project, wire.VerifiedEventTopicId) error
+
+func (s *Service) routePlatformOccurrence(ctx context.Context, connection, source string, event wire.MCPOccurrence, receive platformHistoryReceiver) error {
 	directory, _, err := s.readProjectEventDirectory(ctx)
 	if err != nil {
 		return err
@@ -149,7 +152,7 @@ func (s *Service) routePlatformOccurrence(ctx context.Context, connection, sourc
 		if !allowed {
 			continue
 		}
-		if err := s.commitPlatformEvent(ctx, project, verified, topic, event); err != nil {
+		if err := s.commitPlatformEvent(ctx, project, verified, topic, event, receive); err != nil {
 			return err
 		}
 	}
@@ -168,7 +171,7 @@ func allowsPlatformEvent(project *records.Project, source connectorroute.Source,
 	})
 }
 
-func (s *Service) commitPlatformEvent(ctx context.Context, project string, source connectorroute.Source, topic string, event wire.MCPOccurrence) error {
+func (s *Service) commitPlatformEvent(ctx context.Context, project string, source connectorroute.Source, topic string, event wire.MCPOccurrence, receive platformHistoryReceiver) error {
 	batch := wire.ProjectEventBatch{
 		Scope:          wire.ProjectDeliveryScope{OrganisationId: source.Organisation, ProjectId: project},
 		Source:         wire.ProjectEventSource{ConnectionId: source.Connection, TopicId: wire.VerifiedEventTopicId(topic)},
@@ -182,19 +185,42 @@ func (s *Service) commitPlatformEvent(ctx context.Context, project string, sourc
 		return fail(invalidParams, "The event envelope is too large.")
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256(data))
+	checkAdmission := func(current *records.Project) (bool, error) {
+		if !allowsPlatformEvent(current, source, topic) {
+			return false, nil
+		}
+		checkpoint := current.Events.Subscriptions[batch.SubscriptionId]
+		if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
+			return false, nil
+		}
+		if projectEventPendingCount(current.Events) >= projectEventMostPending {
+			return false, fail(notPermitted, "The project event queue is full.")
+		}
+		return true, nil
+	}
+	if receive != nil {
+		current, err := s.readEventProject(ctx, project)
+		if err != nil {
+			return err
+		}
+		admitted, err := checkAdmission(current)
+		if err != nil || !admitted {
+			return err
+		}
+		// The receiver writes idempotently. Wait for it outside the project
+		// write lock, then check admission again before staging the event.
+		if err := receive(current, wire.VerifiedEventTopicId(topic)); err != nil {
+			return err
+		}
+	}
 	return store.RetryConflicts(5, errors.New("project changed during platform event commit"), func() error {
 		_, err := s.records.ChangeProject(ctx, project, func(current *records.Project) (*records.Project, error) {
-			if !allowsPlatformEvent(current, source, topic) {
-				return nil, nil
+			admitted, err := checkAdmission(current)
+			if err != nil || !admitted {
+				return nil, err
 			}
 			state := *current.Events
 			checkpoint := state.Subscriptions[batch.SubscriptionId]
-			if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
-				return nil, nil
-			}
-			if projectEventPendingCount(&state) >= projectEventMostPending {
-				return nil, fail(notPermitted, "The project event queue is full.")
-			}
 			if err := s.stageProjectEventSegment(ctx, id, data); err != nil {
 				return nil, err
 			}
@@ -267,21 +293,31 @@ func (s *Service) updateGitHubPlatformAccess(ctx context.Context, hook string, i
 }
 
 func (s *Service) platformActorAllowed(ctx context.Context, project *records.Project, connection string, occurrence *wire.MCPOccurrence) (bool, error) {
-	if strings.HasPrefix(connection, "slack:") {
-		sender, valid := slackmcp.PlatformSender(occurrence)
-		if !valid {
-			return false, nil
-		}
-		linked, err := s.links.linked(ctx, sender)
-		return err == nil && linked != nil && linked.User == project.Owner && !s.suspended(linked.User), err
+	var sender wire.ChannelSender
+	var valid bool
+	switch {
+	case strings.HasPrefix(connection, "slack:"):
+		sender, valid = slackmcp.PlatformSender(occurrence)
+	case strings.HasPrefix(connection, "whatsapp:"):
+		sender, valid = whatsappmcp.PlatformSender(occurrence)
+	default:
+		return true, nil
 	}
-	return true, nil
+	if !valid {
+		return false, nil
+	}
+	linked, err := s.links.linked(ctx, sender)
+	return err == nil && linked != nil && linked.User == project.Owner && !s.suspended(linked.User), err
 }
 
 func (s *Service) platformEventSourceActive(ctx context.Context, route records.ProjectEventRoute) (bool, error) {
 	if hook, slack := strings.CutPrefix(route.Connection, "slack:"); slack {
 		app, _, err := s.readSlackPlatformApp(ctx, hook)
 		return err == nil && route.Active && app != nil && app.Active && slices.Contains(app.Channels, route.Source), err
+	}
+	if hook, whatsapp := strings.CutPrefix(route.Connection, "whatsapp:"); whatsapp {
+		endpoint, err := s.readWhatsAppPlatform(ctx, hook)
+		return err == nil && route.Active && endpoint != nil && endpoint.PhoneNumber == route.Source, err
 	}
 	hook, github := strings.CutPrefix(route.Connection, "github:")
 	if !github {

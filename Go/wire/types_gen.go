@@ -22302,6 +22302,65 @@ const WeekdayThu Weekday = "thu"
 const WeekdayFri Weekday = "fri"
 const WeekdaySat Weekday = "sat"
 
+type WhatsAppPlatformAccess struct {
+	ProjectId string `json:"projectId"`
+
+	TopicId string `json:"topicId"`
+
+	PhoneNumber string `json:"phoneNumber"`
+}
+
+// The verified WhatsApp account and number with its inbound verification credentials.
+type WhatsAppPlatformRegister struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	BusinessAccount string `json:"businessAccount"`
+
+	PhoneNumber string `json:"phoneNumber"`
+
+	WebhookSecret string `json:"webhookSecret"`
+
+	VerifyToken string `json:"verifyToken"`
+}
+
+// Verify a WhatsApp Business number on the administrator machine using local secret names.
+type WhatsAppPlatformVerify struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	BusinessAccount string `json:"businessAccount"`
+
+	PhoneNumber string `json:"phoneNumber"`
+
+	AccessTokenSecret string `json:"accessTokenSecret"`
+
+	AppSecretName string `json:"appSecretName"`
+
+	VerifyTokenSecret string `json:"verifyTokenSecret"`
+}
+
+// Deliver one verified message to an authorised project machine for local history. The control plane keeps only its reference.
+type WhatsAppProjectMessage struct {
+	ProjectId string `json:"projectId"`
+
+	TopicId string `json:"topicId"`
+
+	PhoneNumber string `json:"phoneNumber"`
+
+	MessageId string `json:"messageId"`
+
+	Person string `json:"person"`
+
+	ReceivedAt string `json:"receivedAt"`
+
+	Text string `json:"text"`
+
+	ReplyTo string `json:"replyTo"`
+}
+
 // work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.
 type WorkConfirmLeadRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.

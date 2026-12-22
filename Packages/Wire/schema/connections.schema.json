@@ -2599,6 +2599,127 @@
         }
       },
       "additionalProperties": false
+    },
+    "WhatsAppPlatformAccess": {
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "topicId": { "type": "string" },
+        "phoneNumber": { "type": "string" }
+      },
+      "required": ["projectId", "topicId", "phoneNumber"],
+      "additionalProperties": false
+    },
+    "WhatsAppPlatformRegister": {
+      "type": "object",
+      "description": "The verified WhatsApp account and number with its inbound verification credentials.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "string"
+        },
+        "businessAccount": {
+          "type": "string"
+        },
+        "phoneNumber": {
+          "type": "string"
+        },
+        "webhookSecret": {
+          "type": "string"
+        },
+        "verifyToken": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "hook",
+        "businessAccount",
+        "phoneNumber",
+        "webhookSecret",
+        "verifyToken"
+      ],
+      "additionalProperties": false
+    },
+    "WhatsAppPlatformVerify": {
+      "type": "object",
+      "description": "Verify a WhatsApp Business number on the administrator machine using local secret names.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "string"
+        },
+        "businessAccount": {
+          "type": "string"
+        },
+        "phoneNumber": {
+          "type": "string"
+        },
+        "accessTokenSecret": {
+          "type": "string"
+        },
+        "appSecretName": {
+          "type": "string"
+        },
+        "verifyTokenSecret": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "hook",
+        "businessAccount",
+        "phoneNumber",
+        "accessTokenSecret",
+        "appSecretName",
+        "verifyTokenSecret"
+      ],
+      "additionalProperties": false
+    },
+    "WhatsAppProjectMessage": {
+      "type": "object",
+      "description": "Deliver one verified message to an authorised project machine for local history. The control plane keeps only its reference.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "topicId": {
+          "type": "string"
+        },
+        "phoneNumber": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "person": {
+          "type": "string"
+        },
+        "receivedAt": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "replyTo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "topicId",
+        "phoneNumber",
+        "messageId",
+        "person",
+        "receivedAt",
+        "text",
+        "replyTo"
+      ],
+      "additionalProperties": false
     }
   }
 }

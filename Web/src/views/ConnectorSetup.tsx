@@ -128,6 +128,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           {setup.project && store.person.value && store.person.value.role !== "member"
             && store.has(host, Capability.connectorsSlackPlatform1) && store.planeHas(Capability.connectorsSlackPlatform1)
             && <ProjectSlackSetup key={`${host}:${setup.project}`} store={store} host={host} project={setup.project} />}
+          {setup.project && store.person.value && store.person.value.role !== "member"
+            && store.has(host, Capability.connectorsWhatsappPlatform1) && store.planeHas(Capability.connectorsWhatsappPlatform1)
+            && <ProjectWhatsAppSetup key={`${host}:${setup.project}`} store={store} host={host} project={setup.project} />}
           {(setup.connection || setup.events.state !== "off") && (
             <>
               <h2 class="setup-heading">Events</h2>
@@ -309,6 +312,67 @@ function ProjectSlackSetup({ store, host, project }: { store: Store; host: strin
           </label>
           <button onClick={() => void verify(setup)} disabled={busy || !channel.trim() || !signingSecret.trim() || !botTokenSecret.trim()}>
             Verify Slack Channel
+          </button>
+        </>)}
+        {problem && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+    </>
+  );
+}
+
+function ProjectWhatsAppSetup({ store, host, project }: { store: Store; host: string; project: string }) {
+  const [setup, setSetup] = useState<PlatformWebhookSetup>();
+  const [fields, setFields] = useState({
+    businessAccount: "", phoneNumber: "", accessTokenSecret: "WHATSAPP_TOKEN",
+    appSecretName: "WHATSAPP_APP_SECRET", verifyTokenSecret: "WHATSAPP_VERIFY_TOKEN",
+  });
+  const labels: Record<keyof typeof fields, string> = {
+    businessAccount: "Business account ID", phoneNumber: "Phone-number ID", accessTokenSecret: "Access token secret name",
+    appSecretName: "App secret name", verifyTokenSecret: "Verification token secret name",
+  };
+  const [topic, setTopic] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const prepare = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try { setSetup(await store.link.call("connections/whatsAppPlatformPrepare", {}, host)); }
+    catch (error) { setProblem(why(error)); }
+    finally { setBusy(false); }
+  };
+
+  const verify = async (draft: PlatformWebhookSetup) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const route = await store.link.call("connections/whatsAppPlatformVerify", {
+        ...fields, projectId: project, hook: draft.hook,
+      }, host);
+      setTopic(route.topicId);
+    } catch (error) {
+      setProblem(why(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project WhatsApp inbox</h2>
+      <div class="setup-card">
+        {!setup && <button onClick={() => void prepare()} disabled={busy}>Prepare WhatsApp Webhook</button>}
+        {setup && (topic ? <>
+          <p>Use <code>{setup.webhookUrl}</code> as the Meta callback URL.</p>
+          <p>Event topic <code>{topic}</code></p>
+        </> : <>
+          {(Object.keys(labels) as (keyof typeof fields)[]).map((field) => <label key={field} class="field">
+            {labels[field]}
+            <input value={fields[field]} disabled={busy}
+              onInput={(e) => setFields({ ...fields, [field]: e.currentTarget.value.trim() })} />
+          </label>)}
+          <button onClick={() => void verify(setup)} disabled={busy || Object.values(fields).some((value) => !value)}>
+            Verify WhatsApp Inbox
           </button>
         </>)}
         {problem && <p class="small failure" role="alert">{problem}</p>}

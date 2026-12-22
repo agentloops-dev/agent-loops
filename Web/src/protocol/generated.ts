@@ -21791,6 +21791,48 @@ export type Weekday =
   | "fri"
   | "sat";
 
+export interface WhatsAppPlatformAccess {
+  projectId: string;
+  topicId: string;
+  phoneNumber: string;
+}
+
+/** The verified WhatsApp account and number with its inbound verification credentials. */
+export interface WhatsAppPlatformRegister {
+  projectId: string;
+  hook: string;
+  businessAccount: string;
+  phoneNumber: string;
+  webhookSecret: string;
+  verifyToken: string;
+}
+
+/** Verify a WhatsApp Business number on the administrator machine using local secret names. */
+export interface WhatsAppPlatformVerify {
+  projectId: string;
+  hook: string;
+  businessAccount: string;
+  phoneNumber: string;
+  accessTokenSecret: string;
+  appSecretName: string;
+  verifyTokenSecret: string;
+}
+
+/**
+ * Deliver one verified message to an authorised project machine for local history. The control
+ * plane keeps only its reference.
+ */
+export interface WhatsAppProjectMessage {
+  projectId: string;
+  topicId: string;
+  phoneNumber: string;
+  messageId: string;
+  person: string;
+  receivedAt: string;
+  text: string;
+  replyTo: string;
+}
+
 /**
  * work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it
  * has or a session that claims it. The other claims leave the target's record; their sessions and
@@ -22694,6 +22736,8 @@ export interface Methods {
   "connections/sign-in/wait": { params: ConnectionSignInFlowRequest; result: ConnectionSignIn };
   "connections/slackPlatformPrepare": { params: Empty; result: PlatformWebhookSetup };
   "connections/slackPlatformVerify": { params: SlackPlatformVerify; result: PlatformWebhookRoute };
+  "connections/whatsAppPlatformPrepare": { params: Empty; result: PlatformWebhookSetup };
+  "connections/whatsAppPlatformVerify": { params: WhatsAppPlatformVerify; result: PlatformWebhookRoute };
   "connectors/codespaces": { params: ConnectorCodespacesRequest; result: ConnectorCodespaces };
   "connectors/setup": { params: ConnectorSetupRequest; result: ConnectorSetup };
   "connectors/setup/skip": { params: ConnectorSkipRequest; result: ConnectorSetup };
@@ -23227,6 +23271,8 @@ export const HostMethods = new Set<keyof Methods>([
   "connections/sign-in/wait",
   "connections/slackPlatformPrepare",
   "connections/slackPlatformVerify",
+  "connections/whatsAppPlatformPrepare",
+  "connections/whatsAppPlatformVerify",
   "connectors/codespaces",
   "connectors/setup",
   "connectors/setup/skip",
@@ -25068,6 +25114,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
+  WhatsAppPlatformAccess: { required: ["projectId", "topicId", "phoneNumber"], optional: [] },
+  WhatsAppPlatformRegister: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "webhookSecret", "verifyToken"], optional: [] },
+  WhatsAppPlatformVerify: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "accessTokenSecret", "appSecretName", "verifyTokenSecret"], optional: [] },
+  WhatsAppProjectMessage: { required: ["projectId", "topicId", "phoneNumber", "messageId", "person", "receivedAt", "text", "replyTo"], optional: [] },
   WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: ["project"] },
   WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
   WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },

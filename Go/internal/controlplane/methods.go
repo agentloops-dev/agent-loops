@@ -1776,6 +1776,20 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busWantCall(ctx, host, want, time.Now())
+	case wire.CallConnectorsWhatsAppPlatformPrepare.Name:
+		return m.s.prepareWhatsAppPlatform(host)
+	case wire.CallConnectorsWhatsAppPlatformRegister.Name:
+		request, err := require[wire.WhatsAppPlatformRegister](params, "WhatsAppPlatformRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.registerWhatsAppPlatform(ctx, host, request)
+	case wire.CallConnectorsWhatsAppPlatformAccess.Name:
+		request, err := require[wire.WhatsAppPlatformAccess](params, "WhatsAppPlatformAccess")
+		if err != nil {
+			return nil, err
+		}
+		return wire.Empty{}, m.s.whatsAppPlatformAccess(ctx, host, request)
 	case wire.CallConnectorsSlackPlatformPrepare.Name:
 		return m.s.prepareSlackPlatform(host)
 	case wire.CallConnectorsSlackPlatformRegister.Name:

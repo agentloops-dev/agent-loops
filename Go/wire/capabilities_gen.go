@@ -65,6 +65,7 @@ const CapConnections1 = "connections/1"
 const CapConnectorsGithubPlatform1 = "connectors.github-platform/1"
 const CapConnectorsSetup1 = "connectors.setup/1"
 const CapConnectorsSlackPlatform1 = "connectors.slack-platform/1"
+const CapConnectorsWhatsappPlatform1 = "connectors.whatsapp-platform/1"
 const CapConsole1 = "console/1"
 const CapControlConnectAnother1 = "control.connect-another/1"
 const CapControlEligible1 = "control.eligible/1"
@@ -453,6 +454,8 @@ var HostCapabilities = pairs([][2]string{
 	{"connections/sign-in/wait", "connections/1"},
 	{"connections/slackPlatformPrepare", "connectors.slack-platform/1"},
 	{"connections/slackPlatformVerify", "connectors.slack-platform/1"},
+	{"connections/whatsAppPlatformPrepare", "connectors.whatsapp-platform/1"},
+	{"connections/whatsAppPlatformVerify", "connectors.whatsapp-platform/1"},
 	{"connectors/codespaces", "connectors.setup/1"},
 	{"connectors/setup", "connectors.setup/1"},
 	{"connectors/setup/skip", "connectors.setup/1"},
@@ -971,6 +974,10 @@ var ControlCapabilities = pairs([][2]string{
 	{"connectors/githubPlatformRegister", "connectors.github-platform/1"},
 	{"connectors/slackPlatformPrepare", "connectors.slack-platform/1"},
 	{"connectors/slackPlatformRegister", "connectors.slack-platform/1"},
+	{"connectors/whatsAppPlatformAccess", "connectors.whatsapp-platform/1"},
+	{"connectors/whatsAppPlatformPrepare", "connectors.whatsapp-platform/1"},
+	{"connectors/whatsAppPlatformRegister", "connectors.whatsapp-platform/1"},
+	{"connectors/whatsAppProjectMessage", "connectors.whatsapp-platform/1"},
 	{"console/fleet", "console/1"},
 	{"console/live", "console/1"},
 	{"console/stopAgent", "console/1"},
