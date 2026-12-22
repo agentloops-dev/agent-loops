@@ -10,7 +10,6 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -189,12 +188,5 @@ func (r *projectGitHubReader) checkRead(ctx context.Context, approved *wire.Conn
 
 func (r *projectGitHubReader) ask(ctx context.Context, title string, args any) bool {
 	title = fmt.Sprintf("%s in %s with GitHub installation %d", title, r.target.repo, r.target.installation)
-	answer := r.d.live(r.id).Permission(ctx, sdk.RequestPermissionRequest{
-		ToolCall: sdk.ToolCallUpdate{Title: &title, ToolCallId: sdk.ToolCallId(store.NewUUID()), RawInput: args, Kind: new(sdk.ToolKindRead)},
-		Options: []sdk.PermissionOption{
-			{OptionId: "allow", Name: "Allow once", Kind: sdk.PermissionOptionKindAllowOnce},
-			{OptionId: "deny", Name: "Decline", Kind: sdk.PermissionOptionKindRejectOnce},
-		},
-	})
-	return answer == "allow"
+	return r.d.live(r.id).askConnectorCall(ctx, title, sdk.ToolKindRead, args)
 }

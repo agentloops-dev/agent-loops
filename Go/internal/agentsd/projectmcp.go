@@ -22,13 +22,14 @@ import (
 const projectMCPApprovalPrefix = "project-connector:"
 
 type projectMCPUse struct {
-	project  string
-	name     string
-	kind     string
-	digest   string
-	revision int64
-	topic    wire.VerifiedEventTopicId
-	space    string
+	project    string
+	name       string
+	kind       string
+	digest     string
+	revision   int64
+	topic      wire.VerifiedEventTopicId
+	space      string
+	credential string
 }
 
 func (d *Daemon) projectMCPAllowed(use *projectMCPUse) bool {
@@ -107,7 +108,7 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 		ready, missing := projectConnectorMCP(entry, secrets, flagged)
 		if len(missing) == 0 && ready.server.Stdio != nil {
 			use := &projectMCPUse{project: project, name: entry.Name, kind: string(entry.Definition.Kind),
-				digest: digest, revision: entry.Revision}
+				digest: digest, revision: entry.Revision, credential: entry.Definition.UserSecret}
 			if entry.TopicId != nil {
 				use.topic = *entry.TopicId
 			}

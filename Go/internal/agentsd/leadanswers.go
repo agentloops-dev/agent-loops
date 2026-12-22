@@ -46,11 +46,13 @@ func (d *Daemon) answerPermission(caller wire.UUID, args map[string]json.RawMess
 	}
 	l := d.existingLive(helper.ID)
 	var waiting []wire.PermissionRequest
+	personOnly := map[wire.UUID]bool{}
 	if l != nil {
 		l.mu.Lock()
 		for _, pp := range l.pending {
 			if !pp.taken {
 				waiting = append(waiting, pp.req)
+				personOnly[pp.req.ID] = pp.requirePerson
 			}
 		}
 		l.mu.Unlock()
@@ -66,6 +68,9 @@ func (d *Daemon) answerPermission(caller wire.UUID, args map[string]json.RawMess
 	}
 	option := ""
 	if answer == "allow" {
+		if personOnly[req.ID] {
+			return "", Invalid("A person must approve this connector action on %s's card. You can still deny it.", name)
+		}
 		if why := d.leadMayNotAllow(lead, helper, &req.ToolCall); why != "" {
 			return "", Invalid("Nothing was answered: %s. The person answers %s's card; you can still deny it.", why, name)
 		}

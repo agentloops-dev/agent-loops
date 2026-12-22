@@ -14,7 +14,6 @@ import (
 	"github.com/google/go-github/v92/github"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -183,14 +182,7 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	}
 	if level == wire.ConnectorToolLevelAsk {
 		title := fmt.Sprintf("Post a comment on %s pull request %d with GitHub installation %d", target.repo, args.Number, target.installation)
-		answer := d.live(id).Permission(ctx, sdk.RequestPermissionRequest{
-			ToolCall: sdk.ToolCallUpdate{Title: &title, ToolCallId: sdk.ToolCallId(store.NewUUID()), RawInput: args, Kind: new(sdk.ToolKindEdit)},
-			Options: []sdk.PermissionOption{
-				{OptionId: "allow", Name: "Post comment", Kind: sdk.PermissionOptionKindAllowOnce},
-				{OptionId: "deny", Name: "Decline", Kind: sdk.PermissionOptionKindRejectOnce},
-			},
-		})
-		if answer != "allow" {
+		if !d.live(id).askConnectorCall(ctx, title, sdk.ToolKindEdit, args) {
 			return errors.New("the GitHub comment was declined")
 		}
 	}

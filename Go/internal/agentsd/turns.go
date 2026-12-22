@@ -143,8 +143,9 @@ type live struct {
 }
 
 type pendingPermission struct {
-	req    wire.PermissionRequest
-	answer chan string
+	req           wire.PermissionRequest
+	answer        chan string
+	requirePerson bool
 	// by is the session that answered it with answer_permission (#5440); nil for the
 	// person. taken is set by the first answer, so a second one never names itself.
 	by    *permissionAnswerer
@@ -2158,19 +2159,29 @@ func isAppToolTitle(title string) bool {
 // Permission asks the person, as a card, and waits for the answer: the option chosen, or
 // "" when the turn was stopped.
 func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) string { //nolint:gocritic // hugeParam: the interface sets this signature
+	return l.requestPermission(ctx, &p, false)
+}
+
+func (l *live) requestPermission(ctx context.Context, p *sdk.RequestPermissionRequest, connectorAsk bool) string {
 	d := l.d
 	l.noteFirstOutput()
-	l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)
+	if !connectorAsk {
+		l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)
+	}
 	req := wire.PermissionRequest{ID: store.NewUUID(), AgentID: l.id, ToolCall: toolCall(p.ToolCall), AskedAt: now(),
 		Options: []wire.PermissionOption{}}
 	for _, o := range p.Options {
 		req.Options = append(req.Options, wire.PermissionOption{OptionID: string(o.OptionId), Name: o.Name, Kind: wire.PermissionOptionKind(o.Kind)})
 	}
-	if option, ok := l.permissionAnswerWithoutCard(&req); ok {
+	if connectorAsk {
+		if d.isBot() {
+			return l.refuseForBot(&req)
+		}
+	} else if option, ok := l.permissionAnswerWithoutCard(&req); ok {
 		return option
 	}
 	permissionStep(l, "asked")
-	pp := &pendingPermission{req: req, answer: make(chan string, 1)}
+	pp := &pendingPermission{req: req, answer: make(chan string, 1), requirePerson: connectorAsk}
 	l.mu.Lock()
 	if l.stopCame {
 		// The stop came first (#9724): it found no card to answer, so the answer is its
@@ -2382,6 +2393,9 @@ func (l *live) answerAs(permissionID wire.UUID, option string, by *permissionAns
 	}
 	for _, o := range pp.req.Options {
 		if o.OptionID == option {
+			if by != nil && pp.requirePerson && o.Kind == wire.PermissionOptionKindAllowOnce {
+				return false
+			}
 			if pp.taken {
 				return by == nil // the person's second tap is no error
 			}

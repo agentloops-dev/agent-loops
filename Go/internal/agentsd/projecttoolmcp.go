@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -127,16 +128,38 @@ func (d *Daemon) projectToolLevel(ctx context.Context, folder, tool string,
 func (d *Daemon) askProjectTool(ctx context.Context, id wire.UUID, connector *projectMCPUse, tool *projectToolCall,
 	check *wire.ConnectorActionCheck) bool {
 	title := fmt.Sprintf("%s in %s, destination %s", tool.Name, connector.name, strings.Join(check.Containers, " to "))
+	if connector.credential != "" {
+		title += ", credential " + connector.credential
+	}
+	if check.Action.Item != nil {
+		title += ", item " + *check.Action.Item
+	}
 	kind := sdk.ToolKindRead
 	if check.Action.Operation.Writes {
 		kind = sdk.ToolKindEdit
 	}
-	answer := d.live(id).Permission(ctx, sdk.RequestPermissionRequest{
-		ToolCall: sdk.ToolCallUpdate{Title: &title, ToolCallId: sdk.ToolCallId(store.NewUUID()), RawInput: tool.Arguments, Kind: &kind},
+	return d.live(id).askConnectorCall(ctx, title, kind, tool.Arguments)
+}
+
+func (l *live) askConnectorCall(ctx context.Context, title string, kind sdk.ToolKind, arguments any) bool {
+	raw, err := json.Marshal(arguments)
+	if err != nil {
+		return false
+	}
+	var display bytes.Buffer
+	if err := json.Indent(&display, raw, "", "  "); err != nil {
+		return false
+	}
+	payload := "```json\n" + strings.ReplaceAll(display.String(), "`", `\u0060`) + "\n```"
+	answer := l.requestPermission(ctx, &sdk.RequestPermissionRequest{
+		ToolCall: sdk.ToolCallUpdate{
+			Title: &title, ToolCallId: sdk.ToolCallId(store.NewUUID()), RawInput: json.RawMessage(raw), Kind: &kind,
+			Content: []sdk.ToolCallContent{sdk.ToolContent(sdk.TextBlock(payload))},
+		},
 		Options: []sdk.PermissionOption{
 			{OptionId: "allow", Name: "Allow once", Kind: sdk.PermissionOptionKindAllowOnce},
 			{OptionId: "deny", Name: "Decline", Kind: sdk.PermissionOptionKindRejectOnce},
 		},
-	})
+	}, true)
 	return answer == "allow"
 }

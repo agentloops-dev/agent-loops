@@ -50,6 +50,7 @@ const destinationKey = (destination: ConnectorActionDestination) =>
 
 export function ProjectConnectorGrants({ store, project, sourceRevision }: { store: Store; project: string; sourceRevision: number }) {
   const [answer, setAnswer] = useState<ConnectorActionGrants>();
+  const [readFailure, setReadFailure] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [targetKey, setTargetKey] = useState("");
@@ -61,13 +62,21 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const [level, setLevel] = useState<ConnectorToolLevel>("ask");
   useEffect(() => {
     let active = true;
+    setAnswer(undefined);
+    setReadFailure(undefined);
+    setFailure(undefined);
     void store.link.call("projects/actionGrants", { project }).then((value) => {
       if (active) setAnswer(value);
-    }, () => { if (active) setAnswer(undefined); });
+    }, (error: unknown) => {
+      if (active) setReadFailure(error instanceof Error ? error.message : String(error));
+    });
     return () => { active = false; };
   }, [store, project, sourceRevision]);
   const destinations = answer?.destinations ?? [];
-  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0)) return null;
+  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0)) {
+    const problem = failure ?? readFailure;
+    return problem ? <p class="small failure" role="alert">{problem}</p> : null;
+  }
   const chosen = destinations.find((candidate) => destinationKey(candidate) === targetKey) ?? destinations[0];
   const mail = chosen?.target.provider === "email";
   const chat = chosen?.target.provider === "googlechat";
@@ -106,7 +115,9 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
       setFailure(error instanceof Error ? error.message : String(error));
       try {
         setAnswer(await store.link.call("projects/actionGrants", { project }));
-      } catch { /* Keep the refusal visible if the project is unavailable. */ }
+      } catch {
+        setAnswer(undefined);
+      }
     } finally {
       setBusy(false);
     }

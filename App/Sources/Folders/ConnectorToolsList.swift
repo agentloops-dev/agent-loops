@@ -110,6 +110,7 @@ struct ProjectConnectorGrants: View {
     let sources: [String]
 
     @State private var answer: DaemonAPI.ConnectorActionGrants?
+    @State private var readFailure: String?
     @State private var failure: String?
     @State private var busy = false
     @State private var destinationID = ""
@@ -206,6 +207,7 @@ struct ProjectConnectorGrants: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let readFailure { SheetNote(text: readFailure, reservesSpace: false) }
             if let answer, let scope = answer.scope, let person = answer.person {
                 let destinations = answer.destinations ?? []
                 if !destinations.isEmpty || !answer.grants.isEmpty {
@@ -216,11 +218,16 @@ struct ProjectConnectorGrants: View {
                     if let destination = destinations.first(where: { $0.id == destinationID }) ?? destinations.first {
                         editor(destinations, selected: destination, scope: scope, person: person)
                     }
-                    if let failure { SheetNote(text: failure, reservesSpace: false) }
                 }
             }
+            if let failure { SheetNote(text: failure, reservesSpace: false) }
         }
-        .task(id: sources) { await read() }
+        .task(id: [project] + sources) {
+            answer = nil
+            readFailure = nil
+            failure = nil
+            await read()
+        }
     }
 
     private func grantRow(_ grant: DaemonAPI.ConnectorActionGrant,
@@ -349,8 +356,15 @@ struct ProjectConnectorGrants: View {
     }
 
     private func read() async {
-        if let values = try? await client.call("projects/actionGrants", ["project": project], returning: DaemonAPI.ConnectorActionGrants.self) {
+        do {
+            let values = try await client.call("projects/actionGrants", ["project": project], returning: DaemonAPI.ConnectorActionGrants.self)
+            guard !Task.isCancelled else { return }
             answer = values
+            readFailure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            answer = nil
+            readFailure = ReportValueWords.sentence(error)
         }
     }
 

@@ -40,7 +40,7 @@ func (d *Daemon) configuredProjectForgeMCP(agent *wire.Agent) map[string]http.Ha
 			continue
 		}
 		use := projectMCPUse{project: project, name: entry.Name, kind: entry.Definition.Kind, revision: entry.Revision,
-			digest: projectMCPDigest(project, entry)}
+			digest: projectMCPDigest(project, entry), credential: entry.Definition.UserSecret}
 		if d.projectMCPAllowed(&use) {
 			tools := &configuredForgeTools{daemon: d, agent: agent.ID, use: use, definition: entry.Definition}
 			handlers[entry.Name] = tools.handler()
