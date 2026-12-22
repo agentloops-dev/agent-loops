@@ -115,9 +115,11 @@ Change one on any of them and the others follow. They are kept on your Mac, in
 ### Project action grants
 
 On Mac and web, the project owner can use **Project action grants** on the project's
-**Connectors** page. Select a registered GitHub repository, the operation, the caller and
-the permission. Enter an issue or pull request number to scope a grant to one item.
-Select **Revoke** on the row to remove the grant.
+**Connectors** page. Select the connector account, the action, the caller and the
+permission. For GitHub, enter an issue or pull request number to limit the grant to
+one item. For Email, enter the mailbox folder. For Google Chat, select the space and
+enter a thread name to limit a reply grant to that thread. A grant to reply does not
+allow new threads. Select **Revoke** on the row to remove the grant.
 
 See [Project GitHub action grants](policy.md#project-github-action-grants).
 

@@ -6,8 +6,48 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectGoogleChatGrantSeparatesThreadReplyAndSend(t *testing.T) {
+	t.Parallel()
+	s := &Service{}
+	const space = "spaces/AAA"
+	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:chat")
+	entry := wire.ProjectConnector{Name: "support", Revision: 3, TopicId: &topic,
+		Definition: wire.ProjectConnectorDefinition{Kind: "googlechat", Endpoint: space}}
+	project := &records.Project{ID: "project", Owner: "owner", Connectors: []wire.ProjectConnector{entry},
+		Events: &records.ProjectEventState{Organisation: "org", Routes: map[string]records.ProjectEventRoute{
+			string(topic): {Connection: "project-googlechat:project:7", Source: entry.Name, Active: true},
+		}}}
+	destination := projectGoogleChatDestination(project, entry.Name)
+	if destination == nil {
+		t.Fatal("the configured space has no grant destination")
+	}
+	actor, thread := records.NewUUID(), space+"/threads/123"
+	reply := wire.ConnectorActionOperation{Name: googlechatmcp.ProjectReplyMessage, Writes: true}
+	target := destination.Target
+	target.Item = &thread
+	project.Events.ActionGrants = []wire.ConnectorActionGrant{{ID: records.NewUUID(), Connector: entry.Name,
+		Connection: destination.Connection, Revision: entry.Revision, Operation: reply, Target: target, Level: wire.ConnectorToolLevelAllow,
+		Caller: wire.ConnectorActionCaller{Scope: wire.ProjectDeliveryScope{ProjectId: project.ID, OrganisationId: "org"},
+			Kind: "session", ID: actor, Person: project.Owner}}}
+	level := func(operation wire.ConnectorActionOperation, container string, item *string) wire.ConnectorToolLevel {
+		request := wire.ConnectorActionCheck{Project: project.ID, Connector: entry.Name, Revision: entry.Revision,
+			Action: wire.ConnectorActionUse{Kind: "session", ID: actor, Operation: operation, Item: item}, Containers: []string{container}}
+		return s.projectGoogleChatGrantLevel(project, "machine", &request, destination)
+	}
+	if level(reply, space, &thread) != wire.ConnectorToolLevelAllow || level(reply, space, new(space+"/threads/456")) != wire.ConnectorToolLevelOff ||
+		level(reply, "spaces/BBB", &thread) != wire.ConnectorToolLevelOff ||
+		level(wire.ConnectorActionOperation{Name: googlechatmcp.ProjectSendMessage, Writes: true}, space, nil) != wire.ConnectorToolLevelOff {
+		t.Fatal("the reply grant did not match only the approved thread")
+	}
+	project.Events.ActionGrants = nil
+	if level(reply, space, &thread) != wire.ConnectorToolLevelOff {
+		t.Fatal("the revoked grant still allowed the reply")
+	}
+}
 
 func TestProjectEmailGrantsCoverEachFolderAndOperation(t *testing.T) {
 	t.Parallel()

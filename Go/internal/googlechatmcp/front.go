@@ -28,8 +28,7 @@ func NewServer(version string, e *Events) *mcp.Server {
 	if e.project == nil {
 		AddTools(server, e)
 	} else {
-		mcpevents.AddProviderTool(server, &mcp.Tool{Name: "read_message", Description: "Read a message in the configured project space."},
-			readProjectMessage(e.Inbox.Google, e.project.space))
+		addProjectChatTools(server, e)
 	}
 	return server
 }
@@ -41,7 +40,7 @@ func NewFront(version string, events *Events, upstream *mcp.Server) *mcpevents.F
 	if events.project != nil {
 		front.List = func() map[string]any { return map[string]any{"events": []any{}} }
 		front.BetaList, front.BetaPoll = projectEventsList, events.pollProjectMessages
-		front.Instructions = "Poll message references for one project space from its dedicated subscription."
+		front.Instructions = "Poll message references and use authorised tools for the configured project space."
 	}
 	return &front
 }

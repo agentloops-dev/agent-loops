@@ -142,6 +142,9 @@ struct ProjectConnectorGrants: View {
         case readMail = "email/read"
         case markMail = "email/mark"
         case moveMail = "email/move"
+        case readChat = "googlechat/read_message"
+        case sendChat = "googlechat/send_message"
+        case replyChat = "googlechat/reply_message"
 
         var title: String {
             switch self {
@@ -154,6 +157,9 @@ struct ProjectConnectorGrants: View {
             case .readMail: "Read messages"
             case .markMail: "Mark a message read or unread"
             case .moveMail: "Move a message"
+            case .readChat: "Read a message"
+            case .sendChat: "Start a thread"
+            case .replyChat: "Reply in a thread"
             }
         }
 
@@ -165,8 +171,16 @@ struct ProjectConnectorGrants: View {
             }
         }
 
-        var isMail: Bool { self == .readMail || self == .markMail || self == .moveMail }
-        var writes: Bool { self == .comment || self == .markMail || self == .moveMail }
+        var provider: String {
+            let prefix = String(rawValue.prefix(while: { $0 != "/" }))
+            return prefix == "forge" ? "github" : prefix
+        }
+        var writes: Bool {
+            switch self {
+            case .comment, .markMail, .moveMail, .sendChat, .replyChat: true
+            default: false
+            }
+        }
     }
 
     var body: some View {
@@ -197,7 +211,7 @@ struct ProjectConnectorGrants: View {
         let label = destination?.label ?? grant.connector
         let title = ConnectorAction(rawValue: grant.operation.name)?.title ?? grant.operation.name
         let caller = grant.caller.kind == "person" ? "Project owner" : grant.caller.id
-        let resource = grant.target.provider == "email" ? "Folder \(grant.target.container)" : "Installation \(grant.target.account)"
+        let resource = grantResource(grant.target)
         return HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(title) · \(label)").fontWeight(.semibold)
@@ -212,14 +226,16 @@ struct ProjectConnectorGrants: View {
     private func editor(_ destinations: [DaemonAPI.ConnectorGrantDestination], selected: DaemonAPI.ConnectorGrantDestination,
                         scope: DaemonAPI.ConnectorGrantScope, person: String) -> some View {
         let mail = selected.target.provider == "email"
-        let actions = ConnectorAction.allCases.filter { $0.isMail == mail }
-        let chosenAction = action.isMail == mail ? action : (mail ? .readMail : .issues)
-        let chosenCaller = mail && kind == .person ? .session : kind
+        let ownerAllowed = selected.target.provider == "github"
+        let actions = ConnectorAction.allCases.filter { $0.provider == selected.target.provider }
+        let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)
+        let chosenCaller = !ownerAllowed && kind == .person ? .session : kind
+        let thread = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        let itemIsValid = chosenAction == .replyChat ? thread.hasPrefix("\(selected.target.container)/threads/") : validItem
         return VStack(alignment: .leading, spacing: 6) {
             Picker("Connector account", selection: Binding(get: { selected.id }, set: { destinationID = $0; item = "" })) {
                 ForEach(destinations) { destination in
-                    Text(destination.target.provider == "email" ? "Email · \(destination.label)" :
-                            "\(destination.label) · Installation \(destination.target.account)").tag(destination.id)
+                    Text(destinationLabel(destination)).tag(destination.id)
                 }
             }
             Picker("Action", selection: Binding(get: { chosenAction }, set: { action = $0; item = "" })) {
@@ -228,9 +244,10 @@ struct ProjectConnectorGrants: View {
             if let itemKind = chosenAction.itemKind {
                 TextField(itemKind == "pr" ? "Pull request number (optional)" : "Issue number (optional)", text: $item)
             }
+            if chosenAction == .replyChat { TextField("Thread name (optional)", text: $item) }
             if mail { TextField("Mailbox folder", text: $folder) }
             Picker("Caller", selection: Binding(get: { chosenCaller }, set: { kind = $0 })) {
-                ForEach(CallerKind.allCases.filter { !mail || $0 != .person }, id: \.self) { entry in Text(entry.title).tag(entry) }
+                ForEach(CallerKind.allCases.filter { ownerAllowed || $0 != .person }, id: \.self) { entry in Text(entry.title).tag(entry) }
             }
             if chosenCaller != .person {
                 TextField(chosenCaller == .session ? "Session ID" : "Workflow ID", text: $caller)
@@ -245,14 +262,28 @@ struct ProjectConnectorGrants: View {
                 let name = chosenCaller == .person ? person : caller.trimmingCharacters(in: .whitespacesAndNewlines)
                 let identity = DaemonAPI.ConnectorGrantCaller(scope: scope, kind: chosenCaller.rawValue, id: name, person: person)
                 let operation = DaemonAPI.ConnectorGrantOperation(name: chosenAction.rawValue, writes: chosenAction.writes)
-                let resource = chosenAction.itemKind.flatMap { item.isEmpty ? nil : "\($0):\(item)" }
+                let resource = chosenAction == .replyChat ? (thread.isEmpty ? nil : thread) :
+                    chosenAction.itemKind.flatMap { item.isEmpty ? nil : "\($0):\(item)" }
                 update(id: id, grant: .init(id: id, destination: selected, caller: identity,
                                             operation: operation, folder: mail ? mailboxFolder : nil, item: resource, level: level))
             }
             .disabled(chosenCaller != .person && caller.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      (mail ? mailboxFolder.isEmpty : !item.isEmpty && !validItem))
+                      (mail ? mailboxFolder.isEmpty : !item.isEmpty && !itemIsValid))
         }
         .disabled(busy)
+    }
+
+    private func destinationLabel(_ destination: DaemonAPI.ConnectorGrantDestination) -> String {
+        if destination.target.provider == "email" { return "Email · \(destination.label)" }
+        return "\(destination.label) · \(grantResource(destination.target))"
+    }
+
+    private func grantResource(_ target: DaemonAPI.ConnectorGrantTarget) -> String {
+        switch target.provider {
+        case "email": "Folder \(target.container)"
+        case "googlechat": target.container
+        default: "Installation \(target.account)"
+        }
     }
 
     private var mailboxFolder: String {

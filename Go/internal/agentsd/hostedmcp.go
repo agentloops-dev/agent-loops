@@ -453,9 +453,17 @@ func (d *Daemon) postHosted(w http.ResponseWriter, r *http.Request, h *hostedSer
 }
 
 func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServer, call *message) (json.RawMessage, *Error) {
-	if server.project != nil && server.project.kind == "email" {
-		if err := d.authorizeProjectMailTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call); err != nil {
+	if server.project != nil && (server.project.kind == "email" || server.project.kind == "googlechat") {
+		if call.Method == "tools/call" {
+			if _, err := d.hostedReady(server); err != nil {
+				return nil, err
+			}
+		}
+		if err := d.authorizeProjectTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call); err != nil {
 			return nil, &Error{Code: CodeNotPermitted, Message: err.Error()}
+		}
+		if call.Method == "tools/call" {
+			return d.hostedSend(server, call.Method, call.Params, hostedCallTimeout)
 		}
 	}
 	return d.hostedSessionCall(server, call.Method, call.Params)

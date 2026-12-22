@@ -276,6 +276,29 @@ func TestTheFrontOffersTheEventsAndTools(t *testing.T) {
 	}
 }
 
+func TestProjectGoogleChatReplyStaysInTheApprovedThread(t *testing.T) {
+	f := newFakeGoogle(t)
+	e := &Events{Inbox: NewInbox(f.google(), nil), Context: t.Context()}
+	if err := e.UseProjectMessagePolling("spaces/AAA"); err != nil {
+		t.Fatal(err)
+	}
+	const thread = "spaces/AAA/threads/th1"
+	operation, item, err := ProjectToolScope("spaces/AAA", "send_message", json.RawMessage(`{"space":"spaces/AAA","thread":"spaces/AAA/threads/th1","text":"Done"}`))
+	if err != nil || item == nil || *item != thread || operation.Name != ProjectReplyMessage || !operation.Writes {
+		t.Fatalf("reply scope: %v %v %v", operation, item, err)
+	}
+	if _, _, err := ProjectToolScope("spaces/AAA", "send_message", json.RawMessage(`{"space":"spaces/BBB","text":"Done"}`)); err == nil {
+		t.Fatal("the project tool accepted a different space")
+	}
+	if _, _, err := postText(t.Context(), e, "spaces/AAA", thread, "Done"); err != nil {
+		t.Fatal(err)
+	}
+	_, posted, _ := f.snapshot()
+	if len(posted) != 1 || posted[0]["_replyOption"] != "REPLY_MESSAGE_OR_FAIL" {
+		t.Fatalf("reply allowed a new thread: %v", posted)
+	}
+}
+
 // checkFrontInitialize: initialize carries the events capability, the server's name and its
 // instructions.
 func checkFrontInitialize(t *testing.T, c *frontClient) {

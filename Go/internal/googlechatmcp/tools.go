@@ -131,8 +131,7 @@ type projectMessageRead struct {
 
 func readProjectMessage(g *Google, space string) func(context.Context, projectMessageRead) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, in projectMessageRead) (*mcp.CallToolResult, error) {
-		key, inSpace := strings.CutPrefix(in.Message, space+"/messages/")
-		if !inSpace || !projectChatID.MatchString(key) {
+		if !validProjectChatMessage(space, in.Message) {
 			return nil, errors.New("give a message in the configured project space")
 		}
 		client, _, _, err := g.services(ctx)
@@ -146,7 +145,7 @@ func readProjectMessage(g *Google, space string) func(context.Context, projectMe
 		if message.Name != in.Message {
 			return nil, errors.New("Google Chat returned a different message")
 		}
-		return mcpevents.StructuredToolResult(map[string]any{"message": message.Name, "text": message.Text, "thread": threadOf(message, "")}), nil
+		return mcpevents.StructuredToolResult(map[string]any{"message": message.Name, "text": message.Text, "thread": threadOf(message, ""), "untrusted": true}), nil
 	}
 }
 
@@ -172,7 +171,13 @@ func postText(ctx context.Context, e *Events, space, thread, text string) (*chat
 	if err != nil {
 		return nil, "", err
 	}
-	posted, err := e.Inbox.Google.Post(ctx, space, thread, &chat.Message{Text: text})
+	post := e.Inbox.Google.Post
+	if e.project != nil {
+		post = func(ctx context.Context, space, thread string, message *chat.Message) (*chat.Message, error) {
+			return e.Inbox.Google.post(ctx, space, thread, message, "REPLY_MESSAGE_OR_FAIL")
+		}
+	}
+	posted, err := post(ctx, space, thread, &chat.Message{Text: text})
 	if err != nil {
 		return nil, "", err
 	}
