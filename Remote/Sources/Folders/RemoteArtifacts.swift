@@ -100,13 +100,47 @@ struct RemoteArtifactPage: View {
     let project: String
     let ref: String
     let name: String
+    var inPane = false
     @State private var read = ArtifactPageRead<DaemonAPI.ArtifactRead>()
     @State private var export: ArtifactExport?
     @State private var exporting = false
     @State private var exportFailed = false
 
     var body: some View {
+        if inPane {
+            viewer
+        } else {
+            viewer
+                .staleBanner()
+                .navigationTitle(read.value?.artifact.name ?? name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    copyVersionLink
+                    Menu {
+                        refresh
+                    } label: {
+                        Label("Artifact actions", toolbarIcon: "ellipsis.circle")
+                    }
+                }
+        }
+    }
+
+    private var viewer: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
+            if inPane {
+                HStack {
+                    Text(read.value?.artifact.name ?? name)
+                        .appText(.reading)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Menu {
+                        copyVersionLink
+                        refresh
+                    } label: {
+                        Label("Artifact actions", icon: "ellipsis.circle").labelStyle(.iconOnly)
+                    }
+                }
+            }
             read.status("Could not read this artifact", retry: retry)
             if exportFailed { PaneBanner(tone: .failure, "Could not save the file.") }
             if let result = read.value {
@@ -129,31 +163,28 @@ struct RemoteArtifactPage: View {
         .padding(Paper.Space.m)
         .frame(maxWidth: 600, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .staleBanner()
         .paperGround()
-        .navigationTitle(read.value?.artifact.name ?? name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let version = read.value?.version {
-                Button {
-                    UIPasteboard.general.string = version.ref
-                } label: {
-                    Label("Copy version link", toolbarIcon: "link")
-                }
-            }
-            Menu {
-                Button("Refresh", icon: "arrow.clockwise", action: retry)
-                    .disabled(read.updating)
-            } label: {
-                Label("Artifact actions", toolbarIcon: "ellipsis.circle")
-            }
-        }
         .fileExporter(isPresented: $exporting, document: export, contentType: export?.type ?? .data,
                       defaultFilename: export?.name) { result in
             if case .failure = result { exportFailed = true }
             export = nil
         }
         .task(id: model.controlPlane.map(ObjectIdentifier.init)) { await load() }
+    }
+
+    @ViewBuilder private var copyVersionLink: some View {
+        if let version = read.value?.version {
+            Button {
+                UIPasteboard.general.string = version.ref
+            } label: {
+                Label("Copy version link", toolbarIcon: "link")
+            }
+        }
+    }
+
+    private var refresh: some View {
+        Button("Refresh", icon: "arrow.clockwise", action: retry)
+            .disabled(read.updating)
     }
 
     private func layersList(_ layers: [DaemonAPI.StoredArtifactLayer], fallbackName: String) -> some View {
@@ -189,7 +220,11 @@ struct RemoteArtifactPage: View {
             guard project == ProjectPick.wireProject(model.featuredProject) else { throw CancellationError() }
             guard let client = model.controlPlane else { throw URLError(.notConnectedToInternet) }
             let request = DaemonAPI.ArtifactReadRequest(ref: ref, content: true, project: project)
-            return try await client.call("artifacts/get", request, returning: DaemonAPI.ArtifactRead.self)
+            let result = try await client.call("artifacts/get", request, returning: DaemonAPI.ArtifactRead.self)
+            if inPane, result.version.ref != ref || result.version.tombstone == true {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            return result
         }
     }
 }
