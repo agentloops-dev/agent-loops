@@ -28,7 +28,7 @@ func makeNextKey(item *wire.ForgeItem, st lineage.Store) nextKey {
 	} else {
 		size = sizeRank(item)
 	}
-	return nextKey{boolRank(hold), standingRank(&wire.ForgeItem{Priority: priority}), size, created,
+	return nextKey{boolRank(hold), itemPriorityRank(&wire.ForgeItem{Priority: priority}), size, created,
 		refNumber(item.Node.Ref), item.Node.Ref}
 }
 
@@ -48,7 +48,6 @@ type nextVertex struct {
 	blockers   []wire.LineageNode
 	incoming   int
 	outside    bool
-	confirmed  bool
 	readyRank  int
 }
 
@@ -286,7 +285,7 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	for _, v := range vertices {
 		admit := v.incoming == 0
 		if readyOnly {
-			admit = forgenext.Admit(v.incoming, v.outside, v.confirmed)
+			admit = forgenext.Admit(v.incoming, v.outside, false)
 		}
 		if admit {
 			queue = append(queue, v)
@@ -312,12 +311,8 @@ func nextHeapOrder(vertices []*nextVertex, readyOnly bool, limit int) []*nextVer
 	return order
 }
 
-func (d *Daemon) nextReady(candidates []wire.ForgeItem, epics bool, confirmedBlocked map[wire.LineageNode]bool) []*nextVertex {
+func (d *Daemon) nextReady(candidates []wire.ForgeItem) []*nextVertex {
 	vertices := d.nextGraph(candidates)
 	nextEffectiveKeys(vertices)
-	// Plans and the epic tree may already know about blockers absent from the index.
-	for _, v := range vertices {
-		v.confirmed = confirmedBlocked[v.item.Node]
-	}
 	return nextHeapOrder(vertices, true, nextMost)
 }

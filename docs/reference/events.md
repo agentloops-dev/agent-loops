@@ -142,22 +142,31 @@ counting again from the next agent that works.
 
 | Event | Filter by | Details | What it means |
 | --- | --- | --- | --- |
-| `autopilot.started` | ref | ref, session | Autopilot started a lead (for an epic) or a lane (for an issue) in this folder (#5898, epic #5897). `ref` is the issue or epic, `session` the session it started. |
-| `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work for `ref` in this folder. `reason` is what `autopilot/status` says, such as `paused: main red` or `paused: over budget`. |
+| `autopilot.started` | ref | ref, session | Autopilot started a lane for an issue in this folder (#5898, #10152). `ref` is the issue, `session` the session it started. |
+| `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work in this folder. `ref` is `main`; `reason` says how long main has been red. |
 | `autopilot.resumed` | ref | ref, reason | `ref` was paused and is not now. `reason` is what was cleared. |
 
 The setting is `Folder.autopilot`, chosen with `autopilot/set`. The mode is `off` or a minimum
 priority (`urgent`, `high`, `medium`, `none`, `low`, `lowest`). Absent is `off`, and legacy
-`on` reads as `lowest`. `autopilot/status` returns the normalized mode.
-`autopilot/status` gives the mode, when Autopilot last looked (`lastRunAt`) and at most 100 rows, one for
-each issue or epic: `kind` (`lead` or `lane`), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row
-waits for one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`,
-`blocked by #n` or `mode <minimum priority>`, or is paused for `paused: main red` or `paused: over budget`. The daemon keeps
-the rows in `autopilot-status.json`, a bounded small file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
-`autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
-`autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead`, `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. Consecutive skips with the same reason update one entry with the latest run time and an occurrence `count`. An older skip with no count represents one occurrence. The daemon keeps the last 200 run groups, and at most 500 entries, per folder in `autopilot-log/`. Turning Autopilot off does not clear it.
+`on` reads as `lowest`. `autopilot/status` returns the normalized mode. The setting also has a
+label filter, `labels` (#10152): Autopilot takes an issue that has any one of them, in any case;
+an empty or absent list takes every issue. `autopilot/set` with no `labels` keeps the folder's
+list; at most 20 labels of at most 100 bytes each.
 
-Autopilot pauses itself when the work goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. An epic whose spend is 2× its estimate (the overrun notice's point, #4529) is paused, and its lead is told to start no new lane; it resumes when the estimate is raised. Each pause posts one notice, on the epic's lead or the folder's newest session, with the reason.
+Each run, Autopilot reads `forge/next` and starts one lane, a Software Engineer session in Approve
+for me, for the top ready issue that has no session, at or above the minimum priority and with
+one of the labels. It starts no lead: there are no epics, and an issue's parent changes nothing.
+`autopilot/status` gives the mode, the labels, when Autopilot last looked (`lastRunAt`) and at
+most 100 rows, one for each issue it passed: `kind` (`lane`; `lead` only in an older daemon's
+rows), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row waits for one of
+`limit running`, `limit open-prs`, `capacity near`, `capacity full`, `main red`, `on hold`,
+`mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
+issues it no longer sees. The daemon keeps the rows in `autopilot-status.json`, a bounded small
+file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
+`autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
+`autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead` (older daemons only), `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. Consecutive skips with the same reason update one entry with the latest run time and an occurrence `count`. An older skip with no count represents one occurrence. The daemon keeps the last 200 run groups, and at most 500 entries, per folder in `autopilot-log/`. Turning Autopilot off does not clear it.
+
+Autopilot pauses itself when main goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. The pause posts one notice, on the folder's newest session, with the reason. It does not restart leads or pause epics over budget any more (#10152).
 
 ## Files
 

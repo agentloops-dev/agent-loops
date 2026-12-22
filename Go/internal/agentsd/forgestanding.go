@@ -165,9 +165,9 @@ func hasLabel(i *wire.ForgeItem, name string) bool {
 	return slices.ContainsFunc(i.Labels, func(l wire.ForgeLabel) bool { return strings.EqualFold(strings.TrimSpace(l.Name), name) })
 }
 
-// standingRank is the normalized priority order used by Work and forge/next: urgent, high,
+// itemPriorityRank is the normalized priority order used by Work, forge/next and Autopilot: urgent, high,
 // medium, none, low, lowest (proved in verified/forgenext, #9311).
-func standingRank(i *wire.ForgeItem) int {
+func itemPriorityRank(i *wire.ForgeItem) int {
 	return forgenext.PriorityRank(deref(i.Priority))
 }
 

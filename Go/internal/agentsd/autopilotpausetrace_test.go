@@ -7,7 +7,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
-	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -18,12 +17,9 @@ func TestAutopilotMainCIRecovery(t *testing.T) {
 	folder := agentsFolder(t, d)
 	d.SettingsDir = t.TempDir()
 	holdHelperStarts(d, false)
-	epic := planIssue(800, "open", "epic", "priority:high")
-	issue := planIssue(500, "open", "priority:high")
+	first, second := planIssue(500, "open", "priority:high"), planIssue(501, "open", "priority:high")
 	gh.mu.Lock()
-	gh.epics = []githubmcp.Item{epic}
-	gh.plan = githubmcp.Plan{Epic: epic}
-	gh.open = append(gh.open, issue)
+	gh.open = append(gh.open, first, second)
 	gh.mu.Unlock()
 	must(t, d.editRecord(folder, func(p *wire.Folder) {
 		p.Autopilot = &wire.FolderAutopilot{Mode: wire.AutopilotModeHigh}
@@ -56,7 +52,7 @@ func TestAutopilotMainCIRecovery(t *testing.T) {
 	if rows[autopilotMainRef].State != wire.AutopilotRowStatePaused || len(d.Store.AgentsIn(folder)) != 0 {
 		t.Fatalf("red main must pause starts: %+v", rows)
 	}
-	refs := []string{forgeItemOf(&epic, "").Node.Ref, forgeItemOf(&issue, "").Node.Ref}
+	refs := []string{forgeItemOf(&first, "").Node.Ref, forgeItemOf(&second, "").Node.Ref}
 	for _, ref := range refs {
 		if row := rows[ref]; row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotMainRedWait {
 			t.Fatalf("%s: got %+v, want waiting for main", ref, row)
@@ -64,6 +60,11 @@ func TestAutopilotMainCIRecovery(t *testing.T) {
 	}
 
 	must(t, d.ciTimings().Put(repo, ciRun("github:run:alexec/agents#2", at.Add(-10*time.Minute).Unix(), "success", 1)))
+	// One lane a run: the first run starts #500, the second #501.
+	d.autopilotRun(t.Context())
+	if rows := status(206); rows[refs[0]].State != wire.AutopilotRowStateStarted || rows[refs[1]].Reason != autopilotOneARun {
+		t.Fatalf("the first green run: %+v", rows)
+	}
 	started := func(id int) map[string]wire.UUID {
 		t.Helper()
 		d.autopilotRun(t.Context())
@@ -81,8 +82,8 @@ func TestAutopilotMainCIRecovery(t *testing.T) {
 		}
 		return sessions
 	}
-	if first, second := started(203), started(204); !maps.Equal(first, second) {
-		t.Fatalf("the second pass replaced sessions: %v, then %v", first, second)
+	if a, b := started(203), started(204); !maps.Equal(a, b) {
+		t.Fatalf("the next pass replaced sessions: %v, then %v", a, b)
 	}
 	if state := d.autopilotRowState(folder, autopilotMainRef); state != "" {
 		t.Fatalf("the main row remains in the store: %s", state)
@@ -120,9 +121,9 @@ func TestAutopilotLanesHonourMainPause(t *testing.T) {
 	gh.mu.Unlock()
 
 	// FlipRed, Wake: the main check records the pause.
-	d.autopilotPause(folder, autopilotMainRef, wire.AutopilotRowKindLead, "main has been red since 09:00.", nil)
+	d.autopilotPause(folder, autopilotMainRef, "main has been red since 09:00.")
 	// Choose a, StartSession a.
-	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 	if lanes := d.Store.AgentsIn(folder); len(lanes) != 0 {
 		t.Fatalf("a lane started while main's pause stands: %d lanes", len(lanes))
 	}
@@ -131,41 +132,12 @@ func TestAutopilotLanesHonourMainPause(t *testing.T) {
 	}
 
 	// Main is green: the pause ends and the next run starts the lane.
-	d.autopilotResume(folder, autopilotMainRef, wire.AutopilotRowKindLead, "main is green")
-	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+	if _, err := d.autopilotClearPause(folder, autopilotMainRef); err != nil {
+		t.Fatal(err)
+	}
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 	if lanes := d.Store.AgentsIn(folder); len(lanes) != 1 {
 		t.Fatalf("after main is green: %d lanes, want 1", len(lanes))
-	}
-}
-
-// TestAutopilotStrayHonoursEpicPause: a ready child of an epic with no lead gets a lane (#5944),
-// but not while the epic's row is paused, over budget or because its lead keeps stopping (#8111).
-func TestAutopilotStrayHonoursEpicPause(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	d, _, gh, _ := forgeDaemon(t)
-	folder := agentsFolder(t, d)
-	d.SettingsDir = t.TempDir()
-	epic := planIssue(800, "open", "epic")
-	child := planIssue(801, "open", "priority:high")
-	child.ParentRepo, child.ParentNumber = epic.Repo, epic.Number
-	gh.mu.Lock()
-	gh.open = append(gh.open, child)
-	gh.plan = githubmcp.Plan{Epic: epic, Children: []githubmcp.PlanChild{{Item: child}}}
-	gh.mu.Unlock()
-	epicRef := forgeItemOf(&epic, "").Node.Ref
-
-	d.autopilotPause(folder, epicRef, wire.AutopilotRowKindLead, autopilotLeadStopping, nil)
-	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
-	if lanes := d.Store.AgentsIn(folder); len(lanes) != 0 {
-		t.Fatalf("a lane started for a child of a paused epic: %d lanes", len(lanes))
-	}
-
-	d.autopilotResume(folder, epicRef, wire.AutopilotRowKindLead, "back under its estimate")
-	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
-	if lanes := d.Store.AgentsIn(folder); len(lanes) != 1 {
-		t.Fatalf("after the epic resumed: %d lanes, want 1 (the stray child)", len(lanes))
 	}
 }
 

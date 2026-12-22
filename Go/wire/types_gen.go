@@ -2039,29 +2039,29 @@ type AutopilotRoom struct {
 }
 
 type AutopilotRow struct {
-	// The issue or epic, as the forge names it (#123).
+	// The issue, as the forge names it (#123), or main for the folder's main-red pause.
 	Ref string `json:"ref"`
 
 	Kind AutopilotRowKind `json:"kind"`
 
 	State AutopilotRowState `json:"state"`
 
-	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started.
+	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `main red`, `mode <minimum priority>`, `one lane a run`, `start failed: …`; for main, how long it has been red. Empty when it started.
 	Reason string `json:"reason"`
 
-	// The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).
+	// The session Autopilot started for it; absent until it started one. For main, the open Fix main session (#8278).
 	Session *UUID `json:"session,omitzero"`
 
 	Since Date `json:"since"`
 
-	// An epic paused over budget: its spend against its estimate (#8278).
+	// Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
 	Budget *AutopilotBudget `json:"budget,omitzero"`
 
 	// For main red: the newest failed run of main on the forge (#8278).
 	URL *string `json:"url,omitzero"`
 }
 
-// A lead is for an epic; a lane is for an issue.
+// A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only in rows of older daemons.
 type AutopilotRowKind string
 
 const AutopilotRowKindLead AutopilotRowKind = "lead"
@@ -2080,6 +2080,9 @@ type AutopilotSetRequest struct {
 	Folder URL `json:"folder"`
 
 	Mode AutopilotMode `json:"mode"`
+
+	// The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's current list.
+	Labels []string `json:"labels,omitzero"`
 }
 
 type AutopilotStatus struct {
@@ -2093,6 +2096,9 @@ type AutopilotStatus struct {
 
 	// What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off.
 	Room *AutopilotRoom `json:"room,omitzero"`
+
+	// The folder's label filter (#10152), any one of them; absent or empty means every issue.
+	Labels []string `json:"labels,omitzero"`
 }
 
 type BackgroundItem struct {
@@ -7473,6 +7479,9 @@ type FolderAutopilot struct {
 	SetBy string `json:"setBy"`
 
 	SetAt Date `json:"setAt"`
+
+	// The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these labels. Absent or empty means every issue.
+	Labels []string `json:"labels,omitzero"`
 }
 
 type FolderHunk struct {
@@ -8374,15 +8383,17 @@ type ForgeNext struct {
 	Errors []ForgeListError `json:"errors,omitzero"`
 }
 
-// forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked includes blocked rows for Work Next.
+// forge/next (#5689): the folder's open issues that are ready, in one order: on hold last, then priority, size, age and number; a blocker takes the priority of the work that waits for it. blocked includes blocked rows for Work Next. Epics are gone (#10152): a call with level or epic gives no rows, until the clients stop sending them (#10154).
 type ForgeNextRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
 
 	Folder string `json:"folder"`
 
+	// Deprecated (#10152): a call with it gives no rows.
 	Epic *LineageNode `json:"epic,omitzero"`
 
+	// Deprecated (#10152): a call with it gives no rows.
 	Level *string `json:"level,omitzero"`
 
 	Blocked *bool `json:"blocked,omitzero"`

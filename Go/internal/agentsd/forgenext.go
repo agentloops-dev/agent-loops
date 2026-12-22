@@ -17,8 +17,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// forge/next (#5689, epic #5687): the work that is ready, in one order, with the reason for each
-// place, so a lead and Work take the same next item. The order is one for every folder (Alex,
+// forge/next (#5689): the work that is ready, in one order, with the reason for each place, so
+// Autopilot and Work take the same next item (#10152). The order is one for every folder (Alex,
 // 2026-11-15): on hold last, then priority, then size (Alex, 2026-11-24, #7034), then the oldest.
 // A milestone's due date gives no place (#7033). Lane membership and update
 // order refine these keys for issues (#7712).
@@ -39,15 +39,15 @@ func (d *Daemon) registerForgeNext() {
 func nextCompare(a, b wire.ForgeItem) int { //nolint:gocritic // hugeParam: the function is used as a value of this type
 	hasA, ageA, hasB, ageB := dateKeys(a.CreatedAt, b.CreatedAt)
 	return cmp.Or(forgenext.Compare(
-		boolRank(onHold(&a)), standingRank(&a), sizeRank(&a), hasA, ageA, refNumber(a.Node.Ref),
-		boolRank(onHold(&b)), standingRank(&b), sizeRank(&b), hasB, ageB, refNumber(b.Node.Ref)),
+		boolRank(onHold(&a)), itemPriorityRank(&a), sizeRank(&a), hasA, ageA, refNumber(a.Node.Ref),
+		boolRank(onHold(&b)), itemPriorityRank(&b), sizeRank(&b), hasB, ageB, refNumber(b.Node.Ref)),
 		cmp.Compare(a.Node.Ref, b.Node.Ref))
 }
 
 // nextKeys compares on hold, priority and size: the keys before the age.
 func nextKeys(a, b wire.ForgeItem) int { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	return cmp.Or(cmp.Compare(boolRank(onHold(&a)), boolRank(onHold(&b))),
-		cmp.Compare(standingRank(&a), standingRank(&b)), cmp.Compare(sizeRank(&a), sizeRank(&b)))
+		cmp.Compare(itemPriorityRank(&a), itemPriorityRank(&b)), cmp.Compare(sizeRank(&a), sizeRank(&b)))
 }
 
 // nextSizes are the sizes of the points rubric (#4532), the smallest first.
@@ -118,8 +118,9 @@ func nextReasons(i *wire.ForgeItem, aged bool) []string {
 	return out
 }
 
-// forgeNext is forge/next: the folder's open issues (or open epics, or one epic's children) that
-// are ready, and those on hold that are otherwise ready, in the one order.
+// forgeNext is forge/next: the folder's open issues that are ready, and those on hold that are
+// otherwise ready, in the one order. Epics are gone (#10152): an issue labelled epic is a group in
+// the forge, not work, and is left out; a call that still sends level or epic gets no rows.
 func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.ForgeNext, error) {
 	return d.forgeNextWithRanks(ctx, r, nil)
 }
@@ -127,20 +128,16 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 // forgeNextWithRanks optionally gives Autopilot the effective priority of each ready row.
 func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest, ranks map[wire.LineageNode]int) (wire.ForgeNext, error) {
 	const method = "forge/next"
-	level := strings.ToLower(strings.TrimSpace(deref(r.Level)))
-	switch {
-	case strings.TrimSpace(r.Folder) == "":
+	if strings.TrimSpace(r.Folder) == "" {
 		return wire.ForgeNext{}, Invalid("%s: folder is required", method)
-	case level != "" && level != "epic":
-		return wire.ForgeNext{}, Invalid("%s: level is epic, or not said", method)
-	case level == "epic" && r.Epic != nil:
-		return wire.ForgeNext{}, Invalid("%s: level epic gives the open epics; it takes no epic", method)
 	}
 	if !slices.Contains(d.folderPaths(), r.Folder) {
 		return wire.ForgeNext{}, Invalid("%s: %s is not a folder on this machine", method, r.Folder)
 	}
 	out := wire.ForgeNext{Rows: []wire.ForgeNextRow{}, ReadAt: wire.DateOf(nowFunc())}
-	epics := level == "epic"
+	if strings.TrimSpace(deref(r.Level)) != "" || r.Epic != nil {
+		return out, nil
+	}
 	taken := d.takenIssues()
 	keep := func(i wire.ForgeItem) bool {
 		if i.Node.Kind != lineage.KindIssue || i.State != "open" || len(i.Assignees) > 0 || taken[strings.ToLower(i.Node.Ref)] || slices.ContainsFunc(forgeWorkRefs(&i), func(ref wire.SessionRefInput) bool {
@@ -148,37 +145,18 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 		}) {
 			return false
 		}
-		isEpic := deref(i.Level) == "epic" || hasLabel(&i, "epic")
-		return isEpic == epics && !d.prTakes(i.Node)
+		return deref(i.Level) != "epic" && !hasLabel(&i, "epic") && !d.prTakes(i.Node)
 	}
-
-	tree, err := d.forgeNextEpicTree(ctx, method, r.Folder, epics, &out)
+	candidates, err := d.forgeNextReadOpen(ctx, method, r.Folder, keep, &out)
 	if err != nil {
 		return wire.ForgeNext{}, err
-	}
-	var candidates []wire.ForgeItem
-	planBlocked := map[wire.LineageNode]bool{}
-	if r.Epic != nil {
-		candidates, planBlocked, err = d.forgeNextEpicChildren(ctx, method, *r.Epic, keep, tree)
-	} else {
-		candidates, err = d.forgeNextFolderItems(ctx, method, r.Folder, epics, keep, tree, &out)
-	}
-	if err != nil {
-		return wire.ForgeNext{}, err
-	}
-	if epics {
-		planBlocked = tree.blocked
 	}
 	if r.Blocked != nil && *r.Blocked {
-		return d.forgeNextBlocked(ctx, method, candidates, epics, planBlocked, out)
+		return d.forgeNextBlocked(ctx, method, candidates, out)
 	}
-	ready := d.nextReady(candidates, epics, planBlocked)
+	ready := d.nextReady(candidates)
 	items := nextReadyItems(ready)
-	confirm := items
-	if epics {
-		confirm = slices.DeleteFunc(slices.Clone(items), func(i wire.ForgeItem) bool { return tree.checked[i.Node] })
-	}
-	blocked, err := d.openBlockers(ctx, method, confirm)
+	blocked, err := d.openBlockers(ctx, method, items)
 	if err != nil {
 		return wire.ForgeNext{}, err
 	}
@@ -187,11 +165,7 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	for n := range items {
 		i := &items[n]
 		aged := n+1 < len(items) && nextKeys(*i, items[n+1]) == 0
-		reasons := nextReasons(i, aged)
-		if tree.heldByEpic[i.Node] {
-			reasons[0] = "epic on hold"
-		}
-		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: *i, Place: int64(n + 1), Reasons: reasons, OnHold: onHold(i),
+		out.Rows = append(out.Rows, wire.ForgeNextRow{Item: *i, Place: int64(n + 1), Reasons: nextReasons(i, aged), OnHold: onHold(i),
 			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(i, false)})
 	}
 	return out, nil
@@ -216,9 +190,8 @@ func nextReadyItems(vertices []*nextVertex) []wire.ForgeItem {
 	return items
 }
 
-func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates []wire.ForgeItem, epics bool,
-	planBlocked map[wire.LineageNode]bool, out wire.ForgeNext) (wire.ForgeNext, error) {
-	verticesReady := d.nextReady(candidates, epics, planBlocked)
+func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates []wire.ForgeItem, out wire.ForgeNext) (wire.ForgeNext, error) {
+	verticesReady := d.nextReady(candidates)
 	ready := nextReadyItems(verticesReady)
 	confirmed, err := d.openBlockers(ctx, method, ready)
 	if err != nil {
@@ -226,10 +199,9 @@ func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates
 	}
 	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, confirmed[i.Node]) })
 	vertices := d.nextGraph(candidates)
-	// A blocker the forge or the epic's plan says, that lineage has no link for yet, still makes
-	// the row wait (#8276): Work Next must not say an epic starts next when its blocker is open.
+	// A blocker the forge says, that lineage has no link for yet, still makes the row wait (#8276).
 	for _, v := range vertices {
-		v.outside = v.outside || confirmed[v.item.Node] || planBlocked[v.item.Node]
+		v.outside = v.outside || confirmed[v.item.Node]
 	}
 	nextEffectiveKeys(vertices)
 	order := nextBlockedOrder(vertices, ready, nextMost)
@@ -292,148 +264,15 @@ func nextWaitReasons(wait wire.ForgeNextWait) []string {
 	return out
 }
 
-// nextEpicTree is the folder's open epics, read once (#7035): an issue under an epic on hold,
-// at any depth, is on hold, and one under an epic with an open blocker is not ready.
-type nextEpicTree struct {
-	all     []wire.ForgeItem
-	epics   map[wire.LineageNode]wire.ForgeItem
-	blocked map[wire.LineageNode]bool
-	checked map[wire.LineageNode]bool
-	// heldByEpic are the items that are on hold only because an epic above them is.
-	heldByEpic map[wire.LineageNode]bool
-}
+// nextPages is how many pages of open issues forge/next reads.
+const nextPages = 5
 
-// forgeNextEpicTree reads the folder's open epics, as many pages as a plan reads, and their
-// blockers, a page at a time.
-func (d *Daemon) forgeNextEpicTree(ctx context.Context, method, folder string, epicsOnly bool, out *wire.ForgeNext) (nextEpicTree, error) {
-	tree := nextEpicTree{epics: map[wire.LineageNode]wire.ForgeItem{}, blocked: map[wire.LineageNode]bool{},
-		checked: map[wire.LineageNode]bool{}, heldByEpic: map[wire.LineageNode]bool{}}
-	all, err := d.forgeNextReadOpen(ctx, method, folder, true, func(i wire.ForgeItem) bool {
-		return i.Node.Kind == lineage.KindIssue && i.State == "open" && (deref(i.Level) == "epic" || hasLabel(&i, "epic"))
-	}, out)
-	if err != nil {
-		return tree, err
-	}
-	tree.all = all
-	for i := range all {
-		e := &all[i]
-		tree.epics[e.Node] = *e
-	}
-	if epicsOnly {
-		// Only ancestors need a separate live read. The selected epics are confirmed with the row batch.
-		parents := make(map[wire.LineageNode]bool)
-		for i := range all {
-			epic := &all[i]
-			if epic.Parent != nil {
-				parents[*epic.Parent] = true
-			}
-		}
-		all = slices.DeleteFunc(slices.Clone(all), func(i wire.ForgeItem) bool { return !parents[i.Node] })
-	}
-	for len(all) > 0 {
-		page := all[:min(len(all), forgeListMost)]
-		all = all[len(page):]
-		blocked, err := d.openBlockers(ctx, method, page)
-		if err != nil {
-			return tree, err
-		}
-		maps.Copy(tree.blocked, blocked)
-		for j := range page {
-			i := &page[j]
-			tree.checked[i.Node] = true
-		}
-	}
-	return tree, nil
-}
-
-// from says whether the open epic at node, or an open epic above it, is on hold, and whether one
-// has an open blocker. It ends at a node that is not an open epic of the folder, and at a loop.
-func (t nextEpicTree) from(node *wire.LineageNode) (held, blocked bool) {
-	seen := map[wire.LineageNode]bool{}
-	for node != nil && !seen[*node] {
-		e, ok := t.epics[*node]
-		if !ok {
-			break
-		}
-		seen[*node] = true
-		held = held || onHold(&e)
-		blocked = blocked || t.blocked[*node]
-		node = e.Parent
-	}
-	return held, blocked
-}
-
-// apply keeps the items that no epic above blocks, and puts on hold those under an epic on hold;
-// held and blocked are what the epic above them all says, when they share one.
-func (t nextEpicTree) apply(items []wire.ForgeItem, above func(wire.ForgeItem) (held, blocked bool)) []wire.ForgeItem {
-	var out []wire.ForgeItem
-	for _, i := range items { //nolint:gocritic // rangeValCopy: the body changes its own copy
-		held, blocked := above(i)
-		if blocked {
-			continue
-		}
-		if held && !onHold(&i) {
-			i.OnHold = new(true)
-			t.heldByEpic[i.Node] = true
-		}
-		out = append(out, i)
-	}
-	return out
-}
-
-// forgeNextEpicChildren reads the candidates and the readiness facts already in the plan.
-func (d *Daemon) forgeNextEpicChildren(ctx context.Context, method string, epic wire.LineageNode, keep func(wire.ForgeItem) bool, tree nextEpicTree) ([]wire.ForgeItem, map[wire.LineageNode]bool, error) {
-	var items []wire.ForgeItem
-	e, children, _, err := d.readForgePlan(ctx, method, epic, true)
-	if err != nil {
-		return nil, nil, err
-	}
-	held, blocked := tree.from(&e.Node)
-	held = held || onHold(&e)
-	if blocked {
-		return nil, nil, nil
-	}
-	planBlocked := map[wire.LineageNode]bool{}
-	for i := range children {
-		c := &children[i]
-		if keep(c.item) {
-			if slices.ContainsFunc(c.blockedBy, func(b planRef) bool { return b.open }) {
-				planBlocked[c.item.Node] = true
-			}
-			items = append(items, c.item)
-		}
-	}
-	items = tree.apply(items, func(i wire.ForgeItem) (bool, bool) {
-		h, b := tree.from(i.Parent)
-		return held || h, b
-	})
-	return items, planBlocked, nil
-}
-
-// forgeNextFolderItems reads the candidates and applies their ancestors' hold and blocker rules.
-func (d *Daemon) forgeNextFolderItems(ctx context.Context, method, folder string, epics bool, keep func(wire.ForgeItem) bool, tree nextEpicTree, out *wire.ForgeNext) ([]wire.ForgeItem, error) {
-	var all []wire.ForgeItem
-	if epics {
-		all = slices.DeleteFunc(slices.Clone(tree.all), func(i wire.ForgeItem) bool { return !keep(i) })
-	} else {
-		var err error
-		all, err = d.forgeNextReadOpen(ctx, method, folder, false, keep, out)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return tree.apply(all, func(i wire.ForgeItem) (bool, bool) { return tree.from(i.Parent) }), nil
-}
-
-// forgeNextReadOpen reads the folder's open issues (or epics) that keep keeps, as many pages
-// as a plan reads. It adds each new error of the forges to out.
-func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, epics bool, keep func(wire.ForgeItem) bool, out *wire.ForgeNext) ([]wire.ForgeItem, error) {
+// forgeNextReadOpen reads the folder's open issues that keep keeps, at most nextPages pages. It
+// adds each new error of the forges to out.
+func (d *Daemon) forgeNextReadOpen(ctx context.Context, method, folder string, keep func(wire.ForgeItem) bool, out *wire.ForgeNext) ([]wire.ForgeItem, error) {
 	q := wire.ForgeListRequest{Folder: &folder, State: new("open"), Limit: new(int64(forgeListMost))}
-	if epics {
-		q.Label = new("epic")
-	}
 	var all []wire.ForgeItem
-	for range featureEpicPages {
+	for range nextPages {
 		page, err := d.forgeList(ctx, false, &q)
 		if err != nil {
 			return nil, Invalid("%s: %v", method, strings.TrimPrefix(err.Error(), "forge/issues: "))

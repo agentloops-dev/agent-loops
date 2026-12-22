@@ -164,56 +164,17 @@ func TestForgeNextOfAFolder(t *testing.T) {
 		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
 	}
 
-	for _, bad := range []wire.ForgeNextRequest{{}, {Folder: "/nowhere"}, {Folder: folder, Level: new("story")},
-		{Folder: folder, Level: new("epic"), Epic: &wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#1"}}} {
+	for _, bad := range []wire.ForgeNextRequest{{}, {Folder: "/nowhere"}} {
 		if _, err := d.forgeNext(t.Context(), bad); err == nil {
 			t.Errorf("%+v: no error", bad)
 		}
 	}
 }
 
-// #5689: level epic gives the open epics in the same order, and an epic gives its children that
-// are ready, from its plan's blockers.
-func TestForgeNextOfEpicsAndOfAnEpic(t *testing.T) {
-	t.Parallel()
-
-	d, c, gh, _ := forgeDaemon(t)
-	folder := agentsFolder(t, d)
-	gh.epics = []githubmcp.Item{planIssue(40, "open", "epic"), planIssue(41, "open", "epic", "priority:high"),
-		planIssue(42, "open", "epic", "on-hold"), planIssue(43, "open", "epic")}
-	seeded(t, d, folder, func(a *wire.Agent) {
-		withRefs(a, "github", "alexec/agents", "#43")
-		a.Persona = new(leadPersona)
-		a.State = wire.AgentStateFinished
-	})
-	var next wire.ForgeNext
-	if err := json.Unmarshal(c.call(t, 1, "forge/next", wire.ForgeNextRequest{Folder: folder, Level: new("epic")}), &next); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(nextRows(t, next), "\n"); got != "41: priority high; no size\n40: no priority; no size\n42: on hold; no priority; no size" {
-		t.Fatalf("epics:\n%s", got)
-	}
-
-	gh.plan = githubmcp.Plan{Epic: planIssue(5687, "open", "epic"), Children: []githubmcp.PlanChild{
-		{Item: planIssue(5689, "open", "task"), BlockedBy: []githubmcp.Ref{{Repo: "alexec/agents", Number: 5688, Open: false}}},
-		{Item: planIssue(5688, "closed", "task")},
-		{Item: planIssue(5691, "open", "story"), BlockedBy: []githubmcp.Ref{{Repo: "alexec/agents", Number: 5689, Open: true}}},
-		{Item: planIssue(5690, "open", "story", "priority:medium")},
-	}}
-	next = wire.ForgeNext{}
-	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#5687"}
-	if err := json.Unmarshal(c.call(t, 2, "forge/next", wire.ForgeNextRequest{Folder: folder, Epic: &epic}), &next); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(nextRows(t, next), "\n"); got != "5690: priority medium; no size\n5689: no priority; no size" {
-		t.Fatalf("children:\n%s", got)
-	}
-}
-
-// #7035: an epic on hold, at any depth, puts the issues and epics under it on hold ("epic on
-// hold"), and an epic with an open blocker, at any depth, leaves them out: in the folder, at level
-// epic and in one epic's children. The epics and their blockers are read once.
-func TestForgeNextFollowsTheEpicsAbove(t *testing.T) {
+// Epics are gone (#10152): an issue's parent puts it neither on hold nor behind a blocker, an
+// issue labelled epic is a group and not work, and a call that still sends level or epic gets no
+// rows.
+func TestForgeNextHasNoEpics(t *testing.T) {
 	t.Parallel()
 
 	d, c, gh, _ := forgeDaemon(t)
@@ -222,19 +183,12 @@ func TestForgeNextFollowsTheEpicsAbove(t *testing.T) {
 		i.ParentRepo, i.ParentNumber = "alexec/agents", parent
 		return i
 	}
-	gh.epics = []githubmcp.Item{
-		planIssue(50, "open", "epic", "on hold"),
-		under(planIssue(51, "open", "epic", "priority:low"), 50),
-		planIssue(52, "open", "epic"),
-		planIssue(53, "open", "epic"),
-		under(planIssue(54, "open", "epic"), 52),
-	}
+	gh.epics = []githubmcp.Item{planIssue(50, "open", "epic", "on hold"), planIssue(52, "open", "epic")}
 	gh.open = []githubmcp.Item{
-		under(planIssue(60, "open", "priority:high"), 51),
-		under(planIssue(61, "open", "priority:high"), 54),
-		under(planIssue(62, "open", "priority:medium"), 53),
-		under(planIssue(63, "open", "priority:high"), 52),
+		under(planIssue(60, "open", "priority:high"), 50),
+		under(planIssue(63, "open", "priority:medium"), 52),
 		planIssue(64, "open"),
+		planIssue(66, "open", "epic", "priority:high"),
 		under(planIssue(65, "open", "on hold"), 50),
 	}
 	gh.blockers = map[int][]githubmcp.Ref{52: {{Repo: "alexec/agents", Number: 99, Open: true}}}
@@ -246,36 +200,19 @@ func TestForgeNextFollowsTheEpicsAbove(t *testing.T) {
 		}
 		return strings.Join(nextRows(t, next), "\n")
 	}
-
 	if got := call(1, wire.ForgeNextRequest{Folder: folder}); got != strings.Join([]string{
-		"62: priority medium; no size",
+		"60: priority high; no size",
+		"63: priority medium; no size",
 		"64: no priority; no size",
-		"60: epic on hold; priority high; no size",
 		"65: on hold; no priority; no size",
 	}, "\n") {
 		t.Fatalf("issues:\n%s", got)
 	}
-	if got := call(2, wire.ForgeNextRequest{Folder: folder, Level: new("epic")}); got != strings.Join([]string{
-		"53: no priority; no size",
-		"50: on hold; no priority; no size",
-		"51: epic on hold; priority low; no size",
-	}, "\n") {
-		t.Fatalf("epics:\n%s", got)
+	if got := call(2, wire.ForgeNextRequest{Folder: folder, Level: new("epic")}); got != "" {
+		t.Fatalf("level epic:\n%s", got)
 	}
-	gh.mu.Lock()
-	asked := len(gh.blocked)
-	gh.mu.Unlock()
-	if asked != 2 { // the hierarchy once, and the issue rows; the epic call reads again none of the kept epics (#8271)
-		t.Errorf("blockers read %d times: %v", asked, gh.blocked)
-	}
-
-	gh.plan = githubmcp.Plan{Epic: under(planIssue(51, "open", "epic"), 50), Children: []githubmcp.PlanChild{{Item: planIssue(70, "open", "task")}}}
-	if got := call(3, wire.ForgeNextRequest{Folder: folder, Epic: &wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#51"}}); got != "70: epic on hold; no priority; no size" {
-		t.Fatalf("children of 51:\n%s", got)
-	}
-	gh.plan = githubmcp.Plan{Epic: under(planIssue(54, "open", "epic"), 52), Children: []githubmcp.PlanChild{{Item: planIssue(71, "open", "task")}}}
-	if got := call(4, wire.ForgeNextRequest{Folder: folder, Epic: &wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#54"}}); got != "" {
-		t.Fatalf("children of 54:\n%s", got)
+	if got := call(3, wire.ForgeNextRequest{Folder: folder, Epic: &wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#52"}}); got != "" {
+		t.Fatalf("an epic's children:\n%s", got)
 	}
 }
 
@@ -292,7 +229,7 @@ func folderOn(t *testing.T, d *Daemon, repo forgeRepo) string {
 }
 
 // #7343: GitLab's list does not say an issue's parent, so forge/next reads the parents of the
-// epics and of the issues, one read for each list, and an issue under an epic on hold is on hold.
+// issues in one read. The parent changes no row: an epic on hold puts nothing on hold (#10152).
 func TestForgeNextReadsGitLabParentsOnce(t *testing.T) {
 	t.Parallel()
 
@@ -307,12 +244,12 @@ func TestForgeNextReadsGitLabParentsOnce(t *testing.T) {
 	if err := json.Unmarshal(c.call(t, 1, "forge/next", wire.ForgeNextRequest{Folder: folder}), &next); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(nextRows(t, next), "\n"); got != "3: no priority; no size\n4: epic on hold; no priority; no size" {
+	if got := strings.Join(nextRows(t, next), "\n"); got != "3: no priority; no size; oldest\n4: no priority; no size" {
 		t.Errorf("rows:\n%s", got)
 	}
 	gl.mu.Lock()
 	defer gl.mu.Unlock()
-	if fmt.Sprint(gl.parented) != "[Group/App[5] Group/App[4 3]]" {
+	if fmt.Sprint(gl.parented) != "[Group/App[4 3]]" {
 		t.Errorf("parents asked %q", gl.parented)
 	}
 }
@@ -332,40 +269,30 @@ func TestForgeNextReadsNoForgejoParents(t *testing.T) {
 	}
 }
 
-// #8271: Work Next asks for its rows and its Epic menu at once, and both check the open epics'
-// blockers. Each epic's blockers are sent to the forge once, joined in flight or kept, and both
-// answers are as when asked alone.
-func TestForgeNextReadsEachEpicsBlockersOnceAcrossCalls(t *testing.T) {
+// Two forge/next calls at once read each issue's blockers once (#8271), and an issue with an
+// open blocker is left out.
+func TestForgeNextReadsEachIssuesBlockersOnceAcrossCalls(t *testing.T) {
 	t.Parallel()
 
 	d, _, gh, _ := forgeDaemon(t)
 	folder := agentsFolder(t, d)
-	under := func(i githubmcp.Item, parent int) githubmcp.Item {
-		i.ParentRepo, i.ParentNumber = "alexec/agents", parent
-		return i
+	for n := 50; n < 85; n++ {
+		gh.open = append(gh.open, planIssue(n, "open"))
 	}
-	gh.epics = []githubmcp.Item{planIssue(50, "open", "epic"), planIssue(52, "open", "epic"), under(planIssue(54, "open", "epic"), 50)}
-	for n := 55; n < 85; n++ {
-		gh.epics = append(gh.epics, planIssue(n, "open", "epic"))
-	}
-	gh.open = []githubmcp.Item{under(planIssue(60, "open"), 52), planIssue(64, "open")}
 	gh.blockers = map[int][]githubmcp.Ref{52: {{Repo: "alexec/agents", Number: 99, Open: true}}}
 
-	var issues, epics wire.ForgeNext
-	var issuesErr, epicsErr error
+	var first, second wire.ForgeNext
+	var firstErr, secondErr error
 	var wg sync.WaitGroup
-	wg.Go(func() { issues, issuesErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder}) })
-	wg.Go(func() {
-		epics, epicsErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder, Level: new("epic")})
-	})
+	wg.Go(func() { first, firstErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder}) })
+	wg.Go(func() { second, secondErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder}) })
 	wg.Wait()
-	must(t, issuesErr)
-	must(t, epicsErr)
-	if got := strings.Join(nextRows(t, issues), "\n"); got != "64: no priority; no size" {
-		t.Errorf("issues:\n%s", got)
-	}
-	if got := nextRows(t, epics); len(got) != 32 || slices.ContainsFunc(got, func(r string) bool { return strings.HasPrefix(r, "52:") }) {
-		t.Errorf("epics: %d rows, with 52 left out: %v", len(got), got)
+	must(t, firstErr)
+	must(t, secondErr)
+	for _, next := range []wire.ForgeNext{first, second} {
+		if got := nextRows(t, next); len(got) != 34 || slices.ContainsFunc(got, func(r string) bool { return strings.HasPrefix(r, "52:") }) {
+			t.Errorf("%d rows, with 52 left out: %v", len(got), got)
+		}
 	}
 	gh.mu.Lock()
 	defer gh.mu.Unlock()
@@ -376,15 +303,15 @@ func TestForgeNextReadsEachEpicsBlockersOnceAcrossCalls(t *testing.T) {
 		}
 	}
 	for n, times := range sent {
-		if n >= 50 && n < 85 && times != 1 {
+		if times != 1 {
 			t.Errorf("#%d's blockers sent %d times: %v", n, times, gh.blocked)
 		}
 	}
 }
 
-// #9474: one GitHub Blockers read keeps githubmcp.BlockersMost numbers, so 150 epics are read in
-// chunks, and the blocker of the last epic is still found.
-func TestGitHubBlockersReadsEveryEpicInChunks(t *testing.T) {
+// #9474: one GitHub Blockers read keeps githubmcp.BlockersMost numbers, so 150 issues are read in
+// chunks, and the blocker of the last issue is still found.
+func TestGitHubBlockersReadsEveryIssueInChunks(t *testing.T) {
 	t.Parallel()
 
 	d, _, gh, _ := forgeDaemon(t)
@@ -402,7 +329,7 @@ func TestGitHubBlockersReadsEveryEpicInChunks(t *testing.T) {
 	by, err := f.Blockers(t.Context(), refs)
 	must(t, err)
 	if got := by[refs[149]]; len(got) != 1 || !got[0].open || got[0].node != (forgeRepo{"github", "alexec/agents"}.issue(99)) {
-		t.Fatalf("epic 150's blockers = %+v", got)
+		t.Fatalf("issue 150's blockers = %+v", got)
 	}
 	gh.mu.Lock()
 	defer gh.mu.Unlock()
@@ -426,18 +353,14 @@ func TestNextSizesAreTheProvedSizes(t *testing.T) {
 	}
 }
 
-// #9312: a child whose plan names an open blocker that is not a candidate and that lineage does
-// not know (incoming 0, no open snapshot outside), and that the forge's own check does not
-// return, is still left out of the ready list: the plan's word alone blocks it (forgenext.Admit).
-func TestForgeNextPlanBlockerAbsentFromLineage(t *testing.T) {
+// A blocker the forge says, that lineage has no link for, still leaves the issue out (#8276).
+func TestForgeNextForgeBlockerAbsentFromLineage(t *testing.T) {
 	t.Parallel()
 
 	d, c, gh, _ := forgeDaemon(t)
 	folder := agentsFolder(t, d)
-	gh.plan = githubmcp.Plan{Epic: planIssue(9304, "open", "epic"), Children: []githubmcp.PlanChild{
-		{Item: planIssue(9311, "open", "task")},
-		{Item: planIssue(9312, "open", "task", "priority:high"), BlockedBy: []githubmcp.Ref{{Repo: "alexec/agents", Number: 9999, Open: true}}},
-	}}
+	gh.open = []githubmcp.Item{planIssue(9311, "open", "task"), planIssue(9312, "open", "task", "priority:high")}
+	gh.blockers = map[int][]githubmcp.Ref{9312: {{Repo: "alexec/agents", Number: 9999, Open: true}}}
 	st := d.lineage()
 	blocker := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#9999"}
 	if _, ok := st.Snapshot(blocker.Ref); ok {
@@ -445,14 +368,13 @@ func TestForgeNextPlanBlockerAbsentFromLineage(t *testing.T) {
 	}
 	child := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#9312"}
 	if links := st.ActiveFrom(st.Canon(child), lineage.RelBlockedBy); len(links) != 0 {
-		t.Fatalf("lineage has the child's blockers: %v", links)
+		t.Fatalf("lineage has the issue's blockers: %v", links)
 	}
 	var next wire.ForgeNext
-	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#9304"}
-	if err := json.Unmarshal(c.call(t, 1, "forge/next", wire.ForgeNextRequest{Folder: folder, Epic: &epic}), &next); err != nil {
+	if err := json.Unmarshal(c.call(t, 1, "forge/next", wire.ForgeNextRequest{Folder: folder}), &next); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(nextRows(t, next), "\n"); got != "9311: no priority; no size" {
-		t.Fatalf("children:\n%s", got)
+		t.Fatalf("issues:\n%s", got)
 	}
 }

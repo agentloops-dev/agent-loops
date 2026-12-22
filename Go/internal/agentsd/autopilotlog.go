@@ -13,7 +13,7 @@ import (
 // what each run decided: a start, a pause, a resume, or one skip when a run started nothing.
 // A skip is kept only when its reason differs from the newest entry, so a reason that holds
 // does not add a line every ten minutes. The file keeps the last autopilotLogRuns runs, and
-// at most autopilotLogMost entries, because one run can pause many epics. Turning Autopilot
+// at most autopilotLogMost entries. Turning Autopilot
 // off clears the status and leaves the log.
 
 const (
@@ -27,12 +27,10 @@ type autopilotLogRecord struct {
 	Updated wire.Date                `json:"updated"`
 }
 
-// autopilotPassState is the run a folder is in, and why each side started nothing.
+// autopilotPassState is the run a folder is in, and why it started nothing.
 type autopilotPassState struct {
-	at        wire.Date
-	leadQuiet string
-	laneQuiet string
-	laneSet   bool
+	at    wire.Date
+	quiet string
 }
 
 // autopilotLog is the folder's activity, newest first. The mode does not hide it.
@@ -79,9 +77,9 @@ func (d *Daemon) autopilotBegin(folder string) wire.Date {
 	return at
 }
 
-// autopilotSetQuiet keeps why one side of the pass started nothing. An empty quiet means that
-// side had nothing to say. lane is the lane side.
-func (d *Daemon) autopilotSetQuiet(folder string, lane bool, quiet string) {
+// autopilotSetQuiet keeps why the pass started nothing. An empty quiet means it had nothing to
+// say.
+func (d *Daemon) autopilotSetQuiet(folder, quiet string) {
 	d.autopilotRunMu.Lock()
 	defer d.autopilotRunMu.Unlock()
 	if d.autopilotPass == nil {
@@ -91,16 +89,11 @@ func (d *Daemon) autopilotSetQuiet(folder string, lane bool, quiet string) {
 	if p.at == 0 {
 		p.at = now()
 	}
-	if lane {
-		p.laneQuiet, p.laneSet = quiet, true
-	} else {
-		p.leadQuiet = quiet
-	}
+	p.quiet = quiet
 	d.autopilotPass[folder] = p
 }
 
 // autopilotFinish records a skip when the pass started nothing and logged nothing.
-// The lane's reason wins when it has one.
 func (d *Daemon) autopilotFinish(folder string) {
 	d.autopilotRunMu.Lock()
 	p := d.autopilotPass[folder]
@@ -109,45 +102,11 @@ func (d *Daemon) autopilotFinish(folder string) {
 	if p.at == 0 {
 		return
 	}
-	reason := p.leadQuiet
-	if p.laneSet && p.laneQuiet != "" {
-		reason = p.laneQuiet
-	}
+	reason := p.quiet
 	if reason == "" {
 		reason = "nothing is ready"
 	}
 	d.autopilotSkip(folder, p.at, reason)
-}
-
-// autopilotLeadQuiet is why a lead pass started nothing. A start, or a failed start, decides it.
-// An epic that is only paused still names its pause, so the
-// next quiet pass does not add a second line for the same reason.
-func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string) string {
-	if started {
-		return ""
-	}
-	if failed != "" {
-		return failed
-	}
-	why := ""
-	for i := range outcomes {
-		o := &outcomes[i]
-		if o.over || o.why == "" || o.why == "one lead a run" {
-			continue
-		}
-		why = o.why
-		break
-	}
-	if why == "" {
-		for i := range outcomes {
-			o := &outcomes[i]
-			if o.over && o.why != "" {
-				why = o.why
-				break
-			}
-		}
-	}
-	return why
 }
 
 // autopilotRankReason is the rank a start acted on. Place 1, or none, is the top.

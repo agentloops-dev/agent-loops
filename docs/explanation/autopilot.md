@@ -5,15 +5,16 @@ description: What Autopilot starts on its own, the limits it obeys and when it p
 
 # Autopilot
 
-Ready work gets a lead with no press from a person. The person says what they want, the
-Product Owner files it, and Autopilot starts it (#5897).
+Ready work gets a lane with no press from a person. The person says what they want, the
+Product Owner files it, and Autopilot starts it (#5897, #10152).
 
 ## The setting
 
 Autopilot is a setting on the folder, beside the helper limits. It is `off` or a minimum
 priority: `urgent`, `high`, `medium`, `none`, `low` or `lowest`, in that order. Absent is
 `off`. Existing `high` settings keep a minimum of `high`, and legacy `on` reads as
-`lowest`, which allows all priorities.
+`lowest`, which allows all priorities. The setting also has a label filter (#10152): a list of
+labels, and an issue qualifies when it has any one of them. An empty list means every issue.
 Set the mode on **Work ▸ Autopilot** on Mac or web (#8978): an Off/On switch, and when it is on, a
 slider with six steps for the minimum priority, from Urgent to Lowest. A line under the slider says
 what Autopilot starts ("Starts High and Urgent work"). The switch turns Autopilot on at Lowest, which
@@ -24,76 +25,46 @@ The page writes with `autopilot/set` and reads with `autopilot/status` (`docs/re
 
 ## What it starts
 
-Both passes use the effective priority from `forge/next`. A ready blocker can inherit
-the ordering key of open work it blocks and qualify at the inherited priority.
+Autopilot starts one lane, and only lanes, for each run (#10152). It reads `forge/next` and
+starts a lane for the top ready issue that has no session, at or above the minimum priority and
+with one of the filter's labels. `forge/next` gives the ready issues in one order: on hold last,
+then priority, size, age and number. An issue with an open blocker is not ready, and a ready
+blocker takes the priority of the work it blocks. An issue labelled `epic` is a group in the
+forge, not work, and is left out. A sub-issue is like any other issue: its parent changes
+nothing. A run happens when the forge changes, a session ends, a machine comes back or a PR
+merges, and at least every ten minutes.
 
-When enabled, the daemon reads `forge/next` with `level: epic` and starts a
-lead for the top open epic with no lead, through the same lead target reservation as **Start lead**. The lead starts in the project folder. It starts at most one lead for each run. A run happens when
-the forge changes, a session ends, a machine comes back or a PR merges, and at least every
-ten minutes. An epic below the minimum priority waits.
+The lane runs in Approve for me with the issue's work ref and the issue's own prompt, and
+Autopilot records that it started the lane (#10049). An issue with `os:macos`, `os:linux` or
+`os:windows` starts on an online machine with that OS, the project folder, the runtime and sufficient capacity. If no machine meets those
+conditions, the issue waits. The `linux-ok` label gives Linux preference. Without an OS
+requirement, Autopilot can start the lane on this machine if the remote start fails. While
+main's pause stands (the paused `main` row, #5902), it starts no lane, and each issue waits with
+`main red`.
 
-After the leads, it reads `forge/next` for issues and starts a lane (#5900) for the top row that
-has no parent and that no standing epic's query takes (their leads start those, so two starters
-never race). Autopilot records that it started the lane and gives it the issue's own prompt.
-At most one lane starts for each run, within the same limits and at or above
-the minimum priority. An issue with `os:macos`, `os:linux` or `os:windows` starts on an online
-machine with that OS, the project folder, the runtime and sufficient capacity. If no
-machine meets those conditions, the issue waits. The `linux-ok` label gives Linux
-preference. Without an OS requirement, Autopilot can start the lane on this machine
-if the remote start fails. While main's pause
-stands (the paused `main` row, #5902), it starts no lane either, and its row waits with
-`main red`; a ready child of an epic whose row is paused gets no lane (#8111).
-
-## Issue leads and the cutover (#8108)
-
-A lead's link to its issue is a lead target record (#8105), not a label. Each machine of a
-project brings its existing lead sessions in once: a session with the Lead persona (or, made
-before #9857, the label `lead`) that works on an issue becomes that issue's lead, with the same session ID, runtime, links, queued work and
-transcript. When every machine of the project has done this, the project cuts over. Until then
-`work/start-lead` defers each start. A machine that is
-offline holds the cutover, because its leads are not known.
-
-After the cutover:
-
-- Autopilot reads and restarts issue leads through the target records, and starts each one
-  through `work/start-lead`'s reservation. Its readiness, limits, pauses, restart cap and budget
-  rules do not change. A start by Autopilot and a start by hand get the same session.
-- Autopilot leads only the issues it may lead. The epics in `forge/next` when the project cut
-  over are imported with Autopilot on. After that, a person turns Autopilot on or off for one
-  issue with `work/set-issue-lead-autopilot`. A label change does not add or remove an issue.
-  A start by hand does not need this setting.
-- When two sessions claim one issue, both sessions and their work stay. The issue gets no new
-  start, and its Autopilot row waits with `lead to confirm`, until a person confirms one lead
-  with `work/confirm-lead`.
-
-Starting a lead again when it ends while its epic is open (#5901) and pausing an epic whose
-work goes bad (#5902) are the next slices of the epic.
+Autopilot starts no lead, restarts no lead (#5901) and pauses no epic over budget (#5902): there
+are no epics (#10152). Lead targets, Start lead and the cutover (#8108) go in #10153.
 
 ## Its limits
 
-An epic `on hold` is never started. Because the order comes from the priority, the Product
+An issue `on hold` is never started. Because the order comes from the priority, the Product
 Owner sets the priority with care.
 
 ### How Autopilot's starts are limited (#8555)
 
-Autopilot starts a lead or a lane only when all of these are true:
+Autopilot starts a lane only when all of these are true:
 
-- **The destination machine has room.** Its capacity level is `ok`. For a lead in a project
-  that uses shared lead targets, Auto checks the online machines that have a project folder
-  and can run the lead. That lets a lead start when the dispatch machine is busy. The
-  destination checks its capacity again and reserves the issue's lead before it starts.
-  If the destination loses capacity or becomes unavailable before it starts, Autopilot
-  checks the remaining machines. When none has room, the row shows a capacity wait.
-  Standalone folders use their own machine. The daemon measures capacity at startup and
-  every 15 s.
+- **The destination machine has room.** Its capacity level is `ok`. For an issue with an `os:`
+  label, the destination machine decides. Standalone folders use their own machine. The daemon
+  measures capacity at startup and every 15 s.
 - **The project is below its total.** The total is `helpers.mostNotArchived`, one number for
   the project (#8541). There is no working or pending limit. Where project admission governs,
   its ledger counts every session that is not archived. Elsewhere the folder's helper limits
-  count the sessions started by sessions and Autopilot's lanes, and for Autopilot the leads
-  count too. At the total the row waits with `limit running`.
+  count the sessions started by sessions and Autopilot's lanes. At the total the row waits with
+  `limit running`.
 
 Autopilot checks project space when it plans the run and again at start. Project admission
-reserves a session place in the project ledger. A capacity refusal leaves the lead waiting
+reserves a session place in the project ledger. A capacity refusal leaves the issue waiting
 for a future Autopilot run. Other start errors show `start failed:` and the reason.
 
 A session that is archived, or asked to be archived, holds no place and is never shown as
@@ -101,9 +72,10 @@ Running.
 
 ## What it says
 
-Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
-`capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
-`mode <minimum priority>` or `lead to confirm`.
+Each issue that Autopilot passes has one row in `autopilot/status`, with the reason it waits:
+`limit running`, `capacity near`, `capacity full`, `on hold`, `main red`,
+`mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
+issues it no longer sees. An issue without one of the filter's labels has no row.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
 
@@ -114,7 +86,6 @@ per folder in `autopilot-log/`.
 Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
 Turning Autopilot off clears the status and leaves the log.
 
-On the Mac, the Autopilot card shows the mode ("Autopilot: On, High and above") and offers **Resume** when Autopilot pauses work. Under it is one row per epic of that project only:
-its place, title, detail, its state with the reason, and at most one fix. When an epic waits for
-an item of another project, the row links to it (`ops#88 ↗`), and the link opens that project's
-window at the item.
+On the Mac, the Autopilot card shows the mode ("Autopilot: On, High and above") and offers
+**Resume** when Autopilot pauses work. The label filter and one row per issue on the clients are
+#10154.

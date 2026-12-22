@@ -6,7 +6,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -32,33 +31,6 @@ func TestAutopilotStatusSaysTheRoom(t *testing.T) {
 		r.Total == nil || *r.Total != 0 || r.MostTotal == nil || *r.MostTotal != d.helperTotalIn(dir) ||
 		r.Capacity != wire.CapacityLevelOk || r.Places == nil || len(r.Places) != 0 {
 		t.Fatalf("%+v", r)
-	}
-}
-
-// An over-budget epic's budget is its spend, as the pause counts it, against its kept estimate,
-// with the time at work of the epic and its children (#8278).
-func TestAutopilotBudgetOf(t *testing.T) {
-	t.Parallel()
-	epic := wire.LineageNode{Kind: lineage.KindIssue, Ref: "github:issue:o/r#1"}
-	child := wire.LineageNode{Kind: lineage.KindIssue, Ref: "github:issue:o/r#2"}
-	cost := func(usd, seconds float64) wire.LineageCost {
-		return wire.LineageCost{Cost: map[string]float64{"USD": usd}, WorkingSeconds: seconds}
-	}
-	level, parent, hours := "epic", epic.Ref, 3*3600.0
-	nodes := []wire.LineageCostNode{
-		{Node: epic, Level: &level, Banked: cost(8, 600),
-			Estimate: &wire.LineageEstimateKept{Cost: map[string]float64{"USD": 20}, WorkingSeconds: &hours}},
-		{Node: child, Parent: &parent, Banked: cost(40, 3000)},
-	}
-	b, ok := autopilotBudgetOf(nodes, epic)
-	if !ok || b.Currency != "USD" || b.Spent != 48 || b.Estimate != 20 || b.PauseAt != autopilotOverAt {
-		t.Fatalf("%+v %v", b, ok)
-	}
-	if b.SpentSeconds == nil || *b.SpentSeconds != 3600 || b.EstimateSeconds == nil || *b.EstimateSeconds != hours {
-		t.Fatalf("seconds %+v", b)
-	}
-	if _, ok := autopilotBudgetOf(nodes, child); ok {
-		t.Fatal("a child has no epic's estimate")
 	}
 }
 

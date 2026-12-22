@@ -23,10 +23,6 @@ var forgeLevels = []string{"epic", "story", "task", "spike"}
 // featurePrefix starts a feature's label.
 const featurePrefix = "feature:"
 
-// Features are read from the newest epics and open issues, at most featureEpicPages pages of
-// forgeListMost of each.
-const featureEpicPages = 5
-
 func (d *Daemon) registerForgePlans() {
 	On(d, wire.CallForgePlan, func(ctx context.Context, _ *Client, r wire.ForgePlanRequest) (wire.ForgePlan, error) {
 		return d.forgePlan(ctx, r)

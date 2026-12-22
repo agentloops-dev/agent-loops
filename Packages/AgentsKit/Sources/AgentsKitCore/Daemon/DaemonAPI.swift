@@ -887,9 +887,12 @@ public enum DaemonAPI {
     public struct AutopilotSetRequest: Codable, Sendable {
         public var folder: URL
         public var mode: AutopilotMode
-        public init(folder: URL, mode: AutopilotMode) {
+        /// The label filter (#10152), any one of them; empty means every issue. Nil keeps the folder's list.
+        public var labels: [String]?
+        public init(folder: URL, mode: AutopilotMode, labels: [String]? = nil) {
             self.folder = folder
             self.mode = mode
+            self.labels = labels
         }
     }
 
@@ -973,11 +976,15 @@ public enum DaemonAPI {
         public var rows: [AutopilotRow]
         /// Absent when Autopilot is off, or from a machine older than #8278.
         public var room: AutopilotRoom?
-        public init(mode: AutopilotMode, lastRunAt: Date? = nil, rows: [AutopilotRow] = [], room: AutopilotRoom? = nil) {
+        /// The label filter (#10152), any one of them; nil or empty means every issue.
+        public var labels: [String]?
+        public init(mode: AutopilotMode, lastRunAt: Date? = nil, rows: [AutopilotRow] = [], room: AutopilotRoom? = nil,
+                    labels: [String]? = nil) {
             self.mode = mode
             self.lastRunAt = lastRunAt
             self.rows = rows
             self.room = room
+            self.labels = labels
         }
     }
 

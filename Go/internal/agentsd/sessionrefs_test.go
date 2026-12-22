@@ -144,7 +144,8 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 	d.origins = map[string]string{folder: "https://github.com/owner/local.git"}
 	remote := forgeRepo{"github", "owner/remote"}
 	epic := wire.ForgeItem{Node: remote.issue(12), Title: "Epic"}
-	r := autopilotLeadRequest(folder, epic, "")
+	s := wire.ForgeStart{Prompt: "#12: Epic\n\nLead this epic.", WorksOn: forgeWorkRefs(&epic)}
+	r := leadRequest(autoRuntimeID, folder, &s)
 	r.RuntimeID = "codex"
 	target, ok := leadStartTarget(&r)
 	if !ok {
@@ -165,8 +166,8 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 		wire.SessionLabelOwnerAgent); err != nil {
 		t.Fatal(err)
 	}
-	if lead := d.autopilotLastLead(&epic); lead != nil {
-		t.Fatalf("An ended assignment still identified a lead: %s", lead.ID)
+	if lead := d.leadOf(epic); lead != nil {
+		t.Fatalf("An ended assignment still identified a lead: %s", lead.Session)
 	}
 }
 
