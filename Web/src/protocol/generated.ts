@@ -417,11 +417,6 @@ export interface Agent {
   titleIsPersons?: boolean;
   runtimeTitle?: string;
   madeInRoot?: string;
-  /**
-   * What the session leads, when it is a lead started through work/start-lead (#8105): chat and
-   * Work link to each other by it. It stays when the session moves to another machine.
-   */
-  leadTarget?: LeadTarget;
   queuedStart?: QueuedStart;
   /**
    * The session this one was branched from at one of its prompts (#1658). Until it has a
@@ -8949,16 +8944,6 @@ export interface KeptRequestID {
   id: UUID;
 }
 
-/**
- * What a lead leads (#7946, #8105): an issue (kind issue, its forge ref in the full form, as
- * github:issue:owner/repo#12). An open issue can have a lead with no planning label and no
- * sub-issues; labels never grant, change or remove a lead.
- */
-export interface LeadTarget {
-  kind: "issue";
-  ref: string;
-}
-
 export interface Lease {
   resource: ResourceName;
   displayName: string;
@@ -11040,13 +11025,6 @@ export interface MachineAnnounce {
 export type MachineArch =
   | "arm64"
   | "amd64";
-
-/** Start an Autopilot lead in a folder of the project on the destination machine. */
-export interface MachineAutopilotLeadStart {
-  host: string;
-  project: string;
-  start: StartRequest;
-}
 
 /**
  * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
@@ -21457,104 +21435,6 @@ export type Weekday =
   | "sat";
 
 /**
- * work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it
- * has or a session that claims it. The other claims leave the target's record; their sessions and
- * work stay as they are. folder is a folder on this machine: its project (else the folder) is the
- * scope.
- */
-export interface WorkConfirmLeadRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-  session: UUID;
-}
-
-/**
- * A target's lead, as the authority for the target's scope (the person's project, else the local
- * folder) keeps it (#8105): one record for each target. session is the lead session's ID, reserved
- * before its start went in the queue; machine is the ID of the machine it is on now (it changes
- * when the session moves, and the session ID stays). state: pending (reserved, the start not yet
- * made), queued (waiting for a place), active (the session is there) or ended (the last lead, kept
- * at most 90 days). version goes up with each change.
- */
-export interface WorkLead {
-  target: LeadTarget;
-  session: UUID;
-  machine: string;
-  state: WorkLeadState;
-  version: number;
-  updatedAt: WireDate;
-}
-
-/**
- * work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an
- * ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's
- * lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was
- * brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions
- * that claim the target, found when the old leads were brought in: the target takes no new start
- * until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover
- * says every machine of the scope brought its old leads in, so every start goes through the target
- * records; until then waitingFor names the machines not yet heard from, and a start is deferred.
- */
-export interface WorkLeadAnswer {
-  lead?: WorkLead;
-  autopilot?: boolean;
-  conflicts?: WorkLeadClaim[];
-  cutover?: boolean;
-  waitingFor?: string[];
-}
-
-/**
- * A session that claims a target it does not lead (#8108): an old lead session brought in when the
- * target had another lead already. machine is the machine it is on.
- */
-export interface WorkLeadClaim {
-  session: UUID;
-  machine: string;
-  state: WorkLeadState;
-}
-
-/**
- * Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the
- * current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's
- * authority (the control plane, for a project joined to one) cannot be reached now, so the start is
- * deferred: nothing was reserved, and the same call again (the same request ID) may start it;
- * invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project
- * has not brought its old leads in yet, so a start could make a second lead, and nothing was
- * reserved; conflict (#8108): two sessions claim the target, and a person confirms one with
- * work/confirm-lead first.
- */
-export interface WorkLeadRefusal {
-  code: "full" | "closed" | "unavailable" | "invalid" | "deferred" | "conflict";
-  message: string;
-}
-
-/**
- * work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else
- * the folder itself) is the scope.
- */
-export interface WorkLeadRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-}
-
-export type WorkLeadState =
-  | "pending"
-  | "queued"
-  | "active"
-  | "ended";
-
-/**
  * How a turn ended (#1916): only a question needs the person. A value this build does not know,
  * such as an old record's `blocked`, `stuck` or `partly_done`, reads as `done`.
  */
@@ -21569,56 +21449,6 @@ export interface WorkReport {
   message: string;
   at: WireDate;
   block?: Block;
-}
-
-/**
- * work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and
- * restart this issue's lead in the background. A label never makes this choice, and a start by hand
- * needs none. target is an issue. folder is a folder on this machine: its project (else the folder)
- * is the scope.
- */
-export interface WorkSetIssueLeadAutopilotRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-  autopilot: boolean;
-}
-
-/**
- * work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead
- * already there or queued, from any start path or any folder of the project, comes back with
- * started false), or why nothing started.
- */
-export interface WorkStartLead {
-  lead?: WorkLead;
-  started?: boolean;
-  refusal?: WorkLeadRefusal;
-}
-
-/**
- * work/start-lead (#8105): start the target's lead, through the one reservation of the target.
- * folder is a folder on this machine; the session starts there, and its project (else the folder)
- * is the scope. requestId is the caller's: a retry with the same one gets the same session. start
- * is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes
- * one from the target. runtimeId is the runtime, Auto when none.
- */
-export interface WorkStartLeadRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-  requestId: UUID;
-  start?: ForgeStart;
-  runtimeId?: string;
 }
 
 export interface Workflow {
@@ -22729,10 +22559,6 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
-  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
-  "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
-  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
-  "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
   "workflows/delete": { params: WorkflowRequest; result: Empty };
@@ -23052,10 +22878,6 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
-  "work/confirm-lead",
-  "work/lead",
-  "work/set-issue-lead-autopilot",
-  "work/start-lead",
   "workflows/approve",
   "workflows/archive",
   "workflows/delete",
@@ -23172,7 +22994,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -23751,7 +23573,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   KeptListQuery: { required: [], optional: ["query", "kind", "limit", "cursor"] },
   KeptRequest: { required: ["id", "host", "kind", "text", "at"], optional: ["agentID", "folder", "runtimeID", "failed"] },
   KeptRequestID: { required: ["host", "id"], optional: [] },
-  LeadTarget: { required: ["kind", "ref"], optional: [] },
   Lease: { required: ["resource", "displayName", "holder", "grantedAt", "expiresAt", "warned"], optional: [] },
   LeaseNameRequest: { required: ["token", "name"], optional: [] },
   LeaseNote: { required: ["note"], optional: [] },
@@ -23893,7 +23714,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
   MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
-  MachineAutopilotLeadStart: { required: ["host", "project", "start"], optional: [] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCancelSetup: { required: ["setupId", "aws"], optional: [] },
   MachineCatalog: { required: ["items"], optional: [] },
@@ -24648,16 +24468,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
-  WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: ["project"] },
-  WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
-  WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },
-  WorkLeadClaim: { required: ["session", "machine", "state"], optional: [] },
-  WorkLeadRefusal: { required: ["code", "message"], optional: [] },
-  WorkLeadRequest: { required: ["target", "folder"], optional: ["project"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
-  WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: ["project"] },
-  WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
-  WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["project", "start", "runtimeId"] },
   Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: ["project"] },

@@ -16,7 +16,7 @@ struct LeadProgressTests {
               endedAt: ended ? day.addingTimeInterval(at + 1) : nil)
     }
 
-    @Test func aLeadHasTheLeadPersonaOrALeadTarget() throws {
+    @Test func aLeadHasTheLeadPersona() throws {
         var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
         #expect(!LeadProgress.isLead(agent))
         #expect(LeadProgress.turn(agent) == nil)
@@ -26,11 +26,9 @@ struct LeadProgressTests {
         #expect(LeadProgress.isLead(agent))
         #expect(LeadProgress.turn(agent) != nil)
 
-        // A lead target from the wire makes one too, and survives a round trip.
-        var targeted = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"))
-        targeted.leadTarget = DaemonAPI.LeadTarget(kind: "issue", ref: "github:issue:alexec/Agents#3265")
+        // The persona survives a round trip.
+        var targeted = agent
         let back = try JSONDecoder().decode(Agent.self, from: JSONEncoder().encode(targeted))
-        #expect(back.leadTarget == targeted.leadTarget)
         #expect(LeadProgress.isLead(back))
         #expect(SessionParents.isLead(back))
         targeted.state = .archived
