@@ -20,26 +20,11 @@ public extension DaemonAPI {
         }
     }
 
-    /// One heading of a search for an epic (#3900): the epic or one of its sub-issues, and its
-    /// title, nil while the host has not resolved it.
-    struct LineageSessionIssue: Codable, Sendable, Hashable {
-        public var node: LineageNode
-        public var title: String?
-        public init(node: LineageNode, title: String? = nil) {
-            self.node = node
-            self.title = title
-        }
-    }
-
     struct LineageSessions: Codable, Sendable, Hashable {
         public var matches: [LineageSessionMatch]
-        /// The issue asked for, then its sub-issues in the epic's order (#3900); nil from a host
-        /// too old to say.
-        public var issues: [LineageSessionIssue]?
         public var limited: Bool?
-        public init(matches: [LineageSessionMatch], issues: [LineageSessionIssue]? = nil, limited: Bool? = nil) {
+        public init(matches: [LineageSessionMatch], limited: Bool? = nil) {
             self.matches = matches
-            self.issues = issues
             self.limited = limited
         }
     }
@@ -54,22 +39,6 @@ public extension DaemonAPI {
             self.node = node
             self.depth = depth
         }
-    }
-
-    /// One read of the costs and session links of an epic's children.
-    struct LineagePlanRequest: Codable, Sendable, Hashable {
-        public var nodes: [LineageNode]
-
-        public init(nodes: [LineageNode]) { self.nodes = nodes }
-    }
-
-    struct LineagePlanChild: Codable, Sendable, Hashable {
-        public var cost: LineageCostRollup
-        public var links: [LineageLink]
-    }
-
-    struct LineagePlan: Codable, Sendable, Hashable {
-        public var children: [LineagePlanChild]
     }
 
     /// A typed link: `from` works-on, opens, fixes, started, reviews, closes or part-of `to`.
@@ -242,19 +211,6 @@ public extension DaemonAPI {
         }
     }
 
-    /// Set an open epic's kept estimate in US dollars and hours of work.
-    struct LineageSetEpicEstimateRequest: Codable, Sendable, Hashable {
-        public var node: LineageNode
-        public var dollars: Double
-        public var hours: Double
-
-        public init(node: LineageNode, dollars: Double, hours: Double) {
-            self.node = node
-            self.dollars = dollars
-            self.hours = hours
-        }
-    }
-
     /// A figure's estimate: the median and the P10 to P90 range.
     struct LineageEstimateRange: Codable, Sendable, Hashable {
         public var median: Double
@@ -326,9 +282,8 @@ public extension DaemonAPI {
         public var node: LineageNode
         public var type: String?
         public var level: String?
-        public var step: Int?
         public var closedIssues: Int
-        /// level, type or all; nil for an epic, and with too few closed issues.
+        /// level, type or all; nil with too few closed issues.
         public var matchedBy: String?
         public var matches: Int
         /// Dollars, by currency.
@@ -339,25 +294,19 @@ public extension DaemonAPI {
         public var leadTimeSeconds: LineageEstimateRange?
         public var cycleTimeSeconds: LineageEstimateRange?
         public var landsAt: LineageEstimateDates?
-        public var openChildren: Int?
-        public var closedChildren: Int?
-        public var spent: LineageCost?
-        public var children: [LineageEstimate]?
         /// The estimate when work on it started, and what a closed one took (#3561).
         public var kept: LineageEstimateKept?
         public var actual: LineageCost?
 
-        public init(node: LineageNode, type: String? = nil, level: String? = nil, step: Int? = nil, closedIssues: Int = 0,
+        public init(node: LineageNode, type: String? = nil, level: String? = nil, closedIssues: Int = 0,
                     matchedBy: String? = nil, matches: Int = 0, cost: [String: LineageEstimateRange]? = nil,
                     inputTokens: LineageEstimateRange? = nil, outputTokens: LineageEstimateRange? = nil,
                     workingSeconds: LineageEstimateRange? = nil, leadTimeSeconds: LineageEstimateRange? = nil,
                     cycleTimeSeconds: LineageEstimateRange? = nil, landsAt: LineageEstimateDates? = nil,
-                    openChildren: Int? = nil, closedChildren: Int? = nil, spent: LineageCost? = nil,
-                    children: [LineageEstimate]? = nil, kept: LineageEstimateKept? = nil, actual: LineageCost? = nil) {
+                    kept: LineageEstimateKept? = nil, actual: LineageCost? = nil) {
             self.node = node
             self.type = type
             self.level = level
-            self.step = step
             self.closedIssues = closedIssues
             self.matchedBy = matchedBy
             self.matches = matches
@@ -368,32 +317,25 @@ public extension DaemonAPI {
             self.leadTimeSeconds = leadTimeSeconds
             self.cycleTimeSeconds = cycleTimeSeconds
             self.landsAt = landsAt
-            self.openChildren = openChildren
-            self.closedChildren = closedChildren
-            self.spent = spent
-            self.children = children
             self.kept = kept
             self.actual = actual
         }
     }
 
-    /// `lineage/forecast` (#4526): an epic, for when it lands and its estimate to complete; or a
-    /// milestone by name, in folder's repo (#4620); neither for only the spend, the burn and the
-    /// service levels.
+    /// `lineage/forecast` (#4526): a milestone by name, in folder's repo (#4620), for when it
+    /// lands; without one, only the spend, the burn and the service levels.
     struct LineageForecastRequest: Codable, Sendable, Hashable {
-        public var node: LineageNode?
         public var milestone: String?
         public var folder: String?
 
-        public init(node: LineageNode? = nil, milestone: String? = nil, folder: String? = nil) {
-            self.node = node
+        public init(milestone: String? = nil, folder: String? = nil) {
             self.milestone = milestone
             self.folder = folder
         }
     }
 
-    /// When an epic lands (#4526): P50 and P85, from the hourly throughput of the last 14 days and
-    /// the closed epics' median share, with the children as the plan says them now.
+    /// When a milestone lands (#4620): P50 and P85, from the hourly throughput of the last 14 days
+    /// and the closed milestones' median share, with its items in the store now.
     struct LineageForecastLands: Codable, Sendable, Hashable {
         public var p50: Date
         public var p85: Date
@@ -404,26 +346,6 @@ public extension DaemonAPI {
         public var groups: Int
         /// A milestone with less than half of its items landed (#4620): its scope is still growing.
         public var growing: Bool?
-    }
-
-    /// An epic's first landing forecast, kept on its node to score when it lands (#4526).
-    struct LineageForecastKept: Codable, Sendable, Hashable {
-        public var at: Date
-        public var p50: Date
-        public var p85: Date
-        public var windowDays: Int
-        public var share: Double
-        public var open: Int
-    }
-
-    /// An epic's estimate to complete (#4526): dollars by currency, P10 to P90.
-    struct LineageForecastToComplete: Codable, Sendable, Hashable {
-        public var cost: [String: LineageEstimateRange]
-        public var ratio: Double
-        public var closed: Int
-        public var leadRatio: Double
-        /// `cost` with the overhead loaded in (#4524): the cost no issue links to; nil with no ratio.
-        public var loaded: [String: LineageEstimateRange]?
     }
 
     /// What a week and a month cost at the window's pace (#4526): dollars by currency.
@@ -453,7 +375,6 @@ public extension DaemonAPI {
 
     /// `lineage/forecast`'s answer (#4526): what comes next, from this machine's totals.
     struct LineageForecast: Codable, Sendable, Hashable {
-        public var node: LineageNode?
         public var milestone: String?
         public var at: Date
         public var windowDays: Int
@@ -461,8 +382,6 @@ public extension DaemonAPI {
         public var lands: LineageForecastLands?
         /// Why there is no landing date.
         public var noForecast: String?
-        public var toComplete: LineageForecastToComplete?
-        public var kept: LineageForecastKept?
         public var spend: LineageForecastSpend?
         public var burn: [LineageForecastBurn]
         public var serviceLevels: [LineageForecastServiceLevel]
@@ -561,17 +480,12 @@ public extension DaemonAPI {
     }
 }
 
-/// The lineage nodes and walks the clients ask for: a lead's epic, an epic's plan, Work's links.
+/// The lineage nodes and walks the clients ask for: Work's links.
 public enum LineageList {
     public typealias Node = DaemonAPI.LineageNode
 
     /// How far a walk goes: issue, its sessions, their PRs.
     public static let depth = 2
-
-    public static func node(ofSession id: UUID) -> Node {
-        // The project is not known here: the daemon names the session as it keeps it (#4800).
-        Node(kind: "session", ref: WireRef.sessionRef(id: id.uuidString))
-    }
 
     /// A PR's page, not its issue's: GitHub sends /issues/ to /pull/ but not the other way.
     static func pullRequest(_ node: Node, _ url: URL) -> URL {

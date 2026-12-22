@@ -180,11 +180,9 @@ extension SectionSearch {
         return SessionFinds(live: shown, archived: put)
     }
 
-    /// What every fold of the project found: its pinned, live and archived matches, and an epic's.
+    /// What every fold of the project found: its pinned, live and archived matches.
     public static func sessionFinds(_ folds: [SidebarFolderFold]) -> SessionFinds {
-        let issues = folds.flatMap { $0.issueGroups.flatMap(\.sessions) }
-        return sessionFinds(pinned: folds.flatMap(\.pinned), live: folds.flatMap(\.sessions) + issues,
-                            archived: folds.flatMap(\.archived))
+        sessionFinds(pinned: folds.flatMap(\.pinned), live: folds.flatMap(\.sessions), archived: folds.flatMap(\.archived))
     }
 
     /// The search tab's prompt before anything is typed, in its scope.

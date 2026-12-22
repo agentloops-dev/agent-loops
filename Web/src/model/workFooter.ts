@@ -82,12 +82,5 @@ export function pageFooterState(drawn: boolean, reading: boolean, fromDevice: bo
   return { kind: "readingMachines", answered, of: machines };
 }
 
-/** When a page of several reads was read (#5139): the oldest part's, once every part has been read. */
-export function oldestRead(reads: readonly (number | undefined)[]): number | undefined {
-  if (reads.some((r) => r === undefined)) return undefined;
-  const all = reads as number[];
-  return all.length === 0 ? undefined : Math.min(...all);
-}
-
 /** "4 targets", "1 epic": a page's count at the right of its footer. */
 export const pageCount = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;

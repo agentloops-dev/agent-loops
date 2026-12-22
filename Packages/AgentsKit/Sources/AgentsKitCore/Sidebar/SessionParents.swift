@@ -4,11 +4,6 @@ import Foundation
 /// on each client. Agents set a session's parent; no client offers a control for it (#10092).
 /// The daemon checks each placement (`Go/internal/agentsd/parents.go`).
 public enum SessionParents {
-    /// A live lead: the Lead persona or a lead target (#9860).
-    public static func isLead(_ agent: Agent) -> Bool {
-        agent.state != .archived && LeadProgress.isLead(agent)
-    }
-
     /// The session this one is under in the tree: its parent when one is set (none when the
     /// parent says the top), else its starter.
     public static func effectiveParent(of agent: Agent) -> UUID? {

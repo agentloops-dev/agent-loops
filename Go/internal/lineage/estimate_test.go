@@ -1,7 +1,6 @@
 package lineage
 
 import (
-	"reflect"
 	"strconv"
 	"testing"
 
@@ -103,47 +102,8 @@ func near(a, b wire.LineageEstimateRange) bool {
 	return d(a.Median, b.Median) && d(a.P10, b.P10) && d(a.P90, b.P90)
 }
 
-// #3559: an epic adds up its open children, takes the longest child per step for its time, says
-// what its closed children spent, and gives the same answer each time.
-func TestEstimateEpic(t *testing.T) {
-	h := make([]Past, 0, 6)
-	for i := range 6 {
-		h = append(h, past(i, "enhancement", "story", 2, 100))
-	}
-	closed := wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#50"}
-	nodes := []wire.LineageCostNode{{Node: closed, Banked: wire.LineageCost{Cost: map[string]float64{"USD": 7}}}}
-	child := func(n string, step int64, open bool) EpicChild {
-		return EpicChild{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + n}, Labels: []string{"enhancement", "story"}, Step: step, Open: open}
-	}
-	epic := wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#40"}
-	kids := []EpicChild{child("43", 2, true), child("41", 1, true), child("42", 1, true), {Node: closed, Step: 1}}
-	e := EstimateEpic(h, nodes, epic, []string{"epic", "enhancement"}, kids, 0)
-	if *e.OpenChildren != 3 || *e.ClosedChildren != 1 || e.Spent.Cost["USD"] != 7 || e.Matches != 6 || e.MatchedBy != nil || *e.Level != "epic" {
-		t.Fatalf("%+v", e)
-	}
-	if e.Cost["USD"].Median != 6 || e.OutputTokens.Median != 6000 {
-		t.Fatalf("sum %+v %+v", e.Cost, e.OutputTokens)
-	}
-	// Two steps of 100 each: the two children of step 1 run at the same time.
-	if e.CycleTimeSeconds.Median != 200 || e.LandsAt.Median != 200 {
-		t.Fatalf("time %+v", e.CycleTimeSeconds)
-	}
-	if len(e.Children) != 3 || *e.Children[0].Step != 1 || *e.Children[2].Step != 2 || e.Children[2].Node.Ref != "github:issue:o/r#43" {
-		t.Fatalf("children %+v", e.Children)
-	}
-	// Spread the costs: the fixed seed gives the same estimate again.
-	for i := range h {
-		h[i].Cost.Cost["USD"] = float64(i)
-	}
-	a := EstimateEpic(h, nodes, epic, nil, kids, 0)
-	b := EstimateEpic(h, nodes, epic, nil, kids, 0)
-	if !reflect.DeepEqual(a, b) || a.Cost["USD"].P10 >= a.Cost["USD"].P90 {
-		t.Fatalf("%+v %+v", a.Cost, b.Cost)
-	}
-}
-
 // #3561: an estimate kept for a start knows only the issues merged before it, and keeps its
-// medians; an epic's counts every child as open. #4525: it keeps the P10 to P90 of each figure,
+// medians. #4525: it keeps the P10 to P90 of each figure,
 // the cycle time and landsAt too.
 func TestKeepAtTheStart(t *testing.T) {
 	h := make([]Past, 0, 7)
@@ -167,14 +127,6 @@ func TestKeepAtTheStart(t *testing.T) {
 	}
 	if k := KeepIssue(h, wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#9"}, nil, 50); k.Matches != 0 || k.Cost != nil {
 		t.Fatalf("%+v", k)
-	}
-	child := func(n string, open bool) EpicChild {
-		return EpicChild{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + n}, Labels: []string{"enhancement", "task"}, Open: open}
-	}
-	e := KeepEpic(h, wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#10"}, []string{"epic"},
-		[]EpicChild{child("11", false), child("12", true)}, 200)
-	if e.MatchedBy != nil || e.Cost["USD"] < 2 || e.Cost["USD"] > 12 {
-		t.Fatalf("%+v", e)
 	}
 }
 

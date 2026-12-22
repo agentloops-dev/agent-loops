@@ -102,7 +102,7 @@ struct WorkPrioritySection: View {
         .disabled(busy)
         .help("Set the priority")
         .accessibilityLabel("Priority")
-        .accessibilityValue(WorkPlan.priorityWords(priority, name: priorityName) ?? "None")
+        .accessibilityValue(WorkWords.priorityWords(priority, name: priorityName) ?? "None")
     }
 
     private var hold: some View {
@@ -127,7 +127,7 @@ struct WorkPrioritySection: View {
     }
 
     /// *High*, *Medium*, *Low*, or *None*.
-    static func words(_ priority: String?) -> String { WorkPlan.priorityWords(priority) ?? "None" }
+    static func words(_ priority: String?) -> String { WorkWords.priorityWords(priority) ?? "None" }
 
     private func set(priority choice: Choice) {
         guard choice.level != priority, !busy else { return }

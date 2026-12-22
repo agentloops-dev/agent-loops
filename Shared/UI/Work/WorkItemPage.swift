@@ -36,8 +36,6 @@ struct WorkItemPage: View {
     /// When the item on screen was read from its machine (#5142): this device's copy's time, or
     /// the last read that worked.
     @State private var detailRead: Date?
-    /// The Plan's read, while the page shows one (#5970).
-    @State private var planRead: WorkPlanRead?
 
     init(model: any WorkModel, place: WorkPlace) {
         self.model = model
@@ -45,23 +43,20 @@ struct WorkItemPage: View {
         _images = State(initialValue: model.pageImages())
     }
 
-    /// The footer's left (#5970): what runs or failed of the item and its Plan, else from this device's copy.
+    /// The footer's left (#5970): what runs or failed of the item, else from this device's copy.
     private var footerState: WorkLook.FooterState {
-        WorkLook.pageFooterState(drawn: detail != nil, reading: reading || planRead?.reading == true,
-                                 fromDevice: fromDevice || planRead?.fromDevice == true,
-                                 lines: [forgeProblem, planRead?.problem].compactMap { $0 })
+        WorkLook.pageFooterState(drawn: detail != nil, reading: reading, fromDevice: fromDevice,
+                                 lines: [forgeProblem].compactMap { $0 })
     }
 
-    /// The footer's "Last update" (#5139): the older of the item's and the Plan's reads.
+    /// The footer's "Last update" (#5139): when the item was read.
     private var shownRead: Date? {
         guard detail != nil else { return nil }
-        return WorkLook.oldestRead(planRead.map { [detailRead, $0.read] } ?? [detailRead])
+        return WorkLook.oldestRead([detailRead])
     }
     @State private var olderLoading = false
     @State private var estimate: DaemonAPI.LineageEstimate?
     @State private var estimateRange = false
-    @State private var forecast: DaemonAPI.LineageForecast?
-    @State private var forecastHelp = false
     @State private var pipeline: [Pipeline.Step] = []
     @State private var trendsProblem: String?
     @State private var lineage: (cost: DaemonAPI.LineageCostRollup?, sessions: [UUID])?
@@ -121,7 +116,6 @@ struct WorkItemPage: View {
         // Refresh reads again each image that failed as the page loaded (#7276).
         .onChange(of: asked) { images.reload() }
         .workTask(id: estimateAsk) { await loadEstimate() }
-        .workTask(id: forecastAsk) { await loadForecast() }
         .workTask(id: lineageAsk) { await loadLineage() }
         // A change to a kept item (#6354), from this page or a list: the kept item again, with no forge call.
         .onChange(of: model.workSaves?.revision) { Task { await redrawCached() } }
@@ -146,8 +140,6 @@ struct WorkItemPage: View {
                             if let detail, detail.got.item.node.kind == "pr" {
                                 WorkFilesChanged(model: model, detail: detail.got, compact: true)
                             }
-                            // An epic's Plan before the panel's rows: it is what a person opens an epic for (epic.md note 15).
-                            plan
                             sidePanel(compact: true) { details }
                             main
                             if detail != nil {
@@ -160,7 +152,6 @@ struct WorkItemPage: View {
                         header
                         HStack(alignment: .top, spacing: 24) {
                             VStack(alignment: .leading, spacing: 16) {
-                                plan
                                 main
                             }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -346,9 +337,6 @@ struct WorkItemPage: View {
         return detail?.got.start
     }
 
-    /// An issue with sub-issues (#3268): it has a Plan.
-    private var isEpic: Bool { item.map(WorkPlan.hasPlan) ?? false }
-
     private func startButton(_ start: DaemonAPI.ForgeStart) -> some View {
         Button { startAgent(start) } label: {
             Label("Start Agent", icon: "sparkle").frame(maxWidth: narrow ? .infinity : nil)
@@ -428,17 +416,6 @@ struct WorkItemPage: View {
     }
 
     // MARK: Main column
-
-    /// An epic's plan (#3268), above the timeline; on a narrow page above the panel's rows too (#4417).
-    @ViewBuilder
-    private var plan: some View {
-        if let detail, WorkPlan.hasPlan(detail.got.item) {
-            WorkPlanSection(model: model, host: detail.host, lineageHost: lineageHost, detail: detail.got, asked: asked,
-                            estimates: estimate?.children ?? [], compact: compact,
-                            writes: writes, waiting: fromDevice, wrote: { Task { await reread() } },
-                            report: { planRead = $0 })
-        }
-    }
 
     @ViewBuilder
     private var main: some View {
@@ -692,9 +669,8 @@ struct WorkItemPage: View {
     private func lineageSection(_ item: DaemonAPI.ForgeItem) -> some View {
         let sessions = lineage?.sessions ?? []
         let cost = lineage?.cost.flatMap { $0.total.cost.values.contains { $0 > 0 } ? ReportValueWords.cost($0.total) : nil }
-        let forecastLines = forecastLines(item)
-        let shows = !sessions.isEmpty || cost != nil || !forecastLines.isEmpty
-            || estimate.map { item.state == "open" ? EstimateWords.shows($0) : EstimateWords.actualWords($0) != nil } == true
+        let shows = !sessions.isEmpty || cost != nil
+            || estimate.map { item.state == "open" || EstimateWords.actualWords($0) != nil } == true
         #if os(macOS)
         let any = shows || !pipeline.isEmpty
         #else
@@ -707,7 +683,7 @@ struct WorkItemPage: View {
                     Text(counts.joined(separator: " · ")).monospacedDigit()
                 }
                 ForEach(sessions, id: \.self) { WorkSideSession(model: model, id: $0) }
-                if let estimate, item.state == "open", EstimateWords.shows(estimate) {
+                if let estimate, item.state == "open" {
                     estimateLine(estimate)
                 } else if let estimate, item.state != "open", let words = EstimateWords.actualWords(estimate) {
                     Text(words).appText(.fine).foregroundStyle(.secondary).monospacedDigit()
@@ -715,7 +691,6 @@ struct WorkItemPage: View {
                         .textSelection(.enabled)
                     #endif
                 }
-                if !forecastLines.isEmpty { forecastLine(forecastLines, item: item) }
                 #if os(macOS)
                 if !pipeline.isEmpty { pipelineLine }
                 #endif
@@ -771,14 +746,6 @@ struct WorkItemPage: View {
         return LineageAsk(host: lineageHost, asked: asked)
     }
 
-    /// An epic's forecast (#4527), from the machine that keeps its links: when an open one lands and
-    /// what it costs to complete, and a closed one's first forecast against when it landed. A
-    /// standing epic never lands (#3662).
-    private var forecastAsk: LineageAsk? {
-        guard let item, item.node.kind == "issue", isEpic, item.standing != true else { return nil }
-        return LineageAsk(host: lineageHost, asked: asked)
-    }
-
     /// The cost and the sessions of an issue or a pull request, from the machine that keeps its links.
     private var lineageAsk: LineageAsk? {
         guard detail != nil, [.issue, .pr].contains(place.kind), !node.ref.isEmpty else { return nil }
@@ -792,13 +759,12 @@ struct WorkItemPage: View {
         return LineageAsk(host: lineageHost, asked: asked)
     }
 
-    /// "Estimate: about $3.20, 45K output tokens, 2h 10m of work (from 31 closed stories)", and for
-    /// an epic what its closed children spent. The range is its help on the Mac; on the Remote a
+    /// "Estimate: about $3.20, 45K output tokens, 2h 10m of work (from 31 closed stories)". The range is its help on the Mac; on the Remote a
     /// tap shows it under the line.
     @ViewBuilder
     private func estimateLine(_ e: DaemonAPI.LineageEstimate) -> some View {
         let range = EstimateWords.rangeWords(e)
-        let line = Text(([EstimateWords.line(e)] + [EstimateWords.spentWords(e)].compactMap { $0 }).joined(separator: " · "))
+        let line = Text(EstimateWords.line(e))
             .appText(.fine).foregroundStyle(.secondary).monospacedDigit()
             .accessibilityHint(range ?? "")
         #if os(iOS)
@@ -811,33 +777,6 @@ struct WorkItemPage: View {
         #endif
     }
 
-    /// An open epic's "Likely lands by …" and "To complete: …", or a closed one's first forecast
-    /// against when it landed (#4527).
-    private func forecastLines(_ item: DaemonAPI.ForgeItem) -> [String] {
-        guard let forecast, forecastAsk != nil else { return [] }
-        if item.state == "open" {
-            return [ForecastWords.landsLine(forecast), ForecastWords.toCompleteLine(forecast)].compactMap { $0 }
-        }
-        return [ForecastWords.keptLine(forecast, landed: item.closedAt)].compactMap { $0 }
-    }
-
-    /// The forecast's lines under the estimate. The assumptions are their help on the Mac; on the
-    /// Remote a tap shows them under the lines, as the estimate's range does.
-    @ViewBuilder
-    private func forecastLine(_ lines: [String], item: DaemonAPI.ForgeItem) -> some View {
-        let help = forecast.flatMap { item.state == "open" ? ForecastWords.help($0) : ForecastWords.keptHelp($0) }
-        let text = Text(lines.joined(separator: "\n"))
-            .appText(.fine).foregroundStyle(.secondary).monospacedDigit()
-            .accessibilityHint(help ?? "")
-        #if os(iOS)
-        text.onTapGesture { if help != nil { forecastHelp.toggle() } }
-        if forecastHelp, let help {
-            Text(help).appText(.fine).foregroundStyle(.secondary).monospacedDigit()
-        }
-        #else
-        text.textSelection(.enabled).help(help ?? "")
-        #endif
-    }
 
     /// "Release v1.2.0 · CI run · TestFlight 42 · Sentry issue 4321", each a link out (#3588), then
     /// **Build trends ↗** on the web page when the line has a CI run and this Mac can open the page
@@ -1056,7 +995,7 @@ struct WorkItemPage: View {
         async let walk = try? model.lineageWalk(node, depth: LineageList.depth, on: host)
         let (rollup, graph) = await (cost, walk)
         guard lineageAsk == mine else { return }
-        lineage = (rollup, WorkPlan.sessions(node, links: graph?.links ?? [], rollup: rollup))
+        lineage = (rollup, WorkWords.sessions(node, links: graph?.links ?? [], rollup: rollup))
     }
 
     private func loadEstimate() async {
@@ -1068,14 +1007,6 @@ struct WorkItemPage: View {
         estimate = got
     }
 
-    private func loadForecast() async {
-        let mine = forecastAsk
-        forecast = nil
-        guard let mine, let host = mine.host else { return }
-        let got = await model.lineageForecast(node, on: host)
-        guard forecastAsk == mine else { return }
-        forecast = got
-    }
 }
 
 /// The page header's state pill (#4400 note 6, parts.md section 1): the state's glyph and word,

@@ -5696,11 +5696,6 @@ final class AppModel {
 
     // MARK: Lineage
 
-    /// A lead's epic progress, "5/7", by session (#3270), for its sidebar row.
-    var leadProgress: [UUID: String] = [:]
-    /// The state and labels each lead was last asked at: asked again when they change, as a lead
-    /// wakes for each child.
-    @ObservationIgnored var leadAsked: [UUID: String] = [:]
     /// What each session's open pull requests say, by session (#9943): its quiet
     /// row shows one pull request icon while it has one. No entry for none.
     var openPulls: [UUID: String] = [:]

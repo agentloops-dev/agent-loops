@@ -1,4 +1,4 @@
-// The words for an estimate (#3560) on Work's issue and epic pages and in an epic's Plan, from
+// The words for an estimate (#3560) on Work's issue pages, from
 // lineage/estimate (#3559), as EstimateWords has them on the window. The figures are dollars, output
 // tokens and the agents' working time. The line says a range with its typical value, rounded to one significant
 // figure, as the median is often off by ×1.7 (#4530); lead time shows only as a range, as it varies with the queue
@@ -7,7 +7,7 @@ import type { LineageEstimate, LineageEstimateRange } from "../protocol/generate
 import { money as moneyWords } from "./limits";
 import { timeWords } from "./time";
 import { tokenWords } from "./usage";
-import { costWords, spent } from "./value";
+import { costWords } from "./value";
 
 export const notEnough = "Not enough past work to estimate";
 
@@ -17,15 +17,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export const hasFigures = (e: LineageEstimate) =>
   Object.keys(e.cost ?? {}).length > 0 || e.outputTokens !== undefined || e.workingSeconds !== undefined;
 
-/** Whether the page shows an estimate for it: an issue, or an epic with open children. */
-export const showsEstimate = (e: LineageEstimate) => e.openChildren === undefined || e.openChildren > 0;
-
 /** The page's line: "Estimate: $1 to $10, typically $3; 30 min to 6 hours of agents' compute time (from 31 closed
- * stories)"; for an epic, "Estimate for 3 open children: …". Output tokens show only when there is no cost or time.
+ * stories)". Output tokens show only when there is no cost or time.
  * With too little history, "Not enough past work to estimate" and nothing else. */
 export function estimateLine(e: LineageEstimate): string {
   if (!hasFigures(e)) return notEnough;
-  const head = e.openChildren !== undefined ? `Estimate for ${plural(e.openChildren, "open child", "open children")}` : "Estimate";
   const parts: string[] = [];
   const priced = Object.entries(e.cost ?? {}).sort(([a], [b]) => a.localeCompare(b));
   if (priced.length > 0) {
@@ -36,7 +32,7 @@ export function estimateLine(e: LineageEstimate): string {
   }
   if (e.workingSeconds) parts.push(`${roughTime(e.workingSeconds.p10, e.workingSeconds.p90)} of agents' compute time`);
   if (parts.length === 0 && e.outputTokens) parts.push(`${tokenWords(e.outputTokens.p10)} to ${tokenWords(e.outputTokens.p90)} output tokens`);
-  return `${head}: ${parts.join("; ")} (from ${estimateSource(e)})`;
+  return `Estimate: ${parts.join("; ")} (from ${estimateSource(e)})`;
 }
 
 /** A value rounded to one significant figure: 3.2 → 3, 9.8 → 10, 0.42 → 0.4. */
@@ -71,13 +67,6 @@ export function roughTime(low: number, high: number): string {
   return `${n(a)} ${a === 1 ? oneA : manyA} to ${n(b)} ${b === 1 ? oneB : manyB}`;
 }
 
-/** What an epic's closed children spent: "Spent $4.10 on 2 closed children"; undefined for an issue or with nothing spent. */
-export function estimateSpentWords(e: LineageEstimate): string | undefined {
-  if (!e.spent || !spent(e.spent)) return undefined;
-  const on = e.closedChildren !== undefined ? ` on ${plural(e.closedChildren, "closed child", "closed children")}` : "";
-  return `Spent ${costWords(e.spent)}${on}`;
-}
-
 /** The range, for the line's title: "8 in 10 like it: $1.10 to $9.80, 12K to 140K output tokens, 30m to 6h of
  * work. Lead time 3h to 2d: it varies with the queue." */
 export function estimateRangeWords(e: LineageEstimate): string | undefined {
@@ -85,17 +74,6 @@ export function estimateRangeWords(e: LineageEstimate): string | undefined {
   let words = `8 in 10 like it: ${ranges(e).join(", ")}.`;
   if (e.leadTimeSeconds) words += ` Lead time ${timeWords(e.leadTimeSeconds.p10)} to ${timeWords(e.leadTimeSeconds.p90)}: it varies with the queue.`;
   return words;
-}
-
-/** A child's estimate in an epic's Plan, rounded as the line is: "est. $3 · 2 hours"; undefined with no figures. */
-export function childEstimateWords(e: LineageEstimate): string | undefined {
-  if (!hasFigures(e)) return undefined;
-  const parts: string[] = [];
-  const priced = Object.entries(e.cost ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  if (priced.length > 0) parts.push(priced.map(([currency, r]) => rough(r.median, currency)).join(" + "));
-  if (e.workingSeconds) parts.push(roughTime(e.workingSeconds.median, e.workingSeconds.median));
-  if (parts.length === 0 && e.outputTokens) parts.push(`${tokenWords(e.outputTokens.median)} output tokens`);
-  return `est. ${parts.join(" · ")}`;
 }
 
 const levelWords: Record<string, [string, string]> = {
@@ -127,7 +105,7 @@ function money(cost: Record<string, LineageEstimateRange> | undefined, at: "p10"
   return priced.map(([currency, r]) => moneyWords(r[at], currency)).join(" + ");
 }
 
-/** A closed issue's or epic's estimate against what it took (#3561): "Estimated $3.20, 2h 10m of work; actual
+/** A closed issue's estimate against what it took (#3561): "Estimated $3.20, 2h 10m of work; actual
  * $4.10, 3h of work". Undefined while open, before work started, or when the estimate then had no figures. */
 export function actualWords(e: LineageEstimate): string | undefined {
   const kept = e.kept;

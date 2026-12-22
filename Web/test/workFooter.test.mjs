@@ -47,10 +47,7 @@ test("a page of several machines says how many answered", () => {
   assert.equal(words(f.pageFooterState(false, false, false, ["GitHub said 502."])), "Could not read.");
 });
 
-test("an item's page says the older read, and a notice has no Try again", () => {
-  assert.equal(f.oldestRead([2000, 1000]), 1000);
-  assert.equal(f.oldestRead([2000, undefined]), undefined, "a part not read yet");
-  assert.equal(f.oldestRead([]), undefined);
+test("a notice has no Try again", () => {
   const notice = { kind: "notice", words: f.noLineage };
   assert.equal(words(notice), "No machine keeps lineage.");
   assert.equal(f.footerFailure(notice), true);

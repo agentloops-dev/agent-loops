@@ -9041,11 +9041,6 @@ export interface LineageCostNode {
    */
   estimate?: LineageEstimateKept;
   /**
-   * An epic's first landing forecast (#4526), kept once made, for the forecast against when it
-   * lands.
-   */
-  forecast?: LineageForecastKept;
-  /**
    * A merged PR's files, by path, at most 100, as the forge said them when it merged (#4552), for
    * the rework rate. Dropped 60 days after its merge.
    */
@@ -9210,17 +9205,14 @@ export interface LineageEndRequest {
 }
 
 /**
- * lineage/estimate (#3559): what an issue or an epic will probably cost and take, from the closed
- * issues like it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues
- * with its type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5
- * match, those with its type; then all of them (matchedBy says level, type or all). Only issues
- * that closed with a merged PR that fixes them count, and no epic. Each figure is the median and
- * the P10 to P90 range of the matches (8 in 10 like it land there), absent when fewer than 5 of
- * them have it; with fewer than 5 closed issues in all there are no figures (closedIssues says how
- * many there are). An epic adds up its open children by a simulation with a fixed seed: one match
- * per child, 1,000 times. Its times follow its steps: the children of one step run at the same
- * time, so a draw's time is the sum over the steps of its longest child. spent is what its closed
- * children cost. landsAt is startAt (now when the request has none) plus the cycle time.
+ * lineage/estimate (#3559): what an issue will probably cost and take, from the closed issues like
+ * it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues with its
+ * type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5 match, those
+ * with its type; then all of them (matchedBy says level, type or all). Only issues that closed with
+ * a merged PR that fixes them count. Each figure is the median and the P10 to P90 range of the
+ * matches (8 in 10 like it land there), absent when fewer than 5 of them have it; with fewer than 5
+ * closed issues in all there are no figures (closedIssues says how many there are). Estimates per
+ * epic are gone (#10156). landsAt is startAt (now when the request has none) plus the cycle time.
  */
 export interface LineageEstimate {
   node: LineageNode;
@@ -9228,16 +9220,14 @@ export interface LineageEstimate {
   type?: string;
   /** epic, story, task, spike or bug, from its labels; absent with none. */
   level?: string;
-  /** An epic's child's step in its plan (forge/plan). */
-  step?: number;
   /** The closed issues there are to match, on this machine. */
   closedIssues: number;
   /**
-   * An issue's rule: level (the same type and level), type or all. Absent for an epic, and with too
-   * few closed issues.
+   * An issue's rule: level (the same type and level), type or all. Absent with too few closed
+   * issues.
    */
   matchedBy?: string;
-  /** The closed issues the estimate used; for an epic, those its open children used, each once. */
+  /** The closed issues the estimate used. */
   matches: number;
   /** Dollars, by currency, as LineageCost.cost. */
   cost?: Record<string, LineageEstimateRange>;
@@ -9253,29 +9243,17 @@ export interface LineageEstimate {
   /** From the start of work (#3562) to the last PR merged. */
   cycleTimeSeconds?: LineageEstimateRange;
   landsAt?: LineageEstimateDates;
-  /** An epic's children that are open. */
-  openChildren?: number;
-  /** An epic's children that are closed. */
-  closedChildren?: number;
-  /** What an epic's closed children cost, each with the PRs that fix it. */
-  spent?: LineageCost;
-  /** An epic's open children, each estimated as an issue, in step order. */
-  children?: LineageEstimate[];
   /**
    * The estimate when work on it started (#3561), from the issues merged before then; absent before
-   * work starts. An issue's is kept in the cost store; an epic's is made from its plan's children,
-   * all open, at the epic's start.
+   * work starts. Kept in the cost store.
    */
   kept?: LineageEstimateKept;
-  /**
-   * What a closed issue or epic took (#3561): an issue's own cost and its PRs'; an epic's, its own
-   * and every child's. Absent while open.
-   */
+  /** What a closed issue or epic took (#3561): its own cost and its PRs'. Absent while open. */
   actual?: LineageCost;
   /**
    * cost with the overhead loaded in (#4524), by currency: each figure times (1 +
-   * overhead.unlinkedRatio), and an epic's times (1 + overhead.epicRatio) too, as "direct $100,
-   * about $165 all in". Absent when cost is, or the overhead has no ratio.
+   * overhead.unlinkedRatio), as "direct $100, about $165 all in". Absent when cost is, or the
+   * overhead has no ratio.
    */
   loaded?: Record<string, LineageEstimateRange>;
   /** The overhead that loaded is made with (#4524), on this machine. */
@@ -9340,8 +9318,7 @@ export interface LineageEstimateRange {
 }
 
 /**
- * lineage/estimate (#3559): an issue or an epic, and when work on it starts, for landsAt (now when
- * absent).
+ * lineage/estimate (#3559): an issue, and when work on it starts, for landsAt (now when absent).
  */
 export interface LineageEstimateRequest {
   /**
@@ -9376,27 +9353,21 @@ export interface LineageFigures {
 
 /**
  * lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from
- * this machine's totals. landings is the issues (not epics) that landed with a merged PR in the
- * window of windowDays (14) before at, in the epic's repo when a node is asked for, else in every
- * repo. milestone is the milestone asked for (#4620), whose landings are its repo's. lands is when
- * the epic or the milestone lands; noForecast says why there is none (too little history, too few
- * closed epics, nothing open). toComplete is the epic's estimate to complete, once three of its
- * children closed with an estimate kept at their start. kept is the forecast kept on the epic's
- * node, the first one made, so it can be scored when the epic lands. spend is what a week and a
- * month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how
- * long each level's issues took. Every figure says its window; a range is a probability, not a
- * promise.
+ * this machine's totals. landings is the issues that landed with a merged PR in the window of
+ * windowDays (14) before at, in every repo, or in the milestone's repo when one is asked for.
+ * milestone is the milestone asked for (#4620). lands is when the milestone lands; noForecast says
+ * why there is none (too little history, nothing open). Forecasts per epic are gone (#10156). spend
+ * is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and
+ * serviceLevels is how long each level's issues took. Every figure says its window; a range is a
+ * probability, not a promise.
  */
 export interface LineageForecast {
-  node?: LineageNode;
   milestone?: string;
   at: WireDate;
   windowDays: number;
   landings: number;
   lands?: LineageForecastLands;
   noForecast?: string;
-  toComplete?: LineageForecastToComplete;
-  kept?: LineageForecastKept;
   spend?: LineageForecastSpend;
   burn: LineageForecastBurn[];
   serviceLevels: LineageForecastServiceLevel[];
@@ -9446,29 +9417,13 @@ export interface LineageForecastBurn {
 }
 
 /**
- * An epic's landing forecast as it was made (#4526), kept once on its node, so it can be scored
- * when the epic lands: the P50 and P85 dates, the window, the share and the open children then.
- */
-export interface LineageForecastKept {
-  at: WireDate;
-  p50: WireDate;
-  p85: WireDate;
-  windowDays: number;
-  share: number;
-  open: number;
-}
-
-/**
- * When an epic lands (#4526, method H of specs/4533-forecasting/spec.md): a Monte Carlo of 1,000
- * draws with a fixed seed, each resampling hours of the window and keeping each landing in an hour
- * with the chance share, until the open children are done. p50 and p85 are dates. share is the
- * median share of the folder's landings that the closed epics had over their lives, from groups of
- * them. open and closed are the children as the plan says now, with no growth for children not
- * filed yet; stepsLeft is the blocked-by steps of the open ones, as context only: they do not enter
- * the dates. For a milestone (#4620), open and closed are its items in the store, the share is the
- * closed milestones', stepsLeft is 0, and growing says that less than half of its items have
- * landed, so its scope is still growing (a milestone grows about 5× after its first issue): the
- * dates are a floor.
+ * When a milestone lands (#4620, method H of specs/4533-forecasting/spec.md): a Monte Carlo of
+ * 1,000 draws with a fixed seed, each resampling hours of the window and keeping each landing in an
+ * hour with the chance share, until its open items are done. p50 and p85 are dates. open and closed
+ * are its items in the store, share is the closed milestones' median share of the folder's landings
+ * over their lives, from groups of them, stepsLeft is 0, and growing says that less than half of
+ * its items have landed, so its scope is still growing (a milestone grows about 5× after its first
+ * issue): the dates are a floor.
  */
 export interface LineageForecastLands {
   growing?: boolean;
@@ -9482,10 +9437,10 @@ export interface LineageForecastLands {
 }
 
 /**
- * lineage/forecast (#4526): an epic, for when it lands and its estimate to complete; or a milestone
- * (#4620), by name, for when it lands, in folder's repo (any repo without one); without either,
- * only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the
- * same figures with another lane limit or runtime mix; a what-if forecast is never kept.
+ * lineage/forecast (#4526): a milestone (#4620), by name, for when it lands, in folder's repo (any
+ * repo without one); without one, only the spend, the burn and the service levels, over every repo.
+ * whatIf (#4531) asks for the same figures with another lane limit or runtime mix. Forecasts per
+ * epic are gone (#10156).
  */
 export interface LineageForecastRequest {
   /**
@@ -9493,7 +9448,6 @@ export interface LineageForecastRequest {
    * only that project's records. Optional for now; a server without it ignores the field.
    */
   project?: string;
-  node?: LineageNode;
   /** A milestone's name (#4620): its items are the store's issues in it. Not with node. */
   milestone?: string;
   /** The folder whose repo the milestone is in. */
@@ -9541,25 +9495,6 @@ export interface LineageForecastSpend {
   loadedWeek?: Record<string, LineageEstimateRange>;
   /** month, loaded as loadedWeek is. */
   loadedMonth?: Record<string, LineageEstimateRange>;
-}
-
-/**
- * An epic's estimate to complete (#4526): dollars by currency, P10 to P90, for its open children
- * and the lead. Each child's estimate is drawn from its matches and scaled by one factor per draw,
- * shared by every child, lognormal from the closed children's actual over their kept estimate
- * (ratio is its median, from closed of them). The lead's term is the epic's own cost over its
- * closed children's, leadRatio, times the children's.
- */
-export interface LineageForecastToComplete {
-  cost: Record<string, LineageEstimateRange>;
-  ratio: number;
-  closed: number;
-  leadRatio: number;
-  /**
-   * cost with the overhead loaded in (#4524): times (1 + overhead.unlinkedRatio). The lead is in
-   * cost already, so not the epic ratio. Absent with no ratio.
-   */
-  loaded?: Record<string, LineageEstimateRange>;
 }
 
 /**
@@ -9712,30 +9647,6 @@ export interface LineagePRCI {
 }
 
 /**
- * lineage/plan (#7074): the cost rollups and direct session links for the requested children, in
- * request order.
- */
-export interface LineagePlan {
-  children: LineagePlanChild[];
-}
-
-/** The cost and direct session links of one child. The rollup names the child. */
-export interface LineagePlanChild {
-  cost: LineageCostRollup;
-  links: LineageLink[];
-}
-
-/** lineage/plan (#7074): the issue nodes in an epic's plan, at most 500. */
-export interface LineagePlanRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  nodes: LineageNode[];
-}
-
-/**
  * A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so
  * a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a
  * pull request's; an issue's is open or closed); absent when the connector does not say. labels is
@@ -9767,17 +9678,8 @@ export interface LineageRuntimeCount {
 }
 
 /**
- * One heading of a search for an epic (#3900): the epic or one of its sub-issues, and its title,
- * absent while the host has not resolved it.
- */
-export interface LineageSessionIssue {
-  node: LineageNode;
-  title?: string;
-}
-
-/**
- * A session on the issue, and the issue it is on: the one asked for, or one of its sub-issues. A
- * session on a PR is on the issue the PR fixes.
+ * A session on the issue, and the issue it is on: the one asked for. A session on a PR is on the
+ * issue the PR fixes.
  */
 export interface LineageSessionMatch {
   agentID: UUID;
@@ -9823,18 +9725,11 @@ export type LineageSessionStateName =
   | "deleted";
 
 /**
- * The sessions on this machine that lineage links to the issue, to its sub-issues or to their PRs,
- * each once, on the first issue in issues they came by. limited says there were more sub-issues or
- * sessions than are counted.
+ * The sessions on this machine that lineage links to the issue or to its PRs, each once. limited
+ * says there were more sessions than are counted. Sub-issues are not searched (#10156).
  */
 export interface LineageSessions {
   matches: LineageSessionMatch[];
-  /**
-   * The issue asked for, then its sub-issues in the epic's order (#3900), each once, with its title
-   * when the host has it: the headings a search for an epic groups its sessions under. Only the
-   * issue asked for when it has no sub-issues; absent from a host too old to say.
-   */
-  issues?: LineageSessionIssue[];
   limited?: boolean;
 }
 
@@ -9874,19 +9769,6 @@ export interface LineageSessionsRequest {
    */
   project?: string;
   number: number;
-}
-
-export interface LineageSetEpicEstimateRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  node: LineageNode;
-  /** A positive amount in US dollars. */
-  dollars: number;
-  /** Hours of work. Zero or more. */
-  hours: number;
 }
 
 /**
@@ -16661,20 +16543,6 @@ export interface ReportExport {
   format: ReportFormat;
 }
 
-/**
- * How the kept landing forecasts scored (#4528): of the epics that landed in the range with a
- * forecast kept on their node (lineage/forecast's first one, #4526), how many landed by its P50
- * date and by its P85 date. A good P85 holds about 85% of the time, and a P50 about half. errorDays
- * is the median of how many days the P50 date was off by. An epic lands when the last PR of it or
- * its children merges.
- */
-export interface ReportForecastScore {
-  epics: number;
-  p50Held: number;
-  p85Held: number;
-  errorDays?: number;
-}
-
 export type ReportFormat =
   | "csv"
   | "jsonl";
@@ -17034,16 +16902,6 @@ export interface ReportValue {
   /** The median of the issues' cycle times (#3562). */
   cycleTimeSeconds?: number;
   estimateError?: ReportEstimateError;
-  /**
-   * How the kept landing forecasts of the epics that landed in the range scored (#4528); absent
-   * when none had one.
-   */
-  forecastScore?: ReportForecastScore;
-  /**
-   * The open epics in the scope (#4528), the most recently changed first, at most 20, so Reports ▸
-   * Planning can ask lineage/forecast when each lands.
-   */
-  openEpics?: LineageNode[];
   /**
    * The scope's delivery figures (#4555, epic #4551), a repo each: the repos with the most PRs
    * merged in the 28 days to now, at most 3, the most first, whatever the range. Absent from a
@@ -22234,10 +22092,8 @@ export interface Methods {
   "lineage/figures": { params: LineageNodeRequest; result: LineageFigures };
   "lineage/forecast": { params: LineageForecastRequest; result: LineageForecast };
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
-  "lineage/plan": { params: LineagePlanRequest; result: LineagePlan };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
-  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -22711,9 +22567,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/estimate",
   "lineage/figures",
   "lineage/forecast",
-  "lineage/plan",
   "lineage/sessions",
-  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -23526,29 +23380,27 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineMember: { required: ["agentID", "askedAt", "isCallOpen"], optional: [] },
   LineageChanged: { required: ["host", "states"], optional: ["links"] },
   LineageCost: { required: ["cost", "inputTokens", "outputTokens", "turns", "workingSeconds", "waitingSeconds"], optional: ["limitTokens"] },
-  LineageCostNode: { required: ["node", "banked", "lastAt"], optional: ["repo", "fixes", "partOf", "outcome", "failedChecks", "firstAt", "startedAt", "level", "feature", "parent", "milestone", "endedAt", "resolved", "sessions", "estimate", "forecast", "files", "followOnCommits", "reverts", "openedAt", "askedAt", "answeredAt", "ci"] },
+  LineageCostNode: { required: ["node", "banked", "lastAt"], optional: ["repo", "fixes", "partOf", "outcome", "failedChecks", "firstAt", "startedAt", "level", "feature", "parent", "milestone", "endedAt", "resolved", "sessions", "estimate", "files", "followOnCommits", "reverts", "openedAt", "askedAt", "answeredAt", "ci"] },
   LineageCostRollup: { required: ["node", "own", "total", "waste", "unlinked", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "parts"], optional: ["limited"] },
   LineageDelivery: { required: ["since", "at", "windowDays", "leadTime", "deploymentFrequency", "changeFailureRate", "recoveryTime", "reworkRate", "flowEfficiency", "approvalWait", "approvalShare", "ciTimeToGreen", "failedRounds"], optional: [] },
   LineageDeliveryFigure: { required: ["count", "weeks"], optional: ["value", "p90", "band"] },
   LineageDeliveryWeek: { required: ["since", "count"], optional: ["value"] },
   LineageEndRequest: { required: ["from", "to", "rel"], optional: ["project"] },
-  LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
+  LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["project", "startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
-  LineageForecast: { required: ["at", "windowDays", "landings", "burn", "serviceLevels"], optional: ["node", "milestone", "lands", "noForecast", "toComplete", "kept", "spend", "overhead", "assumes", "whatIf"] },
+  LineageForecast: { required: ["at", "windowDays", "landings", "burn", "serviceLevels"], optional: ["milestone", "lands", "noForecast", "spend", "overhead", "assumes", "whatIf"] },
   LineageForecastAll: { required: ["forecasts", "unreached", "notAsked"], optional: [] },
   LineageForecastAssumes: { required: ["lanes", "peakLanes", "runtimes"], optional: [] },
   LineageForecastBurn: { required: ["credentialKey", "window", "used", "at", "resetsAt", "lasts"], optional: ["runsOutAt"] },
-  LineageForecastKept: { required: ["at", "p50", "p85", "windowDays", "share", "open"], optional: [] },
   LineageForecastLands: { required: ["p50", "p85", "open", "closed", "stepsLeft", "share", "groups"], optional: ["growing"] },
-  LineageForecastRequest: { required: [], optional: ["project", "node", "milestone", "folder", "whatIf"] },
+  LineageForecastRequest: { required: [], optional: ["project", "milestone", "folder", "whatIf"] },
   LineageForecastRuntime: { required: ["runtime", "share", "hours", "rate"], optional: [] },
   LineageForecastServiceLevel: { required: ["level", "closed", "p50Seconds", "p85Seconds"], optional: [] },
   LineageForecastSpend: { required: ["week", "month"], optional: ["loadedWeek", "loadedMonth"] },
-  LineageForecastToComplete: { required: ["cost", "ratio", "closed", "leadRatio"], optional: ["loaded"] },
   LineageForecastWhatIf: { required: [], optional: ["lanes", "mix"] },
   LineageForecastWhatIfEffect: { required: ["pace", "cost"], optional: ["lanes", "mix"] },
   LineageGraph: { required: ["nodes", "links"], optional: ["limited", "resolving", "resolved", "states"] },
@@ -23559,20 +23411,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageNodeRequest: { required: ["node"], optional: ["project", "depth"] },
   LineageOverhead: { required: ["windowDays", "linked", "unlinked", "uncounted"], optional: ["currency", "unlinkedRatio", "epicRatio"] },
   LineagePRCI: { required: ["headSha"], optional: ["pushedAt", "greenAt"] },
-  LineagePlan: { required: ["children"], optional: [] },
-  LineagePlanChild: { required: ["cost", "links"], optional: [] },
-  LineagePlanRequest: { required: ["nodes"], optional: ["project"] },
   LineageResolved: { required: ["title"], optional: ["state", "labels", "closedAt", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
-  LineageSessionIssue: { required: ["node"], optional: ["title"] },
   LineageSessionMatch: { required: ["agentID", "on"], optional: [] },
   LineageSessionOn: { required: ["node", "host", "on", "at"], optional: ["state"] },
   LineageSessionState: { required: ["state", "at"], optional: [] },
-  LineageSessions: { required: ["matches"], optional: ["issues", "limited"] },
+  LineageSessions: { required: ["matches"], optional: ["limited"] },
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["project", "scope"] },
   LineageSessionsRequest: { required: ["number"], optional: ["project"] },
-  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: ["project"] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
@@ -24063,7 +23910,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportDelivery: { required: ["repo", "figures"], optional: [] },
   ReportEstimateError: { required: ["issues"], optional: ["cost", "workingSeconds", "coverage", "landsAtErrorDays"] },
   ReportExport: { required: ["text", "count", "format"], optional: [] },
-  ReportForecastScore: { required: ["epics", "p50Held", "p85Held"], optional: ["errorDays"] },
   ReportNode: { required: ["node", "cost", "sessions", "lastAt"], optional: ["repo", "resolved", "leadTimeSeconds", "cycleTimeSeconds", "startedAt", "level", "feature", "outcome"] },
   ReportNodeCost: { required: ["own", "total", "waste"], optional: [] },
   ReportNodes: { required: ["nodes", "limited", "unresolved"], optional: ["cursor"] },
@@ -24078,7 +23924,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportStatementLine: { required: ["key", "kind", "name", "direct", "shared", "total"], optional: ["estimated", "seatSpread"] },
   ReportStatementQuery: { required: ["month"], optional: ["scope", "centre"] },
   ReportStatementTable: { required: ["currency", "lines", "work", "total"], optional: [] },
-  ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "forecastScore", "openEpics", "delivery", "limited"] },
+  ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "delivery", "limited"] },
   ReportValueRow: { required: ["node", "total", "waste", "prsMerged", "prsClosed", "prsReverted", "failedChecks"], optional: ["leadTimeSeconds", "cycleTimeSeconds", "level"] },
   ReportView: { required: ["id", "name", "page", "scope", "range"], optional: ["by"] },
   ReportViewID: { required: ["id"], optional: [] },

@@ -1,7 +1,6 @@
 package lineage
 
 import (
-	"math/rand/v2"
 	"slices"
 	"sort"
 	"strings"
@@ -15,17 +14,11 @@ import (
 //     fewer than EstimateMinMatches match, those with its type; then all of them.
 //   - Only issues that closed with a merged PR that fixes them count, and no epic.
 //   - A figure is the median and the P10 to P90 of the matches.
-//   - An epic adds up its open children by a simulation with a fixed seed: draw one match per
-//     child, EstimateDraws times. Its times follow its steps: a draw's time is the sum over the
-//     steps of the longest child in each.
+//   - Estimates per epic are gone (#10156): an epic is estimated as an issue.
 
 const (
 	// EstimateMinMatches is the fewest matches an estimate is made from.
 	EstimateMinMatches = 5
-	// EstimateDraws is an epic's simulation's draws.
-	EstimateDraws = 1000
-	// estimateSeed fixes the simulation, so the same history gives the same estimate.
-	estimateSeed = 3557
 )
 
 // The rules an issue's estimate matched by, narrowest first.
@@ -264,97 +257,6 @@ func issueEstimate(history []Past, of wire.LineageNode, labels []string) (wire.L
 	return e, matches
 }
 
-// EpicChild is a child of an epic, as its plan says it.
-type EpicChild struct {
-	Node   wire.LineageNode
-	Labels []string
-	Step   int64
-	Open   bool
-}
-
-// EstimateEpic estimates an epic: its open children by the simulation, and what its closed
-// children spent from nodes, landing from start.
-func EstimateEpic(history []Past, nodes []wire.LineageCostNode, of wire.LineageNode, labels []string,
-	children []EpicChild, start wire.Date) wire.LineageEstimate {
-	e := wire.LineageEstimate{Node: of, ClosedIssues: int64(len(history)), Children: []wire.LineageEstimate{}}
-	if typ := TypeOf(labels); typ != "" {
-		e.Type = &typ
-	}
-	if level := LevelOf(labels); level != "" {
-		e.Level = &level
-	}
-	spent := blankCost()
-	var open, closed int64
-	type kid struct {
-		step int64
-		f    figures
-	}
-	var kids []kid
-	used := map[string]bool{}
-	children = slices.Clone(children)
-	slices.SortStableFunc(children, func(a, b EpicChild) int { return int(a.Step - b.Step) })
-	for _, c := range children {
-		if !c.Open {
-			closed++
-			AddCost(&spent, Rollup(nodes, c.Node).Total)
-			continue
-		}
-		open++
-		ce, matches := issueEstimate(history, c.Node, c.Labels)
-		step := c.Step
-		ce.Step = &step
-		f := figuresOf(matches)
-		put(&ce, f)
-		e.Children = append(e.Children, ce)
-		for ix := range matches {
-			m := &matches[ix]
-			used[m.Ref] = true
-		}
-		kids = append(kids, kid{c.Step, f})
-	}
-	e.OpenChildren, e.ClosedChildren, e.Spent, e.Matches = &open, &closed, &spent, int64(len(used))
-	if len(kids) == 0 || len(used) == 0 {
-		return e
-	}
-	// The figures every open child has, in a fixed order so the seed fixes the draws. Each draw
-	// adds them up, but takes the longest time per step.
-	var names []string
-	for name := range kids[0].f {
-		if !slices.ContainsFunc(kids, func(k kid) bool { return len(k.f[name]) < EstimateMinMatches }) {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	rng := rand.New(rand.NewPCG(estimateSeed, estimateSeed))
-	sums := figures{}
-	for range EstimateDraws {
-		draw := map[string]float64{}
-		longest := map[string]map[int64]float64{figLead: {}, figCycle: {}}
-		for _, k := range kids {
-			for _, name := range names {
-				values := k.f[name]
-				v := values[rng.IntN(len(values))]
-				if per, ok := longest[name]; ok {
-					per[k.step] = max(per[k.step], v)
-				} else {
-					draw[name] += v
-				}
-			}
-		}
-		for name, per := range longest {
-			for _, v := range per {
-				draw[name] += v
-			}
-		}
-		for name, v := range draw {
-			sums[name] = append(sums[name], v)
-		}
-	}
-	put(&e, sums)
-	landsAt(&e, start)
-	return e
-}
-
 // Before is the past issues that merged before at: the history an estimate made then had.
 func Before(history []Past, at wire.Date) []Past {
 	var out []Past
@@ -407,18 +309,6 @@ func Keep(e *wire.LineageEstimate, at wire.Date) wire.LineageEstimateKept {
 // merged before then (#3561).
 func KeepIssue(history []Past, of wire.LineageNode, labels []string, at wire.Date) wire.LineageEstimateKept {
 	e := EstimateIssue(Before(history, at), of, labels, at)
-	return Keep(&e, at)
-}
-
-// KeepEpic is the estimate an epic had when its work started at: every child of its plan
-// estimated as open, from the issues merged before then (#3561).
-func KeepEpic(history []Past, of wire.LineageNode, labels []string, children []EpicChild, at wire.Date) wire.LineageEstimateKept {
-	all := make([]EpicChild, len(children))
-	for i, c := range children {
-		c.Open = true
-		all[i] = c
-	}
-	e := EstimateEpic(Before(history, at), nil, of, labels, all, at)
 	return Keep(&e, at)
 }
 

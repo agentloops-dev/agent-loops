@@ -12,20 +12,16 @@ func TestEstimateWordsSaysTheEstimateAgainstTheActual(t *testing.T) {
 	t.Parallel()
 
 	work := 3*3600.0 + 14*60
-	level := "epic"
-	open, closed := int64(0), int64(3)
+	level := "story"
 	e := wire.LineageEstimate{
 		Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3557"}, Level: &level,
-		OpenChildren: &open, ClosedChildren: &closed,
 		Kept:   &wire.LineageEstimateKept{Matches: 12, Cost: map[string]float64{"USD": 5.57}, WorkingSeconds: &work},
 		Actual: &wire.LineageCost{Cost: map[string]float64{"USD": 6.17}, WorkingSeconds: 2*3600 + 40*60},
 	}
 	got := estimateWords(&e)
 	for _, want := range []string{
-		"github:issue:alexec/agents#3557 (epic)",
-		"Children: 0 open, 3 closed.",
+		"github:issue:alexec/agents#3557 (story)",
 		"Closed. Estimated $5.57, 3h 14m of work; actual $6.17, 2h 40m of work.",
-		"No open children, so nothing is left to estimate.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)

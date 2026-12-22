@@ -31,13 +31,9 @@ func TestOverheadAndLoad(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 	e := wire.LineageEstimate{Cost: map[string]wire.LineageEstimateRange{"USD": {Median: 100, P10: 10, P90: 200}}}
-	Load(&e, o, false)
+	Load(&e, o)
 	if e.Overhead == nil || math.Abs(e.Loaded["USD"].Median-160) > 1e-9 || math.Abs(e.Loaded["USD"].P90-320) > 1e-9 {
 		t.Fatalf("issue %+v", e.Loaded)
-	}
-	Load(&e, o, true)
-	if math.Abs(e.Loaded["USD"].Median-200) > 1e-9 {
-		t.Fatalf("epic %+v", e.Loaded)
 	}
 	// Nothing linked: no ratio, so nothing loaded.
 	none := Overhead(nodes[3:5], now)
@@ -45,7 +41,7 @@ func TestOverheadAndLoad(t *testing.T) {
 		t.Fatalf("%+v", none)
 	}
 	e = wire.LineageEstimate{Cost: map[string]wire.LineageEstimateRange{"USD": {Median: 1}}}
-	if Load(&e, none, false); e.Loaded != nil || e.Overhead == nil {
+	if Load(&e, none); e.Loaded != nil || e.Overhead == nil {
 		t.Fatalf("%+v", e)
 	}
 }
@@ -71,10 +67,10 @@ func TestLoadForecast(t *testing.T) {
 	r, e := 0.5, 1.0
 	o := wire.LineageOverhead{UnlinkedRatio: &r, EpicRatio: &e}
 	one := map[string]wire.LineageEstimateRange{"USD": {Median: 10, P10: 2, P90: 20}}
-	f := wire.LineageForecast{ToComplete: &wire.LineageForecastToComplete{Cost: one}, Spend: &wire.LineageForecastSpend{Week: one, Month: one}}
+	f := wire.LineageForecast{Spend: &wire.LineageForecastSpend{Week: one, Month: one}}
 	LoadForecast(&f, o)
-	if f.Overhead == nil || f.ToComplete.Loaded["USD"].Median != 15 || f.Spend.LoadedWeek["USD"].P90 != 30 ||
+	if f.Overhead == nil || f.Spend.LoadedWeek["USD"].Median != 15 || f.Spend.LoadedWeek["USD"].P90 != 30 ||
 		f.Spend.LoadedMonth["USD"].P10 != 3 {
-		t.Fatalf("%+v %+v", f.ToComplete, f.Spend)
+		t.Fatalf("%+v", f.Spend)
 	}
 }

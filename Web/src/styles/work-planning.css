@@ -1,4 +1,3 @@
-.work-planning-note { margin: 0 0 6px; color: var(--paper-secondary); font-size: var(--type-supporting); }
 /* Work ▸ Next (#5691): the place before each row, the level and Last update at the bar's trailing edge, and the on hold
    rows at the end under their own heading. */
 .next-trailing { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
@@ -32,16 +31,3 @@
 @media (max-width: 600px) {
   .next-trailing { margin-left: 0; }
 }
-
-/* Autopilot's choice and the two claims an issue has until a person confirms one (#8107). */
-.work-lead-autopilot { margin: -8px 0 16px; }
-.work-lead-autopilot label { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-supporting); }
-.work-lead-autopilot .work-lead-card-problem { margin: 6px 0 0; padding: 4px 10px; color: var(--paper-ink); background: var(--paper-well); border-left: 3px solid var(--tint-failure); }
-.work-lead-card .work-lead-notice {
-  flex-basis: 100%; margin: 8px 0 0; padding: 4px 10px; color: var(--paper-ink); background: var(--paper-well); border-left: 3px solid var(--tint-warning);
-}
-.work-lead-claims { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 0; }
-.work-lead-claim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex-basis: 100%; }
-.work-lead-claim label { display: inline-flex; align-items: center; gap: 8px; }
-.work-lead-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; flex-basis: 100%; }
-

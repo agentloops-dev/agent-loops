@@ -396,7 +396,7 @@ struct WorkReleasePage: View {
     /// runtimes, then each session (it opens its chat, a green dot while it runs).
     @ViewBuilder
     private var lineageSection: some View {
-        let sessions = WorkPlan.sessions(node, links: graph?.links ?? [], rollup: rollup)
+        let sessions = WorkWords.sessions(node, links: graph?.links ?? [], rollup: rollup)
         WorkSideSection(title: "Lineage") {
             if let words = figures.flatMap(WorkReleaseLook.lineageWords) ?? WorkLook.lineageWords(row?.lineage, compact: false) {
                 Text(words).monospacedDigit()
