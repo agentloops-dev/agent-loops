@@ -29,27 +29,32 @@ struct SessionPullsTests {
     }
 
     @Test func openTakesPrecedenceOverDraftAndMerged() {
-        let refs = [12, 13, 14, 15, 16].map { ref("pullRequest", $0) }
+        let firstOpen = ref("pullRequest", 12)
+        let mergedRef = ref("pullRequest", 13)
+        let draftRef = ref("pullRequest", 14)
+        let secondOpen = ref("pullRequest", 15)
+        let closed = ref("pullRequest", 16)
+        let refs = [firstOpen, mergedRef, draftRef, secondOpen, closed]
         let items = [
-            refs[0].key: pull(12, "open"),
-            refs[1].key: pull(13, "merged"),
-            refs[2].key: pull(14, "open", draft: true),
-            refs[3].key: pull(15, "open"),
-            refs[4].key: pull(16, "closed", draft: true),
+            firstOpen.key: pull(12, "open"),
+            mergedRef.key: pull(13, "merged"),
+            draftRef.key: pull(14, "open", draft: true),
+            secondOpen.key: pull(15, "open"),
+            closed.key: pull(16, "closed", draft: true),
         ]
         let mark = SessionPulls.mark(refs, items: items)
         #expect(mark?.state == .open)
         #expect(mark?.words == "Open pull requests PR #12, PR #15. Draft pull request PR #14. Merged pull request PR #13")
-        #expect(SessionPulls.toRead(refs, kept: items) == [refs[0], refs[2], refs[3]])
+        #expect(SessionPulls.toRead(refs, kept: items) == [firstOpen, draftRef, secondOpen])
 
-        let draft = SessionPulls.mark([refs[1], refs[2], refs[4]], items: items)
+        let draft = SessionPulls.mark([mergedRef, draftRef, closed], items: items)
         #expect(draft?.state == .draft)
         #expect(draft?.words == "Draft pull request PR #14. Merged pull request PR #13")
 
-        let merged = SessionPulls.mark([refs[1], refs[4]], items: items)
+        let merged = SessionPulls.mark([mergedRef, closed], items: items)
         #expect(merged?.state == .merged)
         #expect(merged?.words == "Merged pull request PR #13")
-        #expect(SessionPulls.mark([refs[4]], items: items) == nil)
+        #expect(SessionPulls.mark([closed], items: items) == nil)
     }
 
     @Test func anUnreadPullRequestIsRead() {
