@@ -504,6 +504,36 @@ extension DaemonAPI {
 
     public struct ProjectConnectors: Codable, Sendable {
         public var connectors: [ProjectConnector]
+        public var eventSources: [ProjectConnectorEventSource]?
+    }
+
+    public struct ProjectConnectorEventSource: Codable, Sendable, Identifiable {
+        public var topicId: String
+        public var provider: String
+        public var label: String
+        public var level: String
+        public var owner: String
+        public var machine: String?
+        public var state: String
+        public var id: String { topicId }
+
+        public var providerName: String {
+            switch provider {
+            case "github": "GitHub"
+            case "slack": "Slack"
+            case "whatsapp": "WhatsApp"
+            case "email": "Email"
+            default: provider
+            }
+        }
+
+        public var status: String {
+            switch state {
+            case "available": "Available"
+            case "waitingForLeader": "Waiting for a polling machine"
+            default: "Source unavailable"
+            }
+        }
     }
 
     public struct ProjectConnectorHealth: Codable, Sendable, Hashable {

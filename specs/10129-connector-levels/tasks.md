@@ -80,10 +80,10 @@ an interactive answer reaches its original wait.
 **Independent check:** Open Connectors on Mac and web and identify each configured
 connector's owner, level, approval status, and whether it can produce project events.
 
-- [ ] T033 [US5] Expose connector level, owner, leader and unavailable-source state in `Go/internal/agentsd/projecttools.go` and `Packages/Wire/control.openrpc.json`. Generate affected wire types.
-- [ ] T034 [P] [US5] Show levels and status in Mac Connectors and link to platform administration from `App/Sources/MCPServers/ConnectorSetupView.swift`.
-- [ ] T035 [P] [US5] Show levels and status in web Connectors and expose the platform admin view from `Web/src/views/ConnectorSetup.tsx`.
-- [ ] T036 [US5] Verify the Connectors tier and clarify setup, approvals and unavailable sources in `docs/reference/settings.md` and `docs/reference/feature-matrix.md`.
+- [x] T033 [US5] Expose connector level, owner, leader and unavailable-source state in `Go/internal/controlplane/projectconnectors.go` and `Packages/Wire/control.openrpc.json`. Generate affected wire types.
+- [x] T034 [P] [US5] Show levels and status in Mac Connectors and link to platform administration from `App/Sources/MCPServers/ConnectorSetupView.swift`.
+- [x] T035 [P] [US5] Show levels and status in web Connectors and expose the platform admin view from `Web/src/views/ConnectorSetup.tsx`.
+- [x] T036 [US5] Verify the Connectors tier and clarify setup, approvals and unavailable sources in `docs/reference/settings.md` and `docs/reference/feature-matrix.md`.
 
 ### Phase 8 — Migrate remaining sources and switch transport
 

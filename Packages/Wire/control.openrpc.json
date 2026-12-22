@@ -6855,7 +6855,7 @@
     },
     {
       "name": "projects/connectors",
-      "description": "List the project's connector definitions.",
+      "description": "List the project's connector definitions and the current status of its verified event sources.",
       "x-capability": "projects.connectors/1",
       "tags": [{"name": "web"}],
       "paramStructure": "by-name",

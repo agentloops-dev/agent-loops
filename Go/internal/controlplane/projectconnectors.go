@@ -29,6 +29,67 @@ func projectConnectorList(project *records.Project) wire.ProjectConnectors {
 	return wire.ProjectConnectors{Connectors: append([]wire.ProjectConnector{}, project.Connectors...)}
 }
 
+func (m *Methods) projectConnectorEventSources(ctx context.Context, project *records.Project) []wire.ProjectConnectorEventSource {
+	if project.Events == nil {
+		return nil
+	}
+	state := project.Events
+	sources := make([]wire.ProjectConnectorEventSource, 0, len(state.Routes))
+	for _, topic := range slices.Sorted(maps.Keys(state.Routes)) {
+		route := state.Routes[topic]
+		provider, reference, _ := strings.Cut(route.Connection, ":")
+		source := wire.ProjectConnectorEventSource{
+			TopicId: topic, Provider: provider, Label: route.Label,
+			Level: "platform", Owner: "Organisation", State: "unavailable",
+		}
+		if source.Label == "" {
+			source.Label = route.Source
+		}
+		if provider == "project-email" {
+			// Replaced email revisions have distinct topics. Show the current one.
+			current := slices.ContainsFunc(project.Connectors, func(entry wire.ProjectConnector) bool {
+				return entry.TopicId != nil && string(*entry.TopicId) == topic
+			})
+			if !current {
+				continue
+			}
+			source.Provider, source.Level = "email", "project"
+			source.Owner = m.s.personName(project.Owner)
+			if source.Owner == "" {
+				source.Owner = "Project owner"
+			}
+			if route.Active && m.s.cfg.ProjectEventKafka != nil {
+				source.State = "waitingForLeader"
+				if lease := state.Lease; lease != nil && lease.Machine != "" && m.s.now().Before(lease.ExpiresAt) {
+					name := m.hostName(lease.Machine)
+					source.Machine = &name
+					if m.s.router.Reaches(lease.Machine) {
+						source.State = "available"
+					}
+				}
+			}
+		} else if route.Active && m.s.cfg.ProjectEventKafka != nil {
+			switch provider {
+			case "whatsapp":
+				endpoint, err := m.s.readWhatsAppPlatform(ctx, reference)
+				if err == nil && endpoint != nil && endpoint.PhoneNumber == route.Source {
+					name := m.hostName(endpoint.Receiver)
+					source.Machine = &name
+					if m.s.router.Reaches(endpoint.Receiver) {
+						source.State = "available"
+					}
+				}
+			default:
+				if active, err := m.s.platformEventSourceActive(ctx, route); err == nil && active {
+					source.State = "available"
+				}
+			}
+		}
+		sources = append(sources, source)
+	}
+	return sources
+}
+
 func (s *Service) machineProjectConnectors(ctx context.Context, host, projectID string) (wire.ProjectConnectors, error) {
 	project, err := s.readEventProject(ctx, projectID)
 	if err != nil {
@@ -163,6 +224,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 		})
 		if err == nil && kept != nil {
 			result = projectConnectorList(kept)
+			result.EventSources = m.projectConnectorEventSources(ctx, kept)
 		}
 		return err
 	})

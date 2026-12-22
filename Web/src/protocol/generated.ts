@@ -15194,6 +15194,18 @@ export interface ProjectConnectorDefinition {
   passwordSecret: string;
 }
 
+/** Status of a verified event source the project is authorised to see. */
+export interface ProjectConnectorEventSource {
+  topicId: string;
+  provider: string;
+  label: string;
+  level: "project" | "platform";
+  owner: string;
+  /** The polling leader or the registered message receiver, when present. */
+  machine?: string;
+  state: "available" | "waitingForLeader" | "unavailable";
+}
+
 /** A project connector's approval and credential status on one machine. */
 export interface ProjectConnectorHealth {
   name: string;
@@ -15213,6 +15225,7 @@ export interface ProjectConnectorSet {
 
 export interface ProjectConnectors {
   connectors: ProjectConnector[];
+  eventSources?: ProjectConnectorEventSource[];
 }
 
 /** The organisation and project authority for the delivery. */
@@ -24637,9 +24650,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
   ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
   ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: [] },
+  ProjectConnectorEventSource: { required: ["topicId", "provider", "label", "level", "owner", "state"], optional: ["machine"] },
   ProjectConnectorHealth: { required: ["name", "state"], optional: ["missingSecrets"] },
   ProjectConnectorSet: { required: ["project", "name", "revision"], optional: ["definition"] },
-  ProjectConnectors: { required: ["connectors"], optional: [] },
+  ProjectConnectors: { required: ["connectors"], optional: ["eventSources"] },
   ProjectDeliveryScope: { required: ["organisationId", "projectId"], optional: [] },
   ProjectEventBatch: { required: ["scope", "source", "folderId", "generation", "batchId", "subscriptionId", "events"], optional: ["previousCursor", "truncated", "cursor"] },
   ProjectEventCommitResult: { required: ["batchId"], optional: [] },

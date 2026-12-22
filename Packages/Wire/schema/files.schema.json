@@ -3047,6 +3047,21 @@
       "required": ["kind", "endpoint", "userSecret", "passwordSecret"],
       "additionalProperties": false
     },
+    "ProjectConnectorEventSource": {
+      "type": "object",
+      "description": "Status of a verified event source the project is authorised to see.",
+      "properties": {
+        "topicId": { "type": "string" },
+        "provider": { "type": "string" },
+        "label": { "type": "string" },
+        "level": { "type": "string", "enum": ["project", "platform"] },
+        "owner": { "type": "string" },
+        "machine": { "type": "string", "description": "The polling leader or the registered message receiver, when present." },
+        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] }
+      },
+      "required": ["topicId", "provider", "label", "level", "owner", "state"],
+      "additionalProperties": false
+    },
     "ProjectConnectorHealth": {
       "type": "object",
       "description": "A project connector's approval and credential status on one machine.",
@@ -3073,7 +3088,8 @@
     "ProjectConnectors": {
       "type": "object",
       "properties": {
-        "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } }
+        "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } },
+        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } }
       },
       "required": ["connectors"],
       "additionalProperties": false

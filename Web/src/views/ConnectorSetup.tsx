@@ -15,7 +15,9 @@ import * as words from "../model/connectorSetup";
 import {
   boardForge, boardsWith, boardsWithout, boardWords, projectSlotFrom, projectsNotRead, projectWords, setByProject, slotLine, slotsOwner,
 } from "../model/projects";
-import type { PlatformWebhookSetup, Project, ProjectBoard, ProjectConnector, ProjectConnectorHealth } from "../protocol/generated";
+import type {
+  PlatformWebhookSetup, Project, ProjectBoard, ProjectConnector, ProjectConnectorEventSource, ProjectConnectorHealth,
+} from "../protocol/generated";
 import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
@@ -40,6 +42,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
   const [setup, setSetup] = useState<ConnectorSetup>();
   const [problem, setProblem] = useState<string>();
   const [reading, setReading] = useState(false);
+  const [sourceRevision, setSourceRevision] = useState(0);
+  const platformSection = useRef<HTMLElement>(null);
+  const sourcesChanged = () => setSourceRevision((revision) => revision + 1);
   const [connecting, setConnecting] = useState<ConnectionProvider>();
   /** Whether the person's Linear connection is there, for the Tasks slot (#1682); unknown until read. */
   const [linearConnected, setLinearConnected] = useState<boolean>();
@@ -53,6 +58,19 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
   useEffect(() => { if (store.providers.list.peek() === null) void store.providers.load(); }, []);
   // Where agents run (#2131): the machine the folder is on, and what else is yours.
   const hosts = store.hosts.value;
+  const administerPlatform = !!setup?.project && !!store.person.value && store.person.value.role !== "member";
+  const githubPlatform = administerPlatform && !!setup?.repository && (!setup.forge || setup.forge === "github")
+    && store.has(host, Capability.connectorsGithubPlatform1) && store.planeHas(Capability.connectorsGithubPlatform1);
+  const slackPlatform = administerPlatform
+    && store.has(host, Capability.connectorsSlackPlatform1) && store.planeHas(Capability.connectorsSlackPlatform1);
+  const whatsAppPlatform = administerPlatform
+    && store.has(host, Capability.connectorsWhatsappPlatform1) && store.planeHas(Capability.connectorsWhatsappPlatform1);
+  const showPlatform = githubPlatform || slackPlatform || whatsAppPlatform;
+  useEffect(() => {
+    if (showPlatform && new URLSearchParams(location.hash.split("?")[1]).get("platform") === "1") {
+      platformSection.current?.scrollIntoView();
+    }
+  }, [showPlatform, host, folder]);
   const place = {
     title: whereAgentsRun.title(false, hosts.find((h) => h.id === host)?.name),
     line: whereAgentsRun.line(hosts.filter((h) => h.id !== host).map((h) => h.name),
@@ -93,7 +111,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
     void load("cached");
     void readLinear();
     // Back from github.com (an install, a grant): read again.
-    const back = () => { if (document.visibilityState === "visible") { void load("cached"); void readLinear(); } };
+    const back = () => {
+      if (document.visibilityState === "visible") { void load("cached"); void readLinear(); sourcesChanged(); }
+    };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [host, path]);
@@ -119,18 +139,16 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           {setup.project && <ProjectSlots store={store} setup={setup} changed={() => void load("cached")} />}
           {setup.project && store.planeHas(Capability.projectsConnectors1) &&
             <ProjectEmailConnectors key={setup.project} store={store} project={setup.project}
-              health={setup.projectConnectors ?? []} refresh={() => void load("cached")} />}
-          {setup.project && setup.repository && (!setup.forge || setup.forge === "github")
-            && store.person.value && store.person.value.role !== "member"
-            && store.has(host, Capability.connectorsGithubPlatform1) && store.planeHas(Capability.connectorsGithubPlatform1)
-            && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}
-              project={setup.project} repository={setup.repository} />}
-          {setup.project && store.person.value && store.person.value.role !== "member"
-            && store.has(host, Capability.connectorsSlackPlatform1) && store.planeHas(Capability.connectorsSlackPlatform1)
-            && <ProjectSlackSetup key={`${host}:${setup.project}`} store={store} host={host} project={setup.project} />}
-          {setup.project && store.person.value && store.person.value.role !== "member"
-            && store.has(host, Capability.connectorsWhatsappPlatform1) && store.planeHas(Capability.connectorsWhatsappPlatform1)
-            && <ProjectWhatsAppSetup key={`${host}:${setup.project}`} store={store} host={host} project={setup.project} />}
+              sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => void load("cached")} />}
+          {setup.project && showPlatform && <section ref={platformSection} aria-labelledby="platform-connectors">
+            <h2 id="platform-connectors" class="setup-heading">Platform connectors</h2>
+            {githubPlatform && setup.repository && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} repository={setup.repository} changed={sourcesChanged} />}
+            {slackPlatform && <ProjectSlackSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} changed={sourcesChanged} />}
+            {whatsAppPlatform && <ProjectWhatsAppSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} changed={sourcesChanged} />}
+          </section>}
           {(setup.connection || setup.events.state !== "off") && (
             <>
               <h2 class="setup-heading">Events</h2>
@@ -180,20 +198,24 @@ const emailConnectorStatus = (health?: ProjectConnectorHealth) => {
   }
 };
 
-function ProjectEmailConnectors({ store, project, health, refresh }: {
-  store: Store; project: string; health: ProjectConnectorHealth[]; refresh: () => void;
+function ProjectEmailConnectors({ store, project, sourceRevision, health, refresh }: {
+  store: Store; project: string; sourceRevision: number; health: ProjectConnectorHealth[]; refresh: () => void;
 }) {
   const [entries, setEntries] = useState<ProjectConnector[]>([]);
+  const [eventSources, setEventSources] = useState<ProjectConnectorEventSource[]>([]);
   const [editing, setEditing] = useState<ProjectConnector>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
     void store.link.call("projects/connectors", { project }).then((answer) => {
-      if (active) setEntries(answer.connectors);
+      if (active) {
+        setEntries(answer.connectors);
+        setEventSources(answer.eventSources ?? []);
+      }
     }, (error: unknown) => { if (active) setProblem(why(error)); });
     return () => { active = false; };
-  }, [project]);
+  }, [project, sourceRevision]);
 
   const save = async (entry: ProjectConnector, remove = false) => {
     setBusy(true);
@@ -203,6 +225,7 @@ function ProjectEmailConnectors({ store, project, health, refresh }: {
         project, name: entry.name.trim(), revision: entry.revision, ...(!remove && { definition: entry.definition }),
       });
       setEntries(answer.connectors);
+      setEventSources(answer.eventSources ?? []);
       setEditing(undefined);
       refresh();
     } catch (error) {
@@ -227,6 +250,21 @@ function ProjectEmailConnectors({ store, project, health, refresh }: {
         } })} disabled={busy}>Add Email…</button>
         {problem && !editing && <p class="small failure" role="alert">{problem}</p>}
       </div>
+      {eventSources.length > 0 && <>
+        <h2 class="setup-heading">Event sources</h2>
+        <div class="setup-card">
+          {eventSources.map((source) => <div class="setup-row" key={source.topicId}>
+            <div class="grow">
+              <p class="strong">{eventSourceProvider(source.provider)} · {source.label}</p>
+              <p class="quiet small">
+                {source.level === "platform" ? "Platform" : "Project"} · {source.owner} · {eventSourceState(source.state)}
+              </p>
+              {source.machine && <p class="quiet small">{source.machine}</p>}
+              <p class="quiet small"><code>{source.topicId}</code></p>
+            </div>
+          </div>)}
+        </div>
+      </>}
       {editing && <Modal label="Project email connector" close={() => { if (!busy) setEditing(undefined); }}>
         <form class="sheet-body connect-sheet" onSubmit={(event) => { event.preventDefault(); void save(editing); }}>
           <label class="field">Name
@@ -259,7 +297,25 @@ function ProjectEmailConnectors({ store, project, health, refresh }: {
   );
 }
 
-function ProjectSlackSetup({ store, host, project }: { store: Store; host: string; project: string }) {
+function eventSourceProvider(provider: string): string {
+  switch (provider) {
+    case "github": return "GitHub";
+    case "slack": return "Slack";
+    case "whatsapp": return "WhatsApp";
+    case "email": return "Email";
+    default: return provider;
+  }
+}
+
+function eventSourceState(state: ProjectConnectorEventSource["state"]): string {
+  switch (state) {
+    case "available": return "Available";
+    case "waitingForLeader": return "Waiting for a polling machine";
+    default: return "Source unavailable";
+  }
+}
+
+function ProjectSlackSetup({ store, host, project, changed }: { store: Store; host: string; project: string; changed: () => void }) {
   const [setup, setSetup] = useState<PlatformWebhookSetup>();
   const [channel, setChannel] = useState("");
   const [botTokenSecret, setBotTokenSecret] = useState("SLACK_BOT_TOKEN");
@@ -285,6 +341,7 @@ function ProjectSlackSetup({ store, host, project }: { store: Store; host: strin
         signingSecret: signingSecret.trim(),
       }, host);
       setTopic(route.topicId);
+      changed();
     } catch (error) {
       setProblem(why(error));
     } finally {
@@ -320,7 +377,7 @@ function ProjectSlackSetup({ store, host, project }: { store: Store; host: strin
   );
 }
 
-function ProjectWhatsAppSetup({ store, host, project }: { store: Store; host: string; project: string }) {
+function ProjectWhatsAppSetup({ store, host, project, changed }: { store: Store; host: string; project: string; changed: () => void }) {
   const [setup, setSetup] = useState<PlatformWebhookSetup>();
   const [fields, setFields] = useState({
     businessAccount: "", phoneNumber: "", accessTokenSecret: "WHATSAPP_TOKEN",
@@ -350,6 +407,7 @@ function ProjectWhatsAppSetup({ store, host, project }: { store: Store; host: st
         ...fields, projectId: project, hook: draft.hook,
       }, host);
       setTopic(route.topicId);
+      changed();
     } catch (error) {
       setProblem(why(error));
     } finally {
@@ -381,8 +439,8 @@ function ProjectWhatsAppSetup({ store, host, project }: { store: Store; host: st
   );
 }
 
-function ProjectGitHubSetup({ store, host, project, repository }: {
-  store: Store; host: string; project: string; repository: string;
+function ProjectGitHubSetup({ store, host, project, repository, changed }: {
+  store: Store; host: string; project: string; repository: string; changed: () => void;
 }) {
   const [organisation, setOrganisation] = useState(repository.split("/")[0] ?? "");
   const [install, setInstall] = useState<string>();
@@ -444,6 +502,7 @@ function ProjectGitHubSetup({ store, host, project, repository }: {
     try {
       const route = await store.link.call("connections/githubPlatformInstall", { projectId: project, repository }, host);
       setTopic(route.topicId);
+      changed();
     } catch (e) {
       setProblem(why(e));
       setTopic(undefined);

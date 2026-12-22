@@ -15489,6 +15489,24 @@ type ProjectConnectorDefinition struct {
 	PasswordSecret string `json:"passwordSecret"`
 }
 
+// Status of a verified event source the project is authorised to see.
+type ProjectConnectorEventSource struct {
+	TopicId string `json:"topicId"`
+
+	Provider string `json:"provider"`
+
+	Label string `json:"label"`
+
+	Level string `json:"level"`
+
+	Owner string `json:"owner"`
+
+	// The polling leader or the registered message receiver, when present.
+	Machine *string `json:"machine,omitzero"`
+
+	State string `json:"state"`
+}
+
 // A project connector's approval and credential status on one machine.
 type ProjectConnectorHealth struct {
 	Name string `json:"name"`
@@ -15511,6 +15529,8 @@ type ProjectConnectorSet struct {
 
 type ProjectConnectors struct {
 	Connectors []ProjectConnector `json:"connectors"`
+
+	EventSources []ProjectConnectorEventSource `json:"eventSources,omitzero"`
 }
 
 // The organisation and project authority for the delivery.

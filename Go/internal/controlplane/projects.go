@@ -312,7 +312,9 @@ func (m *Methods) projectsMethod(ctx context.Context, method string, params json
 		if !m.s.canEditProjectConnectors(project, user, admin) {
 			return nil, fail(notInProject, "The project's connectors are unavailable to this caller.")
 		}
-		return projectConnectorList(project), nil
+		list := projectConnectorList(project)
+		list.EventSources = m.projectConnectorEventSources(ctx, project)
+		return list, nil
 	case "projects/setConnector":
 		request, err := require[wire.ProjectConnectorSet](params, "ProjectConnectorSet")
 		if err != nil {

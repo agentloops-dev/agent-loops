@@ -34,6 +34,10 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 	if err != nil || len(first.Connectors) != 1 || first.Connectors[0].Definition.Endpoint != "imaps://imap.example.com:993" {
 		t.Fatalf("first save: %+v, %v", first, err)
 	}
+	if len(first.EventSources) != 1 || first.EventSources[0].Level != "project" ||
+		first.EventSources[0].State != "unavailable" || first.EventSources[0].Owner == "" {
+		t.Fatalf("project event transport is disabled: %+v", first.EventSources)
+	}
 	read := busSay[wire.ProjectConnectors](t, p, host, wire.CallProjectsConnectors.Name, wire.ProjectScope{Project: new("mail")})
 	if len(read.Connectors) != 1 || !reflect.DeepEqual(read.Connectors[0], first.Connectors[0]) {
 		t.Fatalf("project machine received %+v", read)
@@ -95,6 +99,9 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 		t.Fatalf("connector registration: %+v, %v", configured, err)
 	}
 	topic := *configured.Connectors[0].TopicId
+	if len(configured.EventSources) != 1 || configured.EventSources[0].State != "waitingForLeader" {
+		t.Fatalf("email before leadership: %+v", configured.EventSources)
+	}
 	scope := wire.ProjectDeliveryScope{OrganisationId: topic.Organisation(), ProjectId: project}
 	if err := p.s.syncProjectWorkflows(t.Context(), first, wire.ProjectWorkflowSync{ProjectId: project, FolderId: folderA,
 		Workflows: []wire.ProjectWorkflowRegistration{{WorkflowId: "receive", Version: "approved",
@@ -106,6 +113,14 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 	grant := busSay[wire.ProjectEventLeaseResult](t, p, first, wire.CallBusProjectLease.Name, leaseRequest)
 	if !grant.Granted || grant.Generation == nil {
 		t.Fatalf("first grant: %+v", grant)
+	}
+	stored, err := p.s.readEventProject(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := p.s.methods.projectConnectorEventSources(t.Context(), stored)
+	if len(sources) != 1 || sources[0].State != "available" || sources[0].Machine == nil {
+		t.Fatalf("email under a valid lease: %+v", sources)
 	}
 	leaseRequest.Generation = grant.Generation
 	plan := busSay[wire.ProjectEventPolls](t, p, first, wire.CallBusProjectPolls.Name, leaseRequest)

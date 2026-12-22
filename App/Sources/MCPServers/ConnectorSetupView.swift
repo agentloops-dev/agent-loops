@@ -86,6 +86,13 @@ struct ConnectorSetupView: View {
                         }
                         .id(project)
                     }
+                    if let control, control.status?.person?.isAdmin == true, control.isReachable,
+                       BrowserOpening.linkPage(control.status, onThisMac: control.isOnThisMac) != nil,
+                       let place = platformConnectorsPlace {
+                        Button("Manage Platform Connectors in Browser") {
+                            Task { problem = await control.openInBrowser(place: place) }
+                        }
+                    }
                 }
                 if setup.connection != nil || setup.events.state != .off {
                     heading("Events")
@@ -151,6 +158,14 @@ struct ConnectorSetupView: View {
         }) {
             ConnectEmailSheet(host: folder.host, onConnected: { emailConnected = true })
         }
+    }
+
+    private var platformConnectorsPlace: String? {
+        let host = folder.host == .mac ? model.thisMacHostID : folder.host
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard let host = host?.rawValue.addingPercentEncoding(withAllowedCharacters: unreserved),
+              let path = folder.folder.absoluteString.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+        return "/h/\(host)/p/\(path)/m/1?platform=1"
     }
 
     private func heading(_ text: String) -> some View {

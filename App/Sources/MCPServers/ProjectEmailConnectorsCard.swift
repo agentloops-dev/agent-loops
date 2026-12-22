@@ -8,6 +8,7 @@ struct ProjectEmailConnectorsCard: View {
     let refresh: @MainActor () async -> Void
 
     @State private var entries: [DaemonAPI.ProjectConnector]?
+    @State private var eventSources: [DaemonAPI.ProjectConnectorEventSource] = []
     @State private var editing: DaemonAPI.ProjectConnector?
     @State private var problem: String?
 
@@ -32,6 +33,20 @@ struct ProjectEmailConnectorsCard: View {
                 if entries != nil {
                     Button("Add Email…") { editing = .init() }
                 }
+                if !eventSources.isEmpty {
+                    Text("Event sources").appText(.fine).fontWeight(.semibold)
+                    ForEach(eventSources) { source in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(source.providerName) · \(source.label)").fontWeight(.semibold)
+                            Text("\(source.level.capitalized) · \(source.owner) · \(source.status)")
+                                .appText(.fine).foregroundStyle(.secondary)
+                            if let machine = source.machine {
+                                Text(machine).appText(.fine).foregroundStyle(.secondary)
+                            }
+                            Text(source.topicId).appText(.code).textSelection(.enabled)
+                        }
+                    }
+                }
                 if let problem {
                     SheetNote(text: problem, reservesSpace: false)
                 }
@@ -40,6 +55,7 @@ struct ProjectEmailConnectorsCard: View {
                 ProjectEmailConnectorEditor(project: project, draft: connector) { request in
                     let answer = try await client.call("projects/setConnector", request, returning: DaemonAPI.ProjectConnectors.self)
                     entries = answer.connectors
+                    eventSources = answer.eventSources ?? []
                     editing = nil
                     await refresh()
                 }
@@ -55,6 +71,8 @@ struct ProjectEmailConnectorsCard: View {
         do {
             let answer = try await client.call("projects/connectors", ["project": project], returning: DaemonAPI.ProjectConnectors.self)
             entries = answer.connectors
+            eventSources = answer.eventSources ?? []
+            problem = nil
         } catch let error as JSONRPCError where error.isMethodNotFound {
             return
         } catch is CancellationError {
