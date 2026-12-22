@@ -65,6 +65,7 @@ public enum Capability {
     public static let connections1 = "connections/1"
     public static let connectorsGithubPlatform1 = "connectors.github-platform/1"
     public static let connectorsSetup1 = "connectors.setup/1"
+    public static let connectorsSlackPlatform1 = "connectors.slack-platform/1"
     public static let console1 = "console/1"
     public static let controlConnectAnother1 = "control.connect-another/1"
     public static let controlEligible1 = "control.eligible/1"
@@ -451,6 +452,8 @@ public enum Capability {
         "connections/sign-in/email": "connections.email/1",
         "connections/sign-in/token": "connections/1",
         "connections/sign-in/wait": "connections/1",
+        "connections/slackPlatformPrepare": "connectors.slack-platform/1",
+        "connections/slackPlatformVerify": "connectors.slack-platform/1",
         "connectors/codespaces": "connectors.setup/1",
         "connectors/setup": "connectors.setup/1",
         "connectors/setup/skip": "connectors.setup/1",
@@ -906,6 +909,8 @@ public enum Capability {
         "connectors/githubPlatformAccess": "connectors.github-platform/1",
         "connectors/githubPlatformPrepare": "connectors.github-platform/1",
         "connectors/githubPlatformRegister": "connectors.github-platform/1",
+        "connectors/slackPlatformPrepare": "connectors.slack-platform/1",
+        "connectors/slackPlatformRegister": "connectors.slack-platform/1",
         "console/fleet": "console/1",
         "console/live": "console/1",
         "console/stopAgent": "console/1",

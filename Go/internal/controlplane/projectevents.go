@@ -459,7 +459,11 @@ func (s *Service) dispatchProjectRun(ctx context.Context, scope wire.ProjectDeli
 	if err != nil {
 		return unknown, err
 	}
-	if active && !isProjectRunReceipt(receipt, runID) &&
+	allowed, err := s.platformActorAllowed(ctx, project, event.Routing.Connection, &event.Occurrence)
+	if err != nil {
+		return unknown, err
+	}
+	if active && allowed && !isProjectRunReceipt(receipt, runID) &&
 		project.Events.Workflows[run.Start.WorkflowId].Version == run.Start.WorkflowVersion &&
 		projectAllowsWorkflowEvent(project, run.Start.WorkflowId, event) {
 		receipt = s.askProjectRun(ctx, run.Machine, wire.CallWorkflowsStartProjectRun.Name, run.Start)

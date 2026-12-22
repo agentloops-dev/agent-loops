@@ -15,7 +15,7 @@ import * as words from "../model/connectorSetup";
 import {
   boardForge, boardsWith, boardsWithout, boardWords, projectSlotFrom, projectsNotRead, projectWords, setByProject, slotLine, slotsOwner,
 } from "../model/projects";
-import type { Project, ProjectBoard, ProjectConnector, ProjectConnectorHealth } from "../protocol/generated";
+import type { PlatformWebhookSetup, Project, ProjectBoard, ProjectConnector, ProjectConnectorHealth } from "../protocol/generated";
 import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
@@ -125,6 +125,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
             && store.has(host, Capability.connectorsGithubPlatform1) && store.planeHas(Capability.connectorsGithubPlatform1)
             && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}
               project={setup.project} repository={setup.repository} />}
+          {setup.project && store.person.value && store.person.value.role !== "member"
+            && store.has(host, Capability.connectorsSlackPlatform1) && store.planeHas(Capability.connectorsSlackPlatform1)
+            && <ProjectSlackSetup key={`${host}:${setup.project}`} store={store} host={host} project={setup.project} />}
           {(setup.connection || setup.events.state !== "off") && (
             <>
               <h2 class="setup-heading">Events</h2>
@@ -249,6 +252,67 @@ function ProjectEmailConnectors({ store, project, health, refresh }: {
           </div>
         </form>
       </Modal>}
+    </>
+  );
+}
+
+function ProjectSlackSetup({ store, host, project }: { store: Store; host: string; project: string }) {
+  const [setup, setSetup] = useState<PlatformWebhookSetup>();
+  const [channel, setChannel] = useState("");
+  const [botTokenSecret, setBotTokenSecret] = useState("SLACK_BOT_TOKEN");
+  const [signingSecret, setSigningSecret] = useState("SLACK_SIGNING_SECRET");
+  const [topic, setTopic] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const prepare = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try { setSetup(await store.link.call("connections/slackPlatformPrepare", {}, host)); }
+    catch (error) { setProblem(why(error)); }
+    finally { setBusy(false); }
+  };
+
+  const verify = async (draft: PlatformWebhookSetup) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const route = await store.link.call("connections/slackPlatformVerify", {
+        projectId: project, hook: draft.hook, channel: channel.trim(), botTokenSecret: botTokenSecret.trim(),
+        signingSecret: signingSecret.trim(),
+      }, host);
+      setTopic(route.topicId);
+    } catch (error) {
+      setProblem(why(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project Slack app</h2>
+      <div class="setup-card">
+        {!setup && <button onClick={() => void prepare()} disabled={busy}>Prepare Slack Webhook</button>}
+        {setup && (topic ? <>
+          <p>Set the Slack Events API request URL to <code>{setup.webhookUrl}</code>.</p>
+          <p>Event topic <code>{topic}</code></p>
+        </> : <>
+          <label class="field">Slack channel or app inbox ID
+            <input value={channel} disabled={busy} onInput={(e) => setChannel(e.currentTarget.value)} />
+          </label>
+          <label class="field">Bot token secret name
+            <input value={botTokenSecret} disabled={busy} onInput={(e) => setBotTokenSecret(e.currentTarget.value)} />
+          </label>
+          <label class="field">Signing secret name
+            <input value={signingSecret} disabled={busy} onInput={(e) => setSigningSecret(e.currentTarget.value)} />
+          </label>
+          <button onClick={() => void verify(setup)} disabled={busy || !channel.trim() || !signingSecret.trim() || !botTokenSecret.trim()}>
+            Verify Slack Channel
+          </button>
+        </>)}
+        {problem && <p class="small failure" role="alert">{problem}</p>}
+      </div>
     </>
   );
 }

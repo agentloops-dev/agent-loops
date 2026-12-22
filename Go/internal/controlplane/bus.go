@@ -759,6 +759,10 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event projectEventRec
 	if !route.Active || route.Connection != source.ConnectionId {
 		return nil
 	}
+	allowed, err := s.platformActorAllowed(ctx, project, event.Routing.Connection, &event.Occurrence)
+	if err != nil || !allowed {
+		return err
+	}
 	s.bus.mu.Lock()
 	matches := make(map[string][]string)
 	for host, waits := range s.bus.projectWaits {

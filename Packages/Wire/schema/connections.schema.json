@@ -2246,6 +2246,23 @@
       ],
       "additionalProperties": false
     },
+    "PlatformWebhookRoute": {
+      "type": "object",
+      "properties": {
+        "topicId": { "type": "string" }
+      },
+      "required": ["topicId"],
+      "additionalProperties": false
+    },
+    "PlatformWebhookSetup": {
+      "type": "object",
+      "properties": {
+        "hook": { "type": "string" },
+        "webhookUrl": { "type": "string" }
+      },
+      "required": ["hook", "webhookUrl"],
+      "additionalProperties": false
+    },
     "PolicyConnectorRule": {
       "type": "object",
       "description": "The levels a layer sets for one connector's tools (#4099). A tool's own level comes before the layer's writes switch.",
@@ -2390,6 +2407,34 @@
         "severity",
         "title"
       ],
+      "additionalProperties": false
+    },
+    "SlackPlatformRegister": {
+      "type": "object",
+      "description": "A verified Slack App and channel. Only the inbound signing secret goes to the control plane.",
+      "properties": {
+        "projectId": { "type": "string" },
+        "hook": { "type": "string" },
+        "app": { "type": "string" },
+        "workspace": { "type": "string" },
+        "bot": { "type": "string" },
+        "channel": { "type": "string" },
+        "webhookSecret": { "type": "string" }
+      },
+      "required": ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"],
+      "additionalProperties": false
+    },
+    "SlackPlatformVerify": {
+      "type": "object",
+      "description": "Verify a Slack App and channel on the administrator's machine using local secret names.",
+      "properties": {
+        "projectId": { "type": "string" },
+        "hook": { "type": "string" },
+        "channel": { "type": "string" },
+        "botTokenSecret": { "type": "string" },
+        "signingSecret": { "type": "string" }
+      },
+      "required": ["projectId", "hook", "channel", "botTokenSecret", "signingSecret"],
       "additionalProperties": false
     },
     "Surface": {

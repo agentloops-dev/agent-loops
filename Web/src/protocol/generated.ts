@@ -14532,6 +14532,15 @@ export interface PlaneMoveRow {
   confirm?: string;
 }
 
+export interface PlatformWebhookRoute {
+  topicId: string;
+}
+
+export interface PlatformWebhookSetup {
+  hook: string;
+  webhookUrl: string;
+}
+
 export interface PluginApproveRequest {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -20142,6 +20151,26 @@ export interface SkillsListRequest {
   destination: SkillDestination;
 }
 
+/** A verified Slack App and channel. Only the inbound signing secret goes to the control plane. */
+export interface SlackPlatformRegister {
+  projectId: string;
+  hook: string;
+  app: string;
+  workspace: string;
+  bot: string;
+  channel: string;
+  webhookSecret: string;
+}
+
+/** Verify a Slack App and channel on the administrator's machine using local secret names. */
+export interface SlackPlatformVerify {
+  projectId: string;
+  hook: string;
+  channel: string;
+  botTokenSecret: string;
+  signingSecret: string;
+}
+
 export interface SlashCommand {
   name: string;
   description?: string;
@@ -22663,6 +22692,8 @@ export interface Methods {
   "connections/sign-in/email": { params: ConnectionEmailRequest; result: ConnectionTokenAnswer };
   "connections/sign-in/token": { params: ConnectionTokenRequest; result: ConnectionTokenAnswer };
   "connections/sign-in/wait": { params: ConnectionSignInFlowRequest; result: ConnectionSignIn };
+  "connections/slackPlatformPrepare": { params: Empty; result: PlatformWebhookSetup };
+  "connections/slackPlatformVerify": { params: SlackPlatformVerify; result: PlatformWebhookRoute };
   "connectors/codespaces": { params: ConnectorCodespacesRequest; result: ConnectorCodespaces };
   "connectors/setup": { params: ConnectorSetupRequest; result: ConnectorSetup };
   "connectors/setup/skip": { params: ConnectorSkipRequest; result: ConnectorSetup };
@@ -23194,6 +23225,8 @@ export const HostMethods = new Set<keyof Methods>([
   "connections/sign-in/email",
   "connections/sign-in/token",
   "connections/sign-in/wait",
+  "connections/slackPlatformPrepare",
+  "connections/slackPlatformVerify",
   "connectors/codespaces",
   "connectors/setup",
   "connectors/setup/skip",
@@ -24503,6 +24536,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PlaneMoveMember: { required: ["name", "kind", "state"], optional: ["note"] },
   PlaneMoveReport: { required: ["mac", "rows"], optional: ["flow", "problem"] },
   PlaneMoveRow: { required: ["kind", "title", "detail"], optional: ["attention", "button", "action", "disabled", "confirm"] },
+  PlatformWebhookRoute: { required: ["topicId"], optional: [] },
+  PlatformWebhookSetup: { required: ["hook", "webhookUrl"], optional: [] },
   PluginApproveRequest: { required: ["plugin", "digest"], optional: ["project"] },
   PluginsList: { required: ["folder", "plugins"], optional: ["project"] },
   PluginsListRequest: { required: ["folder"], optional: ["project"] },
@@ -24923,6 +24958,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillUpdatesAnswer: { required: ["updates"], optional: [] },
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: ["project"] },
+  SlackPlatformRegister: { required: ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"], optional: [] },
+  SlackPlatformVerify: { required: ["projectId", "hook", "channel", "botTokenSecret", "signingSecret"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
   SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },

@@ -15,6 +15,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/google/go-github/v92/github"
@@ -108,11 +109,14 @@ func (s *Service) serveGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) routeGitHubOccurrence(ctx context.Context, hook string, repo int64, event wire.MCPOccurrence) error {
+	return s.routePlatformOccurrence(ctx, gitHubPlatformConnection(hook), strconv.FormatInt(repo, 10), event)
+}
+
+func (s *Service) routePlatformOccurrence(ctx context.Context, connection, source string, event wire.MCPOccurrence) error {
 	directory, _, err := s.readProjectEventDirectory(ctx)
 	if err != nil {
 		return err
 	}
-	connection, source := gitHubPlatformConnection(hook), strconv.FormatInt(repo, 10)
 	identity, _ := json.Marshal([2]string{connection, source})
 	topicID := directory.Topics[string(identity)]
 	if topicID == "" {
@@ -136,6 +140,13 @@ func (s *Service) routeGitHubOccurrence(ctx context.Context, hook string, repo i
 			return err
 		}
 		if !allowsPlatformEvent(current, verified, topic) {
+			continue
+		}
+		allowed, err := s.platformActorAllowed(ctx, current, connection, &event)
+		if err != nil {
+			return err
+		}
+		if !allowed {
 			continue
 		}
 		if err := s.commitPlatformEvent(ctx, project, verified, topic, event); err != nil {
@@ -255,7 +266,23 @@ func (s *Service) updateGitHubPlatformAccess(ctx context.Context, hook string, i
 	})
 }
 
+func (s *Service) platformActorAllowed(ctx context.Context, project *records.Project, connection string, occurrence *wire.MCPOccurrence) (bool, error) {
+	if strings.HasPrefix(connection, "slack:") {
+		sender, valid := slackmcp.PlatformSender(occurrence)
+		if !valid {
+			return false, nil
+		}
+		linked, err := s.links.linked(ctx, sender)
+		return err == nil && linked != nil && linked.User == project.Owner && !s.suspended(linked.User), err
+	}
+	return true, nil
+}
+
 func (s *Service) platformEventSourceActive(ctx context.Context, route records.ProjectEventRoute) (bool, error) {
+	if hook, slack := strings.CutPrefix(route.Connection, "slack:"); slack {
+		app, _, err := s.readSlackPlatformApp(ctx, hook)
+		return err == nil && route.Active && app != nil && app.Active && slices.Contains(app.Channels, route.Source), err
+	}
 	hook, github := strings.CutPrefix(route.Connection, "github:")
 	if !github {
 		return route.Active, nil

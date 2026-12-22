@@ -6,12 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
@@ -164,5 +167,89 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 	list, _ := json.Marshal(wire.ForgeListAllRequest{Project: new("project"), Kind: "pulls"})
 	if _, err := p.s.methods.Handle("forge/projectList", list, caller); !errors.As(err, &rpc) || rpc.Code != storeUnavailable {
 		t.Fatalf("unavailable project list: %v", err)
+	}
+}
+
+func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
+	t.Parallel()
+
+	keeper, err := kms.LocalKeeper(filepath.Join(t.TempDir(), "keeper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.NewMemory()
+	p := startPlaneWith(t, st, controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
+	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	host := p.host("SLACK-APP").member.Host
+	const secret = "test-slack-signing-secret"
+	hook := records.NewUUID()
+	origin := p.s.ownerOf(host)
+	for project, channel := range map[string]string{"first-slack": "C111", "second-slack": "C222"} {
+		busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+			Folders: []wire.JoinedFolder{{Project: project, Name: project, Folder: wire.URL("file:///" + project)}},
+		})
+		route, err := p.s.registerSlackPlatform(t.Context(), host, wire.SlackPlatformRegister{
+			ProjectId: project, Hook: hook, App: "A123", Workspace: "T123", Bot: "B123", Channel: channel, WebhookSecret: secret,
+		})
+		if err != nil || route.TopicId == "" {
+			t.Fatalf("register %s: %+v, %v", project, route, err)
+		}
+	}
+	link := linkRecord{Channel: "slack", Identity: "T123/U111", User: origin, ApprovedBy: origin, ApprovedAt: records.Now()}
+	raw, err := records.Encode(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Put(t.Context(), linkKey(link.Channel, link.Identity), raw, store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	signed := func(body, key string) *httptest.ResponseRecorder {
+		t.Helper()
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		req := httptest.NewRequest(http.MethodPost, slackWebhookBase+hook, strings.NewReader(body))
+		mac := hmac.New(sha256.New, []byte(key))
+		_, _ = fmt.Fprintf(mac, "v0:%s:%s", ts, body)
+		req.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-Slack-Request-Timestamp", ts)
+		w := httptest.NewRecorder()
+		p.s.serveHTTP(w, req)
+		return w
+	}
+	makeEvent := func(workspace, sender, channel string) string {
+		return fmt.Sprintf(`{"type":"event_callback","team_id":%q,"api_app_id":"A123","event_id":"Ev123",
+			"event":{"type":"message","channel":%q,"user":%q,"ts":"1797907200.123456","text":"PRIVATE_SLACK_MESSAGE"}}`,
+			workspace, channel, sender)
+	}
+	verified := makeEvent("T123", "U111", "C111")
+	if result := signed(verified, "wrong"); result.Code != http.StatusForbidden {
+		t.Fatalf("bad signature: %d", result.Code)
+	}
+	if result := signed(makeEvent("T999", "U111", "C111"), secret); result.Code != http.StatusForbidden {
+		t.Fatalf("foreign workspace: %d", result.Code)
+	}
+	for _, delivery := range []string{makeEvent("T123", "U999", "C111"), makeEvent("T123", "U111", "C999")} {
+		if result := signed(delivery, secret); result.Code != http.StatusOK {
+			t.Fatalf("unrouted message: %d %s", result.Code, result.Body)
+		}
+	}
+	if segments, err := st.List(t.Context(), projectEventSegmentPrefix); err != nil || len(segments) != 0 {
+		t.Fatalf("an unauthorised sender or channel created events: %v, %v", segments, err)
+	}
+	if result := signed(`{"type":"url_verification","challenge":"challenge123"}`, secret); result.Code != http.StatusOK || result.Body.String() != "challenge123" {
+		t.Fatalf("verified challenge: %d %q", result.Code, result.Body.String())
+	}
+	for range 2 {
+		if result := signed(verified, secret); result.Code != http.StatusOK {
+			t.Fatalf("legitimate message: %d %s", result.Code, result.Body)
+		}
+	}
+	segments, err := st.List(t.Context(), projectEventSegmentPrefix)
+	if err != nil || len(segments) != 1 {
+		t.Fatalf("expected one durable event for the selected channel: %v, %v", segments, err)
+	}
+	object, err := st.Get(t.Context(), segments[0].Key)
+	if err != nil || object == nil || !strings.Contains(string(object.Data), "first-slack") ||
+		strings.Contains(string(object.Data), "second-slack") || strings.Contains(string(object.Data), "PRIVATE_SLACK_MESSAGE") {
+		t.Fatalf("Slack routing or payload: %+v, %v", object, err)
 	}
 }

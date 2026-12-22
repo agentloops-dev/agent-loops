@@ -14863,6 +14863,16 @@ type PlaneMoveRow struct {
 	Confirm *string `json:"confirm,omitzero"`
 }
 
+type PlatformWebhookRoute struct {
+	TopicId string `json:"topicId"`
+}
+
+type PlatformWebhookSetup struct {
+	Hook string `json:"hook"`
+
+	WebhookUrl string `json:"webhookUrl"`
+}
+
 type PluginApproveRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -20423,6 +20433,36 @@ type SkillsListRequest struct {
 	Project *string `json:"project,omitzero"`
 
 	Destination SkillDestination `json:"destination"`
+}
+
+// A verified Slack App and channel. Only the inbound signing secret goes to the control plane.
+type SlackPlatformRegister struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	App string `json:"app"`
+
+	Workspace string `json:"workspace"`
+
+	Bot string `json:"bot"`
+
+	Channel string `json:"channel"`
+
+	WebhookSecret string `json:"webhookSecret"`
+}
+
+// Verify a Slack App and channel on the administrator's machine using local secret names.
+type SlackPlatformVerify struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	Channel string `json:"channel"`
+
+	BotTokenSecret string `json:"botTokenSecret"`
+
+	SigningSecret string `json:"signingSecret"`
 }
 
 type SlashCommand struct {

@@ -40,7 +40,7 @@ API, and the agent can discover the approved GitHub comment tool.
 - [x] T015 [US1] Expose approved GitHub MCP tools at session start in `Go/internal/agentsd/mcpservers.go` and `Go/internal/agentsd/acp/session.go`. Leave out unusable connectors and check the existing tool policy before execution.
 - [x] T016 [US1] Move Work's GitHub forge API to `Go/internal/controlplane/forge.go` using `Packages/Wire/daemon/forge.openrpc.json`. Resolve approved project sources and send each request to one authorised provider executor in `Go/internal/agentsd/forge.go` or `Go/internal/agentsd/forgewrite.go`.
 - [x] T017 [US1] Update Work's GitHub request routing in `Web/src/views/Work.tsx`, `Web/src/views/WorkActions.tsx` and `App/Sources/Work/ProjectWorkModel.swift`. Update `Remote/Sources/Work/RemoteWorkReads.swift` for parity where it reads the same forge API. Connect the GitHub installation and repository status to the platform admin entry in `Web/src/views/ConnectorSetup.tsx`.
-- [ ] T018 [US1] Check verified GitHub installation setup, rejected signatures, replay, two project routes, unavailable forge reads and a single comment execution in `Go/internal/controlplane/platformevents_test.go` and `Go/internal/agentsd/forgewrite_test.go`.
+- [x] T018 [US1] Check verified GitHub installation setup, rejected signatures, replay, two project routes, unavailable forge reads and a single comment execution in `Go/internal/controlplane/platformevents_test.go` and `Go/internal/agentsd/forgewrite_test.go`.
 
 ### Phase 4 — US2 — Project connector configuration and email (P1)
 
@@ -70,7 +70,7 @@ poll, and resume from the committed cursor. The former leader cannot publish or 
 sources. The authorised project receives each event, other projects receive none, and
 an interactive answer reaches its original wait.
 
-- [ ] T029 [US3] Register Slack apps, channels and inboxes and route signed message events by project in `Go/internal/controlplane/platformevents.go` and `Go/internal/slackmcp/events.go`. Check sender policy separately from the destination.
+- [x] T029 [US3] Register Slack apps, channels and inboxes and route signed message events by project in `Go/internal/controlplane/platformevents.go` and `Go/internal/slackmcp/events.go`. Check sender policy separately from the destination.
 - [ ] T030 [US3] Route Meta webhooks by verified WhatsApp receiving number in `Go/internal/controlplane/platformevents.go` and `Go/internal/whatsappmcp/events.go`. Preserve required message reads and filters before retiring the host listener.
 - [ ] T031 [US3] Migrate Google Chat project polling and space filters in `Go/internal/googlechatmcp/events.go`. Correlate chat answers to the original authorised project wait in `Go/internal/agentsd/eventwaits.go`.
 - [ ] T032 [US3] Verify channel and inbox isolation, correct question correlation and real-account message reads before switching source ownership in `Go/internal/controlplane/platformevents_test.go`, `Go/internal/slackmcp/events_test.go` and `Go/internal/whatsappmcp/whatsapp_test.go`.

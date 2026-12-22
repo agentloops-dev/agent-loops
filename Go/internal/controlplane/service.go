@@ -1258,6 +1258,8 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(path, gitHubWebhookBase):
 		s.serveGitHubWebhook(w, r)
+	case strings.HasPrefix(path, slackWebhookBase):
+		s.serveSlackWebhook(w, r)
 	case path == "/healthz":
 		plain(w, http.StatusOK, "ok\n")
 	case path == "/readyz":

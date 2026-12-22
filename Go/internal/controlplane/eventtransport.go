@@ -372,6 +372,10 @@ func (s *Service) processProjectKafkaEvent(ctx context.Context, event projectEve
 	if err != nil || !active {
 		return err
 	}
+	allowed, err := s.platformActorAllowed(ctx, project, event.Routing.Connection, &event.Occurrence)
+	if err != nil || !allowed {
+		return err
+	}
 	for _, id := range slices.Sorted(maps.Keys(project.Events.Workflows)) {
 		if !projectAllowsWorkflowEvent(project, id, event) {
 			continue

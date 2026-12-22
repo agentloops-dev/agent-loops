@@ -1776,6 +1776,14 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busWantCall(ctx, host, want, time.Now())
+	case wire.CallConnectorsSlackPlatformPrepare.Name:
+		return m.s.prepareSlackPlatform(host)
+	case wire.CallConnectorsSlackPlatformRegister.Name:
+		request, err := require[wire.SlackPlatformRegister](params, "SlackPlatformRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.registerSlackPlatform(ctx, host, request)
 	case wire.CallConnectorsGithubPlatformAccess.Name:
 		request, err := require[wire.GitHubPlatformAccess](params, "GitHubPlatformAccess")
 		if err != nil {
